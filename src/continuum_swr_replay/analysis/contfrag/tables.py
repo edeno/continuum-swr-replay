@@ -824,7 +824,7 @@ def build_contfrag_stop_table(
     per_bout["reward_fraction_last10_known_trials"] = recent_trial_reward_rate(
         bout_starts, port_experiences
     )
-    # The reward-history basis the per-stop rate ladder reads (R1), built at
+    # The reward-history basis, built at
     # bout start by the NonLocal stop table's helper so the two tables agree.
     reward_history, reward_history_incomplete = reward_history_basis_features(
         bout_starts, port_experiences

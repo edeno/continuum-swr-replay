@@ -1,7 +1,7 @@
 """Fit a block of models per session on one frozen complete-case cohort.
 
 A *block* is a set of models fit on the same table (the patch hierarchy, the
-per-stop rate hierarchy, the choice models). Within each session every model of
+choice models). Within each session every model of
 the block is fit on one cohort, frozen once over the union of the block's
 predictors by :func:`~continuum_swr_replay.analysis.event_definition.cohort_selection.freeze_common_cohort`,
 so the models of a block are compared on the same units. A session whose cohort
@@ -271,7 +271,7 @@ def assert_ladder_timing(models: Mapping, *, ladder: str) -> None:
 
     A leaky covariate added to a ladder fails here unless its rung is declared
     descriptive by name (:data:`~continuum_swr_replay.analysis.replay_models.model_specs.DESCRIPTIVE_CONTENT_RUNGS`),
-    exactly as the content and rate runners declare theirs.
+    exactly as the content runners declare theirs.
     """
     for name, spec in models.items():
         assert_predictor_timing(

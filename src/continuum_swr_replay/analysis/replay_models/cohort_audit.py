@@ -366,8 +366,8 @@ def fitted_cohort_record(
         This rung's per-session fits, with the session columns and
         ``count_column``; may be empty.
     count_column : str
-        The fits' column counting the units each fit used (``n_stops`` for a
-        per-bin rate fit, ``n_events`` for the SWR-power fit). A fit table
+        The fits' column counting the units each fit used (``n_events`` for the
+        SWR-power fit). A fit table
         without it modeled 0.
     n_in : int
         The units that entered, the qvals gap included.

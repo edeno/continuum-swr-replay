@@ -124,11 +124,12 @@ tests/                     # pytest suite — see tests/README.md
 > docs live in `docs/` (incl. design specs in `docs/design/`); agent-process/scratch under `.claude/`.
 > The import layering rules are in [docs/README.md](README.md) ("Code layout"); where moved
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
-> **All model ladders (rate, content, is_swr-contrast) are defined in one place —
+> **The content, choice and is_swr-contrast ladders are defined in one place —
 > `src/continuum_swr_replay/analysis/replay_models/model_specs.py`** (the single source of truth;
 > `docs/models_table.md` mirrors it, its rung sets enforced by
 > `tests/repository/test_models_table_mirrors_specs.py` — the formulas themselves are not
-> pinned by that test). Where fitted outputs / figures land is in
+> pinned by that test). The rate model's terms are in
+> `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`. Where fitted outputs / figures land is in
 > [docs/README.md](README.md) ("Where results live" / "Figure outputs").
 
 ## Key Architecture Concepts
@@ -369,8 +370,8 @@ The rate of event starts is modeled on the in-visit time bins
 (`analysis/replay_models/visit_design.py`) by the visit rate model
 (`analysis/replay_models/rate/visit_rate.py`): Poisson with a `log(exposure)`
 offset, one fit per unit of the fit (a recording day or an animal) and per kind
-(SWR, No SWR), by the shared fitter. The rate series adds one term to it for each
-question. The old rate models (the per-stop family, the per-bin ladder, the
+(SWR, No SWR), by the shared fitter. A series of models on it, one step for each
+question, is planned. The old rate models (the per-stop family, the per-bin ladder, the
 history models, the SWR-contrast and uncertainty rate models) were retired on
 2026-11-29 (`docs/history/2026-module-moves.md`). See
 [docs/rate_models.md](rate_models.md) for the model, its point-process checks

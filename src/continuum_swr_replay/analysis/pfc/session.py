@@ -964,7 +964,7 @@ def run_session(
     rows of ``Processed-Data/replay_content/event_table.parquet`` for this
     session, and that table's ``is_swr`` column (strict positive-duration
     overlap with the SWR source's speed-gated ``SWR_event`` labels). Figure 5 therefore
-    describes the same ``event_id``s as the content and rate families.
+    describes the same ``event_id``s as the content family and the rate model.
 
     Immobility is ``head_speed`` strictly below
     :data:`~continuum_swr_replay.parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC`,

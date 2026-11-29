@@ -67,9 +67,7 @@ def attach_standardized(
         Persisted human-readable name for ``support_mask``.
     ddof : int
         Delta degrees of freedom for the SD. ``0`` (population SD) is the
-        persisted-table convention. The per-bin uncertainty-rate runner reports
-        its RL covariates per *sample* SD (``ddof=1``) and passes ``1`` so the
-        reported per-SD rate ratios keep their published scale.
+        persisted-table convention; ``1`` gives the sample SD.
     zero_std : {"nan", "center"}
         What a zero-SD column becomes. ``"nan"`` (default) yields an all-``NaN``
         ``_z``: the coefficient is not identified. ``"center"`` yields

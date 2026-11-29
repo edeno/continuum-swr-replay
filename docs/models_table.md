@@ -33,36 +33,10 @@ to `model_specs.py` without adding it here fails that test. A section without a
 Expanded once; used throughout:
 
 ```
-BS_TC   := bs(tc, knots=c(1,2,3), Boundary.knots=c(0,4))          # within-stop time-course spline
-BS_ARR  := bs(time_since_last_well_arrival_s, knots=c(1,2,4,6),   # arrival-anchored time course,
-              Boundary.knots=c(0,8))                              # fit on the [0,8] s window only
-REWBASIS:= reward_history_rcos_0 + reward_history_rcos_1 + reward_history_rcos_2
-           + reward_history_incomplete
-                                                                  # raised-cosine reward-history
-                                                                  # kernel over the last 10 known
-                                                                  # outcomes + its structural-
-                                                                  # missingness nuisance indicator
-HISTCOS := hist_rcos_0 + hist_rcos_1 + hist_rcos_2 + hist_rcos_3  # raised-cosine self-history over
-                                                                  # a 10-bin (150 ms) window
-CROSSCOS:= cross_hist_rcos_0 + ... + cross_hist_rcos_3            # HISTCOS over the OTHER stream's
-                                                                  # onsets (cross-history coupling)
-OFFCOS  := offhist_rcos_0 + ... + offhist_rcos_3                  # HISTCOS over the stream's own
-                                                                  # event ENDS (duration-aware)
-XOFFCOS := cross_offhist_rcos_0 + ... + cross_offhist_rcos_3      # CROSSCOS over the other stream's
-                                                                  # event ENDS (duration-aware)
 ARMFE   := is_candidate_arm_0 + ... + is_candidate_arm_7          # arm 8 is reference
 RECSPL  := visit_recency_trials_event_leaf_centered_spline_{1,2,3}
            + is_candidate_arm_never_visited
 ```
-
-`BS_TC` / `BS_ARR` are `patsy` `bs(...)` bases in the code
-(`bs(tc, knots=(1.0, 2.0, 3.0), lower_bound=0.0, upper_bound=4.0)` and
-`bs(time_since_last_well_arrival_s, knots=(1.0, 2.0, 4.0, 6.0), lower_bound=0.0,
-upper_bound=8.0)`); the knots are fixed globally, never per-session quantiles, so
-a fitted curve is reconstructable from the saved coefficients and the spline
-coefficients are comparable across sessions. All per-bin models share one bin
-width (`RATE_BIN_S = 15 ms`) so the ladder is nested and AIC / CV / deviance / GOF are
-directly comparable.
 
 ### Rung-name suffixes
 
@@ -70,8 +44,6 @@ directly comparable.
 |---|---|
 | `nt` | **n**o **t**ime/length controls — the twin fitted on `BASEc_NT`, i.e. without the within-stop-time and event-length current/previous-arm products. Reports the **total** SWR effect where the `BASEc` rung reports the length-adjusted (direct) one. |
 | `b` | carries the **previous-goal** control (`is_last_rewarded_noncurrent_arm` and its SWR interaction) on top of its parent rung. |
-| `r` | self-history block is the **r**aised-cosine basis (`OFFCOS` in the per-bin rate ladders, `HISTCOS` in the cross-history ones) rather than per-lag dummies. |
-| `a` | time-course block is anchored on the **a**rrival clock (`BS_ARR`) instead of the bout clock. |
 
 ### Bundle names and suffixes
 

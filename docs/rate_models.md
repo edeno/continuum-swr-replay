@@ -12,7 +12,7 @@ content, [models_table.md](models_table.md)).
 > outputs under `Processed-Data/replay_content/models_per_bin_rate/` and
 > `models_per_stop_rate/` are kept on disk; no supported code reads them.
 > No rate value is reported at present: question 3.3 of the question list is
-> "not computed" until the rate series answers it.
+> "not computed"; the rate series is planned to answer it.
 
 ## The visit rate model
 
@@ -26,8 +26,8 @@ terms, the settings and the cohort step. Its statistics are in
 `rate/visit_rate_statistics.py`, its simulation in `rate/visit_rate_simulation.py`
 and `rate/visit_rate_scenarios.py`.
 
-The rate series adds one term to this model for each question, one step at a
-time. A step is in this file when its code exists.
+A series of models is planned on it, one step for each question, each step
+adding one term. A step is in this file when its code exists.
 
 ## Model-free rates on the visit clocks
 

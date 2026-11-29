@@ -145,7 +145,7 @@ _M6 = (
 # Value block: candidate-arm task reward probability + candidate-arm
 # beta-model reward-belief mean as conditional main effects on the M4
 # spatial/recency base (covariate_dictionary.md D2/D3). The beta belief mean is the
-# single value construct shared with the is_swr rate ladder's beta value covariates.
+# beta-model value construct of the content ladders.
 # Additive in *spec* — but because both value columns are NaN for stops absent
 # from qvals, co-fitting Mv in the same
 # run restricts the shared complete-case event set, so it is excluded from the default

@@ -402,7 +402,7 @@ def build_session_event_sets(
     # The split is read from the canonical table, not recomputed against the
     # interval list: the column already encodes strict positive-duration
     # overlap with exactly these speed-gated labels, and recomputing it here
-    # would let the PFC path drift from the content and rate families again.
+    # would let the PFC path drift from the content family and the rate model again.
     is_swr = non_local_times.is_swr.to_numpy(dtype=bool)
     non_local_swr_times = non_local_times.loc[is_swr].reset_index(drop=True)
     non_local_no_swr_times = non_local_times.loc[~is_swr].reset_index(drop=True)

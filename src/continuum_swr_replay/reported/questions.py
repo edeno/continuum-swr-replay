@@ -358,7 +358,7 @@ QUESTIONS: tuple[Question, ...] = (
         "3.3",
         "How does the reward-history kernel of event occurrence (lag 1 and the slower lags) compare between SWR-coupled and non-SWR events?",
         status="not computed",
-        reason="the old rate models were retired on 2026-11-29; the rate series (analysis/replay_models/rate/visit_rate.py) will answer it",
+        reason="the old rate models were retired on 2026-11-29; the rate series on the visit rate model (analysis/replay_models/rate/visit_rate.py) is planned to answer it",
     ),
     Question(
         "3.4",

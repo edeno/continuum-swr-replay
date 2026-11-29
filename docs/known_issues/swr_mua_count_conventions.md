@@ -8,8 +8,8 @@ are cross-substituted in an exposure/offset term.
 ## What
 
 The per-stop `n_swr_events` / `n_mua_events` counts (stop-level tables — `stop_table.parquet`) do **not**
-exactly equal the timebin/onset counts of SWR/MUA events used by the per-bin rate
-designs and the onset table. Across the 218 HPC sessions the stop-level totals are slightly **larger**:
+exactly equal the timebin/onset counts of SWR/MUA events used by the per-bin (Family B)
+design, retired on 2026-11-29, and by the onset table. Across the 218 HPC sessions the stop-level totals are slightly **larger**:
 
 | count | stop-level rule | vs bin/onset | Δ |
 | --- | --- | --- | --- |

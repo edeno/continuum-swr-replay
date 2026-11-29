@@ -156,8 +156,9 @@ more than the data delivers:
   distance gradient. (Removed from `BASEc` 2026-08-18; still the only geometry control
   in `C_full`.)
 - **A "stop" is an immobility bout, not a well visit.** Median **0.33 s**, 73.5% under
-  1 s, and only 22.7% contain any event. Those sub-second bouts are 73.5% of the
-  per-stop rate ladder's rows but hold 6.4% of the events.
+  1 s, and only 22.7% contain any event. Those sub-second bouts were 73.5% of the
+  rows of the old per-stop rate ladder (retired 2026-11-29) but held 6.4% of the
+  events.
 - **`patch_count_hard` includes the patch's trunk**, and trunk arms carry **24.1%** of
   all decoded MAP bins — so every patch-level coefficient is partly about corridor
   representation.
@@ -425,9 +426,8 @@ two are not the same instant.
 
 ### F.2 Scope condition: the at-well cohort is not SWR-neutral
 
-(Event grain throughout this section. Since 2026-09-12 the rate families fit the
-matching stop-grain cohort, so this scope condition now applies to both
-families rather than to the content family alone.)
+(Event grain throughout this section. The stop-grain families fit the matching
+stop-grain cohort, so this scope condition applies to them too.)
 
 `is_current_arm` is undefined off-well, so every rung containing it fits the
 at-well cohort (see

@@ -71,7 +71,7 @@
 #       invariant + common-cohort gates
 #        │             │             │          │          │
 #        ▼             ▼             ▼          ▼          ▼
-#      M0–M7    M5/Mv/Mu/Mvu      P + Pv    R0–R2/Rlag   C primary
+#      M0–M7    M5/Mv/Mu/Mvu      P + Pv    C primary
 # ```
 
 # %%
@@ -2226,16 +2226,10 @@ belief_horserace[horserace_columns].set_index("population").round(4)
 # %% [markdown]
 # ## 7. Regression models (this epoch = one production unit)
 #
-# All four families are fit on **this single session's** events/stops. Arm and
-# patch content condition on event; choice conditions on stop; the rate model
-# is instead an ordinary Poisson GLM with an intercept and a log-exposure
-# offset. Arm, patch, and choice comparison blocks use the same union
-# complete-case unit gate as their production comparison workflows. The
-# per-stop rate block instead calls each production fitter on the original
-# `stop_table`, preserving the rate runner's per-rung complete-case cohorts.
-# Consequently, rate AIC gains are shown only when parent and child use the
-# exact same stop IDs (not merely the same count); held-out log likelihood and
-# the reported `n_units` remain the primary production-parity diagnostics.
+# All three families are fit on **this single session's** events/stops. Arm and
+# patch content condition on event; choice conditions on stop. Arm, patch, and
+# choice comparison blocks use the same union complete-case unit gate as their
+# production comparison workflows.
 #
 # The thin adapter below derives each displayed model block's predictor union;
 # the package's production selector performs all cohort filtering. The other
@@ -2290,11 +2284,10 @@ def fits_to_stat_frame(
 ) -> pd.DataFrame:
     """Tidy per-model fit statistics from fitter return dicts (presentation only).
 
-    The four fitters return slightly different key sets — the conditional
-    Poisson emits ``aic``/``pseudo_r2``; the rate GLM emits ``aic`` and
-    ``n_stops``; the conditional logit emits only the partial ``llf`` (no
-    AIC). AIC gains are reported only against each specification's declared
-    parent, preserving declared reporting branches such as Rlag ← R0;
+    The fitters return slightly different key sets — the conditional
+    Poisson emits ``aic``/``pseudo_r2``; the conditional logit emits only the
+    partial ``llf`` (no AIC). AIC gains are reported only against each
+    specification's declared parent;
     positive means the child has lower AIC and is favored.
     """
     rows = []
@@ -2823,15 +2816,14 @@ else:
 # | **M5/Mv/Mu/Mvu** | conditional Poisson (9 arms) | event | Does conditional content allocation track nominal value, learned value, or Beta uncertainty? |
 # | **P0–P4** | conditional Poisson (3 patches) | event | *Which patch* does replay represent? |
 # | **P3/Pv** | conditional Poisson (3 patches) | event | Does conditional patch allocation track nominal and learned value? |
-# | **R0–R2, Rlag** × 4 outcomes | Poisson GLM + log-time offset | stop | *How often* do events occur? (Family A) |
-# | **C_\*** | conditional logit | stop | Is replay content associated with the *next choice*? |
+# # | **C_\*** | conditional logit | stop | Is replay content associated with the *next choice*? |
 #
 # The behavioral section now shows the model state itself, model-light
 # conditional-allocation and absolute-rate estimands, the production-scaled
 # within-arm sensitivity analysis, and the value/uncertainty content branches.
 # The valid nested paths are M5→Mv, M5→Mu, Mu→Mvu, and P3→Pv; Mv↔Mvu is not a
-# nested comparison. Content AIC and event-held-out likelihood, rate AIC and
-# held-out per-stop likelihood, choice partial-likelihood gains, coefficients,
+# nested comparison. Content AIC and event-held-out likelihood, choice
+# partial-likelihood gains, coefficients,
 # VIFs, and explicit fit diagnostics expose both signal and fragility.
 #
 # `q_arm` is a learned immediate reward probability, `arm_uncertainty` is its

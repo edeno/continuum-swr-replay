@@ -1,14 +1,15 @@
-"""One cohort rule, two grains: the content cohort nests inside the rate cohort.
+"""One cohort rule, two grains: the content cohort nests inside the stop cohort.
 
-The rate ladders are fit on a stop table and the content ladders on a long
-(event x candidate) frame, and ``occupancy_state`` does not say the same thing
-at the two grains -- a stop is ``mixed`` as soon as its sampled states differ,
-while an event is ``at_well`` only when its whole window is at one well. The
-two predicates therefore differ on purpose, and what has to hold is not that
-they agree label-for-label but that the content cohort NESTS inside the rate
-cohort: every event the content family fits lies in a stop the rate family
-fits. These tests pin that and the documented residual (an off-well event
-inside a well-anchored stop is in the rate cohort and not the content one).
+The stop-grain families (stay/leave, PFC) are fit on a stop table and the content
+ladders on a long (event x candidate) frame, and ``occupancy_state`` does not say
+the same thing at the two grains -- a stop is ``mixed`` as soon as its sampled
+states differ, while an event is ``at_well`` only when its whole window is at one
+well. The two predicates therefore differ on purpose, and what has to hold is not
+that they agree label-for-label but that the content cohort NESTS inside the stop
+cohort: every event the content family fits lies in a stop of the well-anchored
+stop cohort. These tests pin that and the documented residual (an off-well event
+inside a well-anchored stop is in the stop cohort and not the content one). The
+rate model selects its bins with ``select_visit_context`` instead.
 """
 
 from __future__ import annotations
@@ -86,7 +87,7 @@ WELL_ANCHORED_STOPS = {"s_well", "s_mixed"}
 
 
 def test_stop_rule_keeps_the_well_anchored_stops():
-    """A ``mixed`` stop is a well-anchored bout, so the rate cohort keeps it."""
+    """A ``mixed`` stop is a well-anchored bout, so the stop cohort keeps it."""
     stops, _ = _synthetic_session()
 
     selected, report = select_stop_cohort(stops, cohort="at_well")
@@ -108,7 +109,7 @@ def test_event_rule_keeps_only_the_wholly_at_well_events():
 
 
 def test_the_content_cohort_nests_inside_the_rate_cohort():
-    """Every event the content family fits lies in a stop the rate family fits."""
+    """Every event the content family fits lies in a stop of the stop cohort."""
     stops, events = _synthetic_session()
 
     selected_stops, _ = select_stop_cohort(stops, cohort="at_well")

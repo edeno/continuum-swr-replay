@@ -1,13 +1,13 @@
-# Content models — design spec (parallel to the is_swr per-bin RATE ladder)
+# Content models — design spec
 
 Design spec for the content ladder, now **implemented** in
 `scripts/replay_models/content/fit_swr_contrast_content.py` (the old rate ladder it
 mirrored was removed on 2026-11-29; see `docs/history/2026-module-moves.md`).
 The goal: ask the SAME task-dimension questions of replay *content* (what an event
-represents) that the rate ladder asks of replay *rate* (how often events occur),
+represents) that the old rate ladder asked of replay *rate* (how often events occur),
 using the beta-bernoulli covariates (the HMM was retired 2026-07-13).
 
-## Covariate dictionary (shared with the rate ladder)
+## Covariate dictionary
 Task dimensions, all from the beta-bernoulli model, per event/stop scalars:
 - `known_reward_outcome_lag_1` — most recent outcome known at bout start.
 - `relative_value_switch_minus_stay_preoutcome` (ΔV) — beta relative value,
