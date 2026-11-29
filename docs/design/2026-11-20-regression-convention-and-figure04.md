@@ -1235,9 +1235,22 @@ The rule now: no threshold is applied before the last step. Every value that can
 kept, with its data counts beside it (`visit_rate_statistics.unit_estimands`: `visits_omitted`,
 `visits_rewarded`, `at_risk_s_omitted`, `at_risk_s_rewarded`). A threshold is one argument of the
 summary over units (`summarize_estimands`, `min_visits`; the default 0 is no threshold), and each
-summary row records the threshold and the units it left out (`n_units_below_min_visits`). A value is
-NaN only where none can exist: a unit without a kept fit, or a coefficient the contrast reads that the
-fitter left out.
+summary row records the threshold, the units it left out (`n_units_below_min_visits`) and the units
+without a finite value (`n_units_without_value`, for the difference a unit one kind lacks included). A
+value is NaN only where none can exist: a unit without a kept fit, or a coefficient the contrast reads
+that the fitter left out.
+
+What a kept value is where a part of its window has no visits of an outcome: it is not an estimate from
+data there. Each arrival curve is centered on Q2's window, and the second-difference penalty does not
+set a curve's mean over a part without rows, so the outcome coefficient (which is Q2) is held by its
+Normal(0, SD) weak prior: Q2 is near 0 and its standard error is near the prior SD. In a synthetic
+check of the review (3 synthetic sessions, `fit_by="session"`, planted Q2 0.3; numbers of a small
+synthetic check, not results), with omission visits that end before the window, Q2's standard error was
+0.99, 1.94 and 3.59 at prior SDs of 1, 2 and 4; with full support Q2 was 0.30 with a standard error of
+about 0.13 at every prior SD (`test_visit_rate_statistics.py::test_q2_without_omission_visits_in_its_window_returns_to_its_prior`
+pins the fact). `units.unit_summary` gives every unit the same weight and does not read a unit's
+standard error, so without a threshold such a value enters the summary with the weight of a
+well-supported one; the counts beside it say so, and `min_visits` leaves it out.
 
 It supersedes the twenty-sixth round's sentence of 2026-11-25 "An animal or kind whose window lacks
 support under the support rule is reported as unsupported" (marked above), and the built note's
@@ -1245,13 +1258,27 @@ sentence that a value without support is NaN and has no value in the simulation 
 
 **The implementer's reading (not the lead's words).** (a) The scope is the models' thresholds, not the
 cohort rules (the analyzed-time rule, immobility, the well-visit selection and the epoch register are
-not changed). (b) The fitter's own rule before the fit (`regression/support.py`, `MIN_UNITS`: a term
-whose design has too few units in a unit of the fit is made inactive, so the contrasts that read it have
-no value) is NOT changed by this commit; it is an open item for the lead. (c) The simulation follows the
-same rule: the model's hook (`Model.support`, `visit_rate_simulation.estimand_support`) marks a unit
-below the conventional threshold in the column `below_support` of the engine's `sessions` table, the
-value is kept, and the engine's reductions use every value. `support.MIN_UNITS` stays the conventional
-value a caller may pass as `min_visits` for a sensitivity row.
+not changed). (b) The fitter's own rule before the fit (`regression/support.py`, `MIN_UNITS` = 5 units)
+is a threshold that still acts before the last step. It is NOT changed by this work; it is an open item
+for the lead. It acts in two ways. First, a term whose design has fewer than 5 units in a unit of the
+fit is made inactive, so the contrasts that read it have no value (NaN, the cause `support`). Second,
+a session whose baseline level has fewer than 5 visits has all its rows dropped from the unit's fit
+(`regression/sessions.py`, `_drop_level`): the record's `left_out` names that session's baseline copy,
+the session has `n_rows` 0 and its rows in `rows_dropped`, the unit's values stay finite and come from
+the other sessions' rows, and `window_support` does not count the dropped rows. (A synthetic check of
+the review: a day of two sessions with 80 and 3 visits; the 3-visit session was dropped whole and the
+day kept finite values.) (c) The simulation follows the same rule: the model's hook (`Model.support`,
+`visit_rate_simulation.estimand_support`) marks a unit below the conventional threshold in the column
+`below_support` of the engine's `sessions` table, the value is kept, and the engine's reductions use
+every value. The engine's summary gives the share of such units (`share_below_support`; the runner
+`scripts/checks/run_simulations.py` warns when it is above 0). `without_value_support` and
+`share_without_value` now count only the fitter's own causes, so simulation tables written before this
+change are not comparable on those two columns. `support.MIN_UNITS` stays the conventional value a
+caller may pass as `min_visits` for a sensitivity row.
+
+**Open (the implementer's note).** The summary's sensitivity row at `min_visits=MIN_UNITS` has no
+simulated counterpart: the engine has no reduction under a threshold. `share_below_support` says when
+the two would differ (above 0: some simulated units would leave the sensitivity row).
 
 ## 10. Left to the builder
 

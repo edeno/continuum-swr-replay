@@ -735,12 +735,14 @@ model's window support rule (`visit_rate.window_support`; the author's rule, cut
 at most `SUPPORT_PART_S` = 2 s by the coordinator's call) asks for 5 visits of each outcome a
 contrast reads in every part of every range it reads. Since the thirtieth round (2026-11-29) that
 rule is a threshold of the summary only: the statistics compute Q1, Q2 and the onset test in every
-unit with a kept fit and keep the counts beside each value
+unit with a kept fit in which the fitter left out no coefficient the contrast reads (where it left the
+outcome slope out, as above, Q2 and the onset test are NaN) and keep the counts beside each value
 (`visit_rate_statistics.unit_estimands`), the summary over units applies a threshold only when
 given one (`summarize_estimands`, `min_visits`, by default none), and the simulation engine keeps
 the value and marks the unit `below_support` (`Model.support`). A value from a curve fitted on few
-visits, or extrapolated over a part of a window that no visit reaches, is therefore kept with a
-small count beside it. The fitter's own rule (this section's support rule, `MIN_UNITS`) is not
+visits, or over a part of a window that no visit reaches, is therefore kept with a small count
+beside it; where a part has no visits of an outcome, Q2 is held by its weak prior (near 0, its
+standard error near the prior SD), not by data. The fitter's own rule (this section's support rule, `MIN_UNITS`) is not
 changed: a coefficient it leaves out still gives no value.
 
 A session's design is built once, on all its rows; one mask with one reason code per row
