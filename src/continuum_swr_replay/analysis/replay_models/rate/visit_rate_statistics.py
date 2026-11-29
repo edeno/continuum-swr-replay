@@ -1,45 +1,33 @@
-"""The estimands of the visit rate model, per unit of the fit and over units.
+"""The visit rate model's curves and values, per unit of the fit and over units.
 
 A fit of the model gives one record per unit of the fit (``fit_by``: a
 recording day or an animal, or a session for the validation and comparison;
-``visit_rate.VisitRateSettings.fit_by``). Each estimand of model A's form is a
-linear functional of the fit's coefficients (``visit_rate.declared_contrasts``:
-the declared Q1, Q2, Q2-onset and Q7a of the by-outcome form, or the secondary
-reward coefficient of the coefficient form), mapped onto each record's
-coefficients by name (``terms.Design.contrast_on``, which refuses a contrast
-that reads a baseline), so its variance in a unit is exact: ``c' V c`` with
-``V`` the fit's Bayesian covariance (``regression.contrasts``). A unit without
-a kept fit, or with a coefficient the contrast uses left out, has no value
-(NaN). No other value is left out of the unit table.
+``visit_rate.VisitRateSettings.fit_by``). The model has no declared time
+window (the convention's thirty-first round). What it reports:
 
-The data counts of a window contrast (Q1, Q2, Q2-onset;
-``visit_rate.window_support``, read in parts of at most 2 s) are recorded
-beside each value: the fewest visits and at-risk seconds of each outcome over
-the parts it reads. No threshold is applied before the summary over units
-(the thirtieth round, 2026-11-29): a value whose window has few visits keeps
-its value, and the threshold is an argument of :func:`summarize_estimands`
-(``min_visits``; by default none). Where a part of a window has no visits of
-an outcome, the kept value is held by the weak prior, not by data
-(:func:`unit_estimands`), and the summary weighs it as any other unless a
-threshold is given. Each summary row records the threshold, the units it
-left out (``n_units_below_min_visits``) and the units without a finite value
-(``n_units_without_value``).
-
-Over units, each estimand is summarized for each kind and for the difference
-(the window tests Q2 and Q2-onset only at the animal unit, where they are
-declared tests: ``visit_rate.is_declared_test``)
-between the kinds (the SWR unit value less the No SWR one, unit by unit, over
-the units where both kinds have a value that passes the threshold) by
-``regression.units.unit_summary`` at the records' ``fit_by`` (design note
-``docs/design/2026-11-24-unit-of-fit.md``, section 7). Values of records of
-different units are refused. The estimates are on the log scale (a log rate
-ratio).
-
-The difference curve of the by-outcome form (the log rate ratio after a reward
-against after an omission over the time since arrival) is shown, not tested:
-per unit with its simultaneous band (``bands.simultaneous_band``), and across
-units with its band (``bands.across_session_band``, one row per unit). So is
-model D's curve over lags 1 to 10.
+- The difference curve of the by-outcome form (the log rate ratio after a
+  reward against after an omission over the time since arrival), per unit
+  with its simultaneous band (``bands.simultaneous_band``), and across units
+  with its band (``bands.across_session_band``, one row per unit). So is
+  model D's curve over lags 1 to 10.
+- The data counts along each curve's axis (:func:`axis_count_table`, from
+  ``visit_rate.axis_counts``): the visits and at-risk seconds of each last
+  outcome at each grid point, so that a reader sees where the data are.
+  Nothing is judged on them.
+- The coefficient form's one value, its reward coefficient
+  (``visit_rate.SECONDARY_ESTIMAND``): a linear functional of the fit's
+  coefficients (``visit_rate.declared_contrasts``), mapped onto each record's
+  coefficients by name (``terms.Design.contrast_on``, which refuses a
+  contrast that reads a baseline), so its variance in a unit is exact:
+  ``c' V c`` with ``V`` the fit's Bayesian covariance
+  (``regression.contrasts``). A unit without a kept fit, or with the
+  coefficient left out, has no value (NaN). Over units it is summarized for
+  each kind and for the difference between the kinds (the SWR unit value
+  less the No SWR one, unit by unit) by ``regression.units.unit_summary`` at
+  the records' ``fit_by`` (design note ``docs/design/2026-11-24-unit-of-fit.md``,
+  section 7), with every finite value: no threshold is applied (the
+  thirtieth round). Values of records of different units are refused. The
+  estimates are on the log scale (a log rate ratio).
 """
 
 from __future__ import annotations
@@ -68,19 +56,19 @@ from continuum_swr_replay.tables.session_keys import (
 
 from ..declared_tests import DIFFERENCE, KINDS
 from .visit_rate import (
+    ARRIVAL,
+    AXIS_COUNTS,
     LAGS,
-    WINDOW_SUPPORT,
-    WINDOW_TESTS,
     VisitRateFit,
     VisitRateSettings,
+    clock_grid,
     declared_contrasts,
     difference_curve_rows,
-    difference_grid,
-    is_declared_test,
     lag_curve_rows,
 )
 
 __all__ = [
+    "axis_count_table",
     "difference_curve_band",
     "difference_curves",
     "lag_curve_band",
@@ -125,67 +113,81 @@ def _kept(record: FitRecord) -> bool:
     return record.status == CONVERGED and not record.no_fit
 
 
-def _count_columns(record: FitRecord, estimand_id: str) -> dict:
-    """The window counts beside one value: for each outcome the contrast
-    reads, its fewest visits and at-risk seconds over the parts of the
-    windows it reads (NaN where it reads none)."""
-    entry = record.cohort_counts.get(WINDOW_SUPPORT, {}).get(estimand_id)
-    out = {}
-    for level, name in ((0, "omitted"), (1, "rewarded")):
-        reads = (
-            []
-            if entry is None
-            else [r for r in entry["reads"] if r["outcome"] == level]
-        )
-        out[f"visits_{name}"] = min((r["visits"] for r in reads), default=np.nan)
-        out[f"at_risk_s_{name}"] = min((r["at_risk_s"] for r in reads), default=np.nan)
-    return out
-
-
-def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
-    """Each estimand of model A's form in each unit of the fit, with its
-    variance and, for a window contrast, its data counts.
+def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
+    """The data counts along each curve's axis in each unit of the fit
+    (``visit_rate.axis_counts``, held in each record's ``cohort_counts``).
 
     Parameters
     ----------
     fit : VisitRateFit
-        Model A's fit of one kind (``visit_rate.fit_visit_rate``).
+        Model A's or D's fit of one kind (``visit_rate.fit_visit_rate``).
 
     Returns
     -------
     pd.DataFrame
-        One row per unit and estimand: ``animal``, ``session_date``,
-        ``epoch`` (``""`` for a part the unit lacks), ``fit_by``, ``kind``,
-        ``settings`` (:func:`settings_id`),
-        ``estimand_id``, ``estimate``, ``variance``, ``se``, and
-        ``visits_omitted``, ``visits_rewarded``, ``at_risk_s_omitted``,
-        ``at_risk_s_rewarded`` (``visit_rate.window_support``: the fewest
-        over the parts the contrast reads of that outcome; NaN where it reads
-        none). The value is computed whatever the counts. It is NaN only for
-        a unit without a kept fit (not converged, or a ``no_fit`` cause) or
-        with a coefficient the contrast uses left out by the fitter.
+        One row per unit, axis, grid point and last outcome: the unit's key,
+        ``fit_by``, ``kind``, ``axis`` (a clock column, or model D's lag
+        term), ``point`` (the grid point: s on a clock, the lag on the lag
+        axis), ``outcome`` (``"omitted"`` or ``"rewarded"``; on the lag axis,
+        the outcome at that lag), ``visits`` and ``at_risk_s``. A clock's
+        point holds the rows from it to the next point, the last point the
+        rows at or beyond it. The counts are of the unit's rows, whether or
+        not its fit is kept.
+    """
+    rows = []
+    for record in _records(fit):
+        for axis, counted in record.cohort_counts[AXIS_COUNTS].items():
+            for outcome, visits in counted["visits"].items():
+                seconds = counted["at_risk_s"][outcome]
+                for point, n, t in zip(counted["grid"], visits, seconds, strict=True):
+                    rows.append(
+                        {
+                            **_key(record),
+                            "kind": fit.kind,
+                            "axis": axis,
+                            "point": point,
+                            "outcome": outcome,
+                            "visits": n,
+                            "at_risk_s": t,
+                        }
+                    )
+    return pd.DataFrame(rows)
 
-        Where a part of a window has no visits of an outcome
-        (``visits_omitted`` or ``visits_rewarded`` 0), the value is not an
-        estimate from data there. Each arrival curve is centered on Q2's
-        window, and the second-difference penalty does not set a curve's
-        mean over a part without rows, so the outcome coefficient (which is
-        Q2) is held by its Normal(0, SD) weak prior: Q2 is near 0 and its
-        standard error is near the prior SD
-        (``VisitRateSettings.weak_prior_sd``). A synthetic check of the
-        review, 2026-11-29 (3 synthetic sessions, omission visits that end
-        before the window): a standard error of 0.99, 1.94 and 3.59 at prior
-        SDs of 1, 2 and 4, against about 0.13 with full support.
+
+def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
+    """The coefficient form's value in each unit of the fit, with its
+    variance.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+        Model A's fit of one kind in the coefficient form
+        (``visit_rate.fit_visit_rate``).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit: ``animal``, ``session_date``, ``epoch`` (``""``
+        for a part the unit lacks), ``fit_by``, ``kind``, ``settings``
+        (:func:`settings_id`), ``estimand_id``, ``estimate``, ``variance``
+        and ``se``. The value is NaN only for a unit without a kept fit (not
+        converged, or a ``no_fit`` cause) or with the coefficient left out by
+        the fitter.
+
+    Raises
+    ------
+    ValueError
+        For model D, or for the by-outcome form, which has no scalar value
+        (``visit_rate.declared_contrasts``).
     """
     if fit.model != "A":
-        raise ValueError(f"the declared estimands are model A's, not {fit.model}'s")
+        raise ValueError(f"the reward coefficient is model A's, not {fit.model}'s")
     c = declared_contrasts(fit.design, fit.settings)
     rows = []
     for record in _records(fit):
         beta = np.asarray(record.coef, dtype=float)
         vcov = np.asarray(record.vcov, dtype=float)
         for estimand_id, contrast in c.items():
-            counts = _count_columns(record, estimand_id)
             value = None
             if _kept(record):
                 on_fit = fit.design.contrast_on(contrast, record.coef_names)
@@ -201,7 +203,6 @@ def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
                     "estimate": estimate,
                     "variance": variance,
                     "se": float(np.sqrt(variance)),
-                    **counts,
                 }
             )
     return pd.DataFrame(rows)
@@ -263,32 +264,15 @@ def _indexed(values: pd.DataFrame, fit_by: FitBy, column: str) -> pd.Series:
     return pd.Series(values[column].to_numpy(dtype=float), index=index)
 
 
-def _passes(values: pd.DataFrame, min_visits: int) -> np.ndarray:
-    """Whether each value's window counts reach ``min_visits`` visits of
-    each outcome it reads (a count NaN, not read, passes), shape
-    ``(n_values,)``."""
-    passes = np.ones(len(values), dtype=bool)
-    for column in ("visits_omitted", "visits_rewarded"):
-        visits = values[column].to_numpy(dtype=float)
-        passes &= np.isnan(visits) | (visits >= min_visits)
-    return passes
-
-
 def _summary(
-    values: pd.DataFrame,
-    passes: np.ndarray,
-    fit_by: FitBy,
-    n_draws: int,
-    seed: int,
-    min_visits: int,
+    values: pd.DataFrame, fit_by: FitBy, n_draws: int, seed: int
 ) -> dict[str, float | str]:
-    """``unit_summary`` of one estimand's finite values (one per unit) that
-    pass the threshold (``passes``), with the threshold, the finite values it
-    left out and the units without a finite value beside it. With no such
-    value the summary is NaN, with no unit."""
+    """``unit_summary`` of one estimand's finite values (one per unit), with
+    the units without a finite value beside it. With no such value the
+    summary is NaN, with no unit."""
     finite = np.isfinite(values["estimate"].to_numpy(dtype=float))
-    kept = _indexed(values[passes], fit_by, "estimate")
-    if np.isfinite(kept.to_numpy()).any():
+    kept = _indexed(values, fit_by, "estimate")
+    if finite.any():
         summary = unit_summary(kept, fit_by, n_draws=n_draws, seed=seed)
     else:
         summary = dict.fromkeys(_SUMMARY_NUMBERS, np.nan) | {
@@ -299,12 +283,7 @@ def _summary(
             "fit_by": fit_by,
             "n_units": 0,
         }
-    return {
-        **summary,
-        "min_visits": min_visits,
-        "n_units_below_min_visits": int((finite & ~passes).sum()),
-        "n_units_without_value": int((~finite).sum()),
-    }
+    return {**summary, "n_units_without_value": int((~finite).sum())}
 
 
 #: The entries of a summary that are NaN when no unit has a value.
@@ -312,9 +291,9 @@ _SUMMARY_NUMBERS = ("estimate", "low", "high", "sd", "n_days", "n_sessions", "da
 
 
 def summarize_estimands(
-    unit_values: pd.DataFrame, *, n_draws: int, seed: int, min_visits: int = 0
+    unit_values: pd.DataFrame, *, n_draws: int, seed: int
 ) -> pd.DataFrame:
-    """Each estimand over the units, for each kind and for their difference.
+    """Each value over the units, for each kind and for their difference.
 
     Parameters
     ----------
@@ -323,57 +302,26 @@ def summarize_estimands(
         fit.
     n_draws, seed : int
         The bootstrap's (``units.unit_summary``), the same for every row.
-    min_visits : int
-        The fewest visits of each outcome that every part of a window read
-        must have for a unit's value to enter the summary (the
-        ``visits_omitted`` and ``visits_rewarded`` columns; an outcome the
-        contrast does not read passes). The default, 0, is no threshold:
-        every finite value enters (the thirtieth round). ``support.MIN_UNITS``
-        (5) is the conventional value a caller may pass for a sensitivity
-        row. The threshold is the same for every estimand and kind. An
-        integer (a Python or NumPy integer, not a bool and not a float).
-        ``unit_summary`` gives every unit the same weight and does not read
-        the unit's standard error, so without a threshold a value whose
-        window has no visits of an outcome (a value held by the weak prior,
-        :func:`unit_estimands`) enters with the weight of a well-supported
-        one.
 
     Returns
     -------
     pd.DataFrame
         One row per estimand and tested (``SWR``, ``No SWR``, ``SWR minus No
-        SWR``): ``estimand_id``, ``tested``, the entries of
-        ``unit_summary`` (on the log scale; with ``fit_by`` and ``n_units``),
-        ``min_visits`` (the threshold used), ``n_units_below_min_visits``
-        (the units with a finite value that the threshold left out; 0 with
-        the default) and ``n_units_without_value`` (for a kind, the units of
-        the table whose estimate is not finite; for the difference, the
-        units of either kind without a finite difference, a unit that one
-        kind lacks included). The difference is taken unit by unit, over the units
-        where both kinds have a finite value and both pass the threshold; a
-        unit with a finite difference is counted as left out when either
-        kind is below it. The window tests (Q2 and the onset test) are
-        declared tests per animal only (``visit_rate.is_declared_test``, the
-        twenty-sixth round): at another unit they are left out here, and the
-        unit table keeps their values and counts as a description.
+        SWR``): ``estimand_id``, ``tested``, the entries of ``unit_summary``
+        (on the log scale; with ``fit_by`` and ``n_units``) and
+        ``n_units_without_value`` (for a kind, the units of the table whose
+        estimate is not finite; for the difference, the units of either kind
+        without a finite difference, a unit that one kind lacks included).
+        Every finite value enters; the difference is taken unit by unit,
+        over the units where both kinds have a finite value.
 
     Raises
     ------
     ValueError
         If a kind is missing, the values are of more than one unit of the fit
-        or of more than one setting (:func:`settings_id`), a unit has more
-        than one value of an estimand and kind, or ``min_visits`` is not an
-        integer of 0 or more.
+        or of more than one setting (:func:`settings_id`), or a unit has more
+        than one value of an estimand and kind.
     """
-    if (
-        isinstance(min_visits, bool | np.bool_)
-        or not isinstance(min_visits, int | np.integer)
-        or min_visits < 0
-    ):
-        raise ValueError(
-            f"min_visits must be an integer of 0 or more, not {min_visits!r}"
-        )
-    min_visits = int(min_visits)
     missing = set(KINDS) - set(unit_values["kind"])
     if missing:
         raise ValueError(f"no unit values of {sorted(missing)}")
@@ -382,38 +330,22 @@ def summarize_estimands(
     if len(settings) != 1:
         raise ValueError(
             f"unit values of {len(settings)} settings: the kinds' fits must share "
-            "every setting (prior SD, penalties, Q1 reference, cap, form, unit)"
+            "every setting (prior SD, penalties, form, unit)"
         )
     keys = [*_KEY, "estimand_id", "kind"]
     if unit_values.duplicated(keys).any():
         raise ValueError("a unit has more than one value of an estimand and kind")
     out = []
     for estimand_id, values in unit_values.groupby("estimand_id", sort=False):
-        if estimand_id in WINDOW_TESTS and not is_declared_test(estimand_id, fit_by):
-            continue
-        values = values.assign(passes=_passes(values, min_visits))
         for kind in KINDS:
             of_kind = values[values["kind"] == kind]
-            summary = _summary(
-                of_kind,
-                of_kind["passes"].to_numpy(),
-                fit_by,
-                n_draws,
-                seed,
-                min_visits,
-            )
+            summary = _summary(of_kind, fit_by, n_draws, seed)
             out.append({"estimand_id": estimand_id, "tested": kind, **summary})
         estimate = values.pivot(index=list(_KEY), columns="kind", values="estimate")
-        # As 1.0 and 0.0, so that a unit one kind lacks is NaN and fails,
-        # without a downcast of an object column.
-        passes = values.assign(passes=values["passes"].astype(float)).pivot(
-            index=list(_KEY), columns="kind", values="passes"
-        )
         wide = pd.DataFrame(
             {"estimate": estimate[KINDS[0]] - estimate[KINDS[1]]}
         ).reset_index()
-        both = (passes[list(KINDS)] == 1.0).all(axis=1).to_numpy()
-        summary = _summary(wide, both, fit_by, n_draws, seed, min_visits)
+        summary = _summary(wide, fit_by, n_draws, seed)
         out.append({"estimand_id": estimand_id, "tested": DIFFERENCE, **summary})
     return pd.DataFrame(out)
 
@@ -481,7 +413,8 @@ def difference_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     its simultaneous band: the outcome coefficient plus the arrival curve
     after a reward less the one after an omission, the log rate ratio after a
     reward at each time since arrival (``visit_rate.difference_curve_rows``,
-    on ``visit_rate.difference_grid``). Shown, not tested.
+    on the arrival clock's grid, ``visit_rate.clock_grid``). Shown, not
+    tested; its data counts are :func:`axis_count_table`'s.
 
     Returns
     -------
@@ -493,7 +426,7 @@ def difference_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     """
     if fit.model != "A" or fit.settings.reward_form != "by_outcome":
         raise ValueError("the difference curve is model A's by-outcome form's")
-    grid = difference_grid(fit.settings)
+    grid = clock_grid(ARRIVAL)
     C = difference_curve_rows(fit.design, grid)
     return _curve_rows(fit, C, grid, "time_since_arrival_s", seed)
 

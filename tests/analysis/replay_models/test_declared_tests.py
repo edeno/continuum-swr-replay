@@ -1,4 +1,4 @@
-"""The declared family of tests: thirteen estimands, each for SWR, No SWR and their difference."""
+"""The declared family of tests: nine estimands, each for SWR, No SWR and their difference."""
 
 from __future__ import annotations
 
@@ -12,9 +12,6 @@ from continuum_swr_replay.analysis.regression.contrasts import (
 from continuum_swr_replay.analysis.replay_models import declared_tests as dt
 
 SETTLED_IDS = {
-    "Q1",
-    "Q2",
-    "Q2-onset",
     "Q3a",
     "Q3b",
     "Q4a",
@@ -23,7 +20,6 @@ SETTLED_IDS = {
     "Q5b-var",
     "Q5b-n",
     "Q6",
-    "Q7a",
     "Q7b",
 }
 
@@ -34,14 +30,12 @@ def test_list_is_unique_and_complete() -> None:
     assert set(ids) == SETTLED_IDS
     for e in dt.ESTIMANDS:
         assert e.question and e.description and e.model
-        assert e.scale in ("log rate ratio", "log share ratio")
+        assert e.scale == "log share ratio"
         assert isinstance(
-            e.contrast,
-            dt.CurveContrast
-            | dt.SDChangeContrast
-            | dt.CoefficientContrast
-            | dt.OutcomeWindowContrast,
+            e.contrast, dt.CurveContrast | dt.SDChangeContrast | dt.CoefficientContrast
         )
+    # The rate model has no member (no declared time window).
+    assert not any(e.model.startswith("visit_rate") for e in dt.ESTIMANDS)
     # Each estimand is tested for SWR, for No SWR and for their difference.
     assert dt.TESTED == ("SWR", "No SWR", "SWR minus No SWR")
     assert len(dt.DECLARED_TESTS) == len(dt.ESTIMANDS) * len(dt.TESTED)
@@ -53,27 +47,12 @@ def test_list_is_unique_and_complete() -> None:
 
 
 def test_estimand_looks_up_by_id() -> None:
-    assert dt.estimand("Q2").contrast == dt.OutcomeWindowContrast(
-        "last_outcome_rewarded",
-        "s(time_since_visit_start_s):last_outcome_rewarded=1",
-        "s(time_since_visit_start_s):last_outcome_rewarded=0",
-        (4.0, 10.0),
+    assert dt.estimand("Q3a").contrast == dt.CoefficientContrast(
+        plus=("role[current]",)
     )
-    with pytest.raises(KeyError, match="Q8"):
-        dt.estimand("Q8")
-
-
-def test_the_reward_windows_are_declared_once() -> None:
-    """The twenty-sixth round's windows: Q2 over 4 to 10 s after arrival, the
-    onset test over 2 to 4 s; Q1 reads the arrival curve after an omission."""
-    assert dt.Q2_WINDOW_S == (4.0, 10.0)
-    assert dt.ONSET_WINDOW_S == (2.0, 4.0)
-    assert dt.estimand("Q2").contrast.window is dt.Q2_WINDOW_S
-    assert dt.estimand("Q2-onset").contrast.window is dt.ONSET_WINDOW_S
-    q1 = dt.estimand("Q1").contrast
-    assert q1.term == "s(time_since_visit_start_s):last_outcome_rewarded=0"
-    for window in (dt.Q2_WINDOW_S, dt.ONSET_WINDOW_S):
-        assert range_grid(*window).size > 1
+    for removed in ("Q8", "Q2"):
+        with pytest.raises(KeyError, match=removed):
+            dt.estimand(removed)
 
 
 def test_every_curve_contrast_lies_on_the_grid() -> None:
@@ -83,11 +62,9 @@ def test_every_curve_contrast_lies_on_the_grid() -> None:
                 assert range_grid(lo, hi).size >= 1
 
 
-def test_the_rate_clock_contrasts_are_the_declared_ranges() -> None:
-    q1, q7a = dt.estimand("Q1").contrast, dt.estimand("Q7a").contrast
-    assert (q1.first, q1.second) == ((2.0, 4.0), (0.0, 1.0))
-    assert (q7a.first, q7a.second) == ((0.0, 0.25), (1.0, 2.0))
-    assert dt.estimand("Q7b").contrast.first == q7a.first
+def test_the_curve_contrasts_are_the_declared_ranges() -> None:
+    q7b = dt.estimand("Q7b").contrast
+    assert (q7b.first, q7b.second) == ((0.0, 0.25), (1.0, 2.0))
     q5a = dt.estimand("Q5a").contrast
     assert q5a.first == (np.log(20.0), np.log(20.0))
     assert q5a.second == (np.log(3.0), np.log(3.0))
@@ -132,8 +109,6 @@ def test_no_contrast_reads_a_baseline() -> None:
         contrast = e.contrast
         if isinstance(contrast, dt.CoefficientContrast):
             names = [*contrast.plus, *contrast.minus]
-        elif isinstance(contrast, dt.OutcomeWindowContrast):
-            names = [contrast.coefficient, contrast.plus_term, contrast.minus_term]
         else:
             names = [contrast.term]
         for name in names:
