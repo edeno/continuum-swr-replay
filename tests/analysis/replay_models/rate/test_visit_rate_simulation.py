@@ -17,7 +17,6 @@ from continuum_swr_replay.analysis.regression.simulation import (
     OutsideScenario,
     Simulation,
 )
-from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_scenarios as sc,
@@ -25,6 +24,8 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
+
+COEF = vr.SECONDARY_ESTIMAND
 
 
 @pytest.fixture(scope="module")
@@ -43,17 +44,14 @@ def test_the_quick_list_runs_through_the_engine(quick, quick_result) -> None:
     summary = quick_result.summary
     assert list(dict.fromkeys(summary["scenario"])) == list(vs.SCENARIOS["SWR"])
     assert set(summary["model"]) == {"session_sd2"}
-    assert set(summary["estimand"]) == {"Q1", "Q1b", "Q2", "Q2-onset", "Q7a"}
+    assert set(summary["estimand"]) == {COEF}
     assert (summary["share_not_converged"] == 0.0).all()
-    # A unit without a value here lacks only the fitter's support of a term
-    # (the window counts give no unit a NaN; they mark it ``below_support``).
+    # A unit without a value here lacks only the fitter's support of a term.
     assert (summary["share_without_value"] == summary["without_value_support"]).all()
-    assert (summary.query("estimand == 'Q7a'")["share_without_value"] == 0.0).all()
     assert (summary["n_data_sets_with_estimate"] == 2).all()
     table = vs.table(quick_result, quick)
-    assert {"kind", "reward_form", "calibrate", "prior_sd", "truth_by_outcome"} <= set(
-        table.columns
-    )
+    assert {"kind", "reward_form", "calibrate", "prior_sd"} <= set(table.columns)
+    assert (table["reward_form"] == "coefficient").all()
     assert quick.attrs["allow_provisional"] == "simulation"
 
 
@@ -68,18 +66,18 @@ def test_the_same_seed_gives_the_same_table(quick, quick_result) -> None:
 
 
 def test_the_planted_values(quick) -> None:
-    """A constant ratio is the truth of every window and of the coefficient;
-    a later onset has no planted coefficient but real window truths; the
-    differing ratios' truth is the reduction of the sessions' own ratios."""
+    """A constant ratio is the truth of the coefficient; a later onset has
+    no planted coefficient; a drop before leaving plants none; the differing
+    ratios' truth is the reduction of the sessions' own ratios."""
     truths = quick.attrs["truths"]
     log_ratio = vs.LOG_RATIO["SWR"]
-    coef = vr.SECONDARY_ESTIMAND
-    for name, value in (("constant_ratio", log_ratio), ("no_effect", 0.0)):
-        assert truths[name]["pooled"][coef] == pytest.approx(value)
-        for window in ("Q2", "Q2-onset"):
-            assert truths[name]["by_outcome"][window] == pytest.approx(value)
-    assert np.isnan(truths["later_onset"]["pooled"][coef])
-    assert truths["later_onset"]["by_outcome"]["Q2-onset"] > 0.0
+    for name, value in (
+        ("constant_ratio", log_ratio),
+        ("no_effect", 0.0),
+        ("drop_before_leaving", 0.0),
+    ):
+        assert truths[name] == pytest.approx({COEF: value})
+    assert np.isnan(truths["later_onset"][COEF])
     keys = pd.DataFrame(
         list(quick.sessions), columns=["animal", "session_date", "epoch"]
     )
@@ -87,17 +85,15 @@ def test_the_planted_values(quick) -> None:
         keys, mean=log_ratio, animal_sd=0.2, session_sd=0.3, seed=vs.DIFFERING_SEED
     )
     per_animal = pd.Series(ratios).groupby(level=0).mean()
-    assert truths["differing_ratio"]["by_outcome"]["Q2"] == pytest.approx(
-        per_animal.mean()
-    )
-    assert truths["drop_before_leaving"]["by_outcome"]["Q7a"] == pytest.approx(-vs.DROP)
+    assert truths["differing_ratio"][COEF] == pytest.approx(per_animal.mean())
 
 
 def test_a_planted_coefficient_inside_the_model_is_recovered() -> None:
     """Ten synthetic sessions of 80 visits and about 2,000 events each, the
     rate flat on the clocks and 0.6 higher after a reward, planted on the
-    session-level model's design: Q2 of the session-level model is within 3
-    standard errors of 0.6 over four data sets (a simulation tolerance)."""
+    session-level model's design: the reward coefficient of the session-level
+    model is within 3 standard errors of 0.6 over four data sets (a
+    simulation tolerance)."""
     sessions = {}
     for a in range(5):
         for e in range(2):
@@ -113,16 +109,12 @@ def test_a_planted_coefficient_inside_the_model_is_recovered() -> None:
     inside = InsideScenario(
         "inside", {"(Intercept)": float(np.log(2000.0 / seconds)), vr.REWARD: 0.6}
     )
-    outside = OutsideScenario(
-        "outside",
-        _constant,
-        planted={"Q2": 0.6, "Q2-onset": 0.6, "Q1": 0.0, "Q1b": 0.0, "Q7a": 0.0},
-    )
+    outside = OutsideScenario("outside", _constant, planted={COEF: 0.6})
     result = engine.run(Simulation(models, sessions, [inside, outside], 4, 200, 3))
     table = result.summary.set_index(["scenario", "model", "estimand"])
     for row in (
-        table.loc[("inside", "session_sd2", "Q2")],
-        table.loc[("outside", "session_sd2", "Q2")],
+        table.loc[("inside", "session_sd2", COEF)],
+        table.loc[("outside", "session_sd2", COEF)],
     ):
         assert row["planted"] == pytest.approx(0.6)
         assert abs(row["bias"]) < 3 * row["sd"] / 2 + 0.01
@@ -205,61 +197,29 @@ def test_models_at_each_unit_on_the_same_draws(at_every_unit) -> None:
     assert units.loc["day_sd2", "size"] == 6 * 2 * n_estimands
     assert units.loc["animal_sd2", "size"] == 3 * 2 * n_estimands
     summary = result.summary.set_index(["model", "estimand"])
-    assert summary.loc[("animal_sd2", "Q2"), "planted"] == pytest.approx(
+    assert summary.loc[("animal_sd2", COEF), "planted"] == pytest.approx(
         vs.LOG_RATIO["SWR"]
     )
-    assert np.isfinite(summary.loc[("animal_sd2", "Q2"), "planted_unit"])
-    table = vs.table(result, at_every_unit).set_index(["model", "estimand"])
-    assert table.loc[("animal_sd2", "Q2"), "declared_test"]
-    assert not table.loc[("day_sd2", "Q2"), "declared_test"]
-    assert not table.loc[("session_sd2", "Q2-onset"), "declared_test"]
-    assert table.loc[("day_sd2", "Q7a"), "declared_test"]
-    assert not table.loc[("animal_sd2", "Q1b"), "declared_test"]
+    assert np.isfinite(summary.loc[("animal_sd2", COEF), "planted_unit"])
+    assert "declared_test" not in vs.table(result, at_every_unit).columns
 
 
-def test_the_window_truths_of_a_later_onset(at_every_unit) -> None:
-    """The later onset's window truths are the plain means over each window
-    of the planted difference ``f(s) - f(max(s - delay, 0))``, in closed
-    form: nonzero over 2 to 4 s, zero over 4 to 10 s (the planted arrival
-    curve is flat from 3 s); the coefficient has no truth (no ratio)."""
-    truth = at_every_unit.attrs["truths"]["later_onset"]
-
-    def difference(s):
-        s = np.asarray(s)
-        return vs.QUICK_CLOCKS.arrival(s) - vs.QUICK_CLOCKS.arrival(
-            np.maximum(s - vs.DELAY_S, 0.0)
-        )
-
-    for name, (lo, hi) in (("Q2", (4.0, 10.0)), ("Q2-onset", (2.0, 4.0))):
-        grid = np.linspace(lo, hi, round((hi - lo) * 100) + 1)
-        assert truth["by_outcome"][name] == pytest.approx(np.mean(difference(grid)))
-    assert truth["by_outcome"]["Q2"] == 0.0
-    assert truth["by_outcome"]["Q2-onset"] > 0.01
-    assert np.isnan(truth["pooled"][vr.SECONDARY_ESTIMAND])
-
-
-def test_the_coefficient_form_is_a_run_of_its_own() -> None:
-    """The secondary value's run: the coefficient form at each unit, its one
-    estimand, planted from the coefficient's projection."""
-    run = vs.simulation(
-        False,
-        1,
-        {
-            "synthetic": SMALL,
-            "reward_form": "coefficient",
-            "n_data_sets": 2,
-            "n_draws": 50,
-            "prior_sds": (2.0,),
-        },
-    )
-    assert {tuple(m.estimands) for m in run.models} == {(vr.SECONDARY_ESTIMAND,)}
+def test_only_the_coefficient_form_runs(at_every_unit) -> None:
+    """The run is of the coefficient form at each unit, its one estimand,
+    planted from the coefficient's projection. The by-outcome form has no
+    scalar value (no declared window), so its run is refused."""
+    run = at_every_unit
+    assert {tuple(m.estimands) for m in run.models} == {(COEF,)}
     constant = run.scenarios[vs.SCENARIOS["SWR"].index("constant_ratio")]
     model = run.models[0]
-    assert engine.planted_value(
-        constant, model, vr.SECONDARY_ESTIMAND
-    ) == pytest.approx(vs.LOG_RATIO["SWR"])
+    assert engine.planted_value(constant, model, COEF) == pytest.approx(
+        vs.LOG_RATIO["SWR"]
+    )
+    assert vs.Config().reward_form == "coefficient"
     with pytest.raises(ValueError, match="reward_form"):
         vs.Config(reward_form="time_varying")
+    with pytest.raises(ValueError, match="no scalar value"):
+        vs.Config(reward_form="by_outcome")
 
 
 def test_the_curves_are_calibrated_at_the_unit() -> None:
@@ -285,77 +245,11 @@ def test_the_curves_are_calibrated_at_the_unit() -> None:
         assert penalty.rows["fit_by"] == "animal"
 
 
-def test_the_engine_reads_the_window_support_rule() -> None:
-    """Visits after an omission of 2.5 to 5.9 s: Q2's 6 to 8 s part has no
-    row after an omission in any unit, so the engine marks every unit's Q2
-    ``below_support`` (the counts of ``visit_rate.window_support`` against
-    ``support.MIN_UNITS``) and keeps its value, as the statistics keep it;
-    the onset test is not marked."""
-    run = vs.simulation(
-        False,
-        1,
-        {
-            "synthetic": (3, 2, 2, 30, 120.0, (1.0, 12.0), (2.5, 5.9)),
-            "fit_by": ("day",),
-            "n_data_sets": 2,
-            "n_draws": 50,
-            "prior_sds": (2.0,),
-        },
-    )
-    assert all(m.support is not None for m in run.models)
-    result = engine.run(run, scenarios=["constant_ratio"])
-    summary = result.summary.set_index("estimand")
-    assert summary.loc["Q2", "without_value_support"] == 0.0
-    assert summary.loc["Q2", "share_without_value"] == 0.0
-    assert summary.loc["Q2-onset", "share_without_value"] == 0.0
-    assert summary.loc["Q2", "share_below_support"] == 1.0
-    assert summary.loc["Q2-onset", "share_below_support"] == 0.0
-    assert "share_below_support" in vs.table(result, run).columns
-    units = result.sessions.set_index("estimand")
-    assert units.loc["Q2", "below_support"].all()
-    assert np.isfinite(units.loc["Q2", "estimate"]).all()
-    assert not units.loc["Q2-onset", "below_support"].any()
-
-
-def test_the_hook_reads_both_outcomes_at_the_conventional_threshold(
-    make_visit_rows,
-) -> None:
-    """Rows in which Q2's window has 3 rewarded visits in each part and 5 or
-    more omitted ones: the hook says Q2 is below the threshold (it reads the
-    rewarded counts, and 3 is below ``MIN_UNITS``), and the onset test, with
-    every count at or above it, is not."""
-    rows = make_visit_rows(
-        ("rat0", "20200101", "02_r1"),
-        n_visits=200,
-        seed=3,
-        length_s=(1.5, 12.0),
-        omission_length_s=(1.5, 12.0),
-    )
-    s = rows[vr.ARRIVAL].to_numpy(dtype=float)
-    late_rewarded = (rows[vr.REWARD] == 1.0).to_numpy() & (s >= 4.0)
-    visits = rows.loc[late_rewarded, vr.UNIT].unique()
-    keep = set(visits[:3])
-    rows = rows[~late_rewarded | rows[vr.UNIT].isin(keep).to_numpy()]
-    rows = rows.reset_index(drop=True)
-    settings = vr.VisitRateSettings(fit_by="session")
-    found = vr.window_support([rows], settings)
-    q2 = found["Q2"]["reads"]
-    rewarded = [r["visits"] for r in q2 if r["outcome"] == 1]
-    omitted = [r["visits"] for r in q2 if r["outcome"] == 0]
-    assert 1 <= min(rewarded) < MIN_UNITS and min(omitted) >= MIN_UNITS
-    onset = found["Q2-onset"]["reads"]
-    assert min(r["visits"] for r in onset) >= MIN_UNITS
-    meets = vs.estimand_support(None, {"key": rows}, settings=settings)
-    assert meets["Q2"] is False
-    assert meets["Q2-onset"] is True
-
-
 def test_the_drop_before_small_movements_is_in_the_list() -> None:
     """The scenario of a drop before every small movement is in both kinds'
-    lists, last (so that the other scenarios keep their seeds), with Q7a
-    planted at 0."""
+    lists, last (so that the other scenarios keep their seeds), with the
+    coefficient planted at 0."""
     for kind in ("SWR", "No SWR"):
         assert vs.SCENARIOS[kind][-1] == "drop_before_small_movements"
     run = vs.simulation(True, 1)
-    truth = run.attrs["truths"]["drop_before_small_movements"]["by_outcome"]
-    assert truth["Q7a"] == 0.0 and truth["Q2"] == 0.0
+    assert run.attrs["truths"]["drop_before_small_movements"] == {COEF: 0.0}

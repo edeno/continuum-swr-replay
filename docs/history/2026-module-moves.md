@@ -1071,3 +1071,26 @@ The lead (2026-11-26, 19:15): "no just two". The rate model has two clocks. Path
 | the stretch targets of `CLOCK_TARGETS` (removed) | none | e680cffd |
 | `visit_rate_simulation` scenario `"drop_before_small_movements"` and the stretch column of `synthetic_visit_rows` (removed in e680cffd) | restored, last in both kinds' lists | a2982704 |
 | `tests/analysis/replay_models/rate/test_visit_rate.py::test_third_clock_rule`, `::test_third_clock_rule_at_its_boundary`, `::test_third_clock_rule_counts_units`; `test_visit_rate_statistics.py::test_q7a_with_and_without_the_third_clock`; `test_visit_rate_scenarios.py::test_a_stretch_curve_enters_the_rate` (removed) | none | e680cffd |
+
+## The rate model's declared windows removed, 2026-11-29
+
+The lead (2026-11-29, 02:56): "I don't think we have to be arbitrarily setting windows here. We can
+describe the effect and the variability." The record is the thirty-first round of
+`docs/design/2026-11-20-regression-convention-and-figure04.md`. Paths are under
+`src/continuum_swr_replay/analysis/` unless a path says otherwise.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/declared_tests` estimands Q1, Q2, Q2-onset and Q7a, `OutcomeWindowContrast`, `Q2_WINDOW_S`, `ONSET_WINDOW_S` (removed) | none: the rate model has no declared test; its reward effect is the difference curve, `replay_models/rate/visit_rate.difference_curve_rows`, with its band | 03f1013c |
+| `replay_models/rate/visit_rate.RATE_ESTIMANDS`, `WINDOW_TESTS`, `WINDOW_TEST_UNIT`, `is_declared_test` (removed) | none | 03f1013c |
+| `visit_rate.window_contrast`, `window_reads`, `window_parts`, `window_support`, `WINDOW_SUPPORT`, `SUPPORT_PART_S` (removed) | `visit_rate.axis_counts` (`AXIS_COUNTS` in each record's `cohort_counts`) and `visit_rate_statistics.axis_count_table`: the visits and at-risk seconds of each last outcome at each point of each curve's axis | 03f1013c |
+| `visit_rate.ARRIVAL_CENTER_S` and the arrival curves' `center_on` (removed) | each arrival curve sums to zero over its outcome's pooled rows | 03f1013c |
+| `visit_rate.TIME_RANGE_CAPS_S`, `VisitRateSettings.max_time_since_arrival_s`, the cohort counts `bins_`/`events_beyond_time_range`, `..._beyond_time_range_before_leaving`, `visits_beyond_time_range_before_leaving` (removed) | none: no time cap | 03f1013c |
+| `visit_rate.Q1_REFERENCE_WINDOWS`, `VisitRateSettings.q1_reference_s` (removed) | none | 03f1013c |
+| `visit_rate.difference_grid`, `DIFFERENCE_STEP_S` | `visit_rate.clock_grid`, `CLOCK_GRID_STEP_S` (the grid of either clock) | 03f1013c |
+| `visit_rate.declared_contrasts` of the by-outcome form | refused (no scalar value); the coefficient form's reward coefficient (`SECONDARY_ESTIMAND`) stays | 03f1013c |
+| `rate/visit_rate_statistics.summarize_estimands(..., min_visits=)`, `_passes`, the summary columns `min_visits`, `n_units_below_min_visits`, the unit table's `visits_omitted`, `visits_rewarded`, `at_risk_s_omitted`, `at_risk_s_rewarded` (removed) | every finite value enters the summary; `n_units_without_value` stays | 03f1013c |
+| `rate/visit_rate_scenarios.Planted.by_outcome`, `Planted.for_form`, `TRUTH_OF_FORM`, `WINDOWS`, `window_means`, `PlantedClocks.curve_values`, the `q1_reference_s` argument of every scenario (removed) | `Planted.pooled`, the reward coefficient's truth | 03f1013c |
+| `rate/visit_rate_simulation.estimand_support`, the by-outcome run, the table columns `truth_by_outcome`, `truth_pooled`, `declared_test` (removed) | the coefficient form's run only (`Config.reward_form="coefficient"`); a run of the by-outcome form is refused | 03f1013c |
+| `regression/simulation.Model.support`, the `sessions` column `below_support`, the summary column `share_below_support`, and the warning of `scripts/checks/run_simulations.py` on it (removed) | none | ccd60c0a |
+| `regression/terms.Smooth.center_on` (removed) | none: a smooth sums to zero over its pooled rows (of its level) | cb58dabd |

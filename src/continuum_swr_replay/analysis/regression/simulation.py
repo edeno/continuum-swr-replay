@@ -73,10 +73,8 @@ The tables of a run (:class:`SimulationResult`):
   its numbers of sessions and events, the fit's ``status`` and ``no_fit``, the
   estimate and its standard error, ``without_value`` (empty when the unit has
   a value; otherwise the record's ``no_fit`` code, or the ``left_out`` code
-  of the first coefficient of the estimand that the fit left out),
-  ``below_support`` (True where the model's own hook, ``Model.support``, says
-  the unit is below its conventional threshold; the value is kept, and
-  ``without_value`` names the fitter's causes only) and the record's ``edf``;
+  of the first coefficient of the estimand that the fit left out) and the
+  record's ``edf``;
 - ``data_sets``: one row per (scenario, model, data set, estimand): the two
   planted values, ``unit_summary``'s estimate, interval and day-level p, the
   units and sessions used, whether the interval holds each planted value
@@ -171,18 +169,6 @@ class Model:
         several sessions; a fit's ``c`` is :meth:`.terms.Design.contrast_on`).
     fit_by : {"session", "day", "animal"}
         The unit of the fit.
-    support : callable or None
-        Whether a unit's data meet the model's own conventional threshold for
-        each estimand, beyond the fitter's support rule: ``support(record,
-        sessions)``, the unit's :class:`.record.FitRecord` and its sessions'
-        rows (those with rows in the fit, keyed by session) -> estimand name
-        -> whether the unit meets it; an estimand it does not name meets it.
-        It is a description, not a filter (the thirtieth round: no threshold
-        before the last step): a unit below it keeps its value, and the
-        ``sessions`` table marks it ``below_support``; the reductions use
-        every value. It reads no outcome. A module-level function (or a
-        ``functools.partial`` of one), so that a process pool can send it.
-        None: no unit is marked.
     """
 
     name: str
@@ -192,10 +178,6 @@ class Model:
     unit: str
     estimands: Mapping[str, np.ndarray]
     fit_by: FitBy = "session"
-    support: (
-        Callable[[FitRecord, Mapping[SessionKey, pd.DataFrame]], Mapping[str, bool]]
-        | None
-    ) = None
 
     def __post_init__(self) -> None:
         n_coef = len(self.design.coef_names)
@@ -670,33 +652,14 @@ def _n_sessions(record: FitRecord) -> int:
     return sum(entry["n_rows"] > 0 for entry in record.sessions)
 
 
-def _model_support(
-    model: Model, record: FitRecord, sessions: Mapping[SessionKey, pd.DataFrame]
-) -> Mapping[str, bool]:
-    """Whether one unit meets the model's own threshold for each estimand
-    (``Model.support``); every estimand meets it without a hook."""
-    if model.support is None:
-        return {}
-    keys = [
-        (e["animal"], e["session_date"], e["epoch"])
-        for e in record.sessions
-        if e["n_rows"] > 0
-    ]
-    return model.support(record, {key: sessions[key] for key in keys})
-
-
 def _session_rows(
-    model: Model,
-    records: Sequence[FitRecord],
-    base: dict,
-    sessions: Mapping[SessionKey, pd.DataFrame],
+    model: Model, records: Sequence[FitRecord], base: dict
 ) -> tuple[list[dict], dict[str, np.ndarray]]:
     """The ``sessions`` table's rows of one model and data set, one per unit
     of the fit, and each estimand's unit estimates, shape ``(n_units,)``."""
     rows, estimates = [], {name: [] for name in model.estimands}
     for record in records:
         coef, vcov = np.asarray(record.coef), np.asarray(record.vcov)
-        meets = _model_support(model, record, sessions)
         for name, c in model.estimands.items():
             left = [record.left_out[n] for n in model.used(c) if n in record.left_out]
             cause = record.no_fit or (left[0] if left else "")
@@ -720,7 +683,6 @@ def _session_rows(
                     "status": record.status,
                     "no_fit": record.no_fit,
                     "without_value": cause,
-                    "below_support": not meets.get(name, True),
                     "estimate": estimate,
                     "se": se,
                     "edf": record.edf,
@@ -823,7 +785,7 @@ def _unit_targets(
         table_sha256={},
         fit_by=model.fit_by,
     )
-    _, estimates = _session_rows(model, records, {}, sessions)
+    _, estimates = _session_rows(model, records, {})
     return {
         name: unit_estimate(unit_values(values, records), records[0].fit_by)
         for name, values in estimates.items()
@@ -888,7 +850,7 @@ def _run_task(
             else _unit_targets(model, simulation.sessions, means)
         )
         base = {"scenario": scenario.name, "model": model.name, "data_set": i}
-        rows, estimates = _session_rows(model, records, base, simulation.sessions)
+        rows, estimates = _session_rows(model, records, base)
         session_rows += rows
         for name, values in estimates.items():
             planted = planted_value(scenario, model, name)
@@ -1073,7 +1035,6 @@ SUMMARY_COLUMNS = (
     "coverage_unit_se",
     "n_units_used_mean",
     "share_sessions_unused",
-    "share_below_support",
 )
 
 
@@ -1124,12 +1085,8 @@ def summarize(
     unit fits tried (status not ``not fitted``) that did not converge. A
     session dropped from a day or an animal that keeps a value is in none of
     them. Each cause is the fitter's (a ``no_fit`` code, or a coefficient
-    the fit left out, ``support`` among them for the fitter's support rule):
-    since the thirtieth round (2026-11-29) a model's own hook
-    (``Model.support``) is no cause, so tables written before that change are
-    not comparable on ``share_without_value`` and ``without_value_support``.
-    ``share_below_support`` is the share of units whose value the hook marks
-    ``below_support`` (kept, and in the reductions). Over the sessions: ``n_sessions`` is the cohort's,
+    the fit left out, ``support`` among them for the fitter's support rule).
+    Over the sessions: ``n_sessions`` is the cohort's,
     ``n_sessions_used_min`` and ``n_sessions_used_mean`` the sessions in the
     estimates, and ``share_sessions_unused``, ``1 - n_sessions_used_mean /
     n_sessions``, the mean share of the cohort's sessions an estimate leaves
@@ -1201,9 +1158,6 @@ def summarize(
                 "n_units_used_mean": float(group["n_units_used"].mean()),
                 "share_sessions_unused": 1.0
                 - float(group["n_sessions_used"].mean()) / len(simulation.sessions),
-                "share_below_support": float(
-                    np.mean(fits["below_support"].to_numpy(dtype=bool))
-                ),
             }
         )
     return pd.DataFrame(out, columns=list(SUMMARY_COLUMNS))

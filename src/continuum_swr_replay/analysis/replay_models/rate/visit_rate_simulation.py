@@ -8,10 +8,11 @@ Each run fits the same drawn data sets at every unit of ``Config.fit_by``
 (``"session"``, ``"day"`` and ``"animal"`` by default: one model per unit and
 prior SD, named ``<fit_by>_sd<SD>``; the decided units are the day and the
 animal, the convention's twenty-fourth round, and the session is the earlier
-design, kept for comparison), in one reward form (``Config.reward_form``: the
-declared by-outcome form, or the coefficient form whose one coefficient is
-the secondary value; the engine fits only models of one design together, so
-the two forms are two runs on the same draws).
+design, kept for comparison), in the coefficient form (``Config.reward_form``),
+whose one value is the reward coefficient. The by-outcome form has no scalar
+value since its declared windows were removed (the convention's thirty-first
+round): the engine reduces scalar values only, so a run of that form is
+refused. A simulation of its curves is not built yet.
 
 ``scripts/checks/run_simulations.py --model visit_rate --config CONFIG`` runs
 it. :func:`simulation` builds one run for one kind of event:
@@ -33,9 +34,7 @@ it. :func:`simulation` builds one run for one kind of event:
   outside scenario of the engine: its expected counts and its planted values;
 - the models: model A of the run's form at each unit of ``Config.fit_by``
   and each prior SD of :data:`PRIOR_SDS`, all fitted to the same data sets.
-  The by-outcome form's estimands are the declared Q1 (reference window 0 to
-  1 s), Q2, Q2-onset and Q7a, and Q1b (Q1 against 1 to 2 s); the coefficient
-  form's is the secondary reward coefficient (``visit_rate.SECONDARY_ESTIMAND``);
+  The estimand is the reward coefficient (``visit_rate.SECONDARY_ESTIMAND``);
 - the curves' log penalties: with ``Config.calibrate``, each curve of the
   form (``VisitRateSettings.curves``) calibrated at each decided unit (a day
   and an animal; the session, kept for comparison, stays at the provisional
@@ -52,14 +51,11 @@ it. :func:`simulation` builds one run for one kind of event:
   configuration) fits at the provisional values.
 
 The planted values (each scenario's truth for each model,
-``visit_rate_scenarios.Planted.for_form``): each session's truth of the
-run's form reduced as the estimates are, session -> recording day ->
-animal, the animals' mean (``planted``); the engine adds ``planted_unit``,
-the unit model fitted to the expected counts. For the by-outcome form the
-window truths are the plain means of the planted reward effect over each
-window (in closed form for every scenario whose effect depends on the time
-since arrival only, the later onset among them); for the coefficient form,
-the projection's coefficient, NaN for the later onset (no ratio is planted).
+``visit_rate_scenarios.Planted.pooled``): each session's truth reduced as
+the estimates are, session -> recording day -> animal, the animals' mean
+(``planted``); the engine adds ``planted_unit``, the unit model fitted to the
+expected counts. The truth is the projection's coefficient, NaN for the later
+onset (no ratio is planted).
 
 Which truths depend on the real outcome. On the real cohort, every scenario's
 planted clock curves are shaped by the stored model-free curves of the real
@@ -71,10 +67,8 @@ effects. The rate table's does (:data:`TRUTH_FROM_REAL_COUNTS`): its planted
 rate is a tabulation of the rows' REAL counts by outcome and both clocks
 (:func:`_rate_table`), and its "planted" values are unpenalized Poisson
 projections onto that tabulation (``visit_rate_scenarios.rate_table_truth``):
-for the by-outcome form, Q1, Q2, Q2-onset and Q7a from the projection with an
-arrival step for each outcome (the by-outcome projection); for the
-coefficient form, the reward coefficient of the projection with one arrival
-step and the coefficient. In substance they are the real data's pooled
+the reward coefficient of the projection with one arrival step and the
+coefficient. In substance they are the real data's pooled
 model-free values, not a chosen truth. They are not a result and are
 not to be quoted; the table carries ``truth_from_real_counts`` on its rows
 and the run's ``attrs`` the same note.
@@ -112,7 +106,6 @@ from continuum_swr_replay.analysis.regression.simulation import (
     Simulation,
     SimulationResult,
 )
-from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Smooth,
@@ -141,7 +134,6 @@ __all__ = [
     "shaped_clocks",
     "simulation",
     "smoothed_log_rate",
-    "estimand_support",
     "model_name",
     "spread_sessions",
     "table",
@@ -162,15 +154,7 @@ FIT_BYS: tuple[str, ...] = ("session", "day", "animal")
 #: value that section ran there). On :data:`VALIDATION_COHORT` the search
 #: reaches every target (measured 2026-11-26). The calibration still stops
 #: when a unit's first fit fails at a trial penalty
-#: (``docs/known_issues/calibration_stops_at_a_failed_fit.md``). With the
-#: arrival curves centered on Q2's window (``visit_rate.ARRIVAL_CENTER_S``),
-#: in a unit whose rows after an omission do not reach the window about 0.4 to
-#: 0.9 edf moves into the omitted curve's term (the review's simulation
-#: numbers on synthetic rows: 4.70 against 4.09 with the curves centered on
-#: the rows), so a target for that curve at the day unit means a slightly
-#: stiffer penalty than the same number meant with row centering; in units
-#: with support the edfs are equal to 3 decimals. The declared-penalty step on
-#: the real rows must calibrate the day unit with this in view. The
+#: (``docs/known_issues/calibration_stops_at_a_failed_fit.md``). The
 #: coefficient form's shared arrival curve takes the arrival curves' target.
 CLOCK_TARGETS: dict[str, dict[str, float]] = {
     "day": {
@@ -246,11 +230,8 @@ QUICK_COHORT = (5, 2, 1, 40, 150.0, (1.5, 12.0), None)
 #: The first validation's synthetic cohort (the author's sizes): five
 #: animals of four days of two sessions, 100 visits and 200 expected events
 #: a session; visits after an omission shorter (0.5 to 12 s against 1 to
-#: 14 s), so that the windows' omission side comes from the visits that last
-#: into them: about 220 visits after an omission reach 4 s in an animal (the
-#: real animals have 146 to 429 in 4 to 10 s; the twenty-sixth round) and
-#: about 55 reach 10 s, so that no part of Q2's window lies beyond every
-#: visit after an omission.
+#: 14 s), as the real visits after an omission are shorter (the twenty-sixth
+#: round).
 VALIDATION_COHORT = (5, 4, 2, 100, 200.0, (1.0, 14.0), (0.5, 12.0))
 #: The quick configuration's planted curves: a rise after arrival and a drop
 #: before leaving.
@@ -271,8 +252,9 @@ class Config:
     Attributes
     ----------
     kind : {"SWR", "No SWR"}
-    reward_form : {"by_outcome", "coefficient"}
-        The form of the run's models (``visit_rate.REWARD_FORMS``).
+    reward_form : {"coefficient"}
+        The form of the run's models: the coefficient form, the only one
+        with a scalar value (module docstring).
     fit_by : tuple of str
         The units of the fit, one model each (:data:`FIT_BYS`).
     calibrate : bool
@@ -293,7 +275,7 @@ class Config:
     """
 
     kind: str = "SWR"
-    reward_form: str = "by_outcome"
+    reward_form: str = "coefficient"
     fit_by: tuple[str, ...] = FIT_BYS
     calibrate: bool = False
     sessions_per_animal: int | None = None
@@ -307,6 +289,11 @@ class Config:
         if self.reward_form not in vr.REWARD_FORMS:
             raise ValueError(
                 f"reward_form {self.reward_form!r} not in {vr.REWARD_FORMS}"
+            )
+        if self.reward_form != "coefficient":
+            raise ValueError(
+                f"reward_form {self.reward_form!r} has no scalar value to simulate "
+                "(no declared window); only the coefficient form runs"
             )
         object.__setattr__(self, "fit_by", tuple(self.fit_by))
         object.__setattr__(self, "prior_sds", tuple(self.prior_sds))
@@ -641,12 +628,11 @@ def _scenario_truth(
     clocks: sc.PlantedClocks,
     kind: str,
     total: float,
-    q1_reference_s: tuple[float, float],
     log_ratios: Mapping[SessionKey, float],
     table: sc.RateTable,
 ) -> sc.Planted:
     """One session's planted scenario."""
-    common = {"total": total, "q1_reference_s": q1_reference_s}
+    common = {"total": total}
     if name == "rate_table":
         return sc.rate_table_truth(rows, table, **common)
     if name == "no_effect":
@@ -686,21 +672,11 @@ def _session_planted(
     log_ratios: Mapping[SessionKey, float],
     table: sc.RateTable,
 ) -> dict[str, dict]:
-    """Each scenario's expected counts and truths in one session:
-    the pooled and omission-side truths with Q1 at both reference windows."""
+    """Each scenario's expected counts and truth in one session."""
     out = {}
     for name in names:
-        planted = _scenario_truth(
-            name, rows, clocks, kind, total, (0.0, 1.0), log_ratios, table
-        )
-        later = _scenario_truth(
-            name, rows, clocks, kind, total, (1.0, 2.0), log_ratios, table
-        )
-        out[name] = {
-            "expected": planted.expected,
-            "pooled": dict(planted.pooled),
-            "by_outcome": {**planted.by_outcome, "Q1b": later.by_outcome["Q1"]},
-        }
+        planted = _scenario_truth(name, rows, clocks, kind, total, log_ratios, table)
+        out[name] = {"expected": planted.expected, "pooled": dict(planted.pooled)}
     return out
 
 
@@ -742,37 +718,6 @@ def _planted_of(model: Model, *, values: Mapping[str, float]) -> float:
 
 
 # --- The models ------------------------------------------------------------------
-
-
-def _estimands(design, settings: vr.VisitRateSettings) -> dict[str, np.ndarray]:
-    """The estimands of the run's form on a design: the by-outcome form's
-    declared Q1 (reference window 0 to 1 s), Q2, Q2-onset and Q7a, and Q1b
-    (Q1 against 1 to 2 s); the coefficient form's secondary reward
-    coefficient."""
-    c = vr.declared_contrasts(design, replace(settings, q1_reference_s=(0.0, 1.0)))
-    if settings.reward_form == "coefficient":
-        return c
-    later = vr.declared_contrasts(design, replace(settings, q1_reference_s=(1.0, 2.0)))
-    return {**c, "Q1b": later["Q1"]}
-
-
-def estimand_support(
-    record, sessions: Mapping[SessionKey, pd.DataFrame], *, settings
-) -> dict[str, bool]:
-    """Whether each of the by-outcome form's estimands meets the conventional
-    threshold in one unit: every part of every window read
-    (``visit_rate.window_support``) has at least ``support.MIN_UNITS``
-    visits; Q1b with Q1's reads at the 1 to 2 s reference. The engine's
-    ``Model.support``: a unit below it keeps its value, marked beside it, as
-    the statistics keep it (``visit_rate_statistics.summarize_estimands``
-    applies no threshold by default; ``min_visits=MIN_UNITS`` is this one)."""
-    reads = dict(vr.window_reads(settings))
-    reads["Q1b"] = vr.window_reads(replace(settings, q1_reference_s=(1.0, 2.0)))["Q1"]
-    found = vr.window_support(list(sessions.values()), settings, reads)
-    return {
-        name: all(r["visits"] >= MIN_UNITS for r in entry["reads"])
-        for name, entry in found.items()
-    }
 
 
 def _settings(
@@ -818,13 +763,8 @@ def _models(
                     Poisson(),
                     vr.RESPONSE,
                     vr.UNIT,
-                    _estimands(design, settings),
+                    vr.declared_contrasts(design, settings),
                     fit_by=fit_by,
-                    support=(
-                        partial(estimand_support, settings=settings)
-                        if config.reward_form == "by_outcome"
-                        else None
-                    ),
                 )
             )
     return models
@@ -1030,8 +970,8 @@ def simulation(
     Parameters
     ----------
     quick : bool
-        The quick configuration (:data:`QUICK`) with ``config``'s kind and
-        reward form, whatever else ``config`` says.
+        The quick configuration (:data:`QUICK`) with ``config``'s kind,
+        whatever else ``config`` says.
     workers : int
         Processes for building the rows, the planted values and the
         calibration.
@@ -1046,7 +986,7 @@ def simulation(
     """
     config = Config(**dict(config or {}))
     if quick:
-        config = replace(QUICK, kind=config.kind, reward_form=config.reward_form)
+        config = replace(QUICK, kind=config.kind)
     kind = config.kind
     names = SCENARIOS[kind]
     if config.synthetic is not None:
@@ -1091,21 +1031,17 @@ def simulation(
         rows_out[key] = rows.assign(
             **{f"expected_{n}": planted[key][n]["expected"] for n in names}
         )
-    form = sc.TRUTH_OF_FORM[config.reward_form]
     scenarios, truths = [], {}
     for name in names:
-        by_session = {key: planted[key][name] for key in sessions}
+        by_session = {key: planted[key][name]["pooled"] for key in sessions}
         truth = {
-            form: {
-                e: _balanced({k: v[form][e] for k, v in by_session.items()})
-                for e in next(iter(by_session.values()))[form]
-            }
-            for form in ("by_outcome", "pooled")
+            e: _balanced({k: v[e] for k, v in by_session.items()})
+            for e in next(iter(by_session.values()))
         }
         truths[name] = truth
         planted_values = {
-            e: partial(_planted_of, values={m.name: truth[form][e] for m in models})
-            for e in truth[form]
+            e: partial(_planted_of, values={m.name: truth[e] for m in models})
+            for e in truth
         }
         scenarios.append(
             OutsideScenario(
@@ -1170,28 +1106,13 @@ def simulation(
 
 def table(result: SimulationResult, simulation: Simulation) -> pd.DataFrame:
     """The engine's summary with the run's kind, reward form and calibration,
-    each model's prior SD (its unit is the engine's ``fit_by``), the truths of
-    both forms beside the planted value (``truth_by_outcome``,
-    ``truth_pooled``; NaN where a form has no such estimand),
-    ``truth_from_real_counts`` (:data:`TRUTH_FROM_REAL_COUNTS`) and
-    ``declared_test`` (``visit_rate.is_declared_test``: the window tests are
-    declared at the animal unit only; their session and day rows are kept as
-    a check)."""
+    each model's prior SD (its unit is the engine's ``fit_by``) and
+    ``truth_from_real_counts`` (:data:`TRUTH_FROM_REAL_COUNTS`)."""
     config = simulation.attrs["config"]
-    truths = simulation.attrs["truths"]
     out = result.summary.copy()
     out.insert(0, "kind", config["kind"])
     out.insert(1, "reward_form", config["reward_form"])
     out.insert(2, "calibrate", config["calibrate"])
     out["prior_sd"] = [float(m.rpartition("_sd")[2]) for m in out["model"]]
     out["truth_from_real_counts"] = out["scenario"].isin(TRUTH_FROM_REAL_COUNTS)
-    out["declared_test"] = [
-        vr.is_declared_test(e, f)
-        for e, f in zip(out["estimand"], out["fit_by"], strict=True)
-    ]
-    for name in ("by_outcome", "pooled"):
-        out[f"truth_{name}"] = [
-            truths[s][name].get(e, np.nan)
-            for s, e in zip(out["scenario"], out["estimand"], strict=True)
-        ]
     return out

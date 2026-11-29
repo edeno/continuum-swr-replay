@@ -12,7 +12,7 @@ other term (the clock curves, the reward terms, model D's lag curve) is
 shared.
 
 - Model A: ``f_s(time since the first poke-in) + f_u(time until the final
-  poke-out) + beta * last_outcome_rewarded`` (in the declared by-outcome form,
+  poke-out) + beta * last_outcome_rewarded`` (in the by-outcome form,
   ``f_s`` for each last outcome). Two clocks (DECIDED, lead, 2026-11-26: "no
   just two"); the time-bin table's ``time_until_stretch_end_s`` is not read.
 - Model D: the same smooths and, in place of the 0/1 term, a smooth curve over
@@ -21,27 +21,35 @@ shared.
 
 Each clock curve, and model D's lag curve, is a cubic P-spline at ONE fixed,
 declared log penalty, the same in every unit; no penalty is chosen from
-the data. The reward coefficient, the one simple tested coefficient, carries
-the weak penalty (a Normal prior of mean 0, ``terms.log_penalty_from_prior_sd``);
-the intercept is not penalized. Every model's design is checked by
-``support.require_tested_penalized`` with the terms its estimands read.
+the data. Each smooth sums to zero over its pooled rows (of its outcome, for
+an arrival curve of the by-outcome form). The reward coefficient carries the
+weak penalty (a Normal prior of mean 0, ``terms.log_penalty_from_prior_sd``;
+:data:`WEAK_PRIOR_SD`); the intercept is not penalized. Every model's design
+is checked by ``support.require_tested_penalized`` with the terms its curves
+and values read.
+
+The model has no declared time window (the convention's thirty-first round,
+lead, 2026-11-29: "I don't think we have to be arbitrarily setting windows
+here. We can describe the effect and the variability."). Its reward effect is
+the difference curve (:func:`difference_curve_rows`), shown with its band; its
+clocks are shown as curves. Beside every curve, each record holds the data
+counts along the curve's axis (:func:`axis_counts`): where the data are.
 
 The model's form has open questions. Each is a named setting below, in one
 place, with the values allowed; :class:`VisitRateSettings` holds one choice of
-each, and the model builds and fits for every allowed choice. The defaults
-are the declared form (the by-outcome form of the reward effect, Q1's
-declared reference window, all in-visit bins). The log penalties of the module (:data:`CLOCK_LOG_PENALTIES`) are
-provisional: :func:`fit_visit_rate` refuses them unless the caller says the
-fit is a test or a simulation; a real fit carries calibrated penalties
+each, and the model builds and fits for every allowed choice. The log
+penalties of the module (:data:`CLOCK_LOG_PENALTIES`) are provisional:
+:func:`fit_visit_rate` refuses them unless the caller says the fit is a test
+or a simulation; a real fit carries calibrated penalties
 (:class:`CalibratedPenalty`).
 
 The cohort step (:func:`cohort_rows`): ``visit_timebins`` of a session and
-kind -> ``select_visit_context`` (the only filter of the bins) -> the bins
-beyond the time range, if one is set, dropped and counted -> the rows with a
-missing covariate dropped and counted -> model D also drops the bins without
-ten known outcomes (:func:`model_d_rows`), counted. At the fit, model D drops
-every bin of a unit whose outcomes cannot identify the lag curve, judged on
-the unit's rows with each session's intercept (:func:`lag_curve_counts`),
+kind -> ``select_visit_context`` (the only filter of the bins) -> the rows
+with a missing covariate dropped and counted -> model D also drops the bins
+without ten known outcomes (:func:`model_d_rows`), counted. No bin is dropped
+for its time since arrival: the model has no time cap. At the fit, model D
+drops every bin of a unit whose outcomes cannot identify the lag curve, judged
+on the unit's rows with each session's intercept (:func:`lag_curve_counts`),
 counted. A unit's counts (its sessions' counts summed, and model D's of the
 unit) are added to its record's ``cohort_counts``, in model A's and model D's
 records alike. The two clocks that count down reference the future
@@ -91,14 +99,7 @@ from continuum_swr_replay.analysis.regression.terms import (
 )
 from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns, unit_key
 
-from ..declared_tests import (
-    BASELINES,
-    Q2_WINDOW_S,
-    CoefficientContrast,
-    CurveContrast,
-    OutcomeWindowContrast,
-    estimand,
-)
+from ..declared_tests import BASELINES
 from ..fit_by import BEHAVIOR_FIT_BY
 from ..visit_design import EVENT_KINDS, REWARD_LAG_COLUMNS, visit_timebins
 
@@ -112,20 +113,13 @@ __all__ = [
     "LEAVING",
     "MODELS",
     "MODEL_NAMES",
-    "Q1_REFERENCE_WINDOWS",
-    "RATE_ESTIMANDS",
     "SECONDARY_ESTIMAND",
-    "WINDOW_TESTS",
-    "WINDOW_TEST_UNIT",
-    "is_declared_test",
     "OMITTED_ARRIVAL_TERM",
     "ARRIVAL_BY_OUTCOME",
-    "ARRIVAL_CENTER_S",
     "RESPONSE",
     "REWARDED_ARRIVAL_TERM",
     "REWARD",
     "REWARD_FORMS",
-    "TIME_RANGE_CAPS_S",
     "UNIT",
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
@@ -147,15 +141,11 @@ __all__ = [
     "model_terms",
     "require_declared_penalized",
     "tested_terms",
-    "window_contrast",
-    "window_reads",
-    "window_support",
-    "window_parts",
-    "SUPPORT_PART_S",
-    "WINDOW_SUPPORT",
-    "DIFFERENCE_STEP_S",
+    "AXIS_COUNTS",
+    "CLOCK_GRID_STEP_S",
+    "axis_counts",
+    "clock_grid",
     "difference_curve_rows",
-    "difference_grid",
 ]
 
 # --- The columns the model reads -------------------------------------------
@@ -179,33 +169,10 @@ MODELS: tuple[str, ...] = ("A", "D")
 #: The model names in the records and in ``declared_tests``.
 MODEL_NAMES: dict[str, str] = {"A": "visit_rate_A", "D": "visit_rate_D"}
 
-#: The declared estimands this model answers (``declared_tests``), all read
-#: from model A's by-outcome form.
-RATE_ESTIMANDS: tuple[str, ...] = ("Q1", "Q2", "Q2-onset", "Q7a")
-
-#: The window tests of the by-outcome form (``declared_tests``: Q2 and the
-#: onset test), and the one unit at which they are declared tests: DECIDED
-#: (the twenty-sixth round, added with the lead's "ok"): "which is why the
-#: window tests are read per animal, not per day". At another unit their
-#: values are a description (:func:`is_declared_test`).
-WINDOW_TESTS: tuple[str, ...] = ("Q2", "Q2-onset")
-WINDOW_TEST_UNIT = "animal"
-
-
-def is_declared_test(estimand_id: str, fit_by: str) -> bool:
-    """Whether an estimand is a declared test of the rate model at a unit of
-    the fit: the declared estimands (:data:`RATE_ESTIMANDS`) at every unit,
-    but the window tests (:data:`WINDOW_TESTS`) at :data:`WINDOW_TEST_UNIT`
-    only."""
-    if estimand_id not in RATE_ESTIMANDS:
-        return False
-    return estimand_id not in WINDOW_TESTS or fit_by == WINDOW_TEST_UNIT
-
-
-#: The secondary value, read from model A's coefficient form: the one reward
-#: coefficient (the twenty-sixth round: kept for comparison with other
-#: studies, described as mixing the timing with the rate; not a declared
-#: test).
+#: The one value of model A's coefficient form: its reward coefficient. It
+#: is described as mixing the timing of the reward effect with the rate
+#: where the effect changes with time since arrival (the twenty-sixth
+#: round). No test is declared on it.
 SECONDARY_ESTIMAND = "reward_coefficient"
 
 # --- The bases -------------------------------------------------------------
@@ -250,11 +217,22 @@ ARRIVAL_BY_OUTCOME: dict[int, str] = {0: OMITTED_ARRIVAL_TERM, 1: REWARDED_ARRIV
 #: the reward coefficient and on every simple tested coefficient of the rate
 #: model, at whatever unit the model is fitted (the unit of the fit is the
 #: twenty-fourth round's: a recording day and an animal). The penalty is a
-#: Normal prior of mean 0 on the log rate ratio after a reward; its SD is this value, the author's call
+#: Normal prior of mean 0 on the reward coefficient; its SD is this value, the author's call
 #: under the lead's "pick a penalty that's reasonable", not a number the lead
 #: chose. An SD of 2 says that a rate ratio within a factor of about 50 either
 #: way is plausible (``exp(1.96 * 2)``). The log penalty is ``log(1 / SD^2)``
 #: (``terms.log_penalty_from_prior_sd``).
+#:
+#: OPEN (lead): with no declared window, no tested value of the by-outcome
+#: form reads the reward coefficient alone. There the penalty only keeps the
+#: fit finite (a unit whose rows of one outcome cannot set the coefficient).
+#: The coefficient is the difference curve less ``f_1 - f_0``, two curves
+#: centered each on its own outcome's pooled rows, so what it measures
+#: depends on that centering (and so on the other sessions in the run); the
+#: prior pulls it toward 0 and with it the difference curve. Where both
+#: outcomes' rows cover the arrival clock the pull is small. Where they do
+#: not, it moves the difference curve, most where the rows of an outcome are
+#: absent. Whether the penalty stays, and where it sits, is not decided.
 WEAK_PRIOR_SD = 2.0
 
 #: The stiffer and looser prior SDs reported beside :data:`WEAK_PRIOR_SD`
@@ -297,41 +275,26 @@ CLOCK_LOG_PENALTIES_ARE_PROVISIONAL = True
 #: ``allow_provisional``).
 PROVISIONAL_USES: tuple[str, ...] = ("test", "simulation")
 
-#: OPEN (lead): the time range of the model. None models every in-visit bin
-#: (the default); a cap keeps only the bins whose time since arrival is below
-#: it (candidate 10 s), and the arrival clock's range ends at the cap. The
-#: bins beyond the cap leave the model on both clocks, so Q7a is then read
-#: only from the visits, or the parts of visits, that end before the cap: a
-#: visit longer than the cap plus 2 s gives no bin to Q7a's windows. The
-#: cohort counts say how many bins, events and visits of the last 2 s before
-#: leaving the cap removes (:func:`cohort_rows`).
-TIME_RANGE_CAPS_S: tuple[float | None, ...] = (None, 10.0)
-
 #: DECIDED (lead, 2026-11-25, the convention's twenty-sixth round): the form of
 #: the reward effect. ``"by_outcome"`` (the default, the declared form): an
 #: arrival curve for each last outcome, each a smooth ``by`` the outcome with
-#: its own sum-to-zero constraint (over Q2's window, :data:`ARRIVAL_CENTER_S`,
-#: so that the outcome coefficient is Q2) and its own declared penalty, the outcome coefficient (the weak penalty) and the
+#: its own sum-to-zero constraint (over its outcome's pooled rows) and its own
+#: declared penalty, the outcome coefficient (the weak penalty) and the
 #: leaving curve shared by both outcomes: ``outcome +
 #: session + s(arrival, by = outcome) + s(leaving) + offset(log exposure)``.
 #: The outcome coefficient and the two centered curves identify the
 #: difference curve ``beta + f_1(s) - f_0(s)`` (the log rate ratio after a
 #: reward at time ``s`` since arrival, at the same time before leaving), so
 #: the reward effect may change with time since arrival, and only along it.
-#: Q2 and the onset test are its mean over declared windows, Q1 is read from
-#: the arrival curve after an omission (``declared_tests``).
+#: The difference curve does not depend on where the curves are centered
+#: when the outcome coefficient is not penalized; the weak penalty moves it
+#: (:data:`WEAK_PRIOR_SD`).
 #: ``"coefficient"``: one arrival curve for both outcomes and one reward
-#: coefficient. Its coefficient is the SECONDARY value
-#: (:data:`SECONDARY_ESTIMAND`), for comparison with other studies: where
-#: the effect changes with time since arrival it mixes the timing with the
-#: rate. The form of a shared curve plus a difference curve
+#: coefficient (:data:`SECONDARY_ESTIMAND`), for comparison with other
+#: studies: where the effect changes with time since arrival it mixes the
+#: timing with the rate. The form of a shared curve plus a difference curve
 #: (``"time_varying"``) was decided against (the same round) and removed.
 REWARD_FORMS: tuple[str, ...] = ("by_outcome", "coefficient")
-
-#: OPEN (lead): the reference window of Q1 (s since arrival). ``(0, 1)`` is
-#: the declared one (``declared_tests``, the default); ``(1, 2)`` the
-#: alternative, for a kind whose events rarely start in the first second.
-Q1_REFERENCE_WINDOWS: tuple[tuple[float, float], ...] = ((0.0, 1.0), (1.0, 2.0))
 
 
 @dataclass(frozen=True)
@@ -372,14 +335,9 @@ class VisitRateSettings:
         value for a sensitivity analysis).
     clock_penalty : {"declared", "stiffer", "looser"}
         Which of :data:`CLOCK_LOG_PENALTIES` the curves take.
-    max_time_since_arrival_s : float or None
-        :data:`TIME_RANGE_CAPS_S`. With a cap, Q7a is read only from the
-        visits that end before it (see there).
     reward_form : {"by_outcome", "coefficient"}
-        :data:`REWARD_FORMS`: the declared form (an arrival curve for each
-        outcome) or the secondary one (one coefficient).
-    q1_reference_s : tuple of float
-        :data:`Q1_REFERENCE_WINDOWS`.
+        :data:`REWARD_FORMS`: an arrival curve for each outcome (the
+        default) or one coefficient.
     fit_by : {"day", "animal", "session"}
         The unit of the fit, one for each run (DECIDED, the convention's
         twenty-fourth round): one of ``fit_by.BEHAVIOR_FIT_BY``, the units every
@@ -406,9 +364,7 @@ class VisitRateSettings:
 
     weak_prior_sd: float = WEAK_PRIOR_SD
     clock_penalty: Literal["declared", "stiffer", "looser"] = "declared"
-    max_time_since_arrival_s: float | None = None
     reward_form: Literal["by_outcome", "coefficient"] = "by_outcome"
-    q1_reference_s: tuple[float, float] = (0.0, 1.0)
     fit_by: FitBy = BEHAVIOR_FIT_BY[0]
     log_penalties: Mapping[str, float] | None = None
     calibrated_penalties: Mapping[tuple[str, str], CalibratedPenalty] | None = None
@@ -420,19 +376,8 @@ class VisitRateSettings:
             raise ValueError(
                 f"clock_penalty {self.clock_penalty!r} not in {CLOCK_PENALTY_SETTINGS}"
             )
-        if self.max_time_since_arrival_s not in TIME_RANGE_CAPS_S:
-            raise ValueError(
-                f"max_time_since_arrival_s {self.max_time_since_arrival_s} not in "
-                f"{TIME_RANGE_CAPS_S}"
-            )
         if self.reward_form not in REWARD_FORMS:
             raise ValueError(f"reward_form {self.reward_form!r} not in {REWARD_FORMS}")
-        reference = tuple(float(x) for x in self.q1_reference_s)
-        if reference not in Q1_REFERENCE_WINDOWS:
-            raise ValueError(
-                f"q1_reference_s {self.q1_reference_s} not in {Q1_REFERENCE_WINDOWS}"
-            )
-        object.__setattr__(self, "q1_reference_s", reference)
         fit_by_columns(self.fit_by)
 
     @property
@@ -481,10 +426,8 @@ class VisitRateSettings:
         return (ARRIVAL, LEAVING)
 
     def clock_range(self, clock: str) -> tuple[float, float]:
-        """A clock's basis range: the arrival clock's ends at the cap."""
+        """A clock's basis range (:data:`CLOCK_BASES`)."""
         lo, hi, _ = CLOCK_BASES[clock]
-        if clock == ARRIVAL and self.max_time_since_arrival_s is not None:
-            hi = min(hi, self.max_time_since_arrival_s)
         return lo, hi
 
 
@@ -513,30 +456,6 @@ def _clock_smooth(
     penalty = settings.log_penalty(kind, curve or clock)
     return Smooth(clock, lo, hi, basis.n_basis, penalty, **by)
 
-
-#: The points each arrival curve of the by-outcome form sums to zero over
-#: (``terms.Smooth.center_on``): the grid ``OutcomeWindowContrast`` averages
-#: over for Q2's window (``declared_tests.Q2_WINDOW_S``). Each curve's mean
-#: over Q2's window is then zero, so the outcome coefficient IS Q2, and the
-#: weak penalty (prior SD 2) sits on the tested log rate ratio: zero when the
-#: two curves are the same curve. THE COORDINATOR'S CALL (2026-11-26), for the
-#: twenty-fifth round's "every simple tested coefficient". Each session's
-#: intercept is then its log rate after an omission at the window's mean of
-#: the arrival curve, at the leaving curve's pooled mean (unpenalized, so the
-#: fit is the same model as with the curves centered on the rows, up to where
-#: the weak penalty sits).
-#:
-#: Where a unit's rows after an omission do not reach Q2's window, the weak
-#: penalty then holds most of the outcome coefficient (its edf about 0.2 to
-#: 0.6, not 0.99), about 0.4 to 0.9 edf moves into the omitted curve's term,
-#: and Q1, the onset test and Q7a move a little (at SD 2 by up to 0.028,
-#: 0.016 and 0.018, against standard errors of 0.54, 0.28 and 0.38); with
-#: support nothing changes (edf equal to 3 decimals). The review's simulation
-#: numbers on synthetic rows, 2026-11-26; ``docs/design/regression_fitter.md``,
-#: the ``center_on`` passage.
-ARRIVAL_CENTER_S: tuple[float, ...] = tuple(
-    float(x) for x in contrasts.range_grid(*Q2_WINDOW_S)
-)
 
 #: The last outcome as the ``by`` of the by-outcome form's arrival curves (a
 #: category used only as a ``by``, so not a term: its penalty is not read).
@@ -573,7 +492,6 @@ def model_terms(model: str, kind: str, settings: VisitRateSettings) -> list[Term
                 term,
                 by=_OUTCOME,
                 levels=(level,),
-                center_on=ARRIVAL_CENTER_S,
             )
             for level, term in ARRIVAL_BY_OUTCOME.items()
         ]
@@ -597,12 +515,11 @@ def model_terms(model: str, kind: str, settings: VisitRateSettings) -> list[Term
 
 
 def tested_terms(model: str, settings: VisitRateSettings) -> tuple[str, ...]:
-    """The terms and coefficients the model's estimands read: model A's
-    by-outcome form, its declared tests (Q1: the arrival curve after an
-    omission; Q2 and the onset test: the reward coefficient and both arrival
-    curves; Q7a: the leaving curve); model A's coefficient form, its
-    secondary value (the reward coefficient); model D's lag curve
-    (described, not tested)."""
+    """The terms and coefficients the model's curves and values read, each of
+    which must carry a fixed penalty: model A's by-outcome form, both arrival
+    curves, the leaving curve and the reward coefficient (the difference
+    curve and the clock curves); model A's coefficient form, its value (the
+    reward coefficient); model D's lag curve."""
     if _model(model) == "D":
         return (LAG_TERM,)
     if settings.reward_form == "by_outcome":
@@ -654,7 +571,7 @@ def build_visit_rate_design(
     return design
 
 
-# --- The declared tests on the model's own terms -----------------------------
+# --- The curves and values on the model's own terms ---------------------------
 
 
 def _probe(design: Design, n: int) -> pd.DataFrame:
@@ -712,241 +629,176 @@ def lag_curve_rows(design: Design) -> np.ndarray:
     return out
 
 
-def window_contrast(design: Design, contrast: OutcomeWindowContrast) -> np.ndarray:
-    """The ``c`` of an outcome window contrast (``declared_tests``): the
-    outcome coefficient plus the mean over the window, on
-    ``contrasts.range_grid``, of the rewarded arrival curve less the omitted
-    one.
-
-    Raises
-    ------
-    ValueError
-        If the window lies outside a curve's basis range (beyond it a clamped
-        smooth is flat), or the design lacks a term or the coefficient.
-    """
-    basis = design.basis_record()
-    grid = contrasts.range_grid(*contrast.window)
-    c = contrasts.coefficient_contrast(design.coef_names, (contrast.coefficient,))
-    for term, sign in ((contrast.plus_term, 1.0), (contrast.minus_term, -1.0)):
-        if term not in design.by_name:
-            raise ValueError(f"{term!r} is not in the design")
-        lo, hi = basis[term]["range"]
-        a, b = contrast.window
-        if a < lo - 1e-9 * (hi - lo) or b > hi + 1e-9 * (hi - lo):
-            raise ValueError(
-                f"the window [{a}, {b}] lies outside the term's range [{lo}, {hi}]"
-            )
-        c = c + sign * curve_rows(design, term)(grid).mean(axis=0)
-    return c
-
-
 def declared_contrasts(
     design: Design, settings: VisitRateSettings
 ) -> dict[str, np.ndarray]:
-    """The ``c`` of each estimand of model A's form.
-
-    The by-outcome form gives the declared estimands (:data:`RATE_ESTIMANDS`:
-    Q1, Q2, Q2-onset, Q7a), each read from ``declared_tests``; Q1's
-    reference window is the setting's (the declared ``(0, 1)`` by default).
-    A curve contrast is the range mean of its smooth over the contrast's
-    ranges (``contrasts.range_mean_contrast``), which must lie inside the
-    term's basis range; an outcome window contrast is
-    :func:`window_contrast`. The coefficient form gives the secondary value
-    alone (:data:`SECONDARY_ESTIMAND`, the reward coefficient).
+    """The ``c`` of the coefficient form's one value, its reward coefficient
+    (:data:`SECONDARY_ESTIMAND`).
 
     Returns
     -------
     dict of str to np.ndarray
-        Estimand id -> ``c``, shape ``(n_coef,)``.
+        :data:`SECONDARY_ESTIMAND` -> ``c``, shape ``(n_coef,)``.
 
     Raises
     ------
     ValueError
-        If a declared estimand is not of model A, or names a term or a
-        coefficient the design lacks.
+        For the by-outcome form, which has no scalar value: its reward effect
+        is the difference curve (:func:`difference_curve_rows`).
     """
-    if settings.reward_form == "coefficient":
-        return {
-            SECONDARY_ESTIMAND: contrasts.coefficient_contrast(
-                design.coef_names, (REWARD,)
-            )
-        }
-    out = {}
-    basis = design.basis_record()
-    for estimand_id in RATE_ESTIMANDS:
-        declared = estimand(estimand_id)
-        if declared.model != MODEL_NAMES["A"]:
-            raise ValueError(f"{estimand_id} is an estimand of {declared.model}")
-        contrast = declared.contrast
-        if estimand_id == "Q1":
-            contrast = replace(contrast, second=settings.q1_reference_s)
-        if isinstance(contrast, CurveContrast):
-            if contrast.term not in design.by_name:
-                raise ValueError(
-                    f"{estimand_id}: {contrast.term!r} is not in the design"
-                )
-            out[estimand_id] = contrasts.range_mean_contrast(
-                curve_rows(design, contrast.term),
-                contrast.first,
-                contrast.second,
-                term_range=tuple(basis[contrast.term]["range"]),
-            )
-        elif isinstance(contrast, OutcomeWindowContrast):
-            out[estimand_id] = window_contrast(design, contrast)
-        elif isinstance(contrast, CoefficientContrast):
-            out[estimand_id] = contrasts.coefficient_contrast(
-                design.coef_names, contrast.plus, contrast.minus
-            )
-        else:
-            raise ValueError(f"{estimand_id}: a {type(contrast).__name__} contrast")
-    return out
+    if settings.reward_form != "coefficient":
+        raise ValueError(
+            "the by-outcome form has no scalar value (no declared window): read "
+            "its difference curve"
+        )
+    return {
+        SECONDARY_ESTIMAND: contrasts.coefficient_contrast(design.coef_names, (REWARD,))
+    }
 
 
-# --- The data counts of a window contrast ---------------------------------------
+# --- The data counts along each curve's axis ---------------------------------------
 
-#: The key of a record's ``cohort_counts`` that holds :func:`window_support`.
-WINDOW_SUPPORT = "window_support"
+#: The key of a record's ``cohort_counts`` that holds :func:`axis_counts`.
+AXIS_COUNTS = "axis_counts"
 
+#: The step of each clock's grid (s): the points at which a clock curve, the
+#: difference curve and the counts along a clock are given.
+CLOCK_GRID_STEP_S = 0.1
 
-def window_reads(
-    settings: VisitRateSettings,
-) -> dict[str, tuple[tuple[int, tuple[float, float]], ...]]:
-    """What each declared estimand of the by-outcome form reads along the
-    arrival clock: (last outcome, range of time since arrival) pairs.
+#: The tolerance of a time on a grid (s): a clock value within it below a
+#: grid point is at that point (0.7 - 0.4 is at 0.3).
+_TIME_TOL_S = 1e-9
 
-    Q1 reads the curve after an omission over its two ranges (the second the
-    setting's reference window); Q2 and Q2-onset read both outcomes' curves
-    over their window. Q7a reads the leaving curve, shared by both outcomes,
-    and has no window read.
-    """
-    out = {}
-    for estimand_id in RATE_ESTIMANDS:
-        contrast = estimand(estimand_id).contrast
-        if isinstance(contrast, OutcomeWindowContrast):
-            out[estimand_id] = tuple((level, contrast.window) for level in (1, 0))
-        elif contrast.term in ARRIVAL_BY_OUTCOME.values():
-            level = {t: k for k, t in ARRIVAL_BY_OUTCOME.items()}[contrast.term]
-            second = settings.q1_reference_s if estimand_id == "Q1" else contrast.second
-            out[estimand_id] = ((level, contrast.first), (level, second))
-    return out
+#: The names of the two last outcomes in the counts.
+_OUTCOME_NAMES: dict[int, str] = {0: "omitted", 1: "rewarded"}
 
 
-#: The longest part of a range a window contrast reads that the window
-#: counts count on their own (s): THE COORDINATOR'S CALL (2026-11-26), not
-#: the lead's. A window's mean weighs every part of the window equally, so
-#: the counts are read in each part: a part without rows is shown by its own
-#: count of 0, not hidden by the other parts; 2 s is about what a curve of
-#: 10 to 15 effective parameters over 20 s can resolve.
-SUPPORT_PART_S = 2.0
+def clock_grid(clock: str) -> np.ndarray:
+    """A clock's grid: :data:`CLOCK_GRID_STEP_S` steps over its basis range
+    (:data:`CLOCK_BASES`), shape ``(n_points,)``."""
+    lo, hi, _ = CLOCK_BASES[clock]
+    return np.round(np.arange(lo, hi + _TIME_TOL_S, CLOCK_GRID_STEP_S), 10)
 
 
-def window_parts(lo: float, hi: float) -> list[tuple[float, float]]:
-    """A range cut into equal parts no longer than :data:`SUPPORT_PART_S`
-    (one part for a range of 2 s or less)."""
-    n = max(1, int(np.ceil((hi - lo) / SUPPORT_PART_S - 1e-9)))
-    edges = np.linspace(lo, hi, n + 1)
-    return [(float(a), float(b)) for a, b in zip(edges[:-1], edges[1:], strict=True)]
-
-
-def window_support(
+def _counts_on(
     sessions: Sequence[pd.DataFrame],
-    settings: VisitRateSettings,
-    reads: Mapping[str, Sequence[tuple[int, tuple[float, float]]]] | None = None,
-) -> dict[str, dict]:
-    """The data counts of each window contrast in one unit of the fit (the
-    window counts; the author's rule, written for the twenty-sixth round's
-    "under the support rule", cut into parts by the coordinator's call).
+    cell: Callable[[pd.DataFrame], np.ndarray],
+    outcome: Callable[[pd.DataFrame], np.ndarray],
+    n_cells: int,
+) -> dict[str, dict[str, list]]:
+    """The visits and at-risk seconds of each cell and outcome, summed over
+    the sessions (a visit counted in each session apart)."""
+    visits = {name: np.zeros(n_cells, dtype=int) for name in _OUTCOME_NAMES.values()}
+    seconds = {name: np.zeros(n_cells) for name in _OUTCOME_NAMES.values()}
+    for rows in sessions:
+        if rows.empty:
+            continue
+        levels = outcome(rows)
+        if not np.isin(levels, (0.0, 1.0)).all():
+            bad = sorted(set(levels[~np.isin(levels, (0.0, 1.0))].tolist()), key=str)
+            raise ValueError(f"an outcome of the counts must be 0 or 1, not {bad}")
+        frame = pd.DataFrame(
+            {
+                "cell": cell(rows),
+                "outcome": levels,
+                "visit": rows[UNIT].to_numpy(),
+                "exposure": rows[EXPOSURE].to_numpy(dtype=float),
+            }
+        )
+        grouped = frame.groupby(["outcome", "cell"])
+        n_visits = grouped["visit"].nunique()
+        at_risk = grouped["exposure"].sum()
+        for (level, j), n in n_visits.items():
+            name = _OUTCOME_NAMES[int(level)]
+            visits[name][int(j)] += int(n)
+            seconds[name][int(j)] += float(at_risk[(level, j)])
+    return {
+        "visits": {k: v.tolist() for k, v in visits.items()},
+        "at_risk_s": {k: v.tolist() for k, v in seconds.items()},
+    }
 
-    Each range an estimand reads (:func:`window_reads`) is cut into parts no
-    longer than :data:`SUPPORT_PART_S` (:func:`window_parts`: Q2's 4 to 10 s
-    into 4 to 6, 6 to 8 and 8 to 10; the onset test's 2 to 4 s and Q1's
-    ranges are one part each). For each part and each outcome the estimand
-    reads, the unit's rows of that last outcome whose time since arrival lies
-    in the part (``lo <= s < hi``) are counted: the visits with such a row
-    (the support rule's unit, a visit; each session's visits apart) and their
-    at-risk seconds. No response is read.
 
-    The counts are recorded, not judged (the thirtieth round: no threshold
-    before the last step). Where a part of a window has no visit of an
-    outcome, the data do not set the value there: each arrival curve is
-    centered on Q2's window, the second-difference penalty does not set a
-    curve's mean over a part without rows, and so the outcome coefficient
-    (which is Q2) is held by its Normal(0, SD) weak prior (an estimate near 0
-    and a standard error near the prior SD). The count of 0 says so. The
-    value is computed all the same
-    (``visit_rate_statistics.unit_estimands``); a threshold on the counts is
-    an argument of the summary over units
-    (``visit_rate_statistics.summarize_estimands``, ``min_visits``). The
-    simulation's hook (``visit_rate_simulation.estimand_support``) marks the
-    units below the conventional threshold, ``support.MIN_UNITS`` visits in
-    every part (the rule of a 0/1 slope, ``support.binary_support``, counted
-    on the rows of each part), beside their values.
+def _clock_cell(clock: str, grid: np.ndarray) -> Callable[[pd.DataFrame], np.ndarray]:
+    def cell(rows: pd.DataFrame) -> np.ndarray:
+        x = rows[clock].to_numpy(dtype=float)
+        index = np.searchsorted(grid, x + _TIME_TOL_S, side="right") - 1
+        if np.any(index < 0):
+            raise ValueError(f"a value of {clock} below its grid's first point")
+        return index
+
+    return cell
+
+
+def _column_of(column: str) -> Callable[[pd.DataFrame], np.ndarray]:
+    def values(rows: pd.DataFrame) -> np.ndarray:
+        return rows[column].to_numpy(dtype=float)
+
+    return values
+
+
+def _one_cell(rows: pd.DataFrame) -> np.ndarray:
+    return np.zeros(len(rows), dtype=int)
+
+
+def axis_counts(sessions: Sequence[pd.DataFrame], model: str) -> dict[str, dict]:
+    """The data counts along each curve's axis in one unit of the fit: where
+    the data are. No response is read and nothing is judged.
+
+    For each clock (:data:`ARRIVAL`, :data:`LEAVING`), on its grid
+    (:func:`clock_grid`), the point ``x_j`` holds the rows whose clock lies in
+    ``[x_j, x_(j+1))``, and the last point the rows at or beyond it (where the
+    clock is clamped). For each point and each last outcome, the visits with
+    such a row (the support rule's unit, a visit; each session's visits apart)
+    and their at-risk seconds. For model D also its lag curve: at each lag
+    ``l`` of :data:`LAGS`, the visits and at-risk seconds of the rows whose
+    outcome at lag ``l`` was omitted, or rewarded.
 
     Parameters
     ----------
     sessions : sequence of pd.DataFrame
         The rows of each session in the unit's fit (a session dropped from
         the fit is not given).
-    settings : VisitRateSettings
-    reads : mapping, optional
-        Estimand id -> its (outcome, range) reads; :func:`window_reads` of
-        the settings by default.
+    model : {"A", "D"}
 
     Returns
     -------
     dict
-        Estimand id -> ``{"reads": [{"outcome": 0 or 1,
-        "range_s": [lo, hi], "visits": int, "at_risk_s": float}, ...]}``, one
-        entry per part, JSON-ready.
+        Axis (a clock column, or :data:`LAG_TERM`) -> ``{"grid": [...],
+        "visits": {"omitted": [...], "rewarded": [...]}, "at_risk_s":
+        {"omitted": [...], "rewarded": [...]}}``, one entry per grid point,
+        JSON-ready.
     """
     out = {}
-    if reads is None:
-        reads = window_reads(settings)
-    for estimand_id, estimand_reads in reads.items():
-        entries = []
-        for level, (lo, hi) in estimand_reads:
-            for part_lo, part_hi in window_parts(lo, hi):
-                visits, at_risk = 0, 0.0
-                for rows in sessions:
-                    s = rows[ARRIVAL].to_numpy(dtype=float)
-                    on = (
-                        (rows[REWARD].to_numpy(dtype=float) == level)
-                        & (s >= part_lo)
-                        & (s < part_hi)
-                    )
-                    visits += int(rows.loc[on, UNIT].nunique())
-                    at_risk += float(rows.loc[on, EXPOSURE].sum())
-                entries.append(
-                    {
-                        "outcome": level,
-                        "range_s": [part_lo, part_hi],
-                        "visits": visits,
-                        "at_risk_s": at_risk,
-                    }
-                )
-        out[estimand_id] = {"reads": entries}
+    for clock in (ARRIVAL, LEAVING):
+        grid = clock_grid(clock)
+        out[clock] = {
+            "grid": grid.tolist(),
+            **_counts_on(
+                sessions, _clock_cell(clock, grid), _column_of(REWARD), grid.size
+            ),
+        }
+    if _model(model) == "D":
+        lags = {"grid": list(LAGS), "visits": {}, "at_risk_s": {}}
+        for name in _OUTCOME_NAMES.values():
+            lags["visits"][name], lags["at_risk_s"][name] = [], []
+        for column in REWARD_LAG_COLUMNS:
+            counted = _counts_on(sessions, _one_cell, _column_of(column), 1)
+            for measure in ("visits", "at_risk_s"):
+                for name, values in counted[measure].items():
+                    lags[measure][name].append(values[0])
+        out[LAG_TERM] = lags
     return out
 
 
 # --- The difference curve ---------------------------------------------------------
-
-#: The grid of the difference curve (s since arrival): 0.1 s steps over the
-#: arrival clock's basis range. It is shown, not tested.
-DIFFERENCE_STEP_S = 0.1
-
-
-def difference_grid(settings: VisitRateSettings) -> np.ndarray:
-    """The difference curve's grid over the arrival clock's range, shape
-    ``(n_points,)``."""
-    lo, hi = settings.clock_range(ARRIVAL)
-    return np.round(np.arange(lo, hi + 1e-9, DIFFERENCE_STEP_S), 10)
 
 
 def difference_curve_rows(design: Design, grid: np.ndarray) -> np.ndarray:
     """The rows of the coefficient vector that give the difference curve
     ``beta + f_1(s) - f_0(s)`` (the log rate ratio after a reward against
     after an omission at time ``s`` since arrival) at each grid point, shape
-    ``(n_points, n_coef)``."""
+    ``(n_points, n_coef)``. It is shown with its band; no window of it is
+    tested."""
     reward = contrasts.coefficient_contrast(design.coef_names, (REWARD,))
     return (
         reward[None, :]
@@ -990,12 +842,6 @@ def _counted(rows: pd.DataFrame, name: str) -> dict[str, int]:
     """``bins_<name>`` and ``events_<name>``: the bins of ``rows`` and their
     event starts."""
     return {f"bins_{name}": len(rows), f"events_{name}": int(rows[RESPONSE].sum())}
-
-
-#: The end of Q7a's windows: the time before leaving the estimand reads (s).
-_Q7A_SPAN_S = max(
-    hi for _, hi in (estimand("Q7a").contrast.first, estimand("Q7a").contrast.second)
-)
 
 
 def _lag_curve_identified(sessions: Sequence[pd.DataFrame]) -> bool:
@@ -1092,7 +938,7 @@ def cohort_rows(
         ``visit_timebins`` takes them.
     kind : {"SWR", "No SWR"}
     settings : VisitRateSettings
-        Its time range and clocks decide the rows kept.
+        Its clocks decide the covariates read.
     excluded_intervals : pd.DataFrame, optional
         As ``visit_timebins`` takes it (None reads it from the SWR source).
     bin_s : float
@@ -1114,15 +960,11 @@ def cohort_rows(
         ``events_selected`` plus these);
         the bins and their event starts at each step, ``bins_<step>`` and
         ``events_<step>``: ``selected`` (by ``select_visit_context``), then
-        dropped ``beyond_time_range`` (time since arrival at or beyond the
-        cap; a missing time since arrival is a missing covariate, not beyond
-        the cap), dropped ``missing_any`` (a missing covariate;
-        ``bins_missing`` counts each column's), model ``A``'s, dropped
-        ``without_ten_lags`` (of model A's), dropped
-        ``lag_curve_not_identified`` (:func:`model_d_rows`), and model
-        ``D``'s; and, of the bins beyond the cap, those in the last 2 s before
-        leaving (Q7a's windows), ``bins_``, ``events_`` and
-        ``visits_beyond_time_range_before_leaving``.
+        dropped ``missing_any`` (a missing covariate; ``bins_missing``
+        counts each column's), model ``A``'s, and dropped
+        ``without_ten_lags`` (of model A's, :func:`model_d_rows`). Model D's
+        ``lag_curve_not_identified`` and ``D`` are counted at the fit, on the
+        unit (:func:`lag_curve_counts`).
     """
     _kind(kind)
     bins = visit_timebins(
@@ -1153,27 +995,13 @@ def cohort_rows(
         ),
     }
     counts |= _counted(selected, "selected")
-    cap = settings.max_time_since_arrival_s
-    beyond = (
-        np.zeros(len(selected), dtype=bool)
-        if cap is None
-        else selected[ARRIVAL].to_numpy(dtype=float) >= cap
-    )
-    counts |= _counted(selected.loc[beyond], "beyond_time_range")
-    before_leaving = selected.loc[
-        beyond & (selected[LEAVING].to_numpy(dtype=float) <= _Q7A_SPAN_S)
-    ]
-    counts |= _counted(before_leaving, "beyond_time_range_before_leaving")
-    counts["visits_beyond_time_range_before_leaving"] = int(
-        before_leaving[UNIT].nunique()
-    )
-    in_range = selected.loc[~beyond].reset_index(drop=True)
+    selected = selected.reset_index(drop=True)
     read = [EXPOSURE, *settings.clocks(), REWARD]
-    missing = in_range[read].isna()
+    missing = selected[read].isna()
     counts["bins_missing"] = {column: int(missing[column].sum()) for column in read}
     any_missing = missing.any(axis=1).to_numpy()
-    counts |= _counted(in_range.loc[any_missing], "missing_any")
-    rows_a = in_range.loc[~any_missing].reset_index(drop=True)
+    counts |= _counted(selected.loc[any_missing], "missing_any")
+    rows_a = selected.loc[~any_missing].reset_index(drop=True)
     rows_d, counts_d = model_d_rows(rows_a)
     counts |= _counted(rows_a, "A") | counts_d
     return CohortRows(kind, {"A": rows_a, "D": rows_d}, counts)
@@ -1214,8 +1042,17 @@ class VisitRateFit(NamedTuple):
     records : list of FitRecord
         One per unit of the fit (``settings.fit_by``), in the order of each
         unit's first session given; ``cohort_counts`` holds the cohort step's
-        counts too, summed over the unit's sessions, and model D's counts of
-        the unit (:func:`lag_curve_counts`).
+        counts too, summed over the unit's sessions, model D's counts of
+        the unit (:func:`lag_curve_counts`), and the counts along each
+        curve's axis (:data:`AXIS_COUNTS`, :func:`axis_counts`).
+
+        The ``bins_*`` and ``events_*`` counts are of every session given,
+        before the fit: a session the fit drops whole (its baseline with no
+        finite maximum, for one with no event; ``rows_dropped`` and
+        ``n_rows`` 0 in the record's ``sessions``) is in them. The counts
+        along the axis are of the rows the fit used: the sessions with rows
+        in the fit, each whole (a session the fit keeps in part is refused,
+        :func:`_fitted_rows`).
     """
 
     model: str
@@ -1251,6 +1088,32 @@ def _unit_rows(
                 sessions[key] = sessions[key].iloc[:0]
         counts[unit] = _summed([cohort[key].counts for key in keys]) | counts_d
     return sessions, counts
+
+
+def _fitted_rows(
+    record: FitRecord, sessions: Mapping[SessionKey, pd.DataFrame]
+) -> list[pd.DataFrame]:
+    """The rows one unit's fit used: each session with rows in the fit, whole.
+
+    Raises
+    ------
+    ValueError
+        If the fit kept only part of a session's rows: the counts along the
+        axis could not say which rows the fit used.
+    """
+    out = []
+    for entry in record.sessions:
+        if entry["n_rows"] == 0:
+            continue
+        rows = sessions[(entry["animal"], entry["session_date"], entry["epoch"])]
+        if entry["n_rows"] != len(rows):
+            raise ValueError(
+                f"session {entry['animal']}/{entry['session_date']}/{entry['epoch']}: "
+                f"the fit used {entry['n_rows']} of its {len(rows)} rows; the counts "
+                "along the axis count whole sessions"
+            )
+        out.append(rows)
+    return out
 
 
 def fit_visit_rate(
@@ -1325,27 +1188,16 @@ def fit_visit_rate(
         fit_by=settings.fit_by,
     )
     records = [
-        replace(r, cohort_counts={**r.cohort_counts, **counts[r.unit_key]})
+        replace(
+            r,
+            cohort_counts={
+                **r.cohort_counts,
+                **counts[r.unit_key],
+                AXIS_COUNTS: axis_counts(_fitted_rows(r, sessions), model),
+            },
+        )
         for r in records
     ]
-    if model == "A" and settings.reward_form == "by_outcome":
-        records = [
-            replace(
-                r,
-                cohort_counts={
-                    **r.cohort_counts,
-                    WINDOW_SUPPORT: window_support(
-                        [
-                            sessions[(e["animal"], e["session_date"], e["epoch"])]
-                            for e in r.sessions
-                            if e["n_rows"] > 0
-                        ],
-                        settings,
-                    ),
-                },
-            )
-            for r in records
-        ]
     return VisitRateFit(model, kind, settings, design, records)
 
 

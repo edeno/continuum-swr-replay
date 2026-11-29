@@ -55,20 +55,15 @@ rewarded, which the task's reward probabilities make unlikely; it is not handled
 
 ## The by-outcome form (2026-11-26)
 
-The declared form of the rate model meets the first case and not the second.
+The default form of the rate model meets the first case and not the second.
 
 - **A unit with 1 to 4 visits after an omission** (a session, or a day): the outcome
-  coefficient (which is Q2 itself since the arrival curves are centered on Q2's window)
-  fails the support rule and is left out, so Q2 and the onset test have no value; the arrival curve after an omission stays in the fit, fitted from those visits.
-  Q1 reads that curve, so the rate model's window counts
-  (`visit_rate.window_support`; the author's rule, cut into parts of at most 2 s by the
-  coordinator's call) record, beside each value of Q1, Q2 and the onset test, the fewest
-  visits of each outcome the contrast reads with a row in a part of a range it reads. Since
-  the thirtieth round (2026-11-29) the value is kept whatever the count; the summary over
-  units leaves out a unit below a threshold only when given one
-  (`visit_rate_statistics.summarize_estimands`, `min_visits`; `MIN_UNITS` is the
-  conventional value), and the simulation engine keeps the value and marks the unit
-  `below_support`.
+  coefficient fails the support rule and is left out, so the unit's difference curve has no
+  value; the arrival curve after an omission stays in the fit, fitted from those visits.
+  The counts along the arrival clock (`visit_rate.axis_counts`, held in each record) show
+  where those visits are, at each 0.1 s point and for each outcome. The model has no
+  threshold of its own on them (the thirtieth round, 2026-11-29; the thirty-first round
+  removed its windows).
 - **A unit with no visit after an omission**, or every visit rewarded: the curve after an
   omission has zero columns there and fails the support rule; the outcome coefficient
   fails it too. The form has no shared arrival curve, so nothing is collinear with the
