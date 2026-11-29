@@ -55,8 +55,21 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D20 | Events that follow each other after a short gap are not joined: the events stay as the event rule makes them | 10:19: "events stay as they are" |
 | D21 | The curves over time since arrival (the shared curve and the reward-effect curve) and over time until leaving are fitted on a log time axis, and log time is the DEFAULT of the series: every reported fit, curve and simulation uses it | 10:24: "Okay let's try log time"; 10:36: "No make log time the default" (after the author had written that plain time "stays one setting away": the author's framing as a trial was wrong) |
 | D22 | The old rate code is retired now; it does not wait for the series' real fits | 11:10: "I want to retire the old code" (after the author reported that the old per-bin rate ladder still has one risk set per kind and was only "on the list to retire when the series replaces it") |
+| D23 | Of the old analyses whose question no step asks (the author's list of six, 11:40): rates outside the well visits are retired; the clock "time since the animal became still" is retired; the old task variables and the old forms of value and uncertainty are to be considered for a question worth asking; the rate of the events of the SWR detector and the MUA detector is kept as a comparison; the dwell question is kept | 11:59: "1. Retire 2. Retire 3. Let's consider if anything is worth asking 4. Let's consider if anything is worth asking 5. This is an interesting comparison 6. Ok" (a seventh line was left empty) |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
+
+- R9. D23 retires the old CODE of all five old rate models (D22); what D23 keeps is questions. Item 5: the
+  series is fitted, with the same steps and the same visits, to the events of the SWR detector and of the MUA
+  detector as a comparison (a task to add after task 11; the old per-stop code for it goes). Item 6: the dwell
+  values (`stop_statistics.dwell_statistics`, `still_immobile_fraction`, 8 values) stay until they are rebuilt
+  at the visit grain. Items 3 and 4: covariates-only evidence (2026-11-29; within-session R^2 of each old
+  variable on the series' covariates, 43,116 trials, no event read): switch-minus-stay value 0.91, absolute
+  surprise 1.00, size of the belief update 0.80, programmed reward probability of the well 0.48 (these are
+  the series' value, surprise and outcome in other words); trials since the reward rule changed 0.06 (0.32
+  with the drift), just after a patch switch 0.16, mean uncertainty over all wells 0.04 but 88 % of its
+  variance is between sessions. The author's candidates for a new step, for the lead to decide: after the
+  reward rule changes; the first visits after a patch switch.
 
 - R8. D22's scope is every old rate model of task 12 (the per-stop family, the per-bin ladder, the history
   models, the SWR-contrast rate model, the uncertainty rate model) with its specs, runners, reported values,
