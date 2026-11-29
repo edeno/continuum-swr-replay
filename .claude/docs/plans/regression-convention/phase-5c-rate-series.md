@@ -54,8 +54,18 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D19 | A drift over the session (a smooth of the trial number) is its own step of the series, before uncertainty; the uncertainty step is reported with and without it | 10:19: "own step" (to: "its own step with both readings reported, or no drift term?") |
 | D20 | Events that follow each other after a short gap are not joined: the events stay as the event rule makes them | 10:19: "events stay as they are" |
 | D21 | The curves over time since arrival (the shared curve and the reward-effect curve) and over time until leaving are fitted on a log time axis, and log time is the DEFAULT of the series: every reported fit, curve and simulation uses it | 10:24: "Okay let's try log time"; 10:36: "No make log time the default" (after the author had written that plain time "stays one setting away": the author's framing as a trial was wrong) |
+| D22 | The old rate code is retired now; it does not wait for the series' real fits | 11:10: "I want to retire the old code" (after the author reported that the old per-bin rate ladder still has one risk set per kind and was only "on the list to retire when the series replaces it") |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
+
+- R8. D22's scope is every old rate model of task 12 (the per-stop family, the per-bin ladder, the history
+  models, the SWR-contrast rate model, the uncertainty rate model) with its specs, runners, reported values,
+  docs and figure panels; a value or panel that loses its source becomes pending until a step of the series
+  gives it (the lead, 2026-11-20: "pending is fine"). Task 12's removal is brought forward: the inventory
+  first, then the removal, before tasks 3 to 11. What the new series reuses is moved, not deleted (the
+  point-process checks for task 13, the lag basis for task 4). An old analysis whose question no step of the
+  series asks is listed for the lead before it is removed (the lead, 2026-10-17: uncited is not unneeded).
+  The content model's old code is not in this scope (D5).
 
 - R7. D21's axis is `log(t + c)` with c = 0.1 s, and c = 0.05 and 0.25 s as the sensitivity check (the author's
   numbers, from `.claude/research/2026-11-20-regression-prototypes/rate_logtime_penalty/REPORT.md`: simulation,
