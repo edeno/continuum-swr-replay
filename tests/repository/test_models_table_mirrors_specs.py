@@ -38,9 +38,6 @@ _FENCE_ANY = re.compile(r"^```")
 # Heading text -> the executable rung names that heading must enumerate.
 EXPECTED: dict[str, frozenset[str]] = {
     "Per-bin rate — Family B": frozenset(specs.MODEL_PER_BIN_RATE),
-    "MU uncertainty — per-bin Poisson (auxiliary)": frozenset(
-        specs.MODEL_UNCERTAINTY_RATE
-    ),
     "Cross-history coupling — per-bin Poisson (auxiliary)": frozenset(
         specs.MODEL_CROSS_HISTORY_RATE
     ),
@@ -57,10 +54,6 @@ EXPECTED: dict[str, frozenset[str]] = {
     "ContFrag content — patch": frozenset(specs.MODEL_PATCH_SWR),
     "Post-switch patch": frozenset(specs.MODEL_PATCH_SWITCH),
     "Choice": frozenset(specs.MODEL_CHOICE),
-    "Rate `is_swr` contrast — stratified (G)": frozenset(
-        specs.SWR_CONTRAST_RATE_G_SPECS
-    ),
-    "Rate `is_swr` contrast — pooled (S)": frozenset(specs.SWR_CONTRAST_RATE_S_SPECS),
     "Content `is_swr` contrast — arm (C / CS)": frozenset(
         specs.SWR_CONTRAST_CONTENT_ARM_LADDER
     ),
@@ -68,8 +61,7 @@ EXPECTED: dict[str, frozenset[str]] = {
         specs.SWR_CONTRAST_CONTENT_PATCH_LADDER
     ),
     "Leaf-only contrast rungs": specs.LEAF_ONLY_CONTRAST_RUNGS,
-    "Descriptive rungs": specs.DESCRIPTIVE_CONTENT_RUNGS | specs.DESCRIPTIVE_RATE_RUNGS,
-    "Post-outcome cohort rungs": specs.POST_OUTCOME_RATE_RUNGS,
+    "Descriptive rungs": specs.DESCRIPTIVE_CONTENT_RUNGS,
     "Content estimator comparison rungs": frozenset(
         rung.name for rung in specs.CONTENT_ESTIMATOR_COMPARISON_RUNGS
     ),
@@ -79,8 +71,6 @@ EXPECTED: dict[str, frozenset[str]] = {
 # question / key term). A row dropped from the table is drift the ``rungs``
 # block alone cannot catch.
 TABLE_FAMILIES: tuple[str, ...] = (
-    "Rate `is_swr` contrast — stratified (G)",
-    "Rate `is_swr` contrast — pooled (S)",
     "Content `is_swr` contrast — arm (C / CS)",
     "Content `is_swr` contrast — patch (CP / CPS)",
 )

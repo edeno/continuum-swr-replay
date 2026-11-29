@@ -10,8 +10,7 @@ Single source of truth for every model family, each a dict of
 - ``MODEL_PER_STOP_RATE`` — ordinary Poisson on per-stop event counts
   (different estimator; see its section below).
 - ``MODEL_PER_BIN_RATE`` — the per-bin conditional-intensity ladder, with
-  the auxiliary per-bin models ``MODEL_UNCERTAINTY_RATE``,
-  ``MODEL_CROSS_HISTORY_RATE`` and its duration-aware twin
+  the auxiliary per-bin models ``MODEL_CROSS_HISTORY_RATE`` and its duration-aware twin
   ``MODEL_CROSS_HISTORY_DURATION_RATE`` fit by their own runners.
 - ``MODEL_CHOICE`` — conditional logit on the animal's next-arm
   choice (different estimator again).
@@ -86,20 +85,11 @@ __all__ = [
     "MODEL_PATCH_SWR",
     "MODEL_PER_BIN_RATE",
     "MODEL_PER_STOP_RATE",
-    "MODEL_UNCERTAINTY_RATE",
-    "MU_UNCERTAINTY_COVARIATES",
-    "MU_UNCERTAINTY_CURATED_COVARIATES",
-    "MU_UNCERTAINTY_MODEL_VALUE_COVARIATES",
-    "MU_UNCERTAINTY_RL_COVARIATES",
     "ModelSpec",
     "N_ARM_CATEGORIES",
     "PER_BIN_DESIGN",
     "PER_BIN_HISTORY_ANCHORS",
     "PER_BIN_HISTORY_COLUMNS",
-    "POST_OUTCOME_COHORT",
-    "POST_OUTCOME_COVARIATES",
-    "POST_OUTCOME_RATE_RUNGS",
-    "PRIMARY_COHORT",
     "PerBinRateModelSpec",
     "PerBinTerm",
     "STOP_COVARIATES",
@@ -111,9 +101,6 @@ __all__ = [
     "SWR_CONTRAST_CONTENT_BASEC_PATCH_NT",
     "SWR_CONTRAST_CONTENT_PATCH_KEY_TERM",
     "SWR_CONTRAST_CONTENT_PATCH_LADDER",
-    "SWR_CONTRAST_RATE_G_SPECS",
-    "SWR_CONTRAST_RATE_S_SPECS",
-    "SWR_CONTRAST_RATE_STOP_COVARS",
     "default_content_model_names",
     "longest_history_window_s",
     "resolve_comparison_rungs",
@@ -636,8 +623,7 @@ _ANCHOR_PREFIX = {"onset": "", "offset": "off"}
 # and the immediate-switch term was retired with the M8 rung (see R1).
 STOP_COVARIATES: tuple[str, ...] = ()
 
-# The per-bin rate ladders (``MODEL_PER_BIN_RATE``, ``MODEL_UNCERTAINTY_RATE``
-# and the is_swr-contrast ``BASE`` block) are fit on the at-risk design: a bin
+# The per-bin rate ladder (``MODEL_PER_BIN_RATE``) is fit on the at-risk design: a bin
 # inside an ongoing event of the outcome's detector is not at risk of an onset
 # and is dropped (``aggregate_to_timebins(at_risk_events=...)``, built by
 # ``duration_aware_history.at_risk_events``). Their self-history control is
@@ -1019,70 +1005,6 @@ MODEL_PER_BIN_RATE: dict[str, PerBinRateModelSpec] = {
 # Fit by their own runners and persisted in their own bundles, never in
 # ``MODEL_PER_BIN_RATE`` / ``all_models.pkl`` (whose schema they would change).
 
-# MU uncertainty (``scripts/replay_models/rate/fit_uncertainty_rate.py`` ->
-# ``uncertainty_rate.pkl``): M7r plus the curated uncertainty/value block, so
-# the block is tested beyond the time course, self-history and reward kernel.
-#
-# Nominal / model-free block (per-unit; these covariates are O(1) and are the
-# task schedule + raw behavior, NOT the behavioral model). We prefer the real
-# model over stand-ins, so the leaky-Q comparison is replaced by the model DeltaV
-# and nominal-RPE stand-ins by the model's canonical RPE below.
-# task_reward_probability_patch_mean_gap_best_vs_second is
-# KEPT: it is the nominal best-minus-second patch value from the schedule and is
-# orthogonal to the model DeltaV (r=-0.04), so it carries independent information
-# (an earlier drop assuming redundancy was wrong). Excluded for collinearity:
-# wsls_deviation (r=-0.70 with rpe), omission_streak (r=-0.66 with known_reward_outcome_lag_1).
-MU_UNCERTAINTY_CURATED_COVARIATES = (
-    "task_reward_probability_chosen_arm",
-    "task_reward_probability_patch_mean_gap_best_vs_second",
-    "patch_switch_fraction_last5_completed_trips",
-    "trials_since_block_change",
-)
-
-# Real behavioral-model reward-prediction error, used instead of the retired
-# nominal-RPE stand-in (the two had r=0.71, so the model version matters).
-# q_chosen (model chosen-port value) is deliberately NOT fit: it is r=0.90
-# collinear with the DeltaV decision variable (switch_advantage), which carries
-# the model's value signal here. O(1) scale, so per-unit like the nominal block.
-MU_UNCERTAINTY_MODEL_VALUE_COVARIATES = (
-    "rpe_postoutcome",  # reward - chosen-arm pre-outcome belief
-)
-
-# Real SpatialBanditTask decision variables (qvals_table, beta_stable_withleaf;
-# see docs/behavior_model_covariates.md). The paper's covariates: DeltaV, belief
-# entropy, absolute value-update magnitudes. The runner z-scores them
-# (disparate/tiny scale) -> per-SD rate ratios.
-MU_UNCERTAINTY_RL_COVARIATES = (
-    "relative_value_switch_minus_stay_preoutcome",  # DeltaV = Switch - Stay value
-    "reward_belief_differential_entropy_leaf_mean_preoutcome",  # belief uncertainty (mean per-leaf Beta differential entropy)
-    "reward_belief_mean_update_l1_all_ports_postoutcome",  # |value update| summed over all ports
-    "reward_belief_mean_update_l1_alternative_patches_postoutcome",  # |update| over alternative patches
-)
-
-# What the model actually fits + reports (nominal + model value + RL DVs).
-MU_UNCERTAINTY_COVARIATES = (
-    *MU_UNCERTAINTY_CURATED_COVARIATES,
-    *MU_UNCERTAINTY_MODEL_VALUE_COVARIATES,
-    *MU_UNCERTAINTY_RL_COVARIATES,
-)
-
-MODEL_UNCERTAINTY_RATE: dict[str, PerBinRateModelSpec] = {
-    "MU_uncertainty": PerBinRateModelSpec(
-        name="MU_uncertainty",
-        time_spline=True,
-        reward_basis=REWARD_HISTORY_N_BASIS,
-        reward_rate=False,
-        self_history_lags=N_HISTORY_LAGS,
-        switch=False,  # recent_switch_rate carries the switch signal
-        reward_time_interaction=False,
-        description="curated uncertainty/value beyond time/reward/history",
-        parent="M7r_time_histcos_rew",
-        self_history_basis=N_HISTORY_BASIS,
-        self_history_anchors=PER_BIN_HISTORY_ANCHORS,
-        extra_covariates=MU_UNCERTAINTY_COVARIATES,
-    ),
-}
-
 
 # Cross-history coupling, onset-only: does one non-local stream's recent
 # history drive the other's rate? The duration-aware runner
@@ -1261,214 +1183,29 @@ MODEL_CHOICE: dict[str, ModelSpec] = {
 }
 
 
-# ── SWR-contrast ladders ────────────────────────────────────────────────────
-# Relocated from scripts/replay_models/rate/fit_swr_contrast_rate.py and
-# scripts/replay_models/content/fit_swr_contrast_content.py
-# so this module is the single source of truth for every model family. The runners
-# import the SWR_CONTRAST_* exports below and keep only their data-assembly/fit code.
-# Built from the same term helpers as PerBinRateModelSpec.terms.
-
-# --- Rate is_swr-contrast ladder (per-bin Poisson: G0-G8 stratified, S0-S10 contrast) ---
-# Each block is a tuple of formula terms with their columns. BASE is the time
-# spline + the full reward-history basis + the raised-cosine self-history,
-# counted from event ends on the at-risk design (``PER_BIN_HISTORY_ANCHORS``).
-_BLOCKS: dict[str, tuple[PerBinTerm, ...]] = {
-    "BASE": (
-        _spline_term("stop"),
-        *_reward_basis_terms(REWARD_HISTORY_N_BASIS),
-        *(
-            term
-            for anchor in PER_BIN_HISTORY_ANCHORS
-            for term in _history_terms(
-                _ANCHOR_PREFIX[anchor], N_HISTORY_LAGS, N_HISTORY_BASIS
-            )
-        ),
-    ),
-    "PERISWITCH": (
-        *_column_terms(("periswitch_index_trials", "is_periswitch_post")),
-        _interaction(*_column_terms(("periswitch_index_trials", "is_periswitch_post"))),
-    ),
-    "BLOCK": tuple(_column_terms(("trials_since_block_change",))),
-    "SWITCHRATE": tuple(
-        _column_terms(("patch_switch_fraction_last5_completed_trips",))
-    ),
-    # beta relative value DeltaV. Sign convention: Switch - Stay; ~= -(current stay value), r = -0.952 with stay_sibling_mu_preoutcome_sess and -0.890 with q_chosen, so a POSITIVE coefficient means the current option's value is LOW.
-    # An earlier "Stay-vs-Switch" label here had it backward.
-    "VALUE": tuple(_column_terms(("relative_value_switch_minus_stay_preoutcome",))),
-    # beta reward prediction error (reward - q_chosen)
-    "RPE": tuple(_column_terms(("rpe_postoutcome",))),
-    # beta belief entropy (per-leaf Beta differential entropy)
-    "UNCERT": tuple(
-        _column_terms(("reward_belief_differential_entropy_leaf_mean_preoutcome",))
-    ),
-    # beta value-update magnitude
-    "UPDATE": tuple(
-        _column_terms(("reward_belief_mean_update_l1_all_ports_postoutcome",))
-    ),
-    # immediate reward-history component x within-stop time course (dwell-shape)
-    "REWXTIME": (
-        _interaction(*_column_terms(REWARD_HISTORY_COLUMNS[:1]), _spline_term("stop")),
-    ),
-}
-
-
-def _block_formula(block: str) -> str:
-    """A block's formula fragment.
-
-    ``REWARD_HISTORY_INCOMPLETE`` is left out: it is a structural-missingness
-    nuisance main effect that every rung appends once, outside any ``is_swr *
-    (...)`` expansion, while the block's columns still carry it.
-    """
-    return " + ".join(
-        term.term for term in _BLOCKS[block] if term.term != REWARD_HISTORY_INCOMPLETE
-    )
-
-
-def _block_cols(block: str) -> list[str]:
-    """A block's design columns, in term order, without repeats."""
-    return list(dict.fromkeys(c for term in _BLOCKS[block] for c in term.columns))
-
-
-SWR_CONTRAST_RATE_STOP_COVARS = tuple(
-    c
-    for b in ("PERISWITCH", "BLOCK", "SWITCHRATE", "VALUE", "RPE", "UNCERT", "UPDATE")
-    for c in _block_cols(b)
-)
-# Bins of event history each column's term looks back over, from the blocks.
-_CONTRAST_HISTORY_LAGS = {
-    c: term.history_lags
-    for terms in _BLOCKS.values()
-    for term in terms
-    if term.history_lags
-    for c in term.columns
-}
-
-
-def _blocks_formula(blocks):
-    return " + ".join(_block_formula(b) for b in blocks)
-
-
-def _blocks_cols(blocks):
-    return [c for b in blocks for c in _block_cols(b)]
-
-
-def _g_specs():
-    """Stratified rungs. ``REWARD_HISTORY_INCOMPLETE`` is appended as a plain
-    main effect (it is a structural-missingness nuisance, never a dimension the
-    ladder reports)."""
-    ladders = {
-        "G0_base": ["BASE"],
-        "G1_periswitch": ["BASE", "PERISWITCH"],
-        "G2_block": ["BASE", "BLOCK"],
-        "G3_switchrate": ["BASE", "SWITCHRATE"],
-        "G4_value": ["BASE", "VALUE"],
-        "G5_rpe": ["BASE", "RPE"],
-        "G6_uncert": ["BASE", "UNCERT"],
-        "G7_update": ["BASE", "UPDATE"],
-        "G8_rewxtime": ["BASE", "REWXTIME"],
-    }
-    return {
-        n: (f"{_blocks_formula(b)} + {REWARD_HISTORY_INCOMPLETE}", _blocks_cols(b))
-        for n, b in ladders.items()
-    }
-
-
-def _s_specs():
-    """is_swr-contrast rungs; see :func:`_g_specs` for the indicator."""
-    base, peri, blk, swr = (
-        _block_formula(b) for b in ("BASE", "PERISWITCH", "BLOCK", "SWITCHRATE")
-    )
-    val, rpe, unc, upd, rxt = (
-        _block_formula(b) for b in ("VALUE", "RPE", "UNCERT", "UPDATE", "REWXTIME")
-    )
-    raw = {
-        "S0_rate": (f"is_swr + {base}", ["BASE"]),
-        "S1_rew": (
-            f"{base} + is_swr + is_swr:{REWARD_HISTORY_COLUMNS[0]}",
-            ["BASE"],
-        ),
-        "S2_base": (f"is_swr * ({base})", ["BASE"]),
-        "S3_periswitch": (f"is_swr * ({base} + {peri})", ["BASE", "PERISWITCH"]),
-        "S4_block": (f"is_swr * ({base} + {blk})", ["BASE", "BLOCK"]),
-        "S5_switchrate": (f"is_swr * ({base} + {swr})", ["BASE", "SWITCHRATE"]),
-        "S6_value": (f"is_swr * ({base} + {val})", ["BASE", "VALUE"]),
-        "S7_rpe": (f"is_swr * ({base} + {rpe})", ["BASE", "RPE"]),
-        "S8_uncert": (f"is_swr * ({base} + {unc})", ["BASE", "UNCERT"]),
-        "S9_update": (f"is_swr * ({base} + {upd})", ["BASE", "UPDATE"]),
-        "S10_rewxtime": (f"is_swr * ({base} + {rxt})", ["BASE", "REWXTIME"]),
-    }
-    # The missingness indicator is appended OUTSIDE the ``is_swr * (...)``
-    # expansion: it is a nuisance main effect, and an is_swr:incomplete
-    # interaction would report a contrast of structural missingness.
-    return {
-        n: (f"{f} + {REWARD_HISTORY_INCOMPLETE}", _blocks_cols(bl))
-        for n, (f, bl) in raw.items()
-    }
-
-
-SWR_CONTRAST_RATE_G_SPECS = _g_specs()
-SWR_CONTRAST_RATE_S_SPECS = _s_specs()
-
-
-def longest_history_window_s(
-    rungs: Iterable[PerBinRateModelSpec | tuple[str, list[str]]],
-) -> float:
+def longest_history_window_s(rungs: Iterable[PerBinRateModelSpec]) -> float:
     """Seconds the longest history covariate of a per-bin ladder looks back.
 
     A ladder is fit on one frozen cohort, so its bins are dropped by the
     window of its longest-reaching rung: a bin whose window touches the
     artifact mask reads unobserved time (``per_bin_design.aggregate_to_timebins``,
     ``history_window_s``). A rung's window is the longest ``history_lags`` of
-    its terms (:class:`PerBinTerm`) times ``RATE_BIN_S``; an is_swr-contrast rung
-    (``(formula, columns)``) reaches as far as the block terms its columns come
-    from. The reward-history block reads trial outcomes, not neural time, and
-    adds none.
-
-    Parameters
-    ----------
-    rungs : iterable
-        ``PerBinRateModelSpec`` rungs, or the ``(formula, columns)`` pairs of
-        ``SWR_CONTRAST_RATE_G_SPECS`` / ``SWR_CONTRAST_RATE_S_SPECS``.
+    its terms (:class:`PerBinTerm`) times ``RATE_BIN_S``. The reward-history
+    block reads trial outcomes, not neural time, and adds none.
 
     Returns
     -------
     float
         Seconds; 0.0 for a ladder with no history covariate.
     """
-    n_lags = 0
-    for rung in rungs:
-        if isinstance(rung, PerBinRateModelSpec):
-            n_lags = max(n_lags, rung.history_lags())
-        else:
-            _, columns = rung
-            n_lags = max([n_lags, *(_CONTRAST_HISTORY_LAGS.get(c, 0) for c in columns)])
-    return n_lags * RATE_BIN_S
+    return max((rung.history_lags() for rung in rungs), default=0) * RATE_BIN_S
 
 
-# Covariates that are only defined once the trial's outcome is known. A stop that
-# begins before ``outcome_known_time`` carries no value for them, so the rate
-# runner NaNs them there; the rungs that need them are therefore fit on a smaller
-# cohort than the rest of the ladder.
-POST_OUTCOME_COVARIATES = (
-    "rpe_postoutcome",
-    "reward_belief_mean_update_l1_all_ports_postoutcome",
-)
+# ── SWR-contrast ladders ────────────────────────────────────────────────────
+# Relocated from scripts/replay_models/content/fit_swr_contrast_content.py so this
+# module is the single source of truth for every model family. The runner imports
+# the SWR_CONTRAST_* exports below and keeps only its data-assembly/fit code.
 
-# The is_swr-contrast rate rungs that carry a post-outcome covariate
-# (``G5_rpe``, ``G7_update``, ``S7_rpe``, ``S9_update``). They are fit on the
-# POST_OUTCOME_COHORT together with their ladder's null, so their AIC comparison
-# shares rows; they are not members of the nested ladder frozen on the
-# PRIMARY_COHORT.
-POST_OUTCOME_RATE_RUNGS = frozenset(
-    name
-    for specs in (SWR_CONTRAST_RATE_G_SPECS, SWR_CONTRAST_RATE_S_SPECS)
-    for name, (_formula, need) in specs.items()
-    if any(covariate in POST_OUTCOME_COVARIATES for covariate in need)
-)
-
-# Cohort labels carried on every fitted is_swr-contrast rate row.
-PRIMARY_COHORT = "primary"
-POST_OUTCOME_COHORT = "post_outcome"
 
 # --- Content is_swr-contrast ladder (conditional Poisson over 9 arms / 3 patches) ---
 # name -> (predictors, scope)  scope: "split" (per is_swr split) | "pooled" (contrast)
@@ -1888,18 +1625,6 @@ DESCRIPTIVE_CONTENT_RUNGS = frozenset(
         "CP3_newgrowth",
     }
 )
-DESCRIPTIVE_RATE_RUNGS = frozenset(
-    {
-        "G5_rpe",
-        "G7_update",
-        "S7_rpe",
-        "S9_update",  # POST_OUTCOME association
-        "G1_periswitch",
-        "S3_periswitch",  # FUTURE_REFERENCING peri-switch
-    }
-)
-
-
 # ── Content estimator comparison ──
 #
 # The rungs the three content estimators (conditional Poisson on counts, on

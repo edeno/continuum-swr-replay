@@ -345,7 +345,6 @@ FIGURE_SCRIPT_DEFAULTS = {
     "scripts/replay_models/rate/plot_per_bin_rate_models.py": (None, "rate"),
     "scripts/replay_models/rate/plot_per_bin_rate_summary.py": (None, "rate"),
     "scripts/replay_models/rate/plot_model_checking.py": (None, "rate"),
-    "scripts/replay_models/rate/plot_uncertainty_rate.py": (None, "rate"),
     "scripts/figures/generate_uncertainty_content_figure.py": (
         "_parse_args([]).output_dir",
         "uncertainty_content",

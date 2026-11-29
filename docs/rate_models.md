@@ -209,18 +209,13 @@ offset. Its limitation is exactly that offset — see below.
   kernel by lag and each rung's change in AIC from M0 are not, and each
   script's docstring names which are.
 
-  The four rate fitters — `scripts/replay_models/rate/fit_per_bin_rate_models.py`,
-  `scripts/replay_models/rate/fit_per_stop_rate_models.py`, `scripts/replay_models/rate/fit_swr_contrast_rate.py`
-  and `scripts/replay_models/rate/fit_uncertainty_rate.py` — plus the audited `is_swr`-contrast
-  aggregation each write an `<artifact>.provenance.json`
+  The two rate fitters — `scripts/replay_models/rate/fit_per_bin_rate_models.py` and
+  `scripts/replay_models/rate/fit_per_stop_rate_models.py` — each write an `<artifact>.provenance.json`
   sidecar beside the artifact recording the git hash, the estimator, the command line, and
   the SHA-256 / mtime / covariate-schema version of each input table. Readers
   re-hash those inputs and **refuse a stale fit** — one whose input tables have
   changed since it was written — unless `--allow-stale` is passed, so a plot or
-  a summary cannot silently describe a fit of an older table. Re-deriving the
-  `is_swr`-contrast aggregate after an aggregation rule changes does not need a
-  refit: `scripts/replay_models/rate/fit_swr_contrast_rate.py --aggregate-only` rebuilds the
-  audited table and its term diagnostics from the persisted per-session fits.
+  a summary cannot silently describe a fit of an older table.
 - **Cite it for:** the **dwell-, time-, reward-history- and clustering-controlled
   dissociation**. In `M7r_time_histcos_rew`, the reconstructed reward kernel at
   lag 1 dissociates — `non_local_swr` ≈ <!--v:behavior.rate_kernel_lag_one_non_local_swr-->1.44<!--/v-->, `swr` ≈ <!--v:behavior.rate_kernel_lag_one_swr-->1.39<!--/v-->, `non_local` ≈ <!--v:behavior.rate_kernel_lag_one_non_local-->1.18<!--/v-->,
@@ -413,42 +408,6 @@ arrival** (the next stop of the session arrived inside its
 those are never shifted and are counted instead. On the canonical stop table <!--v:behavior.stops_spanning_arrival-->185<!--/v--> stops contain a later arrival and
 <!--v:behavior.stops_spanning_arrival_crossing-->0<!--/v--> of them also contains an outcome boundary. See
 [covariate_dictionary.md](covariate_dictionary.md) §F.4.
-
-## MU — the uncertainty/value model (Family B extension)
-
-`MU_uncertainty` (spec: `model_specs.MODEL_UNCERTAINTY_RATE`; runner:
-`scripts/replay_models/rate/fit_uncertainty_rate.py`, output
-`models_per_bin_rate/uncertainty_rate.pkl`) is an **out-of-ladder** Family-B spec
-that asks whether replay rate tracks the animal's *behavioral-model* value and
-uncertainty beyond the time/reward/history controls. It is the M7r base
-(time spline + reward kernel + raised-cosine self-history) plus a curated block:
-
-- **nominal/history (per-unit):** `task_reward_probability_chosen_arm`, `task_reward_probability_patch_mean_gap_best_vs_second`,
-  `patch_switch_fraction_last5_completed_trips`,
-  `trials_since_block_change`.
-- **model value (per-unit):** `rpe_postoutcome` = `reward − reward_belief_mean_chosen_arm_preoutcome` from the fitted
-  RL model (`qvals_table.parquet`), represented canonically as
-  `rpe_postoutcome`.
-- **RL decision variables (z-scored → per-SD rate ratios):**
-  `relative_value_switch_minus_stay_preoutcome` (ΔV = switch − stay value),
-  `reward_belief_differential_entropy_leaf_mean_preoutcome` (the mean per-leaf
-  Beta differential entropy — the belief-uncertainty covariate), and the two
-  absolute value-update magnitudes
-  `reward_belief_mean_update_l1_all_ports_postoutcome` and
-  `reward_belief_mean_update_l1_alternative_patches_postoutcome`. Every one comes
-  from the beta-Bernoulli behavioral model; the block carries no HMM covariate
-  (the HMM was retired 2026-07-13). See
-  [behavior_model_covariates.md](behavior_model_covariates.md).
-
-Collinearity is controlled, and the exclusions are recorded in the runner
-(`scripts/replay_models/rate/fit_uncertainty_rate.py`): the model's chosen-port value is not
-fit, being strongly correlated with ΔV; the nominal-RPE stand-in is not fit either
-(it tracks `rpe_postoutcome`, the behavioral-model RPE the block fits
-instead); `task_reward_probability_patch_mean_gap_best_vs_second` is kept
-because it is nearly uncorrelated with ΔV and so carries independent nominal
-information. Fit over the three populations
-`swr` / `non_local_swr` / `non_local_no_swr` (the pooled `non_local` null is not
-fit here).
 
 ## The result holds across both families
 

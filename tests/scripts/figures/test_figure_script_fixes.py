@@ -390,7 +390,6 @@ CONTRAST_SCRIPT = REPO / "scripts" / "figures" / "plot_swr_contrast_coefs.py"
 # ``main()``, which gates on ``Processed-Data`` and reads the fits) are left out.
 _CONTRAST_FUNCTIONS = {
     "forest",
-    "rate_figure",
     "content_arm_figure",
     "content_patch_figure",
 }
@@ -400,10 +399,7 @@ _CONTRAST_NAMES = {
     "JITTER_RNG",
     "BOOTSTRAP_SEED",
     "N_BOOTSTRAP",
-    "SWR",
-    "NON",
     "handles",
-    "rate_rows",
     "mod_rows",
     "con_rows",
     "patch_mod_rows",
@@ -468,7 +464,7 @@ def _contrast_plotting_namespace() -> dict:
 
 @pytest.mark.usefixtures("default_style")
 @pytest.mark.parametrize(
-    "figure_function", ["rate_figure", "content_arm_figure", "content_patch_figure"]
+    "figure_function", ["content_arm_figure", "content_patch_figure"]
 )
 def test_the_contrast_figures_keep_titles_and_x_labels_inside_the_figure(
     figure_function,

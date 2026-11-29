@@ -262,27 +262,6 @@ per-bin switch main-effect rung is retired too, because
 complete-case cohort and makes the design rank-deficient. See
 [design/model_history.md](design/model_history.md).
 
-## MU uncertainty — per-bin Poisson (auxiliary)
-`scripts/replay_models/rate/fit_uncertainty_rate.py` → `models_per_bin_rate/uncertainty_rate.pkl`
-
-One model, `MODEL_UNCERTAINTY_RATE` in `model_specs.py`, kept out of the shipped
-`MODEL_PER_BIN_RATE` ladder so `all_models.pkl`'s schema is untouched.
-`M7r_time_histcos_rew` (its `parent`) plus the curated value/uncertainty block
-`MU_UNCERTAINTY_COVARIATES`:
-
-```rungs
-MU_uncertainty  count ~ BS_TC + REWBASIS + OFFCOS
-                        + task_reward_probability_chosen_arm
-                        + task_reward_probability_patch_mean_gap_best_vs_second
-                        + patch_switch_fraction_last5_completed_trips
-                        + trials_since_block_change
-                        + rpe_postoutcome
-                        + relative_value_switch_minus_stay_preoutcome
-                        + reward_belief_differential_entropy_leaf_mean_preoutcome
-                        + reward_belief_mean_update_l1_all_ports_postoutcome
-                        + reward_belief_mean_update_l1_alternative_patches_postoutcome
-```
-
 ## Cross-history coupling — per-bin Poisson (auxiliary)
 The onset-only comparison of the duration-aware model below:
 `scripts/replay_models/rate/fit_duration_aware_history_rate.py --mode pooled` fits these rungs
@@ -534,136 +513,11 @@ ripple_power_z ~ scale(known_reward_outcome_lag_1)
 
 ## The `is_swr`-contrast ladders
 
-The analysis of the **non-local event rate and content** and their
-SWR-vs-non-SWR dissociation. Specs: `SWR_CONTRAST_RATE_G_SPECS` /
-`SWR_CONTRAST_RATE_S_SPECS` (rate) and `SWR_CONTRAST_CONTENT_ARM_LADDER` /
-`SWR_CONTRAST_CONTENT_PATCH_LADDER` (content). Runners:
-`scripts/replay_models/rate/fit_swr_contrast_rate.py`,
-`scripts/replay_models/content/fit_swr_contrast_content.py` — they import the specs and keep
-only data-assembly and fitting.
-
-Covariate blocks for the rate ladders. The task dimensions are the paper's
-variables (Comrie et al.), all from the **beta-Bernoulli** behavioral model:
-
-```
-BASE      := BS_TC + reward_history_rcos_0 + reward_history_rcos_1
-             + reward_history_rcos_2 + OFFCOS
-             # on the per-bin at-risk design (see the per-bin ladder above)
-             # reward_history_incomplete is appended to every G/S formula as a
-             # plain main effect, OUTSIDE any is_swr expansion
-PERISWITCH:= periswitch_index_trials + is_periswitch_post
-             + periswitch_index_trials:is_periswitch_post
-BLOCK     := trials_since_block_change            # learning across a contingency block
-SWITCHRATE:= patch_switch_fraction_last5_completed_trips
-VALUE     := relative_value_switch_minus_stay_preoutcome
-RPE       := rpe_postoutcome
-UNCERT    := reward_belief_differential_entropy_leaf_mean_preoutcome
-UPDATE    := reward_belief_mean_update_l1_all_ports_postoutcome
-REWXTIME  := reward_history_rcos_0:BS_TC
-```
-
-Response `count` = non-local onset count per 15 ms bin; `family = poisson(log)`,
-`offset = log(exposure)`; rows are (stop × bin) to `tmax = 4 s`. Fit per session,
-aggregate coefficients across sessions (signed-rank).
-
-Notes on the covariate choices. (1) **Single-model provenance:** every task
-dimension comes from the beta-Bernoulli model; there is one behavioral model.
-(2) **Context is split into three near-orthogonal rungs** (`PERISWITCH`,
-`BLOCK`, `SWITCHRATE`), each tested individually rather than as one lumped
-block. Peri-switch's three terms stay together — the interaction is meaningless
-without its main effects, and jointly they are the broken-stick ramp around a
-switch. (3) **Value and decision are one dimension:** a single relative-value
-axis (ΔV, **Switch − Stay**), not separate value and decision covariates. The
-sign convention matters: ΔV is approximately the negative of the current stay
-value, so a positive coefficient means the current option's value is **low**.
-Chosen/candidate-arm reward-belief mean is a robustness re-parameterization, not
-co-fit on the rate ladder. (4) The reward kernel is the raised-cosine basis:
-`reward_history_rcos_0` (the immediate component, weighted toward the newest
-outcomes known at bout start) plus two progressively slower bumps, each a
-weighted fraction in [0, 1]. Because feedback can occur during a visit, the
-newest known outcome is not uniformly a fixed current- or previous-trial label.
-`reward_history_incomplete` flags stops with fewer than two known outcomes
-(features zero-filled) and is fit, never reported. (5)
-`reward_belief_differential_entropy_leaf_mean_preoutcome` is the mean per-leaf
-Beta differential entropy; candidate-arm reward-belief variance is the separate
-content-uncertainty covariate. (6) **RPE is the unscaled canonical
-`reward − Q_leaf`**, not the plotting-rescaled variant used elsewhere, which
-reweights Q against reward and is therefore not an affine transform of it. (7)
-`REWXTIME` tests whether recent reward changes the *shape* of the within-stop
-rate profile, not just its level: the per-bin design and exposure offset already
-remove the pure duration confound, but `BASE`'s additive
-`reward_history_rcos_0 + BS_TC` still assumes a shared profile shape, and this
-rung tests that assumption directly. (8) Every rung isolates one dimension —
-joint kitchen-sink specs were dropped as overparameterized on low-event
-sessions.
-
-### Rate `is_swr` contrast — stratified (G)
-
-Each formula is fit three times, to `NL_all`, `NL_swr` and `NL_noswr`.
-Comparing a coefficient across the three populations is the descriptive
-dissociation.
-
-```rungs
-G0_base
-G1_periswitch
-G2_block
-G3_switchrate
-G4_value
-G5_rpe
-G6_uncert
-G7_update
-G8_rewxtime
-```
-
-| model | formula (`count ~ … + offset(log exposure)`) | question |
-|---|---|---|
-| `G0_base` | `BASE` | Does the non-local rate have within-stop time structure, reward-history dependence, and self-history (refractoriness) — separately for all / SWR / non-SWR events? |
-| `G1_periswitch` | `BASE + PERISWITCH` | Does the rate ramp around patch switches (asymmetric before/after)? |
-| `G2_block` | `BASE + BLOCK` | Does the rate shift across a contingency block (learning)? |
-| `G3_switchrate` | `BASE + SWITCHRATE` | Is the rate modulated by recent local switch volatility? |
-| `G4_value` | `BASE + VALUE` | Is the rate modulated by relative value (ΔV = Switch − Stay)? |
-| `G5_rpe` | `BASE + RPE` | Is the rate modulated by reward prediction error (reward − expected value)? |
-| `G6_uncert` | `BASE + UNCERT` | Is the rate higher when belief entropy (outcome uncertainty) is high? |
-| `G7_update` | `BASE + UPDATE` | Is the rate higher when global value updating is large? |
-| `G8_rewxtime` | `BASE + REWXTIME` | Does the current reward reshape the within-stop rate *profile* (not just shift its level)? — the dwell-shape control. |
-
-### Rate `is_swr` contrast — pooled (S)
-
-Both non-local streams pooled, with `is_swr:X` coefficients as the
-SWR-vs-non-SWR dissociation tests. Every `S` formula appends
-`+ reward_history_incomplete` **outside** the `is_swr` expansion, so no
-`is_swr:reward_history_incomplete` term exists — it is a structural-missingness
-nuisance, and its contrast would be a contrast of missingness. `S0_rate` and
-`S1_rew` are not full `is_swr *` expansions by design: they carry the `is_swr`
-main effect, and `S1_rew` one named interaction, against an additive `BASE`.
-
-```rungs
-S0_rate
-S1_rew
-S2_base
-S3_periswitch
-S4_block
-S5_switchrate
-S6_value
-S7_rpe
-S8_uncert
-S9_update
-S10_rewxtime
-```
-
-| model | formula (`count ~ … + offset(log exposure)`) | question |
-|---|---|---|
-| `S0_rate` | `is_swr + BASE` | Do SWR-coincident non-local events occur at a different **overall rate** than non-SWR ones, holding the shared time/reward/history structure? |
-| `S1_rew` | `BASE + is_swr + is_swr:reward_history_rcos_0` | Does the **immediate reward-history component** gate the rate differently for SWR vs non-SWR events? |
-| `S2_base` | `is_swr * BASE` | Do the time-course, reward-history and self-history each modulate the rate differently by SWR status? |
-| `S3_periswitch` | `is_swr * (BASE + PERISWITCH)` | Does the peri-switch ramp of rate differ by SWR? |
-| `S4_block` | `is_swr * (BASE + BLOCK)` | Does the across-block (learning) modulation differ by SWR? |
-| `S5_switchrate` | `is_swr * (BASE + SWITCHRATE)` | Does the switch-volatility modulation differ by SWR? |
-| `S6_value` | `is_swr * (BASE + VALUE)` | Does relative-value modulation of rate differ by SWR? |
-| `S7_rpe` | `is_swr * (BASE + RPE)` | Does RPE modulation of rate differ by SWR? |
-| `S8_uncert` | `is_swr * (BASE + UNCERT)` | Does belief-entropy (uncertainty) modulation differ by SWR? |
-| `S9_update` | `is_swr * (BASE + UPDATE)` | Does value-update modulation differ by SWR? |
-| `S10_rewxtime` | `is_swr * (BASE + REWXTIME)` | Does the reward × within-stop-time-course (dwell-shape) effect differ by SWR? |
+The analysis of the **non-local event content** and its SWR-vs-non-SWR
+dissociation. Specs: `SWR_CONTRAST_CONTENT_ARM_LADDER` /
+`SWR_CONTRAST_CONTENT_PATCH_LADDER`. Runner:
+`scripts/replay_models/content/fit_swr_contrast_content.py`; it imports the specs
+and keeps only data assembly and fitting.
 
 ### Content `is_swr` contrast — arm (C / CS)
 
@@ -862,42 +716,17 @@ CS6nt_armuncert
 
 ### Descriptive rungs
 
-`DESCRIPTIVE_CONTENT_RUNGS` and `DESCRIPTIVE_RATE_RUNGS` — rungs carrying a
-post-outcome covariate (RPE, value update) or a future-referencing one
-(peri-switch), retained under an explicit *association* / *alignment* claim
-rather than a forward-prediction one. The runners declare exactly these names
-descriptive; a new rung with a leaky covariate that is not listed fails the
-timing assertion.
+`DESCRIPTIVE_CONTENT_RUNGS` — rungs carrying a post-outcome covariate (RPE,
+value update) or a future-referencing one (peri-switch), retained under an
+explicit *association* / *alignment* claim rather than a forward-prediction one.
+The runners declare exactly these names descriptive; a new rung with a leaky
+covariate that is not listed fails the timing assertion.
 
 ```rungs
 C6_rpe
 C9_update
 C10_periswitch
 CP3_newgrowth
-G1_periswitch
-G5_rpe
-G7_update
-S3_periswitch
-S7_rpe
-S9_update
-```
-
-### Post-outcome cohort rungs
-
-`POST_OUTCOME_RATE_RUNGS` — the `is_swr`-contrast rate rungs carrying a
-`POST_OUTCOME_COVARIATES` column (`rpe_postoutcome`,
-`reward_belief_mean_update_l1_all_ports_postoutcome`). These are undefined on a
-stop that begins before its trial's outcome is known, so they are **not**
-members of the nested ladder frozen on the primary cohort: they are fit on the
-post-outcome cohort together with a refit of their ladder's null (`G0_base` /
-`S0_rate`) so their ΔAIC is computed on identical rows. Every fitted row carries
-a `cohort` label (`primary` / `post_outcome`).
-
-```rungs
-G5_rpe
-G7_update
-S7_rpe
-S9_update
 ```
 
 ### Content estimator comparison rungs

@@ -31,7 +31,6 @@ from continuum_swr_replay.runs.fit_provenance import (
     check_fit_provenance,
     fit_provenance_path,
     git_hash,
-    load_fit_time_sd_reference,
     load_per_sd_scale,
     matching_sidecar,
     record_inputs,
@@ -152,19 +151,19 @@ def test_a_sidecar_is_strict_json_and_a_refused_one_leaves_the_old_one(fit_dir, 
 
 def test_a_pkl_input_is_the_fitted_bundle_hashed_as_it_is(fit_dir):
     """An aggregate-only run reads a fitted bundle, which stays pickled."""
-    bundle = fit_dir / "swr_contrast_rate.pkl"
+    bundle = fit_dir / "fitted_bundle.pkl"
     pd.DataFrame({"coef": [0.1]}).to_pickle(bundle)
 
     write_fit_provenance(
         fit_dir / "all_models.pkl",
-        {"swr_contrast_rate": bundle},
+        {"fitted_bundle": bundle},
         "poisson_glm",
         ["fit.py"],
     )
 
     recorded = json.loads(fit_provenance_path(fit_dir / "all_models.pkl").read_text())
-    assert recorded["inputs"]["swr_contrast_rate"]["sha256"] == _sha256(bundle)
-    assert recorded["inputs"]["swr_contrast_rate"]["covariate_schema_version"] is None
+    assert recorded["inputs"]["fitted_bundle"]["sha256"] == _sha256(bundle)
+    assert recorded["inputs"]["fitted_bundle"]["covariate_schema_version"] is None
 
 
 def test_recorded_hashes_survive_a_table_regenerated_during_the_fit(fit_dir, inputs):
@@ -491,8 +490,6 @@ def _names_bound_to(path: Path, function: str) -> set[str]:
 FITTERS = [
     RATE / "fit_per_bin_rate_models.py",
     RATE / "fit_per_stop_rate_models.py",
-    RATE / "fit_swr_contrast_rate.py",
-    RATE / "fit_uncertainty_rate.py",
 ]
 # (reader, the function that returns its input mapping, the fitter that writes
 # what it reads: a script, whose ``fit_input_paths()`` it records, or the
@@ -512,16 +509,6 @@ READERS = [
         RATE / "plot_per_bin_rate_summary.py",
         "all_models_input_paths",
         RATE / "fit_per_bin_rate_models.py",
-    ),
-    (
-        RATE / "plot_uncertainty_rate.py",
-        "_fit.fit_input_paths",
-        RATE / "fit_uncertainty_rate.py",
-    ),
-    (
-        FIGURES / "plot_swr_contrast_coefs.py",
-        "rate_input_paths",
-        RATE / "fit_swr_contrast_rate.py",
     ),
     (
         FIGURES / "plot_swr_contrast_coefs.py",
@@ -555,7 +542,6 @@ def test_readers_check_the_same_inputs_the_fitter_recorded(
         "plot_per_bin_rate_models",
         "plot_model_checking",
         "plot_per_bin_rate_summary",
-        "plot_uncertainty_rate",
     ],
 )
 def test_readers_default_to_refusing_a_stale_fit(reader):
@@ -579,18 +565,6 @@ def test_per_bin_readers_gate_the_ladder_artifact(reader, replay_content_root):
     assert module.all_models_path() == (
         replay_content_root / "models_per_bin_rate" / "all_models.pkl"
     )
-
-
-def test_contrast_figure_gates_the_rate_artifact(replay_content_root):
-    figure = _load_script(FIGURES / "plot_swr_contrast_coefs.py")
-    fitter = (RATE / "fit_swr_contrast_rate.py").read_text()
-
-    assert figure.fit_artifact_paths()["rate"] == (
-        replay_content_root / "models_per_bin_rate" / "swr_contrast_rate.pkl"
-    )
-    # the fitter writes the per-session fits there
-    assert 'out_dir = model_dir("per_bin_rate")' in fitter
-    assert 'out_dir / f"swr_contrast_rate{csfx}.pkl"' in fitter
 
 
 def test_contrast_figure_gates_both_content_artifacts(replay_content_root):
@@ -929,15 +903,15 @@ def test_a_canonical_input_resolves_at_the_root_not_beside_the_sidecar(tmp_path)
     per_bin.mkdir(parents=True)
     (root / "qvals_table.parquet").write_bytes(b"canonical")
     (per_bin / "qvals_table.parquet").symlink_to(root / "qvals_table.parquet")
-    (per_bin / "swr_contrast_rate.pkl").write_bytes(b"fit")
-    sidecar = per_bin / "swr_contrast_rate_audited.provenance.json"
+    (per_bin / "fitted_bundle.pkl").write_bytes(b"fit")
+    sidecar = per_bin / "fitted_bundle_audited.provenance.json"
 
     assert module.resolve_input("qvals_table", sidecar, root) == (
         root / "qvals_table.parquet"
     )
     # A non-canonical input (an aggregate-only run's fit) is the file beside it.
-    assert module.resolve_input("swr_contrast_rate", sidecar, root) == (
-        per_bin / "swr_contrast_rate.pkl"
+    assert module.resolve_input("fitted_bundle", sidecar, root) == (
+        per_bin / "fitted_bundle.pkl"
     )
     # A non-canonical table (a ContFrag table) is its parquet at the root.
     (root / "event_arm_table_swr_HPC.parquet").write_bytes(b"table")
@@ -1026,19 +1000,3 @@ def test_a_record_without_the_frozen_units_is_refused(tmp_path: Path) -> None:
         load_per_sd_scale(_per_sd_record(tmp_path, {}), "arm_cohort")
     with pytest.raises(FileNotFoundError):
         load_per_sd_scale(tmp_path / "absent.json", "arm_cohort")
-
-
-@pytest.mark.parametrize("record", [{}, {"fit_time_sd_reference": {}}])
-def test_a_rate_meta_without_the_frozen_units_is_refused(
-    record, tmp_path: Path
-) -> None:
-    path = tmp_path / "swr_contrast_rate_meta.json"
-    path.write_text(json.dumps(record))
-
-    with pytest.raises(KeyError, match="fit_time_sd_reference"):
-        load_fit_time_sd_reference(path)
-
-
-def test_an_absent_rate_meta_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError):
-        load_fit_time_sd_reference(tmp_path / "absent.json")

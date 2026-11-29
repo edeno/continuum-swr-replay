@@ -3,7 +3,7 @@
 
 Every run belongs to one group (``GROUPS``; the paper's questions are in
 ``src/continuum_swr_replay/reported/questions.py``). A run's name says what it is:
-``<group>.<analysis>[.<variant>]``, for example ``rate.swr_contrast.at_well``.
+``<group>.<analysis>[.<variant>]``, for example ``content.swr_contrast.all``.
 Each run is one command, the number of CPUs it gets and the runs it needs first.
 Selecting a run also selects every run that depends on it, so
 ``--only content.arm_ladder.all_arms`` redraws the figures that read the arm
@@ -63,7 +63,7 @@ Usage
     uv run --no-sync python scripts/workflows/run_refits.py --with-tables --dry-run
     uv run --no-sync python scripts/workflows/run_refits.py --only content --cpus 0-23
     CSR_PROCESSED_DATA_DIR=/path/to/root uv run --no-sync python \\
-        scripts/workflows/run_refits.py --only rate.per_bin,rate.swr_contrast
+        scripts/workflows/run_refits.py --only rate.per_bin,content.swr_contrast
 """
 
 from __future__ import annotations
@@ -123,7 +123,6 @@ def _fig(name, cmd, deps=()):
 
 _PB = "scripts/replay_models/rate/fit_per_bin_rate_models.py"
 _PS = "scripts/replay_models/rate/fit_per_stop_rate_models.py"
-_RC = "scripts/replay_models/rate/fit_swr_contrast_rate.py"
 _DA = "scripts/replay_models/rate/fit_duration_aware_history_rate.py"
 _CL = "scripts/replay_models/content/fit_replay_content_models.py"
 _KC = "scripts/replay_models/content/fit_swr_contrast_content.py"
@@ -164,9 +163,6 @@ RUNS: tuple[Run, ...] = (
     _run("rate.per_bin.in_transit", f"{_PB} --stop-cohort in_transit --workers 10", 10, _RTB, optional=True),
     _run("rate.per_stop.at_well", f"{_PS} --stop-cohort at_well", 1, _RT),
     _run("rate.per_stop.all_stops", f"{_PS} --stop-cohort all_stops", 1, _RT),
-    _run("rate.swr_contrast.at_well", f"{_RC} --stop-cohort at_well --workers 16", 16, _RTB),
-    _run("rate.swr_contrast.all_stops", f"{_RC} --stop-cohort all_stops --workers 16", 16, _RTB),
-    _run("rate.uncertainty.at_well", "scripts/replay_models/rate/fit_uncertainty_rate.py --stop-cohort at_well", 1, _RTB),
     _run("coupling.ripple_power", "scripts/replay_models/coupling/fit_swr_power_model.py", 1, _RT),
     # The self- and cross-history on the at-risk design (bins inside an event dropped,
     # history from event onsets and ends): per session, then pooled within animal.
@@ -175,7 +171,6 @@ RUNS: tuple[Run, ...] = (
     _fig("rate.fig.per_bin_ladder", "scripts/replay_models/rate/plot_per_bin_rate_models.py", ["rate.per_bin.at_well"]),
     _fig("rate.fig.per_bin_summary", "scripts/replay_models/rate/plot_per_bin_rate_summary.py", ["rate.per_bin.at_well"]),
     _fig("rate.fig.model_checking", "scripts/replay_models/rate/plot_model_checking.py", ["rate.per_bin.at_well"]),
-    _fig("rate.fig.uncertainty", "scripts/replay_models/rate/plot_uncertainty_rate.py", ["rate.uncertainty.at_well"]),
     # Content. The arm ladder asks what shapes content; the SWR contrast asks how
     # SWR content differs (paired within session); the breadth contrast is the
     # Dirichlet-multinomial fit of how widely an event spreads over arms.
@@ -207,7 +202,7 @@ RUNS: tuple[Run, ...] = (
     _run("content.event_source.mua_patch", f"{_CL} --event-source MUA --hierarchy patch --brain-area HPC", 2, _CFM, threads=2),
     # Draws the rate contrast and the content contrast side by side.
     _fig("content.fig.swr_contrast_coefs", "scripts/figures/plot_swr_contrast_coefs.py",
-         ["rate.swr_contrast.at_well", "content.swr_contrast.all"]),
+         ["content.swr_contrast.all"]),
     _fig("content.fig.uncertainty", "scripts/figures/generate_uncertainty_content_figure.py", ["content.uncertainty"]),
     _fig("content.fig.ladder", "scripts/replay_models/content/generate_replay_content_figures.py", [_ARM]),
     _fig("content.fig.pipeline_data_flow", "scripts/figures/generate_supp_pipeline_data_flow.py", [_ARM]),

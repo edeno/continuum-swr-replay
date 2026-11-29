@@ -36,8 +36,6 @@ from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_tab
 from continuum_swr_replay.analysis.pfc.event_sets import build_session_fit_mask
 from continuum_swr_replay.analysis.replay_models.model_specs import (
     MODEL_PER_BIN_RATE,
-    SWR_CONTRAST_RATE_G_SPECS,
-    SWR_CONTRAST_RATE_S_SPECS,
     longest_history_window_s,
 )
 from continuum_swr_replay.analysis.replay_models.per_bin_design import (
@@ -224,9 +222,6 @@ class TestFamilyBDesign:
         assert longest_history_window_s(MODEL_PER_BIN_RATE.values()) == pytest.approx(
             N_HISTORY_LAGS * RATE_BIN_S
         )
-        assert longest_history_window_s(
-            [*SWR_CONTRAST_RATE_G_SPECS.values(), *SWR_CONTRAST_RATE_S_SPECS.values()]
-        ) == pytest.approx(N_HISTORY_LAGS * RATE_BIN_S)
 
     def test_bins_are_built_over_the_stops_whole_span(self):
         """The bins' clock is the bout's: Family A's shorter exposure must not
@@ -477,8 +472,6 @@ def test_every_rate_fit_drops_the_excluded_bins():
         rate / "plot_model_checking.py",
         # the per-session fits the runners call
         package / "replay_models" / "rate" / "per_bin_rate_ladder.py",
-        package / "replay_models" / "rate" / "swr_contrast_rate.py",
-        package / "replay_models" / "rate" / "uncertainty_rate.py",
         package / "replay_models" / "rate" / "duration_aware_history.py",
     ]
     for path in sorted(runners):
@@ -508,7 +501,7 @@ def test_every_rate_fit_drops_the_excluded_bins():
                         given |= literals.get(spread.value.id, set())
                 if not wanted <= given or "excluded_intervals" in given:
                     offenders.append(f"{path.name}:{node.lineno}")
-    assert n_calls >= 4
+    assert n_calls >= 2
     assert offenders == []
 
 
@@ -702,15 +695,13 @@ def test_every_per_bin_runner_checks_its_tables_source():
     rate = Path(__file__).resolve().parents[3] / "scripts" / "replay_models" / "rate"
     runners = [
         "fit_per_bin_rate_models.py",
-        "fit_swr_contrast_rate.py",
-        "fit_uncertainty_rate.py",
         "plot_model_checking.py",
     ]
     for name in runners:
         text = (rate / name).read_text()
         assert "require_swr_source(stop," in text, name
         assert "require_swr_source(onset_table," in text, name
-    for name in runners[:3]:
+    for name in runners[:1]:
         assert '"swr_source": swr_source_name()' in (rate / name).read_text(), name
 
 

@@ -77,7 +77,7 @@ def test_post_outcome_fixable_by_retrospective_but_future_is_not():
         "reward_belief_mean_update_l1_alternative_patches_postoutcome",
     ],
 )
-def test_uncertainty_rate_post_outcome_names_require_retrospective_gate(predictor):
+def test_post_outcome_names_require_the_retrospective_gate(predictor):
     with pytest.raises(ValueError, match="post-outcome"):
         assert_predictor_timing([predictor])
     assert_predictor_timing([predictor], retrospective=True)
@@ -137,9 +137,6 @@ def _all_ladder_predictors():
     ):
         for _name, (pr, _scope) in lad.items():
             preds.update(pr)
-    for lad in (ms.SWR_CONTRAST_RATE_G_SPECS, ms.SWR_CONTRAST_RATE_S_SPECS):
-        for _name, (_formula, need) in lad.items():
-            preds.update(need)
     for _name, spec in ms.MODEL_PER_STOP_RATE.items():
         preds.update(spec.predictors)
     for family in (

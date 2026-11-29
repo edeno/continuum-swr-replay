@@ -38,7 +38,6 @@ RETIRED_PREDICTORS = (
 # per-bin models fit by their own runners.
 PER_BIN_LADDERS = (
     ms.MODEL_PER_BIN_RATE,
-    ms.MODEL_UNCERTAINTY_RATE,
     ms.MODEL_CROSS_HISTORY_RATE,
 )
 ALL_PER_BIN_SPECS = {
@@ -58,8 +57,6 @@ def _all_shipped_formulas() -> dict[str, str]:
         for name, spec in ms.MODEL_PER_STOP_RATE.items()
     }
     out.update({name: spec.formula() for name, spec in ALL_PER_BIN_SPECS.items()})
-    out.update({n: f for n, (f, _) in ms.SWR_CONTRAST_RATE_G_SPECS.items()})
-    out.update({n: f for n, (f, _) in ms.SWR_CONTRAST_RATE_S_SPECS.items()})
     return out
 
 
@@ -70,11 +67,8 @@ def test_no_shipped_rate_spec_uses_the_retired_reward_encodings() -> None:
 
 
 def test_no_shipped_need_list_asks_for_the_retired_reward_encodings() -> None:
-    ladders = (ms.SWR_CONTRAST_RATE_G_SPECS, ms.SWR_CONTRAST_RATE_S_SPECS)
-    need_lists = {n: need for lad in ladders for n, (_, need) in lad.items()}
-    need_lists.update({n: _design_columns(s) for n, s in ALL_PER_BIN_SPECS.items()})
+    need_lists = {n: _design_columns(s) for n, s in ALL_PER_BIN_SPECS.items()}
     need_lists["STOP_COVARIATES"] = list(ms.STOP_COVARIATES)
-    need_lists["SWR_CONTRAST_RATE_STOP_COVARS"] = list(ms.SWR_CONTRAST_RATE_STOP_COVARS)
     for name, need in need_lists.items():
         for col in need:
             for retired in RETIRED_PREDICTORS:
@@ -137,18 +131,6 @@ def _rhs_terms(spec: ms.PerBinRateModelSpec) -> list[str]:
     return [t.strip() for t in re.split(r"\+(?![^(]*\))", spec.formula().split("~")[1])]
 
 
-def test_mu_uncertainty_is_m7r_plus_the_uncertainty_block() -> None:
-    mu = ms.MODEL_UNCERTAINTY_RATE["MU_uncertainty"]
-    m7r = ms.MODEL_PER_BIN_RATE[mu.parent]
-    assert mu.parent == "M7r_time_histcos_rew"
-    assert _rhs_terms(mu) == [*_rhs_terms(m7r), *ms.MU_UNCERTAINTY_COVARIATES]
-    assert ms.MU_UNCERTAINTY_COVARIATES == (
-        *ms.MU_UNCERTAINTY_CURATED_COVARIATES,
-        *ms.MU_UNCERTAINTY_MODEL_VALUE_COVARIATES,
-        *ms.MU_UNCERTAINTY_RL_COVARIATES,
-    )
-
-
 def test_cross_history_pair_differs_only_by_the_cross_basis() -> None:
     self_only = ms.MODEL_CROSS_HISTORY_RATE["Mself"]
     with_cross = ms.MODEL_CROSS_HISTORY_RATE["Mselfcross"]
@@ -194,43 +176,6 @@ def test_every_per_bin_formula_term_resolves_through_design_columns() -> None:
             clock_cols.add(design_constants.ARRIVAL_CLOCK_COLUMN)
         for col in cols - {"count"} - clock_cols:
             assert col in rhs, f"{name}: unused design column {col}"
-
-
-def test_swr_contrast_specs_place_the_indicator_outside_the_interaction() -> None:
-    indicator = design_constants.REWARD_HISTORY_INCOMPLETE
-    for name, (formula, _) in ms.SWR_CONTRAST_RATE_S_SPECS.items():
-        assert formula.count(indicator) == 1, name
-        assert formula.endswith(f" + {indicator}"), name
-        # nothing inside a parenthesized is_swr expansion mentions it
-        for group in re.findall(r"\(([^()]*)\)", formula):
-            assert indicator not in group, name
-
-
-def test_swr_contrast_need_lists_carry_the_indicator() -> None:
-    for ladder in (ms.SWR_CONTRAST_RATE_G_SPECS, ms.SWR_CONTRAST_RATE_S_SPECS):
-        for name, (formula, need) in ladder.items():
-            assert design_constants.REWARD_HISTORY_INCOMPLETE in need, name
-            assert design_constants.REWARD_HISTORY_INCOMPLETE in formula, name
-            for col in design_constants.REWARD_HISTORY_COLUMNS:
-                assert col in need, f"{name}: {col}"
-
-
-def test_swr_contrast_base_block_is_spline_basis_and_self_history() -> None:
-    base = ms.SWR_CONTRAST_RATE_G_SPECS["G0_base"][0]
-    expected = (
-        f"{ms._SPLINE} + "
-        + " + ".join(design_constants.REWARD_HISTORY_COLUMNS)
-        + " + "
-        + " + ".join(ms.PER_BIN_HISTORY_COLUMNS)
-        + f" + {design_constants.REWARD_HISTORY_INCOMPLETE}"
-    )
-    assert base == expected
-
-
-def test_immediate_component_contrast_is_the_s1_rung() -> None:
-    formula, _ = ms.SWR_CONTRAST_RATE_S_SPECS["S1_rew"]
-    assert f"is_swr:{design_constants.REWARD_HISTORY_COLUMNS[0]}" in formula
-    assert "S1_rew1" not in ms.SWR_CONTRAST_RATE_S_SPECS
 
 
 def test_binary_terms_no_longer_claim_the_reward_lag_dummy() -> None:

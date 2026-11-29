@@ -199,8 +199,7 @@ negative on 99.90% of rows (99 positive, max +0.755) because it carries the stay
 `relative_value_switch_minus_stay_preoutcome_z_x_is_current_arm` coefficient
 therefore means content sharpens onto the
 current arm when that arm's value is **low**. Earlier labels called it "Stay-vs-Switch",
-which inverts the reading; corrected 2026-08-19, though one stale label remains in
-`scripts/replay_models/rate/fit_swr_contrast_rate.py:23`.
+which inverts the reading; corrected 2026-08-19.
 
 **`in_transit` does not mean "moving".** It labels the trip interval. The
 modeled cohort is speed-gated immobility throughout, and off-well events have

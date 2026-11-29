@@ -151,12 +151,6 @@ def test_fitted_model_specs_do_not_reference_legacy_names() -> None:
         for predictor in model.predictors
     ]
     executable.extend(model.formula() for model in specs.MODEL_PER_BIN_RATE.values())
-    executable.extend(
-        formula for formula, _ in specs.SWR_CONTRAST_RATE_G_SPECS.values()
-    )
-    executable.extend(
-        formula for formula, _ in specs.SWR_CONTRAST_RATE_S_SPECS.values()
-    )
     text = "\n".join(executable)
     surviving = sorted(
         name

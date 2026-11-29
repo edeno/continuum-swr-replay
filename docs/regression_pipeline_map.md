@@ -1556,18 +1556,6 @@ Fit the per-stop replay-rate hierarchy (R0-R1) and persist it.
 
 `fit_input_paths`, `main`
 
-### `scripts/replay_models/rate/fit_swr_contrast_rate.py`
-
-Fit the per-bin non-local rate models, `is_swr` version (see docs/models_table.md).
-
-`fit_input_paths`, `main`
-
-### `scripts/replay_models/rate/fit_uncertainty_rate.py`
-
-Fit the per-bin replay rate vs behavioral-uncertainty / value, by population.
-
-`fit_input_paths`, `main`
-
 ### `scripts/replay_models/rate/plot_model_checking.py`
 
 Point-process model checking for the per-bin ladder (Family B).
@@ -1585,12 +1573,6 @@ Plot the per-bin conditional-intensity ladder (Family B) from its tidy output.
 Six-panel summary figure for the per-bin rate ladder (Family B).
 
 `all_models_path`, `all_models_input_paths`, `build_parser`, `main`
-
-### `scripts/replay_models/rate/plot_uncertainty_rate.py`
-
-Plot replay rate vs uncertainty/value by population from the tidy fit output.
-
-`report`, `plot`, `build_parser`, `main`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
@@ -1682,12 +1664,6 @@ The per-bin rate ladder (Family B) fit over sessions, and its cohort audit.
 
 `ladder_design`, `fit_ladder_session`, `fit_per_bin_rate_models`, `stop_level_design_columns`, `per_bin_cohort_records`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/post_outcome.py`
-
-What a per-bin rate model may see once the trial's outcome is known.
-
-`mask_post_outcome_covariates`, `retained_time_course_support`, `gate_bins_after_outcome`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/rate_fit_statistics.py`
 
 Summary statistics of the per-bin event-rate ladder's fits.
@@ -1699,18 +1675,6 @@ Summary statistics of the per-bin event-rate ladder's fits.
 Summary statistics of the immobility stops and of where event onsets fall in them.
 
 `dwell_statistics`, `still_immobile_fraction`, `onset_rate_time_course`, `outcome_boundary_statistics`, `onset_time_statistics`, `reward_history_incomplete_statistics`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/swr_contrast_rate.py`
-
-The per-bin ``is_swr``-contrast rate ladders, fit over sessions, and their audit.
-
-`primary_union`, `fit_post_outcome_cohort`, `fit_contrast_session`, `fit_contrast_sessions`, `join_contrast_qvals`, `home_cohort`, `contrast_cohort_records`, `covariate_sds`, `max_relative_sd_difference`, `contrast_term_diagnostics`, `cohort_sd_reference`, `aggregate_contrast_fits`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/uncertainty_rate.py`
-
-The per-bin replay rate vs behavioral uncertainty and value, by population.
-
-`drop_exposure_sessions`, `fit_uncertainty_rate`, `uncertainty_cohort_records`, `join_uncertainty_qvals`, `standardize_rl_covariates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_clock_curves.py`
 
