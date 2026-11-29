@@ -1163,8 +1163,9 @@ the 242 sessions, by each bin's last outcome; no event counted;
 146 to 429 omission visits have bins at 4 to 10 s (208 to 620 at-risk seconds, against 3,321 to 4,669
 rewarded visits), and 375 to 955 at 2 to 4 s; per session a median of 4 at 4 to 10 s (10 % of sessions
 2 or fewer), which is why the window tests are read per animal, not per day. An animal or kind whose
-window lacks support under the support rule is reported as unsupported; the windows are not moved to
-fit the data. What follows for the builder (in order): the form and the
+window lacks support under the support rule is reported as unsupported (superseded by the thirtieth
+round, 2026-11-29: every value is computed and kept with its counts; a threshold is applied only in the
+summary over units, and by default none); the windows are not moved to fit the data. What follows for the builder (in order): the form and the
 window contrast in `analysis/replay_models/rate/visit_rate.py` at `fit_by="animal"`, with the declared
 tests in `declared_tests.py`; the rate validation through the project's simulation engine, with more data
 sets for the rates of excluding zero (the follow-up's 15 % for SWR at 4 to 10 s rests on few) and with a
@@ -1189,7 +1190,9 @@ by the coordinator's call): each range a contrast reads is cut into equal parts 
 `SUPPORT_PART_S` = 2 s (Q2: 4 to 6, 6 to 8, 8 to 10); for each part and each outcome the contrast
 reads, the unit's visits with a row there and their at-risk seconds; supported when every part has at
 least `support.MIN_UNITS` (5) visits. The counts are recorded per part; a value without support is
-NaN (its row and counts kept), counted by the reduction, and has no value in the simulation engine.
+NaN (its row and counts kept), counted by the reduction, and has no value in the simulation engine
+(superseded by the thirtieth round, 2026-11-29: the value is kept, and the threshold is the summary's
+`min_visits` argument, by default none).
 The window tests are declared tests at the animal unit only (`visit_rate.WINDOW_TEST_UNIT`,
 `is_declared_test`); the summary leaves them out at another unit. The difference curve is
 `visit_rate_statistics.difference_curves`, with its bands.
@@ -1218,6 +1221,37 @@ already has two clocks. The change moves the rate model's results at every unit 
 that had the third clock: the earlier scenario runs on master's default had it; the `bam` trials did not.
 The time-bin table keeps its column `time_until_stretch_end_s`; no model reads it now (the author's note:
 whether the table keeps it is for the lead).
+
+### Thirtieth round (lead, 2026-11-29): no threshold before the last step
+
+The lead's words: "First, let's not exclude anything until the end so that we can change our mind with
+thresholds. I prefer not to exclude if at all possible"
+
+The rule it answers: a window test of the rate model (Q1, Q2, Q2-onset) had no value in a unit of the
+fit (an animal or a recording day) when any part (at most 2 s) of a window it reads had fewer than 5
+visits of an outcome (`support.MIN_UNITS`).
+
+The rule now: no threshold is applied before the last step. Every value that can exist is computed and
+kept, with its data counts beside it (`visit_rate_statistics.unit_estimands`: `visits_omitted`,
+`visits_rewarded`, `at_risk_s_omitted`, `at_risk_s_rewarded`). A threshold is one argument of the
+summary over units (`summarize_estimands`, `min_visits`; the default 0 is no threshold), and each
+summary row records the threshold and the units it left out (`n_units_below_min_visits`). A value is
+NaN only where none can exist: a unit without a kept fit, or a coefficient the contrast reads that the
+fitter left out.
+
+It supersedes the twenty-sixth round's sentence of 2026-11-25 "An animal or kind whose window lacks
+support under the support rule is reported as unsupported" (marked above), and the built note's
+sentence that a value without support is NaN and has no value in the simulation engine.
+
+**The implementer's reading (not the lead's words).** (a) The scope is the models' thresholds, not the
+cohort rules (the analyzed-time rule, immobility, the well-visit selection and the epoch register are
+not changed). (b) The fitter's own rule before the fit (`regression/support.py`, `MIN_UNITS`: a term
+whose design has too few units in a unit of the fit is made inactive, so the contrasts that read it have
+no value) is NOT changed by this commit; it is an open item for the lead. (c) The simulation follows the
+same rule: the model's hook (`Model.support`, `visit_rate_simulation.estimand_support`) marks a unit
+below the conventional threshold in the column `below_support` of the engine's `sessions` table, the
+value is kept, and the engine's reductions use every value. `support.MIN_UNITS` stays the conventional
+value a caller may pass as `min_visits` for a sensitivity row.
 
 ## 10. Left to the builder
 
