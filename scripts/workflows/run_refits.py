@@ -3,7 +3,7 @@
 
 Every run belongs to one group (``GROUPS``; the paper's questions are in
 ``src/continuum_swr_replay/reported/questions.py``). A run's name says what it is:
-``<group>.<analysis>[.<variant>]``, for example ``rate.swr_contrast.at_well``.
+``<group>.<analysis>[.<variant>]``, for example ``content.swr_contrast.all``.
 Each run is one command, the number of CPUs it gets and the runs it needs first.
 Selecting a run also selects every run that depends on it, so
 ``--only content.arm_ladder.all_arms`` redraws the figures that read the arm
@@ -52,10 +52,7 @@ record. Then ``check_fit_provenance.py`` checks every artifact the runs wrote.
 
 Not here: the prerequisites above, the Part 1 and Part 2 checks, the PFC unit GLM (Part 4),
 which runs on GPUs for 14-17 h per card under its own launcher (Figure 5 reads
-it and is drawn after it), and the ridge cross-validated cross-history fit
-(``rate.cross_history_ridge_cv.at_well``, Part 3), which needs one GPU for
-about 5 min: ``scripts/replay_models/rate/fit_cross_history_ridge_cv.py --workers 5
---gpu N`` (never card 0), which writes ``<models_per_bin_rate>/cross_history_ridge_cv``.
+it and is drawn after it).
 
 Usage
 -----
@@ -63,7 +60,7 @@ Usage
     uv run --no-sync python scripts/workflows/run_refits.py --with-tables --dry-run
     uv run --no-sync python scripts/workflows/run_refits.py --only content --cpus 0-23
     CSR_PROCESSED_DATA_DIR=/path/to/root uv run --no-sync python \\
-        scripts/workflows/run_refits.py --only rate.per_bin,rate.swr_contrast
+        scripts/workflows/run_refits.py --only content.swr_contrast
 """
 
 from __future__ import annotations
@@ -89,7 +86,6 @@ REPO = Path(__file__).resolve().parents[2]
 TABLES = "tables"
 GROUPS = {
     TABLES: "Tables (opt-in, --with-tables): the canonical tables the fits read.",
-    "rate": "Rate: how often events occur and what drives it, SWR against non-SWR.",
     "coupling": "Coupling: how strongly events couple to SWRs (ripple power), against the behavioral covariates.",
     "content": "Content: which arms events represent, what shapes that, and whether it differs for SWR events.",
     "behavior": "Behavior: whether content relates to what the animal does next.",
@@ -121,10 +117,6 @@ def _fig(name, cmd, deps=()):
     return _run(name, cmd, 1, deps, figure=True)
 
 
-_PB = "scripts/replay_models/rate/fit_per_bin_rate_models.py"
-_PS = "scripts/replay_models/rate/fit_per_stop_rate_models.py"
-_RC = "scripts/replay_models/rate/fit_swr_contrast_rate.py"
-_DA = "scripts/replay_models/rate/fit_duration_aware_history_rate.py"
 _CL = "scripts/replay_models/content/fit_replay_content_models.py"
 _KC = "scripts/replay_models/content/fit_swr_contrast_content.py"
 _ES = "scripts/replay_models/content/compare_event_source_models.py"
@@ -136,12 +128,11 @@ _PR = "scripts/tables/prepare_replay_content_data.py"
 _CF = "scripts/tables/prepare_contfrag_replay_content_data.py"
 _QV = "tables.qvals"
 # The table runs a fit reads: the replay-content tables (with qvals_table, which
-# they need), the event-onset table, and the ContFrag SWR or MUA tables.
+# they need) and the ContFrag SWR or MUA tables.
 _TRC = "tables.replay_content"
 _TCS = "tables.contfrag.swr"
 _TCM = "tables.contfrag.mua"
 _RT = (_TRC,)
-_RTB = (_TRC, "tables.timebin")
 _CFS = (_TCS,)
 _CFM = (_TCM,)
 
@@ -156,26 +147,7 @@ RUNS: tuple[Run, ...] = (
     _run("tables.timebin", "scripts/tables/build_timebin_tables.py", 1),
     _run(_TCS, f"{_CF} --event-source SWR", 1, [_QV]),
     _run(_TCM, f"{_CF} --event-source MUA", 1, [_QV]),
-    # Rate. The per-bin conditional intensity (Family B) is the main model; the
-    # per-stop Poisson (Family A) is the literature-comparable one.
-    _run("rate.per_bin.at_well", f"{_PB} --stop-cohort at_well --workers 16", 16, _RTB),
-    _run("rate.per_bin.all_stops", f"{_PB} --stop-cohort all_stops --workers 16", 16, _RTB),
-    # Opt-in: thin (about 50 sessions) and cited nowhere.
-    _run("rate.per_bin.in_transit", f"{_PB} --stop-cohort in_transit --workers 10", 10, _RTB, optional=True),
-    _run("rate.per_stop.at_well", f"{_PS} --stop-cohort at_well", 1, _RT),
-    _run("rate.per_stop.all_stops", f"{_PS} --stop-cohort all_stops", 1, _RT),
-    _run("rate.swr_contrast.at_well", f"{_RC} --stop-cohort at_well --workers 16", 16, _RTB),
-    _run("rate.swr_contrast.all_stops", f"{_RC} --stop-cohort all_stops --workers 16", 16, _RTB),
-    _run("rate.uncertainty.at_well", "scripts/replay_models/rate/fit_uncertainty_rate.py --stop-cohort at_well", 1, _RTB),
     _run("coupling.ripple_power", "scripts/replay_models/coupling/fit_swr_power_model.py", 1, _RT),
-    # The self- and cross-history on the at-risk design (bins inside an event dropped,
-    # history from event onsets and ends): per session, then pooled within animal.
-    _run("rate.duration_aware_history.at_well", f"{_DA} --mode session --workers 16", 16, _RTB),
-    _run("rate.duration_aware_history.pooled_at_well", f"{_DA} --mode pooled --workers 20", 20, _RTB),
-    _fig("rate.fig.per_bin_ladder", "scripts/replay_models/rate/plot_per_bin_rate_models.py", ["rate.per_bin.at_well"]),
-    _fig("rate.fig.per_bin_summary", "scripts/replay_models/rate/plot_per_bin_rate_summary.py", ["rate.per_bin.at_well"]),
-    _fig("rate.fig.model_checking", "scripts/replay_models/rate/plot_model_checking.py", ["rate.per_bin.at_well"]),
-    _fig("rate.fig.uncertainty", "scripts/replay_models/rate/plot_uncertainty_rate.py", ["rate.uncertainty.at_well"]),
     # Content. The arm ladder asks what shapes content; the SWR contrast asks how
     # SWR content differs (paired within session); the breadth contrast is the
     # Dirichlet-multinomial fit of how widely an event spreads over arms.
@@ -205,14 +177,14 @@ RUNS: tuple[Run, ...] = (
     _run("content.event_source.swr_patch", f"{_CL} --event-source SWR --hierarchy patch --brain-area HPC", 2, _CFS, threads=2),
     _run("content.event_source.mua_arm", f"{_CL} --event-source MUA --brain-area HPC", 2, _CFM, threads=2),
     _run("content.event_source.mua_patch", f"{_CL} --event-source MUA --hierarchy patch --brain-area HPC", 2, _CFM, threads=2),
-    # Draws the rate contrast and the content contrast side by side.
+    # Draws the arm and the patch content contrasts.
     _fig("content.fig.swr_contrast_coefs", "scripts/figures/plot_swr_contrast_coefs.py",
-         ["rate.swr_contrast.at_well", "content.swr_contrast.all"]),
+         ["content.swr_contrast.all"]),
     _fig("content.fig.uncertainty", "scripts/figures/generate_uncertainty_content_figure.py", ["content.uncertainty"]),
     _fig("content.fig.ladder", "scripts/replay_models/content/generate_replay_content_figures.py", [_ARM]),
     _fig("content.fig.pipeline_data_flow", "scripts/figures/generate_supp_pipeline_data_flow.py", [_ARM]),
     # Behavior. One suite per event source: the choice prediction (question 3.4), plus
-    # patch, per-stop rate, patch-switch and switch-aligned blocks on one common cohort.
+    # the patch, patch-switch and switch-aligned blocks.
     _run("behavior.event_source_suite.non_local", f"{_ES} --event-source non_local", 1, _RT),
     _run("behavior.event_source_suite.swr", f"{_ES} --event-source SWR", 1, _CFS),
     _run("behavior.event_source_suite.mua", f"{_ES} --event-source MUA", 1, _CFM),
@@ -637,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--only",
-        help="comma-separated run names or name prefixes (rate, content, behavior, "
+        help="comma-separated run names or name prefixes (coupling, content, behavior, "
         "content.swr_contrast, ...)",
     )
     parser.add_argument(

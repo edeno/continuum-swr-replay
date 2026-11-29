@@ -1,7 +1,7 @@
 # Scripts index
 
 Analysis scripts grouped by domain. Run them from the repository root, so `scripts` is
-importable: `uv run python scripts/replay_models/rate/fit_per_bin_rate_models.py`. Scripts
+importable: `uv run python scripts/replay_models/rate/describe_visit_clocks.py`. Scripts
 import the package (`continuum_swr_replay`) and read and write under the data root
 (`$CSR_PROCESSED_DATA_DIR`, else `Processed-Data/`). Each script's docstring and
 `--help` give its options, inputs and outputs; this index says what it is for.
@@ -100,13 +100,7 @@ Each is over the events that start inside a well visit and the time inside one
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
 `analysis/replay_models/`.
 
-## `replay_models/rate/` — event-rate models and their plots
-- `fit_per_bin_rate_models.py`, `fit_per_stop_rate_models.py` — Family B / A rate ladders ([../docs/rate_models.md](../docs/rate_models.md)).
-- `fit_swr_contrast_rate.py` — the `is_swr`-contrast per-bin ladder (G0–G8 / S0–S10).
-- `fit_uncertainty_rate.py` — the MU rate models.
-- `fit_cross_history_ridge_cv.py` — ridge cross-validated comparison of self vs self+cross history, per animal.
-- `fit_duration_aware_history_rate.py` — self- and cross-history refit on the at-risk design, per session or pooled per animal.
-- `plot_per_bin_rate_models.py`, `plot_per_bin_rate_summary.py`, `plot_model_checking.py`, `plot_uncertainty_rate.py` — rate figures; each docstring names the panels that are reported values.
+## `replay_models/rate/` — event rates ([../docs/rate_models.md](../docs/rate_models.md))
 - `describe_visit_clocks.py` — model-free event-start rates per at-risk second on the three visit clocks, per kind and animal, and the stops by how they end; writes `models_convention/descriptive/visit_clock_curves.parquet`.
 
 ## `replay_models/coupling/` — SWR-coupling strength of the events
@@ -155,7 +149,7 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `run_simulations.py` — runs a model's scenario list through the simulation engine (`analysis/regression/simulation.py`: the outcome drawn from a planted truth on the model's rows, the real fit, estimands and reduction); `--model` names an entry of its `MODELS`; writes `<model>.parquet` with the seed, the commit and the declared penalties to `--output-dir` (by default `models_convention/simulations/`; `--quick` for a smoke run, `--reference` for a fixture).
 - `simulate_declared_penalty.py` — the scenario list of the declared-penalty rule for a per-session smooth (run by `run_simulations.py --model declared_penalty`): the penalty that gives a target median edf (4, 6, 8), then the bias, spread, interval coverage, interval-excludes-zero and day-level signed-rank rejection rates (and a reference t test over the five animals) of the animal-balanced curve contrast for a planted rise and a flat curve, with the sessions each estimate used; one shared curve, no session, day or animal effect; writes `declared_penalty.parquet`.
 - `check_stored_folds_reproduce.py` — reads only: the held-out runs' stored folds are the fold rule's (`analysis/regression/folds.py`) from the session cache's trials, with the counts their manifests record, and the held-out tetrode run records the same fold counts as the restriction run; exits non-zero on any difference (`--workers`, `--epochs`).
-- `compare_regression_to_current_fitters.py` — the shared fitter without a penalty beside the current per-bin and content fitters on three real sessions.
+- `compare_regression_to_current_fitters.py` — the shared fitter without a penalty beside the current content fitter on three real sessions (the Poisson likelihood is checked against statsmodels in `tests/analysis/regression/test_no_penalty_equals_current.py`).
 - `_regression_reference.py` — not a script: the shared regression fitter's reference cases (seeded inputs, one public entry each) and the rule that compares outputs with their references, imported as `scripts.checks._regression_reference`.
 - `compare_regression_reference.py` — reads only: fits a real slice (three sessions, one each of chimi, j16 and wilbur; a rate and a content model at fixed log penalties) with the shared regression fitter, and writes the fits to a folder (`--write`) or compares them with a folder's by the reference rule (`--against`).
 - `time_regression_fitter.py` — wall time and peak memory of the shared regression fitter on fixed synthetic workloads (one session per family, 30 sessions, the calibration, a penalty selection, its tests), the first call apart from the rest, each case in its own pinned process, with the load average.

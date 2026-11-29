@@ -3,9 +3,9 @@
  "summary": "events",
  "title": "the events: their overlap with SWRs and the other detectors, their spike support, and their properties",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "d6e97321cc37",
+ "commit": "60497ceba9c2",
  "code": {
-  "head": "d6e97321cc3757b97723390307ae98b5b8ba8e94",
+  "head": "60497ceba9c2e95c8bde771a9dadb3dc0cf40817",
   "python": "3.11",
   "uv_lock_sha256": "3aba25954472135b20769d6131ca2884212754855403d9394eb5f836af641cf4",
   "uncommitted": [],
@@ -23,7 +23,7 @@
     "code_sha256": "f61526fd60590ac016a72fa7fc151d66f027c51433337b022efa558c1684c181"
    },
    "src/continuum_swr_replay/analysis/behavior/__init__.py": {
-    "sha256": "9b36e3c31e01c4e915e43909cf2b1b7d8bfa38a08aa8107ee152775175826c9b",
+    "sha256": "e430e3605e031ccb2e03643704b1520f3140cb6f503e649dd9cd762960beb910",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/__init__.py": {
@@ -43,8 +43,8 @@
     "code_sha256": "121b3e6c7bff878730d3c81a245b04f6032987f470d3534a7a6e9ac3e4f157c5"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "13b8a9b4b78f638efaae2b101025c733ec93ac0e385b22eb7a72308140d9d370",
-    "code_sha256": "09ce41a7f4ed45743b36a173d1906170702efaaa698b2132fea435a1c3bac40c"
+    "sha256": "3b793fc62c9afb3ec2fb67da2f8d14cd64d2d3f21d6e5fb03943d45258d6777b",
+    "code_sha256": "6af45375033eada13eceeaa884a01254fb159e025fed003d610fa1dd9c33f395"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "ea44f8fd4ea0de0136d2050ff52cbe37f807e5e21391f98fdc1c764862c33da2",
@@ -83,11 +83,11 @@
     "code_sha256": "842faab90175b31bb92226eecd437d46b0ea2f9640887a4367293134b9b66c59"
    },
    "src/continuum_swr_replay/analysis/behavior/design_constants.py": {
-    "sha256": "9e6b81054e46ed490473298919132e12a4fe89280860dfcbaab29343d53688fd",
-    "code_sha256": "6af4578eece816c9861f7b213cbe5092a1a6560f2fbd8bbf8103417893b24799"
+    "sha256": "706c511af06646d29f2755553c8c7b2583db1af89a98ef0ee19c62d4d4de8ebb",
+    "code_sha256": "3291750f1e7b4bee3c3fb6e4d16a3d312f757257af80254cdd78ab92284358f9"
    },
    "src/continuum_swr_replay/analysis/behavior/history_basis.py": {
-    "sha256": "571ba0a18ae06d36a69b78e3b7923ed220ce877481220872a5871b42c20c4a47",
+    "sha256": "05af70748f6ce91510bd15bf17fc4c7d64d4f363bfb50a1b5c82aa43c5552901",
     "code_sha256": "3d4e1ff050ce288580cf144037a563619fb913a1cdab027ddf292c1fc013a9b9"
    },
    "src/continuum_swr_replay/analysis/behavior/spatial_mapping.py": {
@@ -235,7 +235,7 @@
     "code_sha256": "b924e27e78745707f38ed950a7e6805896a1faea0efea344cafc6408c8bbf5b2"
    },
    "src/continuum_swr_replay/analysis/event_definition/cohort_selection.py": {
-    "sha256": "ff6baa0badebe6a2e978fcdcd45666655e586b4d547af89a72717b46b8c5afff",
+    "sha256": "b8a6e96860642b30f13e9b621bdfb23576c720af933443cfbd803405169f5ba9",
     "code_sha256": "9c3a6a93b38c609335f1dd6e15185516bab6c5e679d33ea881a4aedc4cda108a"
    },
    "src/continuum_swr_replay/analysis/event_definition/decode_masks.py": {
@@ -399,7 +399,7 @@
     "code_sha256": "106c585a01d2f15baa7b5285a039dce31c7b2cd1a4689e1adfadba02fe57707a"
    },
    "src/continuum_swr_replay/analysis/event_tables/bouts.py": {
-    "sha256": "925f094b2c655fd52b8c821bc7050f6bf33fd88590836a5930ecacc4763c27a3",
+    "sha256": "a2e2e907c4675869bed23d1b229aecbd9f3b86b6dc8a5bf09cf6a50951e6e31e",
     "code_sha256": "23b7a3c27ab118ca844339a9098a08f1a603bd3cc4b1032f90deb337ee485726"
    },
    "src/continuum_swr_replay/analysis/event_tables/content_response.py": {
@@ -419,7 +419,7 @@
     "code_sha256": "75f9fd0886709f2d5d1d947cb3c446920ef040039f5b8e029d03ee5d8cb247fa"
    },
    "src/continuum_swr_replay/analysis/event_tables/stop_table.py": {
-    "sha256": "1b03864bde1de94e229ed93b537886e93b14d75397e6db6000b1f1c2f75e923a",
+    "sha256": "361b9b7eb5516c9b5c7358f0448bd773b710c2af6719641d962ae99f5a221906",
     "code_sha256": "5681edd68d0d68c8a496199cbf7a30de4bf1282173a352e9bfa36db3ee739d95"
    },
    "src/continuum_swr_replay/analysis/event_tables/summaries.py": {
@@ -519,7 +519,7 @@
     "code_sha256": "85b2a3aeba9a9b958c2d610fdff4f3f12ac0e907d5716ddd53426289809a2d53"
    },
    "src/continuum_swr_replay/intervals.py": {
-    "sha256": "39764f2cfc1e97b95dd5ec19951c84fa8ad4e72d5a939e718e60ddb6fb940333",
+    "sha256": "fa349c5a50e32156c1d3941423fe7647488af156e8ac4394e33a6d3765fc8c7b",
     "code_sha256": "29b8f0bd66291815e2424c396880e7cd07db1d626650c9d72c356c8b6c91c7ec"
    },
    "src/continuum_swr_replay/parameters.py": {
@@ -527,8 +527,8 @@
     "code_sha256": "7ef51ebf420d76aa0e66421990ab89f51f0b93b666c843926a652b8c7ec2de16"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "b26748fd9eec42160424b516fa562563f50d7619e2f6cb92657e65695f432309",
-    "code_sha256": "d70038046c615841958c33c51a5ea686474c5ce4dbb4e97d42acb234beeaa08f"
+    "sha256": "4d0b4d46894fd907a182d8148039d35a5860e884ef8d2a8a5708c97498119c2f",
+    "code_sha256": "f80b9e7e73aa1c3f84e23d1a46078bb121fc7d18d261d8e38bf7a34b4ba8bfe7"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
@@ -643,7 +643,7 @@
     "code_sha256": "1a810f520daf639c4b926bb48cec5a3467e31ca2fb5ef1963c320d6388d6f7eb"
    },
    "src/continuum_swr_replay/tables/standardization.py": {
-    "sha256": "0734acf5ddaacaa404735f812d55c2b3f6886201909cb5ffd04aff1039898915",
+    "sha256": "0a0198e263112ecba79b170f6d42acaa272bc3b2380c151cfd84622fb9b2766a",
     "code_sha256": "ee66e6c7e1249872bcbd31630198d474b7240eb96c46dceb8a011d3f04c0df89"
    },
    "src/continuum_swr_replay/tables/versions.py": {

@@ -79,8 +79,7 @@ def build_stop_table(
     The stop-level canonical view of the session. Every contiguous
     immobility bout (``head_speed`` below
     ``DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC``, 4 cm/s) becomes a row,
-    regardless of whether any non-local event fired during it. The
-    per-stop rate models (Family A) need the zero-event rows.
+    regardless of whether any non-local event fired during it.
 
     ``immobility_duration_s`` is the stop's exposure: ``stop_end -
     stop_start`` less the epoch's excluded time inside the stop
@@ -122,10 +121,7 @@ def build_stop_table(
     threshold for exactly one timebin — and stops wholly inside excluded
     time yield ``immobility_duration_s == 0`` rows. They are kept as-is
     here; ``stop_table`` is the raw canonical frame and downstream
-    consumers decide whether to filter them. Both rate families leave
-    them out: the per-stop fit's cohort freeze drops a non-positive
-    ``log(immobility_duration_s)`` offset, and ``aggregate_to_timebins``
-    gives such a stop no bins.
+    consumers decide whether to filter them.
 
 
     Parameters

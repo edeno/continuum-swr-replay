@@ -6,8 +6,9 @@ builds and the covariates ``behavior`` defines; neither imports it.
 
 Subpackages, none of which imports another:
 
-- ``rate``: the event-rate models, the per-stop (Family A) and per-bin
-  (Family B) ladders, their history designs and their statistics.
+- ``rate``: the event-rate model over the well visits (the rate series), its
+  statistics and simulation, its point-process and history checks, the
+  model-free visit-clock rates and the dwell statistics.
 - ``content``: the content models, which arms the events represent, under the
   three estimators, and their statistics.
 - ``coupling``: the per-event SWR-power model.
@@ -18,7 +19,7 @@ Modules shared by the subpackages (none of them imports a subpackage):
 
 - ``model_specs``: every model ladder (the single source of truth that
   ``docs/models_table.md`` mirrors) and ``add_arm_fixed_effects``.
-- ``per_bin_design``: the (stop x bin) point-process design.
+- ``visit_design``: the in-visit time bins the rate model is fit on.
 - ``fitting``, ``_fit_diagnostics``: the conditional-Poisson and logit
   fitters and their convergence and separation diagnostics.
 - ``common_cohort``, ``cohort_audit``, ``covariate_timing``: one frozen

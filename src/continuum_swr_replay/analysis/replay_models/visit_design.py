@@ -59,12 +59,8 @@ outcome of the visit a bin lies in is lag 1 from the first bin that starts at
 or after that outcome became known, also in a stop that began before the
 visit's first poke-in.
 
-The module also holds the pieces of the stop-grain design of
-``per_bin_design``: the seconds of each bin an interval covers
-(:func:`interval_coverage_by_bin`, which :func:`visit_timebins` uses too), the
-outcome-boundary shift of a stop's reward lags
-(:func:`shift_reward_lags_at_outcome`) and the stops that span a well arrival
-by the next stop's arrival clock (:func:`arrival_spanning_stop_ids`).
+:func:`interval_coverage_by_bin` gives the seconds of each bin an interval
+covers, which :func:`visit_timebins` uses.
 """
 
 from __future__ import annotations
@@ -90,10 +86,8 @@ from ..constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
 __all__ = [
     "EVENT_KINDS",
     "VISIT_BIN_COLUMNS",
-    "arrival_spanning_stop_ids",
     "interval_coverage_by_bin",
     "past_events_in_stop",
-    "shift_reward_lags_at_outcome",
     "visit_timebins",
 ]
 
@@ -162,91 +156,6 @@ _EVENT_COLUMNS = (
     "time_since_visit_start_s",
     "time_until_visit_end_s",
 )
-
-
-def arrival_spanning_stop_ids(stops: pd.DataFrame) -> np.ndarray:
-    """``stop_id`` of the bouts that contain a later well arrival.
-
-    A stop spans an arrival iff the NEXT stop of the same session -- ordering
-    by ``stop_start`` within ``animal, session_date, epoch`` -- reports a
-    ``last_well_arrival_time_s`` strictly inside ``(stop_start, stop_end]`` of
-    this bout. Well arrivals are monotone within a session, so only the next
-    stop's arrival can fall inside this one and the test is exact. A stop with
-    no successor, or whose successor has no arrival clock, does not span.
-
-    Parameters
-    ----------
-    stops : pd.DataFrame
-        Per-stop frame (unique ``stop_id``) carrying ``animal``,
-        ``session_date``, ``epoch``, ``stop_start``, ``stop_end`` and
-        ``last_well_arrival_time_s``.
-
-    Returns
-    -------
-    np.ndarray
-        The spanning stops' ``stop_id`` values (possibly empty).
-    """
-    ordered = stops.sort_values([*SESSION_COLUMNS, "stop_start"], kind="stable")
-    next_arrival = ordered.groupby(list(SESSION_COLUMNS), sort=False, observed=True)[
-        "last_well_arrival_time_s"
-    ].shift(-1)
-    spans = (next_arrival > ordered["stop_start"]) & (
-        next_arrival <= ordered["stop_end"]
-    )
-    return ordered.loc[spans.fillna(False).to_numpy(), "stop_id"].to_numpy()
-
-
-def shift_reward_lags_at_outcome(
-    lags: np.ndarray,
-    completed_trial_reward: np.ndarray,
-    stop_start: np.ndarray,
-    outcome_known_time: np.ndarray,
-    bin_start: np.ndarray,
-    spans_arrival: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """The known reward lags of each bin, with the outcome that became known.
-
-    A stop's lags are those known at its start. In a bin whose left edge is at
-    or after the stop's ``outcome_known_time_s``, for a stop that starts before
-    it, the current trip's outcome is known too: the lags move back by one and
-    ``completed_trial_reward`` becomes lag 1. A bin that straddles the boundary
-    keeps the stop's lags. A stop that spans a well arrival
-    (:func:`arrival_spanning_stop_ids`) is not shifted: partway through it the
-    completed trip changes, so ``completed_trial_reward`` is not the outcome
-    that becomes known.
-
-    Parameters
-    ----------
-    lags : np.ndarray, shape (n_bins, n_lags)
-        Each bin's stop's ``known_reward_outcome_lag_1..n_lags`` (NaN unknown).
-    completed_trial_reward : np.ndarray, shape (n_bins,)
-        The stop's current-trip outcome (1 rewarded, 0 omitted, NaN none).
-    stop_start, outcome_known_time : np.ndarray, shape (n_bins,)
-        The stop's start and outcome boundary (absolute s; NaN boundary: none).
-    bin_start : np.ndarray, shape (n_bins,)
-        Each bin's left edge (absolute s).
-    spans_arrival : np.ndarray of bool, shape (n_bins,)
-        Whether the bin's stop spans a well arrival.
-
-    Returns
-    -------
-    shifted : np.ndarray, shape (n_bins, n_lags)
-        The lags known at the bin's left edge.
-    past_boundary : np.ndarray of bool, shape (n_bins,)
-        The bins at or past their stop's boundary, spanning stops included
-        (those are the ones left unshifted).
-    """
-    # NaN boundary -> False, so a stop with no known outcome is untouched;
-    # ``stop_start < boundary`` excludes stops already past their outcome at
-    # bout start (their bout-start history already contains it).
-    past_boundary = (stop_start < outcome_known_time) & (
-        bin_start >= outcome_known_time
-    )
-    shift = past_boundary & ~spans_arrival
-    shifted = lags.copy()
-    shifted[shift, 1:] = lags[shift, :-1]
-    shifted[shift, 0] = completed_trial_reward[shift]
-    return shifted, past_boundary
 
 
 def interval_coverage_by_bin(

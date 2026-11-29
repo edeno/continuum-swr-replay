@@ -18,14 +18,13 @@ from continuum_swr_replay.reported.values import (
 )
 
 TAGS = {
-    "rate": Tags(("3.3",)),
+    "dwell": Tags(("3.11",)),
     "anchoring": Tags(("3.1",)),
     "estimators": Tags(("3.1", "3.6", "3.7"), ("content_estimators",)),
     "estimators_anchoring": Tags(("3.1",), ("content_estimators",)),
     "leaf_ladder": Tags(("3.7",), ("uncertainty_content",)),
     "choice": Tags(("3.4",)),
     "stay_leave": Tags(("3.5",)),
-    "stay_leave_rate": Tags(("3.5", "3.3")),
     "ripple_power": Tags(("3.8",)),
     "content_reward": Tags(("3.2",)),
     "content_value": Tags(("3.6",)),

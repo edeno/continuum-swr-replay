@@ -14,9 +14,6 @@ from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
     timing_of,
 )
-from continuum_swr_replay.analysis.replay_models.rate.per_bin_rate_model import (
-    _design_columns,
-)
 
 
 def test_rejects_derived_post_outcome():
@@ -41,9 +38,10 @@ def test_rejects_derived_future_referencing():
             assert_predictor_timing([p])
 
 
-def test_rate_swr_interaction_caught():
-    """The patsy expansion of the S7/S9 is_swr*(...+rpe/update) rungs must resolve the
-    post-outcome operand, not hide behind the is_swr gating factor."""
+def test_an_is_swr_product_names_its_operand():
+    """A patsy product ``is_swr:<covariate>`` resolves to the covariate, so a
+    post-outcome or future-referencing operand does not hide behind the is_swr
+    factor."""
     assert timing_of("is_swr:rpe_postoutcome") == ["rpe_postoutcome"]
     with pytest.raises(ValueError, match="post-outcome"):
         assert_predictor_timing(["is_swr:rpe_postoutcome"])
@@ -77,7 +75,7 @@ def test_post_outcome_fixable_by_retrospective_but_future_is_not():
         "reward_belief_mean_update_l1_alternative_patches_postoutcome",
     ],
 )
-def test_uncertainty_rate_post_outcome_names_require_retrospective_gate(predictor):
+def test_post_outcome_names_require_the_retrospective_gate(predictor):
     with pytest.raises(ValueError, match="post-outcome"):
         assert_predictor_timing([predictor])
     assert_predictor_timing([predictor], retrospective=True)
@@ -137,11 +135,6 @@ def _all_ladder_predictors():
     ):
         for _name, (pr, _scope) in lad.items():
             preds.update(pr)
-    for lad in (ms.SWR_CONTRAST_RATE_G_SPECS, ms.SWR_CONTRAST_RATE_S_SPECS):
-        for _name, (_formula, need) in lad.items():
-            preds.update(need)
-    for _name, spec in ms.MODEL_PER_STOP_RATE.items():
-        preds.update(spec.predictors)
     for family in (
         ms.MODEL_HIERARCHY,
         ms.MODEL_HIERARCHY_SWR,
@@ -157,8 +150,6 @@ def _all_ladder_predictors():
     ):
         for _name, spec in family.items():
             preds.update(spec.predictors)
-    for _name, spec in ms.MODEL_PER_BIN_RATE.items():
-        preds.update(c for c in _design_columns(spec) if c != "count")
     # The within-arm horse-race is not a ModelSpec ladder, so enumerating the
     # spec families misses it -- and its coefficients are cited. Include it, or a
     # leaky predictor added there stays invisible to every completeness check.
@@ -225,11 +216,7 @@ def test_rejects_a_raw_absolute_session_clock():
         }
     )
 
-    # The per-bin durations derived from those clocks are usable, gated only by
-    # the availability of the clock each one is measured from.
+    # A duration derived from those clocks is usable, gated only by the
+    # availability of the clock it is measured from.
     assert timing_of("time_since_last_well_arrival_s") == ["last_well_arrival_time_s"]
-    assert timing_of("time_since_outcome_known_s") == ["outcome_known_time_s"]
     assert_predictor_timing(["time_since_last_well_arrival_s"])
-    with pytest.raises(ValueError, match="post-outcome"):
-        assert_predictor_timing(["time_since_outcome_known_s"])
-    assert_predictor_timing(["time_since_outcome_known_s"], retrospective=True)

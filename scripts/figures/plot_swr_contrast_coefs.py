@@ -1,4 +1,4 @@
-"""Coefficient figures for the is_swr rate + content contrast ladders.
+"""Coefficient figures for the is_swr content contrast ladders (arm and patch).
 
 For each effect: the coefficient of every session the per-term gate keeps is a faint
 jittered dot (colored by animal; a term the gate refuses is drawn empty and labeled
@@ -16,11 +16,9 @@ weighted reward fractions in [0, 1] (marked with a double dagger); their coeffic
 are per unit of the fraction -- the effect of a fully rewarded recent history versus a
 fully unrewarded one -- and are likewise not standardized.
 
-Per-SD units are read from each fit's own record, never recomputed here: the
+Per-SD units are read from the fit's own record, never recomputed here: the
 per-arm covariate SDs from the content fit's provenance (the per-leaf-arm unit),
-and the rate covariate SDs from the rate fit's meta (the at-well stop-cohort
-unit), so this figure states its effects in exactly the units the audited tables
-use. Content state-modulation rungs (rpe/relval/entropy/
+so this figure states its effects in exactly the units the audited tables use. Content state-modulation rungs (rpe/relval/entropy/
 update/tss/block/switchrate x current) are already z-scored at fit time, so their
 standardization factor is 1.0.
 
@@ -45,9 +43,6 @@ from continuum_swr_replay.analysis.replay_models.contrast_aggregation import (
     gate_term_sessions,
     std_factor,
 )
-from continuum_swr_replay.analysis.replay_models.rate.swr_contrast_rate import (
-    home_cohort,
-)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.paths import (
     figure_dir,
@@ -57,7 +52,6 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.cli import fit_figure_parser
 from continuum_swr_replay.runs.fit_provenance import (
-    load_fit_time_sd_reference,
     load_per_sd_scale,
     require_fresh_inputs,
 )
@@ -67,10 +61,7 @@ from continuum_swr_replay.tables.columns import require_columns
 def fit_artifact_paths() -> dict[str, Path]:
     """The fitted artifacts the figures are drawn from, by name.
 
-    ``rate`` and its ``rate_meta``: the per-SD units the audited rate table
-    states its coefficients in, SDs over the at-well stop cohort the fits name,
-    recorded by the rate fitter beside the audited table (the full-table SDs
-    differ by up to ~7 %). ``content_provenance``: the per-SD units the audited
+    ``content_provenance``: the per-SD units the audited
     contrast table states its arm coefficients in. They are frozen by the fitter
     over the six leaf arms and are NOT recomputable here: the same covariates
     measured over all nine candidates have a 2.1x larger SD (the trunks are
@@ -79,35 +70,21 @@ def fit_artifact_paths() -> dict[str, Path]:
     ``content_patch``: the content contrast fits. Under
     ``paths.replay_content_dir()``, read when called.
     """
-    rate, contrast = model_dir("per_bin_rate"), model_dir("swr_contrast")
+    contrast = model_dir("swr_contrast")
     return {
-        "rate": rate / "swr_contrast_rate.pkl",
-        "rate_meta": rate / "swr_contrast_rate_meta.json",
         "content_provenance": contrast / "swr_contrast_content_provenance.json",
         "content_arm": contrast / "swr_contrast_content_arm.pkl",
         "content_patch": contrast / "swr_contrast_content_patch.pkl",
     }
 
 
-def rate_input_paths() -> dict[str, Path]:
-    """The tables fit_swr_contrast_rate.py fit the rate artifact on.
+def content_input_paths() -> dict[str, Path]:
+    """The tables fit_swr_contrast_content.py fit the two content artifacts on.
 
-    Checked against its provenance sidecar here, before any table or fit is
+    Checked against their provenance sidecars here, before any table or fit is
     read, so a figure cannot be drawn from coefficients that predate the tables
     on disk.
     """
-    rc = replay_content_dir()
-    return {
-        "stop_table": table_path("stop_table", rc),
-        "qvals_table": table_path("qvals_table", rc),
-        "event_onset_table": table_path("event_onset_table", rc),
-        "event_table": table_path("event_table", rc),
-    }
-
-
-def content_input_paths() -> dict[str, Path]:
-    """The tables fit_swr_contrast_content.py fit the two content artifacts on,
-    gated the same way as the rate half."""
     rc = replay_content_dir()
     return {
         "event_arm_table": table_path("event_arm_table", rc),
@@ -125,15 +102,10 @@ def build_parser() -> argparse.ArgumentParser:
 def _per_sd_units(artifacts: dict[str, Path]):
     """Covariate -> SD the figure states its per-SD effects in.
 
-    Both sets come from the fits' own records (`artifacts`, as
-    :func:`fit_artifact_paths` names them): the rate covariates from the rate
-    meta's ``fit_time_sd_reference``, the per-arm covariates from the content
-    provenance's ``per_sd_scale``. The two key sets are disjoint.
+    The per-arm covariates' SDs from the content provenance's ``per_sd_scale``
+    (``artifacts`` as :func:`fit_artifact_paths` names them).
     """
-    return {
-        **load_fit_time_sd_reference(artifacts["rate_meta"]),
-        **load_per_sd_scale(artifacts["content_provenance"], "arm_cohort"),
-    }
+    return load_per_sd_scale(artifacts["content_provenance"], "arm_cohort")
 
 
 ANIM = list(analyzed_animals())
@@ -153,11 +125,6 @@ def sessions(df, mod, pop, term, sd):
     empty instead of showing an effect the audited table does not report.
     """
     g = df[(df.model == mod) & (df.population == pop)]
-    # The rate ladder fits its post-outcome rungs on their own cohort and refits
-    # the ladder null beside them, so a rung name alone can match two rows per
-    # session. Keep the cohort the rung's coefficients are reported from.
-    if "cohort" in g.columns:
-        g = g[g.cohort == home_cohort(mod)]
     c = f"coef_{term}"
     # A row spec naming a term the fit did not produce (likely a rename) would
     # render blank.
@@ -235,80 +202,6 @@ def forest(ax, df, rows, title, sd):
 
 
 handles = [plt.Line2D([], [], marker="o", ls="", color=CMAP[a], label=a) for a in ANIM]
-
-# ---- RATE ----
-SWR, NON = "non_local_swr", "non_local_no_swr"
-rate_rows = [
-    ("immediate reward history · SWR", "G0_base", SWR, "reward_history_rcos_0"),
-    ("immediate reward history · nonSWR", "G0_base", NON, "reward_history_rcos_0"),
-    ("RPE (beta) · SWR", "G5_rpe", SWR, "rpe_postoutcome"),
-    ("RPE (beta) · nonSWR", "G5_rpe", NON, "rpe_postoutcome"),
-    (
-        "rel. value (beta) · SWR",
-        "G4_value",
-        SWR,
-        "relative_value_switch_minus_stay_preoutcome",
-    ),
-    (
-        "rel. value (beta) · nonSWR",
-        "G4_value",
-        NON,
-        "relative_value_switch_minus_stay_preoutcome",
-    ),
-    (
-        "belief-entropy (beta) · SWR",
-        "G6_uncert",
-        SWR,
-        "reward_belief_differential_entropy_leaf_mean_preoutcome",
-    ),
-    (
-        "belief-entropy (beta) · nonSWR",
-        "G6_uncert",
-        NON,
-        "reward_belief_differential_entropy_leaf_mean_preoutcome",
-    ),
-    (
-        "value-update (beta) · SWR",
-        "G7_update",
-        SWR,
-        "reward_belief_mean_update_l1_all_ports_postoutcome",
-    ),
-    (
-        "value-update (beta) · nonSWR",
-        "G7_update",
-        NON,
-        "reward_belief_mean_update_l1_all_ports_postoutcome",
-    ),
-    (
-        "switch-rate · SWR",
-        "G3_switchrate",
-        SWR,
-        "patch_switch_fraction_last5_completed_trips",
-    ),
-    (
-        "switch-rate · nonSWR",
-        "G3_switchrate",
-        NON,
-        "patch_switch_fraction_last5_completed_trips",
-    ),
-]
-
-
-def rate_figure(R, sd):
-    fig, ax = plt.subplots(figsize=(8.5, 6.6))
-    forest(
-        ax,
-        R,
-        rate_rows,
-        "Rate ladder — is_swr contrast\n(standardized; gated sessions + animal 95% CI)",
-        sd,
-    )
-    ax.legend(
-        handles=handles, fontsize=8, loc="lower right", title="animal", framealpha=0.95
-    )
-    fig.tight_layout()
-    return fig
-
 
 # ---- CONTENT ----
 mod_rows = [
@@ -464,27 +357,14 @@ def content_patch_figure(P, sd):
 def main(argv: Sequence[str] | None = None) -> None:
     allow_stale = build_parser().parse_args(argv).allow_stale
     artifacts = fit_artifact_paths()
-    rate, rate_meta = artifacts["rate"], artifacts["rate_meta"]
     # The provenance gate fires ahead of the first table read.
-    require_fresh_inputs(rate, rate_input_paths(), allow_stale=allow_stale)
     for content_fit in (artifacts["content_arm"], artifacts["content_patch"]):
         require_fresh_inputs(
             content_fit, content_input_paths(), allow_stale=allow_stale
         )
-    # The fitter writes the meta after the per-session fits, so a meta older
-    # than them states the units of an earlier fit (an aggregation that failed).
-    if not allow_stale and (rate_meta.stat().st_mtime < rate.stat().st_mtime):
-        raise RuntimeError(
-            f"{rate_meta.name} predates {rate.name}, so "
-            "its per-SD units may belong to an earlier fit; re-run "
-            "scripts/replay_models/rate/fit_swr_contrast_rate.py --aggregate-only"
-        )
     sd = _per_sd_units(artifacts)
     out = figure_dir("swr_contrast")
     out.mkdir(parents=True, exist_ok=True)
-    rate_figure(pd.read_pickle(rate), sd).savefig(
-        out / "rate_swr_contrast_coefs.png", dpi=150
-    )
     content_arm_figure(pd.read_pickle(artifacts["content_arm"]), sd).savefig(
         out / "content_swr_contrast_coefs.png", dpi=150
     )

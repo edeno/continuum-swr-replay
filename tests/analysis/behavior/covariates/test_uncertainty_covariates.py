@@ -8,9 +8,6 @@ not mutate its input.
 
 from __future__ import annotations
 
-import functools
-import warnings
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -21,14 +18,6 @@ from continuum_swr_replay.analysis.behavior.covariates import (
     canonical_port_value_history,
     canonical_trial_switch_history,
 )
-from continuum_swr_replay.analysis.replay_models.model_specs import (
-    MU_UNCERTAINTY_CURATED_COVARIATES,
-)
-from continuum_swr_replay.analysis.replay_models.rate import uncertainty_rate as fur
-from continuum_swr_replay.paths import replay_content_dir, table_path
-from continuum_swr_replay.tables.io import read_table, table_exists
-from continuum_swr_replay.tables.session_keys import subset_max_per_animal
-from tests.support._event_end_fixtures import with_event_ends
 
 
 def _frame(rows: list[dict]) -> pd.DataFrame:
@@ -705,154 +694,3 @@ def test_visit_context_is_validated_per_session_not_pooled():
             out["epoch"] == epoch, "patch_switch_fraction_last5_completed_trips"
         ].tolist()
         assert got == [0.0, 0.5], epoch
-
-
-@pytest.mark.parametrize("invalid_value", [np.nan, np.inf, -np.inf])
-def test_complete_case_gate_blocks_rewarded_only_uncertainty_fit(
-    monkeypatch, invalid_value
-):
-    """The sole omission's non-finite predictor is audited before any GLM call."""
-    stop = pd.DataFrame(
-        {
-            "animal": ["a", "a"],
-            "session_date": [1, 1],
-            "epoch": ["02_r1", "02_r1"],
-            "stop_id": [1, 2],
-            "immobility_duration_s": [0.06, 0.06],
-            "stop_start": [10.0, 20.0],
-            "outcome_known_time": [10.0, 20.0],
-            "trial_reward": [1.0, 0.0],
-            "reward_fraction_last10_known_trials": [0.5, 0.5],
-            "did_last_completed_trip_switch_patch": [0.0, 0.0],
-            **{
-                f"reward_history_rcos_{k}": [0.4 + 0.1 * k, 0.5 - 0.1 * k]
-                for k in range(3)
-            },
-            "reward_history_incomplete": [0.0, 0.0],
-            **{column: [0.1, 0.2] for column in fur.FITTED_COVARIATES},
-        }
-    )
-    stop.loc[stop["trial_reward"] == 0.0, "task_reward_probability_chosen_arm"] = (
-        invalid_value
-    )
-    onsets = pd.DataFrame(
-        {
-            "animal": ["a", "a", "a"],
-            "session_date": [1, 1, 1],
-            "epoch": ["02_r1", "02_r1", "02_r1"],
-            "stop_id": [1, 1, 1],
-            "t_since_stop_onset": [0.01, 0.02, 0.03],
-            "event_type": ["SWR", "non_local", "non_local"],
-            "is_swr": [True, True, False],
-        }
-    )
-    calls = []
-
-    def _record_fit(design, spec):
-        calls.append((design, spec))
-        return {"n_stops": design["stop_id"].nunique()}
-
-    monkeypatch.setattr(fur, "fit_per_bin_rate_model", _record_fit)
-    # The synthetic stops carry neither the arrival clocks nor the outcome
-    # lags, so the runner's designs opt out of both by name.
-    monkeypatch.setattr(
-        fur,
-        "aggregate_to_timebins",
-        functools.partial(
-            fur.aggregate_to_timebins, arrival_clocks=False, outcome_shift=False
-        ),
-    )
-
-    models = fur.fit_uncertainty_rate(stop, with_event_ends(onsets))
-
-    assert models.empty
-    assert calls == []
-    audits = models.attrs["post_outcome_gate_audit"]
-    assert len(audits) == len(fur.POPULATIONS_TO_FIT)
-    for audit in audits:
-        assert audit["n_omission_bins_before_complete_case"] > 0
-        assert audit["n_omission_bins_after_complete_case"] == 0
-        assert audit["n_rewarded_bins_after_complete_case"] > 0
-        assert audit["n_bins_excluded_incomplete_fit"] > 0
-        assert audit["outcome_balance_status"] == "missing_after_complete_case:omission"
-
-
-@pytest.mark.slow
-@pytest.mark.real_data
-def test_runner_smoke():
-    """End-to-end runner on one post-exposure session per animal.
-
-    Requires the canonical q-values table alongside the canonical tables. Writes
-    ``uncertainty_rate_smoke.pkl`` and checks the tidy schema carries every
-    uncertainty/value coefficient across the three populations.
-    """
-    from continuum_swr_replay.analysis.behavior.design_constants import (
-        REWARD_HISTORY_COLUMNS,
-    )
-    from continuum_swr_replay.analysis.replay_models.per_bin_design import (
-        attach_is_swr_to_onsets,
-    )
-
-    rc = replay_content_dir()
-    qvals_path = table_path("qvals_table", rc)
-    if not table_exists(qvals_path):
-        pytest.fail(
-            "qvals_table not present (run "
-            "`uv run python scripts/behavior/build_qvals_table.py --write` first)"
-        )
-
-    stop = read_table(table_path("stop_table", rc))
-    canonical_columns = {
-        "completed_trial_id",
-        "completed_trial_arm",
-        "patch_switch_fraction_last5_completed_trips",
-        "leaky_q_value_diff",
-        "completed_trial_reward",
-    }
-    if not canonical_columns.issubset(stop.columns):
-        pytest.fail("canonical stop_table.pkl has not been regenerated")
-    onset_table = read_table(table_path("event_onset_table", rc))
-    event_table = read_table(table_path("event_table", rc))
-    # The helper freezes the shared natural-session cohort and warns about any
-    # independently regenerated onset-only/event-only sessions. Unit tests pin
-    # that warning/audit; this slow smoke should continue across the shared
-    # sessions instead of reinstating the old whole-corpus count blocker.
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        onsets = attach_is_swr_to_onsets(onset_table, event_table)
-
-    stop = add_uncertainty_covariates(stop)
-    # Nominal schedule + real model covariates, all from qvals_table -- one
-    # stop-start-aligned source with a separate physical outcome boundary,
-    # mirroring the runner's main().
-    qvals = read_table(qvals_path)
-    if "outcome_known_time" not in qvals:
-        pytest.fail(
-            "qvals_table.pkl predates physical post-outcome timing; regenerate it"
-        )
-    qcols = qvals[
-        [
-            "stop_id",
-            "outcome_known_time",
-            "trial_reward",
-            *fur.VALUE_COVARIATES,
-            "rpe_postoutcome",
-            *fur.RL_COVARIATES,
-        ]
-    ]
-    stop = stop.merge(qcols, on="stop_id", how="inner", validate="many_to_one")
-    stop = fur.drop_exposure_sessions(stop)
-    stop = subset_max_per_animal(stop, 1, sort_sessions=True)
-
-    models = fur.fit_uncertainty_rate(stop, onsets)
-    assert len(models) > 0
-    assert set(models["outcome"]).issubset(set(fur.POPULATIONS_TO_FIT))
-    # every curated uncertainty/value covariate the model fits has a
-    # coefficient/RR column (MU_UNCERTAINTY_CURATED_COVARIATES is the set
-    # actually fit; it supersets VALUE_COVARIATES).
-    for cov in MU_UNCERTAINTY_CURATED_COVARIATES:
-        assert f"coef_{cov}" in models.columns
-        assert f"rr_{cov}" in models.columns
-    # reward-history basis is also present (the controlled-for block).
-    for column in REWARD_HISTORY_COLUMNS:
-        assert f"coef_{column}" in models.columns

@@ -21,7 +21,6 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
     value_uncertainty,
 )
 from continuum_swr_replay.analysis.event_tables import _common as table_common
-from continuum_swr_replay.analysis.replay_models import per_bin_design
 from continuum_swr_replay.tables import event_ids
 from continuum_swr_replay.tables.covariate_registry import (
     stamp_covariate_schema,
@@ -124,16 +123,14 @@ def test_covariates_imports_standalone_without_cycle():
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("module", [history_basis, per_bin_design])
-def test_shared_primitive_module_does_not_import_covariates_package(module):
+def test_shared_primitive_module_does_not_import_covariates_package():
     """Static guard against recreating the former two-way import dependency.
 
     ``covariates.history.reward_history`` imports the raised-cosine basis and
     its projection from ``history_basis``, so ``history_basis`` importing the
-    covariates back would be a cycle; ``per_bin_design``, which owned those
-    primitives before, carries the same constraint.
+    covariates back would be a cycle.
     """
-    imported = imported_modules(Path(module.__file__), SRC)
+    imported = imported_modules(Path(history_basis.__file__), SRC)
     assert not any(".behavior.covariates" in m for m in imported), sorted(imported)
 
 
@@ -921,7 +918,7 @@ def test_reward_rate_arm_counts_only_resolved_visits():
 
 def _reward_basis() -> np.ndarray:
     """The (3, 10) log-spaced raised-cosine kernel the features project onto."""
-    return per_bin_design.raised_cosine_history_basis(10, 3)
+    return history_basis.raised_cosine_history_basis(10, 3)
 
 
 def test_reward_history_features_are_bump_weighted_means_of_the_lag_vector():

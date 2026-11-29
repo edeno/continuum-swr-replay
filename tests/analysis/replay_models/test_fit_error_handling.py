@@ -19,13 +19,9 @@ import pytest
 import statsmodels.api as sm
 import statsmodels.discrete.conditional_models as conditional_models
 
-from continuum_swr_replay.analysis.replay_models import _fit_diagnostics, fitting
+from continuum_swr_replay.analysis.replay_models import fitting
 from continuum_swr_replay.analysis.replay_models.choice import choice_prediction
 from continuum_swr_replay.analysis.replay_models.content import model_checking
-from continuum_swr_replay.analysis.replay_models.rate import (
-    per_bin_rate_model,
-    per_stop_rate_model,
-)
 from continuum_swr_replay.data_loaders import position, spikes
 
 
@@ -42,17 +38,6 @@ def _expected() -> Exception:
 
 def _bug() -> Exception:
     return TypeError("simulated coding bug")
-
-
-def _stop_table(n_stops: int = 60, seed: int = 0) -> pd.DataFrame:
-    rng = np.random.default_rng(seed)
-    return pd.DataFrame(
-        {
-            "n_selected_events": rng.poisson(2.0, size=n_stops),
-            "immobility_duration_s": rng.uniform(5.0, 30.0, size=n_stops),
-            "x": rng.integers(0, 2, size=n_stops).astype(float),
-        }
-    )
 
 
 def _long_df(n_events: int = 24, n_arms: int = 3, seed: int = 0) -> pd.DataFrame:
@@ -92,47 +77,6 @@ def _choice_df(n_stops: int = 20, n_arms: int = 3, seed: int = 0) -> pd.DataFram
 
 def _logged_with_traceback(caplog) -> bool:
     return any(r.exc_info is not None for r in caplog.records)
-
-
-def test_per_bin_fitter_uses_the_shared_tuple():
-    assert (
-        per_bin_rate_model.EXPECTED_FIT_ERRORS is _fit_diagnostics.EXPECTED_FIT_ERRORS
-    )
-
-
-# ── Per-stop rate GLM and its CV ──
-
-
-def test_per_stop_fit_skips_expected_failure_and_logs_it(monkeypatch, caplog):
-    monkeypatch.setattr(sm, "GLM", _raiser(_expected()))
-    with caplog.at_level(logging.WARNING, logger=per_stop_rate_model.logger.name):
-        assert per_stop_rate_model.fit_per_stop_rate_model(_stop_table(), ["x"]) is None
-    assert _logged_with_traceback(caplog)
-
-
-def test_per_stop_fit_propagates_coding_error(monkeypatch):
-    monkeypatch.setattr(sm, "GLM", _raiser(_bug()))
-    with pytest.raises(TypeError, match="simulated coding bug"):
-        per_stop_rate_model.fit_per_stop_rate_model(_stop_table(), ["x"])
-
-
-def test_per_stop_cv_skips_expected_failure_and_logs_it(monkeypatch, caplog):
-    monkeypatch.setattr(sm, "GLM", _raiser(_expected()))
-    with caplog.at_level(logging.DEBUG, logger=per_stop_rate_model.logger.name):
-        assert (
-            per_stop_rate_model.cross_validate_per_stop_rate_model(_stop_table(), ["x"])
-            is None
-        )
-    assert _logged_with_traceback(caplog)
-
-
-def test_per_stop_cv_propagates_coding_error(monkeypatch):
-    monkeypatch.setattr(sm, "GLM", _raiser(_bug()))
-    with pytest.raises(TypeError, match="simulated coding bug"):
-        per_stop_rate_model.cross_validate_per_stop_rate_model(_stop_table(), ["x"])
-
-
-# ── Conditional logit (content robustness and choice) ──
 
 
 def test_conditional_logit_skips_expected_failure(monkeypatch, caplog):

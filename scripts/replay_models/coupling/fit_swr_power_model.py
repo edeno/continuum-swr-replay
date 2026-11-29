@@ -11,7 +11,7 @@ this continuous quantity). This script asks, across non-local events:
   2. Duration confound -- is the (event-mean) power correlated with event duration?
   3. Power model -- does reward/value/exploration predict the SWR power of an
      event (power ~ covariates), i.e. acting on SWR-COUPLING strength rather than
-     on whether an event occurs (occurrence is the separate per-bin rate model)?
+     on whether an event occurs (occurrence is the separate rate model)?
 
 The model contains the current trial's RPE, so its fit cohort is restricted to
 events beginning at or after ``outcome_known_time`` (reward onset for rewarded
