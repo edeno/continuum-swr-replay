@@ -39,7 +39,7 @@ conditional/multinomial model, so it cannot be a main effect there. Hence:
 
 | estimator | family | scalar covariates (reward / value / switch) | arm- or patch-relative covariates |
 |---|---|---|---|
-| **absolute** | per-bin rate (B), per-stop rate (A), coupling/power | **main effects** | — |
+| **absolute** | the rate model, coupling/power | **main effects** | — |
 | **conditional (content)** | arm hierarchy, patch hierarchy | only as **`× is_current_arm`** (or another explicit role) interactions | **main effects** |
 | **conditional (choice)** | next-arm logit | (cancel — omit) | **main effects** over the choice set |
 
@@ -59,7 +59,7 @@ Named by **scope + window** so the same word never hides a different definition.
 |---|---|---|---|---|---|
 | `known_reward_outcome_lag_{1..10}` | outcome of the j-th most recent port experience whose outcome was observable by the query time; experience 0 enters only when its outcome was physically observed | 10 known outcomes, per-lag | all-port | binary | **stop metadata, not a ladder predictor** — the rate ladders see this history only through the `reward_history_rcos_*` basis below, never as per-lag dummies (the one direct consumer left is the SWR-power OLS, which z-scores lag 1) |
 | `reward_fraction_last10_known_trials` | rewarded fraction of the last 10 outcome-known port experiences; experience 0 enters only when its outcome was physically observed | 10 known outcomes | all-port | fraction | **stop metadata, not a ladder predictor** (it is the kernel's unweighted mean → VIF ∞ against the basis) |
-| `reward_history_rcos_{0,1,2}` | the known-outcome lag vector projected onto three log-spaced raised-cosine bumps: `Σ_j B[k,j]·lag_j / Σ_j B[k,j]`, summed over the lags whose outcome is known at the query time, so each feature is a bump-weighted reward *fraction*. Bump 0 weights lags 1–7 (1.00, 0.79, 0.54, …) — the **immediate** component; bump 1 spans all ten lags and peaks at lag 3; bump 2 spans lags 2–10 and peaks at lag 10. A bump with no known lag in its support is `0.0` and flagged by `reward_history_incomplete`. Producer: `covariates.history.reward_history_basis_features`, evaluated at bout start. | 10 known outcomes, log-spaced smoothing | all-port | weighted reward fraction in [0, 1] | **the reward-history block of every rate ladder** — Family A `R1`, Family B `M1_rew`/`M7r_time_histcos_rew`/`M9r_rew_x_time`/`M7ra_time_arrival_histcos_rew`, `BASE` of the `is_swr`-contrast G/S ladder, and `MU_uncertainty`. Coefficients are **per unit of the fraction** (a 0→1 contrast), not per SD; read the per-lag effect off the kernel reconstruction, not off one coefficient. |
+| `reward_history_rcos_{0,1,2}` | the known-outcome lag vector projected onto three log-spaced raised-cosine bumps: `Σ_j B[k,j]·lag_j / Σ_j B[k,j]`, summed over the lags whose outcome is known at the query time, so each feature is a bump-weighted reward *fraction*. Bump 0 weights lags 1–7 (1.00, 0.79, 0.54, …) — the **immediate** component; bump 1 spans all ten lags and peaks at lag 3; bump 2 spans lags 2–10 and peaks at lag 10. A bump with no known lag in its support is `0.0` and flagged by `reward_history_incomplete`. Producer: `covariates.history.reward_history_basis_features`, evaluated at bout start. | 10 known outcomes, log-spaced smoothing | all-port | weighted reward fraction in [0, 1] | the reward-history block of the old rate ladders (retired 2026-11-29); kept on the stop table. Coefficients are **per unit of the fraction** (a 0→1 contrast), not per SD. |
 | `reward_history_incomplete` | 1 when fewer than two outcomes are known at the query time — the slowest bump then has no finite lag in its support and all three features are zero-filled — else 0. Flagged stops form an unbroken prefix of each epoch (1.296 % of stops, 1.576 % of events). | epoch prefix | all-port | binary indicator | **structural-missingness nuisance main effect**: fit in every rung that carries the basis, always outside any `is_swr` expansion, never aggregated or reported, and excluded from the separation judgment (`NUISANCE_TERMS`). |
 | `reward_fraction_candidate_arm_last10_visits` | rewarded fraction of the last 10 **visits to that candidate arm**; an unvisited leaf is encoded `0.0`, while `is_candidate_arm_never_visited` separates novelty from an observed zero. Trunk arms are structurally `0.0`; rows before any known port outcome are NaN. | 10 arm-visits | candidate arm | fraction | content and choice main effect; rate/coupling via current-arm interaction |
 
@@ -98,8 +98,8 @@ and then broadcast to events by `stop_id`), kept as a reported MU-only compariso
 rate/coupling covariate. **`rpe_postoutcome` is the model RPE everywhere**
 (`reward − reward_belief_mean_chosen_arm_preoutcome`,
 from `qvals_table.parquet`; see [behavior_model_covariates.md](behavior_model_covariates.md)) —
-after the migration every consumer (`fit_uncertainty_rate`, `fit_swr_power`, and
-`_covariate_ranking`) uses this canonical model RPE, not a nominal stand-in.
+after the migration every consumer (`fit_swr_power`) uses this canonical model
+RPE, not a nominal stand-in.
 
 ### 3. Exploration — canonical continuous + retained binary comparison
 
@@ -228,28 +228,31 @@ events, 67.4% on omission ones, and 100% of firing events are omissions. Read
 any coefficient as "within omission stops", and note that the ~10% omission
 rate — not the location-cohort rule — is the ceiling on their support.
 
-### 5. Time / self-history — rate-only, no change
+### 5. Time / event history — rate-only
 
-`bs(tc)` (fixed knots (1,2,3) s, [0,4]), the `reward_history_rcos_*` kernel, `onset_lag{j}` /
-`hist_rcos` self-history. These are per-bin within-stop terms and live only in the
-rate families; conditional models access within-stop time only through an
-explicit current-arm interaction when a within-stop content effect is tested.
+The visit clocks (§F.5) and the event history are terms of the rate model only
+(`analysis/replay_models/rate/visit_rate.py`; [rate_models.md](rate_models.md));
+conditional models access within-stop time only through an explicit current-arm
+interaction when a within-stop content effect is tested.
 
 ## C. Per-family covariate matrix (target)
 
-| construct | rate B (per-bin) | rate A (per-stop) | coupling | content (arm/patch) | choice |
-|---|---|---|---|---|---|
-| `known_reward_outcome_lag_{j}` | — (stop metadata) | — (stop metadata) | raw lag 1, z-scored (SWR-power OLS) | current-arm interaction if tested | — |
-| `reward_fraction_last10_known_trials` | — | — | — | — | — |
-| `reward_history_rcos_{0,1,2}` + `reward_history_incomplete` | **main** (`M1_rew`/`M7r_time_histcos_rew`/`M9r_rew_x_time`/`M7ra_time_arrival_histcos_rew`, `BASE`) | **main** (`R1`) | — | — | — |
-| `reward_fraction_candidate_arm_last10_visits` | current-arm interaction | — | current-arm interaction | **main** | **main** |
-| current-arm task probability / `task_reward_probability_candidate_arm` | main | — | main | candidate-arm main | nominal-value sensitivity |
-| chosen-arm / candidate-arm reward-belief mean | main | — | main | candidate-arm main | candidate-arm main |
-| `rpe_postoutcome`, `task_reward_probability_patch_mean_gap_best_vs_second` | main after timing gate | — | main after timing gate | interaction if tested | — |
-| `patch_switch_fraction_last5_completed_trips` | main | main | main | current-arm interaction | optional main |
-| `did_last_completed_trip_switch_patch` | — | — | cohort selector only | — | — |
-| spatial role / `is_candidate_arm_{0..7}` | — | — | — | main | choice set + `candidate_arm_distance_rank` |
-| `bs(tc)`, self-history | main | — | — | `log1p_time_since_stop_start_s_z_x_is_current_arm` only | — |
+| construct | coupling | content (arm/patch) | choice |
+|---|---|---|---|
+| `known_reward_outcome_lag_{j}` | raw lag 1, z-scored (SWR-power OLS) | current-arm interaction if tested | — |
+| `reward_fraction_last10_known_trials` | — | — | — |
+| `reward_history_rcos_{0,1,2}` + `reward_history_incomplete` | — | — | — |
+| `reward_fraction_candidate_arm_last10_visits` | current-arm interaction | **main** | **main** |
+| current-arm task probability / `task_reward_probability_candidate_arm` | main | candidate-arm main | nominal-value sensitivity |
+| chosen-arm / candidate-arm reward-belief mean | main | candidate-arm main | candidate-arm main |
+| `rpe_postoutcome`, `task_reward_probability_patch_mean_gap_best_vs_second` | main after timing gate | interaction if tested | — |
+| `patch_switch_fraction_last5_completed_trips` | main | current-arm interaction | optional main |
+| `did_last_completed_trip_switch_patch` | cohort selector only | — | — |
+| spatial role / `is_candidate_arm_{0..7}` | — | main | choice set + `candidate_arm_distance_rank` |
+
+The rate model's covariates are in its code
+(`analysis/replay_models/rate/visit_rate.py`), not in this matrix; the old rate
+families' columns were removed with them on 2026-11-29.
 
 ## D. Decisions of record (2026-06-29)
 
@@ -449,56 +452,14 @@ Two consequences to state wherever those contrasts are reported:
    per-animal consistency checks — the "5/5 animals" statements — compare
    differentially restricted populations.
 
-### F.3 `time_since_stop_start_s` and `tc` are different quantities
+### F.3 `time_since_stop_start_s` and `t_since_stop_onset` are different quantities
 
 `event_table.time_since_stop_start_s` is the **median over the event's bins**, i.e.
-the event *midpoint* minus `stop_start`. The Family-B design's `tc` is the bin
-center, and `event_onset_table.t_since_stop_onset` is the event *start* minus
+the event *midpoint* minus `stop_start`, and
+`event_onset_table.t_since_stop_onset` is the event *start* minus
 `stop_start`. They agree on **0 of 65,913 events**, differing by exactly
 `event_duration_s / 2` (median 31 ms, max 1.71 s). Negligible for
 time-by-current-arm interactions, but they are not one construct.
-
-### F.4 Per-bin reward history is recomputed at the outcome boundary
-
-A stop is an immobility **fragment**, not a well visit: 68,810 of the 69,224
-stops whose `at_well` column is True carry an arrival clock and fall in 35,043
-visits (mean **1.96
-fragments per visit**, median 1, 90th pct 3), only 50.9 % of
-those stops are the first fragment of their visit, and **69.9 % of at-well
-non-local events occur in a non-first fragment**. **80.1 %** of them
-already begin after their trial's outcome is knowable. (The rate families fit
-the wider **well-anchored** cohort, 84,069 stops — those 69,224 plus the 14,845
-`mixed` bouts — so these fragment statistics describe the larger part of the fit
-cohort, not all of it.)
-
-The predicate `stop_start < outcome_known_time_s <= stop_end` — the stop *spans*
-the boundary — holds for **13.5 %** of all stops (14,494 of 107,400: 12,393
-at-well and 2,101 `mixed`; no in-transit bout ever spans it). The shift applies
-to the **13.4 %** (14,343 stops) that also keep at least one bin at or past the
-boundary. For those, holding the
-reward-history features at their bout-start values would let bins recorded after
-the animal learned the outcome carry a reward history that predates it. So from
-the first bin whose left edge is at or after `outcome_known_time_s`, the per-bin
-lag matrix is shifted (`lag_1 <- completed_trial_reward`, `lag_j <- lag_{j-1}`)
-and `reward_history_rcos_0..2` plus `reward_history_incomplete` are recomputed
-from the shifted row **by the same basis functions the stop level uses**. Bins
-before the boundary keep the bout-start values.
-
-The one exclusion is a bout that genuinely **spans a well arrival**: the next
-stop of the same session (ordered by `stop_start`) arrived inside
-`(stop_start, stop_end]`, so the well the animal occupies changes partway
-through and `completed_trial_reward` is not the outcome that becomes known at
-the boundary. Those stops are not shifted, and the ones with at least one bin
-past the boundary are counted in `out.attrs["n_stops_arrival_spanning"]`.
-`occupancy_state == "mixed"` is **not** that test and was a bad proxy for it: on
-the canonical stop table 173 stops (0.16 %) contain a later arrival and **none**
-of them also contains an outcome boundary, while the 2,099 `mixed` stops that do
-contain a boundary begin a median 0.22 s *after* their own arrival and last
-~0.7 s. A stop whose boundary lies outside it is untouched. The boundary tested
-is the stop's own, read at its first sample: for a stop that spans an arrival it
-is the previous trip's, so the arrived visit's outcome can become known inside
-the stop and its later bins keep the earlier lags. The visit time bins (F.5)
-read their lags from the port experiences instead.
 
 ### F.5 The well visit and its clocks
 
@@ -877,30 +838,6 @@ content runner, not stored):
   them and report the total SWR effect.
 - `log1p_time_since_stop_start_s_z_x_is_current_arm` — the within-stop time-course
   product, also a `BASEc` member and also absent from the `nt` twins.
-
-**Per-bin clocks** (Family-B design; built by `aggregate_to_timebins` at fit
-time, not stored). All three are bin-center quantities, so they are the per-bin
-analogs of the per-event columns above and must not be joined with them:
-- `tc` — time (s) since **stop onset** (the speed-threshold crossing that opened
-  the immobility bout), entered via a `bs(tc)` spline with fixed knots (1, 2, 3) s
-  over `[0, TMAX = 4]`. The default time-course backbone of Family B. A stop is an
-  immobility *fragment*, not a well visit (see §F.4), so `tc = 0` is the start of a
-  fragment and need not be an arrival or a reward.
-- `time_since_last_well_arrival_s` — bin center minus the stop's
-  `last_well_arrival_time_s`; NaN where that clock is NaN. The arrival-anchored
-  alternative to `tc`, entered via a `bs(...)` spline with knots (1, 2, 4, 6) s
-  over `[0, TMAX_ARRIVAL = 8]` by the arrival rungs (`M0a_const_arrival`,
-  `M5a_time_arrival`, `M7ra_time_arrival_histcos_rew`). Same *name* as the
-  per-event column in the Timing / exposure block above and a different *grain*.
-- `time_since_outcome_known_s` — bin center minus the stop's
-  `outcome_known_time_s`; NaN where that clock is NaN, and **negative before the
-  outcome is knowable**. Not a fitted predictor of the shipped ladder; it is the
-  boundary the per-bin reward features are recomputed at (§F.4).
-
-**Self-history** (per-bin rate design; built at fit time, not stored):
-- `onset_lag{j}` — count of the event's own onsets `j` bins back (past-only, resets
-  per stop); `hist_rcos_k` projects those causal lags onto raised-cosine basis `k`.
-- `cross_hist_rcos_k` — the same raised-cosine history for the *other* event stream.
 
 **Dirichlet-multinomial estimator parameters** (content fits under
 `--estimator dirichlet_multinomial`; **model parameters, not table columns** —

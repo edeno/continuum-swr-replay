@@ -1094,3 +1094,37 @@ describe the effect and the variability." The record is the thirty-first round o
 | `rate/visit_rate_simulation.estimand_support`, the by-outcome run, the table columns `truth_by_outcome`, `truth_pooled`, `declared_test` (removed) | the coefficient form's run only (`Config.reward_form="coefficient"`); a run of the by-outcome form is refused | 03f1013c |
 | `regression/simulation.Model.support`, the `sessions` column `below_support`, the summary column `share_below_support`, and the warning of `scripts/checks/run_simulations.py` on it (removed) | none | ccd60c0a |
 | `regression/terms.Smooth.center_on` (removed) | none: a smooth sums to zero over its pooled rows (of its level) | cb58dabd |
+
+## The old rate models retired, 2026-11-29
+
+The lead (2026-11-29, 11:10): "I want to retire the old code". The old models of
+the rate of non-local events were removed: the per-stop family (Family A), the
+per-bin ladder (Family B), the history models, the SWR-contrast rate ladders and
+the uncertainty rate model. The rate series on the visit rate model
+(`replay_models/rate/visit_rate.py`) replaces them, one step for each question.
+Their stored outputs under `Processed-Data/replay_content/models_per_bin_rate/` and
+`models_per_stop_rate/` stay on disk. Paths are under
+`src/continuum_swr_replay/analysis/` unless a path says otherwise.
+
+Moved first, so that the series can use them:
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/per_bin_rate_model.per_bin_rate_gof`, the time-rescaling and residual code of `scripts/replay_models/rate/plot_model_checking.py` | `replay_models/rate/model_checks.py` (`time_rescaling`, `time_rescaling_check`, `cumulative_residuals`, `isi_autocorrelation_window`, on a generic bin frame) and `src/continuum_swr_replay/visualization/model_check_plots.py` | cc40bcb2 |
+| `replay_models/rate/duration_aware_history.lag_support`, `onset_offset_collinearity` | `replay_models/rate/history_checks.lag_support`, `anchor_collinearity` (on the column blocks the caller names) | 1346a3d7 |
+| `replay_models/rate/stop_statistics.stop_cohort_counts` | `replay_models/choice/stay_leave.stop_cohort_counts` | 2588e8b6 |
+| the fitter cross-check on the per-bin rung `M7r_time_histcos_rew` (`scripts/checks/compare_regression_to_current_fitters.per_bin_coefficients`) | `tests/analysis/regression/test_no_penalty_equals_current.py::test_poisson_fit_equals_statsmodels`, on a plain synthetic Poisson design | 62ab5681 |
+
+Removed:
+
+| Old place | What replaces it | Commit |
+|---|---|---|
+| `replay_models/rate/swr_contrast_rate.py`, `uncertainty_rate.py`, `post_outcome.py`; `scripts/replay_models/rate/fit_swr_contrast_rate.py`, `fit_uncertainty_rate.py`, `plot_uncertainty_rate.py`; `scripts/exploratory/_audit_covariate_accuracy.py` | the series' value, uncertainty and kind steps; the content half of `scripts/figures/plot_swr_contrast_coefs.py` stays | 21b12890 |
+| `model_specs` `SWR_CONTRAST_RATE_G_SPECS`, `SWR_CONTRAST_RATE_S_SPECS`, `SWR_CONTRAST_RATE_STOP_COVARS`, `MODEL_UNCERTAINTY_RATE`, the `MU_UNCERTAINTY_*` lists, `POST_OUTCOME_COVARIATES`, `POST_OUTCOME_RATE_RUNGS`, `PRIMARY_COHORT`, `POST_OUTCOME_COHORT`, `DESCRIPTIVE_RATE_RUNGS`; `runs/fit_provenance.load_fit_time_sd_reference` | none (the covariate columns and their registry rows stay) | 21b12890 |
+| `replay_models/rate/per_stop_rate_model.py`, `MODEL_PER_STOP_RATE`, `scripts/replay_models/rate/fit_per_stop_rate_models.py`, `scripts/exploratory/_lagged_reward_kernel.py`, `_nonlocal_rate_fit.py`; the rate block of `scripts/replay_models/content/compare_event_source_models.py`; the per-stop cells of `notebooks/single_epoch_walkthrough` | step 0 of the series (events per second of each kind); the rate across event sources is to be compared with the series | c7a63f49 |
+| `replay_models/rate/per_bin_rate_ladder.py`, `per_bin_rate_model.py`, `rate_fit_statistics.py`, `duration_aware_history.py`, `ridge_history_cv.py`, `history_kernel_statistics.py`, `duration_history_simulation.py`, `replay_models/per_bin_design.py`; `scripts/replay_models/rate/fit_per_bin_rate_models.py`, `plot_per_bin_rate_models.py`, `plot_per_bin_rate_summary.py`, `plot_model_checking.py`, `fit_duration_aware_history_rate.py`, `fit_cross_history_ridge_cv.py`; `scripts/exploratory/_covariate_ranking.py`; `docs/design/duration_aware_history_simulation.md` | the series' clock, reward and history steps, its held-out comparison and its simulation (`rate/visit_rate.py`, `rate/visit_rate_simulation.py`) | 3c41b931 |
+| `model_specs` `PerBinTerm`, `PerBinRateModelSpec`, `MODEL_PER_BIN_RATE`, `MODEL_CROSS_HISTORY_RATE`, `MODEL_CROSS_HISTORY_DURATION_RATE`, `MODEL_CROSS_HISTORY_LONG_RATE`, `PER_BIN_DESIGN`, `PER_BIN_HISTORY_ANCHORS`, `PER_BIN_HISTORY_COLUMNS`, `STOP_COVARIATES`, `time_course_spline`, `longest_history_window_s`; `behavior/design_constants` `TMAX`, `SPLINE_KNOTS`, `TMAX_ARRIVAL`, `ARRIVAL_SPLINE_KNOTS`, `ARRIVAL_CLOCK_COLUMN`; `replay_models/visit_design.arrival_spanning_stop_ids`, `shift_reward_lags_at_outcome`; `paths.CROSS_HISTORY_RIDGE_CV_DIR`, `paths.MODEL_SUBDIRS["per_stop_rate"]`; the catalog rows of the per-bin design's columns (`onset_lag*`, `cross_lag*`, `offset_lag*`, `cross_offset_lag*`, the `*hist_rcos_*` bases, `tc`, `time_since_outcome_known_s`) | none; `RATE_BIN_S` and the four history-lag constants stay | 3c41b931 |
+| `replay_models/coefficient_statistics` `gated_exp_median_ratio`, `separated_fraction`, `known_fraction`, `fits_carrying`, `term_separation_statistics`, `rung_separation_range`, `audited_drop_statistics`; `replay_models/cohort_audit.stop_own_missing` | none (no caller was left) | 3c41b931 |
+| `replay_models/rate/stop_statistics` `onset_rate_time_course`, `outcome_boundary_statistics`, `onset_time_statistics`, `reward_history_incomplete_statistics` | `rate/visit_clock_curves.py` for the model-free rates; `dwell_statistics` and `still_immobile_fraction` stay | 3c41b931 |
+| `src/continuum_swr_replay/reported/behavior/rate.py` (`per_bin_values`, `per_bin_detail_values`, `per_stop_values`, `rate_contrast_separation_values`, `rate_contrast_audit_values`, `cohort_audit_values`), `reported/behavior/history.py` (`duration_aware_history_values`), the in-transit values of `summarize`, the stop- and onset-table values of `stop_table_values` other than dwell and survival, `TAGS["rate"]`, `TAGS["stay_leave_rate"]` | question 3.3 is "not computed" until the series answers it; the dwell and survival values answer the new question 3.11; the stay/leave stop counts answer 3.5 | 3c41b931 |
+| the runs `rate.per_bin.*`, `rate.per_stop.*`, `rate.swr_contrast.*`, `rate.uncertainty.at_well`, `rate.duration_aware_history.*`, `rate.fig.*` of `scripts/workflows/run_refits.py` | none yet; `tables.timebin` (the event onset table) is still built | 21b12890, c7a63f49, 3c41b931 |
