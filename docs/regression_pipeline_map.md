@@ -1490,6 +1490,12 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 `build_parser`, `main`
 
+### `scripts/replay_models/rate/check_visit_covariate_collinearity.py`
+
+The collinearity gate of the rate series' covariates, on the analyzed visits.
+
+`input_paths`, `output_paths`, `session_visits`, `main`
+
 ### `scripts/replay_models/rate/describe_visit_clocks.py`
 
 Model-free event-start rates on the three visit clocks, per kind and animal.
@@ -1585,6 +1591,18 @@ How long the animal stays immobile at a stop, by the outcome of its trial.
 Model-free event-start rates on the three visit clocks, and how stops end.
 
 `visit_clock_rate_curves`, `stop_end_kind_counts`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/visit_covariate_gate.py`
+
+The collinearity gate of the rate series: the covariates alone, before a fit.
+
+`GateResult`, `visit_outcome_columns`, `recording_day_index`, `collinearity_gate`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/visit_covariates.py`
+
+The visit covariates of the rate series: one row per analyzed well visit.
+
+`visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`, `missing_counts`, `standardize_visit_covariates`, `check_in_visit_timing`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
 

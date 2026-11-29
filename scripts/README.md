@@ -102,6 +102,7 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 
 ## `replay_models/rate/` — event rates ([../docs/rate_models.md](../docs/rate_models.md))
 - `describe_visit_clocks.py` — model-free event-start rates per at-risk second on the three visit clocks, per kind and animal, and the stops by how they end; writes `models_convention/descriptive/visit_clock_curves.parquet`.
+- `check_visit_covariate_collinearity.py` — the collinearity gate of the rate series' covariates (value, uncertainty, the outcome, the ten earlier outcomes, the visit index, the trials since the rule change, the visits since the patch entry, the recording day) on the analyzed visits, per animal and for all, before any fit reads them; no event is read; writes `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`.
 
 ## `replay_models/coupling/` — SWR-coupling strength of the events
 - `fit_swr_power_model.py` — each non-local event's ripple power against the behavioral covariates.
