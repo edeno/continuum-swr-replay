@@ -10,6 +10,7 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.analysis.regression.units import unit_summary
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
@@ -129,7 +130,8 @@ def _values(kind: str, seed: int) -> pd.DataFrame:
                             "estimate": rng.normal(0.3, 0.2),
                             "variance": 0.01,
                             "se": 0.1,
-                            "supported": True,
+                            "visits_omitted": 20,
+                            "visits_rewarded": 20,
                             "settings": "same",
                         }
                     )
@@ -240,8 +242,15 @@ def test_unit_estimands_at_each_unit(
             expected.estimate, rel=1e-10
         )
     support = record.cohort_counts[vr.WINDOW_SUPPORT]
-    assert got.loc["Q2", "supported"] == support["Q2"]["supported"]
+    for level, name in ((0, "omitted"), (1, "rewarded")):
+        fewest = min(
+            r["visits"] for r in support["Q2"]["reads"] if r["outcome"] == level
+        )
+        assert got.loc["Q2", f"visits_{name}"] == fewest
     assert np.isnan(got.loc["Q7a", "visits_omitted"])
+    # The table and the record hold counts, not a decision.
+    assert "supported" not in values.columns
+    assert all("supported" not in entry for entry in support.values())
     both = pd.concat(
         [values, values.assign(kind="No SWR", estimate=values["estimate"] - 0.1)]
     )
@@ -295,15 +304,16 @@ def test_values_of_mixed_units_are_refused(make_visit_rows, cohort_of) -> None:
         unit_estimands(relabeled)
 
 
-def test_an_unsupported_window_is_marked_and_left_out(
+def test_a_thin_window_keeps_its_value_and_its_counts(
     make_visit_rows, cohort_of
 ) -> None:
     """Visits after an omission of 2.5 to 5.9 s: many reach Q2's window, none
     lasts past 6 s. Q2's window is read in parts of at most 2 s (4 to 6, 6 to
-    8, 8 to 10), and its 6 to 8 s part has no visit after an omission: Q2 is
-    unsupported, its estimate and standard error NaN, its counts kept per
-    part; it is left out of the reduction, which counts it. The onset test
-    (2 to 4 s) stays supported."""
+    8, 8 to 10), and its 6 to 8 s part has no visit after an omission. Q2
+    keeps its value (no threshold before the summary, the thirtieth round),
+    with its counts per part beside it. The summary uses every value by
+    default; with ``min_visits=support.MIN_UNITS`` it leaves Q2 out in each
+    unit and counts it, and the onset test (2 to 4 s) stays in."""
     rng = np.random.default_rng(11)
     cohort = {}
     for i in range(3):
@@ -325,11 +335,12 @@ def test_an_unsupported_window_is_marked_and_left_out(
     values = unit_estimands(fit).set_index(["animal", "estimand_id"])
     for animal in ("rat0", "rat1", "rat2"):
         q2 = values.loc[(animal, "Q2")]
-        assert not q2["supported"] and q2["visits_omitted"] == 0
+        assert q2["visits_omitted"] == 0
         assert q2["at_risk_s_omitted"] == 0.0 and q2["visits_rewarded"] >= 5
-        assert np.isnan(q2["estimate"]) and np.isnan(q2["se"])
+        assert np.isfinite(q2["estimate"]) and np.isfinite(q2["se"])
         onset = values.loc[(animal, "Q2-onset")]
-        assert onset["supported"] and np.isfinite(onset["estimate"])
+        assert onset["visits_omitted"] >= MIN_UNITS
+        assert np.isfinite(onset["estimate"])
     support = fit.records[0].cohort_counts[vr.WINDOW_SUPPORT]
     parts = [(r["outcome"], tuple(r["range_s"])) for r in support["Q2"]["reads"]]
     assert parts == [
@@ -358,16 +369,27 @@ def test_an_unsupported_window_is_marked_and_left_out(
     assert seconds[(4.0, 6.0)] == pytest.approx(rows.loc[on, "exposure"].sum())
     assert seconds[(6.0, 8.0)] == 0.0
     # Read as three animals (one session each), where the window tests are
-    # declared: Q2 is left out of the reduction and counted.
+    # declared. By default every value enters the summary.
     table = unit_estimands(fit).assign(fit_by="animal", session_date="", epoch="")
     both = pd.concat([table, table.assign(kind="No SWR")])
     summary = summarize_estimands(both, n_draws=100, seed=0).set_index(
         ["estimand_id", "tested"]
     )
-    assert summary.loc[("Q2-onset", "SWR"), "n_units_unsupported"] == 0
-    assert summary.loc[("Q2", "SWR"), "n_units_unsupported"] == 3
-    assert summary.loc[("Q2", "SWR"), "n_units"] == 0
-    assert np.isnan(summary.loc[("Q2", "SWR"), "estimate"])
+    assert (summary["min_visits"] == 0).all()
+    assert (summary["n_units_below_min_visits"] == 0).all()
+    assert summary.loc[("Q2", "SWR"), "n_units"] == 3
+    assert np.isfinite(summary.loc[("Q2", "SWR"), "estimate"])
+    # With the conventional threshold, Q2 is left out in each unit and counted.
+    strict = summarize_estimands(
+        both, n_draws=100, seed=0, min_visits=MIN_UNITS
+    ).set_index(["estimand_id", "tested"])
+    assert (strict["min_visits"] == MIN_UNITS).all()
+    assert strict.loc[("Q2-onset", "SWR"), "n_units_below_min_visits"] == 0
+    assert strict.loc[("Q2-onset", "SWR"), "n_units"] == 3
+    for tested in ("SWR", DIFFERENCE):
+        assert strict.loc[("Q2", tested), "n_units_below_min_visits"] == 3
+        assert strict.loc[("Q2", tested), "n_units"] == 0
+        assert np.isnan(strict.loc[("Q2", tested), "estimate"])
 
 
 def test_the_difference_curve_and_its_band(cohort) -> None:
@@ -401,7 +423,7 @@ def test_the_difference_curve_and_its_band(cohort) -> None:
     assert band.estimate.shape == grid.shape and np.all(band.low < band.high)
 
 
-def _animal_values(kind: str, supported: list[bool]) -> pd.DataFrame:
+def _animal_values(kind: str, visits_omitted: list[int]) -> pd.DataFrame:
     """Hand-made Q2 values of five animals at the animal unit."""
     return pd.DataFrame(
         {
@@ -414,23 +436,39 @@ def _animal_values(kind: str, supported: list[bool]) -> pd.DataFrame:
             "estimate": np.linspace(0.1, 0.5, 5),
             "variance": 0.01,
             "se": 0.1,
-            "supported": supported,
+            "visits_omitted": visits_omitted,
+            "visits_rewarded": 20,
             "settings": "same",
         }
     )
 
 
-def test_the_kind_difference_counts_the_units_either_kind_lacks() -> None:
-    """The difference SWR minus No SWR leaves out a unit where either kind's
-    value lacks support, and counts it."""
-    swr = _animal_values("SWR", [True, False, True, True, True])
-    no_swr = _animal_values("No SWR", [True, True, False, True, True])
-    summary = summarize_estimands(
-        pd.concat([swr, no_swr]), n_draws=100, seed=0
-    ).set_index(["estimand_id", "tested"])
+def test_the_kind_difference_follows_the_threshold_unit_by_unit() -> None:
+    """The difference SWR minus No SWR uses every unit by default; under a
+    threshold it leaves out a unit where either kind is below it, and counts
+    it."""
+    swr = _animal_values("SWR", [20, 2, 20, 20, 20])
+    no_swr = _animal_values("No SWR", [20, 20, 0, 20, 20])
+    both = pd.concat([swr, no_swr])
+    summary = summarize_estimands(both, n_draws=100, seed=0).set_index(
+        ["estimand_id", "tested"]
+    )
     difference = summary.loc[("Q2", DIFFERENCE)]
-    assert difference["n_units_unsupported"] == 2
+    assert difference["n_units_below_min_visits"] == 0
+    assert difference["n_units"] == 5
+    strict = summarize_estimands(
+        both, n_draws=100, seed=0, min_visits=MIN_UNITS
+    ).set_index(["estimand_id", "tested"])
+    difference = strict.loc[("Q2", DIFFERENCE)]
+    assert difference["n_units_below_min_visits"] == 2
     assert difference["n_units"] == 3
+    assert strict.loc[("Q2", "SWR"), "n_units_below_min_visits"] == 1
+    # A threshold of 2 keeps the SWR unit with 2 visits.
+    two = summarize_estimands(both, n_draws=100, seed=0, min_visits=2).set_index(
+        ["estimand_id", "tested"]
+    )
+    assert two.loc[("Q2", "SWR"), "n_units_below_min_visits"] == 0
+    assert two.loc[("Q2", DIFFERENCE), "n_units"] == 4
 
 
 def test_tables_of_other_settings_are_refused(cohort) -> None:

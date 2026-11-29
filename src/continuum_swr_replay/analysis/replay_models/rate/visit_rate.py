@@ -76,7 +76,6 @@ from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey, fit_sessions
 from continuum_swr_replay.analysis.regression.support import (
-    MIN_UNITS,
     require_tested_penalized,
 )
 from continuum_swr_replay.analysis.regression.terms import (
@@ -803,7 +802,7 @@ def declared_contrasts(
     return out
 
 
-# --- The support of a window contrast -------------------------------------------
+# --- The data counts of a window contrast ---------------------------------------
 
 #: The key of a record's ``cohort_counts`` that holds :func:`window_support`.
 WINDOW_SUPPORT = "window_support"
@@ -833,7 +832,7 @@ def window_reads(
 
 
 #: The longest part of a range a window contrast reads that the window
-#: support rule counts on its own (s): THE COORDINATOR'S CALL (2026-11-26), not
+#: counts count on their own (s): THE COORDINATOR'S CALL (2026-11-26), not
 #: the lead's. A window's mean weighs every part of the window equally, so
 #: every part needs rows; 2 s is about what a curve of 10 to 15 effective
 #: parameters over 20 s can resolve.
@@ -853,9 +852,9 @@ def window_support(
     settings: VisitRateSettings,
     reads: Mapping[str, Sequence[tuple[int, tuple[float, float]]]] | None = None,
 ) -> dict[str, dict]:
-    """The support of each window contrast in one unit of the fit (the
-    window support rule; the author's rule, written for the twenty-sixth
-    round's "under the support rule", cut into parts by the coordinator's call).
+    """The data counts of each window contrast in one unit of the fit (the
+    window counts; the author's rule, written for the twenty-sixth round's
+    "under the support rule", cut into parts by the coordinator's call).
 
     Each range an estimand reads (:func:`window_reads`) is cut into parts no
     longer than :data:`SUPPORT_PART_S` (:func:`window_parts`: Q2's 4 to 10 s
@@ -864,14 +863,19 @@ def window_support(
     reads, the unit's rows of that last outcome whose time since arrival lies
     in the part (``lo <= s < hi``) are counted: the visits with such a row
     (the support rule's unit, a visit; each session's visits apart) and their
-    at-risk seconds. An estimand is supported when every part of every read
-    has at least ``support.MIN_UNITS`` visits: the rule of a 0/1 slope
-    (``support.binary_support``) counted on the rows of each part. So a part
-    of a window that no visit after an omission reaches, where the curve
-    would be the penalty's extrapolation, makes the estimand unsupported. No
-    response is read. An unsupported value is not a number:
-    ``visit_rate_statistics.unit_estimands`` and the simulation engine
-    (``Model.support``) give it none.
+    at-risk seconds. No response is read.
+
+    The counts are recorded, not judged (the thirtieth round: no threshold
+    before the last step). A part of a window that no visit after an
+    omission reaches holds the penalty's extrapolation of the curve, and its
+    count of 0 says so. The value is computed all the same
+    (``visit_rate_statistics.unit_estimands``); a threshold on the counts is
+    an argument of the summary over units
+    (``visit_rate_statistics.summarize_estimands``, ``min_visits``). The
+    simulation's hook (``visit_rate_simulation.estimand_support``) marks the
+    units below the conventional threshold, ``support.MIN_UNITS`` visits in
+    every part (the rule of a 0/1 slope, ``support.binary_support``, counted
+    on the rows of each part), beside their values.
 
     Parameters
     ----------
@@ -886,7 +890,7 @@ def window_support(
     Returns
     -------
     dict
-        Estimand id -> ``{"supported": bool, "reads": [{"outcome": 0 or 1,
+        Estimand id -> ``{"reads": [{"outcome": 0 or 1,
         "range_s": [lo, hi], "visits": int, "at_risk_s": float}, ...]}``, one
         entry per part, JSON-ready.
     """
@@ -915,10 +919,7 @@ def window_support(
                         "at_risk_s": at_risk,
                     }
                 )
-        out[estimand_id] = {
-            "supported": all(e["visits"] >= MIN_UNITS for e in entries),
-            "reads": entries,
-        }
+        out[estimand_id] = {"reads": entries}
     return out
 
 

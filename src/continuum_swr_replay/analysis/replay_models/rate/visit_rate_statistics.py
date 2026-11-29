@@ -10,21 +10,22 @@ coefficients by name (``terms.Design.contrast_on``, which refuses a contrast
 that reads a baseline), so its variance in a unit is exact: ``c' V c`` with
 ``V`` the fit's Bayesian covariance (``regression.contrasts``). A unit without
 a kept fit, or with a coefficient the contrast uses left out, has no value
-(NaN).
+(NaN). No other value is left out of the unit table.
 
-The support of a window contrast (Q1, Q2, Q2-onset; ``visit_rate.window_support``,
-read in parts of at most 2 s) is recorded beside each value: the fewest
-visits and at-risk seconds of each outcome over the parts it reads, and
-``supported``. A value whose window lacks support is not a number (the
-twenty-sixth round: "reported as unsupported"): its estimate, standard error
-and band are NaN, its row and counts are kept, and the reduction over units
-counts it (``n_units_unsupported``).
+The data counts of a window contrast (Q1, Q2, Q2-onset;
+``visit_rate.window_support``, read in parts of at most 2 s) are recorded
+beside each value: the fewest visits and at-risk seconds of each outcome over
+the parts it reads. No threshold is applied before the summary over units
+(the thirtieth round, 2026-11-29): a value whose window has few visits keeps
+its value, and the threshold is an argument of :func:`summarize_estimands`
+(``min_visits``; by default none). Each summary row records the threshold and
+the units it left out (``n_units_below_min_visits``).
 
 Over units, each estimand is summarized for each kind and for the difference
 (the window tests Q2 and Q2-onset only at the animal unit, where they are
 declared tests: ``visit_rate.is_declared_test``)
 between the kinds (the SWR unit value less the No SWR one, unit by unit, over
-the units where both kinds have a supported value) by
+the units where both kinds have a value that passes the threshold) by
 ``regression.units.unit_summary`` at the records' ``fit_by`` (design note
 ``docs/design/2026-11-24-unit-of-fit.md``, section 7). Values of records of
 different units are refused. The estimates are on the log scale (a log rate
@@ -120,12 +121,12 @@ def _kept(record: FitRecord) -> bool:
     return record.status == CONVERGED and not record.no_fit
 
 
-def _support_columns(record: FitRecord, estimand_id: str) -> dict:
-    """The window support beside one value: ``supported`` and, for each
-    outcome the contrast reads, its fewest visits and at-risk seconds over
-    the windows it reads (NaN where it reads none)."""
+def _count_columns(record: FitRecord, estimand_id: str) -> dict:
+    """The window counts beside one value: for each outcome the contrast
+    reads, its fewest visits and at-risk seconds over the parts of the
+    windows it reads (NaN where it reads none)."""
     entry = record.cohort_counts.get(WINDOW_SUPPORT, {}).get(estimand_id)
-    out = {"supported": True if entry is None else bool(entry["supported"])}
+    out = {}
     for level, name in ((0, "omitted"), (1, "rewarded")):
         reads = (
             []
@@ -139,7 +140,7 @@ def _support_columns(record: FitRecord, estimand_id: str) -> dict:
 
 def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
     """Each estimand of model A's form in each unit of the fit, with its
-    variance and, for a window contrast, its support.
+    variance and, for a window contrast, its data counts.
 
     Parameters
     ----------
@@ -152,13 +153,13 @@ def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
         One row per unit and estimand: ``animal``, ``session_date``,
         ``epoch`` (``""`` for a part the unit lacks), ``fit_by``, ``kind``,
         ``settings`` (:func:`settings_id`),
-        ``estimand_id``, ``estimate``, ``variance``, ``se`` (NaN where the
-        window lacks support); ``supported`` (False for a window contrast
-        without support; True otherwise) and
+        ``estimand_id``, ``estimate``, ``variance``, ``se``, and
         ``visits_omitted``, ``visits_rewarded``, ``at_risk_s_omitted``,
-        ``at_risk_s_rewarded`` (``visit_rate.window_support``; NaN where not
-        read). NaN for a unit without a kept fit or with a coefficient the
-        contrast uses left out.
+        ``at_risk_s_rewarded`` (``visit_rate.window_support``: the fewest
+        over the parts the contrast reads of that outcome; NaN where it reads
+        none). The value is computed whatever the counts. It is NaN only for
+        a unit without a kept fit (not converged, or a ``no_fit`` cause) or
+        with a coefficient the contrast uses left out by the fitter.
     """
     if fit.model != "A":
         raise ValueError(f"the declared estimands are model A's, not {fit.model}'s")
@@ -168,9 +169,9 @@ def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
         beta = np.asarray(record.coef, dtype=float)
         vcov = np.asarray(record.vcov, dtype=float)
         for estimand_id, contrast in c.items():
-            support = _support_columns(record, estimand_id)
+            counts = _count_columns(record, estimand_id)
             value = None
-            if _kept(record) and support["supported"]:
+            if _kept(record):
                 on_fit = fit.design.contrast_on(contrast, record.coef_names)
                 value = evaluate_contrast(on_fit, beta, vcov)
             estimate = np.nan if value is None else value.estimate
@@ -184,7 +185,7 @@ def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
                     "estimate": estimate,
                     "variance": variance,
                     "se": float(np.sqrt(variance)),
-                    **support,
+                    **counts,
                 }
             )
     return pd.DataFrame(rows)
@@ -246,14 +247,31 @@ def _indexed(values: pd.DataFrame, fit_by: FitBy, column: str) -> pd.Series:
     return pd.Series(values[column].to_numpy(dtype=float), index=index)
 
 
+def _passes(values: pd.DataFrame, min_visits: int) -> np.ndarray:
+    """Whether each value's window counts reach ``min_visits`` visits of
+    each outcome it reads (a count NaN, not read, passes), shape
+    ``(n_values,)``."""
+    passes = np.ones(len(values), dtype=bool)
+    for column in ("visits_omitted", "visits_rewarded"):
+        visits = values[column].to_numpy(dtype=float)
+        passes &= np.isnan(visits) | (visits >= min_visits)
+    return passes
+
+
 def _summary(
-    values: pd.DataFrame, fit_by: FitBy, n_draws: int, seed: int
+    values: pd.DataFrame,
+    passes: np.ndarray,
+    fit_by: FitBy,
+    n_draws: int,
+    seed: int,
+    min_visits: int,
 ) -> dict[str, float | str]:
-    """``unit_summary`` of one estimand's supported values (one per unit),
-    with the units whose value lacks support counted beside it. With no
-    supported finite value the summary is NaN, with no unit."""
-    supported = values["supported"].astype(bool).to_numpy()
-    kept = _indexed(values[supported], fit_by, "estimate")
+    """``unit_summary`` of one estimand's finite values (one per unit) that
+    pass the threshold (``passes``), with the threshold and the finite values
+    it left out beside it. With no such value the summary is NaN, with no
+    unit."""
+    finite = np.isfinite(values["estimate"].to_numpy(dtype=float))
+    kept = _indexed(values[passes], fit_by, "estimate")
     if np.isfinite(kept.to_numpy()).any():
         summary = unit_summary(kept, fit_by, n_draws=n_draws, seed=seed)
     else:
@@ -265,7 +283,11 @@ def _summary(
             "fit_by": fit_by,
             "n_units": 0,
         }
-    return {**summary, "n_units_unsupported": int((~supported).sum())}
+    return {
+        **summary,
+        "min_visits": min_visits,
+        "n_units_below_min_visits": int((finite & ~passes).sum()),
+    }
 
 
 #: The entries of a summary that are NaN when no unit has a value.
@@ -273,7 +295,7 @@ _SUMMARY_NUMBERS = ("estimate", "low", "high", "sd", "n_days", "n_sessions", "da
 
 
 def summarize_estimands(
-    unit_values: pd.DataFrame, *, n_draws: int, seed: int
+    unit_values: pd.DataFrame, *, n_draws: int, seed: int, min_visits: int = 0
 ) -> pd.DataFrame:
     """Each estimand over the units, for each kind and for their difference.
 
@@ -284,29 +306,40 @@ def summarize_estimands(
         fit.
     n_draws, seed : int
         The bootstrap's (``units.unit_summary``), the same for every row.
+    min_visits : int
+        The fewest visits of each outcome that every part of a window read
+        must have for a unit's value to enter the summary (the
+        ``visits_omitted`` and ``visits_rewarded`` columns; an outcome the
+        contrast does not read passes). The default, 0, is no threshold:
+        every finite value enters (the thirtieth round). ``support.MIN_UNITS``
+        (5) is the conventional value a caller may pass for a sensitivity
+        row. The threshold is the same for every estimand and kind.
 
     Returns
     -------
     pd.DataFrame
         One row per estimand and tested (``SWR``, ``No SWR``, ``SWR minus No
         SWR``): ``estimand_id``, ``tested``, the entries of
-        ``unit_summary`` (on the log scale; with ``fit_by`` and ``n_units``)
-        and ``n_units_unsupported`` (the units whose value lacks window
-        support, left out; for the difference, the units where either kind
-        lacks it, and a unit that one kind lacks altogether). The difference is taken unit by unit, over the units where
-        both kinds have a supported value. The window tests (Q2
-        and the onset test) are declared tests per animal only
-        (``visit_rate.is_declared_test``, the twenty-sixth round): at another
-        unit they are left out here, and the unit table keeps their values
-        and support marks as a description.
+        ``unit_summary`` (on the log scale; with ``fit_by`` and ``n_units``),
+        ``min_visits`` (the threshold used) and ``n_units_below_min_visits``
+        (the units with a finite value that the threshold left out; 0 with
+        the default). The difference is taken unit by unit, over the units
+        where both kinds have a finite value and both pass the threshold; a
+        unit with a finite difference is counted as left out when either
+        kind is below it. The window tests (Q2 and the onset test) are
+        declared tests per animal only (``visit_rate.is_declared_test``, the
+        twenty-sixth round): at another unit they are left out here, and the
+        unit table keeps their values and counts as a description.
 
     Raises
     ------
     ValueError
         If a kind is missing, the values are of more than one unit of the fit
-        or of more than one setting (:func:`settings_id`), or a unit has more
-        than one value of an estimand and kind.
+        or of more than one setting (:func:`settings_id`), a unit has more
+        than one value of an estimand and kind, or ``min_visits`` is negative.
     """
+    if min_visits < 0:
+        raise ValueError(f"min_visits must be 0 or more, not {min_visits}")
     missing = set(KINDS) - set(unit_values["kind"])
     if missing:
         raise ValueError(f"no unit values of {sorted(missing)}")
@@ -324,21 +357,25 @@ def summarize_estimands(
     for estimand_id, values in unit_values.groupby("estimand_id", sort=False):
         if estimand_id in WINDOW_TESTS and not is_declared_test(estimand_id, fit_by):
             continue
+        values = values.assign(passes=_passes(values, min_visits))
         for kind in KINDS:
-            summary = _summary(values[values["kind"] == kind], fit_by, n_draws, seed)
+            of_kind = values[values["kind"] == kind]
+            summary = _summary(
+                of_kind,
+                of_kind["passes"].to_numpy(),
+                fit_by,
+                n_draws,
+                seed,
+                min_visits,
+            )
             out.append({"estimand_id": estimand_id, "tested": kind, **summary})
         estimate = values.pivot(index=list(_KEY), columns="kind", values="estimate")
-        supported = values.pivot(index=list(_KEY), columns="kind", values="supported")
+        passes = values.pivot(index=list(_KEY), columns="kind", values="passes")
         wide = pd.DataFrame(
-            {
-                "estimate": estimate[KINDS[0]] - estimate[KINDS[1]],
-                "supported": supported[list(KINDS)]
-                .fillna(False)
-                .astype(bool)
-                .all(axis=1),
-            }
+            {"estimate": estimate[KINDS[0]] - estimate[KINDS[1]]}
         ).reset_index()
-        summary = _summary(wide, fit_by, n_draws, seed)
+        both = passes[list(KINDS)].fillna(False).astype(bool).all(axis=1).to_numpy()
+        summary = _summary(wide, both, fit_by, n_draws, seed, min_visits)
         out.append({"estimand_id": estimand_id, "tested": DIFFERENCE, **summary})
     return pd.DataFrame(out)
 

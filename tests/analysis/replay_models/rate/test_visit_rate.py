@@ -444,10 +444,13 @@ def test_planted_clocks_and_reward_ratio_recovered(make_visit_rows, cohort_of) -
     # window), and Q2's 8 to 10 s part has no row here: the weak prior holds
     # part of it, so its edf is not near 1; see the Q2 check below.
     values = unit_estimands(fit)
-    # Visits last 1.5 to 8 s: Q2's 8 to 10 s part has no row, so Q2 has no
-    # value (the window support rule); the others are read.
+    # Visits last 1.5 to 8 s: Q2's 8 to 10 s part has no row, so Q2 keeps a
+    # value with a count of 0 visits beside it (no threshold before the
+    # summary); it holds the curves' extrapolation, so it is not checked
+    # against the truth. The others are.
     q2 = values[values["estimand_id"] == "Q2"]
-    assert q2["estimate"].isna().all() and not q2["supported"].any()
+    assert np.isfinite(q2["estimate"]).all()
+    assert (q2["visits_omitted"] == 0).all() and (q2["visits_rewarded"] == 0).all()
     values = values[values["estimand_id"] != "Q2"]
     for estimand_id, group in values.groupby("estimand_id"):
         truth = np.mean([p[estimand_id] for p in planted.values()])
@@ -498,8 +501,9 @@ def test_each_reward_form_converges_to_its_truth(make_visit_rows, cohort_of) -> 
     reward (2 to 14 s), on one large session without noise. The coefficient
     form's reward coefficient converges to the pooled truth; the by-outcome
     form's Q1 (the arrival curve after an omission) and Q7a converge to the
-    omission side's, which the pooled curves miss, and its Q2 has no value:
-    no visit after an omission reaches 4 s, so Q2's window lacks support. Tolerance 0.01, a
+    omission side's, which the pooled curves miss. No visit after an omission
+    reaches 4 s, so its Q2 holds the extrapolation of the curve after an
+    omission: it has a value, not checked against the truth. Tolerance 0.01, a
     simulation tolerance for the declared penalties and the projection's
     cells."""
     rows = make_visit_rows(
@@ -518,8 +522,8 @@ def test_each_reward_form_converges_to_its_truth(make_visit_rows, cohort_of) -> 
         truth.pooled[vr.SECONDARY_ESTIMAND], abs=0.01
     )
     by_outcome = _noiseless_fit(rows, truth, "by_outcome", cohort_of)
-    # No visit after an omission lasts past 4 s: Q2's window lacks support.
-    assert np.isnan(by_outcome["Q2"])
+    # No visit after an omission lasts past 4 s: Q2 has a value all the same.
+    assert np.isfinite(by_outcome["Q2"])
     for estimand_id in ("Q1", "Q7a"):
         assert by_outcome[estimand_id] == pytest.approx(
             truth.by_outcome[estimand_id], abs=0.01
@@ -1157,7 +1161,7 @@ def test_the_reward_coefficient_is_q2(make_visit_rows, cohort_of) -> None:
     (record,) = fit.records
     j = record.coef_names.index(vr.REWARD)
     q2 = unit_estimands(fit).set_index("estimand_id").loc["Q2"]
-    assert q2["supported"]
+    assert q2["visits_omitted"] >= 5 and q2["visits_rewarded"] >= 5
     assert record.coef[j] == pytest.approx(q2["estimate"], abs=1e-10)
     assert np.sqrt(record.vcov[j][j]) == pytest.approx(q2["se"], abs=1e-10)
 
