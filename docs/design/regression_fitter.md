@@ -601,8 +601,8 @@ search reads it (the rate model's third-clock decision read it too until the thi
 left the model, 2026-11-26).
 A smooth and a lag functional have no counts; every term is judged by the design check.
 A smooth or a lag functional whose columns are zero on every row of a session (a smooth by
-a level the session has no rows of, as visit-rate model A's arrival curve after an
-omission in a unit without an omission visit) fails the support rule there and is
+a level the session has no rows of, as the rate series' reward-effect curve in a unit
+without a reward) fails the support rule there and is
 inactive, as a slope by that level is. Before, its columns escaped the design check (which measures only
 sizes above zero) and the first fit found the design not identified, an error that
 stopped the whole loop (`test_sessions.py::test_a_smooth_by_a_level_a_session_lacks_fails_its_support`).
@@ -675,70 +675,48 @@ references pass unedited (`scripts/checks/_regression_reference.py::_records` ch
 `fit_by` is `"session"` and that `sessions` repeats the record's own session before it
 leaves the two fields out of the comparison).
 
-**The rate model's use of the loop** (`analysis/replay_models/rate/visit_rate.py`, built
-2026-11-26). `VisitRateSettings.fit_by` holds one unit for each run: a value of
-`fit_by.BEHAVIOR_FIT_BY` (the day, the default, or the animal; the twenty-fourth round),
-or the session, the earlier design, for the validation and comparison. The intercept is
-the baseline of models A and D (`declared_tests.BASELINES`), so each session keeps its
-own intercept and every other term is shared in the unit: the clock curves, the reward
-terms and model D's lag curve. Whose this is: the formula the lead agreed to in the
-twenty-sixth round has the session as an intercept only and no curve by session; that the
-clock curves are shared in the unit is the author's reading of that formula and of the
-twenty-fourth round, not the lead's words (the follow-up simulation supports it: per-session
-curves were the worst form; `2026-11-24-unit-of-fit.md`, section 11.4). A unit's record holds its sessions' cohort counts, summed
-(a nested count summed by its keys, a flag kept once). Model D's identifiability is
-judged on the unit's rows, with each session's intercept (`visit_rate.lag_curve_counts`):
-a session whose outcomes are all the same cannot identify the lag curve alone, but it can
-inside a day whose other sessions vary. The model has two clocks, the time since arrival
-and the time until leaving (lead, 2026-11-26: "no just two"), and
-`calibration.log_penalty_for_edf(..., fit_by=)` takes the median edf over the units' fits.
-At `fit_by="session"` every record of the coefficient form and of model D equaled master's
-(70a64c42) field by field, with master's third clock (proved before it left the model).
+**The rate series' use of the loop** (`analysis/replay_models/rate/visit_rate.py`, the
+thirty-second round of the convention, 2026-11-29). `VisitRateSettings.fit_by` holds one unit
+for each run: a value of `fit_by.BEHAVIOR_FIT_BY` (the day, the default, or the animal; the
+twenty-fourth round), or the session, the earlier design, for the validation and comparison.
+The intercept is every model's baseline (`visit_rate.BASELINE`), so each session keeps its
+own intercept and every other term is shared in the unit. That the curves are shared in the
+unit is the author's reading of the twenty-fourth and twenty-sixth rounds, not the lead's words
+(`2026-11-24-unit-of-fit.md`, section 11.4). The models are one table, `visit_rate.MODELS`
+(the base B0 to B6, one model for each question, the joint model; mirrored in
+`docs/rate_series.md`), and one builder, `visit_rate.model_terms`, which refuses a model with a
+term not built yet.
 
-The reward effect's default form (`reward_form="by_outcome"`, the twenty-sixth round) is
-two smooths of the arrival clock `by` the last outcome (`Smooth(..., by=Category(...),
-levels=(0,))` and `levels=(1,)`), each its own term with its own penalty block, beside the
-outcome slope (the weak penalty) and the shared leaving curve. Each arrival curve sums to
-zero over its outcome's pooled rows. The outcome slope and the two curves identify the
-difference curve `beta + f_1(s) - f_0(s)` (`visit_rate.difference_curve_rows`), which is
-shown with its band; no window of it is tested (the convention's thirty-first round,
-2026-11-29). Beside every curve each record holds the data counts along the curve's axis
-(`visit_rate.axis_counts`, `cohort_counts["axis_counts"]`): the visits and at-risk seconds of
-each last outcome at each 0.1 s point of a clock (and, for model D, at each lag). Nothing is
-judged on them.
+The rate series builds each unit's design on the unit's own rows (`fit_visit_rate` calls
+`fit_sessions` once for each unit), so a unit's curves are centered on its rows and its fit
+does not depend on the other units in the run
+(`test_visit_rate.py::test_a_units_curves_do_not_depend_on_the_other_units`, at the session,
+the day and the animal, with the weak penalty on: coefficients, covariance and chosen
+penalties the same to 1e-10). `VisitRateFit.designs` holds each unit's design, and the
+readers map a contrast onto a record through its unit's design. A unit whose rows cannot
+center a curve it has (no rows, or no row with `rew` 1 for the reward-effect curve) is built
+on the run's rows; that curve has no columns there (the support rule makes it inactive), and
+the record says so (`model_settings["centered_on"]`).
 
-The difference curve does not depend on where the two arrival curves are centered when the
-outcome slope is not penalized (`test_visit_rate.py::test_the_difference_curve_does_not_depend_on_the_centering`,
-tolerance 1e-8). With the weak penalty (prior SD 2) it does: the prior pulls the slope, which
-is the difference curve's level at the rows' mean of the two curves, toward 0. Simulation
-numbers on synthetic rows (one animal of two sessions, 80 visits a session, a constant ratio
-of 1.5; 2026-11-29), the largest change of the fitted difference curve between the curves
-centered on the window grid of 4 to 10 s (the earlier form) and on their rows: 0.0009 when
-the visits after an omission last 1.5 to 12 s (standard error about 0.27); 0.014 over 0 to
-3.5 s, 1.5 over 0 to 10 s and 4.5 over the whole clock when every visit after an omission
-ends before 3.9 s, where the curve after an omission has no rows. There the outcome slope's
-edf was 0.06 with the window centering and 1.00 with the row centering. Through the weak
-penalty a unit's difference curve also depends on the other units in the run (the
-constraint is computed on the pooled rows of every session given), also where the unit has
-data; the size depends on the configuration (simulation numbers, synthetic rows, SD 2). A
-second animal added beside the one above moved its curve by at most 0.0005 with full
-support, and with thin support after an omission by 0.006 over 0 to 3.5 s and 2.6 over the
-whole clock. In the review's probe (one session with every visit after an omission shorter
-than 3.9 s, fit by session, alone and beside five other sessions) it moved by 0.237 over 0
-to 3.5 s (about 0.56 of its standard error), 0.387 over 0 to 3.9 s and 8.57 over 3.9 to
-10 s; at a prior SD of 100 by 0.0005 and 0.019. With the outcome coefficient unpenalized it
-does not move (1e-8,
-`test_visit_rate.py::test_an_unpenalized_units_difference_curve_does_not_depend_on_the_other_units`).
-Until the question of the weak penalty is settled, a unit's by-outcome difference curve is
-not independent of the other units in the run. With no tested window the weak penalty only
-keeps the fit finite; whether it stays is open (`visit_rate.WEAK_PRIOR_SD`).
+Every curve over time is on the log axis `log(t + c)` (`axis_constant_s`, 0.1 s by default),
+knots even on that axis. Its penalty is chosen by REML in each unit's fit:
+`fit_sessions(..., reml_terms=...)` first fits the unit at the design's log penalties (the
+start value 6 for a curve) as the loop does at fixed penalties, and when that fit converges
+with nothing left out, runs `reml.select_penalties` on the unit's rows with every other block
+held at its design value (`held`: the weak penalty of `rew` stays fixed), then fits the unit
+again at the chosen values. The record's `log_penalty` gives each chosen value with `"set":
+"reml"` and `at_boundary`, and `edf` its edf. A penalty taken from another fit (for example
+an animal's for its days) is `VisitRateSettings.held_log_penalties`: the curve keeps that
+value and is not named in `reml_terms`. `FitRecord.model_settings` carries the model's name,
+layer, parent and terms, the axis and its constant, the penalty rule, the held penalties, the
+weak prior SD and the rows the design is centered on.
 
-In a unit with no visit after an omission the curve after an omission has zero columns and
-fails the support rule, the outcome slope fails it too, and the unit is fitted (no shared
-arrival curve is collinear with the other); its difference curve has no value. With 1 to 4
-such visits the slope fails and the curve stays: the known issue
-`docs/known_issues/smooth_by_a_thin_level.md`. The fitter's own rule (this section's support
-rule, `MIN_UNITS`) is not changed: a coefficient it leaves out still gives no value.
+The reward effect of B3 and the steps after it is `rew`'s coefficient plus the reward-effect
+curve `s(t_arr, by = rew)` (`visit_rate.reward_effect_rows`), shown with its band; no window
+of it is tested (the thirty-first round). Beside every curve each record holds the data
+counts along the curve's axis (`visit_rate.axis_counts`, `cohort_counts["axis_counts"]`):
+the visits and at-risk seconds of each value of `rew` at each 0.1 s point of a clock (on the
+visit index for the drift, at each lag for the reward history). Nothing is judged on them.
 
 A session's design is built once, on all its rows; one mask with one reason code per row
 removed says which rows are kept, and the kept rows' design is a slice. Measured on
@@ -980,17 +958,14 @@ model needs its own columns, `table(result, simulation)`. The phase adds the mod
 `--output-dir`, `--quick`, and `--config`, a JSON object passed to the module's
 `simulation` as `config` for a list of several runs) and writes `<model>.parquet` (or
 `<model>_<config stem>.parquet`) with the seed, the commit and each model's declared
-penalties in its `attrs`. The visit rate model's list is
+penalties in its `attrs`. The visit rate series' list is
 `analysis/replay_models/rate/visit_rate_simulation.py` (`--model visit_rate`): one run
-fits the same draws at the session, the day and the animal (one model per unit and prior
-SD, `<fit_by>_sd<SD>`), in the coefficient form, whose one value is the reward coefficient
-(the by-outcome form has no scalar value since its windows were removed, so a run of it is
-refused; a simulation of its curves is not built yet), with each
-curve's penalty calibrated at the day and at the animal to a declared target edf of that
-unit (`CLOCK_TARGETS`, the author's settings, not validated) when `calibrate` is set; the
-session, kept for comparison, fits at the provisional per-session values. The truth of the
-coefficient is a Poisson projection of the planted counts (`visit_rate_scenarios`);
-`planted_unit` covers the rest. The first list is the declared-penalty
+fits the same draws with step B2 at the session, the day and the animal (one model per unit
+and prior SD, `<fit_by>_sd<SD>`), whose one value is the coefficient of `rew`, the arrival
+curve's penalty chosen by REML in each unit (`Model.reml_terms`); the engine takes one design
+built on the run's pooled rows. A simulation of the other steps' curves is not built yet. The
+truth of the coefficient is a Poisson projection of the planted counts onto B2's form
+(`visit_rate_scenarios`); `planted_unit` covers the rest. The first list is the declared-penalty
 check, `scripts/checks/simulate_declared_penalty.py` (a synthetic cohort; one model per
 target edf). Fixed-seed tables are stored in
 `tests/analysis/regression/data/numpy_reference/simulation_*.json`, so that a change of

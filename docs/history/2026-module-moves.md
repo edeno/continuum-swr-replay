@@ -1094,3 +1094,26 @@ describe the effect and the variability." The record is the thirty-first round o
 | `rate/visit_rate_simulation.estimand_support`, the by-outcome run, the table columns `truth_by_outcome`, `truth_pooled`, `declared_test` (removed) | the coefficient form's run only (`Config.reward_form="coefficient"`); a run of the by-outcome form is refused | 03f1013c |
 | `regression/simulation.Model.support`, the `sessions` column `below_support`, the summary column `share_below_support`, and the warning of `scripts/checks/run_simulations.py` on it (removed) | none | ccd60c0a |
 | `regression/terms.Smooth.center_on` (removed) | none: a smooth sums to zero over its pooled rows (of its level) | cb58dabd |
+
+## The rate series' layers in one place, 2026-11-29
+
+The lead (2026-11-29): the series of models in three layers, the outcome of this visit, log time as the
+default and the stiffness chosen by REML (D12, D13, D18, D21, D25, D26). The record is the thirty-second
+round of `docs/design/2026-11-20-regression-convention-and-figure04.md`. Paths are under
+`src/continuum_swr_replay/analysis/` unless a path says otherwise. Commit: the branch
+`rate-series-layers` (b7c6cab8).
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/visit_rate.MODELS` ("A", "D"), `MODEL_NAMES`, `REWARD_FORMS`, `VisitRateSettings.reward_form` (removed) | `visit_rate.MODELS`, the table of the series (B0 to B6, the questions' models, the joint model), and `visit_rate.model_terms(model, settings)`; mirrored in `docs/rate_series.md` | b7c6cab8 |
+| `visit_rate.REWARD` = `last_outcome_rewarded`, the last known outcome | `visit_rate.REWARD` = `reward_this_visit`, this visit's outcome from its pump onset (`visit_rate.outcome_columns`) | b7c6cab8 |
+| model D's lags, the bins' `known_reward_outcome_lag_1..10`, and `visit_rate.model_d_rows`, `lag_curve_counts` (removed) | `visit_rate.PAST_OUTCOME_COLUMNS`, the ten visits before; the rows of a model are `visit_rate.model_rows`; the lag curve's identification is checked on each unit's rows | b7c6cab8 |
+| `visit_rate.OMITTED_ARRIVAL_TERM`, `REWARDED_ARRIVAL_TERM`, `ARRIVAL_BY_OUTCOME`, `difference_curve_rows` (removed) | `visit_rate.ARRIVAL_TERM`, `REWARD_EFFECT_TERM`, `reward_effect_rows` (the coefficient of `rew` plus the reward-effect curve) | b7c6cab8 |
+| `visit_rate.CLOCK_LOG_PENALTIES`, `CLOCK_LOG_PENALTIES_ARE_PROVISIONAL`, `CLOCK_PENALTY_SETTINGS`, `PROVISIONAL_USES`, `CalibratedPenalty`, `calibrate_log_penalty`, `VisitRateSettings.clock_penalty`, `log_penalties`, `calibrated_penalties`, `fit_visit_rate(..., allow_provisional=)` (removed) | every curve's penalty chosen by REML in each unit's fit (`regression/sessions.fit_sessions(..., reml_terms=)`); a penalty from another fit is `VisitRateSettings.held_log_penalties` | b7c6cab8 |
+| `visit_rate.declared_contrasts`, `SECONDARY_ESTIMAND`, `require_declared_penalized`, `tested_terms`, `fit_visit_rate_session` (removed) | the coefficient of `rew`, `visit_rate_statistics.REWARD_ESTIMAND`; `support.require_tested_penalized` called by `build_visit_rate_design`; `fit_visit_rate` of one session | b7c6cab8 |
+| `VisitRateFit.design`, one design on the pooled rows of the run | `VisitRateFit.designs`, one per unit, built on the unit's own rows | b7c6cab8 |
+| the clocks on plain time (`CLOCK_BASES` knots 0.5 s and 0.1 s apart) | the log axis `log(t + c)`, `VisitRateSettings.axis_constant_s` (0.1 s; 0.05 and 0.25 s beside it) | b7c6cab8 |
+| `rate/visit_rate_statistics.difference_curves`, `difference_curve_band` (removed) | `reward_effect_curves`, `reward_effect_band` | b7c6cab8 |
+| `rate/visit_rate_scenarios.later_onset_after_omission`, `drop_before_leaving`, `drop_before_small_movements`, `STRETCH_COLUMN`, `LEAVING_CELL_S`, `poisson_projection(..., by_outcome=)`, `Projection.leaving`, `arrival_at`, `leaving_at` (removed) | none: the simulation list fits B2, which has no leaving curve and one value; the projection is onto B2's form | b7c6cab8 |
+| `rate/visit_rate_simulation.CLOCK_TARGETS`, `CALIBRATION_SEED`, `calibrate_clocks`, `Config.reward_form`, `Config.calibrate`, `Config.calibration_path`, the run attributes `calibration` and `allow_provisional`, the table columns `reward_form` and `calibrate`, the scenarios `later_onset`, `drop_before_leaving`, `drop_before_small_movements` (removed) | the list fits B2 (`visit_rate_simulation.MODEL`), REML in each unit; the table column `series_model` | b7c6cab8 |
+| `replay_models/declared_tests.BASELINES` entries `visit_rate_A`, `visit_rate_D` (removed) | `visit_rate.BASELINE` | b7c6cab8 |

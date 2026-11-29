@@ -1381,6 +1381,104 @@ independent of the other units in the run, also where the unit has data.
   second) as the estimand of its check of the declared-penalty rule. It reads no removed name and is not
   changed here.
 
+### Thirty-second round (lead, 2026-11-29, PST): the rate series, its outcome, its axis and its penalties
+
+The lead's words (the decisions D12, D13, D18, D21, D25 and D26 of
+`.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, quoted from there):
+
+- D12, the outcome of a bin: "this makes sense" (to: the outcome of a bin is THIS visit's outcome, acting
+  from the moment it is known, a reward at the pump onset; earlier outcomes belong to the reward history;
+  after the lead asked "Is it standard for this visits outcome to be what people mean? What do they do in
+  RL?").
+- D13, the series in the form shown to the lead, step 3 the shared arrival curve plus a reward-effect
+  curve: "ok, lets use this set of models".
+- D18, the stiffness of a curve chosen by the fit: 10:19: "Agree with reml, Log times makes sense if we
+  expect a sharp rise? is that right?".
+- D21, the log time axis as the default: 10:24: "Okay let's try log time"; 10:36: "No make log time the
+  default".
+- D25, the weak penalty stays: 12:08: "I think weak penalty is good to keep things bounded to plausible
+  levels and stable".
+- D26, three layers in place of one growing chain: 12:08: "I guess one question is if all of these need
+  to keep growing the same model? Is it best to have one big model?"; 12:13: "Ok" (to the author's three
+  layers and "Do you want this structure?").
+
+What is built (`analysis/replay_models/rate/visit_rate.py`):
+
+- One table of models, `visit_rate.MODELS`: the base B0 to B6 (each step its parent and one term), one
+  model for each question (the base and its term; the uncertainty beside the drift has the drift's model
+  as its parent), and the joint model (the base and every question's term). Each entry has its name, layer,
+  question, terms (keys of `visit_rate.TERMS`, in mgcv notation) and parent; `docs/rate_series.md` mirrors
+  it and `tests/repository/test_rate_series_mirrors_the_table.py` keeps the mirror. One builder,
+  `visit_rate.model_terms(model, settings)`, builds a model from its terms; a term not built yet carries
+  what it needs, and the builder refuses every model that has it. Built now: B0 to B4, and the terms of
+  Q-history (the lag curve over the ten visits before) and Q-drift (a curve over the visit's index in the
+  session). The history terms of B5 and B6, value, uncertainty, `rew:value`, the rule change and the patch
+  switch are not built, so every model above B4 is refused until they are.
+- The base's form (D13): B1 `s(t_arr)`, one arrival curve for both outcomes; B2 adds `rew` as one
+  coefficient; B3 adds the reward-effect curve `s(t_arr, by = rew)`, zero where `rew` is 0 and summing to
+  zero over the unit's rows where `rew` is 1, so that `rew`'s coefficient is the mean reward effect over
+  the unit's rewarded rows; B4 adds `s(t_leave)`. The reward effect at a time since arrival is the
+  coefficient plus the curve (`visit_rate.reward_effect_rows`).
+- The outcome (D12): `rew` of a bin is 1 when its visit is rewarded and the bin's left edge is at or after
+  the pump onset (`outcome_known_time`, the rule by which `lagged_trial_rewards` gives the known outcomes:
+  known at `t` when its time is at or before `t`), else 0; a visit with no reward is 0 in every bin
+  (`visit_rate.outcome_columns`). The reward history's lag `j` is the `j`-th port experience before the
+  bin's visit, the same in every bin of the visit.
+- The time axis (D21): every curve over time since arrival or until leaving is a P-spline on
+  `log(t + c)`, `c` = 0.1 s by default (`VisitRateSettings.axis_constant_s`; 0.05 and 0.25 s are the
+  sensitivity pair), the knots even on that axis over 0 to 20 s and 0 to 3 s, 43 and 33 basis functions
+  (the sizes of the planning study). The grids, the counts along the axis and the clock curves are in
+  seconds.
+- The stiffness (D18): every curve's penalty is chosen by REML in each unit's fit
+  (`sessions.fit_sessions(..., reml_terms=...)`, which calls `reml.select_penalties` on the unit's rows
+  with every other block held at its design value, so the weak penalty stays fixed). A penalty taken from
+  another fit is `VisitRateSettings.held_log_penalties`: such a curve keeps that value and is not chosen.
+- The weak penalty (D25): on `rew` (and on every simple coefficient that is read), prior SD
+  `visit_rate.WEAK_PRIOR_SD` = 2 with the sensitivity pair 1 and 4.
+
+What it supersedes:
+
+- D12: the reward column of models A and D, the last KNOWN outcome (the visit before, until this visit's
+  outcome is known), and the lags of the known history: before this visit's outcome is known lag `j` was
+  the `j`-th visit before (as now); after it, lag 1 was this visit's outcome and every lag moved by one.
+  Now this visit's outcome is `rew` alone and the lags are the visits before in every bin. The bins before
+  the first outcome of a session is known (they had no last outcome) are no longer dropped.
+- D13 and D26: models A and D (`MODEL_NAMES`), the two reward forms (`REWARD_FORMS`: the twenty-sixth
+  round's by-outcome form, one arrival curve for each last outcome, and the coefficient form) and the
+  difference curve; the chain M0 to M10 shown to the lead is regrouped as the three layers.
+- D18: the fixed declared penalties of the rate model and their calibration to a target edf
+  (`CLOCK_LOG_PENALTIES`, `CLOCK_PENALTY_SETTINGS`, `CalibratedPenalty`, `calibrate_log_penalty`,
+  `visit_rate_simulation.CLOCK_TARGETS`, the "provisional" guard). The fixed declared penalty of
+  `2026-11-24-unit-of-fit.md` (section 11.1, and row 3 of the table of section 11.2) was the AUTHOR's
+  decision on the lead's "Ok decide then", not the lead's; for the rate series it is replaced. The
+  content model's penalties are not changed (D5: the content model is on hold). The seventeenth round's
+  rule (no penalty chosen from the data for a per-session smooth) does not hold for the rate series.
+- D21: the plain time axis of the clocks (knots 0.5 s and 0.1 s apart on plain time).
+- D25: the thirty-first round's open note that the weak penalty "only keeps the fit finite; its future is
+  open" is answered: it stays.
+
+**The author's readings (not the lead's words).**
+
+- Each unit's design is built on that unit's own rows, so its curves are centered on its rows and its fit
+  does not depend on the other units in the run (R10 of the plan). A unit whose rows cannot center a curve
+  it has (no rows, or no row with `rew` 1 for the reward-effect curve) is built on the run's rows; that
+  curve has no columns in the unit, so the centering reaches no value of it; the record says which
+  (`model_settings["centered_on"]`).
+- The rows of a model are the bins with every column it reads; so the reward history's model has the bins
+  of the visits with ten visits before them, and the base's steps have every in-visit bin.
+- A rewarded visit without a pump onset cannot reach the cohort step: the port experiences' checks refuse
+  it, so no bin has an unknown outcome.
+- The drift's axis is the visit's index among the session's port experiences (0 the initial one; it equals
+  the movement trial number where that counts from the first trial), over 0 to 400 visits, 23 basis
+  functions, flat beyond.
+- The REML search is `reml.select_penalties` (a grid start, then Newton), the public path; a unit's first
+  fit at the start value 6 settles what has no finite maximum before the search.
+
+**Open (the author's notes, for the lead).** Whether a recording day's fit chooses its own stiffness or
+takes its animal's is not decided: each fitted unit chooses its own now, and a day's fit can take its
+animal's chosen penalties through `held_log_penalties` with no other change. The simulation of the steps'
+curves is not built; the simulation list fits B2 only (`visit_rate_simulation`).
+
 ## 10. Left to the builder
 
 File and function names inside `analysis/regression/`; the tolerance values; the number of basis functions

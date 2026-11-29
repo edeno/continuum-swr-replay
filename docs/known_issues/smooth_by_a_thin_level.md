@@ -3,11 +3,10 @@
 **Status:** open, recorded (lead, 2026-11-25): not fixed now; giving a smooth by a
 level a support count would be a design change.
 **Affects:** the regression fitter's support rule (`analysis/regression/support.py`),
-for a model with a smooth fitted `by` a level, such as visit-rate model A in its declared
-form, `reward_form="by_outcome"` (`analysis/replay_models/rate/visit_rate.py`: an arrival
-curve for each last outcome, the convention's twenty-sixth round). The form of the
-measurement below, a shared curve plus a curve by the rewarded outcome
-(`"time_varying"`), was removed on 2026-11-26.
+for a model with a smooth fitted `by` a level, such as the rate series' reward-effect curve
+`s(t_arr, by = rew)` beside the coefficient of `rew` (`analysis/replay_models/rate/visit_rate.py`,
+steps B3 and after; the convention's thirty-second round). Its form is the form of the
+measurement below: a shared curve plus a curve by the rewarded level.
 
 ## What
 
@@ -53,23 +52,22 @@ every session (the measurement above with the second session rewarded on all 60
 visits; 2026-11-25). It needs every visit of a session (or of a fit by day or animal)
 rewarded, which the task's reward probabilities make unlikely; it is not handled.
 
-## The by-outcome form (2026-11-26)
+## The rate series' reward-effect curve (2026-11-29)
 
-The default form of the rate model meets the first case and not the second.
+The rate series meets the first case and, in practice, not the second.
 
-- **A unit with 1 to 4 visits after an omission** (a session, or a day): the outcome
-  coefficient fails the support rule and is left out, so the unit's difference curve has no
-  value; the arrival curve after an omission stays in the fit, fitted from those visits.
-  The counts along the arrival clock (`visit_rate.axis_counts`, held in each record) show
-  where those visits are, at each 0.1 s point and for each outcome. The model has no
-  threshold of its own on them (the thirtieth round, 2026-11-29; the thirty-first round
-  removed its windows).
-- **A unit with no visit after an omission**, or every visit rewarded: the curve after an
-  omission has zero columns there and fails the support rule; the outcome coefficient
-  fails it too. The form has no shared arrival curve, so nothing is collinear with the
-  curve after a reward, and the unit is fitted
-  (`test_visit_rate.py::test_a_unit_with_few_omission_visits`). The mirror case above does
-  not stop a fit of this form.
+- **A unit with 1 to 4 visits with a reward** (a session, or a day): the coefficient of
+  `rew` fails the support rule and is left out, so the unit's reward effect has no value;
+  the reward-effect curve stays in the fit, fitted from those visits. The counts along the
+  arrival clock (`visit_rate.axis_counts`, held in each record) show where those visits
+  are, at each 0.1 s point and for each value of `rew`. The model has no threshold of its
+  own on them (the thirtieth round).
+- **A unit with no reward**: the reward-effect curve has zero columns there and fails the
+  support rule, and so does `rew`; the unit is fitted with its shared arrival curve
+  (`test_visit_rate.py::test_a_unit_without_a_rewarded_row_is_centered_on_the_run`).
+- **The mirror case** needs every in-visit bin of a unit to have `rew` 1, so every pump
+  onset at or before its visit's first bin starts; a bin that starts at the first poke-in
+  and holds the pump onset has `rew` 0, so this is not expected. It is not handled.
 
 ## What is open
 

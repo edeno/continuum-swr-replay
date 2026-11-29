@@ -1708,27 +1708,27 @@ Model-free event-start rates on the three visit clocks, and how stops end.
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
 
-The visit rate model: event starts on the two visit clocks, models A and D.
+The visit rate series: event starts during the well visits, one model for each question.
 
-`CalibratedPenalty`, `VisitRateSettings`, `model_terms`, `tested_terms`, `require_declared_penalized`, `build_visit_rate_design`, `curve_rows`, `lag_curve_rows`, `declared_contrasts`, `clock_grid`, `axis_counts`, `difference_curve_rows`, `CohortRows`, `model_d_rows`, `lag_curve_counts`, `cohort_rows`, `VisitRateFit`, `fit_visit_rate`, `fit_visit_rate_session`, `calibrate_log_penalty`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `curve_terms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 
-Planted scenarios of the visit rate model, as pure functions of the rows.
+Planted scenarios of the visit rate series' step B2, as pure functions of the rows.
 
-`interpolated_curve`, `PlantedClocks`, `Planted`, `Projection`, `poisson_projection`, `no_effect`, `constant_ratio`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `later_onset_after_omission`, `drop_before_leaving`, `drop_before_small_movements`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`
+`interpolated_curve`, `PlantedClocks`, `Planted`, `Projection`, `poisson_projection`, `no_effect`, `constant_ratio`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_simulation.py`
 
-The visit rate model's scenario list for the simulation engine.
+The visit rate series' scenario list for the simulation engine: step B2.
 
-`Config`, `synthetic_visit_rows`, `spread_sessions`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`, `model_name`, `calibrate_clocks`, `simulation`, `table`
+`Config`, `synthetic_visit_rows`, `synthetic_cohort_rows`, `spread_sessions`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`, `model_name`, `simulation`, `table`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_statistics.py`
 
-The visit rate model's curves and values, per unit of the fit and over units.
+The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `unit_estimands`, `settings_id`, `summarize_estimands`, `clock_curves`, `lag_curves`, `difference_curves`, `lag_curve_band`, `difference_curve_band`
+`axis_count_table`, `unit_estimands`, `settings_id`, `summarize_estimands`, `clock_curves`, `lag_curves`, `reward_effect_curves`, `lag_curve_band`, `reward_effect_band`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 
