@@ -1,25 +1,20 @@
 """Design constants shared by the covariate builders and the model ladders.
 
 Both sides of the pipeline need the same numbers: the builders that write the
-persisted columns (how many reward lags, which spline knots, what the basis
-columns are called) and the ladders in :mod:`model_specs` that name those
+persisted columns (how many reward lags, what the basis columns are called) and the ladders in :mod:`model_specs` that name those
 columns in formulas. Keeping the constants here lets a builder read them
 without importing the fitted specification, so the persisted table stays
 independent of which rungs happen to be fit (enforced by
 ``tests/repository/test_import_layering.py``).
 
 Constants only: no functions, and no imports from the rest of the package, so
-this module can sit at the bottom of the import graph. ``model_specs``
-re-exports every name below, so existing ``from ... import model_specs`` call
-sites keep working.
+this module can sit at the bottom of the import graph.
 """
 
 from __future__ import annotations
 
 __all__ = [
     "ARM_FE_PREDICTORS",
-    "ARRIVAL_CLOCK_COLUMN",
-    "ARRIVAL_SPLINE_KNOTS",
     "RATE_BIN_S",
     "N_HISTORY_BASIS",
     "N_HISTORY_LAGS",
@@ -31,9 +26,6 @@ __all__ = [
     "REWARD_HISTORY_INCOMPLETE",
     "REWARD_HISTORY_N_BASIS",
     "REWARD_HISTORY_N_LAGS",
-    "SPLINE_KNOTS",
-    "TMAX",
-    "TMAX_ARRIVAL",
 ]
 
 
@@ -98,37 +90,11 @@ REWARD_HISTORY_INCOMPLETE = "reward_history_incomplete"
 N_REWARD_LAGS = REWARD_HISTORY_N_LAGS
 
 
-# ── Per-bin conditional-intensity design ──
+# ── Rate designs ──
 #
-# ALL per-bin rate models share one bin width ``RATE_BIN_S`` so the ladder is nested
-# and AIC / CV / deviance / GOF are directly comparable (fine bins are required
-# anyway for the self-history term and time-rescaling GOF).
-RATE_BIN_S = 0.015  # 15 ms — ladder-wide (refractory <60 ms, bursty ~100 ms)
-# Family B models only the first TMAX seconds of each stop. Onsets later in a
-# stop (about a fifth of them) are right-truncated out of the counts, so every
-# Family-B result is conditional on the first 4 s; the long tail is left for a
-# larger window or a censoring term (docs/rate_models.md, "Family B truncates").
-TMAX = 4.0
-# Fixed interior knots (seconds) for the within-stop time-course spline, with
-# boundary knots pinned to [0, TMAX]. Fixed (not data-driven quantile) knots make
-# the spline basis a deterministic function of tc: the fitted curve is
-# reconstructable from the saved coefficients (rebuild bs with these knots), the
-# spline coefficients are comparable across sessions (same basis everywhere), and
-# held-out CV never extrapolates beyond the training knots. Cubic bs over [0, 4]
-# with 3 interior knots -> 6 spline columns.
-SPLINE_KNOTS = (1.0, 2.0, 3.0)
-# Arrival-anchored counterpart of the within-stop clock. ``tc`` starts at the
-# bout (the moment the animal became immobile); a stop can begin well after the
-# animal reached the well, so a rate that is locked to the ARRIVAL is smeared
-# across ``tc`` by the arrival-to-bout offset. The arrival rungs re-anchor the
-# same spline block on ``time_since_last_well_arrival_s`` (bin center minus the
-# arrival of the well occupied at bout start) to ask which clock the rate
-# follows. Window and knots come from the at-well event distribution: median
-# 3.7 s after arrival, IQR 2.7-5.1 s, 87.6 % of events within 8 s, balanced
-# across the SWR classes.
-TMAX_ARRIVAL = 8.0
-ARRIVAL_SPLINE_KNOTS = (1.0, 2.0, 4.0, 6.0)
-ARRIVAL_CLOCK_COLUMN = "time_since_last_well_arrival_s"
+# The width of a rate design's time bin. Fine bins are needed for the
+# event-history terms and the time-rescaling check.
+RATE_BIN_S = 0.015  # 15 ms (refractory <60 ms, bursty ~100 ms)
 # The short history window: 10 lags of RATE_BIN_S = 150 ms after a past event.
 N_HISTORY_LAGS = 10
 # Raised-cosine bumps over the short window (``history_basis.py``).

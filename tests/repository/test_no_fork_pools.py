@@ -51,16 +51,7 @@ _PARENT_ONLY = (
     "The parent only reads manifests and tables before it starts the pool; "
     "JAX reaches it through imports, not a computation."
 )
-_RATE_RUNNER = (
-    "A statsmodels rate fit; it reaches JAX only through the import of "
-    "non_local_detector's time-rescaling check in rate/model_checks.py, "
-    "inside a function."
-)
-
 ALLOWED_FORKING_POOLS: dict[str, str] = {
-    "src/continuum_swr_replay/analysis/replay_models/rate/per_bin_rate_ladder.py": (
-        f"{_RATE_RUNNER} Removed by Phase 5a (legacy inventory 5a-1)."
-    ),
     "scripts/event_evidence/_per_event_run.py": (
         "`run` passes `**pool_options`; both of its makers, `cpu_pool` and "
         "`gpu_pool`, give a spawn `mp_context`."

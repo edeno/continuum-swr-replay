@@ -122,10 +122,7 @@ def build_stop_table(
     threshold for exactly one timebin — and stops wholly inside excluded
     time yield ``immobility_duration_s == 0`` rows. They are kept as-is
     here; ``stop_table`` is the raw canonical frame and downstream
-    consumers decide whether to filter them. Both rate families leave
-    them out: the per-stop fit's cohort freeze drops a non-positive
-    ``log(immobility_duration_s)`` offset, and ``aggregate_to_timebins``
-    gives such a stop no bins.
+    consumers decide whether to filter them.
 
 
     Parameters

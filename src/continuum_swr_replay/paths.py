@@ -397,9 +397,6 @@ def event_source_comparison_fits_name(event_source: str, brain_area: str) -> str
 UNCERTAINTY_CONTENT_DIR = "uncertainty_content"
 """The within-arm horse race and the uncertainty tables, under the
 replay-content root (``scripts/replay_models/content/analyze_uncertainty_content.py``)."""
-CROSS_HISTORY_RIDGE_CV_DIR = "cross_history_ridge_cv"
-"""The cross-history ridge cross-validation, under ``model_dir("per_bin_rate")``
-(``scripts/replay_models/rate/fit_cross_history_ridge_cv.py``)."""
 
 # The mpfc summary's inputs beside the unit bundles, under the processed-data
 # root: each is written by its script and read by the mpfc summary.
@@ -460,7 +457,6 @@ MODEL_SUBDIRS: dict[str, str] = {
     "content_patch": "models_patch",
     "per_bin_rate": "models_per_bin_rate",
     "per_event_swr_power": "models_per_event_swr_power",
-    "per_stop_rate": "models_per_stop_rate",
     "swr_contrast": "models_swr_contrast",
 }
 """The fitted-model directories, by contents, relative to a replay-content root.

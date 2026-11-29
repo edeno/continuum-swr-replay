@@ -179,7 +179,6 @@ def stay_leave_values(
             "count",
             "count",
             "stops in the canonical stop table",
-            tags=TAGS["stay_leave_rate"],
         ),
         make(
             "stops_well_anchored",
@@ -187,7 +186,6 @@ def stay_leave_values(
             "count",
             "count",
             "stops with occupancy_state at_well or mixed (the shared cohort)",
-            tags=TAGS["stay_leave_rate"],
         ),
         make(
             "stops_dropped",

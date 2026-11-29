@@ -389,8 +389,7 @@ def pad_intervals(intervals: pd.DataFrame, distance_s: float) -> pd.DataFrame:
 
     Excluded time is the artifact mask widened here by
     ``event_definition.eligibility.ARTIFACT_REACH_S``; the PFC fit widens excluded time
-    by its peri-event basis's half-width. A history window, which looks back
-    from a bin, widens the bin instead (``per_bin_design``).
+    by its peri-event basis's half-width.
 
     Parameters
     ----------

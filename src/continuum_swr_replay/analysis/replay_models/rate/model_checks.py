@@ -42,15 +42,15 @@ reports the largest expected count of a fit's bins.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+from non_local_detector.model_checking.sorted_spikes import (
+    TimeRescaling,
+    point_process_residuals,
+)
 
 from continuum_swr_replay.tables.columns import require_columns
-
-if TYPE_CHECKING:
-    from non_local_detector.model_checking.sorted_spikes import TimeRescaling
 
 __all__ = [
     "cumulative_residuals",
@@ -100,10 +100,6 @@ def time_rescaling(
         ``non_local_detector``'s object, for its KS statistic, its rescaled
         waiting times and its plots.
     """
-    # Imported here: non_local_detector imports JAX, and the per-bin ladder
-    # forks its worker pool after it imports this module.
-    from non_local_detector.model_checking.sorted_spikes import TimeRescaling
-
     ordered = _ordered(bins, [count, expected, piece], order)
     return TimeRescaling(
         conditional_intensity=ordered[expected].to_numpy(dtype=float),
@@ -205,10 +201,6 @@ def cumulative_residuals(
     np.ndarray, shape (n_bins,)
         The residual after each bin, in the order of ``order``.
     """
-    from non_local_detector.model_checking.sorted_spikes import (
-        point_process_residuals,
-    )
-
     ordered = _ordered(bins, [count, expected], order)
     return np.asarray(
         point_process_residuals(

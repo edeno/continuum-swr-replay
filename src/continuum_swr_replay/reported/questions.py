@@ -148,7 +148,7 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_uncertainty_content_figure.py",
     ),
     "swr_contrast": Figure(
-        "SWR against non-SWR coefficients, rate and content",
+        "SWR against non-SWR content coefficients",
         "scripts/figures/plot_swr_contrast_coefs.py",
     ),
 }
@@ -357,7 +357,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.3",
         "How does the reward-history kernel of event occurrence (lag 1 and the slower lags) compare between SWR-coupled and non-SWR events?",
-        figures=("swr_contrast",),
+        status="not computed",
+        reason="the old rate models were retired on 2026-11-29; the rate series (analysis/replay_models/rate/visit_rate.py) will answer it",
     ),
     Question(
         "3.4",
@@ -380,6 +381,11 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.8",
         "Does the ripple power of events depend on the recent patch-switch rate, the previous trial's reward outcome or the post-outcome reward prediction error?",
+    ),
+    Question(
+        "3.11",
+        "How long does the animal stay immobile at a well after a reward, and after an omission?",
+        note="Its values were read under question 3.3 until the old rate models were retired (2026-11-29); the question and its wording are new and wait for the lead.",
     ),
     Question(
         "4.1",

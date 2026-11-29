@@ -21,7 +21,6 @@ from tests.support._imports import REPO
 
 #: The runners that pin BLAS threads.
 ENTRY_POINTS = (
-    "scripts/replay_models/rate/fit_per_bin_rate_models.py",
     "scripts/detector_comparison/run_event_features.py",
     "scripts/pfc/run_pfc_analysis_bandit.py",
 )

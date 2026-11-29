@@ -363,21 +363,18 @@ Task-relevant derived variables:
 
 ## Common Data Analysis Patterns
 
-### Replay event-rate models (two families)
+### Replay event-rate model
 
-Two parallel families estimate replay event *rate* (how often events occur):
-**Family A** (`MODEL_PER_STOP_RATE`, per-stop Poisson with a `log(immobility)`
-offset — the literature-comparable layer) and **Family B**
-(`MODEL_PER_BIN_RATE`, the per-bin conditional-intensity ladder with a spline
-time course + reward kernel + self-history — the confound-free layer). Family B
-is fit on at-risk bins only (a bin inside an ongoing event of the outcome's
-detector is dropped, self-history counted from event ends), so its rates are
-the rate at which events start while none is ongoing; Family A's are events per
-second of stop. See
-[docs/rate_models.md](rate_models.md) for which family to cite for what,
-the M0–M9 ladder, and the point-process model-checking. Runners:
-`scripts/replay_models/rate/fit_per_bin_rate_models.py`;
-plotter: `scripts/replay_models/rate/plot_per_bin_rate_models.py`.
+The rate of event starts is modeled on the in-visit time bins
+(`analysis/replay_models/visit_design.py`) by the visit rate model
+(`analysis/replay_models/rate/visit_rate.py`): Poisson with a `log(exposure)`
+offset, one fit per unit of the fit (a recording day or an animal) and per kind
+(SWR, No SWR), by the shared fitter. The rate series adds one term to it for each
+question. The old rate models (the per-stop family, the per-bin ladder, the
+history models, the SWR-contrast and uncertainty rate models) were retired on
+2026-11-29 (`docs/history/2026-module-moves.md`). See
+[docs/rate_models.md](rate_models.md) for the model, its point-process checks
+(`rate/model_checks.py`) and its history checks (`rate/history_checks.py`).
 
 ### Loading data for a session
 
@@ -538,10 +535,10 @@ Each builder's statistics:
   `controls_statistics.py` (the controls), `recording_statistics.py` and `event_table.py`, and
   `analysis/detector_comparison/heldout_statistics.py` (the held-out check on simulated data);
 - behavior: `analysis/replay_models/coefficient_statistics.py` (a per-session fit summarized over sessions and
-  animals; the other modules build on it), `rate/rate_fit_statistics.py`, `rate/stop_statistics.py`,
+  animals; the other modules build on it), `rate/stop_statistics.py` (time at the well by outcome),
   `content/content_statistics.py`, `content/estimator_comparison.py` (the three content estimators
   compared), `coupling/swr_power.py` (the per-event ripple-power fit and its statistics),
-  `rate/history_kernel_statistics.py`, and the stay/leave summaries in `choice/stay_leave.py`.
+  and the stay/leave summaries in `choice/stay_leave.py`.
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
 already holds. Figure 5 and the `scripts/pfc/` reports call these functions; the scripts and figures that

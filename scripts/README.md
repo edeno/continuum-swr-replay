@@ -1,7 +1,7 @@
 # Scripts index
 
 Analysis scripts grouped by domain. Run them from the repository root, so `scripts` is
-importable: `uv run python scripts/replay_models/rate/fit_per_bin_rate_models.py`. Scripts
+importable: `uv run python scripts/replay_models/rate/describe_visit_clocks.py`. Scripts
 import the package (`continuum_swr_replay`) and read and write under the data root
 (`$CSR_PROCESSED_DATA_DIR`, else `Processed-Data/`). Each script's docstring and
 `--help` give its options, inputs and outputs; this index says what it is for.
@@ -100,13 +100,7 @@ Each is over the events that start inside a well visit and the time inside one
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
 `analysis/replay_models/`.
 
-## `replay_models/rate/` — event-rate models and their plots
-- `fit_per_bin_rate_models.py`, `fit_per_stop_rate_models.py` — Family B / A rate ladders ([../docs/rate_models.md](../docs/rate_models.md)).
-- `fit_swr_contrast_rate.py` — the `is_swr`-contrast per-bin ladder (G0–G8 / S0–S10).
-- `fit_uncertainty_rate.py` — the MU rate models.
-- `fit_cross_history_ridge_cv.py` — ridge cross-validated comparison of self vs self+cross history, per animal.
-- `fit_duration_aware_history_rate.py` — self- and cross-history refit on the at-risk design, per session or pooled per animal.
-- `plot_per_bin_rate_models.py`, `plot_per_bin_rate_summary.py`, `plot_model_checking.py`, `plot_uncertainty_rate.py` — rate figures; each docstring names the panels that are reported values.
+## `replay_models/rate/` — event rates ([../docs/rate_models.md](../docs/rate_models.md))
 - `describe_visit_clocks.py` — model-free event-start rates per at-risk second on the three visit clocks, per kind and animal, and the stops by how they end; writes `models_convention/descriptive/visit_clock_curves.parquet`.
 
 ## `replay_models/coupling/` — SWR-coupling strength of the events

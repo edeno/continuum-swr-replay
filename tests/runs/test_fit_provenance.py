@@ -42,7 +42,6 @@ from continuum_swr_replay.runs.fit_provenance import (
 from continuum_swr_replay.tables.io import write_table
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RATE = REPO_ROOT / "scripts" / "replay_models" / "rate"
 CONTENT = REPO_ROOT / "scripts" / "replay_models" / "content"
 FIGURES = REPO_ROOT / "scripts" / "figures"
 CONTRAST_AGGREGATION = (
@@ -483,32 +482,13 @@ def _names_bound_to(path: Path, function: str) -> set[str]:
     }
 
 
-# Each fitter and the readers of the artifacts it writes. A fitter declares its
-# input mapping as ``fit_input_paths()``. The content contrast runner is not
-# listed: its tables are read in ``contrast_aggregation``'s assemblers, and
+# The readers of fitted artifacts: (reader, the function that returns its input
+# mapping, the fitter that writes what it reads: a script, whose
+# ``fit_input_paths()`` it records, or the function that returns the recorded
+# mapping). The content contrast runner's tables are read in
+# ``contrast_aggregation``'s assemblers, and
 # ``test_content_contrast_fits_record_every_table_they_read`` covers it.
-FITTERS = [
-    RATE / "fit_per_bin_rate_models.py",
-]
-# (reader, the function that returns its input mapping, the fitter that writes
-# what it reads: a script, whose ``fit_input_paths()`` it records, or the
-# function that returns the recorded mapping).
 READERS = [
-    (
-        RATE / "plot_per_bin_rate_models.py",
-        "all_models_input_paths",
-        RATE / "fit_per_bin_rate_models.py",
-    ),
-    (
-        RATE / "plot_model_checking.py",
-        "all_models_input_paths",
-        RATE / "fit_per_bin_rate_models.py",
-    ),
-    (
-        RATE / "plot_per_bin_rate_summary.py",
-        "all_models_input_paths",
-        RATE / "fit_per_bin_rate_models.py",
-    ),
     (
         FIGURES / "plot_swr_contrast_coefs.py",
         "content_input_paths",
@@ -533,37 +513,6 @@ def test_readers_check_the_same_inputs_the_fitter_recorded(
 
     assert declared == expected
     assert all(path.is_relative_to(processed_data_root) for path in declared.values())
-
-
-@pytest.mark.parametrize(
-    "reader",
-    [
-        "plot_per_bin_rate_models",
-        "plot_model_checking",
-        "plot_per_bin_rate_summary",
-    ],
-)
-def test_readers_default_to_refusing_a_stale_fit(reader):
-    module = _load_script(RATE / f"{reader}.py")
-
-    assert module.build_parser().parse_args([]).allow_stale is False
-    assert module.build_parser().parse_args(["--allow-stale"]).allow_stale is True
-
-
-@pytest.mark.parametrize(
-    "reader",
-    [
-        "plot_per_bin_rate_models",
-        "plot_model_checking",
-        "plot_per_bin_rate_summary",
-    ],
-)
-def test_per_bin_readers_gate_the_ladder_artifact(reader, replay_content_root):
-    module = _load_script(RATE / f"{reader}.py")
-
-    assert module.all_models_path() == (
-        replay_content_root / "models_per_bin_rate" / "all_models.pkl"
-    )
 
 
 def test_contrast_figure_gates_both_content_artifacts(replay_content_root):
@@ -667,22 +616,6 @@ def test_content_readers_default_to_refusing_a_stale_fit(reader):
 
     assert module.build_parser().parse_args([]).allow_stale is False
     assert module.build_parser().parse_args(["--allow-stale"]).allow_stale is True
-
-
-@pytest.mark.parametrize("fitter", FITTERS, ids=lambda path: path.stem)
-def test_fitters_record_every_table_they_read(fitter):
-    """The declared mapping is the whole set of tables the runner loads.
-
-    A new ``read_table`` that never reaches ``fit_input_paths()`` would leave an
-    input out of the sidecar, so the fit would pass the reader gate after that
-    table was regenerated.
-    """
-    mappings = _names_bound_to(fitter, "fit_input_paths")
-
-    assert mappings
-    assert _read_table_keys(fitter, mappings) == set(
-        _load_script(fitter).fit_input_paths()
-    )
 
 
 def _mapping_arguments(path: Path) -> dict[str, list[str]]:

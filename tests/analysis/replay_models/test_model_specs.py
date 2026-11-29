@@ -1,13 +1,9 @@
-"""Contracts for the shipped rate-model specifications.
+"""Contracts for the shipped model specifications.
 
-The rate ladders model reward history with the raised-cosine basis
-(``reward_history_rcos_0..2``) plus the structural-missingness indicator
-``reward_history_incomplete``; the per-lag dummies
-(``known_reward_outcome_lag_{j}``) and the window-10 fraction
-(``reward_fraction_last10_known_trials``) stay persisted as stop metadata and
-are never ladder predictors. These tests pin that, pin the indicator's
-placement outside every ``is_swr`` expansion, and pin that each per-bin
-formula's terms are exactly the columns the fitter asks the design for.
+The reward-history basis features are continuous fractions, so no binary-term
+list claims them; the structural-missingness indicator
+``reward_history_incomplete`` is fit, never reported; and the content ladders
+carry the event-length and within-stop-time controls.
 """
 
 from __future__ import annotations
@@ -25,143 +21,6 @@ from continuum_swr_replay.analysis.replay_models.contrast_aggregation import (
     aggregate_contrast,
     specs_from_ladder,
 )
-from continuum_swr_replay.analysis.replay_models.rate.per_bin_rate_model import (
-    _design_columns,
-)
-
-RETIRED_PREDICTORS = (
-    "known_reward_outcome_lag_",
-    "reward_fraction_last10_known_trials",
-)
-
-# Every per-bin spec this module ships: the Family B ladder and the auxiliary
-# per-bin models fit by their own runners.
-PER_BIN_LADDERS = (
-    ms.MODEL_PER_BIN_RATE,
-    ms.MODEL_CROSS_HISTORY_RATE,
-)
-ALL_PER_BIN_SPECS = {
-    name: spec for ladder in PER_BIN_LADDERS for name, spec in ladder.items()
-}
-
-
-def test_the_per_bin_ladders_share_no_rung_name() -> None:
-    """Merging them into ``ALL_PER_BIN_SPECS`` must drop no rung."""
-    assert len(ALL_PER_BIN_SPECS) == sum(len(ladder) for ladder in PER_BIN_LADDERS)
-
-
-def _all_shipped_formulas() -> dict[str, str]:
-    """Every fitted-model expression this module ships, keyed by rung name."""
-    out = {name: spec.formula() for name, spec in ALL_PER_BIN_SPECS.items()}
-    return out
-
-
-def test_no_shipped_rate_spec_uses_the_retired_reward_encodings() -> None:
-    for name, formula in _all_shipped_formulas().items():
-        for retired in RETIRED_PREDICTORS:
-            assert retired not in formula, f"{name}: {retired}"
-
-
-def test_no_shipped_need_list_asks_for_the_retired_reward_encodings() -> None:
-    need_lists = {n: _design_columns(s) for n, s in ALL_PER_BIN_SPECS.items()}
-    need_lists["STOP_COVARIATES"] = list(ms.STOP_COVARIATES)
-    for name, need in need_lists.items():
-        for col in need:
-            for retired in RETIRED_PREDICTORS:
-                assert retired not in col, f"{name}: {col}"
-
-
-def test_per_bin_ladder_reward_rungs_carry_the_basis() -> None:
-    basis_terms = " + ".join(
-        [
-            *design_constants.REWARD_HISTORY_COLUMNS,
-            design_constants.REWARD_HISTORY_INCOMPLETE,
-        ]
-    )
-    reward_rungs = {
-        "M1_rew": "M0_const",
-        "M7r_time_histcos_rew": "M6r_time_histcos",
-        "M9r_rew_x_time": "M7r_time_histcos_rew",
-        "M7ra_time_arrival_histcos_rew": "M5a_time_arrival",
-    }
-    for name, parent in reward_rungs.items():
-        spec = ms.MODEL_PER_BIN_RATE[name]
-        assert spec.reward_basis == design_constants.REWARD_HISTORY_N_BASIS, name
-        assert spec.parent == parent, name
-        assert basis_terms in spec.formula(), name
-    for gone in ("M1_rew1", "M2_rewhist", "M2r_rewrate"):
-        assert gone not in ms.MODEL_PER_BIN_RATE
-    for name, spec in ms.MODEL_PER_BIN_RATE.items():
-        if name not in reward_rungs:
-            assert spec.reward_basis == 0, name
-
-
-def test_the_reward_block_has_a_time_plus_self_history_null() -> None:
-    """``M7r - M6r`` is the reward block alone, not reward plus self-history."""
-    m6r = ms.MODEL_PER_BIN_RATE["M6r_time_histcos"]
-    m7r = ms.MODEL_PER_BIN_RATE["M7r_time_histcos_rew"]
-    assert m6r.parent == "M5_time"
-    assert m6r.reward_basis == 0
-    assert m7r.parent == "M6r_time_histcos"
-    # Identical apart from the reward block, so the step is nested and clean.
-    reward_terms = [
-        *design_constants.REWARD_HISTORY_COLUMNS,
-        design_constants.REWARD_HISTORY_INCOMPLETE,
-    ]
-    m6r_terms = [t.strip() for t in m6r.formula().split("~", 1)[1].split("+")]
-    m7r_terms = [t.strip() for t in m7r.formula().split("~", 1)[1].split("+")]
-    assert [t for t in m7r_terms if t not in reward_terms] == m6r_terms
-
-
-def _rhs_terms(spec: ms.PerBinRateModelSpec) -> list[str]:
-    return [t.strip() for t in re.split(r"\+(?![^(]*\))", spec.formula().split("~")[1])]
-
-
-def test_cross_history_pair_differs_only_by_the_cross_basis() -> None:
-    self_only = ms.MODEL_CROSS_HISTORY_RATE["Mself"]
-    with_cross = ms.MODEL_CROSS_HISTORY_RATE["Mselfcross"]
-    cross_terms = [
-        f"cross_hist_rcos_{k}" for k in range(design_constants.N_HISTORY_BASIS)
-    ]
-    assert _rhs_terms(with_cross) == [*_rhs_terms(self_only), *cross_terms]
-    # Same self-history window, so one history window serves both designs.
-    assert with_cross.cross_history_lags == self_only.self_history_lags
-
-
-def test_reward_time_interaction_uses_the_immediate_component() -> None:
-    formula = ms.MODEL_PER_BIN_RATE["M9r_rew_x_time"].formula()
-    assert f"{design_constants.REWARD_HISTORY_COLUMNS[0]}:{ms._SPLINE}" in formula
-
-
-def test_every_per_bin_formula_term_resolves_through_design_columns() -> None:
-    """Each formula term is a column the fitter requests (``tc`` via the spline)."""
-    for name, spec in ALL_PER_BIN_SPECS.items():
-        cols = set(_design_columns(spec))
-        assert "count" in cols
-        rhs = spec.formula().split("~", 1)[1]
-        # Split on '+' outside the spline's own argument list, then on ':' so
-        # each interaction factor is checked on its own.
-        terms = [t.strip() for t in re.split(r"\+(?![^(]*\))", rhs)]
-        factors = [f.strip() for t in terms for f in t.split(":")]
-        for factor in factors:
-            if factor == "1":  # intercept-only rung
-                continue
-            if factor == ms._SPLINE:
-                assert "tc" in cols, name
-                continue
-            if factor == ms._ARRIVAL_SPLINE:
-                assert design_constants.ARRIVAL_CLOCK_COLUMN in cols, name
-                continue
-            assert factor in cols, f"{name}: {factor}"
-        # and nothing is requested that the formula never mentions. An arrival
-        # rung requests its clock whether or not it splines it: the runner
-        # windows the rung on that column, so a bin without one is outside the
-        # rung's support and has to leave the ladder's common cohort.
-        clock_cols = {"tc"}
-        if spec.time_clock == "arrival":
-            clock_cols.add(design_constants.ARRIVAL_CLOCK_COLUMN)
-        for col in cols - {"count"} - clock_cols:
-            assert col in rhs, f"{name}: unused design column {col}"
 
 
 def test_binary_terms_no_longer_claim_the_reward_lag_dummy() -> None:

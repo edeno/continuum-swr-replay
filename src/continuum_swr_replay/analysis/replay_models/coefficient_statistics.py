@@ -27,13 +27,9 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models._fit_diagnostics import (
-    flagged_separated,
-)
 from continuum_swr_replay.analysis.replay_models.contrast_aggregation import (
     gate_term_sessions,
     gated_term_statistics,
-    separated_for_term,
     session_se,
     typical_session_se,
     unidentified_for_term,
@@ -388,31 +384,6 @@ def gated_coefficient_statistics(fits: pd.DataFrame, term: str) -> dict[str, flo
     }
 
 
-def gated_exp_median_ratio(
-    fits_a: pd.DataFrame, fits_b: pd.DataFrame, term: str
-) -> float:
-    """``exp`` of one term's median coefficient in one set of fits, over the other's.
-
-    Parameters
-    ----------
-    fits_a, fits_b : pd.DataFrame
-        Per-session fits of one rung, each of one population
-        (:func:`gated_coefficient_statistics`).
-    term : str
-        The term.
-
-    Returns
-    -------
-    ratio : float
-        ``exp_median`` of ``fits_a`` divided by ``exp_median`` of ``fits_b``,
-        each over its own gated sessions.
-    """
-    return (
-        gated_coefficient_statistics(fits_a, term)["exp_median"]
-        / gated_coefficient_statistics(fits_b, term)["exp_median"]
-    )
-
-
 def paired_coefficient_statistics(
     fits_a: pd.DataFrame, fits_b: pd.DataFrame, column: str
 ) -> dict[str, float]:
@@ -535,164 +506,6 @@ def aic_difference_statistics(
     return session_median_statistics(
         paired["aic_child"] - paired["aic_parent"], paired["animal"]
     )
-
-
-def separated_fraction(fits: pd.DataFrame) -> float:
-    """The share of fits flagged separated.
-
-    Parameters
-    ----------
-    fits : pd.DataFrame
-        Per-session fits with the fit-level ``separated`` flag.
-
-    Returns
-    -------
-    fraction : float
-        In [0, 1]. A missing flag counts as not separated
-        (:func:`~continuum_swr_replay.analysis.replay_models._fit_diagnostics.flagged_separated`).
-    """
-    return float(flagged_separated(fits).mean())
-
-
-def known_fraction(fits: pd.DataFrame, column: str) -> float:
-    """The share of fits that have a value in one column.
-
-    Parameters
-    ----------
-    fits : pd.DataFrame
-        Per-session fits.
-    column : str
-        A column a fit may lack a value in (a held-out score, which a fit
-        carries only when its cross-validation ran).
-
-    Returns
-    -------
-    fraction : float
-        In [0, 1]: the fits whose value is not missing, over all the fits. An
-        infinite value is a value.
-    """
-    return float(fits[column].notna().mean())
-
-
-def fits_carrying(fits: pd.DataFrame, terms: Sequence[str]) -> pd.DataFrame:
-    """The fits that have a coefficient for every one of some terms.
-
-    Parameters
-    ----------
-    fits : pd.DataFrame
-        Per-session fits with ``coef_<term>`` for each of ``terms``.
-    terms : sequence of str
-        The terms.
-
-    Returns
-    -------
-    carrying : pd.DataFrame
-        The rows of ``fits`` in which no ``coef_<term>`` is missing.
-    """
-    return fits.dropna(subset=[f"coef_{term}" for term in terms])
-
-
-def term_separation_statistics(
-    fits: pd.DataFrame, terms: Sequence[str]
-) -> dict[str, float]:
-    """How many fits flag any of ``terms`` separated.
-
-    Parameters
-    ----------
-    fits : pd.DataFrame
-        Per-session fits with ``separated_terms``, the ``"|"``-joined names of
-        the terms each fit flags
-        (:func:`~continuum_swr_replay.analysis.replay_models.contrast_aggregation.separated_for_term`).
-    terms : sequence of str
-        The terms.
-
-    Returns
-    -------
-    statistics : dict
-        ``n_fits``, the fits; ``n_flagged``, those flagging at least one of
-        ``terms``; ``flagged_fraction``, their share.
-    """
-    flagged = pd.Series(False, index=fits.index)
-    for term in terms:
-        flagged |= separated_for_term(fits, term)
-    return {
-        "n_fits": len(fits),
-        "n_flagged": int(flagged.sum()),
-        "flagged_fraction": float(flagged.mean()),
-    }
-
-
-def rung_separation_range(fits: pd.DataFrame, term: str) -> dict[str, int]:
-    """The fewest and most fits, separated fits and term-flagging fits over the
-    rungs that carry a term.
-
-    Parameters
-    ----------
-    fits : pd.DataFrame
-        Per-session fits of several rungs, with ``model``, ``separated``,
-        ``separated_terms`` and ``coef_<term>``.
-    term : str
-        The term. A rung carries it when any of its fits has a coefficient
-        for it; every fit of such a rung is counted.
-
-    Returns
-    -------
-    statistics : dict
-        ``n_rungs``, the rungs that carry the term. For each of ``n_fits`` (a
-        rung's fits), ``n_separated`` (its fits flagged separated) and
-        ``n_flagged`` (its fits flagging ``term``), the lowest and highest
-        over those rungs: ``<name>_min`` and ``<name>_max``.
-    """
-    carrying = fits.loc[fits[f"coef_{term}"].notna(), "model"].unique()
-    rungs = fits[fits["model"].isin(carrying)]
-    by_rung = rungs["model"]
-    per_rung = pd.DataFrame(
-        {
-            "n_fits": rungs.groupby(by_rung).size(),
-            "n_separated": flagged_separated(rungs).groupby(by_rung).sum(),
-            "n_flagged": separated_for_term(rungs, term).groupby(by_rung).sum(),
-        }
-    )
-    return {
-        "n_rungs": len(per_rung),
-        **{
-            f"{column}_{end}": int(getattr(per_rung[column], end)())
-            for column in per_rung
-            for end in ("min", "max")
-        },
-    }
-
-
-def audited_drop_statistics(audited: pd.DataFrame) -> dict[str, float | str]:
-    """How many sessions the per-term gate cost the rows of an audited aggregate.
-
-    Parameters
-    ----------
-    audited : pd.DataFrame
-        Rows of an audited aggregate
-        (:func:`~continuum_swr_replay.analysis.replay_models.contrast_aggregation.aggregate_contrast`):
-        one per rung and term, with ``model``, ``term``, ``n_sessions`` (kept)
-        and ``n_dropped`` (left out as separated or runaway).
-
-    Returns
-    -------
-    statistics : dict
-        - ``n_terms_losing_sessions``: rows with at least one dropped session.
-        - ``most_dropped``: the most sessions any row drops.
-        - ``most_dropped_of``: that row's kept and dropped sessions together,
-          the sessions with a coefficient for the term (a session the fit
-          records as unable to inform it has none and is not counted).
-        - ``most_dropped_model``, ``most_dropped_term``: that row's rung and
-          term (the first such row when several tie).
-    """
-    worst = audited.loc[audited["n_dropped"].idxmax()]
-    return {
-        "n_terms_losing_sessions": int((audited["n_dropped"] > 0).sum()),
-        "most_dropped": int(worst["n_dropped"]),
-        "most_dropped_of": int(worst["n_dropped"] + worst["n_sessions"]),
-        "most_dropped_model": worst["model"],
-        "most_dropped_term": worst["term"],
-    }
 
 
 def group_range(

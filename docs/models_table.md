@@ -99,38 +99,21 @@ The `is_swr` content-contrast runner writes flat artifacts into `models_swr_cont
 `swr_contrast_content_{arm,patch,audited}{,_dm,_dm_len}{,_rewarded,_omitted}.pkl`,
 each with its `_cohort_audit*.csv`,
 `_term_diagnostics*.csv` and `_provenance*.json` sidecars. The estimator suffix
-precedes the outcome-stratum suffix. The rate contrast (`swr_contrast_rate_*`) and the per-bin family write to
-`models_per_bin_rate/`; the per-stop family to `models_per_stop_rate/`.
-
-**Stop-cohort suffixes (rate artifacts).** Every rate runner takes
-`--stop-cohort {at_well,all_stops,in_transit}`, and the cohort it was given
-names the artifact: the canonical **`at_well`** (well-anchored stops,
-`occupancy_state ∈ {at_well, mixed}`) keeps the unsuffixed name, `all_stops`
-appends **`_allstops`** and `in_transit` appends **`_intransit`** — so
-`models_per_bin_rate/all_models.pkl`, `all_models_allstops.pkl` and
-`all_models_intransit.pkl` are the same ladder on three populations. The cohort
-is written onto every fitted row as a `stop_cohort` column, recorded in the
-provenance sidecar, and carried in `model_comparison.METADATA_COLUMNS`, so
-`compare_nested_models` NaNs a comparison across two cohorts instead of
-differencing it. The two content runners take no such flag: the content ladders
-are defined only at a well, so they always apply the event-grain rule. The rules
-themselves are in
-[design/cohort_and_timing_rules.md](design/cohort_and_timing_rules.md).
+precedes the outcome-stratum suffix.
 
 ### Estimators
 
 | family | estimator | status | response | link | offset | grouping / replication |
 |---|---|---|---|---|---|---|
-| Per-bin rate (B) | Poisson GLM | shipped | `count` (onsets per 15 ms bin) | log | `log(exposure)` | per session × population {swr, non_local_swr, non_local_no_swr} |
-| MU uncertainty | Poisson GLM | shipped (auxiliary) | `count` | log | `log(exposure)` | per session × 3 populations |
-| Cross-history | Poisson GLM | auxiliary (written only with `--write`) | `count` (the target stream's onsets per bin) | log | `log(exposure)` | per session × direction {non-SWR ← with-SWR history, with-SWR ← non-SWR history} |
-| Per-stop rate (A) | Poisson GLM | shipped | `n_selected_events` per stop | log | `log(immobility_duration_s)` | per session |
 | Content arm | conditional Poisson over 9 arms/event ≡ `clogit(…, strata(event_id))` | **shipped** | `arm_fraction` (per-event allocation fraction) | log | — | per session × `is_swr` split {all, T, F}; SEs event-clustered |
 | Content patch | conditional Poisson over 3 patches/event | **shipped** | `patch_fraction` | log | — | per session × {all, T, F}; SEs event-clustered |
 | Content, timebin-count response | same conditional Poisson | **retired as primary**; retained behind `--response hard_count` for the estimator comparison and the before/after audit | `arm_count_hard` / `patch_count_hard` | log | — | as above, but weighted by decoded timebins |
 | Content, DM alternative | Dirichlet-multinomial over the same 9 arms / 3 patches per event | comparison estimator | `arm_count_hard` / `patch_count_hard` | log (softmax mean) | — | per session × population; SEs event-level by construction |
 | Choice | conditional logit over candidate arms/stop ≡ `clogit(…, strata(stop))` | shipped | `chosen` (event grain) | logit | — | per event-source |
 | SWR power | OLS (`lm`) | shipped (auxiliary) | `ripple_power_z` (event-level) | identity | — | per session; predictors z-scored |
+
+The rate of the events is not in this catalog: it is modeled by the rate series
+(`analysis/replay_models/rate/visit_rate.py`; [rate_models.md](rate_models.md)).
 
 `M0` / `P0` are the null (intercept-only, no arm/patch terms); candidate-arm
 fixed effects first enter at `M0a` / `P1`. "Conditional Poisson over arms within
@@ -209,120 +192,6 @@ and which rungs are retained only as descriptive) and the cohort-audit table
 schema are in
 [design/cohort_and_timing_rules.md](design/cohort_and_timing_rules.md). The rung
 membership lists those rules refer to are enumerated at the end of this file.
-
-## Per-bin rate — Family B
-`scripts/replay_models/rate/fit_per_bin_rate_models.py` → `models_per_bin_rate/all_models.pkl`
-
-A point-process conditional-intensity ladder (Truccolo–Eden–Brown 2005), one row
-per (stop, 15 ms bin) with an equal-exposure offset, so the within-stop time
-course is modeled explicitly rather than averaged into a per-stop dwell
-correction. `tmax = 4 s` on the bout clock.
-
-```rungs
-M0_const              count ~ 1
-M1_rew                count ~ REWBASIS
-M5_time               count ~ BS_TC
-M3r_histcos           count ~ OFFCOS
-M6r_time_histcos      count ~ BS_TC + OFFCOS
-M7r_time_histcos_rew  count ~ BS_TC + REWBASIS + OFFCOS
-M9r_rew_x_time        count ~ BS_TC + REWBASIS + OFFCOS + reward_history_rcos_0:BS_TC
-
-# Arrival-anchored sub-ladder (time_clock = "arrival"), fit on the [0, 8] s
-# arrival window -- a strict subset of the frozen cohort's rows. AIC, deviance
-# and held-out likelihood all scale with the number of rows, so these rungs are
-# compared ONLY with each other; M0a_const_arrival is the window's own null.
-M0a_const_arrival              count ~ 1
-M5a_time_arrival               count ~ BS_ARR
-M7ra_time_arrival_histcos_rew  count ~ BS_ARR + REWBASIS + OFFCOS
-```
-
-**At-risk design.** Every rung is fit on the at-risk bins
-(`PER_BIN_DESIGN = "at_risk_end_history"` in `model_specs.py`): a bin inside an
-ongoing event of the outcome's detector cannot hold an onset, so it is dropped
-(`aggregate_to_timebins(at_risk_events=...)`, the events from
-`duration_aware_history.at_risk_events`: all Kay SWRs for detected SWR, all
-non-local events for every non-local population). The self-history block is
-therefore `OFFCOS`, counted from event ends (`PER_BIN_HISTORY_ANCHORS`).
-Counted from onsets on the at-risk bins it is not estimable (the bins a few lags
-after an onset are mostly inside that event). On the earlier all-bins design
-(fits without the `per_bin_design` column, which the summaries refuse) the onset
-block ran to −∞ because the bin after an onset never holds one, and many of
-those fits were flagged not converged. Each rung's rate is the rate at
-which events start while none is ongoing, not events per second of stop; the
-per-stop family below keeps the latter. The rung names keep `histcos`.
-
-`M6r_time_histcos` is `M7r_time_histcos_rew` without the reward block, so the
-reward step *given* time and self-history is the nested pair
-`M7r_time_histcos_rew − M6r_time_histcos`; `M1_rew − M0_const` is the same
-block's marginal step. The per-lag `onset_lag1..10` self-history rungs are
-retired — the dummy block separates on the refractory bins, which voids the
-rung's held-out metric; the raised-cosine block spans the same window and is scored. The
-per-bin switch main-effect rung is retired too, because
-`did_last_completed_trip_switch_patch` is often constant within a session's
-complete-case cohort and makes the design rank-deficient. See
-[design/model_history.md](design/model_history.md).
-
-## Cross-history coupling — per-bin Poisson (auxiliary)
-The onset-only comparison of the duration-aware model below:
-`scripts/replay_models/rate/fit_duration_aware_history_rate.py --mode pooled` fits these rungs
-on the same stacked sessions (`build_design(..., duration_aware=False)`), stored as `shipped` in
-`duration_aware_history_pooled.pkl`.
-
-`MODEL_CROSS_HISTORY_RATE` in `model_specs.py`. History is measured from onsets only and every
-bin of a stop is at risk, the bins inside an ongoing event included — the rung the duration-aware
-design corrects. Reward enters through the kernel only. Both rungs carry `parent = None`.
-
-```rungs
-Mself       count ~ BS_TC + REWBASIS + HISTCOS
-Mselfcross  count ~ BS_TC + REWBASIS + HISTCOS + CROSSCOS
-```
-
-## Cross-history coupling, duration-aware — per-bin Poisson (auxiliary)
-`scripts/replay_models/rate/fit_duration_aware_history_rate.py` →
-`models_per_bin_rate/duration_aware_history_models.pkl` (per session, `--mode session`) and
-`duration_aware_history_pooled.pkl` (each animal's sessions stacked with a session fixed effect,
-`--mode pooled`), each with its `.provenance.json`.
-Simulation behind it: `analysis/replay_models/rate/duration_history_simulation.py`, described with
-its findings and limits in
-[design/duration_aware_history_simulation.md](design/duration_aware_history_simulation.md).
-
-`MODEL_CROSS_HISTORY_DURATION_RATE` in `model_specs.py`. Events have duration
-and one detector's events never overlap, so these rungs are fit on the at-risk
-design: `aggregate_to_timebins(at_risk_events=<every event of the detector>,
-offset_history=True)` drops the bins inside an ongoing event and sets each bin's
-exposure to the time no event covers. History is measured from past events'
-onsets, their ends, or both (`*_history_anchors`), so an end-locked dependence
-(fragmentation) is not read as an onset-locked one. The fixed blocks are
-`Mnohist_dur` → `Mself_dur` → `Mselfcross_dur`; the one-anchor rungs give the
-onset-vs-offset contrasts. Self-history rungs are fit on all four populations
-(detected SWR, at risk outside Kay SWRs; the non-local ones, at risk outside
-non-local events); the cross rungs on the two non-local streams.
-
-```rungs
-Mnohist_dur            count ~ BS_TC + REWBASIS
-Mself_onset_dur        count ~ BS_TC + REWBASIS + HISTCOS
-Mself_offset_dur       count ~ BS_TC + REWBASIS + OFFCOS
-Mself_dur              count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS
-Mselfcross_onset_dur   count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS + CROSSCOS
-Mselfcross_offset_dur  count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS + XOFFCOS
-Mselfcross_dur         count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS + CROSSCOS + XOFFCOS
-```
-
-## Cross-history coupling, long window — ridge cross-validated (auxiliary)
-`scripts/replay_models/rate/fit_cross_history_ridge_cv.py` → `cross_history_ridge_cv.pkl` in its `--out-dir`
-(default `models_per_bin_rate/cross_history_ridge_cv/`), with its `.provenance.json`. Module: `analysis/replay_models/rate/ridge_history_cv.py`.
-
-`MODEL_CROSS_HISTORY_LONG_RATE` in `model_specs.py`: `Mself_dur` and `Mselfcross_dur` with the cross
-block (onset- and end-locked) reaching 1 s after the other stream's event (`N_CROSS_LONG_LAGS` = 67
-lags, `N_CROSS_LONG_BASIS` = 6 log-spaced bumps), both frozen on the 1 s window's cohort. Each animal's
-sessions are stacked with a session effect; the history coefficients carry a ridge prior whose SD is
-chosen by inner cross-validation, and the pair is compared by outer held-out log-likelihood over five
-folds of whole stops, not by AIC.
-
-```rungs
-Mself_long_dur         count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS + C(session)
-Mselfcross_long_dur    count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS + CROSSCOS_1S + XOFFCOS_1S + C(session)
-```
 
 ## Content — arm
 `scripts/replay_models/content/fit_replay_content_models.py --hierarchy arm` (per `is_swr` split {all, T, F})

@@ -49,12 +49,12 @@ def test_no_dependents_selects_only_what_is_named():
 def test_a_prefix_selects_every_run_under_it():
     names = {r.name for r in rr.select(["behavior.retrospective"], False)}
     assert names == {f"behavior.retrospective.{s}" for s in ("all", "swr", "non_swr")}
-    assert {r.group for r in rr.select(["rate"], False)} == {"rate"}
+    assert {r.group for r in rr.select(["content"], False)} == {"content"}
 
 
 def test_a_prefix_must_end_at_a_dot():
     with pytest.raises(SystemExit):
-        rr.select(["rate.per"])
+        rr.select(["content.arm"])
 
 
 def test_the_environment_caps_threads_and_keeps_jax_on_cpu():
@@ -163,7 +163,6 @@ def test_only_artifacts_whose_sidecar_changed_are_checked(tmp_path):
 def test_optional_runs_are_left_out_unless_asked_for():
     optional = {r.name for r in rr.RUNS if r.optional}
     assert optional == {
-        "rate.per_bin.in_transit",
         "behavior.stay_leave.all_stops",
         "behavior.stay_leave.all_stops_swr",
         "behavior.stay_leave.all_stops_non_swr",
@@ -174,7 +173,7 @@ def test_optional_runs_are_left_out_unless_asked_for():
     assert optional <= {r.name for r in rr.select(None, include_optional=True)}
     # Named in full, an optional run comes with the optional runs that need it.
     named = {r.name for r in rr.select(["behavior.stay_leave.all_stops"])}
-    assert named == optional - {"rate.per_bin.in_transit"}
+    assert named == optional
 
 
 TABLE_RUNS = {
@@ -241,8 +240,8 @@ def test_with_tables_adds_only_the_table_runs_a_selection_needs():
 
 
 def test_naming_a_table_run_selects_the_runs_that_read_it():
-    names = {r.name for r in rr.select(["tables.timebin"])}
-    assert "rate.per_bin.at_well" in names and "rate.fig.per_bin_ladder" in names
+    names = {r.name for r in rr.select(["tables.contfrag.mua"])}
+    assert "content.event_source.mua_arm" in names
     assert not names & {
         "tables.replay_content",
         "behavior.event_source_suite.non_local",
@@ -259,7 +258,7 @@ def test_the_plan_lists_the_prerequisites_then_the_tables(capsys):
     steps = [step for step, _ in rr.PREREQUISITES]
     assert [out.index(s) for s in steps] == sorted(out.index(s) for s in steps)
     assert out.index(steps[-1]) < out.index("tables.stop_bootstrap")
-    assert out.index("tables.contfrag.mua") < out.index("rate.per_bin.at_well")
+    assert out.index("tables.contfrag.mua") < out.index("coupling.ripple_power")
     # Without the table runs, the fits do not name them.
     rr.print_plan(rr.select(None))
     assert "after tables." not in capsys.readouterr().out

@@ -159,7 +159,6 @@ MODEL_LITERALS = {
     "content_patch": "models_patch",
     "per_bin_rate": "models_per_bin_rate",
     "per_event_swr_power": "models_per_event_swr_power",
-    "per_stop_rate": "models_per_stop_rate",
     "swr_contrast": "models_swr_contrast",
 }
 
@@ -342,9 +341,6 @@ def test_content_occupancy_writes_its_table_under_the_data_root(tmp_path, monkey
 # also draws), and where it writes: an expression on the imported script, or,
 # for one that calls ``figure_dir`` where it saves, None (its source is checked).
 FIGURE_SCRIPT_DEFAULTS = {
-    "scripts/replay_models/rate/plot_per_bin_rate_models.py": (None, "rate"),
-    "scripts/replay_models/rate/plot_per_bin_rate_summary.py": (None, "rate"),
-    "scripts/replay_models/rate/plot_model_checking.py": (None, "rate"),
     "scripts/figures/generate_uncertainty_content_figure.py": (
         "_parse_args([]).output_dir",
         "uncertainty_content",

@@ -10,7 +10,7 @@ it stops drifting; add new docs to the matching home.
 | catalog | `docs/models_table.md` | every regression model in R notation (mirrors `model_specs.py`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
-| methods and results | `docs/rate_models.md` | how the two event-rate model families work and are checked, with the fits and comparisons that shaped them; the values it quotes are generated markers filled from `paper/reported/` |
+| methods | `docs/rate_models.md` | the event-rate model, its point-process and history checks, and the dwell statistics |
 | results | `paper/reported/questions.md` (generated) | every reported value, under the question it answers, in the paper's outline |
 | reference | `docs/task_description.md`, `docs/cached_trials_for_testing.md`, `docs/known_issues/` | task/data background |
 | cohort | `docs/epoch_register.md` | which run epochs are analyzed, and the reason for every other one (mirrors `data_loaders/epoch_register.py`) |
@@ -37,7 +37,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
 - [covariate_dictionary.md](covariate_dictionary.md) — *definitions*: covariate semantics across families.
 - [behavior_model_covariates.md](behavior_model_covariates.md) — *definitions*: the `qvals_table.parquet` data dictionary.
 - [behavior_models.md](behavior_models.md) — *reference*: the generative behavioral models behind those columns.
-- [rate_models.md](rate_models.md) — *methods and results*: the two event-rate families (A per-stop, B per-bin), how they are checked, and what their fits show.
+- [rate_models.md](rate_models.md) — *methods*: the event-rate model over the well visits, its point-process and history checks, and the dwell statistics.
 - [task_description.md](task_description.md) — *reference*: the behavioral task and recording setup.
 - [epoch_register.md](epoch_register.md) — *cohort*: the exclusion rule, its reasons, and every excluded or pending epoch.
 - [cached_trials_for_testing.md](cached_trials_for_testing.md) — *reference*: the test-fixture trial cache.
@@ -45,7 +45,6 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
 - [design/](design/) — *design specs*:
   - [model_history.md](design/model_history.md) — why each content rung carries its predictors, retracted numbers included.
   - [cohort_and_timing_rules.md](design/cohort_and_timing_rules.md) — the stop cohorts, the covariate timing rules and the cohort-audit schema.
-  - [duration_aware_history_simulation.md](design/duration_aware_history_simulation.md) — the simulation behind the per-bin rate models' at-risk bins and history.
   - [builder_test_floor.md](design/builder_test_floor.md) — the measured value-level test coverage of the covariate builders.
   - [2026-05-27-figure01-revision-design.md](design/2026-05-27-figure01-revision-design.md) — the Figure 1 revision.
   - [2026-06-23-replay-trajectory-metrics-design.md](design/2026-06-23-replay-trajectory-metrics-design.md) — per-event trajectory metrics (not implemented).
@@ -156,7 +155,7 @@ two.
 
 Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 `replay_models/`, `rate/`, `content/`, `coupling/` and `choice/` do not import each
-other, and the top-level machinery (`model_specs.py`, `per_bin_design.py`, the
+other, and the top-level machinery (`model_specs.py`, `visit_design.py`, the
 fitters, the cohort, timing and contrast modules) imports none of them. The layering
 test checks these too.
 
@@ -192,7 +191,7 @@ Three tiers:
 
    | dir | producer | holds |
    |---|---|---|
-   | `models_per_bin_rate/` | `scripts/replay_models/rate/fit_per_bin_rate_models.py`, `fit_swr_contrast_rate.py`, `fit_uncertainty_rate.py` | the per-bin rate fits: `all_models.pkl` (Family-B ladder), `swr_contrast_rate.pkl`, `uncertainty_rate.pkl`; plus three exploratory one-offs nothing supported reads (`contingency_table.pkl`, `contingency_csv_alpha.json`, `covariate_ranking.pkl`) |
+   | `models_per_bin_rate/` | `scripts/exploratory/_statescript_contingency.py` (the old rate runners were retired on 2026-11-29) | the old per-bin rate fits, kept on disk and read by nothing supported; and the exploratory one-offs `contingency_table.pkl`, `contingency_csv_alpha.json` (the contingency parser) and `covariate_ranking.pkl` |
    | `models_per_event_swr_power/` | `scripts/replay_models/coupling/fit_swr_power_model.py` | the per-event ripple-power model `swr_power_model.pkl`, its `.z_reference_by_session.json` and its two audits |
    | `models/`, `models_patch/` | `scripts/replay_models/content/fit_replay_content_models.py` (arm / patch) | the default content ladders — arm `M0`, `M0a`, `M1`–`M6`; patch `P0`–`P3` — on the at-well events, plus the opt-in value/uncertainty rungs (`Mv`, `Mu`, `Mvu`, `Pv`) when named with `--models` |
    | `models_swr_{T,F}/`, `models_patch_swr_{T,F}/` | same, `--swr-subset T\|F` | content split by SWR (T) / non-SWR (F) |

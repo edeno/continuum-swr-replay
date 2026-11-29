@@ -538,7 +538,7 @@ _No module-level public symbols._
 
 Model definitions for replay content analysis.
 
-`ModelSpec`, `default_content_model_names`, `PerBinTerm`, `time_course_spline`, `PerBinRateModelSpec`, `longest_history_window_s`, `leaf_only_predictors`, `rung_predictors`, `restrict_to_leaf_arms`, `leaf_only_cohort`, `ComparisonRung`, `resolve_comparison_rungs`, `add_arm_fixed_effects`
+`ModelSpec`, `default_content_model_names`, `leaf_only_predictors`, `rung_predictors`, `restrict_to_leaf_arms`, `leaf_only_cohort`, `ComparisonRung`, `resolve_comparison_rungs`, `add_arm_fixed_effects`
 
 ## Fitters
 
@@ -694,36 +694,6 @@ Per-session model fitting for the replay content model hierarchy.
 
 `poisson_estimator_name`, `event_clustered_covariance`, `within_group_full_rank`, `fit_conditional_poisson`, `parse_unidentified_terms`, `conditional_linear_predictor`, `fit_null_model_conditional`, `fit_null_model_conditional_logit`, `fit_conditional_logit`, `conditional_logit_or_reason`
 
-### `src/continuum_swr_replay/analysis/replay_models/per_bin_design.py`
-
-The (stop x bin) point-process design and the bases it is built on.
-
-`attach_is_swr_to_onsets`, `reward_kernel_weights`, `reconstruct_reward_kernels`, `reconstruct_self_history_kernels`, `aggregate_to_timebins`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/duration_aware_history.py`
-
-The duration-aware per-bin history design on real events, and its readouts.
-
-`attach_event_ends`, `at_risk_events`, `build_design`, `stack_sessions`, `history_kernels`, `history_lag_columns`, `history_anchor_blocks`, `fit_pooled_history`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/duration_history_simulation.py`
-
-Simulated non-local events with duration, for the per-bin history design.
-
-`HistoryKernel`, `Scenario`, `simulate_interval_streams`, `true_lag_kernel`, `fit_history_direction`, `summarize_direction`, `simulate_pooled_design`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/per_bin_rate_model.py`
-
-Per-bin conditional-intensity Poisson model for replay event onsets (Family B).
-
-`freeze_per_bin_cohort`, `apply_arrival_window`, `require_frozen_per_bin_design`, `fit_per_bin_rate_model`, `fit_per_bin_glm`, `cross_validate_per_bin_rate_model`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/ridge_history_cv.py`
-
-Ridge-penalized, cross-validated self vs self+cross history comparison.
-
-`RidgeFit`, `ridge_design`, `fit_ridge_poisson`, `heldout_loglik`, `assign_stop_folds`, `fit_ridge_poisson_batch`, `nested_cv`, `ridge_kernels`, `compare_cross_history`
-
 ## Runners
 
 Command-line entry points that fit or plot a ladder.
@@ -868,7 +838,7 @@ Switch-aligned timing analysis for patch-switch prediction.
 
 Per-model cohort / drop-profile audit records.
 
-`is_qvals_sourced_column`, `is_qvals_gap_column`, `attach_has_qvals_row`, `qvals_gap_event_ids`, `cohort_record`, `fitted_cohort_record`, `classify_drops`, `event_drop_buckets`, `stop_own_missing`, `drop_profile`, `escape_note_field`, `estimator_skip_note`, `records_from_common_cohort_provenance`, `write_cohort_audit`, `term_diagnostics`
+`is_qvals_sourced_column`, `is_qvals_gap_column`, `attach_has_qvals_row`, `qvals_gap_event_ids`, `cohort_record`, `fitted_cohort_record`, `classify_drops`, `event_drop_buckets`, `drop_profile`, `escape_note_field`, `estimator_skip_note`, `records_from_common_cohort_provenance`, `write_cohort_audit`, `term_diagnostics`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/model_checking.py`
 
@@ -1526,42 +1496,6 @@ Model-free event-start rates on the three visit clocks, per kind and animal.
 
 `input_paths`, `output_path`, `session_port_experiences`, `session_bins`, `main`
 
-### `scripts/replay_models/rate/fit_cross_history_ridge_cv.py`
-
-Ridge cross-validated comparison of self vs self+cross history, per animal.
-
-`main`
-
-### `scripts/replay_models/rate/fit_duration_aware_history_rate.py`
-
-Duration-aware self- and cross-history of the per-bin event rate.
-
-`main`
-
-### `scripts/replay_models/rate/fit_per_bin_rate_models.py`
-
-Fit the per-bin conditional-intensity ladder (Family B) and persist it.
-
-`fit_input_paths`, `main`
-
-### `scripts/replay_models/rate/plot_model_checking.py`
-
-Point-process model checking for the per-bin ladder (Family B).
-
-`all_models_path`, `all_models_input_paths`, `arrival_retention_note`, `plot_gof_ladder`, `plot_example_quartet`, `build_parser`, `main`
-
-### `scripts/replay_models/rate/plot_per_bin_rate_models.py`
-
-Plot the per-bin conditional-intensity ladder (Family B) from its tidy output.
-
-`all_models_path`, `all_models_input_paths`, `plot_reward_kernel`, `plot_selfhistory`, `build_parser`, `main`
-
-### `scripts/replay_models/rate/plot_per_bin_rate_summary.py`
-
-Six-panel summary figure for the per-bin rate ladder (Family B).
-
-`all_models_path`, `all_models_input_paths`, `build_parser`, `main`
-
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
 Where an event or a stop lies relative to the well visits.
@@ -1572,7 +1506,7 @@ Where an event or a stop lies relative to the well visits.
 
 Across-session summaries of what the per-session fits wrote.
 
-`fit_rows`, `require_one_fit_per_session`, `coefficient_statistics`, `coefficient_family_statistics`, `animal_median_bootstrap`, `gated_coefficient_statistics`, `gated_exp_median_ratio`, `paired_coefficient_statistics`, `gated_coefficient_difference_statistics`, `aic_difference_statistics`, `separated_fraction`, `known_fraction`, `fits_carrying`, `term_separation_statistics`, `rung_separation_range`, `audited_drop_statistics`, `group_range`
+`fit_rows`, `require_one_fit_per_session`, `coefficient_statistics`, `coefficient_family_statistics`, `animal_median_bootstrap`, `gated_coefficient_statistics`, `paired_coefficient_statistics`, `gated_coefficient_difference_statistics`, `aic_difference_statistics`, `group_range`
 
 ### `src/continuum_swr_replay/analysis/replay_models/common_cohort.py`
 
@@ -1634,35 +1568,17 @@ Checks of the event-history columns of a rate design, on a generic bin frame.
 
 `lag_support`, `anchor_collinearity`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/history_kernel_statistics.py`
-
-Summary statistics of the event-history kernels of the duration-aware rate fits.
-
-`lag_ms`, `lag_index`, `measurable_kernel`, `kernel_peak`, `self_history_statistics`, `self_history_range_statistics`, `cross_history_statistics`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/model_checks.py`
 
 Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 `time_rescaling`, `time_rescaling_check`, `cumulative_residuals`, `isi_autocorrelation_window`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/per_bin_rate_ladder.py`
-
-The per-bin rate ladder (Family B) fit over sessions, and its cohort audit.
-
-`ladder_design`, `fit_ladder_session`, `fit_per_bin_rate_models`, `stop_level_design_columns`, `per_bin_cohort_records`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/rate_fit_statistics.py`
-
-Summary statistics of the per-bin event-rate ladder's fits.
-
-`frozen_cohort_statistics`, `baseline_rate_statistics`, `baseline_rate_ratio_statistics`, `reward_gated_fits`, `reward_kernel_by_lag`, `reward_kernel_animal_medians`, `self_history_kernel_by_lag`, `reward_kernel_statistics`, `paired_lag_one_reward_kernels`, `paired_lag_one_kernel_statistics`, `ladder_fit_statistics`, `model_checking_examples`, `arrival_window_statistics`, `fitted_time_course`, `clock_shape_statistics`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 
-Summary statistics of the immobility stops and of where event onsets fall in them.
+How long the animal stays immobile at a stop, by the outcome of its trial.
 
-`dwell_statistics`, `still_immobile_fraction`, `onset_rate_time_course`, `outcome_boundary_statistics`, `onset_time_statistics`, `reward_history_incomplete_statistics`
+`dwell_statistics`, `still_immobile_fraction`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_clock_curves.py`
 
@@ -1698,7 +1614,7 @@ The visit rate model's curves and values, per unit of the fit and over units.
 
 The well-visit time-bin design of the event-rate models.
 
-`arrival_spanning_stop_ids`, `shift_reward_lags_at_outcome`, `interval_coverage_by_bin`, `visit_timebins`, `past_events_in_stop`
+`interval_coverage_by_bin`, `visit_timebins`, `past_events_in_stop`
 
 ### `src/continuum_swr_replay/decoding/encoding_model.py`
 

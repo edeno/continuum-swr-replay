@@ -77,9 +77,8 @@ SAFE_MODIFIERS = frozenset({"is_swr", "is_mua", "Intercept", "1"})
 # ``outcome_known_time_s``). Only DIFFERENCES between them are interpretable, so
 # an epoch clock is never itself a predictor -- as a regressor it would fit
 # session drift and the arbitrary epoch origin rather than any elapsed-time
-# effect. Derived durations (``time_since_last_well_arrival_s``,
-# ``time_since_outcome_known_s``) are fine and are gated only by their source
-# atom's availability. Derived from the catalog's units string so a new clock
+# effect. A derived duration (``time_since_last_well_arrival_s``) is fine and
+# is gated only by its source atom's availability. Derived from the catalog's units string so a new clock
 # column inherits the ban by being tagged, not by being listed here.
 ABSOLUTE_SESSION_CLOCKS = frozenset(
     name
@@ -98,12 +97,9 @@ DERIVED_COVARIATE_SOURCES = {
     ],
     # Reads completed_trial_reward since 1290257, not reward_outcome.
     "wsls_deviation": ["completed_trial_reward", "is_stay"],
-    # Per-bin clocks built by ``aggregate_to_timebins`` as bin center minus an
-    # absolute stop clock; each inherits its source clock's availability, so the
-    # outcome-relative one stays behind the post-outcome gate even though its
-    # negative values sit before the boundary.
+    # A clock built as a time minus an absolute stop clock inherits its source
+    # clock's availability.
     "time_since_last_well_arrival_s": ["last_well_arrival_time_s"],
-    "time_since_outcome_known_s": ["outcome_known_time_s"],
     # Patch aggregates of already-classified arm covariates. Registered
     # explicitly so the patch ladder resolves, rather than relying on a
     # name-split heuristic that would treat "<x>_patch" as its own atom.
