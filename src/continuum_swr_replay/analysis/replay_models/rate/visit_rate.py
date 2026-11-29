@@ -225,12 +225,14 @@ ARRIVAL_BY_OUTCOME: dict[int, str] = {0: OMITTED_ARRIVAL_TERM, 1: REWARDED_ARRIV
 #:
 #: OPEN (lead): with no declared window, no tested value of the by-outcome
 #: form reads the reward coefficient alone. There the penalty only keeps the
-#: fit finite (a unit whose rows of one outcome cannot set the coefficient);
-#: the coefficient is the difference curve's level at the rows' mean of the
-#: two arrival curves, which the prior pulls toward 0. Where both outcomes'
-#: rows cover the arrival clock the pull is small. Where they do not, it moves
-#: the difference curve where the rows of an outcome are absent. Whether the
-#: penalty stays, and where it sits, is not decided.
+#: fit finite (a unit whose rows of one outcome cannot set the coefficient).
+#: The coefficient is the difference curve less ``f_1 - f_0``, two curves
+#: centered each on its own outcome's pooled rows, so what it measures
+#: depends on that centering (and so on the other sessions in the run); the
+#: prior pulls it toward 0 and with it the difference curve. Where both
+#: outcomes' rows cover the arrival clock the pull is small. Where they do
+#: not, it moves the difference curve, most where the rows of an outcome are
+#: absent. Whether the penalty stays, and where it sits, is not decided.
 WEAK_PRIOR_SD = 2.0
 
 #: The stiffer and looser prior SDs reported beside :data:`WEAK_PRIOR_SD`
@@ -663,6 +665,10 @@ AXIS_COUNTS = "axis_counts"
 #: difference curve and the counts along a clock are given.
 CLOCK_GRID_STEP_S = 0.1
 
+#: The tolerance of a time on a grid (s): a clock value within it below a
+#: grid point is at that point (0.7 - 0.4 is at 0.3).
+_TIME_TOL_S = 1e-9
+
 #: The names of the two last outcomes in the counts.
 _OUTCOME_NAMES: dict[int, str] = {0: "omitted", 1: "rewarded"}
 
@@ -671,7 +677,7 @@ def clock_grid(clock: str) -> np.ndarray:
     """A clock's grid: :data:`CLOCK_GRID_STEP_S` steps over its basis range
     (:data:`CLOCK_BASES`), shape ``(n_points,)``."""
     lo, hi, _ = CLOCK_BASES[clock]
-    return np.round(np.arange(lo, hi + 1e-9, CLOCK_GRID_STEP_S), 10)
+    return np.round(np.arange(lo, hi + _TIME_TOL_S, CLOCK_GRID_STEP_S), 10)
 
 
 def _counts_on(
@@ -687,10 +693,14 @@ def _counts_on(
     for rows in sessions:
         if rows.empty:
             continue
+        levels = outcome(rows)
+        if not np.isin(levels, (0.0, 1.0)).all():
+            bad = sorted(set(levels[~np.isin(levels, (0.0, 1.0))].tolist()), key=str)
+            raise ValueError(f"an outcome of the counts must be 0 or 1, not {bad}")
         frame = pd.DataFrame(
             {
                 "cell": cell(rows),
-                "outcome": outcome(rows),
+                "outcome": levels,
                 "visit": rows[UNIT].to_numpy(),
                 "exposure": rows[EXPOSURE].to_numpy(dtype=float),
             }
@@ -711,7 +721,7 @@ def _counts_on(
 def _clock_cell(clock: str, grid: np.ndarray) -> Callable[[pd.DataFrame], np.ndarray]:
     def cell(rows: pd.DataFrame) -> np.ndarray:
         x = rows[clock].to_numpy(dtype=float)
-        index = np.searchsorted(grid, x, side="right") - 1
+        index = np.searchsorted(grid, x + _TIME_TOL_S, side="right") - 1
         if np.any(index < 0):
             raise ValueError(f"a value of {clock} below its grid's first point")
         return index
@@ -1035,6 +1045,14 @@ class VisitRateFit(NamedTuple):
         counts too, summed over the unit's sessions, model D's counts of
         the unit (:func:`lag_curve_counts`), and the counts along each
         curve's axis (:data:`AXIS_COUNTS`, :func:`axis_counts`).
+
+        The ``bins_*`` and ``events_*`` counts are of every session given,
+        before the fit: a session the fit drops whole (its baseline with no
+        finite maximum, for one with no event; ``rows_dropped`` and
+        ``n_rows`` 0 in the record's ``sessions``) is in them. The counts
+        along the axis are of the rows the fit used: the sessions with rows
+        in the fit, each whole (a session the fit keeps in part is refused,
+        :func:`_fitted_rows`).
     """
 
     model: str
@@ -1070,6 +1088,32 @@ def _unit_rows(
                 sessions[key] = sessions[key].iloc[:0]
         counts[unit] = _summed([cohort[key].counts for key in keys]) | counts_d
     return sessions, counts
+
+
+def _fitted_rows(
+    record: FitRecord, sessions: Mapping[SessionKey, pd.DataFrame]
+) -> list[pd.DataFrame]:
+    """The rows one unit's fit used: each session with rows in the fit, whole.
+
+    Raises
+    ------
+    ValueError
+        If the fit kept only part of a session's rows: the counts along the
+        axis could not say which rows the fit used.
+    """
+    out = []
+    for entry in record.sessions:
+        if entry["n_rows"] == 0:
+            continue
+        rows = sessions[(entry["animal"], entry["session_date"], entry["epoch"])]
+        if entry["n_rows"] != len(rows):
+            raise ValueError(
+                f"session {entry['animal']}/{entry['session_date']}/{entry['epoch']}: "
+                f"the fit used {entry['n_rows']} of its {len(rows)} rows; the counts "
+                "along the axis count whole sessions"
+            )
+        out.append(rows)
+    return out
 
 
 def fit_visit_rate(
@@ -1149,14 +1193,7 @@ def fit_visit_rate(
             cohort_counts={
                 **r.cohort_counts,
                 **counts[r.unit_key],
-                AXIS_COUNTS: axis_counts(
-                    [
-                        sessions[(e["animal"], e["session_date"], e["epoch"])]
-                        for e in r.sessions
-                        if e["n_rows"] > 0
-                    ],
-                    model,
-                ),
+                AXIS_COUNTS: axis_counts(_fitted_rows(r, sessions), model),
             },
         )
         for r in records

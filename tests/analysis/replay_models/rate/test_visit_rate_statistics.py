@@ -343,6 +343,66 @@ def test_counts_along_the_axis_by_hand() -> None:
     assert set(vr.axis_counts(_hand_rows(), "A")) == {vr.ARRIVAL, vr.LEAVING}
 
 
+def test_a_time_just_below_a_grid_point_is_at_that_point() -> None:
+    """A clock value a rounding error below a grid point (0.7 - 0.4) is
+    counted at that point (0.3), not at the one before."""
+    rows = _hand_rows()[1].iloc[[0]].assign(**{vr.ARRIVAL: 0.7 - 0.4})
+    assert 0.7 - 0.4 < 0.3
+    counts = vr.axis_counts([rows], "A")[vr.ARRIVAL]
+    assert _at(counts, 0.3)["rewarded_visits"] == 1
+    assert _at(counts, 0.2)["rewarded_visits"] == 0
+
+
+@pytest.mark.parametrize("bad", [np.nan, 2.0, 0.5])
+def test_an_outcome_outside_zero_and_one_is_refused(bad) -> None:
+    """The counts read the last outcome as 0 or 1: a missing value or any
+    other value is refused with a clear error, on the clock axes and on
+    model D's lag axis."""
+    rows = _hand_rows()
+    clock = [rows[0].assign(**{vr.REWARD: [1.0, 1.0, 1.0, bad, 0.0]}), rows[1]]
+    with pytest.raises(ValueError, match="must be 0 or 1"):
+        vr.axis_counts(clock, "A")
+    lag = [rows[0].assign(**{REWARD_LAG_COLUMNS[4]: bad}), rows[1]]
+    vr.axis_counts(lag, "A")
+    with pytest.raises(ValueError, match="must be 0 or 1"):
+        vr.axis_counts(lag, "D")
+
+
+def test_the_counts_leave_out_a_session_the_fit_drops(make_visit_rows, cohort_of):
+    """A day of two sessions, one with no event: the fit drops that session
+    whole (its baseline has no finite maximum: ``n_rows`` 0, its rows in
+    ``rows_dropped``), so the counts along the axis are the other session's
+    rows alone, the rows the fit used; the ``bins_*`` counts keep both
+    sessions."""
+    rng = np.random.default_rng(3)
+    cohort = {}
+    for i, n_visits in enumerate((60, 20)):
+        key = ("rat0", "20200101", f"0{2 * i + 2}_r1")
+        rows = make_visit_rows(
+            key, n_visits=n_visits, seed=40 + i, length_s=(1.5, 10.0)
+        )
+        rows["count"] = (
+            rng.poisson(0.6 * rows["exposure"]).astype(float) if i == 0 else 0.0
+        )
+        cohort[key] = cohort_of(rows, "SWR")
+    settings = dataclasses.replace(SETTINGS, fit_by="day")
+    fit = vr.fit_visit_rate(
+        cohort, model="A", kind="SWR", settings=settings, allow_provisional="test"
+    )
+    (record,) = fit.records
+    kept, dropped = cohort.values()
+    assert [e["n_rows"] for e in record.sessions] == [len(kept.rows["A"]), 0]
+    assert sum(record.sessions[1]["rows_dropped"].values()) == len(dropped.rows["A"])
+    assert record.cohort_counts[vr.AXIS_COUNTS] == vr.axis_counts([kept.rows["A"]], "A")
+    table = axis_count_table(fit)
+    for axis in (vr.ARRIVAL, vr.LEAVING):
+        seconds = table.loc[table["axis"] == axis, "at_risk_s"].sum()
+        assert seconds == pytest.approx(kept.rows["A"][vr.EXPOSURE].sum())
+    assert record.cohort_counts["bins_without_ten_lags"] == sum(
+        c.counts["bins_without_ten_lags"] for c in cohort.values()
+    )
+
+
 def test_the_count_table_is_the_records_counts(cohort) -> None:
     """Each record holds the counts of its unit's rows (``axis_counts`` of
     the sessions with rows in the fit, a session without a kept fit

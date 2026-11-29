@@ -138,7 +138,7 @@ class Estimand:
     Attributes
     ----------
     estimand_id : str
-        Its id (``Q1``, ``Q5b-var``).
+        Its id (``Q3a``, ``Q5b-var``).
     question : str
         The question it answers.
     description : str

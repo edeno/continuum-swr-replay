@@ -9,7 +9,8 @@ window (the convention's thirty-first round). What it reports:
   reward against after an omission over the time since arrival), per unit
   with its simultaneous band (``bands.simultaneous_band``), and across units
   with its band (``bands.across_session_band``, one row per unit). So is
-  model D's curve over lags 1 to 10.
+  model D's curve over lags 1 to 10, and the clock curves of every form
+  (:func:`clock_curves`: each centered, so only its shape has a meaning).
 - The data counts along each curve's axis (:func:`axis_count_table`, from
   ``visit_rate.axis_counts``): the visits and at-risk seconds of each last
   outcome at each grid point, so that a reader sees where the data are.
