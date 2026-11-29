@@ -50,6 +50,9 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D15 | Planning simulations are short | "the trickiest ones are the arrival outcome interactions and the uncertainty, value etc ones. We also need to make sure these simulations don't take forever, we just want to use them for planning and understanding the models" |
 | D16 | Both fitters may be used in the studies | "we aren't we using our own fitter?", then "you can use our fitter and mgcv" |
 | D17 | The long REML comparison is stopped; the nuisance structure of the real events (how strongly events cluster, how much the rate differs between visits) may be fitted to make the synthetic noise realistic. The author's stated scope: no effect of reward, value or time is read from that fit | 08:17: "Stop reml, you can fit the nuisance structure" |
+| D18 | The stiffness of a curve is chosen by the fit (REML), not fixed by a target of the author | 10:19: "Agree with reml, Log times makes sense if we expect a sharp rise? is that right?" (REML agreed; the log time axis was a question back, answered by the author; it is decided only when the lead says so) |
+| D19 | A drift over the session (a smooth of the trial number) is its own step of the series, before uncertainty; the uncertainty step is reported with and without it | 10:19: "own step" (to: "its own step with both readings reported, or no drift term?") |
+| D20 | Events that follow each other after a short gap are not joined: the events stay as the event rule makes them | 10:19: "events stay as they are" |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
@@ -87,7 +90,8 @@ Same bins (in-visit, C4), same shared risk set (task 1), same fitting rules, for
 | 6 | history of the other kind | Does one kind follow the other? |
 | 7 | curve over the last ten outcomes | Does reward history beyond the last outcome matter? |
 | 8 | value of the visited well (R1) | Are events more or less frequent at a well the animal expects to pay? |
-| 9 | uncertainty of that belief (R2) | Are events more frequent when the animal is unsure about this well? |
+| 8b | drift over the session, `s(trial)` (D19) | Does the rate change slowly over the session? (asked so that step 9 can be read with and without it) |
+| 9 | uncertainty of that belief (R2) | Are events more frequent when the animal is unsure about this well? Reported with and without step 8b (D19) |
 | 10 | outcome by value, `rew:value` (R3) | Does a reward change the rate more when it was not expected? |
 
 Beside the series: the model of the kind given an event (task 8), with the same terms.
@@ -105,7 +109,8 @@ M5:   + s(lag, by = H_self)
 M6:   + s(lag, by = H_other)
 M7:   + s(log(lag), by = R_past)
 M8:   + value
-M9:   + uncert
+M8b:  + s(trial)                        # drift over the session (D19); added after the lead accepted M0 to M10
+M9:   + uncert                          # reported with and without M8b
 M10:  + rew:value
 # the kind, on events only:
 gam(is_swr ~ <terms>, family = binomial)
@@ -127,11 +132,10 @@ reward (a later start, a late effect) is seen in only 2 to 3 of 5 animals at a r
 
 | Open point | State | What waits for it |
 | --- | --- | --- |
-| Penalties: chosen by the fit (REML) or fixed and declared | The comparison `.claude/research/2026-11-20-regression-prototypes/rate_reml_vs_fixed/` ("Yes run the comparison", 03:26) was stopped at the lead's word (D17); its stage 2 is partial. It found (simulation numbers, the older two-curve form): REML takes about half the flexibility of the fixed targets and its band misses a fast rise in the first second; the fixed provisional penalties are too loose at 0.1 s bins. A second study tests a stretched time axis with REML on step 3: `rate_logtime_penalty/`. The fixed stiffness and its targets (`visit_rate_simulation.py:175` `CLOCK_TARGETS`) were the author's decision, not the lead's | every real fit; tasks 3, 4, 6 are built so that the penalty rule is one setting |
-| A drift over the session (a smooth of the trial number) as a nuisance term | the author's recommendation after the planning simulation (a planted drift was read as an uncertainty effect in 4 of 5 animals); explained to the lead, not answered | steps 8 to 10 |
+| The time axis of the curves: plain time or log time | REML is decided (D18). Evidence for the axis (simulation numbers, `.claude/research/2026-11-20-regression-prototypes/rate_logtime_penalty/REPORT.md`): on plain time REML's band holds the whole planted arrival curve in 0.29 of the data sets, on `log(t + 0.1)` in 0.97; the constant matters little from 0.05 to 0.25 s; log time invents no fast rise. The author recommends log time for the arrival, reward-effect and leaving curves; the lead asked a question back (D18) and has not said yes | task 3's axis setting; every real fit |
 | How the value and uncertainty steps are named | the author's recommendation: each keeps its name and carries what it cannot exclude (value: switch-minus-stay, recent reward at the same well; uncertainty: the number of visits to the well); explained to the lead, not answered | task 5, the figure, the text |
 | Whether the paper asks "a level or a timing" of the reward effect | the author's recommendation: show the curve and the size of a timing effect that could have been detected; do not promise the answer; explained to the lead, not answered | step 3's question, task 7 |
-| Noise that the series does not model (events cluster; visits differ in rate) | study running: `rate_nuisance_structure/` (D17). Open: whether the series needs a visit-level term, or the history steps are enough, for honest intervals | tasks 10, 11; perhaps a term of the series |
+| Noise that the series does not model (events cluster; visits differ in rate) | study done: `rate_nuisance_structure/REPORT.md` (D17). With that noise the intervals inside one fit are about 10 to 20 % too narrow; history terms or a visit term recover part. Open: how the band of one unit is made honest (a visit-level term, a robust variance, or only the interval over animals is read); not asked yet. Short gaps between events (17.5 % under 0.1 s) stay as they are (D20), so the history steps' shortest lag carries them | tasks 4, 7, 10, 11 |
 | Step 7 beside the outcome term: added to it, or in its place | not asked yet | task 3 |
 | A trend over the days of learning | no step has it; not asked yet | the series |
 | Day-to-day variability: separate day fits, or day deviations inside the animal's fit | waits for the penalty answer | task 7's "spread over days" |
