@@ -14,7 +14,7 @@ readers flag it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from continuum_swr_replay.tables.session_keys import unit_key
@@ -80,7 +80,10 @@ class FitRecord:
         ``(H + S)^-1``; NaN rows and columns as ``coef``.
     log_penalty : dict
         Term -> ``{"set": "fixed" or "none", "log_penalty": value or None}``,
-        for every term (:meth:`.terms.Design.log_penalty_record`).
+        for every term (:meth:`.terms.Design.log_penalty_record`); a term
+        whose penalty REML chose in the fit (``sessions.fit_sessions``,
+        ``reml_terms``) is ``{"set": "reml", "log_penalty": value,
+        "at_boundary": bool}``.
     edf : dict
         Term -> effective degrees of freedom (an unpenalized term: its active
         columns; a term left out: 0); a level of a penalized category also by
@@ -131,6 +134,10 @@ class FitRecord:
         ``events_emptied_by_dropped_rows`` and ``events_without_response``;
         and ``baseline``, the coefficient names of the session's baseline
         copies (empty in a fit of one session, where nothing is copied).
+    model_settings : dict
+        What the model's own code records about the model's form (for the
+        rate series: the model's layer and terms, its time axis, its penalty
+        rule); empty when the caller adds none. The fitting loop writes none.
     """
 
     model: str
@@ -161,6 +168,7 @@ class FitRecord:
     no_fit: str
     fit_by: str
     sessions: list
+    model_settings: dict = field(default_factory=dict)
 
     @property
     def unit_key(self) -> tuple:

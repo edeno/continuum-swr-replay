@@ -537,6 +537,29 @@ def test_pooled_invariant_to_duplication() -> None:
     assert once.search.n_grid_points == 25  # the product of five points per term
 
 
+def test_a_held_penalty_keeps_its_value() -> None:
+    """With the second of two blocks held, the search moves only the first:
+    the held log penalty comes back as given (its gradient entry NaN), the
+    grid is the one-term grid, and the free log penalty is the best point of
+    a fine scan of the pooled score along it, the held one fixed."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    result = select_penalties(lik, [data], blocks, held={1: 3.0})
+    assert result.rho[1] == 3.0
+    assert np.isnan(result.gradient[1]) and np.isfinite(result.gradient[0])
+    assert result.search.n_grid_points == 31
+    scan = np.arange(-4.0, 16.0, 0.05)
+    scores = [
+        pooled_reml(lik, [data], blocks, [r, 3.0], derivatives=False).score
+        for r in scan
+    ]
+    assert result.score <= min(scores) + 1e-8
+    assert abs(result.rho[0] - scan[int(np.argmin(scores))]) < 0.05
+    with pytest.raises(ValueError, match="every penalty is held"):
+        select_penalties(lik, [data], blocks, held={0: 1.0, 1: 3.0})
+    with pytest.raises(ValueError, match="not one of the 2 blocks"):
+        select_penalties(lik, [data], blocks, held={2: 1.0})
+
+
 def test_more_than_three_terms_use_one_term_grids() -> None:
     """Four terms: two passes of one-term integer grids (2 x 4 x 31 points),
     then Newton to a stationary point."""

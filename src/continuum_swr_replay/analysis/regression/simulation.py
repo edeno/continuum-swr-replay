@@ -169,6 +169,10 @@ class Model:
         several sessions; a fit's ``c`` is :meth:`.terms.Design.contrast_on`).
     fit_by : {"session", "day", "animal"}
         The unit of the fit.
+    reml_terms : tuple of str
+        The curves whose penalties REML chooses in each unit's fit
+        (:func:`.sessions.fit_sessions`); empty: every penalty is the
+        design's.
     """
 
     name: str
@@ -178,6 +182,7 @@ class Model:
     unit: str
     estimands: Mapping[str, np.ndarray]
     fit_by: FitBy = "session"
+    reml_terms: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         n_coef = len(self.design.coef_names)
@@ -784,6 +789,7 @@ def _unit_targets(
         unit=model.unit,
         table_sha256={},
         fit_by=model.fit_by,
+        reml_terms=model.reml_terms,
     )
     _, estimates = _session_rows(model, records, {})
     return {
@@ -843,6 +849,7 @@ def _run_task(
             unit=model.unit,
             table_sha256={},
             fit_by=model.fit_by,
+            reml_terms=model.reml_terms,
         )
         target = (
             targets[s, model.name]

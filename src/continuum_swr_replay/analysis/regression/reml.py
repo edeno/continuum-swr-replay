@@ -1381,6 +1381,36 @@ class _Evaluator:
         return _label(self.by_index[index], index)
 
 
+class _HeldEvaluator:
+    """Pooled scores over the free log penalties, the held ones at their
+    values: the gradient and Hessian of the free terms only."""
+
+    def __init__(self, evaluate: _Evaluator, full: np.ndarray, free: np.ndarray):
+        self.evaluate, self.full, self.free = evaluate, full, free
+
+    def expand(self, rho: np.ndarray) -> np.ndarray:
+        """Every block's log penalty: ``rho`` at the free blocks."""
+        out = self.full.copy()
+        out[self.free] = rho
+        return out
+
+    def __call__(self, rho: np.ndarray, derivatives: bool) -> PooledScore:
+        pooled = self.evaluate(self.expand(rho), derivatives)
+        if pooled.gradient is None:
+            return pooled
+        return replace(
+            pooled,
+            gradient=pooled.gradient[self.free],
+            hessian=pooled.hessian[np.ix_(self.free, self.free)],
+        )
+
+    def failure(self, pooled: PooledScore) -> str | None:
+        return self.evaluate.failure(pooled)
+
+    def label(self, index: int) -> str:
+        return self.evaluate.label(index)
+
+
 def _grid(m: int) -> list[np.ndarray]:
     """The grid points for one to three terms."""
     lo, hi = LOG_PENALTY_BOUNDS
@@ -1975,23 +2005,57 @@ def _by_status(failures: Counter[tuple[int, str]]) -> dict[str, int]:
     return dict(counts)
 
 
+def _held_blocks(held: dict[int, float] | None, m: int) -> np.ndarray:
+    """The free blocks (those not in ``held``), checked: a held block is one
+    of the ``m`` blocks, its log penalty in the bounds, and one block at least
+    is free."""
+    held = held or {}
+    lo, hi = LOG_PENALTY_BOUNDS
+    for j, value in held.items():
+        if not 0 <= j < m:
+            raise ValueError(f"held block {j} is not one of the {m} blocks")
+        if not lo <= value <= hi:
+            raise ValueError(
+                f"held log penalty {value} outside the bounds [{lo}, {hi}]"
+            )
+    free = np.array([j for j in range(m) if j not in held], dtype=int)
+    if not free.size:
+        raise ValueError("every penalty is held: none to select; use fit_at_penalties")
+    return free
+
+
 def _screened_search(
     lik: Likelihood,
     sessions: Sequence[SessionData],
     blocks: Sequence[PenaltyBlock],
     reference: np.ndarray,
     start: np.ndarray | None,
+    held: dict[int, float] | None = None,
 ) -> PooledFit:
     """Screen at ``reference``, search over the sessions kept (from the grid
     when ``start`` is None), refit the sessions set aside at the chosen
-    penalties."""
+    penalties. The blocks in ``held`` keep their log penalties (``reference``
+    and ``start`` hold them too): the grid and the search run over the
+    others."""
+    free = _held_blocks(held, len(blocks))
+    reference = reference.copy()
+    for j, value in (held or {}).items():
+        reference[j] = value
     kept, set_aside = _screen(lik, sessions, blocks, reference)
-    evaluate = _Evaluator(lik, [sessions[i] for i in kept], kept, blocks)
+    evaluate = _HeldEvaluator(
+        _Evaluator(lik, [sessions[i] for i in kept], kept, blocks), reference, free
+    )
     if start is None:
-        start, n_points, failures = _grid_start(evaluate, len(blocks))
+        start, n_points, failures = _grid_start(evaluate, free.size)
     else:
+        start = np.asarray(start, dtype=float)[free]
         n_points, failures = 0, Counter()
     rho, pooled, start_score, n_steps = _search(evaluate, start)
+    rho = evaluate.expand(rho)
+    if free.size < len(blocks):
+        gradient = np.full(len(blocks), np.nan)
+        gradient[free] = pooled.gradient
+        pooled = replace(pooled, gradient=gradient, hessian=None)
     search = PenaltySearch(
         reference_rho=reference.copy(),
         in_choice=np.array(kept, dtype=int),
@@ -2033,6 +2097,8 @@ def select_penalties(
     lik: Likelihood,
     sessions: Sequence[SessionData],
     blocks: Sequence[PenaltyBlock],
+    *,
+    held: dict[int, float] | None = None,
 ) -> PooledFit:
     """One penalty strength per block, shared by the sessions, by pooled REML.
 
@@ -2060,23 +2126,35 @@ def select_penalties(
     log penalties with the exact Hessian, an eigenvalue floor, step halving and
     the bounds, to the stopping rule of :func:`_search`.
 
+    A block in ``held`` keeps the log penalty given there (for example the
+    weak penalty of a simple coefficient, or a penalty taken from another
+    fit): the reference point, the grid and the search are over the other
+    blocks only (the grid of their number), and the score is the same pooled
+    score with the held blocks at their values.
+
     Parameters
     ----------
     lik : Likelihood
     sessions : sequence of SessionData
     blocks : sequence of PenaltyBlock, length m >= 1
+    held : mapping of int to float, optional
+        Block index -> its fixed log penalty; at least one block stays free.
 
     Returns
     -------
     PooledFit
         One entry per session given; a set-aside session has its refit, or NaN
         values when it has no fit. The
-        score is over ``search.in_choice`` only.
+        score is over ``search.in_choice`` only. With ``held``, ``rho`` holds
+        every block (the held ones as given) and ``gradient`` is NaN at the
+        held blocks.
 
     Raises
     ------
     ValueError
-        If there is no block; a session's design is not identified or its fit
+        If there is no block; a held block is not one of the blocks, its log
+        penalty is outside the bounds, or every block is held; a session's
+        design is not identified or its fit
         fails numerically at the reference point; no session converges there;
         no grid point gives a finite pooled score over the sessions kept; the
         search does not converge; or more than ``MAX_FAILING_SHARE`` of the
@@ -2085,7 +2163,7 @@ def select_penalties(
     if not blocks:
         raise ValueError("no penalty to select; use fit_at_penalties")
     reference = np.full(len(blocks), REML_GRID_CENTER)
-    return _screened_search(lik, sessions, blocks, reference, None)
+    return _screened_search(lik, sessions, blocks, reference, None, held)
 
 
 @in_float64
