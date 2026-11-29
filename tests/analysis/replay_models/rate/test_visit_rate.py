@@ -1027,7 +1027,8 @@ def test_a_unit_with_few_omission_visits(make_visit_rows, cohort_of, n_omitted) 
 def test_no_window_names_remain() -> None:
     """The rate model has no declared time window: the window estimands, their
     counts and thresholds, the window centering and the time cap are not
-    importable."""
+    importable, and the simulation engine has no support hook."""
+    from continuum_swr_replay.analysis.regression import simulation
     from continuum_swr_replay.analysis.replay_models import declared_tests
     from continuum_swr_replay.analysis.replay_models.rate import (
         visit_rate_simulation,
@@ -1064,6 +1065,8 @@ def test_no_window_names_remain() -> None:
     assert not any(e.model.startswith("visit_rate") for e in declared_tests.ESTIMANDS)
     fields = {f.name for f in dataclasses.fields(vr.VisitRateSettings)}
     assert not fields & {"max_time_since_arrival_s", "q1_reference_s"}
+    assert "support" not in {f.name for f in dataclasses.fields(simulation.Model)}
+    assert "share_below_support" not in simulation.SUMMARY_COLUMNS
     assert (
         "min_visits"
         not in visit_rate_statistics.summarize_estimands.__code__.co_varnames

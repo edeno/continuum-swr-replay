@@ -34,7 +34,7 @@ and the configuration is in its ``attrs`` (``config``).
     python scripts/checks/run_simulations.py --model declared_penalty \\
         --workers 6 --output-dir OUT
     python scripts/checks/run_simulations.py --model visit_rate \\
-        --config swr_by_outcome.json --workers 6 --output-dir OUT
+        --config swr_coefficient.json --workers 6 --output-dir OUT
 """
 
 from __future__ import annotations
@@ -131,9 +131,7 @@ def warnings(summary: pd.DataFrame) -> list[str]:
     """One line for each row of the engine's summary in which a fit of a
     unit of the fit (a session, a day or an animal) did not converge, and one
     for each in which a unit has no value or an estimate left out a session
-    (also a session dropped from a day or an animal that keeps a value), and
-    one for each in which a unit's value is below the model's conventional
-    support threshold (``share_below_support``; the value is kept)."""
+    (also a session dropped from a day or an animal that keeps a value)."""
     out = []
     for row in summary.itertuples():
         where = f"scenario {row.scenario}, model {row.model}, estimand {row.estimand}"
@@ -159,12 +157,6 @@ def warnings(summary: pd.DataFrame) -> list[str]:
                 f"{row.n_sessions_used_min} of the {row.n_sessions} sessions "
                 f"({100 * row.share_sessions_unused:.1f} % of the sessions unused, "
                 "mean over the data sets)"
-            )
-        if row.share_below_support > 0:
-            out.append(
-                f"warning: {where}: {100 * row.share_below_support:.1f} % of the "
-                "units of the fit have a value below the model's conventional "
-                "support threshold (kept)"
             )
     return out
 
