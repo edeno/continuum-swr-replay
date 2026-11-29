@@ -75,8 +75,8 @@ The tables of a run (:class:`SimulationResult`):
   a value; otherwise the record's ``no_fit`` code, or the ``left_out`` code
   of the first coefficient of the estimand that the fit left out),
   ``below_support`` (True where the model's own hook, ``Model.support``, says
-  the unit is below its conventional threshold; the value is kept) and the
-  record's ``edf``;
+  the unit is below its conventional threshold; the value is kept, and
+  ``without_value`` names the fitter's causes only) and the record's ``edf``;
 - ``data_sets``: one row per (scenario, model, data set, estimand): the two
   planted values, ``unit_summary``'s estimate, interval and day-level p, the
   units and sessions used, whether the interval holds each planted value
@@ -1073,6 +1073,7 @@ SUMMARY_COLUMNS = (
     "coverage_unit_se",
     "n_units_used_mean",
     "share_sessions_unused",
+    "share_below_support",
 )
 
 
@@ -1122,7 +1123,13 @@ def summarize(
     without a value for that cause; ``share_not_converged``, the share of the
     unit fits tried (status not ``not fitted``) that did not converge. A
     session dropped from a day or an animal that keeps a value is in none of
-    them. Over the sessions: ``n_sessions`` is the cohort's,
+    them. Each cause is the fitter's (a ``no_fit`` code, or a coefficient
+    the fit left out, ``support`` among them for the fitter's support rule):
+    since the thirtieth round (2026-11-29) a model's own hook
+    (``Model.support``) is no cause, so tables written before that change are
+    not comparable on ``share_without_value`` and ``without_value_support``.
+    ``share_below_support`` is the share of units whose value the hook marks
+    ``below_support`` (kept, and in the reductions). Over the sessions: ``n_sessions`` is the cohort's,
     ``n_sessions_used_min`` and ``n_sessions_used_mean`` the sessions in the
     estimates, and ``share_sessions_unused``, ``1 - n_sessions_used_mean /
     n_sessions``, the mean share of the cohort's sessions an estimate leaves
@@ -1194,6 +1201,9 @@ def summarize(
                 "n_units_used_mean": float(group["n_units_used"].mean()),
                 "share_sessions_unused": 1.0
                 - float(group["n_sessions_used"].mean()) / len(simulation.sessions),
+                "share_below_support": float(
+                    np.mean(fits["below_support"].to_numpy(dtype=bool))
+                ),
             }
         )
     return pd.DataFrame(out, columns=list(SUMMARY_COLUMNS))

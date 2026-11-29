@@ -17,6 +17,7 @@ from continuum_swr_replay.analysis.regression.simulation import (
     OutsideScenario,
     Simulation,
 )
+from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_scenarios as sc,
@@ -44,7 +45,8 @@ def test_the_quick_list_runs_through_the_engine(quick, quick_result) -> None:
     assert set(summary["model"]) == {"session_sd2"}
     assert set(summary["estimand"]) == {"Q1", "Q1b", "Q2", "Q2-onset", "Q7a"}
     assert (summary["share_not_converged"] == 0.0).all()
-    # A unit without a value lacks only the window support of a window read.
+    # A unit without a value here lacks only the fitter's support of a term
+    # (the window counts give no unit a NaN; they mark it ``below_support``).
     assert (summary["share_without_value"] == summary["without_value_support"]).all()
     assert (summary.query("estimand == 'Q7a'")["share_without_value"] == 0.0).all()
     assert (summary["n_data_sets_with_estimate"] == 2).all()
@@ -306,10 +308,46 @@ def test_the_engine_reads_the_window_support_rule() -> None:
     assert summary.loc["Q2", "without_value_support"] == 0.0
     assert summary.loc["Q2", "share_without_value"] == 0.0
     assert summary.loc["Q2-onset", "share_without_value"] == 0.0
+    assert summary.loc["Q2", "share_below_support"] == 1.0
+    assert summary.loc["Q2-onset", "share_below_support"] == 0.0
+    assert "share_below_support" in vs.table(result, run).columns
     units = result.sessions.set_index("estimand")
     assert units.loc["Q2", "below_support"].all()
     assert np.isfinite(units.loc["Q2", "estimate"]).all()
     assert not units.loc["Q2-onset", "below_support"].any()
+
+
+def test_the_hook_reads_both_outcomes_at_the_conventional_threshold(
+    make_visit_rows,
+) -> None:
+    """Rows in which Q2's window has 3 rewarded visits in each part and 5 or
+    more omitted ones: the hook says Q2 is below the threshold (it reads the
+    rewarded counts, and 3 is below ``MIN_UNITS``), and the onset test, with
+    every count at or above it, is not."""
+    rows = make_visit_rows(
+        ("rat0", "20200101", "02_r1"),
+        n_visits=200,
+        seed=3,
+        length_s=(1.5, 12.0),
+        omission_length_s=(1.5, 12.0),
+    )
+    s = rows[vr.ARRIVAL].to_numpy(dtype=float)
+    late_rewarded = (rows[vr.REWARD] == 1.0).to_numpy() & (s >= 4.0)
+    visits = rows.loc[late_rewarded, vr.UNIT].unique()
+    keep = set(visits[:3])
+    rows = rows[~late_rewarded | rows[vr.UNIT].isin(keep).to_numpy()]
+    rows = rows.reset_index(drop=True)
+    settings = vr.VisitRateSettings(fit_by="session")
+    found = vr.window_support([rows], settings)
+    q2 = found["Q2"]["reads"]
+    rewarded = [r["visits"] for r in q2 if r["outcome"] == 1]
+    omitted = [r["visits"] for r in q2 if r["outcome"] == 0]
+    assert 1 <= min(rewarded) < MIN_UNITS and min(omitted) >= MIN_UNITS
+    onset = found["Q2-onset"]["reads"]
+    assert min(r["visits"] for r in onset) >= MIN_UNITS
+    meets = vs.estimand_support(None, {"key": rows}, settings=settings)
+    assert meets["Q2"] is False
+    assert meets["Q2-onset"] is True
 
 
 def test_the_drop_before_small_movements_is_in_the_list() -> None:

@@ -129,6 +129,7 @@ def _summary_row(**values) -> dict:
         "n_sessions": 15,
         "n_sessions_used_min": 15,
         "share_sessions_unused": 0.0,
+        "share_below_support": 0.0,
         **values,
     }
 
@@ -142,4 +143,15 @@ def test_a_session_unused_by_a_day_fit_is_warned() -> None:
     assert lines == [
         "warning: scenario s, model m, estimand e: an estimate used as few as 14 "
         "of the 15 sessions (6.7 % of the sessions unused, mean over the data sets)"
+    ]
+
+
+def test_units_below_support_are_warned() -> None:
+    """A run in which some units' values are below the model's conventional
+    threshold (kept, marked ``below_support``) is warned."""
+    below = _summary_row(share_below_support=0.25)
+    lines = run_simulations.warnings(pd.DataFrame([_summary_row(), below]))
+    assert lines == [
+        "warning: scenario s, model m, estimand e: 25.0 % of the units of the fit "
+        "have a value below the model's conventional support threshold (kept)"
     ]

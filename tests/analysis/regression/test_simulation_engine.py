@@ -488,7 +488,8 @@ def _hand_tables() -> tuple[pd.DataFrame, pd.DataFrame, Simulation]:
     Five data sets, planted 1: three with an interval (two covering it, two
     excluding zero), one with an estimate but no interval (and no day-level
     p), one without an estimate. Ten session rows: two ``no_events`` (not
-    fitted), one ``support``, and one fit tried that did not converge."""
+    fitted), one ``support``, one fit tried that did not converge, and two
+    with a value marked ``below_support``."""
     nan = np.nan
     data_sets = pd.DataFrame(
         {
@@ -519,6 +520,8 @@ def _hand_tables() -> tuple[pd.DataFrame, pd.DataFrame, Simulation]:
             "estimand": "e",
             "without_value": causes,
             "status": status,
+            # Two units with a value that the model's hook marks.
+            "below_support": [True, True] + [False] * 8,
         }
     )
     keys = [(f"animal{a}", "20260001", "02_r1") for a in range(4)]
@@ -549,6 +552,8 @@ def test_summary_arithmetic_by_hand() -> None:
         "share_without_value": 0.3,
         "without_value_no_events": 0.2,
         "without_value_support": 0.1,
+        # Two of the ten units, both with a value.
+        "share_below_support": 0.2,
         "share_not_converged": 1 / 8,
         "n_sessions": 4,
         "n_sessions_used_min": 0,
@@ -845,6 +850,7 @@ ADDED_COLUMNS = {
     "coverage_unit_se",
     "n_units_used_mean",
     "share_sessions_unused",
+    "share_below_support",
 }
 
 
@@ -853,10 +859,12 @@ def test_matches_the_fixed_seed_fixture() -> None:
     """The fixture's tables, to the tolerance of the solver's port
     (``1e-11 + 1e-9 |b|``), with the counts exactly equal. The summary's
     columns added after the fixture was written (:data:`ADDED_COLUMNS`: two
-    counts, the unit of the fit with the unit's own target, and the share of
-    sessions unused) are not stored: every fixture data set with an estimate
-    has an interval, every fixture model is fitted by session, and the share
-    of sessions unused follows from the stored session counts."""
+    counts, the unit of the fit with the unit's own target, the share of
+    sessions unused and the share of units below support) are not stored:
+    every fixture data set with an estimate has an interval, every fixture
+    model is fitted by session, the share of sessions unused follows from the
+    stored session counts, and no fixture model has a support hook, so no
+    unit is below support."""
     stored = json.loads(FIXTURE.read_text())["tables"]
     for name, rows in reference_tables().items():
         assert len(rows) == len(stored[name])
@@ -867,6 +875,7 @@ def test_matches_the_fixed_seed_fixture() -> None:
             n = got["n_data_sets_with_estimate"]
             assert got["n_data_sets_with_interval"] == n
             assert 0 <= got["n_data_sets_with_day_p"] <= n
+            assert got["share_below_support"] == 0.0
             assert got["share_sessions_unused"] == pytest.approx(
                 1 - want["n_sessions_used_mean"] / want["n_sessions"]
             )
@@ -1131,7 +1140,8 @@ def test_a_model_support_hook_marks_units_and_keeps_their_values(
     its conventional threshold there (the rate model's window counts): a unit
     below it keeps its value, marked ``below_support`` in the units table; the
     summaries use every value, so they are those of the run without the
-    hook; without the hook no unit is marked."""
+    hook but for ``share_below_support``; without the hook no unit is
+    marked."""
     sessions = dict(rate_sessions_cohort)
     model = rate_model(sessions)
     scenario = OutsideScenario("flat", _fixed_rate)
@@ -1152,5 +1162,12 @@ def test_a_model_support_hook_marks_units_and_keeps_their_values(
         plain.sessions.drop(columns="below_support"),
         hooked.sessions.drop(columns="below_support"),
     )
-    pd.testing.assert_frame_equal(plain.summary, hooked.summary)
+    assert (plain.summary["share_below_support"] == 0.0).all()
+    shares = hooked.summary.set_index("estimand")["share_below_support"]
+    assert shares["rise"] == pytest.approx(1 / len(sessions))
+    assert shares["reward"] == 0.0
+    pd.testing.assert_frame_equal(
+        plain.summary.drop(columns="share_below_support"),
+        hooked.summary.drop(columns="share_below_support"),
+    )
     pd.testing.assert_frame_equal(plain.data_sets, hooked.data_sets)
