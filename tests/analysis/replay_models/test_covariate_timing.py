@@ -220,3 +220,23 @@ def test_rejects_a_raw_absolute_session_clock():
     # availability of the clock it is measured from.
     assert timing_of("time_since_last_well_arrival_s") == ["last_well_arrival_time_s"]
     assert_predictor_timing(["time_since_last_well_arrival_s"])
+
+
+def test_the_choice_gate_admits_post_choice_values_only():
+    """``after_choice=True`` (a bin inside the visit: the destination is known)
+    admits the values of the chosen well and nothing post-outcome or
+    future-referencing."""
+    with pytest.raises(ValueError, match="after the choice"):
+        assert_predictor_timing(["reward_belief_mean_chosen_arm_preoutcome"])
+    assert_predictor_timing(
+        [
+            "reward_belief_mean_chosen_arm_preoutcome",
+            "reward_belief_variance_chosen_arm_preoutcome",
+            "task_reward_probability_chosen_arm",
+        ],
+        after_choice=True,
+    )
+    with pytest.raises(ValueError, match="post-outcome"):
+        assert_predictor_timing(["rpe_postoutcome"], after_choice=True)
+    with pytest.raises(ValueError, match="future-referencing"):
+        assert_predictor_timing(["periswitch_index_trials"], after_choice=True)

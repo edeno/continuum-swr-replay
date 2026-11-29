@@ -11,6 +11,11 @@ get two distinct remedies (see :func:`assert_predictor_timing`):
   (``rpe_postoutcome``,
   ``reward_belief_mean_update_l1_all_ports_postoutcome``).
   Fixable by restricting the fit to **post-current-outcome** bins (``retrospective=True``).
+- **POST_CHOICE** (a subset of POST_OUTCOME here) — a value of the visited
+  well (``reward_belief_mean_chosen_arm_preoutcome``): the model state is from
+  before the outcome, but which well it is reads the realized destination.
+  Valid on a bin inside the well visit, after the arrival
+  (``after_choice=True``).
 - **FUTURE_REFERENCING** — the value itself embeds a not-yet-occurred event
   (``periswitch_index_trials`` signs toward the *next* switch;
   ``next_arm``/``is_next_arm``).
@@ -50,7 +55,9 @@ from ..behavior.covariates.interactions import (
 # Timing classification is derived from the scientific definition catalog so a
 # rename or new fitted atom cannot acquire a second, contradictory hand-written
 # timing definition here. Chosen-arm scalars are scientifically POST_CHOICE;
-# current fitters conservatively use the existing post-outcome gate for them.
+# the default gate treats them as post-outcome, and ``after_choice=True`` (a bin
+# inside the well visit) admits them.
+POST_CHOICE = POST_CHOICE_COVARIATES
 POST_OUTCOME = (
     frozenset(
         name
@@ -177,12 +184,19 @@ def timing_of(predictor: str) -> list[str]:
 
 
 def assert_predictor_timing(
-    predictors, *, retrospective: bool = False, descriptive: bool = False
+    predictors,
+    *,
+    retrospective: bool = False,
+    descriptive: bool = False,
+    after_choice: bool = False,
 ) -> None:
     """Enforce covariate timing at model-build; raise on an un-remedied leak.
 
     ``retrospective=True`` whitelists **only** POST_OUTCOME covariates (valid once the
     current outcome is known — the fit must be gated to post-current-outcome bins).
+    ``after_choice=True`` whitelists **only** the POST_CHOICE covariates (the
+    values of the visited well; valid on a bin inside the well visit, where the
+    destination is known): every other POST_OUTCOME covariate is still refused.
     FUTURE_REFERENCING covariates are **never** gate-fixable and require
     ``descriptive=True`` (or a strictly past-only replacement).
 
@@ -212,8 +226,18 @@ def assert_predictor_timing(
                 f"descriptive=True, or replace it with a strictly past-only covariate "
                 f"(e.g. trials_since_last_switch)."
             )
-        if atoms & POST_OUTCOME and not (retrospective or descriptive):
+        if retrospective or descriptive:
+            continue
+        post = atoms & POST_OUTCOME
+        if post - POST_CHOICE:
             raise ValueError(
                 f"{p} is post-outcome; gate the fit to post-current-outcome bins "
                 f"(retrospective=True) or set descriptive=True."
+            )
+        if post and not after_choice:
+            raise ValueError(
+                f"{p} is known only after the choice (a value of the visited "
+                f"well); use it on bins inside the well visit (after_choice=True), "
+                f"gate the fit to post-current-outcome bins (retrospective=True) or "
+                f"set descriptive=True."
             )
