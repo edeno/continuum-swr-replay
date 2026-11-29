@@ -1,0 +1,257 @@
+# Phase 5c — The rate series: one model step for each question
+
+[← back to PLAN.md](PLAN.md) · [overview](overview.md) · [designs](designs.md#rate-design)
+
+Branch: `rate-reward-form` (worktree `/cumulus/edeno/continuum-swr-replay-rate-form`, tip 21b04ddc when this
+was written), or a branch from it. CPU only. One task = one worker = a few small commits.
+
+This phase replaces the reading of Phase 5a's model A (declared window tests) by a **series of models**, each
+step added for one question. It brings forward what Phase 5b planned for the uncertainty covariates and what
+Phase 11 planned for the event-history terms. Where this file and those phases disagree, this file holds.
+
+## Requirement of the whole phase (lead, 2026-11-29, 05:32 PST)
+
+"We really need to make sure we are removing old models and that our definitions are consistent with the
+content models so that we are asking and answering scientific questions that the reader understands and isn't
+deceived by"
+
+How this phase carries it out (the author's reading, NOT the lead's words):
+
+- (a) One shared table of definitions that the rate series and the content model both read: task 0, before any
+  design builder.
+- (b) Retiring the old rate models is a **gate** of the phase (task 12), enforced by a check, not an optional
+  last task.
+- (c) Every curve and number the series reports carries, in its name and in its figure, what it measures and
+  its known limit: the clocks that count down use the future and describe only; the drop expected from the
+  event rule; where the data are (counts along the axis); value and uncertainty that cannot be told apart if
+  the collinearity gate says so. Tasks 7, 8, 9 and the figure apply it; a reported value without its limit in
+  its description fails review.
+
+## Decisions this phase applies (lead, 2026-11-29, PST)
+
+The quoted words are the lead's. Do not paraphrase them in a decision record; copy them.
+
+| # | Decision | The lead's words |
+| --- | --- | --- |
+| D1 | Nothing is left out before the last step; a threshold is a setting of the final summary, default none | 01:55: "First, let's not exclude anything until the end so that we can change our mind with thresholds. I prefer not to exclude if at still y possible" (a typo; read "if at all possible") |
+| D2 | No declared time windows for the reward effect: the curve and its variability | 02:56: "I don't think we have to be arbitrarily setting windows here. We can describe the effect and the variability." |
+| D3 | The same for the rise after arrival and the drop before leaving | 03:00: "Yes" (to: "Should they get the same treatment: show the curve and its variability, with no window?") |
+| D4 | Simulations are judged both by how often an interval excludes zero and by recovery of the planted curve and band | 03:03: "I think both work" |
+| D5 | The work is on the rate model; the content model is on hold | 03:33: "Let's focus on the rate model" |
+| D6 | Plain rates of each kind are reported | 03:45: "1 is good." (1 = "How common is each kind? Events per second at the wells, for SWR and No SWR events, per animal.") |
+| D7 | History terms are in the same model family as the clocks and the outcome, not a separate family | 03:57: "One model is fine." |
+| D8 | One risk set shared by both kinds, and the SWR against No SWR comparison also asked by a model of the kind given an event | 04:24: "Ok" (to: "the shared risk set, and the direct model of the kind for the SWR against No SWR comparison") |
+| D9 | The event rule (an event is immobile as a whole) is not changed | 05:12: "Keep the event rule" |
+| D10 | A series of models by question; the old rate models may be retired | 05:22: "I'm open to retiring the old model but I think best practice is to build a series of models based on the questions we are interested in" |
+| D11 | The series below, with value and uncertainty added | 05:25: "This list sounds good. We should probably understand how uncertainty and value affect rate as well"; 05:30: "This makes sense" (to steps 8 to 10) |
+| D12 | The outcome of a bin is THIS visit's outcome, acting from the moment it is known (a reward: the pump onset; an omission: arrival + 0.30 s or the final poke-out, whichever is first). Earlier outcomes belong to the reward history (step 7) | "this makes sense" (to that statement; after the lead asked "Is it standard for this visits outcome to be what people mean? What do they do in RL?") |
+| D13 | The series in the form shown to the lead (the R notation below), with step 3 = the shared arrival curve plus a reward-effect curve | "ok, lets use this set of models" |
+| D14 | Simulations on the real covariates, not the real outcomes, are used to learn whether the effects can be told apart and whether the covariates are the right ones | "lets think about how the simulation can be used to help us understand if we can distinguish effects (using the real data, but not the real outcomes) and whether we have the right covariates. If we have severely collinear covariates for example that wouldn't help us understand the effects." |
+| D15 | Planning simulations are short | "the trickiest ones are the arrival outcome interactions and the uncertainty, value etc ones. We also need to make sure these simulations don't take forever, we just want to use them for planning and understanding the models" |
+| D16 | Both fitters may be used in the studies | "we aren't we using our own fitter?", then "you can use our fitter and mgcv" |
+| D17 | The long REML comparison is stopped; the nuisance structure of the real events (how strongly events cluster, how much the rate differs between visits) may be fitted to make the synthetic noise realistic. The author's stated scope: no effect of reward, value or time is read from that fit | 08:17: "Stop reml, you can fit the nuisance structure" |
+
+**The author's readings (NOT the lead's words; state them as such wherever they are written):**
+
+- R1. Value = the belief about the visited well before the outcome: `reward_belief_mean_chosen_arm_preoutcome`
+  (`tables/covariate_registry.py:234`). Not the value of switching minus staying. `model_specs.py:1045-1046`
+  records that this column and the switch-minus-stay value are collinear at r = 0.90: the gate of task 5 reports it.
+- R2. Uncertainty = the variance of that same belief: `reward_belief_variance_chosen_arm_preoutcome`
+  (`covariate_registry.py:306-311`), the quantity the content model reads per candidate arm.
+- R3. Step 10 is the product of the outcome and value (`rew:value`), as in the series the lead accepted (D13).
+  The stored surprise (`rpe_postoutcome`, `covariate_registry.py:232`) equals the outcome minus value exactly on
+  these visits (measured: `.claude/research/2026-11-20-regression-prototypes/rate_value_collinearity/`), so beside
+  the outcome and value it is no column of its own.
+- R4. A step is judged by held-out likelihood with folds that are **blocks of trials within each session**
+  (`regression/folds.py: trial_folds`), and both gains are reported: step-wise (against the step before) and
+  drop-one (against the full model). Folds over whole sessions are wrong here: each session has its own
+  baseline, so a held-out session has no baseline to be scored with (the author's first wording was wrong;
+  corrected with the lead).
+- R5. D9 is read as: the drop expected from the event rule is drawn beside the fitted leaving curve, and the
+  exposure is not corrected in the model (told to the lead, 05:12; not contradicted).
+- R6. D1's scope is the models' thresholds, not the cohort rules (excluded epochs, which visits are analyzed).
+
+## The series
+
+Same bins (in-visit, C4), same shared risk set (task 1), same fitting rules, for every step; one fit per unit
+(`fit_by` animal and day) and per kind. A step adds one term to the step before.
+
+| Step | Term added | Question |
+| --- | --- | --- |
+| 0 | session baseline only | How common is each kind? |
+| 1 | curve of time since arrival | Does the rate change over the visit? |
+| 2 | outcome `rew` (D12), one constant ratio | Is the rate different after a reward? |
+| 3 | a reward-effect curve over time since arrival, beside step 1's shared curve (replaces step 2's one number; D13) | Does the reward effect change with time since arrival? |
+| 4 | curve of time until leaving | Does the rate change before leaving, beyond what the event rule gives? |
+| 5 | history of the same kind | Do events of a kind come in clusters? |
+| 6 | history of the other kind | Does one kind follow the other? |
+| 7 | curve over the last ten outcomes | Does reward history beyond the last outcome matter? |
+| 8 | value of the visited well (R1) | Are events more or less frequent at a well the animal expects to pay? |
+| 9 | uncertainty of that belief (R2) | Are events more frequent when the animal is unsure about this well? |
+| 10 | outcome by value, `rew:value` (R3) | Does a reward change the rate more when it was not expected? |
+
+Beside the series: the model of the kind given an event (task 8), with the same terms.
+
+The form the lead accepted (D13), in mgcv notation; Poisson, per unit and per kind:
+
+```r
+gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
+M0:   session
+M1:   + s(t_arr)
+M2:   + rew
+M3:   + s(t_arr, by = rew)             # replaces the single number of M2
+M4:   + s(t_leave)
+M5:   + s(lag, by = H_self)
+M6:   + s(lag, by = H_other)
+M7:   + s(log(lag), by = R_past)
+M8:   + value
+M9:   + uncert
+M10:  + rew:value
+# the kind, on events only:
+gam(is_swr ~ <terms>, family = binomial)
+```
+
+`n_start`: event starts of the kind in a bin. `exposure`: seconds of the bin with no non-local event of either
+kind ongoing. `t_arr`: time since the first poke-in. `t_leave`: time until the final poke-out. `rew`: 1 from the
+pump onset of this visit on, else 0 (D12). `H_self`, `H_other`: past events. `R_past`: the outcomes of the ten
+visits before (lag 1 = the visit before). `value`, `uncert`: R1, R2.
+
+What the planning simulation showed (simulation numbers, not results;
+`.claude/research/2026-11-20-regression-prototypes/rate_series_planning_sim/`): the slopes (value, uncertainty,
+history, `rew:value`) are recovered and the two fitters agree; the value term also takes a planted effect of
+switch-minus-stay or of recent reward at the same well; the uncertainty term also takes a planted effect of the
+number of visits to the well or of a drift over the session; a reward level is recovered; a timing effect of the
+reward (a later start, a late effect) is seen in only 2 to 3 of 5 animals at a ratio of 1.25.
+
+## OPEN: not built until decided (ask the lead; do not pick)
+
+| Open point | State | What waits for it |
+| --- | --- | --- |
+| Penalties: chosen by the fit (REML) or fixed and declared | The comparison `.claude/research/2026-11-20-regression-prototypes/rate_reml_vs_fixed/` ("Yes run the comparison", 03:26) was stopped at the lead's word (D17); its stage 2 is partial. It found (simulation numbers, the older two-curve form): REML takes about half the flexibility of the fixed targets and its band misses a fast rise in the first second; the fixed provisional penalties are too loose at 0.1 s bins. A second study tests a stretched time axis with REML on step 3: `rate_logtime_penalty/`. The fixed stiffness and its targets (`visit_rate_simulation.py:175` `CLOCK_TARGETS`) were the author's decision, not the lead's | every real fit; tasks 3, 4, 6 are built so that the penalty rule is one setting |
+| A drift over the session (a smooth of the trial number) as a nuisance term | the author's recommendation after the planning simulation (a planted drift was read as an uncertainty effect in 4 of 5 animals); explained to the lead, not answered | steps 8 to 10 |
+| How the value and uncertainty steps are named | the author's recommendation: each keeps its name and carries what it cannot exclude (value: switch-minus-stay, recent reward at the same well; uncertainty: the number of visits to the well); explained to the lead, not answered | task 5, the figure, the text |
+| Whether the paper asks "a level or a timing" of the reward effect | the author's recommendation: show the curve and the size of a timing effect that could have been detected; do not promise the answer; explained to the lead, not answered | step 3's question, task 7 |
+| Noise that the series does not model (events cluster; visits differ in rate) | study running: `rate_nuisance_structure/` (D17). Open: whether the series needs a visit-level term, or the history steps are enough, for honest intervals | tasks 10, 11; perhaps a term of the series |
+| Step 7 beside the outcome term: added to it, or in its place | not asked yet | task 3 |
+| A trend over the days of learning | no step has it; not asked yet | the series |
+| Day-to-day variability: separate day fits, or day deviations inside the animal's fit | waits for the penalty answer | task 7's "spread over days" |
+| The weak penalty on the outcome coefficient (`visit_rate.py:258` `WEAK_PRIOR_SD`) | with no tested window it only keeps the fit finite; not decided | task 2 keeps it as it is and says so |
+| The fitter's rule before the fit (`regression/support.py:77` `MIN_UNITS`; `regression/sessions.py:223` `_drop_level`) | against D1; it removed nothing in the real-row rate fits at day and animal units; a proposal is owed to the lead | no task here changes it |
+
+## Inputs to read first
+
+- `docs/design/2026-11-20-regression-convention-and-figure04.md`: the twenty-sixth round (superseded in part by
+  D2, D3) and the thirtieth round (D1). `docs/design/2026-11-24-unit-of-fit.md`, section 7.
+- `src/continuum_swr_replay/analysis/replay_models/visit_design.py:31-35` (at-risk time: "Events of the other
+  kind do not reduce it"), `:297` (`visit_timebins`), `:454-471` (events of the kind, `exposure`).
+- `.../replay_models/rate/visit_rate.py:184-209` (`RATE_ESTIMANDS`, `WINDOW_TESTS`, `WINDOW_TEST_UNIT`,
+  `is_declared_test`, `SECONDARY_ESTIMAND`), `:308` (`TIME_RANGE_CAPS_S`), `:329` (`REWARD_FORMS`), `:364`
+  (`VisitRateSettings`), `:537` (`ARRIVAL_CENTER_S`), `:546` (`model_terms`), `:576` (`center_on=`), `:621`
+  (`build_visit_rate_design`), `:668` (`curve_rows`), `:715-960` (window contrasts, `window_support`,
+  the difference curve), `:1076` (`cohort_rows`), `:1256` (`fit_visit_rate`), `:1373` (`calibrate_log_penalty`).
+- `.../rate/visit_rate_statistics.py:145` (`unit_estimands`), `:266` (`_passes`), `:314`
+  (`summarize_estimands`), `:454-543` (`lag_curves`, `difference_curves`, the bands).
+- `.../rate/visit_rate_simulation.py:223` (`SCENARIOS`), `:254` (`VALIDATION_COHORT`), `:502` (`real_cohort`),
+  `:759` (`estimand_support`), `:856` (`calibrate_clocks`), `:1025` (`simulation`).
+- `.../replay_models/declared_tests.py:142` (`OutcomeWindowContrast`), `:214-219` (`Q2_WINDOW_S`,
+  `ONSET_WINDOW_S`), `:225` (`ESTIMANDS`).
+- `src/continuum_swr_replay/analysis/regression/`: `terms.py:261-311` (`Smooth`, `center_on`), `:315`
+  (`LinearFunctional`), `:354` (`Slope`); `sessions.py:687` (`fit_sessions`); `reml.py:2032`
+  (`select_penalties`); `bands.py:132`, `:220`; `folds.py:273` (`trial_folds`: folds over time, not over
+  sessions; session folds are new, task 6); `simulation.py:153` (`Model`), `:1041` (`SUMMARY_COLUMNS`).
+- The old history design: `.../rate/duration_aware_history.py:109` (`attach_event_ends`), `:169`
+  (`at_risk_events`), `:201` (`build_design`), `:415` (`onset_offset_collinearity`);
+  `replay_models/per_bin_design.py:366` (`aggregate_to_timebins`); `behavior/history_basis.py:16`;
+  `behavior/design_constants.py:132-141` (10 lags of 15 ms, 4 bumps; the long cross window 67 lags, 6 bumps);
+  `model_specs.py:1096-1186`; `rate/history_kernel_statistics.py:35` (`HISTORY_MIN_SUPPORT = 3.0`, against D1).
+- The value covariates: `model_specs.py:1035-1066` (`MU_UNCERTAINTY_*`), `rate/uncertainty_rate.py:263`
+  (`join_uncertainty_qvals`), `replay_models/covariate_timing.py:54-71`, `:183` (`assert_predictor_timing`).
+- Measurements (design counts, not results): `.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/`
+  and `rate_describe_sketch/` (the layout the lead saw, from synthetic data).
+
+**Contracts referenced:** [C1](shared-contracts.md#c1-running-code-and-tests),
+[C2](shared-contracts.md#c2-data-the-database-git-hygiene),
+[C4](shared-contracts.md#c4-the-selection-function-is-the-only-filter),
+[C5](shared-contracts.md#c5-the-convention), [C7](shared-contracts.md#c7-the-fit-row-record),
+[C13](shared-contracts.md#c13-no-legacy-left-behind). C8 (the declared family of tests) no longer applies to
+the rate model: its rate members are removed by task 2.
+
+## Rules for every worker (in addition to C1, C2)
+
+- Never `uv run` in the worktree. From the worktree root:
+  `env -u CSR_PROCESSED_DATA_DIR PYTHONPATH=src JAX_PLATFORMS=cpu OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 /cumulus/edeno/continuum-swr-replay/.venv/bin/python -m pytest <paths> -q -p no:cacheprovider`.
+  Ruff: `/cumulus/edeno/continuum-swr-replay/.venv/bin/ruff format src scripts tests` and `ruff check` (judge
+  by exit code). `scripts/checks/write_pipeline_map.py --check`.
+- A behavior change starts with a failing test. A refactor captures the output before and shows it unchanged.
+- Stage path by path (never `git add -A` or `git add .`; never a `Processed-Data` link). End every commit with
+  `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>` and
+  `Claude-Session: https://claude.ai/code/session_01KFtJm5LJcVyD5mXspXkcoY`. Push the work branch; never merge
+  into master.
+- Never write to the Spyglass database. No GPU. Long runs in `tmux`, the session named in the report. Never
+  `rm` with a shell variable in the path.
+- No real result (a fitted rate, curve, gain or kind share on the real response) is computed, printed or
+  plotted before task 11's validation has been shown to the lead. Real rows are used for covariates only, with a
+  synthetic response.
+- Replace, do not keep beside: no compatibility branch for a removed rule (C13). Do not remove an analysis that
+  has no replacement; list it for the lead.
+- Docs and docstrings: Simplified Technical English, American spelling; code and tests do not name this plan.
+- A choice that changes what a model is or what a number means goes to the lead before it is built. Report it;
+  do not pick.
+
+## Tasks (in dependency order)
+
+| # | Task | Files | Failing test first | Verification | Removes |
+| --- | --- | --- | --- | --- | --- |
+| 0 | **Shared definitions (requirement a).** ONE table in code, the single source, that the rate series and the content model both read: the analyzed events, the two kinds, a well visit, the outcome and when it is known, value, uncertainty, reward history, recency, the clock "time until leaving", the unit of the fit, the scale an effect is reported on; each with its stored column and its timing (pre-outcome, post-outcome, uses the future). A doc mirrors it. Where the families differ today the task LISTS the difference as a line for the lead and resolves none: uncertainty (the old rate model: `reward_belief_differential_entropy_leaf_mean_preoutcome`, `model_specs.py:1057`; the content model: a per-arm belief variance, `behavior/covariates/candidate_arm.py:259`), the weak prior SD (rate 2, content 8), the rule for curve stiffness, per-day levels (content only) | new `replay_models/definitions.py` (name is the worker's), `replay_models/declared_tests.py`, `covariate_timing.py`, `docs/models_table.md` or a new doc, `tests/analysis/replay_models/test_definitions.py`, `tests/repository/` (the doc mirror) | a model that reads another column for a named concept fails the test (rate and content designs are checked against the table) | both families' current designs pass or are listed as a difference; the list of differences is in the worker's report, for the lead | scattered column constants that name the same concept twice (`visit_rate.py:163-174`, `declared_tests.py:210-223`) |
+| 1 | **Shared risk set.** A bin's exposure is its length less the time inside an ongoing non-local event of EITHER kind (D8). The bins also carry what the history terms need: each event's end, and history that resets at a stop (piece) boundary | `replay_models/visit_design.py` (`visit_timebins`, `_covered_by_bin`), `tests/analysis/replay_models/test_visit_design.py` | a No SWR event of 60 ms inside a visit: the SWR bins it covers have exposure 0 and are dropped; the SWR count is unchanged | hand case; then on real rows (covariates only) the exposure removed equals the design counts of `rate_at_risk_checks/m1_*.csv` (1.9 % of SWR and 2.7 % of No SWR at-risk seconds) | the sentence "Events of the other kind do not reduce it" and the one-kind exposure |
+| 2 | **No windows.** Remove the window estimands (Q1, Q2, Q2-onset, Q7a's windows), `window_support`, `min_visits`, `WINDOW_TESTS`, `WINDOW_TEST_UNIT`, `ARRIVAL_CENTER_S` and `center_on` in the rate model (the curves return to the default centering); remove the time cap (`TIME_RANGE_CAPS_S`: no cap, D1). Keep, for every curve, the data counts along its axis (visits and at-risk seconds per grid point and outcome). Decision record: a new round quoting D2, D3 | `rate/visit_rate.py`, `visit_rate_statistics.py`, `visit_rate_simulation.py`, `replay_models/declared_tests.py`, `regression/simulation.py` (`Model.support`, `below_support`, `share_below_support` if nothing else uses them), their tests, `docs/design/...-regression-convention-and-figure04.md`, `docs/design/regression_fitter.md`, `docs/rate_models.md` | the difference curve of a fit is unchanged by the centering within 1e-8 when the outcome coefficient is unpenalized; the count table along the axis matches a hand case | outside-use check (`.claude/research/2026-11-20-regression-prototypes/jax_fitter/simplify/check_outside_uses.py <worktree>`); `Smooth.center_on` in `regression/terms.py` is removed only if no model uses it (the content model does not) | the listed names; the thirtieth round's `min_visits` machinery; the secondary "coefficient form" becomes step 2 |
+| 3 | **The steps in one place.** A table of steps (name, question, terms, parent) and one design builder that takes a step; `model_terms` builds from it. The penalty rule is one setting (fixed declared, or REML) so that the OPEN answer changes no step | `rate/visit_rate.py` (or a new `rate/rate_series.py`), `test_visit_rate.py` | each step's design has exactly its parent's columns plus its term's (step 3 replaces step 1's curve); step 4's design at the old settings equals today's by-outcome model A column for column | records of every step carry the step name (C7) | `REWARD_FORMS`, models "A"/"D" as names (D is step 7) |
+| 4 | **History terms.** Self and cross history, each anchored to the start and to the end of past events, as penalized terms under the convention (a curve over lag; basis from `behavior/history_basis.py`), counted within a stop | `rate/visit_rate.py` or `rate/rate_series.py`, `visit_design.py`, tests | a planted refractory dip and a planted cross excitation are recovered on synthetic rows; history does not cross a stop boundary; with the shared risk set the cross term at the shortest lags is not suppressed when nothing is planted | start- against end-anchored collinearity recorded per unit (as `duration_aware_history.py:415` does); cost: `rate_at_risk_checks/` measured +8 to +20 columns, about +4 GB | nothing yet (task 12); no `HISTORY_MIN_SUPPORT` rule in the new code |
+| 5 | **Value, uncertainty, surprise.** Join R1, R2, R3 to the bins by visit; value and uncertainty are pre-outcome and enter every in-visit bin; surprise enters only bins at or after the outcome is known (the cohort step restricts and counts; the fitter drops nothing). A collinearity gate on the covariates alone: value, uncertainty, outcome, trial number, day of training | `rate/visit_rate.py`/`rate_series.py`, `covariate_timing.py` (registration), `regression/collinearity.py` (use, do not copy), tests | `assert_predictor_timing` refuses surprise on a pre-outcome bin; a planted slope is recovered and does not leak to the outcome term | the gate's table (pairwise and multiple R^2, per animal) is shown to the lead BEFORE any fit that reads these steps; no value is dropped by the gate (D1): it reports | nothing yet |
+| 6 | **Held-out likelihood by step.** Folds are blocks of trials within each session (`regression/folds.py: trial_folds`; R4), so every session's baseline is fitted on its training blocks; score the held-out blocks' log likelihood per event; the step-wise gain and the drop-one gain, per unit, with the animals that have a positive gain | a new `rate/rate_series_comparison.py`, tests | with nothing planted the gain of an added term is not positive on average; with a planted term it is; history at the start of a held-out block uses the true past events (state the rule) | synthetic cohort, then real covariates with a synthetic response | `ridge_history_cv.nested_cv` is not reused |
+| 7 | **Curve statistics.** For each term's curve from the fullest step that has it: per unit with its band, across animals with its band, the spread over days, the counts along the axis; for the leaving curve the drop expected from the event rule on the same axes (R5) | `rate/visit_rate_statistics.py`, tests | the expected-drop function reproduces `rate_at_risk_checks/m2c_lost_share.csv` on its inputs (design counts: log rate -0.87 SWR and -0.49 No SWR at 0 to 0.1 s before the final poke-out; -0.39 and -0.17 at 0.1 to 0.25 s; -0.09 and -0.05 at 0.25 to 0.5 s) | the sketch layout of `rate_describe_sketch/draw_sketch.py` redrawn from these functions on synthetic data | the `summarize_estimands` window summaries |
+| 8 | **The kind given an event.** A Bernoulli model on the events that start in the model's time: SWR or not, with the series' terms, per unit; its curves are the SWR minus No SWR difference of the rate curves (exact under the shared risk set) | new `rate/event_kind_model.py`, tests | on synthetic data from two Poisson streams with a shared risk set, the kind model's curve equals the difference of the two rate fits' curves within their intervals | the kind is known only when the event ends: say so in the module docstring | the unit-by-unit kind difference of window values; `swr_contrast_rate` at task 12 |
+| 9 | **Plain rates.** Events per at-risk second for each kind, per session, day and animal (step 0's baseline in plain units), with the mean and interval over animals | `rate/visit_rate_statistics.py` or `rate/stop_statistics.py`, tests | hand case | values equal step 0's fitted baselines within tolerance | the per-stop family at task 12 (it is step 0 in another form) |
+| 10 | **Simulation of every step.** Scenarios through the project's engine (only the response is drawn): nothing planted, and each step's term planted alone and with the others; both measures (D4): how often a band or interval excludes zero with nothing planted, and bias, error and band coverage of the planted curve along its axis, shown with the counts | `rate/visit_rate_simulation.py`, `rate/visit_rate_scenarios.py`, `scripts/checks/run_simulations.py`, tests | a scenario's planted curve is the curve the engine reports as truth | the number of data sets is chosen from the precision needed and stated; the noise is realistic (clustering and visit-to-visit variation as measured in `rate_nuisance_structure/`, D17), with the independent-Poisson case beside it; a confusion table (plant one effect, read every term; D14) | the window scenarios' estimand tables |
+| 11 | **Validation on the real covariates, shown to the lead.** Task 10 on the real rows with a synthetic response, at the animal and day units, both kinds; a short report under the ADEMP headings (aims, data-generating mechanisms, estimands, methods, performance measures) with the tables and one figure per step, made by scripts in the repository. The lead sees it before any real fit is read | a study folder under `.claude/research/`, no `src/` change | not applicable | smoke test one animal, measure time and memory, extrapolate, then launch in `tmux` | nothing |
+| 12 | **GATE: the old rate models are retired (requirement b).** (i) Inventory, started with task 0 and kept current: every old rate model (the per-stop family, the per-bin ladder, the history models, the SWR-contrast rate model, the uncertainty rate model) with its code, specs, runner, stored outputs, reported values, question-list entries, docs and figures; each row REMOVE (name the step that covers its question) or ASK (no replacement: listed for the lead, not removed). (ii) Rule: once a step covers a question, no number in `paper/reported/` and no figure comes from an old rate model. (iii) A check enforces it: a repository test that fails when a reported value's builder or a figure script reads an old rate model's output that the inventory marks REMOVE. (iv) Remove the REMOVE rows when the series' real fits exist; the phase is not done while one remains | `legacy-inventory.md` (a new section), `tests/repository/` (the check), `reported/behavior/rate.py`, `history.py`, `inputs.py`, `scripts/replay_models/rate/`, `scripts/figures/`, the listed modules | the check fails on today's tree for every REMOVE row whose value is still built | `git grep -n -w <name>` gives no match for a removed name (dated records exempt, C13); the old-against-new comparison of each reported value, for the lead | `per_bin_rate_*`, `duration_aware_history`, `ridge_history_cv`, `history_kernel_statistics`, `swr_contrast_rate`, `uncertainty_rate`, `per_stop_rate_model`, their specs, runners, values and figures |
+| 13 | **Goodness of fit.** Checks of the fullest step per unit that a reader expects of a point-process model: the time-rescaling test, and residuals against each covariate and against time in the session; on synthetic data first (a planted misfit is found, a correct model passes), on the real fits only after task 11 | `rate/` (reuse the point-process checks that `docs/rate_models.md` names for the per-bin ladder before task 12 removes that ladder), tests | a model without a planted term fails the check on data that have it | synthetic cohort, then real covariates with a synthetic response | nothing |
+
+Task 0 comes first (with task 12's inventory). Tasks 1 and 2 are independent of each other and of the OPEN
+points. Task 3 needs 0 and 2. Tasks 4, 5 need 1 and 3.
+Tasks 6, 7, 8, 9 need 3. Task 10 needs 4 to 9. Task 11 needs 10 and the penalty answer. Task 13 needs 3 and comes before any real fit is read. Task 12's removal is last; its inventory and check are early.
+
+## Deliberately not in this phase
+
+- The content model and every other family (D5).
+- A change of the event rule (D9), of the cohort rules, or of the fitter's rule before the fit (OPEN).
+- A correction of the exposure for the event rule's edge effect (R5).
+- Reading any real result (after task 11 and the lead's go).
+
+## Validation slice
+
+| Test | Asserts |
+| --- | --- |
+| `tests/analysis/replay_models/test_definitions.py::test_models_read_the_shared_column_of_each_concept` | task 0 |
+| `tests/repository/test_no_value_from_a_retired_rate_model.py` | task 12's check |
+| `tests/analysis/replay_models/test_visit_design.py::test_exposure_subtracts_events_of_both_kinds` | task 1's hand case |
+| `test_visit_design.py::test_history_resets_at_a_stop_boundary` | a past event in another stop gives no history |
+| `tests/analysis/replay_models/rate/test_visit_rate.py::test_each_step_adds_exactly_its_term` | task 3 |
+| `test_visit_rate.py::test_no_window_names_remain` | task 2: the removed names are not importable |
+| `test_visit_rate_statistics.py::test_counts_along_the_axis_by_hand` | task 2's and 7's count tables |
+| `test_visit_rate_statistics.py::test_expected_drop_from_the_event_rule` | task 7 |
+| `test_rate_series_comparison.py::test_gain_is_null_without_a_planted_term` | task 6 |
+| `test_event_kind_model.py::test_kind_curve_is_the_difference_of_the_rate_curves` | task 8 |
+
+## Exit criteria
+
+Every step has a design, a simulation that passes on both measures, a held-out gain and a curve statistic;
+the lead has seen task 11's report; no window, no early threshold and no one-kind exposure is left in the
+rate code; both families read the shared definitions, with every remaining difference listed for the lead;
+task 12's check passes with no REMOVE row left, and every ASK row has the lead's answer; every reported curve
+and number names what it measures and its limit.
+
+## Review
+
+Before any merge request: the full six test groups run by the orchestrator, an independent
+`scientific-code-reviewer` review of the diff, a fix round, and the lead's explicit yes.
