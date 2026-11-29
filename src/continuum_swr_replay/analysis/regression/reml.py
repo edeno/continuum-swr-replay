@@ -2075,13 +2075,15 @@ def refine_penalties(
     sessions: Sequence[SessionData],
     blocks: Sequence[PenaltyBlock],
     rho0: Sequence[float],
+    *,
+    held: dict[int, float] | None = None,
 ) -> PooledFit:
     """Newton on the pooled REML score from ``rho0``, without the grid.
 
     A local search: from a poor start it can stop at the worse of two optima,
     which is why :func:`select_penalties` starts from a grid. The sessions
     are screened at ``rho0`` as :func:`select_penalties` screens them at the
-    grid's center.
+    grid's center. ``held`` is as :func:`select_penalties` takes it.
 
     Raises
     ------
@@ -2089,7 +2091,7 @@ def refine_penalties(
         As :func:`select_penalties`, with ``rho0`` the reference point.
     """
     rho0 = np.asarray(rho0, dtype=float)
-    return _screened_search(lik, sessions, blocks, rho0, rho0)
+    return _screened_search(lik, sessions, blocks, rho0, rho0, held)
 
 
 @in_float64

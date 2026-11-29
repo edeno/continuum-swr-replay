@@ -70,7 +70,11 @@ design of the kept rows is a slice. For each fit, in order:
    are chosen by REML on the fit's rows (``reml.select_penalties``, every
    other block held at the design's value, so a weak penalty stays fixed)
    and the session is fitted again at them; the record's ``log_penalty``
-   gives each chosen value with ``"set": "reml"``. Each unit chooses its
+   gives each chosen value with ``"set": "reml"``. The search starts from the
+   design's values (Newton, ``reml.refine_penalties``) and falls back to the
+   grid start of ``reml.select_penalties`` when that does not converge or
+   ends with a chosen term at a bound; the record names the path. A term of
+   ``reml_terms`` whose search did not run, or that is inactive, says so. Each unit chooses its
    own; a penalty taken from another fit is a design value and is not named
    in ``reml_terms``.
 
@@ -117,6 +121,7 @@ from .reml import (
     RemlScore,
     SessionData,
     SessionRefit,
+    refine_penalties,
     refit_session,
     select_penalties,
 )
@@ -203,6 +208,8 @@ class _Session:
         # chose those of ``reml_terms`` (None when none was run).
         self.log_penalties: dict[str, float] = {}
         self.search: PenaltySearch | None = None
+        self.search_path = ""
+        self.search_score = np.nan
 
     @property
     def kept(self) -> np.ndarray:
@@ -493,17 +500,22 @@ class _Session:
             )
             raise ValueError(f"{self.name}: at its first fit {what}")
         chosen = [j for j, name in enumerate(names) if name in self.reml_terms]
-        self.search = None
+        self.search, self.search_path, self.search_score = None, "", np.nan
         if chosen and refit.fitted and not refit.left_out.size:
             held = {j: float(rho[j]) for j in range(len(names)) if j not in chosen}
-            try:
-                found = select_penalties(self.lik, [data], blocks, held=held)
-            except ValueError as error:
-                raise ValueError(
-                    f"{self.name}: the penalty search failed: {error}"
-                ) from error
+            found, self.search_path = _choose_penalties(
+                self.lik, data, blocks, rho, held, chosen, self.name
+            )
             rho, self.search = found.rho, found.search
+            self.search_score = float(found.score)
             refit = refit_session(self.lik, data, blocks, rho)
+        elif chosen:
+            self.search_path = (
+                "not run: the fit at the start penalties did not converge"
+                if not refit.fitted
+                else "not run: the fit at the start penalties left columns out; "
+                "the session is fitted again first"
+            )
         self.log_penalties = dict(
             zip(names, np.asarray(rho, dtype=float).tolist(), strict=True)
         )
@@ -512,21 +524,50 @@ class _Session:
 
     def log_penalty_record(self) -> dict[str, dict]:
         """The design's ``log_penalty`` record (C7), with each term of
-        ``reml_terms`` fitted with a search as ``{"set": "reml",
-        "log_penalty": its chosen value, "at_boundary": bool}``; a term of
-        ``reml_terms`` without a search keeps ``"set": "fixed"`` at its
-        start value."""
+        ``reml_terms`` stated as it was set in the last fit: ``{"set":
+        "reml", "log_penalty": its chosen value, "at_boundary": bool,
+        "search": "warm start" or "grid", "score": the REML score}`` when the
+        search ran; ``{"set": "reml not run", "log_penalty": the start value,
+        "reason": ...}`` when it did not (the fit at the start penalties did
+        not converge, or left columns out and the last fit ended there); and
+        ``{"set": "inactive", "log_penalty": None, "reason": ...}`` for a
+        term inactive in the fit (its columns left out)."""
         out = self.design.log_penalty_record()
-        if self.search is None:
-            return out
-        names = self.fitted_with[1]
-        boundary = dict(zip(names, self.search.at_boundary.tolist(), strict=True))
+        names = self.fitted_with[1] if self.fitted_with else []
+        boundary = (
+            {}
+            if self.search is None
+            else dict(zip(names, self.search.at_boundary.tolist(), strict=True))
+        )
+        left_out = self.left_out()
         for name in self.reml_terms:
-            if name in out and name in boundary:
+            if name not in out:
+                continue
+            if name in boundary:
                 out[name] = {
                     "set": "reml",
                     "log_penalty": self.log_penalties[name],
                     "at_boundary": bool(boundary[name]),
+                    "search": self.search_path,
+                    "score": self.search_score,
+                }
+            elif name not in names:
+                columns = self.design.by_name[name].columns
+                reasons = sorted(
+                    {left_out.get(self.design.coef_names[j], "") for j in columns}
+                    - {""}
+                )
+                out[name] = {
+                    "set": "inactive",
+                    "log_penalty": None,
+                    "reason": "the term's columns are inactive in the fit"
+                    + (f" ({', '.join(reasons)})" if reasons else ""),
+                }
+            else:
+                out[name] = {
+                    "set": "reml not run",
+                    "log_penalty": self.log_penalties.get(name),
+                    "reason": self.search_path or "no fit was tried",
                 }
         return out
 
@@ -570,6 +611,38 @@ class _Session:
         self.rounds += len(refit.refits) - 1
         self.no_fit = "" if refit.fitted else NoFit[refit.ended.name]
         return (refit.fitted and level_left) or whole
+
+
+def _choose_penalties(
+    lik: Likelihood,
+    data: SessionData,
+    blocks: list[PenaltyBlock],
+    rho: np.ndarray,
+    held: dict[int, float],
+    chosen: list[int],
+    name: str,
+):
+    """REML's log penalties for the blocks ``chosen``, the others held: first
+    Newton from the start values ``rho`` (``reml.refine_penalties``, the
+    warm start); the grid start of ``reml.select_penalties`` when the warm
+    start does not converge or ends with a chosen block at a bound (where a
+    second optimum can hide). Returns the fit and the path used.
+
+    Raises
+    ------
+    ValueError
+        If the grid search fails too, naming the session.
+    """
+    try:
+        found = refine_penalties(lik, [data], blocks, rho, held=held)
+        if not found.search.at_boundary[chosen].any():
+            return found, "warm start"
+    except ValueError:
+        pass
+    try:
+        return select_penalties(lik, [data], blocks, held=held), "grid"
+    except ValueError as error:
+        raise ValueError(f"{name}: the penalty search failed: {error}") from error
 
 
 def _holds_event(lik: Likelihood, y: np.ndarray) -> np.ndarray:
