@@ -51,10 +51,11 @@ from ..model_specs import (
 from ..per_bin_design import NO_EXCLUDED_TIME, aggregate_to_timebins
 from .duration_aware_history import (
     HISTORY_BLOCKS,
+    history_anchor_blocks,
     history_kernels,
-    lag_support,
-    onset_offset_collinearity,
+    history_lag_columns,
 )
+from .history_checks import anchor_collinearity, lag_support
 from .per_bin_rate_model import fit_per_bin_rate_model, freeze_per_bin_cohort
 
 __all__ = [
@@ -67,8 +68,6 @@ __all__ = [
     "Scenario",
     "fit_history_direction",
     "history_kernels",
-    "lag_support",
-    "onset_offset_collinearity",
     "simulate_interval_streams",
     "simulate_pooled_design",
     "summarize_direction",
@@ -459,8 +458,8 @@ def fit_history_direction(
     dict
         ``response``, ``cross``, ``duration_aware``, ``aic`` (rung -> AIC),
         ``fits`` (rung -> fit dict without ``predicted``), ``kernels`` (rung
-        -> :func:`history_kernels`), ``support`` (:func:`lag_support` of the
-        design), ``collinearity`` (:func:`onset_offset_collinearity`; empty
+        -> :func:`history_kernels`), ``support`` (:func:`.history_checks.lag_support` of the
+        design), ``collinearity`` (:func:`.history_checks.anchor_collinearity`; empty
         for the current design), ``best_self`` (the duration-aware self rung chosen; ``self``
         for the current design), ``best`` (the lowest-AIC rung), ``n_bins``,
         ``n_events`` and ``design_attrs``.
@@ -520,8 +519,8 @@ def fit_history_direction(
         "aic": aic,
         "fits": fits,
         "kernels": {name: history_kernels(fit) for name, fit in fits.items()},
-        "support": lag_support(design),
-        "collinearity": onset_offset_collinearity(design),
+        "support": lag_support(design, history_lag_columns(design)),
+        "collinearity": anchor_collinearity(design, history_anchor_blocks(design)),
         "best_self": best_self,
         "best": min(aic, key=aic.get),
         "n_bins": int(len(design)),

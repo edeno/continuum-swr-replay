@@ -53,12 +53,12 @@ The recovery is pinned, seeded, in
 3. With near-constant durations, an end is an onset shifted by a fixed lag and the two
    anchors cannot be told apart. In the simulation they separated when the durations'
    log-SD was about 0.2 or more and the canonical correlation of the onset and end blocks
-   about 0.9 or less (`duration_aware_history.onset_offset_collinearity` measures it on a
+   about 0.9 or less (`history_checks.anchor_collinearity` measures it on a
    design); below that, history should be reported only as the joint onset-plus-end
    effect, without a mechanism.
 4. One session is too sparse for per-lag kernels, so kernels are read pooled over each
    animal's sessions (`duration_aware_history.fit_pooled_history`) and only at lags with
-   enough expected onsets (`duration_aware_history.lag_support`).
+   enough expected onsets (`history_checks.lag_support`).
 5. Not simulated: rate differences between stops (which create positive history in any
    design), a within-stop time course, the real duration distributions, and kernels that
    are not log-additive.

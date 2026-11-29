@@ -79,9 +79,13 @@ from continuum_swr_replay.analysis.replay_models.rate.duration_aware_history imp
     attach_event_ends,
     build_design,
     fit_pooled_history,
-    lag_support,
-    onset_offset_collinearity,
+    history_anchor_blocks,
+    history_lag_columns,
     stack_sessions,
+)
+from continuum_swr_replay.analysis.replay_models.rate.history_checks import (
+    anchor_collinearity,
+    lag_support,
 )
 from continuum_swr_replay.analysis.replay_models.rate.per_bin_rate_model import (
     fit_per_bin_rate_model,
@@ -126,9 +130,11 @@ def _fit_one_session(
             "n_bins_excluded": design.attrs.get("n_bins_excluded", 0),
             **{
                 f"support_{block}": support.round(3).tolist()
-                for block, support in lag_support(design).items()
+                for block, support in lag_support(
+                    design, history_lag_columns(design)
+                ).items()
             },
-            **onset_offset_collinearity(design),
+            **anchor_collinearity(design, history_anchor_blocks(design)),
         }
         for name in rungs:
             fit = fit_per_bin_rate_model(design, LADDER[name])
@@ -149,7 +155,10 @@ def _fit_one_animal(
     rec |= {
         "n_bins": int(len(design)),
         "n_events": int(design["count"].sum()),
-        "support": {k: v.tolist() for k, v in lag_support(design).items()},
+        "support": {
+            k: v.tolist()
+            for k, v in lag_support(design, history_lag_columns(design)).items()
+        },
         "duration_aware": {
             name: fit_pooled_history(design, LADDER[name]) for name in rungs
         },
@@ -157,7 +166,10 @@ def _fit_one_animal(
     del design
     shipped, _, _ = stack_sessions(sessions, outcome, duration_aware=False)
     names = ["Mself"] + (["Mselfcross"] if POPULATION_PLAN[outcome][1] else [])
-    rec["shipped_support"] = {k: v.tolist() for k, v in lag_support(shipped).items()}
+    rec["shipped_support"] = {
+        k: v.tolist()
+        for k, v in lag_support(shipped, history_lag_columns(shipped)).items()
+    }
     rec["shipped"] = {
         name: fit_pooled_history(shipped, MODEL_CROSS_HISTORY_RATE[name])
         for name in names

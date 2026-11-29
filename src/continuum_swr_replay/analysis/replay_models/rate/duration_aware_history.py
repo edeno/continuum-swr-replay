@@ -11,8 +11,9 @@ This module holds what the runners and the Part 3 summary share:
 
 - :func:`attach_event_ends` gives each non-local and SWR onset its event's end;
 - :func:`build_design` is one session's frozen design for a population;
-- :func:`lag_support`, :func:`onset_offset_collinearity` and
-  :func:`history_kernels` read a design or a fit;
+- :func:`history_lag_columns` and :func:`history_anchor_blocks` name a
+  design's history columns for :mod:`.history_checks`, and
+  :func:`history_kernels` reads a fit;
 - :func:`fit_pooled_history` fits a rung to several sessions' designs at once
   with a session fixed effect, for kernels a single session is too sparse to
   measure (about one expected onset per lag).
@@ -67,9 +68,9 @@ __all__ = [
     "attach_event_ends",
     "build_design",
     "fit_pooled_history",
+    "history_anchor_blocks",
     "history_kernels",
-    "lag_support",
-    "onset_offset_collinearity",
+    "history_lag_columns",
 ]
 
 LADDER = MODEL_CROSS_HISTORY_DURATION_RATE
@@ -382,71 +383,50 @@ def history_kernels(fit: dict) -> dict[str, np.ndarray]:
     return out
 
 
-def lag_support(design: pd.DataFrame) -> dict[str, np.ndarray]:
-    """Expected response onsets at each lag of each history block.
+def history_lag_columns(design: pd.DataFrame) -> dict[str, list[str]]:
+    """The per-lag columns of each history block that ``design`` carries.
 
-    The design's mean onset rate times the exposure of the bins that have a
-    past event at that lag: how many onsets a lag's coefficient is estimated
-    from if history had no effect. In the at-risk design a short onset lag has
-    almost no support (the event that began then is usually still ongoing, so
-    the bin is not at risk), and its coefficient is not identified.
+    For :func:`.history_checks.lag_support`. A block's lags are read up to the
+    first missing one (the long cross block has more lags than the self block).
 
     Returns
     -------
     dict
-        Block name -> shape ``(n_lags,)``, for each block whose lag columns
-        ``design`` carries (``n_lags`` is the block's own window: the long
-        cross block has more lags than the self block).
+        Block name -> its lag columns, shortest lag first, for each block whose
+        first lag column ``design`` carries.
     """
-    rate = design["count"].sum() / design["exposure"].sum()
-    exposure = design["exposure"].to_numpy(dtype=float)
     out = {}
     for name, prefix in _LAG_COLUMNS.items():
         n_lags = 0
         while f"{prefix}{n_lags + 1}" in design.columns:
             n_lags += 1
-        cols = [f"{prefix}{j}" for j in range(1, n_lags + 1)]
         if n_lags:
-            present = design[cols].to_numpy() > 0  # (n_bins, n_lags)
-            out[name] = rate * (exposure @ present)
+            out[name] = [f"{prefix}{j}" for j in range(1, n_lags + 1)]
     return out
 
 
-def onset_offset_collinearity(design: pd.DataFrame) -> dict[str, float]:
-    """How nearly the onset block's span contains the offset block's.
+def history_anchor_blocks(
+    design: pd.DataFrame,
+) -> dict[str, tuple[list[str], list[str]]]:
+    """The onset and offset basis blocks of the self and the cross stream.
 
-    For the self and the cross stream: the first canonical correlation between
-    the onset (``*hist_rcos_k``) and offset (``*offhist_rcos_k``) blocks, over
-    the design's bins with any history in either block. With constant durations
-    an offset is an onset shifted by a fixed lag, so some combination of one
-    block nearly reproduces one of the other and the correlation nears 1 (the
-    two anchors cannot be told apart); varying durations lower it. The
-    raised-cosine bumps within one block are correlated by construction, which
-    this measure, unlike a VIF over all eight columns, does not count.
+    For :func:`.history_checks.anchor_collinearity`.
 
     Returns
     -------
     dict
-        ``canonical_corr_self`` / ``canonical_corr_cross`` for each stream whose
-        two blocks ``design`` carries.
+        ``canonical_corr_self`` / ``canonical_corr_cross`` -> (the onset block's
+        ``*hist_rcos_k`` columns, the offset block's ``*offhist_rcos_k``
+        columns), for each stream whose two blocks ``design`` carries.
     """
     out = {}
     for rel, prefix in (("self", ""), ("cross", "cross_")):
-        blocks = [
+        onset, offset = (
             [f"{prefix}{anchor}hist_rcos_{k}" for k in range(N_HISTORY_BASIS)]
             for anchor in ("", "off")
-        ]
-        if not all(c in design.columns for cols in blocks for c in cols):
-            continue
-        onset, offset = (design[cols].to_numpy(dtype=float) for cols in blocks)
-        rows = (onset != 0).any(axis=1) | (offset != 0).any(axis=1)
-        bases = []
-        for x in (onset[rows], offset[rows]):
-            u, s, _ = np.linalg.svd(x - x.mean(axis=0), full_matrices=False)
-            bases.append(u[:, s > s[0] * 1e-8])
-        out[f"canonical_corr_{rel}"] = float(
-            np.linalg.svd(bases[0].T @ bases[1], compute_uv=False)[0]
         )
+        if all(c in design.columns for c in (*onset, *offset)):
+            out[f"canonical_corr_{rel}"] = (onset, offset)
     return out
 
 

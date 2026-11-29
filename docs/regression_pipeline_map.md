@@ -704,7 +704,7 @@ The (stop x bin) point-process design and the bases it is built on.
 
 The duration-aware per-bin history design on real events, and its readouts.
 
-`attach_event_ends`, `at_risk_events`, `build_design`, `stack_sessions`, `history_kernels`, `lag_support`, `onset_offset_collinearity`, `fit_pooled_history`
+`attach_event_ends`, `at_risk_events`, `build_design`, `stack_sessions`, `history_kernels`, `history_lag_columns`, `history_anchor_blocks`, `fit_pooled_history`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/duration_history_simulation.py`
 
@@ -1657,6 +1657,12 @@ _No module-level public symbols._
 Which sessions of a rung pair can be compared by an information criterion.
 
 `why_not_comparable`, `pair_rung_fits`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/history_checks.py`
+
+Checks of the event-history columns of a rate design, on a generic bin frame.
+
+`lag_support`, `anchor_collinearity`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/history_kernel_statistics.py`
 

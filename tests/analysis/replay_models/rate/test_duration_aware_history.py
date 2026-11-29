@@ -398,12 +398,22 @@ def _lag_design() -> pd.DataFrame:
     return design
 
 
-def test_lag_support_is_the_mean_rate_times_the_exposure_at_each_lag():
+def test_the_lag_support_of_a_design_reads_each_block_up_to_its_last_lag():
     from continuum_swr_replay.analysis.replay_models.rate.duration_aware_history import (
+        history_lag_columns,
+    )
+    from continuum_swr_replay.analysis.replay_models.rate.history_checks import (
         lag_support,
     )
 
-    support = lag_support(_lag_design())
+    design = _lag_design()
+    columns = history_lag_columns(design)
+    n_lags = design_constants.N_HISTORY_LAGS
+    assert columns == {
+        "self_onset": [f"onset_lag{j}" for j in range(1, n_lags + 1)],
+        "self_offset": [f"offset_lag{j}" for j in range(1, n_lags + 1)],
+    }
+    support = lag_support(design, columns)
     assert set(support) == {"self_onset", "self_offset"}
     rate = 2 / 0.06
     expected = np.zeros(design_constants.N_HISTORY_LAGS)
@@ -413,10 +423,16 @@ def test_lag_support_is_the_mean_rate_times_the_exposure_at_each_lag():
     assert support["self_offset"][[0, 1, 3]].sum() == 0
 
 
-def test_onset_offset_collinearity_is_one_for_shifted_copies_and_lower_otherwise():
+def test_the_anchor_collinearity_of_a_design_pairs_its_onset_and_offset_blocks():
     from continuum_swr_replay.analysis.replay_models.rate.duration_aware_history import (
-        onset_offset_collinearity,
+        history_anchor_blocks,
     )
+    from continuum_swr_replay.analysis.replay_models.rate.history_checks import (
+        anchor_collinearity,
+    )
+
+    def collinearity(design):
+        return anchor_collinearity(design, history_anchor_blocks(design))
 
     rng = np.random.default_rng(0)
     n_basis = design_constants.N_HISTORY_BASIS
@@ -432,19 +448,17 @@ def test_onset_offset_collinearity_is_one_for_shifted_copies_and_lower_otherwise
             },
         }
     )
-    assert onset_offset_collinearity(same) == {
-        "canonical_corr_self": pytest.approx(1.0)
-    }
+    assert collinearity(same) == {"canonical_corr_self": pytest.approx(1.0)}
     other = rng.normal(size=(200, n_basis))
     independent = same.assign(
         **{f"offhist_rcos_{k}": other[:, k] for k in range(n_basis)},
         **{f"cross_hist_rcos_{k}": other[:, k] for k in range(n_basis)},
         **{f"cross_offhist_rcos_{k}": other[:, k] for k in range(n_basis)},
     )
-    result = onset_offset_collinearity(independent)
+    result = collinearity(independent)
     assert 0 < result["canonical_corr_self"] < 0.5
     assert result["canonical_corr_cross"] == pytest.approx(1.0)
-    assert onset_offset_collinearity(same.drop(columns="offhist_rcos_0")) == {}
+    assert collinearity(same.drop(columns="offhist_rcos_0")) == {}
 
 
 def _swr_onsets(times, t_since) -> pd.DataFrame:

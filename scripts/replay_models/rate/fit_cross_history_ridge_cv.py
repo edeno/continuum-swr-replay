@@ -61,8 +61,11 @@ from continuum_swr_replay.analysis.replay_models.per_bin_design import (
 )
 from continuum_swr_replay.analysis.replay_models.rate.duration_aware_history import (
     attach_event_ends,
-    lag_support,
+    history_lag_columns,
     stack_sessions,
+)
+from continuum_swr_replay.analysis.replay_models.rate.history_checks import (
+    lag_support,
 )
 from continuum_swr_replay.analysis.replay_models.rate.ridge_history_cv import (
     FOLD_SEED,
@@ -104,7 +107,10 @@ def _stack_one(animal: str, outcome: str, sessions: list) -> dict:
     design, _, dropped = stack_sessions(
         sessions, outcome, ladder=LADDER, min_events=MIN_SESSION_EVENTS
     )
-    support = {k: v.tolist() for k, v in lag_support(design).items()}
+    support = {
+        k: v.tolist()
+        for k, v in lag_support(design, history_lag_columns(design)).items()
+    }
     design = design.drop(
         columns=[c for c in design.columns if c.startswith(_LAG_PREFIXES)]
     )
