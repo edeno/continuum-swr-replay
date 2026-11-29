@@ -60,8 +60,15 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D25 | The weak penalty stays on the reward level and on every simple coefficient that is read (the decision of 2026-11-23 holds) | 12:08: "I think weak penalty is good to keep things bounded to plausible levels and stable" |
 | D26 | The models are not one chain that grows term by term. Three layers: a base model (the structure of a visit), one model for each question (the base plus that question's term), and one joint model with every term; each effect is reported alone and adjusted for the others | 12:08: "I guess one question is if all of these need to keep growing the same model? Is it best to have one big model?"; 12:13: "Ok" (to the author's three layers and "Do you want this structure?") |
 | D27 | The two new terms are curves: a curve over the trials since the reward rule changed, and a curve over the trials since a patch switch | 12:45: "Curve for both new terms" (to: the form "can be a straight slope, a step, or a short curve") |
+| D28 | The fit of one recording day takes the stiffness of each curve from the fit of its animal (same model, same kind); the day keeps its own curve | 14:47: "Animal stiffness" (to: "for the fit of one recording day, its own stiffness or its animal's?") |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
+
+- R12. D28 in the code: the animal's fit of a model chooses the penalties by REML; each of its days (and a
+  session fit, if one is run) is then fitted with those log penalties held (`VisitRateSettings.held_log_penalties`),
+  and the record says where they came from. Evidence the lead had (simulation): with about 500 events in a
+  session REML made the curve nearly a straight line on the log axis. This also answers the OPEN row on
+  day-to-day variability in part: the spread over days is the spread of separate day fits at one stiffness.
 
 - R10. With D25, each unit's curves are centered on that unit's own rows (not on the rows of every session in
   the run), so that a unit's fit does not depend on the other units (the review of task 2, H1). This is how

@@ -2,8 +2,7 @@
 
 The stop grain of every table starts here. A bout is a maximal run of
 timebins below the immobility speed threshold; events are placed in one by
-timestamp, and their time since the bout began is the point-process clock the
-per-bin rate models are built on. ``nearest_well_distance_cm`` is the physical
+timestamp, with their time since the bout began. ``nearest_well_distance_cm`` is the physical
 companion: how far the animal actually was from a reward port while stopped.
 ``summarize_bout_location`` is where a stop was, over its rows outside excluded
 time, and ``bout_start_context`` adds the trial context at the stop's first row;

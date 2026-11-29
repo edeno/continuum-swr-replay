@@ -1,14 +1,11 @@
 """The files the behavior summary reads, and whether the fits among them are
-current: :func:`fit_staleness` reads a fit's provenance sidecar, and
-:func:`_read_per_bin_fits` refuses a per-bin fit table from the old design.
+current: :func:`fit_staleness` reads a fit's provenance sidecar.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-
-import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.content.estimator_comparison import (
     BOOTSTRAP_BASENAME,
@@ -20,15 +17,8 @@ from continuum_swr_replay.analysis.replay_models.content.fit_outputs import (
 from continuum_swr_replay.analysis.replay_models.content.uncertainty_content import (
     HORSERACE_SUMMARY,
 )
-from continuum_swr_replay.analysis.replay_models.model_specs import (
-    PER_BIN_DESIGN,
-)
-from continuum_swr_replay.analysis.replay_models.rate.ridge_history_cv import (
-    RIDGE_CV_FILE,
-)
 from continuum_swr_replay.paths import (
     CONTENT_ESTIMATOR_COMPARISON_DIR,
-    CROSS_HISTORY_RIDGE_CV_DIR,
     EVENT_SOURCE_COMPARISON_DIR,
     UNCERTAINTY_CONTENT_DIR,
     event_source_comparison_fits_name,
@@ -50,13 +40,6 @@ from continuum_swr_replay.runs.fit_provenance import (
 class BehaviorInputs:
     """The files the behavior summary reads."""
 
-    per_bin: Path
-    per_bin_all_stops: Path
-    per_bin_in_transit: Path
-    rate_contrast: Path
-    per_bin_audit: Path
-    per_stop_audit: Path
-    per_stop: Path
     content_contrast_dir: Path
     estimator_summary: Path
     estimator_bootstrap: Path
@@ -66,10 +49,7 @@ class BehaviorInputs:
     swr_power: Path
     event_table: Path
     stop_table: Path
-    onset_table: Path
     event_arm_table: Path
-    duration_aware_pooled: Path
-    cross_ridge_cv: Path
     horserace_summary: Path
 
 
@@ -77,13 +57,6 @@ def default_inputs() -> BehaviorInputs:
     rc = replay_content_dir()
     estimators = rc / CONTENT_ESTIMATOR_COMPARISON_DIR
     return BehaviorInputs(
-        per_bin=model_dir("per_bin_rate") / "all_models.pkl",
-        per_bin_all_stops=model_dir("per_bin_rate") / "all_models_allstops.pkl",
-        per_bin_in_transit=model_dir("per_bin_rate") / "all_models_intransit.pkl",
-        rate_contrast=model_dir("per_bin_rate") / "swr_contrast_rate.pkl",
-        per_bin_audit=model_dir("per_bin_rate") / "per_bin_rate_cohort_audit.csv",
-        per_stop_audit=model_dir("per_stop_rate") / "all_models_cohort_audit.csv",
-        per_stop=model_dir("per_stop_rate") / "all_models.pkl",
         content_contrast_dir=rc / "models_swr_contrast",
         estimator_summary=estimators / f"{SUMMARY_BASENAME}.csv",
         estimator_bootstrap=estimators / f"{BOOTSTRAP_BASENAME}.csv",
@@ -95,13 +68,7 @@ def default_inputs() -> BehaviorInputs:
         swr_power=model_dir("per_event_swr_power") / "swr_power_model.pkl",
         event_table=table_path("event_table", rc),
         stop_table=table_path("stop_table", rc),
-        onset_table=table_path("event_onset_table", rc),
         event_arm_table=table_path("event_arm_table", rc),
-        duration_aware_pooled=model_dir("per_bin_rate")
-        / "duration_aware_history_pooled.pkl",
-        cross_ridge_cv=model_dir("per_bin_rate")
-        / CROSS_HISTORY_RIDGE_CV_DIR
-        / RIDGE_CV_FILE,
         horserace_summary=rc / UNCERTAINTY_CONTENT_DIR / HORSERACE_SUMMARY,
     )
 
@@ -135,18 +102,3 @@ def fit_staleness(*artifacts: Path) -> str | None:
                 f"({', '.join(stale)}); refit before citing"
             )
     return "; ".join(notes) or None
-
-
-def _read_per_bin_fits(path: Path) -> pd.DataFrame:
-    """A per-bin rate fit table, refused unless every row is on the at-risk design.
-
-    Fits from the old all-bins, onset-history design carry no
-    ``per_bin_design`` column; their ``hist_rcos`` terms are not the
-    ``PER_BIN_HISTORY_COLUMNS`` this module reads.
-    """
-    fits = pd.read_pickle(path)
-    if "per_bin_design" not in fits or (fits["per_bin_design"] != PER_BIN_DESIGN).any():
-        raise ValueError(
-            f"{path}: not fit on the {PER_BIN_DESIGN!r} per-bin design; refit it"
-        )
-    return fits

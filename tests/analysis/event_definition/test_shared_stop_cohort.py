@@ -1,15 +1,15 @@
-"""One cohort rule, two grains: the content cohort nests inside the rate cohort.
+"""One cohort rule, two grains: the content cohort nests inside the stop cohort.
 
-The rate ladders are fit on a stop table and the content ladders on a long
-(event x candidate) frame, and ``occupancy_state`` does not say the same thing
-at the two grains -- a stop is ``mixed`` as soon as its sampled states differ,
-while an event is ``at_well`` only when its whole window is at one well. The
-two predicates therefore differ on purpose, and what has to hold is not that
-they agree label-for-label but that the content cohort NESTS inside the rate
-cohort: every event the content family fits lies in a stop the rate family
-fits. These tests pin that, the documented residual (an off-well event inside a
-well-anchored stop is in the rate cohort and not the content one), and that the
-runners call these functions rather than their own copies.
+The stop-grain families (stay/leave, PFC) are fit on a stop table and the content
+ladders on a long (event x candidate) frame, and ``occupancy_state`` does not say
+the same thing at the two grains -- a stop is ``mixed`` as soon as its sampled
+states differ, while an event is ``at_well`` only when its whole window is at one
+well. The two predicates therefore differ on purpose, and what has to hold is not
+that they agree label-for-label but that the content cohort NESTS inside the stop
+cohort: every event the content family fits lies in a stop of the well-anchored
+stop cohort. These tests pin that and the documented residual (an off-well event
+inside a well-anchored stop is in the stop cohort and not the content one). The
+rate model selects its bins with ``select_visit_context`` instead.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ import pytest
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     STOP_COHORT_RULES,
-    STOP_COHORTS,
     select_event_cohort,
     select_stop_cohort,
     stop_cohort_suffix,
@@ -27,12 +26,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.analysis.replay_models import contrast_aggregation
 from continuum_swr_replay.analysis.replay_models.content import cohort as content_cohort
 from continuum_swr_replay.analysis.replay_models.model_specs import MODEL_HIERARCHY
-from scripts.replay_models.rate import fit_per_bin_rate_models as per_bin_mod
-from scripts.replay_models.rate import fit_per_stop_rate_models as per_stop_mod
-from scripts.replay_models.rate import fit_swr_contrast_rate as contrast_rate_mod
-from scripts.replay_models.rate import fit_uncertainty_rate as uncertainty_mod
-
-RATE_RUNNERS = (per_bin_mod, per_stop_mod, contrast_rate_mod, uncertainty_mod)
 
 
 def _synthetic_session() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -94,7 +87,7 @@ WELL_ANCHORED_STOPS = {"s_well", "s_mixed"}
 
 
 def test_stop_rule_keeps_the_well_anchored_stops():
-    """A ``mixed`` stop is a well-anchored bout, so the rate cohort keeps it."""
+    """A ``mixed`` stop is a well-anchored bout, so the stop cohort keeps it."""
     stops, _ = _synthetic_session()
 
     selected, report = select_stop_cohort(stops, cohort="at_well")
@@ -116,7 +109,7 @@ def test_event_rule_keeps_only_the_wholly_at_well_events():
 
 
 def test_the_content_cohort_nests_inside_the_rate_cohort():
-    """Every event the content family fits lies in a stop the rate family fits."""
+    """Every event the content family fits lies in a stop of the stop cohort."""
     stops, events = _synthetic_session()
 
     selected_stops, _ = select_stop_cohort(stops, cohort="at_well")
@@ -212,34 +205,6 @@ def test_content_runner_cohort_step_refuses_a_table_without_the_column():
             hierarchy_kind="arm",
             table_label="synthetic",
         )
-
-
-@pytest.mark.parametrize("module", RATE_RUNNERS, ids=lambda m: m.__name__)
-def test_rate_runners_route_through_the_shared_rule(module):
-    """Every rate runner holds the shared selection and suffix, not a copy."""
-    assert module.select_stop_cohort is select_stop_cohort
-    assert module.stop_cohort_suffix is stop_cohort_suffix
-
-
-@pytest.mark.parametrize("module", RATE_RUNNERS, ids=lambda m: m.__name__)
-def test_rate_runners_offer_every_cohort_on_the_command_line(module, capsys):
-    with pytest.raises(SystemExit) as excinfo:
-        module.main(["--help"])
-
-    assert excinfo.value.code == 0
-    help_text = capsys.readouterr().out
-    assert "--stop-cohort" in help_text
-    for cohort in STOP_COHORTS:
-        assert cohort in help_text
-
-
-@pytest.mark.parametrize("module", RATE_RUNNERS, ids=lambda m: m.__name__)
-def test_rate_runners_refuse_an_unknown_cohort(module, capsys):
-    with pytest.raises(SystemExit) as excinfo:
-        module.main(["--stop-cohort", "at_the_well"])
-
-    assert excinfo.value.code == 2
-    assert "at_the_well" in capsys.readouterr().err
 
 
 def test_cohort_suffixes_keep_the_canonical_names_unsuffixed():

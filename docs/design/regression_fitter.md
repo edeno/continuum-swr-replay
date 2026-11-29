@@ -397,16 +397,19 @@ from that minimum. The details are in
 /cumulus/edeno/neurospatial/.venv/bin/python scripts/checks/compare_regression_to_neurospatial.py
 ```
 
-**The current fitters.** Without a penalty the Poisson fit gives the per-bin rate
-fitter's coefficients (statsmodels' GLM, `fit_per_bin_glm`) and the grouped softmax the
-content fitter's (`fit_conditional_poisson`). On one real session each of chimi, j16 and
-wilbur (2026-11-20; `M7r_time_histcos_rew` for the SWR outcome, 14 coefficients, and
-`M0a`, 8), the largest relative difference was 1.1e-8 for the per-bin model and 2.3e-7
-for the content model. The content fitter stops without the last step, at decrements of
-1e-13 to 1e-15, against 1e-19 or less for the shared fit. On those sessions the per-bin
-design's `reward_history_incomplete` column is zero on every bin; statsmodels gives it
-the minimum-norm coefficient, zero, and the shared fitter, which refuses an unidentified
-design, is fit without it.
+**The current fitters.** Without a penalty the Poisson fit gives statsmodels' Poisson GLM
+and the grouped softmax the content fitter's fit (`fit_conditional_poisson`). The Poisson
+check is on a synthetic design with a factor, a spline term, a slope and an offset
+(`tests/analysis/regression/test_no_penalty_equals_current.py`): the coefficients, the
+standard errors (from `A^-1`) and the log likelihood (with the constant `-sum log y!`
+that the shared likelihood leaves out) agree to a relative difference below 1e-6. On one
+real session each of chimi, j16 and wilbur (2026-11-20; `M0a`, 8 coefficients), the
+largest relative difference of the content fit was 2.3e-7. The content fitter stops
+without the last step, at decrements of 1e-13 to 1e-15, against 1e-19 or less for the
+shared fit. The same run compared the old per-bin rate fitter (`M7r_time_histcos_rew`
+for the SWR outcome, 14 coefficients) with the shared Poisson fit: 1.1e-8. That
+real-data comparison was removed from the script with the old rate models; the
+synthetic test above replaces it.
 
 ```bash
 uv run --frozen python scripts/checks/compare_regression_to_current_fitters.py

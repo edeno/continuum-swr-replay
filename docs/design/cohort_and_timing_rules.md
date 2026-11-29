@@ -58,8 +58,9 @@ arriving at a well and sits at it.
   14,845 `mixed`), 22,850 `in_transit`, 481 `unknown`.
 - arm event table: **65,913** events → **59,699 at-well** (90.6%).
 
-What reached the rate fits of that date from those 84,069: Family A modeled
-**84,064** stops on `R0` (today <!--v:behavior.per_stop_audit_stops_modeled-->93,555<!--/v-->) (5 dropped for a missing own predictor), Family B
+What reached the rate fits of that date (the old rate models, retired on
+2026-11-29) from those 84,069: Family A modeled
+**84,064** stops on `R0` (5 dropped for a missing own predictor), Family B
 **83,549** over **6,777,953** bins (the same 5, plus 515 with no arrival clock,
 which the arrival rungs put into the frozen union). Counts from
 `models_per_stop_rate/all_models_cohort_audit.csv` and
@@ -74,9 +75,8 @@ measurement, 609 events sat in well-anchored stops without being event-grain `at
 `content ⊂ rate` holds up to that residual, which is in the rate cohort and not
 the content one by design.
 
-**How it is applied.** The four rate runners (`fit_per_bin_rate_models.py`,
-`fit_per_stop_rate_models.py`, `fit_swr_contrast_rate.py`,
-`fit_uncertainty_rate.py`) expose it as `--stop-cohort`, applied to the stop
+**How it is applied.** The stay/leave runner (`run_stay_leave.py`) exposes it as
+`--stop-cohort` (the old rate runners did too), applied to the stop
 table **before** the `--max-per-animal` smoke subset and **before** the
 common-cohort freeze, logged with its counts, written onto every fitted row as
 `stop_cohort`, and recorded in the provenance sidecar's `extra`. The two
@@ -414,13 +414,9 @@ Every ladder runner enforces covariate timing at model-build via
 predictor is post-outcome or future-referencing must be **declared
 descriptive**, else the run fails.
 
-- **Per-stop `R1`** uses the reward-history basis over the outcomes physically
-  known at bout start, instead of a current-outcome flag. The newest known
-  outcome is not a fixed current/previous-trial relabeling (see
-  [`../rate_models.md`](../rate_models.md)).
 - **Descriptive rungs** are retained under an explicit *association* /
   *peri-switch alignment* claim, **not** a forward prediction. The allowlists
-  are `DESCRIPTIVE_CONTENT_RUNGS` and `DESCRIPTIVE_RATE_RUNGS` in
+  are `DESCRIPTIVE_CONTENT_RUNGS` in
   `model_specs.py`, and the catalog enumerates them under "Descriptive rungs".
   A new rung that introduces a leaky covariate but is not on an allowlist fails
   the timing assertion rather than being silently promoted to a predictive
@@ -445,11 +441,9 @@ The **primary** fit runners emit a `<run>_cohort_audit.csv` next to their
 outputs: **one row per (model, population)** stating who entered the model and
 who was dropped, so complete-case filtering is visible rather than implied.
 Covered runners: `fit_replay_content_models.py` (content base ladder, common
-cohort), `fit_swr_contrast_content.py` and `fit_swr_contrast_rate.py` (the
-`is_swr`-contrast ladders), `fit_per_stop_rate_models.py` (Family A) and
-`fit_per_bin_rate_models.py` (Family B). The emitter is
-`analysis.replay_models.cohort_audit`. Counts are in the row's `grain` (`event` for
-content, `stop` for the rate families). Drops are **mutually exclusive**,
+cohort) and `fit_swr_contrast_content.py` (the `is_swr`-contrast ladders). The
+emitter is `analysis.replay_models.cohort_audit`. Counts are in the row's
+`grain` (`event` for content). Drops are **mutually exclusive**,
 assigned by priority:
 
 `n_drop_qvals_gap` (mechanism B — the stop has no `qvals_table` row, the
@@ -462,24 +456,6 @@ value is present but invalid, such as ±Inf) → `n_drop_zero_response`
 for *another* rung's predictor) → `n_excluded_session` (data-level
 `min_*`/rank gates).
 
-**The rate families populate `n_drop_common_cohort_other`.** Both rate runners
-freeze one cohort per fitted unit before any rung is fit —
-`freeze_per_bin_cohort` over the union of every `MODEL_PER_BIN_RATE` design
-column (per session × population, `exposure > 0`) and `freeze_common_cohort`
-over the union of every `MODEL_PER_STOP_RATE` predictor (per session, positive
-`immobility_duration_s` offset) — and the fitters raise on a residual NaN
-instead of dropping rows, so a union drop is a recorded number rather than an
-invisible per-rung `dropna`. Read the column as "complete for this rung, dropped
-for another rung's predictor". For the **shipped** Family-A and Family-B
-ladders no rung needs a covariate another rung lacks, so the frozen cohort is
-simply every stop with a positive immobility offset and the column is zero on
-every row (`models_per_stop_rate/all_models_cohort_audit.csv`,
-`models_per_bin_rate/per_bin_rate_cohort_audit.csv`). A non-zero value appears
-where rungs genuinely differ in what they need — the `is_swr`-contrast rate
-ladder (`swr_contrast_rate_cohort_audit.csv`), whose value-covariate rungs also
-charge their missing tail to `n_drop_qvals_gap` before the union is taken, as
-does `fit_uncertainty_rate.py`.
-
 **Reconciliation invariant (asserted, fail-loud):**
 `n_in − Σ n_drop_* == n_modeled`. Convergence/separation counts
 (`n_sessions_flagged_*`) and the `|coef| >= 10` quasi-separation counts (the
@@ -489,7 +465,7 @@ audit CSV and flags low-retention (`n_modeled/n_in < 0.9`) or biased
 (mechanism-A early / mechanism-B qvals-tail) drops.
 
 Also covered: `compare_event_source_models.py` maps its native
-`common_cohort.freeze_session_cohort` provenance (the content / patch / rate / **choice**
+`common_cohort.freeze_session_cohort` provenance (the patch and **choice**
 blocks) onto the standardized schema via
 `records_from_common_cohort_provenance`, writing
 `*_comparison_fits_cohort_audit.csv`. **This audit is block-grained, not
@@ -498,7 +474,6 @@ one row per block with `model` = the block/analysis name (`choice`,
 `choice_swr_split`, `patch_hierarchy`, …) rather than duplicating identical
 counts per rung. The block's up-front selection — e.g. choice's
 valid-replay-stop filter — is *definitional*, so `n_in` is the post-selection
-candidate count. The qvals-merging auxiliary runners `fit_uncertainty_rate.py`
-(inner join → `n_drop_qvals_gap`) and `fit_swr_power_model.py` (left join +
-per-session dropna on qvals-derived predictors → `n_drop_qvals_gap`) each emit
-their own cohort audit.
+candidate count. The qvals-merging auxiliary runner `fit_swr_power_model.py`
+(left join + per-session dropna on qvals-derived predictors →
+`n_drop_qvals_gap`) emits its own cohort audit.

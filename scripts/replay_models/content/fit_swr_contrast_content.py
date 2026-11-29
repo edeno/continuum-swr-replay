@@ -1,9 +1,8 @@
 #!/usr/bin/env python
 """Fit the beta-bernoulli replay-CONTENT ladder (arm + patch), is_swr version.
 
-The content analog of ``scripts/replay_models/rate/fit_swr_contrast_rate.py``. Where the rate ladder
-models HOW OFTEN non-local events occur (Poisson count per time bin), this models
-WHICH ARM / PATCH an event represents: a conditional Poisson over the 9 arms (or 3
+Where a rate model asks HOW OFTEN non-local events occur, this models WHICH
+ARM / PATCH an event represents: a conditional Poisson over the 9 arms (or 3
 patches) within each event (``strata(event_id)`` ≡ clogit). Design spec:
 ``docs/design/content_model_design.md``.
 

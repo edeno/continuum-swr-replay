@@ -305,38 +305,16 @@ def test_ddof_selects_the_sample_sd():
 
 
 def test_runner_references_written(tmp_path):
-    """Both rate runners write their z reference beside the model they fit.
+    """The SWR power runner writes its z reference beside the model it fits.
 
-    Exercises each runner's real output-writing block, so deleting its
+    Exercises the runner's real output-writing block, so deleting its
     ``save_reference`` call fails here rather than passing silently.
     """
     from continuum_swr_replay.analysis.replay_models.coupling import swr_power
-    from continuum_swr_replay.analysis.replay_models.rate import uncertainty_rate
     from scripts.replay_models.coupling import fit_swr_power_model
-    from scripts.replay_models.rate import fit_uncertainty_rate
 
     frame = pd.DataFrame({"a": [1.0, 2.0, 4.0, 8.0]})
-    _, flat_reference = attach_standardized(
-        frame.copy(), ["a"], support_label=uncertainty_rate.FIT_SUPPORT_LABEL
-    )
     empty_audit = pd.DataFrame({"animal": ["chimi"]})
-
-    uncertainty_out = fit_uncertainty_rate._write_outputs(
-        tmp_path / "uncertainty",
-        models=frame.copy(),
-        z_reference=flat_reference,
-        gate_audit=empty_audit,
-        cohort_records=[{"model": "MU_uncertainty", "n_in": 1}],
-        fit_inputs={},
-        argv=["fit_uncertainty_rate.py", "--max-per-animal", "1"],
-        smoke=True,
-        stop_cohort="at_well",
-    )
-    assert uncertainty_out.name == "uncertainty_rate_smoke.pkl"
-    sidecar = z_reference_path(uncertainty_out)
-    assert sidecar.name == "uncertainty_rate_smoke.z_reference.json"
-    for moments in load_reference(sidecar).values():
-        assert moments["support"] == "fit_cohort_all_rows"
 
     # The power model standardizes inside a per-session loop, so its payload is
     # one reference per session under the by-session filename.

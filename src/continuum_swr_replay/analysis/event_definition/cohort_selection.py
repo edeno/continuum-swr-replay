@@ -8,9 +8,10 @@ responsible for model-specific provenance, minimum-sample gates, and fitting.
 
 :func:`select_stop_cohort` (and its event-grain sibling
 :func:`select_event_cohort`) owns the other half of the question: not which
-units are complete, but which population the ladder is about at all.  Both the
-rate and the content families route their occupancy restriction through it, so
-one rule -- stated once, here -- decides the stops both families describe.
+units are complete, but which population the ladder is about at all.  The
+stay/leave, PFC and content stop cohorts route their occupancy restriction
+through it, so one rule -- stated once, here -- decides the stops they describe.
+The rate model selects its bins with :func:`select_visit_context` instead.
 
 :func:`select_visit_context` selects rows by their well-visit label
 (``visit_context``): by default the events and stops that start inside a well
@@ -207,11 +208,10 @@ def freeze_common_cohort(
     return cohort, report
 
 
-#: The stop/event populations a rate or content ladder may be fit on, and the
-#: rule each one states, keyed by ``(cohort, grain)``. ``at_well`` is the
-#: canonical shared cohort: both the rate and the content families are read on
-#: the animal's time at a well, so a rate claim and a content claim describe the
-#: same population. The other two exist as separately-published sensitivity
+#: The stop/event populations a stop-grain or content ladder may be fit on, and
+#: the rule each one states, keyed by ``(cohort, grain)``. ``at_well`` is the
+#: canonical shared cohort: the stop-grain and the content families are read on
+#: the animal's time at a well, so their claims describe the same population. The other two exist as separately-published sensitivity
 #: bundles -- an in-transit population is never pooled with an at-well one.
 #:
 #: The two grains need DIFFERENT predicates to mean the same thing, because
@@ -339,11 +339,12 @@ def select_stop_cohort(
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Restrict a stop table to one occupancy cohort.
 
-    The rate and content families are only describing the same population when
-    they are fit on the same stops.  This is the single place that rule lives:
-    every runner in both families routes its stop/event selection through it so
-    the cohort is a stated, auditable choice rather than a filter re-derived per
-    script.
+    A stop-grain family and the content family are only describing the same
+    population when they are fit on the same stops.  This is the single place
+    that rule lives: every stop-grain runner routes its stop selection through
+    it so the cohort is a stated, auditable choice rather than a filter
+    re-derived per script.  (The rate model selects its bins with
+    :func:`select_visit_context`.)
 
     Parameters
     ----------
@@ -356,7 +357,7 @@ def select_stop_cohort(
         visit's final poke-out, so its last samples read as in-transit (see
         :data:`STOP_COHORT_RULES`); excluding
         those stops would leave 30.6% of the content cohort's events with no
-        stop in the rate cohort.
+        stop in the stop cohort.
 
     Returns
     -------
@@ -407,7 +408,7 @@ def select_event_cohort(
     is what makes the two families' cohorts nest: every event this function
     keeps lies in a stop :func:`select_stop_cohort` keeps, up to a 1.0% residual
     of off-well events inside well-anchored stops (609 of 60,308), which are in
-    the rate cohort and not the content one.
+    the stop cohort and not the content one.
 
     Parameters
     ----------

@@ -23,9 +23,6 @@ from enum import StrEnum
 import pandas as pd
 
 from ..design_constants import (
-    N_CROSS_LONG_BASIS,
-    N_HISTORY_BASIS,
-    N_HISTORY_LAGS,
     N_REWARD_LAGS,
     REWARD_HISTORY_COLUMNS,
     REWARD_HISTORY_INCOMPLETE,
@@ -581,10 +578,7 @@ _DEFINITIONS.extend(
             clock=QueryClock.EVENT_RESPONSE,
             availability=Availability.PRE_OUTCOME,
             support="all response bins/events",
-            producer=(
-                "replay_models.per_bin_design.aggregate_to_timebins or the replay "
-                "table builders"
-            ),
+            producer="the replay table builders",
             missingness="response time or stop start unavailable",
         ),
         _definition(
@@ -883,72 +877,6 @@ _DEFINITIONS.append(
     )
 )
 
-for lag in range(1, N_HISTORY_LAGS + 1):
-    for prefix, description in (
-        ("onset_lag", "Own-population event occurrence"),
-        ("cross_lag", "Other-population event occurrence"),
-        ("offset_lag", "Own-population event end"),
-        ("cross_offset_lag", "Other-population event end"),
-    ):
-        _DEFINITIONS.append(
-            _definition(
-                f"{prefix}{lag}",
-                f"{description} {lag} response bins before the current bin.",
-                grain="stop × response bin",
-                units="binary indicator",
-                clock=QueryClock.EVENT_RESPONSE,
-                availability=Availability.PRE_OUTCOME,
-                support="per-bin rate design",
-                producer="replay_models.per_bin_design.aggregate_to_timebins",
-                missingness="lag precedes stop start",
-            )
-        )
-
-for basis in range(N_HISTORY_BASIS):
-    for prefix, description in (
-        ("hist_rcos_", "Own-population event-history"),
-        ("cross_hist_rcos_", "Other-population event-history"),
-        ("offhist_rcos_", "Own-population event-end history"),
-        ("cross_offhist_rcos_", "Other-population event-end history"),
-    ):
-        _DEFINITIONS.append(
-            _definition(
-                f"{prefix}{basis}",
-                f"Raised-cosine basis {basis} for {description.lower()}.",
-                grain="stop × response bin",
-                units="basis-weighted event history",
-                clock=QueryClock.EVENT_RESPONSE,
-                availability=Availability.PRE_OUTCOME,
-                support="per-bin rate design",
-                producer="replay_models.per_bin_design.aggregate_to_timebins",
-                window="past 150 ms",
-                missingness="none; pre-stop history is structural zero",
-            )
-        )
-
-# The long cross window (MODEL_CROSS_HISTORY_LONG_RATE) spans 1 s with more
-# bumps; its first N_HISTORY_BASIS cross columns share the names above.
-for basis in range(N_HISTORY_BASIS, N_CROSS_LONG_BASIS):
-    for prefix, description in (
-        ("cross_hist_rcos_", "Other-population event-history"),
-        ("cross_offhist_rcos_", "Other-population event-end history"),
-    ):
-        _DEFINITIONS.append(
-            _definition(
-                f"{prefix}{basis}",
-                f"Raised-cosine basis {basis} for {description.lower()} "
-                "(long cross window only).",
-                grain="stop × response bin",
-                units="basis-weighted event history",
-                clock=QueryClock.EVENT_RESPONSE,
-                availability=Availability.PRE_OUTCOME,
-                support="per-bin rate design",
-                producer="replay_models.per_bin_design.aggregate_to_timebins",
-                window="past 1 s",
-                missingness="none; pre-stop history is structural zero",
-            )
-        )
-
 _DEFINITIONS.append(
     _definition(
         "patch_fraction",
@@ -966,55 +894,18 @@ _DEFINITIONS.append(
 
 _DEFINITIONS.append(
     _definition(
-        "tc",
-        "Response-bin time relative to immobility-stop start.",
-        grain="stop × response bin",
-        units="seconds",
-        clock=QueryClock.EVENT_RESPONSE,
-        availability=Availability.PRE_OUTCOME,
-        support="per-bin rate design",
-        producer="replay_models.per_bin_design.aggregate_to_timebins",
-        missingness="none for constructed bins",
-    )
-)
-
-_DEFINITIONS.append(
-    _definition(
         "time_since_last_well_arrival_s",
         "Time elapsed since the most recent completed well arrival before the "
         "bout: the well occupied at the start of an at-well stop, and for an "
-        "in-transit bout the well the animal has already left. Two "
-        "incarnations share the name and the clock: on the per-bin rate design "
-        "it is the bin center minus that arrival, zero at the moment of "
-        "arrival and non-negative for every bin of an at-well stop (the bout "
-        "can only begin once the animal has arrived); on the event table it is "
-        "the event's first timebin minus the same arrival.",
-        grain="event; stop × response bin",
+        "in-transit bout the well the animal has already left. On the event "
+        "table it is the event's first timebin minus that arrival.",
+        grain="event",
         units="seconds",
         clock=QueryClock.GOAL_ARRIVAL,
         availability=Availability.PRE_OUTCOME,
-        support="event table; per-bin rate design; requires a completed arrival",
-        producer=(
-            "event_tables.event_table.build_event_table (event grain); "
-            "replay_models.per_bin_design.aggregate_to_timebins (per-bin grain)"
-        ),
+        support="event table; requires a completed arrival",
+        producer="event_tables.event_table.build_event_table",
         missingness="no completed arrival before the event / at the bout start",
-    )
-)
-
-_DEFINITIONS.append(
-    _definition(
-        "time_since_outcome_known_s",
-        "Response-bin time relative to the moment the current trip's reward or "
-        "omission became physically observable. NEGATIVE for bins that precede "
-        "that boundary, zero at it, positive after it.",
-        grain="stop × response bin",
-        units="seconds",
-        clock=QueryClock.OUTCOME_AVAILABILITY,
-        availability=Availability.POST_OUTCOME,
-        support="per-bin rate design; stops with a completed arrival",
-        producer="replay_models.per_bin_design.aggregate_to_timebins",
-        missingness="no completed arrival at the bout start",
     )
 )
 

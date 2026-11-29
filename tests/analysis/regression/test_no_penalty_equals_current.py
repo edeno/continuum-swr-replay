@@ -1,73 +1,54 @@
-"""Without a penalty the shared fitter gives the current fitters' coefficients.
+"""Without a penalty the shared fitter gives statsmodels' and the content fitter's fits.
 
-On a small synthetic per-bin design the Poisson likelihood equals the current
-per-bin fitter (statsmodels' GLM) on ``M7r_time_histcos_rew``; on a small
-synthetic content design the grouped softmax equals the current content fitter
-(``fit_conditional_poisson``) on ``M0a``. The comparisons are those of
-``scripts/checks/compare_regression_to_current_fitters.py``, which runs them
-on real sessions.
+On a small synthetic Poisson design (a factor, a spline term, a slope and an
+offset) the shared fitter's Poisson likelihood gives statsmodels' Poisson GLM:
+the same coefficients, standard errors and log likelihood. On a small synthetic
+content design the grouped softmax equals the current content fitter
+(``fit_conditional_poisson``) on ``M0a``; that comparison is the one of
+``scripts/checks/compare_regression_to_current_fitters.py``, which runs it on
+real sessions.
 """
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import patsy
+import statsmodels.api as sm
+from scipy.special import gammaln
 
-from continuum_swr_replay.analysis.replay_models.model_specs import (
-    MODEL_HIERARCHY,
-    MODEL_PER_BIN_RATE,
-)
+from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.newton import penalized_newton
+from continuum_swr_replay.analysis.replay_models.model_specs import MODEL_HIERARCHY
 from scripts.checks.compare_regression_to_current_fitters import (
     content_coefficients,
     largest_relative_difference,
-    per_bin_coefficients,
 )
 
+#: Largest relative difference allowed between the two fits.
+TOLERANCE = 1e-6
 
-def _per_bin_design(n_stops: int = 300, seed: int = 0) -> pd.DataFrame:
-    """15 ms bins of stops with the columns of ``M7r_time_histcos_rew``.
 
-    Stops last from 0.3 to 4 s (the spline's range); the log rate rises with
-    the stop clock ``tc``, doubles after a reward (``reward_history_rcos_0``),
-    and follows the self-history columns; every tenth stop has an incomplete
-    reward history (its components zero).
-    """
+def _poisson_design(n_rows: int = 20_000, seed: int = 0) -> pd.DataFrame:
+    """Counts with a known log rate: a factor of three levels, a smooth of ``x``,
+    a slope in ``z`` and an exposure that varies by row (the offset)."""
     rng = np.random.default_rng(seed)
-    n_bins = rng.integers(20, 267, size=n_stops)
-    stop_id = np.repeat(np.arange(n_stops), n_bins)
-    binj = np.arange(n_bins.sum()) - np.repeat(np.cumsum(n_bins) - n_bins, n_bins)
-    tc = (binj + 0.5) * 0.015
-    incomplete = (stop_id % 10 == 0).astype(float)
-    per_stop = rng.uniform(size=(n_stops, 2))
-    reward = np.where(incomplete == 1, 0.0, (stop_id % 2).astype(float))
-    rcos = np.where(incomplete[:, None] == 1, 0.0, per_stop[stop_id])
-    history = rng.exponential(0.3, size=(stop_id.size, 4))
+    level = rng.integers(0, 3, size=n_rows)
+    x = rng.uniform(0.0, 4.0, size=n_rows)
+    z = rng.normal(size=n_rows)
+    exposure = rng.uniform(0.005, 0.015, size=n_rows)
     log_rate = (
-        np.log(0.03)
-        + 0.6 * np.sin(tc)
-        + np.log(2.0) * reward
-        + 0.3 * rcos[:, 0]
-        - 0.4 * history[:, 0]
-        + 0.2 * history[:, 2]
+        np.log(3.0) + np.array([0.0, 0.5, -0.4])[level] + 0.6 * np.sin(x) + 0.3 * z
     )
-    exposure = np.full(stop_id.size, 0.015)
-    count = rng.poisson(np.exp(log_rate)).astype(int)
-    frame = pd.DataFrame(
+    return pd.DataFrame(
         {
-            "stop_id": stop_id,
-            "binj": binj,
-            "tc": tc,
+            "level": level,
+            "x": x,
+            "z": z,
             "exposure": exposure,
-            "count": count,
-            "reward_history_rcos_0": reward,
-            "reward_history_rcos_1": rcos[:, 0],
-            "reward_history_rcos_2": rcos[:, 1],
-            "reward_history_incomplete": incomplete,
+            "count": rng.poisson(np.exp(log_rate) * exposure),
         }
     )
-    for j in range(4):
-        frame[f"offhist_rcos_{j}"] = history[:, j]
-    return frame
 
 
 def _content_design(
@@ -94,18 +75,38 @@ def _content_design(
     return frame.sample(frac=1.0, random_state=0).reset_index(drop=True)
 
 
-def test_per_bin_rung_equals_current_fitter() -> None:
-    design = _per_bin_design()
-    ours, current, left_out = per_bin_coefficients(
-        design, MODEL_PER_BIN_RATE["M7r_time_histcos_rew"]
+def test_poisson_fit_equals_statsmodels() -> None:
+    frame = _poisson_design()
+    X = patsy.dmatrix("C(level) + bs(x, df=5) + z", frame, return_type="dataframe")
+    y = frame["count"].to_numpy(dtype=float)
+    offset = np.log(frame["exposure"].to_numpy(dtype=float))
+    current = sm.GLM(y, X, family=sm.families.Poisson(), offset=offset).fit()
+
+    start = np.zeros(X.shape[1])
+    start[0] = np.log(y.sum() / frame["exposure"].sum())
+    ours = penalized_newton(
+        Poisson(),
+        X.to_numpy(dtype=float),
+        y,
+        offset,
+        np.zeros((X.shape[1], X.shape[1])),
+        start,
     )
-    assert left_out.empty
-    assert len(ours) == 15  # intercept, six spline, four reward, four history columns
-    assert largest_relative_difference(ours, current) < 1e-6
+    assert ours.converged
+    assert X.shape[1] == 9  # intercept, two levels, five spline columns, slope
+    beta = pd.Series(ours.beta, index=X.columns)
+    # With no penalty A is the Fisher information; its inverse is the covariance.
+    se = pd.Series(np.sqrt(np.diag(np.linalg.inv(ours.A))), index=X.columns)
+    assert largest_relative_difference(beta, current.params) < TOLERANCE
+    assert largest_relative_difference(se, current.bse) < TOLERANCE
+    # The shared likelihood leaves out the constant -sum(log y!); statsmodels'
+    # has it.
+    llf = ours.loglik - gammaln(y + 1).sum()
+    assert abs(llf - current.llf) / abs(current.llf) < TOLERANCE
 
 
 def test_content_rung_equals_current_fitter() -> None:
     design = _content_design()
     ours, current = content_coefficients(design, MODEL_HIERARCHY["M0a"].predictors)
     assert len(ours) == 8
-    assert largest_relative_difference(ours, current) < 1e-6
+    assert largest_relative_difference(ours, current) < TOLERANCE

@@ -360,8 +360,8 @@ def select_content_cohort(
     # events concentrate at wells -- so the cohort belongs in Methods.
     #
     # The rule itself lives in `select_event_cohort`, the event-grain half of the
-    # rule the rate runners apply to their stop table, so "at-well" means one
-    # thing across both families rather than two filters that happen to agree
+    # rule the stop-grain runners apply to their stop table, so "at-well" means one
+    # thing across the families rather than two filters that happen to agree
     # today. It is called unconditionally: a table without `occupancy_state`
     # cannot state a cohort, and raising there is the point -- the schema gate in
     # `prepare_canonical_fit_request` already refuses such a table, and a

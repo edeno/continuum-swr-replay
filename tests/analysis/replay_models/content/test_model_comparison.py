@@ -305,8 +305,8 @@ def test_mismatched_n_bins_invalidates():
     """Per-bin rungs fit on different bin counts are not comparable.
 
     AIC / BIC / deviance all scale with the number of rows, so a rung fit to
-    fewer bins wins mechanically. ``n_bins`` (Family B) and ``n_stops``
-    (Family A) are guarded exactly like ``n_events``.
+    fewer bins wins mechanically. ``n_bins`` (a per-bin fit) and ``n_stops``
+    (a stop-grain fit) are guarded exactly like ``n_events``.
     """
 
     def rows(*, aic, bic, ll, n_params, n_bins, n_stops):
@@ -330,7 +330,7 @@ def test_mismatched_n_bins_invalidates():
     for col in ("delta_aic", "delta_bic", "lr_stat", "lr_pvalue"):
         assert np.isnan(invalid[col]), f"{col} must be NaN on mismatched n_bins"
 
-    # A stop-count mismatch alone (Family A) invalidates too.
+    # A stop-count mismatch alone (a stop-grain fit) invalidates too.
     child_stops = rows(aic=90, bic=105, ll=-44, n_params=4, n_bins=7387816, n_stops=940)
     assert np.isnan(compare_nested_models(parent, child_stops).iloc[0]["delta_aic"])
 
