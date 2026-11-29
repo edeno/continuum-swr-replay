@@ -58,7 +58,7 @@ def test_a_prefix_must_end_at_a_dot():
 
 
 def test_the_environment_caps_threads_and_keeps_jax_on_cpu():
-    env = rr.run_env(rr.Run("rate.t", ("t.py",), cores=4, threads=3))
+    env = rr.run_env(rr.Run("coupling.t", ("t.py",), cores=4, threads=3))
     assert {env[v] for v in rr.THREAD_VARS} == {"3"}
     assert env["JAX_PLATFORMS"] == "cpu" and env["CUDA_VISIBLE_DEVICES"] == ""
 
@@ -82,59 +82,59 @@ def test_a_failed_run_blocks_its_dependents_and_nothing_else(tmp_path):
         f"import os; open({str(out)!r}, 'w').write(os.environ['OMP_NUM_THREADS'])"
     )
     runs = [
-        rr.Run("rate.a", _py(write_threads), 1, threads=2),
-        rr.Run("rate.b", _py("raise SystemExit(3)"), 1),
-        rr.Run("rate.c", _py("pass"), 1, deps=("rate.b",)),
-        # rate.z is not selected, so it is taken as done.
-        rr.Run("rate.d", _py("pass"), 1, deps=("rate.a", "rate.z")),
-        rr.Run("rate.e", _py("pass"), 1, deps=("rate.c",)),
+        rr.Run("coupling.a", _py(write_threads), 1, threads=2),
+        rr.Run("coupling.b", _py("raise SystemExit(3)"), 1),
+        rr.Run("coupling.c", _py("pass"), 1, deps=("coupling.b",)),
+        # coupling.z is not selected, so it is taken as done.
+        rr.Run("coupling.d", _py("pass"), 1, deps=("coupling.a", "coupling.z")),
+        rr.Run("coupling.e", _py("pass"), 1, deps=("coupling.c",)),
     ]
     logs = tmp_path / "logs"
     codes = rr.schedule(runs, _cpus(2), log_dir=logs, prefix=[], poll_s=0.05)
     assert codes == {
-        "rate.a": 0,
-        "rate.b": 3,
-        "rate.c": None,
-        "rate.d": 0,
-        "rate.e": None,
+        "coupling.a": 0,
+        "coupling.b": 3,
+        "coupling.c": None,
+        "coupling.d": 0,
+        "coupling.e": None,
     }
     assert out.read_text() == "2"
-    record = json.loads((logs / "rate.b.json").read_text())
+    record = json.loads((logs / "coupling.b.json").read_text())
     assert record["exit_code"] == 3 and record["argv"][-1] == "raise SystemExit(3)"
-    assert record["group"] == rr.GROUPS["rate"]
+    assert record["group"] == rr.GROUPS["coupling"]
     assert record["env"]["OMP_NUM_THREADS"] == "1"
-    blocked = {n: json.loads((logs / f"rate.{n}.json").read_text()) for n in "ce"}
+    blocked = {n: json.loads((logs / f"coupling.{n}.json").read_text()) for n in "ce"}
     assert blocked["c"]["status"] == "blocked" and blocked["c"]["blocked_by"] == [
-        "rate.b"
+        "coupling.b"
     ]
-    assert blocked["e"]["blocked_by"] == ["rate.c"]
+    assert blocked["e"]["blocked_by"] == ["coupling.c"]
 
 
 def test_each_run_is_pinned_to_its_own_cpus(tmp_path):
     cpus = _cpus(3)
     show = "import os, time; print(sorted(os.sched_getaffinity(0))); time.sleep(0.3)"
-    runs = [rr.Run("rate.a", _py(show), 2), rr.Run("rate.b", _py(show), 1)]
+    runs = [rr.Run("coupling.a", _py(show), 2), rr.Run("coupling.b", _py(show), 1)]
     logs = tmp_path / "logs"
     rr.schedule(runs, cpus, log_dir=logs, prefix=[], poll_s=0.02)
-    a = json.loads((logs / "rate.a.log").read_text())
-    b = json.loads((logs / "rate.b.log").read_text())
+    a = json.loads((logs / "coupling.a.log").read_text())
+    b = json.loads((logs / "coupling.b.log").read_text())
     assert len(a) == 2 and len(b) == 1 and not set(a) & set(b)
     assert set(a) | set(b) == set(cpus)
 
 
 def test_runs_wait_for_cpus_and_a_run_larger_than_the_list_still_runs(tmp_path):
     stamp = "import time; print(time.time()); time.sleep(0.3); print(time.time())"
-    runs = [rr.Run(f"rate.{i}", _py(stamp), 2) for i in ("a", "b")]
+    runs = [rr.Run(f"coupling.{i}", _py(stamp), 2) for i in ("a", "b")]
     runs.append(
-        rr.Run("rate.c", _py("import os; print(len(os.sched_getaffinity(0)))"), 9)
+        rr.Run("coupling.c", _py("import os; print(len(os.sched_getaffinity(0)))"), 9)
     )
     logs = tmp_path / "logs"
     codes = rr.schedule(runs, _cpus(3), log_dir=logs, prefix=[], poll_s=0.02)
-    assert codes == {"rate.a": 0, "rate.b": 0, "rate.c": 0}
-    a_end = float((logs / "rate.a.log").read_text().split()[1])
-    b_start = float((logs / "rate.b.log").read_text().split()[0])
+    assert codes == {"coupling.a": 0, "coupling.b": 0, "coupling.c": 0}
+    a_end = float((logs / "coupling.a.log").read_text().split()[1])
+    b_start = float((logs / "coupling.b.log").read_text().split()[0])
     assert b_start >= a_end
-    assert (logs / "rate.c.log").read_text().strip() == "3"
+    assert (logs / "coupling.c.log").read_text().strip() == "3"
 
 
 def test_only_artifacts_whose_sidecar_changed_are_checked(tmp_path):

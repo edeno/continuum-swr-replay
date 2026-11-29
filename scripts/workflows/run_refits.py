@@ -86,7 +86,6 @@ REPO = Path(__file__).resolve().parents[2]
 TABLES = "tables"
 GROUPS = {
     TABLES: "Tables (opt-in, --with-tables): the canonical tables the fits read.",
-    "rate": "Rate: how often events occur and what drives it, SWR against non-SWR.",
     "coupling": "Coupling: how strongly events couple to SWRs (ripple power), against the behavioral covariates.",
     "content": "Content: which arms events represent, what shapes that, and whether it differs for SWR events.",
     "behavior": "Behavior: whether content relates to what the animal does next.",
@@ -178,14 +177,14 @@ RUNS: tuple[Run, ...] = (
     _run("content.event_source.swr_patch", f"{_CL} --event-source SWR --hierarchy patch --brain-area HPC", 2, _CFS, threads=2),
     _run("content.event_source.mua_arm", f"{_CL} --event-source MUA --brain-area HPC", 2, _CFM, threads=2),
     _run("content.event_source.mua_patch", f"{_CL} --event-source MUA --hierarchy patch --brain-area HPC", 2, _CFM, threads=2),
-    # Draws the rate contrast and the content contrast side by side.
+    # Draws the arm and the patch content contrasts.
     _fig("content.fig.swr_contrast_coefs", "scripts/figures/plot_swr_contrast_coefs.py",
          ["content.swr_contrast.all"]),
     _fig("content.fig.uncertainty", "scripts/figures/generate_uncertainty_content_figure.py", ["content.uncertainty"]),
     _fig("content.fig.ladder", "scripts/replay_models/content/generate_replay_content_figures.py", [_ARM]),
     _fig("content.fig.pipeline_data_flow", "scripts/figures/generate_supp_pipeline_data_flow.py", [_ARM]),
     # Behavior. One suite per event source: the choice prediction (question 3.4), plus
-    # patch, per-stop rate, patch-switch and switch-aligned blocks on one common cohort.
+    # the patch, patch-switch and switch-aligned blocks.
     _run("behavior.event_source_suite.non_local", f"{_ES} --event-source non_local", 1, _RT),
     _run("behavior.event_source_suite.swr", f"{_ES} --event-source SWR", 1, _CFS),
     _run("behavior.event_source_suite.mua", f"{_ES} --event-source MUA", 1, _CFM),
@@ -610,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--only",
-        help="comma-separated run names or name prefixes (rate, content, behavior, "
+        help="comma-separated run names or name prefixes (coupling, content, behavior, "
         "content.swr_contrast, ...)",
     )
     parser.add_argument(

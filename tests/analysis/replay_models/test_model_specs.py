@@ -9,6 +9,7 @@ carry the event-length and within-stop-time controls.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -195,3 +196,34 @@ def test_every_comparison_rung_names_a_parent_on_its_own_candidate_set() -> None
             continue
         assert catalog[rung.parent].leaf_only == rung.leaf_only
         assert set(catalog[rung.parent].predictors) <= set(rung.predictors)
+
+
+# --- The immediate-switch flag is not a fitted predictor ----------------------
+
+NAMING_SCHEME = (
+    Path(__file__).resolve().parents[3]
+    / "docs/design/2026-08-21-covariate-naming-scheme.md"
+)
+
+
+def test_the_naming_ledger_and_the_content_ladder_agree_the_switch_flag_is_not_a_predictor() -> (
+    None
+):
+    """``did_last_completed_trip_switch_patch`` is often constant within a
+    session's complete-case cohort, which makes a design rank-deficient. The
+    rename ledger marks it as provenance, and no rung of the arm ladder fits it."""
+    rows = [
+        [cell.strip() for cell in line.strip().strip("|").split("|")]
+        for line in NAMING_SCHEME.read_text().splitlines()
+        if "| rename |" in line and "`did_last_completed_trip_switch_patch`" in line
+    ]
+    assert rows, "the rename ledger no longer records the switch flag"
+    for _legacy, _action, _canonical, role, _notes in rows:
+        assert role == "provenance", "the ledger still calls the flag a predictor"
+    for spec in ms.MODEL_HIERARCHY.values():
+        assert "did_last_completed_trip_switch_patch" not in spec.predictors, spec.name
+
+
+def test_the_dedicated_post_switch_patch_model_is_kept() -> None:
+    """The flag defines that analysis's cohort; it is not a nuisance coefficient."""
+    assert ms.MODEL_PATCH_SWITCH, "the post-switch patch model was removed"

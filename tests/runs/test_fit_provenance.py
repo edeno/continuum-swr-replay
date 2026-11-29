@@ -43,6 +43,7 @@ from continuum_swr_replay.tables.io import write_table
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONTENT = REPO_ROOT / "scripts" / "replay_models" / "content"
+CHOICE = REPO_ROOT / "scripts" / "replay_models" / "choice"
 FIGURES = REPO_ROOT / "scripts" / "figures"
 CONTRAST_AGGREGATION = (
     REPO_ROOT
@@ -616,6 +617,32 @@ def test_content_readers_default_to_refusing_a_stale_fit(reader):
 
     assert module.build_parser().parse_args([]).allow_stale is False
     assert module.build_parser().parse_args(["--allow-stale"]).allow_stale is True
+
+
+# The fitters that declare their input mapping as ``fit_input_paths()``. The
+# content runners read their tables through their cohort and contrast modules
+# (``test_content_contrast_fits_record_every_table_they_read`` covers the
+# contrast runner).
+FITTERS = [
+    CHOICE / "run_stay_leave.py",
+    CHOICE / "run_retrospective_alignment.py",
+]
+
+
+@pytest.mark.parametrize("fitter", FITTERS, ids=lambda path: path.stem)
+def test_fitters_record_every_table_they_read(fitter):
+    """The declared mapping is the whole set of tables the runner loads.
+
+    A new ``read_table`` that never reaches ``fit_input_paths()`` would leave an
+    input out of the sidecar, so the fit would pass the reader gate after that
+    table was regenerated.
+    """
+    mappings = _names_bound_to(fitter, "fit_input_paths")
+
+    assert mappings
+    assert _read_table_keys(fitter, mappings) == set(
+        _load_script(fitter).fit_input_paths()
+    )
 
 
 def _mapping_arguments(path: Path) -> dict[str, list[str]]:

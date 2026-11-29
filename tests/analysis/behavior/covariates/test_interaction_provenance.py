@@ -14,7 +14,12 @@ the canonical table builders and the simulator, the product entries of
   table-parity slice's tables and fit cohorts, every ladder predictor and every
   cataloged covariate, against ``data/interaction_provenance_answers.json`` --
   the answers the code gave at 436c4538. That includes the 13 table products no
-  ladder fits (:data:`UNFITTED_PRODUCTS`), which the timing check still refuses;
+  ladder fits (:data:`UNFITTED_PRODUCTS`), which the timing check still refuses.
+  On 2026-11-29 the file lost the 30 entries of the old per-bin rate design's
+  columns (``onset_lag*``, ``cross_lag*``, ``hist_rcos_*``, ``cross_hist_rcos_*``,
+  ``tc``, ``time_since_outcome_known_s``), whose catalog rows were removed with
+  that design; every other entry is the 436c4538 answer, so the 436c4538 in the
+  name of :data:`ANSWERS_436C4538` now names the answers of the entries kept;
 * the one intended difference: ``timing_of`` now lists every factor of a
   product, so eleven products whose old entry left out the arm or patch
   indicator gain it. The indicators are pre-outcome, so no verdict moves.
