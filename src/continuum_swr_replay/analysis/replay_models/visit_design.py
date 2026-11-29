@@ -35,7 +35,10 @@ ongoing, so the bins of the SWR and the No SWR designs are the same bins with
 the same exposure. Events must not overlap; overlapping events are refused. An
 event start of the modeled kind is counted in the bin that holds the at-risk
 time just before it (a bin is ``(left, right]`` for counting), so an event that
-starts on a bin edge is counted in the bin that ends there.
+starts on a bin edge is counted in the bin that ends there. A start with no
+at-risk time before it in its bin (it starts where an event of either kind, or
+a piece of analyzed time, ends) is not counted and is reported in the bins'
+``attrs`` (``n_starts_not_at_risk``, by reason).
 
 **Event history.** :func:`past_events_in_stop` gives, for each bin, the
 events of either kind in the bin's stop that ended by the bin's left edge, with
@@ -600,8 +603,12 @@ def past_events_in_stop(
     """The past events of each bin, of either kind, inside the bin's stop.
 
     An event is a past event of a bin when it lies in the bin's stop (its start
-    is inside the stop's span) and it ended by the bin's left edge, at most
-    ``max_lag_s`` before it: ``0 <= bin_start_s - event_end_s <= max_lag_s``.
+    is inside the stop's span; an event that runs past its stop's end stays in
+    the stop where it starts) and it ended by the bin's left edge, at most
+    ``max_lag_s`` before it: ``0 <= bin_start_s - event_end_s <= max_lag_s``,
+    each bound with a tolerance of 1e-5 s (an event that ends up to 1e-5 s
+    after the left edge, or up to 1e-5 s before the window, is kept; its
+    ``lag_from_end_s`` is then 0 or up to ``max_lag_s + 1e-5``).
     An event that ends inside the bin is not a past event of it (it is ongoing
     at the bin's left edge); it is a past event of the bins after it. History
     does not cross a stop boundary. Inside a stop it crosses the visit
@@ -613,15 +620,16 @@ def past_events_in_stop(
     ----------
     bins : pd.DataFrame
         One session's bins (:func:`visit_timebins`, before or after a
-        selection), with ``stop_id`` and ``bin_start_s``.
+        selection), with ``stop_id`` and ``bin_start_s`` and a unique index.
     events : pd.DataFrame
         The session's events, with ``event_start_s``, ``event_end_s`` and
-        ``is_swr``.
+        ``is_swr`` (boolean, no missing value).
     stop_table : pd.DataFrame
         The session's stops, with ``stop_id``, ``stop_start`` and
         ``stop_end``.
     max_lag_s : float
-        The longest lag from an event's end to the bin's left edge (s).
+        The longest lag from an event's end to the bin's left edge (s; finite,
+        >= 0).
 
     Returns
     -------
@@ -635,8 +643,10 @@ def past_events_in_stop(
     Raises
     ------
     ValueError
-        If an event's start lies in no stop of ``stop_table``, or a bin's
-        ``stop_id`` is not in it.
+        If the index of ``bins`` is not unique, ``max_lag_s`` is not finite
+        and >= 0, ``is_swr`` is not boolean or has a missing value, an event's
+        start lies in no stop of ``stop_table``, or a bin's ``stop_id`` is not
+        in it.
     """
     require_columns(bins, ["stop_id", "bin_start_s"], "bins (past events)")
     require_columns(
@@ -645,6 +655,18 @@ def past_events_in_stop(
     require_columns(
         stop_table, ["stop_id", "stop_start", "stop_end"], "stop_table (past events)"
     )
+    if not bins.index.is_unique:
+        raise ValueError("bins (past events) needs a unique index: bin_index names it")
+    if not (np.isfinite(max_lag_s) and max_lag_s >= 0):
+        raise ValueError(f"max_lag_s must be finite and >= 0: {max_lag_s!r}")
+    is_swr = events["is_swr"]
+    if (
+        is_swr.isna().any()
+        or pd.api.types.infer_dtype(is_swr, skipna=False) != "boolean"
+    ):
+        raise ValueError(
+            "events (past events): is_swr must be boolean with no missing value"
+        )
     stops = stop_table.sort_values("stop_start", kind="stable")
     stop_start = stops["stop_start"].to_numpy(dtype=float)
     stop_end = stops["stop_end"].to_numpy(dtype=float)

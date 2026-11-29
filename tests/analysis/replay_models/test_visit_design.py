@@ -478,6 +478,147 @@ def test_history_resets_at_a_stop_boundary() -> None:
     assert near_last["is_swr"].tolist() == [False]
 
 
+def _with_visit0_events(*rows: tuple[float, float, bool]) -> pd.DataFrame:
+    """The module's events plus in-visit events of visit 0 ``(start, end,
+    is_swr)``."""
+    extra = pd.DataFrame(
+        {
+            "event_start_s": [row[0] for row in rows],
+            "event_end_s": [row[1] for row in rows],
+            "is_swr": [row[2] for row in rows],
+            "visit_context": "in_visit",
+            "well_visit_id": pd.array([0] * len(rows), dtype="Int64"),
+            "time_since_visit_start_s": [row[0] - VISITS[0, 0] for row in rows],
+            "time_until_visit_end_s": [VISITS[0, 1] - row[0] for row in rows],
+        }
+    ).assign(**SESSION)
+    return pd.concat([_events(), extra], ignore_index=True)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [(11.7, 11.8), (11.65, 11.75)],
+    ids=["ends_on_a_bin_edge", "ends_inside_a_bin"],
+)
+def test_a_start_right_where_the_other_kind_ends_is_not_counted(
+    other: tuple[float, float],
+) -> None:
+    """An SWR start exactly where a No SWR event ends has no at-risk time
+    before it in its bin: the bin is dropped, the start is not counted and
+    ``attrs`` reports it with the reason ``after_event`` (the rule for a start
+    right after an event of its own kind)."""
+    start = other[1]
+    events = _with_visit0_events((*other, False), (start, start + 0.1, True))
+    base = _bins("SWR")
+    bins = _bins("SWR", events)
+    assert bins["count"].sum() == base["count"].sum()
+    assert bins.attrs["n_starts_not_at_risk"] == 1
+    np.testing.assert_allclose(bins.attrs["starts_not_at_risk_s"], [start])
+    assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 1
+    assert not np.isclose(bins["bin_start_s"], 11.7).any()
+
+
+def test_a_start_after_a_short_gap_is_counted_with_the_reduced_exposure() -> None:
+    """A No SWR event ends 4 ms (the shortest gap between events in the
+    tables) before an SWR start, in one 15 ms bin: the start is counted in
+    that bin, whose exposure is its length less both events' time in it."""
+    events = _with_visit0_events((11.75, 11.756, False), (11.76, 11.8, True))
+
+    def _swr(frame: pd.DataFrame) -> pd.DataFrame:
+        return visit_timebins(
+            _stop_table(),
+            frame,
+            _port_experiences(),
+            kind="SWR",
+            bin_s=RATE_BIN_S,
+            excluded_intervals=EXCLUDED,
+        )
+
+    bins, base = _swr(events), _swr(_events())
+    row = _bin_at(bins, 11.75)
+    assert row["count"] == 1
+    assert row["exposure"] == pytest.approx(RATE_BIN_S - 0.006 - 0.005)
+    assert bins["count"].sum() == base["count"].sum() + 1
+    assert bins.attrs["n_starts_not_at_risk"] == base.attrs["n_starts_not_at_risk"]
+
+
+def test_a_start_in_a_bin_partly_inside_the_other_kind_is_counted() -> None:
+    """A No SWR event 11.7 - 11.73 and an SWR start at 11.76 (to 11.79) in
+    the bin 11.7 - 11.8: the start is counted there, with the exposure less
+    both events' time."""
+    events = _with_visit0_events((11.7, 11.73, False), (11.76, 11.79, True))
+    row = _bin_at(_bins("SWR", events), 11.7)
+    assert row["count"] == 1
+    assert row["exposure"] == pytest.approx(BIN_S - 0.03 - 0.03)
+
+
+def test_past_events_name_their_bin_by_its_label() -> None:
+    """On a shuffled subset of the bins with a non-range index, ``bin_index``
+    is each bin's label, and the rows of each bin are those of the whole
+    frame."""
+    bins = _bins("SWR")
+    events = _events()
+    whole = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
+    subset = bins.sample(frac=0.5, random_state=0)
+    subset.index = subset.index * 10 + 7
+    part = past_events_in_stop(subset, events, _stop_table(), max_lag_s=5.0)
+    assert len(part) and set(part["bin_index"]) <= set(subset.index)
+    original = (part["bin_index"] - 7) // 10
+    expected = whole[whole["bin_index"].isin(original)]
+    pd.testing.assert_frame_equal(
+        part.assign(bin_index=original)
+        .sort_values(["bin_index", "event_end_s"])
+        .reset_index(drop=True),
+        expected.sort_values(["bin_index", "event_end_s"]).reset_index(drop=True),
+    )
+    # the lags are read from the labeled bin's left edge
+    np.testing.assert_allclose(
+        part["lag_from_end_s"],
+        subset.loc[part["bin_index"], "bin_start_s"].to_numpy() - part["event_end_s"],
+    )
+
+
+def test_past_events_refuse_bad_inputs() -> None:
+    bins = _bins("SWR")
+    events = _events()
+    stops = _stop_table()
+    with pytest.raises(ValueError, match="unique"):
+        past_events_in_stop(
+            pd.concat([bins, bins.iloc[:1]]), events, stops, max_lag_s=1.0
+        )
+    for lag in (-0.1, np.nan, np.inf):
+        with pytest.raises(ValueError, match="max_lag_s"):
+            past_events_in_stop(bins, events, stops, max_lag_s=lag)
+    with_nan = events.astype({"is_swr": object})
+    with_nan.loc[0, "is_swr"] = np.nan
+    with pytest.raises(ValueError, match="is_swr"):
+        past_events_in_stop(bins, with_nan, stops, max_lag_s=1.0)
+    with pytest.raises(ValueError, match="is_swr"):
+        past_events_in_stop(
+            bins,
+            events.assign(is_swr=events["is_swr"].astype(int)),
+            stops,
+            max_lag_s=1.0,
+        )
+    # max_lag_s 0 keeps only the events that end on the bin's left edge
+    zero = past_events_in_stop(bins, events, stops, max_lag_s=0.0)
+    assert (zero["lag_from_end_s"] == 0.0).all()
+
+
+def test_an_event_across_a_stop_boundary_belongs_to_the_stop_where_it_starts() -> None:
+    """No event of the tables crosses a stop's end (an event is immobile as a
+    whole; none of the 75,675 does), but the rule is defined: an event is in
+    the stop where it starts. One from 11.95 s (stop 101) to 12.6 s (inside
+    stop 102) ends after stop 101's last bin, so it is history of no bin:
+    stop 102's bins after 12.6 s do not see it."""
+    bins = _bins("SWR")
+    events = _with_visit0_events((11.95, 12.6, True))
+    past = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
+    later = (bins["stop_id"] == 102) & (bins["bin_start_s"] > 12.6)
+    assert later.any()
+    assert not np.isclose(past["event_start_s"], 11.95).any()
+
+
 def test_a_label_that_disagrees_with_the_visits_is_refused() -> None:
     events = _events()
     events.loc[events["event_start_s"] == 15.2, "visit_context"] = "in_visit"
