@@ -61,8 +61,19 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D26 | The models are not one chain that grows term by term. Three layers: a base model (the structure of a visit), one model for each question (the base plus that question's term), and one joint model with every term; each effect is reported alone and adjusted for the others | 12:08: "I guess one question is if all of these need to keep growing the same model? Is it best to have one big model?"; 12:13: "Ok" (to the author's three layers and "Do you want this structure?") |
 | D27 | The two new terms are curves: a curve over the trials since the reward rule changed, and a curve over the trials since a patch switch | 12:45: "Curve for both new terms" (to: the form "can be a straight slope, a step, or a short curve") |
 | D28 | The fit of one recording day takes the stiffness of each curve from the fit of its animal (same model, same kind); the day keeps its own curve | 14:47: "Animal stiffness" (to: "for the fit of one recording day, its own stiffness or its animal's?") |
+| D29 | The first ten visits of a session stay in every model; an earlier outcome that does not exist counts as neutral, neither reward nor omission | 15:07: "Keep" (to: "Drop them: every model leaves out the first ten visits of each session" or "Keep them: every model uses all visits, and an earlier outcome that does not exist counts as neutral, neither reward nor omission") |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
+
+- R13. D29 in the code: a past outcome is coded +1/2 (reward), -1/2 (omission), 0 (does not exist or is not
+  known), so "neutral" is exactly halfway; on bins with all ten lags known this is the 0/1 coding up to a
+  constant in the session's intercept. Every model of the series runs on the same rows; the counts record how
+  many bins and visits have a known outcome at each lag.
+- R14. From the review of the layers (2026-11-29): a unit with no omission visit still gets a reward-effect
+  curve (the bins before the pump on rewarded visits are `rew` = 0 too). By D1 nothing is refused; every record
+  stores the visits and at-risk seconds along the axis in three states (rewarded after the pump, rewarded
+  before the pump, omission visit). The bands of one unit are conditional on the penalties REML chose (no
+  correction is implemented); the docs say so.
 
 - R12. D28 in the code: the animal's fit of a model chooses the penalties by REML; each of its days (and a
   session fit, if one is run) is then fitted with those log penalties held (`VisitRateSettings.held_log_penalties`),
