@@ -19,7 +19,11 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     Poisson,
 )
 from continuum_swr_replay.analysis.regression.record import NoFit
-from continuum_swr_replay.analysis.regression.reml import SessionData, fit_at_penalties
+from continuum_swr_replay.analysis.regression.reml import (
+    SessionData,
+    fit_at_penalties,
+    select_penalties,
+)
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.simulation import draw_data_set
 from continuum_swr_replay.analysis.regression.support import Removed
@@ -2166,3 +2170,157 @@ def test_a_dropped_session_leaves_the_shared_fit_unchanged(cause, place) -> None
     )
     copy = f"(Intercept)@{'/'.join(keys[1])}"
     assert with_it.cohort_counts["rows_dropped"] == {copy: len(dropped)}
+
+
+def _clock_sessions(n_sessions: int, seed: int) -> dict:
+    """Sessions of Poisson counts on a smooth clock and a 0/1 slope ``r``."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for s in range(n_sessions):
+        n = 3000
+        clock = rng.uniform(0.0, 5.0, n)
+        r = (rng.uniform(size=n) < 0.5).astype(float)
+        exposure = np.full(n, 0.1)
+        mu = exposure * np.exp(1.0 + np.sin(clock) + 0.3 * r)
+        out[("sim", f"2026010{s}", "02_r1")] = pd.DataFrame(
+            {
+                "clock": clock,
+                "r": r,
+                "exposure": exposure,
+                "y": rng.poisson(mu).astype(float),
+                "unit": np.arange(n) // 30,
+            }
+        )
+    return out
+
+
+def test_reml_terms_choose_each_units_penalty_and_hold_the_others() -> None:
+    """With ``reml_terms``, each unit's smooth penalty is the one REML
+    chooses on that unit's rows (``reml.select_penalties`` with the weak
+    slope held), recorded as ``"set": "reml"``; the weak slope keeps its
+    fixed value; without ``reml_terms`` the fit is at the design's values."""
+    sessions = _clock_sessions(2, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    weak = log_penalty_from_prior_sd(2.0)
+    design = build_design(
+        [Smooth("clock", 0.0, 5.0, 12, 6.0), Slope("r", weak), Offset("exposure")],
+        pooled,
+        intercept=True,
+    )
+    records = _fit(
+        design, sessions, Poisson(), response="y", unit="unit", reml_terms=("s(clock)",)
+    )
+    fixed = _fit(design, sessions, Poisson(), response="y", unit="unit")
+    for record, rows in zip(records, sessions.values(), strict=True):
+        X, offset = design.session(rows)
+        data = SessionData(X, rows["y"].to_numpy(), offset)
+        blocks = list(design.blocks)
+        found = select_penalties(Poisson(), [data], blocks, held={1: weak})
+        assert record.log_penalty["s(clock)"]["set"] == "reml"
+        assert record.log_penalty["s(clock)"]["log_penalty"] == pytest.approx(
+            found.rho[0], abs=1e-6
+        )
+        assert record.log_penalty["r"] == {"set": "fixed", "log_penalty": weak}
+        np.testing.assert_allclose(
+            record.coef, found.sessions[0].fit.beta, rtol=0, atol=1e-6
+        )
+    assert all(r.log_penalty["s(clock)"]["set"] == "fixed" for r in fixed)
+    with pytest.raises(ValueError, match="not smooths or lag functionals"):
+        _fit(design, sessions, Poisson(), response="y", unit="unit", reml_terms=("r",))
+
+
+def _flat_by_sessions(seed: int) -> tuple[dict, object]:
+    """One session whose by-curve has no shape (a constant reward effect): its
+    REML optimum is the curve's null space, at the upper bound."""
+    rng = np.random.default_rng(seed)
+    n = 6000
+    clock = rng.uniform(0.0, 5.0, n)
+    r = (rng.uniform(size=n) < 0.5).astype(float)
+    exposure = np.full(n, 0.1)
+    mu = exposure * np.exp(1.0 + np.sin(clock) + 0.3 * r)
+    rows = pd.DataFrame(
+        {
+            "clock": clock,
+            "r": r,
+            "exposure": exposure,
+            "y": rng.poisson(mu).astype(float),
+            "unit": np.arange(n) // 30,
+        }
+    )
+    by = Category("r", (0, 1), 0, "none")
+    design = build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 12, 6.0),
+            Slope("r", log_penalty_from_prior_sd(2.0)),
+            Smooth("clock", 0.0, 5.0, 12, 6.0, by=by, levels=(1,)),
+            Offset("exposure"),
+        ],
+        rows,
+        intercept=True,
+    )
+    return {("sim", "20260101", "02_r1"): rows}, design
+
+
+def test_a_flat_curve_at_the_upper_bound_keeps_the_warm_start(monkeypatch) -> None:
+    """A by-curve with no shape: the warm start ends at the upper bound with
+    the score flat or falling toward it, and is kept with no call of the grid
+    search; its fit equals the grid path's (to 1e-4 in each coefficient and
+    0.01 in the score). A warm start that does not converge falls back to the
+    grid (one call)."""
+    from continuum_swr_replay.analysis.regression import sessions as loop
+
+    sessions, design = _flat_by_sessions(3)
+    calls = []
+    grid = loop.select_penalties
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return grid(*args, **kwargs)
+
+    monkeypatch.setattr(loop, "select_penalties", counted)
+    terms = ("s(clock)", "s(clock):r=1")
+    (warm,) = _fit(
+        design, sessions, Poisson(), response="y", unit="unit", reml_terms=terms
+    )
+    entry = warm.log_penalty["s(clock):r=1"]
+    assert entry["search"] == "warm start" and entry["at_boundary"] and not calls
+
+    def failing(*args, **kwargs):
+        raise ValueError("did not converge")
+
+    monkeypatch.setattr(loop, "refine_penalties", failing)
+    (gridded,) = _fit(
+        design, sessions, Poisson(), response="y", unit="unit", reml_terms=terms
+    )
+    assert len(calls) == 1 and gridded.log_penalty["s(clock)"]["search"] == "grid"
+    np.testing.assert_allclose(warm.coef, gridded.coef, rtol=0, atol=1e-4)
+    assert warm.log_penalty["s(clock)"]["score"] == pytest.approx(
+        gridded.log_penalty["s(clock)"]["score"], abs=0.01
+    )
+
+
+def test_a_warm_start_at_the_lower_bound_or_rising_falls_back() -> None:
+    """The rule: a chosen block at the lower bound, or at the upper bound
+    with the score still rising toward it, or a score worse than at the start,
+    sends the search to the grid."""
+    from types import SimpleNamespace
+
+    from continuum_swr_replay.analysis.regression.sessions import _warm_start_accepted
+
+    lo, hi = LOG_PENALTY_BOUNDS
+
+    def found(rho, gradient, score=0.0, start=1.0):
+        return SimpleNamespace(
+            rho=np.array(rho),
+            gradient=np.array(gradient),
+            score=score,
+            search=SimpleNamespace(
+                at_boundary=np.array([r in (lo, hi) for r in rho]), start_score=start
+            ),
+        )
+
+    assert _warm_start_accepted(found([3.0, hi], [0.0, -1e-6]), [0, 1])
+    assert not _warm_start_accepted(found([3.0, lo], [0.0, 0.0]), [0, 1])
+    assert not _warm_start_accepted(found([3.0, hi], [0.0, 0.5]), [0, 1])
+    assert not _warm_start_accepted(found([3.0, hi], [0.0, -1.0], score=2.0), [0, 1])
+    assert _warm_start_accepted(found([3.0, 5.0], [0.0, 0.0]), [0, 1])

@@ -21,7 +21,7 @@ given:
   the mean and SD taken on the stated role's rows (a change per pooled SD);
 - :class:`CoefficientContrast`: a sum of named coefficients less another sum.
 
-The rate model has no member: it has no declared time window (the
+The rate series has no member: it has no declared time window (the
 convention's thirty-first round); its reward effect is a curve, shown with
 its band (``rate.visit_rate``).
 
@@ -160,16 +160,14 @@ class Estimand:
 
 
 BASELINES: dict[str, tuple[str, ...]] = {
-    "visit_rate_A": ("(Intercept)",),
-    "visit_rate_D": ("(Intercept)",),
     "role_content": ("candidate_arm",),
     "role_content_uncertainty": ("candidate_arm",),
     "role_content_next": ("candidate_arm",),
 }
-"""Each model's baseline terms, copied for each session in a fit of several
-sessions (``regression.terms``, "Baselines"): the rate models' intercept
-(they have no declared test), the content models' arm category. No declared
-contrast reads one."""
+"""Each declared model's baseline terms, copied for each session in a fit of
+several sessions (``regression.terms``, "Baselines"): the content models' arm
+category. No declared contrast reads one. The rate series has no declared
+test; its baseline is ``rate.visit_rate.BASELINE``."""
 
 _LEAVING = "s(time_until_visit_end_s)"
 _RECENCY = "s(log_trials_since_last_visit)"

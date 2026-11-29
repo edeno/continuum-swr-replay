@@ -94,7 +94,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.runs.threads import pool_context
-from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
+from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns, unit_key
 
 from .contrasts import evaluate_contrast
 from .likelihoods import (
@@ -127,6 +127,7 @@ __all__ = [
     "SimulationResult",
     "bootstrap_seeds",
     "data_seed",
+    "fit_model",
     "draw_data_set",
     "planted_value",
     "prepare_draws",
@@ -169,6 +170,18 @@ class Model:
         several sessions; a fit's ``c`` is :meth:`.terms.Design.contrast_on`).
     fit_by : {"session", "day", "animal"}
         The unit of the fit.
+    reml_terms : tuple of str
+        The curves whose penalties REML chooses in each unit's fit
+        (:func:`.sessions.fit_sessions`); empty: every penalty is the
+        design's.
+    unit_design : callable or None
+        ``rows of one unit (its sessions' rows, joined) -> Design``: each unit
+        of the fit is fitted with its own design, built on its own rows, as
+        a model that centers each unit on its own rows fits it; ``design``
+        then serves the checks and the planted coefficients (its coefficient
+        names must be every unit design's). None: every unit takes
+        ``design``. It must be a module-level function or a partial of one,
+        so that a process pool can send it.
     """
 
     name: str
@@ -178,6 +191,8 @@ class Model:
     unit: str
     estimands: Mapping[str, np.ndarray]
     fit_by: FitBy = "session"
+    reml_terms: tuple[str, ...] = ()
+    unit_design: Callable[[pd.DataFrame], Design] | None = None
 
     def __post_init__(self) -> None:
         n_coef = len(self.design.coef_names)
@@ -764,6 +779,41 @@ def _without_weak_penalty(design: Design) -> Design:
     )
 
 
+def fit_model(
+    model: Model, sessions: Mapping[SessionKey, pd.DataFrame], *, kind: str, weak=True
+) -> list[FitRecord]:
+    """The model's records on ``sessions``, as a run fits them: one fit of
+    every unit with ``model.design``, or each unit with its own design
+    (``unit_design``), REML for ``model.reml_terms``; with ``weak`` False,
+    without the weak penalty of simple terms (the unit targets)."""
+
+    def fit(design, own):
+        return fit_sessions(
+            design if weak else _without_weak_penalty(design),
+            own,
+            model.likelihood,
+            model=model.name,
+            kind=kind,
+            response=model.response,
+            unit=model.unit,
+            table_sha256={},
+            fit_by=model.fit_by,
+            reml_terms=model.reml_terms,
+        )
+
+    if model.unit_design is None:
+        return fit(model.design, sessions)
+    units: dict[tuple, list[SessionKey]] = {}
+    for key in sessions:
+        units.setdefault(unit_key(key, model.fit_by), []).append(key)
+    records = []
+    for keys in units.values():
+        own = {key: sessions[key] for key in keys}
+        rows = pd.concat([own[key] for key in keys], ignore_index=True)
+        records += fit(model.unit_design(rows), own)
+    return records
+
+
 def _unit_targets(
     model: Model,
     sessions: Mapping[SessionKey, pd.DataFrame],
@@ -774,16 +824,11 @@ def _unit_targets(
     off, reduced over the units; NaN under the Bernoulli and the Gaussian."""
     if isinstance(model.likelihood, (Bernoulli, Gaussian)):
         return dict.fromkeys(model.estimands, np.nan)
-    records = fit_sessions(
-        _without_weak_penalty(model.design),
+    records = fit_model(
+        model,
         _DataSet(sessions, model.response, means),
-        model.likelihood,
-        model=model.name,
         kind="target",
-        response=model.response,
-        unit=model.unit,
-        table_sha256={},
-        fit_by=model.fit_by,
+        weak=False,
     )
     _, estimates = _session_rows(model, records, {})
     return {
@@ -833,17 +878,7 @@ def _run_task(
     seeds = iter(bootstrap_seeds(simulation.seed, s, i, sum(n_estimands)))
     data_set_rows, session_rows = [], []
     for model in models:
-        records = fit_sessions(
-            model.design,
-            data,
-            model.likelihood,
-            model=model.name,
-            kind=scenario.name,
-            response=model.response,
-            unit=model.unit,
-            table_sha256={},
-            fit_by=model.fit_by,
-        )
+        records = fit_model(model, data, kind=scenario.name)
         target = (
             targets[s, model.name]
             if means is None
