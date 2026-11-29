@@ -59,6 +59,7 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D24 | Two more questions are asked: does the rate change after the reward rule changes (trials since the covert change), and on the first visits after a patch switch | 12:08: "Both questions make sense to ask" |
 | D25 | The weak penalty stays on the reward level and on every simple coefficient that is read (the decision of 2026-11-23 holds) | 12:08: "I think weak penalty is good to keep things bounded to plausible levels and stable" |
 | D26 | The models are not one chain that grows term by term. Three layers: a base model (the structure of a visit), one model for each question (the base plus that question's term), and one joint model with every term; each effect is reported alone and adjusted for the others | 12:08: "I guess one question is if all of these need to keep growing the same model? Is it best to have one big model?"; 12:13: "Ok" (to the author's three layers and "Do you want this structure?") |
+| D27 | The two new terms are curves: a curve over the trials since the reward rule changed, and a curve over the trials since a patch switch | 12:45: "Curve for both new terms" (to: the form "can be a straight slope, a step, or a short curve") |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
@@ -144,8 +145,8 @@ The base model is B6 (all of the above).
 | Q-surprise | value and `rew:value` (R3) | Does a reward change the rate more when it was not expected? |
 | Q-drift | drift over the session, `s(trial)` (D19) | Does the rate change slowly over the session? |
 | Q-uncertainty | uncertainty of the belief about the visited well (R2); also fitted with the drift (D19) | Are events more frequent when the animal is unsure about this well? |
-| Q-rule-change | trials since the reward rule changed, `trials_since_block_change` (D24) | Does the rate change after the reward rule changes? |
-| Q-patch-switch | the first visits after a patch switch, `is_periswitch_post` (D24) | Does the rate differ just after the animal moves to a new patch? |
+| Q-rule-change | a curve over the trials since the reward rule changed, `s(since_rule_change)` (D24, D27; column `trials_since_block_change`) | Does the rate change after the reward rule changes? |
+| Q-patch-switch | a curve over the trials since the animal moved to the present patch, `s(since_patch_switch)` (D24, D27) | Does the rate differ just after the animal moves to a new patch? |
 
 **Layer 3, the joint model:** the base plus every term of layer 2.
 
@@ -167,8 +168,8 @@ Q-value:         base + value
 Q-surprise:      base + value + rew:value
 Q-drift:         base + s(trial)
 Q-uncertainty:   base + uncert            # and: base + s(trial) + uncert
-Q-rule-change:   base + since_rule_change
-Q-patch-switch:  base + after_patch_switch
+Q-rule-change:   base + s(since_rule_change)
+Q-patch-switch:  base + s(since_patch_switch)
 joint:           base + every term above
 # the kind, on events only:
 gam(is_swr ~ <terms>, family = binomial)
@@ -178,8 +179,12 @@ gam(is_swr ~ <terms>, family = binomial)
 kind ongoing. `t_arr`: time since the first poke-in, `t_leave`: time until the final poke-out, both on the log
 axis `log(t + 0.1 s)` (R7). `rew`: 1 from the pump onset of this visit on, else 0 (D12). `H_self`, `H_other`:
 past events. `R_past`: the outcomes of the ten visits before (lag 1 = the visit before). `value`, `uncert`: R1, R2.
-Whether Q-rule-change and Q-patch-switch are a slope, a step or a short curve is not decided (ask the lead with
-the planning simulation's evidence).
+Q-rule-change and Q-patch-switch are curves (D27), with the stiffness chosen by REML as for every curve. The
+author's readings: the patch-switch curve runs over the trials AFTER the switch only (the trials before a switch
+use the future and belong to the stay-or-leave model); its axis is the count of trials since the animal entered
+the present patch, to be built or read (`periswitch_index_trials` is stored for a window around a switch: task
+5 checks its range and builds the full count if needed); the range and scale of both axes are settled with the
+counts along the axis and the planning simulation.
 
 What the planning simulation showed (simulation numbers, not results;
 `.claude/research/2026-11-20-regression-prototypes/rate_series_planning_sim/`): the slopes (value, uncertainty,
