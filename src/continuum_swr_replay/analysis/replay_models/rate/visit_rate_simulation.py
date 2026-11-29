@@ -112,6 +112,7 @@ from continuum_swr_replay.analysis.regression.simulation import (
     Simulation,
     SimulationResult,
 )
+from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Smooth,
@@ -758,14 +759,20 @@ def _estimands(design, settings: vr.VisitRateSettings) -> dict[str, np.ndarray]:
 def estimand_support(
     record, sessions: Mapping[SessionKey, pd.DataFrame], *, settings
 ) -> dict[str, bool]:
-    """The window support rule (``visit_rate.window_support``) of the
-    by-outcome form's estimands in one unit, Q1b with Q1's reads at the 1 to
-    2 s reference: the engine's ``Model.support``, so that the simulation
-    gives no value where the statistics give none."""
+    """Whether each of the by-outcome form's estimands meets the conventional
+    threshold in one unit: every part of every window read
+    (``visit_rate.window_support``) has at least ``support.MIN_UNITS``
+    visits; Q1b with Q1's reads at the 1 to 2 s reference. The engine's
+    ``Model.support``: a unit below it keeps its value, marked beside it, as
+    the statistics keep it (``visit_rate_statistics.summarize_estimands``
+    applies no threshold by default; ``min_visits=MIN_UNITS`` is this one)."""
     reads = dict(vr.window_reads(settings))
     reads["Q1b"] = vr.window_reads(replace(settings, q1_reference_s=(1.0, 2.0)))["Q1"]
     found = vr.window_support(list(sessions.values()), settings, reads)
-    return {name: entry["supported"] for name, entry in found.items()}
+    return {
+        name: all(r["visits"] >= MIN_UNITS for r in entry["reads"])
+        for name, entry in found.items()
+    }
 
 
 def _settings(

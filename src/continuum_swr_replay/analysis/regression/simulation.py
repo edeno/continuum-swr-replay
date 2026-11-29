@@ -73,7 +73,9 @@ The tables of a run (:class:`SimulationResult`):
   its numbers of sessions and events, the fit's ``status`` and ``no_fit``, the
   estimate and its standard error, ``without_value`` (empty when the unit has
   a value; otherwise the record's ``no_fit`` code, or the ``left_out`` code
-  of the first coefficient of the estimand that the fit left out) and the
+  of the first coefficient of the estimand that the fit left out),
+  ``below_support`` (True where the model's own hook, ``Model.support``, says
+  the unit is below its conventional threshold; the value is kept) and the
   record's ``edf``;
 - ``data_sets``: one row per (scenario, model, data set, estimand): the two
   planted values, ``unit_summary``'s estimate, interval and day-level p, the
@@ -170,16 +172,17 @@ class Model:
     fit_by : {"session", "day", "animal"}
         The unit of the fit.
     support : callable or None
-        The model's own support of its estimands in a unit, beyond the
-        fitter's: ``support(record, sessions)``, the unit's
-        :class:`.record.FitRecord` and its sessions' rows (those with rows in
-        the fit, keyed by session) -> estimand name -> whether it has support
-        there; an estimand it does not name has support. A unit without
-        support has no value for that estimand, for the cause ``support``
-        (``Removed.SUPPORT``), as the model's own statistics report it. It
-        reads no outcome, so the unit target leaves out the same units. A
-        module-level function (or a ``functools.partial`` of one), so that a
-        process pool can send it. None: only the fitter's.
+        Whether a unit's data meet the model's own conventional threshold for
+        each estimand, beyond the fitter's support rule: ``support(record,
+        sessions)``, the unit's :class:`.record.FitRecord` and its sessions'
+        rows (those with rows in the fit, keyed by session) -> estimand name
+        -> whether the unit meets it; an estimand it does not name meets it.
+        It is a description, not a filter (the thirtieth round: no threshold
+        before the last step): a unit below it keeps its value, and the
+        ``sessions`` table marks it ``below_support``; the reductions use
+        every value. It reads no outcome. A module-level function (or a
+        ``functools.partial`` of one), so that a process pool can send it.
+        None: no unit is marked.
     """
 
     name: str
@@ -670,8 +673,8 @@ def _n_sessions(record: FitRecord) -> int:
 def _model_support(
     model: Model, record: FitRecord, sessions: Mapping[SessionKey, pd.DataFrame]
 ) -> Mapping[str, bool]:
-    """The model's own support of its estimands in one unit (``Model.support``);
-    every estimand has it without a hook."""
+    """Whether one unit meets the model's own threshold for each estimand
+    (``Model.support``); every estimand meets it without a hook."""
     if model.support is None:
         return {}
     keys = [
@@ -693,12 +696,10 @@ def _session_rows(
     rows, estimates = [], {name: [] for name in model.estimands}
     for record in records:
         coef, vcov = np.asarray(record.coef), np.asarray(record.vcov)
-        supported = _model_support(model, record, sessions)
+        meets = _model_support(model, record, sessions)
         for name, c in model.estimands.items():
             left = [record.left_out[n] for n in model.used(c) if n in record.left_out]
             cause = record.no_fit or (left[0] if left else "")
-            if not cause and not supported.get(name, True):
-                cause = Removed.SUPPORT.value
             estimate, se = np.nan, np.nan
             if not cause:
                 contrast = evaluate_contrast(
@@ -719,6 +720,7 @@ def _session_rows(
                     "status": record.status,
                     "no_fit": record.no_fit,
                     "without_value": cause,
+                    "below_support": not meets.get(name, True),
                     "estimate": estimate,
                     "se": se,
                     "edf": record.edf,

@@ -285,10 +285,10 @@ def test_the_curves_are_calibrated_at_the_unit() -> None:
 
 def test_the_engine_reads_the_window_support_rule() -> None:
     """Visits after an omission of 2.5 to 5.9 s: Q2's 6 to 8 s part has no
-    row after an omission in any unit, so the engine reports every unit
-    without a value of Q2 for the cause ``support`` (the rule of
-    ``visit_rate.window_support``, the one the statistics read); the onset
-    test keeps a value in every unit."""
+    row after an omission in any unit, so the engine marks every unit's Q2
+    ``below_support`` (the counts of ``visit_rate.window_support`` against
+    ``support.MIN_UNITS``) and keeps its value, as the statistics keep it;
+    the onset test is not marked."""
     run = vs.simulation(
         False,
         1,
@@ -301,12 +301,15 @@ def test_the_engine_reads_the_window_support_rule() -> None:
         },
     )
     assert all(m.support is not None for m in run.models)
-    summary = engine.run(run, scenarios=["constant_ratio"]).summary.set_index(
-        "estimand"
-    )
-    assert summary.loc["Q2", "without_value_support"] == 1.0
-    assert summary.loc["Q2", "share_without_value"] == 1.0
+    result = engine.run(run, scenarios=["constant_ratio"])
+    summary = result.summary.set_index("estimand")
+    assert summary.loc["Q2", "without_value_support"] == 0.0
+    assert summary.loc["Q2", "share_without_value"] == 0.0
     assert summary.loc["Q2-onset", "share_without_value"] == 0.0
+    units = result.sessions.set_index("estimand")
+    assert units.loc["Q2", "below_support"].all()
+    assert np.isfinite(units.loc["Q2", "estimate"]).all()
+    assert not units.loc["Q2-onset", "below_support"].any()
 
 
 def test_the_drop_before_small_movements_is_in_the_list() -> None:
