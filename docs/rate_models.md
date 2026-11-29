@@ -19,15 +19,40 @@ content, [models_table.md](models_table.md)).
 `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py` fits the
 rate of event starts on the in-visit time bins of
 `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
-(`visit_timebins`): Poisson with the offset `log(exposure)`, one fit for each
-unit of the fit (a recording day or an animal) and each kind (SWR, No SWR), by
-the shared fitter (`analysis/regression/`). The module docstring gives the
-terms, the settings and the cohort step. Its statistics are in
-`rate/visit_rate_statistics.py`, its simulation in `rate/visit_rate_simulation.py`
-and `rate/visit_rate_scenarios.py`.
+(`visit_timebins`, 15 ms): Poisson with the offset `log(exposure)`, one fit for
+each unit of the fit (a recording day or an animal) and each kind (SWR, No SWR),
+each session with its own intercept, by the shared fitter (`analysis/regression/`).
+The module docstring gives the terms, the settings and the cohort step. Its
+statistics are in `rate/visit_rate_statistics.py`, its simulation in
+`rate/visit_rate_simulation.py` and `rate/visit_rate_scenarios.py`.
 
-A series of models is planned on it, one step for each question, each step
-adding one term. A step is in this file when its code exists.
+The rate questions are asked by a series of models in three layers
+([rate_series.md](rate_series.md), which mirrors `visit_rate.MODELS`): the base
+B0 to B6 (session; the arrival curve `s(t_arr)`; the outcome `rew`; the
+reward-effect curve `s(t_arr, by = rew)`; the leaving curve `s(t_leave)`; the
+history of the same and of the other kind), one model for each question (the
+base and that question's term), and the joint model. `rew` is 1 from the pump
+onset of this visit on, 0 before it and 0 on a visit with no reward; the outcomes
+of earlier visits are the reward history (lag 1 the visit before; +1/2 a reward,
+-1/2 an omission, 0 where the session has no such visit). The reward effect at a
+time since arrival is the coefficient of `rew` (the mean effect over the unit's
+rewarded bins, each bin once) plus the reward-effect curve. Where no visit with
+no reward has data, the reward effect compares the rows after the pump only with
+those before it, and where neither has data the penalty sets the curve; each
+point of the curve carries the visits and at-risk seconds of the three states (a
+visit with no reward, a rewarded visit before the pump, after it).
+
+Every curve over time is on the log axis `log(t + 0.1 s)` (0.05 and 0.25 s are
+the sensitivity pair), and is reported in seconds at points even on that axis.
+An animal's fit chooses each curve's stiffness by REML; a day's fit holds the
+stiffness its animal's fit chose (lead, 2026-11-29: "Animal stiffness"). The
+coefficient of `rew` has the weak penalty (prior SD 2; 1 and 4 beside it). Each
+unit's design is built on its own rows. The bands of a unit are conditional on
+the chosen stiffness, and the band across units resamples the units' estimates:
+no correction for the choice of the stiffness is implemented. Built now: B0 to
+B4; the other models wait for their terms. No real fit of the series has been
+read. The decisions are in the thirty-second round of
+`docs/design/2026-11-20-regression-convention-and-figure04.md`.
 
 ## Model-free rates on the visit clocks
 

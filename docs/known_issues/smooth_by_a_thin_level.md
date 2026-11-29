@@ -60,11 +60,12 @@ The rate series meets the first case and, in practice, not the second.
   `rew` fails the support rule and is left out, so the unit's reward effect has no value;
   the reward-effect curve stays in the fit, fitted from those visits. The counts along the
   arrival clock (`visit_rate.axis_counts`, held in each record) show where those visits
-  are, at each 0.1 s point and for each value of `rew`. The model has no threshold of its
+  are, in the cell of each point (even on the log axis) and for each state (a visit with no
+  reward, a rewarded visit before its pump, after it). The model has no threshold of its
   own on them (the thirtieth round).
-- **A unit with no reward**: the reward-effect curve has zero columns there and fails the
-  support rule, and so does `rew`; the unit is fitted with its shared arrival curve
-  (`test_visit_rate.py::test_a_unit_without_a_rewarded_row_is_centered_on_the_run`).
+- **A unit with no reward**: its design, built on its own rows, leaves the reward-effect curve
+  out, and `rew` fails the support rule; the unit is fitted with its shared arrival curve
+  (`test_visit_rate.py::test_a_unit_without_a_reward_leaves_out_the_reward_effect_curve`).
 - **The mirror case** needs every in-visit bin of a unit to have `rew` 1, so every pump
   onset at or before its visit's first bin starts; a bin that starts at the first poke-in
   and holds the pump onset has `rew` 0, so this is not expected. It is not handled.

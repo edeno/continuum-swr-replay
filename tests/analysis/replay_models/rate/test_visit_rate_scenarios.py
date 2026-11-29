@@ -90,17 +90,14 @@ def test_a_ratio_that_differs_between_sessions_and_animals(make_visit_rows) -> N
 
 
 def _poisson_steps(
-    rows: pd.DataFrame, expected: np.ndarray, *, arrival_cell_s: float
+    rows: pd.DataFrame, expected: np.ndarray, *, edges: np.ndarray
 ) -> tuple[dict, float]:
     """An independent maximum-likelihood fit by Newton's method of
-    ``expected`` on indicators of the arrival cells (``floor(clock /
-    width)``, the clock clamped at 20 s), ``rew``, the intercept and the
-    offset ``log(exposure)``: each arrival cell's step and the coefficient
-    of ``rew``."""
+    ``expected`` on indicators of the arrival cells of ``edges``, ``rew``,
+    the intercept and the offset ``log(exposure)``: each arrival cell's step
+    and the coefficient of ``rew``."""
     reward = rows[vr.REWARD].to_numpy().astype(float)
-    a_cell = np.floor(
-        np.minimum(rows[vr.ARRIVAL].to_numpy(), 20.0) / arrival_cell_s
-    ).astype(int)
+    a_cell = np.searchsorted(edges, rows[vr.ARRIVAL].to_numpy(), side="right") - 1
     a_levels = sorted(set(a_cell))
     columns = [np.ones(len(rows))]
     columns += [(a_cell == level).astype(float) for level in a_levels[1:]]
@@ -119,6 +116,17 @@ def _poisson_steps(
     return arrival, float(beta[-1])
 
 
+def test_the_projection_cells_are_even_on_the_log_axis() -> None:
+    """The arrival cells of the projection are even on ``log(t + c)`` from
+    0 to 20 s, with one cell beyond, so a fast rise after arrival has cells
+    in its first tenth of a second."""
+    edges = scenarios.arrival_cell_edges()
+    assert edges[0] == 0.0 and edges[-2] == 20.0 and np.isinf(edges[-1])
+    steps = np.diff(np.log(edges[:-1] + vr.AXIS_CONSTANT_S))
+    np.testing.assert_allclose(steps, steps[0])
+    assert (edges < 0.1).sum() >= 5
+
+
 def test_a_rate_table_truth(make_visit_rows) -> None:
     """A table whose rates change with both clocks and ``rew``: the truth
     equals an independent Poisson fit of the planted expected counts on
@@ -129,21 +137,22 @@ def test_a_rate_table_truth(make_visit_rows) -> None:
     leaving_edges = np.array([0.0, 0.2, 1.2, np.inf])
     rates = np.random.default_rng(0).uniform(0.2, 3.0, (2, 4, 3))
     table = scenarios.RateTable(rates, arrival_edges, leaving_edges)
-    planted = scenarios.rate_table_truth(rows, table, arrival_cell_s=0.5)
+    planted = scenarios.rate_table_truth(rows, table, arrival_cells=12)
+    edges = scenarios.arrival_cell_edges(12)
     outcome, a, u = table.cells(rows)
     expected = rows[vr.EXPOSURE].to_numpy() * rates[outcome, a, u]
     assert planted.expected == pytest.approx(expected)
-    arrival, beta = _poisson_steps(rows, expected, arrival_cell_s=0.5)
+    arrival, beta = _poisson_steps(rows, expected, edges=edges)
     assert planted.pooled == pytest.approx({COEF: beta}, abs=1e-8)
     projection = scenarios.poisson_projection(
-        rows, expected, rows[vr.EXPOSURE].to_numpy(), arrival_cell_s=0.5
+        rows, expected, rows[vr.EXPOSURE].to_numpy(), arrival_cells=12
     )
     first = min(arrival)
     for cell, step in arrival.items():
         got = projection.arrival[cell] - projection.arrival[first]
         assert got == pytest.approx(step, abs=1e-8)
     assert projection.beta == pytest.approx(beta, abs=1e-8)
-    scaled = scenarios.rate_table_truth(rows, table, total=100.0, arrival_cell_s=0.5)
+    scaled = scenarios.rate_table_truth(rows, table, total=100.0, arrival_cells=12)
     assert scaled.expected.sum() == pytest.approx(100.0)
     assert scaled.pooled == pytest.approx(planted.pooled, abs=1e-8)
     rebuilt = scenarios.rate_table_from_bins(

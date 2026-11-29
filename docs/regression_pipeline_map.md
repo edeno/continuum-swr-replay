@@ -1590,13 +1590,13 @@ Model-free event-start rates on the three visit clocks, and how stops end.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `curve_terms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `VisitRateFit`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `curve_terms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 
 Planted scenarios of the visit rate series' step B2, as pure functions of the rows.
 
-`interpolated_curve`, `PlantedClocks`, `Planted`, `Projection`, `poisson_projection`, `no_effect`, `constant_ratio`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`
+`interpolated_curve`, `PlantedClocks`, `Planted`, `arrival_cell_edges`, `Projection`, `poisson_projection`, `no_effect`, `constant_ratio`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_simulation.py`
 

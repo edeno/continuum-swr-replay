@@ -149,23 +149,23 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        One row per unit, axis, grid point and outcome: the unit's key,
+        One row per unit, axis, grid point and state: the unit's key,
         ``fit_by``, ``kind``, ``model``, ``axis`` (a clock column, the visit
         index, or the reward-history curve's term), ``point`` (the grid
         point: s on a clock, the visit index on the drift, the lag on the lag
-        axis), ``outcome`` (``"not_rewarded"`` or ``"rewarded"``: the value
-        of ``rew``; on the lag axis, the outcome at that lag), ``visits`` and
-        ``at_risk_s``. A clock's
-        point holds the rows from it to the next point, the last point the
-        rows at or beyond it. The counts are of the unit's rows, whether or
-        not its fit is kept.
+        axis), ``state`` (on a time axis one of ``visit_rate.STATES``: an
+        omission visit, a rewarded visit before its pump onset, after it; on
+        the lag axis the past outcome: ``omission``, ``rewarded`` or
+        ``unknown``), ``visits``, ``bins`` and ``at_risk_s``. A clock's point
+        holds the rows of its cell (``visit_rate.clock_cells``), the last
+        cell also those beyond the clock's range. The counts are of the
+        unit's rows, whether or not its fit is kept.
     """
     rows = []
     for record in _records(fit):
         for axis, counted in record.cohort_counts[AXIS_COUNTS].items():
-            for outcome, visits in counted["visits"].items():
-                seconds = counted["at_risk_s"][outcome]
-                for point, n, t in zip(counted["grid"], visits, seconds, strict=True):
+            for state, visits in counted["visits"].items():
+                for j, point in enumerate(counted["grid"]):
                     rows.append(
                         {
                             **_key(record),
@@ -173,9 +173,10 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
                             "model": fit.model,
                             "axis": axis,
                             "point": point,
-                            "outcome": outcome,
-                            "visits": n,
-                            "at_risk_s": t,
+                            "state": state,
+                            "visits": visits[j],
+                            "bins": counted["bins"][state][j],
+                            "at_risk_s": counted["at_risk_s"][state][j],
                         }
                     )
     return pd.DataFrame(rows)
@@ -383,33 +384,46 @@ def _curve_rows(
     grid: np.ndarray,
     name: str,
     seed: int,
+    terms: Sequence[str],
 ) -> pd.DataFrame:
     """One row per unit and grid point of the curve ``C @ beta`` (``C`` from
     the unit's design, ``C_of(design)``) with its simultaneous band (``low``,
     ``high``; ``bands.simultaneous_band``) and its pointwise band
     (``pointwise_low``, ``pointwise_high``: the estimate plus or minus the
     normal quantile of ``BAND_LEVEL`` times ``se``); NaN for a unit without
-    a kept fit or with the curve left out."""
+    a kept fit, with the curve left out, or whose design lacks a term of
+    ``terms`` (the design terms ``C`` reads). Beside each point, how the
+    penalty of the last of ``terms`` was set (``penalty_set``,
+    ``log_penalty``, ``at_boundary``: the record's ``log_penalty`` entry).
+
+    The bands of a unit are conditional on the penalties REML chose: they
+    do not include the uncertainty of the choice of the smoothing parameters
+    (no such correction is implemented)."""
     rows = []
     for record in _records(fit):
         design = fit.design_of(record)
-        C_fit = np.stack(
-            [design.contrast_on(c, record.coef_names) for c in C_of(design)]
-        )
+        C = C_of(design) if all(t in design.by_name for t in terms) else None
         beta = np.asarray(record.coef, dtype=float)
-        used = np.any(C_fit != 0.0, axis=0)
-        if _kept(record) and np.isfinite(beta[used]).all():
-            band = simultaneous_band(C_fit, beta, np.asarray(record.vcov), seed=seed)
-            values = (band.estimate, band.se, band.low, band.high, band.critical)
-        else:
-            values = (*(np.full(grid.size, np.nan),) * 4, np.nan)
+        values = (*(np.full(grid.size, np.nan),) * 4, np.nan)
+        if C is not None:
+            C_fit = np.stack([design.contrast_on(c, record.coef_names) for c in C])
+            used = np.any(C_fit != 0.0, axis=0)
+            if _kept(record) and np.isfinite(beta[used]).all():
+                band = simultaneous_band(
+                    C_fit, beta, np.asarray(record.vcov), seed=seed
+                )
+                values = (band.estimate, band.se, band.low, band.high, band.critical)
         estimate, se, low, high, critical = values
+        penalty = record.log_penalty.get(terms[-1], {}) if terms else {}
         for j, point in enumerate(grid):
             rows.append(
                 {
                     **_key(record),
                     "kind": fit.kind,
                     "model": fit.model,
+                    "penalty_set": penalty.get("set", ""),
+                    "log_penalty": penalty.get("log_penalty"),
+                    "at_boundary": penalty.get("at_boundary"),
                     name: point,
                     "estimate": estimate[j],
                     "se": se[j],
@@ -463,14 +477,15 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         One row per unit, curve and grid point: the unit's key, ``fit_by``,
         ``kind``, ``model``, ``term``, ``axis`` (the clock column), ``point``
         (s), ``estimate``, ``se``, ``low``, ``high``, ``pointwise_low``,
-        ``pointwise_high`` and ``critical``. NaN for a unit without a kept
-        fit or with the curve left out.
+        ``pointwise_high``, ``critical``, ``penalty_set``, ``log_penalty``
+        and ``at_boundary``. NaN for a unit without a kept fit or with the
+        curve left out.
     """
     tables = []
     for key, (term, clock) in _CLOCK_CURVES.items():
         if not _has(fit, key):
             continue
-        grid = clock_grid(clock)
+        grid = clock_grid(clock, fit.settings)
         axis = fit.settings.axis(grid)
         table = _curve_rows(
             fit,
@@ -478,6 +493,7 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
             grid,
             "point",
             seed,
+            (term,),
         )
         tables.append(table.assign(term=term, axis=clock))
     if not tables:
@@ -508,7 +524,7 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     if not _has(fit, "s(log(lag), by = R_past)"):
         raise ValueError(f"model {fit.model} has no {LAG_TERM}")
     grid = np.asarray(LAGS)
-    return _curve_rows(fit, lag_curve_rows, grid, "lag", seed)
+    return _curve_rows(fit, lag_curve_rows, grid, "lag", seed, (LAG_TERM,))
 
 
 def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
@@ -516,17 +532,24 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     ``rew``'s coefficient plus the reward-effect curve, the log rate ratio of
     a bin with ``rew`` 1 against one with ``rew`` 0 at each time since
     arrival (``visit_rate.reward_effect_rows``, on the arrival clock's grid
-    in seconds, ``visit_rate.clock_grid``). Shown, not tested; its data
-    counts are :func:`axis_count_table`'s (the rows with ``rew`` 1 hold it).
+    in seconds, ``visit_rate.clock_grid``). Shown, not tested. Beside each
+    point, the visits and at-risk seconds of its cell in each state
+    (``visits_omission``, ``visits_rewarded_before_pump``,
+    ``visits_rewarded_after_pump``, and ``at_risk_s_...``): the effect
+    compares the rewarded rows after the pump with the other two states, and
+    where no omission visit has data it rests on the rows before the pump
+    and on the penalty, which sets the curve where no row of a state is.
 
     Returns
     -------
     pd.DataFrame
         One row per unit and grid point: the unit's key, ``fit_by``,
         ``kind``, ``model``, ``time_since_arrival_s``, ``estimate``, ``se``,
-        ``low``, ``high``, ``pointwise_low``, ``pointwise_high`` and
-        ``critical``; NaN for a unit without a kept fit or with a coefficient
-        the curve uses left out.
+        ``low``, ``high``, ``pointwise_low``, ``pointwise_high``,
+        ``critical``, the penalty's ``penalty_set``, ``log_penalty`` and
+        ``at_boundary``, and the counts; NaN for a unit without a kept fit,
+        with a coefficient the curve uses left out, or whose design leaves
+        the curve out (a unit with no row of ``rew`` 1).
 
     Raises
     ------
@@ -535,14 +558,27 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     """
     if not _has(fit, "s(t_arr, by = rew)"):
         raise ValueError(f"model {fit.model} has no {REWARD_EFFECT_TERM}")
-    grid = clock_grid(ARRIVAL)
-    return _curve_rows(
+    grid = clock_grid(ARRIVAL, fit.settings)
+    curves = _curve_rows(
         fit,
         lambda design: reward_effect_rows(design, grid, fit.settings),
         grid,
         "time_since_arrival_s",
         seed,
+        (REWARD_EFFECT_TERM,),
     )
+    counts = axis_count_table(fit)
+    counts = counts[counts["axis"] == ARRIVAL].pivot_table(
+        index=[*_KEY, "point"], columns="state", values=["visits", "at_risk_s"]
+    )
+    counts.columns = [f"{measure}_{state}" for measure, state in counts.columns]
+    counts = counts.reset_index().rename(columns={"point": "time_since_arrival_s"})
+    joined = curves.merge(
+        counts, on=[*_KEY, "time_since_arrival_s"], how="left", validate="one_to_one"
+    )
+    if len(joined) != len(curves):
+        raise ValueError("the counts do not join the reward effect's points")
+    return joined
 
 
 def _band(
@@ -550,7 +586,10 @@ def _band(
 ) -> Band:
     """The across-unit band of one kind's curves: one row per unit, with the
     animal and the day (the recording day for a session or a day; the animal
-    itself for an animal) as ``across_session_band`` reads them."""
+    itself for an animal) as ``across_session_band`` reads them. The band
+    resamples the units' point estimates; it does not carry each unit's own
+    uncertainty or that of its chosen penalties (no correction is
+    implemented)."""
     if curves["kind"].nunique() != 1:
         raise ValueError("the curves of one kind")
     fit_by = _fit_by(curves)

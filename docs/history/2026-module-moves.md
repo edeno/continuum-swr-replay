@@ -1118,6 +1118,20 @@ round of `docs/design/2026-11-20-regression-convention-and-figure04.md`. Paths a
 | `rate/visit_rate_simulation.CLOCK_TARGETS`, `CALIBRATION_SEED`, `calibrate_clocks`, `Config.reward_form`, `Config.calibrate`, `Config.calibration_path`, the run attributes `calibration` and `allow_provisional`, the table columns `reward_form` and `calibrate`, the scenarios `later_onset`, `drop_before_leaving`, `drop_before_small_movements` (removed) | the list fits B2 (`visit_rate_simulation.MODEL`), REML in each unit; the table column `series_model` | b7c6cab8 |
 | `replay_models/declared_tests.BASELINES` entries `visit_rate_A`, `visit_rate_D` (removed) | `visit_rate.BASELINE` | b7c6cab8 |
 
+### The review's fixes of the layers, 2026-11-29
+
+The lead: "Animal stiffness" (14:47) and "Keep" (15:07); the record is the thirty-second round.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `visit_rate.CLOCK_GRID_STEP_S`, `clock_grid(clock)` (0.1 s steps from 0) | `visit_rate.clock_cells(clock, settings)`, `clock_grid(clock, settings)`: points even on the log axis, each the middle of its count cell | this branch |
+| `visit_rate.PENALTY_RULE` | `visit_rate.PENALTY_RULES`: REML at the animal, held from the animal's fit at a day or a session | this branch |
+| `visit_rate._centering_rows`, `model_settings["centered_on"]` (removed) | a unit with no row of `rew` 1 leaves out the reward-effect curve (`model_settings["terms_left_out"]`) | this branch |
+| the drop of bins without ten known past outcomes; the 0/1 and NaN past outcomes | +1/2, -1/2 and 0 (unknown), no bin dropped | this branch |
+| the counts' outcomes `not_rewarded`, `rewarded` on a time axis | `visit_rate.STATES` (omission, rewarded before the pump, after it) | this branch |
+| `visit_rate_scenarios.ARRIVAL_CELL_S`, `poisson_projection(..., arrival_cell_s=)` | `ARRIVAL_CELLS`, `arrival_cell_edges`, cells even on the log axis | this branch |
+| `visit_rate_simulation.smoothed_log_rate(..., spacing_s, ...)` on plain time | `smoothed_log_rate(..., n_basis, log_penalty, axis_constant_s)` on the log axis | this branch |
+
 ## The old rate models retired, 2026-11-29
 
 The lead (2026-11-29, 11:10 PST): "I want to retire the old code". The old models

@@ -23,7 +23,8 @@ curve is not in B2. The truth of the coefficient is the Poisson projection of
 the planted expected counts onto B2's form (:func:`poisson_projection`):
 ``log mu = log mu_ref + a(arrival cell) + beta * rew``, fitted exactly to the
 session's own expected counts, with ``mu_ref`` the exposure times the planted
-rate without ``g`` and ``a`` steps on cells of ``ARRIVAL_CELL_S``. It is a
+rate without ``g`` and ``a`` steps on ``ARRIVAL_CELLS`` cells even on the
+model's log axis ``log(t + c)`` (:func:`arrival_cell_edges`). It is a
 projection onto those cell steps, not onto the model's penalized spline, so
 it is not the model's own limit; that is the engine's unit target,
 ``planted_unit`` (``regression.simulation``). Where ``g`` is constant it is
@@ -49,6 +50,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .visit_rate import (
     ARRIVAL,
+    AXIS_CONSTANT_S,
     CLOCK_BASES,
     EXPOSURE,
     LEAVING,
@@ -57,7 +59,8 @@ from .visit_rate import (
 )
 
 __all__ = [
-    "ARRIVAL_CELL_S",
+    "ARRIVAL_CELLS",
+    "arrival_cell_edges",
     "ESTIMAND",
     "Planted",
     "PlantedClocks",
@@ -79,8 +82,8 @@ LogCurve = Callable[[np.ndarray], np.ndarray]
 #: The estimand of every scenario: B2's coefficient of ``rew``.
 ESTIMAND = "rew"
 
-#: The width of the projection's arrival cells (s).
-ARRIVAL_CELL_S = 0.25
+#: The number of the projection's arrival cells, even on the log axis.
+ARRIVAL_CELLS = 40
 
 #: The projection's convergence: the largest log ratio of a margin's planted
 #: to fitted expected events, and the sweeps allowed. One real session of
@@ -175,14 +178,17 @@ def _rewarded(rows: pd.DataFrame) -> np.ndarray:
 # --- The projection onto the shared form ---------------------------------------
 
 
-def _cell_edges(clock: str, cell_s: float) -> np.ndarray:
-    """Cells of ``cell_s`` over the clock's range (s), and one beyond it
-    (where the model clamps the clock)."""
-    lo, hi, _ = CLOCK_BASES[clock]
-    n_cells = (hi - lo) / cell_s
-    if not (cell_s > 0 and np.isclose(n_cells, round(n_cells))):
-        raise ValueError(f"{cell_s} s does not split {clock}'s range [{lo}, {hi}]")
-    return np.append(np.linspace(lo, hi, round(n_cells) + 1), np.inf)
+def arrival_cell_edges(
+    n_cells: int = ARRIVAL_CELLS, axis_constant_s: float = AXIS_CONSTANT_S
+) -> np.ndarray:
+    """The projection's arrival cells (s): ``n_cells`` even on the log axis
+    ``log(t + c)`` over the clock's range, and one beyond it (where the
+    model clamps the clock), so that a fast rise after arrival has cells."""
+    lo, hi, _ = CLOCK_BASES[ARRIVAL]
+    c = axis_constant_s
+    edges = np.exp(np.linspace(np.log(lo + c), np.log(hi + c), n_cells + 1)) - c
+    edges[0], edges[-1] = lo, hi
+    return np.append(edges, np.inf)
 
 
 def _cell(edges: np.ndarray, x: np.ndarray) -> np.ndarray:
@@ -216,7 +222,7 @@ def poisson_projection(
     expected: np.ndarray,
     reference: np.ndarray,
     *,
-    arrival_cell_s: float = ARRIVAL_CELL_S,
+    arrival_cells: int = ARRIVAL_CELLS,
 ) -> Projection:
     """The Poisson projection of planted expected counts onto steps of the
     arrival clock and the coefficient of ``rew`` (B2's form).
@@ -234,8 +240,8 @@ def poisson_projection(
         The planted expected counts.
     reference : np.ndarray, shape (n_rows,)
         The rate the steps multiply (positive where ``expected`` is).
-    arrival_cell_s : float
-        The cells' width (s); it splits the clock's range.
+    arrival_cells : int
+        The number of cells (:func:`arrival_cell_edges`).
 
     Returns
     -------
@@ -249,7 +255,7 @@ def poisson_projection(
     expected = np.asarray(expected, dtype=float)
     reference = np.asarray(reference, dtype=float)
     rewarded = _rewarded(rows).astype(int)
-    arrival_edges = _cell_edges(ARRIVAL, arrival_cell_s)
+    arrival_edges = arrival_cell_edges(arrival_cells)
     arrival_cell = _cell(arrival_edges, rows[ARRIVAL].to_numpy(dtype=float))
     groups = [(arrival_cell, arrival_edges.size - 1), (rewarded, 2)]
     planted, steps = _proportional_fit(expected, reference, groups)
@@ -512,7 +518,7 @@ def rate_table_truth(
     table: RateTable,
     *,
     total: float | None = None,
-    arrival_cell_s: float = ARRIVAL_CELL_S,
+    arrival_cells: int = ARRIVAL_CELLS,
 ) -> Planted:
     """A truth taken from a table of rates by ``rew`` and both clocks.
 
@@ -520,7 +526,7 @@ def rate_table_truth(
     The table plants no curve and no coefficient; the truth is the Poisson
     projection of the planted expected counts on the session's own rows onto
     B2's form (:func:`poisson_projection`, reference the exposure, cells of
-    ``arrival_cell_s``); the coefficient is ``beta``.
+    ``arrival_cells`` cells); the coefficient is ``beta``.
 
     The truth is only as chosen as the table. ``visit_rate_simulation``
     tabulates the REAL counts (``rate_table_from_bins`` on the real rows), so
@@ -534,7 +540,5 @@ def rate_table_truth(
         rows, np.log(table.rates[outcome, arrival_cell, leaving_cell]), total
     )
     reference = rows[EXPOSURE].to_numpy(dtype=float)
-    pooled = poisson_projection(
-        rows, expected, reference, arrival_cell_s=arrival_cell_s
-    )
+    pooled = poisson_projection(rows, expected, reference, arrival_cells=arrival_cells)
     return Planted(expected, {ESTIMAND: pooled.beta})

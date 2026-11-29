@@ -277,126 +277,156 @@ def test_values_of_mixed_units_are_refused(make_visit_rows, cohort_of) -> None:
 # --- The counts along each curve's axis --------------------------------------
 
 
+POINTS, EDGES = vr.clock_cells(vr.ARRIVAL, SETTINGS)
+L_POINTS, L_EDGES = vr.clock_cells(vr.LEAVING, SETTINGS)
+
+
 def _hand_rows() -> list[pd.DataFrame]:
-    """Two sessions of hand-made rows. Session 1: visit 1 rewarded, its rows
-    at 0.05, 0.15 and 0.12 s since arrival (0.1, 0.1 and 0.05 at-risk s;
-    1.0, 0.9 and 0.88 s before leaving); visit 2 not rewarded, at 0.08 s
-    (0.5 s before leaving) and at 25 s, beyond the arrival clock's range
-    (0.05 s before leaving), 0.1 s each. Session 2: visit 1 (the same id,
-    another visit) rewarded, at 0.01 s (2.95 s before leaving) and 0.2 s
-    (3.5 s, beyond the leaving clock's range), 0.1 s each. Lag 1 of the
-    reward history is ``rew``; lag 2 is its opposite; lags 3 to 10 are 1.
-    The visit index is 5 in session 1 and 12 in session 2."""
-    columns = [vr.UNIT, vr.ARRIVAL, vr.LEAVING, vr.REWARD, vr.EXPOSURE]
+    """Two sessions of hand-made rows, each clock value at a grid point (the
+    middle of its cell on the log axis) or beyond the range.
+
+    Session 1: visit 1 rewarded, three rows at arrival point 0 (before the
+    pump: ``rew`` 0, 0.1 s), point 0 (after it, 0.1 s) and point 3 (after
+    it, 0.05 s), all at leaving point 20; visit 2 not rewarded, at arrival
+    point 3 (leaving point 5) and at 25 s, beyond the arrival range (leaving
+    point 0), 0.1 s each. Session 2: visit 1 (the same id, another visit)
+    rewarded after its pump, at arrival point 0 (leaving point 29) and point
+    5 (3.5 s before leaving, beyond the range), 0.1 s each. Lag 1 of the
+    reward history: +1/2 on session 1's rewarded rows, -1/2 on its other
+    rows, 0 (unknown) in session 2; lags 2 to 10 are +1/2. The visit index
+    is 5 in session 1 and 12 in session 2."""
+    columns = [
+        vr.UNIT,
+        vr.ARRIVAL,
+        vr.LEAVING,
+        vr.REWARD,
+        vr.VISIT_REWARDED,
+        vr.EXPOSURE,
+    ]
     first = pd.DataFrame(
         [
-            (1, 0.05, 1.0, 1.0, 0.1),
-            (1, 0.15, 0.9, 1.0, 0.1),
-            (1, 0.12, 0.88, 1.0, 0.05),
-            (2, 0.08, 0.5, 0.0, 0.1),
-            (2, 25.0, 0.05, 0.0, 0.1),
+            (1, POINTS[0], L_POINTS[20], 0.0, 1.0, 0.1),
+            (1, POINTS[0], L_POINTS[20], 1.0, 1.0, 0.1),
+            (1, POINTS[3], L_POINTS[20], 1.0, 1.0, 0.05),
+            (2, POINTS[3], L_POINTS[5], 0.0, 0.0, 0.1),
+            (2, 25.0, L_POINTS[0], 0.0, 0.0, 0.1),
         ],
         columns=columns,
     )
     second = pd.DataFrame(
-        [(1, 0.01, 2.95, 1.0, 0.1), (1, 0.2, 3.5, 1.0, 0.1)], columns=columns
+        [
+            (1, POINTS[0], L_POINTS[29], 1.0, 1.0, 0.1),
+            (1, POINTS[5], 3.5, 1.0, 1.0, 0.1),
+        ],
+        columns=columns,
     )
+    first[vr.PAST_OUTCOME_COLUMNS[0]] = first[vr.VISIT_REWARDED] - 0.5
+    second[vr.PAST_OUTCOME_COLUMNS[0]] = 0.0
     for rows, trial in ((first, 5.0), (second, 12.0)):
-        rows[vr.PAST_OUTCOME_COLUMNS[0]] = rows[vr.REWARD]
-        rows[vr.PAST_OUTCOME_COLUMNS[1]] = 1.0 - rows[vr.REWARD]
-        for column in vr.PAST_OUTCOME_COLUMNS[2:]:
-            rows[column] = 1.0
+        for column in vr.PAST_OUTCOME_COLUMNS[1:]:
+            rows[column] = 0.5
         rows[vr.TRIAL] = trial
     return [first, second]
 
 
-def _at(counted: dict, point: float) -> dict[str, float]:
-    """Each outcome's visits and at-risk s at one grid point."""
-    j = counted["grid"].index(point)
+def _at(counted: dict, j: int, states=vr.STATES) -> dict[str, float]:
+    """Each state's visits and at-risk s at grid point ``j``."""
     return {
         f"{name}_{measure}": counted[measure][name][j]
-        for name in ("not_rewarded", "rewarded")
+        for name in states
         for measure in ("visits", "at_risk_s")
     }
 
 
-def _hand(omitted: tuple = (0, 0.0), rewarded: tuple = (0, 0.0)) -> dict:
-    """The hand counts of one point, as :func:`_at` gives them (``omitted``
-    the rows with ``rew`` 0)."""
-    return {
-        "not_rewarded_visits": omitted[0],
-        "not_rewarded_at_risk_s": omitted[1],
-        "rewarded_visits": rewarded[0],
-        "rewarded_at_risk_s": rewarded[1],
-    }
+def _hand(states=vr.STATES, **cells) -> dict:
+    """The hand counts of one point, as :func:`_at` gives them: state ->
+    (visits, at-risk s); zero for a state not given."""
+    out = {}
+    for name in states:
+        visits, seconds = cells.get(name, (0, 0.0))
+        out[f"{name}_visits"], out[f"{name}_at_risk_s"] = visits, seconds
+    return out
 
 
 def test_counts_along_the_axis_by_hand() -> None:
     """The counts of :func:`_hand_rows`, worked by hand: a point holds the
-    rows from it to the next point and the last point the rows at or beyond
-    it; a visit is counted in each session apart; the reward history's lag
-    axis counts each lag's outcome; the drift's axis the visit index. Every
-    other point is zero. A model has the axes of its curves."""
-    counts = vr.axis_counts(_hand_rows(), "Q-history")
+    rows of its cell (the last cell also those beyond the range), in three
+    states (an omission visit, a rewarded visit before its pump, after it);
+    a visit is counted in each session apart; the reward history's lag axis
+    counts each lag's outcome (an omission, a reward, unknown); the drift's
+    axis the visit index. Every other point is zero. The points are the
+    cells' middles on the log axis, none at 0. A model has the axes of its
+    curves."""
+    counts = vr.axis_counts(_hand_rows(), "Q-history", SETTINGS)
     assert set(counts) == {vr.ARRIVAL, vr.LEAVING, vr.LAG_TERM}
     arrival = counts[vr.ARRIVAL]
-    assert arrival["grid"] == vr.clock_grid(vr.ARRIVAL).tolist()
-    assert _at(arrival, 0.0) == pytest.approx(_hand((1, 0.1), (2, 0.2)))
-    assert _at(arrival, 0.1) == pytest.approx(_hand((0, 0.0), (1, 0.15)))
-    assert _at(arrival, 0.2) == pytest.approx(_hand((0, 0.0), (1, 0.1)))
-    assert _at(arrival, 20.0) == pytest.approx(_hand((1, 0.1), (0, 0.0)))
-    assert sum(arrival["visits"]["rewarded"]) == 4
-    assert sum(arrival["visits"]["not_rewarded"]) == 2
+    assert arrival["grid"] == POINTS.tolist() and arrival["edges"] == EDGES.tolist()
+    expected = {
+        0: {"rewarded_before_pump": (1, 0.1), "rewarded_after_pump": (2, 0.2)},
+        3: {"rewarded_after_pump": (1, 0.05), "omission": (1, 0.1)},
+        5: {"rewarded_after_pump": (1, 0.1)},
+        POINTS.size - 1: {"omission": (1, 0.1)},
+    }
+    for j in range(POINTS.size):
+        assert _at(arrival, j) == pytest.approx(_hand(**expected.get(j, {}))), j
+    assert sum(arrival["bins"]["rewarded_after_pump"]) == 4
     leaving = counts[vr.LEAVING]
     expected = {
-        0.0: {"omitted": (1, 0.1)},
-        0.5: {"omitted": (1, 0.1)},
-        0.8: {"rewarded": (1, 0.05)},
-        0.9: {"rewarded": (1, 0.1)},
-        1.0: {"rewarded": (1, 0.1)},
-        2.9: {"rewarded": (1, 0.1)},
-        3.0: {"rewarded": (1, 0.1)},
+        0: {"omission": (1, 0.1)},
+        5: {"omission": (1, 0.1)},
+        20: {"rewarded_before_pump": (1, 0.1), "rewarded_after_pump": (1, 0.15)},
+        29: {"rewarded_after_pump": (1, 0.2)},
     }
-    for point in leaving["grid"]:
-        hand = _hand(**expected.get(point, {}))
-        assert _at(leaving, point) == pytest.approx(hand), point
+    for j in range(L_POINTS.size):
+        assert _at(leaving, j) == pytest.approx(_hand(**expected.get(j, {}))), j
     lags = counts[vr.LAG_TERM]
     assert lags["grid"] == list(vr.LAGS)
-    assert _at(lags, 1) == pytest.approx(_hand((1, 0.2), (2, 0.45)))
-    assert _at(lags, 2) == pytest.approx(_hand((2, 0.45), (1, 0.2)))
-    assert _at(lags, 3) == pytest.approx(_hand((0, 0.0), (3, 0.65)))
-    drift = vr.axis_counts(_hand_rows(), "Q-drift")[vr.TRIAL]
+    past = ("omission", "rewarded", "unknown")
+    assert _at(lags, 0, past) == pytest.approx(
+        {
+            "omission_visits": 1,
+            "omission_at_risk_s": 0.2,
+            "rewarded_visits": 1,
+            "rewarded_at_risk_s": 0.25,
+            "unknown_visits": 1,
+            "unknown_at_risk_s": 0.2,
+        }
+    )
+    assert _at(lags, 1, past) == pytest.approx(
+        {
+            "omission_visits": 0,
+            "omission_at_risk_s": 0.0,
+            "rewarded_visits": 3,
+            "rewarded_at_risk_s": 0.65,
+            "unknown_visits": 0,
+            "unknown_at_risk_s": 0.0,
+        }
+    )
+    drift = vr.axis_counts(_hand_rows(), "Q-drift", SETTINGS)[vr.TRIAL]
     assert drift["grid"] == vr.drift_grid().tolist()
-    assert _at(drift, 0.0) == pytest.approx(_hand((1, 0.2), (1, 0.25)))
-    assert _at(drift, 10.0) == pytest.approx(_hand((0, 0.0), (1, 0.2)))
-    assert set(vr.axis_counts(_hand_rows(), "B4")) == {vr.ARRIVAL, vr.LEAVING}
-    assert set(vr.axis_counts(_hand_rows(), "B3")) == {vr.ARRIVAL}
-    assert vr.axis_counts(_hand_rows(), "B0") == {}
-
-
-def test_a_time_just_below_a_grid_point_is_at_that_point() -> None:
-    """A clock value a rounding error below a grid point (0.7 - 0.4) is
-    counted at that point (0.3), not at the one before."""
-    rows = _hand_rows()[1].iloc[[0]].assign(**{vr.ARRIVAL: 0.7 - 0.4})
-    assert 0.7 - 0.4 < 0.3
-    counts = vr.axis_counts([rows], "B1")[vr.ARRIVAL]
-    assert _at(counts, 0.3)["rewarded_visits"] == 1
-    assert _at(counts, 0.2)["rewarded_visits"] == 0
+    assert drift["visits"]["omission"][0] == 1
+    assert drift["at_risk_s"]["rewarded_after_pump"][1] == pytest.approx(0.2)
+    assert set(vr.axis_counts(_hand_rows(), "B4", SETTINGS)) == {vr.ARRIVAL, vr.LEAVING}
+    assert set(vr.axis_counts(_hand_rows(), "B3", SETTINGS)) == {vr.ARRIVAL}
+    assert vr.axis_counts(_hand_rows(), "B0", SETTINGS) == {}
 
 
 @pytest.mark.parametrize("bad", [np.nan, 2.0, 0.5])
-def test_an_outcome_outside_zero_and_one_is_refused(bad) -> None:
-    """The counts read ``rew`` as 0 or 1: a missing value or any other value
-    is refused with a clear error, on the clock axes and on the reward
-    history's lag axis."""
+def test_an_outcome_outside_its_codes_is_refused(bad) -> None:
+    """The counts read ``rew`` and the visit's outcome as 0 or 1 (``rew`` 1
+    only on a rewarded visit), and a past outcome as +1/2, -1/2 or 0: any
+    other value is refused with a clear error."""
     rows = _hand_rows()
     clock = [rows[0].assign(**{vr.REWARD: [1.0, 1.0, 1.0, bad, 0.0]}), rows[1]]
     with pytest.raises(ValueError, match="must be 0 or 1"):
-        vr.axis_counts(clock, "B4")
-    lag = [rows[0].assign(**{vr.PAST_OUTCOME_COLUMNS[4]: bad}), rows[1]]
-    vr.axis_counts(lag, "B4")
-    with pytest.raises(ValueError, match="must be 0 or 1"):
-        vr.axis_counts(lag, "Q-history")
+        vr.axis_counts(clock, "B4", SETTINGS)
+    leak = [rows[0].assign(**{vr.REWARD: [1.0, 1.0, 1.0, 1.0, 0.0]}), rows[1]]
+    with pytest.raises(ValueError, match="only on"):
+        vr.axis_counts(leak, "B4", SETTINGS)
+    lag = [rows[0].assign(**{vr.PAST_OUTCOME_COLUMNS[4]: bad * 2}), rows[1]]
+    vr.axis_counts(lag, "B4", SETTINGS)
+    with pytest.raises(ValueError, match="past outcome"):
+        vr.axis_counts(lag, "Q-history", SETTINGS)
 
 
 def test_the_counts_leave_out_a_session_the_fit_drops(make_visit_rows, cohort_of):
@@ -423,7 +453,9 @@ def test_the_counts_leave_out_a_session_the_fit_drops(make_visit_rows, cohort_of
     kept_rows = vr.model_rows(kept.rows, "B4", settings)[0]
     assert [e["n_rows"] for e in record.sessions] == [len(kept_rows), 0]
     assert sum(record.sessions[1]["rows_dropped"].values()) == len(dropped.rows)
-    assert record.cohort_counts[vr.AXIS_COUNTS] == vr.axis_counts([kept_rows], "B4")
+    assert record.cohort_counts[vr.AXIS_COUNTS] == vr.axis_counts(
+        [kept_rows], "B4", settings
+    )
     table = axis_count_table(fit)
     for axis in (vr.ARRIVAL, vr.LEAVING):
         seconds = table.loc[table["axis"] == axis, "at_risk_s"].sum()
@@ -440,23 +472,23 @@ def test_the_count_table_is_the_records_counts(cohort) -> None:
     with the record's numbers."""
     fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=SETTINGS)
     table = axis_count_table(fit)
-    n_points = sum(vr.clock_grid(c).size for c in (vr.ARRIVAL, vr.LEAVING))
-    assert len(table) == len(fit.records) * n_points * 2
+    n_points = sum(vr.clock_grid(c, SETTINGS).size for c in (vr.ARRIVAL, vr.LEAVING))
+    assert len(table) == len(fit.records) * n_points * len(vr.STATES)
     for record, rows in zip(fit.records, cohort.values(), strict=True):
         assert record.cohort_counts[vr.AXIS_COUNTS] == vr.axis_counts(
-            [vr.model_rows(rows.rows, "B4", SETTINGS)[0]], "B4"
+            [vr.model_rows(rows.rows, "B4", SETTINGS)[0]], "B4", SETTINGS
         )
     record = fit.records[0]
     rows = table[
         (table["animal"] == record.animal)
         & (table["session_date"] == record.session_date)
         & (table["axis"] == vr.ARRIVAL)
-        & (table["outcome"] == "rewarded")
+        & (table["state"] == "rewarded_after_pump")
     ]
     counted = record.cohort_counts[vr.AXIS_COUNTS][vr.ARRIVAL]
     assert rows["point"].tolist() == counted["grid"]
-    assert rows["visits"].tolist() == counted["visits"]["rewarded"]
-    assert rows["at_risk_s"].tolist() == counted["at_risk_s"]["rewarded"]
+    assert rows["visits"].tolist() == counted["visits"]["rewarded_after_pump"]
+    assert rows["at_risk_s"].tolist() == counted["at_risk_s"]["rewarded_after_pump"]
     seconds = table.groupby(["animal", "session_date", "axis"])["at_risk_s"].sum()
     for (animal, date, _), total in seconds.items():
         key = (animal, date, "02_r1")
@@ -491,19 +523,22 @@ def test_the_clock_curves_recover_the_planted_shape(cohort) -> None:
     for (*_, term), curve in fitted.groupby(keys):
         axis = curve["axis"].iloc[0]
         truth, a, b = planted[axis]
-        curve = curve.set_index("point")
-        got = curve.loc[b, "estimate"] - curve.loc[a, "estimate"]
-        se = np.hypot(curve.loc[a, "se"], curve.loc[b, "se"])
-        assert abs(got - (truth(b) - truth(a))) < 3 * se, (term, got)
+        x = curve["point"].to_numpy()
+        ia, ib = int(np.argmin(np.abs(x - a))), int(np.argmin(np.abs(x - b)))
+        a_row, b_row = curve.iloc[ia], curve.iloc[ib]
+        got = b_row["estimate"] - a_row["estimate"]
+        se = np.hypot(a_row["se"], b_row["se"])
+        want = truth(x[ib]) - truth(x[ia])
+        assert abs(got - want) < 3 * se, (term, got)
         n_checked += 1
     assert n_checked == 3 * 2
     counts = axis_count_table(fit)
     for axis in (vr.ARRIVAL, vr.LEAVING):
-        grid = vr.clock_grid(axis).tolist()
+        grid = vr.clock_grid(axis, SETTINGS).tolist()
         assert sorted(set(curves.loc[curves["axis"] == axis, "point"])) == grid
         assert sorted(set(counts.loc[counts["axis"] == axis, "point"])) == grid
     keys = ["animal", "session_date", "epoch", "axis", "point"]
-    assert len(curves.merge(counts, on=keys)) == 2 * len(curves)
+    assert len(curves.merge(counts, on=keys)) == len(vr.STATES) * len(curves)
 
 
 def test_the_reward_effect_and_its_band(cohort) -> None:
@@ -513,8 +548,19 @@ def test_the_reward_effect_and_its_band(cohort) -> None:
     band; across units it has a band."""
     fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=SETTINGS)
     curves = reward_effect_curves(fit, seed=0)
-    grid = vr.clock_grid(vr.ARRIVAL)
+    grid = vr.clock_grid(vr.ARRIVAL, SETTINGS)
     assert len(curves) == len(fit.records) * grid.size
+    assert {
+        "visits_omission",
+        "visits_rewarded_before_pump",
+        "visits_rewarded_after_pump",
+        "at_risk_s_omission",
+        "penalty_set",
+        "log_penalty",
+        "at_boundary",
+    } <= set(curves.columns)
+    held = curves.dropna(subset=["estimate"])["penalty_set"]
+    assert (held == "held from the animal's fit").all()
     fitted = curves.dropna(subset=["estimate"])
     assert (fitted["low"] <= fitted["estimate"]).all()
     assert (fitted["estimate"] <= fitted["high"]).all()

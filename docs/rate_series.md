@@ -18,16 +18,29 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
 ```
 
 - `t_arr`: the time since the first poke-in; `t_leave`: the time until the final poke-out. Both curves
-  are on the log axis `log(t + 0.1 s)`; their grids are in seconds.
+  are on the log axis `log(t + 0.1 s)`, knots even on that axis. Curves and counts are given in seconds at
+  points even on the same axis (dense in the first second; no point at 0, where no bin is); each point's
+  count cell is the window around it on the axis.
 - `rew`: 1 from the pump onset of this visit on, 0 before it and 0 on a visit with no reward.
 - `s(t_arr, by = rew)`: the reward-effect curve, zero where `rew` is 0 and summing to zero over the
-  unit's rows where `rew` is 1, so that the coefficient of `rew` is the mean reward effect over those
-  rows.
-- `R_past`: the outcomes of the ten visits before (lag 1 is the visit before).
+  unit's bins where `rew` is 1 (each bin once, not weighted by its at-risk seconds), so that the
+  coefficient of `rew` is the mean reward effect over those bins. `rew` 0 holds two states: a rewarded
+  visit before its pump onset, and a visit with no reward. The records and each point of the reward
+  effect carry the visits and at-risk seconds of the three states. Where no visit with no reward has
+  data, the effect compares the rows after the pump only with those before it; where neither has data
+  the penalty sets the curve.
+- `R_past`: the outcomes of the ten visits before (lag 1 is the visit before), each +1/2 a reward, -1/2
+  an omission and 0 where the session has no such visit, so that no bin is dropped and every model runs
+  on the same rows. This is the author's way of carrying out the lead's decision "Keep" (an earlier
+  outcome that does not exist counts as neutral); on a bin with all ten known it is the 0/1 coding less
+  1/2, a constant the session's intercept takes.
 - `trial`: the visit's place among the session's port experiences.
 
-Each curve's stiffness is chosen by REML in each unit's fit. The coefficient of `rew` (and of every
-simple term that is read) has the weak penalty, a Normal prior of mean 0 and SD 2.
+An animal's fit chooses each curve's stiffness by REML; a day's (or a session's) fit holds the stiffness
+its animal's fit chose (lead, 2026-11-29, 14:47: "Animal stiffness"), and keeps its own coefficients. The
+coefficient of `rew` (and of every simple term that is read) has the weak penalty, a Normal prior of mean
+0 and SD 2. The bands of a unit are conditional on the chosen stiffness (no correction for its choice),
+and the band across units resamples the units' point estimates; a correction is not implemented.
 
 ## The table
 

@@ -1401,6 +1401,12 @@ The lead's words (the decisions D12, D13, D18, D21, D25 and D26 of
 - D26, three layers in place of one growing chain: 12:08: "I guess one question is if all of these need
   to keep growing the same model? Is it best to have one big model?"; 12:13: "Ok" (to the author's three
   layers and "Do you want this structure?").
+- D28, the stiffness of a day's fit: 14:47: "Animal stiffness" (to: "for the fit of one recording day, its
+  own stiffness or its animal's?").
+- D29, the first visits of a session: 15:07: "Keep" (to: the first ten visits of a session have no ten
+  earlier visits: "Drop them: every model leaves out the first ten visits of each session" or "Keep them:
+  every model uses all visits, and an earlier outcome that does not exist counts as neutral, neither
+  reward nor omission").
 
 What is built (`analysis/replay_models/rate/visit_rate.py`):
 
@@ -1416,23 +1422,52 @@ What is built (`analysis/replay_models/rate/visit_rate.py`):
   switch are not built, so every model above B4 is refused until they are.
 - The base's form (D13): B1 `s(t_arr)`, one arrival curve for both outcomes; B2 adds `rew` as one
   coefficient; B3 adds the reward-effect curve `s(t_arr, by = rew)`, zero where `rew` is 0 and summing to
-  zero over the unit's rows where `rew` is 1, so that `rew`'s coefficient is the mean reward effect over
-  the unit's rewarded rows; B4 adds `s(t_leave)`. The reward effect at a time since arrival is the
+  zero over the unit's bins where `rew` is 1, so that `rew`'s coefficient is the mean reward effect over
+  the unit's rewarded bins (each bin once; the mean is over bins, not over at-risk seconds, and the sum of
+  the curve weighted by at-risk seconds is not zero); B4 adds `s(t_leave)`. The reward effect at a time since arrival is the
   coefficient plus the curve (`visit_rate.reward_effect_rows`).
 - The outcome (D12): `rew` of a bin is 1 when its visit is rewarded and the bin's left edge is at or after
   the pump onset (`outcome_known_time`, the rule by which `lagged_trial_rewards` gives the known outcomes:
   known at `t` when its time is at or before `t`), else 0; a visit with no reward is 0 in every bin
-  (`visit_rate.outcome_columns`). The reward history's lag `j` is the `j`-th port experience before the
-  bin's visit, the same in every bin of the visit.
+  (`visit_rate.outcome_columns`). D12's time of an omission (arrival + 0.30 s, or the final poke-out) is not
+  used: with a 0/1 `rew`, a bin before an outcome is known and a bin after an omission are both `rew` 0.
+  So `rew` 0 holds a rewarded visit before its pump and a visit with no reward; every record counts the
+  visits of each (`visits_rewarded`, `visits_omission`), and the counts along the arrival clock and each
+  point of the reward effect give the visits and at-risk seconds of the three states (`visit_rate.STATES`).
+  Where no visit with no reward has data, the reward effect compares the rows after the pump only with
+  those before it, and where no row of a state is, the penalty sets the curve; no unit is refused for it
+  (D1). The reward history's lag `j` is the `j`-th port experience before the bin's visit, the same in
+  every bin of the visit, coded +1/2 a reward, -1/2 an omission and 0 where the session has no such visit
+  (D29; the coding is the author's way of carrying out "neutral"). On a bin with all ten known it is the
+  0/1 coding less 1/2: a constant that the session's intercept takes, so the lag curve, the fitted rates
+  and the chosen penalties are the same (`test_visit_rate.py::test_the_history_code_is_the_0_1_code_up_to_the_intercept`).
+  No bin is dropped for a missing past outcome; every model of the series runs on the same rows, and the
+  counts give, per lag, the bins and visits with a known outcome.
 - The time axis (D21): every curve over time since arrival or until leaving is a P-spline on
   `log(t + c)`, `c` = 0.1 s by default (`VisitRateSettings.axis_constant_s`; 0.05 and 0.25 s are the
-  sensitivity pair), the knots even on that axis over 0 to 20 s and 0 to 3 s, 43 and 33 basis functions
-  (the sizes of the planning study). The grids, the counts along the axis and the clock curves are in
-  seconds.
-- The stiffness (D18): every curve's penalty is chosen by REML in each unit's fit
-  (`sessions.fit_sessions(..., reml_terms=...)`, which calls `reml.select_penalties` on the unit's rows
-  with every other block held at its design value, so the weak penalty stays fixed). A penalty taken from
-  another fit is `VisitRateSettings.held_log_penalties`: such a curve keeps that value and is not chosen.
+  sensitivity pair), the knots even on that axis over 0 to 20 s and 0 to 3 s, 43 and 33 basis functions.
+  The value of `c`, its pair and the basis sizes are the author's numbers (from the planning study), not
+  the lead's. The curves and the counts along the axis are given in seconds at 40 and 30 points even on
+  the same axis (`visit_rate.clock_cells`): each point is the middle, on the axis, of its count cell, none
+  is at 0 (where no bin is), and the last cell also holds the rows beyond the range.
+- The stiffness (D18, D28): in an animal's fit every curve's penalty is chosen by REML on the animal's rows
+  (`sessions.fit_sessions(..., reml_terms=...)`, with every other block held at its design value, so the
+  weak penalty stays fixed). The search starts from the start value (Newton, `reml.refine_penalties`, the
+  warm start) and falls back to the grid start of `reml.select_penalties` when the warm start does not
+  converge or ends with a curve at a bound; the record names the path. In a day's (or a session's) fit
+  each curve's penalty is held at the value its animal's fit chose (same model and kind; the animal fit is
+  made first in the same call, or given), and the day keeps its own coefficients
+  (`visit_rate.PENALTY_RULES`). The record of a day says the rule ("held from the animal's fit") and holds
+  the animal fit's identity, status and chosen values. The rule for an animal fit without a chosen value
+  (the author's): a curve whose penalty REML chose in the animal's converged fit is held, at a bound or
+  not (the bound is recorded); a curve without one (the animal's fit not converged, the search not run,
+  the curve inactive) is chosen by REML in the day's own fit, and the record says why; nothing is dropped.
+  A penalty given by the user is `VisitRateSettings.held_log_penalties`. A record never states a rule
+  that was not applied: a curve whose search did not run says "reml not run" with the reason, an
+  inactive curve says "inactive".
+- The bands: a unit's bands are conditional on the chosen penalties (no correction for the choice of the
+  smoothing parameters), and the band across units resamples the units' point estimates. A correction is
+  not implemented.
 - The weak penalty (D25): on `rew` (and on every simple coefficient that is read), prior SD
   `visit_rate.WEAK_PRIOR_SD` = 2 with the sensitivity pair 1 and 4.
 
@@ -1451,33 +1486,38 @@ What it supersedes:
   `visit_rate_simulation.CLOCK_TARGETS`, the "provisional" guard). The fixed declared penalty of
   `2026-11-24-unit-of-fit.md` (section 11.1, and row 3 of the table of section 11.2) was the AUTHOR's
   decision on the lead's "Ok decide then", not the lead's; for the rate series it is replaced. The
-  content model's penalties are not changed (D5: the content model is on hold). The seventeenth round's
-  rule (no penalty chosen from the data for a per-session smooth) does not hold for the rate series.
+  content model's penalties are not changed (D5: the content model is on hold). That the seventeenth
+  round's rule (no penalty chosen from the data for a per-session smooth) no longer holds for the rate
+  series is the author's inference from D18 and D28, not the lead's words.
+- D29: the drop of the bins without ten known earlier outcomes (model D's rows, and Q-history's rows of
+  the first version of the series).
 - D21: the plain time axis of the clocks (knots 0.5 s and 0.1 s apart on plain time).
 - D25: the thirty-first round's open note that the weak penalty "only keeps the fit finite; its future is
   open" is answered: it stays.
 
 **The author's readings (not the lead's words).**
 
-- Each unit's design is built on that unit's own rows, so its curves are centered on its rows and its fit
-  does not depend on the other units in the run (R10 of the plan). A unit whose rows cannot center a curve
-  it has (no rows, or no row with `rew` 1 for the reward-effect curve) is built on the run's rows; that
-  curve has no columns in the unit, so the centering reaches no value of it; the record says which
-  (`model_settings["centered_on"]`).
-- The rows of a model are the bins with every column it reads; so the reward history's model has the bins
-  of the visits with ten visits before them, and the base's steps have every in-visit bin.
+- Each unit's design is built on that unit's own rows, so its curves are centered on its rows and, its
+  penalties given, its fit does not depend on the other units in the run (R10 of the plan). A unit with
+  no row of `rew` 1 cannot center the reward-effect curve: its design, built on its own rows, leaves the
+  curve out (recorded in `model_settings["terms_left_out"]`), and `rew` is inactive there. A unit with no
+  row at all is refused, naming the unit. (The first version built such a unit on the run's rows; its
+  record said that the centering reached no value of the curve, which was wrong: the curve's penalty and
+  the weak penalty on `rew` tie that unit's fit to the other units' rows.)
+- The rows of a model are the bins with every column it reads; with D29 every model of the series reads
+  every in-visit bin.
 - A rewarded visit without a pump onset cannot reach the cohort step: the port experiences' checks refuse
   it, so no bin has an unknown outcome.
 - The drift's axis is the visit's index among the session's port experiences (0 the initial one; it equals
   the movement trial number where that counts from the first trial), over 0 to 400 visits, 23 basis
   functions, flat beyond.
-- The REML search is `reml.select_penalties` (a grid start, then Newton), the public path; a unit's first
-  fit at the start value 6 settles what has no finite maximum before the search.
+- A unit's first fit at the start value 6 settles what has no finite maximum before the search.
+- The simulation list fits B2 only (`visit_rate_simulation`), each unit with its own design and REML, as
+  the real fit at the animal; its day and session models choose their own penalties, not the animal's
+  (the D28 rule is not built in the simulation). The simulation's planted clock curves and its truth's
+  cells are on the log axis, so a fast rise after arrival can be planted.
 
-**Open (the author's notes, for the lead).** Whether a recording day's fit chooses its own stiffness or
-takes its animal's is not decided: each fitted unit chooses its own now, and a day's fit can take its
-animal's chosen penalties through `held_log_penalties` with no other change. The simulation of the steps'
-curves is not built; the simulation list fits B2 only (`visit_rate_simulation`).
+**Open (the author's notes, for the lead).** The simulation of the steps' curves is not built.
 
 ## 10. Left to the builder
 

@@ -11,12 +11,13 @@ model per unit and prior SD, named ``<fit_by>_sd<SD>``; the decided units are
 the day and the animal, the convention's twenty-fourth round, and the session
 is the earlier design, kept for comparison). Its one value is the coefficient
 of ``rew`` (``visit_rate_scenarios.ESTIMAND``). The arrival curve is on the
-log axis at the default constant, and its penalty is chosen by REML in each
-unit's fit, as in the real fit. The simulation of the other steps' curves is
-not built yet. The engine takes one design for every unit, built on the
-pooled rows of the run (the real fit builds one per unit): B2's fitted values
-do not depend on where its arrival curve is centered, but REML's choice of the
-curve's penalty can move a little with it.
+log axis at the default constant. Each unit is fitted with its own design,
+built on its own rows, and its curve's penalty is chosen by REML in that
+unit's fit (``Model.unit_design``, ``Model.reml_terms``), as the real fit at
+the animal does. NOT as the real fit at a day or a session: there the real fit
+holds the penalties its animal's fit chose (``visit_rate.PENALTY_RULES``); the
+list's day and session models choose their own. The simulation of the other
+steps' curves is not built yet.
 
 ``scripts/checks/run_simulations.py --model visit_rate --config CONFIG`` runs
 it. :func:`simulation` builds one run for one kind of event:
@@ -75,7 +76,6 @@ from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import (
     CONVERGED,
 )
-from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.sessions import SessionKey, fit_sessions
 from continuum_swr_replay.analysis.regression.simulation import (
     Model,
@@ -84,11 +84,13 @@ from continuum_swr_replay.analysis.regression.simulation import (
     SimulationResult,
 )
 from continuum_swr_replay.analysis.regression.terms import (
+    Design,
     Offset,
     Smooth,
     build_design,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_day_session_values
+from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 from continuum_swr_replay.runs.threads import pool_context
 
 from . import visit_rate as vr
@@ -136,9 +138,9 @@ RATE_TABLE_ARRIVAL_EDGES = np.append(np.arange(0.0, 10.0 + 1e-9, 0.25), np.inf)
 RATE_TABLE_LEAVING_EDGES = np.array([0.0, 0.25, 0.5, 1.0, 2.0, 3.0, np.inf])
 RATE_TABLE_SHRINK_S = 50.0
 RATE_TABLE_FLOOR = 5e-4
-#: The smoothing of the stored model-free curves: knot spacing (s) and log
-#: penalty of each clock's P-spline.
-SMOOTHING = {vr.ARRIVAL: (0.5, 4.0), vr.LEAVING: (0.1, 4.0)}
+#: The smoothing of the stored model-free curves: the log penalty of each
+#: clock's P-spline on the log axis (the model's basis sizes).
+SMOOTHING = {vr.ARRIVAL: 4.0, vr.LEAVING: 4.0}
 #: The stored model-free curves, under the replay-content root.
 DESCRIPTIVE = Path("models_convention") / "descriptive" / "visit_clock_curves.parquet"
 
@@ -239,16 +241,18 @@ def synthetic_visit_rows(
     length_s: tuple[float, float] = (1.5, 8.0),
     rewarded_length_s: tuple[float, float] | None = None,
     pump_delay_s: tuple[float, float] = (0.1, 0.6),
+    p_reward_of: Sequence[float] | None = None,
 ) -> pd.DataFrame:
     """One session's synthetic in-visit bins, as the cohort step returns them.
 
-    Visits of random length, each one or two immobile stretches (with a 0.3 s
-    movement between them), bins of ``bin_s`` from each stretch's start, the
-    two clocks at the bin center, and the outcome columns: a rewarded visit's
-    pump onset ``pump_delay_s`` after its first poke-in (uniform; ``rew`` 1
-    from the first bin whose left edge is at or after it), the outcomes of
-    the visits before it (ten earlier visits are drawn, so every visit has
-    ten), and the visit's index. The counts are zero.
+    A session of ``n_visits`` port experiences, one each 100 s: each of
+    random length, with one or two immobile stretches (with a 0.3 s movement
+    between them), bins of ``bin_s`` from each stretch's start, and the two
+    clocks at the bin center. A rewarded visit's pump onset is
+    ``pump_delay_s`` after its first poke-in (uniform, at most its length);
+    an omission is known 0.3 s after it (or at the final poke-out). The
+    outcome columns come from ``visit_rate.outcome_columns`` on these port
+    experiences, the path the real cohort takes. The counts are zero.
 
     Parameters
     ----------
@@ -270,6 +274,9 @@ def synthetic_visit_rows(
         ``length_s`` too.
     pump_delay_s : tuple of float
         The range of the pump onset after the first poke-in (s).
+    p_reward_of : sequence of float, optional
+        Each visit's chance of a reward in place of ``p_reward`` (0 for an
+        omission, 1 for a reward).
 
     Returns
     -------
@@ -277,16 +284,16 @@ def synthetic_visit_rows(
         One row per bin.
     """
     gap_s = 0.3
-    n_past = len(vr.PAST_OUTCOME_COLUMNS)
     rng = np.random.default_rng(seed)
-    outcomes = (rng.random(n_visits + n_past) < p_reward).astype(float)
-    parts = []
+    chance = (
+        np.full(n_visits, p_reward) if p_reward_of is None else np.asarray(p_reward_of)
+    )
+    rewarded = rng.random(n_visits) < chance
+    arrival = 100.0 * np.arange(n_visits)
+    lengths, parts = np.empty(n_visits), []
     for visit in range(n_visits):
-        rewarded = outcomes[visit + n_past] == 1.0
-        history = outcomes[visit : visit + n_past][::-1]
-        span = rewarded_length_s if rewarded and rewarded_length_s else length_s
-        length = rng.uniform(*span)
-        pump = rng.uniform(*pump_delay_s) if rewarded else np.inf
+        span = rewarded_length_s if rewarded[visit] and rewarded_length_s else length_s
+        length = lengths[visit] = rng.uniform(*span)
         # A visit too short for two stretches of 0.3 s and the gap has one.
         if rng.random() < two_stretch_share and length > 2 * 0.3 + gap_s:
             cut = rng.uniform(0.3, length - gap_s - 0.3)
@@ -297,29 +304,48 @@ def synthetic_visit_rows(
             left = np.arange(start, end - 1e-9, bin_s)
             right = np.minimum(left + bin_s, end)
             center = (left + right) / 2
-            part = pd.DataFrame(
-                {
-                    "well_visit_id": visit,
-                    "visit_stretch_index": index,
-                    "bin_start_s": 100.0 * visit + left,
-                    "bin_end_s": 100.0 * visit + right,
-                    "exposure": right - left,
-                    "count": 0.0,
-                    vr.ARRIVAL: center,
-                    vr.LEAVING: length - center,
-                    vr.REWARD: (left >= pump).astype(float),
-                    vr.TRIAL: float(visit),
-                }
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "well_visit_id": visit,
+                        "visit_stretch_index": index,
+                        "bin_start_s": arrival[visit] + left,
+                        "bin_end_s": arrival[visit] + right,
+                        "exposure": right - left,
+                        "count": 0.0,
+                        vr.ARRIVAL: center,
+                        vr.LEAVING: length - center,
+                    }
+                )
             )
-            for column, outcome in zip(vr.PAST_OUTCOME_COLUMNS, history, strict=True):
-                part[column] = outcome
-            parts.append(part)
+    delay = np.minimum(rng.uniform(*pump_delay_s, n_visits), lengths)
+    known = arrival + np.where(rewarded, delay, np.minimum(0.3, lengths))
+    ports = np.arange(n_visits) % 6
+    experiences = pd.DataFrame(
+        {
+            "experience_id": np.arange(n_visits),
+            "movement_trial_number": pd.array(
+                [pd.NA, *range(1, n_visits)], dtype="Int64"
+            ),
+            "is_initial_experience": np.arange(n_visits) == 0,
+            "is_boundary_derived": False,
+            "outcome_observed": True,
+            "port": ports,
+            "patch": [WELL_PATCH_MAPPING[p] for p in ports],
+            "arrival_time": arrival,
+            "departure_time": arrival + lengths,
+            "reward_on_time": np.where(rewarded, known, np.nan),
+            "outcome_known_time": known,
+            "is_reward": rewarded,
+        }
+    )
     rows = pd.concat(parts, ignore_index=True)
     rows["visit_context"] = "in_visit"
     rows["well_visit_id"] = pd.array(rows["well_visit_id"], dtype="Int64")
+    rows = pd.concat([rows, vr.outcome_columns(rows, experiences)], axis=1)
     for column, value in zip(("animal", "session_date", "epoch"), key, strict=True):
         rows.insert(0, column, value)
-    return rows[["animal", "session_date", "epoch", *rows.columns[3:]]]
+    return rows
 
 
 def synthetic_cohort_rows(rows: pd.DataFrame, kind: str) -> vr.CohortRows:
@@ -467,30 +493,43 @@ def smoothed_log_rate(
     x: np.ndarray,
     lo: float,
     hi: float,
-    spacing_s: float,
+    n_basis: int,
     log_penalty: float,
+    axis_constant_s: float = vr.AXIS_CONSTANT_S,
 ) -> sc.LogCurve:
-    """A smooth log rate through binned event counts, by the shared fitter.
+    """A smooth log rate through binned event counts, by the shared fitter,
+    on the model's log axis ``log(t + c)``.
 
-    A Poisson P-spline (``terms.Smooth`` over ``[lo, hi]``, knots
-    ``spacing_s`` apart, at ``log_penalty``) with the intercept and the
-    offset ``log(at_risk_s)``, fitted to the bins' event starts at their
-    clock values ``x``; returned as :func:`.visit_rate_scenarios.interpolated_curve`
-    on a 0.01 s grid (flat beyond the range).
+    A Poisson P-spline (``terms.Smooth`` of ``log(x + c)`` over
+    ``[log(lo + c), log(hi + c)]``, ``n_basis`` functions, knots even on
+    that axis, at ``log_penalty``) with the intercept and the offset
+    ``log(at_risk_s)``, fitted to the bins' event starts at their clock
+    values ``x``; returned as :func:`.visit_rate_scenarios.interpolated_curve`
+    on a 0.01 s grid (flat beyond the range). So a fast rise after arrival
+    can be planted.
 
     Parameters
     ----------
     starts, at_risk_s, x : np.ndarray, shape (n_bins,)
         Each bin's event starts, at-risk seconds and clock value (s).
-    lo, hi, spacing_s, log_penalty : float
+    lo, hi : float
+        The range (s).
+    n_basis : int
+    log_penalty, axis_constant_s : float
     """
+    c = axis_constant_s
     rows = pd.DataFrame(
-        {"x": x, "exposure": at_risk_s, "count": starts, "unit": np.arange(len(x))}
+        {
+            "x": np.log(np.asarray(x, dtype=float) + c),
+            "exposure": at_risk_s,
+            "count": starts,
+            "unit": np.arange(len(x)),
+        }
     )
     rows = rows[rows["exposure"] > 0].reset_index(drop=True)
-    n_basis = PSplineBasis.from_spacing(lo, hi, spacing_s).n_basis
+    lo_axis, hi_axis = float(np.log(lo + c)), float(np.log(hi + c))
     design = build_design(
-        [Smooth("x", lo, hi, n_basis, log_penalty), Offset("exposure")],
+        [Smooth("x", lo_axis, hi_axis, n_basis, log_penalty), Offset("exposure")],
         rows,
         intercept=True,
     )
@@ -507,7 +546,7 @@ def smoothed_log_rate(
     if record.status != CONVERGED:
         raise ValueError(f"the smoothing fit did not converge: {record.status}")
     grid = np.round(np.arange(lo, hi + 1e-9, 0.01), 10)
-    X = design.build(pd.DataFrame({"x": grid, "exposure": 1.0})).X
+    X = design.build(pd.DataFrame({"x": np.log(grid + c), "exposure": 1.0})).X
     return sc.interpolated_curve(grid, X @ np.asarray(record.coef))
 
 
@@ -534,8 +573,8 @@ def shaped_clocks(kind: str, curves: pd.DataFrame) -> sc.PlantedClocks:
             .sum()
             .sort_values("clock_bin_start_s")
         )
-        lo, hi, _ = vr.CLOCK_BASES[clock]
-        spacing, log_penalty = SMOOTHING[clock]
+        lo, hi, n_basis = vr.CLOCK_BASES[clock]
+        log_penalty = SMOOTHING[clock]
         x = 0.5 * (pooled["clock_bin_start_s"] + pooled["clock_bin_end_s"])
         out[clock] = smoothed_log_rate(
             pooled["n_starts"].to_numpy(dtype=float),
@@ -543,7 +582,7 @@ def shaped_clocks(kind: str, curves: pd.DataFrame) -> sc.PlantedClocks:
             x.to_numpy(dtype=float),
             lo,
             hi,
-            spacing,
+            n_basis,
             log_penalty,
         )
     return sc.PlantedClocks(out[vr.ARRIVAL], out[vr.LEAVING])
@@ -645,9 +684,15 @@ def model_name(fit_by: str, prior_sd: float) -> str:
     return f"{fit_by}_sd{prior_sd:g}"
 
 
+def _unit_design(rows: pd.DataFrame, settings: vr.VisitRateSettings) -> Design:
+    """B2's design on one unit's rows, as the real fit builds it."""
+    return vr.build_visit_rate_design(MODEL, rows, settings)
+
+
 def _models(pooled: pd.DataFrame, config: Config) -> list[Model]:
     """The models of the run: B2 at each unit of ``config.fit_by`` and prior
-    SD, its curve's penalty chosen by REML in each unit."""
+    SD, each unit fitted with its own design (built on its own rows) and its
+    curve's penalty chosen by REML in each unit."""
     models = []
     for fit_by in config.fit_by:
         for sd in config.prior_sds:
@@ -667,6 +712,7 @@ def _models(pooled: pd.DataFrame, config: Config) -> list[Model]:
                     },
                     fit_by=fit_by,
                     reml_terms=vr.curve_terms(vr.model_terms(MODEL, settings)),
+                    unit_design=partial(_unit_design, settings=settings),
                 )
             )
     return models
@@ -803,7 +849,7 @@ def simulation(
         "rows": record,
         "series_model": MODEL,
         "axis_constant_s": settings.axis_constant_s,
-        "penalty_rule": vr.PENALTY_RULE,
+        "penalty_rule": "reml in each unit's fit",
         "truths": truths,
         "truth_from_real_counts": {
             "scenarios": [n for n in names if n in TRUTH_FROM_REAL_COUNTS],

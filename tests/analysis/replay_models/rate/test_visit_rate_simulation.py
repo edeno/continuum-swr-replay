@@ -52,7 +52,8 @@ def test_the_quick_list_runs_through_the_engine(quick, quick_result) -> None:
     table = vs.table(quick_result, quick)
     assert {"kind", "series_model", "prior_sd"} <= set(table.columns)
     assert (table["series_model"] == "B2").all()
-    assert quick.attrs["penalty_rule"] == "reml"
+    assert quick.attrs["penalty_rule"] == "reml in each unit's fit"
+    assert all(m.unit_design is not None for m in quick.models)
     assert quick.attrs["axis_constant_s"] == vr.AXIS_CONSTANT_S
     assert all(m.reml_terms == (vr.ARRIVAL_TERM,) for m in quick.models)
 
@@ -140,14 +141,15 @@ def test_sessions_spread_over_each_animal() -> None:
 
 
 def test_a_smoothed_curve_follows_its_bins() -> None:
-    """Binned counts from a known log rate: the smoothed curve is within 0.1
-    of it on the grid's interior (a simulation tolerance)."""
+    """Binned counts from a known log rate: the smoothed curve (on the log
+    axis) is within 0.1 of it on the grid's interior (a simulation
+    tolerance)."""
     rng = np.random.default_rng(0)
     x = np.arange(0.125, 10.0, 0.25)
     truth = np.log(0.5) + np.log(4.0) * (1 - np.exp(-x / 1.5))
     at_risk = np.full(x.size, 2000.0)
     starts = rng.poisson(at_risk * np.exp(truth)).astype(float)
-    curve = vs.smoothed_log_rate(starts, at_risk, x, 0.0, 10.0, 0.5, 0.0)
+    curve = vs.smoothed_log_rate(starts, at_risk, x, 0.0, 10.0, 23, 0.0)
     inner = (x > 0.5) & (x < 9.5)
     assert np.max(np.abs(curve(x[inner]) - truth[inner])) < 0.1
 
@@ -218,3 +220,31 @@ def test_the_run_fits_b2(at_every_unit) -> None:
             "drop_before_leaving",
             "drop_before_small_movements",
         }
+
+
+def test_the_engine_fits_each_animal_as_the_real_fit_does() -> None:
+    """At the animal, the engine fits each unit with its own design and REML,
+    so its records equal the real fit's (``visit_rate.fit_visit_rate``) on the
+    same rows and counts: coefficients and chosen penalties."""
+    cohort = vs._synthetic_cohort("SWR", SMALL)
+    config = vs.Config(prior_sds=(2.0,), fit_by=("animal",))
+    sessions = {
+        key: vr.model_rows(rows.rows, vs.MODEL, vr.VisitRateSettings())[0]
+        for key, rows in cohort.items()
+    }
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    (model,) = vs._models(pooled, config)
+    engine_records = engine._fit_model(model, sessions, kind="SWR")
+    real = vr.fit_visit_rate(
+        cohort,
+        model=vs.MODEL,
+        kind="SWR",
+        settings=vr.VisitRateSettings(fit_by="animal"),
+    )
+    for a, b in zip(engine_records, real.records, strict=True):
+        assert a.unit_key == b.unit_key
+        np.testing.assert_allclose(a.coef, b.coef, rtol=0, atol=1e-10)
+        assert (
+            a.log_penalty[vr.ARRIVAL_TERM]["log_penalty"]
+            == b.log_penalty[vr.ARRIVAL_TERM]["log_penalty"]
+        )

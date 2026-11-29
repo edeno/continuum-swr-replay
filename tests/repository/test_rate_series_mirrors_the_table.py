@@ -15,11 +15,19 @@ DOC = Path(__file__).resolve().parents[2] / "docs" / "rate_series.md"
 
 
 def _rows() -> list[list[str]]:
-    rows = []
+    """The rows of the doc's table of models: those under its header line."""
+    rows, inside = [], False
     for line in DOC.read_text().splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if line.startswith("| ") and cells[0] in vr.MODELS:
+        if cells[:2] == ["Model", "Layer"]:
+            inside = True
+            continue
+        if inside and line.startswith("| ---"):
+            continue
+        if inside and line.startswith("|"):
             rows.append(cells)
+        elif inside:
+            break
     return rows
 
 

@@ -23,7 +23,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
+from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
@@ -241,10 +243,13 @@ def test_rew_is_this_visits_outcome_from_the_pump_onset() -> None:
     np.testing.assert_array_equal(second[vr.REWARD].to_numpy(), expected)
     assert second.loc[np.isclose(start, 21.0), vr.REWARD].item() == 0.0
     assert second.loc[np.isclose(start, 21.1), vr.REWARD].item() == 1.0
-    assert first[vr.PAST_OUTCOME_COLUMNS[0]].isna().all()
-    assert (second[vr.PAST_OUTCOME_COLUMNS[0]] == 0.0).all()
-    assert second[list(vr.PAST_OUTCOME_COLUMNS[1:])].isna().all().all()
+    # The history: +1/2 a reward, -1/2 an omission, 0 where no visit is.
+    assert (first[list(vr.PAST_OUTCOME_COLUMNS)] == 0.0).all().all()
+    assert (second[vr.PAST_OUTCOME_COLUMNS[0]] == -0.5).all()
+    assert (second[list(vr.PAST_OUTCOME_COLUMNS[1:])] == 0.0).all().all()
     np.testing.assert_array_equal(rows[vr.TRIAL], rows[vr.UNIT].astype(float))
+    assert (first[vr.VISIT_REWARDED] == 0.0).all()
+    assert (second[vr.VISIT_REWARDED] == 1.0).all()
 
 
 def _long_port_experiences(n: int, seed: int) -> pd.DataFrame:
@@ -294,17 +299,39 @@ def test_the_reward_history_is_the_visits_before() -> None:
     )
     out = vr.outcome_columns(bins, port)
     known_lags = lagged_trial_rewards(start, port, 10)
+    # The 0/1 known outcomes on the history's code: +1/2, -1/2, 0 unknown.
+    known_lags = np.where(np.isnan(known_lags), 0.0, known_lags - 0.5)
     past = out[list(vr.PAST_OUTCOME_COLUMNS)].to_numpy()
     before = offset == 0.1
     np.testing.assert_array_equal(past[before], known_lags[before])
     after = ~before
     np.testing.assert_array_equal(past[after][:, :9], known_lags[after][:, 1:])
     rewarded = port["is_reward"].to_numpy()[visit]
-    np.testing.assert_array_equal(known_lags[after][:, 0], rewarded[after])
+    np.testing.assert_array_equal(known_lags[after][:, 0], rewarded[after] - 0.5)
     np.testing.assert_array_equal(out[vr.REWARD], (after & rewarded).astype(float))
     # The bin that starts on the pump onset has rew 1 (the left-edge rule).
     on_onset = (offset == 0.0) & rewarded
     assert (out.loc[on_onset, vr.REWARD] == 1.0).all()
+
+
+def test_rew_is_zero_before_the_pump_whatever_the_visit_before() -> None:
+    """In every bin before its visit's pump onset ``rew`` is 0, also after a
+    rewarded visit (the outcome of the visit before does not leak into
+    ``rew``), and from the onset on it is the visit's outcome: synthetic
+    sessions through ``outcome_columns``, the cohort's path."""
+    rows = vs.synthetic_visit_rows(
+        ("rat", "20200101", "02_r1"), n_visits=60, seed=4, p_reward=0.7
+    )
+    past = rows[vr.PAST_OUTCOME_COLUMNS[0]].to_numpy()
+    rew = rows[vr.REWARD].to_numpy()
+    rewarded = rows[vr.VISIT_REWARDED].to_numpy()
+    first_bin = rows.groupby(vr.UNIT)["bin_start_s"].transform("min").to_numpy()
+    at_start = rows["bin_start_s"].to_numpy() == first_bin
+    after_reward = past == 0.5
+    assert (after_reward & at_start).sum() > 10
+    assert (rew[at_start] == 0.0).all()
+    assert (rew[rewarded == 0] == 0.0).all()
+    assert (rew <= rewarded).all() and (rew[rewarded == 1] == 1.0).any()
 
 
 def test_a_rewarded_visit_without_a_pump_onset_is_refused() -> None:
@@ -327,10 +354,10 @@ def test_cohort_counts_on_the_hand_built_session() -> None:
     """The hand-built session of ``test_visit_design`` in 0.1 s bins.
 
     The two kinds share one risk set: 48 in-visit bins for each. Every bin
-    has ``rew`` (an outcome is known as 0 from the first poke-in on), so
-    B4's rows are the 48 bins and the SWR kind's 4 starts. No visit has ten
-    visits before it: the reward history leaves out every bin. No SWR: 2
-    starts.
+    has ``rew``, so B4's rows are the 48 bins and the SWR kind's 4 starts,
+    one visit with a reward and one without. No visit has ten visits before
+    it, and no bin is dropped for it: the reward history's model has the same
+    48 bins. No SWR: 2 starts.
     """
     swr = _cohort("SWR")
     counts = swr.counts
@@ -346,9 +373,10 @@ def test_cohort_counts_on_the_hand_built_session() -> None:
     assert (model["bins_model"], model["events_model"]) == (48, 4)
     assert model["bins_missing_any"] == 0 and len(rows) == 48
     assert set(model["bins_missing"]) == set(vr.model_reads("B4"))
+    assert (model["visits_rewarded"], model["visits_omission"]) == (1, 1)
     _, history = vr.model_rows(swr.rows, "Q-history", SESSION_FIT)
-    assert (history["bins_model"], history["bins_missing_any"]) == (0, 48)
-    assert history["bins_missing"][vr.PAST_OUTCOME_COLUMNS[0]] == 17
+    assert (history["bins_model"], history["bins_missing_any"]) == (48, 0)
+    assert not any("ten_lags" in name for name in history)
     no_swr = _cohort("No SWR").counts
     assert (no_swr["bins_selected"], no_swr["events_selected"]) == (48, 2)
 
@@ -416,9 +444,18 @@ def test_the_clocks_are_on_the_log_axis(c) -> None:
         steps = np.diff(record["knots"])
         np.testing.assert_allclose(steps, steps[0])
         assert len(record["knots"]) == n_basis + 4
-    grid = vr.clock_grid(vr.ARRIVAL)
-    assert grid[0] == 0.0 and grid[-1] == 20.0
-    np.testing.assert_allclose(np.diff(grid), vr.CLOCK_GRID_STEP_S)
+    for clock in (vr.ARRIVAL, vr.LEAVING):
+        points, edges = vr.clock_cells(clock, settings)
+        lo, hi, _ = vr.CLOCK_BASES[clock]
+        assert edges[0] == lo and edges[-1] == hi and points.size == edges.size - 1
+        assert (points > edges[:-1]).all() and (points < edges[1:]).all()
+        assert points[0] > 0.0  # no point at t = 0, where no bin is
+        steps = np.diff(np.log(edges + c))
+        np.testing.assert_allclose(steps, steps[0])
+        np.testing.assert_allclose(
+            np.log(points + c), (np.log(edges[:-1] + c) + np.log(edges[1:] + c)) / 2
+        )
+        assert (points < 1.0).sum() >= points.size / 3  # dense in the first second
     with pytest.raises(ValueError, match="axis_constant_s"):
         vr.VisitRateSettings(axis_constant_s=0.0)
 
@@ -426,21 +463,27 @@ def test_the_clocks_are_on_the_log_axis(c) -> None:
 # --- The fit -------------------------------------------------------------------
 
 
+ANIMAL_FIT = vr.VisitRateSettings(fit_by="animal")
+
+
 def test_reml_chooses_every_curve_and_the_weak_penalty_stays() -> None:
-    """Each curve's penalty is chosen by REML in the unit's fit and recorded
-    with its edf; ``rew`` keeps the weak penalty (prior SD 2); a curve held
-    at a value from another fit keeps that value and the others are still
-    chosen. The record names the model, its layer, the axis and the rule."""
+    """At the animal each curve's penalty is chosen by REML in the unit's fit
+    and recorded with its edf, the search's path and its score; ``rew``
+    keeps the weak penalty (prior SD 2); a curve held at a given value keeps
+    it and the others are still chosen. The record names the model, its
+    layer, the axis and the rule."""
     cohort = _planted_cohort(
         [("rat", "20200101", "02_r1")], n_visits=40, total=300.0, seed=3, bin_s=0.1
     )
-    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=SESSION_FIT)
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL_FIT)
     (record,) = fit.records
-    assert record.status == CONVERGED
+    assert record.status == CONVERGED and fit.animal_fit is None
     curves = (vr.ARRIVAL_TERM, vr.REWARD_EFFECT_TERM, vr.LEAVING_TERM)
     for term in curves:
-        assert record.log_penalty[term]["set"] == "reml"
-        assert np.isfinite(record.log_penalty[term]["log_penalty"])
+        entry = record.log_penalty[term]
+        assert entry["set"] == "reml" and np.isfinite(entry["log_penalty"])
+        assert entry["search"] in ("warm start", "grid")
+        assert np.isfinite(entry["score"]) and isinstance(entry["at_boundary"], bool)
         assert record.edf[term] > 0.0
     assert record.log_penalty[vr.REWARD] == {
         "set": "fixed",
@@ -450,14 +493,14 @@ def test_reml_chooses_every_curve_and_the_weak_penalty_stays() -> None:
     assert settings["model"] == "B4" and settings["layer"] == "base"
     assert settings["parent"] == "B3" and settings["axis"] == "log(t + c)"
     assert settings["axis_constant_s"] == 0.1 and settings["penalty_rule"] == "reml"
-    assert settings["weak_prior_sd"] == 2.0 and settings["centered_on"] == "unit"
+    assert settings["weak_prior_sd"] == 2.0 and settings["terms_left_out"] == {}
     assert record.model == "B4"
-    held = dataclasses.replace(SESSION_FIT, held_log_penalties={vr.ARRIVAL_TERM: 3.0})
+    held = dataclasses.replace(ANIMAL_FIT, held_log_penalties={vr.ARRIVAL_TERM: 3.0})
     (with_held,) = vr.fit_visit_rate(
         cohort, model="B4", kind="SWR", settings=held
     ).records
     assert with_held.log_penalty[vr.ARRIVAL_TERM] == {
-        "set": "fixed",
+        "set": "held_log_penalties",
         "log_penalty": 3.0,
     }
     assert with_held.log_penalty[vr.LEAVING_TERM]["set"] == "reml"
@@ -465,7 +508,7 @@ def test_reml_chooses_every_curve_and_the_weak_penalty_stays() -> None:
     with pytest.raises(ValueError, match="not in the model"):
         vr.model_terms(
             "B1",
-            dataclasses.replace(SESSION_FIT, held_log_penalties={vr.LEAVING_TERM: 1.0}),
+            dataclasses.replace(ANIMAL_FIT, held_log_penalties={vr.LEAVING_TERM: 1.0}),
         )
 
 
@@ -480,19 +523,15 @@ def _units_cohort() -> dict:
     return _planted_cohort(keys, n_visits=25, total=150.0, seed=40, bin_s=0.1)
 
 
-@pytest.mark.parametrize("fit_by", ["session", "day", "animal"])
-def test_a_units_curves_do_not_depend_on_the_other_units(fit_by) -> None:
-    """With the weak penalty on, the first unit's fit (its coefficients, its
+def test_an_animals_fit_does_not_depend_on_the_other_animals() -> None:
+    """With the weak penalty on, an animal's fit (its coefficients, its
     covariance, its chosen penalties and its reward effect) is the same
-    fitted alone and beside the other units: its design is built on its own
+    fitted alone and beside the other animal: its design is built on its own
     rows."""
     cohort = _units_cohort()
-    settings = vr.VisitRateSettings(fit_by=fit_by)
-    every = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=settings)
-    first = every.records[0].unit_key
-    own = {k: v for k, v in cohort.items() if k[: len(first)] == first}
-    assert len(own) < len(cohort)
-    alone = vr.fit_visit_rate(own, model="B3", kind="SWR", settings=settings)
+    every = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    own = {k: v for k, v in cohort.items() if k[0] == "rat0"}
+    alone = vr.fit_visit_rate(own, model="B3", kind="SWR", settings=ANIMAL_FIT)
     a, b = alone.records[0], every.records[0]
     assert a.unit_key == b.unit_key and a.status == b.status == CONVERGED
     np.testing.assert_allclose(a.coef, b.coef, rtol=0, atol=1e-10)
@@ -500,26 +539,206 @@ def test_a_units_curves_do_not_depend_on_the_other_units(fit_by) -> None:
     assert a.log_penalty == b.log_penalty
     curve_a = reward_effect_curves(alone, seed=0)
     curve_b = reward_effect_curves(every, seed=0)
-    curve_b = curve_b[curve_b["animal"] == first[0]].iloc[: len(curve_a)]
+    curve_b = curve_b[curve_b["animal"] == "rat0"]
     np.testing.assert_allclose(
         curve_a["estimate"], curve_b["estimate"], rtol=0, atol=1e-10
     )
 
 
-def test_a_unit_without_a_rewarded_row_is_centered_on_the_run() -> None:
+@pytest.mark.parametrize("fit_by", ["day", "session"])
+def test_a_day_holds_its_animals_stiffness(fit_by) -> None:
+    """A day's (or a session's) curve penalties are those REML chose in its
+    animal's fit, held and recorded with the animal fit's identity; the
+    animal fit made inside is the animal fit made alone; and, its penalties
+    given, a day's fit does not depend on the other days."""
+    cohort = _units_cohort()
+    settings = vr.VisitRateSettings(fit_by=fit_by)
+    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=settings)
+    direct = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    for a, b in zip(fit.animal_fit.records, direct.records, strict=True):
+        np.testing.assert_array_equal(a.coef, b.coef)
+        assert a.log_penalty == b.log_penalty
+    animals = {r.animal: r for r in direct.records}
+    curves = (vr.ARRIVAL_TERM, vr.REWARD_EFFECT_TERM)
+    for record in fit.records:
+        animal = animals[record.animal]
+        assert record.model_settings["penalty_rule"] == "held from the animal's fit"
+        source = record.model_settings["animal_fit"]
+        assert source["animal"] == record.animal and source["status"] == CONVERGED
+        for curve in curves:
+            assert record.log_penalty[curve] == {
+                "set": "held from the animal's fit",
+                "log_penalty": animal.log_penalty[curve]["log_penalty"],
+            }
+            assert source["log_penalty"][curve] == animal.log_penalty[curve]
+        assert record.status == CONVERGED
+    first = fit.records[0]
+    own = {
+        k: v for k, v in cohort.items() if k[: len(first.unit_key)] == first.unit_key
+    }
+    alone = vr.fit_visit_rate(
+        own, model="B3", kind="SWR", settings=settings, animal_fit=direct
+    )
+    np.testing.assert_allclose(alone.records[0].coef, first.coef, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(alone.records[0].vcov, first.vcov, rtol=0, atol=1e-10)
+    with pytest.raises(ValueError, match="same model, kind and settings"):
+        vr.fit_visit_rate(
+            own, model="B2", kind="SWR", settings=settings, animal_fit=direct
+        )
+
+
+def test_a_day_whose_animal_has_no_chosen_value_chooses_its_own() -> None:
+    """The stated rule: a curve without a chosen value in the animal's fit
+    (here the animal's fit is replaced by one not converged) is chosen by
+    REML in the day's own fit, and the record says why; nothing is dropped."""
+    cohort = _units_cohort()
+    direct = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL_FIT)
+    broken = direct._replace(
+        records=[
+            dataclasses.replace(r, status="step limit reached")
+            if r.animal == "rat0"
+            else r
+            for r in direct.records
+        ]
+    )
+    fit = vr.fit_visit_rate(
+        cohort,
+        model="B1",
+        kind="SWR",
+        settings=vr.VisitRateSettings(fit_by="day"),
+        animal_fit=broken,
+    )
+    for record in fit.records:
+        entry = record.log_penalty[vr.ARRIVAL_TERM]
+        source = record.model_settings["animal_fit"]
+        if record.animal == "rat0":
+            assert entry["set"] == "reml"
+            assert vr.ARRIVAL_TERM in source["chosen_by_the_unit"]
+            assert "step limit reached" in source["chosen_by_the_unit"][vr.ARRIVAL_TERM]
+        else:
+            assert entry["set"] == "held from the animal's fit"
+
+
+def test_a_unit_without_a_reward_leaves_out_the_reward_effect_curve() -> None:
     """A session with no reward cannot center the reward-effect curve: its
-    design is built on the run's rows (recorded), its curve and ``rew`` are
-    inactive, and the other session is centered on its own rows."""
+    design, built on its own rows, leaves the curve out (recorded); ``rew``
+    is inactive; its reward effect is NaN; the run of that session alone
+    fits, and so does a run where no unit has a reward."""
     keys = [("rat0", "20200101", "02_r1"), ("rat1", "20200101", "02_r1")]
-    cohort = _planted_cohort(keys, n_visits=30, total=200.0, seed=7, bin_s=0.1)
-    rows = cohort[keys[0]].rows.assign(**{vr.REWARD: 0.0})
-    cohort[keys[0]] = vs.synthetic_cohort_rows(rows, "SWR")
-    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=SESSION_FIT)
-    without, with_reward = fit.records
-    assert without.model_settings["centered_on"] == "run"
-    assert with_reward.model_settings["centered_on"] == "unit"
-    assert vr.REWARD in without.left_out
-    assert without.status == CONVERGED
+    cohort = _planted_cohort(
+        keys, n_visits=30, total=200.0, seed=7, bin_s=0.1, p_reward=0.0
+    )
+    lone = {keys[0]: cohort[keys[0]]}
+    for run in (lone, cohort):
+        fit = vr.fit_visit_rate(run, model="B3", kind="SWR", settings=ANIMAL_FIT)
+        for record in fit.records:
+            assert record.model_settings["terms_left_out"] == {
+                "s(t_arr, by = rew)": "the unit has no row with rew 1"
+            }
+            assert vr.REWARD_EFFECT_TERM not in fit.design_of(record).by_name
+            assert vr.REWARD in record.left_out and record.status == CONVERGED
+            assert record.cohort_counts["visits_rewarded"] == 0
+        assert reward_effect_curves(fit, seed=0)["estimate"].isna().all()
+
+
+def test_a_unit_with_no_omission_visit_is_fitted_and_counted() -> None:
+    """Every visit rewarded: the reward effect then compares the rows after
+    the pump only with those before it, and where those rows end the
+    penalty sets the curve. The fit runs; the counts say there is no
+    omission visit, in the record and beside each point of the curve."""
+    cohort = _planted_cohort(
+        [("rat", "20200101", "02_r1")],
+        n_visits=40,
+        total=400.0,
+        seed=8,
+        bin_s=0.1,
+        p_reward=1.0,
+    )
+    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    (record,) = fit.records
+    assert record.status == CONVERGED
+    assert record.cohort_counts["visits_omission"] == 0
+    assert record.cohort_counts["visits_rewarded"] == 40
+    counts = record.cohort_counts[vr.AXIS_COUNTS][vr.ARRIVAL]
+    assert sum(counts["visits"]["omission"]) == 0
+    assert sum(counts["visits"]["rewarded_before_pump"]) > 0
+    effect = reward_effect_curves(fit, seed=0)
+    assert (effect["visits_omission"] == 0).all()
+    assert effect["visits_rewarded_after_pump"].sum() > 0
+    assert effect["visits_rewarded_before_pump"].sum() > 0
+
+
+def test_rew_is_the_mean_reward_effect_over_the_rewarded_bins() -> None:
+    """The reward-effect curve sums to zero over the unit's rows with
+    ``rew`` 1 (each bin once) and not over all rows, so the coefficient of
+    ``rew`` is the mean, over the rewarded bins, of the reward effect
+    (coefficient plus curve) at their times, to rounding."""
+    cohort = _planted_cohort(
+        [("rat", "20200101", "02_r1")], n_visits=40, total=400.0, seed=9, bin_s=0.1
+    )
+    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    (record,) = fit.records
+    design = fit.design_of(record)
+    rows = vr.model_rows(cohort[("rat", "20200101", "02_r1")].rows, "B3", ANIMAL_FIT)[0]
+    columns = design.by_name[vr.REWARD_EFFECT_TERM].columns
+    X = design.build(rows).X[:, columns]
+    rewarded = rows[vr.REWARD].to_numpy() == 1.0
+    np.testing.assert_allclose(X[rewarded].sum(axis=0), 0.0, atol=1e-9)
+    every = design.build(rows.assign(**{vr.REWARD: 1.0})).X[:, columns]
+    assert np.abs(every.sum(axis=0)).max() > 1.0
+    beta = np.asarray(record.coef)
+    j = record.coef_names.index(vr.REWARD)
+    total = beta[j] + X[rewarded] @ beta[columns]
+    assert total.mean() == pytest.approx(beta[j], abs=1e-9)
+
+
+def test_the_history_code_is_the_0_1_code_up_to_the_intercept() -> None:
+    """On rows with all ten past outcomes known, the reward-history term on
+    +1/2 and -1/2 and the same term on 1 and 0 give the same lag curve, the
+    same chosen penalty and the same fitted rate (REML and the weak penalty
+    on): the codes differ by a constant the session's intercept takes."""
+    rows = vs.synthetic_visit_rows(("rat", "20200101", "02_r1"), n_visits=60, seed=5)
+    rows = rows[rows[vr.TRIAL] >= 10]
+    rng = np.random.default_rng(3)
+    rows = rows.assign(
+        count=rng.poisson(
+            rows[vr.EXPOSURE] * np.exp(1.5 + 0.4 * rows[vr.PAST_OUTCOME_COLUMNS[0]])
+        ).astype(float)
+    )
+    rows = vr.model_rows(rows, "B2", ANIMAL_FIT)[0]
+    keys = (*vr.MODELS["B2"].terms, "s(log(lag), by = R_past)")
+    out = []
+    for shift in (0.0, 0.5):
+        coded = rows.assign(**{c: rows[c] + shift for c in vr.PAST_OUTCOME_COLUMNS})
+        design = build_design(
+            vr.terms_of(keys, ANIMAL_FIT), coded, intercept=True, baseline=vr.BASELINE
+        )
+        (record,) = fit_sessions(
+            design,
+            {("rat", "20200101", "02_r1"): coded},
+            Poisson(),
+            model="code",
+            kind="SWR",
+            response=vr.RESPONSE,
+            unit=vr.UNIT,
+            table_sha256={},
+            reml_terms=(vr.ARRIVAL_TERM, vr.LAG_TERM),
+        )
+        X, offset = design.session(coded)
+        beta = np.asarray(record.coef)
+        out.append((vr.lag_curve_rows(design) @ beta, X @ beta + offset, record))
+    np.testing.assert_allclose(out[0][0], out[1][0], rtol=0, atol=1e-6)
+    np.testing.assert_allclose(out[0][1], out[1][1], rtol=0, atol=1e-6)
+    for term in (vr.ARRIVAL_TERM, vr.LAG_TERM):
+        assert out[0][2].log_penalty[term]["log_penalty"] == pytest.approx(
+            out[1][2].log_penalty[term]["log_penalty"], abs=1e-4
+        )
+
+
+def _nearest(curve: pd.DataFrame, t: float) -> pd.Series:
+    """The row of a curve at the grid point nearest to ``t`` (s)."""
+    x = curve["time_since_arrival_s"].to_numpy()
+    return curve.iloc[int(np.argmin(np.abs(x - t)))]
 
 
 @pytest.mark.slow
@@ -590,10 +809,93 @@ def test_a_later_start_of_the_reward_effect_shows_in_its_curve() -> None:
     fit = vr.fit_visit_rate(
         cohort, model="B4", kind="SWR", settings=vr.VisitRateSettings(fit_by="animal")
     )
-    effect = reward_effect_curves(fit, seed=0).set_index("time_since_arrival_s")
-    assert effect.loc[0.5, "estimate"] < effect.loc[5.0, "estimate"]
-    for t in (0.5, 5.0):
-        assert effect.loc[t, "low"] <= later(t) <= effect.loc[t, "high"]
+    effect = reward_effect_curves(fit, seed=0)
+    early, late = _nearest(effect, 0.5), _nearest(effect, 5.0)
+    assert early["estimate"] < late["estimate"]
+    for point in (early, late):
+        t = point["time_since_arrival_s"]
+        assert point["low"] <= later(t) <= point["high"]
+
+
+#: A sharp rise after arrival (time constant 0.1 s) and a sharp drop before
+#: leaving (0.08 s).
+SHARP = scenarios.PlantedClocks(
+    arrival=lambda s: -2.0 * np.exp(-np.asarray(s) / 0.1),
+    leaving=lambda u: -1.5 * np.exp(-np.asarray(u) / 0.08),
+)
+
+
+def _inside(curve: pd.DataFrame, planted, x_name: str, lo: float, hi: float):
+    """Whether the planted curve, shifted to the fit's level over
+    ``[lo, hi]`` (only a clock curve's shape has a meaning), lies inside the
+    simultaneous band there, to 0.05."""
+    x = curve[x_name].to_numpy()
+    where = (x >= lo) & (x <= hi)
+    truth = planted(x)
+    est = curve["estimate"].to_numpy()
+    truth = truth + np.mean((est - truth)[where])
+    inside = (curve["low"].to_numpy() - 0.05 <= truth) & (
+        truth <= curve["high"].to_numpy() + 0.05
+    )
+    return bool(inside[where].all())
+
+
+def _effect_inside(effect: pd.DataFrame, planted, lo: float, hi: float) -> bool:
+    """Whether the planted reward effect lies inside the fitted one's
+    simultaneous band over ``[lo, hi]`` s, to 0.05."""
+    t = effect["time_since_arrival_s"]
+    truth = planted(t.to_numpy())
+    inside = (effect["low"] - 0.05 <= truth) & (truth <= effect["high"] + 0.05)
+    return bool(inside[t.between(lo, hi)].all())
+
+
+@pytest.mark.slow
+def test_a_sharp_rise_and_drop_need_the_log_axis_and_reml() -> None:
+    """B4 on one animal of three sessions of 120 visits (0.05 s bins), about
+    20,000 expected events each, a sharp rise after arrival (time constant
+    0.1 s), a sharp drop before leaving (0.08 s) and a reward effect that
+    starts late: with each curve's penalty chosen by REML on the log axis,
+    both clock curves and the reward effect hold the planted curves in their
+    simultaneous bands (to 0.05). With every curve held at a stiff penalty
+    (log 12, close to a straight line on the axis) they do not. (A test
+    against the start value 6 cannot fail here: on these rows REML chooses
+    7 to 8, close to it.)"""
+
+    def later(s):
+        return 0.6 * (1.0 - np.exp(-((np.asarray(s) / 1.0) ** 2)))
+
+    def scenario(rows, total):
+        return scenarios._from_curves(rows, SHARP, later, total=total)
+
+    keys = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
+    cohort = _planted_cohort(
+        keys,
+        n_visits=120,
+        total=20000.0,
+        seed=13,
+        scenario=scenario,
+        length_s=(1.5, 12.0),
+    )
+    curves = (vr.ARRIVAL_TERM, vr.REWARD_EFFECT_TERM, vr.LEAVING_TERM)
+
+    def recovered(settings) -> list[bool]:
+        fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=settings)
+        clocks = clock_curves(fit, seed=0)
+        effect = reward_effect_curves(fit, seed=0)
+        on = clocks["axis"]
+        return fit.records[0], [
+            _inside(clocks[on == vr.ARRIVAL], SHARP.arrival, "point", 0.0, 10.0),
+            _inside(clocks[on == vr.LEAVING], SHARP.leaving, "point", 0.0, 3.0),
+            _effect_inside(effect, later, 0.3, 10.0),
+        ]
+
+    record, inside = recovered(ANIMAL_FIT)
+    assert inside == [True, True, True]
+    assert all(record.log_penalty[c]["set"] == "reml" for c in curves)
+    stiff = dataclasses.replace(
+        ANIMAL_FIT, held_log_penalties=dict.fromkeys(curves, 12.0)
+    )
+    assert not all(recovered(stiff)[1])
 
 
 def test_the_cohort_counts_join_each_record() -> None:
@@ -617,8 +919,8 @@ def test_the_lag_curve_needs_outcomes_that_vary() -> None:
     past outcomes are all the same cannot identify its curve; the check says
     so, and outcomes that vary pass."""
     rows = _rows_of("B4", n_visits=30)
-    assert vr._lag_curve_identified([rows.dropna(subset=list(vr.PAST_OUTCOME_COLUMNS))])
-    same = rows.assign(**dict.fromkeys(vr.PAST_OUTCOME_COLUMNS, 1.0))
+    assert vr._lag_curve_identified([rows])
+    same = rows.assign(**dict.fromkeys(vr.PAST_OUTCOME_COLUMNS, 0.5))
     assert not vr._lag_curve_identified([same])
 
 
@@ -658,6 +960,9 @@ def test_no_old_name_remains() -> None:
             "ARRIVAL_CENTER_S",
             "TIME_RANGE_CAPS_S",
             "window_support",
+            "CLOCK_GRID_STEP_S",
+            "PENALTY_RULE",
+            "_centering_rows",
         ),
         vs: (
             "CLOCK_TARGETS",
@@ -670,6 +975,7 @@ def test_no_old_name_remains() -> None:
             "drop_before_leaving",
             "drop_before_small_movements",
             "LEAVING_CELL_S",
+            "ARRIVAL_CELL_S",
             "STRETCH_COLUMN",
             "WINDOWS",
         ),

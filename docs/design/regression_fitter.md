@@ -693,24 +693,28 @@ term not built yet.
 The rate series builds each unit's design on the unit's own rows (`fit_visit_rate` calls
 `fit_sessions` once for each unit), so a unit's curves are centered on its rows and its fit
 does not depend on the other units in the run
-(`test_visit_rate.py::test_a_units_curves_do_not_depend_on_the_other_units`, at the session,
-the day and the animal, with the weak penalty on: coefficients, covariance and chosen
+(`test_visit_rate.py::test_an_animals_fit_does_not_depend_on_the_other_animals`, and, its
+penalties given, a day's: `test_a_day_holds_its_animals_stiffness`, with the weak penalty on: coefficients, covariance and chosen
 penalties the same to 1e-10). `VisitRateFit.designs` holds each unit's design, and the
-readers map a contrast onto a record through its unit's design. A unit whose rows cannot
-center a curve it has (no rows, or no row with `rew` 1 for the reward-effect curve) is built
-on the run's rows; that curve has no columns there (the support rule makes it inactive), and
-the record says so (`model_settings["centered_on"]`).
+readers map a contrast onto a record through its unit's design. A unit with no row of `rew` 1
+cannot center the reward-effect curve: its design, built on its own rows, leaves the curve out
+and the record says so (`model_settings["terms_left_out"]`); a unit with no row is refused.
 
 Every curve over time is on the log axis `log(t + c)` (`axis_constant_s`, 0.1 s by default),
-knots even on that axis. Its penalty is chosen by REML in each unit's fit:
+knots even on that axis. In an animal's fit its penalty is chosen by REML:
 `fit_sessions(..., reml_terms=...)` first fits the unit at the design's log penalties (the
 start value 6 for a curve) as the loop does at fixed penalties, and when that fit converges
-with nothing left out, runs `reml.select_penalties` on the unit's rows with every other block
-held at its design value (`held`: the weak penalty of `rew` stays fixed), then fits the unit
-again at the chosen values. The record's `log_penalty` gives each chosen value with `"set":
-"reml"` and `at_boundary`, and `edf` its edf. A penalty taken from another fit (for example
-an animal's for its days) is `VisitRateSettings.held_log_penalties`: the curve keeps that
-value and is not named in `reml_terms`. `FitRecord.model_settings` carries the model's name,
+with nothing left out, searches REML on the unit's rows with every other block held at its
+design value (`held`: the weak penalty of `rew` stays fixed): Newton from the start values
+(`reml.refine_penalties`), and the grid start of `reml.select_penalties` when that does not
+converge or ends with a chosen term at a bound; then it fits the unit again at the chosen
+values. The record's `log_penalty` gives each chosen value with `"set": "reml"`,
+`at_boundary`, the search's path and its score, and `edf` its edf; a term whose search did not
+run says `"reml not run"` with the reason, an inactive term `"inactive"`. A day's (or a
+session's) fit holds the values its animal's fit chose (the lead's "Animal stiffness",
+2026-11-29; `visit_rate.PENALTY_RULES`), the animal fit made first in the same call or given,
+and records "held from the animal's fit" with the animal fit's identity. A unit's bands are
+conditional on the chosen penalties; no correction for their choice is implemented. `FitRecord.model_settings` carries the model's name,
 layer, parent and terms, the axis and its constant, the penalty rule, the held penalties, the
 weak prior SD and the rows the design is centered on.
 
@@ -718,8 +722,10 @@ The reward effect of B3 and the steps after it is `rew`'s coefficient plus the r
 curve `s(t_arr, by = rew)` (`visit_rate.reward_effect_rows`), shown with its band; no window
 of it is tested (the thirty-first round). Beside every curve each record holds the data
 counts along the curve's axis (`visit_rate.axis_counts`, `cohort_counts["axis_counts"]`):
-the visits and at-risk seconds of each value of `rew` at each 0.1 s point of a clock (on the
-visit index for the drift, at each lag for the reward history). Nothing is judged on them.
+the visits, bins and at-risk seconds of each state (a visit with no reward, a rewarded visit
+before its pump onset, after it) in the cell of each point of a clock, the points even on the
+log axis (on the visit index for the drift, and for each past outcome at each lag for the
+reward history). Nothing is judged on them.
 
 A session's design is built once, on all its rows; one mask with one reason code per row
 removed says which rows are kept, and the kept rows' design is a slice. Measured on
@@ -965,8 +971,9 @@ penalties in its `attrs`. The visit rate series' list is
 `analysis/replay_models/rate/visit_rate_simulation.py` (`--model visit_rate`): one run
 fits the same draws with step B2 at the session, the day and the animal (one model per unit
 and prior SD, `<fit_by>_sd<SD>`), whose one value is the coefficient of `rew`, the arrival
-curve's penalty chosen by REML in each unit (`Model.reml_terms`); the engine takes one design
-built on the run's pooled rows. A simulation of the other steps' curves is not built yet. The
+curve's penalty chosen by REML in each unit (`Model.reml_terms`), and each unit fitted with its
+own design built on its own rows (`Model.unit_design`), as the real fit at the animal does. A
+simulation of the other steps' curves is not built yet. The
 truth of the coefficient is a Poisson projection of the planted counts onto B2's form
 (`visit_rate_scenarios`); `planted_unit` covers the rest. The first list is the declared-penalty
 check, `scripts/checks/simulate_declared_penalty.py` (a synthetic cohort; one model per

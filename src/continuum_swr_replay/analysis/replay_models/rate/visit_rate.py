@@ -26,36 +26,46 @@ risk set). Inside a unit each session keeps its own intercept (the baseline,
 The form of the base up to B4 (mgcv notation; ``rew`` is :data:`REWARD`):
 ``session + s(t_arr) + rew + s(t_arr, by = rew) + s(t_leave)``. The
 reward-effect curve ``s(t_arr, by = rew)`` is zero on the rows with ``rew``
-0 and sums to zero over the unit's rows with ``rew`` 1, so ``rew``'s
-coefficient is the mean reward effect over the unit's rewarded rows and the
-curve is how the effect changes with time since arrival. The reward effect
-at a time ``t`` since arrival is the coefficient plus the curve there
-(:func:`reward_effect_rows`).
+0 and sums to zero over the unit's rows with ``rew`` 1 (each bin once, not
+weighted by its at-risk seconds), so ``rew``'s coefficient is the mean of the
+reward effect over the unit's rewarded bins and the curve is how the effect
+changes with time since arrival. The reward effect at a time ``t`` since
+arrival is the coefficient plus the curve there (:func:`reward_effect_rows`).
 
 The outcome ``rew`` of a bin is THIS visit's outcome from the moment it is
 known: 1 from the pump onset of a rewarded visit on, 0 before it and 0 on a
-visit with no reward (:func:`outcome_columns`). The outcomes of earlier
-visits are the reward history (``Q-history``: lag 1 is the visit before).
+visit with no reward (:func:`outcome_columns`). So ``rew`` 0 holds two
+states, a rewarded visit before its pump onset and a visit with no reward; the
+counts keep them apart (:data:`STATES`), and where no visit with no reward has
+data the reward effect rests on the rows before the pump and on the penalty.
+The outcomes of earlier visits are the reward history (``Q-history``: lag 1 is
+the visit before), coded +1/2, -1/2, and 0 where the session has no such
+visit, so that no bin is dropped for a missing past outcome.
 
 Every curve over time (the arrival curve, the reward-effect curve, the
 leaving curve) is a cubic P-spline on the log axis ``log(t + c)``, ``c`` the
 setting ``axis_constant_s`` (:data:`AXIS_CONSTANT_S`), with knots evenly
 spaced on that axis over a range set in seconds (:data:`CLOCK_BASES`; a
 clock beyond its range is clamped). The curves' grids and the counts along
-their axes are in seconds. Each curve's penalty is chosen by REML in each
-unit's fit (``sessions.fit_sessions``, ``reml_terms``); a penalty held from
-another fit is a setting (``held_log_penalties``). Each simple coefficient
-that is read (``rew``) carries the weak penalty (a Normal prior of mean 0 and
-SD :data:`WEAK_PRIOR_SD`); the intercepts are not penalized.
+their axes are in seconds, at points even on the log axis
+(:func:`clock_cells`). The curves' penalties follow :data:`PENALTY_RULES`:
+chosen by REML in an animal's fit (``sessions.fit_sessions``,
+``reml_terms``); held at its animal's values in a day's or a session's fit.
+A penalty held at a given value is a setting (``held_log_penalties``). Each
+simple coefficient that is read (``rew``) carries the weak penalty (a Normal
+prior of mean 0 and SD :data:`WEAK_PRIOR_SD`); the intercepts are not
+penalized. The bands are conditional on the chosen penalties.
 
-Each unit's design is built on that unit's own rows (:func:`fit_visit_rate`),
-so its curves are centered on its own rows and its fit does not depend on the
-other units in the run.
+Each unit's design is built on that unit's own rows (:func:`fit_visit_rate`;
+a unit with no row of ``rew`` 1 leaves out the reward-effect curve), so its
+curves are centered on its own rows and, with its penalties given, its fit
+does not depend on the other units in the run.
 
 The cohort step (:func:`cohort_rows`): ``visit_timebins`` of a session and
 kind -> ``select_visit_context`` (the only filter of the bins) -> the outcome
 columns. At the fit, a model's rows are the bins with every column it reads
-(:func:`model_rows`), counted. No bin is dropped for its time since arrival.
+(:func:`model_rows`), counted; every model of the series reads every
+in-visit bin. No bin is dropped for its time since arrival.
 The two clocks that count down reference the future
 (``covariate_timing.FUTURE_REFERENCING``): this model describes; it does not
 predict.
@@ -84,6 +94,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.analysis.regression import contrasts
 from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey, fit_sessions
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
@@ -112,7 +123,6 @@ __all__ = [
     "BASE",
     "BASELINE",
     "CLOCK_BASES",
-    "CLOCK_GRID_STEP_S",
     "DRIFT_BASIS",
     "DRIFT_TERM",
     "EXPOSURE",
@@ -124,13 +134,18 @@ __all__ = [
     "LOG_LEAVING",
     "MODELS",
     "PAST_OUTCOME_COLUMNS",
-    "PENALTY_RULE",
+    "PENALTY_RULES",
     "RESPONSE",
     "REWARD",
     "REWARD_EFFECT_TERM",
     "TERMS",
     "TRIAL",
     "UNIT",
+    "VISIT_REWARDED",
+    "STATES",
+    "PAST_STATES",
+    "CLOCK_GRID_POINTS",
+    "clock_cells",
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
     "CohortRows",
@@ -165,8 +180,13 @@ LEAVING = "time_until_visit_end_s"
 #: This visit's outcome from the moment it is known: 1 from the pump onset of
 #: a rewarded visit on, else 0 (:func:`outcome_columns`).
 REWARD = "reward_this_visit"
-#: The outcomes of the ten visits before this one, lag 1 the visit before
-#: (1 rewarded, 0 not; NaN where the session has fewer).
+#: Whether the bin's visit is rewarded (1) or not (0), from its first bin on:
+#: no model reads it; the counts tell the bins before a pump onset from those
+#: of a visit with no reward by it.
+VISIT_REWARDED = "visit_rewarded"
+#: The outcomes of the ten visits before this one, lag 1 the visit before:
+#: +1/2 a reward, -1/2 an omission, 0 an outcome that does not exist (before
+#: the session's first visits), so "unknown" is halfway between the two.
 PAST_OUTCOME_COLUMNS: tuple[str, ...] = tuple(
     f"past_visit_reward_lag_{j}" for j in range(1, REWARD_HISTORY_N_LAGS + 1)
 )
@@ -213,9 +233,6 @@ LAGS: tuple[int, ...] = tuple(range(1, REWARD_HISTORY_N_LAGS + 1))
 #: The drift over the session: the visit index's range and number of basis
 #: functions (beyond the range the curve is flat).
 DRIFT_BASIS: tuple[float, float, int] = (0.0, 400.0, 23)
-
-#: The penalty rule of every curve: chosen by REML in each unit's fit.
-PENALTY_RULE = "reml"
 
 #: The log penalty a curve starts its fit at, before REML chooses its own.
 _START_LOG_PENALTY = REML_GRID_CENTER
@@ -803,119 +820,154 @@ def lag_curve_rows(design: Design) -> np.ndarray:
 #: The key of a record's ``cohort_counts`` that holds :func:`axis_counts`.
 AXIS_COUNTS = "axis_counts"
 
-#: The step of each clock's grid (s): the points at which a clock curve, the
-#: reward effect and the counts along a clock are given.
-CLOCK_GRID_STEP_S = 0.1
+#: The number of points of each clock's grid (:func:`clock_cells`): even on
+#: the log axis, so dense in the first second.
+CLOCK_GRID_POINTS: dict[str, int] = {ARRIVAL: 40, LEAVING: 30}
 
 #: The step of the drift's grid (visits).
 DRIFT_GRID_STEP = 10
 
-#: The tolerance of a time on a grid (s): a clock value within it below a
-#: grid point is at that point (0.7 - 0.4 is at 0.3).
-_TIME_TOL_S = 1e-9
+#: The states of a bin the counts along a time axis tell apart: a visit with
+#: no reward; a rewarded visit before its pump onset (``rew`` 0); a rewarded
+#: visit from its pump onset on (``rew`` 1).
+STATES: tuple[str, ...] = ("omission", "rewarded_before_pump", "rewarded_after_pump")
 
-#: The names of the two values of ``rew`` in the counts: ``not_rewarded`` is
-#: before the pump onset of a rewarded visit or on a visit with no reward.
-_OUTCOME_NAMES: dict[int, str] = {0: "not_rewarded", 1: "rewarded"}
+#: The states of a past outcome on the reward history's axis.
+PAST_STATES: dict[float, str] = {-0.5: "omission", 0.5: "rewarded", 0.0: "unknown"}
 
 
-def clock_grid(clock: str) -> np.ndarray:
-    """A clock's grid (s): :data:`CLOCK_GRID_STEP_S` steps over its range
-    (:data:`CLOCK_BASES`), shape ``(n_points,)``."""
+def clock_cells(
+    clock: str, settings: VisitRateSettings
+) -> tuple[np.ndarray, np.ndarray]:
+    """A clock's grid and cells (s): :data:`CLOCK_GRID_POINTS` cells even on
+    the log axis ``log(t + c)`` from the clock's range's start to its end
+    (:data:`CLOCK_BASES`), each point the cell's middle on that axis.
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+        Where the curves are given (s); none at 0.
+    edges : np.ndarray, shape (n_points + 1,)
+        The cells' edges (s): cell ``j`` is ``[edges[j], edges[j + 1])``; the
+        last cell also holds the rows beyond the range (where the clock is
+        clamped and the curve is flat).
+    """
     lo, hi, _ = CLOCK_BASES[clock]
-    return np.round(np.arange(lo, hi + _TIME_TOL_S, CLOCK_GRID_STEP_S), 10)
+    c = settings.axis_constant_s
+    on_axis = np.linspace(np.log(lo + c), np.log(hi + c), CLOCK_GRID_POINTS[clock] + 1)
+    edges = np.exp(on_axis) - c
+    edges[0], edges[-1] = lo, hi
+    points = np.exp((on_axis[:-1] + on_axis[1:]) / 2) - c
+    return points, edges
+
+
+def clock_grid(clock: str, settings: VisitRateSettings) -> np.ndarray:
+    """The points of a clock's grid (s) (:func:`clock_cells`)."""
+    return clock_cells(clock, settings)[0]
 
 
 def drift_grid() -> np.ndarray:
     """The drift's grid (visits): :data:`DRIFT_GRID_STEP` steps over its
-    range (:data:`DRIFT_BASIS`)."""
+    range (:data:`DRIFT_BASIS`); cell ``j`` runs from point ``j`` to point
+    ``j + 1``, the last also holds the visits beyond."""
     lo, hi, _ = DRIFT_BASIS
     return np.arange(lo, hi + 1e-9, DRIFT_GRID_STEP)
+
+
+def _state(rows: pd.DataFrame) -> np.ndarray:
+    """Each row's place in :data:`STATES`."""
+    rew = rows[REWARD].to_numpy(dtype=float)
+    rewarded = rows[VISIT_REWARDED].to_numpy(dtype=float)
+    ok = np.isin(rew, (0.0, 1.0)) & np.isin(rewarded, (0.0, 1.0)) & (rew <= rewarded)
+    if not ok.all():
+        raise ValueError(
+            f"{REWARD} and {VISIT_REWARDED} must be 0 or 1, and {REWARD} 1 only on "
+            "a rewarded visit"
+        )
+    return (rewarded + rew).astype(int)
 
 
 def _counts_on(
     sessions: Sequence[pd.DataFrame],
     cell: Callable[[pd.DataFrame], np.ndarray],
-    outcome: Callable[[pd.DataFrame], np.ndarray],
+    state: Callable[[pd.DataFrame], np.ndarray],
+    names: Sequence[str],
     n_cells: int,
 ) -> dict[str, dict[str, list]]:
-    """The visits and at-risk seconds of each cell and outcome, summed over
-    the sessions (a visit counted in each session apart)."""
-    visits = {name: np.zeros(n_cells, dtype=int) for name in _OUTCOME_NAMES.values()}
-    seconds = {name: np.zeros(n_cells) for name in _OUTCOME_NAMES.values()}
+    """The visits, bins and at-risk seconds of each cell and state, summed
+    over the sessions (a visit counted in each session apart)."""
+    measures = {
+        "visits": {name: np.zeros(n_cells, dtype=int) for name in names},
+        "bins": {name: np.zeros(n_cells, dtype=int) for name in names},
+        "at_risk_s": {name: np.zeros(n_cells) for name in names},
+    }
     for rows in sessions:
         if rows.empty:
             continue
-        levels = outcome(rows)
-        if not np.isin(levels, (0.0, 1.0)).all():
-            bad = sorted(set(levels[~np.isin(levels, (0.0, 1.0))].tolist()), key=str)
-            raise ValueError(f"an outcome of the counts must be 0 or 1, not {bad}")
         frame = pd.DataFrame(
             {
                 "cell": cell(rows),
-                "outcome": levels,
+                "state": state(rows),
                 "visit": rows[UNIT].to_numpy(),
                 "exposure": rows[EXPOSURE].to_numpy(dtype=float),
             }
         )
-        grouped = frame.groupby(["outcome", "cell"])
-        n_visits = grouped["visit"].nunique()
-        at_risk = grouped["exposure"].sum()
-        for (level, j), n in n_visits.items():
-            name = _OUTCOME_NAMES[int(level)]
-            visits[name][int(j)] += int(n)
-            seconds[name][int(j)] += float(at_risk[(level, j)])
+        grouped = frame.groupby(["state", "cell"])
+        for (k, j), group in grouped:
+            name = names[int(k)]
+            measures["visits"][name][int(j)] += int(group["visit"].nunique())
+            measures["bins"][name][int(j)] += len(group)
+            measures["at_risk_s"][name][int(j)] += float(group["exposure"].sum())
     return {
-        "visits": {k: v.tolist() for k, v in visits.items()},
-        "at_risk_s": {k: v.tolist() for k, v in seconds.items()},
+        m: {name: values.tolist() for name, values in by.items()}
+        for m, by in measures.items()
     }
 
 
-def _grid_cell(column: str, grid: np.ndarray) -> Callable[[pd.DataFrame], np.ndarray]:
+def _cell_of(column: str, edges: np.ndarray) -> Callable[[pd.DataFrame], np.ndarray]:
     def cell(rows: pd.DataFrame) -> np.ndarray:
         x = rows[column].to_numpy(dtype=float)
-        index = np.searchsorted(grid, x + _TIME_TOL_S, side="right") - 1
-        if np.any(index < 0):
-            raise ValueError(f"a value of {column} below its grid's first point")
-        return index
+        if np.any(x < edges[0]) or not np.isfinite(x).all():
+            raise ValueError(f"a value of {column} below its first cell or missing")
+        index = np.searchsorted(edges, x, side="right") - 1
+        return np.minimum(index, edges.size - 2)
 
     return cell
 
 
-def _column_of(column: str) -> Callable[[pd.DataFrame], np.ndarray]:
-    def values(rows: pd.DataFrame) -> np.ndarray:
-        return rows[column].to_numpy(dtype=float)
+def _past_state(column: str) -> Callable[[pd.DataFrame], np.ndarray]:
+    codes = np.array(list(PAST_STATES))
 
-    return values
+    def state(rows: pd.DataFrame) -> np.ndarray:
+        values = rows[column].to_numpy(dtype=float)
+        index = np.flatnonzero(np.isin(values, codes, invert=True))
+        if index.size:
+            raise ValueError(f"a past outcome must be one of {list(codes)}")
+        return np.searchsorted(np.sort(codes), values)
+
+    return state
 
 
 def _one_cell(rows: pd.DataFrame) -> np.ndarray:
     return np.zeros(len(rows), dtype=int)
 
 
-#: The axes of the counts: a term key -> the column and the grid it is
-#: counted on.
-_AXES: dict[str, tuple[str, Callable[[], np.ndarray]]] = {
-    "s(t_arr)": (ARRIVAL, lambda: clock_grid(ARRIVAL)),
-    "s(t_leave)": (LEAVING, lambda: clock_grid(LEAVING)),
-    "s(trial)": (TRIAL, drift_grid),
-}
-
-
-def axis_counts(sessions: Sequence[pd.DataFrame], model: str) -> dict[str, dict]:
+def axis_counts(
+    sessions: Sequence[pd.DataFrame], model: str, settings: VisitRateSettings
+) -> dict[str, dict]:
     """The data counts along each curve's axis in one unit of the fit: where
-    the data are. No response is read and nothing is judged.
+    the data are, and what identifies each curve. No response is read and
+    nothing is judged.
 
-    For each clock the model has a curve over, on its grid in seconds
-    (:func:`clock_grid`; the reward-effect curve is on the arrival clock), the
-    point ``x_j`` holds the rows whose clock lies in ``[x_j, x_(j+1))``, and
-    the last point the rows at or beyond it (where the clock is clamped); for
-    the drift, the same on the visit index (:func:`drift_grid`). For each
-    point and each value of ``rew`` (``not_rewarded``, ``rewarded``), the
-    visits with such a row (each session's visits apart) and their at-risk
-    seconds. For the reward-history curve, at each lag ``l`` of :data:`LAGS`,
-    the visits and at-risk seconds of the rows whose outcome at lag ``l`` was
-    not rewarded, or rewarded.
+    For each clock the model has a curve over (the reward-effect curve is on
+    the arrival clock), on its cells (:func:`clock_cells`), and for the drift
+    on the visit index (:func:`drift_grid`): at each point, the visits, bins
+    and at-risk seconds of each of :data:`STATES` in the point's cell. The
+    reward effect is identified where both rewarded rows after the pump and
+    rows of the other two states have data; where no omission visit has data
+    the curve there is set by the penalty. For the reward history, at each lag
+    of :data:`LAGS`, the same measures for each state of the past outcome
+    (:data:`PAST_STATES`: an omission, a reward, or unknown).
 
     Parameters
     ----------
@@ -923,35 +975,47 @@ def axis_counts(sessions: Sequence[pd.DataFrame], model: str) -> dict[str, dict]
         The rows of each session in the unit's fit.
     model : str
         A model of :data:`MODELS`.
+    settings : VisitRateSettings
+        Its axis constant sets the clocks' cells.
 
     Returns
     -------
     dict
         Axis (a clock column, :data:`TRIAL`, or :data:`LAG_TERM`) ->
-        ``{"grid": [...], "visits": {"not_rewarded": [...], "rewarded":
-        [...]}, "at_risk_s": {...}}``, one entry per grid point, JSON-ready.
+        ``{"grid": [...], "edges": [...] (not for the lags), "visits": {state:
+        [...]}, "bins": {...}, "at_risk_s": {...}}``, one entry per grid
+        point, JSON-ready.
     """
     terms = set(_model(model).terms)
     if "s(t_arr, by = rew)" in terms:
         terms.add("s(t_arr)")
     out = {}
-    for key, (column, grid_of) in _AXES.items():
-        if key not in terms:
-            continue
-        grid = grid_of()
-        out[column] = {
+    for key, column in (("s(t_arr)", ARRIVAL), ("s(t_leave)", LEAVING)):
+        if key in terms:
+            points, edges = clock_cells(column, settings)
+            out[column] = {
+                "grid": points.tolist(),
+                "edges": edges.tolist(),
+                **_counts_on(
+                    sessions, _cell_of(column, edges), _state, STATES, points.size
+                ),
+            }
+    if "s(trial)" in terms:
+        grid = drift_grid()
+        edges = np.append(grid, np.inf)
+        out[TRIAL] = {
             "grid": grid.tolist(),
-            **_counts_on(
-                sessions, _grid_cell(column, grid), _column_of(REWARD), grid.size
-            ),
+            "edges": edges[:-1].tolist(),
+            **_counts_on(sessions, _cell_of(TRIAL, edges), _state, STATES, grid.size),
         }
     if "s(log(lag), by = R_past)" in terms:
-        lags = {"grid": list(LAGS), "visits": {}, "at_risk_s": {}}
-        for name in _OUTCOME_NAMES.values():
-            lags["visits"][name], lags["at_risk_s"][name] = [], []
+        names = [PAST_STATES[c] for c in sorted(PAST_STATES)]
+        lags: dict = {"grid": list(LAGS)}
+        for measure in ("visits", "bins", "at_risk_s"):
+            lags[measure] = {name: [] for name in names}
         for column in PAST_OUTCOME_COLUMNS:
-            counted = _counts_on(sessions, _one_cell, _column_of(column), 1)
-            for measure in ("visits", "at_risk_s"):
+            counted = _counts_on(sessions, _one_cell, _past_state(column), names, 1)
+            for measure in ("visits", "bins", "at_risk_s"):
                 for name, values in counted[measure].items():
                     lags[measure][name].append(values[0])
         out[LAG_TERM] = lags
@@ -963,7 +1027,7 @@ def axis_counts(sessions: Sequence[pd.DataFrame], model: str) -> dict[str, dict]
 
 def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.DataFrame:
     """Each in-visit bin's outcome columns: :data:`REWARD`,
-    :data:`PAST_OUTCOME_COLUMNS` and :data:`TRIAL`.
+    :data:`VISIT_REWARDED`, :data:`PAST_OUTCOME_COLUMNS` and :data:`TRIAL`.
 
     ``rew`` is 1 when the bin's visit is rewarded and its outcome is known at
     the bin's left edge, else 0. An outcome is known at a time ``t`` when its
@@ -975,8 +1039,9 @@ def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.Da
     its omission becomes known does not change the value). Lag ``j`` of the
     reward history is the outcome of the ``j``-th port experience before the
     bin's visit (lag 1 the visit before), the same in every bin of the visit
-    (each earlier outcome is known before the visit starts); NaN where the
-    session has fewer. The trial is the visit's ``experience_id``.
+    (each earlier outcome is known before the visit starts): +1/2 a reward,
+    -1/2 an omission, 0 where the session has no such visit. The trial is
+    the visit's ``experience_id``.
 
     Parameters
     ----------
@@ -1008,10 +1073,12 @@ def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.Da
     out[REWARD] = (
         rewarded[visit] & (bins["bin_start_s"].to_numpy(dtype=float) >= known[visit])
     ).astype(float)
+    out[VISIT_REWARDED] = rewarded[visit].astype(float)
+    coded = np.where(rewarded, 0.5, -0.5)
     for j, column in enumerate(PAST_OUTCOME_COLUMNS, start=1):
         before = visit - j
-        values = np.full(visit.size, np.nan)
-        values[before >= 0] = rewarded[before[before >= 0]]
+        values = np.zeros(visit.size)
+        values[before >= 0] = coded[before[before >= 0]]
         out[column] = values
     out[TRIAL] = visit.astype(float)
     return out
@@ -1141,8 +1208,10 @@ def model_rows(
     rows : pd.DataFrame
         The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING`.
     counts : dict
-        ``bins_missing`` (each column's missing values), and the bins and
-        their event starts ``missing_any`` (dropped) and ``model`` (kept).
+        ``bins_missing`` (each column's missing values), the bins and their
+        event starts ``missing_any`` (dropped) and ``model`` (kept), and the
+        visits of the rows kept with a reward (``visits_rewarded``) and with
+        none (``visits_omission``): what identifies the reward effect.
     """
     read = list(model_reads(model))
     missing = rows[read].isna()
@@ -1153,6 +1222,9 @@ def model_rows(
     for clock, column in _LOG_COLUMN.items():
         kept[column] = settings.axis(kept[clock].to_numpy(dtype=float))
     counts |= _counted(kept, "model")
+    visits = kept.groupby(UNIT)[VISIT_REWARDED].first()
+    counts["visits_rewarded"] = int((visits == 1).sum())
+    counts["visits_omission"] = int((visits == 0).sum())
     return kept, counts
 
 
@@ -1202,6 +1274,15 @@ def _lag_curve_identified(sessions: Sequence[pd.DataFrame]) -> bool:
 
 # --- The fit -------------------------------------------------------------------
 
+#: How the curves' penalties are set at each unit of the fit (lead,
+#: 2026-11-29, 14:47: "Animal stiffness"): an animal's fit chooses them by
+#: REML; a day's (and a session's) fit holds those its animal's fit chose.
+PENALTY_RULES: dict[str, str] = {
+    "animal": "reml",
+    "day": "held from the animal's fit",
+    "session": "held from the animal's fit",
+}
+
 
 class VisitRateFit(NamedTuple):
     """One model's fit of one kind over a set of sessions.
@@ -1219,9 +1300,12 @@ class VisitRateFit(NamedTuple):
         over the unit's sessions, the model's counts and the counts along
         each curve's axis (:data:`AXIS_COUNTS`); ``model_settings`` names the
         model, its layer, parent and terms, the axis and its constant, the
-        penalty rule, the held penalties, the weak prior SD and the rows the
-        design is centered on (``"unit"``, or ``"run"`` for a unit that
-        cannot center a curve it has).
+        penalty rule (and, at a day or a session, the animal fit the
+        penalties are held from), the held penalties, the weak prior SD and
+        the terms the unit's design leaves out.
+    animal_fit : VisitRateFit or None
+        At ``fit_by`` day or session, the animal fit whose penalties the
+        units hold; None at the animal.
     """
 
     model: str
@@ -1229,6 +1313,7 @@ class VisitRateFit(NamedTuple):
     settings: VisitRateSettings
     designs: dict[tuple, Design]
     records: list[FitRecord]
+    animal_fit: VisitRateFit | None = None
 
     def design_of(self, record: FitRecord) -> Design:
         """The design of a record's unit."""
@@ -1261,19 +1346,51 @@ def _fitted_rows(
     return out
 
 
-def _centering_rows(
-    model: str, unit_rows: pd.DataFrame, every_row: Callable[[], pd.DataFrame]
-) -> tuple[pd.DataFrame, str]:
-    """The rows a unit's design is built on, and their name: the unit's own
-    (``"unit"``); the run's rows (``every_row()``, ``"run"``) only for a unit
-    whose rows cannot center a curve it has (no rows, or no row with ``rew``
-    1 for the reward-effect curve). Such a unit cannot fit that curve (the
-    support rule makes it inactive), so the centering reaches no value it
-    has."""
-    needs_reward = "s(t_arr, by = rew)" in _model(model).terms
-    if len(unit_rows) and not (needs_reward and not (unit_rows[REWARD] == 1).any()):
-        return unit_rows, "unit"
-    return every_row(), "run"
+def _unit_keys(model: str, rows: pd.DataFrame) -> tuple[tuple[str, ...], dict]:
+    """The term keys of a unit's design and the terms it leaves out, with
+    why: the reward-effect curve leaves a unit with no row of ``rew`` 1 (it
+    cannot be centered on the unit's rows and has no data there)."""
+    keys = _model(model).terms
+    if "s(t_arr, by = rew)" in keys and not (rows[REWARD] == 1).any():
+        return tuple(k for k in keys if k != "s(t_arr, by = rew)"), {
+            "s(t_arr, by = rew)": "the unit has no row with rew 1"
+        }
+    return keys, {}
+
+
+def _held_from(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
+    """The log penalties a day holds from its animal's fit, and what is
+    recorded of them. The rule: a curve whose penalty REML chose in the
+    animal's converged fit is held at that value, at a bound or not (the
+    bound is recorded); a curve without a chosen value there (the animal's
+    fit not converged, the search not run, the curve inactive) is chosen by
+    REML in the day's own fit, and the record says why."""
+    held, own = {}, {}
+    for curve in curves:
+        entry = animal.log_penalty.get(curve, {})
+        if (
+            animal.status == CONVERGED
+            and not animal.no_fit
+            and entry.get("set") == "reml"
+        ):
+            held[curve] = float(entry["log_penalty"])
+        else:
+            own[curve] = (
+                f"the animal's fit has no chosen value ({animal.status}"
+                + (f", {animal.no_fit}" if animal.no_fit else "")
+                + f", {entry.get('set', 'no entry')})"
+            )
+    record = {
+        "animal": animal.animal,
+        "model": animal.model,
+        "kind": animal.kind,
+        "status": animal.status,
+        "no_fit": animal.no_fit,
+        "log_penalty": {c: animal.log_penalty.get(c) for c in curves},
+        "held": held,
+        "chosen_by_the_unit": own,
+    }
+    return held, record
 
 
 def fit_visit_rate(
@@ -1283,17 +1400,22 @@ def fit_visit_rate(
     kind: str,
     settings: VisitRateSettings,
     table_sha256: Mapping[str, str] | None = None,
+    animal_fit: VisitRateFit | None = None,
 ) -> VisitRateFit:
     """Fit one model of one kind in every unit of the sessions given.
 
     Each session's rows are the model's (:func:`model_rows`). For each unit
     of ``settings.fit_by`` the design is built on the unit's own rows
-    (:func:`build_visit_rate_design`) and fitted by ``sessions.fit_sessions``,
-    each session with its own intercept, every curve's penalty chosen by
-    REML on the unit's rows (a curve of ``held_log_penalties`` held). A
-    model with the reward-history curve leaves out the rows of a unit that
-    cannot identify the curve (:func:`_lag_curve_identified`), counted as
-    ``bins_lag_curve_not_identified``.
+    (:func:`build_visit_rate_design`; a unit with no row of ``rew`` 1 leaves
+    out the reward-effect curve) and fitted by ``sessions.fit_sessions``,
+    each session with its own intercept. The curves' penalties follow
+    :data:`PENALTY_RULES`: at the animal, chosen by REML on the animal's rows;
+    at a day or a session, held at the values the fit of the unit's animal
+    chose (``animal_fit``, or fitted here first on the same sessions), by the
+    rule of :func:`_held_from`. A curve of ``held_log_penalties`` is held at
+    every unit. A model with the reward-history curve leaves out the rows of
+    a unit that cannot identify the curve (:func:`_lag_curve_identified`),
+    counted as ``bins_lag_curve_not_identified``.
 
     Parameters
     ----------
@@ -1305,6 +1427,10 @@ def fit_visit_rate(
     settings : VisitRateSettings
     table_sha256 : mapping of str to str, optional
         The tables the rows were read from -> their hashes; recorded.
+    animal_fit : VisitRateFit, optional
+        At ``fit_by`` day or session: the animal fit of the same model, kind
+        and settings (but ``fit_by``) to hold the penalties from; None fits
+        it first. Not read at the animal.
 
     Returns
     -------
@@ -1315,12 +1441,34 @@ def fit_visit_rate(
     NotBuiltError
         If the model has a term not built yet.
     ValueError
-        If a session's rows are of another kind.
+        If a session's rows are of another kind; a unit has no rows of the
+        model; ``animal_fit`` is of another model, kind or setting, or lacks
+        an animal of the sessions.
     """
     spec = _model(model)
-    terms = model_terms(model, settings)
-    held = dict(settings.held_log_penalties or {})
-    reml_terms = tuple(t for t in curve_terms(terms) if t not in held)
+    model_terms(model, settings)
+    held_all = dict(settings.held_log_penalties or {})
+    if settings.fit_by != "animal":
+        animal_settings = replace(settings, fit_by="animal")
+        if animal_fit is None:
+            animal_fit = fit_visit_rate(
+                cohort,
+                model=model,
+                kind=kind,
+                settings=animal_settings,
+                table_sha256=table_sha256,
+            )
+        if (animal_fit.model, animal_fit.kind, animal_fit.settings) != (
+            model,
+            kind,
+            animal_settings,
+        ):
+            raise ValueError(
+                "animal_fit must be the animal fit of the same model, kind and settings"
+            )
+        animals = {r.animal: r for r in animal_fit.records}
+    else:
+        animal_fit = None
     sessions, counts, units = {}, {}, {}
     for key, rows in cohort.items():
         if rows.kind != _kind(kind):
@@ -1331,26 +1479,41 @@ def fit_visit_rate(
         counts[key] = rows.counts | own_counts
         units.setdefault(unit_key(key, settings.fit_by), []).append(key)
 
-    def every_row() -> pd.DataFrame:
-        return pd.concat(list(sessions.values()), ignore_index=True)
-
     designs, records = {}, []
-    for keys in units.values():
+    for unit, keys in units.items():
         own = {key: sessions[key] for key in keys}
         unit_counts = _summed([counts[key] for key in keys])
+        rows = pd.concat(list(own.values()), ignore_index=True)
+        if rows.empty:
+            raise ValueError(
+                f"unit {'/'.join(unit)}: no rows of model {model} (every bin of its "
+                "sessions lacks a column the model reads, or none is given)"
+            )
         if "s(log(lag), by = R_past)" in spec.terms:
             identified = _lag_curve_identified(list(own.values()))
-            dropped = pd.concat(list(own.values()), ignore_index=True)
             unit_counts |= _counted(
-                dropped.iloc[: 0 if identified else len(dropped)],
+                rows.iloc[: 0 if identified else len(rows)],
                 "lag_curve_not_identified",
             )
             if not identified:
-                own = {key: rows.iloc[:0] for key, rows in own.items()}
-        centering, centered_on = _centering_rows(
-            model, pd.concat(list(own.values()), ignore_index=True), every_row
-        )
-        design = build_visit_rate_design(model, centering, settings)
+                own = {key: part.iloc[:0] for key, part in own.items()}
+        keys_of_unit, left = _unit_keys(model, rows)
+        terms = terms_of(keys_of_unit, replace(settings, held_log_penalties=None))
+        curves = curve_terms(terms)
+        held = {c: v for c, v in held_all.items() if c in curves}
+        rule = PENALTY_RULES[settings.fit_by]
+        from_animal = None
+        if animal_fit is not None:
+            if unit[0] not in animals:
+                raise ValueError(f"animal_fit has no fit of the animal {unit[0]}")
+            from_animal_held, from_animal = _held_from(
+                animals[unit[0]], [c for c in curves if c not in held]
+            )
+            held |= from_animal_held
+        terms = terms_of(keys_of_unit, replace(settings, held_log_penalties=held))
+        design = build_design(terms, rows, intercept=True, baseline=BASELINE)
+        if "rew" in keys_of_unit:
+            require_tested_penalized(design, (REWARD,))
         (record,) = fit_sessions(
             design,
             own,
@@ -1361,29 +1524,41 @@ def fit_visit_rate(
             unit=UNIT,
             table_sha256=dict(table_sha256 or {}),
             fit_by=settings.fit_by,
-            reml_terms=reml_terms,
+            reml_terms=tuple(c for c in curves if c not in held),
         )
+        log_penalty = dict(record.log_penalty)
+        for curve, value in held.items():
+            source = (
+                "held from the animal's fit"
+                if from_animal is not None and curve in from_animal["held"]
+                else "held_log_penalties"
+            )
+            log_penalty[curve] = {"set": source, "log_penalty": value}
         designs[record.unit_key] = design
         records.append(
             replace(
                 record,
+                log_penalty=log_penalty,
                 cohort_counts={
                     **record.cohort_counts,
                     **unit_counts,
-                    AXIS_COUNTS: axis_counts(_fitted_rows(record, own), model),
+                    AXIS_COUNTS: axis_counts(
+                        _fitted_rows(record, own), model, settings
+                    ),
                 },
                 model_settings={
                     "model": model,
                     "layer": spec.layer,
                     "parent": spec.parent,
                     "terms": list(spec.terms),
+                    "terms_left_out": left,
                     "axis": "log(t + c)",
                     "axis_constant_s": settings.axis_constant_s,
-                    "penalty_rule": PENALTY_RULE,
-                    "held_log_penalties": held,
+                    "penalty_rule": rule,
+                    "animal_fit": from_animal,
+                    "held_log_penalties": held_all,
                     "weak_prior_sd": settings.weak_prior_sd,
-                    "centered_on": centered_on,
                 },
             )
         )
-    return VisitRateFit(model, kind, settings, designs, records)
+    return VisitRateFit(model, kind, settings, designs, records, animal_fit)
