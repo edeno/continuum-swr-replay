@@ -235,32 +235,33 @@ def _cohort(kind: str, settings=DEFAULT, stops=None, events=None, port=None):
 def test_cohort_counts_on_the_hand_built_session() -> None:
     """The hand-built session of ``test_visit_design`` in 0.1 s bins.
 
-    SWR: 49 in-visit bins (5 in stop 0's visit part; 9 in stop 1, whose bin
-    11.3 lies inside an event; 4 in stop 2's, whose bin 12.9 lies inside one;
-    31 in stop 4, less two bins inside the event 20.5 - 20.7), holding the 4
-    starts of the default set. No outcome is known before 10.25 s, so the
-    bins 10.0, 10.1 and 10.2 have no last outcome: 46 bins for model A, with
-    the 4 starts. No bin has ten known outcomes: model D has none.
+    The two kinds share one risk set: 48 in-visit bins for each (4 in stop
+    0's visit part, whose bin 10.2 lies inside a No SWR event; 9 in stop 1,
+    whose bin 11.3 lies inside an SWR event; 4 in stop 2's, whose bin 12.9
+    lies inside one; 31 in stop 4, less two bins inside the event 20.5 -
+    20.7). No outcome is known before 10.25 s, so the bins 10.0 and 10.1 have
+    no last outcome: 46 bins for model A.
 
-    No SWR: 52 in-visit bins (stop 0's bin 10.2 lies inside an event) with 2
-    starts; the bins 10.0 and 10.1 have no last outcome, and the start at
-    10.2 s is counted in the bin that ends there, 10.1: model A has 50 bins
-    and 1 start.
+    SWR: the bins hold the 4 starts of the default set, all in model A. No bin
+    has ten known outcomes: model D has none.
+
+    No SWR: 2 starts; the start at 10.2 s is counted in the bin that ends
+    there, 10.1, which has no last outcome: model A has 1 start.
     """
     swr = _cohort("SWR")
     counts = swr.counts
-    assert counts["bins_visit_context"]["in_visit"] == {"n": 49, "kept": True}
+    assert counts["bins_visit_context"]["in_visit"] == {"n": 48, "kept": True}
     assert counts["bins_visit_context"]["after_visit_at_well"]["kept"] is False
     assert counts["events_visit_context"]["in_visit"]["n"] == 3
     assert counts["events_visit_context"]["spans_visit_end"]["n"] == 1
     assert counts["events_visit_context"]["track_leaf_arm"] == {"n": 1, "kept": False}
-    assert (counts["bins_selected"], counts["events_selected"]) == (49, 4)
+    assert (counts["bins_selected"], counts["events_selected"]) == (48, 4)
     assert (counts["bins_beyond_time_range"], counts["events_beyond_time_range"]) == (
         0,
         0,
     )
-    assert counts["bins_missing"][vr.REWARD] == 3
-    assert (counts["bins_missing_any"], counts["events_missing_any"]) == (3, 0)
+    assert counts["bins_missing"][vr.REWARD] == 2
+    assert (counts["bins_missing_any"], counts["events_missing_any"]) == (2, 0)
     assert (counts["bins_A"], counts["events_A"]) == (46, 4)
     assert (counts["bins_without_ten_lags"], counts["events_without_ten_lags"]) == (
         46,
@@ -274,9 +275,9 @@ def test_cohort_counts_on_the_hand_built_session() -> None:
     assert counts["events_on_stop_first_sample"] == 0
 
     no_swr = _cohort("No SWR").counts
-    assert (no_swr["bins_selected"], no_swr["events_selected"]) == (52, 2)
+    assert (no_swr["bins_selected"], no_swr["events_selected"]) == (48, 2)
     assert (no_swr["bins_missing_any"], no_swr["events_missing_any"]) == (2, 1)
-    assert (no_swr["bins_A"], no_swr["events_A"]) == (50, 1)
+    assert (no_swr["bins_A"], no_swr["events_A"]) == (46, 1)
 
 
 def test_cohort_counts_the_bins_beyond_the_time_range() -> None:
@@ -352,7 +353,7 @@ def test_a_missing_arrival_time_is_a_missing_covariate(monkeypatch) -> None:
     for counts in (every, capped):
         assert counts["bins_beyond_time_range"] == 0
         assert counts["bins_missing"][vr.ARRIVAL] == 1
-        assert counts["bins_missing_any"] == 3 + 1
+        assert counts["bins_missing_any"] == 2 + 1
         assert counts["bins_A"] == 46 - 1
 
 
@@ -377,19 +378,19 @@ def test_model_d_leaves_a_session_whose_outcomes_cannot_identify_the_lag_curve(
     _patched_bins(monkeypatch, ten_lags)
     rows = _cohort("SWR")
     counts = rows.counts
-    assert (counts["bins_A"], counts["events_A"]) == (49, 4)
+    assert (counts["bins_A"], counts["events_A"]) == (48, 4)
     assert counts["bins_without_ten_lags"] == 0
-    assert len(rows.rows["D"]) == 49
+    assert len(rows.rows["D"]) == 48
     unit = vr.lag_curve_counts([rows.rows["D"]])
     if constant:
         assert (
             unit["bins_lag_curve_not_identified"],
             unit["events_lag_curve_not_identified"],
-        ) == (49, 4)
+        ) == (48, 4)
         assert unit["bins_D"] == 0
     else:
         assert unit["bins_lag_curve_not_identified"] == 0
-        assert unit["bins_D"] == 49
+        assert unit["bins_D"] == 48
 
 
 def test_cohort_records_an_event_on_a_stop_first_sample() -> None:
