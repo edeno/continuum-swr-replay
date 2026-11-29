@@ -58,6 +58,7 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D23 | Of the old analyses whose question no step asks (the author's list of six, 11:40): rates outside the well visits are retired; the clock "time since the animal became still" is retired; the old task variables and the old forms of value and uncertainty are to be considered for a question worth asking; the rate of the events of the SWR detector and the MUA detector is kept as a comparison; the dwell question is kept | 11:59: "1. Retire 2. Retire 3. Let's consider if anything is worth asking 4. Let's consider if anything is worth asking 5. This is an interesting comparison 6. Ok" (a seventh line was left empty) |
 | D24 | Two more questions are asked: does the rate change after the reward rule changes (trials since the covert change), and on the first visits after a patch switch | 12:08: "Both questions make sense to ask" |
 | D25 | The weak penalty stays on the reward level and on every simple coefficient that is read (the decision of 2026-11-23 holds) | 12:08: "I think weak penalty is good to keep things bounded to plausible levels and stable" |
+| D26 | The models are not one chain that grows term by term. Three layers: a base model (the structure of a visit), one model for each question (the base plus that question's term), and one joint model with every term; each effect is reported alone and adjusted for the others | 12:08: "I guess one question is if all of these need to keep growing the same model? Is it best to have one big model?"; 12:13: "Ok" (to the author's three layers and "Do you want this structure?") |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
@@ -66,12 +67,8 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
   the design is built, not a change of the model; task 3 does it and pins it with the test that today documents
   the dependence. The new columns of D24 (`trials_since_block_change`, `is_periswitch_post`) are stored in
   `qvals_table`; their steps get the timing check, the collinearity gate and the planning simulation of task 5.
-- OPEN, asked by the lead at 12:08: "I guess one question is if all of these need to keep growing the same
-  model? Is it best to have one big model?" The author's answer (12:15, for the lead to decide): a base model
-  (session, arrival curve, reward-effect curve, leaving curve, event history), then one model for each question
-  (the base plus that question's term), then one joint model; each effect is reported alone and adjusted for
-  the others. Until decided, task 3 builds the table of steps so that a step names its parent freely (a chain
-  or a base with branches is the same code).
+- R11. D26's layers are as in "The series" below; which terms are in the base is the author's proposal that the
+  lead accepted as a list (12:13 "Ok"): session, arrival curve, reward-effect curve, leaving curve, event history.
 
 - R9. D23 retires the old CODE of all five old rate models (D22); what D23 keeps is questions. Item 5: the
   series is fitted, with the same steps and the same visits, to the events of the SWR detector and of the MUA
@@ -119,50 +116,70 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 
 ## The series
 
-Same bins (in-visit, C4), same shared risk set (task 1), same fitting rules, for every step; one fit per unit
-(`fit_by` animal and day) and per kind. A step adds one term to the step before.
+Same bins (in-visit, C4), same shared risk set (task 1), same fitting rules for every model; one fit per unit
+(`fit_by` animal and day) and per kind. Three layers (D26). Curves over time are on the log time axis (D21),
+their stiffness is chosen by REML (D18); every simple coefficient that is read has the weak penalty (D25); each
+unit's curves are centered on the unit's own rows (R10).
+
+**Layer 1, the base: the structure of a visit.** A short chain; each step needs the ones before it.
 
 | Step | Term added | Question |
 | --- | --- | --- |
-| 0 | session baseline only | How common is each kind? |
-| 1 | curve of time since arrival | Does the rate change over the visit? |
-| 2 | outcome `rew` (D12), one constant ratio | Is the rate different after a reward? |
-| 3 | a reward-effect curve over time since arrival, beside step 1's shared curve (replaces step 2's one number; D13) | Does the reward effect change with time since arrival? |
-| 4 | curve of time until leaving | Does the rate change before leaving, beyond what the event rule gives? |
-| 5 | history of the same kind | Do events of a kind come in clusters? |
-| 6 | history of the other kind | Does one kind follow the other? |
-| 7 | curve over the last ten outcomes | Does reward history beyond the last outcome matter? |
-| 8 | value of the visited well (R1) | Are events more or less frequent at a well the animal expects to pay? |
-| 8b | drift over the session, `s(trial)` (D19) | Does the rate change slowly over the session? (asked so that step 9 can be read with and without it) |
-| 9 | uncertainty of that belief (R2) | Are events more frequent when the animal is unsure about this well? Reported with and without step 8b (D19) |
-| 10 | outcome by value, `rew:value` (R3) | Does a reward change the rate more when it was not expected? |
+| B0 | session baseline only | How common is each kind? |
+| B1 | curve of time since arrival, `s(t_arr)` | Does the rate change over the visit? |
+| B2 | outcome `rew` (D12), one constant ratio | Is the rate different after a reward? |
+| B3 | the reward-effect curve `s(t_arr, by = rew)` (replaces B2's one number; D13) | Does the reward effect change with time since arrival? |
+| B4 | curve of time until leaving, `s(t_leave)` | Does the rate change before leaving, beyond what the event rule gives? |
+| B5 | history of the same kind, `s(lag, by = H_self)` | Do events of a kind come in clusters? |
+| B6 | history of the other kind, `s(lag, by = H_other)` | Does one kind follow the other? |
 
-Beside the series: the model of the kind given an event (task 8), with the same terms.
+The base model is B6 (all of the above).
 
-The form the lead accepted (D13), in mgcv notation; Poisson, per unit and per kind:
+**Layer 2, one model for each question: the base plus that question's term.**
+
+| Model | Term added to the base | Question |
+| --- | --- | --- |
+| Q-history | curve over the last ten outcomes, `s(log(lag), by = R_past)` | Does reward history beyond this visit's outcome matter? |
+| Q-value | value of the visited well (R1) | Are events more or less frequent at a well the animal expects to pay? |
+| Q-surprise | value and `rew:value` (R3) | Does a reward change the rate more when it was not expected? |
+| Q-drift | drift over the session, `s(trial)` (D19) | Does the rate change slowly over the session? |
+| Q-uncertainty | uncertainty of the belief about the visited well (R2); also fitted with the drift (D19) | Are events more frequent when the animal is unsure about this well? |
+| Q-rule-change | trials since the reward rule changed, `trials_since_block_change` (D24) | Does the rate change after the reward rule changes? |
+| Q-patch-switch | the first visits after a patch switch, `is_periswitch_post` (D24) | Does the rate differ just after the animal moves to a new patch? |
+
+**Layer 3, the joint model:** the base plus every term of layer 2.
+
+For each question the reader gets two readings of the same term: alone (its layer 2 model) and adjusted for the
+others (the joint model), each with its held-out gain (against the base; and the loss when the term is left
+out of the joint model). Where the two differ, the text names the covariate that takes the effect (the
+collinearity gate of task 5 and the planning simulation's confusion table say which).
+
+Beside the series: the model of the kind given an event (task 8), with the same layers.
+
+The form the lead accepted on 2026-11-29 (D13), in mgcv notation, was a chain M0 to M10; D26 regroups the same
+terms (M0 to M6 are B0 to B6; M7 is Q-history; M8 Q-value; M8b Q-drift; M9 Q-uncertainty; M10 Q-surprise):
 
 ```r
 gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
-M0:   session
-M1:   + s(t_arr)
-M2:   + rew
-M3:   + s(t_arr, by = rew)             # replaces the single number of M2
-M4:   + s(t_leave)
-M5:   + s(lag, by = H_self)
-M6:   + s(lag, by = H_other)
-M7:   + s(log(lag), by = R_past)
-M8:   + value
-M8b:  + s(trial)                        # drift over the session (D19); added after the lead accepted M0 to M10
-M9:   + uncert                          # reported with and without M8b
-M10:  + rew:value
+base:            session + s(t_arr) + s(t_arr, by = rew) + s(t_leave) + s(lag, by = H_self) + s(lag, by = H_other)
+Q-history:       base + s(log(lag), by = R_past)
+Q-value:         base + value
+Q-surprise:      base + value + rew:value
+Q-drift:         base + s(trial)
+Q-uncertainty:   base + uncert            # and: base + s(trial) + uncert
+Q-rule-change:   base + since_rule_change
+Q-patch-switch:  base + after_patch_switch
+joint:           base + every term above
 # the kind, on events only:
 gam(is_swr ~ <terms>, family = binomial)
 ```
 
 `n_start`: event starts of the kind in a bin. `exposure`: seconds of the bin with no non-local event of either
-kind ongoing. `t_arr`: time since the first poke-in. `t_leave`: time until the final poke-out. `rew`: 1 from the
-pump onset of this visit on, else 0 (D12). `H_self`, `H_other`: past events. `R_past`: the outcomes of the ten
-visits before (lag 1 = the visit before). `value`, `uncert`: R1, R2.
+kind ongoing. `t_arr`: time since the first poke-in, `t_leave`: time until the final poke-out, both on the log
+axis `log(t + 0.1 s)` (R7). `rew`: 1 from the pump onset of this visit on, else 0 (D12). `H_self`, `H_other`:
+past events. `R_past`: the outcomes of the ten visits before (lag 1 = the visit before). `value`, `uncert`: R1, R2.
+Whether Q-rule-change and Q-patch-switch are a slope, a step or a short curve is not decided (ask the lead with
+the planning simulation's evidence).
 
 What the planning simulation showed (simulation numbers, not results;
 `.claude/research/2026-11-20-regression-prototypes/rate_series_planning_sim/`): the slopes (value, uncertainty,
