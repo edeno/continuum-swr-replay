@@ -1249,3 +1249,62 @@ def test_window_support_of_no_reads_is_empty(make_visit_rows) -> None:
     (not the default reads)."""
     rows = make_visit_rows(("rat", "20200101", "02_r1"), n_visits=20, seed=0)
     assert vr.window_support([rows], DEFAULT, reads={}) == {}
+
+
+def _difference_curve_of(cohort, settings, *, centered: bool):
+    """Model A's difference curve on its grid, fitted with the outcome
+    coefficient unpenalized; the arrival curves centered on Q2's window grid
+    (``centered``) or on their outcome's pooled rows."""
+    sessions = {k: c.rows["A"] for k, c in cohort.items()}
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    terms = []
+    for t in vr.model_terms("A", "SWR", settings):
+        if getattr(t, "center_on", None) and not centered:
+            t = dataclasses.replace(t, center_on=None)
+        if isinstance(t, Slope):
+            t = Slope(t.column, "none")
+        terms.append(t)
+    design = build_design(terms, pooled, intercept=True, baseline=("(Intercept)",))
+    (record,) = fit_sessions(
+        design,
+        sessions,
+        Poisson(),
+        model="centering",
+        kind="SWR",
+        response=vr.RESPONSE,
+        unit=vr.UNIT,
+        table_sha256={},
+        fit_by=settings.fit_by,
+    )
+    assert record.status == CONVERGED
+    C = vr.difference_curve_rows(design, vr.difference_grid(settings))
+    C = np.stack([design.contrast_on(c, record.coef_names) for c in C])
+    return C @ np.asarray(record.coef)
+
+
+@pytest.mark.parametrize("omission_length_s", [None, (1.5, 3.9)])
+def test_the_difference_curve_does_not_depend_on_the_centering(
+    make_visit_rows, cohort_of, omission_length_s
+) -> None:
+    """With the outcome coefficient unpenalized, the difference curve is the
+    same (tolerance 1e-8) whether the arrival curves sum to zero over Q2's
+    window grid or over their outcome's pooled rows, with visits after an
+    omission of every length or all shorter than 3.9 s."""
+    rng = np.random.default_rng(80)
+    cohort = {}
+    for d in range(2):
+        key = ("rat0", f"2020010{d}", "02_r1")
+        rows = make_visit_rows(
+            key,
+            n_visits=80,
+            seed=80 + d,
+            length_s=(1.5, 12.0),
+            omission_length_s=omission_length_s,
+        )
+        truth = scenarios.constant_ratio(rows, CLOCKS, log_ratio=LOG_RATIO, total=800.0)
+        rows["count"] = rng.poisson(truth.expected).astype(float)
+        cohort[key] = cohort_of(rows, "SWR")
+    settings = dataclasses.replace(DEFAULT, fit_by="animal")
+    window = _difference_curve_of(cohort, settings, centered=True)
+    rows = _difference_curve_of(cohort, settings, centered=False)
+    np.testing.assert_allclose(window, rows, atol=1e-8, rtol=0)
