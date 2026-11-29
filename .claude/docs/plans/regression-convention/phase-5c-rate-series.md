@@ -56,8 +56,22 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D21 | The curves over time since arrival (the shared curve and the reward-effect curve) and over time until leaving are fitted on a log time axis, and log time is the DEFAULT of the series: every reported fit, curve and simulation uses it | 10:24: "Okay let's try log time"; 10:36: "No make log time the default" (after the author had written that plain time "stays one setting away": the author's framing as a trial was wrong) |
 | D22 | The old rate code is retired now; it does not wait for the series' real fits | 11:10: "I want to retire the old code" (after the author reported that the old per-bin rate ladder still has one risk set per kind and was only "on the list to retire when the series replaces it") |
 | D23 | Of the old analyses whose question no step asks (the author's list of six, 11:40): rates outside the well visits are retired; the clock "time since the animal became still" is retired; the old task variables and the old forms of value and uncertainty are to be considered for a question worth asking; the rate of the events of the SWR detector and the MUA detector is kept as a comparison; the dwell question is kept | 11:59: "1. Retire 2. Retire 3. Let's consider if anything is worth asking 4. Let's consider if anything is worth asking 5. This is an interesting comparison 6. Ok" (a seventh line was left empty) |
+| D24 | Two more questions are asked: does the rate change after the reward rule changes (trials since the covert change), and on the first visits after a patch switch | 12:08: "Both questions make sense to ask" |
+| D25 | The weak penalty stays on the reward level and on every simple coefficient that is read (the decision of 2026-11-23 holds) | 12:08: "I think weak penalty is good to keep things bounded to plausible levels and stable" |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
+
+- R10. With D25, each unit's curves are centered on that unit's own rows (not on the rows of every session in
+  the run), so that a unit's fit does not depend on the other units (the review of task 2, H1). This is how
+  the design is built, not a change of the model; task 3 does it and pins it with the test that today documents
+  the dependence. The new columns of D24 (`trials_since_block_change`, `is_periswitch_post`) are stored in
+  `qvals_table`; their steps get the timing check, the collinearity gate and the planning simulation of task 5.
+- OPEN, asked by the lead at 12:08: "I guess one question is if all of these need to keep growing the same
+  model? Is it best to have one big model?" The author's answer (12:15, for the lead to decide): a base model
+  (session, arrival curve, reward-effect curve, leaving curve, event history), then one model for each question
+  (the base plus that question's term), then one joint model; each effect is reported alone and adjusted for
+  the others. Until decided, task 3 builds the table of steps so that a step names its parent freely (a chain
+  or a base with branches is the same code).
 
 - R9. D23 retires the old CODE of all five old rate models (D22); what D23 keeps is questions. Item 5: the
   series is fitted, with the same steps and the same visits, to the events of the SWR detector and of the MUA
