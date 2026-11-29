@@ -1009,13 +1009,14 @@ def _by_session(frames: list[pd.DataFrame]) -> dict:
 
 
 def _records(design, sessions, lik, response: str, unit: str) -> list[dict]:
-    """The records of ``fit_sessions``, without ``fit_by`` and ``sessions``.
+    """The records of ``fit_sessions``, without ``fit_by``, ``sessions`` and
+    ``model_settings``.
 
     The references are of the NumPy fitter, whose record had no unit of the
     fit. Every case here is a per-session fit, where the two fields repeat what
     the record already holds (its key, counts and rows removed, with no
     baseline copy); that is checked here before they are left out of the
-    comparison.
+    comparison. ``model_settings`` is the caller's and empty here (checked).
     """
     with np.errstate(over="ignore", invalid="ignore"):
         records = fit_sessions(
@@ -1032,6 +1033,8 @@ def _records(design, sessions, lik, response: str, unit: str) -> list[dict]:
     for r in records:
         record = asdict(r)
         key = (r.animal, r.session_date, r.epoch)
+        if record.pop("model_settings"):
+            raise AssertionError(f"session {key}: model_settings not empty")
         if record.pop("fit_by") != "session":
             raise AssertionError(f"session {key}: fit_by {r.fit_by!r}, not 'session'")
         entries = record.pop("sessions")
