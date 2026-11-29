@@ -966,9 +966,9 @@ Fit a real slice with the shared regression fitter, and compare it with a stored
 
 ### `scripts/checks/compare_regression_to_current_fitters.py`
 
-Compare the shared fitter without a penalty with the current fitters on real sessions.
+Compare the shared fitter without a penalty with the content fitter on real sessions.
 
-`per_bin_coefficients`, `content_coefficients`, `largest_relative_difference`, `main`
+`content_coefficients`, `largest_relative_difference`, `main`
 
 ### `scripts/checks/compare_regression_to_mgcv.py`
 
