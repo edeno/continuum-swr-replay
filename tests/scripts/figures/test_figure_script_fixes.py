@@ -524,7 +524,7 @@ def test_the_contrast_figure_draws_no_term_the_audited_table_refuses(
 
 
 # --------------------------------------------------------------------------
-# Model-checking figure: the retention note and the ISI autocorrelation panel
+# Model-checking figure: the retention note
 # --------------------------------------------------------------------------
 
 
@@ -618,67 +618,6 @@ def test_the_gof_ladder_title_carries_the_computed_retention_note(
     title = fig.get_suptitle()
     real_close("all")
     assert "keeps 95 % of SWR event bins vs 70 % of non-SWR non-local" in title
-
-
-def _symmetric_autocorrelation(n_spikes: int) -> np.ndarray:
-    """A normalized autocorrelation of length ``2 * n_spikes - 1``."""
-    from scipy.signal import correlate
-
-    values = np.random.default_rng(2).normal(size=n_spikes)
-    c = correlate(values, values)
-    return c / c.max()
-
-
-@pytest.mark.parametrize(
-    ("n_spikes", "lag_max"), [(100, 50), (100, 3), (60, 60), (30, 50)]
-)
-def test_the_isi_autocorrelation_window_is_centered_on_the_zero_lag(n_spikes, lag_max):
-    """non_local_detector#64: ``slice(-lag_max + 1, lag_max)`` is empty for every
-    ``lag_max <= n_spikes`` because its start counts from the end of the array and
-    its stop from the start."""
-    checking = importlib.import_module("scripts.replay_models.rate.plot_model_checking")
-    autocorrelation = _symmetric_autocorrelation(n_spikes)
-    assert autocorrelation.size == 2 * n_spikes - 1
-
-    lags, values = checking.isi_autocorrelation_window(autocorrelation, lag_max)
-
-    half = min(lag_max, n_spikes) - 1
-    assert lags.size == values.size == 2 * half + 1
-    np.testing.assert_array_equal(lags, np.arange(-half, half + 1))
-    # lag 0 is the autocorrelation's maximum, 1.0, at index n_spikes - 1
-    assert values[lags == 0] == pytest.approx(1.0)
-    np.testing.assert_array_equal(values, autocorrelation[n_spikes - 1 + lags])
-    np.testing.assert_allclose(values, values[::-1])
-
-
-@pytest.mark.usefixtures("default_style")
-def test_the_isi_autocorrelation_panel_draws_its_points_and_the_bounds():
-    import matplotlib.pyplot as plt
-    from non_local_detector.model_checking.sorted_spikes import TimeRescaling
-
-    checking = importlib.import_module("scripts.replay_models.rate.plot_model_checking")
-    rng = np.random.default_rng(3)
-    rate = np.full(4000, 0.05)
-    is_spike = rng.random(rate.size) < rate
-    trial_id = np.repeat(np.arange(40), 100)
-    tr = TimeRescaling(rate, is_spike, trial_id, adjust_for_short_trials=True)
-    autocorrelation = tr.rescaled_ISI_autocorrelation()
-    n_spikes = autocorrelation.size // 2 + 1
-    assert n_spikes > 50
-
-    fig, ax = plt.subplots()
-    checking.plot_rescaled_isi_autocorrelation(ax, tr, lag_max=50)
-    offsets = ax.collections[0].get_offsets()
-    bounds = sorted(line.get_ydata()[0] for line in ax.lines)
-    plt.close(fig)
-
-    assert offsets.shape == (2 * 50 - 1, 2)
-    np.testing.assert_array_equal(offsets[:, 0], np.arange(-49, 50))
-    np.testing.assert_allclose(
-        offsets[:, 1], autocorrelation[n_spikes - 1 - 49 : n_spikes + 49]
-    )
-    ci = 1.96 / np.sqrt(n_spikes)
-    np.testing.assert_allclose(bounds, [-ci, ci])
 
 
 # --------------------------------------------------------------------------

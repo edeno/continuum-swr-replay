@@ -4,14 +4,15 @@
 Treats the replay event train as a point process and checks it as one. The
 scalar goodness-of-fit (``ks_statistic``, ``ks_within_band``, ``dispersion``,
 ``cv_bits_per_event``) for every fit already lives in
-``models_per_bin_rate/all_models.pkl`` (emitted per fit by ``per_bin_rate_gof``);
+``models_per_bin_rate/all_models.pkl`` (emitted per fit by
+``model_checks.time_rescaling_check``);
 this script *reads* those to tell the model-checking story up the ladder, and
 re-fits a couple of example sessions inline to render the diagnostic quartet
 (KS, Q-Q, rescaled-ISI autocorrelation, cumulative point-process residuals).
 
-All time-rescaling math is imported from
-``non_local_detector.model_checking.sorted_spikes`` -- nothing is re-implemented
-here.
+The checks and their plots come from ``analysis/replay_models/rate/model_checks.py``
+and ``visualization/model_check_plots.py`` (the time-rescaling math itself from
+``non_local_detector.model_checking.sorted_spikes``).
 
 Usage:
     uv run python scripts/replay_models/rate/plot_model_checking.py
@@ -29,10 +30,6 @@ import pandas as pd
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from non_local_detector.model_checking.sorted_spikes import (  # noqa: E402
-    TimeRescaling,
-    point_process_residuals,
-)
 
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (  # noqa: E402
     require_swr_source,
@@ -79,6 +76,9 @@ from continuum_swr_replay.tables.io import read_table
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization.figure_utilities import (
     save_figure,  # noqa: E402
+)
+from continuum_swr_replay.visualization.model_check_plots import (  # noqa: E402
+    plot_model_check_quartet,
 )
 
 
@@ -294,85 +294,19 @@ def _refit_session(
     return design, fit
 
 
-def isi_autocorrelation_window(
-    autocorrelation: np.ndarray, lag_max: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Lags ``-(lag_max - 1) ... lag_max - 1`` of a rescaled-ISI autocorrelation.
-
-    Parameters
-    ----------
-    autocorrelation : np.ndarray, shape (2 * n_spikes - 1,)
-        ``TimeRescaling.rescaled_ISI_autocorrelation()``; lag 0 is at index
-        ``n_spikes - 1``.
-    lag_max : int
-        The largest lag shown, exclusive. A value above ``n_spikes`` keeps every
-        lag.
-
-    Returns
-    -------
-    lags : np.ndarray, shape (2 * min(lag_max, n_spikes) - 1,)
-    values : np.ndarray, shape (2 * min(lag_max, n_spikes) - 1,)
-    """
-    n_spikes = autocorrelation.size // 2 + 1
-    half = min(lag_max, n_spikes) - 1
-    lags = np.arange(-half, half + 1)
-    return lags, autocorrelation[n_spikes - 1 + lags]
-
-
-def plot_rescaled_isi_autocorrelation(
-    ax: plt.Axes, tr: TimeRescaling, lag_max: int
-) -> None:
-    """Scatter the rescaled-ISI autocorrelation with its +/- 1.96 / sqrt(n) lines.
-
-    The values, the bounds and the labels are the ones non_local_detector's own
-    ``plot_rescaled_ISI_autocorrelation`` draws; only the lag selection differs.
-    """
-    autocorrelation = tr.rescaled_ISI_autocorrelation()
-    lags, values = isi_autocorrelation_window(autocorrelation, lag_max)
-    n_spikes = autocorrelation.size // 2 + 1
-    ci = 1.96 / np.sqrt(n_spikes)
-    ax.scatter(lags, values)
-    ax.axhline(ci, linestyle="--", color="red")
-    ax.axhline(-ci, linestyle="--", color="red")
-    ax.set_xlabel("Lag")
-    ax.set_ylabel("Autocorrelation")
-
-
 def plot_example_quartet(
     design: pd.DataFrame, fit: dict, title: str, fname: str
 ) -> None:
     """KS / Q-Q / rescaled-ISI autocorr / cumulative-residual diagnostic quartet."""
     predicted = fit["predicted"]
+    bins = design.loc[predicted.index].assign(expected_count=predicted)
+    fig, axes = plt.subplots(2, 2, figsize=(11, 8))
     # Order by true within-session time (stop_start, then bin): stop_id is a
     # hash, so sorting by it would scramble the cross-stop residual drift. Each
-    # stop_start is unique, so same-stop bins stay contiguous for TimeRescaling.
-    sub = design.loc[predicted.index].sort_values(["stop_start", "binj"])
-    ci = predicted.reindex(sub.index).to_numpy(dtype=float)
-    is_spike = sub["count"].to_numpy() > 0
-    trial_id = sub["stop_id"].to_numpy()
-    tr = TimeRescaling(ci, is_spike, trial_id, adjust_for_short_trials=True)
-
-    fig, axes = plt.subplots(2, 2, figsize=(11, 8))
-    tr.plot_ks(ax=axes[0, 0])
-    axes[0, 0].set_title(f"KS (stat={tr.ks_statistic():.3f}, n={int(is_spike.sum())})")
-    tr.plot_qq(ax=axes[0, 1])
-    axes[0, 1].set_title("Q-Q rescaled ISIs")
-    # Drawn here, not by ``tr.plot_rescaled_ISI_autocorrelation``: the library's
-    # lag slice is empty (LorenFrankLab/non_local_detector#64). Return to the
-    # library call once #64 is fixed.
-    plot_rescaled_isi_autocorrelation(axes[1, 0], tr, lag_max=50)
-    axes[1, 0].set_title("Rescaled-ISI autocorrelation (|lag| < 50)")
-
-    # Cumulative point-process residual vs within-session time (stop order):
-    # systematic drift signals structure the model misses (e.g. slow session
-    # drift -> the state-space term). point_process_residuals already returns
-    # the cumulative (cumsum) martingale residual.
-    resid = point_process_residuals(ci, is_spike)
-    axes[1, 1].plot(np.arange(resid.size), resid, color="C3")
-    axes[1, 1].axhline(0, color="0.5", ls=":")
-    axes[1, 1].set_xlabel("bin index (within-session time order)")
-    axes[1, 1].set_ylabel("cumulative point-process residual")
-    axes[1, 1].set_title("Cumulative residual vs time (drift check)")
+    # stop_start is unique, so same-stop bins stay contiguous.
+    plot_model_check_quartet(
+        axes, bins, order=("stop_start", "binj"), piece="stop_id", lag_max=50
+    )
 
     fig.suptitle(title, y=1.0)
     fig.tight_layout()

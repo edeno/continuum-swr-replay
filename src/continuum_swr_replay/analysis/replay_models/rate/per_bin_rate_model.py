@@ -14,7 +14,8 @@ event self-history (refractoriness / bursting) is carried as autoregressive
 ``onset_lag{j}`` terms. The two families answer complementary questions: Family
 A is the simple, literature-comparable dwell-offset rate; Family B is the
 confound-free conditional intensity that can be checked as a point process
-(time-rescaling KS, rescaled-ISI independence) via :func:`per_bin_rate_gof`.
+(time-rescaling KS, rescaled-ISI independence) via
+:func:`.model_checks.time_rescaling_check`.
 
 The ladder (``MODEL_PER_BIN_RATE`` in ``model_specs.py``) toggles three blocks
 (time spline, self-history, reward-history raised-cosine basis) plus the
@@ -336,7 +337,8 @@ def fit_per_bin_glm(
         ``dispersion`` (= ``deviance / df_resid``), ``n_stops``, ``sd_{term}``,
         the convergence and separation flags, and ``predicted`` (the per-bin
         fitted mean count as a ``pd.Series`` indexed by the design rows, for
-        :func:`per_bin_rate_gof`). ``None`` when the fit is skipped.
+        :func:`.model_checks.time_rescaling_check`). ``None`` when the fit is
+        skipped.
     reason : str | None
         ``None`` for a fit; otherwise why it was skipped:
         ``missing:<columns>`` (a needed column is absent, a configuration
@@ -586,90 +588,3 @@ def cross_validate_per_bin_rate_model(
         "cv_n_folds": n_folds,
         **flags,
     }
-
-
-def per_bin_rate_gof(
-    design: pd.DataFrame,
-    fitted: dict,
-    *,
-    adjust_for_short_trials: bool = True,
-) -> dict:
-    """Point-process goodness-of-fit via the time-rescaling theorem.
-
-    Treats the event train as a spike train (``is_spike = count > 0`` per bin,
-    ``trial_id = stop_id``) and rescales the fitted conditional intensity with
-    the time-rescaling theorem (Brown et al. 2002). Reuses
-    ``non_local_detector.model_checking.sorted_spikes`` -- the time-rescaling
-    math is not re-implemented here.
-
-    The integrand passed to ``TimeRescaling`` is ``fitted['predicted']``, the
-    per-bin **expected count** ``mu = exp(X@beta) * exposure`` (statsmodels folds
-    the ``log(exposure)`` offset into ``fittedvalues``) -- *not* the rate
-    ``exp(X@beta)``. This is deliberate and required: ``TimeRescaling`` integrates
-    with ``cumulative_trapezoid(ci, dx=1)`` (unit spacing), so the integrand of
-    ``Lambda(t) = integral lambda du`` over a bin of width ``Delta_i`` must be
-    ``lambda_i * Delta_i`` -- the expected count -- which also correctly
-    down-weights each stop's short final bin (``exposure < bin_s``). Dividing by
-    ``exposure`` to "convert to a rate" would over-weight those partial bins and
-    break the KS test (empirically KS ~0.10 with the expected count vs ~0.99 with
-    the rate on a known-true homogeneous Poisson process).
-
-    Parameters
-    ----------
-    design : pd.DataFrame
-        The same design passed to :func:`fit_per_bin_rate_model` (rows are
-        aligned to ``fitted['predicted']`` by index, then ordered by
-        ``(stop_id, binj)`` so the rescaling integral runs in within-stop
-        temporal order).
-    fitted : dict
-        The :func:`fit_per_bin_rate_model` return dict.
-    adjust_for_short_trials : bool
-        Wiener (2003) censoring correction for short / variable-length stops.
-
-    Returns
-    -------
-    dict
-        ``ks_statistic``, ``ks_within_band`` (``ks < 1.36 / sqrt(n_events)``),
-        ``max_isi_autocorr``, ``dispersion``, ``n_events``, and ``mean_predicted``
-        / ``max_predicted`` (the per-bin mean-count discretization check).
-    """
-    from non_local_detector.model_checking.sorted_spikes import TimeRescaling
-
-    predicted = fitted["predicted"]
-    sub = design.loc[predicted.index].sort_values(["stop_id", "binj"])
-    # per-bin expected count (lambda * exposure) -- the correct integrand for the
-    # unit-spacing integration in TimeRescaling; see the docstring. Do NOT divide
-    # by exposure here.
-    ci = predicted.reindex(sub.index).to_numpy(dtype=float)
-    is_spike = sub["count"].to_numpy() > 0
-    trial_id = sub["stop_id"].to_numpy()
-    n_events = int(is_spike.sum())
-
-    out: dict = {
-        "n_events": n_events,
-        "dispersion": float(fitted.get("dispersion", np.nan)),
-        "mean_predicted": float(ci.mean()) if ci.size else np.nan,
-        "max_predicted": float(ci.max()) if ci.size else np.nan,
-        "ks_statistic": np.nan,
-        "ks_within_band": False,
-        "max_isi_autocorr": np.nan,
-    }
-    if n_events < 2:
-        return out
-
-    tr = TimeRescaling(
-        conditional_intensity=ci,
-        is_spike=is_spike,
-        trial_id=trial_id,
-        adjust_for_short_trials=adjust_for_short_trials,
-    )
-    ks = float(tr.ks_statistic())
-    out["ks_statistic"] = ks
-    out["ks_within_band"] = bool(ks < 1.36 / np.sqrt(n_events))
-
-    isi_ac = tr.rescaled_ISI_autocorrelation()
-    if isi_ac.size > 1:
-        center = isi_ac.size // 2  # zero-lag (== 1 by construction)
-        off_center = np.delete(np.abs(isi_ac), center)
-        out["max_isi_autocorr"] = float(off_center.max())
-    return out

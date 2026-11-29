@@ -493,14 +493,16 @@ Family B treats the event train as a point process and checks it as one via the
 intensity is correct, rescaling the inter-event intervals by the integrated
 intensity yields a unit-rate Poisson process, so the rescaled ISIs should be
 uniform (KS / Q-Q on the diagonal) and independent (flat rescaled-ISI
-autocorrelation). `per_bin_rate_gof` computes these by reusing
+autocorrelation). `model_checks.time_rescaling_check`
+(`analysis/replay_models/rate/model_checks.py`, on a generic bin frame) computes these by reusing
 `non_local_detector.model_checking.sorted_spikes` (`TimeRescaling`,
 `point_process_residuals`, `plot_ks`, `plot_qq`,
 `plot_rescaled_ISI_autocorrelation`) with `adjust_for_short_trials=True` (the
 Wiener 2003 censoring correction for short/variable-length stops) — the
 rescaling math is not re-implemented here. The per-fit scalars
 (`ks_statistic`, `ks_within_band`, `max_isi_autocorr`, `dispersion`,
-`mean_predicted`, `max_predicted`) are persisted for every fit in
+`mean_expected_count`, `max_expected_count`; fits made before the move name the
+last two `mean_predicted`, `max_predicted`) are persisted for every fit in
 `all_models.pkl`; `scripts/replay_models/rate/plot_model_checking.py` summarizes them per rung
 with `rate_fit_statistics.ladder_fit_statistics` for the
 up-the-ladder story (`model_checking_ladder.png`) and re-fits a couple of

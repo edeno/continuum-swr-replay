@@ -716,7 +716,7 @@ Simulated non-local events with duration, for the per-bin history design.
 
 Per-bin conditional-intensity Poisson model for replay event onsets (Family B).
 
-`freeze_per_bin_cohort`, `apply_arrival_window`, `require_frozen_per_bin_design`, `fit_per_bin_rate_model`, `fit_per_bin_glm`, `cross_validate_per_bin_rate_model`, `per_bin_rate_gof`
+`freeze_per_bin_cohort`, `apply_arrival_window`, `require_frozen_per_bin_design`, `fit_per_bin_rate_model`, `fit_per_bin_glm`, `cross_validate_per_bin_rate_model`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/per_stop_rate_model.py`
 
@@ -1572,7 +1572,7 @@ Fit the per-bin replay rate vs behavioral-uncertainty / value, by population.
 
 Point-process model checking for the per-bin ladder (Family B).
 
-`all_models_path`, `all_models_input_paths`, `arrival_retention_note`, `plot_gof_ladder`, `isi_autocorrelation_window`, `plot_rescaled_isi_autocorrelation`, `plot_example_quartet`, `build_parser`, `main`
+`all_models_path`, `all_models_input_paths`, `arrival_retention_note`, `plot_gof_ladder`, `plot_example_quartet`, `build_parser`, `main`
 
 ### `scripts/replay_models/rate/plot_per_bin_rate_models.py`
 
@@ -1663,6 +1663,12 @@ Which sessions of a rung pair can be compared by an information criterion.
 Summary statistics of the event-history kernels of the duration-aware rate fits.
 
 `lag_ms`, `lag_index`, `measurable_kernel`, `kernel_peak`, `self_history_statistics`, `self_history_range_statistics`, `cross_history_statistics`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/model_checks.py`
+
+Point-process checks of a fitted event-rate model, on a generic bin frame.
+
+`time_rescaling`, `time_rescaling_check`, `cumulative_residuals`, `isi_autocorrelation_window`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/per_bin_rate_ladder.py`
 

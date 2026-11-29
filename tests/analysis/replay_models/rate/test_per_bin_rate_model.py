@@ -2,8 +2,8 @@
 
 Covers the ladder formula strings, parameter recovery on simulated designs with
 a planted reward effect / time course, the perfect-separation no-crash
-guarantee, stop-based cross-validation, and the point-process goodness-of-fit
-wrapper (which must reuse ``non_local_detector.model_checking.sorted_spikes``).
+guarantee and stop-based cross-validation. The point-process checks are tested
+in ``test_model_checks.py``.
 """
 
 from __future__ import annotations
@@ -29,7 +29,6 @@ from continuum_swr_replay.analysis.replay_models.rate.per_bin_rate_model import 
     fit_per_bin_glm,
     fit_per_bin_rate_model,
     freeze_per_bin_cohort,
-    per_bin_rate_gof,
 )
 
 
@@ -413,23 +412,6 @@ def test_cv_folds_split_on_stop(monkeypatch):
     assert frozenset().union(*(test for _, test in folds)) == all_stops
     # Each stop is held out exactly once.
     assert sum(len(test) for _, test in folds) == 120
-
-
-def test_gof_reuses_package():
-    # Import path is the package's sorted-spikes model-checking module.
-    import non_local_detector.model_checking.sorted_spikes as ss
-
-    assert hasattr(ss, "TimeRescaling")
-
-    # A truly homogeneous-Poisson design fitted by M0_const lands in the KS band.
-    design = make_per_bin_rate_design(
-        reward_effect=1.0, base_rate=0.02, n_stops=500, n_bins=60, seed=5
-    )
-    fit = fit_per_bin_rate_model(design, MODEL_PER_BIN_RATE["M0_const"])
-    assert fit is not None
-    gof = per_bin_rate_gof(design, fit)
-    assert {"ks_statistic", "ks_within_band", "dispersion"} <= set(gof)
-    assert gof["ks_within_band"] is True
 
 
 def test_cross_history_recovers_planted_excitation():

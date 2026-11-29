@@ -39,13 +39,13 @@ from ..model_specs import (
 )
 from ..per_bin_design import POPULATIONS, aggregate_to_timebins
 from .duration_aware_history import at_risk_events
+from .model_checks import time_rescaling_check
 from .per_bin_rate_model import (
     _design_columns,
     apply_arrival_window,
     cross_validate_per_bin_rate_model,
     fit_per_bin_rate_model,
     freeze_per_bin_cohort,
-    per_bin_rate_gof,
 )
 from .rate_fit_statistics import arrival_window_statistics
 
@@ -227,11 +227,14 @@ def fit_ladder_session(
             if spec.time_clock == "arrival":
                 row.update(window)
             if run_gof:
-                gof = per_bin_rate_gof(fit_design, fit)
-                # n_events / dispersion duplicate the fit dict (same rows);
-                # keep the fit's to avoid a silent, fragile overwrite.
-                gof.pop("n_events", None)
-                gof.pop("dispersion", None)
+                predicted = fit["predicted"]
+                gof = time_rescaling_check(
+                    fit_design.loc[predicted.index].assign(expected_count=predicted),
+                    order=("stop_id", "binj"),
+                    piece="stop_id",
+                )
+                # n_events duplicates the fit dict (same rows); keep the fit's.
+                gof.pop("n_events")
                 row.update(gof)
             if run_cv:
                 cv = cross_validate_per_bin_rate_model(fit_design, spec)
