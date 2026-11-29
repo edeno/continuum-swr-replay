@@ -52,7 +52,7 @@ def plot_model_check_quartet(
     order: Sequence[str],
     count: str = "count",
     expected: str = "expected_count",
-    piece: str = "piece_id",
+    piece: str | Sequence[str] = "piece_id",
     lag_max: int = 50,
 ) -> None:
     """Draw the KS plot, the Q-Q plot, the rescaled-ISI autocorrelation and the
@@ -67,8 +67,10 @@ def plot_model_check_quartet(
         and ``order`` name.
     order : sequence of str
         The columns that put the bins in time order.
-    count, expected, piece : str
-        The names of the event-count, expected-count and piece columns.
+    count, expected : str
+        The names of the event-count and expected-count columns.
+    piece : str or sequence of str
+        The column, or the columns, that together name a bin's piece.
     lag_max : int
         The largest autocorrelation lag shown, exclusive.
     """

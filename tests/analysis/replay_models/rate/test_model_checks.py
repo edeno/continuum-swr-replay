@@ -213,3 +213,76 @@ def test_the_isi_autocorrelation_window_is_centered_on_the_zero_lag(n_spikes, la
     assert values[lags == 0] == pytest.approx(1.0)
     np.testing.assert_array_equal(values, autocorrelation[n_spikes - 1 + lags])
     np.testing.assert_allclose(values, values[::-1])
+
+
+def _two_sessions_that_reuse_visit_ids() -> pd.DataFrame:
+    """Two sessions whose visits are numbered 0, 1, 2 in each."""
+    frames = []
+    for session in (1, 2):
+        bins = _bins(n_pieces=3, n_bins=50, seed=session)
+        frames.append(bins.assign(session=session, visit_id=bins["piece_id"]))
+    return pd.concat(frames, ignore_index=True).assign(expected_count=lambda b: b["mu"])
+
+
+def test_a_piece_id_that_repeats_across_sessions_is_refused():
+    """Sorted by session, then visit, the bins of visit 0 of session 1 and of
+    session 2 are not contiguous: one piece column cannot tell them apart."""
+    bins = _two_sessions_that_reuse_visit_ids()
+    with pytest.raises(ValueError, match="contiguous"):
+        time_rescaling_check(
+            bins, order=("session", "visit_id", "bin_start_s"), piece="visit_id"
+        )
+
+
+def test_several_piece_columns_name_one_piece():
+    bins = _two_sessions_that_reuse_visit_ids()
+    unique = bins.assign(piece_id=bins["session"] * 100 + bins["visit_id"])
+    by_columns = time_rescaling_check(
+        bins,
+        order=("session", "visit_id", "bin_start_s"),
+        piece=("session", "visit_id"),
+    )
+    by_one_id = time_rescaling_check(
+        unique, order=("session", "visit_id", "bin_start_s"), piece="piece_id"
+    )
+    assert by_columns == by_one_id
+    assert by_columns["n_events"] == int((bins["count"] > 0).sum())
+
+
+def test_the_largest_isi_autocorrelation_leaves_out_the_zero_lag():
+    """The zero lag is 1 by construction; the check reports the largest of the
+    other lags. Three pieces of ten bins with a constant expected count of 0.2
+    and events at bins 2, 5 in piece 0, bins 1, 6 in piece 1 and 3, 8 in piece
+    2: the value is that of the library's autocorrelation, by hand."""
+    from scipy.stats import norm
+
+    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+        time_rescaling,
+    )
+
+    count = np.zeros(30, dtype=int)
+    count[[2, 5, 11, 16, 23, 28]] = 1
+    bins = pd.DataFrame(
+        {
+            "piece_id": np.repeat([0, 1, 2], 10),
+            "bin_start_s": np.arange(30, dtype=float),
+            "count": count,
+            "expected_count": 0.2,
+        }
+    )
+    check = time_rescaling_check(bins, order=ORDER)
+    u = time_rescaling(bins, order=ORDER).uniform_rescaled_ISIs()
+    z = norm.ppf(np.clip(u, np.finfo(float).eps, 1 - np.finfo(float).eps))
+    c = np.correlate(z, z, mode="full")
+    c = c / c.max()
+    off_zero = np.delete(np.abs(c), c.size // 2)
+    assert check["max_isi_autocorr"] == pytest.approx(off_zero.max())
+    assert check["max_isi_autocorr"] < 1.0
+
+
+def test_the_isi_autocorrelation_of_a_correct_model_is_small():
+    bins = _bins().assign(expected_count=lambda b: b["mu"])
+    check = time_rescaling_check(bins, order=ORDER)
+    # 1.96 / sqrt(n) is the 95 % bound of one lag; the largest over many lags
+    # stays within a few times it
+    assert check["max_isi_autocorr"] < 4 * 1.96 / np.sqrt(check["n_events"])
