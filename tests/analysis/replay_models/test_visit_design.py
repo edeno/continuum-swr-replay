@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
@@ -45,6 +46,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     EVENT_KINDS,
     VISIT_BIN_COLUMNS,
+    past_events_in_stop,
     visit_timebins,
 )
 from continuum_swr_replay.intervals import intersect, subtract, total_duration
@@ -184,10 +186,10 @@ def test_clocks_and_labels_per_bin() -> None:
     np.testing.assert_allclose(m[crossing], u[crossing])
     last = inside["stop_id"].eq(104).to_numpy()
     np.testing.assert_allclose(u[last] - m[last], 0.5)
-    # the in-visit bins of each stop and their stretch index (the No SWR
-    # design, whose events drop no bin at a stop's ends)
-    no_swr = _bins("No SWR")
-    extent = no_swr[no_swr["visit_context"] == IN_WELL_VISIT].groupby("stop_id")
+    # the in-visit bins of each stop and their stretch index (a design with
+    # no events, which drops no bin at a stop's ends)
+    no_events = _bins("No SWR", _events().iloc[:0])
+    extent = no_events[no_events["visit_context"] == IN_WELL_VISIT].groupby("stop_id")
     in_visit_s = extent["bin_end_s"].max() - extent["bin_start_s"].min()
     np.testing.assert_allclose(
         in_visit_s.loc[[100, 101, 102, 104]], [0.5, 1.0, 0.5, 3.5]
@@ -231,8 +233,9 @@ def test_at_risk_excludes_ongoing_events() -> None:
     # the No SWR event 11.55 - 11.6 covers half of its bin
     assert _bin_at(no_swr, 11.5)["exposure"] == pytest.approx(0.05)
     assert _bin_at(no_swr, 11.5)["count"] == 1
-    # and is nothing to the SWR design
-    assert _bin_at(swr, 11.5)["exposure"] == pytest.approx(BIN_S)
+    # the two kinds share the at-risk time: the SWR design's bin is the same
+    # half, with no SWR start
+    assert _bin_at(swr, 11.5)["exposure"] == pytest.approx(0.05)
     assert _bin_at(swr, 11.5)["count"] == 0
     # the SWR event 11.25 - 11.45: half of the bin it starts in, the next bin
     # wholly inside it (dropped), half of the one it ends in
@@ -240,7 +243,9 @@ def test_at_risk_excludes_ongoing_events() -> None:
     assert _bin_at(swr, 11.2)["count"] == 1
     assert not np.isclose(swr["bin_start_s"], 11.3).any()
     assert _bin_at(swr, 11.4)["exposure"] == pytest.approx(0.05)
-    assert _bin_at(no_swr, 11.3)["exposure"] == pytest.approx(BIN_S)
+    # and the No SWR design drops the same bins
+    assert not np.isclose(no_swr["bin_start_s"], 11.3).any()
+    assert _bin_at(no_swr, 11.2)["exposure"] == pytest.approx(0.05)
     # an event that starts on a bin edge (20.5) is counted in the bin that
     # ends there, which holds the at-risk time before it
     assert _bin_at(swr, 20.4)["count"] == 1
@@ -293,20 +298,18 @@ def test_visits_that_disagree_with_the_port_experiences_are_refused() -> None:
         )
 
 
-@pytest.mark.parametrize(
-    ("kind", "exposure"), [("SWR", 5.3 - 0.55), ("No SWR", 5.3 - 0.15)]
-)
-def test_exposure_sums_to_in_visit_immobile_seconds(kind: str, exposure: float) -> None:
-    """In-visit exposure plus the kind's in-event time inside the in-visit
-    analyzed time is the stops' in_visit_immobile_s, 5.3 s."""
+@pytest.mark.parametrize("kind", sorted(EVENT_KINDS))
+def test_exposure_sums_to_in_visit_immobile_seconds(kind: str) -> None:
+    """In-visit exposure plus the in-event time of both kinds inside the
+    in-visit analyzed time is the stops' in_visit_immobile_s, 5.3 s, the same
+    for each kind."""
     bins = _bins(kind)
     events = _events()
-    kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
     in_visit = bins.loc[bins["visit_context"] == IN_WELL_VISIT, "exposure"].sum()
     # by hand: SWR 0.2 + 0.1 (12.9 - 13.0) + 0.05 + 0.2; No SWR 0.1 + 0.05
-    assert _in_visit_event_seconds(kind_events) == pytest.approx(5.3 - exposure)
-    assert in_visit == pytest.approx(exposure)
-    assert in_visit + _in_visit_event_seconds(kind_events) == pytest.approx(
+    assert _in_visit_event_seconds(events) == pytest.approx(0.55 + 0.15)
+    assert in_visit == pytest.approx(5.3 - 0.7)
+    assert in_visit + _in_visit_event_seconds(events) == pytest.approx(
         _stop_table()["in_visit_immobile_s"].sum()
     )
 
@@ -363,13 +366,16 @@ def test_event_at_the_start_of_a_stop_has_no_at_risk_time() -> None:
     assert bins["count"].sum() == 5
 
 
-def _with_swr_events(*rows: tuple[float, float, str, int]) -> pd.DataFrame:
-    """The module's events plus SWR events ``(start, end, label, visit)``."""
+def _with_swr_events(
+    *rows: tuple[float, float, str, int], is_swr: bool = True
+) -> pd.DataFrame:
+    """The module's events plus events ``(start, end, label, visit)`` of one
+    kind (SWR by default)."""
     extra = pd.DataFrame(
         {
             "event_start_s": [row[0] for row in rows],
             "event_end_s": [row[1] for row in rows],
-            "is_swr": True,
+            "is_swr": is_swr,
             "visit_context": [row[2] for row in rows],
             "well_visit_id": pd.array([row[3] for row in rows], dtype="Int64"),
             "time_since_visit_start_s": [row[0] - VISITS[row[3], 0] for row in rows],
@@ -401,6 +407,218 @@ def test_a_start_at_the_start_of_any_piece_has_no_at_risk_time() -> None:
     assert bins["count"].sum() == 5
 
 
+def test_exposure_subtracts_events_of_both_kinds() -> None:
+    """A No SWR event of 60 ms inside a visit, in 15 ms bins: the four SWR bins
+    it covers have no at-risk time and are dropped; the SWR count is
+    unchanged."""
+    added = _with_swr_events((11.75, 11.81, "in_visit", 0), is_swr=False)
+
+    def _swr_bins(events: pd.DataFrame) -> pd.DataFrame:
+        return visit_timebins(
+            _stop_table(),
+            events,
+            _port_experiences(),
+            kind="SWR",
+            bin_s=RATE_BIN_S,
+            excluded_intervals=EXCLUDED,
+        )
+
+    before, after = _swr_bins(_events()), _swr_bins(added)
+    covered = (after["bin_start_s"] > 11.75 - 1e-9) & (
+        after["bin_end_s"] < 11.81 + 1e-9
+    )
+    assert not covered.any()
+    assert len(before) - len(after) == 4
+    assert after.attrs["n_bins_not_at_risk"] - before.attrs["n_bins_not_at_risk"] == 4
+    assert after["count"].sum() == before["count"].sum()
+    assert after.attrs["n_starts_not_at_risk"] == before.attrs["n_starts_not_at_risk"]
+    # the bins either side keep their whole length
+    for start in (11.735, 11.81):
+        assert _bin_at(after, start)["exposure"] == pytest.approx(RATE_BIN_S)
+
+
+def test_events_of_the_two_kinds_that_overlap_are_refused() -> None:
+    events = _with_swr_events((11.4, 11.5, "in_visit", 0), is_swr=False)
+    with pytest.raises(ValueError, match="overlap"):
+        _bins("SWR", events)
+
+
+def test_history_resets_at_a_stop_boundary() -> None:
+    """A bin's past events are the events of either kind of its own stop that
+    ended by its left edge; a past event in another stop gives no history."""
+    bins = _bins("SWR")
+    events = _events()
+    past = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
+
+    def _of(start: float) -> pd.DataFrame:
+        row = bins.index[np.isclose(bins["bin_start_s"], start)]
+        assert len(row) == 1, start
+        return past[past["bin_index"] == row[0]].sort_values("event_end_s")
+
+    # stop 101's first bin: the No SWR event 10.2 - 10.3 lies in stop 100
+    assert _of(11.0).empty
+    # 11.5 - 11.6: the SWR event 11.25 - 11.45 is past; the No SWR event
+    # 11.55 - 11.6 ends inside the bin and is not
+    first = _of(11.5)
+    assert first["is_swr"].tolist() == [True]
+    np.testing.assert_allclose(first["lag_from_start_s"], [0.25])
+    np.testing.assert_allclose(first["lag_from_end_s"], [0.05])
+    # 11.9 - 12.0: both kinds, ends known
+    last = _of(11.9)
+    assert last["is_swr"].tolist() == [True, False]
+    np.testing.assert_allclose(last["event_end_s"], [11.45, 11.6])
+    np.testing.assert_allclose(last["lag_from_end_s"], [0.45, 0.3])
+    # stop 102 sees none of stop 101's events, its own after they end
+    assert _of(12.5).empty
+    np.testing.assert_allclose(_of(13.1)["event_start_s"], [12.9])
+    # the lag window is closed at max_lag_s, on the lag from the event's end
+    near = past_events_in_stop(bins, events, _stop_table(), max_lag_s=0.35)
+    assert near["lag_from_end_s"].max() <= 0.35 + 1e-9
+    near_last = near[near["bin_index"] == _of(11.9)["bin_index"].iloc[0]]
+    assert near_last["is_swr"].tolist() == [False]
+
+
+def _with_visit0_events(*rows: tuple[float, float, bool]) -> pd.DataFrame:
+    """The module's events plus in-visit events of visit 0 ``(start, end,
+    is_swr)``."""
+    extra = pd.DataFrame(
+        {
+            "event_start_s": [row[0] for row in rows],
+            "event_end_s": [row[1] for row in rows],
+            "is_swr": [row[2] for row in rows],
+            "visit_context": "in_visit",
+            "well_visit_id": pd.array([0] * len(rows), dtype="Int64"),
+            "time_since_visit_start_s": [row[0] - VISITS[0, 0] for row in rows],
+            "time_until_visit_end_s": [VISITS[0, 1] - row[0] for row in rows],
+        }
+    ).assign(**SESSION)
+    return pd.concat([_events(), extra], ignore_index=True)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [(11.7, 11.8), (11.65, 11.75)],
+    ids=["ends_on_a_bin_edge", "ends_inside_a_bin"],
+)
+def test_a_start_right_where_the_other_kind_ends_is_not_counted(
+    other: tuple[float, float],
+) -> None:
+    """An SWR start exactly where a No SWR event ends has no at-risk time
+    before it in its bin: the bin is dropped, the start is not counted and
+    ``attrs`` reports it with the reason ``after_event`` (the rule for a start
+    right after an event of its own kind)."""
+    start = other[1]
+    events = _with_visit0_events((*other, False), (start, start + 0.1, True))
+    base = _bins("SWR")
+    bins = _bins("SWR", events)
+    assert bins["count"].sum() == base["count"].sum()
+    assert bins.attrs["n_starts_not_at_risk"] == 1
+    np.testing.assert_allclose(bins.attrs["starts_not_at_risk_s"], [start])
+    assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 1
+    assert not np.isclose(bins["bin_start_s"], 11.7).any()
+
+
+def test_a_start_after_a_short_gap_is_counted_with_the_reduced_exposure() -> None:
+    """A No SWR event ends 4 ms (the shortest gap between events in the
+    tables) before an SWR start, in one 15 ms bin: the start is counted in
+    that bin, whose exposure is its length less both events' time in it."""
+    events = _with_visit0_events((11.75, 11.756, False), (11.76, 11.8, True))
+
+    def _swr(frame: pd.DataFrame) -> pd.DataFrame:
+        return visit_timebins(
+            _stop_table(),
+            frame,
+            _port_experiences(),
+            kind="SWR",
+            bin_s=RATE_BIN_S,
+            excluded_intervals=EXCLUDED,
+        )
+
+    bins, base = _swr(events), _swr(_events())
+    row = _bin_at(bins, 11.75)
+    assert row["count"] == 1
+    assert row["exposure"] == pytest.approx(RATE_BIN_S - 0.006 - 0.005)
+    assert bins["count"].sum() == base["count"].sum() + 1
+    assert bins.attrs["n_starts_not_at_risk"] == base.attrs["n_starts_not_at_risk"]
+
+
+def test_a_start_in_a_bin_partly_inside_the_other_kind_is_counted() -> None:
+    """A No SWR event 11.7 - 11.73 and an SWR start at 11.76 (to 11.79) in
+    the bin 11.7 - 11.8: the start is counted there, with the exposure less
+    both events' time."""
+    events = _with_visit0_events((11.7, 11.73, False), (11.76, 11.79, True))
+    row = _bin_at(_bins("SWR", events), 11.7)
+    assert row["count"] == 1
+    assert row["exposure"] == pytest.approx(BIN_S - 0.03 - 0.03)
+
+
+def test_past_events_name_their_bin_by_its_label() -> None:
+    """On a shuffled subset of the bins with a non-range index, ``bin_index``
+    is each bin's label, and the rows of each bin are those of the whole
+    frame."""
+    bins = _bins("SWR")
+    events = _events()
+    whole = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
+    subset = bins.sample(frac=0.5, random_state=0)
+    subset.index = subset.index * 10 + 7
+    part = past_events_in_stop(subset, events, _stop_table(), max_lag_s=5.0)
+    assert len(part) and set(part["bin_index"]) <= set(subset.index)
+    original = (part["bin_index"] - 7) // 10
+    expected = whole[whole["bin_index"].isin(original)]
+    pd.testing.assert_frame_equal(
+        part.assign(bin_index=original)
+        .sort_values(["bin_index", "event_end_s"])
+        .reset_index(drop=True),
+        expected.sort_values(["bin_index", "event_end_s"]).reset_index(drop=True),
+    )
+    # the lags are read from the labeled bin's left edge
+    np.testing.assert_allclose(
+        part["lag_from_end_s"],
+        subset.loc[part["bin_index"], "bin_start_s"].to_numpy() - part["event_end_s"],
+    )
+
+
+def test_past_events_refuse_bad_inputs() -> None:
+    bins = _bins("SWR")
+    events = _events()
+    stops = _stop_table()
+    with pytest.raises(ValueError, match="unique"):
+        past_events_in_stop(
+            pd.concat([bins, bins.iloc[:1]]), events, stops, max_lag_s=1.0
+        )
+    for lag in (-0.1, np.nan, np.inf):
+        with pytest.raises(ValueError, match="max_lag_s"):
+            past_events_in_stop(bins, events, stops, max_lag_s=lag)
+    with_nan = events.astype({"is_swr": object})
+    with_nan.loc[0, "is_swr"] = np.nan
+    with pytest.raises(ValueError, match="is_swr"):
+        past_events_in_stop(bins, with_nan, stops, max_lag_s=1.0)
+    with pytest.raises(ValueError, match="is_swr"):
+        past_events_in_stop(
+            bins,
+            events.assign(is_swr=events["is_swr"].astype(int)),
+            stops,
+            max_lag_s=1.0,
+        )
+    # max_lag_s 0 keeps only the events that end on the bin's left edge
+    zero = past_events_in_stop(bins, events, stops, max_lag_s=0.0)
+    assert (zero["lag_from_end_s"] == 0.0).all()
+
+
+def test_an_event_across_a_stop_boundary_belongs_to_the_stop_where_it_starts() -> None:
+    """No event of the tables crosses a stop's end (an event is immobile as a
+    whole; none of the 75,675 does), but the rule is defined: an event is in
+    the stop where it starts. One from 11.95 s (stop 101) to 12.6 s (inside
+    stop 102) ends after stop 101's last bin, so it is history of no bin:
+    stop 102's bins after 12.6 s do not see it."""
+    bins = _bins("SWR")
+    events = _with_visit0_events((11.95, 12.6, True))
+    past = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
+    later = (bins["stop_id"] == 102) & (bins["bin_start_s"] > 12.6)
+    assert later.any()
+    assert not np.isclose(past["event_start_s"], 11.95).any()
+
+
 def test_a_label_that_disagrees_with_the_visits_is_refused() -> None:
     events = _events()
     events.loc[events["event_start_s"] == 15.2, "visit_context"] = "in_visit"
@@ -419,8 +637,8 @@ def test_one_kind_or_every_event() -> None:
 def test_one_real_epoch() -> None:
     """On one epoch of the canonical tables: the in-visit bins count the
     default-set events of each kind (less those with no at-risk time before
-    them, which ``attrs`` lists), and exposure plus in-event time is the stop
-    table's in_visit_immobile_s."""
+    them, which ``attrs`` lists), and exposure plus the in-event time of both
+    kinds is the stop table's in_visit_immobile_s."""
     session = {"animal": "chimi", "session_date": "20200212", "epoch": "02_r1"}
 
     def _read(name: str) -> pd.DataFrame:
@@ -455,7 +673,7 @@ def test_one_real_epoch() -> None:
         in_event = total_duration(
             intersect(
                 intersect(analyzed, visits),
-                kind_events[["event_start_s", "event_end_s"]].to_numpy(dtype=float),
+                events[["event_start_s", "event_end_s"]].to_numpy(dtype=float),
             )
         )
         assert selected["exposure"].sum() + in_event == pytest.approx(
