@@ -262,6 +262,11 @@ def test_no_bin_is_dropped_for_its_time_since_arrival() -> None:
     assert not any("time_range" in name for name in counts)
     late_rows = rows.rows["A"][rows.rows["A"][vr.ARRIVAL] >= 10.0]
     assert len(late_rows) == 10 and late_rows[vr.RESPONSE].sum() == 1
+    # Each keeps its true time since arrival (the visit's first poke-in at
+    # 20 s), not a value clamped at 10 s; only the basis clamps, at 20 s.
+    center = (late_rows["bin_start_s"] + late_rows["bin_end_s"]) / 2
+    np.testing.assert_allclose(late_rows[vr.ARRIVAL], center - 20.0, atol=1e-9)
+    assert late_rows[vr.ARRIVAL].max() == pytest.approx(10.95)
     assert counts["bins_A"] == counts["bins_selected"] - counts["bins_missing_any"]
 
 
@@ -1142,3 +1147,90 @@ def test_the_difference_curve_does_not_depend_on_the_centering(
         atol=1e-8,
         rtol=0,
     )
+
+
+def _thin_unit_and_others(make_visit_rows, cohort_of):
+    """Six sessions of one animal, each its own unit (``fit_by="session"``):
+    the first (the thin unit) has its visits after an omission all shorter
+    than 3.9 s; the other five have visits of 1.5 to 12 s after either
+    outcome. Counts from a constant ratio of 1.5."""
+    rng = np.random.default_rng(81)
+    cohort = {}
+    for d in range(6):
+        key = ("rat0", f"2020010{d}", "02_r1")
+        rows = make_visit_rows(
+            key,
+            n_visits=80,
+            seed=90 + d,
+            length_s=(1.5, 12.0),
+            omission_length_s=(1.5, 3.9) if d == 0 else None,
+        )
+        truth = scenarios.constant_ratio(rows, CLOCKS, log_ratio=LOG_RATIO, total=800.0)
+        rows["count"] = rng.poisson(truth.expected).astype(float)
+        cohort[key] = cohort_of(rows, "SWR")
+    return cohort
+
+
+def _unit_difference_curve(cohort, key, settings, *, unpenalized: bool):
+    """The difference curve of the unit ``key`` in a session fit of
+    ``cohort`` (the design built on its pooled rows), the outcome coefficient
+    unpenalized or at the settings' weak penalty."""
+    sessions = {k: c.rows["A"] for k, c in cohort.items()}
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    terms = [
+        Slope(t.column, "none") if unpenalized and isinstance(t, Slope) else t
+        for t in vr.model_terms("A", "SWR", settings)
+    ]
+    design = build_design(terms, pooled, intercept=True, baseline=("(Intercept)",))
+    records = fit_sessions(
+        design,
+        sessions,
+        Poisson(),
+        model="pool",
+        kind="SWR",
+        response=vr.RESPONSE,
+        unit=vr.UNIT,
+        table_sha256={},
+        fit_by="session",
+    )
+    (record,) = [r for r in records if (r.animal, r.session_date, r.epoch) == key]
+    assert record.status == CONVERGED
+    C = vr.difference_curve_rows(design, vr.clock_grid(vr.ARRIVAL))
+    C = np.stack([design.contrast_on(c, record.coef_names) for c in C])
+    return C @ np.asarray(record.coef)
+
+
+def test_an_unpenalized_units_difference_curve_does_not_depend_on_the_other_units(
+    make_visit_rows, cohort_of
+) -> None:
+    """With the outcome coefficient unpenalized, the thin unit's difference
+    curve is the same (tolerance 1e-8) fitted alone and beside five other
+    sessions: the other units change only the curves' centering, which the
+    difference curve does not read."""
+    cohort = _thin_unit_and_others(make_visit_rows, cohort_of)
+    key = next(iter(cohort))
+    alone = _unit_difference_curve({key: cohort[key]}, key, DEFAULT, unpenalized=True)
+    beside = _unit_difference_curve(cohort, key, DEFAULT, unpenalized=True)
+    np.testing.assert_allclose(alone, beside, atol=1e-8, rtol=0)
+
+
+def test_with_the_weak_penalty_a_units_difference_curve_depends_on_the_other_units(
+    make_visit_rows, cohort_of
+) -> None:
+    """DOCUMENTS THE PRESENT STATE, not a property to keep: at the weak
+    penalty's prior SD of 2 the thin unit's difference curve moves when
+    five other sessions join the pooled design (their rows move the curves'
+    centering, and the prior pulls the outcome coefficient, the curve's
+    level there, toward 0). Whether the penalty stays is open
+    (``visit_rate.WEAK_PRIOR_SD``); a change that removes the dependence
+    must change this test knowingly. Threshold: a move of more than 0.05
+    over 0 to 3.9 s and more than 0.5 over 3.9 to 10 s (simulation numbers:
+    this cohort moves 0.12 and 3.3; seeds are fixed)."""
+    cohort = _thin_unit_and_others(make_visit_rows, cohort_of)
+    key = next(iter(cohort))
+    alone = _unit_difference_curve({key: cohort[key]}, key, DEFAULT, unpenalized=False)
+    beside = _unit_difference_curve(cohort, key, DEFAULT, unpenalized=False)
+    grid = vr.clock_grid(vr.ARRIVAL)
+    moved = np.abs(alone - beside)
+    assert moved[grid < 3.9].max() > 0.05
+    assert moved[(grid >= 3.9) & (grid <= 10.0)].max() > 0.5
