@@ -127,6 +127,7 @@ __all__ = [
     "SimulationResult",
     "bootstrap_seeds",
     "data_seed",
+    "fit_model",
     "draw_data_set",
     "planted_value",
     "prepare_draws",
@@ -778,12 +779,13 @@ def _without_weak_penalty(design: Design) -> Design:
     )
 
 
-def _fit_model(
+def fit_model(
     model: Model, sessions: Mapping[SessionKey, pd.DataFrame], *, kind: str, weak=True
 ) -> list[FitRecord]:
-    """The model's records on ``sessions``: one fit of every unit with
-    ``model.design``, or each unit with its own design (``unit_design``);
-    with ``weak`` False, without the weak penalty of simple terms."""
+    """The model's records on ``sessions``, as a run fits them: one fit of
+    every unit with ``model.design``, or each unit with its own design
+    (``unit_design``), REML for ``model.reml_terms``; with ``weak`` False,
+    without the weak penalty of simple terms (the unit targets)."""
 
     def fit(design, own):
         return fit_sessions(
@@ -822,7 +824,7 @@ def _unit_targets(
     off, reduced over the units; NaN under the Bernoulli and the Gaussian."""
     if isinstance(model.likelihood, (Bernoulli, Gaussian)):
         return dict.fromkeys(model.estimands, np.nan)
-    records = _fit_model(
+    records = fit_model(
         model,
         _DataSet(sessions, model.response, means),
         kind="target",
@@ -876,7 +878,7 @@ def _run_task(
     seeds = iter(bootstrap_seeds(simulation.seed, s, i, sum(n_estimands)))
     data_set_rows, session_rows = [], []
     for model in models:
-        records = _fit_model(model, data, kind=scenario.name)
+        records = fit_model(model, data, kind=scenario.name)
         target = (
             targets[s, model.name]
             if means is None

@@ -72,8 +72,10 @@ design of the kept rows is a slice. For each fit, in order:
    and the session is fitted again at them; the record's ``log_penalty``
    gives each chosen value with ``"set": "reml"``. The search starts from the
    design's values (Newton, ``reml.refine_penalties``) and falls back to the
-   grid start of ``reml.select_penalties`` when that does not converge or
-   ends with a chosen term at a bound; the record names the path. A term of
+   grid start of ``reml.select_penalties`` when that does not converge, ends
+   with a chosen term at the lower bound, or ends at the upper bound where
+   the score is not flat or falling toward it (:func:`_choose_penalties`);
+   the record names the path. A term of
    ``reml_terms`` whose search did not run, or that is inactive, says so. Each unit chooses its
    own; a penalty taken from another fit is a design value and is not named
    in ``reml_terms``.
@@ -112,6 +114,7 @@ import pandas as pd
 from continuum_swr_replay.tables.session_keys import FitBy, unit_fields, unit_key
 
 from .collinearity import term_collinearity
+from .constants import LOG_PENALTY_BOUNDS
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
 from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
 from .record import FitRecord, NoFit
@@ -613,6 +616,20 @@ class _Session:
         return (refit.fitted and level_left) or whole
 
 
+def _warm_start_accepted(found, chosen: list[int]) -> bool:
+    """Whether a warm-start search's result is kept (:func:`_choose_penalties`)."""
+    at_bound = [j for j in chosen if found.search.at_boundary[j]]
+    if not at_bound:
+        return True
+    lo, hi = LOG_PENALTY_BOUNDS
+    for j in at_bound:
+        if found.rho[j] - lo < hi - found.rho[j]:
+            return False  # at the lower bound
+        if not found.gradient[j] <= 0.0:
+            return False  # the score would fall back inside the bounds
+    return bool(found.score <= found.search.start_score)
+
+
 def _choose_penalties(
     lik: Likelihood,
     data: SessionData,
@@ -624,9 +641,14 @@ def _choose_penalties(
 ):
     """REML's log penalties for the blocks ``chosen``, the others held: first
     Newton from the start values ``rho`` (``reml.refine_penalties``, the
-    warm start); the grid start of ``reml.select_penalties`` when the warm
-    start does not converge or ends with a chosen block at a bound (where a
-    second optimum can hide). Returns the fit and the path used.
+    warm start). Its result is kept when no chosen block ends at a bound, or
+    when every chosen block at a bound is at the UPPER bound with the score
+    there no worse than at the start and its derivative in that log penalty
+    not positive (the score flat or still falling toward the bound: the term
+    is in its penalty's null space, a flat curve's usual end; mgcv ends
+    there too). The grid start of ``reml.select_penalties`` is taken when the
+    warm start does not converge, a chosen block ends at the LOWER bound, or
+    that check fails. Returns the fit and the path used.
 
     Raises
     ------
@@ -635,7 +657,7 @@ def _choose_penalties(
     """
     try:
         found = refine_penalties(lik, [data], blocks, rho, held=held)
-        if not found.search.at_boundary[chosen].any():
+        if _warm_start_accepted(found, chosen):
             return found, "warm start"
     except ValueError:
         pass

@@ -638,7 +638,7 @@ The fitting loop: one design, one fit for each unit of the fit.
 
 The simulation engine: a planted truth drawn on a model's own rows, fitted by the real code.
 
-`Model`, `InsideScenario`, `OutsideScenario`, `Simulation`, `SimulationResult`, `data_seed`, `bootstrap_seeds`, `planted_value`, `PreparedDraws`, `prepare_draws`, `draw_data_set`, `run_columns`, `run`, `summarize`
+`Model`, `InsideScenario`, `OutsideScenario`, `Simulation`, `SimulationResult`, `data_seed`, `bootstrap_seeds`, `planted_value`, `PreparedDraws`, `prepare_draws`, `draw_data_set`, `fit_model`, `run_columns`, `run`, `summarize`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 

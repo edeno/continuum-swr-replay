@@ -234,7 +234,7 @@ def test_the_engine_fits_each_animal_as_the_real_fit_does() -> None:
     }
     pooled = pd.concat(sessions.values(), ignore_index=True)
     (model,) = vs._models(pooled, config)
-    engine_records = engine._fit_model(model, sessions, kind="SWR")
+    engine_records = engine.fit_model(model, sessions, kind="SWR")
     real = vr.fit_visit_rate(
         cohort,
         model=vs.MODEL,
