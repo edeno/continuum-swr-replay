@@ -1,4 +1,4 @@
-"""The visit rate model's scenario list (``rate/visit_rate_simulation.py``).
+"""The visit rate series' scenario list of step B2 (``rate/visit_rate_simulation.py``).
 
 The quick configuration (a synthetic cohort of 5 animals of 2 sessions, 2 data
 sets) runs through the engine; one test plants a coefficient inside the model
@@ -25,7 +25,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
 
-COEF = vr.SECONDARY_ESTIMAND
+COEF = sc.ESTIMAND
 
 
 @pytest.fixture(scope="module")
@@ -50,9 +50,11 @@ def test_the_quick_list_runs_through_the_engine(quick, quick_result) -> None:
     assert (summary["share_without_value"] == summary["without_value_support"]).all()
     assert (summary["n_data_sets_with_estimate"] == 2).all()
     table = vs.table(quick_result, quick)
-    assert {"kind", "reward_form", "calibrate", "prior_sd"} <= set(table.columns)
-    assert (table["reward_form"] == "coefficient").all()
-    assert quick.attrs["allow_provisional"] == "simulation"
+    assert {"kind", "series_model", "prior_sd"} <= set(table.columns)
+    assert (table["series_model"] == "B2").all()
+    assert quick.attrs["penalty_rule"] == "reml"
+    assert quick.attrs["axis_constant_s"] == vr.AXIS_CONSTANT_S
+    assert all(m.reml_terms == (vr.ARRIVAL_TERM,) for m in quick.models)
 
 
 def test_the_same_seed_gives_the_same_table(quick, quick_result) -> None:
@@ -66,18 +68,13 @@ def test_the_same_seed_gives_the_same_table(quick, quick_result) -> None:
 
 
 def test_the_planted_values(quick) -> None:
-    """A constant ratio is the truth of the coefficient; a later onset has
-    no planted coefficient; a drop before leaving plants none; the differing
-    ratios' truth is the reduction of the sessions' own ratios."""
+    """A constant ratio is the truth of the coefficient (the quick clocks
+    have a flat leaving curve); the differing ratios' truth is the reduction
+    of the sessions' own ratios."""
     truths = quick.attrs["truths"]
     log_ratio = vs.LOG_RATIO["SWR"]
-    for name, value in (
-        ("constant_ratio", log_ratio),
-        ("no_effect", 0.0),
-        ("drop_before_leaving", 0.0),
-    ):
+    for name, value in (("constant_ratio", log_ratio), ("no_effect", 0.0)):
         assert truths[name] == pytest.approx({COEF: value})
-    assert np.isnan(truths["later_onset"][COEF])
     keys = pd.DataFrame(
         list(quick.sessions), columns=["animal", "session_date", "epoch"]
     )
@@ -90,8 +87,8 @@ def test_the_planted_values(quick) -> None:
 
 def test_a_planted_coefficient_inside_the_model_is_recovered() -> None:
     """Ten synthetic sessions of 80 visits and about 2,000 events each, the
-    rate flat on the clocks and 0.6 higher after a reward, planted on the
-    session-level model's design: the reward coefficient of the session-level
+    rate flat on the clocks and 0.6 higher where ``rew`` is 1, planted on
+    the session-level model's design: the coefficient of the session-level
     model is within 3 standard errors of 0.6 over four data sets (a
     simulation tolerance)."""
     sessions = {}
@@ -101,10 +98,10 @@ def test_a_planted_coefficient_inside_the_model_is_recovered() -> None:
             rows = vs.synthetic_visit_rows(
                 key, n_visits=80, seed=100 + 2 * a + e, length_s=(1.5, 12.0)
             )
-            sessions[key] = rows
+            sessions[key] = vr.model_rows(rows, vs.MODEL, vr.VisitRateSettings())[0]
     pooled = pd.concat(sessions.values(), ignore_index=True)
     config = vs.Config(prior_sds=(2.0,), fit_by=("session",))
-    models = vs._models("SWR", pooled, config, {"session": None})
+    models = vs._models(pooled, config)
     seconds = np.mean([rows[vr.EXPOSURE].sum() for rows in sessions.values()])
     inside = InsideScenario(
         "inside", {"(Intercept)": float(np.log(2000.0 / seconds)), vr.REWARD: 0.6}
@@ -170,7 +167,7 @@ def test_the_rate_table_truth_is_flagged_as_read_from_the_real_counts(
 
 
 #: A small cohort of two sessions a day, for the units.
-SMALL = (3, 2, 2, 30, 120.0, (1.0, 12.0), (0.5, 12.0))
+SMALL = (3, 2, 2, 30, 120.0, (0.5, 12.0), (1.0, 12.0))
 
 
 @pytest.fixture(scope="module")
@@ -201,13 +198,12 @@ def test_models_at_each_unit_on_the_same_draws(at_every_unit) -> None:
         vs.LOG_RATIO["SWR"]
     )
     assert np.isfinite(summary.loc[("animal_sd2", COEF), "planted_unit"])
-    assert "declared_test" not in vs.table(result, at_every_unit).columns
 
 
-def test_only_the_coefficient_form_runs(at_every_unit) -> None:
-    """The run is of the coefficient form at each unit, its one estimand,
-    planted from the coefficient's projection. The by-outcome form has no
-    scalar value (no declared window), so its run is refused."""
+def test_the_run_fits_b2(at_every_unit) -> None:
+    """The run is of B2 at each unit, its one estimand the coefficient of
+    ``rew``, planted from the coefficient's projection; the scenarios with no
+    meaning for B2 are not in the list."""
     run = at_every_unit
     assert {tuple(m.estimands) for m in run.models} == {(COEF,)}
     constant = run.scenarios[vs.SCENARIOS["SWR"].index("constant_ratio")]
@@ -215,41 +211,10 @@ def test_only_the_coefficient_form_runs(at_every_unit) -> None:
     assert engine.planted_value(constant, model, COEF) == pytest.approx(
         vs.LOG_RATIO["SWR"]
     )
-    assert vs.Config().reward_form == "coefficient"
-    with pytest.raises(ValueError, match="reward_form"):
-        vs.Config(reward_form="time_varying")
-    with pytest.raises(ValueError, match="no scalar value"):
-        vs.Config(reward_form="by_outcome")
-
-
-def test_the_curves_are_calibrated_at_the_unit() -> None:
-    """Each curve of the form is calibrated at the unit to its target: the
-    median edf over the unit's fits (three animals) reaches the target, and
-    the record names the unit."""
-    cohort = vs._synthetic_cohort("SWR", SMALL)
-    settings = vr.VisitRateSettings(fit_by="animal")
-    targets = {
-        vr.OMITTED_ARRIVAL_TERM: 5.0,
-        vr.REWARDED_ARRIVAL_TERM: 5.0,
-        vr.LEAVING: 3.0,
-    }
-    found = vs.calibrate_clocks(
-        cohort, "SWR", settings, vs.QUICK_CLOCKS, {"rows": "synthetic"}, targets=targets
-    )
-    assert set(found) == {("SWR", c) for c in settings.curves("A")}
-    for (_, curve), penalty in found.items():
-        last = penalty.rows["rounds"][-1][curve]
-        assert penalty.target_edf == targets[curve]
-        assert last["median_edf"] == pytest.approx(targets[curve], abs=0.01)
-        assert last["n_units_used"] == 3
-        assert penalty.rows["fit_by"] == "animal"
-
-
-def test_the_drop_before_small_movements_is_in_the_list() -> None:
-    """The scenario of a drop before every small movement is in both kinds'
-    lists, last (so that the other scenarios keep their seeds), with the
-    coefficient planted at 0."""
+    assert run.attrs["series_model"] == "B2" == vs.MODEL
     for kind in ("SWR", "No SWR"):
-        assert vs.SCENARIOS[kind][-1] == "drop_before_small_movements"
-    run = vs.simulation(True, 1)
-    assert run.attrs["truths"]["drop_before_small_movements"] == {COEF: 0.0}
+        assert not set(vs.SCENARIOS[kind]) & {
+            "later_onset",
+            "drop_before_leaving",
+            "drop_before_small_movements",
+        }

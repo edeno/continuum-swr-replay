@@ -1,36 +1,33 @@
-"""Planted scenarios of the visit rate model, as pure functions of the rows.
+"""Planted scenarios of the visit rate series' step B2, as pure functions of the rows.
 
-Each scenario maps one session's rows of the model (``visit_rate.cohort_rows``:
-the clocks, ``exposure``, ``last_outcome_rewarded``) to the expected count of
-each bin, and gives the planted value of the model's reward coefficient under
-it. A scenario draws nothing and fits nothing: a simulation draws the counts
-from the expected ones and runs the real fit.
+Each scenario maps one session's rows of the model (``visit_rate.model_rows``:
+the clocks, ``exposure``, ``reward_this_visit``) to the expected count of each
+bin, and gives the planted value of B2's reward coefficient under it. A
+scenario draws nothing and fits nothing: a simulation draws the counts from
+the expected ones and runs the real fit.
 
-In every scenario but the rate table, the log rate of a bin is ``b0 +
-f_s(s) + f_u(u) + g(s) * rewarded``: the omission side's clock
-curves (:class:`PlantedClocks`), and the effect of a reward ``g``, which may
-change with time since arrival. ``b0`` is set so that the session's expected
-total is ``total`` (when given; else ``b0 = 0``).
+In every scenario but the rate table, the log rate of a bin is ``b0 + f_s(s)
++ f_u(u) + g(s) * rew``: the planted clock curves (:class:`PlantedClocks`),
+and the effect ``g`` of ``rew`` (this visit's reward, from its pump onset),
+which may change with time since arrival. ``b0`` is set so that the session's
+expected total is ``total`` (when given; else ``b0 = 0``).
 
 The truth
 ---------
-The planted value is the truth of ``reward_form="coefficient"``
-(``visit_rate.SECONDARY_ESTIMAND``), the only form with a scalar value: the
-by-outcome form has no declared window (the convention's thirty-first round),
-so its curves have no scalar truth here. The coefficient form fits ONE arrival
-curve and ONE leaving curve for both outcomes and one coefficient, so where
-``g`` changes with time the shared curves absorb the part of the effect that
-the coefficient cannot hold. The truth of the coefficient is the Poisson
-projection of the planted expected counts onto that form
-(:func:`poisson_projection`): ``log mu = log mu_ref + a(arrival cell) +
-b(leaving cell) + beta * rewarded``, fitted exactly to the session's own
-expected counts, with ``mu_ref`` the omission side's planted rate and ``a``,
-``b`` steps on cells of ``ARRIVAL_CELL_S`` and ``LEAVING_CELL_S``. It is a
-projection onto those cell steps, not onto the model's penalized splines,
-so it is not the model's own limit; that is the engine's unit target,
+The planted value is the truth of B2 (``visit_rate.MODELS["B2"]``:
+``session + s(t_arr) + rew``), whose one simple coefficient is ``rew``
+(:data:`ESTIMAND`). B2 fits ONE arrival curve for both values of ``rew`` and
+no leaving curve, so where ``g`` changes with time the shared curve absorbs
+the part of the effect that the coefficient cannot hold, and a planted leaving
+curve is not in B2. The truth of the coefficient is the Poisson projection of
+the planted expected counts onto B2's form (:func:`poisson_projection`):
+``log mu = log mu_ref + a(arrival cell) + beta * rew``, fitted exactly to the
+session's own expected counts, with ``mu_ref`` the exposure times the planted
+rate without ``g`` and ``a`` steps on cells of ``ARRIVAL_CELL_S``. It is a
+projection onto those cell steps, not onto the model's penalized spline, so
+it is not the model's own limit; that is the engine's unit target,
 ``planted_unit`` (``regression.simulation``). Where ``g`` is constant it is
-``g``. Where the outcomes differ only in their arrival curve (a later onset
-after an omission) no ratio is planted, and the coefficient's truth is NaN.
+``g``.
 
 The rate table (:func:`rate_table_truth`) plants no curve: its truth is a
 projection (see there). Given a table tabulated from real counts (as
@@ -57,23 +54,19 @@ from .visit_rate import (
     LEAVING,
     RESPONSE,
     REWARD,
-    SECONDARY_ESTIMAND,
 )
 
 __all__ = [
     "ARRIVAL_CELL_S",
-    "LEAVING_CELL_S",
+    "ESTIMAND",
     "Planted",
     "PlantedClocks",
     "Projection",
     "RateTable",
     "constant_ratio",
     "differing_ratio",
-    "drop_before_leaving",
-    "drop_before_small_movements",
     "fading_ratio",
     "interpolated_curve",
-    "later_onset_after_omission",
     "no_effect",
     "poisson_projection",
     "rate_table_from_bins",
@@ -83,15 +76,18 @@ __all__ = [
 
 LogCurve = Callable[[np.ndarray], np.ndarray]
 
-#: The width of the projection's arrival and leaving cells (s).
+#: The estimand of every scenario: B2's coefficient of ``rew``.
+ESTIMAND = "rew"
+
+#: The width of the projection's arrival cells (s).
 ARRIVAL_CELL_S = 0.25
-LEAVING_CELL_S = 0.05
 
 #: The projection's convergence: the largest log ratio of a margin's planted
 #: to fitted expected events, and the sweeps allowed. One real session of
 #: the 242 (chimi 20200225 08_r4, SWR rows: its omission visits all end
 #: before 1.9 s after arrival) needs more than 20,000 sweeps; at 200,000 it
-#: converges to the planted log ratio. A session that converges sooner stops
+#: converges to the planted log ratio (measured with the earlier outcome
+#: column, the last known outcome). A session that converges sooner stops
 #: at the same sweep, so the limit changes no other value.
 _PROJECTION_TOL = 1e-11
 _PROJECTION_MAX_SWEEPS = 200_000
@@ -150,10 +146,7 @@ class Planted(NamedTuple):
     expected : np.ndarray, shape (n_rows,)
         The expected count of each bin.
     pooled : dict of str to float
-        The reward coefficient of one shared arrival curve, one shared
-        leaving curve and one coefficient (``visit_rate.SECONDARY_ESTIMAND``):
-        the truth of ``reward_form="coefficient"``; NaN where no ratio is
-        planted.
+        :data:`ESTIMAND` -> its truth (module docstring).
     """
 
     expected: np.ndarray
@@ -183,7 +176,7 @@ def _rewarded(rows: pd.DataFrame) -> np.ndarray:
 
 
 def _cell_edges(clock: str, cell_s: float) -> np.ndarray:
-    """Cells of ``cell_s`` over the clock's basis range, and one beyond it
+    """Cells of ``cell_s`` over the clock's range (s), and one beyond it
     (where the model clamps the clock)."""
     lo, hi, _ = CLOCK_BASES[clock]
     n_cells = (hi - lo) / cell_s
@@ -200,34 +193,22 @@ def _cell(edges: np.ndarray, x: np.ndarray) -> np.ndarray:
 
 
 class Projection(NamedTuple):
-    """The Poisson projection of planted expected counts (:func:`poisson_projection`).
+    """The Poisson projection of planted expected counts onto B2's form
+    (:func:`poisson_projection`).
 
     Attributes
     ----------
-    arrival : np.ndarray, shape (n_outcomes, n_arrival_cells)
-        The arrival adjustment of each cell: one row (shared) or two (after
-        an omission, after a reward); NaN in a cell without exposure.
-    leaving : np.ndarray, shape (n_leaving_cells,)
-        The leaving adjustment of each cell; NaN in a cell without exposure.
+    arrival : np.ndarray, shape (n_arrival_cells,)
+        The arrival adjustment of each cell; NaN in a cell without exposure.
     beta : float
-        The reward coefficient; NaN when the arrival steps are by outcome.
-    arrival_edges, leaving_edges : np.ndarray
+        The coefficient of ``rew``.
+    arrival_edges : np.ndarray
         The cells' edges (s), the last ``inf``.
     """
 
     arrival: np.ndarray
-    leaving: np.ndarray
     beta: float
     arrival_edges: np.ndarray
-    leaving_edges: np.ndarray
-
-    def arrival_at(self, x: np.ndarray, outcome: int = 0) -> np.ndarray:
-        """The arrival adjustment at clock values ``x`` (row ``outcome``)."""
-        return self.arrival[outcome][_cell(self.arrival_edges, x)]
-
-    def leaving_at(self, x: np.ndarray) -> np.ndarray:
-        """The leaving adjustment at clock values ``x``."""
-        return self.leaving[_cell(self.leaving_edges, x)]
 
 
 def poisson_projection(
@@ -235,34 +216,26 @@ def poisson_projection(
     expected: np.ndarray,
     reference: np.ndarray,
     *,
-    by_outcome: bool,
     arrival_cell_s: float = ARRIVAL_CELL_S,
-    leaving_cell_s: float = LEAVING_CELL_S,
 ) -> Projection:
     """The Poisson projection of planted expected counts onto steps of the
-    two clocks and the reward.
+    arrival clock and the coefficient of ``rew`` (B2's form).
 
-    The model ``mu = reference * exp(a(arrival cell) + b(leaving cell) [+
-    beta * rewarded])`` fitted to ``expected`` by maximum likelihood, by
-    iterative proportional fitting: its score equations say that the fitted
-    and planted expected events agree in every arrival cell (of each outcome
-    when ``by_outcome``), every leaving cell and, with one shared arrival
-    step, on the rewarded rows. ``a`` and ``b`` are identified up to one
-    constant, which no contrast reads.
+    The model ``mu = reference * exp(a(arrival cell) + beta * rew)`` fitted
+    to ``expected`` by maximum likelihood, by iterative proportional fitting:
+    its score equations say that the fitted and planted expected events
+    agree in every arrival cell and on the rows with ``rew`` 1.
 
     Parameters
     ----------
     rows : pd.DataFrame
-        One session's rows: the two clocks and ``last_outcome_rewarded``.
+        One session's rows: the arrival clock and ``reward_this_visit``.
     expected : np.ndarray, shape (n_rows,)
         The planted expected counts.
     reference : np.ndarray, shape (n_rows,)
         The rate the steps multiply (positive where ``expected`` is).
-    by_outcome : bool
-        False: one arrival step for both outcomes and ``beta`` (the coefficient
-        form); True: an arrival step for each outcome (the by-outcome form).
-    arrival_cell_s, leaving_cell_s : float
-        The cells' widths (s); each splits its clock's basis range.
+    arrival_cell_s : float
+        The cells' width (s); it splits the clock's range.
 
     Returns
     -------
@@ -277,23 +250,11 @@ def poisson_projection(
     reference = np.asarray(reference, dtype=float)
     rewarded = _rewarded(rows).astype(int)
     arrival_edges = _cell_edges(ARRIVAL, arrival_cell_s)
-    leaving_edges = _cell_edges(LEAVING, leaving_cell_s)
-    n_arrival = arrival_edges.size - 1
-    n_outcomes = 2 if by_outcome else 1
     arrival_cell = _cell(arrival_edges, rows[ARRIVAL].to_numpy(dtype=float))
-    arrival_group = arrival_cell + (rewarded * n_arrival if by_outcome else 0)
-    leaving_cell = _cell(leaving_edges, rows[LEAVING].to_numpy(dtype=float))
-    groups = [
-        (arrival_group, n_outcomes * n_arrival),
-        (leaving_cell, leaving_edges.size - 1),
-    ]
-    if not by_outcome:
-        groups.append((rewarded, 2))
+    groups = [(arrival_cell, arrival_edges.size - 1), (rewarded, 2)]
     planted, steps = _proportional_fit(expected, reference, groups)
-    arrival = np.where(planted[0] > 0, steps[0], np.nan).reshape(n_outcomes, n_arrival)
-    leaving = np.where(planted[1] > 0, steps[1], np.nan)
-    beta = np.nan if by_outcome else float(steps[2][1])
-    return Projection(arrival, leaving, beta, arrival_edges, leaving_edges)
+    arrival = np.where(planted[0] > 0, steps[0], np.nan)
+    return Projection(arrival, float(steps[1][1]), arrival_edges)
 
 
 def _proportional_fit(
@@ -303,8 +264,8 @@ def _proportional_fit(
 ) -> tuple[list[np.ndarray], list[np.ndarray]]:
     """Iterative proportional fitting of ``reference * exp(sum of steps)`` to
     ``expected``: one step per level of each group (codes, number of
-    levels), the third group, if any, the 0/1 reward whose level 0 is held at
-    zero. Returns each group's planted expected events and its steps.
+    levels), the last group the 0/1 reward, whose level 0 is held at zero.
+    Returns each group's planted expected events and its steps.
 
     Raises
     ------
@@ -323,17 +284,13 @@ def _proportional_fit(
             update = np.zeros(n)
             has = planted[k] > 0
             update[has] = np.log(planted[k][has] / fitted[has])
-            if k == 2:  # beta: only the rewarded level moves
+            if k == len(groups) - 1:  # beta: only the rewarded level moves
                 update[0] = 0.0
             steps[k] += update
             largest = max(largest, float(np.max(np.abs(update))))
         if largest < _PROJECTION_TOL:
             return planted, steps
     raise RuntimeError("the projection did not converge")
-
-
-def _zero(x: np.ndarray) -> np.ndarray:
-    return np.zeros(np.shape(x))
 
 
 # --- The scenarios on planted curves --------------------------------------------
@@ -345,22 +302,16 @@ def _from_curves(
     effect: LogCurve,
     *,
     total: float | None,
-    planted_ratio: bool = True,
 ) -> Planted:
-    """The scenario ``log mu = b0 + f_s + f_u + g(s) * rewarded``,
-    ``clocks`` the omission side's curves and ``effect`` ``g``, with its
-    truth (module docstring)."""
+    """The scenario ``log mu = b0 + f_s + f_u + g(s) * rew``, ``effect``
+    ``g``, with its truth (module docstring)."""
     rewarded = _rewarded(rows)
     s = rows[ARRIVAL].to_numpy(dtype=float)
     g = effect(s) * rewarded
     expected = _scaled(rows, clocks.log_rate(rows) + g, total)
-    coefficient = np.nan
-    if planted_ratio:
-        reference = expected * np.exp(-g)
-        coefficient = poisson_projection(
-            rows, expected, reference, by_outcome=False
-        ).beta
-    return Planted(expected, {SECONDARY_ESTIMAND: coefficient})
+    reference = expected * np.exp(-g)
+    coefficient = poisson_projection(rows, expected, reference).beta
+    return Planted(expected, {ESTIMAND: coefficient})
 
 
 def no_effect(
@@ -369,7 +320,8 @@ def no_effect(
     *,
     total: float | None = None,
 ) -> Planted:
-    """No reward effect: the clocks only (the planted coefficient is 0)."""
+    """No reward effect: the clocks only (with a flat leaving curve the
+    planted coefficient is 0)."""
     return constant_ratio(rows, clocks, log_ratio=0.0, total=total)
 
 
@@ -380,8 +332,8 @@ def constant_ratio(
     log_ratio: float,
     total: float | None = None,
 ) -> Planted:
-    """A constant rate ratio after a reward, ``g = log_ratio``: the truth is
-    ``log_ratio``."""
+    """A constant rate ratio on the rows with ``rew`` 1, ``g = log_ratio``:
+    with a flat leaving curve the truth is ``log_ratio``."""
 
     def effect(x: np.ndarray) -> np.ndarray:
         return np.full(np.shape(x), float(log_ratio))
@@ -401,9 +353,8 @@ def fading_ratio(
     """A ratio that fades with time since arrival: ``g(s) = log_ratio`` up to
     ``fade_start_s``, falling linearly to 0 at ``fade_end_s``, 0 after.
 
-    ``clocks`` are the omission side's curves. The truth: the projection's
-    coefficient (module docstring), which the shared curves keep away from
-    the fading part of the effect.
+    The truth: the projection's coefficient (module docstring), from which
+    the shared arrival curve keeps the fading part of the effect.
     """
     if not fade_end_s > fade_start_s:
         raise ValueError("the fade ends after it starts")
@@ -474,92 +425,6 @@ def differing_ratio(
     )
 
 
-def later_onset_after_omission(
-    rows: pd.DataFrame,
-    clocks: PlantedClocks,
-    *,
-    delay_s: float,
-    total: float | None = None,
-) -> Planted:
-    """A later onset after an omission: after an omission the arrival curve
-    is ``clocks.arrival`` ``delay_s`` later, ``f_s(max(s - delay_s, 0))``;
-    after a reward it is ``f_s(s)``.
-
-    The omission side's arrival curve is the delayed one, and the planted
-    difference is ``g(s) = f_s(s) - f_s(max(s - delay_s, 0))``: real and
-    nonzero while the delayed curve has not caught up. No ratio is planted,
-    so the coefficient's truth is NaN.
-    """
-
-    def delayed(s: np.ndarray) -> np.ndarray:
-        return clocks.arrival(np.maximum(np.asarray(s, dtype=float) - delay_s, 0.0))
-
-    def effect(s: np.ndarray) -> np.ndarray:
-        return clocks.arrival(np.asarray(s, dtype=float)) - delayed(s)
-
-    omission = PlantedClocks(delayed, clocks.leaving)
-    return _from_curves(
-        rows,
-        omission,
-        effect,
-        total=total,
-        planted_ratio=False,
-    )
-
-
-def drop_before_leaving(
-    rows: pd.DataFrame,
-    arrival: LogCurve,
-    *,
-    drop: float,
-    width_s: float = 0.3,
-    total: float | None = None,
-) -> Planted:
-    """A drop of the log rate by ``drop`` in the last ``width_s`` before
-    leaving, on the leaving clock only, with no reward effect.
-
-    ``f_u(u) = -drop`` for ``u < width_s``, 0 after; the planted
-    coefficient is 0.
-    """
-
-    def leaving(u: np.ndarray) -> np.ndarray:
-        return np.where(np.asarray(u) < width_s, -float(drop), 0.0)
-
-    return no_effect(rows, PlantedClocks(arrival, leaving), total=total)
-
-
-#: The time-bin table's time until the end of the immobile stretch (s): no
-#: model reads it (the rate model has two clocks, the twenty-seventh round);
-#: :func:`drop_before_small_movements` plants a drop on it.
-STRETCH_COLUMN = "time_until_stretch_end_s"
-
-
-def drop_before_small_movements(
-    rows: pd.DataFrame,
-    arrival: LogCurve,
-    *,
-    drop: float,
-    width_s: float = 0.3,
-    total: float | None = None,
-) -> Planted:
-    """A drop of the log rate by ``drop`` in the last ``width_s`` of every
-    immobile stretch (``time_until_stretch_end_s``), with a flat leaving curve
-    and no reward effect: data the two-clock model cannot represent.
-
-    ``f_m(m) = -drop`` for ``m < width_s``; the leaving curve is flat and the
-    planted coefficient 0. A visit's last stretch ends at the final
-    poke-out, so the rate drops before leaving too: with two clocks the
-    leaving curve cannot tell a drop before leaving from a drop before any
-    movement (the engine's ``planted_unit`` is the model's own projection).
-    """
-    base = no_effect(rows, PlantedClocks(arrival, _zero))
-    m = rows[STRETCH_COLUMN].to_numpy(dtype=float)
-    log_rate = PlantedClocks(arrival, _zero).log_rate(rows) + np.where(
-        m < width_s, -float(drop), 0.0
-    )
-    return Planted(_scaled(rows, log_rate, total), base.pooled)
-
-
 # --- The rate table --------------------------------------------------------------
 
 
@@ -570,7 +435,7 @@ class RateTable:
     Attributes
     ----------
     rates : np.ndarray, shape (2, n_arrival, n_leaving)
-        Index 0 after an omission, 1 after a reward.
+        Index 0 for the rows with ``rew`` 0, 1 for those with ``rew`` 1.
     arrival_edges, leaving_edges : np.ndarray
         Ascending cell edges (s), shape ``(n_arrival + 1,)`` and
         ``(n_leaving + 1,)``; the last edge may be ``inf``. A cell is
@@ -612,7 +477,7 @@ def rate_table_from_bins(
     Parameters
     ----------
     bins : pd.DataFrame
-        The clocks, ``exposure``, ``count`` and ``last_outcome_rewarded``.
+        The clocks, ``exposure``, ``count`` and ``reward_this_visit``.
     arrival_edges, leaving_edges : np.ndarray
         As :class:`RateTable`.
     shrink_s, floor : float
@@ -648,17 +513,14 @@ def rate_table_truth(
     *,
     total: float | None = None,
     arrival_cell_s: float = ARRIVAL_CELL_S,
-    leaving_cell_s: float = LEAVING_CELL_S,
 ) -> Planted:
-    """A truth taken from a table of rates by outcome and both clocks.
+    """A truth taken from a table of rates by ``rew`` and both clocks.
 
     Each bin's planted rate is its cell's (scaled to ``total`` when given).
     The table plants no curve and no coefficient; the truth is the Poisson
-    projection of the planted expected counts on the session's own rows
-    (:func:`poisson_projection`, reference the exposure, cells of
-    ``arrival_cell_s`` and ``leaving_cell_s``) with one arrival step for both
-    outcomes, one leaving step and ``beta``; the reward coefficient is
-    ``beta``.
+    projection of the planted expected counts on the session's own rows onto
+    B2's form (:func:`poisson_projection`, reference the exposure, cells of
+    ``arrival_cell_s``); the coefficient is ``beta``.
 
     The truth is only as chosen as the table. ``visit_rate_simulation``
     tabulates the REAL counts (``rate_table_from_bins`` on the real rows), so
@@ -673,11 +535,6 @@ def rate_table_truth(
     )
     reference = rows[EXPOSURE].to_numpy(dtype=float)
     pooled = poisson_projection(
-        rows,
-        expected,
-        reference,
-        by_outcome=False,
-        arrival_cell_s=arrival_cell_s,
-        leaving_cell_s=leaving_cell_s,
+        rows, expected, reference, arrival_cell_s=arrival_cell_s
     )
-    return Planted(expected, {SECONDARY_ESTIMAND: pooled.beta})
+    return Planted(expected, {ESTIMAND: pooled.beta})

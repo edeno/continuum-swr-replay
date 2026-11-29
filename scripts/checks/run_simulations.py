@@ -18,7 +18,8 @@ Written: ``<model>.parquet`` in ``--output-dir`` (by default
 its ``attrs``: ``model``, ``seed``, ``n_data_sets``, ``n_draws``,
 ``scenarios`` (those run), ``commit`` (``runs.provenance.described_commit``),
 ``log_penalties`` (each model's ``Design.log_penalty_record``: the declared
-penalties), the simulation's own ``attrs`` and ``seconds``. The table is
+penalties, or, for a curve of the model's ``reml_terms``, the start of its
+fit, whose penalty REML chooses in each unit), the simulation's own ``attrs`` and ``seconds``. The table is
 printed, with a warning line for each scenario, model and estimand in which
 a fit of a unit did not converge, a unit has no value or an estimate left out
 a session.
@@ -34,7 +35,7 @@ and the configuration is in its ``attrs`` (``config``).
     python scripts/checks/run_simulations.py --model declared_penalty \\
         --workers 6 --output-dir OUT
     python scripts/checks/run_simulations.py --model visit_rate \\
-        --config swr_coefficient.json --workers 6 --output-dir OUT
+        --config swr_b2.json --workers 6 --output-dir OUT
 """
 
 from __future__ import annotations

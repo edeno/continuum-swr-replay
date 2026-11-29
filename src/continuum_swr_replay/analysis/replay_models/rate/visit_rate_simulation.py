@@ -1,28 +1,32 @@
-"""The visit rate model's scenario list for the simulation engine.
+"""The visit rate series' scenario list for the simulation engine: step B2.
 
 Every number a run of this list writes is a simulation number: the counts are
 drawn from a planted rate on the model's real rows (``regression.simulation``);
 the model's real outcome is never fitted.
 
-Each run fits the same drawn data sets at every unit of ``Config.fit_by``
-(``"session"``, ``"day"`` and ``"animal"`` by default: one model per unit and
-prior SD, named ``<fit_by>_sd<SD>``; the decided units are the day and the
-animal, the convention's twenty-fourth round, and the session is the earlier
-design, kept for comparison), in the coefficient form (``Config.reward_form``),
-whose one value is the reward coefficient. The by-outcome form has no scalar
-value since its declared windows were removed (the convention's thirty-first
-round): the engine reduces scalar values only, so a run of that form is
-refused. A simulation of its curves is not built yet.
+Each run fits the same drawn data sets with the series' step B2
+(``visit_rate.MODELS["B2"]``: ``session + s(t_arr) + rew``) at every unit of
+``Config.fit_by`` (``"session"``, ``"day"`` and ``"animal"`` by default: one
+model per unit and prior SD, named ``<fit_by>_sd<SD>``; the decided units are
+the day and the animal, the convention's twenty-fourth round, and the session
+is the earlier design, kept for comparison). Its one value is the coefficient
+of ``rew`` (``visit_rate_scenarios.ESTIMAND``). The arrival curve is on the
+log axis at the default constant, and its penalty is chosen by REML in each
+unit's fit, as in the real fit. The simulation of the other steps' curves is
+not built yet. The engine takes one design for every unit, built on the
+pooled rows of the run (the real fit builds one per unit): B2's fitted values
+do not depend on where its arrival curve is centered, but REML's choice of the
+curve's penalty can move a little with it.
 
 ``scripts/checks/run_simulations.py --model visit_rate --config CONFIG`` runs
 it. :func:`simulation` builds one run for one kind of event:
 
-- the rows: model A's rows of the cohort step (``visit_rate.cohort_rows``) of
-  the analyzed sessions of the canonical stop and event tables, with
-  ``sessions_per_animal`` sessions of each animal spread over its sessions
-  (:func:`spread_sessions`), or all; the quick configuration uses a synthetic
-  cohort instead (:func:`synthetic_visit_rows`), so a test runs it without the
-  data;
+- the rows: B2's rows (``visit_rate.model_rows``) of the cohort step
+  (``visit_rate.cohort_rows``) of the analyzed sessions of the canonical stop
+  and event tables, with ``sessions_per_animal`` sessions of each animal
+  spread over its sessions (:func:`spread_sessions`), or all; the quick
+  configuration uses a synthetic cohort instead (:func:`synthetic_visit_rows`),
+  so a test runs it without the data;
 - the planted curves (:func:`shaped_clocks`): the arrival and leaving curves
   of the model-free event rates stored by
   ``scripts/replay_models/rate/describe_visit_clocks.py``
@@ -32,60 +36,32 @@ it. :func:`simulation` builds one run for one kind of event:
   (the only use of the real counts but the rate table);
 - the scenarios (:data:`SCENARIOS`, from ``visit_rate_scenarios``), each an
   outside scenario of the engine: its expected counts and its planted values;
-- the models: model A of the run's form at each unit of ``Config.fit_by``
-  and each prior SD of :data:`PRIOR_SDS`, all fitted to the same data sets.
-  The estimand is the reward coefficient (``visit_rate.SECONDARY_ESTIMAND``);
-- the curves' log penalties: with ``Config.calibrate``, each curve of the
-  form (``VisitRateSettings.curves``) calibrated at each decided unit (a day
-  and an animal; the session, kept for comparison, stays at the provisional
-  per-session values), by
-  ``visit_rate.calibrate_log_penalty`` (the median edf over that unit's
-  fits) to its declared target at that unit (:data:`CLOCK_TARGETS`, the
-  author's settings from the evidence, not validated), on one data set of the
-  calibration scenario (:data:`CALIBRATION_SEED`: the constant ratio on the
-  planted curves, each session's expected total its number of events of the
-  kind; the counts of the bins are not used), in two rounds (each curve with
-  the others at the previous round's values; the first round starts from the
-  module's provisional values). The values are kept in ``calibration_path``
-  so that a rerun reads them. A run without calibration (the quick
-  configuration) fits at the provisional values.
+- the models: B2 at each unit of ``Config.fit_by`` and each prior SD of
+  :data:`PRIOR_SDS`, all fitted to the same data sets.
 
 The planted values (each scenario's truth for each model,
 ``visit_rate_scenarios.Planted.pooled``): each session's truth reduced as
 the estimates are, session -> recording day -> animal, the animals' mean
 (``planted``); the engine adds ``planted_unit``, the unit model fitted to the
-expected counts. The truth is the projection's coefficient, NaN for the later
-onset (no ratio is planted).
+expected counts. The truth is the projection's coefficient onto B2's form.
 
 Which truths depend on the real outcome. On the real cohort, every scenario's
 planted clock curves are shaped by the stored model-free curves of the real
 event starts, and each session's expected total is its real number of events;
 those set the curves and the baseline, not a reward effect. The reward effect
 of "no effect" (zero) and of "constant" (:data:`LOG_RATIO`) does not depend
-on the real outcome, nor do the fading, differing, later-onset and drop
-effects. The rate table's does (:data:`TRUTH_FROM_REAL_COUNTS`): its planted
-rate is a tabulation of the rows' REAL counts by outcome and both clocks
-(:func:`_rate_table`), and its "planted" values are unpenalized Poisson
-projections onto that tabulation (``visit_rate_scenarios.rate_table_truth``):
-the reward coefficient of the projection with one arrival step and the
-coefficient. In substance they are the real data's pooled
-model-free values, not a chosen truth. They are not a result and are
-not to be quoted; the table carries ``truth_from_real_counts`` on its rows
-and the run's ``attrs`` the same note.
-
-Reproducing the earlier reports. The research reports of 2026-11-23 and
-2026-11-24 ran the frozen copy of this list at the tag
-``rate-validation-frozen-5d97fd98``, with the prior SDs (1, 2, 4, 8) in that
-order and an animal-level model beside them. Here :data:`PRIOR_SDS` is (2, 1,
-4): the model order sets each model's bootstrap stream
-(``regression.simulation.bootstrap_seeds``), so the same data sets give the
-same estimates of the SD 2 model but other interval ends. To reproduce those
-reports, run that tag.
+on the real outcome, nor do the fading and differing effects. The rate
+table's does (:data:`TRUTH_FROM_REAL_COUNTS`): its planted rate is a
+tabulation of the rows' REAL counts by ``rew`` and both clocks
+(:func:`_rate_table`), and its "planted" value is an unpenalized Poisson
+projection onto that tabulation (``visit_rate_scenarios.rate_table_truth``):
+in substance the real data's pooled model-free value, not a chosen truth. It
+is not a result and is not to be quoted; the table carries
+``truth_from_real_counts`` on its rows and the run's ``attrs`` the same note.
 """
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -94,6 +70,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.contrasts import coefficient_contrast
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import (
     CONVERGED,
@@ -114,22 +91,18 @@ from continuum_swr_replay.analysis.regression.terms import (
 from continuum_swr_replay.analysis.shared_statistics import animal_day_session_values
 from continuum_swr_replay.runs.threads import pool_context
 
-from ..fit_by import BEHAVIOR_FIT_BY
-from ..visit_design import REWARD_LAG_COLUMNS
 from . import visit_rate as vr
 from . import visit_rate_scenarios as sc
 
 __all__ = [
-    "CALIBRATION_SEED",
-    "CLOCK_TARGETS",
     "DATA_SEED",
     "FIT_BYS",
     "PRIOR_SDS",
     "SCENARIOS",
     "VALIDATION_COHORT",
     "TRUTH_FROM_REAL_COUNTS",
+    "MODEL",
     "Config",
-    "calibrate_clocks",
     "real_cohort",
     "shaped_clocks",
     "simulation",
@@ -139,6 +112,8 @@ __all__ = [
     "table",
 ]
 
+#: The series' model the list fits.
+MODEL = "B2"
 #: The prior SDs of the weak penalty, one model each: the decided SD first,
 #: then the sensitivity pair (``visit_rate.WEAK_PRIOR_SD``,
 #: ``WEAK_PRIOR_SD_SENSITIVITY``), that is (2, 1, 4).
@@ -146,45 +121,14 @@ PRIOR_SDS: tuple[float, ...] = (vr.WEAK_PRIOR_SD, *vr.WEAK_PRIOR_SD_SENSITIVITY)
 #: The units each run fits the same data sets at (the decided day and animal,
 #: and the session for comparison).
 FIT_BYS: tuple[str, ...] = ("session", "day", "animal")
-#: The target median edf of each curve at each decided unit's calibration:
-#: DECLARED SETTINGS OF THE AUTHOR, NOT validated: the evidence's suggestion,
-#: about 15 effective parameters for each arrival curve and 10 or more for the
-#: leaving curve at the animal unit (``design_d_trial/rate/followup/REPORT.md``,
-#: section 6; the twenty-sixth round), and 10 per curve at the day (the fixed
-#: value that section ran there). On :data:`VALIDATION_COHORT` the search
-#: reaches every target (measured 2026-11-26). The calibration still stops
-#: when a unit's first fit fails at a trial penalty
-#: (``docs/known_issues/calibration_stops_at_a_failed_fit.md``). The
-#: coefficient form's shared arrival curve takes the arrival curves' target.
-CLOCK_TARGETS: dict[str, dict[str, float]] = {
-    "day": {
-        vr.OMITTED_ARRIVAL_TERM: 10.0,
-        vr.REWARDED_ARRIVAL_TERM: 10.0,
-        vr.ARRIVAL: 10.0,
-        vr.LEAVING: 10.0,
-    },
-    "animal": {
-        vr.OMITTED_ARRIVAL_TERM: 15.0,
-        vr.REWARDED_ARRIVAL_TERM: 15.0,
-        vr.ARRIVAL: 15.0,
-        vr.LEAVING: 10.0,
-    },
-}
 #: The run's seed (``regression.simulation.data_seed``).
 DATA_SEED = 20261124
-#: The seed of the calibration data set.
-CALIBRATION_SEED = 999_999
 #: The seed of the session and animal log ratios of ``differing_ratio``.
 DIFFERING_SEED = 20261123
-#: The rate ratio after a reward of the constant scenario, per kind.
+#: The rate ratio of the constant scenario, per kind.
 LOG_RATIO: dict[str, float] = {"SWR": float(np.log(2.5)), "No SWR": float(np.log(1.3))}
 #: The fading ratio: constant to 6 s since arrival, linear to 1 at 10 s.
 FADE_S = (6.0, 10.0)
-#: The later onset after an omission (s).
-DELAY_S = 0.5
-#: The drops before leaving and before small movements: log rate and width (s).
-DROP = 1.0
-DROP_WIDTH_S = 0.3
 #: The animal and session SDs of the differing log ratios.
 DIFFERING_SD = (0.2, 0.3)
 #: The rate table's cells (s) and its shrinkage and floor (``rate_table_from_bins``).
@@ -211,37 +155,29 @@ SCENARIOS: dict[str, tuple[str, ...]] = {
         "fading_ratio",
         "rate_table",
         "differing_ratio",
-        "later_onset",
-        "drop_before_leaving",
-        "drop_before_small_movements",
     ),
     "No SWR": (
         "no_effect",
         "constant_ratio",
         "rate_table",
-        "drop_before_small_movements",
     ),
 }
 
 #: The quick configuration's synthetic cohort: animals, days per animal,
 #: sessions per day, visits per session, events per session, the range of a
-#: visit's length (s) and that after an omission (None: the same).
+#: visit's length (s) and that of a rewarded visit (None: the same).
 QUICK_COHORT = (5, 2, 1, 40, 150.0, (1.5, 12.0), None)
 #: The first validation's synthetic cohort (the author's sizes): five
 #: animals of four days of two sessions, 100 visits and 200 expected events
-#: a session; visits after an omission shorter (0.5 to 12 s against 1 to
-#: 14 s), as the real visits after an omission are shorter (the twenty-sixth
-#: round).
-VALIDATION_COHORT = (5, 4, 2, 100, 200.0, (1.0, 14.0), (0.5, 12.0))
-#: The quick configuration's planted curves: a rise after arrival and a drop
-#: before leaving.
+#: a session; rewarded visits longer (1 to 14 s against 0.5 to 12 s).
+VALIDATION_COHORT = (5, 4, 2, 100, 200.0, (0.5, 12.0), (1.0, 14.0))
+#: The quick configuration's planted curves: a rise after arrival, and a flat
+#: leaving curve (B2 has none).
 QUICK_CLOCKS = sc.PlantedClocks(
     arrival=sc.interpolated_curve(
         np.array([0.0, 1.0, 3.0]), np.array([-2.0, 0.0, 0.5])
     ),
-    leaving=sc.interpolated_curve(
-        np.array([0.0, 0.5, 1.0]), np.array([-1.0, -0.2, 0.0])
-    ),
+    leaving=sc.interpolated_curve(np.array([0.0, 1.0]), np.array([0.0, 0.0])),
 )
 
 
@@ -252,22 +188,13 @@ class Config:
     Attributes
     ----------
     kind : {"SWR", "No SWR"}
-    reward_form : {"coefficient"}
-        The form of the run's models: the coefficient form, the only one
-        with a scalar value (module docstring).
     fit_by : tuple of str
         The units of the fit, one model each (:data:`FIT_BYS`).
-    calibrate : bool
-        Calibrate each curve at each decided unit (a day, an animal) to
-        :data:`CLOCK_TARGETS`; False fits at the provisional values. The
-        session always fits at them.
     sessions_per_animal : int or None
         Sessions of each animal (:func:`spread_sessions`); None takes all.
     n_data_sets, n_draws : int
     prior_sds : tuple of float
         The weak penalty's prior SDs, one model each at each unit.
-    calibration_path : str or None
-        Where the calibrated log penalties are kept (read when it exists).
     synthetic : tuple or None
         A synthetic cohort of this shape (as :data:`QUICK_COHORT`, for
         example :data:`VALIDATION_COHORT`) and :data:`QUICK_CLOCKS` in place
@@ -275,26 +202,14 @@ class Config:
     """
 
     kind: str = "SWR"
-    reward_form: str = "coefficient"
     fit_by: tuple[str, ...] = FIT_BYS
-    calibrate: bool = False
     sessions_per_animal: int | None = None
     n_data_sets: int = 20
     n_draws: int = 1000
     prior_sds: tuple[float, ...] = PRIOR_SDS
-    calibration_path: str | None = None
     synthetic: tuple | None = None
 
     def __post_init__(self) -> None:
-        if self.reward_form not in vr.REWARD_FORMS:
-            raise ValueError(
-                f"reward_form {self.reward_form!r} not in {vr.REWARD_FORMS}"
-            )
-        if self.reward_form != "coefficient":
-            raise ValueError(
-                f"reward_form {self.reward_form!r} has no scalar value to simulate "
-                "(no declared window); only the coefficient form runs"
-            )
         object.__setattr__(self, "fit_by", tuple(self.fit_by))
         object.__setattr__(self, "prior_sds", tuple(self.prior_sds))
         if self.synthetic is not None:
@@ -322,15 +237,18 @@ def synthetic_visit_rows(
     p_reward: float = 0.6,
     two_stretch_share: float = 0.5,
     length_s: tuple[float, float] = (1.5, 8.0),
-    omission_length_s: tuple[float, float] | None = None,
+    rewarded_length_s: tuple[float, float] | None = None,
+    pump_delay_s: tuple[float, float] = (0.1, 0.6),
 ) -> pd.DataFrame:
     """One session's synthetic in-visit bins, as the cohort step returns them.
 
     Visits of random length, each one or two immobile stretches (with a 0.3 s
     movement between them), bins of ``bin_s`` from each stretch's start, the
-    model's two clocks and the time until the end of the stretch (a column
-    of the time-bin table that no model reads) at the bin center, and an outcome history with ten known
-    outcomes in every bin. The counts are zero.
+    two clocks at the bin center, and the outcome columns: a rewarded visit's
+    pump onset ``pump_delay_s`` after its first poke-in (uniform; ``rew`` 1
+    from the first bin whose left edge is at or after it), the outcomes of
+    the visits before it (ten earlier visits are drawn, so every visit has
+    ten), and the visit's index. The counts are zero.
 
     Parameters
     ----------
@@ -347,9 +265,11 @@ def synthetic_visit_rows(
         has one).
     length_s : tuple of float
         The range of the visits' lengths (uniform).
-    omission_length_s : tuple of float, optional
-        The range of the lengths of the visits whose last outcome is an
-        omission; None draws them from ``length_s`` too.
+    rewarded_length_s : tuple of float, optional
+        The range of the rewarded visits' lengths; None draws them from
+        ``length_s`` too.
+    pump_delay_s : tuple of float
+        The range of the pump onset after the first poke-in (s).
 
     Returns
     -------
@@ -357,13 +277,16 @@ def synthetic_visit_rows(
         One row per bin.
     """
     gap_s = 0.3
+    n_past = len(vr.PAST_OUTCOME_COLUMNS)
     rng = np.random.default_rng(seed)
-    outcomes = (rng.random(n_visits + len(REWARD_LAG_COLUMNS)) < p_reward).astype(float)
+    outcomes = (rng.random(n_visits + n_past) < p_reward).astype(float)
     parts = []
     for visit in range(n_visits):
-        history = outcomes[visit : visit + len(REWARD_LAG_COLUMNS)][::-1]
-        omitted = history[0] == 0.0 and omission_length_s is not None
-        length = rng.uniform(*(omission_length_s if omitted else length_s))
+        rewarded = outcomes[visit + n_past] == 1.0
+        history = outcomes[visit : visit + n_past][::-1]
+        span = rewarded_length_s if rewarded and rewarded_length_s else length_s
+        length = rng.uniform(*span)
+        pump = rng.uniform(*pump_delay_s) if rewarded else np.inf
         # A visit too short for two stretches of 0.3 s and the gap has one.
         if rng.random() < two_stretch_share and length > 2 * 0.3 + gap_s:
             cut = rng.uniform(0.3, length - gap_s - 0.3)
@@ -384,14 +307,14 @@ def synthetic_visit_rows(
                     "count": 0.0,
                     vr.ARRIVAL: center,
                     vr.LEAVING: length - center,
-                    sc.STRETCH_COLUMN: end - center,
+                    vr.REWARD: (left >= pump).astype(float),
+                    vr.TRIAL: float(visit),
                 }
             )
-            for column, outcome in zip(REWARD_LAG_COLUMNS, history, strict=True):
+            for column, outcome in zip(vr.PAST_OUTCOME_COLUMNS, history, strict=True):
                 part[column] = outcome
             parts.append(part)
     rows = pd.concat(parts, ignore_index=True)
-    rows[vr.REWARD] = rows[REWARD_LAG_COLUMNS[0]]
     rows["visit_context"] = "in_visit"
     rows["well_visit_id"] = pd.array(rows["well_visit_id"], dtype="Int64")
     for column, value in zip(("animal", "session_date", "epoch"), key, strict=True):
@@ -399,11 +322,21 @@ def synthetic_visit_rows(
     return rows[["animal", "session_date", "epoch", *rows.columns[3:]]]
 
 
+def synthetic_cohort_rows(rows: pd.DataFrame, kind: str) -> vr.CohortRows:
+    """Synthetic rows as the cohort step gives them (no step counts but the
+    rows selected)."""
+    counts = {
+        "bins_selected": len(rows),
+        "events_selected": int(rows[vr.RESPONSE].sum()),
+    }
+    return vr.CohortRows(kind, rows, counts)
+
+
 def _synthetic_cohort(kind: str, shape: tuple) -> dict[SessionKey, vr.CohortRows]:
     """A synthetic cohort of ``shape`` (:data:`QUICK_COHORT`); each session's
     counts are drawn once from :data:`QUICK_CLOCKS` with a ratio of 1.5, so
     that the rate table and the totals have counts to read."""
-    n_animals, n_days, n_per_day, n_visits, total, length_s, omission_s = shape
+    n_animals, n_days, n_per_day, n_visits, total, length_s, rewarded_s = shape
     rng = np.random.default_rng(0)
     out = {}
     for a in range(n_animals):
@@ -415,14 +348,13 @@ def _synthetic_cohort(kind: str, shape: tuple) -> dict[SessionKey, vr.CohortRows
                     n_visits=n_visits,
                     seed=(n_days * a + d) * n_per_day + e,
                     length_s=tuple(length_s),
-                    omission_length_s=None if omission_s is None else tuple(omission_s),
+                    rewarded_length_s=None if rewarded_s is None else tuple(rewarded_s),
                 )
                 truth = sc.constant_ratio(
                     rows, QUICK_CLOCKS, log_ratio=float(np.log(1.5)), total=total
                 )
                 rows["count"] = rng.poisson(truth.expected).astype(float)
-                rows_d, counts = vr.model_d_rows(rows)
-                out[key] = vr.CohortRows(kind, {"A": rows, "D": rows_d}, counts)
+                out[key] = synthetic_cohort_rows(rows, kind)
     return out
 
 
@@ -481,7 +413,6 @@ def _session_rows(key: SessionKey, kind: str) -> vr.CohortRows:
         _TABLES["events"].get(key, empty_events),
         experiences,
         kind=kind,
-        settings=vr.VisitRateSettings(),
         excluded_intervals=_TABLES["excluded"].get(key, empty_excluded),
     )
 
@@ -489,9 +420,8 @@ def _session_rows(key: SessionKey, kind: str) -> vr.CohortRows:
 def real_cohort(
     kind: str, sessions_per_animal: int | None, workers: int = 1
 ) -> tuple[dict[SessionKey, vr.CohortRows], dict]:
-    """Model A's rows of one kind in the analyzed sessions of the canonical
-    tables (``visit_rate.cohort_rows`` at the default settings), and their
-    record.
+    """The cohort rows of one kind in the analyzed sessions of the canonical
+    tables (``visit_rate.cohort_rows``), and their record.
 
     Each session's port experiences are read from the session cache only.
 
@@ -523,7 +453,7 @@ def real_cohort(
         "commit": described_commit(),
         "sessions": ["/".join(key) for key in keys],
         "n_sessions": len(keys),
-        "n_rows": int(sum(len(c.rows["A"]) for c in cohort.values())),
+        "n_rows": int(sum(len(c.rows) for c in cohort.values())),
     }
     return cohort, record
 
@@ -650,16 +580,6 @@ def _scenario_truth(
         )
     if name == "differing_ratio":
         return sc.differing_ratio(rows, clocks, log_ratios=log_ratios, **common)
-    if name == "later_onset":
-        return sc.later_onset_after_omission(rows, clocks, delay_s=DELAY_S, **common)
-    if name == "drop_before_leaving":
-        return sc.drop_before_leaving(
-            rows, clocks.arrival, drop=DROP, width_s=DROP_WIDTH_S, **common
-        )
-    if name == "drop_before_small_movements":
-        return sc.drop_before_small_movements(
-            rows, clocks.arrival, drop=DROP, width_s=DROP_WIDTH_S, **common
-        )
     raise ValueError(f"no scenario {name!r}")
 
 
@@ -720,42 +640,19 @@ def _planted_of(model: Model, *, values: Mapping[str, float]) -> float:
 # --- The models ------------------------------------------------------------------
 
 
-def _settings(
-    config: Config,
-    fit_by: str,
-    calibrated: Mapping[tuple[str, str], vr.CalibratedPenalty] | None = None,
-    **changes,
-) -> vr.VisitRateSettings:
-    """The model settings of the run at one unit."""
-    return vr.VisitRateSettings(
-        reward_form=config.reward_form,
-        fit_by=fit_by,
-        calibrated_penalties=calibrated,
-        **changes,
-    )
-
-
 def model_name(fit_by: str, prior_sd: float) -> str:
     """A model's name in the tables: its unit and prior SD."""
     return f"{fit_by}_sd{prior_sd:g}"
 
 
-def _models(
-    kind: str,
-    pooled: pd.DataFrame,
-    config: Config,
-    calibrated: Mapping[str, Mapping[tuple[str, str], vr.CalibratedPenalty] | None],
-) -> list[Model]:
-    """The models of the run: one per unit of ``config.fit_by`` and prior
-    SD, each at its unit's calibrated penalties (``calibrated``, by unit;
-    None for the provisional values)."""
+def _models(pooled: pd.DataFrame, config: Config) -> list[Model]:
+    """The models of the run: B2 at each unit of ``config.fit_by`` and prior
+    SD, its curve's penalty chosen by REML in each unit."""
     models = []
     for fit_by in config.fit_by:
         for sd in config.prior_sds:
-            settings = _settings(
-                config, fit_by, calibrated.get(fit_by), weak_prior_sd=sd
-            )
-            design = vr.build_visit_rate_design("A", kind, pooled, settings)
+            settings = vr.VisitRateSettings(fit_by=fit_by, weak_prior_sd=sd)
+            design = vr.build_visit_rate_design(MODEL, pooled, settings)
             models.append(
                 Model(
                     model_name(fit_by, sd),
@@ -763,173 +660,16 @@ def _models(
                     Poisson(),
                     vr.RESPONSE,
                     vr.UNIT,
-                    vr.declared_contrasts(design, settings),
+                    {
+                        sc.ESTIMAND: coefficient_contrast(
+                            design.coef_names, (vr.REWARD,)
+                        )
+                    },
                     fit_by=fit_by,
+                    reml_terms=vr.curve_terms(vr.model_terms(MODEL, settings)),
                 )
             )
     return models
-
-
-# --- The calibration ---------------------------------------------------------------
-
-
-def _calibrate_one(
-    cohort: Mapping[SessionKey, vr.CohortRows],
-    kind: str,
-    curve: str,
-    target_edf: float,
-    settings: vr.VisitRateSettings,
-) -> tuple[float, float, int]:
-    """One curve's calibrated log penalty, median edf and units used, the
-    others at ``settings.log_penalties``."""
-    found = vr.calibrate_log_penalty(
-        cohort,
-        model="A",
-        kind=kind,
-        curve=curve,
-        target_edf=target_edf,
-        settings=settings,
-    )
-    return float(found.log_penalty), float(found.median_edf), int(found.n_sessions_used)
-
-
-def calibrate_clocks(
-    cohort: Mapping[SessionKey, vr.CohortRows],
-    kind: str,
-    settings: vr.VisitRateSettings,
-    clocks: sc.PlantedClocks,
-    record: Mapping[str, object],
-    workers: int = 1,
-    targets: Mapping[str, float] | None = None,
-) -> dict[tuple[str, str], vr.CalibratedPenalty]:
-    """Each curve's log penalty at its target median edf over the units of
-    ``settings.fit_by``, on one data set of the calibration scenario (the
-    constant ratio of the kind, drawn with :data:`CALIBRATION_SEED`), in two
-    rounds (module docstring).
-
-    Parameters
-    ----------
-    settings : VisitRateSettings
-        The form and unit of the fit; each curve of
-        ``settings.curves("A")`` is calibrated.
-    targets : mapping of str to float, optional
-        Curve -> its target median edf; None reads the unit's
-        :data:`CLOCK_TARGETS`.
-
-    Returns
-    -------
-    dict of (kind, curve) to CalibratedPenalty
-        Each with its record: ``record`` (the rows), the unit, the
-        calibration scenario and seed, and the log penalty, median edf and
-        units used of each round.
-    """
-    targets = CLOCK_TARGETS[settings.fit_by] if targets is None else targets
-    rng = np.random.default_rng(CALIBRATION_SEED)
-    drawn = {}
-    for key, rows in cohort.items():
-        a = rows.rows["A"]
-        planted = sc.constant_ratio(
-            a, clocks, log_ratio=LOG_RATIO[kind], total=float(a[vr.RESPONSE].sum())
-        )
-        drawn[key] = replace(
-            rows,
-            rows={
-                "A": a.assign(**{vr.RESPONSE: rng.poisson(planted.expected)}),
-                "D": rows.rows["D"],
-            },
-        )
-    curves = settings.curves("A")
-    values = {c: settings.log_penalty(kind, c) for c in curves}
-    rounds = []
-    for _ in range(2):
-        tasks = [
-            (drawn, kind, c, targets[c], replace(settings, log_penalties=dict(values)))
-            for c in curves
-        ]
-        if workers > 1:
-            with pool_context().Pool(min(workers, len(tasks))) as pool:
-                found = pool.starmap(_calibrate_one, tasks)
-        else:
-            found = [_calibrate_one(*task) for task in tasks]
-        values = {c: f[0] for c, f in zip(curves, found, strict=True)}
-        rounds.append(
-            {
-                c: {"log_penalty": f[0], "median_edf": f[1], "n_units_used": f[2]}
-                for c, f in zip(curves, found, strict=True)
-            }
-        )
-    return {
-        (kind, c): vr.CalibratedPenalty(
-            values[c],
-            targets[c],
-            {
-                **record,
-                "fit_by": settings.fit_by,
-                "reward_form": settings.reward_form,
-                "calibration_scenario": f"constant_ratio log {np.exp(LOG_RATIO[kind]):g}",
-                "calibration_seed": CALIBRATION_SEED,
-                "rounds": rounds,
-            },
-        )
-        for c in curves
-    }
-
-
-def _calibrated(
-    cohort, kind: str, config: Config, clocks, record, workers: int
-) -> dict[str, dict[tuple[str, str], vr.CalibratedPenalty] | None]:
-    """The calibrated penalties of the run at each unit of ``config.fit_by``
-    that is a unit of ``fit_by.BEHAVIOR_FIT_BY`` (a day, an animal): read from
-    ``calibration_path`` when it exists, else calibrated and written there.
-    None (the provisional values) at the session, the earlier design kept for
-    comparison, and at every unit without ``config.calibrate``: the targets
-    are a unit's, and a session's fit at a smooth of about 15 effective
-    parameters ends at the step limit on a thin session (the first
-    validation's synthetic cohort, 2026-11-26), which stops the
-    calibration."""
-    if not config.calibrate:
-        return dict.fromkeys(config.fit_by)
-    calibrated_units = [u for u in config.fit_by if u in BEHAVIOR_FIT_BY]
-    path = Path(config.calibration_path) if config.calibration_path else None
-    if path is not None and path.exists():
-        stored = json.loads(path.read_text())
-        found = {
-            fit_by: {
-                (kind, c): vr.CalibratedPenalty(
-                    v["log_penalty"], v["target_edf"], v["rows"]
-                )
-                for c, v in stored[fit_by].items()
-            }
-            for fit_by in calibrated_units
-        }
-        return dict.fromkeys(config.fit_by) | found
-    found = {
-        fit_by: calibrate_clocks(
-            cohort, kind, _settings(config, fit_by), clocks, record, workers
-        )
-        for fit_by in calibrated_units
-    }
-    if path is not None:
-        from continuum_swr_replay.runs.io import json_ready
-        from continuum_swr_replay.tables.io import write_atomically
-
-        text = json.dumps(
-            {
-                fit_by: {
-                    c: {
-                        "log_penalty": p.log_penalty,
-                        "target_edf": p.target_edf,
-                        "rows": json_ready(dict(p.rows)),
-                    }
-                    for (_, c), p in penalties.items()
-                }
-                for fit_by, penalties in found.items()
-            },
-            indent=1,
-        )
-        path.parent.mkdir(parents=True, exist_ok=True)
-        write_atomically(path, lambda tmp: Path(tmp).write_text(text))
-    return dict.fromkeys(config.fit_by) | found
 
 
 # --- The run ---------------------------------------------------------------------
@@ -937,7 +677,7 @@ def _calibrated(
 
 def _rate_table(sessions: Mapping[SessionKey, pd.DataFrame]) -> sc.RateTable:
     """The rate table of the scenario taken from a table of rates: the rows'
-    counts by outcome and both clocks, pooled over every session (a
+    counts by ``rew`` and both clocks, pooled over every session (a
     model-free tabulation; ``rate_table_from_bins``). On the real cohort
     these are the REAL counts, so the scenario's planted rate and its truths
     are the real data's pooled model-free values
@@ -973,16 +713,15 @@ def simulation(
         The quick configuration (:data:`QUICK`) with ``config``'s kind,
         whatever else ``config`` says.
     workers : int
-        Processes for building the rows, the planted values and the
-        calibration.
+        Processes for building the rows and the planted values.
     config : mapping, optional
         The fields of :class:`Config`; None is the default :class:`Config`.
 
     Returns
     -------
     Simulation
-        Its ``attrs`` hold the run's configuration, the rows' record, the
-        calibration, and each scenario's truths (``truths``).
+        Its ``attrs`` hold the run's configuration, the series' model, the
+        rows' record and each scenario's truths (``truths``).
     """
     config = Config(**dict(config or {}))
     if quick:
@@ -1000,7 +739,11 @@ def simulation(
         clocks = shaped_clocks(
             kind, pd.read_parquet(replay_content_dir() / DESCRIPTIVE)
         )
-    sessions = {key: rows.rows["A"] for key, rows in cohort.items()}
+    settings = vr.VisitRateSettings()
+    sessions = {
+        key: vr.model_rows(rows.rows, MODEL, settings)[0]
+        for key, rows in cohort.items()
+    }
     totals = {key: float(rows[vr.RESPONSE].sum()) for key, rows in sessions.items()}
     table_rates = _rate_table(sessions)
     keys_frame = pd.DataFrame(
@@ -1023,9 +766,8 @@ def simulation(
     else:
         planted_list = [_planted_task(task) for task in tasks]
     planted = dict(zip(sessions, planted_list, strict=True))
-    calibrated = _calibrated(cohort, kind, config, clocks, record, workers)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    models = _models(kind, pooled, config, calibrated)
+    models = _models(pooled, config)
     rows_out = {}
     for key, rows in sessions.items():
         rows_out[key] = rows.assign(
@@ -1059,20 +801,9 @@ def simulation(
             "synthetic": None if config.synthetic is None else list(config.synthetic),
         },
         "rows": record,
-        "calibration": {
-            fit_by: {
-                c: {
-                    "log_penalty": p.log_penalty,
-                    "target_edf": p.target_edf,
-                    "median_edf": p.rows["rounds"][-1][c]["median_edf"],
-                    "n_units_used": p.rows["rounds"][-1][c]["n_units_used"],
-                }
-                for (_, c), p in penalties.items()
-            }
-            for fit_by, penalties in calibrated.items()
-            if penalties is not None
-        },
-        "allow_provisional": None if config.calibrate else "simulation",
+        "series_model": MODEL,
+        "axis_constant_s": settings.axis_constant_s,
+        "penalty_rule": vr.PENALTY_RULE,
         "truths": truths,
         "truth_from_real_counts": {
             "scenarios": [n for n in names if n in TRUTH_FROM_REAL_COUNTS],
@@ -1086,9 +817,6 @@ def simulation(
         "planted_constants": {
             "log_ratio": LOG_RATIO[kind],
             "fade_s": list(FADE_S),
-            "delay_s": DELAY_S,
-            "drop": DROP,
-            "drop_width_s": DROP_WIDTH_S,
             "differing_sd": list(DIFFERING_SD),
             "differing_seed": DIFFERING_SEED,
         },
@@ -1105,14 +833,13 @@ def simulation(
 
 
 def table(result: SimulationResult, simulation: Simulation) -> pd.DataFrame:
-    """The engine's summary with the run's kind, reward form and calibration,
-    each model's prior SD (its unit is the engine's ``fit_by``) and
+    """The engine's summary with the run's kind and series model, each
+    model's prior SD (its unit is the engine's ``fit_by``) and
     ``truth_from_real_counts`` (:data:`TRUTH_FROM_REAL_COUNTS`)."""
     config = simulation.attrs["config"]
     out = result.summary.copy()
     out.insert(0, "kind", config["kind"])
-    out.insert(1, "reward_form", config["reward_form"])
-    out.insert(2, "calibrate", config["calibrate"])
+    out.insert(1, "series_model", simulation.attrs["series_model"])
     out["prior_sd"] = [float(m.rpartition("_sd")[2]) for m in out["model"]]
     out["truth_from_real_counts"] = out["scenario"].isin(TRUTH_FROM_REAL_COUNTS)
     return out
