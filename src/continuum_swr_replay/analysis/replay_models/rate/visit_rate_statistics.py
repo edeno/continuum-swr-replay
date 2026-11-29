@@ -38,8 +38,10 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
+from scipy.stats import norm
 
 from continuum_swr_replay.analysis.regression.bands import (
+    BAND_LEVEL,
     Band,
     across_session_band,
     simultaneous_band,
@@ -57,11 +59,14 @@ from continuum_swr_replay.tables.session_keys import (
 from ..declared_tests import DIFFERENCE, KINDS
 from .visit_rate import (
     ARRIVAL,
+    ARRIVAL_BY_OUTCOME,
     AXIS_COUNTS,
     LAGS,
+    LEAVING,
     VisitRateFit,
     VisitRateSettings,
     clock_grid,
+    curve_rows,
     declared_contrasts,
     difference_curve_rows,
     lag_curve_rows,
@@ -69,6 +74,7 @@ from .visit_rate import (
 
 __all__ = [
     "axis_count_table",
+    "clock_curves",
     "difference_curve_band",
     "difference_curves",
     "lag_curve_band",
@@ -354,8 +360,10 @@ def _curve_rows(
     fit: VisitRateFit, C: np.ndarray, grid: np.ndarray, name: str, seed: int
 ) -> pd.DataFrame:
     """One row per unit and grid point of the curve ``C @ beta`` with its
-    simultaneous band; NaN for a unit without a kept fit or with the curve
-    left out."""
+    simultaneous band (``low``, ``high``; ``bands.simultaneous_band``) and its
+    pointwise band (``pointwise_low``, ``pointwise_high``: the estimate plus
+    or minus the normal quantile of ``BAND_LEVEL`` times ``se``); NaN for a
+    unit without a kept fit or with the curve left out."""
     rows = []
     for record in _records(fit):
         C_fit = np.stack([fit.design.contrast_on(c, record.coef_names) for c in C])
@@ -377,10 +385,70 @@ def _curve_rows(
                     "se": se[j],
                     "low": low[j],
                     "high": high[j],
+                    "pointwise_low": estimate[j] - _POINTWISE_Z * se[j],
+                    "pointwise_high": estimate[j] + _POINTWISE_Z * se[j],
                     "critical": critical,
                 }
             )
     return pd.DataFrame(rows)
+
+
+#: The pointwise band's normal quantile, at the simultaneous band's level.
+_POINTWISE_Z = float(norm.ppf(0.5 + BAND_LEVEL / 2))
+
+#: The outcome a curve reads, by term: an arrival curve of the by-outcome
+#: form reads one outcome's rows; a shared curve reads both.
+_CURVE_OUTCOME = {ARRIVAL_BY_OUTCOME[0]: "omitted", ARRIVAL_BY_OUTCOME[1]: "rewarded"}
+
+
+def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
+    """The clock curves of a fit in each unit, with their bands.
+
+    The curves are the arrival curve after an omission and after a reward
+    (the by-outcome form) or the one arrival curve (the coefficient form and
+    model D), and the leaving curve, each on its clock's grid
+    (``visit_rate.clock_grid``). Each curve sums to zero over its pooled rows
+    (of its outcome), so only its shape has a meaning: the difference of the
+    curve between two times, not its level. Each curve has its own
+    simultaneous band and pointwise band (:func:`_curve_rows`, as
+    :func:`difference_curves`). Shown, not tested.
+
+    The rows join the counts along the axis (:func:`axis_count_table`) on
+    the unit's key, ``axis`` and ``point``, and on ``outcome`` for an arrival
+    curve of the by-outcome form; a shared curve reads both outcomes' rows.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+        A fit of model A (either form) or model D of one kind.
+    seed : int
+        The bands' seed, the same in every unit and curve.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit, curve and grid point: the unit's key, ``fit_by``,
+        ``kind``, ``term``, ``axis`` (the clock column), ``outcome``
+        (``"omitted"``, ``"rewarded"`` or ``"both"``), ``point`` (s),
+        ``estimate``, ``se``, ``low``, ``high``, ``pointwise_low``,
+        ``pointwise_high`` and ``critical``. NaN for a unit without a kept
+        fit or with the curve left out.
+    """
+    by_outcome = fit.model == "A" and fit.settings.reward_form == "by_outcome"
+    arrival = tuple(ARRIVAL_BY_OUTCOME.values()) if by_outcome else (f"s({ARRIVAL})",)
+    terms = [(term, ARRIVAL) for term in arrival] + [(f"s({LEAVING})", LEAVING)]
+    tables = []
+    for term, clock in terms:
+        grid = clock_grid(clock)
+        table = _curve_rows(
+            fit, curve_rows(fit.design, term)(grid), grid, "point", seed
+        )
+        tables.append(
+            table.assign(
+                term=term, axis=clock, outcome=_CURVE_OUTCOME.get(term, "both")
+            )
+        )
+    return pd.concat(tables, ignore_index=True)
 
 
 def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:

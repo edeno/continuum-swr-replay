@@ -19,6 +19,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     axis_count_table,
+    clock_curves,
     difference_curve_band,
     difference_curves,
     lag_curve_band,
@@ -372,6 +373,63 @@ def test_the_count_table_is_the_records_counts(cohort) -> None:
     for (animal, date, _), total in seconds.items():
         key = (animal, date, "02_r1")
         assert total == pytest.approx(cohort[key].rows["A"][vr.EXPOSURE].sum())
+
+
+@pytest.mark.parametrize(
+    "settings", [SETTINGS, COEFFICIENT], ids=["by_outcome", "coefficient"]
+)
+def test_the_clock_curves_recover_the_planted_shape(cohort, settings) -> None:
+    """The planted rise after arrival and drop before leaving: each fitted
+    clock curve's difference between two times (which does not depend on the
+    centering) is within three standard errors of the planted difference,
+    in every unit with a fit; each estimate lies inside its simultaneous
+    band and its pointwise band; the grid of each axis is the count
+    table's, and every row joins one row of the counts."""
+    fit = vr.fit_visit_rate(
+        cohort, model="A", kind="SWR", settings=settings, allow_provisional="test"
+    )
+    curves = clock_curves(fit, seed=0)
+    by_outcome = settings.reward_form == "by_outcome"
+    expected_terms = (
+        {*vr.ARRIVAL_BY_OUTCOME.values(), f"s({vr.LEAVING})"}
+        if by_outcome
+        else {f"s({vr.ARRIVAL})", f"s({vr.LEAVING})"}
+    )
+    assert set(curves["term"]) == expected_terms
+    fitted = curves.dropna(subset=["estimate"])
+    assert len(fitted) and (fitted["low"] <= fitted["estimate"]).all()
+    assert (fitted["estimate"] <= fitted["high"]).all()
+    assert (fitted["pointwise_low"] < fitted["estimate"]).all()
+    assert (
+        fitted["pointwise_high"] - fitted["pointwise_low"]
+        <= fitted["high"] - fitted["low"] + 1e-12
+    ).all()
+    planted = {
+        vr.ARRIVAL: (CLOCKS.arrival, 0.3, 5.0),
+        vr.LEAVING: (CLOCKS.leaving, 0.0, 1.5),
+    }
+    keys = ["animal", "session_date", "epoch", "term"]
+    n_checked = 0
+    for (*_, term), curve in fitted.groupby(keys):
+        axis = curve["axis"].iloc[0]
+        truth, a, b = planted[axis]
+        curve = curve.set_index("point")
+        got = curve.loc[b, "estimate"] - curve.loc[a, "estimate"]
+        se = np.hypot(curve.loc[a, "se"], curve.loc[b, "se"])
+        assert abs(got - (truth(b) - truth(a))) < 3 * se, (term, got)
+        n_checked += 1
+    assert n_checked == 3 * len(expected_terms)
+    counts = axis_count_table(fit)
+    for axis in (vr.ARRIVAL, vr.LEAVING):
+        grid = vr.clock_grid(axis).tolist()
+        assert sorted(set(curves.loc[curves["axis"] == axis, "point"])) == grid
+        assert sorted(set(counts.loc[counts["axis"] == axis, "point"])) == grid
+    keys = ["animal", "session_date", "epoch", "axis", "point", "outcome"]
+    one_outcome = curves[curves["outcome"] != "both"]
+    joined = one_outcome.merge(counts, on=keys, how="left", validate="many_to_one")
+    assert len(joined) == len(one_outcome) and joined["visits"].notna().all()
+    shared = curves[curves["outcome"] == "both"].drop(columns="outcome")
+    assert len(shared.merge(counts, on=keys[:-1])) == 2 * len(shared)
 
 
 def test_the_difference_curve_and_its_band(cohort) -> None:
