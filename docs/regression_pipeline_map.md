@@ -862,7 +862,7 @@ Retrospective alignment of replay content with the next choice.
 
 Replay content × reward outcome → behavioral change.
 
-`StopSummaryConfig`, `stop_replay_summary`, `fit_is_stay_logistic_per_session`, `fit_is_stay_pooled_gee`, `role_content_column`, `fit_stay_leave_roles`, `cross_session_role_summary`, `pooled_gee_role_summary`, `smallest_adjusted_p`, `fit_status_counts`
+`StopSummaryConfig`, `stop_replay_summary`, `fit_is_stay_logistic_per_session`, `fit_is_stay_pooled_gee`, `role_content_column`, `fit_stay_leave_roles`, `cross_session_role_summary`, `pooled_gee_role_summary`, `smallest_adjusted_p`, `stop_cohort_counts`, `fit_status_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/choice/switch_analysis.py`
 
@@ -1698,7 +1698,7 @@ Summary statistics of the per-bin event-rate ladder's fits.
 
 Summary statistics of the immobility stops and of where event onsets fall in them.
 
-`stop_cohort_counts`, `dwell_statistics`, `still_immobile_fraction`, `onset_rate_time_course`, `outcome_boundary_statistics`, `onset_time_statistics`, `reward_history_incomplete_statistics`
+`dwell_statistics`, `still_immobile_fraction`, `onset_rate_time_course`, `outcome_boundary_statistics`, `onset_time_statistics`, `reward_history_incomplete_statistics`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/swr_contrast_rate.py`
 

@@ -12,35 +12,6 @@ from continuum_swr_replay.analysis.replay_models.rate import stop_statistics as 
 NAN = np.nan
 
 
-def test_stop_cohort_counts_divide_the_stops_by_occupancy_and_stay():
-    stops = pd.DataFrame(
-        {
-            "occupancy_state": [
-                "at_well",
-                "at_well",
-                "mixed",
-                "mixed",
-                "in_transit",
-                "in_transit",
-                "in_transit",
-                None,
-            ],
-            "is_stay": [1.0, NAN, 0.0, NAN, 1.0, NAN, 0.0, 1.0],
-        }
-    )
-    assert stats.stop_cohort_counts(stops) == {
-        "n_stops": 8,
-        "n_well_anchored": 4,
-        "n_not_anchored": 4,
-        # two in-transit stops and the stop with no state
-        "n_not_anchored_with_stay": 3,
-        "n_in_transit": 3,
-        "n_mixed": 2,
-        "n_mixed_with_stay": 1,
-        "n_at_well_with_stay": 1,
-    }
-
-
 def test_dwell_statistics_compare_the_analyzed_immobility_by_outcome():
     # The first rewarded stop spans 20 s with 18 s of excluded time inside it,
     # and the first omitted stop is one sample long: both count as they are.

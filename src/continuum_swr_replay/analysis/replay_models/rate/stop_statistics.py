@@ -19,9 +19,6 @@ from continuum_swr_replay.analysis.behavior.design_constants import (
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_stop_cohort,
-)
 from continuum_swr_replay.analysis.replay_models.model_specs import (
     MODEL_PER_BIN_RATE,
     longest_history_window_s,
@@ -33,46 +30,6 @@ from continuum_swr_replay.analysis.replay_models.visit_design import (
     arrival_spanning_stop_ids,
 )
 from continuum_swr_replay.intervals import covered_seconds
-
-
-def stop_cohort_counts(stops: pd.DataFrame) -> dict[str, int]:
-    """How the stops divide by where the animal is, and which carry a stay/leave
-    outcome.
-
-    Parameters
-    ----------
-    stops : pd.DataFrame, shape (n_stops, n_columns)
-        The stop table, with ``occupancy_state`` (``at_well``, ``mixed`` or
-        ``in_transit``) and ``is_stay`` (missing when the stop has no stay/leave
-        outcome).
-
-    Returns
-    -------
-    counts : dict
-        - ``n_stops``: the stops.
-        - ``n_well_anchored``: stops at a well or mixed.
-        - ``n_not_anchored``: the others.
-        - ``n_not_anchored_with_stay``: of those, stops with an ``is_stay``.
-        - ``n_in_transit``: in-transit stops.
-        - ``n_mixed``: mixed stops.
-        - ``n_mixed_with_stay``: mixed stops with an ``is_stay``.
-        - ``n_at_well_with_stay``: at-well stops with an ``is_stay``.
-    """
-    anchored, report = select_stop_cohort(stops, cohort="at_well")
-    occupancy = stops["occupancy_state"]
-    has_stay = stops["is_stay"].notna()
-    return {
-        "n_stops": len(stops),
-        "n_well_anchored": report["n_stops_after"],
-        "n_not_anchored": report["n_stops_dropped"],
-        "n_not_anchored_with_stay": int(
-            has_stay.sum() - anchored["is_stay"].notna().sum()
-        ),
-        "n_in_transit": int((occupancy == "in_transit").sum()),
-        "n_mixed": int((occupancy == "mixed").sum()),
-        "n_mixed_with_stay": int((has_stay & (occupancy == "mixed")).sum()),
-        "n_at_well_with_stay": int((has_stay & (occupancy == "at_well")).sum()),
-    }
 
 
 def dwell_statistics(stops: pd.DataFrame) -> dict[str, float]:

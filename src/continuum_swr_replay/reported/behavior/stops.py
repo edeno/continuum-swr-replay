@@ -1,6 +1,7 @@
 """The behavior summary's stop- and onset-table values: dwell by outcome,
 survival, the outcome boundary and the onset times the rate docs quote. The
-statistics are computed in ``analysis.replay_models.rate.stop_statistics``."""
+statistics are computed in ``analysis.replay_models.rate.stop_statistics`` (the
+stop counts in ``analysis.replay_models.choice.stay_leave``)."""
 
 from __future__ import annotations
 
@@ -11,6 +12,9 @@ from continuum_swr_replay.analysis.behavior.design_constants import (
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_stop_cohort,
+)
+from continuum_swr_replay.analysis.replay_models.choice.stay_leave import (
+    stop_cohort_counts,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
     stop_statistics,
@@ -105,7 +109,7 @@ def stop_table_values(
     values += [
         make(
             "stops_in_transit",
-            stop_statistics.stop_cohort_counts(stops)["n_in_transit"],
+            stop_cohort_counts(stops)["n_in_transit"],
             "count",
             "count",
             "in-transit stops in the canonical stop table",

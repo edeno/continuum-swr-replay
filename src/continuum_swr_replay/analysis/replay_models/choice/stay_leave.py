@@ -17,6 +17,8 @@ Two stop-level analyses:
 4. :func:`pooled_gee_role_summary` — the pooled GEE's interaction p,
    BH-FDR across the roles; :func:`smallest_adjusted_p` reads the smallest
    adjusted p over strata from either summary.
+5. :func:`stop_cohort_counts` — how the stops divide by where the animal is,
+   and which carry a stay/leave outcome.
 
 The k-trial visit-rate-change analysis is intentionally not in this
 module yet; it requires trial-level joins not present in the canonical
@@ -33,6 +35,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    select_stop_cohort,
+)
 from continuum_swr_replay.analysis.shared_statistics import (
     benjamini_hochberg,
     signed_rank_p,
@@ -50,6 +55,7 @@ __all__ = [
     "fit_is_stay_logistic_per_session",
     "fit_is_stay_pooled_gee",
     "fit_stay_leave_roles",
+    "stop_cohort_counts",
     "stop_replay_summary",
 ]
 
@@ -874,6 +880,46 @@ def smallest_adjusted_p(summaries: Mapping[str, pd.DataFrame]) -> dict[str, obje
         raise ValueError("no role of any stratum has a finite adjusted p")
     p_fdr, stratum, role = min(candidates)
     return {"p_fdr": p_fdr, "stratum": stratum, "role": role}
+
+
+def stop_cohort_counts(stops: pd.DataFrame) -> dict[str, int]:
+    """How the stops divide by where the animal is, and which carry a stay/leave
+    outcome.
+
+    Parameters
+    ----------
+    stops : pd.DataFrame, shape (n_stops, n_columns)
+        The stop table, with ``occupancy_state`` (``at_well``, ``mixed`` or
+        ``in_transit``) and ``is_stay`` (missing when the stop has no stay/leave
+        outcome).
+
+    Returns
+    -------
+    counts : dict
+        - ``n_stops``: the stops.
+        - ``n_well_anchored``: stops at a well or mixed.
+        - ``n_not_anchored``: the others.
+        - ``n_not_anchored_with_stay``: of those, stops with an ``is_stay``.
+        - ``n_in_transit``: in-transit stops.
+        - ``n_mixed``: mixed stops.
+        - ``n_mixed_with_stay``: mixed stops with an ``is_stay``.
+        - ``n_at_well_with_stay``: at-well stops with an ``is_stay``.
+    """
+    anchored, report = select_stop_cohort(stops, cohort="at_well")
+    occupancy = stops["occupancy_state"]
+    has_stay = stops["is_stay"].notna()
+    return {
+        "n_stops": len(stops),
+        "n_well_anchored": report["n_stops_after"],
+        "n_not_anchored": report["n_stops_dropped"],
+        "n_not_anchored_with_stay": int(
+            has_stay.sum() - anchored["is_stay"].notna().sum()
+        ),
+        "n_in_transit": int((occupancy == "in_transit").sum()),
+        "n_mixed": int((occupancy == "mixed").sum()),
+        "n_mixed_with_stay": int((has_stay & (occupancy == "mixed")).sum()),
+        "n_at_well_with_stay": int((has_stay & (occupancy == "at_well")).sum()),
+    }
 
 
 def fit_status_counts(fits: pd.DataFrame) -> dict[str, int]:
