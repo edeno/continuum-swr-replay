@@ -298,3 +298,310 @@ Rows of the tables above (a row can hold several symbols of one module or family
 | Total | 117 | 3 (9 open ASK items in the [ASK list](#ask-list); 3 settled) | 6 (14 rows in the [KEEP](#keep) table) |
 
 ASK-1, ASK-3 and ASK-4 were settled on 2026-11-20 (rows updated); ASK-2 and ASK-5 to ASK-12 are open.
+
+## Phase 5c: the old rate models (retired now, D22)
+
+Lead (2026-11-29 11:10): "I want to retire the old code". Scope: the author's reading R8 of
+[phase-5c-rate-series.md](phase-5c-rate-series.md) (every old rate model, with its specs, runners,
+stored-output readers, reported values, question entries, docs and figure panels; the content model is out
+of scope, D5). Searched in the `rate-reward-form` worktree at `4cee5be8` with `git grep` in both directions
+(what each old module imports, and who imports it). Line numbers are of that commit.
+
+Classes as above, and one more:
+
+- **MOVE**: the new series or another family still calls it. The row says where it goes and who needs it.
+  It moves (with its test) in a commit before the removal.
+
+"Step" is the step of the series (the series table of phase-5c) or the task of phase-5c that asks the
+row's question; "none" means no step asks it. The new rate code is not in the table:
+`replay_models/visit_design.py` (except the two helpers of 5c-44), `rate/visit_rate.py`,
+`rate/visit_rate_statistics.py`, `rate/visit_rate_simulation.py`, `rate/visit_rate_scenarios.py`,
+`replay_models/declared_tests.py`, `analysis/regression/`. `rate/visit_clock_curves.py` and
+`scripts/replay_models/rate/describe_visit_clocks.py` (the model-free visit-clock rates of Phase 3) are
+KEEP: they read only `visit_design` and `cohort_selection` (`visit_clock_curves.py:19`). The new code
+imports nothing old: `visit_rate.py:61-103`, `visit_design.py:63-76`, `visit_rate_simulation.py:103-127`,
+`visit_rate_statistics.py:54-70` import only `design_constants` (`RATE_BIN_S`, `REWARD_HISTORY_N_LAGS`),
+`cohort_selection`, `regression/`, `declared_tests`, `fit_by` and each other.
+
+Stored outputs (names only; never deleted, only no longer read): `replay_content/models_per_bin_rate/`
+(`paths.py:461`; `all_models{,_allstops,_intransit}.pkl`, `per_bin_rate_cohort_audit*.csv`,
+`swr_contrast_rate{,_audited,_meta,_term_diagnostics,_cohort_audit}*`,
+`uncertainty_rate{,_smoke,_post_outcome_gate_audit,_cohort_audit}*`,
+`duration_aware_history_{models,pooled}*.pkl`, `cross_history_ridge_cv/cross_history_ridge_cv.pkl`),
+`replay_content/models_per_stop_rate/` (`paths.py:463`; `all_models*.pkl`, `all_models*_cohort_audit.csv`),
+and the plot folder `figure_dir("rate")` (`reward_kernel_basis.png`, `selfhistory_autocorr.png`,
+`per_bin_rate_ladder_summary.png`, `model_checking_ladder.png`, `model_checking_example_{rich,sparse}.png`,
+`uncertainty_rate_by_population.png`) and `figure_dir("swr_contrast")/rate_swr_contrast_coefs.png`. None
+of these image folders is tracked under `paper/figures/` at `4cee5be8`.
+
+### Reported values (all families)
+
+Counted in `paper/reported/behavior.json` at `4cee5be8` (922 values, 878 pending). Builder functions of
+the old rate models: 466 values, 433 of them pending today.
+
+| Builder (file:line) | Family | Values | Pending | Question | Figure tag |
+|---|---|---|---|---|---|
+| `per_bin_values` (`reported/behavior/rate.py:83`) | per-bin | 218 | 218 | 3.3 | none |
+| `per_bin_detail_values` (`rate.py:663`) | per-bin | 144 | 144 | 3.3 | none |
+| in-transit block of `summarize` (`reported/behavior/__init__.py:166-192`) | per-bin | 5 | 5 | 3.3 | none |
+| `cohort_audit_values` (`rate.py:1172`) | per-bin (5 `rate_audit_*`) and per-stop (7 `per_stop_audit_*`) | 12 | 0 | 3.3 | none |
+| `per_stop_values` (`rate.py:1230`) | per-stop | 21 | 21 | 3.3 | none |
+| `duration_aware_history_values` (`reported/behavior/history.py:36`) | history | 30 | 30 | 3.3 | none |
+| `rate_contrast_separation_values` (`rate.py:1066`) | SWR-contrast | 11 | 11 | 3.3 | none |
+| `rate_contrast_audit_values` (`rate.py:1133`) | SWR-contrast | 4 | 4 | 3.3 | none |
+| `stop_table_values` (`reported/behavior/stops.py:25`) | stop statistics | 21 | 0 | 3.3 | none |
+| Total | | 466 | 433 | | |
+
+- No macro of `behavior.json` is used in `paper/main.tex` or `paper/tables/table_s1_literature.tex` (all 922
+  behavior macros of `paper/reported_values.tex` checked by name). So no cited value becomes pending.
+- Doc markers that read these values: `docs/rate_models.md` 212, `docs/design/cohort_and_timing_rules.md` 1
+  (`per_stop_audit_stops_modeled`, `:62`). Five more markers in `rate_models.md` and three in
+  `cohort_and_timing_rules.md` read `stops_total` and `stops_well_anchored`, which `stay_leave_values`
+  (`reported/behavior/choice.py:162`) makes from `stop_statistics.stop_cohort_counts` and tags 3.3 through
+  `TAGS["stay_leave_rate"]` (`reported/behavior/common.py:28`).
+- Question 3.3 (`reported/questions.py:357-361`, "How does the reward-history kernel of event occurrence ...
+  compare between SWR-coupled and non-SWR events?", `figures=("swr_contrast",)`) is the only rate question;
+  every value above names it. `paper/reported/questions.md:2727` holds its generated block.
+- No value names a figure. No main or supplementary paper figure (`FIGURES` "1", "2", "3", "5", "S1" to
+  "S3", "decoder_validation") reads an old rate output: `git grep` of the old module names and output folders
+  in `scripts/figures/` finds only `plot_swr_contrast_coefs.py` (5c-30).
+
+### Per-stop family (Family A)
+
+| ID | Item | Callers | Step | Class |
+|---|---|---|---|---|
+| 5c-1 | `rate/per_stop_rate_model.py` (whole, 597 lines: `fit_per_stop_rate_model` `:87`, `cross_validate_per_stop_rate_model` `:247`, `incomplete_stops` `:334`, `fit_per_stop_rate_hierarchy` `:356`, `fit_event_source_rate_hierarchy` `:538`) | `scripts/replay_models/rate/fit_per_stop_rate_models.py:81`; outside the rate models: `scripts/replay_models/content/compare_event_source_models.py:64-65`, `:244` (5c-3); `notebooks/single_epoch_walkthrough.py:122` (5c-4); exploratory `_lagged_reward_kernel.py:27`, `_nonlocal_rate_fit.py:52` | 0 (events per second per kind) and 7 (reward history); task 9 | REMOVE |
+| 5c-2 | `MODEL_PER_STOP_RATE` (`model_specs.py:469-524`, rungs R0, R1) and its `docs/models_table.md:348-365` section and `EXPECTED` row (`tests/repository/test_models_table_mirrors_specs.py:53`) | 5c-1, 5c-3, 5c-4; `analysis/contfrag/tables.py:760` (docstring only: the ContFrag stop table "carries every column" R1 reads); tests `tests/analysis/contfrag/test_contfrag_stop_table_rate_ladder.py:37`, `tests/analysis/replay_models/test_covariate_timing.py:143`, `test_model_specs.py:58`, `:84`, `tests/tables/test_covariate_registry.py:145` | 0, 7 | REMOVE (reword the ContFrag docstring; the reward-history columns stay on the tables, C-6) |
+| 5c-3 | The per-stop rate block of the event-source suite: `fit_event_source_rate_hierarchy` call and `_RATE_MODELS` (`compare_event_source_models.py:63-65`, `:89`, `:115-137`, `:244-262`), runs `behavior.event_source_suite.{non_local,SWR,MUA}` (`scripts/workflows/run_refits.py:216-218`) | the suite's choice block feeds `choice_values` (28 values, question 3.4, outside this scope); `tests/scripts/replay_models/content/test_compare_event_source_models.py` | none for the SWR-detector and MUA-detector event sources (the series fits the non-local events) | ASK (5c-Q7) |
+| 5c-4 | `notebooks/single_epoch_walkthrough.{py,ipynb}`: the rate cells (`:118-125`, `:185`, `:2337`, `:2706`) | none (not in a test or run) | 0, 7 | ASK (5c-Q9) |
+| 5c-5 | Runner `scripts/replay_models/rate/fit_per_stop_rate_models.py` (214 lines); runs `rate.per_stop.at_well`, `rate.per_stop.all_stops` (`run_refits.py:165-166`, `_PS` `:125`) | `RUNS`; `tests/scripts/workflows/test_run_refits.py:220-243`, `tests/runs/test_fit_provenance.py:493`, `tests/analysis/event_definition/test_shared_stop_cohort.py:31` | 0, 7; the all-stops cohort: none | REMOVE (the all-stops and in-transit cohorts: 5c-Q1) |
+| 5c-6 | Reported: `per_stop_values` (21 values), the `per_stop_audit_*` part of `cohort_audit_values` (7), `BehaviorInputs.per_stop`, `per_stop_audit` (`reported/behavior/inputs.py:58-59`, `:85-86`) | `summarize` (`__init__.py:194`, `:223-231`) | 0, 7 | REMOVE |
+| 5c-7 | Tests: `tests/analysis/replay_models/rate/test_per_stop_rate_model.py` (674), `tests/scripts/replay_models/rate/test_fit_per_stop_rate_models.py` (178), `tests/analysis/contfrag/test_contfrag_stop_table_rate_ladder.py` (153), the per-stop tests of `tests/analysis/replay_models/test_fit_error_handling.py` (`:27`, `:106-135`), of `test_rate_cohort_audits.py` (`:194`), of `test_model_specs.py` (`:84`) and of `tests/reported/behavior/test_rate.py` | — | — | REMOVE |
+
+### Per-bin ladder (Family B, M0 to M9)
+
+| ID | Item | Callers | Step | Class |
+|---|---|---|---|---|
+| 5c-10 | `rate/per_bin_rate_ladder.py` (whole, 459: `ladder_design` `:60`, `fit_ladder_session` `:100`, `fit_per_bin_rate_models` `:256`, `per_bin_cohort_records` `:390`, `HISTORY_WINDOW_S` `:57`) | `fit_per_bin_rate_models.py:120`, `plot_model_checking.py:53`, `scripts/checks/compare_regression_to_current_fitters.py:57` (5c-45) | 0 to 5, 7 | REMOVE |
+| 5c-11 | `rate/per_bin_rate_model.py` except `per_bin_rate_gof` (`_design_columns` `:66`, `freeze_per_bin_cohort` `:75`, `apply_arrival_window` `:159`, `require_frozen_per_bin_design` `:234`, `fit_per_bin_rate_model` `:267`, `fit_per_bin_glm` `:295` (statsmodels), `cross_validate_per_bin_rate_model` `:452`) | 5c-10; `rate/duration_aware_history.py:58`, `duration_history_simulation.py:58`, `post_outcome.py:30`, `swr_contrast_rate.py:61`, `uncertainty_rate.py:45`; scripts `fit_per_bin_rate_models.py:124`, `fit_duration_aware_history_rate.py:86`, `plot_model_checking.py:56`, `compare_regression_to_current_fitters.py:60`, exploratory `_covariate_ranking.py:60`; tests `test_covariate_timing.py:17`, `test_model_specs.py:28`, `test_fit_error_handling.py:26`, `:97`, `test_switch_flag_retired.py:16` | all steps; held-out comparison: task 6 | REMOVE |
+| 5c-12 | `per_bin_rate_gof` (`per_bin_rate_model.py:591-675`: the time-rescaling KS test, the KS band, the rescaled-ISI autocorrelation, through `non_local_detector.model_checking.sorted_spikes.TimeRescaling`) and the plotting of `point_process_residuals`, `plot_ks`, `plot_qq` in `plot_model_checking.py:31-34`, `:355-379` | 5c-11 (each fit); `plot_model_checking.py` | task 13 | MOVE to a new `rate/model_checks.py` (name is the worker's) on a generic bin frame (expected count, event indicator, a trial id: the visit or stop piece), with its tests from `test_per_bin_rate_model.py`; task 13 needs it. The docstring's rule (integrate the expected count, not the rate, `:605-615`) moves with it |
+| 5c-13 | `replay_models/per_bin_design.py` (whole, 984: `attach_is_swr_to_onsets` `:104`, `reward_kernel_weights` `:287`, `reconstruct_reward_kernels` `:311`, `reconstruct_self_history_kernels` `:334`, `aggregate_to_timebins` `:366`, `_add_offset_history` `:829`, `_event_coverage_by_bin` `:874`, `_drop_excluded_bins` `:926`, `POPULATIONS` `:975`, `NO_EXCLUDED_TIME` `:59`) | every old rate module (5c-10, 5c-11, `rate_fit_statistics.py:57`, `stop_statistics.py:29`, `duration_aware_history.py:57`, `duration_history_simulation.py:51`, `swr_contrast_rate.py:59`, `uncertainty_rate.py:43`); all rate runners and plotters; `compare_regression_to_current_fitters.py:51`; exploratory `_covariate_ranking.py:55`; tests `tests/analysis/behavior/covariates/test_covariates.py:24`, `:127`, `:924`, `test_per_bin_rate_helpers.py:24`, `test_artifact_exposure.py:43`, `test_uncertainty_covariates.py:792`, `test_plot_per_bin_rate_models.py:20`; text only: `analysis/behavior/covariates/definitions.py:585`, `:902`, `:923`, `:946`, `:976`, `:999`, `:1016` (catalog `producer=` strings), `history_basis.py:5`, `event_tables/timebin_tables.py:9`, `intervals.py:393`, `visit_design.py:51`, `replay_models/__init__.py:21`, `scripts/checks/write_pipeline_map.py:118` | 1 (task 1 builds the shared risk set on visit bins), 5, 6 (task 4 builds history on visit bins) | REMOVE (task 4 builds its own history lags from `behavior/history_basis.py`; `per_bin_design.py` at `4cee5be8` is the reference for the end-anchored lags) |
+| 5c-14 | `MODEL_PER_BIN_RATE` (`model_specs.py:858-1034`; rungs M0_const, M1_rew, M5_time, M3r_histcos, M6r_time_histcos, M7r_time_histcos_rew, M9r_rew_x_time, M0a_const_arrival, M5a_time_arrival, M7ra_time_arrival_histcos_rew), `time_course_spline` (`:563`), `_SPLINE`, `_ARRIVAL_SPLINE` (`:525-531`), `PER_BIN_DESIGN` (`:654`), `PER_BIN_HISTORY_ANCHORS` (`:651`), `PER_BIN_HISTORY_COLUMNS` (`:656`), `STOP_COVARIATES` (`:637`) and `docs/models_table.md:213-264` with its `EXPECTED` row (`test_models_table_mirrors_specs.py:40`) | rate modules and runners; `reported/behavior/inputs.py:24`, `:148` (`PER_BIN_DESIGN`), `rate.py` (`PER_BIN_HISTORY_COLUMNS`); `notebooks/single_epoch_walkthrough.py`; tests `test_artifact_exposure.py:38`, `:224`, `tests/analysis/regression/test_no_penalty_equals_current.py:18`, `:100` (5c-45), `test_covariate_timing.py:160`, `test_covariate_registry.py:153`, `test_per_bin_terms_frozen.py` with `tests/support/data/per_bin_terms_2d0ef3f9.json`. `coupling/swr_power.py:351` defines its own `STOP_COVARIATES` (same name, not an import) | 0 to 5, 7 | REMOVE |
+| 5c-15 | The stop clock: rungs M5_time, M6r, M7r, M9r on `tc` (time since the stop began, the speed-threshold crossing) and `clock_shape_statistics` (`rate_fit_statistics.py:627`, the stop clock against the arrival clock) | `per_bin_detail_values` (the `rate_time_peak_*`, `rate_arrival_peak_*`, `rate_*_clock_ks_*` values) | none (the series has time since arrival and time until leaving) | ASK (5c-Q2) |
+| 5c-16 | `rate/rate_fit_statistics.py` (whole, 676: `frozen_cohort_statistics` `:78`, `baseline_rate_statistics` `:119`, `baseline_rate_ratio_statistics` `:146`, `reward_gated_fits` `:175`, `reward_kernel_by_lag` `:231`, `self_history_kernel_by_lag` `:278`, `reward_kernel_statistics` `:310`, `paired_lag_one_reward_kernels` `:376`, `ladder_fit_statistics` `:443`, `model_checking_examples` `:497`, `arrival_window_statistics` `:530`, `fitted_time_course` `:565`, `clock_shape_statistics` `:627`) | `reported/behavior/rate.py:40`; `per_bin_rate_ladder.py:50`; `plot_model_checking.py:60`, `plot_per_bin_rate_models.py:60`, `plot_per_bin_rate_summary.py:70` | 0, 1, 2, 3, 5, 7; the SWR against No SWR lag-1 pairing: task 8; KS shares: task 13 | REMOVE (5c-15's part is ASK) |
+| 5c-17 | Runner `fit_per_bin_rate_models.py` (295); runs `rate.per_bin.{at_well,all_stops,in_transit}` (`run_refits.py:161-164`, `_PB` `:124`); plotters `plot_per_bin_rate_models.py` (272), `plot_per_bin_rate_summary.py` (433), `plot_model_checking.py` (495, its quartet code is 5c-12); runs `rate.fig.per_bin_ladder`, `rate.fig.per_bin_summary`, `rate.fig.model_checking` (`run_refits.py:175-177`); the `tables.timebin` dependency `_RTB` (`:136`) of these runs | `RUNS`; tests `test_run_refits.py:166`, `:177`, `:242`, `:256`, `test_fit_provenance.py:492`, `tests/runs/test_runs_threads.py:24`, `tests/test_paths.py:345-346`, `test_shared_stop_cohort.py:30`, `tests/scripts/figures/test_figure_script_fixes.py:294`, `:577-659`, `tests/repository/test_no_fork_pools.py:56-63`, `test_artifact_exposure.py:696` | as 5c-10; the in-transit and all-stops cohorts: none | REMOVE (cohorts: 5c-Q1) |
+| 5c-18 | Reported: `per_bin_values` (218), `per_bin_detail_values` (144), the in-transit block of `summarize` (5), the `rate_audit_*` part of `cohort_audit_values` (5), `RATE_POPULATIONS`, `FULL_RATE_RUNG`, `LADDER` and the constants (`rate.py:59-80`, `:639-660`, `:997-1064`); `BehaviorInputs.per_bin`, `per_bin_all_stops`, `per_bin_in_transit`, `per_bin_audit` and `_read_per_bin_fits` (`inputs.py:53-57`, `:80-84`, `:140-152`); the docstring of `reported/behavior/__init__.py:1-67` | `summarize` (`__init__.py:139-232`); `RATE_POPULATIONS` also in `history.py:12` (5c-23) | 0 to 5, 7 | REMOVE |
+| 5c-19 | Tests: `tests/analysis/replay_models/rate/test_per_bin_rate_ladder.py` (463), `test_per_bin_rate_model.py` (843; the gof tests move with 5c-12), `test_per_bin_terms_frozen.py` (180) and `tests/support/data/per_bin_terms_2d0ef3f9.json` (339), `test_rate_fit_statistics.py` (764), `test_rate_cohort_audits.py` (326, all four families), `tests/analysis/replay_models/test_per_bin_rate_helpers.py` (903), `test_switch_flag_retired.py` (95); `tests/scripts/replay_models/rate/test_fit_per_bin_rate_models.py` (150), `test_plot_per_bin_rate_models.py` (92), `test_plot_per_bin_rate_summary.py` (49); parts of `tests/reported/behavior/test_rate.py` (520), `test_inputs.py` (102), `test_model_specs.py` (`:40`, `:94-198`, `:236-298`), `test_covariate_timing.py` (`:44`, `:121-198`), `test_covariate_registry.py:130-170`, `tests/analysis/behavior/covariates/test_covariates.py:127`, `:924`, `tests/analysis/event_definition/test_artifact_exposure.py:223-460`, `:462`, `:696` (the per-bin design's excluded-time rule), `tests/analysis/event_tables/test_replay_tables_audit_regressions.py:305-343` (reads `models_per_bin_rate/all_models.pkl`), `tests/scripts/checks/test_golden_baseline_scripts.py:118-127` and `tests/scripts/tables/test_regeneration_manifest.py:270-272` (both use `models_per_bin_rate` only as a folder name) | — | — | REMOVE (keep an excluded-time test for `visit_timebins` if `test_visit_design.py` has none: check before removing `test_artifact_exposure.py`'s per-bin part) |
+
+### History models (cross-history, duration-aware history, ridge history CV, history kernel statistics)
+
+| ID | Item | Callers | Step | Class |
+|---|---|---|---|---|
+| 5c-20 | `rate/duration_aware_history.py` (517) except 5c-21: `attach_event_ends` `:109`, `at_risk_events` `:169`, `build_design` `:201`, `stack_sessions` `:307`, `history_kernels` `:359`, `fit_pooled_history` `:453` (`smf.glm`), `LADDER`, `SELF_RUNGS`, `CROSS_RUNGS`, `END_COLUMN`, `HISTORY_BLOCKS` | `per_bin_rate_ladder.py:41`, `swr_contrast_rate.py:60`, `uncertainty_rate.py:44`, `ridge_history_cv.py:47`, `duration_history_simulation.py:52`; scripts `fit_per_bin_rate_models.py:117`, `fit_swr_contrast_rate.py:107`, `fit_uncertainty_rate.py:91`, `fit_duration_aware_history_rate.py:77`, `fit_cross_history_ridge_cv.py:62`, `plot_model_checking.py:50`, `compare_regression_to_current_fitters.py:54`; `tests/support/_event_end_fixtures.py:13` (used by `test_uncertainty_covariates.py`, `test_per_bin_rate_ladder.py`, `test_rate_cohort_audits.py`, `test_swr_contrast_rate.py`) | 5, 6 (task 4) | REMOVE |
+| 5c-21 | `lag_support` (`duration_aware_history.py:385-412`: expected starts per lag, the support of each lag) and `onset_offset_collinearity` (`:415-450`: first canonical correlation of the start- and end-anchored blocks) | `fit_duration_aware_history_rate.py`, tests | 5, 6 (task 4 records start against end collinearity per unit, phase-5c task 4 "as `duration_aware_history.py:415` does") | MOVE to the series' history module (task 4), with their tests; they read only lag columns of a design frame |
+| 5c-22 | `rate/ridge_history_cv.py` (642: `fit_ridge_poisson` `:144`, `assign_stop_folds` `:220`, `fit_ridge_poisson_batch` `:383`, `nested_cv` `:453`, `compare_cross_history` `:551`, `RIDGE_CV_FILE` `:78`); `paths.CROSS_HISTORY_RIDGE_CV_DIR` (`paths.py:398-402`) | `fit_cross_history_ridge_cv.py:67`; `reported/behavior/inputs.py:26`, `:102-104`; `TODO.md:135` | 6 with task 6 (held-out gain); phase-5c task 6: "`ridge_history_cv.nested_cv` is not reused" | REMOVE |
+| 5c-23 | `rate/history_kernel_statistics.py` (373: `HISTORY_MIN_SUPPORT` `:35` (against D1), `HISTORY_MAX_SE` `:38`, `measurable_kernel` `:87`, `kernel_peak` `:125`, `self_history_statistics` `:158`, `cross_history_statistics` `:302`) | `reported/behavior/history.py:8` | 5, 6 (task 7 gives the curves); phase-5c task 4: no `HISTORY_MIN_SUPPORT` rule in the new code | REMOVE |
+| 5c-24 | `rate/duration_history_simulation.py` (626: `simulate_interval_streams` `:244`, `fit_history_direction` `:432`, `simulate_pooled_design` `:573`) | tests only (`test_duration_history_simulation.py`); dated review scripts under `.claude/docs/reviews/2026-10-2*` (they import the retired path `analysis.replay`; records) | task 10 (the series' simulation of every step) | REMOVE (supersedes 11-2's KEEP-if-used: the series' simulation is `visit_rate_simulation.py`) |
+| 5c-25 | Specs: `MODEL_CROSS_HISTORY_RATE` (`model_specs.py:1096-1137`, Mself, Mselfcross), `MODEL_CROSS_HISTORY_DURATION_RATE` (`:1139-1185`, seven `_dur` rungs), `MODEL_CROSS_HISTORY_LONG_RATE` (`:1186-1220`, Mself_long_dur, Mselfcross_long_dur), `_cross_history_spec`, `_duration_aware_spec`, `_HISTORY_LAG_PREFIX`, `_ANCHOR_PREFIX` (`:621-628`); `docs/models_table.md:286-347` and three `EXPECTED` rows (`test_models_table_mirrors_specs.py:44-51`) | 5c-20, 5c-22, 5c-24; text only `definitions.py:929`, `design_constants.py:135` | 5, 6 | REMOVE |
+| 5c-26 | Lag constants `N_HISTORY_LAGS = 10`, `N_HISTORY_BASIS = 4`, `N_CROSS_LONG_LAGS = 67`, `N_CROSS_LONG_BASIS = 6` (`behavior/design_constants.py:132-141`) | old rate modules; `definitions.py` (the history-lag catalog rows); phase-5c inputs list them for task 4 | 5, 6 (task 4) | MOVE: they stay in `design_constants.py`; rewrite their comments for the series when task 4 uses them. Which window the cross term gets is the lead's (5c-Q10). Supersedes 11-4 for these four |
+| 5c-27 | Runners `fit_duration_aware_history_rate.py` (278), `fit_cross_history_ridge_cv.py` (237, GPU, not in `RUNS`; described in `run_refits.py:55-58`); runs `rate.duration_aware_history.{at_well,pooled_at_well}` (`run_refits.py:173-174`, `_DA` `:127`) | `RUNS`; `test_no_fork_pools.py:67`; `tests/scripts/replay_models/rate/test_fit_duration_aware_history_rate.py` | 5, 6 | REMOVE |
+| 5c-28 | Reported: `duration_aware_history_values` (30) and `history.py` (whole, 256); `BehaviorInputs.duration_aware_pooled`, `cross_ridge_cv` (`inputs.py:71-72`, `:100-104`) | `summarize` (`__init__.py:103`, `:234-246`) | 5, 6 | REMOVE |
+| 5c-29 | Tests: `test_duration_aware_history.py` (570), `test_duration_history_simulation.py` (305), `test_ridge_history_cv.py` (142), `test_history_kernel_statistics.py` (331), `tests/support/_event_end_fixtures.py` (45), `tests/reported/behavior/test_history.py` (240); doc `docs/design/duration_aware_history_simulation.md` (73, undated) and `docs/README.md:48` | — | — | REMOVE (the tests of 5c-21 move) |
+
+### SWR-contrast rate model (G0 to G8, S0 to S10)
+
+| ID | Item | Callers | Step | Class |
+|---|---|---|---|---|
+| 5c-30 | `scripts/figures/plot_swr_contrast_coefs.py` rate half: `rate_figure` (`:297`), `rate_input_paths` (`:92`), the `rate`/`rate_meta` entries of `fit_artifact_paths` (`:82-85`), `home_cohort` import (`:48`), the rate freshness and meta checks (`:467-486`); output `rate_swr_contrast_coefs.png` (one forest panel). The same script draws the two content figures (outside this scope; 6a-9) | run `content.fig.swr_contrast_coefs` (`run_refits.py:209-210`, depends on `rate.swr_contrast.at_well`); `FIGURES["swr_contrast"]` (`reported/questions.py:150-153`, title "rate and content"), named by question 3.3; `tests/analysis/replay_models/test_contrast_aggregation.py:630-700` (the figure takes its units from the fits); `tests/test_paths.py:361` | 3 and task 8 (SWR against No SWR) | REMOVE the rate half; keep the content half until 6a-9; drop the rate dependency of the run and retitle the figure entry (6a-9 said "its rate panels are already gone in 5b": not true at `4cee5be8`) |
+| 5c-31 | `rate/swr_contrast_rate.py` (780: `fit_post_outcome_cohort` `:135`, `fit_contrast_session` `:210`, `fit_contrast_sessions` `:340`, `join_contrast_qvals` `:419`, `home_cohort` `:485`, `contrast_cohort_records` `:490`, `covariate_sds` `:605`, `cohort_sd_reference` `:695`, `aggregate_contrast_fits` `:737`) | `fit_swr_contrast_rate.py:110`; `plot_swr_contrast_coefs.py:48` (5c-30) | 0, 2, 3, 8, 9, 10; task 8 | REMOVE |
+| 5c-32 | `rate/post_outcome.py` (270: `mask_post_outcome_covariates` `:37`, `retained_time_course_support` `:86`, `gate_bins_after_outcome` `:133`) | `swr_contrast_rate.py:62`, `uncertainty_rate.py:50` only | 10 (task 5 lets surprise enter only bins at or after the outcome, on visit bins) | REMOVE (stop-bin code; task 5 builds the rule on `visit_timebins` and registers it with `covariate_timing`) |
+| 5c-33 | Specs: `_BLOCKS`, `_block_formula`, `_block_cols`, `_blocks_formula`, `_blocks_cols`, `_g_specs`, `_s_specs`, `SWR_CONTRAST_RATE_G_SPECS`, `SWR_CONTRAST_RATE_S_SPECS`, `SWR_CONTRAST_RATE_STOP_COVARS`, `_CONTRAST_HISTORY_LAGS` (`model_specs.py:1271-1410`), `longest_history_window_s` (`:1413-1449`), `POST_OUTCOME_COVARIATES`, `POST_OUTCOME_RATE_RUNGS`, `PRIMARY_COHORT`, `POST_OUTCOME_COHORT` (`:1452-1471`), `DESCRIPTIVE_RATE_RUNGS` (`:1891-1900`); `docs/models_table.md:600-667` (G, S) and the rate rows of `:535-599` (shared introduction), `:863-884` (descriptive rungs, mixed), `:885-902` (post-outcome rungs, rate only); `EXPECTED` rows `test_models_table_mirrors_specs.py:60-63` and the rate parts of `"Descriptive rungs"` and `"Post-outcome cohort rungs"` | `swr_contrast_rate.py`, `fit_swr_contrast_rate.py`; `longest_history_window_s` also in `per_bin_design.py`, `duration_aware_history.py`, `per_bin_rate_ladder.py`, `stop_statistics.py`, `uncertainty_rate.py`, `test_artifact_exposure.py:41`, `:227`; tests `test_covariate_timing.py:140`, `test_covariate_registry.py:155-158`, `test_model_specs.py:61-73`, `:199-235` | as 5c-31 | REMOVE (`DESCRIPTIVE_CONTENT_RUNGS` stays with the content specs) |
+| 5c-34 | The SWR-contrast blocks that no step asks: PERISWITCH (`periswitch_index_trials`, `is_periswitch_post`), BLOCK (`trials_since_block_change`), SWITCHRATE (`patch_switch_fraction_last5_completed_trips`), UPDATE (`reward_belief_mean_update_l1_all_ports_postoutcome`), and VALUE and UNCERT as the old constructs (`relative_value_switch_minus_stay_preoutcome`, `reward_belief_differential_entropy_leaf_mean_preoutcome`) | the rungs G1 to G7, S3 to S9; their values in `rate_contrast_separation_values` are separation counts, not coefficients (`TODO.md:167-170`) | none (the series' value and uncertainty are R1 and R2, other columns) | ASK (5c-Q3, 5c-Q4) |
+| 5c-35 | Runner `fit_swr_contrast_rate.py` (513); runs `rate.swr_contrast.{at_well,all_stops}` (`run_refits.py:167-168`, `_RC` `:126`); `runs/fit_provenance.load_fit_time_sd_reference` (`fit_provenance.py:493-530`, its `__all__` entry `:69`, docstring `:34-36`; its only callers are `plot_swr_contrast_coefs.py:60`, `:134` and `test_contrast_aggregation.py:641-660`) | `RUNS`; `test_shared_stop_cohort.py:32`, `test_fit_provenance.py:155-167`, `:494`, `test_runs_threads.py:25`, `test_no_fork_pools.py:64`, `test_artifact_exposure.py:817-850` | as 5c-31 | REMOVE |
+| 5c-36 | Reported: `rate_contrast_separation_values` (11), `rate_contrast_audit_values` (4), `BehaviorInputs.rate_contrast` (`inputs.py:56`, `:83`) | `summarize` (`__init__.py:146-165`) | as 5c-31 | REMOVE |
+| 5c-37 | Tests: `tests/analysis/replay_models/rate/test_swr_contrast_rate.py` (231), `test_post_outcome.py` (228), `tests/scripts/replay_models/rate/test_swr_contrast_rate.py` (556), the contrast parts of `test_rate_cohort_audits.py` (`:93`, `:247`) and `test_rate.py` | — | — | REMOVE |
+
+### Uncertainty rate model (MU)
+
+| ID | Item | Callers | Step | Class |
+|---|---|---|---|---|
+| 5c-38 | `rate/uncertainty_rate.py` (332: `drop_exposure_sessions` `:77`, `fit_uncertainty_rate` `:91`, `uncertainty_cohort_records` `:202`, `join_uncertainty_qvals` `:263` (inner join by `stop_id`; drops stops, against D1), `standardize_rl_covariates` `:290`, `FIT_SUPPORT_LABEL` `:68`) | `fit_uncertainty_rate.py:94`; exploratory `_audit_covariate_accuracy.py:56`; tests `tests/analysis/behavior/covariates/test_uncertainty_covariates.py:27`, `:711-860`, `tests/tables/test_standardization.py:314-337`, `test_rate_cohort_audits.py:134`, `tests/scripts/replay_models/rate/test_fit_uncertainty_rate.py:21` | 8, 9 (task 5 joins R1, R2 by visit) | REMOVE |
+| 5c-39 | `MODEL_UNCERTAINTY_RATE` (`model_specs.py:1069-1094`), `MU_UNCERTAINTY_CURATED_COVARIATES`, `_MODEL_VALUE_COVARIATES`, `_RL_COVARIATES`, `MU_UNCERTAINTY_COVARIATES` (`:1035-1067`); `docs/models_table.md:265-285` and its `EXPECTED` row (`test_models_table_mirrors_specs.py:41-43`); runner `fit_uncertainty_rate.py` (354, with `--switch-window` `:210`), plotter `plot_uncertainty_rate.py` (195); runs `rate.uncertainty.at_well`, `rate.fig.uncertainty` (`run_refits.py:169`, `:178`); `docs/rate_models.md:417-452` | `MU_UNCERTAINTY_CURATED_COVARIATES` also in `test_uncertainty_covariates.py:25`, `:853`; `test_runs_threads.py:26`, `test_fit_provenance.py:495`, `tests/test_paths.py:348`, `test_shared_stop_cohort.py:33`, `test_per_bin_terms_frozen.py`, `test_post_outcome.py` | 8, 9 for value and uncertainty; none for the schedule probabilities, the patch gap, the switch fraction, the block clock and the two update sizes | REMOVE (the covariates no step reads: 5c-Q3). No reported value reads MU (the runner logs medians) |
+| 5c-40 | Tests: `tests/analysis/replay_models/rate/test_uncertainty_rate.py` (62), `tests/scripts/replay_models/rate/test_fit_uncertainty_rate.py` (182), `test_plot_uncertainty_rate.py` (13), the rate tests of `test_uncertainty_covariates.py` (`test_complete_case_gate_blocks_rewarded_only_uncertainty_fit` `:711`, `test_runner_smoke` `:782`), `test_standardization.py:314-337`, `test_covariate_timing.py:80` | — | — | REMOVE |
+
+### Stop statistics and other old rate pieces
+
+| ID | Item | Callers | Step | Class |
+|---|---|---|---|---|
+| 5c-41 | `stop_statistics.stop_cohort_counts` (`rate/stop_statistics.py:38-75`) | outside the rate models: `reported/behavior/choice.py:20`, `:162` (`stay_leave_values`: `stops_total`, `stops_well_anchored`, `stops_dropped` and the stay counts) | none (the stay/leave model's cohort counts) | MOVE to `choice/stay_leave.py` (its only remaining caller is the stay/leave builder; the choice phase 7-2 removes it with that builder), with its test from `test_stop_statistics.py`. Retag `TAGS["stay_leave_rate"]` (`common.py:28`) to 3.5 only, or 3.3 stays "answered" by two stop counts |
+| 5c-42 | `rate/stop_statistics.py` rest: `dwell_statistics` `:78`, `still_immobile_fraction` `:113` | `stop_table_values` (`stop_duration_*` 6 values, `stop_survival_{two,four}_s`) | none | ASK (5c-Q5) |
+| 5c-43 | `rate/stop_statistics.py` rest: `onset_rate_time_course` `:135` (onsets per second over the first 4 s of a stop), `outcome_boundary_statistics` `:222`, `onset_time_statistics` `:293`, `reward_history_incomplete_statistics` `:322`; `reported/behavior/stops.py` (199) except the dwell values; `BehaviorInputs.onset_table` and the onset read of `summarize` (`__init__.py:345-353`); `TMAX` use in `stops.py:9` | `stop_table_values`, `plot_per_bin_rate_summary.py:77` | 1 (`visit_clock_curves.py` gives the model-free rate over the visit clocks; the rest describe the old stop-bin design: the 4 s truncation, the outcome boundary of a stop's bins, the arrival-spanning stops) | REMOVE |
+| 5c-44 | `visit_design.arrival_spanning_stop_ids` (`visit_design.py:154`) and `shift_reward_lags_at_outcome` (`:186`), their `__all__` entries (`:81`, `:83`) and docstring sentences (`:51-55`) | only `per_bin_design.py:42-44`, `:782-783` and `stop_statistics.py:33`, `:269`; `visit_timebins` computes its own `spans_arrival` (`visit_design.py:528`, `:571`) and calls only `interval_coverage_by_bin` (`:716`) | — (plumbing of the stop-bin design) | REMOVE with 5c-13 (`visit_design.py` is new code that tasks 1 and 4 also edit) |
+| 5c-45 | The fitter parity check against the old per-bin fitter: the rate half of `scripts/checks/compare_regression_to_current_fitters.py` (255; `fit_per_bin_rate_model` `:107`, imports `:45-61`) and `per_bin_coefficients` with `tests/analysis/regression/test_no_penalty_equals_current.py` (111; `M7r_time_histcos_rew` at `:100`); `docs/design/regression_fitter.md:401-412`, `scripts/README.md:158` | the shared fitter's validation (Phase 1) | none (it checks the fitter, not the animal) | ASK (5c-Q6) |
+| 5c-46 | Coefficient helpers that only the old rate code calls: `require_one_fit_per_session`, `paired_coefficient_statistics`, `gated_exp_median_ratio`, `separated_fraction`, `known_fraction`, `fits_carrying`, `term_separation_statistics`, `rung_separation_range`, `audited_drop_statistics` (`replay_models/coefficient_statistics.py`); `cohort_audit.stop_own_missing` | `rate_fit_statistics.py`, `reported/behavior/rate.py`, `plot_uncertainty_rate.py`, `per_bin_rate_ladder.py`, `swr_contrast_rate.py`, `uncertainty_rate.py` (checked with `git grep -w` of each name in `src`, `scripts`) | — | REMOVE with their last caller. The modules stay: `coefficient_statistics.py` serves content, choice, coupling, mPFC (`reported/mpfc/population.py:25`), `visualization/replay_content_plots.py:14`; `cohort_audit.py` serves content and `coupling/swr_power.py:31` (`fitted_cohort_record`); `fit_comparability.py`, `contrast_aggregation.py`, `_fit_diagnostics.py`, `common_cohort.py` serve content and choice (KEEP here) |
+| 5c-47 | Stop-design constants `TMAX`, `SPLINE_KNOTS`, `TMAX_ARRIVAL`, `ARRIVAL_SPLINE_KNOTS`, `ARRIVAL_CLOCK_COLUMN` (`design_constants.py:101-131`) and the re-exports of them and of the lag constants in `model_specs.py:53-69` | old rate modules, `reported/behavior/rate.py:18`, `stops.py:9`, exploratory `_covariate_ranking.py` | — | REMOVE. `RATE_BIN_S` and `REWARD_HISTORY_N_LAGS` stay (`visit_rate.py:61`, `visit_design.py:75`); `REWARD_HISTORY_COLUMNS`, `_INCOMPLETE`, `_N_BASIS` stay (stop-table columns that content, ContFrag and the table builders read: C-6) |
+| 5c-48 | Catalog rows of the per-bin design in `analysis/behavior/covariates/definitions.py` (the history-lag and basis rows `:885-950`, `tc` `:976`, the `producer=` strings `:585`, `:902`, `:923`, `:946`, `:999`, `:1016`) | the covariate catalog; task 0 builds the shared definitions table | 1, 5, 6 (tasks 0, 1, 4) | REMOVE the rows of columns no design builds any more; reword the rows that the visit design builds (task 0 owns this file's successor: do it in task 0's commit or right after) |
+| 5c-49 | `MODEL_SUBDIRS["per_bin_rate"]`, `["per_stop_rate"]` (`paths.py:461`, `:463`) | after the removals: `scripts/checks/freeze_regression_baseline.py:63-64`, exploratory `_statescript_contingency.py:503`, tests `test_paths.py:64`, `:160-182`, `test_data_root_sentinel.py:41` | — | REMOVE last, with those readers (the folders on disk stay) |
+| 5c-50 | Exploratory files on the old rate code: `_covariate_ranking.py`, `_lagged_reward_kernel.py`, `_nonlocal_rate_fit.py`, `_audit_covariate_accuracy.py` (imports `uncertainty_rate`), `_statescript_contingency.py` (writes into `models_per_bin_rate`) | none | — | REMOVE (S-12 already lists the first four for removal; still true) |
+| 5c-51 | The event onset table (`event_onset_table`, built by the `tables.timebin` run, `run_refits.py:156`) | after the removal no supported reader: `git grep event_onset_table` in `src` and `scripts` finds only the old rate runners, `plot_swr_contrast_coefs.py:103` (rate half), the onset read of `summarize`, `compare_regression_to_current_fitters.py:213`, and exploratory `_event_rasters.py:41`, `_session_raster.py:264`, `_covariate_ranking.py:191`, `_audit_covariate_accuracy.py:113` | none | ASK (5c-Q8) |
+| 5c-52 | Question 3.3 (`reported/questions.py:357-361`) with `FIGURES["swr_contrast"]`; `TAGS["rate"]` (`common.py:21`) | every old rate value; `test_reported_questions.py:330` (`test_a_question_has_values_exactly_when_its_status_says_so`) and `:201` (`test_a_builder_uses_every_tag_group_it_declares_and_no_other`) fail if 3.3 keeps the answered status with no value, or if `TAGS["rate"]` stays with no user | steps 2, 3, 7 and task 8 ask its question in another form | REMOVE: give 3.3 a not-answered status with the reason (the series replaces it) when its last value leaves, and drop `TAGS["rate"]` in the same commit; the new questions of the steps come with tasks 7 and 9 |
+
+### Docs
+
+| ID | Item | Class |
+|---|---|---|
+| 5c-60 | `docs/rate_models.md` (whole, 672: Family A `:39-105`, Family B `:106-416`, MU `:417-452`, "holds across both families" `:453-488`, point-process checks `:489-613`, caveats `:614-662`, future work `:663-672`; 217 value markers) and its links: `docs/README.md:13`, `:40`, `docs/development.md:377`, `docs/design/cohort_and_timing_rules.md:420`, `design_constants.py` and `post_outcome.py` docstrings (`git grep rate_models.md`) | REMOVE; MOVE the method text of `:489-513` (the time-rescaling check, the expected-count integrand, the Wiener correction) to the series' doc for task 13 first |
+| 5c-61 | `docs/models_table.md`: the rate sections of 5c-2, 5c-14, 5c-25, 5c-33, 5c-39 (`:213-365`, `:535-667` rate part, `:863-902` rate part) | REMOVE (the content sections stay; the file is shared with 6a) |
+| 5c-62 | `docs/development.md:366-381` ("Replay event-rate models (two families)") and `:540-544` (the rate statistics modules); this file is imported by `CLAUDE.md` | REMOVE / rewrite to the series |
+| 5c-63 | `docs/README.md:159` (`per_bin_design.py`), `:195`, `:197` (rows `models_per_bin_rate/`, `models_per_stop_rate/`); `scripts/README.md:4` (example path), `:103-109`, `:132` (rate half), `:158` (5c-45); `docs/covariate_dictionary.md:42`, `:62`, `:101`, `:203`, `:232-254`, `:453-503` (F.3, F.4), `:873-895` (per-bin clocks, self-history); `docs/behavior_model_covariates.md:119`; `docs/design/content_model_design.md:5`, `:255-257` (the rate half of the contrast); `docs/design/cohort_and_timing_rules.md:61-81`, `:448-450`, `:467-481`, `:501`; `docs/known_issues/reported_statistics_choices.md` rows B1, B4, B5, B8, B11, B13, B15, B20, B21; `docs/known_issues/swr_mua_count_conventions.md:11`, `:53-58`; `TODO.md:135` (ridge fitter), `:167-170` (MU and contrast rate ladders); `src/continuum_swr_replay/analysis/replay_models/__init__.py:9-10`, `:21`; `scripts/workflows/run_refits.py:55-58`, `:159-160` (comments); `docs/regression_pipeline_map.md` (generated: regenerate with `write_pipeline_map.py` after its patterns `:118-127` lose the removed files) | REMOVE / rewrite |
+| 5c-64 | Records: `docs/design/model_history.md`, `docs/history/2026-module-moves.md`, dated designs, `paper/reported/removed_part*.md`, `.claude/docs/reviews/*` (they import the retired path `analysis.replay`, which already does not exist) | KEEP (records) |
+
+### Earlier rows this section supersedes
+
+Checked against `4cee5be8`. "True" means the item still exists as written (line numbers move); the class and
+target below are this section's.
+
+| Old row | Still true? | Now |
+|---|---|---|
+| 1-1 | done: `rate/cross_history.py` is gone | — |
+| 5a-1 | true (`fit_per_bin_rate_models` `:256`, `per_bin_cohort_records` `:390`) | 5c-10 |
+| 5a-2 | true; callers also `duration_aware_history.py`, `duration_history_simulation.py`, `post_outcome.py`, `compare_regression_to_current_fitters.py`, `_covariate_ranking.py`; `per_bin_rate_gof` is MOVE, not REMOVE | 5c-11, 5c-12 |
+| 5a-3 | true (`MODEL_PER_BIN_RATE` at `model_specs.py:858`) | 5c-14 |
+| 5a-4 | true (`switch=False` still set, `model_specs.py:1076`; `test_switch_flag_retired.py` present) | 5c-14, 5c-19 |
+| 5a-5 | true | 5c-16 |
+| 5a-6 | partly: a new outside caller, `reported/behavior/choice.py:162` (`stop_cohort_counts`), and the dwell values have no replacement | 5c-41, 5c-42, 5c-43 |
+| 5a-7 | true (`per_bin_values` `:83`, `per_bin_detail_values` `:663`, `cohort_audit_values` `:1172`; in-transit block `__init__.py:166-192`) | 5c-18 |
+| 5a-8, 5a-9 | true (`run_refits.py:161-164`, `:175-177`) | 5c-17 |
+| 5a-10 | true; more tests found (5c-19) | 5c-19 |
+| 5a-11 | true; 3.3 is now at `questions.py:357` and also carries two stay/leave values | 5c-52, 5c-41 |
+| 5a-12 | true with moved lines (`rate_models.md:106-416`, `:489-613`; `development.md:366-381`) | 5c-60 to 5c-63 |
+| 5b-1 | true (`per_stop_values` `:1230`); its target `rate/visit_total_rate.py` does not exist: step 0 and task 9 replace it | 5c-1 to 5c-7 |
+| 5b-2 | true (G/S specs `model_specs.py:1409-1410`, blocks `:1271-1410`); its target `rate/visit_rate_covariates.py` does not exist: steps 8 to 10 and task 8 replace it; the figure's rate half is still there | 5c-30 to 5c-37 |
+| 5b-3 | true; "the MU covariates on model A" is superseded: only value (R1) and uncertainty (R2) enter the series | 5c-38 to 5c-40, 5c-Q3 |
+| 5b-4 | true; `cohort_audit.py` keeps content and coupling callers, so only `stop_own_missing` goes here | 5c-46 |
+| 5b-5, 5b-6 | true | 5c-37, 5c-40, 5c-60, 5c-61 |
+| 11-1 | true (`PerBinRateModelSpec` `:664`, `PerBinTerm` `:532`, `longest_history_window_s` `:1413`); target "rate/visit_history (Phase 11)" is now task 4 of phase 5c | 5c-20 to 5c-25 |
+| 11-2 | true; now REMOVE | 5c-24 |
+| 11-3 | true (`aggregate_to_timebins` `:366`, `attach_is_swr_to_onsets` `:104`, `POPULATIONS` `:975`) | 5c-13 |
+| 11-4 | true; the four lag constants are MOVE (kept), the rest REMOVE | 5c-26, 5c-47 |
+| 11-5 | true | 5c-27, 5c-28 |
+| 11-6 | not true as written: `coefficient_statistics.py` and `_fit_diagnostics.py` keep content, choice, coupling and mPFC callers | 5c-46 (only the rate-only functions) |
+| 11-7, 11-8 | true | 5c-29, 5c-60, 5c-61 |
+| C-1, C-2 | true; the rate runners leave the caller lists | 5c-5, 5c-17, 5c-27, 5c-35, 5c-39 |
+| C-5, C-6 | true; the rate readers go here, the columns stay for content and ContFrag | 5c-47 |
+| C-7 | done: `build_stop_timebin_table` is gone | — |
+| S-7 | true for `rate.per_stop.all_stops`, `rate.swr_contrast.all_stops`, `rate.duration_aware_history.at_well` | 5c-5, 5c-35, 5c-27 |
+| S-8 | true | 5c-17, 5c-18 |
+| S-9 | true for the four rate plotters | 5c-17, 5c-39 |
+| S-10 | true for `--switch-window` | 5c-39 |
+| S-12 | true for the rate files | 5c-50 |
+
+### ASK list for the lead (Phase 5c)
+
+| ID | Question | What is lost | Recommendation |
+|---|---|---|---|
+| 5c-Q1 | The old models also measured the event rate when the animal stops on the track, away from a well (in transit), and over all stops. The series looks only inside well visits. Do you want rates outside the visits? | the in-transit fits (5 session counts) and the all-stops sensitivity fits of the per-bin and per-stop families (no cited value) | retire; if wanted, a plain rate outside the visits from the visit-context labels later |
+| 5c-Q2 | The old ladder asked whether the rate follows the time since the animal became still or the time since it reached the well. The series uses only the time since arrival and the time until leaving. Keep the "time since stillness began" question? | the stop-clock curves and their comparison with the arrival clock (`rate_time_peak_*`, `rate_*_clock_ks_*` in `per_bin_detail_values`) | retire: a stop start is where the speed crosses a threshold, not a task event |
+| 5c-Q3 | Some old rate models tested task-state variables that no step of the series has: the recent rate of patch switches, trials since the reward contingency changed, the trials around a patch switch, the size of the belief update after an outcome, the programmed reward probability of the visited well and the gap between the best and second patch. Ask any of them in the series? | the SWR-contrast rungs G1, G2, G3, G7 (and S3 to S5, S9) and the MU model; none gives a reported coefficient today (separation counts only) | retire now; if you want one, add it as a step after step 10, behind the collinearity gate of task 5 |
+| 5c-Q4 | The old models used other forms of value and uncertainty: the value of switching minus staying, and the mean belief entropy over all leaf wells. The series uses the belief about the visited well (mean and variance). Keep the old forms? | G4, G6, S6, S8 and two MU covariates | retire; the planning simulation shows step 8 cannot exclude switch-minus-stay, so the value step names it as what it cannot exclude (OPEN point of phase 5c) |
+| 5c-Q5 | How long the animal stays still at a well after a reward and after an omission, and the share of stops still going at 2 s and 4 s, were reported beside the rate (21 values, not pending). No step asks it. Keep a "time at the well by outcome" description? | `stop_duration_*`, `stop_survival_*` | keep the question, moved to the visit grain (visit length by outcome, from the visit table); retire the stop-grain values |
+| 5c-Q6 | A test checks that the new fitter, with no penalty, gives the same coefficients as the old statsmodels fit on the old per-bin rate design. Keep a check of that kind? | the rate half of the fitter cross-check (a synthetic test and a real-data script) | keep the check: rewrite it on a plain Poisson design (or a step of the series) with statsmodels as the reference, without the old specs |
+| 5c-Q7 | The event-source comparison also fits a per-stop rate for the events of the SWR detector and the MUA detector. The series fits the non-local events only. Fit the series on those other event sources too? | the rate block of the event-source suite (no reported value reads it; its choice block, 28 values for question 3.4, is outside this scope) | remove the rate block now; the earlier decision ASK-1 ("Move them") says the other sources move onto the new designs: confirm that this includes the rate series |
+| 5c-Q8 | After the removal, nothing supported reads the event onset table (only exploratory raster scripts). Keep building it? | nothing reported | keep it until the table set is next rebuilt; then ask again with the content and choice phases |
+| 5c-Q9 | The single-epoch walkthrough notebook fits the old per-stop rate models. Keep the notebook? | its rate cells | drop the rate cells now; the content cells go with Phase 6a |
+| 5c-Q10 | The old history models used two windows for the other kind's history: 150 ms (10 lags of 15 ms) and 1 s (67 lags). How far back should step 6 look? | nothing (a choice for task 4) | keep both constants until task 4; let the planning simulation show which window recovers a planted cross effect |
+
+### Removal order
+
+Each commit keeps the tree working: `ruff check`, the touched tests, `write_pipeline_map.py --check`.
+
+1. **Moves first** (one commit each): 5c-12 (`per_bin_rate_gof` and the residual plotting to the series'
+   model-check module, with its tests), 5c-21 (`lag_support`, `onset_offset_collinearity` to the series'
+   history module, with tests), 5c-41 (`stop_cohort_counts` to `choice/stay_leave.py`; update
+   `reported/behavior/choice.py:20`, `:162`), the method text of 5c-60 to the series' doc. Nothing old is
+   removed yet.
+2. **Leaves of the import graph, together**: the SWR-contrast rate model (5c-30 rate half to 5c-37), the
+   uncertainty rate model (5c-38 to 5c-40) and `post_outcome.py` (5c-32). Nothing else imports them
+   (`swr_contrast_rate` only `plot_swr_contrast_coefs.py:48`; `uncertainty_rate` only its runner and tests;
+   `post_outcome` only these two). In the same commit: their specs and the `models_table.md` sections, the
+   `EXPECTED` rows, `load_fit_time_sd_reference`, the runs and the run dependency of
+   `content.fig.swr_contrast_coefs`, their reported values and `BehaviorInputs` fields, the test lists of
+   `test_no_fork_pools.py`, `test_runs_threads.py`, `test_fit_provenance.py`, `tests/test_paths.py`,
+   `test_shared_stop_cohort.py`.
+3. **Per-stop family** (5c-1, 5c-2, 5c-5 to 5c-7, and 5c-3 and 5c-4 after the lead's answer): independent of
+   the per-bin code (it imports `common_cohort`, `cohort_audit`, `_fit_diagnostics`, not `per_bin_*`).
+4. **Per-bin ladder and history models together** (5c-10, 5c-11, 5c-13 to 5c-20, 5c-22 to 5c-29, 5c-44,
+   5c-47, the rest of 5c-46): they import each other (`per_bin_rate_ladder.py:41` imports
+   `duration_aware_history`, which imports `per_bin_rate_model.py` at `:58`; all import `per_bin_design`),
+   so no smaller cut leaves the tree importable. With them: `stop_statistics.py` and `reported/behavior/
+   stops.py` (5c-42 after the answer to 5c-Q5, 5c-43), `history.py`, `rate.py` (the module is then empty:
+   remove it), the `PerBinTerm` and `PerBinRateModelSpec` machinery of `model_specs.py:525-1034`, the
+   catalog rows of 5c-48, `test_covariates.py:127`, the per-bin parts of `test_artifact_exposure.py`, and the
+   fitter check 5c-45 rewritten as the lead answers 5c-Q6.
+5. **Reported values and the question list, in the commit that removes the last builder** (end of step 4):
+   `TAGS["rate"]` goes, 3.3 gets a not-answered status, `TAGS["stay_leave_rate"]` is retagged (5c-41,
+   5c-52), the summary `behavior.json` is rebuilt by `scripts/reported/summarize.py` and
+   `paper/reported_values.tex` and `questions.md` by `make reported-values` (C2 rules: from a clean checkout,
+   `CSR_PROCESSED_DATA_DIR` unset); the removed values are listed in a dated record beside
+   `paper/reported/removed_part3.md`. Until this rebuild the committed `behavior.json` still holds the old
+   values; the tests read its tags, not its builder functions.
+6. **Docs and the last names**: 5c-60 to 5c-63, 5c-49, 5c-50, then the `git grep -n -w` check of task 12
+   for every removed name.
+
+Repository tests that need a change: `tests/repository/test_models_table_mirrors_specs.py` (`EXPECTED` rows
+`:40-53`, `:60-63`, the rate parts of `"Descriptive rungs"` and `"Post-outcome cohort rungs"`),
+`test_no_fork_pools.py:56-67`, `test_data_root_sentinel.py:41`, `test_doc_paths_resolve.py` (every doc
+sentence that names a removed path must leave in the same commit), `test_no_new_script_imports.py` (no rate
+entry in `ALLOWED`; no change), `tests/reported/test_reported_questions.py:201`, `:330` (step 5 above),
+`tests/scripts/workflows/test_run_refits.py:166-256`, `tests/runs/test_fit_provenance.py:155-167`,
+`:492-495`, `tests/runs/test_runs_threads.py:24-26`, `tests/test_paths.py:64`, `:160-182`, `:345-361`.
+
+Removals that touch files the new rate code or other families also edit: `replay_models/visit_design.py`
+(5c-44; tasks 1 and 4), `behavior/design_constants.py` (5c-26, 5c-47; `visit_rate.py` imports it),
+`analysis/behavior/covariates/definitions.py` (5c-48; task 0), `model_specs.py`, `docs/models_table.md` and
+`test_models_table_mirrors_specs.py` (content, Phase 6a), `coefficient_statistics.py` (content, choice,
+coupling, mPFC), `cohort_audit.py` (content, coupling), `reported/behavior/__init__.py`, `inputs.py`,
+`common.py`, `choice.py` (content and choice builders), `reported/questions.py`,
+`scripts/figures/plot_swr_contrast_coefs.py` (content half, 6a-9), `scripts/workflows/run_refits.py`,
+`runs/fit_provenance.py`, `paths.py`, `compare_event_source_models.py` (choice, Phase 7),
+`tests/analysis/replay_models/test_covariate_timing.py` (`covariate_timing` stays and task 5 registers new
+names in it), `docs/development.md` (imported by `CLAUDE.md`), `docs/covariate_dictionary.md`,
+`docs/README.md`, `scripts/README.md`.
+
+### Counts (Phase 5c)
+
+Lines are `wc -l` of whole files, plus estimates (marked ~) for parts of files.
+
+| Family | src files (lines) | script files (lines) | test files (lines) | specs and builders (lines) | Reported values (pending) | Figure files (panels) |
+|---|---|---|---|---|---|---|
+| Per-stop | 1 (597) | 1 (214) | 3 whole (1,005) + parts | ~20 specs + ~63 builder + part of the audit builder | 28 (21) | 0 |
+| Per-bin ladder and stop statistics | 5 (3,144; ~125 move) | 4 (1,495) | 10 whole (3,812) + JSON (339) + parts | ~510 specs + ~1,040 in `rate.py` + 199 `stops.py` | 393 (367) | 4 files (about 23 axes) |
+| History | 4 (2,158; ~65 move) | 2 (515) | 6 whole (1,413) + `test_history.py` (240) | ~125 specs + 256 `history.py` | 30 (30) | 0 |
+| SWR-contrast rate | 2 (1,050) | 1 (513) + ~120 in `plot_swr_contrast_coefs.py` | 3 whole (1,015) + parts | ~200 specs + ~110 builders + ~40 `fit_provenance.py` | 15 (15) | 1 file (1 panel) |
+| Uncertainty rate | 1 (332) | 2 (549) | 3 whole (257) + ~130 in `test_uncertainty_covariates.py` | ~60 specs | 0 | 1 file (one panel per population) |
+| Shared plumbing | `per_bin_design.py` counted above; ~60 in `visit_design.py`; ~150 in `coefficient_statistics.py` | `compare_regression_to_current_fitters.py` rate half (~120, ASK) | `test_no_penalty_equals_current.py` rate half (~70, ASK) | | | |
+| Docs | `rate_models.md` (672), `duration_aware_history_simulation.md` (73), ~300 of `models_table.md`, ~150 elsewhere | | | | | |
+
+Totals: about 20 whole files in `src/` and `scripts/` (about 11,000 lines), about 25 whole test files (about
+8,000 lines) and parts of about 25 more; 466 reported values (433 pending today, none cited in the paper),
+of which 6 dwell and 2 survival values wait on 5c-Q5; 6 figure files outside the paper's lettered figures,
+about 30 axes, none in a main or supplementary figure. Rows of the tables above: REMOVE 39 (5c-12 and 5c-60 each also carry a move), MOVE 4 (5c-12, 5c-21,
+5c-26, 5c-41), ASK 7 (5c-3, 5c-4, 5c-15, 5c-34, 5c-42, 5c-45, 5c-51; 10 questions in the ASK list), KEEP 1
+(5c-64).
+
+### What could not be determined
+
+- Whether `tests/analysis/replay_models/test_visit_design.py` already tests the excluded-time rule on visit
+  bins as `test_artifact_exposure.py` does for the per-bin design (not read); check before removing that
+  test's per-bin part.
+- How "a reported value that loses its source becomes pending" (R8) is written when its builder is gone: the
+  summary format keeps a value only while a builder makes it. This section proposes a dated record of the
+  removed values and a not-answered status for 3.3; the orchestrator or the lead decides.
+- Whether a rebuild of `behavior.json` is allowed in this phase: it reads the content, choice and coupling
+  fits (no old rate output once the builders are gone). It is a read of real results of other families,
+  only copied, not computed.
+- Whether ASK-1's "Move them" (2026-11-20) covers fitting the rate series on the SWR-detector and
+  MUA-detector event sources (5c-Q7).
+- The exact panel count of `plot_uncertainty_rate.py` (one axis per population; the populations come from
+  the fit file, not read).
+- Lines marked ~ are estimates from the line ranges of the definitions, not counted.
