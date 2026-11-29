@@ -53,13 +53,14 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D18 | The stiffness of a curve is chosen by the fit (REML), not fixed by a target of the author | 10:19: "Agree with reml, Log times makes sense if we expect a sharp rise? is that right?" (REML agreed; the log time axis was a question back, answered by the author; it is decided only when the lead says so) |
 | D19 | A drift over the session (a smooth of the trial number) is its own step of the series, before uncertainty; the uncertainty step is reported with and without it | 10:19: "own step" (to: "its own step with both readings reported, or no drift term?") |
 | D20 | Events that follow each other after a short gap are not joined: the events stay as the event rule makes them | 10:19: "events stay as they are" |
-| D21 | The curves over time since arrival (the shared curve and the reward-effect curve) and over time until leaving are fitted on a log time axis, to be tried: the lead's word is "try", so the plain-time fit stays one setting away and the sensitivity to the constant is reported | 10:24: "Okay let's try log time" (after the author's answer: the event rule makes a fast change near arrival and near leaving expected; log time matches where the data are; it costs resolution late in the visit) |
+| D21 | The curves over time since arrival (the shared curve and the reward-effect curve) and over time until leaving are fitted on a log time axis, and log time is the DEFAULT of the series: every reported fit, curve and simulation uses it | 10:24: "Okay let's try log time"; 10:36: "No make log time the default" (after the author had written that plain time "stays one setting away": the author's framing as a trial was wrong) |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
 - R7. D21's axis is `log(t + c)` with c = 0.1 s, and c = 0.05 and 0.25 s as the sensitivity check (the author's
   numbers, from `.claude/research/2026-11-20-regression-prototypes/rate_logtime_penalty/REPORT.md`: simulation,
-  the constant matters little in that range). The axis is one setting of task 3, beside the penalty rule.
+  the constant matters little in that range). The axis is a setting of task 3 whose default is log time (D21); no plain-time reading is reported beside it
+  unless the lead asks for one.
 
 - R1. Value = the belief about the visited well before the outcome: `reward_belief_mean_chosen_arm_preoutcome`
   (`tables/covariate_registry.py:234`). Not the value of switching minus staying. `model_specs.py:1045-1046`
