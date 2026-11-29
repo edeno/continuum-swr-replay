@@ -1734,7 +1734,7 @@ The estimands of the visit rate model, per unit of the fit and over units.
 
 The well-visit time-bin design of the event-rate models.
 
-`arrival_spanning_stop_ids`, `shift_reward_lags_at_outcome`, `interval_coverage_by_bin`, `visit_timebins`
+`arrival_spanning_stop_ids`, `shift_reward_lags_at_outcome`, `interval_coverage_by_bin`, `visit_timebins`, `past_events_in_stop`
 
 ### `src/continuum_swr_replay/decoding/encoding_model.py`
 

@@ -29,10 +29,19 @@ when it starts, and an event starts inside a visit exactly when its start lies
 in an in-visit bin. The rate and the content models analyze the same events.
 
 **At-risk time.** A bin's ``exposure`` is its length less the time inside an
-ongoing event of the modeled kind; a bin with none left is dropped. Events of
-the other kind do not reduce it. An event start is counted in the bin that
-holds the at-risk time just before it (a bin is ``(left, right]`` for counting),
-so an event that starts on a bin edge is counted in the bin that ends there.
+ongoing event of either kind; a bin with none left is dropped. The two kinds
+share one risk set: an event of a kind can start only while no event is
+ongoing, so the bins of the SWR and the No SWR designs are the same bins with
+the same exposure. Events must not overlap; overlapping events are refused. An
+event start of the modeled kind is counted in the bin that holds the at-risk
+time just before it (a bin is ``(left, right]`` for counting), so an event that
+starts on a bin edge is counted in the bin that ends there.
+
+**Event history.** :func:`past_events_in_stop` gives, for each bin, the
+events of either kind in the bin's stop that ended by the bin's left edge, with
+their start and end times and the lags from them: the input of history terms.
+History does not cross a stop boundary: an event in another stop is not a past
+event of the bin.
 
 **Timing.** The two clocks that count down (``time_until_visit_end_s``,
 ``time_until_stretch_end_s``) embed when the animal will next move or leave:
@@ -80,6 +89,7 @@ __all__ = [
     "VISIT_BIN_COLUMNS",
     "arrival_spanning_stop_ids",
     "interval_coverage_by_bin",
+    "past_events_in_stop",
     "shift_reward_lags_at_outcome",
     "visit_timebins",
 ]
@@ -119,8 +129,8 @@ _AFTER_VISIT = "after_visit_at_well"
 
 #: Why an event start has no at-risk time before it: it is at the start of a
 #: piece of analyzed time (a stop's first sample, a first poke-in, a final
-#: poke-out, the end of excluded time), or an event of the kind fills the bin
-#: before it.
+#: poke-out, the end of excluded time), or an event of either kind fills the
+#: bin before it.
 _NOT_AT_RISK_REASONS = (
     "stop_start",
     "poke_in",
@@ -319,9 +329,9 @@ def visit_timebins(
         ``time_since_visit_start_s``, ``time_until_visit_end_s``, and
         ``is_swr`` when ``kind`` is given) and the session columns. Rows of
         other sessions are ignored; a non-empty frame must hold rows of this
-        session (a session with no events passes an empty frame). Only the
-        kind's are counted and reduce the at-risk time; all of them are checked
-        against the visits.
+        session (a session with no events passes an empty frame). Events of
+        every kind reduce the at-risk time; only the kind's are counted; all of
+        them are checked against the visits.
     port_experiences : pd.DataFrame
         The session's port experiences (one per visit, ``experience_id`` 0, 1,
         ... in time order), as the table builders take them
@@ -359,7 +369,7 @@ def visit_timebins(
         - ``bin_start_s``, ``bin_end_s``: the bin's bounds (absolute s); the
           last bin of a piece of analyzed time ends with it.
         - ``exposure``: at-risk seconds, ``bin_end_s - bin_start_s`` less the
-          time inside an event of the kind (> 0).
+          time inside an event of either kind (> 0).
         - ``count``: the starts of the kind's events in the bin.
         - ``time_since_visit_start_s``, ``time_until_visit_end_s``,
           ``time_until_stretch_end_s``: at the bin's center ``c``,
@@ -370,13 +380,13 @@ def visit_timebins(
           (``lagged_trial_rewards``; NaN where fewer are known); lag 1 is the
           last known outcome.
 
-        ``attrs`` holds ``n_bins_not_at_risk`` (bins wholly inside an event of
-        the kind, dropped), ``n_starts_not_at_risk`` (event starts of the kind
-        in those bins, not counted: an event that starts at the start of a
-        piece of analyzed time, a stop's first sample, a first poke-in, a final
-        poke-out or the end of excluded time, and fills the piece's first bin
-        has no at-risk time before it, nor has one that starts right after an
-        event of the kind that fills the bin before it;
+        ``attrs`` holds ``n_bins_not_at_risk`` (bins wholly inside events,
+        dropped), ``n_starts_not_at_risk`` (event starts of the kind in those
+        bins, not counted: an event that starts at the start of a piece of
+        analyzed time, a stop's first sample, a first poke-in, a final poke-out
+        or the end of excluded time, and fills the piece's first bin has no
+        at-risk time before it, nor has one that starts right after an event of
+        either kind that fills the bin before it;
         ``starts_not_at_risk_s`` lists their start times and
         ``n_starts_not_at_risk_by_reason`` counts them by ``stop_start``,
         ``poke_in``, ``poke_out``, ``excluded_end`` and ``after_event``) and
@@ -389,14 +399,15 @@ def visit_timebins(
         If ``stop_table`` holds no stop or more than one session, ``events``
         or ``excluded_intervals`` lacks the session columns or holds rows of
         other sessions only, ``kind`` is unknown, two
-        events of the kind overlap, an event of the kind starts outside every
+        events overlap (of one kind or of the two), an event of the kind starts
+        outside every
         stop's analyzed time, or an event's label disagrees with its bin's
         (the event and stop tables place the visits differently), or a stop's
         or an event's visit times disagree with the port experiences.
 
     Notes
     -----
-    In-visit exposure plus the time of the kind's events inside in-visit
+    In-visit exposure plus the time of all the events inside in-visit
     analyzed time equals the sum of the stop table's ``in_visit_immobile_s``
     (up to the at-risk floor of 1e-5 s per dropped bin). A stop across two
     visits gives bins in both: those in the earlier visit carry its
@@ -451,21 +462,28 @@ def visit_timebins(
     bin_start = piece_start[bin_piece] + left
     bin_end = piece_start[bin_piece] + right
 
-    kind_events = (
-        events if kind is None else events[events["is_swr"] == EVENT_KINDS[kind]]
-    )
-    kind_events = kind_events.sort_values("event_start_s", kind="stable")
-    ev_start = kind_events["event_start_s"].to_numpy(dtype=float)
-    ev_end = kind_events["event_end_s"].to_numpy(dtype=float)
-    if np.any(ev_start[1:] < ev_end[:-1] - _TIME_TOLERANCE_S):
+    # The at-risk time: the bins less the time inside events of either kind.
+    every = events.sort_values("event_start_s", kind="stable")
+    every_start = every["event_start_s"].to_numpy(dtype=float)
+    every_end = every["event_end_s"].to_numpy(dtype=float)
+    if np.any(every_start[1:] < every_end[:-1] - _TIME_TOLERANCE_S):
         raise ValueError(
-            "events of one kind overlap; the at-risk time needs disjoint events"
+            "events overlap (of one kind or of the two); the shared at-risk "
+            "time needs disjoint events"
         )
-
     covered = _covered_by_bin(
-        ev_start, ev_end, piece_start, piece_end, n_bins, first_bin, bin_s=bin_s
+        every_start,
+        every_end,
+        piece_start,
+        piece_end,
+        n_bins,
+        first_bin,
+        bin_s=bin_s,
     )
     exposure = (right - left) - covered
+
+    kind_events = every if kind is None else every[every["is_swr"] == EVENT_KINDS[kind]]
+    ev_start = kind_events["event_start_s"].to_numpy(dtype=float)
 
     # Each start in the bin that holds the at-risk time just before it.
     start_piece = np.searchsorted(piece_start, ev_start, side="right") - 1
@@ -555,7 +573,7 @@ def visit_timebins(
     out.attrs["n_bins_not_at_risk"] = int((~at_risk).sum())
     out.attrs["n_starts_not_at_risk"] = int(lost.sum())
     out.attrs["starts_not_at_risk_s"] = ev_start[lost].tolist()
-    # Why: the start of the piece it starts at, or an event of the kind that
+    # Why: the start of the piece it starts at, or an event of either kind that
     # fills the bin before it.
     at_piece_start = offset < _TIME_TOLERANCE_S
     reason = np.where(
@@ -570,6 +588,110 @@ def visit_timebins(
     }
     out.attrs["n_stops_arrival_spanning"] = int(spans_arrival.sum())
     return out
+
+
+def past_events_in_stop(
+    bins: pd.DataFrame,
+    events: pd.DataFrame,
+    stop_table: pd.DataFrame,
+    *,
+    max_lag_s: float,
+) -> pd.DataFrame:
+    """The past events of each bin, of either kind, inside the bin's stop.
+
+    An event is a past event of a bin when it lies in the bin's stop (its start
+    is inside the stop's span) and it ended by the bin's left edge, at most
+    ``max_lag_s`` before it: ``0 <= bin_start_s - event_end_s <= max_lag_s``.
+    An event that ends inside the bin is not a past event of it (it is ongoing
+    at the bin's left edge); it is a past event of the bins after it. History
+    does not cross a stop boundary. Inside a stop it crosses the visit
+    boundaries and excluded time: an event before the first poke-in is a past
+    event of the in-visit bins after it, and an event dropped by the analyzed-
+    time rule (``analyzed_time.excluded_intervals``) is not in ``events``.
+
+    Parameters
+    ----------
+    bins : pd.DataFrame
+        One session's bins (:func:`visit_timebins`, before or after a
+        selection), with ``stop_id`` and ``bin_start_s``.
+    events : pd.DataFrame
+        The session's events, with ``event_start_s``, ``event_end_s`` and
+        ``is_swr``.
+    stop_table : pd.DataFrame
+        The session's stops, with ``stop_id``, ``stop_start`` and
+        ``stop_end``.
+    max_lag_s : float
+        The longest lag from an event's end to the bin's left edge (s).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (bin, past event), in bin then event-end order:
+        ``bin_index`` (the bin's index label in ``bins``), ``is_swr``,
+        ``event_start_s``, ``event_end_s``, ``lag_from_start_s``
+        (``bin_start_s - event_start_s``) and ``lag_from_end_s``
+        (``bin_start_s - event_end_s``, >= 0).
+
+    Raises
+    ------
+    ValueError
+        If an event's start lies in no stop of ``stop_table``, or a bin's
+        ``stop_id`` is not in it.
+    """
+    require_columns(bins, ["stop_id", "bin_start_s"], "bins (past events)")
+    require_columns(
+        events, ["event_start_s", "event_end_s", "is_swr"], "events (past events)"
+    )
+    require_columns(
+        stop_table, ["stop_id", "stop_start", "stop_end"], "stop_table (past events)"
+    )
+    stops = stop_table.sort_values("stop_start", kind="stable")
+    stop_start = stops["stop_start"].to_numpy(dtype=float)
+    stop_end = stops["stop_end"].to_numpy(dtype=float)
+    stop_ids = stops["stop_id"].to_numpy()
+
+    ordered = events.sort_values("event_end_s", kind="stable")
+    ev_start = ordered["event_start_s"].to_numpy(dtype=float)
+    ev_end = ordered["event_end_s"].to_numpy(dtype=float)
+    ev_stop = (
+        np.searchsorted(stop_start, ev_start + _TIME_TOLERANCE_S, side="right") - 1
+    )
+    in_stop = (ev_stop >= 0) & (
+        ev_start <= stop_end[np.clip(ev_stop, 0, None)] + _TIME_TOLERANCE_S
+    )
+    if not in_stop.all():
+        raise ValueError(
+            f"{int((~in_stop).sum())} event(s) start in no stop (first at "
+            f"{ev_start[~in_stop][0]:.6f} s); the event and stop tables disagree"
+        )
+
+    position = pd.Series(np.arange(len(stop_ids)), index=stop_ids)
+    bin_stop = position.reindex(bins["stop_id"].to_numpy()).to_numpy()
+    if np.isnan(bin_stop.astype(float)).any():
+        raise ValueError("a bin's stop_id is not in stop_table")
+    bin_stop = bin_stop.astype(np.int64)
+    bin_start = bins["bin_start_s"].to_numpy(dtype=float)
+
+    # The candidate events of each bin by their end, then those of its stop.
+    lo = np.searchsorted(ev_end, bin_start - max_lag_s - _TIME_TOLERANCE_S, "left")
+    hi = np.searchsorted(ev_end, bin_start + _TIME_TOLERANCE_S, "right")
+    n_pairs = np.maximum(hi - lo, 0)
+    pair_bin = np.repeat(np.arange(len(bin_start)), n_pairs)
+    pair_event = lo[pair_bin] + (
+        np.arange(len(pair_bin)) - np.repeat(np.cumsum(n_pairs) - n_pairs, n_pairs)
+    )
+    same = ev_stop[pair_event] == bin_stop[pair_bin]
+    pair_bin, pair_event = pair_bin[same], pair_event[same]
+    return pd.DataFrame(
+        {
+            "bin_index": bins.index.to_numpy()[pair_bin],
+            "is_swr": ordered["is_swr"].to_numpy(dtype=bool)[pair_event],
+            "event_start_s": ev_start[pair_event],
+            "event_end_s": ev_end[pair_event],
+            "lag_from_start_s": bin_start[pair_bin] - ev_start[pair_event],
+            "lag_from_end_s": np.maximum(bin_start[pair_bin] - ev_end[pair_event], 0.0),
+        }
+    )
 
 
 def _piece_start_reason(

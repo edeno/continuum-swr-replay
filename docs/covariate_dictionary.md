@@ -616,15 +616,17 @@ excluded time. Columns:
   (missing outside a visit).
 - `bin_start_s`, `bin_end_s` — the bin's bounds (absolute session seconds).
 - `exposure` — at-risk seconds: the bin's length less the time inside an
-  ongoing event of the modeled kind (the other kind's events do not reduce it);
-  a bin with none left is dropped. In-visit exposure plus the kind's event time
-  inside the in-visit analyzed time is the sum of `in_visit_immobile_s`.
+  ongoing event of either kind; a bin with none left is dropped. The two kinds
+  share one risk set, so the SWR and the No SWR designs have the same bins and
+  the same exposure. Events that overlap are refused. In-visit exposure plus
+  the event time of both kinds inside the in-visit analyzed time is the sum of
+  `in_visit_immobile_s`.
 - `count` — the starts of the kind's events in the bin, each in the bin that
   holds the at-risk time just before it (a start on a bin edge goes to the bin
   that ends there). An event that starts at the start of a piece of analyzed
   time (a stop's first sample, a first poke-in, a final poke-out, the end of
-  excluded time) and fills the piece's first bin, or right after an event of the
-  kind that fills the bin before it, has no at-risk time before it and is not
+  excluded time) and fills the piece's first bin, or right after an event of
+  either kind that fills the bin before it, has no at-risk time before it and is not
   counted; `attrs["starts_not_at_risk_s"]` lists them and
   `attrs["n_starts_not_at_risk_by_reason"]` counts them by reason.
 - `time_since_visit_start_s`, `time_until_visit_end_s`,
@@ -641,6 +643,13 @@ excluded time. Columns:
   that began before the visit's first poke-in. Lag 1 is the last known outcome.
   `attrs["n_stops_arrival_spanning"]` counts the stops that contain a first
   poke-in after their start.
+
+The past events of each bin, for history terms, are not columns of the bins:
+`visit_design.past_events_in_stop(bins, events, stop_table, max_lag_s=...)`
+gives one row per bin and past event, with the event's kind (`is_swr`), its
+start and end, and the lags from them to the bin's left edge. A past event is
+an event of either kind in the bin's stop that ended by the bin's left edge.
+History does not cross a stop boundary.
 
 ## G. Base covariate reference
 
