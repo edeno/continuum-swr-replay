@@ -3,7 +3,7 @@
 ``is_after_switch`` is often constant within a session's complete-case cohort,
 which makes the design rank-deficient and rejects the whole session. The
 naming spec ("Immediate switch is not a nuisance adjustment") therefore removes
-it from R1, from the per-bin stop covariates, and retires the M8
+it from the per-bin stop covariates, and retires the M8
 per-bin switch main-effect rung -- while preserving the *dedicated* post-switch
 patch analysis, which uses the flag to define a cohort, not as a coefficient.
 """
@@ -19,14 +19,6 @@ NAMING_SCHEME = (
     Path(__file__).resolve().parents[3]
     / "docs/design/2026-08-21-covariate-naming-scheme.md"
 )
-
-
-def test_per_stop_rate_ladders_drop_the_switch_flag() -> None:
-    for name in ("R0", "R1"):
-        assert (
-            "did_last_completed_trip_switch_patch"
-            not in ms.MODEL_PER_STOP_RATE[name].predictors
-        )
 
 
 def test_stop_covariates_drop_the_switch_flag() -> None:
@@ -76,10 +68,7 @@ def test_naming_ledger_and_model_specs_agree_switch_is_not_a_predictor() -> None
     assert rows, "the rename ledger no longer records the switch flag"
     for _legacy, _action, _canonical, role, _notes in rows:
         assert role == "provenance", "the ledger still calls the flag a predictor"
-    fitted = (
-        *ms.MODEL_PER_STOP_RATE.values(),
-        *ms.MODEL_HIERARCHY.values(),
-    )
+    fitted = (*ms.MODEL_HIERARCHY.values(),)
     for spec in fitted:
         assert "did_last_completed_trip_switch_patch" not in getattr(
             spec, "predictors", ()

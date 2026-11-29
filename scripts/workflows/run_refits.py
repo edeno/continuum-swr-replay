@@ -122,7 +122,6 @@ def _fig(name, cmd, deps=()):
 
 
 _PB = "scripts/replay_models/rate/fit_per_bin_rate_models.py"
-_PS = "scripts/replay_models/rate/fit_per_stop_rate_models.py"
 _DA = "scripts/replay_models/rate/fit_duration_aware_history_rate.py"
 _CL = "scripts/replay_models/content/fit_replay_content_models.py"
 _KC = "scripts/replay_models/content/fit_swr_contrast_content.py"
@@ -161,8 +160,6 @@ RUNS: tuple[Run, ...] = (
     _run("rate.per_bin.all_stops", f"{_PB} --stop-cohort all_stops --workers 16", 16, _RTB),
     # Opt-in: thin (about 50 sessions) and cited nowhere.
     _run("rate.per_bin.in_transit", f"{_PB} --stop-cohort in_transit --workers 10", 10, _RTB, optional=True),
-    _run("rate.per_stop.at_well", f"{_PS} --stop-cohort at_well", 1, _RT),
-    _run("rate.per_stop.all_stops", f"{_PS} --stop-cohort all_stops", 1, _RT),
     _run("coupling.ripple_power", "scripts/replay_models/coupling/fit_swr_power_model.py", 1, _RT),
     # The self- and cross-history on the at-risk design (bins inside an event dropped,
     # history from event onsets and ends): per session, then pooled within animal.

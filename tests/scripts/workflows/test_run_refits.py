@@ -217,13 +217,16 @@ def test_the_table_runs_are_left_out_unless_asked_for():
 
 def test_with_tables_adds_only_the_table_runs_a_selection_needs():
     names = [
-        r.name for r in rr.select(["rate.per_stop.at_well"], False, with_tables=True)
+        r.name
+        for r in rr.select(
+            ["behavior.event_source_suite.non_local"], False, with_tables=True
+        )
     ]
     assert names == [
         "tables.stop_bootstrap",
         "tables.qvals",
         "tables.replay_content",
-        "rate.per_stop.at_well",
+        "behavior.event_source_suite.non_local",
     ]
     names = [
         r.name
@@ -240,7 +243,10 @@ def test_with_tables_adds_only_the_table_runs_a_selection_needs():
 def test_naming_a_table_run_selects_the_runs_that_read_it():
     names = {r.name for r in rr.select(["tables.timebin"])}
     assert "rate.per_bin.at_well" in names and "rate.fig.per_bin_ladder" in names
-    assert not names & {"tables.replay_content", "rate.per_stop.at_well"}
+    assert not names & {
+        "tables.replay_content",
+        "behavior.event_source_suite.non_local",
+    }
 
 
 def test_no_preflight_without_a_table_run():

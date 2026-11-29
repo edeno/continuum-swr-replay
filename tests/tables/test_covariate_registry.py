@@ -142,7 +142,6 @@ def test_fitted_model_specs_do_not_reference_legacy_names() -> None:
         specs.MODEL_PATCH_MUA,
         specs.MODEL_PATCH_SWITCH,
         specs.MODEL_CHOICE,
-        specs.MODEL_PER_STOP_RATE,
     )
     executable = [
         predictor

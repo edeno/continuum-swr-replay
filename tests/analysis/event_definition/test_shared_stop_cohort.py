@@ -28,9 +28,8 @@ from continuum_swr_replay.analysis.replay_models import contrast_aggregation
 from continuum_swr_replay.analysis.replay_models.content import cohort as content_cohort
 from continuum_swr_replay.analysis.replay_models.model_specs import MODEL_HIERARCHY
 from scripts.replay_models.rate import fit_per_bin_rate_models as per_bin_mod
-from scripts.replay_models.rate import fit_per_stop_rate_models as per_stop_mod
 
-RATE_RUNNERS = (per_bin_mod, per_stop_mod)
+RATE_RUNNERS = (per_bin_mod,)
 
 
 def _synthetic_session() -> tuple[pd.DataFrame, pd.DataFrame]:

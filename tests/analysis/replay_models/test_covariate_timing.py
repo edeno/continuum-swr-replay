@@ -137,8 +137,6 @@ def _all_ladder_predictors():
     ):
         for _name, (pr, _scope) in lad.items():
             preds.update(pr)
-    for _name, spec in ms.MODEL_PER_STOP_RATE.items():
-        preds.update(spec.predictors)
     for family in (
         ms.MODEL_HIERARCHY,
         ms.MODEL_HIERARCHY_SWR,

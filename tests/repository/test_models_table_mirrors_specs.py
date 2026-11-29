@@ -47,7 +47,6 @@ EXPECTED: dict[str, frozenset[str]] = {
     "Cross-history coupling, long window — ridge cross-validated (auxiliary)": (
         frozenset(specs.MODEL_CROSS_HISTORY_LONG_RATE)
     ),
-    "Per-stop rate — Family A": frozenset(specs.MODEL_PER_STOP_RATE),
     "Content — arm": frozenset(specs.MODEL_HIERARCHY),
     "Content — patch": frozenset(specs.MODEL_PATCH),
     "ContFrag content — arm": frozenset(specs.MODEL_HIERARCHY_SWR),

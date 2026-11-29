@@ -324,24 +324,6 @@ Mself_long_dur         count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS + C(session)
 Mselfcross_long_dur    count ~ BS_TC + REWBASIS + HISTCOS + OFFCOS + CROSSCOS_1S + XOFFCOS_1S + C(session)
 ```
 
-## Per-stop rate — Family A
-`scripts/replay_models/rate/fit_per_stop_rate_models.py` → `models_per_stop_rate/`
-
-Ordinary Poisson on the per-stop event count with a `log(immobility_duration_s)`
-offset. It carries an intercept, so — unlike the conditional Poisson —
-stop-level constants do not cancel.
-
-```rungs
-R0  n_selected_events ~ 1
-R1  n_selected_events ~ REWBASIS
-```
-
-`R1` is the stop-level analog of the content hierarchy's reward-history axis:
-`R1` vs `R0` tests whether replay *occurrence* tracks reward history at all, and
-is the confound check for whether an `M3` content effect is partly a rate
-effect. Candidate-arm visit recency has no stop-level analog (every trial visits
-some arm), so the ladder stops at `R1`.
-
 ## Content — arm
 `scripts/replay_models/content/fit_replay_content_models.py --hierarchy arm` (per `is_swr` split {all, T, F})
 

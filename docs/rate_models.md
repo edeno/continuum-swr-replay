@@ -36,73 +36,6 @@ one-population null tested against its split.
 > fit unless it is explicitly labeled all-stops. Every number below is read from `paper/reported/behavior.json`. The cohort rule is in
 > [design/cohort_and_timing_rules.md](design/cohort_and_timing_rules.md).
 
-## Family A — per-stop rate (the literature-comparable layer)
-
-- **Spec:** `MODEL_PER_STOP_RATE` (`R0` null, `R1` reward-history
-  raised-cosine basis `reward_history_rcos_0..2` + `reward_history_incomplete`)
-  in
-  [`model_specs.py`](../src/continuum_swr_replay/analysis/replay_models/model_specs.py).
-
-> **Timing definition:** the basis is built from the outcomes physically known
-> at bout start. The newest known outcome names the arrived trip after that
-> trip's feedback boundary and the preceding outcome before it, so the kernel is
-> past-only but is not indexed by a fixed "current" or "previous" trial.
-> Each feature is the bump-weighted reward *fraction* over the lags its bump
-> covers, so it lies in [0, 1] and `exp(coef)` is per unit of that fraction — a
-> 0→1 contrast, not a single-trial indicator. `reward_history_rcos_0` weights
-> the newest outcomes (lags 1–7, weights 1.00, 0.79, 0.54, …) and is the
-> *immediate* component; `_1` spans all ten lags with its peak at lag 3; `_2`
-> spans lags 2–10 and rises to its maximum at lag 10. Interpret them as one
-> outcome-history kernel closed at bout start — read the per-lag effect off the
-> reconstruction (`reward_kernel_basis.png`, and the `rate_kernel_*` values under question 3.3 in
-  [../paper/reported/questions.md](../paper/reported/questions.md)),
-> not off a single coefficient — and do not label the immediate component as
-> uniformly consummatory or previous-trial reward.
-> `reward_history_incomplete` is the **structural-missingness nuisance
-> indicator**: 1 on the stops at the start of an epoch where fewer than two
-> outcomes are yet known (the three features are then zero-filled), 0 elsewhere.
-> The flagged stops form an unbroken prefix of every epoch: a share of
-> <!--v:behavior.stops_reward_history_incomplete_fraction-->0.013<!--/v--> of stops and <!--v:behavior.onsets_reward_history_incomplete_fraction_non_local-->0.015<!--/v--> of non-local onsets.
-> It is carried as a plain main effect wherever the basis is fit — never inside
-> an `is_swr` expansion, never aggregated, never reported — and it is excluded
-> from the separation judgment (`NUISANCE_TERMS`, below).
-- **Cohort:** the well-anchored stops (`--stop-cohort at_well`, the default),
-  then one frozen cohort per session for the whole ladder.
-  `freeze_common_cohort` intersects the complete rows over the union of every
-  `MODEL_PER_STOP_RATE` predictor with a positive `immobility_duration_s`
-  offset, and `fit_per_stop_rate_model` then **raises** on any residual NaN
-  instead of subsetting. `R0` and `R1` are therefore scored on identical stops,
-  which is what makes their ΔAIC a model comparison rather than a cohort
-  comparison. On the shipped fit that cohort costs nothing beyond the occupancy
-  rule — **<!--v:behavior.per_stop_audit_stops_in-->93,560<!--/v-->** well-anchored stops in, <!--v:behavior.per_stop_audit_stops_own_drop-->5<!--/v--> dropped for a missing own
-  predictor, `n_drop_common_cohort_other` <!--v:behavior.per_stop_audit_stops_common_drop-->0<!--/v-->, **<!--v:behavior.per_stop_audit_stops_modeled-->93,555<!--/v-->** modeled on `R0` and
-  <!--v:behavior.per_stop_audit_stops_full-->93,215<!--/v--> on `R1` (<!--v:behavior.per_stop_audit_stops_full_session_excluded-->340<!--/v--> stops in gated-out sessions)
-  (`models_per_stop_rate/all_models_cohort_audit.csv`).
-- **Estimator:** one ordinary Poisson GLM per stop on the event *count*, with a
-  `log(immobility_time)` offset — `exp(coef)` is the multiplicative change in
-  events per **second of immobility**
-  ([`per_stop_rate_model.py`](../src/continuum_swr_replay/analysis/replay_models/rate/per_stop_rate_model.py)).
-- **Runner / output:** `scripts/replay_models/rate/fit_per_stop_rate_models.py` →
-  `Processed-Data/replay_content/models_per_stop_rate/all_models.pkl`.
-- **Cite it for:** the Ambrose 2016 / Sosa 2020 reward-rate comparison (same
-  Poisson-events-per-second estimator) and the **detected-SWR positive
-  control**. The reward history enters as one four-parameter block, so the
-  citable quantity is the block's step, the median per-session `R1 − R0` ΔAIC.
-  On the **well-anchored** cohort — the population the content family is also
-  fit on — that step is **<!--v:behavior.per_stop_delta_aic_animal_non_local-->−4.3<!--/v-->** (non-local), **<!--v:behavior.per_stop_delta_aic_animal_non_local_swr-->−2.6<!--/v-->** (non-local w/ SWR),
-  **<!--v:behavior.per_stop_delta_aic_animal_swr-->−2.7<!--/v-->** (detected SWR) and **<!--v:behavior.per_stop_delta_aic_animal_non_local_no_swr-->+0.88<!--/v-->** (non-local, no SWR) animal-balanced,
-  and **<!--v:behavior.per_stop_delta_aic_session_non_local-->−4.2<!--/v-->** / **<!--v:behavior.per_stop_delta_aic_session_non_local_swr-->−3.1<!--/v-->** / **<!--v:behavior.per_stop_delta_aic_session_swr-->−4.3<!--/v-->** / **<!--v:behavior.per_stop_delta_aic_session_non_local_no_swr-->+0.88<!--/v-->** session-pooled, over <!--v:behavior.per_stop_sessions_non_local-->241<!--/v-->
-  sessions each. The block earns its parameters in three
-  populations but not in the non-SWR one: **<!--v:behavior.per_stop_child_better_fraction_non_local-->74 %<!--/v-->** of sessions are
-  child-better on the pooled non-local stream (<!--v:behavior.per_stop_animals_child_better_non_local-->5<!--/v-->/5 animals) against **<!--v:behavior.per_stop_child_better_fraction_non_local_no_swr-->46 %<!--/v-->**
-  on the non-SWR one (<!--v:behavior.per_stop_animals_child_better_non_local_no_swr-->2<!--/v-->/5 animals), whose median step is on the wrong side of zero.
-  The confound-free statement is Family B's either way. The retired outcome-flag
-  rung's per-stop values are no longer Family-A results and are recorded only as
-  retracted in the retired claims table (`paper/claims_table.md`, in git history).
-
-This is the simple layer: one rate per stop, dwell handled as an exposure
-offset. Its limitation is exactly that offset — see below.
-
 ## Family B — per-bin conditional intensity (the confound-free layer)
 
 - **Spec:** `MODEL_PER_BIN_RATE`, a **point-process GLM
@@ -209,8 +142,7 @@ offset. Its limitation is exactly that offset — see below.
   kernel by lag and each rung's change in AIC from M0 are not, and each
   script's docstring names which are.
 
-  The two rate fitters — `scripts/replay_models/rate/fit_per_bin_rate_models.py` and
-  `scripts/replay_models/rate/fit_per_stop_rate_models.py` — each write an `<artifact>.provenance.json`
+  The rate fitter `scripts/replay_models/rate/fit_per_bin_rate_models.py` writes an `<artifact>.provenance.json`
   sidecar beside the artifact recording the git hash, the estimator, the command line, and
   the SHA-256 / mtime / covariate-schema version of each input table. Readers
   re-hash those inputs and **refuse a stale fit** — one whose input tables have

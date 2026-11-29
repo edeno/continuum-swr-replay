@@ -7,8 +7,6 @@ Single source of truth for every model family, each a dict of
   hierarchy, conditional Poisson on per-arm timebin counts.
 - ``MODEL_PATCH`` (+ ``_SWR`` / ``_MUA`` / ``_SWITCH``) — patch-level
   conditional Poisson (9 arms collapsed to 3 patches).
-- ``MODEL_PER_STOP_RATE`` — ordinary Poisson on per-stop event counts
-  (different estimator; see its section below).
 - ``MODEL_PER_BIN_RATE`` — the per-bin conditional-intensity ladder, with
   the auxiliary per-bin models ``MODEL_CROSS_HISTORY_RATE`` and its duration-aware twin
   ``MODEL_CROSS_HISTORY_DURATION_RATE`` fit by their own runners.
@@ -23,8 +21,7 @@ Defining constraint for the conditional-Poisson **arm and patch**
 hierarchies: only arm-varying predictors are identifiable — event-level
 constants (time since stop start, is_swr, etc.) cancel in the within-event
 normalization and appear only as interactions with arm-varying predictors.
-That rule does NOT apply to ``MODEL_PER_STOP_RATE`` (ordinary Poisson, carries
-an intercept) or ``MODEL_CHOICE``; see their own sections.
+That rule does NOT apply to ``MODEL_CHOICE``; see its own section.
 
 The design-decision narrative — why each rung carries the predictors it does,
 which predictors are excluded and why, and the reversed reasoning and retracted
@@ -84,7 +81,6 @@ __all__ = [
     "MODEL_PATCH_SWITCH",
     "MODEL_PATCH_SWR",
     "MODEL_PER_BIN_RATE",
-    "MODEL_PER_STOP_RATE",
     "ModelSpec",
     "N_ARM_CATEGORIES",
     "PER_BIN_DESIGN",
@@ -431,61 +427,6 @@ MODEL_PATCH_SWITCH: dict[str, ModelSpec] = {
 }
 
 
-# ── Rate models ──
-#
-# A DIFFERENT estimator from the arm/patch hierarchies: an ordinary
-# Poisson on the selected per-stop event count (``n_selected_events``) with a
-# ``log(immobility_duration_s)`` offset, fit by
-# ``per_stop_rate_model.fit_per_stop_rate_model``.
-# It carries an intercept, so — unlike the conditional Poisson —
-# stop-level constants do NOT cancel and ``is_after_*`` are valid
-# main effects.
-#
-# ``predictors=()`` for R0 means intercept-only (the offset is always
-# included by the fitter). Current-outcome indicators are intentionally absent
-# from R1: they are post-outcome quantities and do not have a stable
-# trial-relative relationship to the bout-start reward-history covariates.
-#
-# R1 carries the whole reward history in three numbers: the known-outcome lag
-# vector projected onto the log-spaced raised-cosine basis
-# (``REWARD_HISTORY_COLUMNS``) plus the structural-missingness indicator
-# ``REWARD_HISTORY_INCOMPLETE``. The ladder stops there. Why — the content
-# ladder's M3 analogy, the dropped ``is_swr_stop`` term, and the deferred
-# block-level rung: ``docs/design/model_history.md`` § "Per-stop rate ladder".
-
-MODEL_PER_STOP_RATE: dict[str, ModelSpec] = {
-    "R0": ModelSpec(
-        name="R0",
-        predictors=(),
-        description="Null (intercept-only baseline event rate)",
-        parent=None,
-    ),
-    "R1": ModelSpec(
-        name="R1",
-        # The reward-history basis is closed at the **outcome** clock: the
-        # lag vector holds outcomes already observable at bout start, so lag 1
-        # can be the arrived trip's outcome after its physical feedback
-        # boundary or the preceding known outcome before it. Past-only, but not
-        # a fixed trial-relative index.
-        #
-        # ``reward_history_incomplete`` is the structural-missingness nuisance
-        # main effect for stops whose slowest bump has no known outcome in its
-        # support (fewer than two known outcomes, features zero-filled). It is
-        # fit, never reported.
-        #
-        # The immediate-switch flag was removed from this general-purpose
-        # reward-history ladder: it is often constant within a session's
-        # complete-case cohort, which makes the design rank-deficient and
-        # rejects the whole session. See the naming spec's "Immediate switch
-        # is not a nuisance adjustment" section; a dedicated switch analysis
-        # uses ``patch_switch_fraction_last5_completed_trips`` instead.
-        predictors=(*REWARD_HISTORY_COLUMNS, REWARD_HISTORY_INCOMPLETE),
-        description="+ reward history (raised-cosine basis over the last 10 known outcomes)",
-        parent="R0",
-    ),
-}
-
-
 # ── Per-bin conditional-intensity ladder (Family B) ──
 #
 # A point-process GLM conditional-intensity ladder (Truccolo-Eden-Brown 2005):
@@ -494,8 +435,7 @@ MODEL_PER_STOP_RATE: dict[str, ModelSpec] = {
 #                  + sum(beta * covariates)
 #
 # fit on the canonical (stop x bin) design from
-# :func:`per_bin_design.aggregate_to_timebins`. Unlike ``MODEL_PER_STOP_RATE`` (one
-# row per stop, ``log(immobility_duration_s)`` dwell offset), every model here is one
+# :func:`per_bin_design.aggregate_to_timebins`. Every model here is one
 # row per (stop, ``RATE_BIN_S``-wide bin) with an equal-exposure ``log(exposure)``
 # offset, so the within-stop time course is modeled explicitly by a spline
 # rather than averaged into a per-stop dwell correction.

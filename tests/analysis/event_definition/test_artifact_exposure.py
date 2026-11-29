@@ -823,7 +823,6 @@ def test_every_fit_runner_reading_swr_columns_checks_its_tables_source():
     test above requires it to check."""
     runners = _fit_runners()
     assert {path.name for path in runners} >= {
-        "fit_per_stop_rate_models.py",
         "fit_per_bin_rate_models.py",
         "fit_replay_content_models.py",
         "fit_swr_contrast_content.py",

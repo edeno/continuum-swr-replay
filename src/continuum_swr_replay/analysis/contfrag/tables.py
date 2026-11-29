@@ -756,8 +756,7 @@ def build_contfrag_stop_table(
     ``occupancy_well_arm``, ``current_patch`` and ``is_stay``), as in the
     NonLocal stop table.
 
-    The table carries every column the shared per-stop rate ladder
-    (``MODEL_PER_STOP_RATE``) reads: the reward-history basis
+    The table carries the reward-history basis
     ``reward_history_rcos_0..2`` and its flag ``reward_history_incomplete``,
     computed at bout start by ``reward_history_basis_features`` exactly as in
     the NonLocal stop table. The NonLocal table's other columns

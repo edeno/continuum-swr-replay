@@ -489,7 +489,6 @@ def _names_bound_to(path: Path, function: str) -> set[str]:
 # ``test_content_contrast_fits_record_every_table_they_read`` covers it.
 FITTERS = [
     RATE / "fit_per_bin_rate_models.py",
-    RATE / "fit_per_stop_rate_models.py",
 ]
 # (reader, the function that returns its input mapping, the fitter that writes
 # what it reads: a script, whose ``fit_input_paths()`` it records, or the

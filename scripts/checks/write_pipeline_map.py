@@ -117,7 +117,6 @@ STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "*/analysis/behavior/history_basis.py",
             "*/analysis/replay_models/per_bin_design.py",
             "*/analysis/replay_models/rate/per_bin_rate_model.py",
-            "*/analysis/replay_models/rate/per_stop_rate_model.py",
             "*/analysis/replay_models/content/dirichlet_multinomial.py",
             "*/analysis/replay_models/choice/choice_prediction.py",
             "*/analysis/replay_models/choice/shuffles.py",

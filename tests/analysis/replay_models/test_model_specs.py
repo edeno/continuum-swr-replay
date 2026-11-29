@@ -52,11 +52,7 @@ def test_the_per_bin_ladders_share_no_rung_name() -> None:
 
 def _all_shipped_formulas() -> dict[str, str]:
     """Every fitted-model expression this module ships, keyed by rung name."""
-    out = {
-        name: " + ".join(spec.predictors)
-        for name, spec in ms.MODEL_PER_STOP_RATE.items()
-    }
-    out.update({name: spec.formula() for name, spec in ALL_PER_BIN_SPECS.items()})
+    out = {name: spec.formula() for name, spec in ALL_PER_BIN_SPECS.items()}
     return out
 
 
@@ -73,16 +69,6 @@ def test_no_shipped_need_list_asks_for_the_retired_reward_encodings() -> None:
         for col in need:
             for retired in RETIRED_PREDICTORS:
                 assert retired not in col, f"{name}: {col}"
-
-
-def test_per_stop_ladder_is_the_null_plus_the_basis_rung() -> None:
-    assert list(ms.MODEL_PER_STOP_RATE) == ["R0", "R1"]
-    assert ms.MODEL_PER_STOP_RATE["R0"].predictors == ()
-    assert ms.MODEL_PER_STOP_RATE["R1"].predictors == (
-        *design_constants.REWARD_HISTORY_COLUMNS,
-        design_constants.REWARD_HISTORY_INCOMPLETE,
-    )
-    assert ms.MODEL_PER_STOP_RATE["R1"].parent == "R0"
 
 
 def test_per_bin_ladder_reward_rungs_carry_the_basis() -> None:

@@ -376,7 +376,7 @@ the rate at which events start while none is ongoing; Family A's are events per
 second of stop. See
 [docs/rate_models.md](rate_models.md) for which family to cite for what,
 the M0–M9 ladder, and the point-process model-checking. Runners:
-`scripts/replay_models/rate/fit_per_stop_rate_models.py`, `scripts/replay_models/rate/fit_per_bin_rate_models.py`;
+`scripts/replay_models/rate/fit_per_bin_rate_models.py`;
 plotter: `scripts/replay_models/rate/plot_per_bin_rate_models.py`.
 
 ### Loading data for a session

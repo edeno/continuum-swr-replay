@@ -718,12 +718,6 @@ Per-bin conditional-intensity Poisson model for replay event onsets (Family B).
 
 `freeze_per_bin_cohort`, `apply_arrival_window`, `require_frozen_per_bin_design`, `fit_per_bin_rate_model`, `fit_per_bin_glm`, `cross_validate_per_bin_rate_model`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/per_stop_rate_model.py`
-
-Poisson rate model for replay event occurrence.
-
-`fit_per_stop_rate_model`, `cross_validate_per_stop_rate_model`, `incomplete_stops`, `fit_per_stop_rate_hierarchy`, `fit_event_source_rate_hierarchy`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/ridge_history_cv.py`
 
 Ridge-penalized, cross-validated self vs self+cross history comparison.
@@ -1547,12 +1541,6 @@ Duration-aware self- and cross-history of the per-bin event rate.
 ### `scripts/replay_models/rate/fit_per_bin_rate_models.py`
 
 Fit the per-bin conditional-intensity ladder (Family B) and persist it.
-
-`fit_input_paths`, `main`
-
-### `scripts/replay_models/rate/fit_per_stop_rate_models.py`
-
-Fit the per-stop replay-rate hierarchy (R0-R1) and persist it.
 
 `fit_input_paths`, `main`
 

@@ -1,14 +1,9 @@
-"""The ContFrag stop table carries every column the per-stop rate ladder reads.
+"""The ContFrag stop table carries the reward-history basis of the NonLocal one.
 
-R6 ran the event-source comparison on the ContFrag SWR and MUA stop tables.
-Its ``rate_hierarchy`` block fit 0 of 242 sessions and the run still exited 0:
-the tables lacked the reward-history basis that ``MODEL_PER_STOP_RATE``'s R1
-reads, and each session was only recorded with status ``missing_columns``.
-
-These tests pin the builder half of the fix. The ContFrag stop table carries
-the ladder's predictors, computed by the same helper as the NonLocal stop
-table, also when the session has no immobility bout. The comparison's hard
-error for a missing column is tested in ``test_per_stop_rate_model.py``.
+The ContFrag SWR and MUA stop tables once lacked the reward-history basis
+columns, so no model that reads them could be fit on those tables. These tests
+pin that the ContFrag stop table carries them, computed by the same helper as
+the NonLocal stop table, also when the session has no immobility bout.
 
 The session reuses the dot frame and graph of ``test_artifact_exposure.py``,
 which builds both stop tables from one input. Four trips with mixed outcomes
@@ -34,10 +29,6 @@ from continuum_swr_replay.analysis.contfrag.tables import (
     build_contfrag_stop_table,
 )
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
-from continuum_swr_replay.analysis.replay_models.model_specs import MODEL_PER_STOP_RATE
-from continuum_swr_replay.analysis.replay_models.rate.per_stop_rate_model import (
-    fit_event_source_rate_hierarchy,
-)
 from tests.analysis.event_definition.test_artifact_exposure import TIME, _graph
 from tests.analysis.event_definition.test_artifact_exposure import _dot as _exposure_dot
 from tests.support._port_experience_fixtures import port_experiences_from_trials
@@ -90,28 +81,10 @@ def _stop_tables() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return contfrag, nonlocal_, experiences
 
 
-def test_the_contfrag_stop_table_carries_every_per_stop_rate_predictor():
-    contfrag, _, _ = _stop_tables()
-    predictors = {
-        predictor
-        for spec in MODEL_PER_STOP_RATE.values()
-        for predictor in spec.predictors
-    }
-
-    assert predictors, "the per-stop rate ladder reads no predictor"
-    assert sorted(predictors - set(contfrag.columns)) == []
-
-
-def test_the_comparison_rate_block_accepts_the_contfrag_stop_table():
-    """The block's own required columns, not a copy of them, are checked."""
+def test_the_contfrag_stop_table_carries_the_reward_history_columns():
     contfrag, _, _ = _stop_tables()
 
-    # The check is that this call does not raise. The fixture's one session has
-    # fewer stops than the block's minimum, so it is not fit.
-    _, provenance = fit_event_source_rate_hierarchy(contfrag, "SWR")
-
-    assert len(provenance) == 1
-    assert set(provenance["status"]) == {"too_few_units"}
+    assert sorted(set(REWARD_HISTORY) - set(contfrag.columns)) == []
 
 
 def test_its_reward_history_is_the_nonlocal_stop_tables():
