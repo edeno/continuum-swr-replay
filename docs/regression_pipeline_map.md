@@ -1728,7 +1728,7 @@ The visit rate model's scenario list for the simulation engine.
 
 The visit rate model's curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `unit_estimands`, `settings_id`, `summarize_estimands`, `lag_curves`, `difference_curves`, `lag_curve_band`, `difference_curve_band`
+`axis_count_table`, `unit_estimands`, `settings_id`, `summarize_estimands`, `clock_curves`, `lag_curves`, `difference_curves`, `lag_curve_band`, `difference_curve_band`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 

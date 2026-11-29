@@ -1315,9 +1315,29 @@ curves' centering on Q2's window (each curve sums to zero over its outcome's row
 arrival); `terms.Smooth.center_on`, which no other model used. Kept, for every curve: the data counts
 along its axis (`visit_rate.axis_counts`, in each record; `visit_rate_statistics.axis_count_table`): the
 visits and at-risk seconds of each last outcome at each 0.1 s point of a clock (the last point holds the
-rows at or beyond it, where the clock is clamped) and, for model D, at each lag. The curves, their bands,
-the difference curve and the fit are not changed. The coefficient form's one value, the reward
-coefficient, stays; it has no declared test. The list of removed names is in
+rows at or beyond it, where the clock is clamped) and, for model D, at each lag. The clock curves are
+returned per unit with their bands by `visit_rate_statistics.clock_curves` (each curve is centered, so
+only its shape has a meaning), the difference curve by `difference_curves`. The fits of the coefficient
+form and of model D are unchanged exactly (the review's `probe_kept.py`: differences of 0.0). The
+by-outcome form's curves move through the weak penalty, because the centering moved (the review's
+simulation numbers, SD 2): with full support by up to 0.004 where the data are and 0.106 beyond 10 s;
+with thin support after an omission by up to 0.21 over 1 to 3.9 s and 3.6 over 3.9 to 10 s. The
+coefficient form's one value, the reward coefficient, stays; it has no declared test.
+
+The declared family goes from 39 tests to 27 (13 estimands to 9, each for SWR, No SWR and their
+difference). That changes the denominator of a false-discovery correction over the declared tests. No
+code applies such a correction today; the question is listed for the lead for when the content model
+resumes, and is not decided here.
+
+Left in the code, each failing loudly, as work for the step-table task:
+
+- `visit_rate_scenarios.poisson_projection(by_outcome=True)` and `Projection.arrival_at`, `leaving_at`:
+  no caller in `src/` now.
+- The by-outcome entries of `visit_rate_simulation.CLOCK_TARGETS`: a run of that form is refused, so
+  only `calibrate_clocks` called directly reaches them.
+- `visit_rate_simulation.Config.reward_form`, which has one allowed value.
+- The names `visit_rate.declared_contrasts`, `SECONDARY_ESTIMAND` and `require_declared_penalized`, which
+  name a declared test or a secondary value that no longer exists. The list of removed names is in
 `docs/history/2026-module-moves.md`.
 
 **What the centering change does (simulation numbers on synthetic rows, 2026-11-29; not results).** With
@@ -1330,11 +1350,25 @@ largest change of the fitted difference curve was 0.0009 when the visits after a
 12 s (a standard error of about 0.27). When every visit after an omission ends before 3.9 s it was 0.014
 over 0 to 3.5 s, 1.5 over 0 to 10 s and 4.5 over the whole clock, where the curve after an omission has no
 rows; the outcome coefficient's edf was 0.06 with the window centering and 1.00 with the row centering.
-With the row centering a unit's difference curve again depends on the other units in the pooled design
-(the constraint is computed on the pooled rows), through the weak penalty only. On the same synthetic
-animal fitted alone and beside a second animal (fit by animal, SD 2), its difference curve moved by at
-most 0.0005 with full support; with its visits after an omission all shorter than 3.9 s, by at most
-0.006 over 0 to 3.5 s and 2.6 over the whole clock, where its standard error was about 17.
+With the row centering a unit's difference curve again depends on the other units in the run (the
+constraint is computed on the pooled rows of every session given), through the weak penalty only. The
+size depends on the configuration (simulation numbers, synthetic rows, SD 2):
+
+- One animal of two sessions fitted alone and beside a second animal (fit by animal, 80 visits a
+  session): at most 0.0005 with full support; with the first animal's visits after an omission all
+  shorter than 3.9 s, at most 0.006 over 0 to 3.5 s and 2.6 over the whole clock, where its standard
+  error was about 17.
+- The review's probe (`probe_pool.py`: one session whose visits after an omission all end before 3.9 s,
+  fit by session, alone and beside five other sessions of three animals, 60 visits a session): 0.237 over
+  0 to 3.5 s (about 0.56 of its standard error there), 0.387 over 0 to 3.9 s and 8.57 over 3.9 to 10 s.
+  At a prior SD of 100 the same moves were 0.0005 and 0.019; with the window centering, 0.0000.
+- With the outcome coefficient unpenalized the unit's curve is the same alone and beside other units, to
+  1e-8 (`test_visit_rate.py::test_an_unpenalized_units_difference_curve_does_not_depend_on_the_other_units`;
+  the dependence at SD 2 is pinned as the present state by
+  `test_with_the_weak_penalty_a_units_difference_curve_depends_on_the_other_units`).
+
+Until the question of the weak penalty is settled, a unit's by-outcome difference curve is not
+independent of the other units in the run, also where the unit has data.
 
 **Open (the implementer's notes, for the lead).**
 

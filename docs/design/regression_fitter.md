@@ -718,11 +718,20 @@ the visits after an omission last 1.5 to 12 s (standard error about 0.27); 0.014
 3.5 s, 1.5 over 0 to 10 s and 4.5 over the whole clock when every visit after an omission
 ends before 3.9 s, where the curve after an omission has no rows. There the outcome slope's
 edf was 0.06 with the window centering and 1.00 with the row centering. Through the weak
-penalty a unit's difference curve also depends on the other units' rows in the pooled
-design: by at most 0.0005 with full support, and by up to 2.6 where the unit has no rows
-after an omission (the same synthetic rows, a second animal added). With no tested window
-the weak penalty only keeps the fit finite; whether it stays is open
-(`visit_rate.WEAK_PRIOR_SD`).
+penalty a unit's difference curve also depends on the other units in the run (the
+constraint is computed on the pooled rows of every session given), also where the unit has
+data; the size depends on the configuration (simulation numbers, synthetic rows, SD 2). A
+second animal added beside the one above moved its curve by at most 0.0005 with full
+support, and with thin support after an omission by 0.006 over 0 to 3.5 s and 2.6 over the
+whole clock. In the review's probe (one session with every visit after an omission shorter
+than 3.9 s, fit by session, alone and beside five other sessions) it moved by 0.237 over 0
+to 3.5 s (about 0.56 of its standard error), 0.387 over 0 to 3.9 s and 8.57 over 3.9 to
+10 s; at a prior SD of 100 by 0.0005 and 0.019. With the outcome coefficient unpenalized it
+does not move (1e-8,
+`test_visit_rate.py::test_an_unpenalized_units_difference_curve_does_not_depend_on_the_other_units`).
+Until the question of the weak penalty is settled, a unit's by-outcome difference curve is
+not independent of the other units in the run. With no tested window the weak penalty only
+keeps the fit finite; whether it stays is open (`visit_rate.WEAK_PRIOR_SD`).
 
 In a unit with no visit after an omission the curve after an omission has zero columns and
 fails the support rule, the outcome slope fails it too, and the unit is fitted (no shared
