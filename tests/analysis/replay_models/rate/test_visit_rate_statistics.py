@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -386,10 +387,48 @@ def test_a_thin_window_keeps_its_value_and_its_counts(
     assert (strict["min_visits"] == MIN_UNITS).all()
     assert strict.loc[("Q2-onset", "SWR"), "n_units_below_min_visits"] == 0
     assert strict.loc[("Q2-onset", "SWR"), "n_units"] == 3
+    # Q7a reads no window (both counts NaN) and Q1 reads one outcome (the
+    # other count NaN): a NaN count passes, so both stay in.
+    for estimand_id in ("Q1", "Q7a"):
+        assert strict.loc[(estimand_id, "SWR"), "n_units"] == 3, estimand_id
+        assert strict.loc[(estimand_id, "SWR"), "n_units_below_min_visits"] == 0
     for tested in ("SWR", DIFFERENCE):
         assert strict.loc[("Q2", tested), "n_units_below_min_visits"] == 3
         assert strict.loc[("Q2", tested), "n_units"] == 0
         assert np.isnan(strict.loc[("Q2", tested), "estimate"])
+
+
+@pytest.mark.parametrize("prior_sd", [1.0, 4.0])
+def test_q2_without_omission_visits_in_its_window_returns_to_its_prior(
+    make_visit_rows, cohort_of, prior_sd
+) -> None:
+    """Every visit after an omission ends before Q2's window (1.5 to 3.9
+    s): Q2 keeps a finite value, but its standard error is about the weak
+    prior's SD (at least 0.8 of it), because the outcome coefficient, which
+    is Q2, is held only by its Normal(0, SD) prior there."""
+    rng = np.random.default_rng(11)
+    cohort = {}
+    for i in range(3):
+        key = (f"rat{i}", "20200101", "02_r1")
+        rows = make_visit_rows(
+            key,
+            n_visits=80,
+            seed=110 + i,
+            length_s=(1.5, 12.0),
+            omission_length_s=(1.5, 3.9),
+        )
+        truth = scenarios.constant_ratio(rows, CLOCKS, log_ratio=0.3, total=500)
+        rows["count"] = rng.poisson(truth.expected).astype(float)
+        cohort[key] = cohort_of(rows, "SWR")
+    settings = vr.VisitRateSettings(fit_by="session", weak_prior_sd=prior_sd)
+    fit = vr.fit_visit_rate(
+        cohort, model="A", kind="SWR", settings=settings, allow_provisional="test"
+    )
+    q2 = unit_estimands(fit).query("estimand_id == 'Q2'")
+    assert len(q2) == 3
+    assert (q2["visits_omitted"] == 0).all()
+    assert np.isfinite(q2["estimate"]).all()
+    assert (q2["se"] >= 0.8 * prior_sd).all(), q2["se"].tolist()
 
 
 def test_the_difference_curve_and_its_band(cohort) -> None:
@@ -423,23 +462,118 @@ def test_the_difference_curve_and_its_band(cohort) -> None:
     assert band.estimate.shape == grid.shape and np.all(band.low < band.high)
 
 
-def _animal_values(kind: str, visits_omitted: list[int]) -> pd.DataFrame:
-    """Hand-made Q2 values of five animals at the animal unit."""
+def _animal_values(
+    kind: str,
+    visits_omitted: list[float],
+    visits_rewarded: list[float] | float = 20,
+    estimate: list[float] | None = None,
+    estimand_id: str = "Q2",
+) -> pd.DataFrame:
+    """Hand-made values of one estimand of ``len(visits_omitted)`` animals
+    at the animal unit."""
+    n = len(visits_omitted)
     return pd.DataFrame(
         {
-            "animal": [f"rat{a}" for a in range(5)],
+            "animal": [f"rat{a}" for a in range(n)],
             "session_date": "",
             "epoch": "",
             "fit_by": "animal",
             "kind": kind,
-            "estimand_id": "Q2",
-            "estimate": np.linspace(0.1, 0.5, 5),
+            "estimand_id": estimand_id,
+            "estimate": np.linspace(0.1, 0.5, n) if estimate is None else estimate,
             "variance": 0.01,
             "se": 0.1,
             "visits_omitted": visits_omitted,
-            "visits_rewarded": 20,
+            "visits_rewarded": visits_rewarded,
             "settings": "same",
         }
+    )
+
+
+def _summary_of(*tables: pd.DataFrame, **kwargs) -> pd.DataFrame:
+    return summarize_estimands(
+        pd.concat(tables), n_draws=100, seed=0, **kwargs
+    ).set_index(["estimand_id", "tested"])
+
+
+def test_the_threshold_reads_the_rewarded_count_too() -> None:
+    """A unit whose rewarded count is below the threshold is left out, its
+    omitted count above it."""
+    swr = _animal_values("SWR", [20] * 5, visits_rewarded=[20, 3, 20, 20, 20])
+    no_swr = _animal_values("No SWR", [20] * 5)
+    strict = _summary_of(swr, no_swr, min_visits=5)
+    assert strict.loc[("Q2", "SWR"), "n_units_below_min_visits"] == 1
+    assert strict.loc[("Q2", "SWR"), "n_units"] == 4
+    assert strict.loc[("Q2", DIFFERENCE), "n_units"] == 4
+
+
+def test_a_nan_count_passes_any_threshold() -> None:
+    """A count NaN is an outcome the contrast does not read: Q7a (both NaN)
+    and a Q1-like read (the rewarded count NaN) stay in at a high
+    threshold."""
+    tables = []
+    for kind in ("SWR", "No SWR"):
+        tables.append(
+            _animal_values(
+                kind, [np.nan] * 5, visits_rewarded=np.nan, estimand_id="Q7a"
+            )
+        )
+        tables.append(
+            _animal_values(kind, [30] * 5, visits_rewarded=np.nan, estimand_id="Q1")
+        )
+    strict = _summary_of(*tables, min_visits=5)
+    for estimand_id in ("Q7a", "Q1"):
+        for tested in ("SWR", "No SWR", DIFFERENCE):
+            row = strict.loc[(estimand_id, tested)]
+            assert row["n_units"] == 5 and row["n_units_below_min_visits"] == 0
+    high = _summary_of(*tables, min_visits=1000)
+    assert high.loc[("Q7a", "SWR"), "n_units"] == 5
+    assert high.loc[("Q1", "SWR"), "n_units"] == 0
+
+
+def test_a_value_without_an_estimate_is_not_counted_as_below() -> None:
+    """A unit whose estimate is NaN is counted ``n_units_without_value``,
+    not ``n_units_below_min_visits``, whatever its counts."""
+    swr = _animal_values(
+        "SWR", [0, 20, 20, 20, 20], estimate=[np.nan, 0.1, 0.2, 0.3, 0.4]
+    )
+    no_swr = _animal_values("No SWR", [20] * 5)
+    strict = _summary_of(swr, no_swr, min_visits=5)
+    for tested in ("SWR", DIFFERENCE):
+        row = strict.loc[("Q2", tested)]
+        assert row["n_units_below_min_visits"] == 0, tested
+        assert row["n_units_without_value"] == 1, tested
+        assert row["n_units"] == 4, tested
+    assert strict.loc[("Q2", "No SWR"), "n_units_without_value"] == 0
+
+
+def test_a_unit_one_kind_lacks_is_counted_without_value() -> None:
+    """Five animals of SWR against four of No SWR: the difference has four
+    units and counts the fifth as without a value; no pandas warning."""
+    swr = _animal_values("SWR", [20] * 5)
+    no_swr = _animal_values("No SWR", [20] * 4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for min_visits in (0, 5):
+            summary = _summary_of(swr, no_swr, min_visits=min_visits)
+            difference = summary.loc[("Q2", DIFFERENCE)]
+            assert difference["n_units"] == 4
+            assert difference["n_units_without_value"] == 1
+            assert difference["n_units_below_min_visits"] == 0
+            assert summary.loc[("Q2", "SWR"), "n_units_without_value"] == 0
+            assert summary.loc[("Q2", "No SWR"), "n_units_without_value"] == 0
+
+
+@pytest.mark.parametrize("bad", [np.nan, 2.5, 5.0, True, False, -1])
+def test_min_visits_must_be_a_non_negative_integer(bad) -> None:
+    """NaN, a float, a bool and a negative number are refused."""
+    swr = _animal_values("SWR", [20] * 5)
+    no_swr = _animal_values("No SWR", [20] * 5)
+    with pytest.raises(ValueError, match="min_visits"):
+        _summary_of(swr, no_swr, min_visits=bad)
+    assert (
+        _summary_of(swr, no_swr, min_visits=np.int64(5)).loc[("Q2", "SWR"), "n_units"]
+        == 5
     )
 
 

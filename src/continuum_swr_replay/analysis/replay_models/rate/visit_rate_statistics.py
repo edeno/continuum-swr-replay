@@ -18,8 +18,12 @@ beside each value: the fewest visits and at-risk seconds of each outcome over
 the parts it reads. No threshold is applied before the summary over units
 (the thirtieth round, 2026-11-29): a value whose window has few visits keeps
 its value, and the threshold is an argument of :func:`summarize_estimands`
-(``min_visits``; by default none). Each summary row records the threshold and
-the units it left out (``n_units_below_min_visits``).
+(``min_visits``; by default none). Where a part of a window has no visits of
+an outcome, the kept value is held by the weak prior, not by data
+(:func:`unit_estimands`), and the summary weighs it as any other unless a
+threshold is given. Each summary row records the threshold, the units it
+left out (``n_units_below_min_visits``) and the units without a finite value
+(``n_units_without_value``).
 
 Over units, each estimand is summarized for each kind and for the difference
 (the window tests Q2 and Q2-onset only at the animal unit, where they are
@@ -160,6 +164,18 @@ def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
         none). The value is computed whatever the counts. It is NaN only for
         a unit without a kept fit (not converged, or a ``no_fit`` cause) or
         with a coefficient the contrast uses left out by the fitter.
+
+        Where a part of a window has no visits of an outcome
+        (``visits_omitted`` or ``visits_rewarded`` 0), the value is not an
+        estimate from data there. Each arrival curve is centered on Q2's
+        window, and the second-difference penalty does not set a curve's
+        mean over a part without rows, so the outcome coefficient (which is
+        Q2) is held by its Normal(0, SD) weak prior: Q2 is near 0 and its
+        standard error is near the prior SD
+        (``VisitRateSettings.weak_prior_sd``). A synthetic check of the
+        review, 2026-11-29 (3 synthetic sessions, omission visits that end
+        before the window): a standard error of 0.99, 1.94 and 3.59 at prior
+        SDs of 1, 2 and 4, against about 0.13 with full support.
     """
     if fit.model != "A":
         raise ValueError(f"the declared estimands are model A's, not {fit.model}'s")
@@ -267,9 +283,9 @@ def _summary(
     min_visits: int,
 ) -> dict[str, float | str]:
     """``unit_summary`` of one estimand's finite values (one per unit) that
-    pass the threshold (``passes``), with the threshold and the finite values
-    it left out beside it. With no such value the summary is NaN, with no
-    unit."""
+    pass the threshold (``passes``), with the threshold, the finite values it
+    left out and the units without a finite value beside it. With no such
+    value the summary is NaN, with no unit."""
     finite = np.isfinite(values["estimate"].to_numpy(dtype=float))
     kept = _indexed(values[passes], fit_by, "estimate")
     if np.isfinite(kept.to_numpy()).any():
@@ -287,6 +303,7 @@ def _summary(
         **summary,
         "min_visits": min_visits,
         "n_units_below_min_visits": int((finite & ~passes).sum()),
+        "n_units_without_value": int((~finite).sum()),
     }
 
 
@@ -313,7 +330,13 @@ def summarize_estimands(
         contrast does not read passes). The default, 0, is no threshold:
         every finite value enters (the thirtieth round). ``support.MIN_UNITS``
         (5) is the conventional value a caller may pass for a sensitivity
-        row. The threshold is the same for every estimand and kind.
+        row. The threshold is the same for every estimand and kind. An
+        integer (a Python or NumPy integer, not a bool and not a float).
+        ``unit_summary`` gives every unit the same weight and does not read
+        the unit's standard error, so without a threshold a value whose
+        window has no visits of an outcome (a value held by the weak prior,
+        :func:`unit_estimands`) enters with the weight of a well-supported
+        one.
 
     Returns
     -------
@@ -321,9 +344,12 @@ def summarize_estimands(
         One row per estimand and tested (``SWR``, ``No SWR``, ``SWR minus No
         SWR``): ``estimand_id``, ``tested``, the entries of
         ``unit_summary`` (on the log scale; with ``fit_by`` and ``n_units``),
-        ``min_visits`` (the threshold used) and ``n_units_below_min_visits``
+        ``min_visits`` (the threshold used), ``n_units_below_min_visits``
         (the units with a finite value that the threshold left out; 0 with
-        the default). The difference is taken unit by unit, over the units
+        the default) and ``n_units_without_value`` (for a kind, the units of
+        the table whose estimate is not finite; for the difference, the
+        units of either kind without a finite difference, a unit that one
+        kind lacks included). The difference is taken unit by unit, over the units
         where both kinds have a finite value and both pass the threshold; a
         unit with a finite difference is counted as left out when either
         kind is below it. The window tests (Q2 and the onset test) are
@@ -336,10 +362,18 @@ def summarize_estimands(
     ValueError
         If a kind is missing, the values are of more than one unit of the fit
         or of more than one setting (:func:`settings_id`), a unit has more
-        than one value of an estimand and kind, or ``min_visits`` is negative.
+        than one value of an estimand and kind, or ``min_visits`` is not an
+        integer of 0 or more.
     """
-    if min_visits < 0:
-        raise ValueError(f"min_visits must be 0 or more, not {min_visits}")
+    if (
+        isinstance(min_visits, bool | np.bool_)
+        or not isinstance(min_visits, int | np.integer)
+        or min_visits < 0
+    ):
+        raise ValueError(
+            f"min_visits must be an integer of 0 or more, not {min_visits!r}"
+        )
+    min_visits = int(min_visits)
     missing = set(KINDS) - set(unit_values["kind"])
     if missing:
         raise ValueError(f"no unit values of {sorted(missing)}")
@@ -370,11 +404,15 @@ def summarize_estimands(
             )
             out.append({"estimand_id": estimand_id, "tested": kind, **summary})
         estimate = values.pivot(index=list(_KEY), columns="kind", values="estimate")
-        passes = values.pivot(index=list(_KEY), columns="kind", values="passes")
+        # As 1.0 and 0.0, so that a unit one kind lacks is NaN and fails,
+        # without a downcast of an object column.
+        passes = values.assign(passes=values["passes"].astype(float)).pivot(
+            index=list(_KEY), columns="kind", values="passes"
+        )
         wide = pd.DataFrame(
             {"estimate": estimate[KINDS[0]] - estimate[KINDS[1]]}
         ).reset_index()
-        both = passes[list(KINDS)].fillna(False).astype(bool).all(axis=1).to_numpy()
+        both = (passes[list(KINDS)] == 1.0).all(axis=1).to_numpy()
         summary = _summary(wide, both, fit_by, n_draws, seed, min_visits)
         out.append({"estimand_id": estimand_id, "tested": DIFFERENCE, **summary})
     return pd.DataFrame(out)

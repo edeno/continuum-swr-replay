@@ -834,8 +834,9 @@ def window_reads(
 #: The longest part of a range a window contrast reads that the window
 #: counts count on their own (s): THE COORDINATOR'S CALL (2026-11-26), not
 #: the lead's. A window's mean weighs every part of the window equally, so
-#: every part needs rows; 2 s is about what a curve of 10 to 15 effective
-#: parameters over 20 s can resolve.
+#: the counts are read in each part: a part without rows is shown by its own
+#: count of 0, not hidden by the other parts; 2 s is about what a curve of
+#: 10 to 15 effective parameters over 20 s can resolve.
 SUPPORT_PART_S = 2.0
 
 
@@ -866,9 +867,13 @@ def window_support(
     at-risk seconds. No response is read.
 
     The counts are recorded, not judged (the thirtieth round: no threshold
-    before the last step). A part of a window that no visit after an
-    omission reaches holds the penalty's extrapolation of the curve, and its
-    count of 0 says so. The value is computed all the same
+    before the last step). Where a part of a window has no visit of an
+    outcome, the data do not set the value there: each arrival curve is
+    centered on Q2's window, the second-difference penalty does not set a
+    curve's mean over a part without rows, and so the outcome coefficient
+    (which is Q2) is held by its Normal(0, SD) weak prior (an estimate near 0
+    and a standard error near the prior SD). The count of 0 says so. The
+    value is computed all the same
     (``visit_rate_statistics.unit_estimands``); a threshold on the counts is
     an argument of the summary over units
     (``visit_rate_statistics.summarize_estimands``, ``min_visits``). The
