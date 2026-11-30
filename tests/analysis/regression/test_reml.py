@@ -291,6 +291,96 @@ def test_a_design_not_finite_is_counted_before_it_is_rotated(family: str) -> Non
         reml_and_derivatives(lik, X, data.y, data.aux, blocks, [0.0, 0.0])
 
 
+@pytest.mark.parametrize("what", ["design", "response"])
+def test_a_session_not_finite_is_refused_once_when_made_ready(
+    what: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A NaN in the design or the response is refused when the session is
+    made ready for its fits, before any fit, with the session's label; a
+    session made ready is checked once, not at each score of a search."""
+    lik, data, blocks = _session("poisson", 2, seed=3)
+    bad = data.X.copy() if what == "design" else data.y.copy()
+    if what == "design":
+        bad[4, blocks[1].columns[1]] = np.nan
+        broken = replace(data, X=bad, name="peanut_02")
+        message = r"session 0 \(peanut_02\): design not finite in 1 entries"
+    else:
+        bad[7] = np.nan
+        broken = replace(data, y=bad, name="peanut_02")
+        message = r"session 0 \(peanut_02\): response not finite on 1 rows"
+    with pytest.raises(ValueError, match=message):
+        select_penalties(lik, [broken], blocks)
+    checks = []
+    check = reml._check_design_finite
+    monkeypatch.setattr(
+        reml, "_check_design_finite", lambda X: checks.append(X.shape) or check(X)
+    )
+    search = select_penalties(lik, [data], blocks).search
+    assert search.n_grid_points > 1 and search.n_outer_steps > 0
+    assert len(checks) == 1
+
+
+def test_a_second_score_from_zero_at_the_same_penalties_reads_the_first_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A session made ready keeps its last fit from zero coefficients: a score
+    from zero at the same log penalties, with or without derivatives, makes
+    no new fit and equals the score of a session made afresh; another log
+    penalty or a warm start makes a new fit."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    fits = []
+    newton_fit = reml._fit_one
+    monkeypatch.setattr(
+        reml, "_fit_one", lambda *a, **k: fits.append(1) or newton_fit(*a, **k)
+    )
+    rho = np.array([1.0, 3.0])
+    with jax.enable_x64(True):
+        first = reml._session_score(lik, data, blocks, rho, None, False)
+        again = reml._session_score(lik, data, blocks, rho.copy(), None, True)
+    assert len(fits) == 1
+    fresh = _score(lik, data, blocks, rho)
+    assert len(fits) == 2
+    for score in (first, again):
+        np.testing.assert_array_equal(score.fit.beta, fresh.fit.beta)
+        np.testing.assert_array_equal(score.covariance, fresh.covariance)
+        assert score.score == fresh.score
+    np.testing.assert_array_equal(again.gradient, fresh.gradient)
+    np.testing.assert_array_equal(again.hessian, fresh.hessian)
+    with jax.enable_x64(True):
+        reml._session_score(lik, data, blocks, rho + 0.5, None, False)
+        reml._session_score(lik, data, blocks, rho, first.fit.beta, False)
+    assert len(fits) == 4
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_derivatives_of_the_free_blocks_are_those_of_every_block(
+    family: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The derivatives in the log penalties of some blocks only (a search with
+    the others held) are the rows and columns of those blocks of the
+    derivatives in every block, to the bit; the Laplace kernel makes the
+    derivative of the information for those blocks only."""
+    lik, data, blocks = _session(family, 3, seed=11)
+    rho = np.array([0.5, 2.0, -1.0])
+    every = _score(lik, data, blocks, rho)
+    made = []
+    kernel = reml._laplace_derivatives
+
+    def recorded(*args, **kwargs):
+        made.append(np.asarray(args[-1]).tolist())
+        return kernel(*args, **kwargs)
+
+    monkeypatch.setattr(reml, "_laplace_derivatives", recorded)
+    free = np.array([0, 2])
+    with jax.enable_x64(True):
+        some = reml._session_score(lik, data, blocks, rho, None, True, free)
+    assert made == ([] if family == "gaussian" else [[0, 2]])
+    np.testing.assert_array_equal(some.gradient, every.gradient[free])
+    np.testing.assert_array_equal(some.hessian, every.hessian[np.ix_(free, free)])
+    assert some.score == every.score
+    np.testing.assert_array_equal(some.fit.beta, every.fit.beta)
+
+
 @pytest.mark.parametrize("family", ["poisson", "bernoulli", "grouped_softmax"])
 def test_a_converged_fit_whose_a_is_not_positive_definite_raises(
     family: str, monkeypatch: pytest.MonkeyPatch
@@ -302,8 +392,8 @@ def test_a_converged_fit_whose_a_is_not_positive_definite_raises(
     newton_fit = reml._fit_one
 
     def cracked(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
-        return replace(fit, A=-np.eye(fit.A.shape[0])), problem
+        fit = newton_fit(*args, **kwargs)
+        return replace(fit, A=-np.eye(fit.A.shape[0]))
 
     monkeypatch.setattr(reml, "_fit_one", cracked)
     with pytest.raises(np.linalg.LinAlgError, match="not positive definite"):
@@ -455,14 +545,14 @@ def test_a_numerical_failure_at_the_reference_point_raises(
         lik, data, blocks = _session("poisson", 1, seed=4 + seed)
         sessions.append(data)
     sessions[1] = replace(sessions[1], name="peanut_02")
-    newton_fit = reml._fit_one
+    newton_fit = reml._PreparedSession._fit
 
-    def fails_for_one(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
-        mine = args[2] is sessions[1].y
-        return (replace(fit, status=HALVING_FAILED) if mine else fit), problem
+    def fails_for_one(prepared, *args, **kwargs):
+        fit = newton_fit(prepared, *args, **kwargs)
+        mine = prepared.data.y is sessions[1].y
+        return replace(fit, status=HALVING_FAILED) if mine else fit
 
-    monkeypatch.setattr(reml, "_fit_one", fails_for_one)
+    monkeypatch.setattr(reml._PreparedSession, "_fit", fails_for_one)
     with pytest.raises(ValueError, match=r"session 1 \(peanut_02\): step halving"):
         select_penalties(lik, sessions, blocks)
 
@@ -892,12 +982,12 @@ def test_grid_points_that_fail_are_counted_by_status(
     lik, data, blocks = _session("poisson", 1, seed=4)
     newton_fit = reml._fit_one
 
-    def fails_when_weak(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
+    def fails_when_weak(problem, S, *args, **kwargs):
+        fit = newton_fit(problem, S, *args, **kwargs)
         # The penalty's largest eigenvalue, whatever basis it is given in.
-        strength = np.linalg.eigvalsh(args[4])[-1] / blocks[0].eigenvalues[-1]
+        strength = np.linalg.eigvalsh(S)[-1] / blocks[0].eigenvalues[-1]
         weak = strength < np.exp(-4.5)
-        return (replace(fit, status=STEP_LIMIT) if weak else fit), problem
+        return replace(fit, status=STEP_LIMIT) if weak else fit
 
     monkeypatch.setattr(reml, "_fit_one", fails_when_weak)
     result = select_penalties(lik, [data], blocks)
@@ -912,18 +1002,18 @@ def test_grid_failures_of_two_sessions_with_one_status_are_summed(
     the count for that status is the sum over both, not the count of one."""
     lik, first, blocks = _session("poisson", 1, seed=4)
     _, second, _ = _session("poisson", 1, seed=5)
-    newton_fit = reml._fit_one
+    newton_fit = reml._PreparedSession._fit
 
-    def fails_at_one_end(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
-        strength = np.linalg.eigvalsh(args[4])[-1] / blocks[0].eigenvalues[-1]
-        if args[2] is first.y:
+    def fails_at_one_end(prepared, rho, S, *args, **kwargs):
+        fit = newton_fit(prepared, rho, S, *args, **kwargs)
+        strength = np.linalg.eigvalsh(S)[-1] / blocks[0].eigenvalues[-1]
+        if prepared.data.y is first.y:
             fails = strength < np.exp(-4.5)  # log penalties -10 to -5
         else:
             fails = strength > np.exp(17.5)  # log penalties 18 to 20
-        return (replace(fit, status=STEP_LIMIT) if fails else fit), problem
+        return replace(fit, status=STEP_LIMIT) if fails else fit
 
-    monkeypatch.setattr(reml, "_fit_one", fails_at_one_end)
+    monkeypatch.setattr(reml._PreparedSession, "_fit", fails_at_one_end)
     search = select_penalties(lik, [first, second], blocks).search
     assert search.grid_failures == {STEP_LIMIT: 9}
     assert sum(search.grid_failures.values()) == 9

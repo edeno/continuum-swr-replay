@@ -53,8 +53,10 @@ the step, the decrement, the step's largest movement of the linear predictor
 and the step-halving search). The
 linear predictor is carried on the device from one iteration to the next,
 ``eta + scale * (X @ step)``, rather than recomputed as ``X @ beta``. The
-rules above, the statuses and the design check are a host loop in Python and
-NumPy around them. That loop is written for a batch of fits on one design (a
+rows are checked, the design checked and the rows padded and moved to the
+device once for a design (``_Problem.of``), whatever the penalties it is then
+fitted at. The rules above and the statuses are a host loop in Python and
+NumPy around the kernels. That loop is written for a batch of fits on one design (a
 leading axis of fits, one per fit; :func:`penalized_newton` fits one), and
 the kernels map over that axis. The rule constants ``NEWTON_DECREMENT_TOL``,
 ``MAX_STEP_HALVINGS``, ``NO_MAXIMUM_ETA_STEP``, ``NO_MAXIMUM_CAPPED_STEPS``,
@@ -218,29 +220,28 @@ def _check_design_finite(X: np.ndarray) -> None:
         raise ValueError(f"design not finite in {np.sum(~np.isfinite(X))} entries")
 
 
-def _check_inputs(
-    lik: Likelihood,
-    X: np.ndarray,
-    y: np.ndarray,
-    aux: object,
-    S: np.ndarray,
-    beta0: np.ndarray,
-) -> None:
-    """Raise ``ValueError``, naming the problem, for inputs the fit cannot take."""
+def _check_rows(lik: Likelihood, X: np.ndarray, y: np.ndarray, aux: object) -> None:
+    """Raise ``ValueError``, naming the problem, for rows the fit cannot take:
+    shapes that do not match, a design or response that is not finite, or a
+    response or ``aux`` the family does not take."""
     if X.ndim != 2 or y.shape != (X.shape[0],):
         raise ValueError(f"design of shape {X.shape} for a response of shape {y.shape}")
-    p = X.shape[1]
+    _check_design_finite(X)
+    if not np.all(np.isfinite(y)):
+        raise ValueError(f"response not finite on {np.sum(~np.isfinite(y))} rows")
+    lik.check(y, aux)
+
+
+def _check_penalty_and_start(S: np.ndarray, beta0: np.ndarray, p: int) -> None:
+    """Raise ``ValueError`` for a penalty or start of the wrong shape for
+    ``p`` columns, or not finite."""
     if S.shape != (p, p) or np.shape(beta0) != (p,):
         raise ValueError(
             f"penalty of shape {S.shape} and start of shape {np.shape(beta0)} for "
             f"{p} columns"
         )
-    _check_design_finite(X)
-    if not np.all(np.isfinite(y)):
-        raise ValueError(f"response not finite on {np.sum(~np.isfinite(y))} rows")
     if not (np.all(np.isfinite(S)) and np.all(np.isfinite(beta0))):
         raise ValueError("penalty or start not finite")
-    lik.check(y, aux)
 
 
 def running_away_columns(X: np.ndarray, step: np.ndarray) -> np.ndarray:
@@ -270,7 +271,14 @@ def running_away_columns(X: np.ndarray, step: np.ndarray) -> np.ndarray:
         (``RUNNING_AWAY_TIE_DECIMALS``) in column order, so that the order
         does not depend on the machine.
     """
-    part = np.max(np.abs(X * step), axis=0)
+    return _running_away(np.max(np.abs(X), axis=0, initial=0.0), step)
+
+
+def _running_away(reach: np.ndarray, step: np.ndarray) -> np.ndarray:
+    """:func:`running_away_columns` from ``reach``, the largest ``|X_ij|`` of
+    each column ``j``, shape ``(p,)``: ``max_i |X_ij step_j|`` is
+    ``reach_j |step_j|`` exactly, as rounding is monotone."""
+    part = reach * np.abs(step)
     columns = np.flatnonzero(part > NO_MAXIMUM_ETA_STEP)
     size = np.round(np.log10(part[columns]), RUNNING_AWAY_TIE_DECIMALS)
     return columns[np.argsort(-size, kind="stable")]
@@ -412,62 +420,81 @@ def _iterate(lik, X, Y, aux, weight, S, beta, eta, F, cap, decrement_tol, n_halv
 
 @dataclass(frozen=True)
 class _Problem:
-    """A batch of fits on one design, its rows padded and on the device.
+    """A design and response made ready once for fits at any penalty: checked,
+    its design check done, its rows padded and on the device. The fits are a
+    batch on the one design (``Y`` has a leading axis of fits).
 
     Attributes
     ----------
     lik : Likelihood
-    X : np.ndarray, shape (n_rows, p)
-        The unpadded design, for the design check and the columns running away.
-    aux : object
-        The unpadded aux, for the design check.
-    S : np.ndarray, shape (p, p)
     rows : Rows
         The padded design, aux and weights as JAX arrays (no response).
     Y : jax.Array, shape (B, n_bucket)
         The padded response of each fit.
-    S_device : jax.Array, shape (p, p)
+    unidentified : np.ndarray, shape (p, k)
+        The combinations of the free coefficients that the design does not
+        identify (:func:`_unidentified`); ``k = 0`` when it identifies them.
+    reach : np.ndarray, shape (p,)
+        The largest ``|X_ij|`` of each column of the design the likelihood
+        identifies, for the columns running away (:func:`_running_away`).
     """
 
     lik: Likelihood
-    X: np.ndarray
-    aux: object
-    S: np.ndarray
     rows: Rows
     Y: Any
-    S_device: Any
+    unidentified: np.ndarray
+    reach: np.ndarray
 
     @classmethod
     def of(
-        cls, lik: Likelihood, X: np.ndarray, y: np.ndarray, aux: object, S: np.ndarray
+        cls,
+        lik: Likelihood,
+        X: np.ndarray,
+        y: np.ndarray,
+        aux: object,
+        free_basis: np.ndarray,
     ) -> _Problem:
-        """One fit's problem (a batch of one)."""
+        """One fit's problem (a batch of one), the rows checked
+        (:func:`_check_rows`) and the design checked against ``free_basis``,
+        shape ``(p, k)``: the coefficients the penalty leaves free.
+
+        Raises
+        ------
+        ValueError
+            As :func:`_check_rows`.
+        """
         hash(lik)  # a family that cannot key a kernel fails here, as itself
+        _check_rows(lik, X, y, aux)
+        identifying = lik.identifying_design(X, aux)
+        unidentified = _unidentified(identifying, free_basis)
+        reach = np.max(np.abs(identifying), axis=0, initial=0.0)
+        del identifying
         padded = lik.pad(X, y, aux)
-        S = np.asarray(S, dtype=float)
         # One transfer of every array, the batch axis added in NumPy.
-        X_device, aux_device, weight, Y, S_device = jax.device_put(
-            (padded.X, padded.aux, padded.weight, padded.y[None], S)
+        X_device, aux_device, weight, Y = jax.device_put(
+            (padded.X, padded.aux, padded.weight, padded.y[None])
         )
         rows = Rows(X_device, None, aux_device, weight, padded.n_real)
-        return cls(lik, X, aux, S, rows, Y, S_device)
+        return cls(lik, rows, Y, unidentified, reach)
 
-    def evaluate(self, beta: np.ndarray) -> tuple[np.ndarray, np.ndarray, Any]:
+    def evaluate(
+        self, S_device: Any, beta: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, Any]:
         """``F`` and ``l`` at ``beta`` of shape ``(B, p)``, each shape ``(B,)``,
-        and ``eta``, shape ``(B, n_bucket)``, left on the device."""
+        and ``eta``, shape ``(B, n_bucket)``, left on the device; ``S_device``
+        is the penalty, shape ``(p, p)``, on the device."""
         r = self.rows
-        stacked, eta = _evaluate(
-            self.lik, r.X, self.Y, r.aux, r.weight, self.S_device, beta
-        )
+        stacked, eta = _evaluate(self.lik, r.X, self.Y, r.aux, r.weight, S_device, beta)
         F, loglik = np.array(stacked)
         return F, loglik, eta
 
     def iterate(
-        self, beta: np.ndarray, eta: Any, F: np.ndarray, cap: float
+        self, S_device: Any, beta: np.ndarray, eta: Any, F: np.ndarray, cap: float
     ) -> _Iteration:
         """:func:`_iteration_one` at ``beta`` (B, p), whose linear predictors
         are ``eta`` (B, n_bucket; on the device) and objectives ``F`` (B,),
-        the rule constants read now."""
+        with the penalty ``S_device`` (p, p; on the device), the rule
+        constants read now."""
         r = self.rows
         scalars, arrays = _iterate(
             self.lik,
@@ -475,7 +502,7 @@ class _Problem:
             self.Y,
             r.aux,
             r.weight,
-            self.S_device,
+            S_device,
             beta,
             eta,
             F,
@@ -567,51 +594,50 @@ def penalized_newton(
         response, penalty or start that is not finite, or a response or
         ``aux`` the family does not take (``Likelihood.check``).
     """
-    return _fit_one(
-        lik, X, y, aux, S, beta0, free_basis, max_iter=max_iter, max_step=max_step
-    )[0]
+    S = np.asarray(S, dtype=float)
+    if np.ndim(X) == 2:  # else the rows' check names the design's shape
+        _check_penalty_and_start(S, beta0, X.shape[1])
+    problem = _Problem.of(
+        lik, X, y, aux, _free_columns(S) if free_basis is None else free_basis
+    )
+    return _fit_one(problem, S, beta0, max_iter=max_iter, max_step=max_step)
 
 
 def _fit_one(
-    lik: Likelihood,
-    X: np.ndarray,
-    y: np.ndarray,
-    aux: object,
+    problem: _Problem,
     S: np.ndarray,
     beta0: np.ndarray,
-    free_basis: np.ndarray | None,
     *,
     max_iter: int = NEWTON_MAX_STEPS,
     max_step: float = MAX_STEP_LENGTH,
-) -> tuple[NewtonFit, _Problem]:
-    """:func:`penalized_newton`, with the problem it fitted, whose padded rows
-    are on the device (what REML's kernels read after the fit). Run inside
+) -> NewtonFit:
+    """:func:`penalized_newton` on a problem made ready
+    (:meth:`_Problem.of`), at the penalty ``S``, shape ``(p, p)``, from
+    ``beta0``, shape ``(p,)``, both checked here. Run inside
     ``runtime.in_float64``."""
-    _check_inputs(lik, X, y, aux, S, beta0)
-    problem = _Problem.of(lik, X, y, aux, S)
+    S = np.asarray(S, dtype=float)
+    _check_penalty_and_start(S, beta0, problem.reach.size)
     beta = np.array(beta0, dtype=float)[None]
-    return _fit(problem, beta, free_basis, max_iter, max_step)[0], problem
+    return _fit(problem, S, beta, max_iter, max_step)[0]
 
 
 def _fit(
     problem: _Problem,
+    S: np.ndarray,
     beta0: np.ndarray,
-    free_basis: np.ndarray | None,
     max_iter: int,
     max_step: float,
 ) -> list[NewtonFit]:
-    """The fits of a batch from ``beta0``, shape ``(B, p)``: the host loop of
-    :func:`penalized_newton`, each rule applied to every fit of the batch still
-    stepping."""
+    """The fits of a batch from ``beta0``, shape ``(B, p)``, at the penalty
+    ``S``, shape ``(p, p)``: the host loop of :func:`penalized_newton`, each
+    rule applied to every fit of the batch still stepping."""
     lik = problem.lik
     n_fits, p = beta0.shape
     cap = np.inf if lik.quadratic else max_step
     beta = beta0.copy()
-    F, loglik, eta = problem.evaluate(beta)
-    identifying = lik.identifying_design(problem.X, problem.aux)
-    unidentified = _unidentified(
-        identifying, _free_columns(problem.S) if free_basis is None else free_basis
-    )
+    S_device = jax.device_put(S)
+    F, loglik, eta = problem.evaluate(S_device, beta)
+    unidentified = problem.unidentified
     if unidentified.shape[1]:
         nan = np.full((p, p), np.nan)
         return [
@@ -646,7 +672,7 @@ def _fit(
                     n_iter,
                     float(loglik[b]),
                     step,
-                    running_away_columns(identifying, step),
+                    _running_away(problem.reach, step),
                 )
             else:
                 fits[b] = NewtonFit(
@@ -659,14 +685,15 @@ def _fit(
                 )
 
     for n_iter in range(max_iter + 1):
-        r = problem.iterate(beta, eta, F, cap)
+        r = problem.iterate(S_device, beta, eta, F, cap)
         stop(stepping & ~r["ok"], r, NOT_POSITIVE_DEFINITE, n_iter)
         small = stepping & r["ok"] & (r["decrement"] < NEWTON_DECREMENT_TOL)
         runs_away = small & (not lik.quadratic) & (r["eta_step"] > NO_MAXIMUM_ETA_STEP)
         stop(runs_away, r, NO_FINITE_MAXIMUM, n_iter)
         at_maximum = small & ~runs_away
         if at_maximum.any():
-            for b, fit in _last_step(problem, beta, r, at_maximum, n_iter, cap).items():
+            last = _last_step(problem, S_device, beta, r, at_maximum, n_iter, cap)
+            for b, fit in last.items():
                 fits[b] = fit
         stepping &= r["ok"] & ~(r["decrement"] < NEWTON_DECREMENT_TOL)
         eta_steps[stepping, n_iter] = r["eta_step"][stepping]
@@ -723,6 +750,7 @@ def _runs_away_at_the_cap(
 
 def _last_step(
     problem: _Problem,
+    S_device: Any,
     beta: np.ndarray,
     r: dict,
     members: np.ndarray,
@@ -732,7 +760,8 @@ def _last_step(
     """The converged fits of ``members`` (a mask over the batch), each moved
     by its full Newton step ``r["step"]`` when that is safe.
 
-    ``beta`` are the batch's coefficients and ``r`` the iteration at
+    ``S_device`` is the penalty on the device, ``beta`` are the batch's
+    coefficients and ``r`` the iteration at
     ``beta``, whose decrement is below ``NEWTON_DECREMENT_TOL`` for every
     member. ``F`` is evaluated afresh at ``beta`` and at the moved point, by
     the evaluation kernel on ``X @ beta`` both times (not on the iteration's
@@ -751,13 +780,13 @@ def _last_step(
     dict of int to NewtonFit
         Each member's fit, by its index in the batch.
     """
-    F, loglik, _ = problem.evaluate(beta)
+    F, loglik, _ = problem.evaluate(S_device, beta)
     moved = np.where(members[:, None], beta + r["step"], beta)
-    F_new, loglik_new, eta_moved = problem.evaluate(moved)
+    F_new, loglik_new, eta_moved = problem.evaluate(S_device, moved)
     rounding = _rounding_slack(F)
     take = members & np.isfinite(F_new) & (F_new <= F + rounding)
     if take.any():
-        landed = problem.iterate(moved, eta_moved, F_new, cap)
+        landed = problem.iterate(S_device, moved, eta_moved, F_new, cap)
         take &= landed["ok"] & (landed["decrement"] < NEWTON_DECREMENT_TOL)
 
     return {

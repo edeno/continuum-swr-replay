@@ -1048,7 +1048,8 @@ penalties run in JAX, one fitter for every model: the likelihoods' kernels
 and REML's fixed-penalty summary, its derivatives and the profiled Gaussian (`reml.py`).
 What is still NumPy: the design check, the columns running away, the penalty search and
 the refits, and REML's rotation of the design into the penalties' eigenbasis (below,
-"REML's derivatives").
+"REML's derivatives"). The design check and the rotation run once for a session, when it
+is made ready for its fits (below, "A session made ready once").
 
 **The kernels and the host loop.** Each family has JAX functions of the padded rows and
 their weights (`_jax_loglik`, `_jax_score`, `_jax_information`, `_jax_dinformation`,
@@ -1105,10 +1106,49 @@ row count. It is not a proof: XLA can write the same copy as a `copy` to another
 see if the `transpose` went away, and a form whose copy appears only in some programs is
 caught only in those it compiles.
 
-**REML's derivatives.** `reml_and_derivatives` fits by `newton._fit_one`, which returns
-the fit with its problem, whose padded rows are on the device. The score, `A^-1`, the edf
-and the gradient and Hessian in `rho` are then one call of one kernel on those rows and on
-one Cholesky factor of `A` (`reml._laplace_derivatives`, the family a static argument;
+**A session made ready once.** A session's fits at any log penalties (the REML scores
+of a search, its screen, the refits) share one `reml._PreparedSession`, made at the
+session's first fit (`reml._prepared`) and kept on its `SessionData` for the next fits
+with the same family and penalty blocks: the inactive columns left out, the design
+checked once (finite, before the rotation, with the count of the design's own entries;
+the response finite; the family's check of the response and `aux`), rotated into the
+penalties' eigenbasis (`X Q`, one NumPy product), checked for the coefficients the
+penalties leave free that it does not identify (`newton._unidentified`), and its rows
+padded and moved to the device (`newton._Problem.of`), with the blocks' masks, ranks and
+null dimension. The largest `|X_ij|` of each column of the design the likelihood
+identifies is kept too: the columns running away along a step are those where it times
+`|step_j|` is above `NO_MAXIMUM_ETA_STEP` (equal to `max_i |X_ij step_j|`, since rounding
+is monotone). Each score then makes the penalty at its `rho`, checks the penalty and the
+start, fits on the rows already on the device and runs one kernel for the score. The
+rotated design stays on the device for the session's fits (one padded copy of the design;
+on the CPU, a copy in host memory) and is released with the `SessionData`; its arrays
+must not change after the first fit. A `SessionData` made by `dataclasses.replace` (a
+refit with columns made inactive) is made ready again.
+
+The session made ready keeps its last fit from zero coefficients, with its log
+penalties: a second score from zero at the same log penalties reads that fit, not a new
+one (the fit is deterministic, so it is the fit a new one would make). A unit's fit with
+`reml_terms` (`sessions`) asks for it three times, at its start penalties: the refit at
+the design's penalties, the screen of the search (`refine_penalties` screens at its
+start) and the search's first score, which adds the derivatives to that fit. It fits
+from zero twice: there, and at the penalties chosen.
+
+A search with held blocks (`held` in `select_penalties` and `refine_penalties`) asks for
+the derivatives in the free log penalties only: the Laplace kernel makes the derivative of
+the information, `dH(X b_j)` (one product of the size of a Gram each), for the free
+blocks only, and zeros for the held ones. Every other array keeps its `m` blocks, so the
+gradient and Hessian entries of the free blocks are computed by the same operations as
+with every block free, to the bit; the entries of the held blocks are not derivatives and
+are dropped. (Giving the kernel the free blocks' stack alone, `(k, p, p)`, changed the
+order of sums in the products over the blocks: the derivatives moved by rounding, and the
+chosen log penalties by up to 6e-6 where the score is flat.) A session's
+`RemlScore.gradient` and `hessian` in such a search are over the free blocks. The
+profiled Gaussian makes its derivatives for every block (they need no product with the
+design) and the free ones are kept.
+
+**REML's derivatives.** A score fits by `newton._fit_one` on the session's problem, whose
+padded rows are on the device. The score, `A^-1`, the edf and the gradient and Hessian in
+`rho` are then one call of one kernel on those rows and on one Cholesky factor of `A` (`reml._laplace_derivatives`, the family a static argument;
 the profiled Gaussian's are in `reml._profiled_gaussian`, which needs no product with the
 design beyond its Gram; it is given the stack of penalties only when the derivatives are
 asked for, so it has two programs per shape, the score alone and the score with its
@@ -1158,10 +1198,8 @@ checked before it is rotated, and the count of entries not finite in the error i
 design's own. Moving it to the device would mean padding and moving the
 design before the rotation and reading the rotated design back for the design check
 (`newton._unidentified`) and for the columns running away; on the CPU XLA's product is
-slower than BLAS's, so it would gain nothing there. What costs more at the rate model's
-size is that each REML evaluation of a session rotates, checks, pads and moves its design
-again; keeping a session's rotated design on the device from one evaluation to the next
-is the step that would remove it.
+slower than BLAS's, so it would gain nothing there. The rotation runs once for a session,
+when it is made ready (above).
 
 **How the log-likelihood is summed.** The last step of a fit is taken when `F` does not
 rise by more than `8 eps max(1, |F|)`, which only the rounding of `F` decides at the

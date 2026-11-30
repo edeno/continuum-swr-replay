@@ -435,13 +435,14 @@ def test_last_step_never_raises_f_nor_lands_unconverged(to: float) -> None:
     lik = Poisson()
     beta = np.array([[-0.5]])
     with jax.enable_x64(True):
-        problem = newton._Problem.of(lik, X, y, offset, S)
-        F, loglik, eta = problem.evaluate(beta)
-        r = problem.iterate(beta, eta, F, newton.MAX_STEP_LENGTH)
+        problem = newton._Problem.of(lik, X, y, offset, newton._free_columns(S))
+        S_device = jax.device_put(S)
+        F, loglik, eta = problem.evaluate(S_device, beta)
+        r = problem.iterate(S_device, beta, eta, F, newton.MAX_STEP_LENGTH)
         assert r["decrement"][0] == pytest.approx(0.128, abs=1e-3)
         r["step"] = np.array([[to + 0.5]])
         fit = newton._last_step(
-            problem, beta, r, np.array([True]), 3, newton.MAX_STEP_LENGTH
+            problem, S_device, beta, r, np.array([True]), 3, newton.MAX_STEP_LENGTH
         )[0]
 
     # The fit stays where it was, with A and the decrement there by hand:
@@ -589,12 +590,13 @@ def _batch_against_alone(lik, X, responses, aux) -> list[NewtonFit]:
     S, start = np.zeros((p, p)), np.zeros(p)
     alone = [penalized_newton(lik, X, r, aux, S, start) for r in responses]
     with jax.enable_x64(True):
-        problems = [newton._Problem.of(lik, X, r, aux, S) for r in responses]
+        free = newton._free_columns(S)
+        problems = [newton._Problem.of(lik, X, r, aux, free) for r in responses]
         Y = jax.device_put(np.concatenate([np.asarray(q.Y) for q in problems]))
         batch = newton._fit(
             dataclasses.replace(problems[0], Y=Y),
+            S,
             np.zeros((len(responses), p)),
-            None,
             newton.NEWTON_MAX_STEPS,
             newton.MAX_STEP_LENGTH,
         )
@@ -672,9 +674,9 @@ def test_the_carried_linear_predictor_stays_near_x_beta(monkeypatch) -> None:
     seen = []
     iterate = newton._Problem.iterate
 
-    def recorded(self, beta, eta, F, cap):
+    def recorded(self, S_device, beta, eta, F, cap):
         seen.append((beta[0].copy(), np.asarray(eta)[0].copy()))
-        return iterate(self, beta, eta, F, cap)
+        return iterate(self, S_device, beta, eta, F, cap)
 
     monkeypatch.setattr(newton._Problem, "iterate", recorded)
     rng = np.random.default_rng(3)
@@ -751,7 +753,7 @@ def test_no_kernel_copies_the_transposed_design(family: str) -> None:
                 problem.Y,
                 r.aux,
                 r.weight,
-                problem.S_device,
+                np.eye(p),
                 beta,
                 eta[None],
                 F,
@@ -919,11 +921,12 @@ def _last_steps(monkeypatch: pytest.MonkeyPatch) -> list:
     calls = []
     last_step = newton._last_step
 
-    def recorded(problem, beta, r, members, n_iter, cap):
+    def recorded(problem, S_device, beta, r, members, n_iter, cap):
         call = {"problem": problem, "beta": beta[0].copy(), "n_iter": n_iter}
+        call["S"] = np.asarray(S_device)
         call["step"] = r["step"][0].copy()
         calls.append(call)
-        fits = last_step(problem, beta, r, members, n_iter, cap)
+        fits = last_step(problem, S_device, beta, r, members, n_iter, cap)
         call["taken"] = fits[0].n_iter == n_iter + 1
         return fits
 
@@ -934,11 +937,13 @@ def _last_steps(monkeypatch: pytest.MonkeyPatch) -> list:
 def _exact_change(family: str, call) -> tuple[float, float]:
     """The change of the exact F along a recorded last step, and the rule's
     allowance ``8 eps max(1, |F|)``, both in eps |F|."""
-    problem, beta, step = call["problem"], call["beta"], call["step"]
-    X, n = problem.X, problem.rows.n_real
-    y, aux = np.asarray(problem.Y[0])[:n], problem.aux
-    before = _exact_objective(family, X, y, aux, problem.S, beta)
-    after = _exact_objective(family, X, y, aux, problem.S, beta + step)
+    problem, beta, step, S = call["problem"], call["beta"], call["step"], call["S"]
+    rows = problem.rows
+    n = rows.n_real
+    X, y = np.asarray(rows.X)[:n], np.asarray(problem.Y[0])[:n]
+    aux = None if rows.aux is None else np.asarray(rows.aux)[:n]
+    before = _exact_objective(family, X, y, aux, S, beta)
+    after = _exact_objective(family, X, y, aux, S, beta + step)
     unit = np.finfo(float).eps * abs(before)
     return (after - before) / unit, 8.0 * np.finfo(float).eps * max(
         1.0, abs(before)
