@@ -59,6 +59,8 @@ from continuum_swr_replay.visualization.figure_utilities import (
     set_figure_defaults,
 )
 from continuum_swr_replay.visualization.palettes import (
+    COLORS,
+    REFERENCE_COLOR,
     readable_text_color,
     text_color_on,
 )
@@ -67,7 +69,9 @@ from continuum_swr_replay.visualization.publication_style import (
     LABEL_SIZE,
     SMALL_SIZE,
     check_journal_limits,
+    check_placement,
     drawn_extent,
+    set_publication_style,
 )
 from continuum_swr_replay.visualization.simulated_run_panels import (
     ANIMAL_POS_COLOR,
@@ -86,6 +90,8 @@ from continuum_swr_replay.visualization.simulated_run_panels import (
     space_rows_evenly,
 )
 
+set_figure_defaults(context="paper")
+set_publication_style()
 warnings.filterwarnings("ignore")
 
 LOCAL_COLOR, NO_SPIKE_COLOR, CONTINUOUS_COLOR, FRAGMENTED_COLOR = STATE_COLORS.values()
@@ -103,7 +109,7 @@ THRESHOLD_LABEL_LAG_S = 1.2
 # 20 cm height Cell Press recommends so that the legend fits on the page.
 FIGURE_HEIGHT = 7.8
 # A state diagram spans 1 unit across and this many up (see ``plot_state_diagram``).
-STATE_DIAGRAM_HEIGHT = 1.14
+STATE_DIAGRAM_HEIGHT = 1.155
 
 
 def _colored_yticks(
@@ -133,7 +139,7 @@ def plot_state_diagram(ax: Axes) -> None:
     aspect, so an axes of that shape is filled exactly.
     """
     ax.set_xlim(0, 1)
-    ax.set_ylim(-0.12, -0.12 + STATE_DIAGRAM_HEIGHT)
+    ax.set_ylim(-0.135, -0.135 + STATE_DIAGRAM_HEIGHT)
     ax.set_aspect("equal")
     ax.axis("off")
 
@@ -151,9 +157,10 @@ def plot_state_diagram(ax: Axes) -> None:
     ):
         ax.add_patch(
             mpatches.FancyBboxPatch(
-                (0.01, 0.0),
+                # low enough to hold the self-loops under the two states
+                (0.01, -0.035),
                 0.98,
-                0.48,
+                0.515,
                 boxstyle="round,pad=0,rounding_size=0.04",
                 facecolor=facecolor,
                 edgecolor=edgecolor,
@@ -163,7 +170,7 @@ def plot_state_diagram(ax: Axes) -> None:
         )
     ax.text(
         0.5,
-        -0.07,
+        -0.095,
         "Non-local",
         color=NON_LOCAL_COLOR,
         fontsize=LABEL_SIZE,
@@ -178,14 +185,19 @@ def plot_state_diagram(ax: Axes) -> None:
             start = np.array(centers[from_state])
             end = np.array(centers[to_state])
             unit = (end - start) / np.hypot(*(end - start))
+            # Each end close to its state, with none of the patch's default
+            # shortening, so that the short arrows between neighbors keep a
+            # shaft between their two heads.
             ax.add_patch(
                 mpatches.FancyArrowPatch(
-                    start + unit * radius * 1.12,
-                    end - unit * radius * 1.12,
-                    arrowstyle="<->,head_length=2.6,head_width=1.5",
+                    start + unit * radius * 1.08,
+                    end - unit * radius * 1.08,
+                    arrowstyle="<->,head_length=2.2,head_width=1.5",
+                    shrinkA=0,
+                    shrinkB=0,
                     mutation_scale=1,
                     linewidth=0.7,
-                    color="#777777",
+                    color=REFERENCE_COLOR,
                     zorder=3,
                 )
             )
@@ -220,7 +232,7 @@ def plot_state_diagram(ax: Axes) -> None:
                 (cx + side * radius * 0.55, cy + vert * radius * 0.75),
                 (cx - side * radius * 0.12, cy + vert * radius * 1.06),
                 connectionstyle=f"arc3,rad={0.9 * side * vert}",
-                arrowstyle="->,head_length=2.6,head_width=1.5",
+                arrowstyle="->,head_length=2.2,head_width=1.5",
                 mutation_scale=1,
                 linewidth=0.7,
                 color="#444444",
@@ -283,9 +295,7 @@ def plot_spike_scoring(fig: Figure, slot: SubplotSpec) -> None:
         ax.set_xticks([])
         ax.set_yticks([])
         ax.spines["left"].set_visible(False)
-        ax.set_title(
-            title, fontsize=SMALL_SIZE, fontweight="bold", pad=3, linespacing=0.95
-        )
+        ax.set_title(title, fontsize=SMALL_SIZE, pad=3, linespacing=0.95)
         if col == 0:
             ax.set_ylabel("Likelihood\nof spikes", fontsize=SMALL_SIZE, labelpad=3)
             ax.text(
@@ -337,7 +347,6 @@ def plot_spike_scoring(fig: Figure, slot: SubplotSpec) -> None:
                 1.12,
                 "Positions each state allows",
                 fontsize=SMALL_SIZE,
-                color="#555555",
                 ha="left",
                 va="bottom",
                 clip_on=False,
@@ -359,7 +368,7 @@ def plot_spike_scoring(fig: Figure, slot: SubplotSpec) -> None:
         ax_evidence.set_xlim(0, 1.45)
         ax_evidence.set_ylim(-0.6, 2.6)
         ax_evidence.set_xticks([0, 1])
-        ax_evidence.tick_params(axis="x", labelsize=SMALL_SIZE, length=2, pad=1)
+        ax_evidence.tick_params(axis="x", pad=1)
         ax_evidence.set_yticks([])
         ax_evidence.spines["bottom"].set_bounds(0, 1)
         if col == 1:
@@ -455,7 +464,6 @@ def plot_position_transitions(fig: Figure, slot: SubplotSpec) -> None:
         ax.set_title(
             f"{name}\n{rule}",
             fontsize=SMALL_SIZE,
-            fontweight="bold",
             color=readable_text_color(color),
             pad=2,
             linespacing=0.95,
@@ -467,7 +475,7 @@ def plot_position_transitions(fig: Figure, slot: SubplotSpec) -> None:
     colorbar = fig.colorbar(image, cax=fig.add_subplot(gs[:, 2]))
     colorbar.set_ticks([0, vmax])
     colorbar.set_ticklabels(["0", "max"])
-    colorbar.ax.tick_params(labelsize=SMALL_SIZE, length=2, pad=1)
+    colorbar.ax.tick_params(pad=1)
     colorbar.set_label("Transition probability", fontsize=SMALL_SIZE, labelpad=-4)
     colorbar.outline.set_linewidth(0.5)
 
@@ -658,14 +666,17 @@ def plot_simulated_run(
         sim.time, sim.non_local_probability, color=NON_LOCAL_COLOR, linewidth=1.0
     )
     ax_non_local.axhline(
-        DEFAULT_NON_LOCAL_THRESHOLD, color="#999999", linestyle="--", linewidth=0.6
+        DEFAULT_NON_LOCAL_THRESHOLD,
+        color=REFERENCE_COLOR,
+        linestyle="--",
+        linewidth=0.6,
     )
     ax_non_local.text(
         sim.non_local_events[0][1] + THRESHOLD_LABEL_LAG_S,
         DEFAULT_NON_LOCAL_THRESHOLD - 0.06,
         f"event threshold, {DEFAULT_NON_LOCAL_THRESHOLD:g}",
         fontsize=SMALL_SIZE,
-        color="#555555",
+        color=REFERENCE_COLOR,
         ha="left",
         va="top",
     )
@@ -698,7 +709,7 @@ def plot_simulated_run(
         )
     )
 
-    ax_speed.fill_between(sim.time, sim.speed, color="#999999", linewidth=0)
+    ax_speed.fill_between(sim.time, sim.speed, color=COLORS["All Events"], linewidth=0)
     ax_speed.axhline(
         DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
         color="black",
@@ -711,7 +722,6 @@ def plot_simulated_run(
         DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC + 3,
         f"{DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC:g} cm/s",
         fontsize=SMALL_SIZE,
-        color="#333333",
         ha="center",
         va="bottom",
     )
@@ -725,7 +735,6 @@ def plot_simulated_run(
     axes = (ax_raster, ax_posterior, ax_states, ax_non_local, ax_speed)
     for ax in axes:
         ax.set_xlim(sim.time[0], overview_end)
-        ax.tick_params(labelsize=SMALL_SIZE, length=2)
     for ax in axes[:-1]:
         ax.tick_params(labelbottom=False)
 
@@ -742,7 +751,8 @@ def plot_examples(
     Each column is one example on its own millisecond axis, with zero at the
     start of the simulated pattern (the start of the window for Local). A bar
     above the raster marks when the simulated pattern occurs; shading marks the
-    non-local events (``sim.non_local_events``).
+    non-local events (``sim.non_local_events``); the legend under the last
+    column names the shading and the states' lines.
     """
     gs = slot.subgridspec(
         3, len(examples), height_ratios=[1.0, 1.0, 0.75], hspace=0.14, wspace=0.2
@@ -845,7 +855,6 @@ def plot_examples(
                     )
         for ax in axes:
             ax.set_xlim(to_ms(start), to_ms(end))
-            ax.tick_params(labelsize=SMALL_SIZE, length=2)
             if k > 0:
                 ax.tick_params(labelleft=False)
         ax_raster.tick_params(labelbottom=False)
@@ -856,12 +865,23 @@ def plot_examples(
             ax_posterior.set_ylabel(
                 "Decoded\nposition (cm)", fontsize=LABEL_SIZE, labelpad=3
             )
-            ax_states.set_ylabel("State\nprobability", fontsize=LABEL_SIZE, labelpad=3)
+            ax_states.set_ylabel("State\nprob.", fontsize=LABEL_SIZE, labelpad=3)
         if k == len(examples) - 1:
+            # The shading, then the four states.
+            state_lines, state_names = ax_states.get_legend_handles_labels()
             ax_states.legend(
+                [
+                    mpatches.Patch(
+                        facecolor=NON_LOCAL_COLOR,
+                        alpha=2 * NON_LOCAL_SHADE_ALPHA,
+                        linewidth=0,
+                    ),
+                    *state_lines,
+                ],
+                ["non-local event", *state_names],
                 fontsize=SMALL_SIZE,
                 frameon=False,
-                ncol=4,
+                ncol=5,
                 handlelength=1.0,
                 columnspacing=0.8,
                 loc="upper right",
@@ -875,25 +895,26 @@ def plot_examples(
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-def generate_figure() -> Figure:
+def generate_figure(sim: DecodedSimulation) -> Figure:
     """Generate complete Figure 1.
 
-    The labels of panels d and e are placed for the default simulated run
-    (``simulate_and_decode()``), so the run is not an option.
+    Parameters
+    ----------
+    sim : DecodedSimulation
+        The default simulated run and its decode (``simulate_and_decode()``):
+        the labels of panels d and e are placed for it.
 
     Returns
     -------
     fig : matplotlib.figure.Figure
+        Its texts and panels run into no other (``check_placement``).
     """
-    print("Simulating and decoding (EM)...")
-    sim = simulate_and_decode()
     examples = choose_examples(sim)
     # the scale of the non-local posterior inside the non-local events
     posterior_vmax = posterior_color_limit(
         sim.non_local_posterior, sim.time, sim.non_local_events
     )
 
-    set_figure_defaults(context="paper")
     # The rows are placed by hand below, from what each one draws, so the
     # automatic layout the paper defaults switch on must be off.
     fig = plt.figure(figsize=(FIGURE_WIDTH, FIGURE_HEIGHT), dpi=450, layout="none")
@@ -902,12 +923,12 @@ def generate_figure() -> Figure:
     gs_bc = fig.add_gridspec(
         1,
         2,
-        left=0.31,
+        left=0.326,
         right=0.955,
         top=0.93,
         bottom=0.755,
         width_ratios=[2.5, 1.45],
-        wspace=0.25,
+        wspace=0.194,
     )
     gs_d = fig.add_gridspec(
         1, 1, left=DATA_LEFT, right=DATA_RIGHT, top=0.66, bottom=0.36
@@ -941,13 +962,15 @@ def generate_figure() -> Figure:
 
     # Panel letters: a, d and e share a left edge; a, b and c share a top edge.
     # The figure is at the journal's full height: no letter adds to it.
+    panels = {"a": [ax_a], "b": axes_b, "c": axes_c, "d": axes_d, "e": axes_e}
     place_letters(
         fig,
-        {"a": [ax_a], "b": axes_b, "c": axes_c, "d": axes_d, "e": axes_e},
+        panels,
         rows=["abc"],
         columns=["ade"],
         ceiling=drawn_extent(fig, rows[0]).y1,
     )
+    check_placement(fig, panels)
 
     return fig
 
@@ -968,7 +991,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    fig = generate_figure()
+    print("Simulating and decoding (EM)...")
+    fig = generate_figure(simulate_and_decode())
 
     print(f"Saving to {args.output_dir}...")
     check_journal_limits(fig)
