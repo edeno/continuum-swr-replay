@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
@@ -555,11 +556,19 @@ def test_a_sharp_kernel_is_resolved_to_the_bin_with_fine_draws() -> None:
     -0.07 over seeds 1 to 3 (standard error about 0.09), against +0.04,
     -0.08 and -0.01 with draws in the model's own bins; the curve stays
     positive and is recovered from 0.1 s on (inside the simultaneous band).
-    The test pins the error in [-0.5, 0.05] on one seed (6 sessions of 150
-    visits)."""
+    The bin's average predicts the error: at each grid lag ``l`` under 15 ms,
+    ``log`` of the mean of ``exp(k(l + u))`` over ``u`` in one bin (the
+    at-risk time taken as the whole bin) is below ``k(l)`` by 0.15 to 0.19
+    (mean 0.17). The test asks for the mean error against that average under
+    15 ms within 2.5 standard errors (one seed: 6 sessions of 150 visits; the
+    bound is in the fit's own standard errors, not a fixed interval)."""
     lag, curve, error = _fine_curve(_sharp, 6, 0.6)
     shortest = lag < 0.015
-    assert -0.5 <= error[shortest].mean() <= 0.05
+    u = np.linspace(0.0, RATE_BIN_S, 301)
+    averaged = np.log(np.exp(_sharp(lag[shortest, None] + u)).mean(axis=1))
+    against = curve["estimate"].to_numpy()[shortest] - averaged
+    se = curve["se"].to_numpy()[shortest]
+    assert abs(against.mean()) <= 2.5 * se.mean(), (against, se)
     assert (curve["estimate"].to_numpy()[shortest] > 0.5).all()
     later = lag > 0.1
     truth = curve["estimate"].to_numpy()[later] - error[later]
