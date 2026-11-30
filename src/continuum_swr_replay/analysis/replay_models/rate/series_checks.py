@@ -35,10 +35,12 @@ uncertainty have no grid: their cells are the deciles of the unit's visits
 a missing value, so they are the same for every model, with one cell for a
 missing value. The reward state and each past outcome are categories. The
 axis :data:`END_IN_BIN` tells apart the bins that hold the end of an event
-(of the kind modeled, of the other kind, of both): the at-risk time of such a
-bin after the end has no history of that event in the model (an event is a
-past event of a bin only when it ended by the bin's left edge), so a missing
-effect there is seen on this axis.
+(of the kind modeled, of the other kind, of both). A bin's history is read at
+its first at-risk instant (``risk_start_s``), so an event ongoing at the bin's
+left edge that ends inside it is history of the bin at lag 0; but the kernel
+is held over the bin's at-risk time, and in a bin whose at-risk time is in
+two pieces the event in the middle is history only of the bins after it. A
+misfit of the history in the bins where events end is seen on this axis.
 
 Nothing is judged (no threshold): each table holds the statistic, the usual
 reference band and the counts it rests on. The bands are those of a correct
@@ -139,8 +141,8 @@ BEFORE_FILL = {
 #: Two ends read back from the past events of different bins within this
 #: many seconds are one end (as ``event_history.history_counts`` reads them).
 _SAME_END_S = 1e-4
-#: An end at most this far after a bin's left edge is history of that bin
-#: (the past-event rule's tolerance), not an end inside it.
+#: An end at most this far after a bin's left edge is at its edge (the
+#: past-event rule's tolerance), not inside the bin.
 _EDGE_TOLERANCE_S = 1e-5
 
 _AFTER = {SINCE_RULE_CHANGE: AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH}
@@ -372,22 +374,25 @@ def _ends_in_bins(rows: pd.DataFrame, column: str) -> np.ndarray:
     """True for a bin that holds the end of a past event of ``column``'s kind
     (strictly after its left edge, before its right edge).
 
-    The ends are read back from the later bins of the same visit: each past
-    event's end is that bin's left edge less its lag; one end seen from
-    several bins is one end. An event whose end no later bin of its visit
-    sees within ``event_history.MAX_LAG_S`` (its visit ends first) is not
-    found.
+    Each past event's end is its bin's first at-risk instant
+    (``risk_start_s``) less its lag; one end seen from several bins is one
+    end. So an event ongoing at a bin's left edge that ends inside it is found
+    from the bin itself (lag 0, or more when another event follows it at once);
+    an event that starts and ends inside a bin (its at-risk time split) is
+    found from the bins after it. An event whose end no bin of its visit sees
+    within ``event_history.MAX_LAG_S`` (the visit ends first) is not found.
     """
     values, lengths = eh._flat(rows[column])
     owner = np.repeat(np.arange(len(rows)), lengths)
     start = rows["bin_start_s"].to_numpy(dtype=float)
     end = rows["bin_end_s"].to_numpy(dtype=float)
+    risk = rows["risk_start_s"].to_numpy(dtype=float)
     visit = pd.MultiIndex.from_frame(rows[["session_date", "epoch", vr.UNIT]])
     visit = visit.factorize()[0]
     held = np.zeros(len(rows), dtype=bool)
     if not values.size:
         return held
-    ends = pd.DataFrame({"visit": visit[owner], "end": start[owner] - values})
+    ends = pd.DataFrame({"visit": visit[owner], "end": risk[owner] - values})
     ends["key"] = np.round(ends["end"] / _SAME_END_S).astype(np.int64)
     ends = ends.drop_duplicates(["visit", "key"])
     for v, group in ends.groupby("visit"):
@@ -473,7 +478,7 @@ def residual_axes(
             )
         )
     lags = (eh.SAME_KIND_LAGS, eh.OTHER_KIND_LAGS)
-    if all(c in rows for c in lags) and "bin_end_s" in rows:
+    if all(c in rows for c in (*lags, "bin_end_s", "risk_start_s")):
         same, other = (_ends_in_bins(rows, c) for c in lags)
         codes = same.astype(int) + 2 * other.astype(int)
         history = {"s(lag, by = H_self)", "s(lag, by = H_other)"}

@@ -251,17 +251,23 @@ def test_a_correct_model_is_inside_the_bands_at_about_the_nominal_share():
 
 
 def _hand_rows() -> pd.DataFrame:
-    """One session, visit 0 of four 15 ms bins and visits 1 to 10 of one bin
-    each. Visit 0: an SWR (the kind modeled) ends at 0.02 s (in bin 1), a No
-    SWR ends at 0.035 s (in bin 2); bin 3 has those two past events and an
-    older SWR that ended 2 s before its left edge."""
+    """One session; visit 0 of five 15 ms bins, visits 1 to 10 of one bin
+    each. The SWR is the kind modeled. Visit 0's events (s):
+
+    - SWR A, ongoing at 0.015, ends at 0.020: bin 1's at-risk time starts at
+      its end (``risk_start_s`` 0.020; A at lag 0).
+    - No SWR B, from 0.033 to 0.040, inside bin 2 (its at-risk time is in two
+      pieces, ``split_at_risk``); B is history only of the bins after it.
+    - SWR C, ongoing at 0.045, ends at 0.050, and No SWR D from 0.050 to
+      0.055: bin 3's at-risk time starts at D's end (C at lag 0.005, D at 0).
+    - Bin 4 has A, C, B, D and an older SWR that ended 2 s before."""
     from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 
-    starts = [0.0, 0.015, 0.03, 0.045] + [10.0 * v for v in range(1, 11)]
-    visit = [0, 0, 0, 0, *range(1, 11)]
-    same = [[], [], [0.01], [2.0, 0.025]] + [[]] * 10
-    other = [[], [], [], [0.01]] + [[]] * 10
-    n = len(starts)
+    starts = [0.0, 0.015, 0.03, 0.045, 0.06] + [10.0 * v for v in range(1, 11)]
+    risk = [0.0, 0.020, 0.03, 0.055, 0.06] + starts[5:]
+    visit = [0] * 5 + list(range(1, 11))
+    same = [[], [0.0], [0.01], [0.035, 0.005], [2.0, 0.04, 0.01]] + [[]] * 10
+    other = [[], [], [], [0.015, 0.0], [0.02, 0.005]] + [[]] * 10
     rows = pd.DataFrame(
         {
             "animal": "rat",
@@ -270,7 +276,9 @@ def _hand_rows() -> pd.DataFrame:
             vr.UNIT: visit,
             "bin_start_s": starts,
             "bin_end_s": np.asarray(starts) + 0.015,
-            vr.EXPOSURE: 0.015,
+            "risk_start_s": risk,
+            "split_at_risk": [False, False, True, False, False] + [False] * 10,
+            vr.EXPOSURE: 0.01,
             vr.RESPONSE: 0.0,
             "expected_count": 0.01,
             vr.ARRIVAL: 0.5,
@@ -278,15 +286,14 @@ def _hand_rows() -> pd.DataFrame:
             vr.REWARD: 0.0,
             vr.VISIT_REWARDED: 0.0,
             vr.TRIAL: np.asarray(visit, dtype=float),
-            # visit 0: one value over its four bins; visits 1-10: 0.1 ... 1.0
-            VALUE: [0.05] * 4 + [0.1 * v for v in range(1, 11)],
+            # visit 0: one value over its five bins; visits 1-10: 0.1 ... 1.0
+            VALUE: [0.05] * 5 + [0.1 * v for v in range(1, 11)],
         }
     )
     for column, lags in ((eh.SAME_KIND_LAGS, same), (eh.OTHER_KIND_LAGS, other)):
         lengths = np.array([len(x) for x in lags])
         flat = np.array([v for x in lags for v in x], dtype=float)
         rows[column] = eh.lag_lists(flat, lengths, index=rows.index)
-    assert len(rows) == n
     return rows
 
 
@@ -300,29 +307,32 @@ def _axis_of(rows: pd.DataFrame, name: str):
 
 
 def test_the_end_of_an_event_in_a_bin_is_an_axis():
-    """The cells: no end in the bin; the end of an event of the kind modeled;
-    the end of an event of the other kind. The ends are read back from the
-    later bins' past events."""
+    """The cells: no end in the bin; the end of an event of the kind modeled
+    (bin 1: ongoing at its left edge, at lag 0 at its first at-risk instant);
+    of the other kind (bin 2: an event that starts and ends inside it, its
+    at-risk time split, seen from bin 3 and bin 4); of both (bin 3: two
+    events chained, its first at-risk instant at the second's end). Each end
+    is that of a past event, its first at-risk instant less its lag."""
     from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
         END_IN_BIN,
     )
 
     axis = _axis_of(_hand_rows(), END_IN_BIN)
-    labels = [axis.labels[c][0] for c in axis.codes[:4]]
-    assert labels == ["none", "same_kind", "other_kind", "none"]
-    assert all(axis.labels[c][0] == "none" for c in axis.codes[4:])
+    labels = [axis.labels[c][0] for c in axis.codes[:5]]
+    assert labels == ["none", "same_kind", "other_kind", "both", "none"]
+    assert all(axis.labels[c][0] == "none" for c in axis.codes[5:])
 
 
 def test_the_history_axis_reads_the_most_recent_past_event():
     from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 
     axis = _axis_of(_hand_rows(), f"last_{eh.SAME_KIND_LAGS}")
-    label, lo, hi, _ = axis.labels[axis.codes[3]]
-    assert lo <= 0.025 < hi
+    label, lo, hi, _ = axis.labels[axis.codes[4]]
+    assert lo <= 0.01 < hi
 
 
 def test_the_value_cells_are_deciles_over_visits_not_bins():
-    """Visit 0 has four bins at value 0.05, the ten others one bin each: the
+    """Visit 0 has five bins at value 0.05, the ten others one bin each: the
     edges are the deciles of the eleven visits' values."""
     rows = _hand_rows()
     axis = _axis_of(rows, VALUE)
