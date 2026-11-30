@@ -8,9 +8,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
+from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from scripts.figures import generate_supp_figure01 as figure  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
@@ -52,3 +54,34 @@ def test_the_examples_name_distinct_events_reported_ones_first():
     # the scattered positions are not filed with the replays
     scattered = next(e for e in figure.EXAMPLES if e.event == figure.FRAGMENTED_EVENT)
     assert scattered.group == "no_trajectory"
+
+
+@pytest.fixture(scope="module")
+def decoded() -> dict:
+    """The labeled recording and its two decodes, made once."""
+    return figure.simulate_and_decode(figure.N_NEURONS, figure.CONFIG)
+
+
+@pytest.mark.slow
+class TestFigure:
+    def test_the_figure_draws_its_panels_inside_the_journals_limits(
+        self, summary, decoded
+    ):
+        """The lettered panels of the question list's Figure S1, with no text or
+        panel on another (``check_placement``, in :func:`make_figure`)."""
+        fig = figure.make_figure(summary, decoded)
+        assert "".join(text.get_text() for text in fig.texts) == FIGURES["S1"].panels
+        assert FIGURES["S1"].script == "scripts/figures/generate_supp_figure01.py"
+        figure.check_journal_limits(fig)
+        plt.close(fig)
+
+    def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(
+        self, summary, decoded
+    ):
+        """In DejaVu Sans, the font matplotlib falls back to (the
+        continuous-integration machine's), the letters are wider: the figure is
+        still placed and no wider than the journal's page."""
+        with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
+            fig = figure.make_figure(summary, decoded)
+            figure.check_journal_limits(fig)
+        plt.close(fig)
