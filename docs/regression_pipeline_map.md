@@ -608,7 +608,7 @@ Rows padded to a few bucket sizes, so that a jitted kernel compiles once per buc
 
 Cubic P-splines: a B-spline basis on fixed, equally spaced knots.
 
-`ConstrainedSmooth`, `PSplineBasis`, `difference_penalty`, `sum_to_zero_constraint`, `penalty_rank`
+`ConstrainedSmooth`, `PSplineBasis`, `difference_penalty`, `sum_to_zero_constraint`, `point_constraint`, `penalty_rank`
 
 ### `src/continuum_swr_replay/analysis/regression/record.py`
 

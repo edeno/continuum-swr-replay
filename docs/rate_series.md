@@ -83,10 +83,12 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   or one that starts before the first poke-in (also in the same stop), is not a past event. An event that
   ends inside a bin is history only for the bins after it, so a start in the same bin as the end of the
   event before it (a gap shorter than the rest of that bin) sees no history of that event. The author's
-  reading (R15), not the lead's words.
+  reading (R15), not the lead's words. History crosses excluded time inside a visit (an event before an
+  excluded gap is history for the bins after it); an event dropped by the event rule or by the
+  excluded-time rule is in neither the history nor the exposure.
 - The axis (the author's reading, R16): a curve over `log(lag + c)`, `c` = one bin, 0.015 s
   (`VisitRateSettings.history_axis_constant_s`; 0.0075 and 0.03 s are the sensitivity pair), a cubic
-  P-spline with 20 basis functions and knots even on that axis from lag 0 to 5 s, the stiffness chosen by
+  P-spline with 20 basis functions (19 coefficients after the zero at 5 s) and knots even on that axis from lag 0 to 5 s, the stiffness chosen by
   REML in an animal's fit and held at a day's. The number of basis functions is the author's.
 - The term (`terms.SmoothSum`): a bin's history term is the SUM of the curve over its past events of the
   kind within 5 s; B5 for the past events of the kind modeled (`H_self`), B6 for those of the other kind
@@ -95,18 +97,45 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   no past event has 0.
 - What the curve's value means: at a lag `l`, the log rate ratio of a bin with one past event of that kind
   at `l` against a bin with no past event of that kind within 5 s, the other terms equal; two past events
-  add their two values. The curve has no sum-to-zero constraint: its level is identified against the bins
-  with no past event (every visit's first bins).
-- The far end: the second-order penalty leaves a constant and a straight line on the log axis
-  unpenalized. Where the data are thin (lags near 5 s: few visits last that long after an event) the curve
-  follows that line from the lags where the data are and its band widens; nothing makes it reach zero at
-  5 s, so the model can step at 5 s from the curve's value there to 0.
+  add their two values. The lag is from the event's end to the bin's LEFT EDGE: the value at `l` is for
+  the bin that starts `l` after the event's end. The curve has no sum-to-zero constraint: its level is
+  identified against the bins with no past event (every visit's first bins).
+- The zero at 5 s (the author's reading of D33, "an event that ended more than 5 s before has no effect in
+  the model", decided by the coordinator of the work, not the lead's words): the curve is held at zero at
+  5 s, `f(5 s) = 0`, a linear constraint absorbed into the basis (`terms.SmoothSum(..., zero_at=...)`,
+  `pspline.point_constraint`; 19 coefficients from 20 basis functions), so the model has no jump at 5 s.
+  The second-order penalty then leaves one direction unpenalized, the straight line on the log axis
+  through zero at 5 s (REML's null-space dimension is 1). Without the constraint the unpenalized line
+  could turn a real short-lag effect into a long-lag effect of the other sign (simulation: a planted
+  `0.8 exp(-lag / 0.3)` was fitted as a line from +0.94 at lag 0 to -0.24 at 5 s with a band that
+  excluded zero there; mgcv gave the same); with it the band at 4 to 5 s holds zero. The cost: an effect
+  that truly lasts to 5 s is pulled to zero near 5 s (simulation: a constant 0.5 is recovered to 2 s and
+  fitted as 0.36 at 3 s, 0.18 at 4 s and 0 at 5 s,
+  `test_event_history.py::test_an_effect_that_lasts_to_5_s_is_pulled_to_zero_there`). The same fit by
+  mgcv (`s(L, by = W, bs = "ps", k = 20, pc = log(5 + c))`) gives the same curve, edf and band.
+- The shortest lags: a start in the same 15 ms bin as the end of the event before it sees no history of
+  that event, so for a kernel that changes within a bin the curve at lags under about 50 ms is an average
+  over the bin, biased toward zero for a sharp kernel. Design counts on the real tables (no fit;
+  `.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/same_bin_history.py`): of 48,748
+  pairs of consecutive analyzed events within a visit, the next start falls in the same bin as the
+  previous end in 285 (0.6 %); the gap is at most 15 ms in 832 and at most 30 ms in 2,672; the at-risk
+  time after an event's end inside its own bin is 487.8 s of 126,404 in-visit at-risk seconds (0.39 %).
+  By the pair of kinds (pairs; same bin; gap at most 15 ms; at most 30 ms): No SWR then No SWR 16,265; 84;
+  246; 742. No SWR then SWR 10,231; 22; 82; 379. SWR then No SWR 10,579; 28; 103; 440. SWR then SWR
+  11,673; 151; 401; 1,111. Not done: crediting history inside the bin by splitting the bin's exposure at
+  the event's end (a possible later refinement).
 - The counts along the lag axis, in every record (`cohort_counts["axis_counts"][<term>]`,
   `event_history.history_counts`): for each of 30 cells even on the log axis (in s), the (bin, past event)
   pairs, the bins and their at-risk seconds, the visits and the past events that contribute; and the bins
   (with their at-risk seconds) that have 0, 1, 2, or 3 or more past events of the kind within 5 s.
   `visit_rate_statistics.history_curves` gives each unit's curves with their pointwise and simultaneous
   bands joined to these counts; `history_curve_band` the curve across units.
+- The arrival curve and the history: events cluster early in a visit, so with events that excite their own
+  kind part of the self-excitation can appear in the arrival curve and the reverse (simulation, 6 seeds,
+  self-excitation only: the arrival curve of B4 ran from -0.42 to +0.39, and B6 removed about half of it).
+  The arrival curve is read from B4 and from B6 side by side: `clock_curves` of the two fits of one unit
+  concatenate into one table (`pd.concat([clock_curves(b4, seed=0), clock_curves(b6, seed=0)])`; every row
+  carries its unit's key, `model` and `term`).
 - Timing: a past event that ended by the bin's left edge is known at the bin's time; the lag columns are in
   the covariate catalog as known before the outcome on the bin clock (`history_lags_same_kind_s`,
   `history_lags_other_kind_s`), and the design builder checks them.
