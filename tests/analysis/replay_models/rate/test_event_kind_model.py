@@ -1,0 +1,1069 @@
+"""The kind given an event (``rate/event_kind_model.py``).
+
+The rows come from sessions whose events are drawn forward in time
+(``tests/support/_event_history_simulation.py``) and go through the real
+cohort step; a planted effect of the time since arrival, the outcome or a
+visit covariate acts at each step's left edge, as the model reads it. Every
+fitted number here is a simulation number.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
+from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    axis_count_table,
+    clock_curves,
+    count_effect_curves,
+    curve_over_animals,
+    history_curves,
+    lag_curves,
+    reward_effect_curves,
+    unit_estimands,
+)
+from tests.analysis.replay_models.rate.test_visit_rate_covariates import (
+    _with_covariates,
+)
+from tests.support._event_history_simulation import (
+    KINDS,
+    Planted,
+    _forward,
+    _visits,
+    session_tables,
+    simulate_session,
+)
+
+ANIMAL_FIT = vr.VisitRateSettings(fit_by="animal")
+DAY_FIT = vr.VisitRateSettings(fit_by="day")
+KEY = ("rat", "20200101", "02_r1")
+
+#: Effect = (visit index, time since arrival at the step's left edge (s),
+#: rew 0/1 there) -> the log rate ratio of each kind (in the order of KINDS).
+Effect = Callable[[int, float, float], np.ndarray]
+
+#: The visit covariates of a drawn session (``_with_covariates``), by column.
+COVARIATES = (
+    vr.VALUE,
+    vr.UNCERTAINTY,
+    vr.SINCE_RULE_CHANGE,
+    vr.AFTER_RULE_CHANGE,
+    vr.SINCE_PATCH_SWITCH,
+    vr.AFTER_PATCH_SWITCH,
+    "qvals_missing_reason",
+    "true_value",
+)
+
+
+def visit_covariates(n_visits: int, seed: int) -> pd.DataFrame:
+    """Synthetic covariates of each visit (``_with_covariates``: a rule
+    change every 40 visits, the first patch switch at visit 3)."""
+    frame = pd.DataFrame({"well_visit_id": np.arange(n_visits)})
+    return _with_covariates(frame, seed, first_switch=3).set_index("well_visit_id")
+
+
+def _attach(rows: pd.DataFrame, covariates: pd.DataFrame) -> pd.DataFrame:
+    """``rows`` with each row's visit's covariates."""
+    visit = rows["well_visit_id"].to_numpy(dtype=int)
+    return rows.assign(**{c: covariates[c].to_numpy()[visit] for c in COVARIATES})
+
+
+def drawn_session(
+    key: tuple[str, str, str],
+    *,
+    n_visits: int,
+    seed: int,
+    planted: Planted,
+    effect: Effect | None = None,
+    gap_s: tuple[float, float] = (5.0, 15.0),
+):
+    """One session drawn forward as ``simulate_session`` draws it, with the
+    log rate ratios ``effect`` added at each step's left edge (``rew`` 1 at
+    or after the visit's pump onset, as the model reads it)."""
+    rng = np.random.default_rng(seed)
+    rewarded, arrival, departure, _ = _visits(rng, n_visits, 0.5, 0.6, gap_s)
+    table_seed = int(rng.integers(2**31))
+    # the pump onsets depend on the table seed only, not on the events
+    onset = (
+        session_tables(key, arrival, departure, rewarded, [], seed=table_seed)
+        .port_experiences["reward_on_time"]
+        .to_numpy(dtype=float)
+    )
+    rows = []
+    for visit in range(n_visits):
+        modulation = None
+        if effect is not None:
+
+            def modulation(
+                left: float, v: int = visit, a: float = arrival[visit]
+            ) -> np.ndarray:
+                rew = float(np.isfinite(onset[v]) and left >= onset[v] - 1e-9)
+                return np.asarray(effect(v, left - a, rew), dtype=float)
+
+        rows += [
+            (start, end, is_swr, visit)
+            for start, end, is_swr in _forward(
+                rng,
+                arrival[visit],
+                departure[visit],
+                planted,
+                RATE_BIN_S,
+                (0.06, 0.5),
+                modulation=modulation,
+            )
+        ]
+    return session_tables(key, arrival, departure, rewarded, rows, seed=table_seed)
+
+
+def _reward(ratio: dict[str, float]) -> Effect:
+    """A constant log rate ratio of each kind where ``rew`` is 1."""
+    r = np.array([ratio.get(k, 0.0) for k in KINDS])
+    return lambda v, t, rew: r * rew
+
+
+def _kind_cohort(sessions, covariates=None) -> dict[tuple, vr.CohortRows]:
+    out = {}
+    for s in sessions:
+        rows = ek.kind_cohort_rows(
+            s.stop_table,
+            s.events,
+            s.port_experiences,
+            excluded_intervals=s.excluded_intervals,
+        )
+        if covariates is not None:
+            c = covariates[s.key]
+            rows = vr.CohortRows(
+                rows.kind,
+                _attach(rows.rows, c),
+                rows.counts,
+                design_rows=_attach(rows.design_rows, c),
+            )
+        out[s.key] = rows
+    return out
+
+
+def _rate_cohort(sessions, kind: str, covariates=None) -> dict[tuple, vr.CohortRows]:
+    out = {}
+    for s in sessions:
+        rows = vr.cohort_rows(
+            s.stop_table,
+            s.events,
+            s.port_experiences,
+            kind=kind,
+            excluded_intervals=s.excluded_intervals,
+        )
+        if covariates is not None:
+            rows = vr.CohortRows(
+                rows.kind, _attach(rows.rows, covariates[s.key]), rows.counts
+            )
+        out[s.key] = rows
+    return out
+
+
+def _converged(fit) -> vr.VisitRateFit:
+    assert all(r.status == CONVERGED and not r.no_fit for r in fit.records), [
+        (r.status, r.no_fit) for r in fit.records
+    ]
+    return fit
+
+
+# --- The rows -------------------------------------------------------------------
+
+
+def test_the_rows_are_the_two_kinds_counted_starts() -> None:
+    """A session's rows are one per counted start of each kind, in its start
+    bin, with the bin's columns and the SWR rate's history; its design rows
+    are the SWR rate's rows; the counts record the identity; the counts along
+    each axis are the events of each kind."""
+    session = simulate_session(KEY, n_visits=40, seed=3)
+    (kind_rows,) = _kind_cohort([session]).values()
+    swr = _rate_cohort([session], "SWR")[KEY]
+    no_swr = _rate_cohort([session], "No SWR")[KEY]
+    rows = kind_rows.rows
+    assert kind_rows.kind == ek.KIND
+    pd.testing.assert_frame_equal(kind_rows.design_rows, swr.rows)
+    n_swr = int(swr.rows[vr.RESPONSE].sum())
+    n_no_swr = int(no_swr.rows[vr.RESPONSE].sum())
+    assert n_swr > 20 and n_no_swr > 20
+    assert len(rows) == n_swr + n_no_swr
+    assert kind_rows.counts["rows"] == len(rows)
+    assert kind_rows.counts["starts_swr"] == n_swr == int(rows[ek.KIND_RESPONSE].sum())
+    assert kind_rows.counts["starts_no_swr"] == n_no_swr
+    assert (rows[vr.RESPONSE] == 1.0).all()
+    per_bin = rows.groupby("bin_start_s")[ek.KIND_RESPONSE].agg(["sum", "size"])
+    counted = swr.rows.set_index("bin_start_s")[vr.RESPONSE]
+    other = no_swr.rows.set_index("bin_start_s")[vr.RESPONSE]
+    np.testing.assert_array_equal(per_bin["sum"], counted.loc[per_bin.index])
+    np.testing.assert_array_equal(
+        per_bin["size"] - per_bin["sum"], other.loc[per_bin.index]
+    )
+    assert set(counted.index[(counted + other) > 0]) == set(per_bin.index)
+    by_start = swr.rows.set_index("bin_start_s")
+    for column in (vr.ARRIVAL, vr.LEAVING, vr.REWARD, vr.EXPOSURE, vr.UNIT):
+        np.testing.assert_array_equal(
+            rows[column].to_numpy(), by_start.loc[rows["bin_start_s"], column]
+        )
+    for column in eh.LOG_COLUMNS:
+        for i in np.flatnonzero(rows[column].map(len).to_numpy() > 0)[:20]:
+            np.testing.assert_array_equal(
+                rows[column].iloc[i],
+                by_start.loc[rows["bin_start_s"].iloc[i], column],
+            )
+    model_rows, _ = vr.model_rows(rows, "B6", ANIMAL_FIT)
+    counts = ek.kind_axis_counts([model_rows], "B6", ANIMAL_FIT)
+    arrival = counts[vr.ARRIVAL]
+    assert sum(sum(v) for v in arrival["swr_events"].values()) == n_swr
+    assert sum(sum(v) for v in arrival["no_swr_events"].values()) == n_no_swr
+    lags = {
+        ek.PAST_SWR_TERM: eh.SAME_KIND_LAGS,
+        ek.PAST_NO_SWR_TERM: eh.OTHER_KIND_LAGS,
+    }
+    for term, column in lags.items():
+        held = counts[term]
+        by_past = held["events_by_past_events"]
+        assert sum(by_past["SWR"].values()) == n_swr
+        assert sum(by_past["No SWR"].values()) == n_no_swr
+        assert sum(held["pairs"]["all"]) == int(model_rows[column].map(len).sum())
+
+
+def test_a_bin_with_two_starts_gives_two_rows() -> None:
+    """Hand case, bins of 15 ms from 10 s: two SWR starts in the bin 10.300
+    to 10.315 s, an SWR and a No SWR start in the bin 10.600 to 10.615 s, and
+    one No SWR start alone at 11.001 s (in the bin from 10.990 s). Each start is a row, of its kind,
+    with its bin's columns."""
+    session = session_tables(
+        KEY,
+        [10.0],
+        [14.0],
+        [False],
+        [
+            (10.301, 10.303, True, 0),
+            (10.305, 10.312, True, 0),
+            (10.601, 10.603, False, 0),
+            (10.605, 10.610, True, 0),
+            (11.001, 11.05, False, 0),
+        ],
+    )
+    rows = ek.kind_cohort_rows(
+        session.stop_table,
+        session.events,
+        session.port_experiences,
+        excluded_intervals=session.excluded_intervals,
+    ).rows
+    np.testing.assert_allclose(
+        rows["bin_start_s"], [10.3, 10.3, 10.6, 10.6, 10.99], atol=1e-9
+    )
+    assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 1.0, 1.0, 0.0, 0.0]
+    assert rows[vr.EXPOSURE].iloc[0] == rows[vr.EXPOSURE].iloc[1]
+    assert rows[vr.ARRIVAL].iloc[2] == rows[vr.ARRIVAL].iloc[3]
+
+
+def test_an_event_in_the_bin_where_rew_becomes_1_has_rew_0() -> None:
+    """The left-edge rule. A rewarded visit from 10 s; its pump onset at
+    10.307 s, inside the bin 10.300 to 10.315 s. An SWR event that starts at
+    10.310 s (after the onset, in that bin) has ``rew`` 0, as its start bin;
+    a No SWR event that starts at 10.500 s has ``rew`` 1. Only a hand case
+    binds the rule for the kind rows: moving ``rew`` by one bin changes it on
+    the few events of the pump's bin (about one bin in the time after the
+    pump of each rewarded visit), a shift a fit on simulated events cannot
+    tell from its noise. The rate models' tests and the mgcv fixture bind the
+    rule for the bins."""
+    session = session_tables(
+        KEY,
+        [10.0],
+        [14.0],
+        [True],
+        [(10.31, 10.36, True, 0), (10.5, 10.56, False, 0)],
+    )
+    experiences = session.port_experiences.copy()
+    experiences["reward_on_time"] = 10.307
+    experiences["outcome_known_time"] = 10.307
+    rows = ek.kind_cohort_rows(
+        session.stop_table,
+        session.events,
+        experiences,
+        excluded_intervals=session.excluded_intervals,
+    ).rows
+    assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
+    assert rows[vr.REWARD].tolist() == [0.0, 1.0]
+    np.testing.assert_allclose(rows["bin_start_s"], [10.3, 10.495], atol=1e-9)
+    np.testing.assert_allclose(rows[eh.SAME_KIND_LAGS].iloc[1], [10.495 - 10.36])
+    assert len(rows[eh.OTHER_KIND_LAGS].iloc[1]) == 0
+
+
+def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_lag_0() -> None:
+    """The history is read at the start bin's first at-risk instant. An SWR
+    event from 10.290 to 10.305 s is ongoing at the left edge of the bin
+    10.300 to 10.315 s and ends inside it; a No SWR event starts at 10.308 s
+    in that bin. The No SWR event's row has the SWR event as a past event at
+    lag 0 (its bin's first at-risk instant is 10.305 s); ``rew`` and the
+    clocks stay the bin's."""
+    session = session_tables(
+        KEY,
+        [10.0],
+        [14.0],
+        [False],
+        [(10.29, 10.305, True, 0), (10.308, 10.35, False, 0)],
+    )
+    cohort = ek.kind_cohort_rows(
+        session.stop_table,
+        session.events,
+        session.port_experiences,
+        excluded_intervals=session.excluded_intervals,
+    )
+    rows = cohort.rows
+    assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
+    np.testing.assert_allclose(rows["bin_start_s"], [10.285, 10.3], atol=1e-9)
+    second = rows.iloc[1]
+    np.testing.assert_allclose(second["risk_start_s"], 10.305, atol=1e-9)
+    np.testing.assert_allclose(second[eh.SAME_KIND_LAGS], [0.0], atol=1e-9)
+    assert len(second[eh.OTHER_KIND_LAGS]) == 0
+    bin_of = cohort.design_rows.set_index("bin_start_s")
+    assert second[vr.ARRIVAL] == bin_of.loc[second["bin_start_s"], vr.ARRIVAL]
+
+
+def test_a_kind_other_than_the_kind_models_is_refused() -> None:
+    session = simulate_session(KEY, n_visits=10, seed=1)
+    with pytest.raises(ValueError, match="kind must be one of"):
+        vr.fit_visit_rate(
+            _kind_cohort([session]),
+            model="B0",
+            kind="SWR",
+            settings=ANIMAL_FIT,
+            family=ek.KIND_FAMILY,
+        )
+    with pytest.raises(ValueError, match="rows of SWR given an event, not SWR"):
+        vr.fit_visit_rate(
+            _kind_cohort([session]), model="B0", kind="SWR", settings=ANIMAL_FIT
+        )
+    with pytest.raises(ValueError, match="the kind model has no B5"):
+        ek.fit_event_kind(_kind_cohort([session]), model="B5", settings=ANIMAL_FIT)
+    # the design's constants come from the bins: no cohort without them
+    events_only = {
+        k: vr.CohortRows(c.kind, c.rows, c.counts)
+        for k, c in _kind_cohort([session]).items()
+    }
+    with pytest.raises(ValueError, match="the event kind family needs them"):
+        ek.fit_event_kind(events_only, model="B0", settings=ANIMAL_FIT)
+
+
+def test_a_day_refuses_an_animal_fit_of_another_family() -> None:
+    """A day holds the penalties of its animal's fit of the same model, kind,
+    settings and family only."""
+    sessions = [
+        simulate_session(("rat", f"2020010{d}", "02_r1"), n_visits=20, seed=d)
+        for d in (1, 2)
+    ]
+    cohort = _kind_cohort(sessions)
+    animal = ek.fit_event_kind(cohort, model="B0", settings=ANIMAL_FIT)
+    other = animal._replace(family=vr.RATE_FAMILY)
+    with pytest.raises(ValueError, match="animal_fit must be the animal fit"):
+        ek.fit_event_kind(cohort, model="B0", settings=DAY_FIT, animal_fit=other)
+    days = ek.fit_event_kind(cohort, model="B0", settings=DAY_FIT, animal_fit=animal)
+    assert len(days.records) == 2
+
+
+def _one_kind(key, kind: str, seed: int):
+    rates = {"SWR": np.log(0.6), "No SWR": np.log(0.6)}
+    rates["No SWR" if kind == "SWR" else "SWR"] = -np.inf
+    return simulate_session(
+        key, n_visits=30, seed=seed, planted=Planted(log_rate=rates)
+    )
+
+
+@pytest.mark.parametrize("kind", ["SWR", "No SWR"])
+def test_a_unit_with_events_of_one_kind_only_is_not_fitted(kind) -> None:
+    """An animal whose events are all of one kind gets a ``no_fit`` record
+    with the reason, its rows and its SWR events (``n_events``, the response's
+    sum); the other animal is fitted."""
+    both = simulate_session(("rat", "20200101", "02_r1"), n_visits=30, seed=2)
+    only = _one_kind(("mouse", "20200101", "02_r1"), kind, seed=4)
+    fit = ek.fit_event_kind(_kind_cohort([both, only]), model="B0", settings=ANIMAL_FIT)
+    records = {r.animal: r for r in fit.records}
+    mouse = records["mouse"]
+    assert mouse.no_fit.startswith("one_kind_only")
+    assert mouse.likelihood == "bernoulli"
+    assert mouse.n_rows == mouse.cohort_counts["rows"] > 0
+    assert mouse.n_events == mouse.cohort_counts["starts_swr"]
+    assert mouse.n_events == (mouse.n_rows if kind == "SWR" else 0)
+    assert fit.design_of(mouse) is None
+    assert records["rat"].status == CONVERGED and not records["rat"].no_fit
+
+
+def test_a_unit_whose_sessions_each_have_one_kind_is_not_fitted() -> None:
+    """Two days of one animal, one with SWR events only and one with No SWR
+    events only: no session has a finite baseline, and the record says so."""
+    a = _one_kind(("rat", "20200101", "02_r1"), "SWR", seed=4)
+    b = _one_kind(("rat", "20200102", "02_r1"), "No SWR", seed=5)
+    (record,) = ek.fit_event_kind(
+        _kind_cohort([a, b]), model="B2", settings=ANIMAL_FIT
+    ).records
+    assert record.no_fit.startswith("one_kind_only: no session of the unit")
+    assert "'rat/20200101/02_r1': 'SWR'" in record.no_fit
+
+
+def test_a_session_with_events_of_one_kind_only_is_dropped_by_the_fitter() -> None:
+    """In an animal of two days, a day whose events are all SWR events has no
+    finite baseline: the fitter leaves it out and drops the day's rows,
+    counted; the cohort counts still hold its starts. The table of what the
+    fitter's rules did shows it beside the SWR rate fit of the same days."""
+    both = simulate_session(("rat", "20200101", "02_r1"), n_visits=30, seed=2)
+    only = _one_kind(("rat", "20200102", "02_r1"), "SWR", seed=4)
+    cohort = _kind_cohort([both, only])
+    fit = ek.fit_event_kind(cohort, model="B0", settings=ANIMAL_FIT)
+    (record,) = fit.records
+    assert record.status == CONVERGED and not record.no_fit
+    baseline = "(Intercept)@rat/20200102/02_r1"
+    assert record.left_out[baseline] == "no_finite_maximum"
+    dropped = len(cohort[only.key].rows)
+    assert record.cohort_counts["rows_dropped"][baseline] == dropped
+    assert record.n_rows == len(cohort[both.key].rows)
+    assert record.cohort_counts["rows"] == record.n_rows + dropped
+    swr = vr.fit_visit_rate(
+        _rate_cohort([both, only], "SWR"), model="B0", kind="SWR", settings=ANIMAL_FIT
+    )
+    table = ek.support_actions({"kind": fit, "SWR": swr})
+    kind_row = table[(table["fit"] == "kind") & (table["term"] == baseline)]
+    assert kind_row["left_out"].tolist() == ["no_finite_maximum"]
+    assert kind_row["rows_dropped"].tolist() == [dropped]
+    assert table[table["fit"] == "SWR"]["left_out"].tolist() == ["none"]
+    assert {"animal", "session_date", "fit_by", "n_rows"} <= set(table.columns)
+
+
+# --- The kind model's table and design ------------------------------------------------
+
+
+def test_the_kind_models_have_one_history_step() -> None:
+    """The kind model's chain is B0 to B4 and then B6 with both history
+    curves; every model has the rate model's terms of the same name and its
+    own question."""
+    assert "B5" not in ek.KIND_MODELS
+    assert list(ek.KIND_MODELS) == [m for m in vr.MODELS if m != "B5"]
+    b6 = ek.KIND_MODELS["B6"]
+    assert b6.parent == "B4"
+    assert set(b6.added) == {"s(lag, by = H_self)", "s(lag, by = H_other)"}
+    for name, spec in ek.KIND_MODELS.items():
+        assert spec.terms == vr.MODELS[name].terms, name
+        assert spec.question != vr.MODELS[name].question, name
+        assert spec.layer == vr.MODELS[name].layer, name
+
+
+def _covariate_cohort(n_visits: int = 60, seed: int = 5):
+    sessions = [
+        simulate_session(
+            ("rat", f"2020010{i + 1}", "02_r1"), n_visits=n_visits, seed=seed + i
+        )
+        for i in range(2)
+    ]
+    covariates = {
+        s.key: visit_covariates(n_visits, seed + 10 + i) for i, s in enumerate(sessions)
+    }
+    return sessions, covariates
+
+
+def test_every_kind_model_is_built_with_the_rate_designs_constants() -> None:
+    """Every model of the kind is fitted on one unit; its design (the fit
+    path's) has the coefficients of the rate design built on the unit's bins,
+    no offset, and the same scales (the per-SD unit of each slope) and unit
+    constants (the neutral value, the center of ``rew:value``)."""
+    sessions, covariates = _covariate_cohort()
+    kind = _kind_cohort(sessions, covariates)
+    rate = _rate_cohort(sessions, "SWR", covariates)
+    for model in ek.KIND_MODELS:
+        fit = ek.fit_event_kind(kind, model=model, settings=ANIMAL_FIT)
+        (record,) = fit.records
+        design = fit.design_of(record)
+        own = {k: vr.model_rows(c.rows, model, ANIMAL_FIT)[0] for k, c in rate.items()}
+        prepared, unit = vr.unit_rows(own, model, ANIMAL_FIT)
+        bins = pd.concat(list(prepared.values()), ignore_index=True)
+        reference = vr.build_visit_rate_design(model, bins, ANIMAL_FIT)
+        assert design.offset is None and reference.offset is not None, model
+        assert design.coef_names == reference.coef_names, model
+        assert design.standardization_record() == reference.standardization_record(), (
+            model
+        )
+        assert record.model_settings["covariate_scale"] == unit["covariate_scale"]
+
+
+@pytest.mark.slow
+def test_the_joint_kind_model_fits_and_its_readings_run() -> None:
+    """The joint model of the kind converges at the animal on a small
+    synthetic cohort, with every term; the readings of the question terms
+    run on it (simulation; nothing planted)."""
+    sessions, covariates = _covariate_cohort(n_visits=80)
+    fit = _converged(
+        ek.fit_event_kind(
+            _kind_cohort(sessions, covariates), model="joint", settings=ANIMAL_FIT
+        )
+    )
+    (record,) = fit.records
+    assert record.likelihood == "bernoulli"
+    assert record.model_settings["terms"] == list(vr.MODELS["joint"].terms)
+    assert not record.model_settings["terms_left_out"]
+    assert set(vr.curve_terms(vr.model_terms("joint", ANIMAL_FIT))) <= set(
+        record.log_penalty
+    )
+    assert record.cohort_counts["neutral_filled"]
+    assert len(lag_curves(fit, seed=0)) == len(vr.LAGS)
+    rule = count_effect_curves(fit, vr.SINCE_RULE_CHANGE, seed=0)
+    assert np.isfinite(rule["estimate"]).all() and np.isfinite(rule["level"]).all()
+    assert np.isfinite(unit_estimands(fit)["estimate"]).all()
+
+
+@pytest.mark.slow
+def test_the_readings_over_animals_and_the_scales_of_a_kind_fit() -> None:
+    """Kind fits of three synthetic animals (Q-value, at the animal): the
+    curve over animals runs on the reward effect and the history curves, with
+    the events of each kind summed over the units; the value slope's
+    readings name the bins' scales (per SD over the unit's bins, the rate
+    fit's SD, and per SD over its visits)."""
+    sessions, covariates = [], {}
+    for a, animal in enumerate(("rat", "mouse", "vole")):
+        for day in range(2):
+            key = (animal, f"2020010{day + 1}", "02_r1")
+            sessions.append(simulate_session(key, n_visits=60, seed=40 + 10 * a + day))
+            covariates[key] = visit_covariates(60, 70 + 10 * a + day)
+    kind = _converged(
+        ek.fit_event_kind(
+            _kind_cohort(sessions, covariates), model="Q-value", settings=ANIMAL_FIT
+        )
+    )
+    rate = vr.fit_visit_rate(
+        _rate_cohort(sessions, "SWR", covariates),
+        model="Q-value",
+        kind="SWR",
+        settings=ANIMAL_FIT,
+    )
+    reward = curve_over_animals(reward_effect_curves(kind, seed=0), n_draws=50, seed=0)
+    assert (reward["n_animals"] == 3).all() and (reward["kind"] == ek.KIND).all()
+    summed = reward["swr_events_rewarded_after_pump"].sum()
+    held = axis_count_table(kind)
+    after = held[
+        (held["axis"] == vr.ARRIVAL) & (held["state"] == "rewarded_after_pump")
+    ]
+    assert summed == after["swr_events"].sum() > 0
+    history = curve_over_animals(history_curves(kind, seed=0), n_draws=50, seed=0)
+    assert set(history["past_kind"]) == {"SWR", "No SWR"}
+    assert {"swr_events", "no_swr_events", "pairs"} <= set(history.columns)
+    for scale in ("per_bin_sd", "per_raw_unit", "per_visit_sd"):
+        values = unit_estimands(kind, vr.VALUE, scale=scale)
+        assert np.isfinite(values["estimate"]).all(), scale
+    readings = vr.slope_readings(kind, vr.VALUE).set_index("animal")
+    reference = vr.slope_readings(rate, vr.VALUE).set_index("animal")
+    np.testing.assert_allclose(readings["bin_sd"], reference["bin_sd"])
+    np.testing.assert_allclose(readings["visit_sd"], reference["visit_sd"])
+
+
+# --- The kind model is the difference of the rate models -----------------------------
+
+
+def _dip(lag):
+    """A refractory dip."""
+    return -1.5 * np.exp(-np.asarray(lag) / 0.3)
+
+
+def _excitation(lag):
+    """An excitation."""
+    return 1.0 * np.exp(-np.asarray(lag) / 0.15)
+
+
+def _reward_effect(t):
+    """The SWR rate's planted reward effect: large just after arrival."""
+    return 2.0 * np.exp(-np.asarray(t, dtype=float) / 0.7)
+
+
+def _arrival_effect(t):
+    """The No SWR rate's planted effect of the time since arrival."""
+    return 1.0 * np.exp(-np.asarray(t, dtype=float) / 0.5)
+
+
+def _rule_effect(n):
+    """The SWR rate's planted effect after a rule change, fading with the
+    trials since it."""
+    return 1.2 * np.exp(-np.asarray(n, dtype=float) / 6.0)
+
+
+#: The SWR rate's planted slope per unit of value.
+VALUE_SLOPE = 1.5
+#: The planted terms of the difference test: the history and the baselines
+#: (the reward effect, value and the rule change act on SWR only, the time
+#: since arrival on No SWR only: :func:`planted_cohort`).
+PLANTED = Planted(
+    log_rate={"SWR": np.log(0.7), "No SWR": np.log(0.6)},
+    self_kernel={"SWR": _dip},
+    cross_kernel={"SWR": _excitation},
+)
+
+
+def planted_cohort(seed: int, n_visits: int = 150):
+    """Two days of one animal, drawn with :data:`PLANTED` and the effects."""
+    sessions, covariates = [], {}
+    for day in range(2):
+        key = ("rat", f"2020010{day + 1}", "02_r1")
+        c = visit_covariates(n_visits, 100 * seed + day)
+        value = c[vr.VALUE].to_numpy()
+        after = c[vr.AFTER_RULE_CHANGE].to_numpy()
+        since = c[vr.SINCE_RULE_CHANGE].to_numpy()
+
+        def effect(v, t, rew, value=value, after=after, since=since):
+            swr = (
+                rew * _reward_effect(t)
+                + VALUE_SLOPE * (value[v] - 0.5)
+                + after[v] * _rule_effect(since[v])
+            )
+            return np.array([swr, _arrival_effect(t)])
+
+        sessions.append(
+            drawn_session(
+                key,
+                n_visits=n_visits,
+                seed=1000 * seed + day,
+                planted=PLANTED,
+                effect=effect,
+                gap_s=(0.5, 3.0),
+            )
+        )
+        covariates[key] = c
+    return sessions, covariates
+
+
+def _on_fit(design, C: np.ndarray, record) -> np.ndarray:
+    """Rows ``C`` of the design's coefficients as rows of the record's."""
+    return np.stack([design.contrast_on(c, record.coef_names) for c in C])
+
+
+def _mean_over(rows: pd.DataFrame, column: str, of) -> float:
+    """The mean of ``of(values)`` over ``rows``, each row once (computed on
+    the distinct values of ``column``)."""
+    values, counts = np.unique(rows[column].to_numpy(dtype=float), return_counts=True)
+    return float(np.average(of(values), weights=counts))
+
+
+def centering_identities(fit, cohort) -> dict[str, tuple[float, float, float]]:
+    """For one unit's kind fit: each centered coefficient against the mean of
+    its fitted effect over the unit's BINS and over its EVENTS (each row
+    once): ``rew`` against the fitted reward effect (``rew`` plus the curve)
+    over the rewarded rows, the rule-change level against its total effect
+    over the rows where it applies, and 0 against the arrival curve over all
+    rows. Returns name -> (coefficient, bin mean, event mean)."""
+    (record,) = fit.records
+    design = fit.design_of(record)
+    settings, spec = fit.settings, ek.KIND_MODELS[fit.model]
+    # a coefficient the fit left out (NaN) adds nothing
+    beta = np.nan_to_num(np.asarray(record.coef, dtype=float))
+
+    def prepared(which: str) -> pd.DataFrame:
+        own = {
+            k: vr.model_rows(getattr(c, which), spec, settings)[0]
+            for k, c in cohort.items()
+        }
+        scale = record.model_settings["covariate_scale"]
+        rows, _ = vr.unit_rows(own, spec, settings, covariate_scale=scale)
+        return pd.concat(list(rows.values()), ignore_index=True)
+
+    def reward(t):
+        return (
+            _on_fit(design, vr.reward_effect_rows(design, t, settings), record) @ beta
+        )
+
+    def rule(n):
+        C = vr.count_effect_rows(design, vr.SINCE_RULE_CHANGE, n)
+        return _on_fit(design, C, record) @ beta
+
+    def arrival(t):
+        C = vr.curve_rows(design, vr.ARRIVAL_TERM)(settings.axis(t))
+        return _on_fit(design, C, record) @ beta
+
+    applies = vr.APPLIES[vr.SINCE_RULE_CHANGE]
+    means = {}
+    for which in ("design_rows", "rows"):
+        rows = prepared(which)
+        means[which] = (
+            _mean_over(rows[rows[vr.REWARD] == 1], vr.ARRIVAL, reward),
+            _mean_over(rows[rows[applies] == 1], vr.SINCE_RULE_CHANGE, rule),
+            _mean_over(rows, vr.ARRIVAL, arrival),
+        )
+    coefficients = (
+        _coefficient(record, vr.REWARD)[0],
+        _coefficient(record, applies)[0],
+        0.0,
+    )
+    return {
+        name: (coefficients[i], means["design_rows"][i], means["rows"][i])
+        for i, name in enumerate(("rew", "rule", "arrival"))
+    }
+
+
+def _coefficient(record, column: str) -> tuple[float, float]:
+    j = record.coef_names.index(column)
+    return float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
+
+
+def curve_tables(fit) -> dict[str, pd.DataFrame]:
+    """A fit's curves, each with ``point``, by name: the reward effect, the
+    arrival and leaving curves, and each history curve by its design term;
+    and ``past_kind``, the label of each history curve."""
+    out = {
+        "reward": reward_effect_curves(fit, seed=0).rename(
+            columns={"time_since_arrival_s": "point"}
+        )
+    }
+    clocks = clock_curves(fit, seed=0)
+    for term in (vr.ARRIVAL_TERM, vr.LEAVING_TERM):
+        out[term] = clocks[clocks["term"] == term].reset_index(drop=True)
+    history = history_curves(fit, seed=0).rename(columns={"lag_s": "point"})
+    for term in (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+        out[term] = history[history["term"] == term].reset_index(drop=True)
+    out["past_kind"] = history[["term", "past_kind"]].drop_duplicates()
+    return out
+
+
+#: Which rate curves make each kind curve: the kind curve's name -> (the
+#: SWR rate's curve, the No SWR rate's curve) whose difference it is.
+DIFFERENCES = {
+    "reward": ("reward", "reward"),
+    vr.ARRIVAL_TERM: (vr.ARRIVAL_TERM, vr.ARRIVAL_TERM),
+    vr.LEAVING_TERM: (vr.LEAVING_TERM, vr.LEAVING_TERM),
+    ek.PAST_SWR_TERM: (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM),
+    ek.PAST_NO_SWR_TERM: (vr.HISTORY_OTHER_TERM, vr.HISTORY_SELF_TERM),
+}
+
+#: The simple coefficients compared with the difference of the rate fits.
+COMPARED = (vr.REWARD, vr.APPLIES[vr.SINCE_RULE_CHANGE], vr.VALUE)
+
+#: The bound on the gap between the kind model's estimate and the difference
+#: of the two rate fits (:func:`gaps`), for each curve in units of its median
+#: kind standard error (not each point's: a centered curve's standard error is
+#: near zero where it crosses its center), for a coefficient in its own
+#: standard error. The scale was simulated: eight data sets of this test's
+#: design (seeds 11 to 18; ``.claude/research/2026-11-20-regression-prototypes/
+#: rate_event_kind/difference_scale.py``, log ``difference_scale.log``). The
+#: gap is not much smaller than one kind standard error: its SD over the data
+#: sets was, by point, a median of 0.3 to 0.9 and at most 1.0 to 2.7 for the
+#: curves, and 0.16 to 0.67 for the coefficients; the largest gap was 3.9
+#: (reward effect), 4.0 (arrival), 1.9 (leaving), 3.0 (past SWR), 6.6 (past
+#: No SWR), 1.4 (rew), 0.7 (rule level) and 0.37 (value). The three fits
+#: read the same events, but each chooses its own penalties and the kind fit
+#: reads only the bins with a start. Each bound is 1.5 times that largest
+#: gap: a guard against a gross break of the identity, not a test of it at
+#: the scale of the noise; the exact identities of the constants
+#: (:func:`centering_identities`) bind the definition.
+GAP_BOUNDS = {
+    "reward": 6.0,
+    vr.ARRIVAL_TERM: 6.0,
+    vr.LEAVING_TERM: 3.0,
+    ek.PAST_SWR_TERM: 4.5,
+    ek.PAST_NO_SWR_TERM: 10.0,
+    vr.REWARD: 2.0,
+    vr.APPLIES[vr.SINCE_RULE_CHANGE]: 1.0,
+    vr.VALUE: 0.6,
+}
+
+
+def gaps(kind_fit, swr_fit, no_swr_fit) -> dict[str, np.ndarray]:
+    """Each kind curve and compared coefficient against the difference of the
+    rate fits: the gap at each point (each unit, in order) in the kind
+    model's standard errors."""
+    kind = curve_tables(kind_fit)
+    rate = {"SWR": curve_tables(swr_fit), "No SWR": curve_tables(no_swr_fit)}
+    out = {}
+    for name, (of_swr, of_no_swr) in DIFFERENCES.items():
+        k, s, n = kind[name], rate["SWR"][of_swr], rate["No SWR"][of_no_swr]
+        for key in ("session_date", "point"):
+            np.testing.assert_array_equal(k[key], s[key])
+            np.testing.assert_array_equal(k[key], n[key])
+        gap = k["estimate"] - (s["estimate"] - n["estimate"])
+        out[name] = (gap / k["se"].median()).to_numpy()
+    for column in COMPARED:
+        values = []
+        for k, s, n in zip(
+            kind_fit.records, swr_fit.records, no_swr_fit.records, strict=True
+        ):
+            (kb, kse), (sb, _), (nb, _) = (_coefficient(r, column) for r in (k, s, n))
+            values.append((kb - (sb - nb)) / kse)
+        out[column] = np.asarray(values)
+    return out
+
+
+def fits_of(sessions, covariates, settings) -> tuple[vr.VisitRateFit, ...]:
+    """The joint model of the kind and of each kind's rate."""
+    kind = ek.fit_event_kind(
+        _kind_cohort(sessions, covariates), model="joint", settings=settings
+    )
+    rate = tuple(
+        vr.fit_visit_rate(
+            _rate_cohort(sessions, k, covariates),
+            model="joint",
+            kind=k,
+            settings=settings,
+        )
+        for k in KINDS
+    )
+    return (kind, *rate)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed", [1, 2])
+def test_kind_curve_is_the_difference_of_the_rate_curves(seed) -> None:
+    """Two kinds drawn forward with one shared risk set, their planted terms
+    different (:func:`planted_cohort`): on SWR a reward effect that fades
+    with the time since arrival, a slope on value and a fading effect after
+    a rule change, a refractory dip after a past SWR event and an excitation
+    by a past No SWR event; on No SWR an effect of the time since arrival.
+    The joint model is fitted to each kind's rate and to the kind, at the
+    animal (both seeds) and at the day (seed 1).
+
+    - Every curve of the kind model (the reward effect, the arrival and
+      leaving curves as they are, the two history curves), ``rew``, the
+      rule-change level and the value slope are within :data:`GAP_BOUNDS`
+      of the difference of the two rate fits (the scale simulated there).
+    - The constants are the bins' (exactly): the per-SD scale and the unit's
+      constants are the rate fit's; ``rew`` is the mean of the fitted reward
+      effect over the unit's rewarded BINS (each bin once), not over its
+      rewarded events; the rule-change level is the mean of its total effect
+      over the bins where it applies; the arrival curve sums to zero over
+      the bins.
+    - The planted history curves are within the kind curves' simultaneous
+      bands, the value slope within 2 SE of the planted one, and
+      ``past_kind`` names each history curve by the planted kind.
+
+    Not asserted: that the planted reward effect is within the kind's band.
+    In seed 2 it is not, from 2.8 s on and at the first 0.04 s, and the No
+    SWR rate fit's band excludes its planted zero over the same times (seed
+    1: every band holds its truth): a property of the reward-effect curve of
+    the series on these data, which the kind model inherits, not of the kind
+    model. Not asserted either: that ``rew`` alone is nearer the planted
+    mean over the bins than over the events. In this design the two differ
+    by about 0.06 and ``rew`` alone has a standard error of 0.3 to 0.5 (the
+    scale study), so one data set cannot tell them apart; the exact
+    identities above bind the definition."""
+    sessions, covariates = planted_cohort(seed)
+    for settings in [ANIMAL_FIT, DAY_FIT] if seed == 1 else [ANIMAL_FIT]:
+        kind, swr, no_swr = (
+            _converged(f) for f in fits_of(sessions, covariates, settings)
+        )
+        found = gaps(kind, swr, no_swr)
+        assert all(np.abs(g).max() < GAP_BOUNDS[k] for k, g in found.items()), {
+            k: float(np.abs(g).max()) for k, g in found.items()
+        }
+        for k, s in zip(kind.records, swr.records, strict=True):
+            assert k.standardization == s.standardization
+            assert (
+                k.model_settings["covariate_scale"]
+                == s.model_settings["covariate_scale"]
+            )
+        if settings is not ANIMAL_FIT:
+            continue
+        identities = centering_identities(kind, _kind_cohort(sessions, covariates))
+        for name, (coefficient, over_bins, over_events) in identities.items():
+            assert over_bins == pytest.approx(coefficient, abs=1e-6), name
+            assert abs(over_events - coefficient) > 1e-3, name
+        (reading,) = vr.slope_readings(kind, vr.VALUE).itertuples()
+        assert abs(reading.per_raw_unit - VALUE_SLOPE) < 2 * reading.se_per_raw_unit
+        tables = curve_tables(kind)
+        labels = dict(
+            zip(
+                tables["past_kind"]["term"],
+                tables["past_kind"]["past_kind"],
+                strict=True,
+            )
+        )
+        planted = {"SWR": _dip, "No SWR": _excitation}
+        for term in (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+            curve = tables[term]
+            values = planted[labels[term]](curve["point"].to_numpy())
+            assert np.all(curve["low"] <= values) and np.all(values <= curve["high"])
+
+
+#: The seeds of the null fits, chosen before they were run.
+NULL_SEEDS = (21, 22, 23)
+
+
+def _sessions(planted, reward, *, seed, n_visits=150, days=2, gap_s=(0.5, 3.0)):
+    return [
+        drawn_session(
+            ("rat", f"2020010{day}", "02_r1"),
+            n_visits=n_visits,
+            seed=1000 * seed + day,
+            planted=planted,
+            effect=_reward(reward),
+            gap_s=gap_s,
+        )
+        for day in range(days)
+    ]
+
+
+@pytest.mark.slow
+def test_with_the_same_planted_terms_the_kind_curves_cover_zero() -> None:
+    """Both kinds with the same reward effect (+0.5) and the same response
+    to a past event of each kind (a dip after a past SWR event, an excitation
+    after a past No SWR event), the baselines different: the kind's terms are
+    zero. Over three data sets the simultaneous bands of the kind's reward
+    effect and its two history curves hold zero at every point in at least 7
+    of the 9 curves (each band has a nominal 5 % chance not to)."""
+    planted = Planted(
+        log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.5)},
+        self_kernel={"SWR": _dip, "No SWR": _excitation},
+        cross_kernel={"SWR": _excitation, "No SWR": _dip},
+    )
+    outside = 0
+    for seed in NULL_SEEDS:
+        sessions = _sessions(planted, {"SWR": 0.5, "No SWR": 0.5}, seed=seed)
+        fit = _converged(
+            ek.fit_event_kind(_kind_cohort(sessions), model="B6", settings=ANIMAL_FIT)
+        )
+        curves = curve_tables(fit)
+        for name in ("reward", vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+            curve = curves[name]
+            outside += int(((curve["low"] > 0) | (curve["high"] < 0)).any())
+    assert outside <= 2
+
+
+@pytest.mark.slow
+def test_the_records_hold_the_row_count_identity_and_the_readings_count_events() -> (
+    None
+):
+    """Per unit (each day, the penalties held from the animal's fit): the
+    kind model's rows are the SWR and No SWR rate models' counted starts and
+    its design rows are their bins; the record holds both numbers; the
+    readings carry the events of each kind along each axis, and the history
+    curves name the past event's kind."""
+    planted = Planted(log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.6)})
+    sessions = _sessions(planted, {"SWR": 0.4}, seed=5, n_visits=60, gap_s=(5.0, 15.0))
+    kind = _converged(
+        ek.fit_event_kind(_kind_cohort(sessions), model="B6", settings=DAY_FIT)
+    )
+    rate = {
+        k: _converged(
+            vr.fit_visit_rate(
+                _rate_cohort(sessions, k), model="B6", kind=k, settings=DAY_FIT
+            )
+        )
+        for k in KINDS
+    }
+    assert len(kind.records) == 2
+    for i, record in enumerate(kind.records):
+        swr, no_swr = rate["SWR"].records[i], rate["No SWR"].records[i]
+        assert record.unit_key == swr.unit_key == no_swr.unit_key
+        assert record.n_rows == swr.n_events + no_swr.n_events
+        counts = record.cohort_counts
+        assert counts["rows"] == counts["starts_swr"] + counts["starts_no_swr"]
+        assert counts["starts_swr"] == swr.n_events
+        assert counts["starts_no_swr"] == no_swr.n_events
+        assert counts["design_rows"]["bins_model"] == swr.n_rows
+        # the fitter's n_events is the response's sum: the SWR events
+        assert record.n_events == counts["starts_swr"]
+        assert record.model_settings["penalty_rule"] == "held from the animal's fit"
+        assert record.model_settings["parent"] == "B4"
+        entry = record.log_penalty[vr.HISTORY_SELF_TERM]
+        assert entry["set"] == "held from the animal's fit"
+    table = axis_count_table(kind)
+    assert {"swr_events", "no_swr_events", "visits"} <= set(table.columns)
+    assert "at_risk_s" not in table.columns
+    arrival = table[table["axis"] == vr.ARRIVAL]
+    for record in kind.records:
+        mine = arrival[arrival["session_date"] == record.session_date]
+        assert mine["swr_events"].sum() == record.cohort_counts["starts_swr"]
+        assert mine["no_swr_events"].sum() == record.cohort_counts["starts_no_swr"]
+    effect = reward_effect_curves(kind, seed=0)
+    assert {
+        "swr_events_rewarded_after_pump",
+        "no_swr_events_omission",
+        "visits_rewarded_before_pump",
+    } <= set(effect.columns)
+    history = history_curves(kind, seed=0)
+    labels = history.drop_duplicates("term").set_index("term")["past_kind"]
+    assert labels[ek.PAST_SWR_TERM] == "SWR"
+    assert labels[ek.PAST_NO_SWR_TERM] == "No SWR"
+    assert {"swr_events", "no_swr_events", "pairs"} <= set(history.columns)
+    assert (history["kind"] == ek.KIND).all()
+
+
+# --- Agreement with mgcv ------------------------------------------------------------
+
+#: mgcv's fit of :func:`mgcv_unit` (``gam(is_swr ~ ..., family = binomial,
+#: method = "REML")``, R 4.5.3, mgcv 1.9-4, the ``csr-mgcv`` environment),
+#: written by ``.claude/research/2026-11-20-regression-prototypes/rate_event_kind/
+#: compare_kind_to_mgcv.py``.
+MGCV = Path(__file__).parent / "data" / "mgcv_event_kind.json"
+
+#: The model of the comparison: B6 without the reward-effect curve, whose
+#: constraint (zero where ``rew`` is 0, summing to zero over the rows where it
+#: is 1) mgcv has no plain form for. Every other kind of term of the series is
+#: in it: the baselines, two clock curves, a weakly penalized 0/1 slope and
+#: the two history sums held at zero at 5 s. The clock curves are centered
+#: over the bins here and over the events in mgcv; with the session
+#: baselines in the model that moves only a constant between a curve and the
+#: baselines, not the fit, so the edf, ``rew`` and the history curves compare.
+MGCV_MODEL = vr.SeriesModel(
+    "mgcv check",
+    "base",
+    "",
+    (
+        "session",
+        "s(t_arr)",
+        "rew",
+        "s(t_leave)",
+        "s(lag, by = H_self)",
+        "s(lag, by = H_other)",
+    ),
+    None,
+)
+
+
+def mgcv_unit() -> dict[tuple, vr.CohortRows]:
+    """One synthetic unit (one animal, two days) for the mgcv comparison."""
+    planted = Planted(
+        log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.6)},
+        self_kernel={"SWR": _dip},
+        cross_kernel={"SWR": _excitation},
+    )
+    sessions = _sessions(
+        planted, {"SWR": 0.7, "No SWR": -0.3}, seed=9, n_visits=100, gap_s=(5.0, 15.0)
+    )
+    return _kind_cohort(sessions)
+
+
+@pytest.mark.slow
+def test_the_kind_model_matches_mgcv() -> None:
+    """Outside check, on one synthetic unit (1,014 events): the shared
+    fitter's REML fit of the kind model and mgcv's give the same edf of each
+    curve (to 1e-3), the same ``rew`` coefficient and standard error (to
+    1e-5), and the same history curves and standard errors on their grid (to
+    1e-5 and 1e-4 relative). When the fixture was made the differences were
+    at most 3e-5 (an edf), 7e-7 (``rew``) and 3e-7
+    (a curve). REML makes the arrival curve a straight line on the log axis
+    there (edf 1; mgcv warns that its outer iteration did not converge as its
+    penalty grows without bound, and records ``converged`` false)."""
+    reference = json.loads(MGCV.read_text())
+    fit = _converged(
+        ek.fit_event_kind(mgcv_unit(), model=MGCV_MODEL, settings=ANIMAL_FIT)
+    )
+    (record,) = fit.records
+    assert record.n_rows == reference["n_rows"]
+    assert record.cohort_counts["starts_swr"] == reference["y_sum"]
+    for term, edf in reference["edf"].items():
+        assert record.edf[term] == pytest.approx(edf, abs=1e-3), term
+    j = record.coef_names.index(vr.REWARD)
+    assert record.coef[j] == pytest.approx(reference["coef_rew"], abs=1e-5)
+    assert np.sqrt(record.vcov[j][j]) == pytest.approx(reference["se_rew"], abs=1e-5)
+    history = history_curves(fit, seed=0)
+    for term in (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+        mine = history[history["term"] == term]
+        np.testing.assert_allclose(mine["lag_s"], reference["history"][term]["grid"])
+        np.testing.assert_allclose(
+            mine["estimate"], reference["history"][term]["curve"], atol=1e-5
+        )
+        np.testing.assert_allclose(
+            mine["se"], reference["history"][term]["se"], rtol=1e-4
+        )
