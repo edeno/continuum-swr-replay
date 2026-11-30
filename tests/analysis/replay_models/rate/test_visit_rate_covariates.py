@@ -2,14 +2,19 @@
 uncertainty, ``rew:value``, the drift, and the curves over the trials since
 the rule change and the visits since the patch switch.
 
-The question models of ``visit_rate.MODELS`` have the base B6, whose history
-terms are not built yet; each question's own terms are built and fitted here
-on B4 (``visit_rate.on_b4``, the documented test path). The fits run on
-synthetic in-visit bins (``visit_rate_simulation.synthetic_visit_rows``) with
-synthetic visit covariates; every fitted number is a simulation number.
+Each question's own terms are fitted and tested here on B4
+(``visit_rate.on_b4``, a lighter test path: the simulation engine's bins have
+no event times, so they cannot carry the history terms of the base B6); every
+model of the table, the joint model among them, is built on B6 on bins whose
+events are drawn forward (``tests/support/_event_history_simulation.py``).
+The fits run on synthetic in-visit bins
+(``visit_rate_simulation.synthetic_visit_rows``) with synthetic visit
+covariates; every fitted number is a simulation number.
 """
 
 from __future__ import annotations
+
+import dataclasses
 
 import numpy as np
 import pandas as pd
@@ -36,6 +41,10 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     count_effect_curves,
+)
+from tests.support._event_history_simulation import (
+    simulate_session,
+    simulated_cohort,
 )
 
 CLOCKS = scenarios.PlantedClocks(
@@ -185,10 +194,60 @@ def test_each_question_term_builds_on_b4_and_adds_its_columns():
         )
 
 
-def test_the_question_models_of_the_table_still_need_the_history_terms():
-    for question in QUESTIONS:
-        with pytest.raises(vr.NotBuiltError, match="s\\(lag, by = H_self\\)"):
-            vr.model_terms(question, NEUTRAL)
+def _history_cohort(n_visits: int = 60, seed: int = 5) -> dict:
+    """Two sessions whose events are drawn forward (so the bins have past
+    events, through the real cohort step), with synthetic visit covariates."""
+    sessions = [
+        simulate_session(key, n_visits=n_visits, seed=seed + i)
+        for i, key in enumerate(KEYS[:2])
+    ]
+    return {
+        key: dataclasses.replace(
+            rows, rows=_with_covariates(rows.rows, seed + 10 + i, first_switch=3)
+        )
+        for i, (key, rows) in enumerate(simulated_cohort(sessions, "SWR").items())
+    }
+
+
+def _unit_design(cohort: dict, model: str):
+    own = {k: vr.model_rows(c.rows, model, NEUTRAL)[0] for k, c in cohort.items()}
+    rows = pd.concat(list(vr.unit_rows(own, model, NEUTRAL)[0].values()))
+    return vr.build_visit_rate_design(model, rows.reset_index(drop=True), NEUTRAL)
+
+
+def test_every_model_of_the_table_builds_on_a_synthetic_unit():
+    """Every model of the table builds its design on one unit's rows. Each
+    question's model is the base's columns and its own; the joint model is
+    the base's columns and every question term's, each once."""
+    cohort = _history_cohort()
+    names = {model: list(_unit_design(cohort, model).coef_names) for model in vr.MODELS}
+    base = names[vr.BASE]
+    for model, spec in vr.MODELS.items():
+        if spec.layer == "base":
+            continue
+        assert names[model][: len(base)] == base, model
+    joint = names["joint"][len(base) :]
+    assert len(joint) == len(set(joint))
+    added = []
+    for model, spec in vr.MODELS.items():
+        if spec.layer == "question" and spec.parent == vr.BASE:
+            added += [n for n in names[model][len(base) :] if n not in added]
+    assert sorted(joint) == sorted(added)
+
+
+@pytest.mark.slow
+def test_the_joint_model_fits_on_a_small_synthetic_cohort():
+    """One joint fit at the animal converges, and its record names every
+    term of the model."""
+    fit = vr.fit_visit_rate(
+        _history_cohort(n_visits=80), model="joint", kind="SWR", settings=NEUTRAL
+    )
+    (record,) = fit.records
+    assert record.status == CONVERGED and not record.no_fit
+    assert record.model_settings["terms"] == list(vr.MODELS["joint"].terms)
+    assert not record.model_settings["terms_left_out"]
+    curves = vr.curve_terms(vr.model_terms("joint", NEUTRAL))
+    assert set(curves) <= set(record.log_penalty)
 
 
 @pytest.mark.parametrize("question", ["Q-rule-change", "Q-patch-switch"])

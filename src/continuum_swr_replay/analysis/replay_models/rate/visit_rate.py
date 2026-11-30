@@ -93,14 +93,22 @@ columns on the unit's rows):
   where the count is missing) and summing to zero over the rows where it
   does, as ``rew`` and the reward-effect curve.
 
-The question models of :data:`MODELS` have the base B6, whose history terms
-are not built; :func:`on_b4` gives a question's model on B4, the test path by
-which its terms are built and fitted now. Every term's predictors pass the
-timing check when it is built (:func:`terms_of`).
+Every model of :data:`MODELS` builds; the question models and the joint model
+have the base B6. :func:`on_b4` gives a question's model on B4, a lighter test
+path for a question's own terms on bins without event times (the simulation
+engine's), which cannot carry the history terms. Every term's predictors pass
+the timing check when it is built (:func:`terms_of`).
 
 The two clocks that count down reference the future
 (``covariate_timing.FUTURE_REFERENCING``): this model describes; it does not
 predict.
+
+The event history (B5 and B6, :mod:`.event_history`): a bin's past events
+are the analyzed events of its visit that ended at or before its left edge,
+within 5 s; B5 adds a curve over ``log(lag + c)`` (``c`` the setting
+``history_axis_constant_s``) from each past event of the same kind's end,
+summed over those events, and B6 the same for the other kind. The cohort
+step joins each bin's lags (:func:`.event_history.history_columns`).
 """
 
 from __future__ import annotations
@@ -141,6 +149,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
+    SmoothSum,
     Term,
     build_design,
     log_penalty_from_prior_sd,
@@ -155,6 +164,7 @@ from continuum_swr_replay.tables.session_keys import (
 from ..covariate_timing import assert_predictor_timing
 from ..fit_by import BEHAVIOR_FIT_BY
 from ..visit_design import EVENT_KINDS, visit_timebins
+from . import event_history as eh
 from .visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -193,6 +203,8 @@ __all__ = [
     "DRIFT_BASIS",
     "DRIFT_TERM",
     "EXPOSURE",
+    "HISTORY_OTHER_TERM",
+    "HISTORY_SELF_TERM",
     "LAGS",
     "LAG_TERM",
     "LEAVING",
@@ -229,6 +241,7 @@ __all__ = [
     "curve_terms",
     "drift_grid",
     "fit_visit_rate",
+    "history_curve_rows",
     "lag_curve_rows",
     "model_reads",
     "model_rows",
@@ -371,6 +384,10 @@ REWARD_EFFECT_TERM = f"{ARRIVAL_TERM}:{REWARD}=1"
 LEAVING_TERM = _smooth_name(LOG_LEAVING)
 LAG_TERM = f"lf({PAST_OUTCOME_COLUMNS[0]}..{PAST_OUTCOME_COLUMNS[-1]})"
 DRIFT_TERM = _smooth_name(TRIAL)
+#: The history curves' names (``terms.SmoothSum``): of the same kind, of the
+#: other kind.
+HISTORY_SELF_TERM = f"lf({eh.LOG_SAME_KIND})"
+HISTORY_OTHER_TERM = f"lf({eh.LOG_OTHER_KIND})"
 
 
 @dataclass(frozen=True)
@@ -385,6 +402,11 @@ class VisitRateSettings:
     axis_constant_s : float
         The constant ``c`` of the log axis (s): :data:`AXIS_CONSTANT_S`, or
         one of :data:`AXIS_CONSTANT_SENSITIVITY_S` (any positive value).
+    history_axis_constant_s : float
+        The constant ``c`` of the history curves' lag axis ``log(lag + c)``
+        (s): ``event_history.HISTORY_AXIS_CONSTANT_S``, or one of
+        ``event_history.HISTORY_AXIS_CONSTANT_SENSITIVITY_S`` (any positive
+        value).
     fit_by : {"day", "animal", "session"}
         The unit of the fit, one for each run: one of
         ``fit_by.BEHAVIOR_FIT_BY`` (the first is the default); ``"session"``
@@ -398,16 +420,17 @@ class VisitRateSettings:
 
     weak_prior_sd: float = WEAK_PRIOR_SD
     axis_constant_s: float = AXIS_CONSTANT_S
+    history_axis_constant_s: float = eh.HISTORY_AXIS_CONSTANT_S
     fit_by: FitBy = BEHAVIOR_FIT_BY[0]
     held_log_penalties: Mapping[str, float] | None = None
 
     def __post_init__(self) -> None:
         if not (np.isfinite(self.weak_prior_sd) and self.weak_prior_sd > 0):
             raise ValueError(f"weak_prior_sd must be positive: {self.weak_prior_sd}")
-        if not (np.isfinite(self.axis_constant_s) and self.axis_constant_s > 0):
-            raise ValueError(
-                f"axis_constant_s must be positive: {self.axis_constant_s}"
-            )
+        for name in ("axis_constant_s", "history_axis_constant_s"):
+            value = getattr(self, name)
+            if not (np.isfinite(value) and value > 0):
+                raise ValueError(f"{name} must be positive: {value}")
         fit_by_columns(self.fit_by)
 
     @property
@@ -521,12 +544,6 @@ def _not_built(what: str) -> str:
     return f"not built yet: {what}"
 
 
-_HISTORY_MISSING = _not_built(
-    "the lags from the past events of the bin's stop "
-    "(visit_design.past_events_in_stop) are not joined to the bins, and the "
-    "history term (a curve over lag for each kind of past event) is not defined"
-)
-
 #: Every term of the series, by its key.
 TERMS: dict[str, TermDefinition] = {
     t.key: t
@@ -568,13 +585,31 @@ TERMS: dict[str, TermDefinition] = {
         ),
         TermDefinition(
             "s(lag, by = H_self)",
-            "history of events of the same kind in the stop",
-            missing=_HISTORY_MISSING,
+            "history of events of the same kind in the visit: a curve over "
+            "log(lag + c) from the end of each past event of the kind (within "
+            "5 s), summed over those events; 0 with none",
+            reads=(eh.SAME_KIND_LAGS,),
+            build=lambda settings: [
+                eh.history_smooth(
+                    eh.LOG_SAME_KIND,
+                    settings.history_axis_constant_s,
+                    _START_LOG_PENALTY,
+                )
+            ],
         ),
         TermDefinition(
             "s(lag, by = H_other)",
-            "history of events of the other kind in the stop",
-            missing=_HISTORY_MISSING,
+            "history of events of the other kind in the visit: a curve over "
+            "log(lag + c) from the end of each past event of the other kind "
+            "(within 5 s), summed over those events; 0 with none",
+            reads=(eh.OTHER_KIND_LAGS,),
+            build=lambda settings: [
+                eh.history_smooth(
+                    eh.LOG_OTHER_KIND,
+                    settings.history_axis_constant_s,
+                    _START_LOG_PENALTY,
+                )
+            ],
         ),
         TermDefinition(
             "s(log(lag), by = R_past)",
@@ -780,11 +815,11 @@ def _model(model: str | SeriesModel) -> SeriesModel:
 
 
 def on_b4(question: str) -> SeriesModel:
-    """A question's model with B4 in place of the base: the test path.
+    """A question's model with B4 in place of the base: a test path.
 
-    The base B6 has the history terms of B5 and B6, which are not built yet,
-    so no question's model of :data:`MODELS` builds. Until they are, a
-    question's own terms are built, fitted and tested on B4 through this
+    The base B6 has the history terms of B5 and B6, which read each bin's
+    past events; the simulation engine's bins have no event times, so a
+    question's own terms are fitted and tested on them on B4 through this
     model (named ``"<question> on B4"``), which every function that takes a
     model accepts in place of a name. It is not a model of the series: no
     record of a real fit is made of it.
@@ -816,11 +851,13 @@ def on_b4(question: str) -> SeriesModel:
 
 def _names(terms: Sequence[Term]) -> list[str | None]:
     """Each term's design name for a curve (a smooth fitted for at most one
-    level, a lag functional); None for the others."""
+    level, a lag functional, a history curve); None for the others."""
     out: list[str | None] = []
     for t in terms:
         if isinstance(t, LinearFunctional):
             out.append(f"lf({t.lag_columns[0]}..{t.lag_columns[-1]})")
+        elif isinstance(t, SmoothSum):
+            out.append(f"lf({t.column})")
         elif isinstance(t, Smooth):
             name = _smooth_name(t.column)
             if t.by is not None:
@@ -834,8 +871,8 @@ def _names(terms: Sequence[Term]) -> list[str | None]:
 
 
 def curve_terms(terms: Sequence[Term]) -> tuple[str, ...]:
-    """The design names of the curves among ``terms`` (smooths and lag
-    functionals), in order."""
+    """The design names of the curves among ``terms`` (smooths, lag
+    functionals and history curves), in order."""
     return tuple(name for name in _names(terms) if name is not None)
 
 
@@ -849,6 +886,8 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     LOG_COUNT[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
     APPLIES[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
     APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
+    eh.LOG_SAME_KIND: (eh.SAME_KIND_LAGS,),
+    eh.LOG_OTHER_KIND: (eh.OTHER_KIND_LAGS,),
 }
 
 
@@ -915,7 +954,9 @@ def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
     ]
 
 
-def _with_penalty(term: Smooth | LinearFunctional, log_penalty: float) -> Term:
+def _with_penalty(
+    term: Smooth | LinearFunctional | SmoothSum, log_penalty: float
+) -> Term:
     """``term`` at another log penalty."""
     if isinstance(term, Smooth) and term.by is None:
         return replace(term, penalty=log_penalty, levels=None)
@@ -989,10 +1030,11 @@ def build_visit_rate_design(
 
 
 def _probe(design: Design, n: int) -> pd.DataFrame:
-    """Rows at which every column the design reads is 0, the exposure 1."""
+    """Rows at which every column the design reads is 0 (a history column:
+    no past event), the exposure 1."""
     frame = pd.DataFrame(0.0, index=np.arange(n), columns=list(design.columns))
     frame[EXPOSURE] = 1.0
-    return frame
+    return eh.with_empty_history(frame)
 
 
 def curve_rows(design: Design, term: str) -> Callable[[np.ndarray], np.ndarray]:
@@ -1050,6 +1092,29 @@ def lag_curve_rows(design: Design) -> np.ndarray:
     frame[list(PAST_OUTCOME_COLUMNS)] = np.eye(len(LAGS))
     out = np.zeros((len(LAGS), len(design.coef_names)))
     out[:, columns] = design.build(frame).X[:, columns]
+    return out
+
+
+def history_curve_rows(
+    design: Design, term: str, grid_s: np.ndarray, settings: VisitRateSettings
+) -> np.ndarray:
+    """The rows of the coefficient vector that give a history curve
+    (:data:`HISTORY_SELF_TERM` or :data:`HISTORY_OTHER_TERM`) at each lag of
+    ``grid_s`` (s from the past event's end): the log rate ratio of a bin
+    with one past event of that kind at the lag against a bin with none
+    within ``event_history.MAX_LAG_S``, shape ``(n_points, n_coef)``."""
+    designed = design.by_name[term]
+    column = {
+        HISTORY_SELF_TERM: eh.LOG_SAME_KIND,
+        HISTORY_OTHER_TERM: eh.LOG_OTHER_KIND,
+    }[term]
+    grid_s = np.asarray(grid_s, dtype=float)
+    frame = _probe(design, grid_s.size)
+    frame[column] = eh.lag_lists(
+        np.log(grid_s + settings.history_axis_constant_s), np.ones(grid_s.size, int)
+    )
+    out = np.zeros((grid_s.size, len(design.coef_names)))
+    out[:, designed.columns] = design.build(frame).X[:, designed.columns]
     return out
 
 
@@ -1288,6 +1353,8 @@ def axis_counts(
     the data are, and what identifies each curve. No response is read and
     nothing is judged.
 
+    For each history curve (B5 and B6), on the lag axis's cells
+    (``event_history.history_cells``): ``event_history.history_counts``.
     For each clock the model has a curve over (the reward-effect curve is on
     the arrival clock), on its cells (:func:`clock_cells`), and for the drift
     on the visit index (:func:`drift_grid`): at each point, the visits, bins
@@ -1312,7 +1379,8 @@ def axis_counts(
     Returns
     -------
     dict
-        Axis (a clock column, :data:`TRIAL`, or :data:`LAG_TERM`) ->
+        Axis (a clock column, :data:`TRIAL`, :data:`LAG_TERM`, or a history
+        curve's term) ->
         ``{"grid": [...], "edges": [...] (not for the lags), "visits": {state:
         [...]}, "bins": {...}, "at_risk_s": {...}}``, one entry per grid
         point, JSON-ready.
@@ -1364,6 +1432,14 @@ def axis_counts(
                 for name, values in counted[measure].items():
                     lags[measure][name].append(values[0])
         out[LAG_TERM] = lags
+    for key, column, term in (
+        ("s(lag, by = H_self)", eh.SAME_KIND_LAGS, HISTORY_SELF_TERM),
+        ("s(lag, by = H_other)", eh.OTHER_KIND_LAGS, HISTORY_OTHER_TERM),
+    ):
+        if key in terms:
+            out[term] = eh.history_counts(
+                sessions, column, settings.history_axis_constant_s, unit=UNIT
+            )
     return out
 
 
@@ -1438,7 +1514,8 @@ class CohortRows:
     ----------
     kind : str
     rows : pd.DataFrame
-        The selected bins with :func:`outcome_columns`.
+        The selected bins with :func:`outcome_columns` and the lags of their
+        past events (``event_history.history_columns``).
     counts : dict
         JSON-ready (:func:`cohort_rows`).
     """
@@ -1519,7 +1596,12 @@ def cohort_rows(
     kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
     selected = select_visit_context(bins).reset_index(drop=True)
     selected = pd.concat(
-        [selected, outcome_columns(selected, port_experiences)], axis=1
+        [
+            selected,
+            outcome_columns(selected, port_experiences),
+            eh.history_columns(selected, events, kind),
+        ],
+        axis=1,
     )
     counts: dict = {
         "bins_visit_context": _label_counts(bins),
@@ -1562,7 +1644,9 @@ def model_rows(
     Returns
     -------
     rows : pd.DataFrame
-        The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING`.
+        The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING` (and,
+        for a model with a history curve, its lags on the log axis,
+        ``event_history.LOG_COLUMNS``).
     counts : dict
         ``bins_missing`` (each column's missing values), the bins and their
         event starts ``missing_any`` (dropped: a missing column other than
@@ -1586,6 +1670,9 @@ def model_rows(
     kept = rows.loc[~any_missing].reset_index(drop=True)
     for clock, column in _LOG_COLUMN.items():
         kept[column] = settings.axis(kept[clock].to_numpy(dtype=float))
+    for lags, column in eh.LOG_COLUMNS.items():
+        if lags in read:
+            kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
     counts |= _counted(kept, "model")
     visits = kept.groupby(UNIT)[VISIT_REWARDED].first()
     counts["visits_rewarded"] = int((visits == 1).sum())

@@ -605,11 +605,14 @@ excluded time. Columns:
   poke-in after their start.
 
 The past events of each bin, for history terms, are not columns of the bins:
-`visit_design.past_events_in_stop(bins, events, stop_table, max_lag_s=...)`
-gives one row per bin and past event, with the event's kind (`is_swr`), its
-start and end, and the lags from them to the bin's left edge. A past event is
-an event of either kind in the bin's stop that ended by the bin's left edge.
-History does not cross a stop boundary.
+`visit_design.past_events_in_visit(bins, events, max_lag_s=...)` gives one row
+per bin and past event, with the event's kind (`is_swr`), its start and end,
+and the lag from its end to the bin's left edge. A past event is an analyzed
+event of either kind that starts inside the bin's visit and ended by the bin's
+left edge. History does not cross a visit boundary. The rate series' cohort
+step joins them to the in-visit bins as two columns of lists of lags (s),
+`history_lags_same_kind_s` and `history_lags_other_kind_s`, within 5 s
+(`rate/event_history.history_columns`).
 
 ## G. Base covariate reference
 

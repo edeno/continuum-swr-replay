@@ -40,11 +40,14 @@ at-risk time before it in its bin (it starts where an event of either kind, or
 a piece of analyzed time, ends) is not counted and is reported in the bins'
 ``attrs`` (``n_starts_not_at_risk``, by reason).
 
-**Event history.** :func:`past_events_in_stop` gives, for each bin, the
-events of either kind in the bin's stop that ended by the bin's left edge, with
-their start and end times and the lags from them: the input of history terms.
-History does not cross a stop boundary: an event in another stop is not a past
-event of the bin.
+**Event history.** :func:`past_events_in_visit` gives, for each in-visit
+bin, the past events of the bin's visit: the analyzed events of either kind
+that start inside the same visit (the events the models analyze,
+``cohort_selection.select_visit_context``) and ended at or before the bin's
+left edge, within a longest lag, with the lag from each event's end. The input
+of the history terms. History does not cross a visit boundary: an event of
+another visit, or one that starts before the visit's first poke-in, is not a
+past event of the bin.
 
 **Timing.** The two clocks that count down (``time_until_visit_end_s``,
 ``time_until_stretch_end_s``) embed when the animal will next move or leave:
@@ -71,6 +74,9 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
 )
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    select_visit_context,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
@@ -87,7 +93,7 @@ __all__ = [
     "EVENT_KINDS",
     "VISIT_BIN_COLUMNS",
     "interval_coverage_by_bin",
-    "past_events_in_stop",
+    "past_events_in_visit",
     "visit_timebins",
 ]
 
@@ -502,40 +508,45 @@ def visit_timebins(
     return out
 
 
-def past_events_in_stop(
+def past_events_in_visit(
     bins: pd.DataFrame,
     events: pd.DataFrame,
-    stop_table: pd.DataFrame,
     *,
     max_lag_s: float,
 ) -> pd.DataFrame:
-    """The past events of each bin, of either kind, inside the bin's stop.
+    """The past events of each in-visit bin, of either kind, in the bin's visit.
 
-    An event is a past event of a bin when it lies in the bin's stop (its start
-    is inside the stop's span; an event that runs past its stop's end stays in
-    the stop where it starts) and it ended by the bin's left edge, at most
-    ``max_lag_s`` before it: ``0 <= bin_start_s - event_end_s <= max_lag_s``,
-    each bound with a tolerance of 1e-5 s (an event that ends up to 1e-5 s
-    after the left edge, or up to 1e-5 s before the window, is kept; its
-    ``lag_from_end_s`` is then 0 or up to ``max_lag_s + 1e-5``).
-    An event that ends inside the bin is not a past event of it (it is ongoing
-    at the bin's left edge); it is a past event of the bins after it. History
-    does not cross a stop boundary. Inside a stop it crosses the visit
-    boundaries and excluded time: an event before the first poke-in is a past
-    event of the in-visit bins after it, and an event dropped by the analyzed-
-    time rule (``analyzed_time.excluded_intervals``) is not in ``events``.
+    An event is a past event of a bin when it is an event of the bin's visit
+    and it ended at or before the bin's left edge, at most ``max_lag_s``
+    before it: ``0 <= bin_start_s - event_end_s <= max_lag_s``, each bound
+    with a tolerance of 1e-5 s (an event that ends up to 1e-5 s after the left
+    edge, or up to 1e-5 s before the window, is kept; its ``lag_from_end_s``
+    is then 0 or up to ``max_lag_s + 1e-5``). An event of the visit is one of
+    the events the models analyze that starts inside the visit
+    (``cohort_selection.select_visit_context`` with its default,
+    ``analysis.constants.STARTS_IN_WELL_VISIT``) and carries the visit's
+    ``well_visit_id``. So an event that starts before the visit's first
+    poke-in (also in the same stop), or in another visit, is not a past event
+    of the bin, and an event dropped by the analyzed-time rule
+    (``analyzed_time.excluded_intervals``) is not in ``events``. An event
+    that ends inside the bin is not a past event of it (it is ongoing at the
+    bin's left edge); it is a past event of the bins after it. A bin outside
+    every visit has no past event. History crosses excluded time inside a
+    visit: an event before an excluded gap is a past event of the bins after
+    it. An event dropped by the event rule or the excluded-time rule is in
+    neither the history nor (``visit_timebins``) the exposure.
 
     Parameters
     ----------
     bins : pd.DataFrame
         One session's bins (:func:`visit_timebins`, before or after a
-        selection), with ``stop_id`` and ``bin_start_s`` and a unique index.
+        selection), with the session columns, ``well_visit_id`` and
+        ``bin_start_s`` and a unique index.
     events : pd.DataFrame
-        The session's events, with ``event_start_s``, ``event_end_s`` and
-        ``is_swr`` (boolean, no missing value).
-    stop_table : pd.DataFrame
-        The session's stops, with ``stop_id``, ``stop_start`` and
-        ``stop_end``.
+        The session's events (rows of other sessions are ignored), with the
+        session columns, ``event_start_s``, ``event_end_s``, ``is_swr``
+        (boolean, no missing value), ``visit_context`` and
+        ``well_visit_id``.
     max_lag_s : float
         The longest lag from an event's end to the bin's left edge (s; finite,
         >= 0).
@@ -545,24 +556,33 @@ def past_events_in_stop(
     pd.DataFrame
         One row per (bin, past event), in bin then event-end order:
         ``bin_index`` (the bin's index label in ``bins``), ``is_swr``,
-        ``event_start_s``, ``event_end_s``, ``lag_from_start_s``
-        (``bin_start_s - event_start_s``) and ``lag_from_end_s``
+        ``event_start_s``, ``event_end_s`` and ``lag_from_end_s``
         (``bin_start_s - event_end_s``, >= 0).
 
     Raises
     ------
     ValueError
-        If the index of ``bins`` is not unique, ``max_lag_s`` is not finite
-        and >= 0, ``is_swr`` is not boolean or has a missing value, an event's
-        start lies in no stop of ``stop_table``, or a bin's ``stop_id`` is not
-        in it.
+        If ``bins`` holds more than one session or its index is not unique,
+        ``max_lag_s`` is not finite and >= 0, ``is_swr`` is not boolean or
+        has a missing value, an event of a visit has no ``well_visit_id``, or
+        an event is given twice (the same start, end and kind).
     """
-    require_columns(bins, ["stop_id", "bin_start_s"], "bins (past events)")
     require_columns(
-        events, ["event_start_s", "event_end_s", "is_swr"], "events (past events)"
+        bins,
+        [*SESSION_COLUMNS, "well_visit_id", "bin_start_s"],
+        "bins (past events)",
     )
     require_columns(
-        stop_table, ["stop_id", "stop_start", "stop_end"], "stop_table (past events)"
+        events,
+        [
+            *SESSION_COLUMNS,
+            "event_start_s",
+            "event_end_s",
+            "is_swr",
+            "visit_context",
+            "well_visit_id",
+        ],
+        "events (past events)",
     )
     if not bins.index.is_unique:
         raise ValueError("bins (past events) needs a unique index: bin_index names it")
@@ -576,42 +596,39 @@ def past_events_in_stop(
         raise ValueError(
             "events (past events): is_swr must be boolean with no missing value"
         )
-    stops = stop_table.sort_values("stop_start", kind="stable")
-    stop_start = stops["stop_start"].to_numpy(dtype=float)
-    stop_end = stops["stop_end"].to_numpy(dtype=float)
-    stop_ids = stops["stop_id"].to_numpy()
-
-    ordered = events.sort_values("event_end_s", kind="stable")
+    sessions = bins[list(SESSION_COLUMNS)].drop_duplicates()
+    if len(sessions) > 1:
+        raise ValueError(f"bins (past events) of one session; got {len(sessions)}")
+    if len(sessions):
+        events = _of_session(events, sessions, "events (past events)")
+    of_visits = select_visit_context(events)
+    twice = of_visits.duplicated(["event_start_s", "event_end_s", "is_swr"])
+    if twice.any():
+        raise ValueError(
+            f"events (past events): {int(twice.sum())} event(s) given twice (the "
+            "same start, end and kind)"
+        )
+    if of_visits["well_visit_id"].isna().any():
+        raise ValueError(
+            "events (past events): an event that starts inside a visit has no "
+            "well_visit_id"
+        )
+    ordered = of_visits.sort_values("event_end_s", kind="stable")
     ev_start = ordered["event_start_s"].to_numpy(dtype=float)
     ev_end = ordered["event_end_s"].to_numpy(dtype=float)
-    ev_stop = (
-        np.searchsorted(stop_start, ev_start + _TIME_TOLERANCE_S, side="right") - 1
-    )
-    in_stop = (ev_stop >= 0) & (
-        ev_start <= stop_end[np.clip(ev_stop, 0, None)] + _TIME_TOLERANCE_S
-    )
-    if not in_stop.all():
-        raise ValueError(
-            f"{int((~in_stop).sum())} event(s) start in no stop (first at "
-            f"{ev_start[~in_stop][0]:.6f} s); the event and stop tables disagree"
-        )
-
-    position = pd.Series(np.arange(len(stop_ids)), index=stop_ids)
-    bin_stop = position.reindex(bins["stop_id"].to_numpy()).to_numpy()
-    if np.isnan(bin_stop.astype(float)).any():
-        raise ValueError("a bin's stop_id is not in stop_table")
-    bin_stop = bin_stop.astype(np.int64)
+    ev_visit = ordered["well_visit_id"].to_numpy(dtype=np.int64)
+    bin_visit = bins["well_visit_id"].to_numpy(dtype=float, na_value=np.nan)
     bin_start = bins["bin_start_s"].to_numpy(dtype=float)
 
-    # The candidate events of each bin by their end, then those of its stop.
+    # The candidate events of each bin by their end, then those of its visit.
     lo = np.searchsorted(ev_end, bin_start - max_lag_s - _TIME_TOLERANCE_S, "left")
     hi = np.searchsorted(ev_end, bin_start + _TIME_TOLERANCE_S, "right")
-    n_pairs = np.maximum(hi - lo, 0)
+    n_pairs = np.where(np.isnan(bin_visit), 0, np.maximum(hi - lo, 0))
     pair_bin = np.repeat(np.arange(len(bin_start)), n_pairs)
     pair_event = lo[pair_bin] + (
         np.arange(len(pair_bin)) - np.repeat(np.cumsum(n_pairs) - n_pairs, n_pairs)
     )
-    same = ev_stop[pair_event] == bin_stop[pair_bin]
+    same = ev_visit[pair_event] == bin_visit[pair_bin]
     pair_bin, pair_event = pair_bin[same], pair_event[same]
     return pd.DataFrame(
         {
@@ -619,7 +636,6 @@ def past_events_in_stop(
             "is_swr": ordered["is_swr"].to_numpy(dtype=bool)[pair_event],
             "event_start_s": ev_start[pair_event],
             "event_end_s": ev_end[pair_event],
-            "lag_from_start_s": bin_start[pair_bin] - ev_start[pair_event],
             "lag_from_end_s": np.maximum(bin_start[pair_bin] - ev_end[pair_event], 0.0),
         }
     )

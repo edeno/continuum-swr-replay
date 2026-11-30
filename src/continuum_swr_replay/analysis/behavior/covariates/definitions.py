@@ -682,6 +682,25 @@ _DEFINITIONS.extend(
             producer="replay_models.rate.visit_rate.outcome_columns",
             missingness="none",
         ),
+        *(
+            _definition(
+                f"history_lags_{which}_kind_s",
+                "The lags (s) from the ends of the bin's past events of "
+                + ("the kind modeled" if which == "same" else "the other kind")
+                + ": the analyzed events that start "
+                "inside the bin's visit and ended at or before the bin's left "
+                "edge, within 5 s. A past event is known at the bin's time.",
+                grain="in-visit time bin",
+                units="list of seconds",
+                clock=QueryClock.VISIT_BIN,
+                availability=Availability.PRE_OUTCOME,
+                support="in-visit bins of the visit rate series",
+                producer="replay_models.rate.event_history.history_columns",
+                window="the bin's visit, the last 5 s",
+                missingness="none; an empty list with no past event",
+            )
+            for which in ("same", "other")
+        ),
         _definition(
             "task_reward_probability_chosen_arm",
             "Scheduled reward probability selected at the realized destination arm.",

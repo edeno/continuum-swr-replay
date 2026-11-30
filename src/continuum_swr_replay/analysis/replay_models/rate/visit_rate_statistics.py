@@ -12,9 +12,12 @@ window (the convention's thirty-first round). What it reports:
   its simultaneous band (``bands.simultaneous_band``), and across units with
   its band (``bands.across_session_band``, one row per unit)
   (:func:`reward_effect_curves`, :func:`reward_effect_band`). So is the
-  reward-history curve over lags 1 to 10 (:func:`lag_curves`), and the clock
+  reward-history curve over lags 1 to 10 (:func:`lag_curves`), the clock
   curves (:func:`clock_curves`: each centered on its unit's rows, so only its
-  shape has a meaning).
+  shape has a meaning), and the event-history curves of B5 and B6
+  (:func:`history_curves`: the log rate ratio of one past event of a kind at
+  a lag from its end against none within 5 s, joined to the counts along
+  the lag axis).
 - The data counts along each curve's axis (:func:`axis_count_table`, from
   ``visit_rate.axis_counts``): the visits and at-risk seconds of each value
   of ``rew`` at each grid point, so that a reader sees where the data are.
@@ -67,6 +70,7 @@ from continuum_swr_replay.tables.session_keys import (
 )
 
 from ..declared_tests import DIFFERENCE, KINDS
+from . import event_history as eh
 from .visit_rate import (
     APPLIES,
     ARRIVAL,
@@ -74,6 +78,8 @@ from .visit_rate import (
     AXIS_COUNTS,
     COUNT_GRID,
     COUNT_TERMS,
+    HISTORY_OTHER_TERM,
+    HISTORY_SELF_TERM,
     LAG_TERM,
     LAGS,
     LEAVING,
@@ -87,6 +93,7 @@ from .visit_rate import (
     clock_grid,
     count_effect_rows,
     curve_rows,
+    history_curve_rows,
     lag_curve_rows,
     reward_effect_rows,
 )
@@ -95,6 +102,8 @@ __all__ = [
     "REWARD_ESTIMAND",
     "axis_count_table",
     "clock_curves",
+    "history_curve_band",
+    "history_curves",
     "count_effect_curves",
     "lag_curve_band",
     "lag_curves",
@@ -539,6 +548,116 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         raise ValueError(f"model {fit.model} has no {LAG_TERM}")
     grid = np.asarray(LAGS)
     return _curve_rows(fit, lag_curve_rows, grid, "lag", seed, (LAG_TERM,))
+
+
+#: The history curves: a term key of the series -> its design term and the
+#: kind of its past events, relative to the kind modeled.
+_HISTORY_CURVES = {
+    "s(lag, by = H_self)": (HISTORY_SELF_TERM, "same"),
+    "s(lag, by = H_other)": (HISTORY_OTHER_TERM, "other"),
+}
+
+#: The counts along the lag axis joined to each point of a history curve
+#: (``event_history.history_counts``).
+_HISTORY_MEASURES = ("pairs", "bins", "at_risk_s", "visits", "past_events")
+
+
+def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
+    """The event-history curves of a fit in each unit, with their bands and
+    the counts along the lag axis.
+
+    Each curve, at a lag ``l`` (s from a past event's end to the bin's left
+    edge), is the log rate ratio of a bin with one past event of that kind
+    at ``l`` against a bin with no past event of that kind within
+    ``event_history.MAX_LAG_S`` (the other terms equal); a bin's history is
+    the sum of the curve over its past events
+    (``visit_rate.history_curve_rows``). The grid is the lag axis's cells
+    (``event_history.history_cells``: even on ``log(lag + c)``, in s). Each
+    curve has its own simultaneous band and pointwise band, conditional on
+    the penalties chosen (``_curve_rows``). Where the counts are thin (the
+    far end near ``MAX_LAG_S``) the curve is set by its penalty, which
+    leaves a straight line on the log axis unpenalized. Shown, not tested.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+        A fit of one kind of a model with a history curve (B5 and after).
+    seed : int
+        The bands' seed, the same in every unit and curve.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit, curve and grid point: the unit's key, ``fit_by``,
+        ``kind``, ``model``, ``term``, ``past_kind`` (``same`` or ``other``,
+        relative to ``kind``), ``lag_s``, ``estimate``, ``se``, ``low``,
+        ``high``, ``pointwise_low``, ``pointwise_high``, ``critical``,
+        ``penalty_set``, ``log_penalty``, ``at_boundary``, and the counts of
+        the point's cell: ``pairs``, ``bins``, ``at_risk_s``, ``visits`` and
+        ``past_events``. NaN estimates for a unit without a kept fit or with
+        the curve left out; the counts are of the unit's rows either way
+        (NaN for a unit not fitted, which has none).
+
+    Raises
+    ------
+    ValueError
+        For a model without a history curve.
+    """
+    grid, _ = eh.history_cells(fit.settings.history_axis_constant_s)
+    tables = []
+    for key, (term, past_kind) in _HISTORY_CURVES.items():
+        if not _has(fit, key):
+            continue
+        table = _curve_rows(
+            fit,
+            lambda design, t=term: history_curve_rows(design, t, grid, fit.settings),
+            grid,
+            "lag_s",
+            seed,
+            (term,),
+        )
+        # a unit not fitted has no counts along the axis: NaN
+        counts = {
+            measure: np.concatenate(
+                [
+                    r.cohort_counts[AXIS_COUNTS][term][measure]["all"]
+                    if term in r.cohort_counts[AXIS_COUNTS]
+                    else np.full(grid.size, np.nan)
+                    for r in fit.records
+                ]
+            )
+            for measure in _HISTORY_MEASURES
+        }
+        table = table.assign(term=term, past_kind=past_kind, **counts)
+        # one dtype for the penalty columns in every table, so that a table
+        # whose curve has no chosen value (all None) concatenates cleanly
+        table["log_penalty"] = table["log_penalty"].astype(float)
+        table["at_boundary"] = table["at_boundary"].astype(object)
+        tables.append(table)
+    if not tables:
+        raise ValueError(f"model {fit.model} has no history curve")
+    return pd.concat(tables, ignore_index=True)
+
+
+def history_curve_band(
+    curves: pd.DataFrame, term: str, *, n_draws: int, seed: int
+) -> Band:
+    """One history curve across units, with its band
+    (``bands.across_session_band``, one row per unit), on the grid of
+    :func:`history_curves`.
+
+    Parameters
+    ----------
+    curves : pd.DataFrame
+        :func:`history_curves` of one kind.
+    term : str
+        ``visit_rate.HISTORY_SELF_TERM`` or ``visit_rate.HISTORY_OTHER_TERM``.
+    n_draws, seed : int
+        As ``bands.across_session_band`` takes them.
+    """
+    of_term = curves[curves["term"] == term]
+    grid = sorted(of_term["lag_s"].unique())
+    return _band(of_term, "lag_s", grid, n_draws, seed)
 
 
 def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:

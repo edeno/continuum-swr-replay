@@ -106,6 +106,10 @@ starts and one counted from their ends). The lag windows are
 `N_HISTORY_LAGS`, `N_HISTORY_BASIS`, `N_CROSS_LONG_LAGS` and `N_CROSS_LONG_BASIS`
 in `analysis/behavior/design_constants.py`, and the basis is
 `analysis/behavior/history_basis.py`.
+The history terms of the series (B5, B6) are in `rate/event_history.py`: a
+P-spline over `log(lag + c)` from each past event's end, summed over the past
+events of the bin's visit within 5 s ([rate_series.md](rate_series.md), "The
+event history").
 
 ## Time at the well by outcome
 

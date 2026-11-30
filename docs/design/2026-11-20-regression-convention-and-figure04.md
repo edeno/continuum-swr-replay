@@ -1589,6 +1589,89 @@ level after a real change plus the curve; or the curve from the session's start)
 as the only form: the setting that held both forms (`first_segment`, with an undecided default that
 refused the two models) is removed, and with it the form from the session's start.
 
+### Thirty-fourth round (lead, 2026-11-29, 18:14 and 18:39 PST): the event history of the rate series
+
+The lead's words (the decisions D30, D31 and D33 of
+`.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, quoted from there):
+
+- D30, the lag of the event-history terms: 18:14: "1. time since event ended is fine".
+- D31, which past events count: 18:14: "3. visit events" (to: "every past event in the same period of
+  immobility, also one that happened just before the animal poked in. The other option is to count only
+  events inside the visit.").
+- D33, the longest lag: 18:14: "2. would 10 s be longer than most stops?"; 18:39: "ok" (to the author's
+  counts, 31 % of visits longer than 5 s and 1.4 % longer than 10 s, and "Do you agree with 5 s?").
+
+**The author's readings (R15 and R16 of the plan; not the lead's words).**
+
+- R15: a past event counts as history for a bin when it is an analyzed event of the same visit (it starts
+  inside the visit: the selection the models already use, `in_visit` and `spans_visit_end`) and it ended
+  at or before the bin's left edge (tolerance 1e-5 s), within 5 s.
+- R16: the history curve is a function of `log(lag + c)` from the past event's end, `c` = one bin (0.015
+  s), with 0.0075 and 0.03 s as the sensitivity pair, knots even on that axis from lag 0 to 5 s, the
+  stiffness by REML in an animal's fit (a day holds its animal's); a bin's history term is the sum of the
+  curve over the past events of its visit within 5 s, separately for the past events of the kind modeled
+  (B5, `s(lag, by = H_self)`) and of the other kind (B6, `s(lag, by = H_other)`).
+
+What is built:
+
+- `visit_design.past_events_in_visit` replaces `past_events_in_stop` (history within a stop): the visit
+  rule above, vectorized as before (the candidates of each bin by the events' ends, then those of its
+  visit). `rate/event_history.py` joins each in-visit bin's lags (two lists, of the same and of the other
+  kind) in the cohort step, and gives the axis, the counts along it and the term.
+- The term is `terms.SmoothSum` in the shared fitter: a P-spline summed over each row's values (a column
+  of lists). Its design column `b` is the sum of basis function `b` over the bin's past events, computed
+  by a sparse product of the rows' incidence and the sparse basis, so no array of bins by past events by
+  basis functions is formed. It is a lag functional to the fitting loop (no constraint, the difference
+  penalty, judged by the design check; zero on every row of a fit makes it inactive). 20 basis functions
+  (the author's number).
+- What the curve means: no sum-to-zero constraint is needed, because the term is zero on a bin with no
+  past event; the curve at a lag is the log rate ratio of a bin with one past event of that kind at that
+  lag against a bin with none within 5 s. The B-spline basis sums to one, so the curve's level is the
+  coefficient of the number of past events, identified against the bins with none (every visit's first
+  bins). The lag is from the event's end to the bin's left edge, so the value at `l` is for the bin that
+  starts `l` after the event's end.
+- The zero at 5 s (the author's reading of D33, "an event that ended more than 5 s before has no effect in
+  the model"; chosen by the coordinator of the work after the review, not the lead's words): the curve is
+  held at zero at 5 s, a point constraint absorbed into the basis as the sum-to-zero constraints are
+  (`SmoothSum(..., zero_at=...)`, `pspline.point_constraint`: `B Z` and `Z' P Z`, 19 coefficients). The
+  penalty's null space is then the straight line on the log axis through zero at 5 s (dimension 1, which
+  REML's `log|S|+` follows through the block's rank). Compared once with mgcv on a small design (one curve,
+  60,000 rows, `s(L, by = W, bs = "ps", k = 20, m = c(2, 2), pc = log(5 + c))`, the same knots): the
+  curve, its standard errors and the edf agree to 1e-3 (a planted short excitation: edf 3.905 in both; a
+  planted lasting effect: 5.286 in both); mgcv's log smoothing parameter differs from ours by its constant
+  scaling of the penalty, and its null-space dimension is 1. Why: without the constraint the unpenalized
+  line turned a planted short excitation `0.8 exp(-lag / 0.3)` into -0.24 at 5 s with a band excluding
+  zero (mgcv the same); with it the band at 4 to 5 s holds zero. The cost: an effect that lasts to 5 s is
+  pulled to zero near 5 s (a planted constant 0.5: 0.36 at 3 s, 0.18 at 4 s, 0 at 5 s).
+- The shortest lags: a start in the same bin as the end of the event before it sees no history of that
+  event, so for a sharp kernel the curve under about 50 ms is a bin average, biased toward zero. Real
+  design counts (no fit; `rate_at_risk_checks/same_bin_history.py`): of 48,748 pairs of consecutive
+  events within a visit, 285 have the next start in the same bin as the previous end, 832 a gap of at
+  most 15 ms and 2,672 at most 30 ms; the at-risk time after an event's end inside its own bin is 487.8 s
+  of 126,404 in-visit at-risk seconds (0.39 %). Not done: crediting history inside the bin by splitting
+  its exposure at the event's end.
+- The counts along the lag axis in every record; the readers `visit_rate_statistics.history_curves` (each
+  unit's curves on the log-even grid in seconds with pointwise and simultaneous bands, joined to the
+  counts) and `history_curve_band` (across units).
+- The timing: the lag columns are in the covariate catalog as known before the outcome on the bin clock;
+  the design builder's timing check reads them through `visit_rate.DERIVED_TIMING`.
+- With B5 and B6 built, every model of the table builds: the question models on B6 and the joint model.
+  `visit_rate.on_b4` stays as a test path for the question terms on bins without event times.
+
+What it supersedes: the history within a stop (`past_events_in_stop`, its lag from the event's start
+included); the start-anchored history of task 4 of the plan (D30); the history across the visit's first
+poke-in (D31); and the thirty-third round's statement that the question models are refused.
+
+**Open (the author's notes, for the lead).**
+
+- With events that cluster, part of a self-excitation can appear in the arrival curve and the reverse
+  (the review's simulation: with self-excitation only, B4's arrival curve ran from -0.42 to +0.39 and B6
+  removed about half); the arrival curve is read from B4 and B6 side by side.
+- The simulation engine of the series draws counts per bin and cannot draw history forward in time; the
+  tests use a forward simulator of their own (`tests/support/_event_history_simulation.py`). For the engine
+  to plant history it would need to draw event times and durations bin by bin with the shared risk set and
+  rebuild the bins' exposure and past events from them (the cohort step on the drawn events).
+
 ## 10. Left to the builder
 
 File and function names inside `analysis/regression/`; the tolerance values; the number of basis functions

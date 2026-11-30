@@ -46,7 +46,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     EVENT_KINDS,
     VISIT_BIN_COLUMNS,
-    past_events_in_stop,
+    past_events_in_visit,
     visit_timebins,
 )
 from continuum_swr_replay.intervals import intersect, subtract, total_duration
@@ -443,39 +443,92 @@ def test_events_of_the_two_kinds_that_overlap_are_refused() -> None:
         _bins("SWR", events)
 
 
-def test_history_resets_at_a_stop_boundary() -> None:
-    """A bin's past events are the events of either kind of its own stop that
-    ended by its left edge; a past event in another stop gives no history."""
-    bins = _bins("SWR")
-    events = _events()
-    past = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
+def _before_poke_in_events() -> pd.DataFrame:
+    """The module's events plus two in stop 100 before visit 0's first poke-in
+    (10.0 s): one wholly before it (9.6 - 9.7 s, ``before_visit_at_well``) and
+    one across it (9.9 - 10.05 s, ``spans_visit_start``, with visit 0's id)."""
+    extra = pd.DataFrame(
+        {
+            "event_start_s": [9.6, 9.9],
+            "event_end_s": [9.7, 10.05],
+            "is_swr": [True, False],
+            "visit_context": ["before_visit_at_well", "spans_visit_start"],
+            "well_visit_id": pd.array([pd.NA, 0], dtype="Int64"),
+            "time_since_visit_start_s": [np.nan, 9.9 - VISITS[0, 0]],
+            "time_until_visit_end_s": [np.nan, VISITS[0, 1] - 9.9],
+        }
+    ).assign(**SESSION)
+    return pd.concat([_events(), extra], ignore_index=True)
+
+
+def test_history_is_the_past_events_of_the_visit() -> None:
+    """A bin's past events are the events of either kind that start inside
+    its visit and ended by its left edge: an event of the visit in another
+    stop is history, one of another visit or one that starts before the first
+    poke-in (in the same stop) is not; an event that ends inside a bin is
+    history only for the bins after it."""
+    events = _before_poke_in_events()
+    bins = _bins("SWR", events)
+    past = past_events_in_visit(bins, events, max_lag_s=5.0)
 
     def _of(start: float) -> pd.DataFrame:
         row = bins.index[np.isclose(bins["bin_start_s"], start)]
         assert len(row) == 1, start
         return past[past["bin_index"] == row[0]].sort_values("event_end_s")
 
-    # stop 101's first bin: the No SWR event 10.2 - 10.3 lies in stop 100
-    assert _of(11.0).empty
+    # the two events before the poke-in are history of no bin
+    assert not np.isin(past["event_start_s"], [9.6, 9.9]).any()
+    # stop 100's first in-visit bin: nothing yet
+    assert _of(10.1).empty
+    # stop 101's first bin: the No SWR event 10.2 - 10.3 of the same visit,
+    # in stop 100
+    first = _of(11.0)
+    assert first["is_swr"].tolist() == [False]
+    np.testing.assert_allclose(first["lag_from_end_s"], [0.7])
     # 11.5 - 11.6: the SWR event 11.25 - 11.45 is past; the No SWR event
     # 11.55 - 11.6 ends inside the bin and is not
-    first = _of(11.5)
-    assert first["is_swr"].tolist() == [True]
-    np.testing.assert_allclose(first["lag_from_start_s"], [0.25])
-    np.testing.assert_allclose(first["lag_from_end_s"], [0.05])
-    # 11.9 - 12.0: both kinds, ends known
+    middle = _of(11.5)
+    np.testing.assert_allclose(middle["event_end_s"], [10.3, 11.45])
+    np.testing.assert_allclose(middle["lag_from_end_s"], [1.2, 0.05])
+    # 11.9 - 12.0: the three events of the visit, ends known
     last = _of(11.9)
-    assert last["is_swr"].tolist() == [True, False]
-    np.testing.assert_allclose(last["event_end_s"], [11.45, 11.6])
-    np.testing.assert_allclose(last["lag_from_end_s"], [0.45, 0.3])
-    # stop 102 sees none of stop 101's events, its own after they end
-    assert _of(12.5).empty
-    np.testing.assert_allclose(_of(13.1)["event_start_s"], [12.9])
+    assert last["is_swr"].tolist() == [False, True, False]
+    np.testing.assert_allclose(last["lag_from_end_s"], [1.6, 0.45, 0.3])
+    # stop 102 sees the visit's events of stop 100 and 101
+    np.testing.assert_allclose(_of(12.5)["event_end_s"], [10.3, 11.45, 11.6])
+    # visit 1 sees none of visit 0's events: its first bin has none
+    assert _of(20.0).empty
+    np.testing.assert_allclose(_of(20.4)["event_start_s"], [20.3])
+    # the bins outside the visits have none
+    outside = bins.index[bins["well_visit_id"].isna()]
+    assert len(outside) and not past["bin_index"].isin(outside).any()
     # the lag window is closed at max_lag_s, on the lag from the event's end
-    near = past_events_in_stop(bins, events, _stop_table(), max_lag_s=0.35)
+    near = past_events_in_visit(bins, events, max_lag_s=0.35)
     assert near["lag_from_end_s"].max() <= 0.35 + 1e-9
     near_last = near[near["bin_index"] == _of(11.9)["bin_index"].iloc[0]]
     assert near_last["is_swr"].tolist() == [False]
+    np.testing.assert_allclose(near_last["event_end_s"], [11.6])
+
+
+def test_an_event_that_ends_after_the_left_edge_is_not_history() -> None:
+    """An event that ends after a bin's left edge (more than the 1e-5 s
+    tolerance) is not a past event of the bin, whatever the lag window: it is
+    not known at the bin's time. One that ends on the edge (within the
+    tolerance) is, at lag 0."""
+    bins = _bins("SWR")
+    left = float(_bin_at(bins, 11.7)["bin_start_s"])
+    for end, is_past in ((left + 2e-5, False), (left + 5e-6, True)):
+        events = _with_visit0_events((11.65, end, False))
+        past = past_events_in_visit(_bins("SWR", events), events, max_lag_s=5.0)
+        later = _bins("SWR", events)
+        row = later.index[np.isclose(later["bin_start_s"], left)]
+        mine = past[past["bin_index"].isin(row) & np.isclose(past["event_end_s"], end)]
+        assert len(mine) == int(is_past), end
+        if is_past:
+            assert mine["lag_from_end_s"].iloc[0] == 0.0
+        # every pair is an event that ended by its bin's left edge
+        starts = later.loc[past["bin_index"], "bin_start_s"].to_numpy()
+        assert np.all(past["event_end_s"].to_numpy() <= starts + 1e-5)
 
 
 def _with_visit0_events(*rows: tuple[float, float, bool]) -> pd.DataFrame:
@@ -558,10 +611,10 @@ def test_past_events_name_their_bin_by_its_label() -> None:
     frame."""
     bins = _bins("SWR")
     events = _events()
-    whole = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
+    whole = past_events_in_visit(bins, events, max_lag_s=5.0)
     subset = bins.sample(frac=0.5, random_state=0)
     subset.index = subset.index * 10 + 7
-    part = past_events_in_stop(subset, events, _stop_table(), max_lag_s=5.0)
+    part = past_events_in_visit(subset, events, max_lag_s=5.0)
     assert len(part) and set(part["bin_index"]) <= set(subset.index)
     original = (part["bin_index"] - 7) // 10
     expected = whole[whole["bin_index"].isin(original)]
@@ -581,42 +634,39 @@ def test_past_events_name_their_bin_by_its_label() -> None:
 def test_past_events_refuse_bad_inputs() -> None:
     bins = _bins("SWR")
     events = _events()
-    stops = _stop_table()
     with pytest.raises(ValueError, match="unique"):
-        past_events_in_stop(
-            pd.concat([bins, bins.iloc[:1]]), events, stops, max_lag_s=1.0
-        )
+        past_events_in_visit(pd.concat([bins, bins.iloc[:1]]), events, max_lag_s=1.0)
     for lag in (-0.1, np.nan, np.inf):
         with pytest.raises(ValueError, match="max_lag_s"):
-            past_events_in_stop(bins, events, stops, max_lag_s=lag)
+            past_events_in_visit(bins, events, max_lag_s=lag)
     with_nan = events.astype({"is_swr": object})
     with_nan.loc[0, "is_swr"] = np.nan
     with pytest.raises(ValueError, match="is_swr"):
-        past_events_in_stop(bins, with_nan, stops, max_lag_s=1.0)
+        past_events_in_visit(bins, with_nan, max_lag_s=1.0)
     with pytest.raises(ValueError, match="is_swr"):
-        past_events_in_stop(
+        past_events_in_visit(
+            bins, events.assign(is_swr=events["is_swr"].astype(int)), max_lag_s=1.0
+        )
+    no_visit = events.copy()
+    no_visit.loc[1, "well_visit_id"] = pd.NA
+    with pytest.raises(ValueError, match="well_visit_id"):
+        past_events_in_visit(bins, no_visit, max_lag_s=1.0)
+    two = pd.concat([bins, bins.assign(epoch="04_r2")], ignore_index=True)
+    with pytest.raises(ValueError, match="one session"):
+        past_events_in_visit(two, events, max_lag_s=1.0)
+    # events of another session only are refused (the frames name it apart)
+    with pytest.raises(ValueError, match="no row of the session"):
+        past_events_in_visit(bins, events.assign(epoch="04_r2"), max_lag_s=1.0)
+    # an event given twice
+    with pytest.raises(ValueError, match="twice"):
+        past_events_in_visit(
             bins,
-            events.assign(is_swr=events["is_swr"].astype(int)),
-            stops,
+            pd.concat([events, events.iloc[[1]]], ignore_index=True),
             max_lag_s=1.0,
         )
     # max_lag_s 0 keeps only the events that end on the bin's left edge
-    zero = past_events_in_stop(bins, events, stops, max_lag_s=0.0)
+    zero = past_events_in_visit(bins, events, max_lag_s=0.0)
     assert (zero["lag_from_end_s"] == 0.0).all()
-
-
-def test_an_event_across_a_stop_boundary_belongs_to_the_stop_where_it_starts() -> None:
-    """No event of the tables crosses a stop's end (an event is immobile as a
-    whole; none of the 75,675 does), but the rule is defined: an event is in
-    the stop where it starts. One from 11.95 s (stop 101) to 12.6 s (inside
-    stop 102) ends after stop 101's last bin, so it is history of no bin:
-    stop 102's bins after 12.6 s do not see it."""
-    bins = _bins("SWR")
-    events = _with_visit0_events((11.95, 12.6, True))
-    past = past_events_in_stop(bins, events, _stop_table(), max_lag_s=5.0)
-    later = (bins["stop_id"] == 102) & (bins["bin_start_s"] > 12.6)
-    assert later.any()
-    assert not np.isclose(past["event_start_s"], 11.95).any()
 
 
 def test_a_label_that_disagrees_with_the_visits_is_refused() -> None:
