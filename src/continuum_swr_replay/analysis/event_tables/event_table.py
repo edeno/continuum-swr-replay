@@ -480,14 +480,31 @@ def _attach_trajectory_rollups(
 
 
 def _attach_identifiers(
-    per_event: pd.DataFrame, session_key: _SessionKey
+    per_event: pd.DataFrame, session_key: _SessionKey, nl: pd.DataFrame
 ) -> pd.DataFrame:
-    """Insert the session identifiers and the stable ``event_id`` hash."""
+    """Insert the session identifiers and the stable ``event_id`` hash.
+
+    The id is of the event's first sample (``hash_event_id``): the first time
+    of its rows in `nl`, the frame's in-event rows, as the classified table
+    takes it.
+    """
     animal, day, epoch = session_key
     per_event.insert(0, "animal", animal)
     per_event.insert(1, "session_date", day)
     per_event.insert(2, "epoch", epoch)
-    per_event["event_id"] = _hash_event_id(per_event)
+    first_sample = (
+        pd.Series(nl.index.to_numpy(dtype=float))
+        .groupby(nl["non_local_event"].to_numpy())
+        .min()
+    )
+    per_event["event_id"] = _hash_event_id(
+        per_event.assign(
+            _first_sample_s=first_sample.reindex(
+                per_event["non_local_event"]
+            ).to_numpy()
+        ),
+        first_sample_col="_first_sample_s",
+    )
     return per_event
 
 
@@ -572,7 +589,7 @@ def _merge_classified_event_facts(
     # ``is_swr`` is a non-nullable bool in the classified table, so a NaN
     # here can only mean an unmatched left key (a legacy event with no
     # classified row). Correct *matching* relies on both passes hashing
-    # the same (animal, day, epoch, non_local_event) tuple via
+    # the same (animal, day, epoch, first sample) tuple via
     # ``hash_event_id`` -- this guard catches unmatched rows, not a
     # hypothetical mismatch from changing the key in only one pass. An
     # unmatched row would also leave the event with no timing at all.
@@ -582,7 +599,7 @@ def _merge_classified_event_facts(
             f"{n_unclassified}/{len(per_event)} replay events have no row in "
             "the classified event table; both passes cover the identical "
             "validated label window, so an unmatched key means the two "
-            "passes hashed different (animal, day, epoch, non_local_event) "
+            "passes hashed different (animal, day, epoch, first sample) "
             "tuples."
         )
     return per_event
@@ -793,7 +810,7 @@ def build_event_table(
         nonlocal_threshold,
     )
 
-    per_event = _attach_identifiers(per_event, session_key)
+    per_event = _attach_identifiers(per_event, session_key, nl)
 
     per_event = _merge_classified_event_facts(per_event, dot, nonlocal_threshold)
 
@@ -905,5 +922,10 @@ def build_event_sequence_table(
     for arm in ALL_ARMS:
         out[f"arm_posterior_{arm}"] = arm_posterior[:, arm]
 
-    out["event_id"] = _hash_event_id(out)
+    out["event_id"] = _hash_event_id(
+        out.assign(
+            _first_sample_s=out.groupby("non_local_event")["time"].transform("min")
+        ),
+        first_sample_col="_first_sample_s",
+    )
     return stamp_covariate_schema(out[column_order], table="event_sequence")

@@ -166,9 +166,11 @@ def validate_nonlocal_event_minimum_contract(
     """Refuse a frame whose non-local labels are shorter than the rule's minimum.
 
     The rule labels only runs of at least ``minimum_run_samples(time,
-    minimum_duration)`` samples (8 on the 2 ms decode grid). A frame made
-    before 2026-11-30 holds 7-sample events; it is stale and must be made
-    again from its decode, not read.
+    minimum_duration)`` samples (8 on the 2 ms decode grid). The check finds a
+    frame made under the rule before 2026-11-30, which counted 7, when the
+    frame holds an event of 7 samples; such a frame must be made again from
+    its decode, not read. A frame of that time with no 7-sample event already
+    holds the labels the current rule gives, and passes.
 
     Parameters
     ----------

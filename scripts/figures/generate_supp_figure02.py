@@ -307,7 +307,7 @@ CALIBRATION_DODGE = 0.025
 """How far apart the states' points sit at each probability bin (x units)."""
 SWEEP_TICKS = {
     "probability_threshold": (0.5, 0.8, 0.95),
-    "minimum_samples": (14, 50, 100),
+    "minimum_samples": (16, 50, 100),
     "swr_threshold_z": (0, 2, 4, 6),
 }
 """The sweep panel's x ticks, in its drawn units: the value used and the ends."""

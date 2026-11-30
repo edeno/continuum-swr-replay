@@ -67,6 +67,38 @@ def test_minimum_run_samples_against_counts_by_hand(grid, duration_s, step_s, ex
     assert minimum_run_samples(grid(step_s), duration_s) == expected
 
 
+@pytest.mark.parametrize("grid", [clock_grid, exact_grid])
+def test_a_gap_in_the_time_axis_does_not_change_the_count(grid):
+    """The step is the median of the steps: a 10 s gap moves the mean step
+    (and (last - first) / (n - 1)) to about 12 ms, where 15 ms would be 1
+    sample, but not the median."""
+    time = grid(0.002)
+    with_gap = np.concatenate([time[:500], time[500:] + 10.0])
+    assert np.mean(np.diff(with_gap)) > 0.01
+    assert minimum_run_samples(with_gap, 0.015) == 8
+
+
+@pytest.mark.parametrize(
+    ("duration_s", "on_clock_grid", "on_exact_grid"),
+    [
+        # 7.4990 nominal samples: below the half on both grids
+        (0.014998, 7, 7),
+        # 7.49975 nominal samples: within the clock's tolerance of the half
+        (0.0149995, 8, 7),
+        (0.015, 8, 8),
+        (0.015002, 8, 8),
+    ],
+)
+def test_the_tolerance_near_a_half_sample(duration_s, on_clock_grid, on_exact_grid):
+    """The tolerance is the error that one float64 spacing of the clock
+    (2.4e-7 s near 1.6e9 s) in the median step makes in the count: samples x
+    spacing / step, about 9e-4 samples for 15 ms on the 2 ms clock grid, plus
+    1e-6. A duration within it of a half sample rounds up on that grid; on a
+    grid near 0 s the spacing is negligible and only the 1e-6 is left."""
+    assert minimum_run_samples(clock_grid(0.002), duration_s) == on_clock_grid
+    assert minimum_run_samples(exact_grid(0.002), duration_s) == on_exact_grid
+
+
 def test_minimum_run_samples_of_fewer_than_two_samples_is_one():
     assert minimum_run_samples(np.array([1.6e9]), 0.015) == 1
     assert minimum_run_samples(np.array([]), 0.015) == 1

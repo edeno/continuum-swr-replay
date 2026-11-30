@@ -27,13 +27,21 @@ epochs, two per animal; `.claude/research/2026-11-30-event-minimum-8-samples/`),
 the frames' 7,165 events were removed, all of them 7 samples; no other event changed
 its first or last sample.
 
-The SWR and MUA detectors are not changed. Their shortest events are far above their
-minimums (shortest: Kay 21 ms, Karlsson 22, Yu 22, Carey 20, MUA 34 ms), and Zugaro has
-no minimum. The SWR detectors run on the 1 kHz LFP, where 15 and 20 ms are whole numbers
-of samples. The MUA detector (`data_loaders/lfp.get_multiunit_hse`) runs on the 2 ms
-position grid with the same `minimum_sample_count`, so its 15 ms minimum also computes
-to 7 samples; no MUA event is near it (the shortest in the frames checked is 29
-samples), so it changes no event. It is not changed here (another detector's rule).
+Over the 242 stored frames (2026-11-30): 859 of 75,684 non-local labels have 7
+samples, and 43 epochs have none.
+
+The SWR detectors are not changed. They run on the 1 kHz LFP, where their minimums
+(15 and 20 ms) are whole numbers of samples; Zugaro has no minimum.
+
+**The MUA detector has the same rounding and is not changed** (another detector's
+rule; for the lead). `data_loaders/lfp.get_multiunit_hse` runs on the 2 ms position
+grid with the package's count, so its 15 ms minimum is 7 samples. The minimum applies
+to the run of the z-scored rate above its threshold; the labeled event is then extended
+to where the rate returns to its mean, so the labels are much longer (the shortest of
+the 242 stored frames has 18 samples) and do not show it. Given 8 samples, the MUA
+detector drops 43 of the 3,255 MUA events of the 10 trial epochs (1.3 %; labels of 27
+to 96 samples) and changes no other one
+(`.claude/research/2026-11-30-event-minimum-8-samples/out/mua_minimum_trial.csv`).
 
 ## Fix
 
@@ -47,8 +55,11 @@ A frame made under the old rule is refused where it is read
 (`analyzed_time._frame_epoch`, through `validate_nonlocal_event_minimum_contract`): it
 must be made again from its decode.
 
-The change drops the 7-sample events and renumbers the non-local labels, so the
-`event_id`s of the later events of an epoch change. It needs, as one set:
+The change drops the 7-sample events and renumbers the non-local labels. The
+`event_id` was a hash of the label, so a kept event took the old id of another
+event; it is now a hash of the session and the event's first-sample time
+(`tables/event_ids.py:hash_event_id`), so every id changes once, in this rebuild,
+and a stored per-event output made before it matches no current id. It needs, as one set:
 - `data_over_time` made again for all epochs from the stored decodes (not a re-decode);
 - the atomic event table set (`event_table`, `event_arm_table`, `event_patch_table`,
   `event_sequence_table`, `stop_table`, and the qvals/stop joins);

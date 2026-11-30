@@ -343,7 +343,7 @@ def build_classified_nonlocal_event_table(
         return pd.DataFrame(columns=column_order)
 
     out = pd.concat(session_frames, ignore_index=True)
-    out["event_id"] = hash_event_id(out)
+    out["event_id"] = hash_event_id(out, first_sample_col="event_start")
     validate_event_ids(out)
 
     return out[column_order]

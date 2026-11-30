@@ -237,12 +237,22 @@ Spike times are organized as lists of arrays: `spike_times[brain_area][sort_grou
 summed non-local probability (Continuous plus Fragmented) is strictly above 0.8
 for at least 15 ms, during which the animal is immobile throughout
 (`analysis/event_definition/nonlocal_event_rule.py:detect_nonlocal_events`). The
-15 ms is a count of samples (`minimum_run_samples`): 8 samples on the 2 ms decode
-grid, a 14 ms span from the first to the last sample. Until 2026-11-30 it was 7
-samples (a 12 ms span; see
+15 ms is a count of samples (`minimum_run_samples`): the nearest whole number of
+samples of the grid's median step, halves up, so 8 samples on the 2 ms decode grid.
+Until 2026-11-30 it was 7 samples (see
 [docs/known_issues/nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md)).
 The read of a decode frame refuses a frame with a shorter label
 (`validate_nonlocal_event_minimum_contract`): make it again from its decode.
+
+Three durations of one event are in use, and each names its convention. For the
+shortest event (8 samples of 2 ms):
+
+- the rule's count: 8 samples (15 ms, the nearest whole number of samples, halves up);
+- `get_confident_times`' `duration`: the span from the first to the last sample,
+  14 ms;
+- the event table's `event_duration_s` (`classified_table.py`, `event_duration`):
+  the span plus one step, 16 ms. The rule sweep and its reported values name a
+  minimum by this one ("a shortest event of 16 ms").
 
 The single source of truth for a non-local event's timing and its
 SWR-overlap classification is
@@ -319,13 +329,17 @@ builder pass does not recompute them. The shipped table carries only the
 `tables/covariate_registry.py:LEGACY_COLUMN_NAMES`, the deny-list that
 `assert_canonical_vocabulary` uses to reject them.
 
-Changing the eligible cohort renumbers non-local labels, so `event_id`
-hashes shift. `event_table`, `event_arm_table`, `event_sequence_table`,
-`stop_table`, and the qvals/stop joins must therefore be regenerated as
-one atomic set — a partial regeneration mis-joins silently on `event_id`.
-The artifact rule drops events without renumbering the rest, so kept
-`event_id`s do not shift; the atomic set is still regenerated together,
-because dropped events leave every table.
+An event's `event_id` is a hash of its session (animal, date, epoch) and the
+time of its first sample on the decode grid, read by its exact bits
+(`tables/event_ids.py:hash_event_id`); it is not a hash of its label. A label is
+the event's place in its epoch's numbering, so changing the event rule or the
+eligible cohort renumbers labels, but an event keeps its `event_id`, and an id
+made under one rule is never the id of another event under another. Until
+2026-11-30 the id was a hash of the label, so a renumbering gave a kept event the
+old id of another one. `event_table`, `event_arm_table`, `event_sequence_table`,
+`stop_table`, and the qvals/stop joins are still regenerated as one atomic set,
+because dropped and added events change every table; a stored per-event output
+made before 2026-11-30 matches no current `event_id`.
 
 **One well-visit label, one selection.** A well visit runs from the animal's first
 nose-poke in at a reward well to its final poke-out there. Every event and every

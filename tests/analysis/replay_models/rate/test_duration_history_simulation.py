@@ -50,7 +50,8 @@ def test_events_never_overlap_and_respect_the_minimum_duration():
         SCENARIOS["b_fragmentation"], n_stops=300, seed=0
     )
     assert (_gaps(events) > 0).all()
-    assert (events["duration_s"] >= MIN_DURATION_S).all()
+    # an end less a start of ~1e3 s carries float error of about 1e-13 s
+    assert (events["duration_s"] >= MIN_DURATION_S - 1e-9).all()
     length = stops.set_index("stop_id")["immobility_duration_s"]
     assert (events["t_since_stop_onset"] < events["stop_id"].map(length)).all()
     assert set(events["stream"]) == set(STREAMS)

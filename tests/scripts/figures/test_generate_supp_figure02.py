@@ -957,3 +957,15 @@ def test_the_four_decoder_panel_draws_the_decoders_with_the_fourth(drawn):
     assert ax_events.get_ylabel() == (
         "Held-out log score,\nfull \u2212 SWR-allowed\n(nats/spike)"
     )
+
+
+def test_each_sweep_axis_ticks_the_value_the_rule_uses():
+    """The sweep panel ticks the rule's own value of each setting, in the
+    panel's units (the minimum run length as its shortest event in ms: 8
+    samples of 2 ms is 16 ms)."""
+    from continuum_swr_replay.analysis.event_properties import rule_sweep
+
+    for setting, value in rule_sweep.RULE.items():
+        drawn = value * figure.SWEEP_SCALES[setting]
+        assert any(np.isclose(drawn, tick) for tick in figure.SWEEP_TICKS[setting])
+    assert figure.SWEEP_TICKS["minimum_samples"][0] == 16
