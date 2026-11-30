@@ -66,6 +66,7 @@ from continuum_swr_replay.paths import rate_series_root
 from continuum_swr_replay.runs.fit_provenance import git_hash, write_fit_provenance
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 # --- The response ----------------------------------------------------------------
 
@@ -283,16 +284,25 @@ def plan_path(run_dir: Path) -> Path:
     return Path(run_dir) / "run.json"
 
 
+#: The fields of a plan that may differ when the same plan is written again.
+_WRITE_TIMES = ("created_at", "commit", "hashed_at", "mtime")
+
+
+def _without_times(record: object) -> object:
+    if isinstance(record, dict):
+        return {
+            k: _without_times(v) for k, v in record.items() if k not in _WRITE_TIMES
+        }
+    return record
+
+
 def write_plan(run_dir: Path, plan: Plan) -> None:
     """Write ``run.json``; an existing plan must be the same (a run's plan is
     never changed: a new plan is a new run)."""
     path = plan_path(run_dir)
     record = json_ready(dataclasses.asdict(plan))
     if path.exists():
-        old = json.loads(path.read_text())
-        same = {k: v for k, v in old.items() if k not in ("created_at", "commit")}
-        new = {k: v for k, v in record.items() if k not in ("created_at", "commit")}
-        if same != new:
+        if _without_times(json.loads(path.read_text())) != _without_times(record):
             raise SystemExit(
                 f"{path} holds another plan; a new plan is a new run (another --run-id)"
             )
@@ -464,16 +474,21 @@ class Tables:
     source: dict = field(default_factory=dict)
 
     def session(self, key: tuple) -> tuple:
-        """A session's stops, events, port experiences and excluded time."""
-        some = next(iter(self.events.values()))
-        empty_excluded = pd.DataFrame(
-            {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
+        """A session's stops, events, port experiences and excluded time (no
+        row where the session has none)."""
+        some_events = next(iter(self.events.values()))
+        none_excluded = pd.DataFrame(
+            {
+                **{c: pd.Series(dtype=object) for c in SESSION_COLUMNS},
+                "start_time": pd.Series(dtype=float),
+                "end_time": pd.Series(dtype=float),
+            }
         )
         return (
             self.stops[key],
-            self.events.get(key, some.iloc[:0]),
+            self.events.get(key, some_events.iloc[:0]),
             self.experiences_of(key),
-            self.excluded.get(key, empty_excluded),
+            self.excluded.get(key, none_excluded),
         )
 
 
@@ -492,7 +507,6 @@ def load_tables() -> Tables:
     )
     from continuum_swr_replay.paths import table_path
     from continuum_swr_replay.tables.io import read_table
-    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
     inputs = {
         name: table_path(name) for name in ("stop_table", "event_table", "qvals_table")

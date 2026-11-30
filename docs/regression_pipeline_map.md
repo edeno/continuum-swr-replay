@@ -1490,6 +1490,18 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 `build_parser`, `main`
 
+### `scripts/replay_models/rate/_rate_series_run.py`
+
+Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``).
+
+`Response`, `require_response_allowed`, `synthetic_cohort_rows`, `models_of`, `Plan`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `Piece`, `pieces`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `provenance`, `finished`, `run_stage`, `manifest`, `heldout_tag`, `stage_parser`, `add_heldout_arguments`, `start_stage`
+
+### `scripts/replay_models/rate/assess_rate_series.py`
+
+Assess the stored fits of a rate series run: the held-out comparison and the goodness-of-fit checks.
+
+`heldout_settings`, `full_fits`, `heldout_piece`, `heldout_summary_piece`, `checks_piece`, `checks_summary_piece`, `main`
+
 ### `scripts/replay_models/rate/check_visit_covariate_collinearity.py`
 
 The collinearity gate of the rate series' covariates, on the analyzed visits.
@@ -1501,6 +1513,24 @@ The collinearity gate of the rate series' covariates, on the analyzed visits.
 Model-free event-start rates on the three visit clocks, per kind and animal.
 
 `input_paths`, `output_path`, `session_port_experiences`, `session_bins`, `main`
+
+### `scripts/replay_models/rate/fit_rate_series.py`
+
+Fit the models of the visit rate series, and store the fits.
+
+`plan_parser`, `make_plan`, `cohort_piece`, `load_cohort`, `fit_one`, `fit_piece`, `main`
+
+### `scripts/replay_models/rate/launch_rate_series.py`
+
+Run the stages of a rate series run in tmux, with many workers.
+
+`parser`, `worker_commands`, `driver`, `main`
+
+### `scripts/replay_models/rate/read_rate_series.py`
+
+Read the stored fits of a rate series run: the unit tables and the readings over units, without a new fit.
+
+`units_table`, `reading_tables`, `read_piece`, `drop_table`, `rates_piece`, `gathered`, `summaries`, `summarize_piece`, `main`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
@@ -1609,6 +1639,12 @@ The held-out log likelihood of the models of the rate series, and the gains.
 The goodness-of-fit checks of a fitted model of the visit rate series.
 
 `SeriesChecks`, `fitted_bins`, `ResidualAxis`, `residual_axes`, `residual_table`, `series_checks`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/series_io.py`
+
+What a runner of the visit rate series needs beside the models: a fit on disk, and the rows of the kind model from the two kinds' cohort rows.
+
+`save_fit`, `load_fit`, `kind_cohort_from`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 

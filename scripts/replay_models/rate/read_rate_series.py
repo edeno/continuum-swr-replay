@@ -107,7 +107,6 @@ def units_table(fit: vr.VisitRateFit) -> pd.DataFrame:
                 "settings": vst.settings_id(fit.settings),
                 "status": record.status,
                 "no_fit": record.no_fit,
-                "kept": vr.kept(record),
                 "n_rows": record.n_rows,
                 "n_units": record.n_units,
                 "n_events": float(record.n_events),

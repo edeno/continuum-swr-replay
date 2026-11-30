@@ -36,7 +36,10 @@ def tables() -> rs.Tables:
     return rs.Tables(
         stops={k: s.stop_table for k, s in sessions.items()},
         events={k: s.events for k, s in sessions.items()},
-        excluded={k: s.excluded_intervals for k, s in sessions.items()},
+        # the last session has no excluded time: no row, as in the real table
+        excluded={
+            k: s.excluded_intervals for k, s in sessions.items() if k != KEYS[-1]
+        },
         qvals=None,
         experiences_of=lambda key: sessions[key].port_experiences,
         inputs={},
@@ -174,6 +177,9 @@ def test_the_real_response_needs_the_second_flag(simulated, tmp_path):
         _plan(tmp_path, response="real")
     run_dir = _plan(tmp_path, rs.ALLOW_REAL, response="real")
     assert run_dir.name == "t__response-real"
+    assert _plan(tmp_path, rs.ALLOW_REAL, response="real") == run_dir  # the same plan
+    with pytest.raises(SystemExit, match="another plan"):
+        _plan(tmp_path, rs.ALLOW_REAL, response="real", models=("B0",))
     with pytest.raises(SystemExit, match="allow-real-response"):
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
     with pytest.raises(SystemExit, match="allow-real-response"):
@@ -235,7 +241,7 @@ def test_the_day_fits_hold_the_penalties_of_the_animal_fit_of_the_run(
             chosen = {
                 curve: entry["log_penalty"]
                 for curve, entry in record.log_penalty.items()
-                if entry["set"] == vr.REML_RULE
+                if entry["set"] == "reml"
             }
             assert chosen
             np.testing.assert_array_equal(
@@ -245,7 +251,7 @@ def test_the_day_fits_hold_the_penalties_of_the_animal_fit_of_the_run(
             for unit in day.records:
                 for curve, value in chosen.items():
                     entry = unit.log_penalty[curve]
-                    assert entry["set"] != vr.REML_RULE
+                    assert entry["set"] != "reml"
                     assert entry["log_penalty"] == value
 
 

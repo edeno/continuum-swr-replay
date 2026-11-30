@@ -591,3 +591,81 @@ kind is not the fit's: the cohorts of the two kinds have the same bins and row c
 kind tells them apart. The method and its behavior for a correct model (simulation) are in
 [rate_models.md](rate_models.md), "Point-process checks", with the calibration of the history models under events drawn in
 continuous time. No real fit is checked yet.
+
+## How to run
+
+The runner fits the series on the canonical tables and stores the fits and their readings, so that the
+figures read them without a new fit (`scripts/replay_models/rate/`, `scripts/README.md`). A run is one
+folder, `<data root>/replay_content/models_rate_series/<run id>__response-<response>/`
+(`paths.rate_series_root()`). Run the commands from the repository root; the data root is
+`$CSR_PROCESSED_DATA_DIR` (see the development guide).
+
+THE RESPONSE. `--response synthetic:<seed>` fits counts drawn on the real rows: the bins, their
+exposure, the clocks, the outcome, the visit covariates and the lags of the past events are the real
+ones, and the count of each bin is drawn from a fixed rate (`_rate_series_run.synthetic_cohort_rows`:
+0.3 SWR and 0.5 No SWR starts per at-risk second at the arrival curve's zero, a rise over the first 3 s
+after arrival, and a reward rate ratio of 1.5). Its outputs are simulation numbers.
+`--response real` fits the real event starts. It is refused unless `--allow-real-response` is given as
+well, at the plan, at every stage and at the launcher. The response is in the folder's name, in
+`run.json` and in every output's `.provenance.json` (`response`, `response_is_real`).
+
+The stages, in order (each piece is one process step; many workers can run one stage at once):
+
+| Stage | Script | One piece | Writes |
+| --- | --- | --- | --- |
+| `plan` | `fit_rate_series.py` | the run | `run.json`: the response, the animals and their sessions, the kinds, the models, the units, the settings, the input tables' hashes |
+| `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.pkl`: each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `series_io.kind_cohort_from`), each bin's room to its limit and the events' durations |
+| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit`) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties |
+| `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
+| `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `event_rule_drop` (plain and centered, at the animal and the day) |
+| `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
+| `heldout` | `assess_rate_series.py` | an animal, rate kind and unit | `heldout/<settings>/<piece>.parquet`: the held-out scores (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `held`; `--models`, default every model a gain reads) |
+| `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the gains, their summary over animals and their spread over days |
+| `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test and the residual tables |
+| `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
+
+Each piece writes its status, `pieces/<stage>/<piece>.json` (ok, or failed with the error and its
+traceback; its time, the process's peak memory and the device). A finished piece is skipped unless
+`--overwrite`; a failed piece runs again; a failed piece does not stop the others. `fit_rate_series.py
+manifest` writes `manifest.json` (what ran, per stage). The readings are made from the stored fits only.
+
+One animal, one kind, two models, on the CPU:
+
+```bash
+S=scripts/replay_models/rate
+python $S/fit_rate_series.py plan --run-id try1 --response synthetic:1 \
+    --animals j16 --kinds swr --models B6 joint
+R=Processed-Data/replay_content/models_rate_series/try1__response-synthetic-1
+python $S/fit_rate_series.py cohort --run-dir $R
+taskset -c 0-3 env OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 \
+    python $S/fit_rate_series.py fit --run-dir $R --device cpu
+python $S/read_rate_series.py read --run-dir $R
+python $S/read_rate_series.py summarize --run-dir $R
+```
+
+Everything, in tmux (`launch_rate_series.py` prints what it will run; `--go` starts it):
+
+```bash
+python $S/fit_rate_series.py plan --run-id all1 --response synthetic:1
+R=Processed-Data/replay_content/models_rate_series/all1__response-synthetic-1
+python $S/launch_rate_series.py --run-dir $R --stages cohort fit read rates summarize \
+    --workers 16 --cores-per-worker 4 --go
+python $S/launch_rate_series.py --run-dir $R --stages fit --gpus 2 3 8 9 --go
+python $S/launch_rate_series.py --run-dir $R --stages heldout heldout_summary checks checks_summary \
+    --workers 16 --cores-per-worker 4 --go
+```
+
+The devices. On the CPU, each worker is pinned to its cores (`taskset`) with `OMP_NUM_THREADS`,
+`MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS` set to their number; JAX makes its CPU threads from the
+cores it is allowed. 2 to 4 cores per process is the efficient size: run more workers, not more cores
+per worker. On a GPU (`--device gpu --gpu <index>`; the launcher's `--gpus`), each worker takes one card
+(`runs.device.configure_jax_gpu`: `CUDA_VISIBLE_DEVICES` the card's uuid,
+`XLA_PYTHON_CLIENT_PREALLOCATE=false`, `--mem-fraction` of the card, 0.5 by default); the launcher
+refuses a card in use or with less than `--min-free-gib` free. On a synthetic cohort the GPU fit gives
+the CPU fit's coefficients to 5e-12 relative (simulation, B6 at the animal and the day).
+
+What the runner does not do: a held-out score of the kind model (not built), the checks of the kind
+model (not built), and the kind model's values over the animals (`summarize_estimands` reads the two
+rate kinds and their difference; the kind model's values are in `values` and in their spread over
+days). The held-out comparison of a piece reads one animal's sessions: the folds' rotation starts at
+each session's place among the animal's sessions.

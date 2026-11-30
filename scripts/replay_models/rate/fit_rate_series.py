@@ -59,6 +59,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -295,6 +296,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     cohort = load_cohort(run_dir, piece.animal, piece.kind)["cohort"]
     animal_fit, outputs = None, []
     for fit_by in plan.fit_bys:
+        clock = time.perf_counter()
         fit = fit_one(
             cohort,
             piece.kind,
@@ -303,6 +305,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
             rs.input_hashes(plan),
             animal_fit if fit_by != "animal" else None,
         )
+        seconds = time.perf_counter() - clock
         path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
         path.parent.mkdir(parents=True, exist_ok=True)
         series_io.save_fit(fit, path)
@@ -312,6 +315,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
             path,
             {
                 "fit_by": fit_by,
+                "fit_seconds": seconds,
                 "statuses": [r.status for r in fit.records],
                 "cohort": str(rs.cohort_path(run_dir, piece.animal, piece.kind)),
             },
