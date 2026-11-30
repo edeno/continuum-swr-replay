@@ -134,6 +134,7 @@ _EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     # Where the window lies relative to the well visits (visit_context.py).
     *VISIT_CONTEXT_COLUMNS,
     *EVENT_VISIT_COLUMNS,
+    "starts_at_first_sample",
     "is_swr",
     "is_mua",
     "did_last_completed_trip_switch_patch",
@@ -225,6 +226,7 @@ _STOP_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     # Where the window lies relative to the well visits (visit_context.py).
     *VISIT_CONTEXT_COLUMNS,
     *STOP_VISIT_COLUMNS,
+    "starts_at_first_sample",
     "occupancy_well_arm",
     "prev_arm",
     "next_arm",
