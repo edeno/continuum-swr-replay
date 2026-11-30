@@ -1,0 +1,1037 @@
+"""The held-out log likelihood of the models of the rate series, and the gains.
+
+Each model of the series (``visit_rate.MODELS``) and each drop-one model of
+the joint model (:data:`DROP_ONE`) is fitted again on the training folds of
+each unit of the fit (``VisitRateSettings.fit_by``: an animal or a recording
+day) and kind, and scored on the held-out fold. From the scores come the
+gains a reader needs to judge each term (:data:`COMPARISONS`). A gain is the
+larger model's held-out log likelihood less the smaller one's: positive when
+the larger model predicts the held-out bins better. Each gain is the gain of
+ONE question's own term:
+
+- ``step``: each step of the base against the step before (B1 against B0, ...,
+  B6 against B5);
+- ``alone``: each question's model against its parent (the base B6; the
+  uncertainty beside the drift, Q-uncertainty-drift, against the drift's
+  model Q-drift);
+- ``adjusted``: the joint model with the question's own terms against the
+  joint model without them (:func:`_adjusted`). For a term that another
+  question's term needs (``value``, which ``rew:value`` reads), the larger
+  model is the joint model without that other term: value adjusted is the
+  joint model without ``rew:value`` against the joint model without
+  ``value`` and ``rew:value``.
+
+The folds (:func:`visit_folds`, :func:`session_folds`): in each session the
+visits, in their order in time, are cut into blocks of
+``HeldoutSettings.block_visits`` consecutive visits (the last block may be
+shorter), and the blocks go to the folds in rotation (block ``b`` to fold
+``(b + offset) mod n_folds``, the offset the session's place among the
+cohort's sessions in key order). So every fold has blocks spread over the
+session, and a whole visit is in one fold. In a session with fewer visits
+than ``block_visits * n_folds`` the block is shorter
+(``ceil(n_visits / n_folds)``), so that the session's visits still spread
+over the folds; ``block_visits`` None gives each fold one contiguous part of
+the session. A session with two visits or more has training rows in every
+fold. Whether its baseline is fitted there is the fitter's support rule (a
+session with no event in its training visits gets no baseline); its
+held-out rows are then not scored, with the reason, and counted.
+
+Two rules make the held-out rows independent of the training rows:
+
+- The event history counts the past events of the same visit only
+  (``event_history``), so no history crosses a fold boundary. A held-out
+  bin's history is its true past events, as in the full fit.
+- The outcomes of the earlier visits (the reward-history curve) are observed
+  covariates and are used as they are, also when the earlier visit is in
+  another fold.
+
+Each training fit is the fit of the series (``visit_rate.fit_visit_rate``)
+with the same design rules and weak penalty. All the models compared are
+trained and scored on the same rows: the rows with every column any of the
+compared models reads (``visit_rate.model_reads``, less the covariates the
+unit step sets to a neutral value); the rows that one of the models could
+not read are counted (``n_bins_not_common``, ``n_train_bins_not_common``).
+The constants of the design (the centering of each curve, the SD by which a
+slope is scaled, the basis constraints) and of the unit step (the neutral
+value of a missing visit covariate, the centering constant of ``rew:value``)
+come from the TRAINING rows and are applied unchanged to the held-out rows
+(:func:`heldout_rows`, :func:`score_rows`).
+
+The penalties of the curves in a training fit (:class:`HeldoutSettings`):
+``"held"`` holds each at the value the full-data fit of the unit's animal
+chose (the rule of a day's fit, ``visit_rate.PENALTY_RULES``), one penalized
+fit per fold; the full-data fit has seen the held-out rows, so the stiffness
+is not held out, and the leak favors the curve terms. ``"reml"`` chooses them
+by REML on each fold's training rows, the search started at the full-data
+fit's values (at a day: held from the animal's fit on the fold's training
+rows).
+
+The score (:func:`pointwise_log_likelihood`): the log likelihood of each
+held-out bin, Poisson with the exposure offset (the full probability, with
+``-log y!``), summed. A gain (:func:`heldout_gains`) is summed over the
+session-folds scored in both models and given in nats and in nats per
+held-out event, with the counts (held-out events, at-risk seconds, bins,
+visits). No unit is left out for its counts: every unit gets its value.
+
+Over units (:func:`gain_summary`): the mean over the animals with the
+project's interval (``regression.units.unit_summary`` at the unit) and the
+number of animals with a positive gain; :func:`day_spread` gives the spread
+over the days inside each animal.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Literal, NamedTuple
+
+import numpy as np
+import pandas as pd
+from scipy.special import gammaln
+
+from continuum_swr_replay.analysis.regression.folds import N_FOLDS
+from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
+from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.regression.record import FitRecord
+from continuum_swr_replay.analysis.regression.terms import Design
+from continuum_swr_replay.analysis.regression.units import unit_summary
+from continuum_swr_replay.tables.session_keys import (
+    SessionKey,
+    fit_by_columns,
+    unit_key,
+)
+
+from . import visit_rate as vr
+from .visit_rate import (
+    MODELS,
+    TERMS,
+    CohortRows,
+    SeriesModel,
+    VisitRateFit,
+    VisitRateSettings,
+)
+
+__all__ = [
+    "COMPARISONS",
+    "DROP_ONE",
+    "LEFT_OUT",
+    "BLOCK_VISITS",
+    "N_FOLDS",
+    "Comparison",
+    "HeldoutSettings",
+    "compared_models",
+    "day_spread",
+    "gain_summary",
+    "heldout_gains",
+    "heldout_rows",
+    "heldout_scores",
+    "pointwise_log_likelihood",
+    "score_rows",
+    "session_folds",
+    "fold_fit",
+    "fold_rows",
+    "visit_folds",
+]
+
+
+# --- The models compared -------------------------------------------------------------
+
+
+def _own_terms(question: str) -> tuple[str, ...]:
+    """The terms of a question's model that no smaller model of the table
+    has: its terms less those of every other non-joint model nested in it."""
+    spec = MODELS[question]
+    nested = [
+        m
+        for m in MODELS.values()
+        if m.name != question and m.layer != "joint" and set(m.terms) < set(spec.terms)
+    ]
+    covered = {t for m in nested for t in m.terms}
+    return tuple(t for t in spec.terms if t not in covered)
+
+
+def _left_out(question: str) -> tuple[str, ...]:
+    """A question's own terms, and every term of the joint model that reads
+    all the columns of one of them (no product without its main effect)."""
+    own = _own_terms(question)
+    joint = MODELS["joint"].terms
+    return tuple(
+        t
+        for t in joint
+        if t in own
+        or any(
+            TERMS[o].reads and set(TERMS[t].reads) > set(TERMS[o].reads) for o in own
+        )
+    )
+
+
+#: Each question -> the terms the joint model leaves out for its adjusted
+#: reading: its own terms (those of its model that no smaller model has) and
+#: every term that reads all the columns of one of them. So Q-value leaves out
+#: ``value`` and ``rew:value`` together, Q-surprise ``rew:value`` only. The
+#: uncertainty beside the drift (``Q-uncertainty-drift``) has no own term:
+#: its adjusted reading is Q-uncertainty's, in the joint model, where the
+#: drift is.
+LEFT_OUT: dict[str, tuple[str, ...]] = {
+    name: _left_out(name)
+    for name, spec in MODELS.items()
+    if spec.layer == "question" and _own_terms(name)
+}
+
+#: Each question -> the joint model without its terms (:data:`LEFT_OUT`).
+#: These models are not in ``visit_rate.MODELS``: they exist for the adjusted
+#: reading only.
+DROP_ONE: dict[str, SeriesModel] = {
+    question: SeriesModel(
+        f"joint without {question}",
+        "joint",
+        f"The joint model without the terms of {question}",
+        tuple(t for t in MODELS["joint"].terms if t not in left),
+        "joint",
+    )
+    for question, left in LEFT_OUT.items()
+}
+
+
+class Comparison(NamedTuple):
+    """One gain: ``model`` against ``against``.
+
+    Attributes
+    ----------
+    name : str
+    reading : {"step", "alone", "adjusted"}
+    question : str
+        The question the gain judges (a model's question for a step or a
+        question alone; the question's model name for an adjusted gain).
+    model, against : str
+        The two models' names; ``against`` is the smaller.
+    """
+
+    name: str
+    reading: Literal["step", "alone", "adjusted"]
+    question: str
+    model: str
+    against: str
+
+
+def _adjusted(question: str) -> tuple[str, str]:
+    """The two models of a question's adjusted gain: the joint model with the
+    question's own terms, and the joint model without them (its drop-one
+    model). The larger model leaves out the terms that need the question's
+    own terms (:data:`LEFT_OUT` less its own terms): it is a drop-one model
+    of another question, or the joint model when there are none."""
+    own = set(_own_terms(question))
+    others = {t for t in LEFT_OUT[question] if t not in own}
+    smaller = DROP_ONE[question].name
+    if not others:
+        return "joint", smaller
+    terms = {t for t in MODELS["joint"].terms if t not in others}
+    (larger,) = [s.name for s in DROP_ONE.values() if set(s.terms) == terms]
+    return larger, smaller
+
+
+def _comparisons() -> tuple[Comparison, ...]:
+    out = []
+    for name, spec in MODELS.items():
+        if spec.layer == "base" and spec.parent is not None:
+            out.append(
+                Comparison(
+                    f"{name} against {spec.parent}",
+                    "step",
+                    spec.question,
+                    name,
+                    spec.parent,
+                )
+            )
+    for name, spec in MODELS.items():
+        if spec.layer == "question":
+            out.append(
+                Comparison(
+                    f"{name} against {spec.parent}", "alone", name, name, spec.parent
+                )
+            )
+    for question in DROP_ONE:
+        larger, smaller = _adjusted(question)
+        out.append(
+            Comparison(
+                f"{larger} against {smaller}", "adjusted", question, larger, smaller
+            )
+        )
+    return tuple(out)
+
+
+#: Every gain the series reports, in the order of the layers.
+COMPARISONS: tuple[Comparison, ...] = _comparisons()
+
+
+def compared_models() -> tuple[SeriesModel, ...]:
+    """Every model a gain of :data:`COMPARISONS` reads: the models of the
+    table and the drop-one models."""
+    return (*MODELS.values(), *DROP_ONE.values())
+
+
+def _spec(model: str | SeriesModel) -> SeriesModel:
+    if isinstance(model, SeriesModel):
+        return model
+    if model in MODELS:
+        return MODELS[model]
+    drop = {s.name: s for s in DROP_ONE.values()}
+    if model in drop:
+        return drop[model]
+    raise ValueError(f"not a model of the series or a drop-one model: {model!r}")
+
+
+# --- The settings and the folds --------------------------------------------------
+
+
+#: The default block length of the folds, in visits: the author's number,
+#: pending the lead's decision of the fold rule.
+BLOCK_VISITS = 10
+
+
+@dataclass(frozen=True)
+class HeldoutSettings:
+    """The settings of the held-out comparison (the author's choices of the
+    coordinator of the work; the fold rule is pending the lead).
+
+    Attributes
+    ----------
+    n_folds : int
+        Folds per session (:data:`N_FOLDS`, 5).
+    block_visits : int or None
+        The visits of a block of the folds (:func:`visit_folds`):
+        :data:`BLOCK_VISITS` by default; 1 gives single visits; None one
+        contiguous part of each session per fold.
+    penalties : {"held", "reml"}
+        ``"held"``: each curve's penalty held at the value the full-data fit
+        of the unit's animal chose; ``"reml"``: chosen by REML in each fold,
+        started at that value (module docstring).
+    """
+
+    n_folds: int = N_FOLDS
+    block_visits: int | None = BLOCK_VISITS
+    penalties: Literal["held", "reml"] = "held"
+
+    def __post_init__(self) -> None:
+        if self.n_folds < 2:
+            raise ValueError(f"n_folds must be at least 2: {self.n_folds}")
+        if self.block_visits is not None and self.block_visits < 1:
+            raise ValueError(f"block_visits must be at least 1: {self.block_visits}")
+        if self.penalties not in ("held", "reml"):
+            raise ValueError(f"penalties must be 'held' or 'reml': {self.penalties!r}")
+
+    def record(self) -> dict:
+        """The columns every score and gain carries."""
+        return {
+            "n_folds": self.n_folds,
+            "block_visits": -1 if self.block_visits is None else self.block_visits,
+            "penalties": self.penalties,
+        }
+
+
+def visit_folds(
+    rows: pd.DataFrame,
+    *,
+    n_folds: int = N_FOLDS,
+    block_visits: int | None = BLOCK_VISITS,
+    offset: int = 0,
+) -> np.ndarray:
+    """Each in-visit bin's fold: blocks of consecutive visits of one session,
+    the blocks in rotation over the folds.
+
+    The visits in the order of their first bin are cut into blocks of
+    ``m = min(block_visits, ceil(n_visits / n_folds))`` visits (``m =
+    ceil(n_visits / n_folds)`` when ``block_visits`` is None), the last block
+    shorter when ``m`` does not divide the visits; block ``b`` goes to fold
+    ``(b + offset) mod n_folds``. A whole visit is in one fold, and a session
+    of ``n_folds`` visits or more has visits in every fold.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        One session's bins: ``bin_start_s`` and ``well_visit_id``, each
+        visit's bins consecutive in time (in any row order).
+    n_folds : int
+    block_visits : int or None
+    offset : int
+        The rotation's start (:func:`session_folds`: the session's place).
+
+    Returns
+    -------
+    np.ndarray of int, shape (n_rows,)
+        On the order of ``rows``.
+
+    Raises
+    ------
+    ValueError
+        If two bins start at the same time, or a visit's bins are not
+        consecutive in time.
+    """
+    out = np.empty(len(rows), dtype=np.int64)
+    if not len(rows):
+        return out
+    time = rows["bin_start_s"].to_numpy(dtype=float)
+    order = np.argsort(time, kind="stable")
+    visit = rows[vr.UNIT].to_numpy()[order]
+    if np.any(np.diff(time[order]) <= 0):
+        raise ValueError("two bins of the session start at the same time")
+    first = np.r_[True, visit[1:] != visit[:-1]]
+    if len(pd.unique(visit[first])) != int(first.sum()):
+        raise ValueError("a visit's bins are not consecutive in time")
+    rank = np.cumsum(first) - 1  # each bin's visit's place in time
+    n_visits = int(first.sum())
+    fits = -(-n_visits // n_folds)  # ceil
+    m = fits if block_visits is None else min(block_visits, fits)
+    out[order] = (rank // m + offset) % n_folds
+    return out
+
+
+def session_folds(
+    cohort: Mapping[SessionKey, CohortRows], heldout: HeldoutSettings
+) -> dict[SessionKey, np.ndarray]:
+    """Each session's folds (:func:`visit_folds`), the offset of a session
+    its place among the cohort's sessions in key order (mod ``n_folds``)."""
+    return {
+        key: visit_folds(
+            cohort[key].rows,
+            n_folds=heldout.n_folds,
+            block_visits=heldout.block_visits,
+            offset=place % heldout.n_folds,
+        )
+        for place, key in enumerate(sorted(cohort))
+    }
+
+
+# --- The score -------------------------------------------------------------------
+
+
+def pointwise_log_likelihood(
+    lik: Likelihood,
+    y: np.ndarray,
+    eta: np.ndarray,
+    offset: np.ndarray | None = None,
+) -> np.ndarray:
+    """Each row's log likelihood under a diagonal family, the full
+    probability (with its constant).
+
+    Parameters
+    ----------
+    lik : Likelihood
+        ``Poisson`` (log link, ``offset`` the log exposure) or ``Bernoulli``
+        (logit link).
+    y, eta : np.ndarray, shape (n_rows,)
+        The response and the linear predictor.
+    offset : np.ndarray, shape (n_rows,), optional
+        Added to ``eta`` (the Poisson's log exposure).
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows,)
+        Poisson: ``y log mu - mu - log y!``, ``mu = exp(eta + offset)``.
+        Bernoulli: ``y eta - log(1 + exp(eta))``.
+
+    Raises
+    ------
+    ValueError
+        For another family.
+    """
+    y = np.asarray(y, dtype=float)
+    eta = np.asarray(eta, dtype=float)
+    if lik.name == "poisson":
+        log_mu = eta + (0.0 if offset is None else np.asarray(offset, dtype=float))
+        return y * log_mu - np.exp(log_mu) - gammaln(y + 1.0)
+    if lik.name == "bernoulli":
+        return y * eta - np.logaddexp(0.0, eta)
+    raise ValueError(f"no pointwise log likelihood for the family {lik.name!r}")
+
+
+def _record_keys(record: FitRecord) -> list[SessionKey]:
+    return [(e["animal"], e["session_date"], e["epoch"]) for e in record.sessions]
+
+
+def score_rows(
+    design: Design,
+    record: FitRecord,
+    rows: pd.DataFrame,
+    session: SessionKey,
+    lik: Likelihood,
+    response: str,
+) -> tuple[np.ndarray | None, str]:
+    """Each held-out row's log likelihood under one unit's fit.
+
+    The design is the one built on the unit's training rows (so its
+    centering, scales and constraints are the training rows'), with each
+    baseline copied for the fit's sessions; the row's session's baseline and
+    the fit's other coefficients give the linear predictor. A coefficient the
+    fit left out (NaN) adds nothing: the fit has no such term.
+
+    Parameters
+    ----------
+    design : Design
+        The unit's design, as the fit built it (``VisitRateFit.design_of``).
+    record : FitRecord
+        The unit's fit.
+    rows : pd.DataFrame
+        Held-out rows of one session of the fit, with every column the design
+        reads and ``response``.
+    session : (animal, session_date, epoch)
+    lik : Likelihood
+        A diagonal family (:func:`pointwise_log_likelihood`).
+    response : str
+
+    Returns
+    -------
+    scores : np.ndarray of shape (n_rows,), or None
+        None when the rows cannot be scored.
+    reason : str
+        Empty, or why not: the fit's status or ``no_fit``, the session not in
+        the fit, no baseline of the session in the fit, or a missing value.
+    """
+    if record.no_fit or record.status != CONVERGED:
+        return None, f"fit {record.status}" + (
+            f": {record.no_fit}" if record.no_fit else ""
+        )
+    keys = _record_keys(record)
+    if tuple(session) not in keys:
+        return None, "session not in the fit"
+    full = design.for_sessions(keys)
+    if tuple(full.coef_names) != tuple(record.coef_names):
+        raise ValueError("the design's coefficients are not the record's")
+    place = keys.index(tuple(session))
+    built = full.build(rows, np.full(len(rows), place))
+    if built.missing.any():
+        return None, "missing value"
+    beta = np.asarray(record.coef, dtype=float)
+    baseline = [
+        j
+        for j, term in enumerate(full.column_terms)
+        if term.term in full.baseline
+        and (not term.is_copy or term.session == tuple(session))
+    ]
+    if not np.isfinite(beta[baseline]).all():
+        return None, "no baseline of the session in the fit"
+    eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
+    y = rows[response].to_numpy(dtype=float)
+    return pointwise_log_likelihood(lik, y, eta, built.offset), ""
+
+
+def heldout_rows(
+    rows: pd.DataFrame,
+    model: str | SeriesModel,
+    settings: VisitRateSettings,
+    record: FitRecord,
+) -> pd.DataFrame:
+    """Held-out cohort rows of one session as a model's fit reads them: the
+    model's columns (``visit_rate.model_rows``) and the unit step's on the
+    TRAINING fit's constants (``visit_rate.unit_rows`` with the record's
+    ``covariate_scale``).
+
+    Raises
+    ------
+    ValueError
+        If a row lacks a column the model reads (the comparison scores only
+        the rows every compared model reads).
+    """
+    spec = _spec(model)
+    kept, _ = vr.model_rows(rows, spec, settings)
+    if len(kept) != len(rows):
+        raise ValueError(
+            f"{len(rows) - len(kept)} held-out rows lack a column {spec.name} reads"
+        )
+    key = ("", "", "")
+    out, _ = vr.unit_rows(
+        {key: kept},
+        spec,
+        settings,
+        covariate_scale=record.model_settings.get("covariate_scale", {}),
+    )
+    return out[key]
+
+
+def _common(rows: pd.DataFrame, specs: Sequence[SeriesModel]) -> np.ndarray:
+    """True for a row with every column any of the models reads (less those
+    the unit step sets to a neutral value)."""
+    reads = {c for spec in specs for c in vr.model_reads(spec)}
+    required = [c for c in reads if c not in vr.NEUTRAL_FILLED]
+    absent = [c for c in required if c not in rows.columns]
+    if absent:
+        raise ValueError(f"the cohort rows lack {sorted(absent)}")
+    return rows[required].notna().all(axis=1).to_numpy()
+
+
+def _counts(rows: pd.DataFrame) -> dict:
+    return {
+        "n_bins": len(rows),
+        "n_events": float(rows[vr.RESPONSE].sum()),
+        "at_risk_s": float(rows[vr.EXPOSURE].sum()),
+        "n_visits": int(rows[vr.UNIT].nunique()),
+    }
+
+
+def _check_full_fit(
+    full_fit: VisitRateFit, spec: SeriesModel, kind: str, settings: VisitRateSettings
+) -> None:
+    if (full_fit.model, full_fit.kind, full_fit.settings) != (
+        spec.name,
+        kind,
+        replace(settings, fit_by="animal"),
+    ):
+        raise ValueError(
+            "full_fit must be the animal fit of the same model, kind and settings"
+        )
+
+
+def fold_fit(
+    train: Mapping[SessionKey, CohortRows],
+    spec: SeriesModel,
+    kind: str,
+    settings: VisitRateSettings,
+    penalties: Literal["held", "reml"],
+    full_fit: VisitRateFit,
+) -> VisitRateFit:
+    """One model's fit of one fold's training rows (one animal's sessions).
+
+    ``"held"``: at the animal, each curve held at the value ``full_fit``'s
+    record of the animal chose (``visit_rate.held_from_animal``); at a day,
+    the days hold ``full_fit``'s values (``fit_visit_rate``'s ``animal_fit``).
+    ``"reml"``: at the animal, REML on the training rows, each search started
+    at ``full_fit``'s values; at a day, the animal is fitted so on the
+    training rows and its days hold its values.
+
+    Parameters
+    ----------
+    train : mapping of (animal, session_date, epoch) to CohortRows
+        The training rows of one animal's sessions (each with rows).
+    spec : SeriesModel
+    kind : str
+    settings : VisitRateSettings
+        Its ``fit_by`` is the unit.
+    penalties : {"held", "reml"}
+    full_fit : VisitRateFit
+        The model's fit at the animal on all the rows (``settings`` with
+        ``fit_by="animal"``).
+
+    Raises
+    ------
+    ValueError
+        If ``full_fit`` is of another model, kind or settings.
+    """
+    _check_full_fit(full_fit, spec, kind, settings)
+    (animal,) = {key[0] for key in train}
+    (record,) = [r for r in full_fit.records if r.animal == animal]
+    curves = vr.curve_terms(vr.model_terms(spec, settings))
+    chosen, _ = vr.held_from_animal(record, curves)
+    user = dict(settings.held_log_penalties or {})
+    chosen = {c: v for c, v in chosen.items() if c not in user}
+    if penalties == "held" and settings.fit_by != "animal":
+        return vr.fit_visit_rate(
+            train, model=spec, kind=kind, settings=settings, animal_fit=full_fit
+        )
+    if penalties == "held":
+        fold_settings = replace(settings, held_log_penalties={**chosen, **user})
+    else:
+        fold_settings = replace(settings, start_log_penalties=chosen)
+    return vr.fit_visit_rate(train, model=spec, kind=kind, settings=fold_settings)
+
+
+def fold_rows(
+    cohort: Mapping[SessionKey, CohortRows],
+    folds: Mapping[SessionKey, np.ndarray],
+    common: Mapping[SessionKey, np.ndarray],
+    fold: int,
+    keys: Sequence[SessionKey],
+) -> tuple[dict, dict, dict]:
+    """One fold's training and held-out rows of the sessions ``keys``.
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+    folds : mapping of the same keys to np.ndarray of int, shape (n_rows,)
+        :func:`session_folds`.
+    common : mapping of the same keys to np.ndarray of bool, shape (n_rows,)
+        The rows every compared model reads (:func:`_common`).
+    fold : int
+    keys : sequence of (animal, session_date, epoch)
+
+    Returns
+    -------
+    train : dict of key to CohortRows
+        The rows not in ``fold`` and in ``common``; a session without such a
+        row is not in it.
+    held : dict of key to pd.DataFrame
+        The rows in ``fold`` and in ``common``, of every session of ``keys``.
+    dropped : dict of key to dict
+        ``n_bins_not_common`` and ``n_train_bins_not_common``.
+    """
+    train, held, dropped = {}, {}, {}
+    for key in keys:
+        in_fold = folds[key] == fold
+        rows = cohort[key].rows
+        if (~in_fold & common[key]).any():
+            train[key] = replace(
+                cohort[key],
+                rows=rows.loc[~in_fold & common[key]].reset_index(drop=True),
+            )
+        held[key] = rows.loc[in_fold & common[key]].reset_index(drop=True)
+        dropped[key] = {
+            "n_bins_not_common": int((in_fold & ~common[key]).sum()),
+            "n_train_bins_not_common": int((~in_fold & ~common[key]).sum()),
+        }
+    return train, held, dropped
+
+
+def heldout_scores(
+    cohort: Mapping[SessionKey, CohortRows],
+    *,
+    models: Sequence[str | SeriesModel],
+    kind: str,
+    settings: VisitRateSettings,
+    heldout: HeldoutSettings | None = None,
+    full_fits: Mapping[str, VisitRateFit] | None = None,
+) -> pd.DataFrame:
+    """The held-out log likelihood of each model in each unit, session and
+    fold.
+
+    The folds are :func:`session_folds`. For each animal and fold ``k``: the
+    training rows are each of the animal's sessions' rows not in fold ``k``,
+    the held-out rows those in it, both restricted to the rows every model of
+    ``models`` reads (:func:`_common`); each model is fitted on the training
+    rows at ``settings.fit_by`` (:func:`fold_fit`) and each unit's fit scores
+    its sessions' held-out rows (:func:`heldout_rows`, :func:`score_rows`). A
+    session with no training row in the fold is left out of the fold's fit;
+    its held-out rows are not scored, with the reason.
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+        Each session's rows of the kind (``visit_rate.cohort_rows``).
+    models : sequence of str or SeriesModel
+        Models of the series, drop-one models (:data:`DROP_ONE`) or test
+        models (``visit_rate.on_b4``).
+    kind : {"SWR", "No SWR"}
+    settings : VisitRateSettings
+        The fit's settings; ``fit_by`` is the unit (an animal or a day).
+    heldout : HeldoutSettings, optional
+        None: ``HeldoutSettings()``.
+    full_fits : mapping of str to VisitRateFit, optional
+        Each model's fit at the animal on all the rows (``settings`` with
+        ``fit_by="animal"``), by model name: the penalties held, or the start
+        of each fold's search. None fits them here.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (model, unit, session, fold): ``fit_by``, ``kind``,
+        ``unit`` (the unit's key joined by ``/``), ``animal``,
+        ``session_date``, ``epoch`` (the session), ``fold``, ``model``,
+        ``n_folds``, ``block_visits`` (-1 for one part per fold),
+        ``penalties``, ``fold_status`` (the unit's training fit; empty
+        without one), ``n_curves_reml_in_unit_fit`` (the curves whose penalty
+        REML chose in the unit's own fold fit; at a day 0 under both settings,
+        as a day holds its animal's), ``scored``, ``reason``,
+        ``log_likelihood`` (nats, summed over the held-out rows; NaN when not
+        scored), ``n_bins``, ``n_events``, ``at_risk_s``, ``n_visits`` (of
+        the held-out rows), ``n_bins_not_common`` and
+        ``n_train_bins_not_common`` (the session's held-out and training rows
+        of the fold that a model of ``models`` cannot read: neither scored nor
+        trained on by any).
+    """
+    heldout = heldout or HeldoutSettings()
+    specs = [_spec(m) for m in models]
+    folds = session_folds(cohort, heldout)
+    common = {key: _common(c.rows, specs) for key, c in cohort.items()}
+    if full_fits is None:
+        animal_settings = replace(settings, fit_by="animal")
+        full_fits = {
+            spec.name: vr.fit_visit_rate(
+                cohort, model=spec, kind=kind, settings=animal_settings
+            )
+            for spec in specs
+        }
+    animals: dict[str, list[SessionKey]] = {}
+    for key in cohort:
+        animals.setdefault(key[0], []).append(key)
+    out = []
+    for keys in animals.values():
+        for k in range(heldout.n_folds):
+            train, held, dropped = fold_rows(cohort, folds, common, k, keys)
+            for spec in specs:
+                fit = (
+                    fold_fit(
+                        train,
+                        spec,
+                        kind,
+                        settings,
+                        heldout.penalties,
+                        full_fits[spec.name],
+                    )
+                    if train
+                    else None
+                )
+                out += _scores_of_fit(
+                    fit, spec, kind, settings, held, dropped, k, heldout
+                )
+    return pd.DataFrame(out)
+
+
+def _scores_of_fit(
+    fit: VisitRateFit | None,
+    spec: SeriesModel,
+    kind: str,
+    settings: VisitRateSettings,
+    held: Mapping[SessionKey, pd.DataFrame],
+    dropped: Mapping[SessionKey, dict],
+    fold: int,
+    heldout: HeldoutSettings,
+) -> list[dict]:
+    out = []
+    by_unit = {} if fit is None else {r.unit_key: r for r in fit.records}
+    for key, rows in held.items():
+        unit = unit_key(key, settings.fit_by)
+        record = by_unit.get(unit)
+        entry = {
+            "fit_by": settings.fit_by,
+            "kind": kind,
+            "unit": "/".join(unit),
+            "animal": key[0],
+            "session_date": key[1],
+            "epoch": key[2],
+            "fold": fold,
+            "model": spec.name,
+            **heldout.record(),
+            "fold_status": "" if record is None else record.status,
+            "n_curves_reml_in_unit_fit": 0
+            if record is None
+            else sum(1 for v in record.log_penalty.values() if v.get("set") == "reml"),
+            **dropped[key],
+        }
+        if not len(rows):
+            scores, reason = None, "no held-out rows"
+        elif record is None:
+            scores, reason = None, "the unit has no training rows in the fold"
+        elif fit.design_of(record) is None:
+            scores, reason = None, f"fit not made: {record.no_fit}"
+        else:
+            scores, reason = score_rows(
+                fit.design_of(record),
+                record,
+                heldout_rows(rows, spec, fit.settings, record),
+                key,
+                Poisson(),
+                vr.RESPONSE,
+            )
+        entry |= {
+            "scored": scores is not None,
+            "reason": reason,
+            "log_likelihood": np.nan if scores is None else float(scores.sum()),
+            **_counts(rows),
+        }
+        out.append(entry)
+    return out
+
+
+# --- The gains -------------------------------------------------------------------
+
+_SETTINGS = ["n_folds", "block_visits", "penalties"]
+_UNIT = ["fit_by", "kind", "unit", *_SETTINGS]
+_SESSION_FOLD = [*_UNIT, "animal", "session_date", "epoch", "fold"]
+_COUNTED = ["n_bins", "n_events", "at_risk_s", "n_visits"]
+
+
+def _unit_parts(unit: str) -> dict[str, str]:
+    """The unit's key in the session columns, ``""`` for the parts the unit
+    does not have."""
+    parts = unit.split("/")
+    columns = ("animal", "session_date", "epoch")
+    return {c: parts[i] if i < len(parts) else "" for i, c in enumerate(columns)}
+
+
+def heldout_gains(
+    scores: pd.DataFrame, comparisons: Sequence[Comparison] = COMPARISONS
+) -> pd.DataFrame:
+    """Each comparison's held-out gain in each unit.
+
+    Parameters
+    ----------
+    scores : pd.DataFrame
+        :func:`heldout_scores`, with both models of each comparison.
+    comparisons : sequence of Comparison
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (comparison, fit_by, kind, unit, fold settings): the
+        comparison's fields, ``n_folds``, ``block_visits``, ``penalties``, the
+        unit's key (``animal``, ``session_date``, ``epoch``;
+        ``""`` for the parts the unit does not have), ``gain_nats`` (the
+        model's held-out log likelihood less ``against``'s, summed over the
+        session-folds scored in both), ``n_events``, ``at_risk_s``,
+        ``n_bins``, ``n_visits`` (of those session-folds), ``gain_per_event``
+        (``gain_nats / n_events``, NaN without an event),
+        ``log_likelihood`` and ``log_likelihood_against``,
+        ``n_session_folds`` and ``n_session_folds_scored``.
+
+    Raises
+    ------
+    ValueError
+        If a comparison's model is not in ``scores``, or the two models'
+        held-out rows differ in a session-fold.
+    """
+    out = []
+    for comparison in comparisons:
+        parts = {}
+        for side in (comparison.model, comparison.against):
+            part = scores[scores["model"] == side]
+            if part.empty:
+                raise ValueError(f"no scores of the model {side!r}")
+            parts[side] = part
+        joined = parts[comparison.model].merge(
+            parts[comparison.against],
+            on=_SESSION_FOLD,
+            suffixes=("", "_against"),
+            validate="one_to_one",
+        )
+        for column in _COUNTED:
+            if not np.allclose(joined[column], joined[f"{column}_against"]):
+                raise ValueError(
+                    f"{comparison.name}: the models' held-out rows differ ({column})"
+                )
+        joined["both"] = joined["scored"] & joined["scored_against"]
+        for unit_fields, group in joined.groupby(_UNIT, sort=False):
+            fields = dict(zip(_UNIT, unit_fields, strict=True))
+            both = group[group["both"]]
+            ll = float(both["log_likelihood"].sum())
+            ll_against = float(both["log_likelihood_against"].sum())
+            n_events = float(both["n_events"].sum())
+            gain = ll - ll_against
+            out.append(
+                {
+                    "comparison": comparison.name,
+                    "reading": comparison.reading,
+                    "question": comparison.question,
+                    "model": comparison.model,
+                    "against": comparison.against,
+                    **{c: fields[c] for c in _UNIT if c != "unit"},
+                    **_unit_parts(fields["unit"]),
+                    "gain_nats": gain if len(both) else np.nan,
+                    "gain_per_event": gain / n_events if n_events > 0 else np.nan,
+                    "n_events": n_events,
+                    "at_risk_s": float(both["at_risk_s"].sum()),
+                    "n_bins": int(both["n_bins"].sum()),
+                    "n_visits": int(both["n_visits"].sum()),
+                    "log_likelihood": ll,
+                    "log_likelihood_against": ll_against,
+                    "n_session_folds": len(group),
+                    "n_session_folds_scored": len(both),
+                }
+            )
+    return pd.DataFrame(out)
+
+
+_GROUP = [
+    "fit_by",
+    "kind",
+    *_SETTINGS,
+    "comparison",
+    "reading",
+    "question",
+    "model",
+    "against",
+]
+
+
+def gain_summary(
+    gains: pd.DataFrame,
+    *,
+    value: str = "gain_per_event",
+    n_draws: int,
+    seed: int,
+) -> pd.DataFrame:
+    """Each comparison's gain over the units of each ``fit_by`` and kind.
+
+    Parameters
+    ----------
+    gains : pd.DataFrame
+        :func:`heldout_gains`.
+    value : str
+        The column summarized (nats per held-out event by default).
+    n_draws, seed : int
+        The bootstrap's at a day (``regression.units.unit_summary``).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (fit_by, kind, comparison): the comparison's fields,
+        ``unit_summary``'s entries (the mean over the animals with the
+        project's interval), ``n_animals_positive`` (the animals whose value
+        is above zero: at a day, the mean of its days' values), the counts
+        summed over the units with a finite value (``n_events``,
+        ``at_risk_s``, ``n_visits``) and ``n_units_not_finite`` (the units
+        without one, not in the counts). Every unit with a finite value
+        enters; no threshold is applied.
+    """
+    out = []
+    for group_key, group in gains.groupby(_GROUP, sort=False):
+        fields = dict(zip(_GROUP, group_key, strict=True))
+        fit_by = fields["fit_by"]
+        columns = list(fit_by_columns(fit_by))
+        finite = group[np.isfinite(group[value].to_numpy(dtype=float))]
+        entry = {
+            **fields,
+            "n_events": float(finite["n_events"].sum()),
+            "at_risk_s": float(finite["at_risk_s"].sum()),
+            "n_visits": int(finite["n_visits"].sum()),
+            "n_units_not_finite": len(group) - len(finite),
+        }
+        if finite.empty:
+            out.append(entry | {"n_animals": 0, "n_animals_positive": 0})
+            continue
+        index = (
+            pd.Index(finite["animal"], name="animal")
+            if len(columns) == 1
+            else pd.MultiIndex.from_frame(finite[columns])
+        )
+        values = pd.Series(finite[value].to_numpy(dtype=float), index=index)
+        per_animal = finite.groupby("animal")[value].mean()
+        entry |= unit_summary(values, fit_by, n_draws=n_draws, seed=seed)
+        entry["n_animals_positive"] = int((per_animal > 0).sum())
+        out.append(entry)
+    return pd.DataFrame(out)
+
+
+def day_spread(gains: pd.DataFrame, *, value: str = "gain_per_event") -> pd.DataFrame:
+    """The spread of each comparison's gain over the days inside each animal.
+
+    Parameters
+    ----------
+    gains : pd.DataFrame
+        :func:`heldout_gains`; its rows at ``fit_by`` day are read.
+    value : str
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (kind, comparison, animal): the comparison's fields,
+        ``n_days`` (with a finite value), ``n_days_positive``, ``min``,
+        ``median``, ``max``, ``sd`` (``ddof=1``; NaN with one day) and the
+        summed ``n_events``.
+    """
+    days = gains[gains["fit_by"] == "day"]
+    out = []
+    for group_key, group in days.groupby([*_GROUP, "animal"], sort=False):
+        fields = dict(zip([*_GROUP, "animal"], group_key, strict=True))
+        x = group[value].to_numpy(dtype=float)
+        x = x[np.isfinite(x)]
+        out.append(
+            {
+                **fields,
+                "n_days": int(x.size),
+                "n_days_positive": int((x > 0).sum()),
+                "min": float(x.min()) if x.size else np.nan,
+                "median": float(np.median(x)) if x.size else np.nan,
+                "max": float(x.max()) if x.size else np.nan,
+                "sd": float(x.std(ddof=1)) if x.size > 1 else np.nan,
+                "n_events": float(group["n_events"].sum()),
+            }
+        )
+    return pd.DataFrame(out)

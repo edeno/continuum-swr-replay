@@ -248,6 +248,7 @@ __all__ = [
     "curve_terms",
     "drift_grid",
     "fit_visit_rate",
+    "held_from_animal",
     "history_curve_rows",
     "lag_curve_rows",
     "model_reads",
@@ -423,6 +424,10 @@ class VisitRateSettings:
         penalty held at this value in every unit, in place of the value REML
         chooses: for example a penalty taken from another fit. None: every
         curve's penalty is chosen in each unit.
+    start_log_penalties : mapping of str to float or None
+        Curve -> the log penalty its REML search starts from (a warm start,
+        for example the value another fit chose); REML still chooses it. A
+        held curve is held. None: every search starts from the default.
     """
 
     weak_prior_sd: float = WEAK_PRIOR_SD
@@ -430,6 +435,7 @@ class VisitRateSettings:
     history_axis_constant_s: float = eh.HISTORY_AXIS_CONSTANT_S
     fit_by: FitBy = BEHAVIOR_FIT_BY[0]
     held_log_penalties: Mapping[str, float] | None = None
+    start_log_penalties: Mapping[str, float] | None = None
 
     def __post_init__(self) -> None:
         if not (np.isfinite(self.weak_prior_sd) and self.weak_prior_sd > 0):
@@ -923,7 +929,7 @@ def terms_of(
     """The regression terms of a list of term keys: the offset (with
     ``offset``; the Poisson rate's, not the kind model's), then each term's,
     in order; a curve of ``settings.held_log_penalties`` at its held log
-    penalty.
+    penalty, else a curve of ``settings.start_log_penalties`` at its start.
 
     The columns each built term reads (:func:`timing_atoms`) pass
     ``covariate_timing.assert_predictor_timing`` on a bin inside the visit
@@ -935,8 +941,8 @@ def terms_of(
     NotBuiltError
         If a term is not built yet, naming every such term and what it needs.
     ValueError
-        If a key is not a term of :data:`TERMS`, a held penalty names no
-        curve of the terms, or a term's timing is refused.
+        If a key is not a term of :data:`TERMS`, a held or start penalty
+        names no curve of the terms, or a term's timing is refused.
     """
     unknown = [k for k in keys if k not in TERMS]
     if unknown:
@@ -951,15 +957,16 @@ def terms_of(
             timing_atoms(built), in_visit_bin=True, descriptive=TERMS[key].descriptive
         )
         out += built
-    held = dict(settings.held_log_penalties or {})
     names = _names(out)
-    unknown_held = sorted(set(held) - {n for n in names if n is not None})
-    if unknown_held:
-        raise ValueError(
-            f"held_log_penalties of curves not in the model: {unknown_held}"
-        )
+    held = dict(settings.held_log_penalties or {})
+    start = dict(settings.start_log_penalties or {})
+    for what, given in (("held_log_penalties", held), ("start_log_penalties", start)):
+        unknown_given = sorted(set(given) - {n for n in names if n is not None})
+        if unknown_given:
+            raise ValueError(f"{what} of curves not in the model: {unknown_given}")
+    given = start | held
     return [
-        _with_penalty(t, float(held[name])) if name in held else t
+        _with_penalty(t, float(given[name])) if name in given else t
         for t, name in zip(out, names, strict=True)
     ]
 
@@ -1006,6 +1013,33 @@ READ_SLOPES: tuple[str, ...] = (
     REW_X_VALUE,
     *APPLIES.values(),
 )
+
+
+#: The read slopes whose columns are 0/1: the fitter enters them as they are
+#: (``terms.standardization``), so their SD over the bins is 1 by rule. Every
+#: other read slope is standardized and has its SD in the design's record.
+BINARY_SLOPES: tuple[str, ...] = (REWARD, *APPLIES.values())
+
+
+def slope_bin_sd(design: Design, column: str) -> float:
+    """The SD over the unit's bins by which the fitter divides a read slope's
+    column: 1 for a 0/1 column (:data:`BINARY_SLOPES`), else the design's
+    standardization record.
+
+    Raises
+    ------
+    ValueError
+        If a column that is not 0/1 has no SD in the record.
+    """
+    entry = design.standardization_record().get(column)
+    if entry is not None:
+        return float(entry["sd"])
+    if column in BINARY_SLOPES:
+        return 1.0
+    raise ValueError(
+        f"{column} has no SD in the design's standardization record; only a 0/1 "
+        f"column ({', '.join(BINARY_SLOPES)}) enters without one"
+    )
 
 
 def _require_weak_penalty(design: Design, keys: Sequence[str]) -> None:
@@ -1181,7 +1215,7 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
             b, se = float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
         else:
             b = se = np.nan
-        sd = design.standardization_record().get(column, {}).get("sd", 1.0)
+        sd = slope_bin_sd(design, column)
         visit = record.model_settings.get("covariate_scale", {}).get(column, {})
         visit_sd = visit.get("visit_sd", np.nan)
         entry |= {
@@ -1668,8 +1702,10 @@ def cohort_rows(
         ``events_not_at_risk_in_default_set`` (the kind's events of the
         default set among those starts, so that the default set's events are
         ``events_selected`` plus these); ``bins_selected`` and
-        ``events_selected`` (by ``select_visit_context``). A model's rows
-        are counted at the fit (:func:`model_rows`).
+        ``events_selected`` (by ``select_visit_context``);
+        ``bins_selected_split_at_risk`` (the selected bins whose at-risk
+        time is in two pieces, ``visit_timebins``' ``split_at_risk``). A
+        model's rows are counted at the fit (:func:`model_rows`).
     """
     _kind(kind)
     bins = visit_timebins(
@@ -1707,6 +1743,8 @@ def cohort_rows(
         ),
     }
     counts |= _counted(selected, "selected")
+    # bins whose at-risk time is in two pieces: history read at the first
+    counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
     if qvals is not None:
         visits = visit_covariates(selected, port_experiences, qvals)
         selected = attach_visit_covariates(selected, visits)
@@ -2044,7 +2082,7 @@ def _unit_keys(
     return tuple(k for k in keys if k not in left), left
 
 
-def _held_from(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
+def held_from_animal(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
     """The log penalties a day holds from its animal's fit, and what is
     recorded of them. The rule: a curve whose penalty REML chose in the
     animal's converged fit is held at that value, at a bound or not (the
@@ -2163,7 +2201,7 @@ def fit_visit_rate(
     :data:`PENALTY_RULES`: at the animal, chosen by REML on the animal's rows;
     at a day or a session, held at the values the fit of the unit's animal
     chose (``animal_fit``, or fitted here first on the same sessions), by the
-    rule of :func:`_held_from`. A curve of ``held_log_penalties`` is held at
+    rule of :func:`held_from_animal`. A curve of ``held_log_penalties`` is held at
     every unit. A model with the reward-history curve leaves out the rows of
     a unit that cannot identify the curve (:func:`_lag_curve_identified`),
     counted as ``bins_lag_curve_not_identified``.
@@ -2300,7 +2338,7 @@ def fit_visit_rate(
         keys_of_unit, left = _unit_keys(spec, on)
         terms = terms_of(
             keys_of_unit,
-            replace(settings, held_log_penalties=None),
+            replace(settings, held_log_penalties=None, start_log_penalties=None),
             offset=family.offset,
         )
         curves = curve_terms(terms)
@@ -2310,13 +2348,18 @@ def fit_visit_rate(
         if animal_fit is not None:
             if unit[0] not in animals:
                 raise ValueError(f"animal_fit has no fit of the animal {unit[0]}")
-            from_animal_held, from_animal = _held_from(
+            from_animal_held, from_animal = held_from_animal(
                 animals[unit[0]], [c for c in curves if c not in held]
             )
             held |= from_animal_held
+        start = {
+            c: v
+            for c, v in (settings.start_log_penalties or {}).items()
+            if c in curves and c not in held
+        }
         terms = terms_of(
             keys_of_unit,
-            replace(settings, held_log_penalties=held),
+            replace(settings, held_log_penalties=held, start_log_penalties=start),
             offset=family.offset,
         )
         design = build_design(terms, on, intercept=True, baseline=BASELINE)
@@ -2365,6 +2408,7 @@ def fit_visit_rate(
                     "penalty_rule": rule,
                     "animal_fit": from_animal,
                     "held_log_penalties": held_all,
+                    "start_log_penalties": start,
                     "weak_prior_sd": settings.weak_prior_sd,
                     "covariate_scale": prepared["covariate_scale"],
                 },

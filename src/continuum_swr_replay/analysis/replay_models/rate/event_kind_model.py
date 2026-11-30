@@ -62,8 +62,8 @@ leaves a term out or drops rows in one fit and not in the others
 
 **The kind of an event is known only when the event ends.** An event is an
 SWR event when an SWR overlaps it at any time up to its end. The model
-assigns the kind to the start bin and reads the covariates known at that
-bin's left edge: it describes how the share of SWR events among the starts
+assigns the kind to the start bin and reads the covariates as the rate
+models read them for that bin: it describes how the share of SWR events among the starts
 depends on the covariates; it does not predict, at a start, the kind of the
 event.
 
@@ -73,7 +73,9 @@ in-visit at-risk bin gives one row for each of its SWR starts and one for each
 of its No SWR starts, with the bin's columns. So an event that starts in the
 bin where ``rew`` becomes 1, before the bin's left edge reaches the pump
 onset, has ``rew`` 0, as its start bin has (the left-edge rule); the lags of
-its past events are from the bin's left edge. :func:`kind_cohort_rows` checks
+its past events are from the bin's first at-risk instant
+(``visit_design.visit_timebins``' ``risk_start_s``), so the event that ended
+inside the start bin is a past event at lag 0. :func:`kind_cohort_rows` checks
 that a session's rows are exactly the two kinds' counted starts and records
 the numbers (``rows``, ``starts_swr``, ``starts_no_swr``), which each record
 holds summed over its unit. In a record of the kind model the series'
@@ -112,7 +114,11 @@ difference (SD 2.83).
 ``count_effect_curves``, ``lag_curves``, ``unit_estimands``,
 ``visit_rate.slope_readings``) read a fit of the kind model as they read a
 rate fit, on the log-odds scale: a value is the log odds ratio of SWR against
-No SWR (a log rate ratio of SWR less that of No SWR). Their counts along each
+No SWR (a log rate ratio of SWR less that of No SWR). The kind model's reward
+effect is read from the curve (``rew`` plus the reward-effect curve) with its
+counts, not from ``rew`` alone: ``rew`` alone is the mean over the unit's
+rewarded bins, which the kind fit determines poorly where events are few
+(simulation: a standard error of 0.3 to 0.8). Their counts along each
 axis are of events by kind (``swr_events``, ``no_swr_events``) and visits
 (:func:`kind_axis_counts`).
 

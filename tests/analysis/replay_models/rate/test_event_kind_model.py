@@ -26,6 +26,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     axis_count_table,
     clock_curves,
     count_effect_curves,
+    curve_over_animals,
     history_curves,
     lag_curves,
     reward_effect_curves,
@@ -300,6 +301,37 @@ def test_an_event_in_the_bin_where_rew_becomes_1_has_rew_0() -> None:
     assert len(rows[eh.OTHER_KIND_LAGS].iloc[1]) == 0
 
 
+def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_lag_0() -> None:
+    """The history is read at the start bin's first at-risk instant. An SWR
+    event from 10.290 to 10.305 s is ongoing at the left edge of the bin
+    10.300 to 10.315 s and ends inside it; a No SWR event starts at 10.308 s
+    in that bin. The No SWR event's row has the SWR event as a past event at
+    lag 0 (its bin's first at-risk instant is 10.305 s); ``rew`` and the
+    clocks stay the bin's."""
+    session = session_tables(
+        KEY,
+        [10.0],
+        [14.0],
+        [False],
+        [(10.29, 10.305, True, 0), (10.308, 10.35, False, 0)],
+    )
+    cohort = ek.kind_cohort_rows(
+        session.stop_table,
+        session.events,
+        session.port_experiences,
+        excluded_intervals=session.excluded_intervals,
+    )
+    rows = cohort.rows
+    assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
+    np.testing.assert_allclose(rows["bin_start_s"], [10.285, 10.3], atol=1e-9)
+    second = rows.iloc[1]
+    np.testing.assert_allclose(second["risk_start_s"], 10.305, atol=1e-9)
+    np.testing.assert_allclose(second[eh.SAME_KIND_LAGS], [0.0], atol=1e-9)
+    assert len(second[eh.OTHER_KIND_LAGS]) == 0
+    bin_of = cohort.design_rows.set_index("bin_start_s")
+    assert second[vr.ARRIVAL] == bin_of.loc[second["bin_start_s"], vr.ARRIVAL]
+
+
 def test_a_kind_other_than_the_kind_models_is_refused() -> None:
     session = simulate_session(KEY, n_visits=10, seed=1)
     with pytest.raises(ValueError, match="kind must be one of"):
@@ -486,6 +518,50 @@ def test_the_joint_kind_model_fits_and_its_readings_run() -> None:
     rule = count_effect_curves(fit, vr.SINCE_RULE_CHANGE, seed=0)
     assert np.isfinite(rule["estimate"]).all() and np.isfinite(rule["level"]).all()
     assert np.isfinite(unit_estimands(fit)["estimate"]).all()
+
+
+@pytest.mark.slow
+def test_the_readings_over_animals_and_the_scales_of_a_kind_fit() -> None:
+    """Kind fits of three synthetic animals (Q-value, at the animal): the
+    curve over animals runs on the reward effect and the history curves, with
+    the events of each kind summed over the units; the value slope's
+    readings name the bins' scales (per SD over the unit's bins, the rate
+    fit's SD, and per SD over its visits)."""
+    sessions, covariates = [], {}
+    for a, animal in enumerate(("rat", "mouse", "vole")):
+        for day in range(2):
+            key = (animal, f"2020010{day + 1}", "02_r1")
+            sessions.append(simulate_session(key, n_visits=60, seed=40 + 10 * a + day))
+            covariates[key] = visit_covariates(60, 70 + 10 * a + day)
+    kind = _converged(
+        ek.fit_event_kind(
+            _kind_cohort(sessions, covariates), model="Q-value", settings=ANIMAL_FIT
+        )
+    )
+    rate = vr.fit_visit_rate(
+        _rate_cohort(sessions, "SWR", covariates),
+        model="Q-value",
+        kind="SWR",
+        settings=ANIMAL_FIT,
+    )
+    reward = curve_over_animals(reward_effect_curves(kind, seed=0), n_draws=50, seed=0)
+    assert (reward["n_animals"] == 3).all() and (reward["kind"] == ek.KIND).all()
+    summed = reward["swr_events_rewarded_after_pump"].sum()
+    held = axis_count_table(kind)
+    after = held[
+        (held["axis"] == vr.ARRIVAL) & (held["state"] == "rewarded_after_pump")
+    ]
+    assert summed == after["swr_events"].sum() > 0
+    history = curve_over_animals(history_curves(kind, seed=0), n_draws=50, seed=0)
+    assert set(history["past_kind"]) == {"SWR", "No SWR"}
+    assert {"swr_events", "no_swr_events", "pairs"} <= set(history.columns)
+    for scale in ("per_bin_sd", "per_raw_unit", "per_visit_sd"):
+        values = unit_estimands(kind, vr.VALUE, scale=scale)
+        assert np.isfinite(values["estimate"]).all(), scale
+    readings = vr.slope_readings(kind, vr.VALUE).set_index("animal")
+    reference = vr.slope_readings(rate, vr.VALUE).set_index("animal")
+    np.testing.assert_allclose(readings["bin_sd"], reference["bin_sd"])
+    np.testing.assert_allclose(readings["visit_sd"], reference["visit_sd"])
 
 
 # --- The kind model is the difference of the rate models -----------------------------

@@ -40,7 +40,12 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
     VALUE,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    SCALES,
+    axis_count_table,
     count_effect_curves,
+    drift_curves,
+    lag_curves,
+    unit_estimands,
 )
 from tests.support._event_history_simulation import (
     simulate_session,
@@ -640,3 +645,73 @@ def test_the_readings_of_a_slope_by_hand():
     assert value.per_visit_sd == pytest.approx(record.coef[j] / bins_sd * visit_sd)
     (product,) = vr.slope_readings(fit, vr.REW_X_VALUE).itertuples()
     assert np.isnan(product.visit_sd) and np.isnan(product.per_visit_sd)
+
+
+def test_a_slope_is_read_on_each_scale():
+    """The value of Q-value in each unit on each scale is the slope of
+    ``slope_readings`` on that scale, with its standard error (simulation)."""
+    fit = vr.fit_visit_rate(
+        _cohort(seed=61), model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
+    )
+    readings = vr.slope_readings(fit, VALUE).iloc[0]
+    for scale in SCALES:
+        (row,) = unit_estimands(fit, VALUE, scale=scale).itertuples()
+        assert row.estimand_id == VALUE and row.scale == scale
+        assert row.estimate == pytest.approx(readings[scale], rel=1e-10)
+        assert row.se == pytest.approx(readings[f"se_{scale}"], rel=1e-10)
+    (rew,) = unit_estimands(fit, scale="per_visit_sd").itertuples()
+    assert np.isnan(rew.estimate)  # rew is on the bin clock: no visit SD
+    with pytest.raises(ValueError, match="no coefficient of uncert"):
+        unit_estimands(fit, UNCERTAINTY)
+    with pytest.raises(ValueError, match="scale"):
+        unit_estimands(fit, VALUE, scale="per_day")
+
+
+@pytest.mark.parametrize(
+    ("question", "read", "axis", "point"),
+    [
+        ("Q-history", lambda fit: lag_curves(fit, seed=0), vr.LAG_TERM, "lag"),
+        ("Q-drift", lambda fit: drift_curves(fit, seed=0), vr.TRIAL, "point"),
+        (
+            "Q-rule-change",
+            lambda fit: count_effect_curves(fit, SINCE_RULE_CHANGE, seed=0),
+            SINCE_RULE_CHANGE,
+            SINCE_RULE_CHANGE,
+        ),
+    ],
+)
+def test_the_lag_drift_and_count_curves_carry_their_counts(question, read, axis, point):
+    """Each point of the curve carries the visits, bins and at-risk seconds
+    of its cell in each state, as the count table has them, and the curve
+    has a value in the unit (simulation)."""
+    fit = vr.fit_visit_rate(
+        _cohort(seed=62), model=vr.on_b4(question), kind="SWR", settings=NEUTRAL
+    )
+    curves = read(fit)
+    assert curves["estimate"].notna().all() and curves["term"].notna().all()
+    counts = axis_count_table(fit)
+    counts = counts[counts["axis"] == axis]
+    for state, of_state in counts.groupby("state"):
+        for measure in ("visits", "bins", "at_risk_s"):
+            np.testing.assert_allclose(
+                curves[f"{measure}_{state}"],
+                of_state.set_index("point").loc[curves[point], measure],
+            )
+
+
+def test_a_continuous_slope_without_its_sd_is_refused(monkeypatch):
+    """Only a 0/1 column has SD 1 by rule: a continuous slope whose SD is not
+    in the design's standardization record is an error, on every scale but
+    the fitted one, and in ``slope_readings``."""
+    fit = vr.fit_visit_rate(
+        _cohort(seed=61), model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
+    )
+    design = next(iter(fit.designs.values()))
+    monkeypatch.setattr(type(design), "standardization_record", lambda self: {})
+    with pytest.raises(ValueError, match="no SD"):
+        unit_estimands(fit, VALUE, scale="per_raw_unit")
+    with pytest.raises(ValueError, match="no SD"):
+        vr.slope_readings(fit, VALUE)
+    (rew,) = unit_estimands(fit, scale="per_raw_unit").itertuples()
+    assert np.isfinite(rew.estimate)
+    assert np.isfinite(vr.slope_readings(fit, vr.REWARD)["per_raw_unit"].iloc[0])

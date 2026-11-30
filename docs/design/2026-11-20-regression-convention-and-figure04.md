@@ -1648,8 +1648,11 @@ What is built:
   design counts (no fit; `rate_at_risk_checks/same_bin_history.py`): of 48,748 pairs of consecutive
   events within a visit, 285 have the next start in the same bin as the previous end, 832 a gap of at
   most 15 ms and 2,672 at most 30 ms; the at-risk time after an event's end inside its own bin is 487.8 s
-  of 126,404 in-visit at-risk seconds (0.39 %). Not done: crediting history inside the bin by splitting
-  its exposure at the event's end.
+  of 126,404 in-visit at-risk seconds (0.39 %). By the pair of kinds (design count, 2026-11-29,
+  `rate_at_risk_checks/same_bin_history.py`; pairs; same bin; gap at most 15 ms; at most 30 ms): No SWR
+  then No SWR 16,265; 84; 246; 742. No SWR then SWR 10,231; 22; 82; 379. SWR then No SWR 10,579; 28; 103;
+  440. SWR then SWR 11,673; 151; 401; 1,111. Not done: crediting history inside the bin by splitting its
+  exposure at the event's end.
 - The counts along the lag axis in every record; the readers `visit_rate_statistics.history_curves` (each
   unit's curves on the log-even grid in seconds with pointwise and simultaneous bands, joined to the
   counts) and `history_curve_band` (across units).
@@ -1671,6 +1674,65 @@ poke-in (D31); and the thirty-third round's statement that the question models a
   tests use a forward simulator of their own (`tests/support/_event_history_simulation.py`). For the engine
   to plant history it would need to draw event times and durations bin by bin with the shared risk set and
   rebuild the bins' exposure and past events from them (the cohort step on the drawn events).
+
+### Thirty-fifth round (2026-11-30): the event history is read at each bin's first at-risk instant
+
+The lead's decision (D30 of `.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, 2026-11-29,
+18:14): "1. time since event ended is fine". The rule changed on 2026-11-30 after the review of the
+goodness-of-fit checks; the change is the author's fuller application of D30, not new words of the lead.
+
+The rule before (thirty-fourth round): a past event counted from the first bin whose LEFT EDGE followed its
+end. In the bin where an event ends, the exposure is only the at-risk tail after the end (the time inside
+the event is not at risk), yet that bin had no history of the event; with an excitation at short lags the
+tail is where the true kernel is largest. The review's evidence (simulation): the time-rescaling check with
+the true model in the model's form failed in 62 of 100 data sets when the events were drawn in 1 ms steps
+(kernel `1.0 exp(-lag / 0.3)`), against 4 of 100 when drawn on the bin grid; a fitted B5 (kernel `1.5
+exp(-lag / 0.3)`) failed in 0 of 40 on the bin grid and 28 of 40 with 1 ms draws; the exact intensity with
+no history in the end bin failed as badly as the model form. The tests had passed because the simulator
+drew with the model's own convention.
+
+The rule now: a bin's history is read at its first at-risk instant, `risk_start_s`
+(`visit_design.visit_timebins`): the left edge, or, when an event of either kind is ongoing at the left
+edge and ends inside the bin, that event's end. A past event is an analyzed event of the same visit that
+ended at or before that instant (tolerance 1e-5 s); its lag is the instant less its end. So the event that
+ends inside a bin is a past event of that bin at lag 0. Everything else stays: the same visit only (D31), up
+to 5 s (D33), the curve zero at 5 s, the log axis with `c` one bin. The rule uses only the past: at the
+first at-risk instant the event has ended and its kind is known; the lag columns are in the covariate
+catalog on the clock `visit_bin_first_at_risk_instant`, known before the outcome. `rew` and every other
+covariate keep the left edge. In an end bin with nothing else in it the exposure is exactly the bin's end
+less the event's end (checked by a hand test). A bin whose at-risk time is in two pieces (an event starts
+after its first at-risk instant and ends inside it) is read at the first piece and counted
+(`split_at_risk`, `bins_selected_split_at_risk`); it is not split. The forward simulator of the tests draws
+with the same convention on the bin grid; its 1 ms steps are the nearly continuous reference.
+
+Design counts on the real tables (no fit;
+`.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/same_bin_history.py`,
+`same_bin_history_2026-11-30.log`): 64,339 in-visit bins have an at-risk time that starts at an event's
+end; they give 64,337 (bin, past event) pairs at lag 0 from an end inside the bin (29,337 SWR ends, 35,000
+No SWR ends; the 2 others end events that start outside the visit) and hold 482.4 of 126,404 in-visit
+at-risk seconds (0.38 %). 101 bins have their at-risk time in two pieces (0.3 at-risk seconds).
+
+Simulation after the change (mean error of the fitted same-kind curve at lags under 15 ms, B6 at the
+animal, 6 sessions of 150 visits, seeds 1 to 3):
+
+| Kernel, draw | before | after |
+| --- | --- | --- |
+| `1.5 exp(-lag / 0.3)`, 1 ms steps | -0.62, -0.69, -0.61 | -0.04, -0.03, -0.01 |
+| `1.5 exp(-lag / 0.3)`, bin grid (each run's own convention) | -0.03, -0.02, -0.04 | -0.01, +0.04, +0.03 |
+| `1.5 exp(-lag / 0.05)`, 1 ms steps | -0.31, -0.35, -0.25 | -0.31, -0.31, -0.07 |
+| `1.5 exp(-lag / 0.05)`, bin grid (each run's own convention) | +0.20, -0.18, -0.08 | +0.04, -0.08, -0.01 |
+
+Standard errors under 15 ms: about 0.04 for the slower kernel and 0.09 to 0.12 for the sharp one. The time-
+rescaling check of a fitted B5 (the review's probe, kernel `1.5 exp(-lag / 0.3)`, 3 sessions, 40 data sets):
+the KS statistic beyond its band in 1 of 40
+data sets with 1 ms draws (28 of 40 before) and in 5 of 40 with draws on the bin grid (0 of 40 before;
+`series_checks` of the checks branch run on this branch's code, the review's `fitted_calib.py`). What remains is the 15 ms resolution of the lag inside a bin: a bin's history is fixed over its
+at-risk time, so a kernel that falls by a quarter within a bin (`1.5 exp(-lag / 0.05)`) is still averaged
+over the bin at the shortest lags. Null fits (nothing planted, seeds 11 to 15): 0 of 10 simultaneous bands
+leave zero; the other kind's curve shows no dip at lags under 50 ms (mean z +0.09, -0.81, -1.15, -0.58,
++0.73). mgcv agrees on the changed columns (one history curve alone, the lags from the first at-risk
+instant of a simulated cohort, 60,036 bins: curve, standard errors and edf 5.011 equal to 1e-4, null-space
+dimension 1).
 
 ## 10. Left to the builder
 

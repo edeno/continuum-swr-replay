@@ -69,6 +69,41 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
+- R19. From the four reviews of step 2 (2026-11-29/30), the author's decisions in the fix rounds:
+  (a) HISTORY RULE CHANGED: a bin's history is taken at the bin's first at-risk instant, not at its left edge,
+  so the event that ends inside a bin is a past event of that bin at lag 0 (D30 applied fully; told to the lead
+  2026-11-30 00:15 as a correction of the "stated and kept" of 21:50; evidence, simulation: with excitation at
+  short lags and events drawn at 1 ms the true model in the old form failed the time-rescaling check in 62 of
+  100 data sets, 4 of 100 on the bin grid). (b) The kind model takes every design constant (centering, means,
+  SDs) from the unit's BIN rows, as the rate fits do, so each term has one definition in both; in the kind
+  model the two history curves enter together as one step (no B5 for the kind). (c) Held-out gains: each gain
+  is the gain of the question's own term (value adjusted = joint without `rew:value` against joint without
+  `value` and `rew:value`); both models of a gain are trained on the same rows; the default of the penalties in
+  a fold ("held" or a warm-started REML search) is decided from the measured cost. (d) The time-rescaling
+  check runs over the at-risk time of the visits joined end to end, with no discrete-time correction
+  (confirmed by the review's derivation and its runs with the true model: 0.050 +/- 0.011 rejected at 0.5/s,
+  simulation). (e) The drop that the event rule gives before leaving also has a blocking part (a lost event
+  still occupies at-risk time): counted if the lost events' times can be read, else stated as a lower bound.
+  OPEN WITH THE LEAD (asked 2026-11-29 23:40): which visits are held out; the author recommends short blocks
+  of consecutive visits (built as the setting `block_visits`, default 10 pending the lead).
+- R18. Step 2's readings (2026-11-29, the briefs of the four workers; each is a setting or one function, told
+  to the lead when its first table is shown): 5 folds; a fold's fit holds the penalties of the full-data fit of
+  the unit's animal (the rule of R12; a setting allows the REML search in each fold); the held-out score is nats
+  per held-out event; "adjusted" for value leaves out `value` and `rew:value` together, for surprise `rew:value`
+  only; a unit's plain rate is its events over its at-risk seconds, and over animals the mean of the five
+  animals' rates with the project's interval; a curve over animals is the mean of the animals' curves at each
+  grid point with that interval, the spread over days is each day's curve and the SD over days per animal; in
+  the kind model the history terms are by the past event's kind (past SWR, past No SWR).
+- R17. D33 in the code after the review of the history terms: the history curve is HELD AT ZERO at 5 s
+  (`SmoothSum(zero_at=)`, `pspline.point_constraint`; mgcv's `pc=` gives the same curve). Reason: without it
+  the model steps from f(5 s) to 0, and where REML chose the straight line a planted short-lag effect gave a
+  false effect of the opposite sign at long lags (simulation: -0.24 +/- 0.12 at 5 s). Cost, stated in the
+  docs: an effect that truly lasts to 5 s is pulled to zero there (simulation, constant 0.5 planted: 0.36 at
+  3 s, 0.18 at 4 s). Told to the lead 2026-11-29 21:50. Also from that review: a start in the same 15 ms bin
+  as the previous event's end sees no history of it (the left-edge rule; design counts: 285 of 48,748
+  consecutive pairs; 0.39 % of at-risk time), so below about 50 ms a sharp effect is attenuated (kept,
+  documented, pinned by a slow test); self-excitation leaks into the arrival curve, so the arrival curve is
+  read from B4 and from B6 side by side.
 - R15. D31 in the code: a past event counts as history for a bin when it is an analyzed event of the same
   visit (it starts inside the visit: the selection the models already use) and it ended at or before the bin's
   left edge; `visit_design.past_events_in_stop` (history within a stop, task 1) is changed to this rule and
@@ -315,6 +350,14 @@ the rate model: its rate members are removed by task 2.
 | 11 | **Validation on the real covariates, shown to the lead.** Task 10 on the real rows with a synthetic response, at the animal and day units, both kinds; a short report under the ADEMP headings (aims, data-generating mechanisms, estimands, methods, performance measures) with the tables and one figure per step, made by scripts in the repository. The lead sees it before any real fit is read | a study folder under `.claude/research/`, no `src/` change | not applicable | smoke test one animal, measure time and memory, extrapolate, then launch in `tmux` | nothing |
 | 12 | **GATE: the old rate models are retired (requirement b).** (i) Inventory, started with task 0 and kept current: every old rate model (the per-stop family, the per-bin ladder, the history models, the SWR-contrast rate model, the uncertainty rate model) with its code, specs, runner, stored outputs, reported values, question-list entries, docs and figures; each row REMOVE (name the step that covers its question) or ASK (no replacement: listed for the lead, not removed). (ii) Rule: once a step covers a question, no number in `paper/reported/` and no figure comes from an old rate model. (iii) A check enforces it: a repository test that fails when a reported value's builder or a figure script reads an old rate model's output that the inventory marks REMOVE. (iv) Remove the REMOVE rows when the series' real fits exist; the phase is not done while one remains | `legacy-inventory.md` (a new section), `tests/repository/` (the check), `reported/behavior/rate.py`, `history.py`, `inputs.py`, `scripts/replay_models/rate/`, `scripts/figures/`, the listed modules | the check fails on today's tree for every REMOVE row whose value is still built | `git grep -n -w <name>` gives no match for a removed name (dated records exempt, C13); the old-against-new comparison of each reported value, for the lead | `per_bin_rate_*`, `duration_aware_history`, `ridge_history_cv`, `history_kernel_statistics`, `swr_contrast_rate`, `uncertainty_rate`, `per_stop_rate_model`, their specs, runners, values and figures |
 | 13 | **Goodness of fit.** Checks of the fullest step per unit that a reader expects of a point-process model: the time-rescaling test, and residuals against each covariate and against time in the session; on synthetic data first (a planted misfit is found, a correct model passes), on the real fits only after task 11 | `rate/` (reuse the point-process checks that `docs/rate_models.md` names for the per-bin ladder before task 12 removes that ladder), tests | a model without a planted term fails the check on data that have it | synthetic cohort, then real covariates with a synthetic response | nothing |
+
+**State, 2026-11-29 22:15 (work branch `rate-reward-form`, tip 0205fec1, pushed):** tasks 1, 2, 3, 4, 5 and the
+removal of the old code (task 12, R8) are built, reviewed, fixed, tested by the orchestrator and merged; every
+model of `visit_rate.MODELS` builds, the joint model included. Running, one worktree and branch each
+(`rate-series-heldout`, `-kind`, `-readings`, `-checks`): tasks 6, 8, 7 with 9, and 13. Then, by the lead's
+request (19:51): `/pr-review-toolkit:review-pr` and `/simplify` on the work branch, the full tests again, and
+only then tasks 10 and 11 (validation, shown to the lead before any real fit is read). Task 0 (the shared
+definitions table) is not started.
 
 Task 0 comes first (with task 12's inventory). Tasks 1 and 2 are independent of each other and of the OPEN
 points. Task 3 needs 0 and 2. Tasks 4, 5 need 1 and 3.
