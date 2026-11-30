@@ -1,58 +1,78 @@
 """The visit covariates of the rate series: one row per analyzed well visit.
 
 :func:`visit_covariates` gives, for the analyzed visits of one session (the
-visits with an in-visit bin of ``visit_design.visit_timebins``), five
-covariates, each constant over the bins of its visit. The series' names
-(:data:`SERIES_COLUMNS`) and the columns:
+visits with an in-visit bin of ``visit_design.visit_timebins``), four
+covariates and two flags, each constant over the bins of its visit. The
+series' names (:data:`SERIES_COLUMNS`) and the columns:
 
 - ``value``: :data:`VALUE`, the pre-outcome Beta belief mean of the visited
-  well (``qvals_table``).
-- ``uncert``: :data:`UNCERTAINTY`, the variance of that same belief.
+  well (``qvals_table``), in probability.
+- ``uncert``: :data:`UNCERTAINTY`, the variance of that same belief, in
+  probability squared.
 - ``trial``: :data:`TRIAL`, the visit's place among the session's port
-  experiences (``experience_id``, 0 the initial one). It is defined for every
-  visit. ``qvals_table``'s ``trial_number_by_epoch`` is the same count plus a
-  constant in each session (the trials of the behavioral model can start at
-  1 to 4), and it is missing on the visits with no qvals row; it is kept
-  beside, as a check.
+  experiences (``experience_id``, 0 the initial one). Its one producer is
+  ``visit_rate.outcome_columns``; this module only names it.
+  ``qvals_table``'s ``trial_number_by_epoch`` is the same count plus a
+  constant in each session (in 29 sessions the behavioral model's trials
+  start at 1 to 4); it is kept beside, as a check.
 - ``since_rule_change``: :data:`SINCE_RULE_CHANGE`, the trials since the
-  reward rule (the contingency block) began, 0 at the block's first trial.
-  The session's first block has no change before it: its count is from the
-  session's first trial (the stored column), or missing (``first_block``).
+  reward rule (the contingency block) began, 0 at the block's first trial
+  (``qvals_table``). In the session's first block no rule change is before
+  the visit: the stored count runs from the model's trial 0, so where the
+  model's trials start at 1 to 4 it starts there. :data:`AFTER_RULE_CHANGE`
+  is 1 on the visits after the session's first real change (the count less
+  than the trial number), 0 before it, missing where the count is.
 - ``since_patch_switch``: :data:`SINCE_PATCH_SWITCH`, the port experiences
   since the animal entered the patch of the visited well, 0 at the first visit
-  in the patch (:func:`visits_since_patch_entry`). It counts the visits after
-  a switch only: no visit's value reads a later visit. The session's first
-  patch has no switch before it: its count is from the session's first visit,
-  or missing (``first_patch``). Every port experience of the session is
-  counted, also one with no analyzed bin.
+  in the patch (:func:`visits_since_patch_entry`); in the session's first
+  patch it counts from the session's first visit. It counts the visits after
+  a switch only: no visit's value reads a later visit. Every port experience
+  of the session is counted, also one with no analyzed bin.
+  :data:`AFTER_PATCH_SWITCH` is 1 on the visits after the session's first
+  patch switch, else 0.
+
+How a model treats the visits before the first real change or switch (the
+curve applies only after it, or from the session start) is a setting of the
+model, not of this table.
 
 **The qvals row of a visit.** ``qvals_table`` has one row per stop: the
 behavioral-model trial that holds the stop's start. A visit's qvals row is
 that of its stops' trial at the visited well (``chosen_arm`` equal to the
 well's arm, ``WELL_ARMS``): a stop of the visit can lie in the next trial of
-the model's clock (its trial boundary falls inside the visit). When no stop of
-the visit has a qvals row, or none of their trials is at the visited well, or
-two trials are, the qvals covariates of the visit are missing, with the reason
-(``qvals_missing_reason``). Nothing is dropped: the visit keeps its row, the
-missing values are counted by covariate (``attrs["counts"]``), and the cohort
-step of a model decides. ``qvals_table`` is the only source of the model's
-values; nothing else is joined to it.
+the model's clock (its trial boundary falls inside the visit). When no stop
+of the visit has a qvals row, or none of their trials is at the visited well,
+or two trials are, the qvals covariates of the visit are missing, with the
+reason (``qvals_missing_reason``, :data:`MISSING_REASONS`). Nothing is
+dropped: the visit keeps its row, the missing values are counted by
+covariate and reason (``attrs["counts"]``), and the model decides
+(``visit_rate``: the neutral value).
+
+**This missingness depends on the outcome.** A visit with no qvals stop is
+mostly the session's last analyzed visit (``session_final_visit``: its stops
+start after the behavioral model's last trial ends), and those visits are
+almost all omissions; the others are ``no_qvals_stop_elsewhere``. Each
+visit's place from the session's end (:data:`VISITS_TO_SESSION_END`, the
+analyzed visits after it) is kept. A model that left these visits out would
+leave out omissions; the counts are given per animal.
+
+``qvals_table`` is the only source of the model's values; nothing else is
+joined to it. Its ``trial_reward`` is kept as ``qvals_trial_reward``, and the
+visits where it disagrees with the port experience's ``is_reward`` are
+counted (``n_reward_disagrees_with_qvals``).
 
 **Timing.** Each covariate is known when the visit starts. ``value``,
 ``uncert`` and ``since_patch_switch`` are values of the visited well, known
 after the choice (``Availability.POST_CHOICE``); ``trial`` and
-``since_rule_change`` before it. On a bin inside the visit all five may enter
-(:func:`check_in_visit_timing`, ``assert_predictor_timing(...,
-after_choice=True)``), and so may ``reward_this_visit:value``, the outcome
-from the pump onset times the value. A post-outcome column
-(``rpe_postoutcome``) is refused there.
+``since_rule_change`` before it. On a bin inside the visit all of them may
+enter (:func:`check_in_visit_timing`, ``assert_predictor_timing(...,
+in_visit_bin=True)``), and so may ``reward_this_visit:value``. A post-outcome
+column (``rpe_postoutcome``) is refused there.
 
-**Scale.** The covariates are given in their raw units: probability,
-probability squared, port experiences, trials, port experiences.
-:func:`standardize_visit_covariates` adds what the project's rule gives
-(``tables.standardization.attach_standardized``: ``(x - mean) / SD`` over
-the analyzed visits pooled, population SD); which scale a slope is read on is
-not chosen here.
+**Scale.** The covariates are in their raw units. :func:`scale_reference`
+gives each one's mean and SD over the analyzed visits by the project's rule
+(``tables.standardization.attach_standardized``: pooled, population SD), so
+that a slope per raw unit can be read per SD as well; no standardized column
+is made for a model to fit.
 """
 
 from __future__ import annotations
@@ -71,7 +91,8 @@ from ...behavior.covariates.history._common import _prepare_port_experiences
 from ..covariate_timing import assert_predictor_timing
 
 __all__ = [
-    "FIRST_SEGMENT_RULES",
+    "AFTER_PATCH_SWITCH",
+    "AFTER_RULE_CHANGE",
     "MISSING_REASONS",
     "QVALS_COVARIATES",
     "QVALS_TRIAL",
@@ -82,11 +103,13 @@ __all__ = [
     "TRIAL",
     "UNCERTAINTY",
     "VALUE",
+    "VISIT_COLUMNS",
     "VISIT_COVARIATES",
+    "VISITS_TO_SESSION_END",
     "attach_visit_covariates",
     "check_in_visit_timing",
     "missing_counts",
-    "standardize_visit_covariates",
+    "scale_reference",
     "visit_covariates",
     "visits_since_patch_entry",
 ]
@@ -95,14 +118,21 @@ __all__ = [
 VALUE = "reward_belief_mean_chosen_arm_preoutcome"
 #: The variance of that belief.
 UNCERTAINTY = "reward_belief_variance_chosen_arm_preoutcome"
-#: The visit's place among the session's port experiences.
+#: The visit's place among the session's port experiences (made by
+#: ``visit_rate.outcome_columns``).
 TRIAL = "visit_index"
 #: The trials since the contingency block began (``qvals_table``).
 SINCE_RULE_CHANGE = "trials_since_block_change"
 #: The port experiences since the animal entered the present patch.
 SINCE_PATCH_SWITCH = "visits_since_patch_entry"
+#: 1 after the session's first real rule change, 0 before, missing with it.
+AFTER_RULE_CHANGE = "after_first_rule_change"
+#: 1 after the session's first patch switch, else 0.
+AFTER_PATCH_SWITCH = "after_first_patch_switch"
 #: The behavioral model's trial (``qvals_table``), kept as a check.
 QVALS_TRIAL = "trial_number_by_epoch"
+#: The analyzed visits of the session after this one.
+VISITS_TO_SESSION_END = "analyzed_visits_to_session_end"
 
 #: The series' name of each covariate -> its column.
 SERIES_COLUMNS: dict[str, str] = {
@@ -112,66 +142,72 @@ SERIES_COLUMNS: dict[str, str] = {
     "since_rule_change": SINCE_RULE_CHANGE,
     "since_patch_switch": SINCE_PATCH_SWITCH,
 }
-#: The covariate columns, in the order of :data:`SERIES_COLUMNS`.
-VISIT_COVARIATES: tuple[str, ...] = tuple(SERIES_COLUMNS.values())
+#: The covariates :func:`visit_covariates` gives.
+VISIT_COVARIATES: tuple[str, ...] = (
+    VALUE,
+    UNCERTAINTY,
+    SINCE_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+)
+#: The columns :func:`attach_visit_covariates` adds to the bins.
+VISIT_COLUMNS: tuple[str, ...] = (
+    *VISIT_COVARIATES,
+    AFTER_RULE_CHANGE,
+    AFTER_PATCH_SWITCH,
+    "qvals_missing_reason",
+)
 #: The covariates read from ``qvals_table``.
 QVALS_COVARIATES: tuple[str, ...] = (VALUE, UNCERTAINTY, SINCE_RULE_CHANGE)
 
-#: How the session's first block (``first_block``) and first patch
-#: (``first_patch``) are counted: from the session's start (the default; no
-#: visit is missing for it), or missing.
-FIRST_SEGMENT_RULES: tuple[str, ...] = ("since_session_start", "missing")
-
 #: Why a visit's qvals covariates are missing.
 MISSING_REASONS: tuple[str, ...] = (
-    "no_qvals_stop",
+    "session_final_visit",
+    "no_qvals_stop_elsewhere",
     "no_trial_at_the_well",
     "two_trials_at_the_well",
 )
 
-#: The support label of :func:`standardize_visit_covariates`' reference.
+#: The support label of :func:`scale_reference`.
 STANDARDIZATION_SUPPORT = "analyzed_well_visits"
 
-_QVALS_COLUMNS = ("stop_id", QVALS_TRIAL, "chosen_arm", *QVALS_COVARIATES)
+_QVALS_COLUMNS = (
+    "stop_id",
+    QVALS_TRIAL,
+    "chosen_arm",
+    "trial_reward",
+    *QVALS_COVARIATES,
+)
 _KEYS = [*SESSION_COLUMNS, "well_visit_id"]
 
 
-def _rule(name: str, value: str) -> str:
-    if value not in FIRST_SEGMENT_RULES:
-        raise ValueError(f"{name} must be one of {FIRST_SEGMENT_RULES}: {value!r}")
-    return value
-
-
-def visits_since_patch_entry(
-    patch: np.ndarray, *, first_patch: str = "since_session_start"
-) -> np.ndarray:
+def visits_since_patch_entry(patch: np.ndarray) -> np.ndarray:
     """The visits since the animal entered the present patch, for each visit.
 
     Parameters
     ----------
     patch : np.ndarray, shape (n_visits,)
         The patch of each visit of a session, in time order.
-    first_patch : {"since_session_start", "missing"}
-        The visits of the session's first patch (no switch before them):
-        counted from the session's first visit, or NaN.
 
     Returns
     -------
     np.ndarray of float, shape (n_visits,)
         0 at the first visit in a patch, then 1, 2, ... until the patch
-        changes.
+        changes; the session's first patch counts from its first visit.
     """
-    _rule("first_patch", first_patch)
     patch = np.asarray(patch)
     n = patch.size
     if n == 0:
         return np.empty(0)
     entry = np.r_[True, patch[1:] != patch[:-1]]
     start = np.maximum.accumulate(np.where(entry, np.arange(n), 0))
-    out = (np.arange(n) - start).astype(float)
-    if first_patch == "missing":
-        out[start == 0] = np.nan
-    return out
+    return (np.arange(n) - start).astype(float)
+
+
+def _after_first_switch(patch: np.ndarray) -> np.ndarray:
+    """1 on the visits at or after the session's first patch switch."""
+    patch = np.asarray(patch)
+    switched = np.r_[False, patch[1:] != patch[:-1]]
+    return np.maximum.accumulate(switched).astype(float)
 
 
 def _one_session(frame: pd.DataFrame, name: str) -> tuple:
@@ -201,9 +237,10 @@ def _visit_trials(
     Returns
     -------
     pd.DataFrame
-        One row per visit of ``pairs``: ``well_visit_id``, the qvals columns
-        (NaN where missing), ``qvals_missing_reason`` (None where present),
-        and ``n_trials`` (the distinct trials of the visit's stops).
+        One row per visit of ``pairs``, in visit order: ``well_visit_id``, the
+        qvals columns (NaN where missing), ``qvals_trial_reward``,
+        ``qvals_missing_reason`` (None where present) and ``n_trials`` (the
+        distinct trials of the visit's stops).
     """
     joined = pairs.merge(
         qvals[list(_QVALS_COLUMNS)], on="stop_id", how="left", validate="many_to_one"
@@ -217,7 +254,7 @@ def _visit_trials(
     at_well = joined[joined["at_the_well"]]
     # A trial's values are broadcast to its stops: they must agree.
     spread = at_well.groupby(["well_visit_id", QVALS_TRIAL])[
-        list(QVALS_COVARIATES)
+        [*QVALS_COVARIATES, "trial_reward"]
     ].nunique(dropna=False)
     if (spread > 1).any().any():
         raise ValueError(
@@ -231,27 +268,34 @@ def _visit_trials(
     visits["n_trials"] = visits["well_visit_id"].map(n_trials).fillna(0).astype(int)
     rows = visits["well_visit_id"].map(n_rows).fillna(0).to_numpy()
     at = visits["well_visit_id"].map(n_at_well).fillna(0).to_numpy()
-    no_row, none_at, two_at = MISSING_REASONS
-    visits["qvals_missing_reason"] = [
-        no_row if r == 0 else none_at if a == 0 else two_at if a > 1 else None
-        for r, a in zip(rows, at, strict=True)
-    ]
+    last = np.arange(len(visits)) == len(visits) - 1
+    final, elsewhere, none_at, two_at = MISSING_REASONS
+    reasons = []
+    for r, a, is_last in zip(rows, at, last, strict=True):
+        if r == 0:
+            reasons.append(final if is_last else elsewhere)
+        elif a == 0:
+            reasons.append(none_at)
+        elif a > 1:
+            reasons.append(two_at)
+        else:
+            reasons.append(None)
+    visits["qvals_missing_reason"] = reasons
     first = at_well.drop_duplicates("well_visit_id").set_index("well_visit_id")
     keep = visits["qvals_missing_reason"].isna().to_numpy()
-    for column in (QVALS_TRIAL, *QVALS_COVARIATES):
+    for column, name in (
+        (QVALS_TRIAL, QVALS_TRIAL),
+        ("trial_reward", "qvals_trial_reward"),
+        *((c, c) for c in QVALS_COVARIATES),
+    ):
         values = visits["well_visit_id"].map(first[column]).to_numpy(dtype=float)
         values[~keep] = np.nan
-        visits[column] = values
+        visits[name] = values
     return visits
 
 
 def visit_covariates(
-    bins: pd.DataFrame,
-    port_experiences: pd.DataFrame,
-    qvals: pd.DataFrame,
-    *,
-    first_block: str = "since_session_start",
-    first_patch: str = "since_session_start",
+    bins: pd.DataFrame, port_experiences: pd.DataFrame, qvals: pd.DataFrame
 ) -> pd.DataFrame:
     """The covariates of the analyzed visits of one session (module docstring).
 
@@ -266,32 +310,29 @@ def visit_covariates(
         The session's port experiences (``visit_timebins`` reads the same).
     qvals : pd.DataFrame
         ``qvals_table`` (rows of any session; unique ``stop_id``) with
-        ``stop_id``, ``trial_number_by_epoch``, ``chosen_arm`` and
-        :data:`QVALS_COVARIATES`.
-    first_block, first_patch : {"since_session_start", "missing"}
-        How the session's first contingency block and first patch are
-        counted (:data:`FIRST_SEGMENT_RULES`).
+        ``stop_id``, ``trial_number_by_epoch``, ``chosen_arm``,
+        ``trial_reward`` and :data:`QVALS_COVARIATES`.
 
     Returns
     -------
     pd.DataFrame
         One row per analyzed visit, in visit order: the session columns,
-        ``well_visit_id``, ``port``, ``patch``, :data:`VISIT_COVARIATES`, :data:`QVALS_TRIAL`,
-        ``qvals_missing_reason`` and ``n_qvals_trials`` (the distinct trials
-        of the visit's stops). ``attrs["counts"]``: ``n_visits``,
-        ``missing_by_covariate``, ``qvals_missing_by_reason``,
-        ``n_visits_with_stops_of_two_trials``, ``first_block`` and
-        ``first_patch``.
+        ``well_visit_id``, ``port``, ``patch``, :data:`VISIT_COVARIATES`,
+        :data:`AFTER_RULE_CHANGE`, :data:`AFTER_PATCH_SWITCH`,
+        :data:`QVALS_TRIAL`, ``qvals_trial_reward``, ``is_reward``,
+        ``qvals_missing_reason``, ``n_qvals_trials`` (the distinct trials of
+        the visit's stops) and :data:`VISITS_TO_SESSION_END`.
+        ``attrs["counts"]``: ``n_visits``, ``missing_by_covariate``,
+        ``qvals_missing_by_reason``, ``n_visits_with_stops_of_two_trials``,
+        ``n_reward_disagrees_with_qvals``.
 
     Raises
     ------
     ValueError
         If the bins hold more than one session, a ``stop_id`` is twice in
-        ``qvals``, a trial's qvals rows differ, a bin's visit is not a port
-        experience, or a rule is unknown.
+        ``qvals``, a trial's qvals rows differ, or a bin's visit is not a
+        port experience.
     """
-    _rule("first_block", first_block)
-    _rule("first_patch", first_patch)
     require_columns(bins, [*SESSION_COLUMNS, "stop_id", "well_visit_id"], "bins")
     key = _one_session(bins, "bins")
     require_columns(qvals, list(_QVALS_COLUMNS), "qvals")
@@ -299,6 +340,7 @@ def visit_covariates(
         raise ValueError("qvals must hold one row per stop_id")
     experiences = _prepare_port_experiences(port_experiences)
     port = experiences["port"].to_numpy(dtype=np.int64)
+    patch = experiences["patch"].to_numpy(dtype=np.int64)
 
     in_visit = bins[bins["well_visit_id"].notna()]
     pairs = in_visit[["well_visit_id", "stop_id"]].drop_duplicates()
@@ -308,17 +350,16 @@ def visit_covariates(
     out = _visit_trials(pairs, qvals, port)
     visit = out["well_visit_id"].to_numpy(dtype=np.int64)
 
-    if first_block == "missing":
-        # The first block's count runs from the session's trial 0.
-        first = out[SINCE_RULE_CHANGE].to_numpy() == out[QVALS_TRIAL].to_numpy()
-        out.loc[first, SINCE_RULE_CHANGE] = np.nan
-    out[TRIAL] = visit.astype(float)
-    since_entry = visits_since_patch_entry(
-        experiences["patch"].to_numpy(), first_patch=first_patch
+    count, trial = out[SINCE_RULE_CHANGE].to_numpy(), out[QVALS_TRIAL].to_numpy()
+    out[AFTER_RULE_CHANGE] = np.where(
+        np.isnan(count), np.nan, (count < trial).astype(float)
     )
-    out[SINCE_PATCH_SWITCH] = since_entry[visit]
+    out[SINCE_PATCH_SWITCH] = visits_since_patch_entry(patch)[visit]
+    out[AFTER_PATCH_SWITCH] = _after_first_switch(patch)[visit]
     out["port"] = port[visit]
-    out["patch"] = experiences["patch"].to_numpy(dtype=np.int64)[visit]
+    out["patch"] = patch[visit]
+    out["is_reward"] = experiences["is_reward"].to_numpy(dtype=bool)[visit]
+    out[VISITS_TO_SESSION_END] = len(out) - 1 - np.arange(len(out))
     for column, value in zip(SESSION_COLUMNS, key, strict=True):
         out[column] = value
     out = out.rename(columns={"n_trials": "n_qvals_trials"})[
@@ -327,12 +368,18 @@ def visit_covariates(
             "port",
             "patch",
             *VISIT_COVARIATES,
+            AFTER_RULE_CHANGE,
+            AFTER_PATCH_SWITCH,
             QVALS_TRIAL,
+            "qvals_trial_reward",
+            "is_reward",
             "qvals_missing_reason",
             "n_qvals_trials",
+            VISITS_TO_SESSION_END,
         ]
     ]
     reasons = out["qvals_missing_reason"].dropna().value_counts()
+    known = out["qvals_trial_reward"].notna()
     out.attrs["counts"] = {
         "n_visits": len(out),
         "missing_by_covariate": {
@@ -340,8 +387,12 @@ def visit_covariates(
         },
         "qvals_missing_by_reason": {str(k): int(v) for k, v in reasons.items()},
         "n_visits_with_stops_of_two_trials": int((out["n_qvals_trials"] > 1).sum()),
-        "first_block": first_block,
-        "first_patch": first_patch,
+        "n_reward_disagrees_with_qvals": int(
+            (
+                out.loc[known, "qvals_trial_reward"].astype(bool)
+                != out.loc[known, "is_reward"]
+            ).sum()
+        ),
     }
     return out
 
@@ -349,7 +400,8 @@ def visit_covariates(
 def attach_visit_covariates(
     bins: pd.DataFrame, covariates: pd.DataFrame
 ) -> pd.DataFrame:
-    """The in-visit bins with their visit's covariates, one to one.
+    """The in-visit bins with their visit's columns (:data:`VISIT_COLUMNS`),
+    one to one.
 
     Parameters
     ----------
@@ -361,7 +413,7 @@ def attach_visit_covariates(
     Returns
     -------
     pd.DataFrame
-        ``bins`` in its order, with :data:`VISIT_COVARIATES` added.
+        ``bins`` in its order, with :data:`VISIT_COLUMNS` added.
 
     Raises
     ------
@@ -370,13 +422,13 @@ def attach_visit_covariates(
         visit has no row.
     """
     require_columns(bins, _KEYS, "bins")
-    require_columns(covariates, [*_KEYS, *VISIT_COVARIATES], "covariates")
+    require_columns(covariates, [*_KEYS, *VISIT_COLUMNS], "covariates")
     if bins["well_visit_id"].isna().any():
         raise ValueError("the covariates are of a visit: in-visit bins only")
     if covariates.duplicated(_KEYS).any():
         raise ValueError("covariates must hold one row per visit")
     keys = bins[_KEYS].astype(str)
-    right = covariates[[*_KEYS, *VISIT_COVARIATES]].copy()
+    right = covariates[[*_KEYS, *VISIT_COLUMNS]].copy()
     right[_KEYS] = right[_KEYS].astype(str)
     right["_matched"] = True
     joined = keys.merge(right, on=_KEYS, how="left", validate="many_to_one")
@@ -388,13 +440,14 @@ def attach_visit_covariates(
             f"{int(unmatched.sum())} bin(s) have no covariate row for their visit"
         )
     out = bins.copy()
-    for column in VISIT_COVARIATES:
+    for column in VISIT_COLUMNS:
         out[column] = joined[column].to_numpy()
     return out
 
 
 def missing_counts(visits: pd.DataFrame, by: str = "animal") -> pd.DataFrame:
-    """The missing values of each covariate, by ``by`` and over all visits.
+    """The missing values of each covariate and the visits of each missing
+    reason, by ``by`` and over all visits.
 
     Parameters
     ----------
@@ -406,43 +459,46 @@ def missing_counts(visits: pd.DataFrame, by: str = "animal") -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        Index the values of ``by`` and ``"all"``; columns ``n_visits`` and
-        one per covariate (its missing values).
+        Index the values of ``by`` and ``"all"``; columns ``n_visits``, one
+        per covariate (its missing values) and one per reason of
+        :data:`MISSING_REASONS`.
     """
     missing = visits[list(VISIT_COVARIATES)].isna().assign(n_visits=1)
+    for reason in MISSING_REASONS:
+        missing[reason] = (visits["qvals_missing_reason"] == reason).to_numpy()
     missing[by] = visits[by].to_numpy()
     table = missing.groupby(by).sum()
     table.loc["all"] = table.sum()
-    return table[["n_visits", *VISIT_COVARIATES]].astype(int)
+    return table[["n_visits", *VISIT_COVARIATES, *MISSING_REASONS]].astype(int)
 
 
-def standardize_visit_covariates(
+def scale_reference(
     visits: pd.DataFrame, columns: Sequence[str] = VISIT_COVARIATES
-) -> tuple[pd.DataFrame, Reference]:
-    """The covariates with ``<column>_z`` added by the project's rule.
-
-    ``tables.standardization.attach_standardized`` over the visits given
-    (pooled; population SD; missing values left out of the moments). The raw
-    columns are kept.
+) -> Reference:
+    """Each covariate's mean and SD over the visits given, by the project's
+    rule (``tables.standardization.attach_standardized``: pooled, population
+    SD, missing values left out).
 
     Returns
     -------
-    visits : pd.DataFrame
-        A copy with the ``_z`` columns.
-    reference : dict
+    dict
         Column -> ``mean``, ``std``, ``support`` (:data:`STANDARDIZATION_SUPPORT`)
-        and ``n_reference_rows``.
+        and ``n_reference_rows``. A slope per raw unit times ``std`` is the
+        slope per SD of these visits.
     """
-    return attach_standardized(
-        visits.copy(), list(columns), support_label=STANDARDIZATION_SUPPORT
+    _, reference = attach_standardized(
+        visits[list(columns)].copy(),
+        list(columns),
+        support_label=STANDARDIZATION_SUPPORT,
     )
+    return reference
 
 
 def check_in_visit_timing(predictors: Sequence[str]) -> None:
     """Refuse a predictor that is not known on every bin inside a well visit.
 
-    ``covariate_timing.assert_predictor_timing(predictors, after_choice=True)``:
-    the values of the visited well pass; a post-outcome or future-referencing
-    column is refused.
+    ``covariate_timing.assert_predictor_timing(predictors, in_visit_bin=True)``:
+    the values of the visited well and the outcome on the bin clock pass; a
+    post-outcome or future-referencing column is refused.
     """
-    assert_predictor_timing(list(predictors), after_choice=True)
+    assert_predictor_timing(list(predictors), in_visit_bin=True)

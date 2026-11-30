@@ -10,6 +10,8 @@ from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
     SERIES_COLUMNS,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
@@ -20,7 +22,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
     attach_visit_covariates,
     check_in_visit_timing,
     missing_counts,
-    standardize_visit_covariates,
+    scale_reference,
     visit_covariates,
     visits_since_patch_entry,
 )
@@ -88,6 +90,7 @@ def _qvals() -> pd.DataFrame:
                 SINCE_RULE_CHANGE: k if k < 4 else k - 4,
                 "outcome_known_time": 10.0 * k + 1.0,
                 "rpe_postoutcome": 0.5,
+                "trial_reward": int(k % 2 == 0),
             }
         )
     trial4 = dict(rows[4])
@@ -98,15 +101,8 @@ def _qvals() -> pd.DataFrame:
 def test_visits_since_patch_entry_by_hand():
     patch = np.array([1, 1, 1, 2, 2, 2, 3, 3, 1])
     np.testing.assert_array_equal(
-        visits_since_patch_entry(patch, first_patch="since_session_start"),
-        [0, 1, 2, 0, 1, 2, 0, 1, 0],
+        visits_since_patch_entry(patch), [0, 1, 2, 0, 1, 2, 0, 1, 0]
     )
-    np.testing.assert_array_equal(
-        visits_since_patch_entry(patch, first_patch="missing"),
-        [np.nan, np.nan, np.nan, 0, 1, 2, 0, 1, 0],
-    )
-    with pytest.raises(ValueError, match="first_patch"):
-        visits_since_patch_entry(patch, first_patch="drop")
 
 
 def test_one_row_per_analyzed_visit_and_none_dropped():
@@ -117,7 +113,10 @@ def test_one_row_per_analyzed_visit_and_none_dropped():
         ["animal", "session_date", "epoch", "well_visit_id"]
     ).any()
     assert out.attrs["counts"]["n_visits"] == 7
-    np.testing.assert_array_equal(out[TRIAL], [0, 1, 2, 3, 4, 5, 7])
+    assert TRIAL not in out  # made by visit_rate.outcome_columns
+    np.testing.assert_array_equal(
+        out["analyzed_visits_to_session_end"], range(6, -1, -1)
+    )
     # The count since the patch entry counts visit 6 too (no bin of its own).
     np.testing.assert_array_equal(out[SINCE_PATCH_SWITCH], [0, 1, 2, 0, 1, 2, 1])
 
@@ -125,12 +124,35 @@ def test_one_row_per_analyzed_visit_and_none_dropped():
 def test_a_visit_without_a_qvals_row_is_kept_and_counted():
     out = visit_covariates(_bins(), _experiences(), _qvals()).set_index("well_visit_id")
     assert out.loc[5, [VALUE, UNCERTAINTY, SINCE_RULE_CHANGE]].isna().all()
-    assert out.loc[5, "qvals_missing_reason"] == "no_qvals_stop"
+    assert np.isnan(out.loc[5, AFTER_RULE_CHANGE])
+    assert out.loc[5, "qvals_missing_reason"] == "no_qvals_stop_elsewhere"
     assert out.loc[5, SINCE_PATCH_SWITCH] == 2  # not from qvals
     counts = out.attrs["counts"]
-    assert counts["qvals_missing_by_reason"] == {"no_qvals_stop": 1}
+    assert counts["qvals_missing_by_reason"] == {"no_qvals_stop_elsewhere": 1}
     assert counts["missing_by_covariate"][VALUE] == 1
     assert counts["missing_by_covariate"][SINCE_PATCH_SWITCH] == 0
+
+
+def test_the_last_analyzed_visit_without_a_qvals_row_is_named():
+    q = _qvals()
+    q = q[q["stop_id"] != 700]
+    out = visit_covariates(_bins(), _experiences(), q).set_index("well_visit_id")
+    assert out.loc[7, "qvals_missing_reason"] == "session_final_visit"
+    assert out.loc[7, "analyzed_visits_to_session_end"] == 0
+    assert out.loc[5, "qvals_missing_reason"] == "no_qvals_stop_elsewhere"
+
+
+def test_a_reward_that_disagrees_with_qvals_is_counted():
+    q = _qvals()
+    q.loc[q["stop_id"] == 200, "trial_reward"] = 0
+    out = visit_covariates(_bins(), _experiences(), q)
+    assert out.attrs["counts"]["n_reward_disagrees_with_qvals"] == 1
+    assert (
+        visit_covariates(_bins(), _experiences(), _qvals()).attrs["counts"][
+            "n_reward_disagrees_with_qvals"
+        ]
+        == 0
+    )
 
 
 def test_the_trial_at_the_visited_well_is_read():
@@ -158,23 +180,25 @@ def test_two_trials_at_the_visited_well_are_missing():
 
 
 def test_trials_since_the_rule_change_and_the_first_block():
-    bins, pe, q = _bins(), _experiences(), _qvals()
-    stored = visit_covariates(bins, pe, q).set_index("well_visit_id")
-    np.testing.assert_array_equal(stored[SINCE_RULE_CHANGE], [0, 1, 2, 3, 0, np.nan, 3])
-    missing = visit_covariates(bins, pe, q, first_block="missing")
-    np.testing.assert_array_equal(
-        missing[SINCE_RULE_CHANGE], [np.nan, np.nan, np.nan, np.nan, 0, np.nan, 3]
-    )
-    with pytest.raises(ValueError, match="first_block"):
-        visit_covariates(bins, pe, q, first_block="drop")
+    out = visit_covariates(_bins(), _experiences(), _qvals())
+    np.testing.assert_array_equal(out[SINCE_RULE_CHANGE], [0, 1, 2, 3, 0, np.nan, 3])
+    # The first real change is at trial 4: the visits before it are 0.
+    np.testing.assert_array_equal(out[AFTER_RULE_CHANGE], [0, 0, 0, 0, 1, np.nan, 1])
 
 
-def test_the_first_patch_setting():
-    out = visit_covariates(_bins(), _experiences(), _qvals(), first_patch="missing")
-    np.testing.assert_array_equal(
-        out[SINCE_PATCH_SWITCH], [np.nan, np.nan, np.nan, 0, 1, 2, 1]
-    )
-    assert out.attrs["counts"]["missing_by_covariate"][SINCE_PATCH_SWITCH] == 3
+def test_the_first_block_counts_from_the_models_first_trial():
+    """Where the model's trials start at 2, the first block's count starts
+    there too: it equals the trial number, so it is before any change."""
+    q = _qvals()
+    q["trial_number_by_epoch"] += 2
+    q.loc[q["trial_number_by_epoch"] < 6, SINCE_RULE_CHANGE] += 2
+    out = visit_covariates(_bins(), _experiences(), q)
+    np.testing.assert_array_equal(out[AFTER_RULE_CHANGE], [0, 0, 0, 0, 1, np.nan, 1])
+
+
+def test_the_first_patch_switch_flag():
+    out = visit_covariates(_bins(), _experiences(), _qvals())
+    np.testing.assert_array_equal(out[AFTER_PATCH_SWITCH], [0, 0, 0, 1, 1, 1, 1])
 
 
 def test_a_stop_id_twice_in_qvals_is_refused():
@@ -240,16 +264,16 @@ def test_missing_counts_by_covariate_and_animal():
     assert table.loc["all", VALUE] == 8
 
 
-def test_standardization_is_the_pooled_rule_and_keeps_the_raw_units():
+def test_the_scale_reference_is_the_pooled_rule():
     visits = visit_covariates(_bins(), _experiences(), _qvals())
-    out, reference = standardize_visit_covariates(visits)
+    reference = scale_reference(visits)
     for column in VISIT_COVARIATES:
-        pd.testing.assert_series_equal(out[column], visits[column])
-        z = out[f"{column}_z"]
-        assert z.mean() == pytest.approx(0.0, abs=1e-12)
-        assert z.std(ddof=0) == pytest.approx(1.0)
+        values = visits[column].dropna()
+        assert reference[column]["mean"] == pytest.approx(values.mean())
+        assert reference[column]["std"] == pytest.approx(values.std(ddof=0))
         assert reference[column]["support"] == "analyzed_well_visits"
-        assert reference[column]["n_reference_rows"] == visits[column].notna().sum()
+        assert reference[column]["n_reference_rows"] == len(values)
+    assert not any(c.endswith("_z") for c in visits)
 
 
 def test_series_names_map_to_the_columns():
@@ -264,7 +288,7 @@ def test_series_names_map_to_the_columns():
 
 def test_timing_accepts_the_covariates_and_the_outcome_product_in_a_visit():
     check_in_visit_timing(
-        [*VISIT_COVARIATES, f"reward_this_visit:{VALUE}", "reward_this_visit"]
+        [*VISIT_COVARIATES, TRIAL, f"reward_this_visit:{VALUE}", "reward_this_visit"]
     )
 
 
