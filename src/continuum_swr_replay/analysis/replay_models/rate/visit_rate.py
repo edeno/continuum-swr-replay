@@ -204,6 +204,7 @@ __all__ = [
     "BINARY_SLOPES",
     "CLOCK_BASES",
     "CLOCK_GRID_POINTS",
+    "COEFFICIENT_LEFT_OUT",
     "COUNT_BASES",
     "COUNT_CURVE_TERMS",
     "COUNT_GRID",
@@ -215,6 +216,7 @@ __all__ = [
     "DRIFT_KEY",
     "DRIFT_TERM",
     "EXPOSURE",
+    "FIT_NOT_KEPT",
     "HELD_RULE",
     "HISTORY_OTHER_KEY",
     "HISTORY_OTHER_TERM",
@@ -233,6 +235,9 @@ __all__ = [
     "LOG_LEAVING",
     "MODELS",
     "NEUTRAL_FILLED",
+    "NOT_IN_MODEL",
+    "NO_VALUE_REASONS",
+    "NO_VISIT_SD",
     "NotBuiltError",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
@@ -254,12 +259,14 @@ __all__ = [
     "SeriesFamily",
     "SeriesModel",
     "TERMS",
+    "TERM_LEFT_OUT",
     "TRIAL",
     "TermDefinition",
     "UNCERTAINTY_KEY",
     "UNIT",
     "UnitNotFitted",
     "VALUE_KEY",
+    "VALUE_NOT_FINITE",
     "VISIT_REWARDED",
     "VisitRateFit",
     "VisitRateSettings",
@@ -270,11 +277,13 @@ __all__ = [
     "cell_index",
     "clock_cells",
     "clock_grid",
+    "coefficient_left_out",
     "cohort_rows",
     "count_effect_rows",
     "curve_rows",
     "curve_terms",
     "drift_grid",
+    "fit_not_kept",
     "fit_visit_rate",
     "held_from_animal",
     "history_curve_rows",
@@ -283,12 +292,15 @@ __all__ = [
     "model_reads",
     "model_rows",
     "model_terms",
+    "no_value",
+    "no_value_reason",
     "on_b4",
     "outcome_columns",
     "reward_effect_rows",
     "slope_bin_sd",
     "slope_readings",
     "state_index",
+    "term_left_out",
     "terms_of",
     "timing_atoms",
     "unit_columns",
@@ -1384,10 +1396,11 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
         ``se_per_raw_unit``, and, where the unit step recorded it
         (``covariate_scale``: value and uncertainty), ``visit_sd`` (the SD
         over the unit's visits) with ``per_visit_sd`` and ``se_per_visit_sd``,
-        and ``why_no_value`` (empty for a value; else why it is NaN: the
-        model has no such slope, the fit's status or ``no_fit`` cause, the
-        unit's design or fit has no such coefficient, or the fitter left it
-        out). The product :data:`REW_X_VALUE` has no visit SD: ``rew`` is on
+        and ``why_no_value`` (empty for a value; else why it is NaN, one of
+        :data:`NO_VALUE_REASONS` with its detail: the model has no such
+        slope, the fit is not kept (its status and ``no_fit`` cause), the
+        unit's design leaves the term out (with the design's reason), or the
+        fitter left the coefficient out (with its reason)). The product :data:`REW_X_VALUE` has no visit SD: ``rew`` is on
         the bin clock, so the product has no one value per visit (NaN). The
         values of a unit without a kept fit are NaN.
 
@@ -1396,7 +1409,7 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
     ``bin_sd``).
     """
     rows = []
-    in_model = column in {c for t in fit.spec.terms for c in _read_slopes_of(t)}
+    key = next((t for t in fit.spec.terms if column in _read_slopes_of(t)), None)
     for record in fit.records:
         design = fit.design_of(record)
         entry = {
@@ -1405,16 +1418,14 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
             "status": record.status,
         }
         b = se = sd = visit_sd = np.nan
-        if not in_model:
-            why = f"the model has no {column}"
+        if key is None:
+            why = no_value(NOT_IN_MODEL, column)
         elif design is None or not kept(record):
-            why = f"fit {record.status}" + (
-                f": {record.no_fit}" if record.no_fit else ""
-            )
+            why = fit_not_kept(record)
         elif column not in design.coef_names:
-            why = f"the unit's design has no {column}"
+            why = term_left_out(record, key, column)
         elif column not in record.coef_names:
-            why = f"the fit has no coefficient {column}"
+            why = coefficient_left_out(record, [column])
         else:
             why = ""
         if design is not None and column in design.coef_names:
@@ -1425,7 +1436,7 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
                 j = record.coef_names.index(column)
                 b, se = float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
                 if not np.isfinite(b) and not why:
-                    why = f"coefficient left out: {record.left_out.get(column, '')}"
+                    why = coefficient_left_out(record, [column])
         entry |= {
             "per_bin_sd": b,
             "se_per_bin_sd": se,
@@ -2409,6 +2420,96 @@ PENALTY_RULES: dict[str, str] = {
 def kept(record: FitRecord) -> bool:
     """Whether a unit's fit is kept: converged, with no ``no_fit`` cause."""
     return record.status == CONVERGED and not record.no_fit
+
+
+#: Why a unit has no value of a reading. Each is the first part of a
+#: ``why_no_value`` entry (``"<reason>"`` or ``"<reason>: <detail>"``); the
+#: entry is empty where the unit has a value. The model has no such term; the
+#: unit's fit is not kept (its status and ``no_fit`` cause); the unit's design
+#: leaves the term out (with the design's reason, ``terms_left_out``); the
+#: fitter left a coefficient the reading uses out (with its reason,
+#: ``FitRecord.left_out``); the unit step recorded no SD over the visits; the
+#: value is not finite for no other recorded reason.
+NOT_IN_MODEL = "not in the model"
+FIT_NOT_KEPT = "fit not kept"
+TERM_LEFT_OUT = "term left out"
+COEFFICIENT_LEFT_OUT = "coefficient left out"
+NO_VISIT_SD = "no visit SD"
+VALUE_NOT_FINITE = "value not finite"
+NO_VALUE_REASONS: tuple[str, ...] = (
+    NOT_IN_MODEL,
+    FIT_NOT_KEPT,
+    TERM_LEFT_OUT,
+    COEFFICIENT_LEFT_OUT,
+    NO_VISIT_SD,
+    VALUE_NOT_FINITE,
+)
+
+
+def no_value(reason: str, detail: str = "") -> str:
+    """A ``why_no_value`` entry: one of :data:`NO_VALUE_REASONS` and its
+    detail.
+
+    Raises
+    ------
+    ValueError
+        If ``reason`` is not one of :data:`NO_VALUE_REASONS`.
+    """
+    if reason not in NO_VALUE_REASONS:
+        raise ValueError(f"reason must be one of {NO_VALUE_REASONS}: {reason!r}")
+    return f"{reason}: {detail}" if detail else reason
+
+
+def no_value_reason(why: str) -> str:
+    """The reason of a ``why_no_value`` entry (:data:`NO_VALUE_REASONS`; the
+    part before ``": "``), ``""`` for an empty entry.
+
+    Raises
+    ------
+    ValueError
+        If the entry does not start with one of :data:`NO_VALUE_REASONS`.
+    """
+    if not why:
+        return ""
+    reason = why.split(": ", 1)[0]
+    if reason not in NO_VALUE_REASONS:
+        raise ValueError(f"an unknown reason for no value: {why!r}")
+    return reason
+
+
+def fit_not_kept(record: FitRecord) -> str:
+    """The ``why_no_value`` entry of a unit whose fit is not kept: its status
+    and its ``no_fit`` cause."""
+    return no_value(
+        FIT_NOT_KEPT, record.status + (f"; {record.no_fit}" if record.no_fit else "")
+    )
+
+
+def term_left_out(record: FitRecord, key: str, name: str) -> str:
+    """The ``why_no_value`` entry of a unit whose design has no ``name`` (a
+    design term or column) of the term ``key``: the design's reason
+    (``model_settings["terms_left_out"]``), else that the design lacks it."""
+    reason = record.model_settings.get("terms_left_out", {}).get(key)
+    return no_value(
+        TERM_LEFT_OUT,
+        f"{key}: {reason}" if reason else f"the unit's design has no {name}",
+    )
+
+
+def coefficient_left_out(record: FitRecord, names: Sequence[str]) -> str:
+    """The ``why_no_value`` entry of a unit whose fit has no finite value of
+    the coefficients ``names``: each of the fitter's reasons
+    (``record.left_out``; ``"not finite"`` where it gives none) with the
+    coefficients it left out, ``"<reason>: <name>, ..."``, joined by ``"; "``."""
+    by_reason: dict[str, list[str]] = {}
+    for name in names:
+        by_reason.setdefault(str(record.left_out.get(name) or "not finite"), []).append(
+            name
+        )
+    return no_value(
+        COEFFICIENT_LEFT_OUT,
+        "; ".join(f"{r}: {', '.join(n)}" for r, n in sorted(by_reason.items())),
+    )
 
 
 def unit_columns(record: FitRecord) -> dict[str, str]:

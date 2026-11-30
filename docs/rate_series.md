@@ -190,6 +190,41 @@ over the unit's visits, where recorded; which one is reported is the lead's choi
 `summarize_estimands` the value over the animals for each kind and for the difference between the kinds,
 and `spread_over_days` the spread over days.
 
+A value that cannot exist has a recorded reason, and no unit is left out silently. Every unit table
+(`unit_estimands` and every curve table) has the column `why_no_value`: empty where the unit has a value,
+else `"<reason>: <detail>"` with one reason of `visit_rate.NO_VALUE_REASONS`, the same vocabulary as
+`visit_rate.slope_readings`:
+
+- `fit not kept`: the unit's fit did not converge or has a `no_fit` cause (the detail is the status and the
+  cause);
+- `term left out`: the unit's design leaves the term out (the detail is the design's reason, for example
+  the reward-effect curve of a unit with no row of `rew` 1);
+- `coefficient left out`: the fitter left out a coefficient the reading uses (the detail is the fitter's
+  reason and the coefficients, for example `support`);
+- `no visit SD`: the scale per SD over the visits, where the unit step recorded no such SD;
+- `value not finite`: a value that is not finite for no other reason;
+- `not in the model`: only in `slope_readings`, for a slope the model does not have (the readings of
+  `visit_rate_statistics` refuse such a model).
+
+Each summary over units (`summarize_estimands`, `curve_over_animals`, `spread_over_days`) gives
+`n_units_without_value` (in `spread_over_days`, `n_days_without_value`) and the same units counted for each
+reason, in one column per reason, `n_without_value_<reason>` (`NO_VALUE_COUNT_COLUMNS`: for example
+`n_without_value_fit_not_kept`), each present in every summary and 0 where no unit has that reason. In a
+curve, a unit's reason is that of its first point without a value. For the difference between the kinds,
+a unit that one kind lacks is counted as `no row of a kind`, and another unit without a difference under
+the reason of the first kind (SWR, then No SWR) without a value. A unit without a value whose
+`why_no_value` is empty is refused.
+
+The readings over units read a table by one written contract (`visit_rate_statistics`):
+`UNIT_KEY_COLUMNS` (the unit's key and `fit_by`), `CURVE_IDENTITY_COLUMNS` (`kind`, `model`, `settings`,
+`term`) for a curve table or `VALUE_IDENTITY_COLUMNS` (`kind`, `model`, `settings`, `estimand_id`,
+`scale`) for a value table, exactly one of `POINT_COLUMNS` in a curve table, and `VALUE_COLUMNS`
+(`estimate`, `why_no_value`). A table that lacks one of them is refused (`require_columns`). The labels
+`axis` and `past_kind` are carried where a table has them. The counts summed over the units are the
+table's columns of `COUNT_COLUMNS`, each named in full (the axis measures of every family in each state,
+and the history's measures), and no other column. A curve point with no counts in a unit that has counts
+along the axis is refused: the curve's grid and the counts' grid must match exactly.
+
 ## Plain rates
 
 `analysis/replay_models/rate/plain_rates.py` (the lead, 2026-11-29, 03:45: "1 is good.", to "How common is
@@ -234,7 +269,9 @@ time stays in the at-risk seconds while no analyzed event can start in it, and l
 this. A simulation in the tests (`test_event_rule_drop.py`, 2 events/s of the kind and 4/s of the other)
 pins it: the function gives the observed drop when lost events hold no time, and less than the observed
 drop when they do. The drop is not modeled from rates. `expected_drop(..., center=True)` puts the drop on
-the leaving curve's centering (less its mean over the unit's bins, each bin once).
+the leaving curve's centering (less its mean over the unit's bins, each bin once). The mean is over the bins
+of the cells with a finite drop: a cell that loses every start (a drop of minus infinity) or has no at-risk
+second keeps its value, and its bins are counted in `bins_not_centered`.
 
 The values on the real tables are design counts of the real events, so they are not stated here: the
 script that reproduces the stored values of `rate_at_risk_checks/m2c_lost_share.csv` with this function, and

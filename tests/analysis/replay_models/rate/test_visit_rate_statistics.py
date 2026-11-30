@@ -47,6 +47,16 @@ CLOCKS = scenarios.PlantedClocks(
 SETTINGS = vr.VisitRateSettings(fit_by="session")
 COEF = REWARD_ESTIMAND
 
+#: The reason a hand-made unit without a value gives.
+HAND_REASON = vr.no_value(vr.FIT_NOT_KEPT, "a hand-made unit")
+
+
+def _with_reasons(table: pd.DataFrame) -> pd.DataFrame:
+    """A hand-made table with ``why_no_value``: :data:`HAND_REASON` where
+    the estimate is not finite, empty where it is."""
+    finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
+    return table.assign(why_no_value=np.where(finite, "", HAND_REASON))
+
 
 @pytest.fixture
 def cohort(make_visit_rows, cohort_of):
@@ -106,6 +116,7 @@ def _values(kind: str, seed: int) -> pd.DataFrame:
                         "epoch": f"0{2 * e + 2}_r{e + 1}",
                         "fit_by": "session",
                         "kind": kind,
+                        "model": "B2",
                         "estimand_id": COEF,
                         "scale": "per_bin_sd",
                         "estimate": rng.normal(0.3, 0.2),
@@ -114,7 +125,7 @@ def _values(kind: str, seed: int) -> pd.DataFrame:
                         "settings": "same",
                     }
                 )
-    return pd.DataFrame(rows)
+    return _with_reasons(pd.DataFrame(rows))
 
 
 def test_difference_between_kinds() -> None:
@@ -123,6 +134,7 @@ def test_difference_between_kinds() -> None:
     over the sessions where both kinds have a value."""
     swr, no_swr = _values("SWR", 0), _values("No SWR", 1)
     no_swr.loc[0, "estimate"] = np.nan  # one session without a No SWR value
+    no_swr = _with_reasons(no_swr)
     summary = summarize_estimands(
         pd.concat([swr, no_swr], ignore_index=True), n_draws=200, seed=3
     ).set_index(["estimand_id", "tested"])
@@ -590,13 +602,14 @@ def test_the_reward_effect_and_its_band(cohort) -> None:
 
 def _animal_values(kind: str, n: int, estimate: list[float] | None = None):
     """Hand-made values of ``n`` animals at the animal unit."""
-    return pd.DataFrame(
+    table = pd.DataFrame(
         {
             "animal": [f"rat{a}" for a in range(n)],
             "session_date": "",
             "epoch": "",
             "fit_by": "animal",
             "kind": kind,
+            "model": "B2",
             "estimand_id": COEF,
             "scale": "per_bin_sd",
             "estimate": np.linspace(0.1, 0.5, n) if estimate is None else estimate,
@@ -605,6 +618,7 @@ def _animal_values(kind: str, n: int, estimate: list[float] | None = None):
             "settings": "same",
         }
     )
+    return _with_reasons(table)
 
 
 def _summary_of(*tables: pd.DataFrame) -> pd.DataFrame:
@@ -721,6 +735,7 @@ def _made_up_curves(fit_by: str, values: dict, points=(0.5, 1.0, 2.0)):
                     "fit_by": fit_by,
                     "kind": "SWR",
                     "model": "B4",
+                    "settings": "same",
                     "term": vr.LEAVING_TERM,
                     "axis": vr.LEAVING,
                     "point": point,
@@ -728,7 +743,7 @@ def _made_up_curves(fit_by: str, values: dict, points=(0.5, 1.0, 2.0)):
                     "visits_omission": 1,
                 }
             )
-    return pd.DataFrame(rows)
+    return _with_reasons(pd.DataFrame(rows))
 
 
 FIVE = {(f"rat{a}", ""): [0.1 * a, 0.2 + 0.05 * a**2, -0.3 + 0.1 * a] for a in range(5)}
@@ -995,3 +1010,242 @@ def test_a_point_where_every_unit_is_equal_has_a_zero_width_band() -> None:
         assert at[column] == pytest.approx(1.0), column
     others = over[over["point"] != 1.0]
     assert (others["high"] > others["pointwise_high"]).all()
+
+
+# --- Why a unit has no value, and the column contract ------------------------
+
+
+@pytest.fixture(scope="module")
+def reasons_fit():
+    """A B3 fit by session with a unit for each reason (simulation): two
+    sessions with rewarded visits, one with none (its reward-effect curve
+    is left out of its design and the support rule leaves out ``rew``), and
+    one with no event (not fitted)."""
+    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (
+        synthetic_cohort_rows,
+        synthetic_visit_rows,
+    )
+
+    rng = np.random.default_rng(5)
+    cohort = {}
+    for i, p_reward in enumerate((0.6, 0.6, 0.0)):
+        key = (f"rat{i}", "20200101", "02_r1")
+        rows = synthetic_visit_rows(
+            key,
+            n_visits=30,
+            seed=60 + i,
+            length_s=(1.5, 12.0),
+            bin_s=0.1,
+            p_reward=p_reward,
+        )
+        truth = scenarios.constant_ratio(
+            rows, CLOCKS, log_ratio=np.log(1.3), total=2000
+        )
+        rows["count"] = rng.poisson(truth.expected).astype(float)
+        cohort[key] = synthetic_cohort_rows(rows, "SWR")
+    key = ("rat0", "20200102", "02_r1")
+    cohort[key] = synthetic_cohort_rows(
+        synthetic_visit_rows(key, n_visits=20, seed=70, bin_s=0.1), "SWR"
+    )
+    return vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=SETTINGS)
+
+
+#: The unit of each reason in :func:`reasons_fit`.
+NO_REWARD = ("rat2", "20200101")
+NO_EVENT = ("rat0", "20200102")
+
+
+def _why(table: pd.DataFrame) -> pd.Series:
+    """Each unit's one ``why_no_value`` (the same at every point)."""
+    by_unit = table.groupby(["animal", "session_date"])["why_no_value"]
+    assert (by_unit.nunique() == 1).all()
+    return by_unit.first()
+
+
+def test_every_unit_table_says_why_a_value_is_missing(reasons_fit) -> None:
+    """Each unit table has ``why_no_value``: empty with a value; else one of
+    ``visit_rate.NO_VALUE_REASONS`` with its detail: the fit not kept (with
+    its ``no_fit`` cause), the term left out of the unit's design (with the
+    design's reason), the coefficient left out by the fitter (with its
+    reason), no visit SD (simulation)."""
+    fit = reasons_fit
+    tables = {
+        "rew": unit_estimands(fit),
+        "rew per visit SD": unit_estimands(fit, scale="per_visit_sd"),
+        "reward effect": reward_effect_curves(fit, seed=0),
+        "clock": clock_curves(fit, seed=0),
+    }
+    for name, table in tables.items():
+        finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
+        assert ((table["why_no_value"] == "") == finite).all(), name
+        assert table["why_no_value"].map(vr.no_value_reason).notna().all(), name
+    not_kept = f"{vr.FIT_NOT_KEPT}: {vr.NOT_FITTED}; no_events"
+    rew = _why(tables["rew"])
+    assert rew[NO_EVENT] == not_kept
+    assert rew[NO_REWARD] == f"{vr.COEFFICIENT_LEFT_OUT}: support: {vr.REWARD}"
+    assert (rew.drop([NO_EVENT, NO_REWARD]) == "").all()
+    per_visit = _why(tables["rew per visit SD"])
+    assert (
+        per_visit.drop([NO_EVENT, NO_REWARD]) == f"{vr.NO_VISIT_SD}: {vr.REWARD}"
+    ).all()
+    effect = _why(tables["reward effect"])
+    assert effect[NO_EVENT] == not_kept
+    assert effect[NO_REWARD] == (
+        f"{vr.TERM_LEFT_OUT}: {vr.REWARD_EFFECT_KEY}: the unit has no row with rew 1"
+    )
+    assert (effect.drop([NO_EVENT, NO_REWARD]) == "").all()
+    clock = _why(tables["clock"])
+    assert clock[NO_EVENT] == not_kept and (clock.drop([NO_EVENT]) == "").all()
+    slopes = vr.slope_readings(fit, vr.REWARD).set_index("animal")["why_no_value"]
+    assert slopes.loc["rat2"] == rew[NO_REWARD]
+
+
+def test_the_summaries_count_the_units_without_a_value_by_reason(
+    reasons_fit,
+) -> None:
+    """Each summary over units counts the units without a value for each
+    reason, and the counts add up to ``n_units_without_value``; for the
+    difference between the kinds, a unit one kind lacks is counted as
+    ``NO_ROW_OF_A_KIND`` (simulation)."""
+    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+        NO_ROW_OF_A_KIND,
+        NO_VALUE_COUNT_COLUMNS,
+    )
+
+    count = NO_VALUE_COUNT_COLUMNS
+    swr = unit_estimands(reasons_fit)
+    no_swr = swr.assign(kind="No SWR")
+    no_swr = no_swr[no_swr["animal"] != "rat1"]
+    summary = summarize_estimands(
+        pd.concat([swr, no_swr]), n_draws=20, seed=0
+    ).set_index("tested")
+    for tested in summary.index:
+        row = summary.loc[tested]
+        assert sum(row[c] for c in count.values()) == row["n_units_without_value"]
+    assert summary.loc["SWR", count[vr.FIT_NOT_KEPT]] == 1
+    assert summary.loc["SWR", count[vr.COEFFICIENT_LEFT_OUT]] == 1
+    difference = summary.loc[DIFFERENCE]
+    assert difference[count[NO_ROW_OF_A_KIND]] == 1
+    assert difference["n_units_without_value"] == 3
+
+    over = curve_over_animals(
+        reward_effect_curves(reasons_fit, seed=0), n_draws=20, seed=0
+    )
+    assert (over[count[vr.TERM_LEFT_OUT]] == 1).all()
+    assert (over[count[vr.FIT_NOT_KEPT]] == 1).all()
+    assert (over["n_units_without_value"] == 2).all()
+    assert (over[count[vr.NO_VISIT_SD]] == 0).all()
+
+
+def test_the_spread_over_days_counts_the_days_without_a_value_by_reason() -> None:
+    """Per animal and point, the days without a value for each reason."""
+    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+        NO_VALUE_COUNT_COLUMNS,
+    )
+
+    values = {
+        ("rat0", "20200101"): [1.0, 0.0, 2.0],
+        ("rat0", "20200102"): [np.nan] * 3,
+        ("rat0", "20200103"): [np.nan] * 3,
+    }
+    table = _made_up_curves("day", values)
+    third = table["session_date"] == "20200103"
+    table.loc[third, "why_no_value"] = vr.no_value(vr.TERM_LEFT_OUT, "hand")
+    spread = spread_over_days(table)
+    assert (spread["n_days_without_value"] == 2).all()
+    assert (spread[NO_VALUE_COUNT_COLUMNS[vr.FIT_NOT_KEPT]] == 1).all()
+    assert (spread[NO_VALUE_COUNT_COLUMNS[vr.TERM_LEFT_OUT]] == 1).all()
+
+
+@pytest.mark.parametrize("column", ["settings", "why_no_value", "term", "fit_by"])
+def test_a_table_without_a_column_of_the_contract_is_refused(column) -> None:
+    """A hand-made table that lacks a column of the contract is refused with
+    the column's name, by each reading over units."""
+    curves = _made_up_curves("day", {("rat0", "20200101"): [1.0, 2.0, 3.0]})
+    values = _animal_values("SWR", 3).assign(fit_by="day", session_date="20200101")
+    values = pd.concat([values, values.assign(kind="No SWR")])
+    calls = [
+        lambda t: curve_over_animals(t, n_draws=10, seed=0),
+        spread_over_days,
+    ]
+    for call in calls:
+        with pytest.raises(ValueError, match=f"lacks required column.*{column}"):
+            call(curves.drop(columns=column))
+    if column in values:
+        for call in (
+            lambda t: summarize_estimands(t, n_draws=10, seed=0),
+            spread_over_days,
+        ):
+            with pytest.raises(ValueError, match=f"lacks required column.*{column}"):
+                call(values.drop(columns=column))
+
+
+def test_a_unit_without_a_value_needs_a_reason() -> None:
+    """A NaN estimate with no reason, a value with a reason, and an unknown
+    reason are refused."""
+    curves = _made_up_curves("animal", FIVE)
+    silent = curves.copy()
+    silent.loc[0, "estimate"] = np.nan
+    with pytest.raises(ValueError, match="no reason"):
+        curve_over_animals(silent, n_draws=10, seed=0)
+    loud = curves.copy()
+    loud.loc[0, "why_no_value"] = HAND_REASON
+    with pytest.raises(ValueError, match="a row with a value has a reason"):
+        curve_over_animals(loud, n_draws=10, seed=0)
+    unknown = silent.copy()
+    unknown.loc[0, "why_no_value"] = "the moon"
+    with pytest.raises(ValueError, match="unknown reason"):
+        curve_over_animals(unknown, n_draws=10, seed=0)
+
+
+def test_only_the_declared_count_columns_are_summed() -> None:
+    """A column that looks like a count but is not in ``COUNT_COLUMNS`` is
+    not summed; every family's axis and history measures are declared."""
+    from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+        COUNT_COLUMNS,
+    )
+
+    curves = _made_up_curves("animal", FIVE).assign(bins_made_up=1.0)
+    over = curve_over_animals(curves, n_draws=10, seed=0)
+    assert "bins_made_up" not in over and (over["visits_omission"] == 5).all()
+    for family in (vr.RATE_FAMILY, ek.KIND_FAMILY):
+        for measure in family.axis_measures:
+            for state in (*vr.STATES, *vr.PAST_STATES.values()):
+                assert f"{measure}_{state}" in COUNT_COLUMNS
+        assert set(family.history_measures) <= set(COUNT_COLUMNS)
+
+
+def test_a_unit_that_lacks_a_point_is_refused() -> None:
+    """A curve table where a unit has no row at a point is refused."""
+    curves = _made_up_curves("animal", FIVE)
+    with pytest.raises(ValueError, match="lacks a point"):
+        curve_over_animals(curves.iloc[1:], n_draws=10, seed=0)
+
+
+def test_a_curve_point_without_counts_is_refused(reasons_fit) -> None:
+    """When a unit has counts along the axis, every point of its curve must
+    have counts: grids that differ are refused, not joined as NaN."""
+    record = reasons_fit.records[0]
+    counts = {
+        axis: dict(counted)
+        for axis, counted in record.cohort_counts[vr.AXIS_COUNTS].items()
+    }
+    counts[vr.ARRIVAL]["grid"] = np.asarray(counts[vr.ARRIVAL]["grid"]) + 1e-9
+    shifted = dataclasses.replace(
+        record, cohort_counts={**record.cohort_counts, vr.AXIS_COUNTS: counts}
+    )
+    fit = reasons_fit._replace(records=[shifted, *reasons_fit.records[1:]])
+    with pytest.raises(ValueError, match="have no counts"):
+        clock_curves(fit, seed=0)
+
+
+def test_an_unknown_count_is_refused(reasons_fit) -> None:
+    """``count_effect_curves`` refuses a count that is not one of the
+    series' counts with a ValueError."""
+    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+        count_effect_curves,
+    )
+
+    with pytest.raises(ValueError, match="count must be one of"):
+        count_effect_curves(reasons_fit, "bogus", seed=0)

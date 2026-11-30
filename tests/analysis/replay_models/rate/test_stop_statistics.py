@@ -45,3 +45,29 @@ def test_still_immobile_is_measured_from_the_start_of_the_stop():
     # a stop that lasts exactly that long counts
     assert stats.still_immobile_fraction(stops, 2) == 0.75
     assert stats.still_immobile_fraction(stops, 4) == 0.25
+
+
+def test_a_stop_table_without_a_column_or_an_outcome_is_refused():
+    """A missing column, an outcome other than 0, 1 or missing, an outcome
+    with no stop, and no stop at all are refused with a clear message, not
+    a KeyError or a silent NaN."""
+    stops = pd.DataFrame(
+        {
+            "is_rewarded_outcome": [1.0, 1.0, NAN],
+            "stop_start": [0.0, 10.0, 20.0],
+            "stop_end": [1.0, 12.0, 23.0],
+            "immobility_duration_s": [1.0, 2.0, 3.0],
+        }
+    )
+    with pytest.raises(ValueError, match="no stop with a omitted outcome"):
+        stats.dwell_statistics(stops)
+    with pytest.raises(ValueError, match="no stop with a rewarded or omitted"):
+        stats.dwell_statistics(stops.iloc[2:])
+    with pytest.raises(ValueError, match=r"0, 1 or missing, not \[2.0\]"):
+        stats.dwell_statistics(stops.assign(is_rewarded_outcome=[1.0, 0.0, 2.0]))
+    with pytest.raises(ValueError, match="immobility_duration_s"):
+        stats.dwell_statistics(stops.drop(columns="immobility_duration_s"))
+    with pytest.raises(ValueError, match="stop_end"):
+        stats.still_immobile_fraction(stops.drop(columns="stop_end"), 2)
+    with pytest.raises(ValueError, match="no stop"):
+        stats.still_immobile_fraction(stops.iloc[:0], 2)

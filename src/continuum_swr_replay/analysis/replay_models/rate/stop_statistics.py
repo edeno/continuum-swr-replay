@@ -10,6 +10,11 @@ from __future__ import annotations
 
 import pandas as pd
 
+from continuum_swr_replay.columns import require_columns
+
+#: The outcome codes of ``is_rewarded_outcome`` and their names.
+_OUTCOMES = {1.0: "rewarded", 0.0: "omitted"}
+
 
 def dwell_statistics(stops: pd.DataFrame) -> dict[str, float]:
     """How long the analyzed immobility lasts after a rewarded and an omitted outcome.
@@ -33,9 +38,28 @@ def dwell_statistics(stops: pd.DataFrame) -> dict[str, float]:
         zero duration included), and ``mean_ratio``, rewarded over omitted;
         ``median_rewarded_s``, ``median_omitted_s`` and ``median_ratio``, the
         same of the medians.
+
+    Raises
+    ------
+    ValueError
+        If a column is missing, an outcome is not 0, 1 or missing, or an
+        outcome has no stop (its mean and the ratios cannot exist).
     """
+    require_columns(
+        stops, ["is_rewarded_outcome", "immobility_duration_s"], "the stops"
+    )
+    outcome = stops["is_rewarded_outcome"]
+    other = sorted(set(outcome.dropna()) - set(_OUTCOMES))
+    if other:
+        raise ValueError(f"is_rewarded_outcome must be 0, 1 or missing, not {other}")
     duration = stops.groupby("is_rewarded_outcome")["immobility_duration_s"]
     means, medians = duration.mean(), duration.median()
+    missing = [name for code, name in _OUTCOMES.items() if code not in means.index]
+    if missing:
+        raise ValueError(
+            f"no stop with a {' or '.join(missing)} outcome: the dwell by outcome "
+            "compares stops of both outcomes"
+        )
     return {
         "mean_rewarded_s": means[1.0],
         "mean_omitted_s": means[0.0],
@@ -64,5 +88,13 @@ def still_immobile_fraction(stops: pd.DataFrame, at_s: float) -> float:
     fraction : float
         The share, of all the stops, of those whose span, ``stop_end -
         stop_start``, is at least ``at_s`` seconds.
+
+    Raises
+    ------
+    ValueError
+        If a column is missing or there is no stop.
     """
+    require_columns(stops, ["stop_start", "stop_end"], "the stops")
+    if stops.empty:
+        raise ValueError("no stop: the share of stops still immobile has no value")
     return float((stops["stop_end"] - stops["stop_start"] >= at_s).mean())

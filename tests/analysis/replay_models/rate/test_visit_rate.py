@@ -1062,7 +1062,7 @@ def test_a_slope_the_model_lacks_reads_as_no_value() -> None:
     table = vr.slope_readings(fit, vr.VALUE)
     assert len(table) == 1
     assert np.isnan(table["per_bin_sd"]).all() and np.isnan(table["bin_sd"]).all()
-    assert table["why_no_value"].iloc[0] == f"the model has no {vr.VALUE}"
+    assert table["why_no_value"].iloc[0] == f"{vr.NOT_IN_MODEL}: {vr.VALUE}"
 
 
 def test_no_old_name_remains() -> None:
