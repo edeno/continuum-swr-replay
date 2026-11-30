@@ -531,7 +531,10 @@ def past_events_in_visit(
     (``analyzed_time.excluded_intervals``) is not in ``events``. An event
     that ends inside the bin is not a past event of it (it is ongoing at the
     bin's left edge); it is a past event of the bins after it. A bin outside
-    every visit has no past event.
+    every visit has no past event. History crosses excluded time inside a
+    visit: an event before an excluded gap is a past event of the bins after
+    it. An event dropped by the event rule or the excluded-time rule is in
+    neither the history nor (``visit_timebins``) the exposure.
 
     Parameters
     ----------
@@ -561,7 +564,8 @@ def past_events_in_visit(
     ValueError
         If ``bins`` holds more than one session or its index is not unique,
         ``max_lag_s`` is not finite and >= 0, ``is_swr`` is not boolean or
-        has a missing value, or an event of a visit has no ``well_visit_id``.
+        has a missing value, an event of a visit has no ``well_visit_id``, or
+        an event is given twice (the same start, end and kind).
     """
     require_columns(
         bins,
@@ -598,6 +602,12 @@ def past_events_in_visit(
     if len(sessions):
         events = _of_session(events, sessions, "events (past events)")
     of_visits = select_visit_context(events)
+    twice = of_visits.duplicated(["event_start_s", "event_end_s", "is_swr"])
+    if twice.any():
+        raise ValueError(
+            f"events (past events): {int(twice.sum())} event(s) given twice (the "
+            "same start, end and kind)"
+        )
     if of_visits["well_visit_id"].isna().any():
         raise ValueError(
             "events (past events): an event that starts inside a visit has no "

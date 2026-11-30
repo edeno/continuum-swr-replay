@@ -17,14 +17,23 @@ axis from lag 0 to :data:`MAX_LAG_S`, and the term of a bin is the sum of
 with no past event within :data:`MAX_LAG_S` has 0. So ``f`` at a lag is the
 log rate ratio of a bin with one past event of the kind at that lag against a
 bin with no past event of the kind within :data:`MAX_LAG_S` (the other terms
-equal), and two past events add their two values. The curve has no
-sum-to-zero constraint: its level is identified against the bins with no
-past event. Its second-order difference penalty leaves a constant and a
-straight line on the log axis unpenalized; where the data are thin (the far
-end near :data:`MAX_LAG_S`) the curve follows that line from the lags where
-the data are, and nothing makes it reach zero at :data:`MAX_LAG_S`: an event
-that ended more than :data:`MAX_LAG_S` before has no effect, so the model
-can step there from ``f(MAX_LAG_S)`` to 0.
+equal), and two past events add their two values. The value at a lag ``l``
+is for the bin whose left edge is ``l`` after the event's end: a start in the
+same bin as the end of the event before it sees no history of that event,
+so for a kernel that changes within a bin the curve at the shortest lags is
+a bin average. The curve has no sum-to-zero constraint: its level is
+identified against the bins with no past event. It is held at zero at
+:data:`MAX_LAG_S` (``f(MAX_LAG_S) = 0``, the author's reading of the lead's
+"an event that ended more than 5 s before has no effect in the model"), so
+the model has no step at :data:`MAX_LAG_S`. Its second-order difference
+penalty then leaves one direction unpenalized, the straight line on the log
+axis through zero at :data:`MAX_LAG_S`; where the data are thin the curve
+follows that line from the lags where the data are. The cost: an effect that
+truly lasts to :data:`MAX_LAG_S` is pulled to zero there.
+
+History crosses excluded time inside a visit: an event before an excluded
+gap is history for the bins after it. An event dropped by the event rule or
+by the excluded-time rule is in neither the history nor the exposure.
 
 The counts along the lag axis (:func:`history_counts`) say where the curve
 rests on data: for each cell of :func:`history_cells` the (bin, past event)
@@ -77,7 +86,8 @@ HISTORY_AXIS_CONSTANT_S = RATE_BIN_S
 HISTORY_AXIS_CONSTANT_SENSITIVITY_S: tuple[float, float] = (0.0075, 0.03)
 
 #: The number of basis functions of each history curve over ``[log c,
-#: log(MAX_LAG_S + c)]`` (the author's number).
+#: log(MAX_LAG_S + c)]`` before the constraint at MAX_LAG_S (one fewer
+#: coefficient after it; the author's number).
 HISTORY_N_BASIS = 20
 
 #: The number of cells of the lag axis's grid (:func:`history_cells`).
@@ -189,7 +199,8 @@ def history_columns(
     past = past_events_in_visit(bins, events, max_lag_s=MAX_LAG_S)
     position = pd.Index(bins.index).get_indexer(past["bin_index"])
     same = past["is_swr"].to_numpy(dtype=bool) == EVENT_KINDS[kind]
-    lag = past["lag_from_end_s"].to_numpy(dtype=float)
+    # the 1e-5 s tolerance of the past-event rule, cut to the curve's range
+    lag = np.minimum(past["lag_from_end_s"].to_numpy(dtype=float), MAX_LAG_S)
     out = pd.DataFrame(index=bins.index)
     for column, mine in ((SAME_KIND_LAGS, same), (OTHER_KIND_LAGS, ~same)):
         # pairs are in bin then event-end order: each bin's lags lie together
@@ -200,14 +211,17 @@ def history_columns(
 
 def history_smooth(column: str, c: float, start_log_penalty: float) -> SmoothSum:
     """A history curve: a P-spline over ``log(lag + c)`` from lag 0 to
-    :data:`MAX_LAG_S`, summed over each bin's past events (``column``, one of
-    :data:`LOG_COLUMNS`' values), at the start log penalty."""
+    :data:`MAX_LAG_S`, held at zero at :data:`MAX_LAG_S`, summed over each
+    bin's past events (``column``, one of :data:`LOG_COLUMNS`' values), at the
+    start log penalty."""
+    hi = float(np.log(MAX_LAG_S + c))
     return SmoothSum(
         column,
         float(np.log(c)),
-        float(np.log(MAX_LAG_S + c)),
+        hi,
         HISTORY_N_BASIS,
         start_log_penalty,
+        zero_at=hi,
     )
 
 

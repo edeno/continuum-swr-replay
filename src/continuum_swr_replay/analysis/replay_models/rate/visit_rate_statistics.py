@@ -628,7 +628,12 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
             )
             for measure in _HISTORY_MEASURES
         }
-        tables.append(table.assign(term=term, past_kind=past_kind, **counts))
+        table = table.assign(term=term, past_kind=past_kind, **counts)
+        # one dtype for the penalty columns in every table, so that a table
+        # whose curve has no chosen value (all None) concatenates cleanly
+        table["log_penalty"] = table["log_penalty"].astype(float)
+        table["at_boundary"] = table["at_boundary"].astype(object)
+        tables.append(table)
     if not tables:
         raise ValueError(f"model {fit.model} has no history curve")
     return pd.concat(tables, ignore_index=True)

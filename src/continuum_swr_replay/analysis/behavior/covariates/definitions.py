@@ -685,8 +685,9 @@ _DEFINITIONS.extend(
         *(
             _definition(
                 f"history_lags_{which}_kind_s",
-                f"The lags (s) from the ends of the bin's past events of the "
-                f"{which} kind as the kind modeled: the analyzed events that start "
+                "The lags (s) from the ends of the bin's past events of "
+                + ("the kind modeled" if which == "same" else "the other kind")
+                + ": the analyzed events that start "
                 "inside the bin's visit and ended at or before the bin's left "
                 "edge, within 5 s. A past event is known at the bin's time.",
                 grain="in-visit time bin",

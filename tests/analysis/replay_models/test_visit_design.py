@@ -657,6 +657,13 @@ def test_past_events_refuse_bad_inputs() -> None:
     # events of another session only are refused (the frames name it apart)
     with pytest.raises(ValueError, match="no row of the session"):
         past_events_in_visit(bins, events.assign(epoch="04_r2"), max_lag_s=1.0)
+    # an event given twice
+    with pytest.raises(ValueError, match="twice"):
+        past_events_in_visit(
+            bins,
+            pd.concat([events, events.iloc[[1]]], ignore_index=True),
+            max_lag_s=1.0,
+        )
     # max_lag_s 0 keeps only the events that end on the bin's left edge
     zero = past_events_in_visit(bins, events, max_lag_s=0.0)
     assert (zero["lag_from_end_s"] == 0.0).all()
