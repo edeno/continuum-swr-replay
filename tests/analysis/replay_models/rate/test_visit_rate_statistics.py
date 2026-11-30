@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.bands import across_session_band
 from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
@@ -29,10 +30,11 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     REWARD_ESTIMAND,
     axis_count_table,
     clock_curves,
+    curve_over_animals,
     lag_curves,
-    reward_effect_band,
     reward_effect_curves,
     settings_id,
+    spread_over_days,
     summarize_estimands,
     unit_estimands,
 )
@@ -105,6 +107,7 @@ def _values(kind: str, seed: int) -> pd.DataFrame:
                         "fit_by": "session",
                         "kind": kind,
                         "estimand_id": COEF,
+                        "scale": "per_bin_sd",
                         "estimate": rng.normal(0.3, 0.2),
                         "variance": 0.01,
                         "se": 0.1,
@@ -577,8 +580,12 @@ def test_the_reward_effect_and_its_band(cohort) -> None:
         assert (unit["low"] <= np.log(1.3)).all() and (
             unit["high"] >= np.log(1.3)
         ).all()
-    band = reward_effect_band(fitted, n_draws=200, seed=1)
-    assert band.estimate.shape == grid.shape and np.all(band.low < band.high)
+    over = curve_over_animals(curves, n_draws=200, seed=1)
+    assert len(over) == grid.size
+    assert (over["low"] < over["high"]).all()
+    assert over["visits_rewarded_after_pump"].sum() == pytest.approx(
+        curves["visits_rewarded_after_pump"].sum()
+    )
 
 
 def _animal_values(kind: str, n: int, estimate: list[float] | None = None):
@@ -591,6 +598,7 @@ def _animal_values(kind: str, n: int, estimate: list[float] | None = None):
             "fit_by": "animal",
             "kind": kind,
             "estimand_id": COEF,
+            "scale": "per_bin_sd",
             "estimate": np.linspace(0.1, 0.5, n) if estimate is None else estimate,
             "variance": 0.01,
             "se": 0.1,
@@ -694,3 +702,296 @@ def test_equal_settings_have_one_id() -> None:
     ]
     ids = {settings_id(s) for s in [base, *others]}
     assert len(ids) == len(others) + 1
+
+
+# --- The readings of every curve over animals and days -----------------------
+
+
+def _made_up_curves(fit_by: str, values: dict, points=(0.5, 1.0, 2.0)):
+    """A curve table of made-up unit curves: unit key -> its values at
+    ``points``, with a count column of 1 visit per point."""
+    rows = []
+    for (animal, day), curve in values.items():
+        for point, estimate in zip(points, curve, strict=True):
+            rows.append(
+                {
+                    "animal": animal,
+                    "session_date": day,
+                    "epoch": "",
+                    "fit_by": fit_by,
+                    "kind": "SWR",
+                    "model": "B4",
+                    "term": vr.LEAVING_TERM,
+                    "axis": vr.LEAVING,
+                    "point": point,
+                    "estimate": estimate,
+                    "visits_omission": 1,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+FIVE = {(f"rat{a}", ""): [0.1 * a, 0.2 + 0.05 * a**2, -0.3 + 0.1 * a] for a in range(5)}
+
+
+def test_the_curve_over_animals_by_hand() -> None:
+    """Five made-up animal curves: at each point the mean of the five, the
+    pointwise band the t interval over the five animals, a simultaneous band
+    at least as wide, and the counts summed."""
+    from scipy.stats import t as student_t
+
+    over = curve_over_animals(_made_up_curves("animal", FIVE), n_draws=2000, seed=0)
+    values = np.array(list(FIVE.values()))
+    mean = values.mean(axis=0)
+    half = student_t.ppf(0.975, 4) * values.std(axis=0, ddof=1) / np.sqrt(5)
+    assert over["point"].tolist() == [0.5, 1.0, 2.0]
+    np.testing.assert_allclose(over["estimate"], mean)
+    np.testing.assert_allclose(over["pointwise_low"], mean - half)
+    np.testing.assert_allclose(over["pointwise_high"], mean + half)
+    assert (over["low"] <= over["pointwise_low"]).all()
+    assert (over["high"] >= over["pointwise_high"]).all()
+    assert (over["n_animals"] == 5).all() and (over["visits_omission"] == 5).all()
+    assert set(over["term"]) == {vr.LEAVING_TERM}
+
+
+def test_the_curve_over_animals_of_day_fits_is_the_scalar_rule_at_each_point():
+    """Day curves: at each point the summary is that of a scalar of the
+    series (``estimand_summary``, each day its own session), and the
+    simultaneous band is ``across_session_band`` of the same curves."""
+    rng = np.random.default_rng(2)
+    values = {
+        (f"rat{a}", f"2020010{d}"): rng.normal(0.2 * a, 0.3, 3)
+        for a in range(4)
+        for d in range(1 + a % 3)
+    }
+    curves = _made_up_curves("day", values)
+    over = curve_over_animals(curves, n_draws=300, seed=4)
+    keys = pd.DataFrame(list(values), columns=["animal", "day"])
+    table = np.array(list(values.values()))
+    for j in range(3):
+        expected = estimand_summary(
+            pd.Series(table[:, j]),
+            keys["animal"],
+            keys["day"],
+            keys["day"],
+            n_draws=300,
+            seed=4,
+        )
+        row = over.iloc[j]
+        assert row["estimate"] == pytest.approx(expected["estimate"])
+        assert row["pointwise_low"] == pytest.approx(expected["low"])
+        assert row["pointwise_high"] == pytest.approx(expected["high"])
+        assert row["n_days"] == len(values)
+    band = across_session_band(
+        table,
+        keys["animal"].to_numpy(),
+        keys["day"].to_numpy(),
+        n_draws=300,
+        seed=4,
+    )
+    np.testing.assert_allclose(over["low"], band.low)
+    np.testing.assert_allclose(over["high"], band.high)
+    np.testing.assert_allclose(over["estimate"], band.estimate)
+
+
+def test_a_unit_without_a_curve_is_counted_and_one_animal_has_no_band() -> None:
+    """A unit whose curve has a NaN point enters at no point and is counted;
+    with one animal left the bands are NaN and the mean is its curve."""
+    values = dict(FIVE)
+    values[("rat0", "")] = [0.0, np.nan, 0.0]
+    over = curve_over_animals(_made_up_curves("animal", values), n_draws=10, seed=0)
+    assert (over["n_units"] == 4).all() and (over["n_units_without_value"] == 1).all()
+    np.testing.assert_allclose(
+        over["estimate"], np.array(list(FIVE.values()))[1:].mean(axis=0)
+    )
+    one = {("rat1", ""): FIVE[("rat1", "")], ("rat0", ""): [np.nan] * 3}
+    alone = curve_over_animals(_made_up_curves("animal", one), n_draws=10, seed=0)
+    np.testing.assert_allclose(alone["estimate"], FIVE[("rat1", "")])
+    assert alone[["low", "high", "pointwise_low", "pointwise_high"]].isna().all().all()
+
+
+def test_the_spread_over_days_by_hand() -> None:
+    """Per animal and point: the days with a value, their mean, SD, smallest
+    and largest; a day without a value is counted; a table not of day fits
+    is refused."""
+    values = {
+        ("rat0", "20200101"): [1.0, 0.0, 2.0],
+        ("rat0", "20200102"): [2.0, 0.0, 4.0],
+        ("rat0", "20200103"): [3.0, np.nan, 6.0],
+        ("rat1", "20200101"): [5.0, 5.0, 5.0],
+    }
+    spread = spread_over_days(_made_up_curves("day", values)).set_index(
+        ["animal", "point"]
+    )
+    row = spread.loc[("rat0", 0.5)]
+    assert row["n_days"] == 3 and row["day_mean"] == pytest.approx(2.0)
+    assert row["day_sd"] == pytest.approx(1.0)
+    assert (row["day_min"], row["day_max"]) == (1.0, 3.0)
+    assert spread.loc[("rat0", 1.0), "n_days"] == 2
+    assert spread.loc[("rat0", 1.0), "n_days_without_value"] == 1
+    assert spread.loc[("rat0", 2.0), "day_sd"] == pytest.approx(2.0)
+    assert spread.loc[("rat1", 2.0), "n_days"] == 1
+    assert np.isnan(spread.loc[("rat1", 2.0), "day_sd"])
+    with pytest.raises(ValueError, match="day fits"):
+        spread_over_days(_made_up_curves("animal", FIVE))
+
+
+def test_the_spread_over_days_of_a_coefficient(make_visit_rows, cohort_of) -> None:
+    """The coefficient of ``rew`` of day fits: per animal the days' mean and
+    SD, read from the unit table (simulation)."""
+    cohort = _two_days(make_visit_rows, cohort_of)
+    settings = dataclasses.replace(SETTINGS, fit_by="day")
+    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=settings)
+    values = unit_estimands(fit)
+    spread = spread_over_days(values).set_index("animal")
+    for animal, own in values.groupby("animal"):
+        assert spread.loc[animal, "n_days"] == 2
+        assert spread.loc[animal, "day_mean"] == pytest.approx(own["estimate"].mean())
+        assert spread.loc[animal, "day_sd"] == pytest.approx(own["estimate"].std())
+    assert set(spread["estimand_id"]) == {COEF} and set(spread["scale"]) == {
+        "per_bin_sd"
+    }
+
+
+def test_every_curve_table_carries_its_counts(cohort) -> None:
+    """Each point of the clock curves and of the reward effect carries the
+    visits, bins and at-risk seconds of its cell in each state, as the
+    count table has them; every row names its term."""
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=SETTINGS)
+    counts = axis_count_table(fit).set_index(
+        ["animal", "session_date", "axis", "point", "state"]
+    )
+    b3 = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=SETTINGS)
+    effect = reward_effect_curves(b3, seed=0).assign(axis=vr.ARRIVAL)
+    effect_counts = axis_count_table(b3).set_index(counts.index.names)
+    tables = (
+        (clock_curves(fit, seed=0), "point", counts),
+        (
+            effect.rename(columns={"time_since_arrival_s": "point"}),
+            "point",
+            effect_counts,
+        ),
+    )
+    for curves, point, table in tables:
+        assert curves["term"].notna().all()
+        for state in vr.STATES:
+            for measure in ("visits", "bins", "at_risk_s"):
+                column = f"{measure}_{state}"
+                expected = table.loc[
+                    [
+                        (r.animal, r.session_date, r.axis, getattr(r, point), state)
+                        for r in curves.itertuples()
+                    ],
+                    measure,
+                ]
+                np.testing.assert_allclose(curves[column], expected.to_numpy())
+
+
+def test_the_pointwise_band_of_a_unit_is_the_normal_interval(cohort) -> None:
+    """A unit's pointwise band is the estimate plus or minus
+    1.959963984540054 standard errors (the normal quantile at 95 %)."""
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=SETTINGS)
+    fitted = clock_curves(fit, seed=0).dropna(subset=["estimate"])
+    np.testing.assert_allclose(
+        fitted["pointwise_high"] - fitted["estimate"], 1.959963984540054 * fitted["se"]
+    )
+    np.testing.assert_allclose(
+        fitted["estimate"] - fitted["pointwise_low"], 1.959963984540054 * fitted["se"]
+    )
+
+
+def test_a_unit_without_counts_has_nan_counts(cohort) -> None:
+    """A unit whose record holds no counts along the axis gets NaN counts,
+    not 0."""
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=SETTINGS)
+    first = fit.records[0]
+    stripped = dataclasses.replace(
+        first,
+        cohort_counts={
+            k: v for k, v in first.cohort_counts.items() if k != vr.AXIS_COUNTS
+        },
+    )
+    fit = fit._replace(records=[stripped, *fit.records[1:]])
+    curves = clock_curves(fit, seed=0)
+    mine = (curves["animal"] == first.animal) & (
+        curves["session_date"] == first.session_date
+    )
+    assert curves.loc[mine, "visits_omission"].isna().all()
+    assert curves.loc[~mine, "visits_omission"].notna().all()
+
+
+def test_every_curve_table_carries_its_settings(cohort) -> None:
+    """Each curve row carries its fit's settings id, and the readings keep
+    curves of other settings apart."""
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=SETTINGS)
+    curves = clock_curves(fit, seed=0)
+    assert set(curves["settings"]) == {settings_id(SETTINGS)}
+    other = curves.assign(settings="other", estimate=curves["estimate"] + 1.0)
+    over = curve_over_animals(pd.concat([curves, other]), n_draws=50, seed=0)
+    by = over.groupby("settings")["estimate"].mean()
+    assert by["other"] == pytest.approx(by[settings_id(SETTINGS)] + 1.0)
+
+
+def test_two_tables_of_one_curve_are_refused() -> None:
+    """Two rows of one unit, curve and point (two tables of the same kind,
+    model and settings concatenated) are refused with a clear message."""
+    table = _made_up_curves("animal", FIVE)
+    with pytest.raises(ValueError, match="more than one row"):
+        curve_over_animals(pd.concat([table, table]), n_draws=10, seed=0)
+
+
+def test_two_scales_in_one_table_are_summarized_apart() -> None:
+    """A table with two scales of one estimand gives one summary for each
+    scale, of its own values."""
+    swr, no_swr = _animal_values("SWR", 5), _animal_values("No SWR", 5)
+    raw = [
+        t.assign(scale="per_raw_unit", estimate=t["estimate"] * 10)
+        for t in (swr, no_swr)
+    ]
+    summary = summarize_estimands(
+        pd.concat([swr, no_swr, *raw]), n_draws=10, seed=0
+    ).set_index(["estimand_id", "scale", "tested"])
+    assert summary.loc[(COEF, "per_raw_unit", "SWR"), "estimate"] == pytest.approx(
+        10 * summary.loc[(COEF, "per_bin_sd", "SWR"), "estimate"]
+    )
+    assert len(summary) == 6
+
+
+def _correlated(n_units: int, seed: int, points: np.ndarray) -> np.ndarray:
+    """Made-up curves almost perfectly correlated along the grid."""
+    rng = np.random.default_rng(seed)
+    level = rng.normal(0.0, 1.0, n_units)[:, None]
+    return level * (1 + 0.01 * points) + 1e-4 * rng.normal(size=(n_units, points.size))
+
+
+@pytest.mark.parametrize("fit_by", ["animal", "day"])
+def test_the_simultaneous_band_holds_the_pointwise_band(fit_by) -> None:
+    """With curves strongly correlated along the grid, the simultaneous band
+    contains the pointwise band at every point, by construction, at the
+    animal and at the day."""
+    points = np.linspace(0.1, 3.0, 30)
+    for rep in range(10):
+        curves = _correlated(10, rep, points)
+        if fit_by == "animal":
+            keys = [(f"rat{i}", "") for i in range(5)]
+            curves = curves[:5]
+        else:
+            keys = [(f"rat{i % 5}", f"2020010{i // 5}") for i in range(10)]
+        values = dict(zip(keys, curves, strict=True))
+        over = curve_over_animals(
+            _made_up_curves(fit_by, values, points=points), n_draws=500, seed=rep
+        )
+        assert (over["low"] <= over["pointwise_low"] + 1e-12).all(), rep
+        assert (over["high"] >= over["pointwise_high"] - 1e-12).all(), rep
+
+
+def test_a_point_where_every_unit_is_equal_has_a_zero_width_band() -> None:
+    """At a point where every animal has the same value the bands have zero
+    width there; the other points have their bands."""
+    values = {(f"rat{i}", ""): [0.1 * i, 1.0, -0.2 * i**2] for i in range(5)}
+    over = curve_over_animals(_made_up_curves("animal", values), n_draws=100, seed=0)
+    at = over.set_index("point").loc[1.0]
+    for column in ("low", "high", "pointwise_low", "pointwise_high"):
+        assert at[column] == pytest.approx(1.0), column
+    others = over[over["point"] != 1.0]
+    assert (others["high"] > others["pointwise_high"]).all()

@@ -115,21 +115,20 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   mgcv (`s(L, by = W, bs = "ps", k = 20, pc = log(5 + c))`) gives the same curve, edf and band.
 - The shortest lags: a start in the same 15 ms bin as the end of the event before it sees no history of
   that event, so for a kernel that changes within a bin the curve at lags under about 50 ms is an average
-  over the bin, biased toward zero for a sharp kernel. Design counts on the real tables (no fit;
-  `.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/same_bin_history.py`): of 48,748
-  pairs of consecutive analyzed events within a visit, the next start falls in the same bin as the
-  previous end in 285 (0.6 %); the gap is at most 15 ms in 832 and at most 30 ms in 2,672; the at-risk
-  time after an event's end inside its own bin is 487.8 s of 126,404 in-visit at-risk seconds (0.39 %).
-  By the pair of kinds (pairs; same bin; gap at most 15 ms; at most 30 ms): No SWR then No SWR 16,265; 84;
-  246; 742. No SWR then SWR 10,231; 22; 82; 379. SWR then No SWR 10,579; 28; 103; 440. SWR then SWR
-  11,673; 151; 401; 1,111. Not done: crediting history inside the bin by splitting the bin's exposure at
-  the event's end (a possible later refinement).
+  over the bin, biased toward zero for a sharp kernel. How often this happens in the real tables (pairs
+  of consecutive events whose next start falls in the bin of the previous end, and the at-risk time after
+  an event's end inside its own bin) is a design count of the real events, so it is not stated here: it is
+  in the thirty-fourth round of
+  [design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md),
+  from `.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/same_bin_history.py`. Not
+  done: crediting history inside the bin by splitting the bin's exposure at the event's end (a possible
+  later refinement).
 - The counts along the lag axis, in every record (`cohort_counts["axis_counts"][<term>]`,
   `event_history.history_counts`): for each of 30 cells even on the log axis (in s), the (bin, past event)
   pairs, the bins and their at-risk seconds, the visits and the past events that contribute; and the bins
   (with their at-risk seconds) that have 0, 1, 2, or 3 or more past events of the kind within 5 s.
   `visit_rate_statistics.history_curves` gives each unit's curves with their pointwise and simultaneous
-  bands joined to these counts; `history_curve_band` the curve across units.
+  bands joined to these counts; `visit_rate_statistics.curve_over_animals` the curve over the animals.
 - The arrival curve and the history: events cluster early in a visit, so with events that excite their own
   kind part of the self-excitation can appear in the arrival curve and the reverse (simulation, 6 seeds,
   self-excitation only: the arrival curve of B4 ran from -0.42 to +0.39, and B6 removed about half of it).
@@ -139,6 +138,96 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
 - Timing: a past event that ended by the bin's left edge is known at the bin's time; the lag columns are in
   the covariate catalog as known before the outcome on the bin clock (`history_lags_same_kind_s`,
   `history_lags_other_kind_s`), and the design builder checks them.
+
+## The readings of every curve and coefficient
+
+`analysis/replay_models/rate/visit_rate_statistics.py`. Every curve of the series is read in the same four
+ways, in the same columns. No window and no single reading point is declared (the lead, 2026-11-29: "I
+don't think we have to be arbitrarily setting windows here. We can describe the effect and the
+variability."), and no unit is left out for few data: a unit with few data stays, with its counts.
+
+- (a) The unit's curve with its pointwise band and its simultaneous band (`estimate`, `se`,
+  `pointwise_low`, `pointwise_high`, `low`, `high`, `critical`), from one function for every curve:
+  `clock_curves` (arrival, leaving), `reward_effect_curves`, `lag_curves` (reward history),
+  `history_curves` (event history), `drift_curves` and `count_effect_curves` (since the rule change,
+  since the patch switch). Every row names its `term`.
+- (b) The counts along the axis, joined to each point: the visits, bins and at-risk seconds of the point's
+  cell in each state (`visits_<state>`, `bins_<state>`, `at_risk_s_<state>`; on the reward history's lag
+  axis the state is the past outcome); the history curves carry the counts of their lag axis (pairs, bins,
+  at-risk seconds, visits, past events).
+- (c) The curve over the animals (`curve_over_animals`), on the grid of the unit tables: at each point the
+  mean of the animals' curves (of day fits: the mean over the animals of each animal's mean over its days),
+  with the interval over animals that every scalar of the series has (`regression.units.unit_summary` at the
+  point) as the pointwise band, a simultaneous band on the same SD with a critical value for the whole
+  curve (the larger of `bands.across_session_band`'s and the pointwise t quantile, so that it contains the
+  pointwise band at every point; zero width at a point where every unit has the same value), and the counts
+  summed over the units. Curves of other settings are read apart (every curve row carries its fit's
+  `settings` id). A unit enters when its curve has a value at every point;
+  the others are counted (`n_units_without_value`). With fewer than two animals the bands are NaN. This
+  rule (the mean of the five animal curves at each point with the interval over animals) is the author's
+  choice, not the lead's words.
+- (d) The spread over days inside each animal (`spread_over_days`, day fits only): each day's curve is the
+  day fit's own row, and at each point, per animal, the days with a value, their mean, SD, smallest and
+  largest. The days of an animal are fitted at the stiffness its animal fit chose.
+
+The simple coefficients that are read (`rew`, `value`, `rew:value`, `uncert` and the levels after a change)
+are read the same way: `unit_estimands(fit, estimand, scale=...)` gives each unit's value with its
+variance on one of three scales (per SD over the unit's bins, the fitted coefficient; per raw unit; per SD
+over the unit's visits, where recorded; which one is reported is the lead's choice, not made here),
+`summarize_estimands` the value over the animals for each kind and for the difference between the kinds,
+and `spread_over_days` the spread over days.
+
+## Plain rates
+
+`analysis/replay_models/rate/plain_rates.py` (the lead, 2026-11-29, 03:45: "1 is good.", to "How common is
+each kind? Events per second at the wells, for SWR and No SWR events, per animal."). The rows are those of
+the series (the cohort step, the shared risk set), the rows of B0. A unit's rate (a session, a day or an
+animal) is its events over its at-risk seconds, with its events, at-risk seconds, visits and bins
+(`plain_rates`); a session's rate is `exp` of its baseline in B0 (tested on synthetic rows). A day and an
+animal pool their sessions (events over at-risk seconds, so each session weighs by its at-risk seconds):
+the author's choice, over the other form considered, a mean of the session or day rates, which weighs every
+session alike. Over the
+animals, `summarize_plain_rates` gives the mean of the animals' rates with the t interval over the animals
+(`units.unit_summary` at the animal; at a day, the animal-balanced mean of the days' rates). A unit with no
+at-risk second has no rate and is counted; a kind with no unit has a row with no value. The real rates are
+not computed yet.
+
+## The drop before leaving that the event rule gives
+
+`analysis/replay_models/rate/event_rule_drop.py`. An analyzed event is immobile as a whole and outside
+excluded time, so an event that starts in a bin is analyzed only if it ends before the bin's limit: the end
+of its stop or the start of the next excluded time. (An event that starts inside a visit and ends after the
+final poke-out is analyzed, `spans_visit_end`: the limit is the stop's end, not the poke-out.) So the rate
+of analyzed events falls in the last moments of a visit even if the rate of starts does not change. The
+model's exposure is not corrected for it (the author's reading R5 of the lead's "Keep the event rule");
+the drop is drawn beside the fitted leaving curve, whose shape only has a meaning (it sums to zero over its
+unit's rows).
+
+`expected_drop` gives the drop on the leaving clock from the design alone: the bins' room to their limit
+(`bin_rooms`) and the durations of the kind's analyzed events (`event_durations`). The share of a bin's
+starts that the rule loses is the mean over the durations of the share of the bin from which an event of
+that duration ends past the limit (`lost_share`); in each cell the drop of the log rate is `log(1 - s)`,
+`s` the share over the cell's bins weighted by their at-risk seconds. By default the cells are the leaving
+curve's, so the drop joins `clock_curves` on `point`. It assumes a constant rate of starts and durations
+independent of the start time; the durations of analyzed events are a little short of those of every
+event that starts, so the drop is a little small.
+
+What the drop leaves out, so that it is a lower bound of the drop's size: the time that a lost event holds.
+A non-local run that the rule drops is dropped whole where the events are detected
+(`nonlocal_event_rule.detect_nonlocal_events`, through `immobility.filter_event_intervals_by_speed`, which
+keeps only a count in its log), so it is in no label, no event table and no list of dropped events; an event
+dropped for excluded time is listed only in the decode frames (`analyzed_time.artifact_event_drops`). Its
+time stays in the at-risk seconds while no analyzed event can start in it, and lost events of both kinds do
+this. A simulation in the tests (`test_event_rule_drop.py`, 2 events/s of the kind and 4/s of the other)
+pins it: the function gives the observed drop when lost events hold no time, and less than the observed
+drop when they do. The drop is not modeled from rates. `expected_drop(..., center=True)` puts the drop on
+the leaving curve's centering (less its mean over the unit's bins, each bin once).
+
+The values on the real tables are design counts of the real events, so they are not stated here: the
+script that reproduces the stored values of `rate_at_risk_checks/m2c_lost_share.csv` with this function, and
+the one that gives the drop on the present rows, with their outputs, are in
+`.claude/research/2026-11-20-regression-prototypes/rate_event_rule_drop/` (`reproduce_m2c.py`,
+`reproduce_m2c.csv`, `present_rows.py`, `present_rows_*.csv`).
 
 ## The visit covariates
 
