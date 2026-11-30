@@ -87,7 +87,7 @@ from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
-from ...behavior.covariates.history._common import _prepare_port_experiences
+from ...behavior.covariates.history import prepare_port_experiences
 from ..covariate_timing import assert_predictor_timing
 
 __all__ = [
@@ -338,7 +338,7 @@ def visit_covariates(
     require_columns(qvals, list(_QVALS_COLUMNS), "qvals")
     if qvals["stop_id"].duplicated().any():
         raise ValueError("qvals must hold one row per stop_id")
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     port = experiences["port"].to_numpy(dtype=np.int64)
     patch = experiences["patch"].to_numpy(dtype=np.int64)
 

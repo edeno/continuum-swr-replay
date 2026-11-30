@@ -30,8 +30,8 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates import assert_qvals_aligned
-from continuum_swr_replay.analysis.behavior.covariates.history._common import (
-    _prepare_port_experiences,
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
 )
 from continuum_swr_replay.analysis.decode_quality.posterior_analysis import (
     load_conditional_posterior,
@@ -343,7 +343,7 @@ def well_visit_times(epoch_id: str) -> tuple[np.ndarray, np.ndarray]:
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    experiences = _prepare_port_experiences(cached_port_experiences(epoch_id))
+    experiences = prepare_port_experiences(cached_port_experiences(epoch_id))
     return (
         experiences["arrival_time"].to_numpy(dtype=float),
         experiences["departure_time"].to_numpy(dtype=float),

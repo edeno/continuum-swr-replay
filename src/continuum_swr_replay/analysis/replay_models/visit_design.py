@@ -89,7 +89,7 @@ from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ..behavior.covariates.history import lagged_trial_rewards
-from ..behavior.covariates.history._common import _prepare_port_experiences
+from ..behavior.covariates.history import prepare_port_experiences
 from ..behavior.design_constants import RATE_BIN_S, REWARD_HISTORY_N_LAGS
 from ..constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
 
@@ -812,7 +812,7 @@ def _visit_intervals(
     arrival, departure : np.ndarray, shape (n_visits,)
         First poke-in and final poke-out (absolute s).
     """
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     return (
         experiences["experience_id"].to_numpy(dtype=np.int64),
         experiences["arrival_time"].to_numpy(dtype=float),

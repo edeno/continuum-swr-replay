@@ -22,12 +22,12 @@ from .history import (
     attach_contingency_value_block,
     center_visit_recency_within_event,
     log1p_known_visit_count_all_events,
+    prepare_port_experiences,
     recent_reward_rate_all_events,
     rolling_reward_count_all_events,
     spline_visit_recency_within_event,
     visit_recency_and_never_visited_all_events,
 )
-from .history._common import _prepare_port_experiences
 from .interactions import attach_interactions
 from .spatial import arm_dist_rank, dist_to_arm_from_well
 
@@ -94,7 +94,7 @@ def _history_by_event(
     reward_fraction = np.full(shape, np.nan)
     sample_count = np.full(shape, np.nan)
     finite = np.isfinite(times)
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     if experiences.empty or not finite.any():
         return recency, never_visited, reward_count, reward_fraction, sample_count
 

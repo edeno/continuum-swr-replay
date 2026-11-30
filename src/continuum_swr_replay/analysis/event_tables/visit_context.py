@@ -26,7 +26,7 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
 from continuum_swr_replay.data_loaders.constants import LEAF_ARMS, TRUNK_ARMS
 from continuum_swr_replay.intervals import as_frame, covered_seconds, subtract
 
-from ..behavior.covariates.history._common import _prepare_port_experiences
+from ..behavior.covariates.history import prepare_port_experiences
 from ..behavior.spatial_mapping import arm_to_patch, arms_of_wells, stay_indicator
 from ..constants import (
     IN_WELL_VISIT,
@@ -165,7 +165,7 @@ def window_visit_context(
     segment = np.asarray(reference_segment, dtype=float)
     n_windows = len(start)
 
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     arrivals = experiences["arrival_time"].to_numpy(dtype=float)
     departures = experiences["departure_time"].to_numpy(dtype=float)
     ports = experiences["port"].to_numpy(dtype=float)
@@ -363,7 +363,7 @@ def _visit_intervals(port_experiences: pd.DataFrame) -> tuple[np.ndarray, ...]:
     ``experience_id`` runs 0, 1, ... in this order, so a visit id indexes
     these arrays.
     """
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     return (
         experiences["arrival_time"].to_numpy(dtype=float),
         experiences["departure_time"].to_numpy(dtype=float),

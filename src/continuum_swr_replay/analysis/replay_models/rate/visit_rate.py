@@ -125,8 +125,8 @@ from typing import Literal, NamedTuple
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.behavior.covariates.history._common import (
-    _prepare_port_experiences,
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
 )
 from continuum_swr_replay.analysis.behavior.design_constants import (
     RATE_BIN_S,
@@ -1598,7 +1598,7 @@ def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.Da
     ValueError
         If a bin has no visit.
     """
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     rewarded = experiences["is_reward"].to_numpy(dtype=bool)
     known = experiences["outcome_known_time"].to_numpy(dtype=float)
     visit = bins["well_visit_id"].to_numpy(dtype=float, na_value=np.nan)
