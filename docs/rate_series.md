@@ -225,34 +225,64 @@ are counts and correlations of the design, not results.
 
 `analysis/replay_models/rate/rate_series_comparison.py` gives each model's held-out log likelihood in
 each unit (an animal or a day) and kind, and from it the gains a reader needs to judge each term
-(`COMPARISONS`): each step of the base against the step before (`step`), each question's model against
-its parent (`alone`: the base B6; Q-uncertainty-drift against Q-drift) and the joint model against the
-joint model without the question's terms (`adjusted`, `DROP_ONE`). No threshold is applied: every unit
-gets its value with its counts (held-out events, at-risk seconds, bins, visits).
+(`COMPARISONS`). A gain is the larger model's held-out log likelihood less the smaller model's: a
+positive gain means the larger model predicts the held-out bins better. Each gain is the gain of one
+question's own term:
 
-- The folds (`visit_folds`): blocks of whole visits inside each session, by the project's fold rule
-  (`regression/folds.py: trial_folds`, each visit one group, balanced by the visit's well when the port
-  experiences are given), 5 folds. A whole visit is in one fold, so each session's baseline is fitted on
-  its training visits. The event history counts past events of the same visit only, so no history
-  crosses a fold boundary; the outcomes of earlier visits (the reward-history curve) are observed
-  covariates and are used as they are, also when that visit is in another fold.
-- Each training fit is the series' fit (`visit_rate.fit_visit_rate`): the same rows, designs, weak
-  penalty and per-unit centering. The constants of the design and of the unit step (the curves'
-  centering, the SD that scales a slope, the basis constraints, the neutral value of a missing visit
-  covariate, the centering constant of `rew:value`) come from the training rows and are applied
-  unchanged to the held-out rows.
+- `step`: each step of the base against the step before (B1 against B0, ..., B6 against B5).
+- `alone`: each question's model against its parent: the base B6, and for Q-uncertainty-drift the drift's
+  model Q-drift (the uncertainty with the drift in the model).
+- `adjusted`: the joint model with the question's own terms against the joint model without them
+  (`DROP_ONE`). Value adjusted is the joint model without `rew:value` against the joint model without
+  `value` and `rew:value` (no product without its main effect); surprise adjusted is the joint model
+  against the joint model without `rew:value`; the uncertainty is read adjusted in the joint model,
+  where the drift is. The drop-one models are not models of the table above.
+
+No threshold is applied: every unit gets its value with its counts (held-out events, at-risk seconds,
+bins, visits).
+
+- The folds (`visit_folds`, `session_folds`), in plain words: in each session the visits, in their
+  order in time, are cut into blocks of `block_visits` consecutive visits (the last block may be
+  shorter), and the blocks go to the 5 folds in turn, each session starting the rotation at its place
+  among the sessions. So every fold holds blocks from all through the session, a whole visit is in one
+  fold, and a session of two visits or more has training rows in every fold. In a short session the
+  block is shorter (`ceil(n_visits / 5)` visits), so that its visits still spread over the folds.
+  `block_visits` 1 gives single visits; None gives each fold one contiguous fifth of the session. The
+  rule decides what the gain of a slow term means: with single visits, visit-to-visit noise that is
+  correlated over a few visits gives a slow curve a positive gain with nothing planted; with one fifth
+  per fold the curve must reach across a whole held-out part of the session (the study under
+  `.claude/research/2026-11-20-regression-prototypes/rate_heldout_folds/`). The default, 10 visits, is
+  the author's number, pending the lead's decision. The well balance of the project's fold rule is not
+  used: whole blocks in turn cannot be balanced by well.
+- The event history counts past events of the same visit only, so no history crosses a fold
+  boundary; the outcomes of earlier visits (the reward-history curve) are observed covariates and are
+  used as they are, also when that visit is in another fold.
+- Each training fit is the series' fit (`visit_rate.fit_visit_rate`): the same designs, weak penalty
+  and per-unit centering. All the models of a comparison are trained and scored on the same rows: the
+  rows every compared model reads (the others are counted, `n_bins_not_common` and
+  `n_train_bins_not_common`). The constants of the design and of the unit step (the curves' centering,
+  the SD that scales a slope, the basis constraints, the neutral value of a missing visit covariate,
+  the centering constant of `rew:value`) come from the training rows and are applied unchanged to the
+  held-out rows.
+- Whether a session's baseline is fitted in a fold is the fitter's support rule (a session with no
+  event in its training visits gets none): its held-out rows are then not scored, with the reason, and
+  counted. A unit with no training rows in a fold is counted the same way.
 - The score: the Poisson log likelihood of each held-out bin with the exposure offset (with `-log y!`),
   summed; the gain is the difference of two models' sums over the session-folds scored in both, in
-  nats and in nats per held-out event. All the models compared are scored on the same held-out rows
-  (those every compared model reads); the others are counted.
+  nats and in nats per held-out event.
 - Over units (`gain_summary`): the mean over the animals with the project's interval
-  (`regression.units.unit_summary`) and the number of animals with a positive gain; `day_spread` gives
-  the spread over the days inside each animal.
+  (`regression.units.unit_summary`; at the day unit each animal weighs once) and the number of animals
+  with a positive gain; the counts are summed over the units with a finite value, and the units
+  without one are counted. `day_spread` gives the spread over the days inside each animal. Every score
+  and gain carries the settings that made it (`n_folds`, `block_visits`, `penalties`).
 
-The choices of the coordinator of the work, not the lead's (settings, `HeldoutSettings`): 5 folds; the
-penalties of the curves in a training fit held at the values the full-data fit of the unit's animal chose
-(`penalties="held"`: one penalized fit per fold, no REML search; the full-data fit has seen the
-held-out rows, so the stiffness is not held out), with `penalties="reml"` to choose them in each fold;
-Q-value's adjusted reading leaves out `value` and `rew:value` together (no product without its main
-effect), Q-surprise's `rew:value` only, and the uncertainty is read adjusted in the joint model (where
-the drift is). The drop-one models are not models of the table above.
+The choices of the coordinator of the work, not the lead's (settings, `HeldoutSettings`): 5 folds;
+blocks of 10 visits (pending the lead); the score in nats per held-out event; the penalties of the
+curves in a training fit. With `penalties="held"` each is held at the value the full-data fit of the
+unit's animal chose: one penalized fit per fold, but the full-data fit has seen the held-out rows, so
+the stiffness is not held out, and the leak favors the curve terms (simulation of the review, paired
+null runs: the drift curve's gain -0.16 nats held against -0.72 with REML in each fold, a difference of
++0.56 with SE 0.16; the value slope's +0.02). With `penalties="reml"` REML chooses them in each fold,
+the search started at the full-data fit's values (`VisitRateSettings.start_log_penalties`); at a day the
+day holds its animal's fit on the fold's training rows. `n_curves_reml_in_unit_fit` counts the curves
+whose penalty REML chose in the unit's own fold fit (0 at a day under both settings).
