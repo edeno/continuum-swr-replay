@@ -309,7 +309,7 @@ DRIFT_BASIS: tuple[float, float, int] = (0.0, 400.0, 23)
 #: time: most visits and any fast change are in the first few trials); beyond
 #: ``hi`` the count is clamped (the curve is flat). The range is set from the
 #: counts of the analyzed visits: 0.5 % of them are at 100 trials since the
-#: rule change or more (chimi's blocks of 100), 4.5 % at 100 visits since the
+#: rule change or more (chimi's blocks of 100), 3.0 % at 100 visits since the
 #: patch entry or more.
 COUNT_BASES: dict[str, tuple[float, float, int]] = {
     SINCE_RULE_CHANGE: (0.0, 100.0, 12),
