@@ -351,13 +351,20 @@ the rate model: its rate members are removed by task 2.
 | 12 | **GATE: the old rate models are retired (requirement b).** (i) Inventory, started with task 0 and kept current: every old rate model (the per-stop family, the per-bin ladder, the history models, the SWR-contrast rate model, the uncertainty rate model) with its code, specs, runner, stored outputs, reported values, question-list entries, docs and figures; each row REMOVE (name the step that covers its question) or ASK (no replacement: listed for the lead, not removed). (ii) Rule: once a step covers a question, no number in `paper/reported/` and no figure comes from an old rate model. (iii) A check enforces it: a repository test that fails when a reported value's builder or a figure script reads an old rate model's output that the inventory marks REMOVE. (iv) Remove the REMOVE rows when the series' real fits exist; the phase is not done while one remains | `legacy-inventory.md` (a new section), `tests/repository/` (the check), `reported/behavior/rate.py`, `history.py`, `inputs.py`, `scripts/replay_models/rate/`, `scripts/figures/`, the listed modules | the check fails on today's tree for every REMOVE row whose value is still built | `git grep -n -w <name>` gives no match for a removed name (dated records exempt, C13); the old-against-new comparison of each reported value, for the lead | `per_bin_rate_*`, `duration_aware_history`, `ridge_history_cv`, `history_kernel_statistics`, `swr_contrast_rate`, `uncertainty_rate`, `per_stop_rate_model`, their specs, runners, values and figures |
 | 13 | **Goodness of fit.** Checks of the fullest step per unit that a reader expects of a point-process model: the time-rescaling test, and residuals against each covariate and against time in the session; on synthetic data first (a planted misfit is found, a correct model passes), on the real fits only after task 11 | `rate/` (reuse the point-process checks that `docs/rate_models.md` names for the per-bin ladder before task 12 removes that ladder), tests | a model without a planted term fails the check on data that have it | synthetic cohort, then real covariates with a synthetic response | nothing |
 
-**State, 2026-11-29 22:15 (work branch `rate-reward-form`, tip 0205fec1, pushed):** tasks 1, 2, 3, 4, 5 and the
-removal of the old code (task 12, R8) are built, reviewed, fixed, tested by the orchestrator and merged; every
-model of `visit_rate.MODELS` builds, the joint model included. Running, one worktree and branch each
-(`rate-series-heldout`, `-kind`, `-readings`, `-checks`): tasks 6, 8, 7 with 9, and 13. Then, by the lead's
-request (19:51): `/pr-review-toolkit:review-pr` and `/simplify` on the work branch, the full tests again, and
-only then tasks 10 and 11 (validation, shown to the lead before any real fit is read). Task 0 (the shared
-definitions table) is not started.
+**State, 2026-11-30 07:10 (work branch `rate-reward-form`, tip 1d55ce77, pushed; master unchanged):** tasks 1
+to 9, 13 and the removal of the old code (task 12, R8) are built, each with an independent review, a fix round,
+the orchestrator's test groups and its merge; the summaries are current (0 numbers changed). On the branch: the
+series (`visit_rate.py`), the event history read at each bin's first at-risk instant (R19a), the readings
+(`visit_rate_statistics.py`, `plain_rates.py`, `event_rule_drop.py`), the held-out comparison with blocks of 5
+visits (`rate_series_comparison.py`, D34), the kind model (`event_kind_model.py`) and the goodness-of-fit checks
+(`model_checks.py`, `series_checks.py`). Next, by the lead's request (2026-11-29 19:51):
+`/pr-review-toolkit:review-pr` and `/simplify` on the work branch, the full tests again, then tasks 10 and 11
+(validation, shown to the lead before any real fit is read). Task 0 (the shared definitions table) is not
+started. For the validation step, collected from the reviews: the reward-effect curve against the arrival
+curve (a planted arrival effect with no reward effect); the fold table on real covariates; one animal at 5 ms
+bins; the kind model's bands under visit-level noise; the support rule's actions (`support_actions`); the
+D28 rule and forward-in-time history inside the simulation engine. Open with the lead: the 4 ms after an
+event's end in which no start can be recorded (asked 2026-11-30 07:10).
 
 Task 0 comes first (with task 12's inventory). Tasks 1 and 2 are independent of each other and of the OPEN
 points. Task 3 needs 0 and 2. Tasks 4, 5 need 1 and 3.
