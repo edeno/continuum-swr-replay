@@ -236,8 +236,8 @@ def assert_predictor_timing(
             )
         if post and not after_choice:
             raise ValueError(
-                f"{p} is known only after the choice (a value of the visited "
-                f"well); use it on bins inside the well visit (after_choice=True), "
+                f"{p} is post-outcome outside the visit: known only after the "
+                f"choice (a value of the visited well); use it on bins inside the well visit (after_choice=True), "
                 f"gate the fit to post-current-outcome bins (retrospective=True) or "
                 f"set descriptive=True."
             )

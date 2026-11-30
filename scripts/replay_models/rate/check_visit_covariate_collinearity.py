@@ -87,7 +87,7 @@ from continuum_swr_replay.runs.fit_provenance import (
     write_fit_provenance,
 )
 from continuum_swr_replay.runs.io import json_ready
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import read_table, write_atomically
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     subset_max_per_animal,
@@ -233,7 +233,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     inputs = input_paths()
     stops = read_swr_table(inputs["stop_table"])
-    qvals = pd.read_parquet(inputs["qvals_table"])
+    qvals = read_table(inputs["qvals_table"])
     table_records = record_inputs(inputs)
     if args.max_per_animal is not None:
         stops = subset_max_per_animal(stops, args.max_per_animal)
