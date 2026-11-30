@@ -33,7 +33,11 @@ from continuum_swr_replay.analysis.detection.nonlocal_events import (
 )
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.decoding.files import non_local_threshold_percent
-from tests.support._swr_inventory_fixtures import use_swr_source, write_swr_inventory
+from tests.support._swr_inventory_fixtures import (
+    stamp_event_rules,
+    use_swr_source,
+    write_swr_inventory,
+)
 
 ANALYZED = ("a20200101_02_r1_HPC", "b20200102_04_r2_HPC")
 PENDING = "a20200101_06_r3_HPC"
@@ -73,7 +77,7 @@ def source(tmp_path, monkeypatch):
 def _frame(epoch_id: str) -> pd.DataFrame:
     """A two-row stand-in for a decode's ``data_over_time``."""
     stem, number, replicate, _ = epoch_id.split("_")
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "epoch_id": epoch_id,
             "animal": stem[:-8],
@@ -86,6 +90,7 @@ def _frame(epoch_id: str) -> pd.DataFrame:
         },
         index=pd.Index([100.0, 100.002], name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 def _folder(tmp_path: Path, suffix: str, epoch_ids=(*ANALYZED, PENDING)) -> Path:
