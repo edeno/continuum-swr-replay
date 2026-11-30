@@ -19,10 +19,14 @@ Per epoch:
    times and of the kept band are the ones that run recorded
    (``input_sha256["time"]`` and ``["ripple_band"]``): the same inputs, byte
    for byte.
-   **One channel.** Carey reads one column of that band: the channel the SWR
-   run chose for Zugaro (``zugaro_channel``), a stand-in for the original's
-   channel picked by hand (``swr_detectors.CAREY_RIPPLE_CHANNEL_RULE``). The
-   epoch fails when the SWR run has no Zugaro channel or the band lacks it.
+   **One channel.** Carey reads one channel: the one the Zugaro rule chooses
+   (``choose_carey_channel``, buzcode's ``bz_GetBestRippleChan``) over the
+   referenced raw LFP of the kept electrodes, the lead's decision
+   (``swr_detectors.CAREY_RIPPLE_CHANNEL_RULE``). The epoch fails unless it is
+   the channel the SWR run recorded for Zugaro. Its raw LFP is band-passed as
+   the original does (``carey_ripple_signal``: 140-250 Hz, four-pole
+   Butterworth, forward and backward); the stored band is used only for the
+   hash check.
    **Theta.** The raw LFP of the epoch's theta channel, the first electrode of
    its ``theta_5_11`` band, at the band's samples (``get_theta_raw_lfp``). An
    epoch with no theta channel fails; it is not run without the gate.
@@ -91,9 +95,11 @@ from continuum_swr_replay.analysis.detection.detection_inputs import (
     position_span_samples,
 )
 from continuum_swr_replay.analysis.detection.swr_detectors import (
+    carey_channel_column,
     carey_observed_stretches,
-    carey_ripple_channel,
+    carey_ripple_signal,
     carey_rule,
+    choose_carey_channel,
     run_carey_detector,
     tetrode_spike_counts,
 )
@@ -151,10 +157,11 @@ CONFIGURATION = (
 ADAPTATIONS = (
     "a tetrode's multiunit train is one unit",
     "the Hilbert ripple score, not the published spectral one",
-    "one channel of the stored 150-250 Hz band, the SWR run's Zugaro channel "
-    "standing in for the original's 140-250 Hz channel picked by hand",
-    "the theta gate's z-score is over the epoch's samples less the unobserved "
-    "ones, not over the whole recording",
+    "one ripple channel chosen by the Zugaro rule (bz_GetBestRippleChan), not "
+    "the original's channel picked by hand; its raw LFP filtered at the "
+    "original's 140-250 Hz",
+    "the theta gate's z-score is over the run epoch's samples less the "
+    "unobserved ones, not over the whole recording",
 )
 """Where this run departs from the published detector."""
 GRID = (
@@ -269,14 +276,21 @@ def _detect(
                 "input_sha256": input_sha256,
                 "swr_input_sha256": dict(swr_run["input_sha256"]),
             }, {}
-    channel_id = swr_run["zugaro_channel_id"]
-    if channel_id is None:
+    sampling_frequency = float(inputs["sampling_frequency"])
+    # the kept electrodes' referenced raw LFP, in the band's column order
+    raw_kept = inputs["raw_referenced"][samples][:, kept]
+    kept_in_order = electrode_ids[kept]
+    channel_id = choose_carey_channel(raw_kept, time, sampling_frequency, kept_in_order)
+    swr_choice = swr_run["zugaro_channel_id"]
+    if swr_choice is None or channel_id != int(swr_choice):
         reason = (
-            f"SWR run {swr_run_id} chose no Zugaro channel, which Carey's one "
-            "ripple channel stands in for."
+            f"The Zugaro rule chooses electrode {channel_id} on these inputs, but SWR "
+            f"run {swr_run_id} recorded {swr_choice} for Zugaro: the run and the "
+            "rule disagree."
         )
         return {"status": "failed", "reason": reason}, {}
-    ripple_channel = carey_ripple_channel(ripple_band, kept_ids, int(channel_id))
+    raw_channel = carey_channel_column(raw_kept, kept_in_order, channel_id)
+    ripple_channel = carey_ripple_signal(raw_channel, time, sampling_frequency)
     theta = fetch_theta(nwb_file_name, epoch_name, time)
     theta_lfp = np.asarray(theta["theta_lfp"], dtype=np.float64)
 
@@ -289,7 +303,6 @@ def _detect(
     check_marks_match_encoding(
         marks["encoding_model"], spike_times, spike_waveform_features
     )
-    sampling_frequency = float(inputs["sampling_frequency"])
     # The marks were loaded over the decode span only: outside it a zero count
     # means no spike was loaded, not that none fired. Those samples join the
     # mask; half a step at each edge keeps float rounding off an edge sample.
@@ -326,7 +339,11 @@ def _detect(
         "input_sha256": input_sha256,
         "ripple_channel": {
             "electrode_id": int(channel_id),
-            "sha256": array_sha256(ripple_channel),
+            "swr_run_zugaro_channel": int(swr_choice),
+            "raw_sha256": array_sha256(raw_channel),
+            "n_unobserved_after_filter": int(
+                np.count_nonzero(~np.isfinite(ripple_channel))
+            ),
         },
         "theta": {
             name: theta[name]

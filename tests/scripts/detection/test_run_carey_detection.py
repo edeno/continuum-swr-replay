@@ -28,6 +28,8 @@ from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.detection import detection_inputs
 from continuum_swr_replay.analysis.detection.swr_detectors import (
     CAREY_RIPPLE_CHANNEL_RULE,
+    best_ripple_channel,
+    carey_ripple_signal,
     carey_rule,
 )
 from continuum_swr_replay.analysis.event_definition import swr_source
@@ -56,8 +58,9 @@ TETRODE_RATE_HZ = (10.0, 40.0)
 BAND_ELECTRODE_IDS = np.array([0, 4, 8, 12])
 KEPT_ELECTRODE_IDS = [0, 4, 8]
 """The SWR run's rule R-T dropped electrode 12."""
-ZUGARO_CHANNEL_ID = 4
-"""The channel the SWR run chose for Zugaro, which Carey reads."""
+RAW_COUNTS_PER_UNIT = 200.0
+"""The simulated LFP in stored counts, so the dead-channel guard of the
+channel choice (an RMS of 1 count) passes."""
 THETA_ELECTRODE_ID = 16
 
 N_FEATURES = 4
@@ -82,9 +85,16 @@ def _simulated_epoch() -> SimpleNamespace:
     rng = np.random.default_rng(1)
     features = [rng.normal(size=(times.size, N_FEATURES)) for times in spike_times]
     elapsed = time - time[0]
+    raw = RAW_COUNTS_PER_UNIT * session.lfps
+    kept = np.isin(BAND_ELECTRODE_IDS, KEPT_ELECTRODE_IDS)
+    channel = best_ripple_channel(
+        raw[:, kept], time, FS, BAND_ELECTRODE_IDS[kept]
+    ).electrode_id
     return SimpleNamespace(
         time=time,
         band=filter_ripple_band(session.lfps, sampling_frequency=FS),
+        raw=raw,
+        zugaro_channel_id=int(channel),
         # quiet theta: its envelope's z-score stays under 2 everywhere
         theta=0.1
         * (1 + 0.1 * np.sin(2 * np.pi * elapsed / 20.0))
@@ -107,7 +117,7 @@ def _swr_inputs(epoch: SimpleNamespace) -> dict:
             "time": array_sha256(epoch.time),
             "ripple_band": array_sha256(epoch.band[:, kept]),
         },
-        "zugaro_channel_id": ZUGARO_CHANNEL_ID,
+        "zugaro_channel_id": epoch.zugaro_channel_id,
     }
 
 
@@ -138,6 +148,7 @@ def _fetchers(
     inputs = {
         "time": epoch.time,
         "ripple_band": epoch.band,
+        "raw_referenced": epoch.raw,
         "electrode_ids": BAND_ELECTRODE_IDS,
         "sampling_frequency": FS,
     }
@@ -240,10 +251,16 @@ def test_an_epoch_writes_its_events_its_observed_stretches_and_its_record(tmp_pa
     )
 
     assert record["electrode_ids"] == KEPT_ELECTRODE_IDS
-    column = list(BAND_ELECTRODE_IDS).index(ZUGARO_CHANNEL_ID)
+    column = list(BAND_ELECTRODE_IDS).index(epoch.zugaro_channel_id)
     assert record["ripple_channel"] == {
-        "electrode_id": ZUGARO_CHANNEL_ID,
-        "sha256": array_sha256(epoch.band[:, [column]]),
+        "electrode_id": epoch.zugaro_channel_id,
+        "swr_run_zugaro_channel": epoch.zugaro_channel_id,
+        "raw_sha256": array_sha256(epoch.raw[:, column]),
+        "n_unobserved_after_filter": int(
+            np.count_nonzero(
+                ~np.isfinite(carey_ripple_signal(epoch.raw[:, column], epoch.time, FS))
+            )
+        ),
     }
     assert record["theta"] == {
         "electrode_id": THETA_ELECTRODE_ID,
@@ -392,21 +409,28 @@ def test_the_detector_reads_exactly_the_zugaro_channel_and_the_theta(
 
     assert record["status"] == "ok", record
     ((ripple_band, theta),) = calls
-    column = list(BAND_ELECTRODE_IDS).index(ZUGARO_CHANNEL_ID)
-    np.testing.assert_array_equal(ripple_band, epoch.band[:, [column]])
+    column = list(BAND_ELECTRODE_IDS).index(epoch.zugaro_channel_id)
+    # the raw channel filtered at 140-250 Hz, not the stored band's column
+    np.testing.assert_array_equal(
+        ripple_band, carey_ripple_signal(epoch.raw[:, column], epoch.time, FS)
+    )
+    assert not np.allclose(
+        np.nan_to_num(ripple_band[:, 0]), epoch.band[:, column], atol=1e-3
+    )
     np.testing.assert_array_equal(theta, epoch.theta)
 
 
-@pytest.mark.parametrize(
-    ("channel", "message"), [(12, "electrode 12"), (None, "no Zugaro channel")]
-)
-def test_a_ripple_channel_the_kept_band_lacks_fails_the_epoch(
-    tmp_path, channel, message
+@pytest.mark.parametrize("channel", ["other", None])
+def test_an_swr_run_whose_zugaro_channel_is_not_the_rules_fails_the_epoch(
+    tmp_path, channel
 ):
-    """Electrode 12 is in the band but rule R-T dropped it; None is an SWR run
-    that chose no Zugaro channel."""
+    """The Carey run computes the channel itself and refuses an SWR run that
+    recorded another one, or none, for Zugaro."""
     epoch = _simulated_epoch()
+    if channel == "other":
+        channel = next(e for e in KEPT_ELECTRODE_IDS if e != epoch.zugaro_channel_id)
     swr_inputs = _swr_inputs(epoch) | {"zugaro_channel_id": channel}
+    message = "the run and the rule disagree"
 
     record = run_epoch(
         NWB_FILE_NAME,

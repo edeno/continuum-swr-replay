@@ -20,8 +20,8 @@ computed directly from the package, on shared CA1 inputs, by
 refresh (R3, then R10, run `056eee0dcb5a`); Spyglass integration is the
 last step. Inventory 8, Carey, is decided (2026-10-17); its runner is built and tested, and it ran
 on all 242 analyzed epochs (run `fa6537e48bcf`). That run has no theta gate and averages
-the R-T tetrodes; the runner now has the gate and one ripple channel (2026-11-30), and the
-next full rebuild runs it again.
+the stored band over the R-T tetrodes; the runner now has the gate and one ripple channel
+at the original's band (2026-11-30), and the next full rebuild runs it again.
 Each spec's own header carries its status; the per-spec sections below carry the open
 decisions.*
 
@@ -195,9 +195,10 @@ stretch edges (NaN-aware), where the package's own Zugaro moving average zero-pa
 **Inventory 8, Carey.** `Carey_candidate_detector` runs at the package default, which is
 the code's Hilbert ripple score, on the same shared inputs and speed rule as the other SWR
 detectors (the 4 cm/s rule, the artifact mask, rule R-T for the LFP), with the multiunit
-trains built from the marks the decode used, one ripple channel and the theta gate (the
-lead, 2026-11-30: "lets do Carey correctly", "the theta gate and the one channel"; PLAN.md
-D10). It is a fifth SWR definition: it is a column of the SWR label matrix (X6) and one of
+trains built from the marks the decode used, one ripple channel filtered from its raw LFP
+at the original's band, and the theta gate (the lead, 2026-11-30: "lets do Carey
+correctly", "the theta gate and the one channel", "zugaro choice is fine", "original
+band"; PLAN.md D10). It is a fifth SWR definition: it is a column of the SWR label matrix (X6) and one of
 the triggered inventories in the neither-ripple-nor-burst cell. Four adaptations are
 recorded:
 
@@ -212,15 +213,28 @@ recorded:
    rule (`GenCandidateEvents.m:58-59, 164-168`): the joint score is z-scored, events are
    bounded where it exceeds 1 and kept if it peaks above 3. Its effect against the
    published rule is not measured (SWR detector audit, 2026-10-19).
-3. The ripple signal is one channel, as in the original, but the channel and the band
-   differ. The original reads one raw channel per session, picked by hand
-   (`ExpKeys.goodSWR`, "filenames with good SWR quality", `doc/HOWTO_ExpKeys_Metadata.md`;
-   read by `GenCandidateEvents.m:92-93`), and filters it at 140–250 Hz (`OldWizard.m:43,
-   58-62`). That choice cannot be reproduced. **Stand-in, pending the lead's choice of
-   rule:** the channel the SWR run chose for Zugaro (buzcode's `bz_GetBestRippleChan` over
-   the CA1 electrodes rule R-T kept; inventory 7), read from the stored 150–250 Hz band
-   (`swr_detectors.CAREY_RIPPLE_CHANNEL_RULE`). The multiunit score does not depend on the
-   channel: `amMUA` takes only the channel's time vector (`amMUA.m:1`).
+3. The ripple signal is one channel, as in the original, filtered as the original filters
+   it; only the choice of the channel differs. The original reads one raw channel per
+   session, picked by hand (`ExpKeys.goodSWR`, "filenames with good SWR quality",
+   `doc/HOWTO_ExpKeys_Metadata.md`; read by `GenCandidateEvents.m:92-93`). That choice
+   cannot be reproduced, so **by the lead's decision (2026-11-30)** the channel is the one
+   the project's Zugaro rule chooses: buzcode's `bz_GetBestRippleChan`
+   (`best_ripple_channel`) over the referenced raw LFP of the CA1 electrodes rule R-T kept
+   (inventory 7). The Carey run computes it with the same function from the same inputs
+   (`choose_carey_channel`) and fails the epoch unless it equals the channel the SWR run
+   recorded for Zugaro, so neither can go stale without the other. Its raw LFP is then
+   band-passed as the original does (`carey_ripple_signal`): 140–250 Hz, Butterworth
+   with four poles (`fdesign.bandpass('N,F3dB1,F3dB2', 4, 140, 250)`, -3 dB single-pass
+   at each edge), forward and backward (`OldWizard.m:43, 58-62`; `FilterLFP.m:23, 86-88,
+   127`). The stored 150–250 Hz band is no longer the ripple signal; it is read only to
+   check that the inputs are the SWR run's. The steps after the filter are the package's,
+   as in the original: the Hilbert envelope (`OldWizard.m:68`), smoothed with a Gaussian of
+   10 ms SD over +/-30 ms (the original's `gausskernel(60, 20)` at 2 kHz, `ConvTSD`
+   `'wizard'`, `OldWizard.m:80-81`), rescaled to mean 1. Two differences remain there:
+   the original ran at 2 kHz and we run at 1 kHz, and the package filters and smooths
+   within each gap-free stretch (the settling samples at each end unobserved) where the
+   original filters and convolves the whole record at once. The multiunit score does not
+   depend on the channel: `amMUA` takes only the channel's time vector (`amMUA.m:1`).
 4. The theta gate is on, at the package defaults: the 6–10 Hz envelope of one raw theta
    channel (a Butterworth band-pass of total order 4, forward and backward, then the
    Hilbert envelope, not smoothed), z-scored, and a candidate is kept only if it lies wholly
@@ -229,13 +243,20 @@ recorded:
    `LFPpower`, `TSDtoIV` and `restrict`). The channel is the raw LFP of the first electrode
    of the epoch's `theta_5_11` band, the corpus callosum tetrode `get_theta` reads
    (`get_theta_raw_lfp`), at the stored band's samples; an epoch without that band is
-   refused, not run without the gate. The departure that remains: the original z-scores
-   over the whole recording it loads (one session file); here the z-score is over the
-   epoch's samples (the position span), less the unobserved samples (the artifact mask and
-   the time outside the decode span), which the package leaves out of the theta
-   statistics through `normalization_mask`. Each Carey run records this rule
-   (`swr_detectors.carey_rule`), and the inventory comparison refuses a Carey run made by
-   another rule.
+   refused, not run without the gate. The original z-scores over the whole recording it
+   loads (one session file, rest included). **By the lead's decision (2026-11-30: no sleep
+   or rest epochs)** the z-score here is over the run epoch's samples (the position span),
+   less the unobserved samples (the artifact mask and the time outside the decode span),
+   which the package leaves out of the theta statistics through `normalization_mask`.
+   Its measured consequence, on 11 trial epochs (2 or 3 of each animal, 2026-11-30): 0.2 to
+   1.1 % of immobile time per animal is at or above the threshold, and on the channel's
+   stored band the gate removes 7 of 1811 candidates (0.4 %), all immobile and all
+   overlapping a Kay event, and changes the bounds of none (`.claude/research/2026-11-30-carey-theta-gate/`). Theta during running
+   dominates a run epoch, so z = 2 is a high bar inside it.
+
+Each Carey run records this rule (`swr_detectors.carey_rule`: the settings, the channel
+rule, the ripple filter and the theta source), and the inventory comparison refuses a
+Carey run made by another rule.
 
 The time grid is the LFP's, with each tetrode's spikes binned onto it. Carey's artifact
 handling is the one the other four SWR detectors have: the package's `normalization_mask`

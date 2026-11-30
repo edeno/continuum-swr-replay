@@ -39,12 +39,12 @@ Carey runs with four adaptations of the published detector:
    `minimum_active_units` and the per-unit `spike_cap`, a coarser count than sorted cells.
 2. The score is the code's Hilbert ripple score, not the published spectral one, which
    needs hand-picked ripples this dataset does not have.
-3. The ripple signal is one channel of the stored 150–250 Hz band, not the original's
-   140–250 Hz channel picked by hand: the SWR run's Zugaro channel stands in until the
-   lead chooses the rule ([overview](overview.md), "Inventory 8, Carey").
+3. The ripple signal is one channel, the one the Zugaro rule chooses (the lead's decision,
+   2026-11-30), not the original's channel picked by hand; its raw LFP is filtered at the
+   original's 140–250 Hz ([overview](overview.md), "Inventory 8, Carey").
 4. The theta gate is on at the package defaults (6–10 Hz, z < 2) on the raw LFP of the
-   corpus callosum theta tetrode; its z-score is over the epoch less the unobserved
-   samples, not over the whole recording.
+   corpus callosum theta tetrode; its z-score is over the run epoch less the unobserved
+   samples (the lead's decision), not over the whole recording.
 
 Its artifact handling is the other four SWR detectors': the package's `normalization_mask`
 leaves the artifact mask out of its normalization, and events that touch the mask are

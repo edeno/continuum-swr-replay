@@ -72,10 +72,12 @@ Carey
 ``run_carey_detector`` runs ``Carey_candidate_detector``, which needs a
 ripple and a multiunit burst together, with the package defaults
 (``CAREY_SETTINGS``), the theta gate included. It is run on its own, not by
-``run_swr_detectors``. It reads one channel of the stored band
-(``carey_ripple_channel``), on the LFP's 1000 Hz samples, one raw theta
-channel on the same samples, and one multiunit train per tetrode, binned onto
-those samples by ``tetrode_spike_counts``. An epoch without a theta signal,
+``run_swr_detectors``. It reads one ripple channel, the one the Zugaro rule
+chooses (``choose_carey_channel``), filtered from its raw LFP as the original
+filters it (``carey_ripple_signal``: 140-250 Hz, four-pole Butterworth,
+forward and backward), on the LFP's 1000 Hz samples; one raw theta channel on
+the same samples; and one multiunit train per tetrode, binned onto those
+samples by ``tetrode_spike_counts``. An epoch without a theta signal,
 or with more than one ripple channel, is refused (``MissingCareyInputError``).
 The artifact mask is handled as for the four: left out of the score's and the
 theta envelope's scaling, then the events that overlap it are dropped.
@@ -803,12 +805,30 @@ its two second-order sections, ``3 * (2 * 2 + 1)``): a run of finite theta
 samples no longer than this cannot be filtered and is missing."""
 
 CAREY_RIPPLE_CHANNEL_RULE = (
-    "stand-in: the SWR run's Zugaro channel (buzcode bz_GetBestRippleChan over "
-    "the CA1 electrodes rule R-T kept), its column of the stored 150-250 Hz band; "
-    "the original reads one channel picked by hand (ExpKeys.goodSWR)"
+    "the Zugaro rule's channel: buzcode bz_GetBestRippleChan (best_ripple_channel) "
+    "over the referenced raw LFP of the CA1 electrodes rule R-T kept, computed by "
+    "the Carey run and required to equal the SWR run's Zugaro channel (the lead, "
+    "2026-11-30); the original's channel was picked by hand (ExpKeys.goodSWR)"
 )
-"""How the Carey run chooses its one ripple channel. A stand-in until the lead
-chooses the rule (the original's channel was picked by hand)."""
+"""How the Carey run chooses its one ripple channel (the lead's decision,
+2026-11-30: the original's channel was picked by hand and cannot be
+reproduced)."""
+
+CAREY_RIPPLE_BAND_HZ: tuple[float, float] = (140.0, 250.0)
+"""Hz: the original's ripple band (``OldWizard.m:43``)."""
+
+CAREY_RIPPLE_FILTER_ORDER = 2
+"""Butterworth order per edge of the ripple band-pass: four poles, the
+original's ``fdesign.bandpass('N,F3dB1,F3dB2', 4, ...)`` (``FilterLFP.m:23,
+86-88``)."""
+
+CAREY_RIPPLE_FILTER = (
+    "the raw channel band-passed by zero_phase_bandpass: Butterworth, "
+    "single-pass -3 dB at 140 and 250 Hz, four poles, sosfiltfilt over each "
+    "gap-free stretch with odd padding, the settling samples at each stretch "
+    "end unobserved"
+)
+"""How the Carey run filters its ripple channel."""
 
 CAREY_THETA_SOURCE = (
     "the raw LFP (LFPOutput, referenced as LFPBandV1.make references it) of the "
@@ -830,7 +850,7 @@ def carey_rule() -> dict:
     -------
     dict
         ``carey_settings`` (``CAREY_SETTINGS``, tuples as lists),
-        ``ripple_channel_rule`` and ``theta_source``.
+        ``ripple_channel_rule``, ``ripple_filter`` and ``theta_source``.
     """
     return {
         "carey_settings": {
@@ -838,6 +858,11 @@ def carey_rule() -> dict:
             for name, value in CAREY_SETTINGS.items()
         },
         "ripple_channel_rule": CAREY_RIPPLE_CHANNEL_RULE,
+        "ripple_filter": {
+            "band_hz": list(CAREY_RIPPLE_BAND_HZ),
+            "butterworth_order": CAREY_RIPPLE_FILTER_ORDER,
+            "rule": CAREY_RIPPLE_FILTER,
+        },
         "theta_source": CAREY_THETA_SOURCE,
     }
 
@@ -869,15 +894,15 @@ def carey_rule_problem(settings: Mapping[str, Any]) -> str | None:
     )
 
 
-def carey_ripple_channel(
-    ripple_band: NDArray, electrode_ids: NDArray, electrode_id: int
+def carey_channel_column(
+    values: NDArray, electrode_ids: NDArray, electrode_id: int
 ) -> NDArray:
-    """The column of the band that holds one electrode, shape (n_time, 1).
+    """The column of ``values`` that holds one electrode, shape (n_time,).
 
     Parameters
     ----------
-    ripple_band : NDArray, shape (n_time, n_channels)
-        The stored band.
+    values : NDArray, shape (n_time, n_channels)
+        Signals, one column per electrode.
     electrode_ids : NDArray, shape (n_channels,)
         Each column's electrode.
     electrode_id : int
@@ -886,15 +911,93 @@ def carey_ripple_channel(
     Raises
     ------
     MissingCareyInputError
-        If the band does not hold the electrode exactly once.
+        If ``electrode_ids`` does not hold the electrode exactly once.
     """
     columns = np.flatnonzero(np.asarray(electrode_ids) == electrode_id)
     if columns.size != 1:
         raise MissingCareyInputError(
             f"The ripple channel, electrode {electrode_id}, is not one column of the "
-            f"band, whose electrodes are {np.asarray(electrode_ids).tolist()}."
+            f"signals, whose electrodes are {np.asarray(electrode_ids).tolist()}."
         )
-    return np.asarray(ripple_band)[:, columns]
+    return np.asarray(values)[:, columns[0]]
+
+
+def choose_carey_channel(
+    raw_referenced: NDArray,
+    time: NDArray,
+    sampling_frequency: float,
+    electrode_ids: NDArray,
+) -> int:
+    """Carey's ripple channel: the one the Zugaro rule chooses.
+
+    A candidate with no finite sample is left out, as the SWR runner's
+    ``choose_zugaro_channel`` leaves it out; ``best_ripple_channel`` (buzcode's
+    ``bz_GetBestRippleChan``) chooses among the rest.
+
+    Parameters
+    ----------
+    raw_referenced : NDArray, shape (n_time, n_channels)
+        The candidates' referenced raw LFP, in the stored units.
+    time : NDArray, shape (n_time,)
+        Timestamps in seconds.
+    sampling_frequency : float
+        Nominal rate in Hz.
+    electrode_ids : NDArray, shape (n_channels,)
+        Each column's electrode.
+
+    Returns
+    -------
+    int
+        The chosen electrode.
+
+    Raises
+    ------
+    NoUsableChannelError
+        If no candidate has a finite sample, or every one is excluded.
+    """
+    raw_referenced = np.asarray(raw_referenced)
+    has_finite = np.isfinite(raw_referenced).any(axis=0)
+    if not has_finite.any():
+        raise NoUsableChannelError("No candidate channel has a finite sample.")
+    candidates = raw_referenced if has_finite.all() else raw_referenced[:, has_finite]
+    choice = best_ripple_channel(
+        candidates, time, sampling_frequency, np.asarray(electrode_ids)[has_finite]
+    )
+    return int(choice.electrode_id)
+
+
+def carey_ripple_signal(
+    raw_channel: NDArray, time: NDArray, sampling_frequency: float
+) -> NDArray[np.float64]:
+    """The ripple channel's raw LFP filtered as the original filters it.
+
+    ``zero_phase_bandpass`` at ``CAREY_RIPPLE_BAND_HZ`` with Butterworth order
+    ``CAREY_RIPPLE_FILTER_ORDER`` per edge (four poles), forward and backward
+    over each gap-free stretch, as ``OldWizard`` filters with ``FilterLFP``
+    (``fdesign`` Butterworth, N = 4, ``filtfilt``). The settling samples at
+    each end of a stretch are NaN (unobserved), which the original does not do.
+
+    Parameters
+    ----------
+    raw_channel : NDArray, shape (n_time,)
+        One channel's referenced raw LFP.
+    time : NDArray, shape (n_time,)
+        Timestamps in seconds.
+    sampling_frequency : float
+        Nominal rate in Hz.
+
+    Returns
+    -------
+    NDArray[np.float64], shape (n_time, 1)
+        The band-passed channel, the shape ``run_carey_detector`` takes.
+    """
+    return zero_phase_bandpass(
+        np.asarray(raw_channel, dtype=np.float64).reshape(-1, 1),
+        time,
+        sampling_frequency,
+        CAREY_RIPPLE_BAND_HZ,
+        CAREY_RIPPLE_FILTER_ORDER,
+    )
 
 
 def tetrode_spike_counts(
@@ -981,8 +1084,8 @@ def run_carey_detector(
     time : NDArray, shape (n_time,)
         The LFP's sample times in seconds.
     ripple_band : NDArray, shape (n_time, 1)
-        One channel of the stored 150-250 Hz band (``carey_ripple_channel``).
-        NaN rows are missing.
+        The one ripple channel, band-passed (``carey_ripple_signal``). NaN
+        rows are missing.
     spike_counts : NDArray, shape (n_time, n_tetrodes)
         ``tetrode_spike_counts``' counts.
     speed : NDArray, shape (n_time,)

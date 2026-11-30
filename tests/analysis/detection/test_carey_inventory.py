@@ -2,7 +2,8 @@
 
 The settings are the package defaults; a tetrode's multiunit train is one
 unit, binned onto the LFP's samples by the MUA rule; the ripple signal is one
-channel; the theta gate reads one raw theta channel; the artifact mask is
+channel, the Zugaro rule's, filtered from its raw LFP at the original's
+140-250 Hz Butterworth; the theta gate reads one raw theta channel; the artifact mask is
 left out of the joint score's and the theta envelope's scaling, and the events
 it overlaps are dropped.
 """
@@ -22,13 +23,20 @@ from ripple_detection.simulate import simulate_session, simulate_time
 
 from continuum_swr_replay.analysis.detection import swr_detectors
 from continuum_swr_replay.analysis.detection.swr_detectors import (
+    CAREY_RIPPLE_BAND_HZ,
+    CAREY_RIPPLE_FILTER_ORDER,
     CAREY_SETTINGS,
     DETECTOR_SETTINGS,
     MissingCareyInputError,
+    NoUsableChannelError,
+    best_ripple_channel,
+    carey_channel_column,
     carey_observed_stretches,
-    carey_ripple_channel,
+    carey_ripple_signal,
     carey_rule,
     carey_rule_problem,
+    choose_carey_channel,
+    design_bandpass_sos,
     run_carey_detector,
     tetrode_spike_counts,
 )
@@ -415,17 +423,143 @@ def test_more_than_one_ripple_channel_is_refused():
         )
 
 
-def test_the_ripple_channel_is_exactly_the_given_electrodes_column():
-    band = np.arange(12, dtype=float).reshape(4, 3)
+def test_the_channel_column_is_exactly_the_given_electrodes_column():
+    raw = np.arange(12, dtype=float).reshape(4, 3)
 
-    column = carey_ripple_channel(band, np.array([2, 5, 9]), 5)
+    column = carey_channel_column(raw, np.array([2, 5, 9]), 5)
 
-    np.testing.assert_array_equal(column, band[:, [1]])
+    np.testing.assert_array_equal(column, raw[:, 1])
 
 
-def test_a_ripple_channel_not_in_the_band_is_refused():
+def test_a_channel_not_among_the_electrodes_is_refused():
     with pytest.raises(MissingCareyInputError, match="electrode 7"):
-        carey_ripple_channel(np.zeros((4, 3)), np.array([2, 5, 9]), 7)
+        carey_channel_column(np.zeros((4, 3)), np.array([2, 5, 9]), 7)
+
+
+def _raw_channels(n_channels: int = 3) -> tuple[NDArray, NDArray]:
+    """Pink-noise LFP in stored counts (the dead-channel guard's units), the
+    second channel with ripples at 145-180 Hz; and its time."""
+    time = simulate_time(20_000, FS)
+    session = simulate_session(
+        time, [4.0, 8.0, 12.0, 16.0], n_channels=n_channels, rng=1
+    )
+    raw = 200.0 * session.lfps
+    rng = np.random.default_rng(2)
+    for center in np.arange(1.0, 19.0, 0.5):
+        window = (time >= center - 0.03) & (time <= center + 0.03)
+        raw[window, 1] += 400.0 * np.sin(2 * np.pi * 160.0 * time[window])
+    raw[:, 0] += rng.normal(scale=1.0, size=time.size)
+    return raw, time
+
+
+def test_the_carey_channel_is_the_zugaro_rules_choice():
+    """``best_ripple_channel`` over the candidates, the one the SWR runner
+    uses for Zugaro."""
+    raw, time = _raw_channels()
+    electrode_ids = np.array([4, 8, 12])
+
+    chosen = choose_carey_channel(raw, time, FS, electrode_ids)
+
+    assert chosen == best_ripple_channel(raw, time, FS, electrode_ids).electrode_id
+    assert chosen == 8
+
+
+def test_a_candidate_with_no_finite_sample_is_left_out_of_the_choice():
+    """As the SWR runner's ``choose_zugaro_channel`` leaves it out, so it costs
+    the other candidates no samples."""
+    raw, time = _raw_channels()
+    raw[:, 2] = np.nan
+    electrode_ids = np.array([4, 8, 12])
+
+    chosen = choose_carey_channel(raw, time, FS, electrode_ids)
+
+    assert (
+        chosen
+        == best_ripple_channel(raw[:, :2], time, FS, electrode_ids[:2]).electrode_id
+    )
+
+
+def test_no_usable_candidate_is_refused():
+    raw, time = _raw_channels()
+    with pytest.raises(NoUsableChannelError):
+        choose_carey_channel(np.full_like(raw, np.nan), time, FS, np.array([4, 8, 12]))
+
+
+# ---------------------------------------------------------------------------
+# The ripple band: the original's 140-250 Hz Butterworth on the raw channel
+# ---------------------------------------------------------------------------
+
+
+def _sine_gain(frequency_hz: float) -> float:
+    """The zero-phase amplitude gain at one frequency, read from a 10 s sine
+    away from the edges."""
+    time = np.arange(10_000) / FS
+    sine = np.sin(2 * np.pi * frequency_hz * time)
+    filtered = carey_ripple_signal(sine, time, FS)
+    assert filtered.shape == (time.size, 1)
+    middle = filtered[3_000:7_000, 0]
+    return float(np.sqrt(2) * np.std(middle))
+
+
+def test_the_ripple_filter_is_the_originals_butterworth():
+    """``OldWizard``: ``FilterLFP`` with ``fdesign.bandpass('N,F3dB1,F3dB2', 4,
+    140, 250)``, Butterworth, then ``filtfilt``. N = 4 counts all four poles,
+    so the design is order 2 per edge; its single-pass gain is -3 dB at each
+    edge, so the zero-phase gain is 0.5 there."""
+    assert CAREY_RIPPLE_BAND_HZ == (140.0, 250.0)
+    assert CAREY_RIPPLE_FILTER_ORDER == 2
+    sos = design_bandpass_sos(FS, CAREY_RIPPLE_BAND_HZ, CAREY_RIPPLE_FILTER_ORDER)
+    assert len(sos) == 2  # four poles
+
+    gains = {
+        f: _sine_gain(f) for f in (100.0, 140.0, 145.0, 200.0, 250.0, 260.0, 300.0)
+    }
+
+    assert gains[140.0] == pytest.approx(0.5, abs=0.02)
+    assert gains[250.0] == pytest.approx(0.5, abs=0.02)
+    assert gains[200.0] == pytest.approx(1.0, abs=0.02)
+    assert gains[145.0] == pytest.approx(0.62, abs=0.02)
+    # the roll-off of four poles is gentle: 260 Hz keeps about a third
+    assert gains[260.0] == pytest.approx(0.34, abs=0.02)
+    assert gains[300.0] < 0.08
+    assert gains[100.0] < 0.06
+
+
+def test_a_145_hz_burst_is_detected_and_a_300_hz_burst_is_not():
+    """Weak population bursts (rate gain 2) at 5, 10, 15, 20 and 25 s, which
+    need a ripple to be candidates. The raw channel holds 60 ms bursts at
+    145 Hz at 5, 10 and 25 s and at 300 Hz at 15 and 20 s: only the 145 Hz
+    ones pass the 140-250 Hz filter strongly enough."""
+    time = simulate_time(30_000, FS)
+    session = simulate_session(
+        time,
+        INJECTED_RIPPLE_TIMES,
+        n_units=N_TETRODES,
+        baseline_rate=TETRODE_RATE_HZ,
+        ripple_rate_gain=2.0,
+        rng=0,
+    )
+    counts = tetrode_spike_counts(_spike_times(session.multiunit, time), time)
+    raw = np.random.default_rng(3).normal(scale=0.2, size=time.size)
+    for center, frequency in [(5, 145), (10, 145), (15, 300), (20, 300), (25, 145)]:
+        window = (time >= center - 0.03) & (time <= center + 0.03)
+        raw[window] += np.sin(2 * np.pi * frequency * time[window])
+
+    events = run_carey_detector(
+        time,
+        carey_ripple_signal(raw, time, FS),
+        counts,
+        session.speed,
+        FS,
+        unobserved=_no_mask(time.size),
+        theta_lfp=_theta(time, []),
+    )
+
+    assert isinstance(events, pd.DataFrame)
+    for center in (5.0, 10.0, 25.0):
+        assert _overlapping(events, center - 0.1, center + 0.1).sum() == 1
+    for center in (15.0, 20.0):
+        assert not _overlapping(events, center - 0.1, center + 0.1).any()
 
 
 # ---------------------------------------------------------------------------
@@ -435,6 +569,21 @@ def test_a_ripple_channel_not_in_the_band_is_refused():
 
 def test_a_run_made_by_the_current_rule_passes():
     assert carey_rule_problem(carey_rule()) is None
+
+
+def test_a_run_by_the_stand_in_rule_of_1a99515b_is_refused():
+    """The rule before the lead's decisions of 2026-11-30 11:16: the Zugaro
+    channel as a stand-in, read from the stored 150-250 Hz band."""
+    old = carey_rule() | {
+        "ripple_channel_rule": "stand-in: the SWR run's Zugaro channel"
+    }
+    old.pop("ripple_filter")
+
+    problem = carey_rule_problem(old)
+
+    assert problem is not None
+    assert "ripple_channel_rule" in problem
+    assert "ripple_filter" in problem
 
 
 def test_a_run_without_the_theta_gate_or_the_one_channel_is_refused():
