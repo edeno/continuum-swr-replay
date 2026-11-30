@@ -65,6 +65,7 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D30 | In the event-history terms the time is measured from the END of a past event | 18:14: "1. time since event ended is fine" |
 | D31 | The event-history terms count the past events of the VISIT, not every past event of the same period of immobility | 18:14: "3. visit events" (to: "every past event in the same period of immobility, also one that happened just before the animal poked in. The other option is to count only events inside the visit.") |
 | D32 | For the rule-change and patch-switch terms, the visits before the first real change of a session are neutral | 18:14: "neutral - the curve applies only after a real change." (after the author had described neutral as two parts: a level after a real change, and the curve) |
+| D33 | The event-history curves cover lags up to 5 s; an event that ended more than 5 s before has no effect in the model | 18:14: "2. would 10 s be longer than most stops?"; 18:39: "ok" (to the author's counts, 31 % of visits longer than 5 s and 1.4 % longer than 10 s, and "Do you agree with 5 s?") |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
@@ -73,10 +74,9 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
   left edge; `visit_design.past_events_in_stop` (history within a stop, task 1) is changed to this rule and
   renamed. D32 in the code: a 0/1 level "after a real change" with the weak penalty plus the curve centered on
   the rows where it applies (the review of the wired terms showed that the curve alone hides a lasting shift).
-- OPEN, asked by the lead at 18:14: "2. would 10 s be longer than most stops?" (the range of the history
-  lags). Design counts (41,806 visits): the median visit is 2.6 s (0.9 s after an omission, 5.4 s after a
-  reward); 31 % of visits are longer than 5 s and 1.4 % longer than 10 s. The author's proposal (18:20): lags
-  up to 5 s; not decided.
+- R16. D33 with D30 and D31: the history curve is a function of log(lag + c) from the past event's end, c = one
+  bin (0.015 s; the author's number, with 0.0075 and 0.03 s as the sensitivity pair), knots even on that axis
+  to 5 s, stiffness by REML; a bin's history term is the sum of the curve over the past events of its visit.
 
 - R13. D29 in the code: a past outcome is coded +1/2 (reward), -1/2 (omission), 0 (does not exist or is not
   known), so "neutral" is exactly halfway; on bins with all ten lags known this is the 0/1 coding up to a
