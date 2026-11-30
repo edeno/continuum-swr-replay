@@ -1,31 +1,8 @@
 """The well-visit time-bin design (``replay_models/visit_design.py``).
 
-One hand-built session, in 0.1 s bins, with two visits (port experiences):
-visit 0 at well 1 from 10.0 to 13.0 s, its omission known at 10.25 s, and
-visit 1 at well 2 from 20.0 to 24.0 s, its reward known at 21.05 s (first
-poke-in to final poke-out), and excluded time from 22.0 to 22.2 s. The animal
-is immobile in five stops:
-
-====  ============  ==================================  ====================
-stop  span (s)      where                               analyzed in-visit s
-====  ============  ==================================  ====================
-0     9.5 - 10.5    starts before visit 0's poke-in     0.5 (10.0 - 10.5)
-1     11.0 - 12.0   inside visit 0                      1.0
-2     12.5 - 13.3   crosses visit 0's final poke-out    0.5 (12.5 - 13.0)
-3     15.0 - 16.0   on the track, between the visits    0.0
-4     20.0 - 23.5   inside visit 1, its last stop,      3.3 (less 22.0 - 22.2)
-                    ends 0.5 s before the poke-out
-====  ============  ==================================  ====================
-
-Events (start - end, kind, label):
-
-- 10.2 - 10.3 No SWR, in_visit (in stop 0's in-visit part)
-- 11.25 - 11.45 SWR, in_visit
-- 11.55 - 11.6 No SWR, in_visit (covers half of the bin 11.5 - 11.6)
-- 12.9 - 13.1 SWR, spans_visit_end (crosses the final poke-out)
-- 15.2 - 15.3 SWR, track_leaf_arm (outside the visits)
-- 20.3 - 20.35 SWR, in_visit
-- 20.5 - 20.7 SWR, in_visit (starts on a bin edge)
+The tests run on the hand-built session of
+``tests/support/_visit_design_session.py`` (its visits, stops and events are
+listed there).
 """
 
 from __future__ import annotations
@@ -53,89 +30,24 @@ from continuum_swr_replay.intervals import intersect, subtract, total_duration
 from continuum_swr_replay.paths import table_path
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from scripts.replay_models.rate.describe_visit_clocks import session_port_experiences
+from tests.support._visit_design_session import (
+    BIN_S,
+    EXCLUDED,
+    SESSION,
+    VISITS,
+    hand_events,
+    hand_port_experiences,
+    hand_stop_table,
+)
 
-BIN_S = 0.1
-SESSION = {"animal": "rat", "session_date": "20200101", "epoch": "02_r1"}
-VISITS = np.array([[10.0, 13.0], [20.0, 24.0]])
-EXCLUDED = pd.DataFrame({"start_time": [22.0], "end_time": [22.2]}).assign(**SESSION)
 LAGS = [f"known_reward_outcome_lag_{j}" for j in range(1, 11)]
-
-
-def _stop_table() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "stop_id": [100, 101, 102, 103, 104],
-            "stop_start": [9.5, 11.0, 12.5, 15.0, 20.0],
-            "stop_end": [10.5, 12.0, 13.3, 16.0, 23.5],
-            "visit_context": [
-                "spans_visit_start",
-                "in_visit",
-                "spans_visit_end",
-                "track_leaf_arm",
-                "in_visit",
-            ],
-            "overlapping_visit_id": pd.array([0, 0, 0, pd.NA, 1], dtype="Int64"),
-            "visit_first_poke_in_s": [10.0, 10.0, 10.0, np.nan, 20.0],
-            "visit_last_poke_out_s": [13.0, 13.0, 13.0, np.nan, 24.0],
-            "in_visit_immobile_s": [0.5, 1.0, 0.5, 0.0, 3.3],
-            "visit_stretch_index": pd.array([0, 1, 2, pd.NA, 0], dtype="Int64"),
-        }
-    ).assign(**SESSION)
-
-
-def _port_experiences() -> pd.DataFrame:
-    """The two visits: an omission at well 1, then a reward at well 2."""
-    return pd.DataFrame(
-        {
-            "experience_id": [0, 1],
-            "movement_trial_number": pd.array([pd.NA, 1], dtype="Int64"),
-            "is_initial_experience": [True, False],
-            "is_boundary_derived": [False, False],
-            "outcome_observed": [True, True],
-            "port": [1, 2],
-            "patch": [1, 2],
-            "arrival_time": VISITS[:, 0],
-            "departure_time": VISITS[:, 1],
-            "reward_on_time": [np.nan, 21.05],
-            "outcome_known_time": [10.25, 21.05],
-            "is_reward": [False, True],
-        }
-    )
-
-
-def _events() -> pd.DataFrame:
-    rows = [
-        (10.2, 10.3, False, "in_visit", 0),
-        (11.25, 11.45, True, "in_visit", 0),
-        (11.55, 11.6, False, "in_visit", 0),
-        (12.9, 13.1, True, "spans_visit_end", 0),
-        (15.2, 15.3, True, "track_leaf_arm", None),
-        (20.3, 20.35, True, "in_visit", 1),
-        (20.5, 20.7, True, "in_visit", 1),
-    ]
-    events = pd.DataFrame(
-        rows,
-        columns=["event_start_s", "event_end_s", "is_swr", "visit_context", "visit"],
-    )
-    visit = events["visit"].to_numpy(dtype=float)
-    inside = ~np.isnan(visit)
-    index = np.where(inside, visit, 0).astype(int)
-    start = events["event_start_s"].to_numpy()
-    events["well_visit_id"] = pd.array(events["visit"], dtype="Int64")
-    events["time_since_visit_start_s"] = np.where(
-        inside, start - VISITS[index, 0], np.nan
-    )
-    events["time_until_visit_end_s"] = np.where(
-        inside, VISITS[index, 1] - start, np.nan
-    )
-    return events.drop(columns="visit").assign(**SESSION)
 
 
 def _bins(kind: str | None, events: pd.DataFrame | None = None) -> pd.DataFrame:
     return visit_timebins(
-        _stop_table(),
-        _events() if events is None else events,
-        _port_experiences(),
+        hand_stop_table(),
+        hand_events() if events is None else events,
+        hand_port_experiences(),
         kind=kind,
         bin_s=BIN_S,
         excluded_intervals=EXCLUDED,
@@ -150,7 +62,7 @@ def _bin_at(bins: pd.DataFrame, start: float) -> pd.Series:
 
 def _in_visit_event_seconds(events: pd.DataFrame) -> float:
     """Seconds of the events inside the stops' analyzed in-visit time."""
-    stops = _stop_table()
+    stops = hand_stop_table()
     analyzed = subtract(
         stops[["stop_start", "stop_end"]].to_numpy(),
         EXCLUDED[["start_time", "end_time"]].to_numpy(),
@@ -175,7 +87,7 @@ def test_clocks_and_labels_per_bin() -> None:
     np.testing.assert_allclose(s + u, VISITS[visit, 1] - VISITS[visit, 0])
     # m is the time to the stretch's end clipped at the poke-out, so m <= u
     center = (inside["bin_start_s"] + inside["bin_end_s"]).to_numpy() / 2
-    stop_end = inside["stop_id"].map(_stop_table().set_index("stop_id")["stop_end"])
+    stop_end = inside["stop_id"].map(hand_stop_table().set_index("stop_id")["stop_end"])
     np.testing.assert_allclose(
         m, np.minimum(stop_end.to_numpy(), VISITS[visit, 1]) - center
     )
@@ -188,7 +100,7 @@ def test_clocks_and_labels_per_bin() -> None:
     np.testing.assert_allclose(u[last] - m[last], 0.5)
     # the in-visit bins of each stop and their stretch index (a design with
     # no events, which drops no bin at a stop's ends)
-    no_events = _bins("No SWR", _events().iloc[:0])
+    no_events = _bins("No SWR", hand_events().iloc[:0])
     extent = no_events[no_events["visit_context"] == IN_WELL_VISIT].groupby("stop_id")
     in_visit_s = extent["bin_end_s"].max() - extent["bin_start_s"].min()
     np.testing.assert_allclose(
@@ -283,13 +195,13 @@ def test_reward_lags_are_the_outcomes_known_at_each_bin() -> None:
 
 
 def test_visits_that_disagree_with_the_port_experiences_are_refused() -> None:
-    stops = _stop_table()
+    stops = hand_stop_table()
     stops.loc[0, "visit_first_poke_in_s"] = 9.0
     with pytest.raises(ValueError, match="port experiences"):
         visit_timebins(
             stops,
-            _events(),
-            _port_experiences(),
+            hand_events(),
+            hand_port_experiences(),
             kind="SWR",
             bin_s=BIN_S,
             excluded_intervals=EXCLUDED,
@@ -302,13 +214,13 @@ def test_exposure_sums_to_in_visit_immobile_seconds(kind: str) -> None:
     in-visit analyzed time is the stops' in_visit_immobile_s, 5.3 s, the same
     for each kind."""
     bins = _bins(kind)
-    events = _events()
+    events = hand_events()
     in_visit = bins.loc[bins["visit_context"] == IN_WELL_VISIT, "exposure"].sum()
     # by hand: SWR 0.2 + 0.1 (12.9 - 13.0) + 0.05 + 0.2; No SWR 0.1 + 0.05
     assert _in_visit_event_seconds(events) == pytest.approx(0.55 + 0.15)
     assert in_visit == pytest.approx(5.3 - 0.7)
     assert in_visit + _in_visit_event_seconds(events) == pytest.approx(
-        _stop_table()["in_visit_immobile_s"].sum()
+        hand_stop_table()["in_visit_immobile_s"].sum()
     )
 
 
@@ -317,7 +229,7 @@ def test_same_events_as_content(kind: str) -> None:
     """The in-visit bins count exactly the kind's events of the default set,
     each once, in the bin that holds its start."""
     bins = _bins(kind)
-    events = _events()
+    events = hand_events()
     kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
     default = select_visit_context(kind_events)
     selected = select_visit_context(bins)
@@ -341,7 +253,7 @@ def test_event_at_the_start_of_a_stop_has_no_at_risk_time() -> None:
     so."""
     events = pd.concat(
         [
-            _events(),
+            hand_events(),
             pd.DataFrame(
                 {
                     "event_start_s": [11.0],
@@ -380,7 +292,7 @@ def _with_swr_events(
             "time_until_visit_end_s": [VISITS[row[3], 1] - row[0] for row in rows],
         }
     ).assign(**SESSION)
-    return pd.concat([_events(), extra], ignore_index=True)
+    return pd.concat([hand_events(), extra], ignore_index=True)
 
 
 def test_a_start_at_the_start_of_any_piece_has_no_at_risk_time() -> None:
@@ -413,15 +325,15 @@ def test_exposure_subtracts_events_of_both_kinds() -> None:
 
     def _swr_bins(events: pd.DataFrame) -> pd.DataFrame:
         return visit_timebins(
-            _stop_table(),
+            hand_stop_table(),
             events,
-            _port_experiences(),
+            hand_port_experiences(),
             kind="SWR",
             bin_s=RATE_BIN_S,
             excluded_intervals=EXCLUDED,
         )
 
-    before, after = _swr_bins(_events()), _swr_bins(added)
+    before, after = _swr_bins(hand_events()), _swr_bins(added)
     covered = (after["bin_start_s"] > 11.75 - 1e-9) & (
         after["bin_end_s"] < 11.81 + 1e-9
     )
@@ -456,7 +368,7 @@ def _before_poke_in_events() -> pd.DataFrame:
             "time_until_visit_end_s": [np.nan, VISITS[0, 1] - 9.9],
         }
     ).assign(**SESSION)
-    return pd.concat([_events(), extra], ignore_index=True)
+    return pd.concat([hand_events(), extra], ignore_index=True)
 
 
 def test_history_is_the_past_events_of_the_visit() -> None:
@@ -517,9 +429,9 @@ def test_history_is_the_past_events_of_the_visit() -> None:
 
 def _rate_bins(events: pd.DataFrame) -> pd.DataFrame:
     return visit_timebins(
-        _stop_table(),
+        hand_stop_table(),
         events,
-        _port_experiences(),
+        hand_port_experiences(),
         kind="SWR",
         bin_s=RATE_BIN_S,
         excluded_intervals=EXCLUDED,
@@ -609,7 +521,7 @@ def test_a_chained_start_is_not_counted_and_never_sees_its_own_event() -> None:
             bins.attrs["starts_not_at_risk_s"][-1:], [11.756 + gap]
         )
         assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 1
-        assert bins["count"].sum() == _rate_bins(_events())["count"].sum()
+        assert bins["count"].sum() == _rate_bins(hand_events())["count"].sum()
         np.testing.assert_allclose(_past_of(bins, events, 11.75, 11.76), [0.0])
 
 
@@ -720,7 +632,7 @@ def _with_visit0_events(*rows: tuple[float, float, bool]) -> pd.DataFrame:
             "time_until_visit_end_s": [VISITS[0, 1] - row[0] for row in rows],
         }
     ).assign(**SESSION)
-    return pd.concat([_events(), extra], ignore_index=True)
+    return pd.concat([hand_events(), extra], ignore_index=True)
 
 
 @pytest.mark.parametrize(
@@ -754,15 +666,15 @@ def test_a_start_after_a_short_gap_is_counted_with_the_reduced_exposure() -> Non
 
     def _swr(frame: pd.DataFrame) -> pd.DataFrame:
         return visit_timebins(
-            _stop_table(),
+            hand_stop_table(),
             frame,
-            _port_experiences(),
+            hand_port_experiences(),
             kind="SWR",
             bin_s=RATE_BIN_S,
             excluded_intervals=EXCLUDED,
         )
 
-    bins, base = _swr(events), _swr(_events())
+    bins, base = _swr(events), _swr(hand_events())
     row = _bin_at(bins, 11.75)
     assert row["count"] == 1
     assert row["exposure"] == pytest.approx(RATE_BIN_S - 0.006 - 0.005)
@@ -785,7 +697,7 @@ def test_past_events_name_their_bin_by_its_label() -> None:
     is each bin's label, and the rows of each bin are those of the whole
     frame."""
     bins = _bins("SWR")
-    events = _events()
+    events = hand_events()
     whole = past_events_in_visit(bins, events, max_lag_s=5.0)
     subset = bins.sample(frac=0.5, random_state=0)
     subset.index = subset.index * 10 + 7
@@ -808,7 +720,7 @@ def test_past_events_name_their_bin_by_its_label() -> None:
 
 def test_past_events_refuse_bad_inputs() -> None:
     bins = _bins("SWR")
-    events = _events()
+    events = hand_events()
     with pytest.raises(ValueError, match="unique"):
         past_events_in_visit(pd.concat([bins, bins.iloc[:1]]), events, max_lag_s=1.0)
     for lag in (-0.1, np.nan, np.inf):
@@ -845,7 +757,7 @@ def test_past_events_refuse_bad_inputs() -> None:
 
 
 def test_a_label_that_disagrees_with_the_visits_is_refused() -> None:
-    events = _events()
+    events = hand_events()
     events.loc[events["event_start_s"] == 15.2, "visit_context"] = "in_visit"
     with pytest.raises(ValueError, match="disagrees"):
         _bins("SWR", events)
@@ -853,7 +765,7 @@ def test_a_label_that_disagrees_with_the_visits_is_refused() -> None:
 
 def test_one_kind_or_every_event() -> None:
     every = _bins(None)
-    assert every["count"].sum() == len(_events())
+    assert every["count"].sum() == len(hand_events())
     with pytest.raises(ValueError, match="kind"):
         _bins("MUA")
 
@@ -917,17 +829,17 @@ def test_events_and_excluded_time_name_their_session() -> None:
     a non-empty frame with no row of the session is refused rather than read as
     a session with no events."""
     expected = _bins("SWR")
-    as_int = _events().assign(session_date=int(SESSION["session_date"]))
+    as_int = hand_events().assign(session_date=int(SESSION["session_date"]))
     pd.testing.assert_frame_equal(_bins("SWR", as_int), expected)
     with pytest.raises(ValueError, match="session_date"):
-        _bins("SWR", _events().drop(columns="session_date"))
+        _bins("SWR", hand_events().drop(columns="session_date"))
     with pytest.raises(ValueError, match="no row of the session"):
-        _bins("SWR", _events().assign(epoch="04_r2"))
+        _bins("SWR", hand_events().assign(epoch="04_r2"))
     with pytest.raises(ValueError, match="no row of the session"):
         visit_timebins(
-            _stop_table(),
-            _events(),
-            _port_experiences(),
+            hand_stop_table(),
+            hand_events(),
+            hand_port_experiences(),
             kind="SWR",
             bin_s=BIN_S,
             excluded_intervals=EXCLUDED.assign(**{**SESSION, "epoch": "04_r2"}),

@@ -14,8 +14,6 @@ covariates; every fitted number is a simulation number.
 
 from __future__ import annotations
 
-import dataclasses
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -25,9 +23,6 @@ from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import Slope, build_design
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_scenarios as scenarios,
-)
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
@@ -47,17 +42,14 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     lag_curves,
     unit_estimands,
 )
-from tests.support._event_history_simulation import (
-    simulate_session,
-    simulated_cohort,
+from tests.support._event_history_simulation import drawn_cohort
+from tests.support._visit_rate_cohorts import ANIMAL as NEUTRAL
+from tests.support._visit_rate_cohorts import (
+    KEYS,
+    LOG_RATIO,
+    planted_cohort,
 )
 
-CLOCKS = scenarios.PlantedClocks(
-    arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
-    leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
-)
-LOG_RATIO = float(np.log(1.5))
-NEUTRAL = vr.VisitRateSettings(fit_by="animal")
 QUESTIONS = (
     "Q-value",
     "Q-surprise",
@@ -67,58 +59,6 @@ QUESTIONS = (
     "Q-rule-change",
     "Q-patch-switch",
 )
-KEYS = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
-
-
-def _with_covariates(
-    rows: pd.DataFrame,
-    seed: int,
-    missing=(),
-    first_switch: int = 0,
-    value_from_length: bool = False,
-) -> pd.DataFrame:
-    """Synthetic visit covariates, one value per visit: value and
-    uncertainty uniform (or the value rising with the visit's length), a rule
-    change every 40 visits (the first block before any change), a patch kept
-    for a geometric number of visits (none before ``first_switch``); the
-    visits of ``missing`` have no qvals row, their true value kept in
-    ``true_value``."""
-    rng = np.random.default_rng(seed)
-    visit = rows["well_visit_id"].to_numpy(dtype=int)
-    n = int(visit.max()) + 1
-    value = rng.uniform(0.2, 0.8, n)
-    if value_from_length:
-        first = rows.drop_duplicates("well_visit_id")
-        length = (first[vr.ARRIVAL] + first[vr.LEAVING]).to_numpy()
-        rank = np.argsort(np.argsort(length)) / max(n - 1, 1)
-        value = 0.2 + 0.6 * rank
-    true_value = value.copy()
-    uncert = rng.uniform(0.01, 0.08, n)
-    since_rule = (np.arange(n) % 40).astype(float)
-    after_rule = (np.arange(n) >= 40).astype(float)
-    entry = np.r_[True, rng.random(n - 1) < 0.15]
-    entry[1 : max(first_switch, 1)] = False
-    if first_switch:
-        entry[first_switch] = True
-    start = np.maximum.accumulate(np.where(entry, np.arange(n), 0))
-    since_patch = (np.arange(n) - start).astype(float)
-    after_patch = (start > 0).astype(float)
-    reason = np.full(n, None, dtype=object)
-    for m in missing:
-        value[m] = uncert[m] = since_rule[m] = after_rule[m] = np.nan
-        reason[m] = "session_final_visit"
-    return rows.assign(
-        **{
-            VALUE: value[visit],
-            UNCERTAINTY: uncert[visit],
-            SINCE_RULE_CHANGE: since_rule[visit],
-            AFTER_RULE_CHANGE: after_rule[visit],
-            SINCE_PATCH_SWITCH: since_patch[visit],
-            AFTER_PATCH_SWITCH: after_patch[visit],
-            "qvals_missing_reason": reason[visit],
-            "true_value": true_value[visit],
-        }
-    )
 
 
 def _cohort(
@@ -132,20 +72,17 @@ def _cohort(
     **covariates,
 ) -> dict:
     """Sessions whose counts are drawn from the clocks, a reward ratio of 1.5
-    and ``effect(rows)`` (a log rate added to every bin)."""
-    rng = np.random.default_rng(seed)
-    cohort = {}
-    for i, key in enumerate(keys):
-        rows = vs.synthetic_visit_rows(key, n_visits=n_visits, seed=seed + i, bin_s=0.1)
-        rows = _with_covariates(rows, seed + 10 + i, missing, **covariates)
-        expected = scenarios.constant_ratio(
-            rows, CLOCKS, log_ratio=LOG_RATIO, total=total
-        ).expected
-        if effect is not None:
-            expected = expected * np.exp(effect(rows))
-        rows["count"] = rng.poisson(expected).astype(float)
-        cohort[key] = vs.synthetic_cohort_rows(rows, "SWR")
-    return cohort
+    and ``effect(rows)`` (a log rate added to every bin), with the visit
+    covariates of ``with_visit_covariates(missing=missing, **covariates)``."""
+    return planted_cohort(
+        keys,
+        n_visits=n_visits,
+        total=total,
+        seed=seed,
+        effect=effect,
+        covariates={"missing": missing, **covariates},
+        bin_s=0.1,
+    )
 
 
 def _coef(fit, name: str) -> tuple[float, float]:
@@ -202,16 +139,9 @@ def test_each_question_term_builds_on_b4_and_adds_its_columns():
 def _history_cohort(n_visits: int = 60, seed: int = 5) -> dict:
     """Two sessions whose events are drawn forward (so the bins have past
     events, through the real cohort step), with synthetic visit covariates."""
-    sessions = [
-        simulate_session(key, n_visits=n_visits, seed=seed + i)
-        for i, key in enumerate(KEYS[:2])
-    ]
-    return {
-        key: dataclasses.replace(
-            rows, rows=_with_covariates(rows.rows, seed + 10 + i, first_switch=3)
-        )
-        for i, (key, rows) in enumerate(simulated_cohort(sessions, "SWR").items())
-    }
+    return drawn_cohort(
+        KEYS[:2], seed=seed, n_visits=n_visits, covariates={"first_switch": 3}
+    )
 
 
 def _unit_design(cohort: dict, model: str):
@@ -630,19 +560,18 @@ def _drifting_cohort(uncertainty_slope: float, seed: int) -> dict:
         visit = rows["well_visit_id"].to_numpy(dtype=int)
         return rows.assign(**{UNCERTAINTY: visit_uncert[visit]})
 
-    rng = np.random.default_rng(seed)
-    cohort = {}
-    for i, key in enumerate(KEYS):
-        rows = vs.synthetic_visit_rows(key, n_visits=100, seed=seed + i, bin_s=0.1)
-        rows = uncertain(_with_covariates(rows, seed + 10 + i), seed + i)
-        expected = scenarios.constant_ratio(
-            rows, CLOCKS, log_ratio=LOG_RATIO, total=3000.0
-        ).expected * np.exp(
+    return planted_cohort(
+        KEYS,
+        n_visits=100,
+        total=3000.0,
+        seed=seed,
+        effect=lambda rows: (
             _drift(rows[vr.TRIAL]) + uncertainty_slope * rows[UNCERTAINTY]
-        )
-        rows["count"] = rng.poisson(expected).astype(float)
-        cohort[key] = vs.synthetic_cohort_rows(rows, "SWR")
-    return cohort
+        ),
+        covariates={},
+        prepare=lambda rows, i, rng: uncertain(rows, seed + i),
+        bin_s=0.1,
+    )
 
 
 @pytest.mark.slow

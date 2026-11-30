@@ -1,9 +1,10 @@
 """The event-history terms of the visit rate series (``rate/event_history.py``).
 
-The cohort step's join runs on the hand-built session of ``test_visit_design``;
-the fits run on sessions whose events are drawn forward in time with a
-planted history (``tests/support/_event_history_simulation.py``) and go
-through the real cohort step. Every fitted number here is a simulation number.
+The cohort step's join runs on the hand-built session of
+``tests/support/_visit_design_session.py``; the fits run on sessions whose
+events are drawn forward in time with a planted history
+(``tests/support/_event_history_simulation.py``) and go through the real
+cohort step. Every fitted number here is a simulation number.
 """
 
 from __future__ import annotations
@@ -23,23 +24,27 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     curve_over_animals,
     history_curves,
 )
-from tests.analysis.replay_models.test_visit_design import (
-    BIN_S,
-    EXCLUDED,
-    _events,
-    _port_experiences,
-    _stop_table,
-)
 from tests.support._event_history_simulation import (
+    DIP,
+    EXCITATION,
     REAL_MIN_GAP_S,
     Planted,
+    drawn_cohort,
+    exp_kernel,
     session_tables,
     simulate_session,
     simulated_cohort,
     starts_not_at_risk,
 )
+from tests.support._visit_design_session import (
+    BIN_S,
+    EXCLUDED,
+    hand_events,
+    hand_port_experiences,
+    hand_stop_table,
+)
+from tests.support._visit_rate_cohorts import ANIMAL as ANIMAL_FIT
 
-ANIMAL_FIT = vr.VisitRateSettings(fit_by="animal")
 TERMS = (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM)
 
 
@@ -54,9 +59,9 @@ def test_the_cohort_rows_carry_the_lags_of_the_visits_past_events(kind) -> None:
     """Each in-visit bin carries the lags (s from each end) of the past events
     of its visit, of the kind modeled and of the other kind, oldest first."""
     rows = vr.cohort_rows(
-        _stop_table(),
-        _events(),
-        _port_experiences(),
+        hand_stop_table(),
+        hand_events(),
+        hand_port_experiences(),
         kind=kind,
         excluded_intervals=EXCLUDED,
         bin_s=BIN_S,
@@ -285,16 +290,6 @@ def test_an_effect_that_lasts_to_5_s_is_pulled_to_zero_there() -> None:
 # --- Fits on events drawn forward ------------------------------------------------
 
 
-def _dip(lag):
-    """A refractory dip of the same kind."""
-    return -1.5 * np.exp(-np.asarray(lag) / 0.3)
-
-
-def _excitation(lag):
-    """An excitation by the other kind."""
-    return 1.0 * np.exp(-np.asarray(lag) / 0.15)
-
-
 def _cohort(
     planted=None,
     *,
@@ -304,18 +299,15 @@ def _cohort(
     kind: str = "SWR",
     **draw,
 ):
-    sessions = [
-        simulate_session(
-            (animal, f"2020010{day}", "02_r1"),
-            n_visits=n_visits,
-            seed=1000 * seed + 10 * a + day,
-            planted=planted,
-            **draw,
-        )
-        for a, animal in enumerate(animals)
-        for day in range(2)
+    keys = [
+        (animal, f"2020010{day}", "02_r1") for animal in animals for day in range(2)
     ]
-    return simulated_cohort(sessions, kind)
+    seeds = [
+        1000 * seed + 10 * a + day for a in range(len(animals)) for day in range(2)
+    ]
+    return drawn_cohort(
+        keys, seed=seeds, n_visits=n_visits, planted=planted, kind=kind, **draw
+    )
 
 
 def _fit(cohort, model="B6", settings=ANIMAL_FIT, kind="SWR"):
@@ -335,14 +327,14 @@ def test_a_planted_dip_and_excitation_are_recovered(kind) -> None:
     the next visit."""
     planted = Planted(
         log_rate={"SWR": np.log(1.0), "No SWR": np.log(1.0)},
-        self_kernel={"SWR": _dip, "No SWR": _dip},
-        cross_kernel={"SWR": _excitation, "No SWR": _excitation},
+        self_kernel={"SWR": DIP, "No SWR": DIP},
+        cross_kernel={"SWR": EXCITATION, "No SWR": EXCITATION},
     )
     cohort = _cohort(planted, seed=1, gap_s=(0.5, 3.0), kind=kind)
     assert starts_not_at_risk(cohort) <= MAX_LOST_STARTS  # a bounded rate
     curves = history_curves(_fit(cohort, kind=kind), seed=0)
     assert (curves["kind"] == kind).all()
-    for term, truth in zip(TERMS, (_dip, _excitation), strict=True):
+    for term, truth in zip(TERMS, (DIP, EXCITATION), strict=True):
         curve = curves[curves["term"] == term]
         lag = curve["lag_s"].to_numpy()
         planted_values = truth(lag)
@@ -394,7 +386,7 @@ def test_a_units_history_fit_does_not_depend_on_other_units() -> None:
     """An animal's fit of the history term (a planted dip, so its penalty is
     chosen inside the bounds) is the same alone and beside another animal:
     its coefficients and its chosen penalty."""
-    planted = Planted(self_kernel={"SWR": _dip})
+    planted = Planted(self_kernel={"SWR": DIP})
     both = _cohort(planted, seed=2, n_visits=40, animals=("rat", "mouse"))
     alone = {k: v for k, v in both.items() if k[0] == "rat"}
     together = {r.animal: r for r in _fit(both, HISTORY_ONLY).records}
@@ -449,14 +441,12 @@ def test_the_history_curves_join_their_counts_and_band() -> None:
     )
 
 
-def _sharp(lag):
-    """A sharp excitation of the same kind, fading within a few bins."""
-    return 1.5 * np.exp(-np.asarray(lag) / 0.05)
+#: A sharp excitation of the same kind, fading within a few bins.
+_sharp = exp_kernel(1.5, 0.05)
 
 
-def _excite(lag):
-    """An excitation of the same kind, large at lag 0, fading over 0.3 s."""
-    return 1.0 * np.exp(-np.asarray(lag) / 0.3)
+#: An excitation of the same kind, large at lag 0, fading over 0.3 s.
+_excite = exp_kernel(1.0, 0.3)
 
 
 #: The most event starts a planted setting of these tests may lose for want
@@ -488,8 +478,7 @@ def test_a_runaway_setting_loses_starts_unless_a_gap_follows_each_end() -> None:
         assert (n > MAX_LOST_STARTS) if lost else n == 0, gap
 
 
-def _runaway(lag):
-    return 1.5 * np.exp(-np.asarray(lag) / 0.3)
+_runaway = exp_kernel(1.5, 0.3)
 
 
 def _fine_curve(kernel, n_sessions: int, rate: float):
