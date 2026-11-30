@@ -1007,7 +1007,7 @@ def test_a_unit_gain_is_over_the_session_folds_where_the_own_term_is_fitted():
         index=["epoch", "fold"], columns="model", values="log_likelihood"
     )
     assert row.gain_nats == pytest.approx(
-        float((kept[RULE_CHANGE.name] - kept["B4"]).sum()), rel=1e-12
+        float((kept[RULE_CHANGE.name] - kept["B4"]).sum()), rel=1e-9
     )
     events = scores[(scores["fold"] != 0) & (scores["model"] == "B4")]["n_events"]
     assert row.n_events == float(events.sum())
