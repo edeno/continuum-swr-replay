@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import NamedTuple
 
 import numpy as np
+from scipy import sparse
 from scipy.interpolate import BSpline
 
 __all__ = [
@@ -115,14 +116,19 @@ class PSplineBasis:
         np.ndarray, shape (n_rows, n_basis)
             Each row sums to one.
         """
+        return self.sparse_design(x).toarray()
+
+    def sparse_design(self, x: np.ndarray) -> sparse.csr_array:
+        """:meth:`design` as a sparse matrix (at most ``degree + 1`` values
+        other than zero in each row), shape ``(n_rows, n_basis)``."""
         clamped = np.clip(np.asarray(x, dtype=float), self.lo, self.hi)
         if clamped.size == 0:
-            return np.empty((0, self.n_basis))
+            return sparse.csr_array((0, self.n_basis))
         # The clamp keeps x inside the basis range, so scipy's range check
         # (extrapolate=False) is not needed; the basis is the same to the bit.
         return BSpline.design_matrix(
             clamped, self.knots, self.degree, extrapolate=True
-        ).toarray()
+        ).tocsr()
 
     def penalty(self, order: int = 2) -> np.ndarray:
         """The difference penalty of the coefficients, shape ``(n_basis, n_basis)``."""

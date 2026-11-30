@@ -11,6 +11,12 @@ A model is a list of terms and, for the diagonal families, an intercept:
 - :class:`LinearFunctional`: a smooth curve over lags whose column ``b`` is
   ``sum_l B_b(log l) r_l`` (``r_l`` the value at lag ``l``), with no constraint
   and the same required ``penalty``.
+- :class:`SmoothSum`: a smooth curve ``f`` of one variable that enters a row
+  as the sum of ``f`` over the row's values (a column of lists: for example
+  the lags of a bin's past events on the curve's axis), so that column ``b``
+  is ``sum_x B_b(x)``: zero for a row with no value, with no constraint and
+  the same required ``penalty``. It is a lag functional to the fitting loop
+  (kind ``"lag"``).
 - :class:`Category`: one 0/1 column for each level but the reference. A
   missing value (None or NaN) makes its row missing; any other value outside
   the levels is an error. The reference level must have rows in every fit:
@@ -46,7 +52,8 @@ records use to find them:
   ``s(<column>).<b>`` (``b`` from 0);
 - a :class:`Slope` is the term and the coefficient ``<column>``;
 - a :class:`LinearFunctional` is ``lf(<first lag column>..<last lag
-  column>)``, its columns ``lf(...).<b>``;
+  column>)``, its columns ``lf(...).<b>``; a :class:`SmoothSum` is
+  ``lf(<column>)``;
 - a :class:`Category` is the term ``<column>``, each level's coefficient
   ``<column>[<level>]``;
 - a smooth or a slope fitted for one level of a category ``by`` appends
@@ -119,6 +126,8 @@ from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+from scipy import sparse
 
 from continuum_swr_replay.tables.session_keys import SessionKey
 
@@ -138,6 +147,7 @@ __all__ = [
     "SessionDesign",
     "Slope",
     "Smooth",
+    "SmoothSum",
     "Standardization",
     "build_design",
     "copy_name",
@@ -336,6 +346,39 @@ class LinearFunctional:
 
 
 @dataclass(frozen=True)
+class SmoothSum:
+    """A cubic P-spline ``f`` of a variable over ``[lo, hi]`` (clamped
+    beyond it), entering a row as ``sum_x f(x)`` over the row's values.
+
+    ``column`` holds a list of values for each row (a ``pandas`` column of
+    ``pyarrow`` lists of floats; a missing list makes the row missing).
+    Column ``b`` of the design is ``sum_x B_b(x)`` over the row's values, so
+    a row with no value has zeros and a row with two values has the sum of
+    their basis rows. There is no sum-to-zero constraint: the curve's level
+    is the effect of one value against none.
+
+    Attributes
+    ----------
+    column : str
+    lo, hi : float
+        The range of the knots, on the variable's own scale.
+    n_basis : int
+    penalty : "none" or float
+        As :class:`Smooth`.
+    """
+
+    column: str
+    lo: float
+    hi: float
+    n_basis: int
+    penalty: Penalty
+
+    def __post_init__(self) -> None:
+        _check_penalty(self.penalty)
+        PSplineBasis(self.lo, self.hi, self.n_basis)
+
+
+@dataclass(frozen=True)
 class Slope:
     """A linear term in ``column``; with ``by``, one for each of ``levels``.
 
@@ -370,7 +413,7 @@ class Offset:
     column: str
 
 
-Term = Smooth | LinearFunctional | Category | Slope | Offset
+Term = Smooth | LinearFunctional | SmoothSum | Category | Slope | Offset
 
 
 class Standardization(NamedTuple):
@@ -441,7 +484,7 @@ class DesignTerm:
     kind : {"intercept", "level", "binary", "slope", "smooth", "lag"}
         ``level`` a level of a :class:`Category`; ``binary`` a 0/1
         :class:`Slope`; ``slope`` a continuous :class:`Slope`; ``lag`` a
-        :class:`LinearFunctional`.
+        :class:`LinearFunctional` or a :class:`SmoothSum`.
     columns : np.ndarray of int, shape (k,)
         Its design columns.
     level : tuple or None
@@ -535,6 +578,8 @@ class _Built:
         if isinstance(term, LinearFunctional):
             lags = rows[list(term.lag_columns)].to_numpy(dtype=float)
             return lags @ self.basis.design(np.log(np.asarray(term.lags, float)))
+        if isinstance(term, SmoothSum):
+            return _summed_basis(rows[term.column], self.basis, term.column)
         x = rows[term.column].to_numpy(dtype=float)
         if isinstance(term, Smooth):
             if self.level is None:
@@ -576,7 +621,9 @@ class _Built:
         """The term's basis record (C7 ``basis``); None for a term without one."""
         if self.basis is None:
             return None
-        kind = "pspline" if isinstance(self.term, Smooth) else "linear_functional"
+        kind = {Smooth: "pspline", SmoothSum: "smooth_sum"}.get(
+            type(self.term), "linear_functional"
+        )
         return {
             "kind": kind,
             "knots": self.basis.knots.tolist(),
@@ -585,6 +632,35 @@ class _Built:
             "constraint": None if self.constraint is None else self.constraint.tolist(),
             "clamp": True,
         }
+
+
+def _summed_basis(column: pd.Series, basis: PSplineBasis, name: str) -> np.ndarray:
+    """``sum_x B_b(x)`` over each row's values of a column of lists, shape
+    ``(n_rows, n_basis)``; NaN for a missing list or a value not finite.
+
+    The basis rows of all the values are summed into their rows by a sparse
+    product (the rows' incidence times the sparse basis), so no array of
+    values by basis functions is formed.
+    """
+    dtype = column.dtype
+    if not (isinstance(dtype, pd.ArrowDtype) and pa.types.is_list(dtype.pyarrow_dtype)):
+        raise ValueError(f"{name}: a smooth sum reads a column of lists, not {dtype}")
+    lists = pa.array(column.array)
+    if isinstance(lists, pa.ChunkedArray):
+        lists = lists.combine_chunks()
+    lengths = lists.value_lengths().fill_null(0).to_numpy(zero_copy_only=False)
+    values = lists.flatten().to_numpy(zero_copy_only=False).astype(float)
+    finite = np.isfinite(values)
+    indptr = np.concatenate([[0], np.cumsum(lengths)])
+    incidence = sparse.csr_matrix(
+        (finite.astype(float), np.arange(values.size), indptr),
+        shape=(len(column), values.size),
+    )
+    out = (incidence @ basis.sparse_design(np.where(finite, values, 0.0))).toarray()
+    row_of = np.repeat(np.arange(len(column)), lengths)
+    out[row_of[~finite]] = np.nan
+    out[lists.is_null().to_numpy(zero_copy_only=False)] = np.nan
+    return out
 
 
 def _coded(category: Category) -> list:
@@ -646,7 +722,7 @@ def _build_term(
     terms' columns numbered from 0 within the piece."""
     if isinstance(term, Category):
         return [_build_category(term, levels)]
-    if isinstance(term, LinearFunctional):
+    if isinstance(term, LinearFunctional | SmoothSum):
         return [_build_lag(term)]
     by_levels = term.levels if term.by is not None else (None,)
     if isinstance(term, Smooth):
@@ -670,9 +746,13 @@ def _build_category(term: Category, levels: _Levels) -> _Built:
     return _Built(term.column, term, kinds, penalty=_identity(term))
 
 
-def _build_lag(term: LinearFunctional) -> _Built:
-    """A lag functional: its basis over the log lags."""
-    name = f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
+def _build_lag(term: LinearFunctional | SmoothSum) -> _Built:
+    """A lag functional: its basis over the log lags (a smooth sum: over its
+    variable)."""
+    if isinstance(term, SmoothSum):
+        name = f"lf({term.column})"
+    else:
+        name = f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
     kind = DesignTerm(name, name, "lag", np.arange(term.n_basis))
     penalty = None if term.penalty == "none" else basis.penalty()

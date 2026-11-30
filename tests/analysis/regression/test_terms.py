@@ -6,6 +6,7 @@ import re
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import pytest
 
 from continuum_swr_replay.analysis.regression.likelihoods import (
@@ -28,6 +29,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
+    SmoothSum,
     _refuse_small,
     _small_terms,
     build_design,
@@ -241,6 +243,51 @@ def test_linear_functional_matches_explicit_sum(rate_sessions) -> None:
     np.testing.assert_array_equal(block.columns, np.arange(8))
     np.testing.assert_array_equal(design.log_penalties, [1.0])
     assert design.basis_record()["lf(lag_1..lag_10)"]["constraint"] is None
+
+
+def _lists(values: list[list[float] | None]) -> pd.Series:
+    """A column of lists of floats (``pyarrow``), None a missing row."""
+    return pd.Series(
+        pd.arrays.ArrowExtensionArray(pa.array(values, type=pa.list_(pa.float64())))
+    )
+
+
+def test_a_smooth_sum_is_the_sum_of_the_basis_over_each_rows_values() -> None:
+    """Column ``b`` of a smooth sum is ``sum_x B_b(x)`` over the row's values:
+    zero for a row with none, the basis row for one value, the sum of the two
+    basis rows for two; clamped beyond the range like a smooth; a missing
+    list is a missing row. There is no constraint; the penalty is the
+    difference penalty of the basis."""
+    values = [[], [0.3], [1.7], [0.3, 1.7], [-1.0, 9.0], None]
+    rows = pd.DataFrame({"h": _lists(values), "exposure": 1.0})
+    term = SmoothSum("h", 0.0, 2.0, 7, 1.5)
+    design = build_design([term, Offset("exposure")], rows, intercept=False)
+    built = design.build(rows)
+    X = built.X
+    basis = PSplineBasis(0.0, 2.0, 7)
+    np.testing.assert_array_equal(X[0], np.zeros(7))
+    np.testing.assert_allclose(X[1], basis.design(np.array([0.3]))[0], atol=1e-15)
+    np.testing.assert_allclose(X[3], X[1] + X[2], atol=1e-15)
+    np.testing.assert_allclose(X[4], basis.design(np.array([0.0, 2.0])).sum(axis=0))
+    np.testing.assert_array_equal(built.missing, [False] * 5 + [True])
+    assert design.columns == ("h", "exposure")
+    assert design.coef_names == tuple(f"lf(h).{b}" for b in range(7))
+    (term_built,) = design.terms
+    assert term_built.kind == "lag" and term_built.name == "lf(h)"
+    (block,) = design.blocks
+    np.testing.assert_array_equal(block.S, basis.penalty())
+    np.testing.assert_array_equal(design.log_penalties, [1.5])
+    record = design.basis_record()["lf(h)"]
+    assert record["kind"] == "smooth_sum" and record["constraint"] is None
+    # a subset of the rows (a sliced column) gives the subset's rows
+    part = rows.iloc[2:5].reset_index(drop=True)
+    np.testing.assert_allclose(design.build(part).X, X[2:5], atol=1e-15)
+
+
+def test_a_smooth_sum_needs_a_column_of_lists() -> None:
+    rows = pd.DataFrame({"h": [0.1, 0.2]})
+    with pytest.raises(ValueError, match="lists"):
+        build_design([SmoothSum("h", 0.0, 1.0, 5, 1.0)], rows, intercept=False)
 
 
 def test_standardization_ddof0_and_centering(content_sessions) -> None:
