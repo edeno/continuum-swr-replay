@@ -1519,6 +1519,76 @@ What it supersedes:
 
 **Open (the author's notes, for the lead).** The simulation of the steps' curves is not built.
 
+### Thirty-third round (lead, 2026-11-29, PST): the rule change and the patch switch; the visit covariates
+
+The lead's words (the decisions D24 and D27 of
+`.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, quoted from there):
+
+- D24, two more questions: 12:08: "Both questions make sense to ask" (to: does the rate change after the
+  reward rule changes (trials since the covert change), and on the first visits after a patch switch).
+- D27, their form: 12:45: "Curve for both new terms" (to: the form "can be a straight slope, a step, or a
+  short curve").
+
+What is built (`analysis/replay_models/rate/visit_covariates.py`, `visit_rate.py`):
+
+- The visit covariates: value (`reward_belief_mean_chosen_arm_preoutcome`), uncertainty
+  (`reward_belief_variance_chosen_arm_preoutcome`), the trials since the rule change
+  (`trials_since_block_change`) and the visits since the animal entered the present patch
+  (`visits_since_patch_entry`, built from the port experiences' patches; the stored peri-switch index
+  covers a window around a switch and reads future switches), one value per visit, joined to the bins one
+  to one by the cohort step. The terms `value`, `uncert`, `rew:value`, `s(since_rule_change)` and
+  `s(since_patch_switch)` are built; the question models are still refused because the base B6 has the
+  history terms, which are not built. Each question's terms are fitted and tested on B4
+  (`visit_rate.on_b4`).
+- The timing: on a bin inside the visit the values of the visited well (post-choice) and `rew` (an
+  outcome on the bin clock, 0 until the pump onset) are admitted (`assert_predictor_timing(...,
+  in_visit_bin=True)`); every post-outcome column is refused there, and at any other grain the default
+  gate refuses `rew`. The design builder checks every term's timing.
+
+**The author's choices (not the lead's words):**
+
+- `rew:value` uses the value centered on the unit's mean over its visits (the author's choice: the
+  standard form; `rew` keeps its meaning as the reward effect at the unit's mean value). The constant is
+  recorded. It spans the same model as the raw product.
+- The two curves are on the axis `log(1 + n)` with the knots even on it, over 0 to 100, clamped beyond
+  (the author's choice for now, the same idea as log time; the range is the author's too, from the counts
+  of the analyzed visits).
+- A missing visit covariate (a visit with no qvals row: mostly each session's final visit, almost all
+  omissions, so the missingness depends on the outcome) is kept at the neutral value: value and
+  uncertainty at the unit's mean over its visits, no contribution of the rule-change curve. This is the
+  author's reading of D29 ("an earlier outcome that does not exist counts as neutral") by analogy, not the
+  lead's decision; each record counts these visits, bins and at-risk seconds by reason.
+- The value and uncertainty slopes are fitted as every continuous slope of the shared fitter, per SD of
+  the unit's bins, with the weak penalty in that unit; `visit_rate.slope_readings` gives them per that SD,
+  per raw unit and per SD of the unit's visits. Which scale is reported is the lead's choice, open.
+
+- Each count curve has a level: a 0/1 term "after the session's first real rule change"
+  ("after its first patch switch") with the weak penalty, and the curve centered over the rows where it
+  applies, as `rew` and `s(t_arr, by = rew)`; the reader gives the total effect (level plus curve) with its
+  band, and the level alone (`visit_rate_statistics.count_effect_curves`). Without the level a lasting step
+  after a change had nowhere to go (the review's probe: a planted step of +0.5 left a curve of range 0.07);
+  with it the step is recovered.
+- What the form can tell apart: the level after a change is told apart from the drift only by the jump at
+  the change. The form not built (the curve from the session's start) would have made the rule-change count
+  the visit index plus a constant in the session's first block (about 37 % of visits), so that in the joint
+  model `s(since_rule_change)` and `s(trial)` were the same curve there.
+- The neutral filling is not neutral in content: the filled visits are almost all omissions (99.6 %), and
+  omission visits have a lower mean value than rewarded ones (0.470 against 0.563, design counts of the
+  review), so the filled value (the unit's mean) is a little high for them; they are about 0.5 % of visits.
+  The filled bins enter the bin SD by which the fitter scales the slope, but not the centering constant of
+  `rew:value` or the visit SD, which are over the visits with a value. No indicator term is added.
+- A unit whose rows cannot give a term (no visit with the covariate, or the covariate the same on every
+  visit) gets a record with the reason in `no_fit`; the other units are fitted.
+- The drift's range is 0 to 300 visits (the largest visit index of the analyzed visits is 279), the knots
+  20 visits apart as before: the author's number.
+
+**Decided (D32 of the plan; lead, 2026-11-29, 18:14):** "neutral - the curve applies only after a real
+change." (to: the curve applies only after the session's first real rule change (or patch switch), the
+earlier visits staying in the model with no contribution, described to the lead as the two-part form, a
+level after a real change plus the curve; or the curve from the session's start). Built for both terms
+as the only form: the setting that held both forms (`first_segment`, with an undecided default that
+refused the two models) is removed, and with it the form from the session's start.
+
 ## 10. Left to the builder
 
 File and function names inside `analysis/regression/`; the tolerance values; the number of basis functions

@@ -110,6 +110,11 @@ them. It combines spatial memory with probabilistic decision-making.
     patches around the track.
 - **Run sessions**: 180 trials (n=4 animals) with 3 contingencies × 60
   trials, or 160 trials (n=1 animal) with 2 contingencies × 80 trials.
+  *Note (2026-11-29, counts from `qvals_table`'s `trials_since_block_change`, not a protocol
+  statement):* the tables disagree with the 80-trial sentence. chimi's sessions have about 200 trials in
+  two blocks of 100 (40 completed blocks of 100 trials; a few of 108 to 140); the other four animals
+  have three blocks of 60, and one block of 100 trials each in j16, senor and wilbur. No block of 80
+  trials is in the tables. Which is right is not settled here.
 - **Daily structure**: 7 or 8 run sessions (~20 min each) interleaved
   with ≥30-minute rest sessions in a rest box. Each day starts and ends
   with a rest session.

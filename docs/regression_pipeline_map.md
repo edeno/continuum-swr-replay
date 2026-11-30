@@ -1490,6 +1490,12 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 `build_parser`, `main`
 
+### `scripts/replay_models/rate/check_visit_covariate_collinearity.py`
+
+The collinearity gate of the rate series' covariates, on the analyzed visits.
+
+`input_paths`, `output_paths`, `epoch_id`, `cached_experiences`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`, `main`
+
 ### `scripts/replay_models/rate/describe_visit_clocks.py`
 
 Model-free event-start rates on the three visit clocks, per kind and animal.
@@ -1586,11 +1592,23 @@ Model-free event-start rates on the three visit clocks, and how stops end.
 
 `visit_clock_rate_curves`, `stop_end_kind_counts`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/visit_covariate_gate.py`
+
+The collinearity gate of the rate series: the covariates alone, before a fit.
+
+`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/visit_covariates.py`
+
+The visit covariates of the rate series: one row per analyzed well visit.
+
+`visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `curve_terms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `VisitRateFit`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 
@@ -1608,7 +1626,7 @@ The visit rate series' scenario list for the simulation engine: step B2.
 
 The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `unit_estimands`, `settings_id`, `summarize_estimands`, `clock_curves`, `lag_curves`, `reward_effect_curves`, `lag_curve_band`, `reward_effect_band`
+`axis_count_table`, `unit_estimands`, `settings_id`, `summarize_estimands`, `clock_curves`, `lag_curves`, `reward_effect_curves`, `count_effect_curves`, `lag_curve_band`, `reward_effect_band`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 

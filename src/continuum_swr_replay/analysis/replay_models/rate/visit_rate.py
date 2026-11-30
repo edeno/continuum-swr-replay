@@ -63,9 +63,41 @@ does not depend on the other units in the run.
 
 The cohort step (:func:`cohort_rows`): ``visit_timebins`` of a session and
 kind -> ``select_visit_context`` (the only filter of the bins) -> the outcome
-columns. At the fit, a model's rows are the bins with every column it reads
-(:func:`model_rows`), counted; every model of the series reads every
+columns -> with ``qvals``, each bin's visit covariates
+(``visit_covariates``: value, uncertainty, the trials since the rule change,
+the visits since the patch entry and their flags, one to one). At the fit, a
+model's rows are the bins with every column it reads (:func:`model_rows`),
+counted; a missing visit covariate does not drop a bin
+(:data:`NEUTRAL_FILLED`): the unit step (:func:`unit_rows`) sets it to the
+neutral value and counts it, so every model of the series reads every
 in-visit bin. No bin is dropped for its time since arrival.
+
+The question terms that read a visit covariate (the unit step builds their
+columns on the unit's rows):
+
+- ``value`` and ``uncert``: one slope each, with the weak penalty. As every
+  continuous slope of the shared fitter, the column enters divided by its SD
+  over the unit's bins (the convention's "per SD"; the prior SD is in that
+  unit); :func:`slope_readings` gives each slope per that SD, per raw unit
+  (probability, probability squared) and per SD of the unit's visits. Which
+  is reported is not chosen here.
+- ``rew:value``: ``rew`` times the value less the unit's mean value over its
+  visits (:data:`REW_X_VALUE`; the constant is recorded), so that ``rew``
+  stays the reward effect at the unit's mean value.
+- ``s(since_rule_change)``, ``s(since_patch_switch)``: each a level and a
+  curve, applying only after the session's first real change or switch
+  (DECIDED, lead, 2026-11-29, 18:14: "neutral - the curve applies only after
+  a real change."): a 0/1 term after the change with the weak penalty, and a
+  curve on ``log(1 + n)`` (:data:`COUNT_BASES`, the penalty chosen by REML),
+  zero where it does not apply (:data:`APPLIES`: before the first change, or
+  where the count is missing) and summing to zero over the rows where it
+  does, as ``rew`` and the reward-effect curve.
+
+The question models of :data:`MODELS` have the base B6, whose history terms
+are not built; :func:`on_b4` gives a question's model on B4, the test path by
+which its terms are built and fitted now. Every term's predictors pass the
+timing check when it is built (:func:`terms_of`).
+
 The two clocks that count down reference the future
 (``covariate_timing.FUTURE_REFERENCING``): this model describes; it does not
 predict.
@@ -96,7 +128,11 @@ from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.sessions import SessionKey, fit_sessions
+from continuum_swr_replay.analysis.regression.sessions import (
+    NOT_FITTED,
+    SessionKey,
+    fit_sessions,
+)
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
@@ -109,10 +145,27 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
 )
-from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns, unit_key
+from continuum_swr_replay.tables.session_keys import (
+    FitBy,
+    fit_by_columns,
+    unit_fields,
+    unit_key,
+)
 
+from ..covariate_timing import assert_predictor_timing
 from ..fit_by import BEHAVIOR_FIT_BY
 from ..visit_design import EVENT_KINDS, visit_timebins
+from .visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNCERTAINTY,
+    VALUE,
+    attach_visit_covariates,
+    visit_covariates,
+)
+from .visit_covariates import TRIAL as _VISIT_INDEX
 
 __all__ = [
     "ARRIVAL",
@@ -120,8 +173,22 @@ __all__ = [
     "AXIS_CONSTANT_S",
     "AXIS_CONSTANT_SENSITIVITY_S",
     "AXIS_COUNTS",
+    "APPLIES",
     "BASE",
     "BASELINE",
+    "COUNT_BASES",
+    "COUNT_TERMS",
+    "LOG_COUNT",
+    "NEUTRAL_FILLED",
+    "REW_X_VALUE",
+    "DERIVED_TIMING",
+    "READ_SLOPES",
+    "UnitNotFitted",
+    "count_effect_rows",
+    "on_b4",
+    "slope_readings",
+    "timing_atoms",
+    "unit_rows",
     "CLOCK_BASES",
     "DRIFT_BASIS",
     "DRIFT_TERM",
@@ -191,8 +258,22 @@ PAST_OUTCOME_COLUMNS: tuple[str, ...] = tuple(
     f"past_visit_reward_lag_{j}" for j in range(1, REWARD_HISTORY_N_LAGS + 1)
 )
 #: The visit's place among the session's port experiences (0 the initial
-#: one): the axis of the drift over the session.
-TRIAL = "visit_index"
+#: one): the axis of the drift over the session (``visit_covariates.TRIAL``;
+#: :func:`outcome_columns` makes it).
+TRIAL = _VISIT_INDEX
+#: ``rew`` times the value centered on the unit's mean over its visits
+#: (:func:`unit_rows` makes it): the column of ``rew:value``.
+REW_X_VALUE = "reward_this_visit_x_value_centered"
+#: The covariates a missing value of which is set to the neutral value at the
+#: unit (:func:`unit_rows`) in place of dropping the bin: value and
+#: uncertainty to the unit's mean over its visits, the rule-change count to
+#: no contribution of its curve.
+NEUTRAL_FILLED: tuple[str, ...] = (
+    VALUE,
+    UNCERTAINTY,
+    SINCE_RULE_CHANGE,
+    AFTER_RULE_CHANGE,
+)
 #: The bin's at-risk seconds, the Poisson offset's column.
 EXPOSURE = "exposure"
 #: The bin's event starts of the kind, the response.
@@ -231,8 +312,40 @@ LAG_N_BASIS = 8
 LAGS: tuple[int, ...] = tuple(range(1, REWARD_HISTORY_N_LAGS + 1))
 
 #: The drift over the session: the visit index's range and number of basis
-#: functions (beyond the range the curve is flat).
-DRIFT_BASIS: tuple[float, float, int] = (0.0, 400.0, 23)
+#: functions (beyond the range the curve is flat). The range is the author's
+#: number, from the data: the largest visit index of the analyzed visits is
+#: 279 (2026-11-29), so 0 to 300 visits, the knots 20 visits apart.
+DRIFT_BASIS: tuple[float, float, int] = (0.0, 300.0, 18)
+
+#: The two curves over a count of trials or visits, by the count's column:
+#: the count's range and the number of basis functions. The axis is
+#: ``log(1 + n)`` with the knots even on it (the author's choice, as for log
+#: time: most visits and any fast change are in the first few trials); beyond
+#: ``hi`` the count is clamped (the curve is flat). The range is set from the
+#: counts of the analyzed visits: 0.5 % of them are at 100 trials since the
+#: rule change or more (chimi's blocks of 100), 3.0 % at 100 visits since the
+#: patch entry or more.
+COUNT_BASES: dict[str, tuple[float, float, int]] = {
+    SINCE_RULE_CHANGE: (0.0, 100.0, 12),
+    SINCE_PATCH_SWITCH: (0.0, 100.0, 12),
+}
+#: Each count's column on the axis ``log(1 + n)`` (:func:`unit_rows`).
+LOG_COUNT: dict[str, str] = {
+    SINCE_RULE_CHANGE: "log1p_trials_since_block_change",
+    SINCE_PATCH_SWITCH: "log1p_visits_since_patch_entry",
+}
+#: Each count curve's ``by``: 1 on the rows where the curve applies
+#: (:func:`unit_rows`), else 0, where the curve is zero.
+APPLIES: dict[str, str] = {
+    SINCE_RULE_CHANGE: "rule_change_curve_applies",
+    SINCE_PATCH_SWITCH: "patch_switch_curve_applies",
+}
+_AFTER = {SINCE_RULE_CHANGE: AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH}
+#: The term key of each count curve.
+COUNT_TERMS: dict[str, str] = {
+    "s(since_rule_change)": SINCE_RULE_CHANGE,
+    "s(since_patch_switch)": SINCE_PATCH_SWITCH,
+}
 
 #: The log penalty a curve starts its fit at, before REML chooses its own.
 _START_LOG_PENALTY = REML_GRID_CENTER
@@ -333,6 +446,9 @@ class TermDefinition:
         built yet.
     missing : str
         What is not built yet (empty for a built term).
+    descriptive : bool
+        The term references the future (a clock that counts down): it is
+        checked with ``descriptive=True``, and the model describes.
     """
 
     key: str
@@ -340,6 +456,7 @@ class TermDefinition:
     reads: tuple[str, ...] = ()
     build: Callable[[VisitRateSettings], list[Term]] | None = None
     missing: str = ""
+    descriptive: bool = False
 
     def __post_init__(self) -> None:
         if (self.build is None) == (not self.missing):
@@ -350,6 +467,35 @@ class TermDefinition:
 
 class NotBuiltError(ValueError):
     """A model has a term whose covariate or design is not built yet."""
+
+
+class UnitNotFitted(ValueError):
+    """A unit's rows cannot give a term of the model: no visit of the unit has
+    the covariate, or the covariate is constant there. The unit gets a record
+    with the reason in ``no_fit``; the other units are fitted."""
+
+
+def _count_smooth(count: str, settings: VisitRateSettings) -> list[Term]:
+    """A count curve on ``log(1 + n)``, zero where it does not apply
+    (``by`` :data:`APPLIES`, the curve summing to zero over the rows where it
+    applies), at the REML start penalty, after a level: a 0/1 slope on
+    :data:`APPLIES` (after the session's first real change or switch) with the
+    weak penalty, so a lasting step after the change is the level, and the
+    curve is how the effect changes with the count (as ``rew`` and the
+    reward-effect curve)."""
+    lo, hi, n_basis = COUNT_BASES[count]
+    return [
+        Slope(APPLIES[count], settings.weak_log_penalty),
+        Smooth(
+            LOG_COUNT[count],
+            float(np.log1p(lo)),
+            float(np.log1p(hi)),
+            n_basis,
+            _START_LOG_PENALTY,
+            by=Category(APPLIES[count], (0, 1), 0, "none"),
+            levels=(1,),
+        ),
+    ]
 
 
 def _clock_smooth(clock: str, settings: VisitRateSettings, **by) -> Smooth:
@@ -379,11 +525,6 @@ _HISTORY_MISSING = _not_built(
     "the lags from the past events of the bin's stop "
     "(visit_design.past_events_in_stop) are not joined to the bins, and the "
     "history term (a curve over lag for each kind of past event) is not defined"
-)
-_VALUE_MISSING = _not_built(
-    "the value of the visited well (reward_belief_mean_chosen_arm_preoutcome) is "
-    "not joined to the bins; its timing check (covariate_timing) and the "
-    "collinearity gate are not run"
 )
 
 #: Every term of the series, by its key.
@@ -423,6 +564,7 @@ TERMS: dict[str, TermDefinition] = {
             "a curve over time until the final poke-out",
             reads=(LEAVING,),
             build=lambda settings: [_clock_smooth(LEAVING, settings)],
+            descriptive=True,
         ),
         TermDefinition(
             "s(lag, by = H_self)",
@@ -450,12 +592,19 @@ TERMS: dict[str, TermDefinition] = {
             ],
         ),
         TermDefinition(
-            "value", "the value of the visited well", missing=_VALUE_MISSING
+            "value",
+            "the value of the visited well (the belief mean before the outcome, "
+            "probability; the weak penalty)",
+            reads=(VALUE,),
+            build=lambda settings: [Slope(VALUE, settings.weak_log_penalty)],
         ),
         TermDefinition(
             "rew:value",
-            "the outcome times the value of the visited well",
-            missing=_VALUE_MISSING,
+            "the outcome times the value of the visited well centered on the "
+            "unit's mean over its visits (the weak penalty), so that rew is the "
+            "reward effect at the unit's mean value",
+            reads=(REWARD, VALUE),
+            build=lambda settings: [Slope(REW_X_VALUE, settings.weak_log_penalty)],
         ),
         TermDefinition(
             "s(trial)",
@@ -468,30 +617,23 @@ TERMS: dict[str, TermDefinition] = {
         ),
         TermDefinition(
             "uncert",
-            "the uncertainty of the belief about the visited well",
-            missing=_not_built(
-                "the uncertainty of the visited well "
-                "(reward_belief_variance_chosen_arm_preoutcome) is not joined to "
-                "the bins; its timing check and the collinearity gate are not run"
-            ),
+            "the uncertainty of the belief about the visited well (its variance, "
+            "probability squared; the weak penalty)",
+            reads=(UNCERTAINTY,),
+            build=lambda settings: [Slope(UNCERTAINTY, settings.weak_log_penalty)],
         ),
         TermDefinition(
             "s(since_rule_change)",
-            "a curve over the trials since the reward rule changed",
-            missing=_not_built(
-                "trials_since_block_change is not joined to the bins; its timing "
-                "check and the collinearity gate are not run; its range is not set"
-            ),
+            "a curve over the trials since the reward rule changed, on log(1 + n)",
+            reads=(SINCE_RULE_CHANGE, AFTER_RULE_CHANGE),
+            build=lambda settings: _count_smooth(SINCE_RULE_CHANGE, settings),
         ),
         TermDefinition(
             "s(since_patch_switch)",
-            "a curve over the trials since the animal entered the present patch",
-            missing=_not_built(
-                "the count of trials since the animal entered the present patch is "
-                "not built (periswitch_index_trials covers a window around a "
-                "switch only); its timing check and the collinearity gate are not "
-                "run"
-            ),
+            "a curve over the visits since the animal entered the present patch, "
+            "on log(1 + n)",
+            reads=(SINCE_PATCH_SWITCH, AFTER_PATCH_SWITCH),
+            build=lambda settings: _count_smooth(SINCE_PATCH_SWITCH, settings),
         ),
     )
 }
@@ -629,10 +771,47 @@ def _series() -> dict[str, SeriesModel]:
 MODELS: dict[str, SeriesModel] = _series()
 
 
-def _model(model: str) -> SeriesModel:
+def _model(model: str | SeriesModel) -> SeriesModel:
+    if isinstance(model, SeriesModel):
+        return model
     if model not in MODELS:
         raise ValueError(f"model must be one of {list(MODELS)}: {model!r}")
     return MODELS[model]
+
+
+def on_b4(question: str) -> SeriesModel:
+    """A question's model with B4 in place of the base: the test path.
+
+    The base B6 has the history terms of B5 and B6, which are not built yet,
+    so no question's model of :data:`MODELS` builds. Until they are, a
+    question's own terms are built, fitted and tested on B4 through this
+    model (named ``"<question> on B4"``), which every function that takes a
+    model accepts in place of a name. It is not a model of the series: no
+    record of a real fit is made of it.
+
+    Parameters
+    ----------
+    question : str
+        A question's model of :data:`MODELS` (layer ``"question"``).
+
+    Returns
+    -------
+    SeriesModel
+        B4's terms and the terms the question's model adds to the base (for
+        Q-uncertainty-drift, the drift's and the uncertainty's).
+    """
+    spec = _model(question)
+    if spec.layer != "question":
+        raise ValueError(f"{question!r} is not a question's model")
+    base = set(MODELS[BASE].terms)
+    added = tuple(t for t in spec.terms if t not in base)
+    return SeriesModel(
+        f"{question} on B4",
+        "question",
+        spec.question,
+        (*MODELS["B4"].terms, *added),
+        "B4",
+    )
 
 
 def _names(terms: Sequence[Term]) -> list[str | None]:
@@ -660,18 +839,55 @@ def curve_terms(terms: Sequence[Term]) -> tuple[str, ...]:
     return tuple(name for name in _names(terms) if name is not None)
 
 
+#: The columns the series builds from others -> the predictors whose timing
+#: they carry, in the catalog's names (:func:`timing_atoms`).
+DERIVED_TIMING: dict[str, tuple[str, ...]] = {
+    LOG_ARRIVAL: (ARRIVAL,),
+    LOG_LEAVING: (LEAVING,),
+    REW_X_VALUE: (REWARD, VALUE),
+    LOG_COUNT[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
+    LOG_COUNT[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
+    APPLIES[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
+    APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
+}
+
+
+def timing_atoms(terms: Sequence[Term]) -> list[str]:
+    """The predictors whose timing the built regression terms carry: every
+    column a term reads (a slope's, a smooth's and its ``by``'s, a lag
+    functional's lags), a derived column by :data:`DERIVED_TIMING`. The
+    offset is not a predictor."""
+    columns: list[str] = []
+    for term in terms:
+        if isinstance(term, Offset):
+            continue
+        if isinstance(term, LinearFunctional):
+            columns += list(term.lag_columns)
+            continue
+        columns.append(term.column)
+        if getattr(term, "by", None) is not None:
+            columns.append(term.by.column)
+    atoms = [a for c in columns for a in DERIVED_TIMING.get(c, (c,))]
+    return list(dict.fromkeys(atoms))
+
+
 def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
     """The regression terms of a list of term keys: the offset, then each
     term's, in order; a curve of ``settings.held_log_penalties`` at its held
     log penalty.
+
+    The columns each built term reads (:func:`timing_atoms`) pass
+    ``covariate_timing.assert_predictor_timing`` on a bin inside the visit
+    (``in_visit_bin=True``; ``descriptive=True`` for a clock that counts
+    down); a column the catalog does not classify is refused.
 
     Raises
     ------
     NotBuiltError
         If a term is not built yet, naming every such term and what it needs.
     ValueError
-        If a key is not a term of :data:`TERMS`, or a held penalty names no
-        curve of the terms.
+        If a key is not a term of :data:`TERMS`, a held penalty names no
+        curve of the terms, or a term's timing is refused.
     """
     unknown = [k for k in keys if k not in TERMS]
     if unknown:
@@ -681,7 +897,11 @@ def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
         raise NotBuiltError("; ".join(missing))
     out: list[Term] = [Offset(EXPOSURE)]
     for key in keys:
-        out += TERMS[key].build(settings)
+        built = TERMS[key].build(settings)
+        assert_predictor_timing(
+            timing_atoms(built), in_visit_bin=True, descriptive=TERMS[key].descriptive
+        )
+        out += built
     held = dict(settings.held_log_penalties or {})
     names = _names(out)
     unknown_held = sorted(set(held) - {n for n in names if n is not None})
@@ -702,7 +922,7 @@ def _with_penalty(term: Smooth | LinearFunctional, log_penalty: float) -> Term:
     return replace(term, penalty=log_penalty)
 
 
-def model_terms(model: str, settings: VisitRateSettings) -> list[Term]:
+def model_terms(model: str | SeriesModel, settings: VisitRateSettings) -> list[Term]:
     """A model's regression terms (:func:`terms_of` of its entry in
     :data:`MODELS`).
 
@@ -716,22 +936,41 @@ def model_terms(model: str, settings: VisitRateSettings) -> list[Term]:
     try:
         return terms_of(spec.terms, settings)
     except NotBuiltError as error:
-        raise NotBuiltError(f"model {model} cannot be built: {error}") from None
+        raise NotBuiltError(f"model {spec.name} cannot be built: {error}") from None
 
 
-def model_reads(model: str) -> tuple[str, ...]:
+def model_reads(model: str | SeriesModel) -> tuple[str, ...]:
     """The cohort rows' columns a model reads: the exposure, the response and
     its terms' columns."""
     reads = [c for key in _model(model).terms for c in TERMS[key].reads]
     return tuple(dict.fromkeys([EXPOSURE, RESPONSE, *reads]))
 
 
+#: The simple coefficients that are read: each carries the weak penalty
+#: (``support.require_tested_penalized``).
+READ_SLOPES: tuple[str, ...] = (
+    REWARD,
+    VALUE,
+    UNCERTAINTY,
+    REW_X_VALUE,
+    *APPLIES.values(),
+)
+
+
+def _require_weak_penalty(design: Design, keys: Sequence[str]) -> None:
+    read = tuple(c for c in READ_SLOPES if c in design.coef_names)
+    if read:
+        require_tested_penalized(design, read)
+
+
 def build_visit_rate_design(
-    model: str, rows: pd.DataFrame, settings: VisitRateSettings
+    model: str | SeriesModel, rows: pd.DataFrame, settings: VisitRateSettings
 ) -> Design:
     """A model's design on the rows given (one unit's model rows, for the
-    fit; :func:`model_rows`): each curve sums to zero over these rows (the
-    reward-effect curve over those with ``rew`` 1), and ``rew`` carries the
+    fit; :func:`model_rows`, prepared by :func:`unit_rows` when the model
+    reads a visit covariate): each curve sums to zero over these rows (the
+    reward-effect curve over those with ``rew`` 1, a count curve over those
+    where it applies), and every simple coefficient that is read carries the
     weak penalty (checked by ``support.require_tested_penalized``).
 
     Raises
@@ -742,8 +981,7 @@ def build_visit_rate_design(
     design = build_design(
         model_terms(model, settings), rows, intercept=True, baseline=BASELINE
     )
-    if "rew" in _model(model).terms:
-        require_tested_penalized(design, (REWARD,))
+    _require_weak_penalty(design, _model(model).terms)
     return design
 
 
@@ -815,6 +1053,90 @@ def lag_curve_rows(design: Design) -> np.ndarray:
     return out
 
 
+def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
+    """A simple coefficient of each unit's fit, on each scale it can be read.
+
+    The fitter enters a continuous slope divided by its SD over the unit's
+    pooled rows (bins, ``Design.standardization_record``; the convention's
+    "per SD"), and the weak penalty's prior SD is in that unit. Which scale a
+    slope is reported on is not chosen here: the reader takes one.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+    column : str
+        A slope's column (``VALUE``, ``UNCERTAINTY``, :data:`REW_X_VALUE`).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit: ``animal``, ``unit_key``, ``status``,
+        ``per_bin_sd`` and ``se_per_bin_sd`` (the fitted coefficient),
+        ``bin_sd`` (1 for a 0/1 column), ``per_raw_unit`` and
+        ``se_per_raw_unit``, and, where the unit step recorded it
+        (``covariate_scale``: value and uncertainty), ``visit_sd`` (the SD
+        over the unit's visits) with ``per_visit_sd`` and ``se_per_visit_sd``.
+        The product :data:`REW_X_VALUE` has no visit SD: ``rew`` is on the
+        bin clock, so the product has no one value per visit (NaN). A unit
+        without the coefficient, or not fitted, has NaN.
+
+    The weak prior (SD 2) acts per SD over the unit's bins, so its width in
+    raw units differs between units (the raw width is 2 divided by
+    ``bin_sd``).
+    """
+    rows = []
+    for record in fit.records:
+        design = fit.design_of(record)
+        if design is None:
+            rows.append(
+                {
+                    "animal": record.animal,
+                    "unit_key": record.unit_key,
+                    "status": record.status,
+                }
+            )
+            continue
+        entry = {
+            "animal": record.animal,
+            "unit_key": record.unit_key,
+            "status": record.status,
+        }
+        if column in design.coef_names and column in record.coef_names:
+            j = record.coef_names.index(column)
+            b, se = float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
+        else:
+            b = se = np.nan
+        sd = design.standardization_record().get(column, {}).get("sd", 1.0)
+        visit = record.model_settings.get("covariate_scale", {}).get(column, {})
+        visit_sd = visit.get("visit_sd", np.nan)
+        entry |= {
+            "per_bin_sd": b,
+            "se_per_bin_sd": se,
+            "bin_sd": float(sd),
+            "per_raw_unit": b / sd,
+            "se_per_raw_unit": se / sd,
+            "visit_sd": float(visit_sd),
+            "per_visit_sd": b / sd * visit_sd,
+            "se_per_visit_sd": se / sd * visit_sd,
+        }
+        rows.append(entry)
+    return pd.DataFrame(rows)
+
+
+def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarray:
+    """The rows of the coefficient vector that give a count curve's total
+    effect at each count of ``grid`` (trials or visits): the level after the
+    session's first real change (the slope on :data:`APPLIES`) plus the curve
+    there, the log rate ratio of a bin where the curve applies
+    against one where it does not, shape ``(n_points, n_coef)``."""
+    applies = APPLIES[count]
+    curve = curve_rows(design, f"s({LOG_COUNT[count]}):{applies}=1")(
+        np.log1p(np.asarray(grid, dtype=float))
+    )
+    level = contrasts.coefficient_contrast(design.coef_names, (applies,))
+    return level[None, :] + curve
+
+
 # --- The data counts along each curve's axis --------------------------------------
 
 #: The key of a record's ``cohort_counts`` that holds :func:`axis_counts`.
@@ -826,6 +1148,11 @@ CLOCK_GRID_POINTS: dict[str, int] = {ARRIVAL: 40, LEAVING: 30}
 
 #: The step of the drift's grid (visits).
 DRIFT_GRID_STEP = 10
+
+#: The cells of a count curve's counts (trials or visits): cell ``j`` is
+#: ``[COUNT_GRID[j], COUNT_GRID[j + 1])``, even on ``log(1 + n)`` near
+#: enough; the last also holds the counts beyond.
+COUNT_GRID: tuple[int, ...] = (0, 1, 2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100)
 
 #: The states of a bin the counts along a time axis tell apart: a visit with
 #: no reward; a rewarded visit before its pump onset (``rew`` 0); a rewarded
@@ -953,7 +1280,9 @@ def _one_cell(rows: pd.DataFrame) -> np.ndarray:
 
 
 def axis_counts(
-    sessions: Sequence[pd.DataFrame], model: str, settings: VisitRateSettings
+    sessions: Sequence[pd.DataFrame],
+    model: str | SeriesModel,
+    settings: VisitRateSettings,
 ) -> dict[str, dict]:
     """The data counts along each curve's axis in one unit of the fit: where
     the data are, and what identifies each curve. No response is read and
@@ -965,7 +1294,9 @@ def axis_counts(
     and at-risk seconds of each of :data:`STATES` in the point's cell. The
     reward effect is identified where both rewarded rows after the pump and
     rows of the other two states have data; where no omission visit has data
-    the curve there is set by the penalty. For the reward history, at each lag
+    the curve there is set by the penalty. For a count curve, on the cells of
+    :data:`COUNT_GRID`, the same over the rows where the curve applies, and
+    ``bins_not_applied``. For the reward history, at each lag
     of :data:`LAGS`, the same measures for each state of the past outcome
     (:data:`PAST_STATES`: an omission, a reward, or unknown).
 
@@ -1008,6 +1339,20 @@ def axis_counts(
             "edges": edges[:-1].tolist(),
             **_counts_on(sessions, _cell_of(TRIAL, edges), _state, STATES, grid.size),
         }
+    for key, count in COUNT_TERMS.items():
+        if key in terms:
+            edges = np.asarray(COUNT_GRID, dtype=float)
+            applied = [rows[rows[APPLIES[count]] == 1] for rows in sessions]
+            out[count] = {
+                "grid": edges[:-1].tolist(),
+                "edges": edges.tolist(),
+                "bins_not_applied": int(
+                    sum(int((rows[APPLIES[count]] != 1).sum()) for rows in sessions)
+                ),
+                **_counts_on(
+                    applied, _cell_of(count, edges), _state, STATES, edges.size - 1
+                ),
+            }
     if "s(log(lag), by = R_past)" in terms:
         names = [PAST_STATES[c] for c in sorted(PAST_STATES)]
         lags: dict = {"grid": list(LAGS)}
@@ -1125,6 +1470,7 @@ def cohort_rows(
     kind: str,
     excluded_intervals: pd.DataFrame | None = None,
     bin_s: float = RATE_BIN_S,
+    qvals: pd.DataFrame | None = None,
 ) -> CohortRows:
     """One session's rows of one kind, by the cohort step (module docstring).
 
@@ -1133,6 +1479,12 @@ def cohort_rows(
     stop_table, events, port_experiences : pd.DataFrame
         One session's stops, its events and its port experiences, as
         ``visit_timebins`` takes them.
+    qvals : pd.DataFrame, optional
+        ``qvals_table``: when given, each bin gets its visit's covariates
+        (``visit_covariates.visit_covariates`` and
+        ``attach_visit_covariates``, one to one, no bin dropped), and
+        ``counts["visit_covariates"]`` their counts. Needed by every model
+        that reads a visit covariate.
     kind : {"SWR", "No SWR"}
     excluded_intervals : pd.DataFrame, optional
         As ``visit_timebins`` takes it (None reads it from the SWR source).
@@ -1186,11 +1538,15 @@ def cohort_rows(
         ),
     }
     counts |= _counted(selected, "selected")
+    if qvals is not None:
+        visits = visit_covariates(selected, port_experiences, qvals)
+        selected = attach_visit_covariates(selected, visits)
+        counts["visit_covariates"] = visits.attrs["counts"]
     return CohortRows(kind, selected, counts)
 
 
 def model_rows(
-    rows: pd.DataFrame, model: str, settings: VisitRateSettings
+    rows: pd.DataFrame, model: str | SeriesModel, settings: VisitRateSettings
 ) -> tuple[pd.DataFrame, dict]:
     """A model's rows of one session: the cohort rows with every column the
     model reads (:func:`model_reads`), with the clocks on the log axis.
@@ -1209,13 +1565,22 @@ def model_rows(
         The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING`.
     counts : dict
         ``bins_missing`` (each column's missing values), the bins and their
-        event starts ``missing_any`` (dropped) and ``model`` (kept), and the
-        visits of the rows kept with a reward (``visits_rewarded``) and with
-        none (``visits_omission``): what identifies the reward effect.
+        event starts ``missing_any`` (dropped: a missing column other than
+        :data:`NEUTRAL_FILLED`, which the unit sets to the neutral value,
+        :func:`unit_rows`) and ``model`` (kept), and the visits of the rows
+        kept with a reward (``visits_rewarded``) and with none
+        (``visits_omission``): what identifies the reward effect.
     """
     read = list(model_reads(model))
+    absent = [c for c in read if c not in rows.columns]
+    if absent:
+        raise ValueError(
+            f"the cohort rows lack {absent}; the visit covariates come from "
+            "cohort_rows(..., qvals=qvals_table)"
+        )
     missing = rows[read].isna()
-    any_missing = missing.any(axis=1).to_numpy()
+    dropped_for = [c for c in read if c not in NEUTRAL_FILLED]
+    any_missing = missing[dropped_for].any(axis=1).to_numpy()
     counts: dict = {"bins_missing": {c: int(missing[c].sum()) for c in read}}
     counts |= _counted(rows.loc[any_missing], "missing_any")
     kept = rows.loc[~any_missing].reset_index(drop=True)
@@ -1272,6 +1637,129 @@ def _lag_curve_identified(sessions: Sequence[pd.DataFrame]) -> bool:
     return np.linalg.matrix_rank(columns) == columns.shape[1]
 
 
+def _filled_counts(pooled: pd.DataFrame, where: np.ndarray) -> dict:
+    """The visits, bins and at-risk seconds of the rows ``where``, in all and
+    by ``qvals_missing_reason`` (``by_reason``)."""
+
+    def measured(rows: pd.DataFrame) -> dict:
+        return {
+            "visits": int(len(rows.drop_duplicates(["_session", UNIT]))),
+            "bins": int(len(rows)),
+            "at_risk_s": float(rows[EXPOSURE].sum()),
+        }
+
+    rows = pooled.loc[where]
+    by_reason = {}
+    if "qvals_missing_reason" in rows:
+        reasons = rows["qvals_missing_reason"].fillna("none").astype(str)
+        by_reason = {
+            reason: measured(part) for reason, part in rows.groupby(reasons.to_numpy())
+        }
+    return {**measured(rows), "by_reason": by_reason}
+
+
+def unit_rows(
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    model: str | SeriesModel,
+    settings: VisitRateSettings,
+) -> tuple[dict[SessionKey, pd.DataFrame], dict]:
+    """The unit step: one unit's model rows with what the unit sets.
+
+    For the terms of ``model``:
+
+    - ``value``, ``uncert``: a visit with no value (or no uncertainty) gets
+      the neutral value, the unit's mean over its visits with one (each visit
+      once), so the centered covariate is 0 there (the author's reading of
+      the lead's "neutral" rule of D29, by analogy; these visits are mostly
+      the sessions' final omission visits, ``visit_covariates``).
+    - ``rew:value``: :data:`REW_X_VALUE`, ``rew`` times the value less the
+      unit's mean value over its visits (the centering constant, recorded).
+    - a count curve: the count on ``log(1 + n)`` (:data:`LOG_COUNT`) and its
+      level and ``by`` (:data:`APPLIES`): 1 where the count is known and the
+      visit is after the session's first real change or switch; else 0, where
+      neither the level nor the curve contributes (a missing rule-change count
+      is neutral).
+
+    Nothing is dropped; the rows set to a neutral value are counted.
+
+    Parameters
+    ----------
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The unit's model rows of each session (:func:`model_rows`).
+    model : str or SeriesModel
+    settings : VisitRateSettings
+
+    Returns
+    -------
+    sessions : dict
+        The rows, with the columns above.
+    record : dict
+        ``covariate_scale`` (for value and uncertainty: the mean and SD over
+        the unit's visits, the visits with a value, and the centering constant
+        of ``rew:value``; a slope per raw unit times the SD is the slope per
+        SD of the unit's visits) and ``neutral_filled`` (per covariate, the
+        visits, bins and at-risk seconds set to the neutral value, the visits
+        by reason; per count curve, those where it does not apply).
+
+    Raises
+    ------
+    UnitNotFitted
+        If no visit of the unit has a value (or an uncertainty) the model
+        reads, or it is the same on every visit of the unit.
+    """
+    terms = _model(model).terms
+    out = {key: rows.copy() for key, rows in sessions.items()}
+    record: dict = {"covariate_scale": {}, "neutral_filled": {}}
+    parts = [
+        rows.assign(_session=i) for i, rows in enumerate(out.values()) if len(rows)
+    ]
+    if not parts:
+        return out, record
+    pooled = pd.concat(parts, ignore_index=True)
+    reads = {c for key in terms for c in TERMS[key].reads}
+    for column in (VALUE, UNCERTAINTY):
+        if column not in reads:
+            continue
+        visits = pooled.drop_duplicates(["_session", UNIT])[column].dropna()
+        if visits.empty:
+            raise UnitNotFitted(f"no_known_value: no visit of the unit has {column}")
+        if visits.nunique() < 2:
+            raise UnitNotFitted(f"constant_covariate: {column} is constant in the unit")
+        mean = float(visits.mean())
+        record["covariate_scale"][column] = {
+            "visit_mean": mean,
+            "visit_sd": float(visits.std(ddof=0)),
+            "n_visits_known": int(len(visits)),
+        }
+        record["neutral_filled"][column] = _filled_counts(
+            pooled, pooled[column].isna().to_numpy()
+        )
+        for rows in out.values():
+            rows[column] = rows[column].fillna(mean)
+    if "rew:value" in terms:
+        center = record["covariate_scale"][VALUE]["visit_mean"]
+        record["covariate_scale"][VALUE]["rew_x_value_center"] = center
+        for rows in out.values():
+            rows[REW_X_VALUE] = rows[REWARD] * (rows[VALUE] - center)
+    for key, count in COUNT_TERMS.items():
+        if key not in terms:
+            continue
+        for rows in out.values():
+            known = rows[count].notna().to_numpy()
+            applies = known & (rows[_AFTER[count]].to_numpy(dtype=float) == 1)
+            rows[LOG_COUNT[count]] = np.log1p(
+                rows[count].fillna(0.0).to_numpy(dtype=float)
+            )
+            rows[APPLIES[count]] = applies.astype(float)
+        known = pooled[count].notna().to_numpy()
+        not_applied = ~known | (pooled[_AFTER[count]].to_numpy(dtype=float) != 1)
+        record["neutral_filled"][count] = {
+            "missing": _filled_counts(pooled, ~known),
+            "not_applied": _filled_counts(pooled, not_applied),
+        }
+    return out, record
+
+
 # --- The fit -------------------------------------------------------------------
 
 #: How the curves' penalties are set at each unit of the fit (lead,
@@ -1291,9 +1779,10 @@ class VisitRateFit(NamedTuple):
     ----------
     model, kind : str
     settings : VisitRateSettings
-    designs : dict of tuple to Design
+    designs : dict of tuple to Design or None
         Each unit's design, by the unit's key (``FitRecord.unit_key``),
-        built on the unit's own rows.
+        built on the unit's own rows; None for a unit that cannot be fitted
+        for a term (its record's ``no_fit`` says why).
     records : list of FitRecord
         One per unit of the fit, in the order of each unit's first session
         given; ``cohort_counts`` holds the cohort step's counts too, summed
@@ -1315,8 +1804,8 @@ class VisitRateFit(NamedTuple):
     records: list[FitRecord]
     animal_fit: VisitRateFit | None = None
 
-    def design_of(self, record: FitRecord) -> Design:
-        """The design of a record's unit."""
+    def design_of(self, record: FitRecord) -> Design | None:
+        """The design of a record's unit (None for a unit not fitted)."""
         return self.designs[record.unit_key]
 
 
@@ -1346,16 +1835,21 @@ def _fitted_rows(
     return out
 
 
-def _unit_keys(model: str, rows: pd.DataFrame) -> tuple[tuple[str, ...], dict]:
+def _unit_keys(
+    model: str | SeriesModel, rows: pd.DataFrame
+) -> tuple[tuple[str, ...], dict]:
     """The term keys of a unit's design and the terms it leaves out, with
-    why: the reward-effect curve leaves a unit with no row of ``rew`` 1 (it
-    cannot be centered on the unit's rows and has no data there)."""
+    why: the reward-effect curve leaves a unit with no row of ``rew`` 1, a
+    count curve a unit with no row where it applies (neither can be
+    centered on the unit's rows, and neither has data there)."""
     keys = _model(model).terms
+    left = {}
     if "s(t_arr, by = rew)" in keys and not (rows[REWARD] == 1).any():
-        return tuple(k for k in keys if k != "s(t_arr, by = rew)"), {
-            "s(t_arr, by = rew)": "the unit has no row with rew 1"
-        }
-    return keys, {}
+        left["s(t_arr, by = rew)"] = "the unit has no row with rew 1"
+    for key, count in COUNT_TERMS.items():
+        if key in keys and not (rows[APPLIES[count]] == 1).any():
+            left[key] = "the unit has no row where the curve applies"
+    return tuple(k for k in keys if k not in left), left
 
 
 def _held_from(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
@@ -1393,10 +1887,69 @@ def _held_from(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
     return held, record
 
 
+def _not_fitted(
+    spec: SeriesModel,
+    kind: str,
+    unit: tuple,
+    own: Mapping[SessionKey, pd.DataFrame],
+    unit_counts: dict,
+    settings: VisitRateSettings,
+    error: UnitNotFitted,
+) -> FitRecord:
+    """The record of a unit that cannot be fitted for a term
+    (:class:`UnitNotFitted`): no coefficients, ``no_fit`` the reason."""
+    animal, session_date, epoch = unit_fields(unit)
+    rows = pd.concat(list(own.values()), ignore_index=True)
+    return FitRecord(
+        model=spec.name,
+        kind=kind,
+        animal=animal,
+        session_date=session_date,
+        epoch=epoch,
+        likelihood=Poisson().name,
+        n_rows=len(rows),
+        n_units=int(rows[UNIT].nunique()) if len(rows) else 0,
+        n_events=float(rows[RESPONSE].sum()) if len(rows) else 0.0,
+        cohort_counts={**unit_counts, AXIS_COUNTS: {}},
+        coef_names=[],
+        coef=[],
+        vcov=[],
+        log_penalty={},
+        edf={},
+        status=NOT_FITTED,
+        newton_decrement=float("nan"),
+        n_iter=0,
+        left_out={},
+        left_out_round={},
+        support={},
+        collinearity={},
+        basis={},
+        standardization={},
+        table_sha256={},
+        no_fit=str(error),
+        fit_by=settings.fit_by,
+        sessions=[
+            {
+                "animal": key[0],
+                "session_date": key[1],
+                "epoch": key[2],
+                "n_rows": len(part),
+            }
+            for key, part in own.items()
+        ],
+        model_settings={
+            "model": spec.name,
+            "layer": spec.layer,
+            "parent": spec.parent,
+            "terms": list(spec.terms),
+        },
+    )
+
+
 def fit_visit_rate(
     cohort: Mapping[SessionKey, CohortRows],
     *,
-    model: str,
+    model: str | SeriesModel,
     kind: str,
     settings: VisitRateSettings,
     table_sha256: Mapping[str, str] | None = None,
@@ -1446,7 +1999,7 @@ def fit_visit_rate(
         an animal of the sessions.
     """
     spec = _model(model)
-    model_terms(model, settings)
+    model_terms(spec, settings)
     held_all = dict(settings.held_log_penalties or {})
     if settings.fit_by != "animal":
         animal_settings = replace(settings, fit_by="animal")
@@ -1459,7 +2012,7 @@ def fit_visit_rate(
                 table_sha256=table_sha256,
             )
         if (animal_fit.model, animal_fit.kind, animal_fit.settings) != (
-            model,
+            spec.name,
             kind,
             animal_settings,
         ):
@@ -1475,7 +2028,7 @@ def fit_visit_rate(
             raise ValueError(
                 f"session {'/'.join(key)}: rows of {rows.kind}, not {kind}"
             )
-        sessions[key], own_counts = model_rows(rows.rows, model, settings)
+        sessions[key], own_counts = model_rows(rows.rows, spec, settings)
         counts[key] = rows.counts | own_counts
         units.setdefault(unit_key(key, settings.fit_by), []).append(key)
 
@@ -1483,12 +2036,19 @@ def fit_visit_rate(
     for unit, keys in units.items():
         own = {key: sessions[key] for key in keys}
         unit_counts = _summed([counts[key] for key in keys])
-        rows = pd.concat(list(own.values()), ignore_index=True)
-        if rows.empty:
+        if not any(len(part) for part in own.values()):
             raise ValueError(
-                f"unit {'/'.join(unit)}: no rows of model {model} (every bin of its "
-                "sessions lacks a column the model reads, or none is given)"
+                f"unit {'/'.join(unit)}: no rows of model {spec.name} (every bin of "
+                "its sessions lacks a column the model reads, or none is given)"
             )
+        try:
+            own, prepared = unit_rows(own, spec, settings)
+        except UnitNotFitted as error:
+            record = _not_fitted(spec, kind, unit, own, unit_counts, settings, error)
+            designs[record.unit_key] = None
+            records.append(record)
+            continue
+        rows = pd.concat(list(own.values()), ignore_index=True)
         if "s(log(lag), by = R_past)" in spec.terms:
             identified = _lag_curve_identified(list(own.values()))
             unit_counts |= _counted(
@@ -1497,7 +2057,7 @@ def fit_visit_rate(
             )
             if not identified:
                 own = {key: part.iloc[:0] for key, part in own.items()}
-        keys_of_unit, left = _unit_keys(model, rows)
+        keys_of_unit, left = _unit_keys(spec, rows)
         terms = terms_of(keys_of_unit, replace(settings, held_log_penalties=None))
         curves = curve_terms(terms)
         held = {c: v for c, v in held_all.items() if c in curves}
@@ -1512,13 +2072,12 @@ def fit_visit_rate(
             held |= from_animal_held
         terms = terms_of(keys_of_unit, replace(settings, held_log_penalties=held))
         design = build_design(terms, rows, intercept=True, baseline=BASELINE)
-        if "rew" in keys_of_unit:
-            require_tested_penalized(design, (REWARD,))
+        _require_weak_penalty(design, keys_of_unit)
         (record,) = fit_sessions(
             design,
             own,
             Poisson(),
-            model=model,
+            model=spec.name,
             kind=kind,
             response=RESPONSE,
             unit=UNIT,
@@ -1542,12 +2101,11 @@ def fit_visit_rate(
                 cohort_counts={
                     **record.cohort_counts,
                     **unit_counts,
-                    AXIS_COUNTS: axis_counts(
-                        _fitted_rows(record, own), model, settings
-                    ),
+                    "neutral_filled": prepared["neutral_filled"],
+                    AXIS_COUNTS: axis_counts(_fitted_rows(record, own), spec, settings),
                 },
                 model_settings={
-                    "model": model,
+                    "model": spec.name,
                     "layer": spec.layer,
                     "parent": spec.parent,
                     "terms": list(spec.terms),
@@ -1558,7 +2116,8 @@ def fit_visit_rate(
                     "animal_fit": from_animal,
                     "held_log_penalties": held_all,
                     "weak_prior_sd": settings.weak_prior_sd,
+                    "covariate_scale": prepared["covariate_scale"],
                 },
             )
         )
-    return VisitRateFit(model, kind, settings, designs, records, animal_fit)
+    return VisitRateFit(spec.name, kind, settings, designs, records, animal_fit)
