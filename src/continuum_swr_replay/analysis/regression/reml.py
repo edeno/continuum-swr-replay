@@ -311,7 +311,7 @@ class SessionData:
     made ready then (its design checked, rotated, padded and moved to the
     device; :class:`_PreparedSession`) is kept here for its next fits with
     the same family and blocks: the arrays must not change after the first
-    fit. Release it by dropping the ``SessionData``.
+    fit. :meth:`release` drops it (as does dropping the ``SessionData``).
     """
 
     X: np.ndarray
@@ -322,6 +322,11 @@ class SessionData:
     _prepared: tuple[Likelihood, tuple, _PreparedSession] | None = field(
         default=None, init=False, repr=False, compare=False
     )
+
+    def release(self) -> None:
+        """Drop the session made ready for its fits (its padded design on the
+        device, its last fit from zero); a next fit makes it ready again."""
+        object.__setattr__(self, "_prepared", None)
 
     def __post_init__(self) -> None:
         if self.active is not None:

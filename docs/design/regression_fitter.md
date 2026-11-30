@@ -1121,8 +1121,9 @@ identifies is kept too: the columns running away along a step are those where it
 is monotone). Each score then makes the penalty at its `rho`, checks the penalty and the
 start, fits on the rows already on the device and runs one kernel for the score. The
 rotated design stays on the device for the session's fits (one padded copy of the design;
-on the CPU, a copy in host memory) and is released with the `SessionData`; its arrays
-must not change after the first fit. A `SessionData` made by `dataclasses.replace` (a
+on the CPU, a copy in host memory) until `SessionData.release` or until the `SessionData`
+is dropped; a unit's fit (`sessions`) releases it when its fits on the rows are done,
+before the record; its arrays must not change after the first fit. A `SessionData` made by `dataclasses.replace` (a
 refit with columns made inactive) is made ready again.
 
 The session made ready keeps its last fit from zero coefficients, with its log

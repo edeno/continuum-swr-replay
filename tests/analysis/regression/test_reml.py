@@ -327,7 +327,7 @@ def test_a_second_score_from_zero_at_the_same_penalties_reads_the_first_fit(
     from zero at the same log penalties, with or without derivatives, makes
     no new fit and equals the score of a session made afresh; another log
     penalty or a warm start makes a new fit, and so do other block objects
-    (the session is made ready again for them)."""
+    (the session is made ready again for them), and a session released."""
     lik, data, blocks = _session("poisson", 2, seed=7)
     fits = []
     newton_fit = reml._fit_one
@@ -355,7 +355,11 @@ def test_a_second_score_from_zero_at_the_same_penalties_reads_the_first_fit(
         again = reml._session_score(lik, data, others, rho + 0.5, None, False)
         assert len(fits) == 5
         reml._session_score(lik, data, others, rho + 0.5, None, False)
-    assert len(fits) == 5
+        assert len(fits) == 5
+        data.release()
+        assert data._prepared is None
+        reml._session_score(lik, data, others, rho + 0.5, None, False)
+    assert len(fits) == 6
 
 
 @pytest.mark.parametrize("family", FAMILIES)
