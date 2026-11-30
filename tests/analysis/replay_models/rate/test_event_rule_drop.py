@@ -117,3 +117,161 @@ def test_the_durations_are_of_the_kinds_analyzed_events() -> None:
     )
     assert event_durations(events, "SWR") == pytest.approx([0.1, 0.3])
     assert event_durations(events, "No SWR") == pytest.approx([0.05])
+
+
+def test_an_excluded_start_on_the_bin_edge_is_the_limit() -> None:
+    """Excluded time that starts exactly at a bin's end, or within the
+    tolerance (1e-5 s) before it, is that bin's limit."""
+    rows = pd.DataFrame(
+        {"stop_id": [1, 1], "bin_start_s": [10.0, 20.0], "bin_end_s": [10.015, 20.015]}
+    )
+    stops = pd.DataFrame({"stop_id": [1], "stop_end": [30.0]})
+    excluded = pd.DataFrame(
+        {"start_time": [10.015, 20.015 - 5e-6], "end_time": [11.0, 21.0]}
+    )
+    rooms = bin_rooms(rows, stops, excluded)
+    assert rooms[ROOM_END].to_numpy() == pytest.approx([0.0, -5e-6], abs=1e-9)
+    assert rooms[ROOM_START].to_numpy() == pytest.approx([0.015, 0.015 - 5e-6])
+
+
+def test_the_cell_share_weighs_each_bin_by_its_at_risk_seconds() -> None:
+    """Two bins of one cell with lost shares 1/2 and 0 and at-risk seconds
+    0.01 and 0.03: the cell's share is 0.125 and its drop log(0.875), the
+    log of the weighted mean share (not a mean of logs, not unweighted)."""
+    rows = pd.DataFrame(
+        {
+            vr.LEAVING: [0.05, 0.06],
+            vr.EXPOSURE: [0.01, 0.03],
+            ROOM_START: [0.2, 10.0],
+            ROOM_END: [0.1, 9.9],
+        }
+    )
+    out = expected_drop(rows, np.array([0.05, 0.15, 0.3]), edges=np.array([0.0, 1.0]))
+    assert out["lost_share"].iloc[0] == pytest.approx(0.125)
+    assert out["log_rate_drop"].iloc[0] == pytest.approx(np.log(0.875))
+
+
+def test_a_value_on_a_cell_edge_is_in_the_cell_it_starts() -> None:
+    """Cell ``j`` is ``[edges[j], edges[j + 1])``: a leaving clock exactly
+    on an inner edge is in the cell to its right."""
+    rows = pd.DataFrame(
+        {vr.LEAVING: [0.1], vr.EXPOSURE: [0.015], ROOM_START: [1.0], ROOM_END: [0.985]}
+    )
+    out = expected_drop(rows, np.array([0.1]), edges=np.array([0.0, 0.1, 1.0]))
+    assert list(out["bins"]) == [0, 1]
+
+
+def _simulated_visits(rate_kind, rate_other, lost_block, seed, n_visits=40000):
+    """Synthetic visits (simulation): events of two kinds drawn forward in
+    time at constant rates until the stop's end, each with a gamma duration;
+    no event starts while one is ongoing. An event that does not end by the
+    stop's end is lost (not analyzed); with ``lost_block`` it still occupies
+    its time, as a real event that the rule drops does. The bins (15 ms from
+    the first poke-in to the final poke-out, which is before the stop's end)
+    have the at-risk seconds the design gives them: the bin less the time
+    inside an ANALYZED event. Returns the bins with their counts of analyzed
+    starts of the kind, the durations of the kind's analyzed events and
+    those of all its events."""
+    rng = np.random.default_rng(seed)
+    total = rate_kind + rate_other
+    frames, kept, every = [], [], []
+    for _ in range(n_visits):
+        visit_end = rng.uniform(0.6, 1.2)
+        stop_end = visit_end + rng.exponential(0.2)
+        bins = np.arange(0.0, visit_end, 0.015)
+        ends = np.minimum(bins + 0.015, visit_end)
+        exposure, count = ends - bins, np.zeros(bins.size)
+        t = 0.0
+        while True:
+            t += rng.exponential(1.0 / total)
+            if t >= stop_end:
+                break
+            of_kind = rng.random() < rate_kind / total
+            d = rng.gamma(2.0, 0.05) + 0.012
+            analyzed = t + d <= stop_end
+            if of_kind and t < visit_end:
+                every.append(d)
+            if analyzed and t < visit_end:
+                exposure -= np.clip(
+                    np.minimum(t + d, ends) - np.maximum(t, bins), 0, None
+                )
+                if of_kind:
+                    count[int(t // 0.015)] += 1
+                    kept.append(d)
+            if analyzed or lost_block:
+                t += d
+        frames.append(
+            pd.DataFrame(
+                {
+                    vr.LEAVING: visit_end - (bins + ends) / 2,
+                    vr.EXPOSURE: exposure,
+                    ROOM_START: stop_end - bins,
+                    ROOM_END: stop_end - ends,
+                    "count": count,
+                }
+            )
+        )
+    rows = pd.concat(frames, ignore_index=True)
+    return rows[rows[vr.EXPOSURE] > 1e-5], np.asarray(kept), np.asarray(every)
+
+
+DROP_EDGES = np.array([0.0, 0.1, 0.25, np.inf])
+
+
+def _observed_drop(rows, rate_kind):
+    cell = np.minimum(
+        np.searchsorted(DROP_EDGES, rows[vr.LEAVING], side="right") - 1, 2
+    )
+    grouped = rows.groupby(cell)
+    events, seconds = grouped["count"].sum(), grouped[vr.EXPOSURE].sum()
+    return np.log(events / seconds / rate_kind).to_numpy(), events.to_numpy()
+
+
+@pytest.mark.slow
+def test_the_drop_covers_lost_starts_not_the_time_lost_events_hold() -> None:
+    """What the function covers, in simulation (40,000 visits; standard
+    errors of the observed drop about 0.015 within 0.1 s of the poke-out).
+
+    - When an event the rule drops does not hold its time, the function
+      with the durations of every event of the kind gives the observed drop
+      of analyzed starts in the last 0.1 s and at 0.1 to 0.25 s, within
+      three standard errors.
+    - In the real data a dropped event is not in the event table, so its
+      time stays at risk while no analyzed event can start in it, and only
+      the durations of analyzed events are known. With events of both kinds
+      lost and holding their time, and the durations of analyzed events,
+      the observed drop within 0.1 s is larger than the function's by more
+      than three standard errors: the function gives a lower bound of the
+      drop's size."""
+    rows, _, every = _simulated_visits(2.0, 0.0, lost_block=False, seed=1)
+    observed, events = _observed_drop(rows, 2.0)
+    expected = expected_drop(rows, every, edges=DROP_EDGES)["log_rate_drop"]
+    for j in (0, 1):
+        assert abs(observed[j] - expected.iloc[j]) < 3 / np.sqrt(events[j]), j
+    rows, kept, _ = _simulated_visits(2.0, 4.0, lost_block=True, seed=2)
+    observed, events = _observed_drop(rows, 2.0)
+    expected = expected_drop(rows, kept, edges=DROP_EDGES)["log_rate_drop"]
+    assert observed[0] < expected.iloc[0] - 3 / np.sqrt(events[0])
+    assert expected.iloc[0] < -0.2  # the function still gives most of the drop
+
+
+def test_the_centered_drop_sums_to_zero_over_the_bins() -> None:
+    """With ``center``, the drop is less its mean over the bins, each bin
+    once at its cell's value: the leaving curve's centering."""
+    rows = pd.DataFrame(
+        {
+            vr.LEAVING: [0.05, 0.05, 2.0],
+            vr.EXPOSURE: [0.01, 0.03, 0.015],
+            ROOM_START: [0.2, 0.2, 10.0],
+            ROOM_END: [0.1, 0.1, 9.9],
+        }
+    )
+    durations = np.array([0.05, 0.15, 0.3])
+    edges = np.array([0.0, 0.1, 1.0, np.inf])
+    out = expected_drop(rows, durations, edges=edges, center=True)
+    shift = 2 * np.log(0.5) / 3
+    assert out["log_rate_drop"].iloc[0] == pytest.approx(np.log(0.5) - shift)
+    assert out["log_rate_drop"].iloc[2] == pytest.approx(-shift)
+    assert np.isnan(out["log_rate_drop"].iloc[1])
+    plain = expected_drop(rows, durations, edges=edges)
+    assert plain["log_rate_drop"].iloc[0] == pytest.approx(np.log(0.5))

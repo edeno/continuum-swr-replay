@@ -21,10 +21,29 @@ bin from which an event of length ``d`` ends past the limit
 is ``log(1 - s)``, ``s`` the share averaged over the cell's bins weighted by
 their at-risk seconds (:func:`expected_drop`). The model's exposure is not
 corrected for it: the drop is drawn beside the fitted leaving curve. The
-fitted curve sums to zero over its unit's rows, so only its shape compares
-with the drop. The durations of the events that are analyzed are those that
-fit before their limit, so they are a little short of the durations of every
-event that starts; the drop is a little small for that reason.
+fitted curve sums to zero over its unit's bins (each bin once), so only its
+shape compares with the drop; ``expected_drop(..., center=True)`` puts the
+drop on the same centering.
+
+What the drop leaves out, so that it is a lower bound of the drop's size:
+
+- The time that a lost event holds. A non-local run that the rule drops is
+  dropped whole where the events are detected
+  (``nonlocal_event_rule.detect_nonlocal_events`` ->
+  ``immobility.build_speed_eligible_event_cohort`` ->
+  ``immobility.filter_event_intervals_by_speed``, which logs only how many it
+  removed), so it is in no label, no event table and no list of dropped
+  events; an event dropped for excluded time is listed only in the decode
+  frames (``analyzed_time.artifact_event_drops``), not in the canonical
+  tables. Its time therefore stays in the at-risk seconds, while no analyzed
+  event can start in it. Lost events of BOTH kinds do this. In simulation
+  (``tests/analysis/replay_models/rate/test_event_rule_drop.py``: 2 events/s
+  of the kind and 4/s of the other) the drop within 0.1 s of the poke-out
+  was 0.07 larger than this function's (simulation, not a result). The
+  module does not model it from rates.
+- The durations of the events that are analyzed are those that fit before
+  their limit, so they are a little short of the durations of every event
+  that starts; the drop is a little small for that reason too.
 """
 
 from __future__ import annotations
@@ -182,6 +201,7 @@ def expected_drop(
     *,
     settings: VisitRateSettings | None = None,
     edges: np.ndarray | None = None,
+    center: bool = False,
 ) -> pd.DataFrame:
     """The drop of the log rate on the leaving clock that the event rule
     alone gives, in each cell: a design count.
@@ -201,6 +221,12 @@ def expected_drop(
         (``visit_rate_statistics.clock_curves``) on ``point``.
     edges : np.ndarray, shape (n_cells + 1,), optional
         Other cells (s): cell ``j`` is ``[edges[j], edges[j + 1])``.
+    center : bool
+        False (the default): the drop against no loss. True: the drop less
+        its mean over the rows' bins, each bin once at its cell's value, the
+        centering of the fitted leaving curve (which sums to zero over its
+        unit's bins), so that the two are drawn on one axis; ``rows`` are
+        then the unit's rows.
 
     Returns
     -------
@@ -209,8 +235,9 @@ def expected_drop(
         cells given by ``edges``), ``cell_low_s``, ``cell_high_s``, ``bins``,
         ``at_risk_s``, ``lost_share`` (the at-risk weighted mean of
         :func:`lost_share` over the cell's bins) and ``log_rate_drop``
-        (``log(1 - lost_share)``); NaN for a cell with no at-risk second.
-        The last cell also holds the bins beyond the last edge.
+        (``log(1 - lost_share)``, less its mean over the bins with
+        ``center``); NaN for a cell with no at-risk second. The last cell
+        also holds the bins beyond the last edge.
 
     Raises
     ------
@@ -239,6 +266,9 @@ def expected_drop(
     mean_share = np.divide(
         lost, at_risk, out=np.full(n_cells, np.nan), where=at_risk > 0
     )
+    drop = np.log1p(-mean_share)
+    if center:
+        drop = drop - drop[cell].mean()
     return pd.DataFrame(
         {
             "point": points,
@@ -247,6 +277,6 @@ def expected_drop(
             "bins": np.bincount(cell, minlength=n_cells),
             "at_risk_s": at_risk,
             "lost_share": mean_share,
-            "log_rate_drop": np.log1p(-mean_share),
+            "log_rate_drop": drop,
         }
     )
