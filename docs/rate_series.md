@@ -521,6 +521,11 @@ of a fit of a model of the series, the time-rescaling test over the at-risk time
 joined end to end (no discrete-time correction) and the
 residuals (observed less expected event starts) in cells along each covariate of the series,
 marked by whether the model has a term on it. Nothing is judged: the tables hold the statistic,
-the usual band and the counts. The method and its behavior for a correct model (simulation) are in
+the usual band and the counts. Every bin is in one cell of each axis or counted: a value below an
+axis's first cell is refused, and a bin with no cell on an axis is counted in `bins_in_no_cell` (per
+axis and reward state), never put in a neighbor cell. A unit whose fit is not kept has a row of the
+time-rescaling table with every column, as NaN, and `why_no_check`. The checks refuse a cohort whose
+kind is not the fit's: the cohorts of the two kinds have the same bins and row counts, so only the
+kind tells them apart. The method and its behavior for a correct model (simulation) are in
 [rate_models.md](rate_models.md), "Point-process checks", with the calibration of the history models under events drawn in
 continuous time. No real fit is checked yet.
