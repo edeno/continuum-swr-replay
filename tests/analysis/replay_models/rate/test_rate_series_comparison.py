@@ -9,11 +9,13 @@ through the real cohort step, design builder and fitter.
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import numpy as np
 import pandas as pd
 import pytest
 from scipy.special import gammaln
+from scipy.stats import binom
 
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli, Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
@@ -213,10 +215,11 @@ def test_the_folds_are_blocks_of_consecutive_visits_in_rotation_by_hand():
     # One contiguous part per fold: blocks of ceil(60 / 5) = 12.
     got = _visit_fold(rows, rc.visit_folds(rows, block_visits=None))
     np.testing.assert_array_equal(got.to_numpy(), visit // 12)
-    # A short session: 23 visits, blocks of ceil(23 / 5) = 5, the last of 3.
+    # A short session: 23 visits, blocks of 23 // 5 = 4, the last of 3, so
+    # six blocks and every fold used.
     short = vs.synthetic_visit_rows(KEYS[0], n_visits=23, seed=2, bin_s=0.1)
     got = _visit_fold(short, rc.visit_folds(short, block_visits=10))
-    np.testing.assert_array_equal(got.to_numpy(), np.arange(23) // 5)
+    np.testing.assert_array_equal(got.to_numpy(), (np.arange(23) // 4) % 5)
 
 
 def test_the_folds_follow_the_rows_in_any_order():
@@ -377,13 +380,18 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
         if spec.layer == "question"
     }
     adjusted = [c for c in rc.COMPARISONS if c.reading == "adjusted"]
-    assert {c.question for c in adjusted} == set(rc.DROP_ONE)
+    assert {c.question_model for c in adjusted} == set(rc.DROP_ONE)
+    # The question in words is always that of the question's model.
+    for c in rc.COMPARISONS:
+        assert c.question == vr.MODELS[c.question_model].question, c
     for c in adjusted:
-        assert c.against == rc.DROP_ONE[c.question].name
+        assert c.against == rc.DROP_ONE[c.question_model].name
         # Each gain is that of the question's own terms: value adjusted is
         # the joint model without rew:value against the joint model without
         # value and rew:value.
-        larger = rc.DROP_ONE["Q-surprise"].name if c.question == "Q-value" else "joint"
+        larger = (
+            rc.DROP_ONE["Q-surprise"].name if c.question_model == "Q-value" else "joint"
+        )
         assert c.model == larger, c
     assert len(by) == len(rc.COMPARISONS)
     assert {m.name for m in rc.compared_models()} == set(vr.MODELS) | {
@@ -394,7 +402,10 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
 # --- The gains -------------------------------------------------------------------
 
 
-def _score(model, fold, ll, events=2.0, scored=True, epoch="02_r1"):
+MODEL_TERMS = {"big": '["session", "x"]', "small": '["session"]'}
+
+
+def _score(model, fold, ll, events=2.0, scored=True, epoch="02_r1", left="{}"):
     return {
         "fit_by": "animal",
         "kind": "SWR",
@@ -404,10 +415,12 @@ def _score(model, fold, ll, events=2.0, scored=True, epoch="02_r1"):
         "epoch": epoch,
         "fold": fold,
         "model": model,
+        "model_terms": MODEL_TERMS[model],
         "n_folds": 5,
         "block_visits": 10,
         "penalties": "held",
         "fold_status": CONVERGED,
+        "terms_left_out": left,
         "scored": scored,
         "reason": "" if scored else "no_baseline",
         "log_likelihood": ll if scored else np.nan,
@@ -415,7 +428,8 @@ def _score(model, fold, ll, events=2.0, scored=True, epoch="02_r1"):
         "n_events": events,
         "at_risk_s": 1.5,
         "n_visits": 3,
-        "n_bins_not_common": 0,
+        "n_bins_not_common": 1,
+        "n_train_bins_not_common": 2,
     }
 
 
@@ -432,7 +446,7 @@ def test_the_gain_by_hand():
             _score("small", 2, np.nan, scored=False),
         ]
     )
-    comparison = rc.Comparison("big against small", "step", "q", "big", "small")
+    comparison = rc.Comparison("big against small", "step", "big", "q", "big", "small")
     (row,) = rc.heldout_gains(scores, [comparison]).itertuples()
     assert row.gain_nats == pytest.approx(1.0 + 0.5)
     assert row.n_events == 5.0
@@ -440,6 +454,25 @@ def test_the_gain_by_hand():
     assert row.n_session_folds == 3 and row.n_session_folds_scored == 2
     assert row.n_bins == 20 and row.at_risk_s == pytest.approx(3.0)
     assert row.n_visits == 6
+    assert row.n_session_folds_with_gain == 2 and row.n_session_folds_without_gain == 1
+    assert json.loads(row.why_no_gain_by_session_fold) == {
+        "not scored: small: no_baseline": 1
+    }
+    assert row.why_no_gain == ""
+    # Counted over every session-fold, those without a gain too.
+    assert row.n_bins_not_common == 3 and row.n_train_bins_not_common == 6
+
+
+#: The per-unit columns of a gains table that the hand cases do not vary.
+UNIT_COUNTS = {
+    "question_model": "big",
+    "why_no_gain": "",
+    "n_session_folds": 5,
+    "n_session_folds_with_gain": 5,
+    "n_session_folds_without_gain": 0,
+    "n_bins_not_common": 1,
+    "n_train_bins_not_common": 2,
+}
 
 
 def test_the_summary_over_animals_counts_the_animals_with_a_positive_gain():
@@ -450,6 +483,7 @@ def test_the_summary_over_animals_counts_the_animals_with_a_positive_gain():
             "n_folds": 5,
             "block_visits": 10,
             "penalties": "held",
+            **UNIT_COUNTS,
             "comparison": "c",
             "reading": "step",
             "question": "q",
@@ -494,7 +528,7 @@ def _gain(cohort, model, against, *, penalties="held"):
     )
     assert (scores["penalties"] == penalties).all()
     assert scores["scored"].all()
-    comparison = rc.Comparison("c", "step", "q", model.name, against.name)
+    comparison = rc.Comparison("c", "step", model.name, "q", model.name, against.name)
     (row,) = rc.heldout_gains(scores, [comparison]).itertuples()
     return row
 
@@ -502,19 +536,32 @@ def _gain(cohort, model, against, *, penalties="held"):
 B4 = vr.MODELS["B4"]
 
 
+def _null_floor(n: int, alpha: float = 0.05) -> int:
+    """The fewest of ``n`` null gains at or below 0 that a test accepts: the
+    smallest ``k`` with P(K <= k) >= ``alpha`` for K ~ Binomial(n, 1/2).
+    With nothing planted a larger model's held-out gain is at or below 0 at
+    least half the time; a count below the floor says the gains are
+    positive more often than chance allows (a leak of the held-out rows)."""
+    return int(binom.ppf(alpha, n, 0.5))
+
+
 @pytest.mark.slow
 def test_the_gain_of_an_added_slope_is_not_positive_without_a_planted_effect():
-    """Nothing planted for the value: over twelve data sets the mean gain of
-    the value's slope is not above zero; with a planted slope it is above
-    zero in every one.
+    """Nothing planted for the value: of twelve data sets (seeds 100 + 7 s,
+    s = 0..11), the number whose gain of the value's slope is at or below
+    zero is not below the binomial floor (:func:`_null_floor`: 3 of 12); with
+    a planted slope the gain is above zero in every one of three data sets.
 
-    Twelve data sets, not six: one null gain is about 1 nat wide, so the mean
-    of six can be above zero by chance (simulation, blocks of 5 visits: the
-    first six of these seeds give +0.22, the twelve -0.37 with standard error
-    0.29; blocks of 10: -0.37 and -0.53 with standard error 0.23)."""
+    The test counts signs, not a mean, so a change of numerics moves it only
+    when a gain changes sign and the count crosses the floor (simulation,
+    blocks of 5 visits, the folds of ``max(1, min(5, n // 5))`` visits: the
+    null gains are +2.19, -0.30, -0.98, +0.49, +0.18, -0.28, -0.52, -0.99,
+    -0.30, -1.60, -1.36, -1.01 nats, 9 of 12 at or below zero; the planted
+    gains 612, 569, 632 nats)."""
     spec = vr.on_b4("Q-value")
     null = [_gain(_cohort(seed=100 + 7 * s), spec, B4).gain_nats for s in range(12)]
-    assert np.mean(null) < 0.0
+    assert _null_floor(12) == 3
+    assert sum(g <= 0.0 for g in null) >= _null_floor(12), null
     planted = [
         _gain(_cohort(lambda r: 1.5 * r[VALUE], seed=200 + 7 * s), spec, B4)
         for s in range(3)
@@ -525,8 +572,11 @@ def test_the_gain_of_an_added_slope_is_not_positive_without_a_planted_effect():
 @pytest.mark.slow
 def test_the_gain_of_the_history_curve_follows_what_is_planted():
     """B5 against B4 on events drawn forward: a planted self-excitation
-    gives a positive gain; nothing planted gives a mean gain below zero over
-    six data sets, with REML in each fold."""
+    gives a positive gain; with nothing planted, of six data sets (seeds
+    300 + 7 s, s = 0..5; REML in each fold) the number whose gain is at or
+    below zero is not below the binomial floor (:func:`_null_floor`: 1 of
+    6; simulation: -1.05, -3.52, -1.51, -1.74, +1.29, -1.71 nats, 5 of 6 at
+    or below zero; the planted gain 792 nats)."""
 
     def cohort(planted, seed):
         sessions = [
@@ -542,7 +592,8 @@ def test_the_gain_of_the_history_curve_follows_what_is_planted():
         _gain(cohort(None, 300 + 7 * s), vr.MODELS["B5"], B4, penalties="reml")
         for s in range(6)
     ]
-    assert np.mean([row.gain_nats for row in null]) < 0.0
+    assert _null_floor(6) == 1
+    assert sum(row.gain_nats <= 0.0 for row in null) >= _null_floor(6)
     kernel = Planted(self_kernel={"SWR": lambda lag: 1.2 * np.exp(-lag / 0.3)})
     planted = _gain(cohort(kernel, 400), vr.MODELS["B5"], B4)
     assert planted.gain_nats > 0
@@ -652,7 +703,7 @@ def test_a_term_the_fit_made_inactive_adds_nothing_to_the_score():
 def test_the_two_models_of_a_gain_must_have_the_same_held_out_rows():
     scores = pd.DataFrame([_score("big", 0, -10.0), _score("small", 0, -11.0)])
     scores.loc[1, "n_bins"] = 9
-    comparison = rc.Comparison("c", "step", "q", "big", "small")
+    comparison = rc.Comparison("c", "step", "big", "q", "big", "small")
     with pytest.raises(ValueError, match="held-out rows differ"):
         rc.heldout_gains(scores, [comparison])
 
@@ -778,7 +829,9 @@ def test_the_day_unit_scores_each_day_with_its_own_fit():
     assert scores["scored"].all()
     assert set(scores["unit"]) == {"rat/20200101", "rat/20200102"}
     assert (scores["unit"] == scores["animal"] + "/" + scores["session_date"]).all()
-    comparison = rc.Comparison("c", "alone", "q", "Q-value on B4", "B4")
+    comparison = rc.Comparison(
+        "c", "alone", "Q-value on B4", "q", "Q-value on B4", "B4"
+    )
     gains = rc.heldout_gains(scores, [comparison])
     assert sorted(gains["session_date"]) == ["20200101", "20200102"]
     assert (gains["epoch"] == "").all()
@@ -811,6 +864,7 @@ def test_the_summary_at_the_day_unit_weighs_each_animal_once():
             "n_folds": 5,
             "block_visits": 10,
             "penalties": "held",
+            **UNIT_COUNTS,
             "comparison": "c",
             "reading": "step",
             "question": "q",
@@ -830,3 +884,268 @@ def test_the_summary_at_the_day_unit_weighs_each_animal_once():
     assert row.estimate == pytest.approx(0.1)
     assert row.n_animals_positive == 1
     assert row.n_events == 40.0 and row.n_units_not_finite == 1
+
+
+def test_the_summary_counts_the_units_without_a_gain_by_reason():
+    """Five days: one with a gain from part of its session-folds, one with
+    no gain (its own term not in any fold's fit), one with no held-out
+    event; the session-fold and row counts are summed over every day."""
+    gains = pd.DataFrame(
+        {
+            **UNIT_COUNTS,
+            "fit_by": "day",
+            "kind": "SWR",
+            "n_folds": 5,
+            "block_visits": 5,
+            "penalties": "held",
+            "comparison": "c",
+            "reading": "step",
+            "question": "q",
+            "model": "big",
+            "against": "small",
+            "animal": ["a", "a", "a", "b", "b"],
+            "session_date": ["d1", "d2", "d3", "d1", "d2"],
+            "epoch": "",
+            "gain_per_event": [0.3, 0.1, np.nan, -0.1, np.nan],
+            "gain_nats": [3.0, 1.0, np.nan, -1.0, 0.0],
+            "n_events": [10.0, 10.0, 0.0, 10.0, 0.0],
+            "at_risk_s": 5.0,
+            "n_visits": 4,
+            "why_no_gain": ["", "", "own term not in the fit", "", ""],
+            "n_session_folds_with_gain": [5, 3, 0, 5, 5],
+            "n_session_folds_without_gain": [0, 2, 5, 0, 0],
+        }
+    )
+    (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
+    assert row.n_units_not_finite == 2
+    assert json.loads(row.units_not_finite_by_reason) == {
+        "own term not in the fit": 1,
+        "no held-out event": 1,
+    }
+    assert row.n_units_part_of_session_folds == 1
+    assert row.n_session_folds == 25
+    assert row.n_session_folds_with_gain == 18
+    assert row.n_session_folds_without_gain == 7
+    assert row.n_bins_not_common == 5 and row.n_train_bins_not_common == 10
+    assert row.n_events == 30.0
+    spread = rc.day_spread(gains).set_index("animal")
+    assert spread.loc["a", "n_days"] == 2
+    assert spread.loc["a", "n_days_without_value"] == 1
+    assert spread.loc["b", "n_days"] == 1
+    assert spread.loc["b", "n_days_without_value"] == 1
+    # The events of the days with a value only.
+    assert spread.loc["a", "n_events"] == 20.0 and spread.loc["b", "n_events"] == 10.0
+
+
+# --- A gain exists only where the comparison's own term is fitted ------------------
+
+
+def _rule_change_cohort(applies) -> dict:
+    """The rule-change curve applies to the visits ``applies(key, visit)``
+    selects and to no other."""
+    cohort = _cohort(seed=3, n_visits=30)
+    for key, c in cohort.items():
+        visit = c.rows[vr.UNIT].to_numpy()
+        c.rows[AFTER_RULE_CHANGE] = applies(key, visit).astype(float)
+    return cohort
+
+
+RULE_CHANGE = vr.on_b4("Q-rule-change")
+RULE_CHANGE_GAIN = rc.Comparison(
+    "c", "alone", RULE_CHANGE.name, "q", RULE_CHANGE.name, "B4"
+)
+
+
+def test_a_fit_without_the_own_term_gives_no_gain_not_zero():
+    """No visit where the rule-change curve applies: every fold's fit of the
+    larger model leaves the curve out, so it is scored like B4. The unit has
+    no gain (not 0), and the reason is counted."""
+    cohort = _rule_change_cohort(lambda key, visit: np.zeros(len(visit), bool))
+    scores = _scores(cohort, [RULE_CHANGE, B4])
+    assert scores["scored"].all()
+    larger = scores[scores["model"] == RULE_CHANGE.name]
+    assert all(
+        set(json.loads(v)) == {vr.RULE_CHANGE_KEY} for v in larger["terms_left_out"]
+    )
+    assert (scores.loc[scores["model"] == "B4", "terms_left_out"] == "{}").all()
+    (row,) = rc.heldout_gains(scores, [RULE_CHANGE_GAIN]).itertuples()
+    assert np.isnan(row.gain_nats) and np.isnan(row.gain_per_event)
+    assert row.n_session_folds_scored == 15 and row.n_session_folds_with_gain == 0
+    assert row.why_no_gain == rc.NO_GAIN_KINDS[1]
+    (reason,) = json.loads(row.why_no_gain_by_session_fold)
+    assert reason.startswith(f"{rc.NO_GAIN_KINDS[1]}: {vr.RULE_CHANGE_KEY}: ")
+    assert row.n_events == 0.0 and row.n_bins == 0
+    gains = rc.heldout_gains(scores, [RULE_CHANGE_GAIN])
+    (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
+    assert summary.n_animals == 0 and summary.n_units_not_finite == 1
+    assert json.loads(summary.units_not_finite_by_reason) == {rc.NO_GAIN_KINDS[1]: 1}
+
+
+def test_a_unit_gain_is_over_the_session_folds_where_the_own_term_is_fitted():
+    """The curve applies only to the first session's visits of fold 0: the
+    fit of fold 0 has no row where it applies and leaves it out, the other
+    folds' fits have it. The unit's gain is summed over the other folds'
+    session-folds; fold 0's are counted with the reason."""
+    cohort = _cohort(seed=3, n_visits=30)
+    folds = _folds(cohort)
+    for key, c in cohort.items():
+        c.rows[AFTER_RULE_CHANGE] = ((folds[key] == 0) & (key == KEYS[0])).astype(float)
+    scores = _scores(cohort, [RULE_CHANGE, B4])
+    left = scores.loc[scores["model"] == RULE_CHANGE.name].set_index(["epoch", "fold"])[
+        "terms_left_out"
+    ]
+    without = {i for i, v in left.items() if vr.RULE_CHANGE_KEY in json.loads(v)}
+    assert without == {(key[2], 0) for key in KEYS}
+    (row,) = rc.heldout_gains(scores, [RULE_CHANGE_GAIN]).itertuples()
+    assert row.n_session_folds == 15
+    assert row.n_session_folds_with_gain == 12
+    assert row.n_session_folds_without_gain == 3
+    assert sum(json.loads(row.why_no_gain_by_session_fold).values()) == 3
+    assert row.why_no_gain == ""
+    # The gain by hand over the session-folds of folds 1 to 4.
+    kept = scores[scores["fold"] != 0].pivot_table(
+        index=["epoch", "fold"], columns="model", values="log_likelihood"
+    )
+    assert row.gain_nats == pytest.approx(
+        float((kept[RULE_CHANGE.name] - kept["B4"]).sum()), rel=1e-12
+    )
+    events = scores[(scores["fold"] != 0) & (scores["model"] == "B4")]["n_events"]
+    assert row.n_events == float(events.sum())
+
+
+def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
+    """The curve applies to three visits: the design has it, but the support
+    rule leaves its level out, so the fit does not have the whole term."""
+    cohort = _rule_change_cohort(
+        lambda key, visit: (key == KEYS[0]) & np.isin(visit, [3, 4, 5])
+    )
+    fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=ANIMAL)
+    (record,) = fit.records
+    assert record.model_settings["terms_left_out"] == {}
+    assert vr.APPLIES[SINCE_RULE_CHANGE] in record.left_out
+    assert rc.terms_left_out(fit, record) == {
+        vr.RULE_CHANGE_KEY: (
+            f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
+        )
+    }
+    full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
+    assert rc.terms_left_out(full, full.records[0]) == {}
+
+
+def test_a_term_of_both_models_in_one_fit_only_gives_no_gain():
+    """The smaller model's fit lacks a term the larger one's has (or the
+    reverse): the difference is not the own term's alone, so no gain."""
+    scores = pd.DataFrame(
+        [
+            _score("big", 0, -10.0),
+            _score("big", 1, -12.0, left='{"session": "no baseline"}'),
+            _score("big", 2, -9.0),
+            _score("small", 0, -11.0, left='{"session": "no baseline"}'),
+            _score("small", 1, -12.5),
+            _score("small", 2, -9.5),
+        ]
+    )
+    (row,) = rc.heldout_gains(
+        scores, [rc.Comparison("c", "step", "big", "q", "big", "small")]
+    ).itertuples()
+    assert row.gain_nats == pytest.approx(0.5)
+    assert row.n_session_folds_with_gain == 1
+    assert json.loads(row.why_no_gain_by_session_fold) == {
+        f"{rc.NO_GAIN_KINDS[2]}: session not in the fit of small: no baseline": 1,
+        f"{rc.NO_GAIN_KINDS[2]}: session not in the fit of big: no baseline": 1,
+    }
+    # The own term left out in one session-fold.
+    scores.loc[2, "terms_left_out"] = '{"x": "the unit has no row with rew 1"}'
+    (row,) = rc.heldout_gains(
+        scores, [rc.Comparison("c", "step", "big", "q", "big", "small")]
+    ).itertuples()
+    assert json.loads(row.why_no_gain_by_session_fold) == {
+        f"{rc.NO_GAIN_KINDS[2]}: session not in the fit of small: no baseline": 1,
+        f"{rc.NO_GAIN_KINDS[2]}: session not in the fit of big: no baseline": 1,
+        f"{rc.NO_GAIN_KINDS[1]}: x: the unit has no row with rew 1": 1,
+    }
+    assert np.isnan(row.gain_nats) and row.why_no_gain == "; ".join(
+        rc.NO_GAIN_KINDS[1:]
+    )
+
+
+def test_a_comparison_whose_smaller_model_is_not_nested_is_refused():
+    scores = pd.DataFrame([_score("big", 0, -10.0), _score("small", 0, -11.0)])
+    scores.loc[1, "model_terms"] = '["session", "y"]'
+    with pytest.raises(ValueError, match="are not all terms of big"):
+        rc.heldout_gains(
+            scores, [rc.Comparison("c", "step", "big", "q", "big", "small")]
+        )
+
+
+# --- The fold rule over session lengths, and what the settings refuse ---------------
+
+
+def _visits(n: int) -> pd.DataFrame:
+    """``n`` visits of two bins each."""
+    return pd.DataFrame(
+        {"bin_start_s": np.arange(2 * n, dtype=float), vr.UNIT: np.arange(2 * n) // 2}
+    )
+
+
+@pytest.mark.parametrize("block_visits", [1, rc.BLOCK_VISITS, 10, None])
+def test_every_fold_is_used_and_every_visit_is_held_out_once(block_visits):
+    """For every session of 1 to 60 visits and every offset: a whole visit
+    is in one fold (so held out once, in that fold's score); a session of
+    ``n_folds`` visits or more has visits in every fold, a shorter one each
+    visit in its own fold; and the blocks are at most ``block_visits``
+    visits of consecutive visits."""
+    n_folds = rc.N_FOLDS
+    for n in range(1, 61):
+        rows = _visits(n)
+        for offset in range(n_folds):
+            fold = rc.visit_folds(
+                rows, n_folds=n_folds, block_visits=block_visits, offset=offset
+            )
+            per_visit = _visit_fold(rows, fold).to_numpy()
+            used = set(per_visit.tolist())
+            if n >= n_folds:
+                assert used == set(range(n_folds)), (n, offset)
+            else:
+                assert len(used) == n, (n, offset)
+            if block_visits is not None:
+                runs = np.diff(
+                    np.flatnonzero(np.r_[True, per_visit[1:] != per_visit[:-1], True])
+                )
+                assert runs.max() <= block_visits, (n, offset)
+
+
+def test_the_settings_refuse_a_count_that_is_not_an_int_and_an_unknown_penalty():
+    for bad in ({"n_folds": 2.5}, {"block_visits": 1.5}, {"n_folds": True}):
+        with pytest.raises(ValueError, match="must be an int"):
+            rc.HeldoutSettings(**bad)
+    with pytest.raises(ValueError, match="penalties must be one of"):
+        rc.HeldoutSettings(penalties="Held")
+    cohort = _cohort(n_visits=25, keys=KEYS[:1])
+    full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
+    with pytest.raises(ValueError, match="penalties must be one of"):
+        rc.fold_fit(cohort, B4, "SWR", ANIMAL, "Held", full)
+
+
+def test_the_training_rows_carry_their_own_counts_and_design_rows_are_refused():
+    cohort = _cohort(n_visits=25, keys=KEYS[:1])
+    folds = _folds(cohort)
+    key = KEYS[0]
+    common = {key: np.ones(len(cohort[key].rows), bool)}
+    train, held, _ = rc.fold_rows(cohort, folds, common, 0, [key])
+    rows = cohort[key].rows[folds[key] != 0]
+    assert train[key].counts == {
+        "bins_fold_training": len(rows),
+        "events_fold_training": int(rows[vr.RESPONSE].sum()),
+    }
+    assert len(held[key]) == int((folds[key] == 0).sum())
+    kind_rows = {
+        key: vr.CohortRows(
+            vr.KIND_GIVEN_AN_EVENT,
+            cohort[key].rows,
+            {},
+            design_rows=cohort[key].rows,
+        )
+    }
+    with pytest.raises(ValueError, match="have no held-out score"):
+        rc.fold_rows(kind_rows, folds, common, 0, [key])
