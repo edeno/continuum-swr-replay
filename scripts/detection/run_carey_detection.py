@@ -267,9 +267,12 @@ def _detect(
         return {"status": "failed", "reason": reason}, {}
     if not kept.all():  # a copy, made only when a tetrode is left out
         ripple_band = ripple_band[:, kept]
+    # the kept electrodes' referenced raw LFP, in the band's column order
+    raw_kept = inputs["raw_referenced"][samples][:, kept]
     input_sha256 = {
         "time": array_sha256(time),
         "ripple_band": array_sha256(ripple_band),
+        "raw_referenced": array_sha256(raw_kept),
     }
     for name, sha in input_sha256.items():
         recorded = swr_run["input_sha256"][name]
@@ -286,8 +289,6 @@ def _detect(
                 "swr_input_sha256": dict(swr_run["input_sha256"]),
             }, {}
     sampling_frequency = float(inputs["sampling_frequency"])
-    # the kept electrodes' referenced raw LFP, in the band's column order
-    raw_kept = inputs["raw_referenced"][samples][:, kept]
     kept_in_order = electrode_ids[kept]
     channel_id = choose_carey_channel(raw_kept, time, sampling_frequency, kept_in_order)
     swr_choice = swr_run["zugaro_channel_id"]

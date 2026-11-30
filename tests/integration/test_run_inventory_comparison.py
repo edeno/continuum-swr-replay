@@ -141,6 +141,16 @@ def add_swr_detector(
     manifest_path.write_text(json.dumps(manifest))
 
 
+def current_carey_settings() -> dict:
+    """A Carey run's settings as the runner writes them today: the current rule,
+    against the SWR run and the artifact run the comparison reads (read when
+    called, after the fixtures point the paths at the test's runs)."""
+    return carey_rule() | {
+        "swr_run_id": paths.SWR_INVENTORY_RUN,
+        "artifacts": {"run_id": paths.ARTIFACT_INTERVALS_RUN},
+    }
+
+
 def write_carey_run(root: Path) -> None:
     """Carey ran on both epochs, observed all of each and found nothing."""
     directory = root / CAREY_RUN
@@ -161,7 +171,13 @@ def write_carey_run(root: Path) -> None:
             },
         }
     (directory / "manifest.json").write_text(
-        json.dumps({"run_id": CAREY_RUN, "settings": carey_rule(), "epochs": records})
+        json.dumps(
+            {
+                "run_id": CAREY_RUN,
+                "settings": current_carey_settings(),
+                "epochs": records,
+            }
+        )
     )
 
 
@@ -769,13 +785,56 @@ def test_a_rerun_under_other_settings_is_refused(run, inputs):
     other = carey_root() / "careyrun02"
     other.mkdir()
     (other / "manifest.json").write_text(
-        json.dumps({"run_id": "careyrun02", "settings": carey_rule(), "epochs": {}})
+        json.dumps(
+            {"run_id": "careyrun02", "settings": current_carey_settings(), "epochs": {}}
+        )
     )
     changed = [*ARGS]
     changed[changed.index(CAREY_RUN)] = "careyrun02"
 
     with pytest.raises(SystemExit, match="other settings"):
         runner.main([*changed, "--epoch-id", WORKED])
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"swr_run_id": "swrrun_other"}, "SWR run swrrun_other"),
+        (
+            {"artifacts": {"run_id": "artifactrun_other"}},
+            "artifact run artifactrun_other",
+        ),
+    ],
+)
+def test_a_carey_run_against_another_swr_or_artifact_run_is_refused(
+    run, inputs, changes, message
+):
+    """The comparison reads the SWR inventories of paths.SWR_INVENTORY_RUN; a
+    Carey run checked against another SWR run, or masked by another artifact
+    run, is refused before any epoch."""
+    name = f"careyrun_{next(iter(changes))}"
+    other = carey_root() / name
+    other.mkdir()
+    (other / "manifest.json").write_text(
+        json.dumps(
+            {
+                "run_id": name,
+                "settings": current_carey_settings() | changes,
+                "epochs": {},
+            }
+        )
+    )
+    changed = [*ARGS]
+    changed[changed.index(CAREY_RUN)] = name
+
+    with pytest.raises(SystemExit, match=message):
+        runner.main([*changed, "--run-id", f"comparison_{name}", "--epoch-id", WORKED])
+
+
+def test_the_comparison_records_the_carey_rule(run):
+    settings = json.loads((run / "manifest.json").read_text())["settings"]
+
+    assert settings["carey_rule"] == carey_rule()
 
 
 def test_a_carey_run_made_before_the_theta_gate_is_refused(run, inputs):

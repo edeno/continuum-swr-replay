@@ -285,9 +285,21 @@ Two places where the paper's text and its code differ, not established for our p
 the speed limit (4 cm/s in the text, 10 pixels/s in the code; we use the shared 4 cm/s
 rule) and the decoding window.
 
-Each Carey run records this rule (`swr_detectors.carey_rule`: the settings, the channel
-rule, the ripple filter and the theta source), and the inventory comparison refuses a
-Carey run made by another rule.
+Each Carey run records this rule (`swr_detectors.carey_rule`: the settings, the
+`ripple_detection` version, the channel rule, the ripple filter and the theta source).
+The inventory comparison refuses a Carey run made by another rule, or against another
+SWR run or artifact run than the ones it reads (`swr_detectors.carey_run_problem`), and
+records the rule in its own settings. The event features refuse a comparison whose
+recorded Carey rule is not the current one, and record it in turn; the events summary
+marks every Carey value pending while the event features run it reads records another
+rule or none. Figure 2 reads the event features run pinned in
+`paths.EVENT_FEATURES_RUN` and does not check the rule itself.
+
+The Carey run also refuses a broken theta channel: one finite on less than half of the
+samples (`MINIMUM_THETA_FINITE_SHARE`; the real raw LFP has no NaN sample) and a constant
+one, which would pass every event. The joint score and the theta z-score are both taken
+over the samples the detector treats as valid; the ripple filter's settling samples
+(40 at each end of each gap-free stretch) are not among them.
 
 The time grid is the LFP's, with each tetrode's spikes binned onto it. Carey's artifact
 handling is the one the other four SWR detectors have: the package's `normalization_mask`

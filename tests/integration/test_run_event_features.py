@@ -53,6 +53,7 @@ from continuum_swr_replay.analysis.detection.detection_inputs import (
 from continuum_swr_replay.analysis.detection.memoryless_sequence import (
     MemorylessSequenceConfig,
 )
+from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule
 from continuum_swr_replay.analysis.detector_comparison import (
     feature_run,
     inventory_run,
@@ -673,6 +674,33 @@ def test_an_epoch_with_no_compared_event_writes_empty_typed_tables(run):
         assert read.empty and read.dtypes.to_dict() == dtypes_of(dtypes), name
 
 
+@pytest.mark.parametrize("carey_rule_entry", ["old", "missing"])
+def test_a_comparison_of_a_carey_run_by_another_rule_is_refused(
+    run, monkeypatch, carey_rule_entry
+):
+    """The comparison records the Carey rule it read; one made from a Carey run
+    by another rule, or from before the rule was recorded, is refused."""
+    real = runner.read_manifest
+
+    def with_carey_rule(folder, *args, **kwargs):
+        manifest = real(folder, *args, **kwargs)
+        if folder.name == INVENTORY_RUN:
+            settings = dict(manifest["settings"])
+            if carey_rule_entry == "missing":
+                settings.pop("carey_rule")
+            else:
+                settings["carey_rule"] = dict(settings["carey_rule"]) | {
+                    "ripple_channel_rule": "stand-in"
+                }
+            manifest = dict(manifest) | {"settings": settings}
+        return manifest
+
+    monkeypatch.setattr(runner, "read_manifest", with_carey_rule)
+
+    with pytest.raises(SystemExit, match="Carey run made by another rule"):
+        runner.main([*ARGS, "--epoch-id", WORKED])
+
+
 def test_a_comparison_under_another_swr_source_is_refused(run, monkeypatch):
     monkeypatch.setattr(swr_source, "swr_source_name", lambda: "yu@other+none")
 
@@ -723,6 +751,7 @@ def test_the_manifest_records_the_inputs_and_the_rules(run):
         "memoryless": MEMORYLESS_RUN,
         "artifacts": paths.ARTIFACT_INTERVALS_RUN,
     }
+    assert settings["carey_rule"] == carey_rule()
     assert settings["evidence"]["remote_cm"] == runner.REMOTE_CM == 100.0
     assert settings["evidence"]["block_rows"] == runner.BLOCK_ROWS
     assert settings["evidence"]["library_block_size"] == 100

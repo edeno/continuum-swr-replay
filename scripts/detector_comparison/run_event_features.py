@@ -54,7 +54,9 @@ peak RSS. Only the main process writes it, atomically, after each epoch. A
 rerun skips the epochs already ``ok`` unless ``--overwrite`` is given, and
 refuses settings other than the ones the manifest was written with. A run
 whose SWR source (its SWR and artifact runs, and the source's name) is not the
-one the comparison read is refused before any epoch.
+one the comparison read is refused before any epoch, and so is a comparison of
+a Carey run made by another rule than the current one
+(``swr_detectors.carey_rule_problem``); the rule is recorded in the settings.
 
 The epochs are the epoch register's analyzed ones, narrowed by ``--animal``,
 ``--date`` and ``--epoch``, or the one ``--epoch-id``, run on a dask
@@ -113,6 +115,9 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.detect import (
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.likelihood import (  # noqa: E402
     decoded_windows,
+)
+from continuum_swr_replay.analysis.detection.swr_detectors import (  # noqa: E402
+    carey_rule_problem,
 )
 from continuum_swr_replay.analysis.detector_comparison import (  # noqa: E402
     inventory_run,
@@ -705,6 +710,9 @@ def run_settings(inventory_run_id: str, inventory: Mapping[str, Any]) -> dict:
                 **inventory["settings"]["input_runs"],
             },
             "swr_source": swr_source.swr_source_name(),
+            # the Carey rule of the comparison's Carey run, checked when the run
+            # starts; readers of this run compare it with the current rule
+            "carey_rule": inventory["settings"]["carey_rule"],
             # relative, so a worktree whose Processed-Data links to the same
             # folder records the same settings
             "stop_table": {
@@ -800,6 +808,12 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
             f"Comparison run {args.inventory_run_id} read SWR run "
             f"{input_runs['swr']} and artifact run {input_runs['artifacts']}; the "
             f"SWR source is {current['swr']} and {current['artifacts']}."
+        )
+    carey_problem = carey_rule_problem(inventory["settings"].get("carey_rule", {}))
+    if carey_problem is not None:
+        sys.exit(
+            f"Comparison run {args.inventory_run_id} read a Carey run made by another "
+            f"rule: {carey_problem}"
         )
     if inventory["settings"]["swr_source"] != swr_source.swr_source_name():
         sys.exit(

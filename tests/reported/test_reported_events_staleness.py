@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     session_cache_record,
 )
@@ -426,3 +427,51 @@ def test_the_heldout_restriction_reader_refuses_a_run_not_the_fold_fit(
     )
     with pytest.raises(ValueError, match="fold_design None, not 'trials'"):
         _read_heldout(runs, monkeypatch)
+
+
+# --- the Carey values: pending unless the event features run's Carey rule is current
+
+
+def _features_run(tmp_path, settings: dict):
+    run = tmp_path / "featuresrun01"
+    run.mkdir(parents=True)
+    (run / "manifest.json").write_text(
+        json.dumps({"run_id": run.name, "settings": settings, "epochs": {}})
+    )
+    return run
+
+
+def test_carey_values_are_pending_when_the_features_run_has_another_carey_rule(
+    tmp_path,
+):
+    """A features run made before the Carey rule was recorded, or under another
+    rule, leaves every Carey value pending and the others as they are."""
+    from continuum_swr_replay.reported.events.detectors import (
+        carey_note,
+        pend_carey,
+    )
+
+    values = [
+        _value("carey_events"),
+        _value("nonlocal_events_found_by_carey_fraction"),
+        _value("kay_events"),
+    ]
+    for settings in ({}, {"carey_rule": carey_rule() | {"ripple_channel_rule": "x"}}):
+        note = carey_note(_features_run(tmp_path / str(len(settings)), settings))
+
+        pended = pend_carey(values, note)
+
+        assert note is not None and "Carey" in note
+        assert [v.pending is not None for v in pended] == [True, True, False]
+
+
+def test_carey_values_are_kept_when_the_carey_rule_is_current(tmp_path):
+    from continuum_swr_replay.reported.events.detectors import (
+        carey_note,
+        pend_carey,
+    )
+
+    note = carey_note(_features_run(tmp_path, {"carey_rule": carey_rule()}))
+
+    assert note is None
+    assert pend_carey([_value("carey_events")], note)[0].pending is None

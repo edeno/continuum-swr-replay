@@ -119,6 +119,9 @@ from ripple_detection import (
     minimum_sample_count,
     noise_threshold_diagnostics,
 )
+from ripple_detection import (
+    __version__ as ripple_detection_version,
+)
 from scipy.ndimage import convolve1d
 from scipy.signal import butter, sosfilt, sosfiltfilt
 
@@ -805,7 +808,14 @@ lead's decision, 2026-10-19 and 2026-11-30; PLAN.md D10).
 THETA_FILTER_PAD_SAMPLES = 15
 """The pad length of the package's theta filter (``sosfiltfilt``'s default for
 its two second-order sections, ``3 * (2 * 2 + 1)``): a run of finite theta
-samples no longer than this cannot be filtered and is missing."""
+samples no longer than this cannot be filtered and is missing. The package
+does not expose it; a test fails if the package's value changes."""
+
+MINIMUM_THETA_FINITE_SHARE = 0.5
+"""The least share of finite samples a theta channel must have. Below it the
+gate would leave almost no low-theta time and the run would report few or no
+events as if the epoch had none; such a channel is refused. The real raw LFP
+has no NaN sample, so the rule never acts on good data."""
 
 CAREY_RIPPLE_CHANNEL_RULE = (
     "the Zugaro rule's channel: buzcode bz_GetBestRippleChan (best_ripple_channel) "
@@ -852,14 +862,17 @@ def carey_rule() -> dict:
     Returns
     -------
     dict
-        ``carey_settings`` (``CAREY_SETTINGS``, tuples as lists),
-        ``ripple_channel_rule``, ``ripple_filter`` and ``theta_source``.
+        ``carey_settings`` (``CAREY_SETTINGS``, tuples as lists), the
+        ``ripple_detection_version`` (its commit is part of it), the
+        ``ripple_channel_rule``, the ``ripple_filter`` and the
+        ``theta_source``.
     """
     return {
         "carey_settings": {
             name: list(value) if isinstance(value, tuple) else value
             for name, value in CAREY_SETTINGS.items()
         },
+        "ripple_detection_version": ripple_detection_version,
         "ripple_channel_rule": CAREY_RIPPLE_CHANNEL_RULE,
         "ripple_filter": {
             "band_hz": list(CAREY_RIPPLE_BAND_HZ),
@@ -967,6 +980,47 @@ def choose_carey_channel(
         candidates, time, sampling_frequency, np.asarray(electrode_ids)[has_finite]
     )
     return int(choice.electrode_id)
+
+
+def carey_run_problem(
+    settings: Mapping[str, Any], swr_run_id: str, artifact_run_id: str | None
+) -> str | None:
+    """Why a Carey run cannot be read beside the current SWR source, or None.
+
+    The run must be made by the current rule (``carey_rule_problem``) and
+    against the SWR run and the artifact run the reader uses: its channel
+    check, its band hash and its mask are those runs'.
+
+    Parameters
+    ----------
+    settings : Mapping
+        The ``settings`` of the Carey run's ``manifest.json``.
+    swr_run_id : str
+        The current SWR run (``paths.SWR_INVENTORY_RUN``).
+    artifact_run_id : str or None
+        The current artifact run (``paths.ARTIFACT_INTERVALS_RUN``).
+
+    Returns
+    -------
+    str or None
+        Every reason, joined by "; ", or None.
+    """
+    problems = []
+    rule = carey_rule_problem(settings)
+    if rule is not None:
+        problems.append(rule)
+    if settings.get("swr_run_id") != swr_run_id:
+        problems.append(
+            f"The Carey run read SWR run {settings.get('swr_run_id')}, not the current "
+            f"{swr_run_id}."
+        )
+    artifacts = (settings.get("artifacts") or {}).get("run_id")
+    if artifacts != artifact_run_id:
+        problems.append(
+            f"The Carey run was masked by artifact run {artifacts}, not the current "
+            f"{artifact_run_id}."
+        )
+    return "; ".join(problems) if problems else None
 
 
 def carey_ripple_signal(
@@ -1111,15 +1165,27 @@ def run_carey_detector(
     Raises
     ------
     MissingCareyInputError
-        If ``theta_lfp`` is None or has no finite sample, or ``ripple_band``
-        is not one channel: the epoch is not run without the gate or with
-        another ripple signal.
+        If ``theta_lfp`` is None, has no finite sample, is finite on less than
+        ``MINIMUM_THETA_FINITE_SHARE`` of the samples or is constant, or
+        ``ripple_band`` is not one channel: the epoch is not run without the
+        gate, on a broken theta channel or with another ripple signal.
     """
     unobserved = np.asarray(unobserved, dtype=bool)
     if theta_lfp is None or not np.isfinite(theta_lfp).any():
         raise MissingCareyInputError(
             "The epoch has no theta signal, so the Carey theta gate cannot run; "
             "the epoch is refused, not run without the gate."
+        )
+    theta_lfp = np.asarray(theta_lfp, dtype=np.float64)
+    finite = np.isfinite(theta_lfp)
+    if finite.mean() < MINIMUM_THETA_FINITE_SHARE:
+        raise MissingCareyInputError(
+            f"The theta channel is finite on {finite.mean():.1%} of the samples, "
+            f"under {MINIMUM_THETA_FINITE_SHARE:.0%}: the gate would mean nothing."
+        )
+    if np.ptp(theta_lfp[finite]) == 0:
+        raise MissingCareyInputError(
+            "The theta channel is constant, so the gate would pass every event."
         )
     if np.ndim(ripple_band) != 2 or np.shape(ripple_band)[1] != 1:
         raise MissingCareyInputError(

@@ -27,6 +27,8 @@ from continuum_swr_replay.analysis.detection.swr_detectors import (
     CAREY_RIPPLE_FILTER_ORDER,
     CAREY_SETTINGS,
     DETECTOR_SETTINGS,
+    MINIMUM_THETA_FINITE_SHARE,
+    THETA_FILTER_PAD_SAMPLES,
     MissingCareyInputError,
     NoUsableChannelError,
     best_ripple_channel,
@@ -35,6 +37,7 @@ from continuum_swr_replay.analysis.detection.swr_detectors import (
     carey_ripple_signal,
     carey_rule,
     carey_rule_problem,
+    carey_run_problem,
     choose_carey_channel,
     design_bandpass_sos,
     run_carey_detector,
@@ -391,15 +394,103 @@ def test_masked_samples_leave_the_theta_z_score():
     assert _overlapping(events, 9.9, 10.1).sum() == 1
 
 
-@pytest.mark.parametrize("theta", [None, "all_nan"])
-def test_an_epoch_with_no_theta_signal_is_refused(theta):
-    """Not run without the gate: no theta channel, or one with no finite sample."""
+@pytest.mark.parametrize(
+    ("theta", "message"),
+    [
+        (None, "no theta signal"),
+        ("all_nan", "no theta signal"),
+        ("constant", "constant"),
+        ("mostly_nan", "finite"),
+    ],
+)
+def test_an_epoch_with_no_usable_theta_signal_is_refused(theta, message):
+    """Not run without the gate, and not run on a broken channel: no theta
+    channel, one with no finite sample, a constant one (which would pass
+    every event), and one finite on less than ``MINIMUM_THETA_FINITE_SHARE``
+    of the samples (which would leave the gate almost no low-theta time)."""
     epoch = _simulated_epoch()
     if theta == "all_nan":
         theta = np.full(epoch.time.size, np.nan)
+    elif theta == "constant":
+        theta = np.full(epoch.time.size, 3.0)
+    elif theta == "mostly_nan":
+        theta = epoch.theta.copy()
+        n_finite = int(MINIMUM_THETA_FINITE_SHARE * theta.size) - 1
+        theta[n_finite:] = np.nan
 
-    with pytest.raises(MissingCareyInputError, match="theta"):
+    with pytest.raises(MissingCareyInputError, match=message):
         _detect_with_theta(theta)
+
+
+def test_running_theta_sets_the_z_scale_for_a_resting_candidate():
+    """The theta z-score is over every observed sample of the run epoch, running
+    included. Strong theta (amplitude 1) wherever the speed is over 4 cm/s
+    sets the scale, so moderate theta (0.5) at the resting 15 s candidate has
+    a z-score near 0 and the candidate is kept. Over the immobile samples
+    alone its z-score would be above 2 and it would be removed."""
+    time = simulate_time(30_000, FS)
+    session = simulate_session(
+        time,
+        INJECTED_RIPPLE_TIMES,
+        n_units=N_TETRODES,
+        baseline_rate=TETRODE_RATE_HZ,
+        running_intervals=[(0.5, 4.0), (6.0, 9.0), (26.0, 29.5)],
+        rng=0,
+    )
+    elapsed = time - time[0]
+    amplitude = np.full(time.size, QUIET_THETA_AMPLITUDE)
+    amplitude[session.speed > CAREY_SETTINGS["speed_threshold"]] = 1.0
+    amplitude[(elapsed >= 14.0) & (elapsed <= 16.0)] = 0.5
+    counts = tetrode_spike_counts(_spike_times(session.multiunit, time), time)
+
+    events = run_carey_detector(
+        time,
+        filter_ripple_band(session.lfps, sampling_frequency=FS)[:, [1]],
+        counts,
+        session.speed,
+        FS,
+        unobserved=_no_mask(time.size),
+        theta_lfp=amplitude * np.sin(2 * np.pi * THETA_HZ * elapsed),
+    )
+
+    assert isinstance(events, pd.DataFrame)
+    assert _overlapping(events, 14.9, 15.1).sum() == 1
+
+
+def test_a_candidate_must_lie_wholly_inside_low_theta():
+    """Strong theta from the 15 s candidate's middle on: its second half is in
+    high theta, so it is removed, though its first half and its midpoint lie
+    in low theta."""
+    epoch = _simulated_epoch()
+    quiet = _detect_with_theta(epoch.theta)
+    event = quiet[_overlapping(quiet, 14.9, 15.1)].iloc[0]
+    middle = 0.5 * (event["start_time"] + event["end_time"])
+
+    events = _detect_with_theta(_theta(epoch.time, [(middle, middle + 2.0)]))
+
+    assert isinstance(events, pd.DataFrame)
+    assert not _overlapping(events, 14.9, 15.1).any()
+    assert len(events) == len(quiet) - 1
+
+
+def test_the_theta_pad_length_is_the_packages():
+    """``THETA_FILTER_PAD_SAMPLES`` copies the package's theta filter pad length:
+    a run of that many finite samples cannot be filtered, one more can. Fails
+    if the package changes it."""
+    import warnings
+
+    from ripple_detection.detectors._carey import _theta_envelope
+
+    time = np.arange(1_000) / FS
+    theta = np.sin(2 * np.pi * THETA_HZ * time)
+    theta[[100, 101 + THETA_FILTER_PAD_SAMPLES]] = np.nan  # a run of the pad length
+    theta[[300, 302 + THETA_FILTER_PAD_SAMPLES]] = np.nan  # one sample longer
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        envelope = _theta_envelope(theta, time, FS, CAREY_SETTINGS["theta_band"])
+
+    assert np.isnan(envelope[101 : 101 + THETA_FILTER_PAD_SAMPLES]).all()
+    assert np.isfinite(envelope[301 : 302 + THETA_FILTER_PAD_SAMPLES]).all()
 
 
 # ---------------------------------------------------------------------------
@@ -569,6 +660,44 @@ def test_a_145_hz_burst_is_detected_and_a_300_hz_burst_is_not():
 
 def test_a_run_made_by_the_current_rule_passes():
     assert carey_rule_problem(carey_rule()) is None
+
+
+def _run_settings(**changes) -> dict:
+    """A Carey run's settings as the runner writes them, with ``changes``."""
+    return (
+        carey_rule()
+        | {"swr_run_id": "swrrun01", "artifacts": {"run_id": "artifactrun01"}}
+        | changes
+    )
+
+
+def test_a_run_against_the_current_swr_and_artifact_runs_passes():
+    assert carey_run_problem(_run_settings(), "swrrun01", "artifactrun01") is None
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"swr_run_id": "swrrun00"}, "SWR run swrrun00"),
+        ({"artifacts": {"run_id": "artifactrun00"}}, "artifact run artifactrun00"),
+        ({"artifacts": {"run_id": None}}, "artifact run None"),
+    ],
+)
+def test_a_run_against_another_swr_or_artifact_run_is_refused(changes, message):
+    problem = carey_run_problem(_run_settings(**changes), "swrrun01", "artifactrun01")
+
+    assert problem is not None
+    assert message in problem
+
+
+def test_a_run_by_another_version_of_the_package_is_refused():
+    """The same rule text under another ``ripple_detection`` version."""
+    settings = _run_settings(ripple_detection_version="1.7.2.dev1+g0000000")
+
+    problem = carey_run_problem(settings, "swrrun01", "artifactrun01")
+
+    assert problem is not None
+    assert "ripple_detection_version" in problem
 
 
 def test_a_run_by_the_stand_in_rule_of_1a99515b_is_refused():

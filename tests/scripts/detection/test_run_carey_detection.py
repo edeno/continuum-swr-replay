@@ -116,6 +116,7 @@ def _swr_inputs(epoch: SimpleNamespace) -> dict:
         "input_sha256": {
             "time": array_sha256(epoch.time),
             "ripple_band": array_sha256(epoch.band[:, kept]),
+            "raw_referenced": array_sha256(epoch.raw[:, kept]),
         },
         "zugaro_channel_id": epoch.zugaro_channel_id,
     }
@@ -349,7 +350,7 @@ def test_lfp_outside_the_decode_span_is_unobserved(tmp_path):
         assert _overlapping(events, start_s, end_s).sum() == 1
 
 
-@pytest.mark.parametrize("name", ["time", "ripple_band"])
+@pytest.mark.parametrize("name", ["time", "ripple_band", "raw_referenced"])
 def test_inputs_other_than_the_swr_runs_fail_the_epoch_and_write_nothing(
     tmp_path, name
 ):
@@ -442,6 +443,28 @@ def test_an_swr_run_whose_zugaro_channel_is_not_the_rules_fails_the_epoch(
     assert record["status"] == "failed"
     assert message in (record.get("reason") or record["error"])
     assert not any(path.exists() for path in _outputs(tmp_path / "out").values())
+
+
+def test_the_channel_is_chosen_among_the_kept_electrodes_only(tmp_path):
+    """Electrode 12, which rule R-T dropped, carries the strongest ripples; the
+    channel is still chosen among the kept electrodes, as Zugaro's is."""
+    epoch = _simulated_epoch()
+    raw = epoch.raw.copy()
+    elapsed = epoch.time - epoch.time[0]
+    for center in np.arange(1.0, 29.0, 0.5):
+        window = (elapsed >= center - 0.03) & (elapsed <= center + 0.03)
+        raw[window, 3] += 2_000.0 * np.sin(2 * np.pi * 160.0 * elapsed[window])
+    assert (
+        best_ripple_channel(raw, epoch.time, FS, BAND_ELECTRODE_IDS).electrode_id == 12
+    )
+    changed = SimpleNamespace(**(vars(epoch) | {"raw": raw}))
+
+    record = run_epoch(
+        NWB_FILE_NAME, EPOCH_NAME, output_dir=tmp_path / "out", **_fetchers(changed)
+    )
+
+    assert record["status"] == "ok", record
+    assert record["ripple_channel"]["electrode_id"] == epoch.zugaro_channel_id
 
 
 def test_an_epoch_without_a_theta_channel_fails_and_writes_nothing(tmp_path):

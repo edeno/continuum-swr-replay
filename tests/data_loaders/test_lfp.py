@@ -799,3 +799,15 @@ def test_theta_at_times_the_raw_lfp_lacks_is_refused(fake_spyglass):
         lfp.get_theta_raw_lfp(
             _NWB_FILE_NAME, "02_r1", fakes.raw.timestamps[1:9] + 0.0005
         )
+
+
+def test_theta_at_non_contiguous_times_reads_those_rows(fake_spyglass):
+    """Times that skip raw samples read exactly their own rows."""
+    fakes = _theta_fakes(fake_spyglass, keys=[_THETA_KEY])
+    rows = [1, 3, 6, 8]
+
+    theta = lfp.get_theta_raw_lfp(_NWB_FILE_NAME, "02_r1", fakes.raw.timestamps[rows])
+
+    np.testing.assert_array_equal(
+        theta["theta_lfp"], fakes.raw.data[rows, 2].astype(np.float64)
+    )
