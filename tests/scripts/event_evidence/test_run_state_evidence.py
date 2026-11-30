@@ -54,6 +54,7 @@ from tests.support._swr_inventory_fixtures import (
     ARTIFACT_RUN_ID,
     RUN_ID,
     artifact_cores,
+    stamp_event_rules,
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -200,7 +201,7 @@ def simulate_decode(directory: Path) -> dict:
         },
         index=pd.Index(time, name="time"),
     )
-    dot.to_pickle(directory / f"{EPOCH}_80_data_over_time.pkl")
+    stamp_event_rules(dot).to_pickle(directory / f"{EPOCH}_80_data_over_time.pkl")
     return {
         "time": time,
         "spike_times": spike_times,

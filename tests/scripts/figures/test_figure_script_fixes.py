@@ -40,7 +40,8 @@ from continuum_swr_replay.analysis.event_definition import (  # noqa: E402
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS  # noqa: E402
 from scripts.figures import generate_supp_pipeline_data_flow as flow  # noqa: E402
 from tests.support._figure02_tables import figure02_events  # noqa: E402
-from tests.support._swr_inventory_fixtures import (  # noqa: E402
+from tests.support._swr_inventory_fixtures import (
+    stamp_event_rules,  # noqa: E402
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -227,7 +228,7 @@ def test_the_data_flow_figure_reads_its_frame_through_the_source(tmp_path, monke
             "Non-Local_Fragmented_prob": 0.0,
         },
         index=pd.Index(TIME, name="time"),
-    ).to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
+    ).pipe(stamp_event_rules).to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
     (tmp_path / f"{EPOCH_ID}_environment.pkl").write_bytes(
         pickle.dumps({"environment": "stand-in"})
     )

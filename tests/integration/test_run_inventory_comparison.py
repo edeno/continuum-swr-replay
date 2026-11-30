@@ -67,6 +67,7 @@ from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.tables.io import read_table
 from tests.support._swr_inventory_fixtures import (
     kay_events,
+    stamp_event_rules,
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -122,7 +123,7 @@ def write_decode(root: Path, epoch: str, identifier: str) -> None:
             "Non-Local_Fragmented_prob": 0.05,
         },
         index=pd.Index(TIME, name="time"),
-    ).to_pickle(root / f"{identifier}_80_data_over_time.pkl")
+    ).pipe(stamp_event_rules).to_pickle(root / f"{identifier}_80_data_over_time.pkl")
 
 
 def add_swr_detector(

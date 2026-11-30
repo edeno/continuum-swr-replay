@@ -244,6 +244,18 @@ Until 2026-11-30 it was 7 samples (see
 The read of a decode frame refuses a frame with a shorter label
 (`validate_nonlocal_event_minimum_contract`): make it again from its decode.
 
+**One minimum on the 2 ms grid.** A 15 ms minimum on the 2 ms decode grid is 8 samples
+for every detector on that grid: the non-local events and the MUA events
+(`data_loaders/lfp.get_multiunit_hse`, through `intervals.minimum_duration_on_grid`)
+count with `intervals.minimum_run_samples`. For the MUA events the minimum applies to
+the run of the z-scored population rate at or above its threshold; the labeled event
+is then extended to where the rate returns to its mean. The SWR detectors run on the
+1 kHz LFP, where their 15 and 20 ms are whole numbers of samples, and keep the
+package's count. Each decode frame carries the event rules its labels were made by
+(`attrs["event_rules"]`, `tables/versions.py:EVENT_RULES_VERSION`, stamped by the
+decode runner), and the read of a frame (`analyzed_time._frame_epoch`) refuses another
+stamp or none: an MUA label's length cannot show which rule made it.
+
 Three durations of one event are in use, and each names its convention. For the
 shortest event (8 samples of 2 ms):
 
@@ -338,7 +350,9 @@ builder pass does not recompute them. The shipped table carries only the
 
 An event's `event_id` is a hash of its session (animal, date, epoch) and the
 time of its first sample on the decode grid, read by its exact bits
-(`tables/event_ids.py:hash_event_id`); it is not a hash of its label. A label is
+(`tables/event_ids.py:hash_event_id`); it is not a hash of its label. A ContFrag
+event's id (an SWR or MUA event, `contfrag/tables.py:_hash_contfrag_event_id`) is
+made the same way, with its event source and brain area mixed in. A label is
 the event's place in its epoch's numbering, so changing the event rule or the
 eligible cohort renumbers labels, but an event keeps its `event_id`, and an id
 made under one rule is never the id of another event under another. Until

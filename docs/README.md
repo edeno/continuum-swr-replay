@@ -90,7 +90,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
   - [current_arm_trunk_fallback.md](known_issues/current_arm_trunk_fallback.md) — the destination fallback (fixed; regeneration pending).
   - [contains_path_length_confound.md](known_issues/contains_path_length_confound.md) — `contains_path_to_next` depends on trip length.
   - [degenerate_mua_events.md](known_issues/degenerate_mua_events.md) — *open*: a few ContFrag MUA events span seconds.
-  - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum was 7 samples; fixed 2026-11-30 (8 samples).
+  - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum of the non-local and MUA events was 7 samples; fixed 2026-11-30 (8 samples).
   - [smooth_by_a_thin_level.md](known_issues/smooth_by_a_thin_level.md) — *open*: a smooth by a level has no support count.
   - [penalized_level_split_by_its_prior.md](known_issues/penalized_level_split_by_its_prior.md) — *open*: with a baseline intercept per session, a penalized level a session holds alone is split by its prior.
   - [pump_before_poke_chimi20200218_06_r3.md](known_issues/pump_before_poke_chimi20200218_06_r3.md) — *open*: a 0.8 ms pump pulse 3.5 s before a poke; the visit stays an omission.

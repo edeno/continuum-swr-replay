@@ -65,6 +65,7 @@ from tests.support._memoryless_clusterless_epoch import (
 )
 from tests.support._swr_inventory_fixtures import (
     RUN_ID,
+    stamp_event_rules,
     under_root,
     use_artifact_run,
     write_artifact_run,
@@ -372,7 +373,7 @@ def write_epoch(root, epoch, epoch_id=EPOCH_ID, *, swr_zscore=None, corrupt=Fals
             ),
         },
         index=pd.Index(epoch.time, name="time"),
-    ).to_pickle(paths["data_over_time"])
+    ).pipe(stamp_event_rules).to_pickle(paths["data_over_time"])
 
 
 @pytest.fixture(scope="module")
