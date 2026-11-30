@@ -155,6 +155,7 @@ __all__ = [
     "copy_name",
     "log_penalty_from_prior_sd",
     "standardization",
+    "term_name",
 ]
 
 #: The design check's threshold on a column's largest absolute value over a
@@ -744,6 +745,31 @@ def _level_name(term: Smooth | Slope, base: str, level: object) -> str:
     return f"{base}:{term.by.column}={level}"
 
 
+def term_name(term: Smooth | LinearFunctional | SmoothSum, level: object = None) -> str:
+    """The design name of a curve: ``s(<column>)`` for a smooth (with
+    ``level``, its piece on that level of its ``by``:
+    ``s(<column>):<by>=<level>``), ``lf(<first>..<last>)`` for a lag
+    functional of its lag columns, ``lf(<column>)`` for a smooth sum. The
+    one rule by which :func:`build_design` names these terms (and a held
+    penalty names its curve).
+
+    Raises
+    ------
+    ValueError
+        If ``level`` is given for a term without a ``by``.
+    """
+    if isinstance(term, SmoothSum):
+        return f"lf({term.column})"
+    if isinstance(term, LinearFunctional):
+        return f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
+    base = f"s({term.column})"
+    if level is None:
+        return base
+    if term.by is None:
+        raise ValueError(f"{base} has no by: no level {level!r}")
+    return _level_name(term, base, level)
+
+
 def _build_term(
     term: Term,
     pooled: pd.DataFrame,
@@ -781,10 +807,7 @@ def _build_category(term: Category, levels: _Levels) -> _Built:
 def _build_lag(term: LinearFunctional | SmoothSum) -> _Built:
     """A lag functional: its basis over the log lags (a smooth sum: over its
     variable)."""
-    if isinstance(term, SmoothSum):
-        name = f"lf({term.column})"
-    else:
-        name = f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
+    name = term_name(term)
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
     Z = None
     if isinstance(term, SmoothSum) and term.zero_at is not None:
@@ -802,8 +825,7 @@ def _build_smooth(
 ) -> _Built:
     """A smooth, or its piece on one level of its ``by``: the sum-to-zero
     constraint on the pooled rows (of the level), and the penalty ``Z' P Z``."""
-    base = f"s({term.column})"
-    name = base if level is None else _level_name(term, base, level)
+    name = term_name(term, level)
     x = pooled[term.column].to_numpy(dtype=float)
     if level is not None:
         x = x[levels.rows(term.by, level)]

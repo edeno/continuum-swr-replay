@@ -121,6 +121,7 @@ from .record import FitRecord, NoFit
 from .reml import (
     PenaltyBlock,
     PenaltySearch,
+    PenaltySearchNotConverged,
     RemlScore,
     SessionData,
     SessionRefit,
@@ -213,6 +214,8 @@ class _Session:
         self.search: PenaltySearch | None = None
         self.search_path = ""
         self.search_score = np.nan
+        # What became of the warm start (:func:`_choose_penalties`).
+        self.warm_start = ""
 
     @property
     def kept(self) -> np.ndarray:
@@ -504,9 +507,10 @@ class _Session:
             raise ValueError(f"{self.name}: at its first fit {what}")
         chosen = [j for j, name in enumerate(names) if name in self.reml_terms]
         self.search, self.search_path, self.search_score = None, "", np.nan
+        self.warm_start = ""
         if chosen and refit.fitted and not refit.left_out.size:
             held = {j: float(rho[j]) for j in range(len(names)) if j not in chosen}
-            found, self.search_path = _choose_penalties(
+            found, self.search_path, self.warm_start = _choose_penalties(
                 self.lik, data, blocks, rho, held, chosen, self.name
             )
             rho, self.search = found.rho, found.search
@@ -529,8 +533,9 @@ class _Session:
         """The design's ``log_penalty`` record (C7), with each term of
         ``reml_terms`` stated as it was set in the last fit: ``{"set":
         "reml", "log_penalty": its chosen value, "at_boundary": bool,
-        "search": "warm start" or "grid", "score": the REML score}`` when the
-        search ran; ``{"set": "reml not run", "log_penalty": the start value,
+        "search": "warm start" or "grid", "warm_start": what became of the
+        warm start (:func:`_choose_penalties`), "score": the REML score}``
+        when the search ran; ``{"set": "reml not run", "log_penalty": the start value,
         "reason": ...}`` when it did not (the fit at the start penalties did
         not converge, or left columns out and the last fit ended there); and
         ``{"set": "inactive", "log_penalty": None, "reason": ...}`` for a
@@ -552,6 +557,7 @@ class _Session:
                     "log_penalty": self.log_penalties[name],
                     "at_boundary": bool(boundary[name]),
                     "search": self.search_path,
+                    "warm_start": self.warm_start,
                     "score": self.search_score,
                 }
             elif name not in names:
@@ -616,18 +622,19 @@ class _Session:
         return (refit.fitted and level_left) or whole
 
 
-def _warm_start_accepted(found, chosen: list[int]) -> bool:
-    """Whether a warm-start search's result is kept (:func:`_choose_penalties`)."""
+def _warm_start_rejected(found, chosen: list[int]) -> str:
+    """Why a warm-start search's result is not kept (:func:`_choose_penalties`);
+    empty when it is kept."""
     at_bound = [j for j in chosen if found.search.at_boundary[j]]
-    if not at_bound:
-        return True
     lo, hi = LOG_PENALTY_BOUNDS
     for j in at_bound:
         if found.rho[j] - lo < hi - found.rho[j]:
-            return False  # at the lower bound
+            return f"block {j} ended at the lower bound"
         if not found.gradient[j] <= 0.0:
-            return False  # the score would fall back inside the bounds
-    return bool(found.score <= found.search.start_score)
+            return f"block {j} at the upper bound with the score rising toward it"
+    if at_bound and not found.score <= found.search.start_score:
+        return "a block at the upper bound with a score worse than at the start"
+    return ""
 
 
 def _choose_penalties(
@@ -647,22 +654,29 @@ def _choose_penalties(
     not positive (the score flat or still falling toward the bound: the term
     is in its penalty's null space, a flat curve's usual end; mgcv ends
     there too). The grid start of ``reml.select_penalties`` is taken when the
-    warm start does not converge, a chosen block ends at the LOWER bound, or
-    that check fails. Returns the fit and the path used.
+    warm start does not converge (``reml.PenaltySearchNotConverged``; any
+    other error of the warm start is raised), a chosen block ends at the
+    LOWER bound, or that check fails. Returns the fit, the path used and what
+    became of the warm start (``"kept"``, ``"rejected: <why>"`` or ``"did
+    not converge: <the error>"``).
 
     Raises
     ------
     ValueError
-        If the grid search fails too, naming the session.
+        If the warm start fails other than by not converging, or the grid
+        search fails too, naming the session.
     """
     try:
         found = refine_penalties(lik, [data], blocks, rho, held=held)
-        if _warm_start_accepted(found, chosen):
-            return found, "warm start"
-    except ValueError:
-        pass
+    except PenaltySearchNotConverged as error:
+        warm_start = f"did not converge: {error}"
+    else:
+        why = _warm_start_rejected(found, chosen)
+        if not why:
+            return found, "warm start", "kept"
+        warm_start = f"rejected: {why}"
     try:
-        return select_penalties(lik, [data], blocks, held=held), "grid"
+        return select_penalties(lik, [data], blocks, held=held), "grid", warm_start
     except ValueError as error:
         raise ValueError(f"{name}: the penalty search failed: {error}") from error
 
