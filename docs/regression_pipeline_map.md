@@ -1602,7 +1602,7 @@ Plain rates of each kind: events per at-risk second inside the well visits.
 
 The held-out log likelihood of the models of the rate series, and the gains.
 
-`Comparison`, `compared_models`, `HeldoutSettings`, `visit_folds`, `session_folds`, `pointwise_log_likelihood`, `score_rows`, `heldout_rows`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`, `day_spread`
+`Comparison`, `compared_models`, `HeldoutSettings`, `visit_folds`, `session_folds`, `pointwise_log_likelihood`, `score_rows`, `heldout_rows`, `fold_fit`, `fold_rows`, `heldout_scores`, `terms_left_out`, `heldout_gains`, `gain_summary`, `day_spread`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
 

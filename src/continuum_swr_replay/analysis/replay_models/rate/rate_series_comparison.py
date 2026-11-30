@@ -29,10 +29,11 @@ shorter), and the blocks go to the folds in rotation (block ``b`` to fold
 cohort's sessions in key order). So every fold has blocks spread over the
 session, and a whole visit is in one fold. In a session with fewer visits
 than ``block_visits * n_folds`` the block is shorter
-(``ceil(n_visits / n_folds)``), so that the session's visits still spread
-over the folds; ``block_visits`` None gives each fold one contiguous part of
-the session. A session with two visits or more has training rows in every
-fold. Whether its baseline is fitted there is the fitter's support rule (a
+(``max(1, n_visits // n_folds)`` visits), so that a session of ``n_folds``
+visits or more has visits in every fold; a shorter session has one visit
+per block, and some folds hold none of its visits. ``block_visits`` None
+gives each fold one contiguous part of the session. A session with two
+visits or more has training rows in every fold. Whether its baseline is fitted there is the fitter's support rule (a
 session with no event in its training visits gets no baseline); its
 held-out rows are then not scored, with the reason, and counted.
 
@@ -69,18 +70,31 @@ rows).
 The score (:func:`pointwise_log_likelihood`): the log likelihood of each
 held-out bin, Poisson with the exposure offset (the full probability, with
 ``-log y!``), summed. A gain (:func:`heldout_gains`) is summed over the
-session-folds scored in both models and given in nats and in nats per
-held-out event, with the counts (held-out events, at-risk seconds, bins,
-visits). No unit is left out for its counts: every unit gets its value.
+session-folds with a gain and given in nats and in nats per held-out event,
+with the counts (held-out events, at-risk seconds, bins, visits). A
+session-fold has a gain when both models are scored there, the larger
+model's training fit has each of the comparison's own terms, and each term
+of the smaller model is in both fits or in neither (the scores carry the
+terms each fit does not have, :func:`terms_left_out`: those the unit's
+design leaves out and those whose coefficients the fitter leaves out). A
+fit without the own term is scored as the smaller model, so its difference
+would be a gain of 0 for a term that was not fitted: such a session-fold
+has no gain, with the reason. A unit's gain is over its session-folds with
+a gain, the others counted beside it by reason; a unit with none has no
+gain, with the reason. No unit is left out for its counts: every unit gets
+its value where one can exist.
 
 Over units (:func:`gain_summary`): the mean over the animals with the
 project's interval (``regression.units.unit_summary`` at the unit) and the
-number of animals with a positive gain; :func:`day_spread` gives the spread
-over the days inside each animal.
+number of animals with a positive gain, with the units without a value
+counted by reason and the session-folds without a gain counted;
+:func:`day_spread` gives the spread over the days inside each animal, with
+the days without a value counted.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, NamedTuple
@@ -92,7 +106,13 @@ from scipy.special import gammaln
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.terms import Design
+from continuum_swr_replay.analysis.regression.terms import (
+    Design,
+    LinearFunctional,
+    Smooth,
+    SmoothSum,
+    term_name,
+)
 from continuum_swr_replay.analysis.regression.units import unit_summary
 from continuum_swr_replay.tables.session_keys import (
     SessionKey,
@@ -116,6 +136,8 @@ __all__ = [
     "LEFT_OUT",
     "BLOCK_VISITS",
     "N_FOLDS",
+    "NO_GAIN_KINDS",
+    "PENALTIES",
     "Comparison",
     "HeldoutSettings",
     "compared_models",
@@ -127,6 +149,7 @@ __all__ = [
     "pointwise_log_likelihood",
     "score_rows",
     "session_folds",
+    "terms_left_out",
     "fold_fit",
     "fold_rows",
     "visit_folds",
@@ -199,15 +222,20 @@ class Comparison(NamedTuple):
     ----------
     name : str
     reading : {"step", "alone", "adjusted"}
+    question_model : str
+        The name of the model whose question the gain judges: the step's
+        model for a step, the question's model for a question alone or
+        adjusted.
     question : str
-        The question the gain judges (a model's question for a step or a
-        question alone; the question's model name for an adjusted gain).
+        That model's question, in words (``SeriesModel.question``).
     model, against : str
-        The two models' names; ``against`` is the smaller.
+        The two models' names; ``against`` is the smaller, and its terms
+        are terms of ``model`` (:func:`heldout_gains` checks it).
     """
 
     name: str
     reading: Literal["step", "alone", "adjusted"]
+    question_model: str
     question: str
     model: str
     against: str
@@ -237,6 +265,7 @@ def _comparisons() -> tuple[Comparison, ...]:
                 Comparison(
                     f"{name} against {spec.parent}",
                     "step",
+                    name,
                     spec.question,
                     name,
                     spec.parent,
@@ -246,14 +275,24 @@ def _comparisons() -> tuple[Comparison, ...]:
         if spec.layer == "question":
             out.append(
                 Comparison(
-                    f"{name} against {spec.parent}", "alone", name, name, spec.parent
+                    f"{name} against {spec.parent}",
+                    "alone",
+                    name,
+                    spec.question,
+                    name,
+                    spec.parent,
                 )
             )
     for question in DROP_ONE:
         larger, smaller = _adjusted(question)
         out.append(
             Comparison(
-                f"{larger} against {smaller}", "adjusted", question, larger, smaller
+                f"{larger} against {smaller}",
+                "adjusted",
+                question,
+                MODELS[question].question,
+                larger,
+                smaller,
             )
         )
     return tuple(out)
@@ -288,6 +327,14 @@ def _spec(model: str | SeriesModel) -> SeriesModel:
 BLOCK_VISITS = 5
 
 
+PENALTIES: tuple[str, ...] = ("held", "reml")
+
+
+def _check_penalties(penalties: str) -> None:
+    if penalties not in PENALTIES:
+        raise ValueError(f"penalties must be one of {list(PENALTIES)}: {penalties!r}")
+
+
 @dataclass(frozen=True)
 class HeldoutSettings:
     """The settings of the held-out comparison (the author's choices of the
@@ -313,12 +360,17 @@ class HeldoutSettings:
     penalties: Literal["held", "reml"] = "held"
 
     def __post_init__(self) -> None:
+        for name in ("n_folds", "block_visits"):
+            value = getattr(self, name)
+            if value is None and name == "block_visits":
+                continue
+            if isinstance(value, bool) or not isinstance(value, int | np.integer):
+                raise ValueError(f"{name} must be an int: {value!r}")
         if self.n_folds < 2:
             raise ValueError(f"n_folds must be at least 2: {self.n_folds}")
         if self.block_visits is not None and self.block_visits < 1:
             raise ValueError(f"block_visits must be at least 1: {self.block_visits}")
-        if self.penalties not in ("held", "reml"):
-            raise ValueError(f"penalties must be 'held' or 'reml': {self.penalties!r}")
+        _check_penalties(self.penalties)
 
     def record(self) -> dict:
         """The columns every score and gain carries."""
@@ -340,11 +392,16 @@ def visit_folds(
     the blocks in rotation over the folds.
 
     The visits in the order of their first bin are cut into blocks of
-    ``m = min(block_visits, ceil(n_visits / n_folds))`` visits (``m =
-    ceil(n_visits / n_folds)`` when ``block_visits`` is None), the last block
-    shorter when ``m`` does not divide the visits; block ``b`` goes to fold
-    ``(b + offset) mod n_folds``. A whole visit is in one fold, and a session
-    of ``n_folds`` visits or more has visits in every fold.
+    ``m = max(1, min(block_visits, n_visits // n_folds))`` visits, the last
+    block shorter when ``m`` does not divide the visits; block ``b`` goes to
+    fold ``(b + offset) mod n_folds``. So a session of ``n_folds`` visits or
+    more has ``n_folds`` blocks or more, and visits in every fold; a shorter
+    session has blocks of one visit, each in its own fold, and the other
+    folds hold none of its visits. With ``block_visits`` None the visits are
+    cut into ``n_folds`` contiguous parts of ``n_visits // n_folds`` or one
+    more visits (visit ``r`` in part ``floor(r * n_folds / n_visits)``), part
+    ``p`` in fold ``(p + offset) mod n_folds``; a shorter session has one
+    visit per part. In all cases a whole visit is in one fold.
 
     Parameters
     ----------
@@ -380,9 +437,11 @@ def visit_folds(
         raise ValueError("a visit's bins are not consecutive in time")
     rank = np.cumsum(first) - 1  # each bin's visit's place in time
     n_visits = int(first.sum())
-    fits = -(-n_visits // n_folds)  # ceil
-    m = fits if block_visits is None else min(block_visits, fits)
-    out[order] = (rank // m + offset) % n_folds
+    if block_visits is None:
+        block = rank * n_folds // n_visits
+    else:
+        block = rank // max(1, min(block_visits, n_visits // n_folds))
+    out[order] = (block + offset) % n_folds
     return out
 
 
@@ -616,8 +675,10 @@ def fold_fit(
     Raises
     ------
     ValueError
-        If ``full_fit`` is of another model, kind or settings.
+        If ``penalties`` is not ``"held"`` or ``"reml"``, or ``full_fit`` is
+        of another model, kind or settings.
     """
+    _check_penalties(penalties)
     _check_full_fit(full_fit, spec, kind, settings)
     (animal,) = {key[0] for key in train}
     (record,) = [r for r in full_fit.records if r.animal == animal]
@@ -659,20 +720,41 @@ def fold_rows(
     -------
     train : dict of key to CohortRows
         The rows not in ``fold`` and in ``common``; a session without such a
-        row is not in it.
+        row is not in it. Its ``counts`` are those of these rows
+        (``bins_fold_training``, ``events_fold_training``), not the
+        session's cohort step counts, which describe all its rows.
     held : dict of key to pd.DataFrame
         The rows in ``fold`` and in ``common``, of every session of ``keys``.
     dropped : dict of key to dict
         ``n_bins_not_common`` and ``n_train_bins_not_common``.
+
+    Raises
+    ------
+    ValueError
+        If a session has ``design_rows`` (the rows of the kind given an
+        event): the design's constants would come from all the session's
+        bins, the held-out bins too. The held-out score of that model is not
+        built.
     """
     train, held, dropped = {}, {}, {}
     for key in keys:
+        if cohort[key].design_rows is not None:
+            raise ValueError(
+                f"session {'/'.join(key)}: rows with design_rows "
+                f"({cohort[key].kind!r}) have no held-out score: the design's "
+                "constants would come from the held-out bins too"
+            )
         in_fold = folds[key] == fold
         rows = cohort[key].rows
         if (~in_fold & common[key]).any():
+            subset = rows.loc[~in_fold & common[key]].reset_index(drop=True)
             train[key] = replace(
                 cohort[key],
-                rows=rows.loc[~in_fold & common[key]].reset_index(drop=True),
+                rows=subset,
+                counts={
+                    "bins_fold_training": len(subset),
+                    "events_fold_training": int(subset[vr.RESPONSE].sum()),
+                },
             )
         held[key] = rows.loc[in_fold & common[key]].reset_index(drop=True)
         dropped[key] = {
@@ -726,9 +808,12 @@ def heldout_scores(
         One row per (model, unit, session, fold): ``fit_by``, ``kind``,
         ``unit`` (the unit's key joined by ``/``), ``animal``,
         ``session_date``, ``epoch`` (the session), ``fold``, ``model``,
-        ``n_folds``, ``block_visits`` (-1 for one part per fold),
-        ``penalties``, ``fold_status`` (the unit's training fit; empty
-        without one), ``n_curves_reml_in_unit_fit`` (the curves whose penalty
+        ``model_terms`` (the model's term keys, a JSON list), ``n_folds``,
+        ``block_visits`` (-1 for one part per fold), ``penalties``,
+        ``fold_status`` (the unit's training fit; empty without one),
+        ``terms_left_out`` (the model's terms that the unit's training fit
+        does not have, with why: a JSON object, :func:`terms_left_out`;
+        ``{}`` without a fit), ``n_curves_reml_in_unit_fit`` (the curves whose penalty
         REML chose in the unit's own fold fit; at a day 0 under both settings,
         as a day holds its animal's), ``scored``, ``reason``,
         ``log_likelihood`` (nats, summed over the held-out rows; NaN when not
@@ -776,6 +861,58 @@ def heldout_scores(
     return pd.DataFrame(out)
 
 
+def _design_names(key: str, settings: VisitRateSettings) -> tuple[str, ...]:
+    """The design term names (``DesignTerm.name``) of the regression terms a
+    series term builds: a curve's ``terms.term_name``, a slope's column."""
+    out = []
+    for t in vr.terms_of([key], settings, offset=False):
+        if isinstance(t, LinearFunctional | SmoothSum):
+            out.append(term_name(t))
+        elif isinstance(t, Smooth):
+            out.append(term_name(t, None if t.by is None else t.levels[0]))
+        else:
+            out.append(t.column)
+    return tuple(out)
+
+
+def terms_left_out(fit: VisitRateFit, record: FitRecord) -> dict[str, str]:
+    """The terms of the fit's model that one unit's fit does not have, with
+    why, in the model's term order.
+
+    A term is not in the unit's fit when the unit's design leaves it out
+    (``model_settings["terms_left_out"]``, with its reason), or when the
+    fitter left out a coefficient of it (``record.left_out``; the reason is
+    ``coefficient <name> left out: <the fitter's reason>``, for the first
+    such coefficient). A term with one coefficient left out is not in the
+    fit: the fit has only a part of it.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+    record : FitRecord
+        One unit's record of ``fit``.
+
+    Returns
+    -------
+    dict of str to str
+        Term key (``visit_rate.TERMS``) -> why.
+    """
+    left = dict(record.model_settings["terms_left_out"])
+    if record.left_out:
+        owner = {
+            name: key
+            for key in fit.spec.terms
+            for name in _design_names(key, fit.settings)
+        }
+        full = fit.design_of(record).for_sessions(_record_keys(record))
+        for j, coef in enumerate(record.coef_names):
+            key = owner.get(full.column_terms[j].name)
+            if coef in record.left_out and key is not None and key not in left:
+                why = record.left_out[coef]
+                left[key] = f"coefficient {coef} left out: {getattr(why, 'value', why)}"
+    return {key: left[key] for key in fit.spec.terms if key in left}
+
+
 def _scores_of_fit(
     fit: VisitRateFit | None,
     spec: SeriesModel,
@@ -800,8 +937,12 @@ def _scores_of_fit(
             "epoch": key[2],
             "fold": fold,
             "model": spec.name,
+            "model_terms": json.dumps(list(spec.terms)),
             **heldout.record(),
             "fold_status": "" if record is None else record.status,
+            "terms_left_out": json.dumps(
+                {} if record is None else terms_left_out(fit, record)
+            ),
             "n_curves_reml_in_unit_fit": 0
             if record is None
             else sum(1 for v in record.log_penalty.values() if v.get("set") == "reml"),
@@ -848,10 +989,60 @@ def _unit_parts(unit: str) -> dict[str, str]:
     return {c: parts[i] if i < len(parts) else "" for i, c in enumerate(columns)}
 
 
+#: Why a session-fold has no gain, by kind (the start of each reason in
+#: ``why_no_gain``; the order in which a unit's reasons are listed).
+NOT_SCORED = "not scored"
+TERM_NOT_FITTED = "own term not in the fit"
+SHARED_TERM_DIFFERS = "shared term in one fit only"
+NO_GAIN_KINDS: tuple[str, ...] = (NOT_SCORED, TERM_NOT_FITTED, SHARED_TERM_DIFFERS)
+
+
+def _model_terms(part: pd.DataFrame, model: str) -> tuple[str, ...]:
+    """A model's term keys, from its scores' ``model_terms``."""
+    values = part["model_terms"].unique()
+    if len(values) != 1:
+        raise ValueError(f"the scores of {model!r} have {len(values)} term lists")
+    return tuple(json.loads(values[0]))
+
+
+def _why_no_gain(row: pd.Series, model: str, against: str, own, shared) -> str:
+    """Why one session-fold has no gain (empty when it has one): one of the
+    models not scored there; an own term of the comparison not in the larger
+    model's fit; a term of both models in one model's fit only."""
+    for side, suffix in ((model, ""), (against, "_against")):
+        if not row[f"scored{suffix}"]:
+            return f"{NOT_SCORED}: {side}: {row[f'reason{suffix}']}"
+    left = json.loads(row["terms_left_out"])
+    left_against = json.loads(row["terms_left_out_against"])
+    for key in own:
+        if key in left:
+            return f"{TERM_NOT_FITTED}: {key}: {left[key]}"
+    for key in shared:
+        if (key in left) != (key in left_against):
+            side, why = (
+                (model, left[key])
+                if key in left
+                else (
+                    against,
+                    left_against[key],
+                )
+            )
+            return f"{SHARED_TERM_DIFFERS}: {key} not in the fit of {side}: {why}"
+    return ""
+
+
 def heldout_gains(
     scores: pd.DataFrame, comparisons: Sequence[Comparison] = COMPARISONS
 ) -> pd.DataFrame:
     """Each comparison's held-out gain in each unit.
+
+    A gain is the gain of the comparison's own terms (the terms of ``model``
+    that ``against`` does not have). A session-fold has a gain when both
+    models are scored there, the larger model's training fit has every own
+    term (:func:`terms_left_out`), and each term of the smaller model is in
+    both fits or in neither. Otherwise it has no gain, not a gain of 0, and
+    its reason is counted. A unit's gain is summed over its session-folds
+    with a gain; the counts of the others are beside it, by reason.
 
     Parameters
     ----------
@@ -864,29 +1055,45 @@ def heldout_gains(
     pd.DataFrame
         One row per (comparison, fit_by, kind, unit, fold settings): the
         comparison's fields, ``n_folds``, ``block_visits``, ``penalties``, the
-        unit's key (``animal``, ``session_date``, ``epoch``;
-        ``""`` for the parts the unit does not have), ``gain_nats`` (the
-        model's held-out log likelihood less ``against``'s, summed over the
-        session-folds scored in both), ``n_events``, ``at_risk_s``,
-        ``n_bins``, ``n_visits`` (of those session-folds), ``gain_per_event``
-        (``gain_nats / n_events``, NaN without an event),
+        unit's key (``animal``, ``session_date``, ``epoch``; ``""`` for the
+        parts the unit does not have), ``gain_nats`` (the model's held-out
+        log likelihood less ``against``'s, summed over the session-folds
+        with a gain; NaN without one), ``n_events``, ``at_risk_s``,
+        ``n_bins``, ``n_visits`` (of those session-folds),
+        ``gain_per_event`` (``gain_nats / n_events``, NaN without an event),
         ``log_likelihood`` and ``log_likelihood_against``,
-        ``n_session_folds`` and ``n_session_folds_scored``.
+        ``n_session_folds``, ``n_session_folds_scored`` (scored in both
+        models), ``n_session_folds_with_gain``,
+        ``n_session_folds_without_gain``, ``why_no_gain_by_session_fold``
+        (a JSON object: each reason of a session-fold without a gain -> the
+        number of such session-folds), ``why_no_gain`` (empty when the unit
+        has a gain; else the kinds of the reasons of its session-folds,
+        :data:`NO_GAIN_KINDS`, joined by ``"; "``), ``n_bins_not_common``
+        and ``n_train_bins_not_common`` (summed over all the unit's
+        session-folds, :func:`heldout_scores`).
 
     Raises
     ------
     ValueError
-        If a comparison's model is not in ``scores``, or the two models'
-        held-out rows differ in a session-fold.
+        If a comparison's model is not in ``scores``, the terms of
+        ``against`` are not terms of ``model``, or the two models' held-out
+        rows differ in a session-fold.
     """
     out = []
     for comparison in comparisons:
-        parts = {}
+        parts, terms = {}, {}
         for side in (comparison.model, comparison.against):
             part = scores[scores["model"] == side]
             if part.empty:
                 raise ValueError(f"no scores of the model {side!r}")
-            parts[side] = part
+            parts[side], terms[side] = part, _model_terms(part, side)
+        shared = terms[comparison.against]
+        if not set(shared) <= set(terms[comparison.model]):
+            raise ValueError(
+                f"{comparison.name}: the terms of {comparison.against} are not all "
+                f"terms of {comparison.model}"
+            )
+        own = [t for t in terms[comparison.model] if t not in shared]
         joined = parts[comparison.model].merge(
             parts[comparison.against],
             on=_SESSION_FOLD,
@@ -898,24 +1105,30 @@ def heldout_gains(
                 raise ValueError(
                     f"{comparison.name}: the models' held-out rows differ ({column})"
                 )
-        joined["both"] = joined["scored"] & joined["scored_against"]
+        joined["why_no_gain"] = [
+            _why_no_gain(row, comparison.model, comparison.against, own, shared)
+            for _, row in joined.iterrows()
+        ]
         for unit_fields, group in joined.groupby(_UNIT, sort=False):
             fields = dict(zip(_UNIT, unit_fields, strict=True))
-            both = group[group["both"]]
+            both = group[group["why_no_gain"] == ""]
+            without = group.loc[group["why_no_gain"] != "", "why_no_gain"]
             ll = float(both["log_likelihood"].sum())
             ll_against = float(both["log_likelihood_against"].sum())
             n_events = float(both["n_events"].sum())
-            gain = ll - ll_against
+            gain = ll - ll_against if len(both) else np.nan
+            kinds = [k for k in NO_GAIN_KINDS if without.str.startswith(k).any()]
             out.append(
                 {
                     "comparison": comparison.name,
                     "reading": comparison.reading,
+                    "question_model": comparison.question_model,
                     "question": comparison.question,
                     "model": comparison.model,
                     "against": comparison.against,
                     **{c: fields[c] for c in _UNIT if c != "unit"},
                     **_unit_parts(fields["unit"]),
-                    "gain_nats": gain if len(both) else np.nan,
+                    "gain_nats": gain,
                     "gain_per_event": gain / n_events if n_events > 0 else np.nan,
                     "n_events": n_events,
                     "at_risk_s": float(both["at_risk_s"].sum()),
@@ -924,7 +1137,19 @@ def heldout_gains(
                     "log_likelihood": ll,
                     "log_likelihood_against": ll_against,
                     "n_session_folds": len(group),
-                    "n_session_folds_scored": len(both),
+                    "n_session_folds_scored": int(
+                        (group["scored"] & group["scored_against"]).sum()
+                    ),
+                    "n_session_folds_with_gain": len(both),
+                    "n_session_folds_without_gain": len(without),
+                    "why_no_gain_by_session_fold": json.dumps(
+                        {k: int(n) for k, n in without.value_counts(sort=False).items()}
+                    ),
+                    "why_no_gain": "" if len(both) else "; ".join(kinds),
+                    "n_bins_not_common": int(group["n_bins_not_common"].sum()),
+                    "n_train_bins_not_common": int(
+                        group["n_train_bins_not_common"].sum()
+                    ),
                 }
             )
     return pd.DataFrame(out)
@@ -936,6 +1161,7 @@ _GROUP = [
     *_SETTINGS,
     "comparison",
     "reading",
+    "question_model",
     "question",
     "model",
     "against",
@@ -968,22 +1194,52 @@ def gain_summary(
         project's interval), ``n_animals_positive`` (the animals whose value
         is above zero: at a day, the mean of its days' values), the counts
         summed over the units with a finite value (``n_events``,
-        ``at_risk_s``, ``n_visits``) and ``n_units_not_finite`` (the units
-        without one, not in the counts). Every unit with a finite value
-        enters; no threshold is applied.
+        ``at_risk_s``, ``n_visits``), ``n_units_not_finite`` (the units
+        without one, not in the counts) and ``units_not_finite_by_reason``
+        (a JSON object: the unit's ``why_no_gain``, else ``"no held-out
+        event"`` or ``"value not finite"`` -> the number of units),
+        ``n_units_part_of_session_folds`` (the units with a finite value
+        from only a part of their session-folds), and summed over all the
+        units: ``n_session_folds``, ``n_session_folds_with_gain``,
+        ``n_session_folds_without_gain``, ``n_bins_not_common``,
+        ``n_train_bins_not_common``. Every unit with a finite value enters;
+        no threshold is applied.
     """
     out = []
     for group_key, group in gains.groupby(_GROUP, sort=False):
         fields = dict(zip(_GROUP, group_key, strict=True))
         fit_by = fields["fit_by"]
         columns = list(fit_by_columns(fit_by))
-        finite = group[np.isfinite(group[value].to_numpy(dtype=float))]
+        is_finite = np.isfinite(group[value].to_numpy(dtype=float))
+        finite = group[is_finite]
+        not_finite = group[~is_finite]
+        reasons = [
+            row.why_no_gain
+            or ("no held-out event" if row.n_events == 0 else "value not finite")
+            for row in not_finite.itertuples()
+        ]
         entry = {
             **fields,
             "n_events": float(finite["n_events"].sum()),
             "at_risk_s": float(finite["at_risk_s"].sum()),
             "n_visits": int(finite["n_visits"].sum()),
-            "n_units_not_finite": len(group) - len(finite),
+            "n_units_not_finite": len(not_finite),
+            "units_not_finite_by_reason": json.dumps(
+                {r: reasons.count(r) for r in dict.fromkeys(reasons)}
+            ),
+            "n_units_part_of_session_folds": int(
+                (finite["n_session_folds_without_gain"] > 0).sum()
+            ),
+            **{
+                c: int(group[c].sum())
+                for c in (
+                    "n_session_folds",
+                    "n_session_folds_with_gain",
+                    "n_session_folds_without_gain",
+                    "n_bins_not_common",
+                    "n_train_bins_not_common",
+                )
+            },
         }
         if finite.empty:
             out.append(entry | {"n_animals": 0, "n_animals_positive": 0})
@@ -1014,26 +1270,29 @@ def day_spread(gains: pd.DataFrame, *, value: str = "gain_per_event") -> pd.Data
     -------
     pd.DataFrame
         One row per (kind, comparison, animal): the comparison's fields,
-        ``n_days`` (with a finite value), ``n_days_positive``, ``min``,
-        ``median``, ``max``, ``sd`` (``ddof=1``; NaN with one day) and the
-        summed ``n_events``.
+        ``n_days`` (with a finite value), ``n_days_without_value``,
+        ``n_days_positive``, ``min``, ``median``, ``max``, ``sd``
+        (``ddof=1``; NaN with one day) and ``n_events`` (summed over the
+        days with a finite value).
     """
     days = gains[gains["fit_by"] == "day"]
     out = []
     for group_key, group in days.groupby([*_GROUP, "animal"], sort=False):
         fields = dict(zip([*_GROUP, "animal"], group_key, strict=True))
         x = group[value].to_numpy(dtype=float)
-        x = x[np.isfinite(x)]
+        is_finite = np.isfinite(x)
+        x = x[is_finite]
         out.append(
             {
                 **fields,
                 "n_days": int(x.size),
+                "n_days_without_value": int((~is_finite).sum()),
                 "n_days_positive": int((x > 0).sum()),
                 "min": float(x.min()) if x.size else np.nan,
                 "median": float(np.median(x)) if x.size else np.nan,
                 "max": float(x.max()) if x.size else np.nan,
                 "sd": float(x.std(ddof=1)) if x.size > 1 else np.nan,
-                "n_events": float(group["n_events"].sum()),
+                "n_events": float(group.loc[is_finite, "n_events"].sum()),
             }
         )
     return pd.DataFrame(out)

@@ -385,16 +385,35 @@ question's own term:
   where the drift is. The drop-one models are not models of the table above.
 
 No threshold is applied: every unit gets its value with its counts (held-out events, at-risk seconds,
-bins, visits).
+bins, visits), where a value can exist.
+
+- A gain is the gain of the comparison's own terms (the terms of the larger model that the smaller model
+  does not have). A fit that does not have an own term is scored as the smaller model, so the
+  difference would be 0 for a term that was not fitted. The rule, in plain words: a session-fold has a
+  gain only when both models are scored there, the larger model's training fit has each own term, and
+  each term of the smaller model is in both fits or in neither. A fit does not have a term when the
+  unit's design leaves it out (no row where a count curve applies, no row with `rew` 1) or when the
+  fitter leaves out a coefficient of it (the support rule, no finite maximum); a term with only a part
+  of its coefficients is not in the fit. The scores carry, for each model, unit, session and fold, the
+  terms the fit does not have, with why (`terms_left_out`). A session-fold without a gain has no
+  value, not 0, and its reason is recorded. A unit's gain is over its session-folds with a gain; the
+  number of the others and their reasons are beside it (`n_session_folds_with_gain`,
+  `n_session_folds_without_gain`, `why_no_gain_by_session_fold`). A unit with no such session-fold
+  has no gain, with the reason (`why_no_gain`). The summary over animals counts the units without a
+  value by reason, the units whose value comes from only a part of their session-folds, and the
+  session-folds and rows not used.
 
 - The folds (`visit_folds`, `session_folds`), in plain words: in each session the visits, in their
   order in time, are cut into blocks of `block_visits` consecutive visits (the last block may be
   shorter), and the blocks go to the 5 folds in turn, each session starting the rotation at its place
   among the sessions. So every fold holds blocks from all through the session, a whole visit is in one
   fold, and a session of two visits or more has training rows in every fold. In a short session the
-  block is shorter (`ceil(n_visits / 5)` visits), so that its visits still spread over the folds (the
-  author's choice).
-  `block_visits` 1 gives single visits; None gives each fold one contiguous fifth of the session. The
+  block is shorter: `max(1, min(block_visits, n_visits // 5))` visits, so that a session of 5 visits or
+  more has visits in every fold (the author's choice). A session of fewer than 5 visits has one visit
+  per block, each in its own fold; the other folds hold none of its visits, and its score there is
+  counted as "no held-out rows".
+  `block_visits` 1 gives single visits; None gives each fold one contiguous fifth of the session (5
+  parts of `n_visits // 5` or one more visits). The
   rule decides what the gain of a slow term means: with single visits, visit-to-visit noise that is
   correlated over a few visits gives a slow curve a positive gain with nothing planted; with one fifth
   per fold the curve must reach across a whole held-out part of the session (the study under
