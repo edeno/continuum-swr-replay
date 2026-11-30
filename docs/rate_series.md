@@ -79,11 +79,15 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
 
 - The past events of a bin (`visit_design.past_events_in_visit`): the analyzed events of either kind that
   start inside the bin's visit (the selection the models use: `in_visit` and `spans_visit_end`) and ended
-  at or before the bin's left edge (tolerance 1e-5 s), at most 5 s before it. An event of another visit,
-  or one that starts before the first poke-in (also in the same stop), is not a past event. An event that
-  ends inside a bin is history only for the bins after it, so a start in the same bin as the end of the
-  event before it (a gap shorter than the rest of that bin) sees no history of that event. The author's
-  reading (R15), not the lead's words. History crosses excluded time inside a visit (an event before an
+  at or before the bin's first at-risk instant (tolerance 1e-5 s), at most 5 s before it. The first
+  at-risk instant (`risk_start_s`, `visit_design.visit_timebins`) is the bin's left edge, or, when an
+  event of either kind is ongoing at the left edge and ends inside the bin, that event's end: the bin's
+  exposure is the time after it. So the event that ends inside a bin is a past event of that bin at lag
+  0, and a start in that bin after the end sees it. The rule uses only the past: at that instant the event
+  has ended and its kind is known. An event of another visit, or one that starts before the first poke-in
+  (also in the same stop), is not a past event. Every other covariate (`rew` among them) is read at the
+  bin's left edge. The visit rule is the author's reading (R15); the first at-risk instant is the author's
+  fuller application of the lead's D30 ("time since event ended"), from 2026-11-30. History crosses excluded time inside a visit (an event before an
   excluded gap is history for the bins after it); an event dropped by the event rule or by the
   excluded-time rule is in neither the history nor the exposure.
 - The axis (the author's reading, R16): a curve over `log(lag + c)`, `c` = one bin, 0.015 s
@@ -97,8 +101,7 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   no past event has 0.
 - What the curve's value means: at a lag `l`, the log rate ratio of a bin with one past event of that kind
   at `l` against a bin with no past event of that kind within 5 s, the other terms equal; two past events
-  add their two values. The lag is from the event's end to the bin's LEFT EDGE: the value at `l` is for
-  the bin that starts `l` after the event's end. The curve has no sum-to-zero constraint: its level is
+  add their two values. The lag is from the event's end to the bin's first at-risk instant. The curve has no sum-to-zero constraint: its level is
   identified against the bins with no past event (every visit's first bins).
 - The zero at 5 s (the author's reading of D33, "an event that ended more than 5 s before has no effect in
   the model", decided by the coordinator of the work, not the lead's words): the curve is held at zero at
@@ -113,17 +116,12 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   fitted as 0.36 at 3 s, 0.18 at 4 s and 0 at 5 s,
   `test_event_history.py::test_an_effect_that_lasts_to_5_s_is_pulled_to_zero_there`). The same fit by
   mgcv (`s(L, by = W, bs = "ps", k = 20, pc = log(5 + c))`) gives the same curve, edf and band.
-- The shortest lags: a start in the same 15 ms bin as the end of the event before it sees no history of
-  that event, so for a kernel that changes within a bin the curve at lags under about 50 ms is an average
-  over the bin, biased toward zero for a sharp kernel. Design counts on the real tables (no fit;
-  `.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/same_bin_history.py`): of 48,748
-  pairs of consecutive analyzed events within a visit, the next start falls in the same bin as the
-  previous end in 285 (0.6 %); the gap is at most 15 ms in 832 and at most 30 ms in 2,672; the at-risk
-  time after an event's end inside its own bin is 487.8 s of 126,404 in-visit at-risk seconds (0.39 %).
-  By the pair of kinds (pairs; same bin; gap at most 15 ms; at most 30 ms): No SWR then No SWR 16,265; 84;
-  246; 742. No SWR then SWR 10,231; 22; 82; 379. SWR then No SWR 10,579; 28; 103; 440. SWR then SWR
-  11,673; 151; 401; 1,111. Not done: crediting history inside the bin by splitting the bin's exposure at
-  the event's end (a possible later refinement).
+- What remains of the 15 ms bins: a bin's history is fixed over its at-risk time, so the lag inside a
+  bin is resolved to the bin (a kernel that changes within 15 ms is averaged over the bin's at-risk time).
+  A bin whose at-risk time is in two pieces (an event starts after its first at-risk instant and ends
+  inside it) is read at the first piece: the event in the middle is history only for the bins after it.
+  Such bins are counted (`split_at_risk` on each bin, `bins_selected_split_at_risk` in the cohort counts)
+  and not split.
 - The counts along the lag axis, in every record (`cohort_counts["axis_counts"][<term>]`,
   `event_history.history_counts`): for each of 30 cells even on the log axis (in s), the (bin, past event)
   pairs, the bins and their at-risk seconds, the visits and the past events that contribute; and the bins
