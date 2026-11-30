@@ -121,10 +121,13 @@ def _forward(
     planted: Planted,
     step_s: float,
     duration: tuple[float, float],
+    modulation: Callable[[float], np.ndarray] | None = None,
 ) -> list[tuple[float, float, bool]]:
     """The events of one visit, drawn forward in time step by step: in each
     step the rates are those of its left edge, and starts are a Poisson
-    process at those rates in the step's time after any ongoing event."""
+    process at those rates in the step's time after any ongoing event.
+    ``modulation``, if given, maps a step's left edge to a log rate ratio for
+    each kind (in the order of :data:`KINDS`) added to the rates there."""
     events: list[tuple[float, float, bool]] = []
     ends = {k: [] for k in KINDS}  # each kind's past ends in the visit
     ongoing = -np.inf
@@ -135,6 +138,8 @@ def _forward(
         if ongoing >= right:
             continue
         rate = _rates(planted, ends, left)
+        if modulation is not None:
+            rate = rate * np.exp(modulation(left))
         total = rate.sum()
         t = max(left, ongoing)
         while t < right:
