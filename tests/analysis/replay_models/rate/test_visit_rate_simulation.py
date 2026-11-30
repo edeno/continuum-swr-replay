@@ -154,6 +154,109 @@ def test_a_smoothed_curve_follows_its_bins() -> None:
     assert np.max(np.abs(curve(x[inner]) - truth[inner])) < 0.1
 
 
+def _stored_curves(rng) -> tuple[pd.DataFrame, dict]:
+    """A hand-made table of the stored model-free curves
+    (``describe_visit_clocks.py``): two animals, each kind and clock in bins
+    of 0.1 s, the starts drawn from a known log rate per clock (SWR: a rise
+    after arrival and a drop before leaving; No SWR: flat)."""
+    truth = {
+        vr.ARRIVAL: lambda x: np.log(0.5) + np.log(3.0) * (1 - np.exp(-x / 1.0)),
+        vr.LEAVING: lambda x: np.log(0.8) - 0.7 * np.exp(-x / 0.5),
+    }
+    parts = []
+    for animal in ("rat", "mouse"):
+        for kind in ("SWR", "No SWR"):
+            for clock, (lo, hi, _) in vr.CLOCK_BASES.items():
+                start = np.arange(lo, hi - 1e-9, 0.1)
+                end = start + 0.1
+                at_risk = np.full(start.size, 1500.0)
+                log_rate = truth[clock](start + 0.05) if kind == "SWR" else 0.0
+                parts.append(
+                    pd.DataFrame(
+                        {
+                            "animal": animal,
+                            "kind": kind,
+                            "clock": clock,
+                            "clock_bin_start_s": start,
+                            "clock_bin_end_s": end,
+                            "n_starts": rng.poisson(at_risk * np.exp(log_rate)),
+                            "at_risk_s": at_risk,
+                        }
+                    )
+                )
+    return pd.concat(parts, ignore_index=True), truth
+
+
+def test_the_shaped_clocks_follow_the_stored_curves_of_their_kind() -> None:
+    """``shaped_clocks`` on a hand-made table of stored curves: each clock's
+    curve is the smoothed log rate of the kind's starts and at-risk seconds
+    summed over the animals (within 0.1 of the planted log rate inside the
+    range, flat beyond it); the other kind's rows do not enter it; and the
+    animals are pooled (the curve of one table that holds the sums is the
+    same). The curves are log rates, not centered (the docstring says
+    centered; the simulation rescales each session to its total of events,
+    so a constant does not matter there)."""
+    curves, truth = _stored_curves(np.random.default_rng(4))
+    clocks = vs.shaped_clocks("SWR", curves)
+    for clock, curve in ((vr.ARRIVAL, clocks.arrival), (vr.LEAVING, clocks.leaving)):
+        lo, hi, _ = vr.CLOCK_BASES[clock]
+        x = np.linspace(lo + 0.2, hi - 0.2, 25)
+        assert np.max(np.abs(curve(x) - truth[clock](x))) < 0.1, clock
+        assert curve(hi + 5.0) == curve(hi)
+    # the other kind's rows are not read: drop them, or change them
+    other = curves["kind"] == "No SWR"
+    for table in (
+        curves[~other],
+        curves.assign(n_starts=np.where(other, 0, curves["n_starts"])),
+    ):
+        again = vs.shaped_clocks("SWR", table)
+        x = np.linspace(0.0, 3.0, 31)
+        np.testing.assert_allclose(again.arrival(x), clocks.arrival(x), atol=1e-10)
+        np.testing.assert_allclose(again.leaving(x), clocks.leaving(x), atol=1e-10)
+    # the animals are summed
+    summed = curves.groupby(
+        ["kind", "clock", "clock_bin_start_s", "clock_bin_end_s"], as_index=False
+    )[["n_starts", "at_risk_s"]].sum()
+    pooled = vs.shaped_clocks("SWR", summed)
+    x = np.linspace(0.0, 3.0, 31)
+    np.testing.assert_allclose(pooled.arrival(x), clocks.arrival(x), atol=1e-10)
+    flat = vs.shaped_clocks("No SWR", curves)
+    assert np.ptp(flat.arrival(np.linspace(0.2, 19.8, 25))) < 0.1
+
+
+@pytest.mark.real_data
+def test_the_real_cohort_reads_the_canonical_tables() -> None:
+    """One session of each animal of the canonical tables (covariates and
+    design counts only): every session's rows are the kind's cohort rows, the
+    record holds the tables' hashes and the counts of the rows, and B2 fits
+    each animal on a synthetic response drawn on those rows (no real count
+    is read into a fit)."""
+    cohort, record = vs.real_cohort("SWR", sessions_per_animal=1)
+    animals = {key[0] for key in cohort}
+    assert len(cohort) == len(animals) == record["n_sessions"] >= 2
+    assert record["sessions"] == ["/".join(key) for key in cohort]
+    assert set(record["tables"]) == {"stop_table", "event_table"}
+    assert all(len(h) == 64 for h in record["tables"].values())
+    assert record["n_rows"] == sum(len(c.rows) for c in cohort.values())
+    assert all(c.kind == "SWR" and len(c.rows) > 0 for c in cohort.values())
+    rng = np.random.default_rng(0)
+    drawn = {
+        key: vr.CohortRows(
+            c.kind,
+            c.rows.assign(
+                count=rng.poisson(0.5 * c.rows[vr.EXPOSURE].to_numpy()).astype(float)
+            ),
+            c.counts,
+        )
+        for key, c in cohort.items()
+    }
+    fit = vr.fit_visit_rate(
+        drawn, model="B2", kind="SWR", settings=vr.VisitRateSettings(fit_by="animal")
+    )
+    assert len(fit.records) == len(animals)
+    assert all(r.status == "converged" and not r.no_fit for r in fit.records)
+
+
 def test_the_rate_table_truth_is_flagged_as_read_from_the_real_counts(
     quick, quick_result
 ) -> None:
