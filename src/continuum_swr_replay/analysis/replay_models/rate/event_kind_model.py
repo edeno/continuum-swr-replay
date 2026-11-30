@@ -86,9 +86,12 @@ SWR). Their counts along each axis are of events by kind (``swr_events``,
 ``no_swr_events``) and visits (:func:`kind_axis_counts`).
 
 **A unit with events of one kind only** cannot be fitted: its record has the
-reason in ``no_fit`` (``one_kind_only``). A session of a unit with events of
-one kind only has no finite baseline; the fitter's rules for a level with no
-event on a side apply to it.
+reason in ``no_fit`` (``one_kind_only``). In a unit of several sessions, a
+session whose events are all of one kind has no finite baseline: the fitter
+leaves the baseline out (``no_finite_maximum``) and drops the session's rows,
+counted in ``rows_dropped`` (the fitter's rule; the cohort counts still hold
+the session's starts). A record's ``n_events`` is the response's sum, the
+SWR events.
 """
 
 from __future__ import annotations

@@ -267,6 +267,8 @@ gam(is_swr ~ <terms>, family = binomial)
   `no_swr_events`) and the visits (`kind_axis_counts`); the history curves' `past_kind` is `SWR` or
   `No SWR`.
 - A unit whose events are all of one kind gets a record with the reason in `no_fit` (`one_kind_only`).
+  In a unit of several sessions, a session whose events are all of one kind has no finite baseline: the
+  fitter leaves it out and drops the session's rows, counted in `rows_dropped` (the fitter's rule).
 - The same fit by mgcv (`gam(is_swr ~ session + s(t_arr) + rew + s(t_leave) + s(L, by = W, pc = ...) x 2,
   family = binomial, method = "REML")`, the weak penalty by `paraPen`) gives the same edf, `rew` and
   history curves to 1e-5 on one synthetic unit

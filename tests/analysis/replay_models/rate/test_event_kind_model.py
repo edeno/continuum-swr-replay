@@ -8,6 +8,7 @@ does. Every fitted number here is a simulation number.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from pathlib import Path
 
@@ -22,8 +23,15 @@ from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     axis_count_table,
+    count_effect_curves,
     history_curves,
+    lag_curves,
     reward_effect_curves,
+    unit_estimands,
+)
+from tests.analysis.replay_models.rate.test_visit_rate_covariates import (
+    KEYS,
+    _with_covariates,
 )
 from tests.support._event_history_simulation import (
     KINDS,
@@ -239,6 +247,29 @@ def test_a_unit_with_events_of_one_kind_only_is_not_fitted() -> None:
     assert records["rat"].likelihood == "bernoulli"
 
 
+def test_a_session_with_events_of_one_kind_only_is_dropped_by_the_fitter() -> None:
+    """In an animal of two days, a day whose events are all SWR events has no
+    finite baseline: the fitter leaves it out and drops the day's rows,
+    counted; the cohort counts still hold its starts."""
+    both = simulate_session(("rat", "20200101", "02_r1"), n_visits=30, seed=2)
+    only = simulate_session(
+        ("rat", "20200102", "02_r1"),
+        n_visits=30,
+        seed=4,
+        planted=Planted(log_rate={"SWR": np.log(0.6), "No SWR": -np.inf}),
+    )
+    cohort = _kind_cohort([both, only])
+    fit = ek.fit_event_kind(cohort, model="B0", settings=ANIMAL_FIT)
+    (record,) = fit.records
+    assert record.status == CONVERGED and not record.no_fit
+    baseline = "(Intercept)@rat/20200102/02_r1"
+    assert record.left_out[baseline] == "no_finite_maximum"
+    dropped = len(cohort[only.key].rows)
+    assert record.cohort_counts["rows_dropped"][baseline] == dropped
+    assert record.n_rows == len(cohort[both.key].rows)
+    assert record.cohort_counts["rows"] == record.n_rows + dropped
+
+
 # --- The fits -------------------------------------------------------------------
 
 
@@ -428,6 +459,61 @@ def test_the_records_hold_the_row_count_identity_and_the_readings_count_events()
     assert set(history["past_kind"]) == {"SWR", "No SWR"}
     assert {"swr_events", "no_swr_events", "pairs"} <= set(history.columns)
     assert (history["kind"] == ek.KIND).all()
+
+
+def _covariate_cohort(n_visits: int = 60, seed: int = 5) -> dict:
+    """Two sessions drawn forward, the kind model's rows with synthetic visit
+    covariates (``test_visit_rate_covariates._with_covariates``)."""
+    sessions = [
+        simulate_session(key, n_visits=n_visits, seed=seed + i)
+        for i, key in enumerate(KEYS[:2])
+    ]
+    return {
+        key: dataclasses.replace(
+            rows, rows=_with_covariates(rows.rows, seed + 10 + i, first_switch=3)
+        )
+        for i, (key, rows) in enumerate(_kind_cohort(sessions).items())
+    }
+
+
+def test_every_model_of_the_table_builds_for_the_kind() -> None:
+    """Every model of the series builds its kind design on one unit's rows:
+    the rate design's coefficients, with no offset."""
+    cohort = _covariate_cohort()
+    for model in vr.MODELS:
+        own = {
+            k: vr.model_rows(c.rows, model, ANIMAL_FIT)[0] for k, c in cohort.items()
+        }
+        prepared, _ = vr.unit_rows(own, model, ANIMAL_FIT)
+        rows = pd.concat(list(prepared.values()), ignore_index=True)
+        design = ek.build_event_kind_design(model, rows, ANIMAL_FIT)
+        rate = vr.build_visit_rate_design(model, rows, ANIMAL_FIT)
+        assert design.offset is None and rate.offset is not None, model
+        assert design.coef_names == rate.coef_names, model
+
+
+@pytest.mark.slow
+def test_the_joint_kind_model_fits_and_its_readings_run() -> None:
+    """The joint model of the kind converges at the animal on a small
+    synthetic cohort, with every term; the readings of the question terms
+    run on it (simulation; nothing planted)."""
+    fit = _converged(
+        ek.fit_event_kind(
+            _covariate_cohort(n_visits=80), model="joint", settings=ANIMAL_FIT
+        )
+    )
+    (record,) = fit.records
+    assert record.likelihood == "bernoulli"
+    assert record.model_settings["terms"] == list(vr.MODELS["joint"].terms)
+    assert not record.model_settings["terms_left_out"]
+    assert set(vr.curve_terms(vr.model_terms("joint", ANIMAL_FIT))) <= set(
+        record.log_penalty
+    )
+    assert record.cohort_counts["neutral_filled"]
+    assert len(lag_curves(fit, seed=0)) == len(vr.LAGS)
+    rule = count_effect_curves(fit, vr.SINCE_RULE_CHANGE, seed=0)
+    assert np.isfinite(rule["estimate"]).all() and np.isfinite(rule["level"]).all()
+    assert np.isfinite(unit_estimands(fit)["estimate"]).all()
 
 
 # --- Agreement with mgcv ------------------------------------------------------------
