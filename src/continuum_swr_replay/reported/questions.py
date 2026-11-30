@@ -127,9 +127,10 @@ FIGURES: dict[str, Figure] = {
         "SWRs away from the SWRs; "
         "the traces around event starts, animal by animal, and the spread of the "
         "decoded place; the four restriction decoders, with the SWR-allowed "
-        "decoder",
+        "decoder; the share of each detector's events that each other "
+        "detector's events overlap",
         "scripts/figures/generate_supp_figure02.py",
-        "abcdefghijkl",
+        "abcdefghijklm",
     ),
     "S3": Figure(
         "Example SWR and no-SWR events, how fast their position distribution "
@@ -263,7 +264,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "2b.3",
         "How do SWR detection and non-local detection overlap: for each other detector, what share of its events overlaps no non-local event, how do those divide by decoder state, and, for the ones that do overlap, what share of their time bins does each state take?",
-        figures=("2", "2c", "2e"),
+        figures=("2", "2c", "2e", "S2m"),
+        note="Figure 2's supplement, panel S2m, draws Figure 2e's two shares for every ordered pair of detectors (agreement_matrix.agreement_matrix); only the non-local detector's row and column are values (the nonlocal_events_found_by_*_fraction and *_with_nonlocal_fraction values), the other pairs are drawn and not reported.",
     ),
     Question(
         "2b.4",

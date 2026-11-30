@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S2, the supplement to Figure 2, its panels in
-the order the text cites them, in five rows: the decoder on these recordings
+the order the text cites them, in six rows: the decoder on these recordings
 (a to d), the count is robust (e, f), the held-out tests (g to i), the animals
-agree and the posterior's spread (j, k), and a fourth decoder (l). Each panel's
+agree and the posterior's spread (j, k), a fourth decoder (l), and how the
+detectors agree (m). Each panel's
 question, and the analysis function it draws:
 
     a — do the decoder's states mean what they claim, by held-out spikes?
@@ -28,6 +29,9 @@ question, and the analysis function it draws:
         (``event_statistics.hpd_distribution``).
     l — Figure 2k against a fourth decoder, SWR-allowed
         (``restriction_totals.swr_allowed_statistics``).
+    m — Figure 2e for every pair of detectors: the share of each detector's
+        events that each other detector's events overlap
+        (``agreement_matrix.agreement_matrix``).
 
 Every event panel is over the events that start inside a well visit. What the
 figure reads, and its tests, are in ``docs/figure-pipeline.md``; each panel's
@@ -49,6 +53,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator, NullLocator
@@ -60,6 +65,12 @@ from continuum_swr_replay.analysis.decode_quality.nonlocal_probability import (
 )
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     animal_distance_by_local_probability,
+)
+from continuum_swr_replay.analysis.detector_comparison.agreement_matrix import (
+    MATRIX_DETECTORS,
+    agreement_matrix,
+    read_directional,
+    read_memberships,
 )
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
@@ -121,6 +132,7 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     stored_no_spike_trace,
     stored_windows_of,
 )
+from continuum_swr_replay.analysis.event_tables.prepare_data import well_visit_times
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
@@ -137,6 +149,7 @@ from continuum_swr_replay.reported.inputs import (
     read_trigger_windows,
 )
 from continuum_swr_replay.reported.values import rel
+from continuum_swr_replay.runs.io import ok_epochs, read_manifest
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
@@ -224,9 +237,9 @@ minimum run length in samples is drawn as the shortest event it keeps, in ms
 # Layout
 # ---------------------------------------------------------------------------
 
-# Inches: the full page width, five rows (the module's docstring).
+# Inches: the full page width, six rows (the module's docstring).
 WIDTH = 6.5
-HEIGHT = 6.8
+HEIGHT = 7.7
 COLUMNS = {"a": -0.0036, "b": 0.322, "c": 0.570, "d": 0.774}
 """Where the drawings of the panels of each letter column start (figure width;
 convention 10), named for the first row's panel that starts there: the rows'
@@ -234,7 +247,7 @@ first panels (at the figure's edge: it is saved cropped to its ink), then
 three columns set by the first row's panels b, c and d."""
 LAYOUT = (
     (
-        (0.861, 0.950),
+        (0.8827, 0.9578),
         (
             ("state_calibration", "a", 0.2746),
             ("no_spike_mua", "b", 0.545),
@@ -243,14 +256,14 @@ LAYOUT = (
         ),
     ),
     (
-        (0.634, 0.759),
+        (0.691, 0.7966),
         (
             ("rule_sweep", "a", 0.53),
             ("boundary_timing", "c", 0.9871),
         ),
     ),
     (
-        (0.399, 0.509),
+        (0.4927, 0.5855),
         (
             ("nonlocal_mua", "a", 0.2971),
             ("left_out_split", "b", 0.545),
@@ -258,15 +271,19 @@ LAYOUT = (
         ),
     ),
     (
-        (0.230, 0.297),
+        (0.35, 0.4066),
         (
             ("event_traces", "a", 0.7226),
             ("hpd", "d", 0.9878),
         ),
     ),
     (
-        (0.054, 0.127),
+        (0.2014, 0.2631),
         (("four_decoders", "a", 0.98),),
+    ),
+    (
+        (0.012, 0.117),
+        (("detector_agreement", "a", 0.98),),
     ),
 )
 """The figure's rows, top to bottom: each row's frames' bottom and top (figure
@@ -379,6 +396,25 @@ FOUR_DECODER_YLABEL = "Held-out log score\ndifference\n(nats/spike)"
 FOUR_DECODER_EVENTS_YLABEL = (
     "Held-out log score,\nfull \u2212 SWR-allowed\n(nats/spike)"
 )
+AGREEMENT_LABELS = dict(
+    zip(
+        MATRIX_DETECTORS,
+        ("Non-local", "Kay (SWR)", "Karlsson", "Yu", "Zugaro", "Carey", "MUA", "Widloski"),
+        strict=True,
+    )
+)  # fmt: skip
+"""Panel m's name of each detector (``agreement_matrix.MATRIX_DETECTORS``, in
+its order): the non-local detector, then Figure 2e's detectors by its names."""
+AGREEMENT_ROWS_LABEL = "Events of"
+AGREEMENT_COLUMNS_LABEL = "% overlapped by an event of"
+AGREEMENT_COLORS = LinearSegmentedColormap.from_list(
+    "agreement", ("#ffffff", "#3b3b3b")
+)
+"""Panel m's shades, from no event overlapped (white) to every event."""
+AGREEMENT_SAME = "\u2013"
+"""Panel m: what a detector's cell against itself holds (an en dash)."""
+AGREEMENT_LIGHT_TEXT_FROM = 55.0
+"""Panel m: a cell at or above this percent is written in white."""
 
 
 # ---------------------------------------------------------------------------
@@ -411,7 +447,7 @@ def read_inputs() -> dict:
         margins over its time sums, indexed by subset, threshold, family and
         measure; ``hpd``, the selected events' ``hpd_distribution``;
         ``four_decoders``, ``swr_allowed_statistics`` over the same held-out
-        event run.
+        event run; ``detector_agreement``, :func:`read_detector_agreement`.
 
     Raises
     ------
@@ -462,6 +498,9 @@ def read_inputs() -> dict:
         ),
     }
     read.update(read_traces(inputs.trigger_windows, events))
+    read["detector_agreement"] = read_detector_agreement(
+        inputs.event_features_run, events
+    )
     return {panel: read[panel] for panel in PANELS}
 
 
@@ -618,6 +657,17 @@ def read_mua_shares(folder: Path) -> pd.DataFrame:
             )
         ) from error
     return animal_nonlocal_shares(counts, "mua")
+
+
+def read_detector_agreement(run: Path, events: pd.DataFrame) -> pd.DataFrame:
+    """Panel m: ``agreement_matrix.agreement_matrix`` of the event features run
+    ``run``, over the non-local events of ``events`` (the selected events) and
+    the other detectors' events whose first sample is inside a well visit
+    (each ok epoch's visits from the session cache), as Figure 2e reads them."""
+    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
+    return agreement_matrix(
+        read_memberships(run, read_directional(run), visits, events["event_id"])
+    )
 
 
 def read_mua_states(folder: Path) -> pd.DataFrame:
@@ -1085,6 +1135,39 @@ def draw_four_decoders(axes: Sequence[Axes], statistics: SwrAllowedStatistics) -
 # ---------------------------------------------------------------------------
 
 
+def draw_detector_agreement(ax: Axes, matrix: pd.DataFrame) -> None:
+    """Panel m: for each detector (a row), the percent of its events that an
+    event of each other detector (a column) overlaps, the mean over animals
+    written in the cell and shaded by it (a dash for a detector against
+    itself); the detectors in
+    ``agreement_matrix.MATRIX_DETECTORS``' order on both axes, the columns
+    named above (``matrix``: ``agreement_matrix.agreement_matrix``)."""
+    detectors = list(MATRIX_DETECTORS)
+    percent = 100 * (
+        matrix["animal_mean"]
+        .unstack("target")
+        .reindex(index=detectors, columns=detectors)
+        .to_numpy(dtype=float)
+    )
+    ax.imshow(percent, cmap=AGREEMENT_COLORS, vmin=0, vmax=100, aspect="auto")
+    for (row, column), value in np.ndenumerate(percent):
+        light = np.isfinite(value) and value >= AGREEMENT_LIGHT_TEXT_FROM
+        ax.text(
+            column, row, f"{value:.0f}" if np.isfinite(value) else AGREEMENT_SAME,
+            ha="center", va="center", fontsize=SMALL_SIZE,
+            color="white" if light else "black" if np.isfinite(value) else REFERENCE_COLOR,
+        )  # fmt: skip
+    labels = [AGREEMENT_LABELS[detector] for detector in detectors]
+    ax.set_xticks(range(len(detectors)), labels)
+    ax.set_yticks(range(len(detectors)), labels)
+    ax.xaxis.tick_top()
+    ax.tick_params(length=0, pad=2)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_ylabel(AGREEMENT_ROWS_LABEL)
+    ax.set_title(AGREEMENT_COLUMNS_LABEL, fontsize=SMALL_SIZE, pad=4)
+
+
 def _n_axes(panel: str) -> int:
     rows, columns = PANEL_GRIDS.get(panel, (1, 1))
     return rows * columns
@@ -1153,6 +1236,7 @@ def generate_figure(inputs: dict) -> Figure:
     draw_event_traces(axes["event_traces"], inputs["event_traces"])
     draw_hpd(axes["hpd"][0], inputs["hpd"])
     draw_four_decoders(axes["four_decoders"], inputs["four_decoders"])
+    draw_detector_agreement(axes["detector_agreement"][0], inputs["detector_agreement"])
     for panel in PANELS:
         fit(panel)
     fig.draw_without_rendering()

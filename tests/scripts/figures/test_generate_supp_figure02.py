@@ -222,6 +222,21 @@ def _four_decoders():
     return swr_allowed_statistics(events, sums, bin_s)
 
 
+def _agreement() -> pd.DataFrame:
+    """Panel m's matrix: for the i-th source and the j-th target of the
+    detectors' order, a share of ``(10 i + j) / 100``, so every cell differs."""
+    detectors = figure.MATRIX_DETECTORS
+    pairs = [
+        (source, target, (10 * i + j) / 100)
+        for i, source in enumerate(detectors)
+        for j, target in enumerate(detectors)
+        if source != target
+    ]
+    return pd.DataFrame(pairs, columns=["source", "target", "animal_mean"]).set_index(
+        ["source", "target"]
+    )
+
+
 def _statistics() -> dict:
     return {
         "state_calibration": _calibration(),
@@ -238,6 +253,7 @@ def _statistics() -> dict:
         "event_traces": _event_traces(),
         "hpd": _hpd(),
         "four_decoders": _four_decoders(),
+        "detector_agreement": _agreement(),
     }
 
 
@@ -260,9 +276,10 @@ def drawn():
 
 
 def test_the_figure_draws_its_panels_in_the_cited_order(drawn):
-    """In five rows, each a group the text cites in turn: the decoder (a to d),
+    """In six rows, each a group the text cites in turn: the decoder (a to d),
     the count is robust (e, f), the held-out tests (g to i), the animals agree
-    and the posterior's spread (j, k), the fourth decoder (l); each row's
+    and the posterior's spread (j, k), the fourth decoder (l), the detectors'
+    agreement (m); each row's
     letters at one height; the letters in four columns, each at one left edge
     (the rows' first letters; b, h; c, f, i; d, k), where the column's panels'
     drawings start; no heading; within the common 20 cm height."""
@@ -270,7 +287,7 @@ def test_the_figure_draws_its_panels_in_the_cited_order(drawn):
         "state_calibration", "no_spike_mua", "nonlocal_probability",
         "decoded_distance", "rule_sweep", "boundary_timing", "nonlocal_mua",
         "left_out_split", "outside_distance",
-        "event_traces", "hpd", "four_decoders",
+        "event_traces", "hpd", "four_decoders", "detector_agreement",
     )  # fmt: skip
     fig = drawn
     assert figure.panel_axes(fig, "no_spike_mua")[0].get_title() == "No-Spike state"
@@ -281,13 +298,13 @@ def test_the_figure_draws_its_panels_in_the_cited_order(drawn):
     letters = {
         t.get_text(): t.get_position() for t in fig.texts if len(t.get_text()) == 1
     }
-    assert sorted(letters) == list("abcdefghijkl")
-    rows = ("abcd", "ef", "ghi", "jk", "l")
+    assert sorted(letters) == list("abcdefghijklm")
+    rows = ("abcd", "ef", "ghi", "jk", "l", "m")
     for row in rows:
         assert len({letters[k][1] for k in row}) == 1, row
     heights = [letters[row[0]][1] for row in rows]
     assert heights == sorted(heights, reverse=True)
-    columns = ("aegjl", "bh", "cfi", "dk")
+    columns = ("aegjlm", "bh", "cfi", "dk")
     for column in columns:
         assert len({letters[k][0] for k in column}) == 1, column
     edges = [letters[column[0]][0] for column in columns]
@@ -358,7 +375,12 @@ def test_each_panels_values_carry_its_letter():
         "2j",
         f"S2{figure.LETTERS['left_out_split']}",
     )
-    assert set(panels.values()) == set(figure.PANELS) - {"no_spike_mua", "event_traces"}
+    # the traces and the detectors' agreement have no value of their own
+    assert set(panels.values()) == set(figure.PANELS) - {
+        "no_spike_mua",
+        "event_traces",
+        "detector_agreement",
+    }
 
 
 def test_the_hpd_panel_draws_the_distribution_of_each_class(drawn):
@@ -707,9 +729,67 @@ def test_the_traces_panel_draws_each_animals_median_per_class(drawn):
     assert {"SWR", "No SWR"} <= {t.get_text() for t in axes[-1].texts}
 
 
+def test_the_agreement_panel_writes_each_pairs_share_in_its_cell(drawn):
+    """Panel m: a row per detector and a column per other detector, in
+    ``MATRIX_DETECTORS``' order with Figure 2e's names; each cell holds the
+    percent of the row's events that the column's overlap and is shaded by
+    it, a detector against itself a dash; the columns named above."""
+    from scripts.figures import generate_figure02 as figure02
+
+    (ax,) = figure.panel_axes(drawn, "detector_agreement")
+    names = [figure.AGREEMENT_LABELS[d] for d in figure.MATRIX_DETECTORS]
+    assert names[0] == "Non-local"
+    assert names[1:] == list(figure02.DETECTOR_LABELS.values())
+    assert [t.get_text() for t in ax.get_yticklabels()] == names
+    assert [t.get_text() for t in ax.get_xticklabels()] == names
+    assert ax.xaxis.get_ticks_position() == "top"
+    (image,) = ax.images
+    shown = image.get_array()
+    blank = np.ma.getmaskarray(shown)
+    n = len(names)
+    assert shown.shape == (n, n)
+    assert image.get_clim() == (0, 100)
+    cells = {
+        (round(t.get_position()[1]), round(t.get_position()[0])): t.get_text()
+        for t in ax.texts
+    }
+    for i in range(n):
+        for j in range(n):
+            if i == j:
+                assert blank[i, j] and cells[(i, j)] == "\u2013"
+            else:
+                assert shown[i, j] == pytest.approx(10 * i + j)
+                assert cells[(i, j)] == str(10 * i + j)
+    assert ax.get_ylabel() == "Events of"
+    assert ax.get_title() == "% overlapped by an event of"
+
+
+def test_the_agreement_panel_reads_the_features_run_as_figure_2e_does(monkeypatch):
+    """The matrix is of the event features run's memberships, over the selected
+    non-local events and each ok epoch's visits from the session cache."""
+    seen = {}
+    monkeypatch.setattr(
+        figure, "read_manifest", lambda run: {"epochs": {"e": {"status": "ok"}}}
+    )
+    monkeypatch.setattr(figure, "ok_epochs", lambda manifest: list(manifest["epochs"]))
+    monkeypatch.setattr(figure, "well_visit_times", lambda epoch: ("in", "out"))
+    monkeypatch.setattr(figure, "read_directional", lambda run: "directional")
+    monkeypatch.setattr(
+        figure,
+        "read_memberships",
+        lambda *args: seen.setdefault("read", args) and "memberships",
+    )
+    monkeypatch.setattr(figure, "agreement_matrix", lambda memberships: memberships)
+    events = pd.DataFrame({"event_id": [3, 4]})
+    assert figure.read_detector_agreement("run", events) == "memberships"
+    run, directional, visits, event_ids = seen["read"]
+    assert (run, directional, visits) == ("run", "directional", {"e": ("in", "out")})
+    assert list(event_ids) == [3, 4]
+
+
 def test_the_figure_is_the_question_lists_s2_figure():
     """Values tagged ``S2`` (by panel) name this script."""
-    assert FIGURES["S2"].panels == "abcdefghijkl"
+    assert FIGURES["S2"].panels == "abcdefghijklm"
     assert FIGURES["S2"].script == ("scripts/figures/generate_supp_figure02.py")
 
 
@@ -755,6 +835,9 @@ def _patch_reading(monkeypatch, stored, seen, heldout=None, note=None):
         "read_mua_states": lambda folder: "mua_states",
         "read_rule_sweep": lambda folder, table: "sweep",
         "read_state_calibration": lambda folder: "calibration",
+        "read_detector_agreement": lambda run, events: seen.setdefault(
+            "agreement", events
+        ),
         "swr_allowed_statistics": lambda events, sums, bin_s: seen.setdefault(
             "four_decoders", (events, sums, bin_s)
         ),
@@ -817,6 +900,7 @@ def test_the_figure_reads_the_held_out_runs_over_the_events_that_start_in_a_visi
     sums, bin_s, events = seen["restriction"]
     assert len(sums) == 3 and bin_s.to_dict() == {"e": 0.002} and len(events) == 2
     assert seen["hpd"]["event_id"].tolist() == list(range(8))
+    assert seen["agreement"]["event_id"].tolist() == list(range(8))
     assert list(inputs) == list(figure.PANELS)
     events, sums, bin_s = seen["four_decoders"]
     assert len(sums) == 3 and bin_s.to_dict() == {"e": 0.002} and len(events) == 2
