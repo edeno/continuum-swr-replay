@@ -35,7 +35,11 @@ and the configuration is in its ``attrs`` (``config``).
     python scripts/checks/run_simulations.py --model declared_penalty \\
         --workers 6 --output-dir OUT
     python scripts/checks/run_simulations.py --model visit_rate \\
-        --config swr_b2.json --workers 6 --output-dir OUT
+        --config CONFIG.json --workers 6 --output-dir OUT
+
+``CONFIG.json`` is the user's own file (the repository holds none): a JSON
+object of the fields of ``visit_rate_simulation.Config``, for example
+``{"kind": "SWR", "sessions_per_animal": 2}``.
 """
 
 from __future__ import annotations
