@@ -599,40 +599,42 @@ class _Session:
             penalty search fails, naming the session.
         """
         data, blocks, rho, names = self.data()
-        refit = refit_session(self.lik, data, blocks, rho)
-        start = refit.refits[0].fit.status
-        if first and start not in (CONVERGED, NO_FINITE_MAXIMUM):
-            what = (
-                "its design is not identified, in the coefficients "
-                + _named(self.design, names, refit.refits[0])
-                if start == NOT_IDENTIFIED
-                else f"its fit ended as {start}, a numerical failure"
-            )
-            raise ValueError(f"{self.name}: at its first fit {what}")
-        chosen = [j for j, name in enumerate(names) if name in self.reml_terms]
-        self.search, self.search_path, self.search_score = None, "", np.nan
-        self.warm_start = ""
-        if chosen and refit.fitted and not refit.left_out.size:
-            held = {j: float(rho[j]) for j in range(len(names)) if j not in chosen}
-            found, self.search_path, self.warm_start = _choose_penalties(
-                self.lik, data, blocks, rho, held, chosen, self.name
-            )
-            rho, self.search = found.rho, found.search
-            self.search_score = float(found.score)
+        try:
             refit = refit_session(self.lik, data, blocks, rho)
-        elif chosen:
-            self.search_path = (
-                "not run: the fit at the start penalties did not converge"
-                if not refit.fitted
-                else "not run: the fit at the start penalties left columns out; "
-                "the session is fitted again first"
+            start = refit.refits[0].fit.status
+            if first and start not in (CONVERGED, NO_FINITE_MAXIMUM):
+                what = (
+                    "its design is not identified, in the coefficients "
+                    + _named(self.design, names, refit.refits[0])
+                    if start == NOT_IDENTIFIED
+                    else f"its fit ended as {start}, a numerical failure"
+                )
+                raise ValueError(f"{self.name}: at its first fit {what}")
+            chosen = [j for j, name in enumerate(names) if name in self.reml_terms]
+            self.search, self.search_path, self.search_score = None, "", np.nan
+            self.warm_start = ""
+            if chosen and refit.fitted and not refit.left_out.size:
+                held = {j: float(rho[j]) for j in range(len(names)) if j not in chosen}
+                found, self.search_path, self.warm_start = _choose_penalties(
+                    self.lik, data, blocks, rho, held, chosen, self.name
+                )
+                rho, self.search = found.rho, found.search
+                self.search_score = float(found.score)
+                refit = refit_session(self.lik, data, blocks, rho)
+            elif chosen:
+                self.search_path = (
+                    "not run: the fit at the start penalties did not converge"
+                    if not refit.fitted
+                    else "not run: the fit at the start penalties left columns out; "
+                    "the session is fitted again first"
+                )
+            self.log_penalties = dict(
+                zip(names, np.asarray(rho, dtype=float).tolist(), strict=True)
             )
-        self.log_penalties = dict(
-            zip(names, np.asarray(rho, dtype=float).tolist(), strict=True)
-        )
-        # The fits on this data are done (a next round makes its own): its
-        # design on the device is not kept through the record.
-        data.release()
+        finally:
+            # The fits on this data are done (a next round makes its own), or
+            # one raised: its design on the device is not kept.
+            data.release()
         self.fitted_with = (data, names)
         return refit
 

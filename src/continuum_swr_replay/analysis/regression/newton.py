@@ -271,14 +271,38 @@ def running_away_columns(X: np.ndarray, step: np.ndarray) -> np.ndarray:
         (``RUNNING_AWAY_TIE_DECIMALS``) in column order, so that the order
         does not depend on the machine.
     """
-    return _running_away(np.max(np.abs(X), axis=0, initial=0.0), step)
+    if X.shape[0] == 0:
+        raise ValueError("a design without rows has no running-away columns")
+    return _running_away(*_reach(X), step)
 
 
-def _running_away(reach: np.ndarray, step: np.ndarray) -> np.ndarray:
+#: The rows of a design read at once by :func:`_reach` (no temporary of the
+#: whole design's size).
+_REACH_CHUNK_ROWS = 65536
+
+
+def _reach(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Each column's largest ``|X_ij|`` and whether it holds a zero, shape
+    ``(p,)`` each, read in chunks of rows (a maximum is exact in any order);
+    0 and False for a design without rows (whose fit never runs away)."""
+    reach = np.zeros(X.shape[1])
+    zero = np.zeros(X.shape[1], dtype=bool)
+    for start in range(0, X.shape[0], _REACH_CHUNK_ROWS):
+        chunk = np.abs(X[start : start + _REACH_CHUNK_ROWS])
+        np.maximum(reach, chunk.max(axis=0), out=reach)
+        zero |= (chunk == 0.0).any(axis=0)
+    return reach, zero
+
+
+def _running_away(reach: np.ndarray, zero: np.ndarray, step: np.ndarray) -> np.ndarray:
     """:func:`running_away_columns` from ``reach``, the largest ``|X_ij|`` of
-    each column ``j``, shape ``(p,)``: ``max_i |X_ij step_j|`` is
-    ``reach_j |step_j|`` exactly, as rounding is monotone."""
-    part = reach * np.abs(step)
+    each column ``j``, and ``zero``, whether the column holds a zero (shape
+    ``(p,)`` each): ``max_i |X_ij step_j|`` is ``reach_j |step_j|`` exactly,
+    as rounding is monotone, but for an infinite ``step_j`` on a column with
+    a zero, where ``0 * inf`` makes the part NaN (not running away)."""
+    with np.errstate(invalid="ignore"):
+        part = reach * np.abs(step)
+    part[zero & np.isinf(step)] = np.nan
     columns = np.flatnonzero(part > NO_MAXIMUM_ETA_STEP)
     size = np.round(np.log10(part[columns]), RUNNING_AWAY_TIE_DECIMALS)
     return columns[np.argsort(-size, kind="stable")]
@@ -437,6 +461,8 @@ class _Problem:
     reach : np.ndarray, shape (p,)
         The largest ``|X_ij|`` of each column of the design the likelihood
         identifies, for the columns running away (:func:`_running_away`).
+    zero : np.ndarray of bool, shape (p,)
+        Whether each column of that design holds a zero (:func:`_reach`).
     """
 
     lik: Likelihood
@@ -444,6 +470,7 @@ class _Problem:
     Y: Any
     unidentified: np.ndarray
     reach: np.ndarray
+    zero: np.ndarray
 
     @classmethod
     def of(
@@ -467,7 +494,7 @@ class _Problem:
         _check_rows(lik, X, y, aux)
         identifying = lik.identifying_design(X, aux)
         unidentified = _unidentified(identifying, free_basis)
-        reach = np.max(np.abs(identifying), axis=0, initial=0.0)
+        reach, zero = _reach(identifying)
         del identifying
         padded = lik.pad(X, y, aux)
         # One transfer of every array, the batch axis added in NumPy.
@@ -475,7 +502,7 @@ class _Problem:
             (padded.X, padded.aux, padded.weight, padded.y[None])
         )
         rows = Rows(X_device, None, aux_device, weight, padded.n_real)
-        return cls(lik, rows, Y, unidentified, reach)
+        return cls(lik, rows, Y, unidentified, reach, zero)
 
     def evaluate(
         self, S_device: Any, beta: np.ndarray
@@ -672,7 +699,7 @@ def _fit(
                     n_iter,
                     float(loglik[b]),
                     step,
-                    _running_away(problem.reach, step),
+                    _running_away(problem.reach, problem.zero, step),
                 )
             else:
                 fits[b] = NewtonFit(

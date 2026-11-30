@@ -1116,19 +1116,28 @@ penalties' eigenbasis (`X Q`, one NumPy product), checked for the coefficients t
 penalties leave free that it does not identify (`newton._unidentified`), and its rows
 padded and moved to the device (`newton._Problem.of`), with the blocks' masks, ranks and
 null dimension. The largest `|X_ij|` of each column of the design the likelihood
-identifies is kept too: the columns running away along a step are those where it times
+identifies is kept too, with whether each column holds a zero (both read in chunks of
+rows, `newton._reach`): the columns running away along a step are those where it times
 `|step_j|` is above `NO_MAXIMUM_ETA_STEP` (equal to `max_i |X_ij step_j|`, since rounding
-is monotone). Each score then makes the penalty at its `rho`, checks the penalty and the
+is monotone; for an infinite `step_j` on a column with a zero the part is NaN, as
+`0 * inf` makes it, and the column is not running away). A design without rows is
+refused. Each score then makes the penalty at its `rho`, checks the penalty and the
 start, fits on the rows already on the device and runs one kernel for the score. The
 rotated design stays on the device for the session's fits (one padded copy of the design;
 on the CPU, a copy in host memory) until `SessionData.release` or until the `SessionData`
-is dropped; a unit's fit (`sessions`) releases it when its fits on the rows are done,
-before the record; its arrays must not change after the first fit. A `SessionData` made by `dataclasses.replace` (a
-refit with columns made inactive) is made ready again.
+is dropped: the session made ready holds the arrays it reads, not the `SessionData`, so
+no reference cycle keeps it. A unit's fit (`sessions`) releases it when its fits on the
+rows are done, before the record, and when one of them raises. The arrays (`X`, `y`,
+`aux`, `active`) are made read-only when the session is made ready: a caller that changes
+the data makes a new `SessionData` with new arrays. A `SessionData` made by
+`dataclasses.replace` (a refit with columns made inactive) is made ready again, and
+`reml.refit_session` releases each such copy when it returns.
 
 The session made ready keeps its last fit from zero coefficients, with its log
-penalties: a second score from zero at the same log penalties reads that fit, not a new
-one (the fit is deterministic, so it is the fit a new one would make). A unit's fit with
+penalties and the Newton rules it was made under (`NEWTON_DECREMENT_TOL`,
+`NEWTON_MAX_STEPS`): a second score from zero at the same log penalties and rules reads
+that fit, not a new one (the fit is deterministic, so it is the fit a new one would
+make). The kept fit's arrays are read-only. A unit's fit with
 `reml_terms` (`sessions`) asks for it three times, at its start penalties: the refit at
 the design's penalties, the screen of the search (`refine_penalties` screens at its
 start) and the search's first score, which adds the derivatives to that fit. It fits
