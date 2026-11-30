@@ -275,3 +275,38 @@ def test_the_centered_drop_sums_to_zero_over_the_bins() -> None:
     assert np.isnan(out["log_rate_drop"].iloc[1])
     plain = expected_drop(rows, durations, edges=edges)
     assert plain["log_rate_drop"].iloc[0] == pytest.approx(np.log(0.5))
+    assert (plain["bins_not_centered"] == 0).all()
+
+
+def test_a_cell_that_loses_every_start_is_kept_and_not_centered() -> None:
+    """With ``center``, a cell whose lost share is 1 (a drop of ``-inf``)
+    keeps its value, the others are centered over the bins of the cells with
+    a finite drop, and the bins left out of the mean are counted; a cell of
+    bins with no at-risk second is left out of the mean too."""
+    rows = pd.DataFrame(
+        {
+            vr.LEAVING: [0.05, 0.5, 0.5, 2.0, 2.0],
+            vr.EXPOSURE: [0.015, 0.0, 0.0, 0.015, 0.015],
+            ROOM_START: [0.015, 5.0, 5.0, 10.0, 10.0],
+            ROOM_END: [0.0, 4.985, 4.985, 9.985, 9.985],
+        }
+    )
+    # every event of 1 s that starts in the first bin ends past its limit
+    durations = np.array([1.0])
+    edges = np.array([0.0, 0.1, 1.0, np.inf])
+    out = expected_drop(rows, durations, edges=edges, center=True)
+    assert out["lost_share"].iloc[0] == pytest.approx(1.0)
+    assert out["log_rate_drop"].iloc[0] == -np.inf
+    assert np.isnan(out["log_rate_drop"].iloc[1])
+    assert out["log_rate_drop"].iloc[2] == pytest.approx(0.0)
+    assert list(out["bins_not_centered"]) == [1, 2, 0]
+
+
+def test_a_stop_with_two_rows_is_refused() -> None:
+    """The stop table has one row per stop: a stop listed twice is refused,
+    not joined twice."""
+    rows = pd.DataFrame({"stop_id": [1], "bin_start_s": [10.0], "bin_end_s": [10.015]})
+    stops = pd.DataFrame({"stop_id": [1, 1], "stop_end": [12.0, 13.0]})
+    excluded = pd.DataFrame({"start_time": [], "end_time": []})
+    with pytest.raises(pd.errors.MergeError):
+        bin_rooms(rows, stops, excluded)

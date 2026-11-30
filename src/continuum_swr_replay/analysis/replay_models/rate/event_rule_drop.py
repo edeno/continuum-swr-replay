@@ -92,7 +92,7 @@ def bin_rooms(
         One session's bins (``visit_rate.cohort_rows``): ``stop_id``,
         ``bin_start_s`` and ``bin_end_s``.
     stop_table : pd.DataFrame
-        The session's stops: ``stop_id`` and ``stop_end``.
+        The session's stops: ``stop_id`` (one row per stop) and ``stop_end``.
     excluded_intervals : pd.DataFrame
         The session's excluded time (``start_time``, ``end_time``;
         ``event_definition.analyzed_time.excluded_intervals``).
@@ -104,6 +104,12 @@ def bin_rooms(
         limit (the bin's stop's end, or the start of the first excluded time
         at or after the bin's end, whichever is first) less the bin's start
         and end.
+
+    Raises
+    ------
+    ValueError
+        If a column is missing, a stop has more than one row in
+        ``stop_table``, or a bin's stop is not in it.
     """
     require_columns(rows, ["stop_id", "bin_start_s", "bin_end_s"], "the bins")
     require_columns(stop_table, ["stop_id", "stop_end"], "the stops")
@@ -112,7 +118,12 @@ def bin_rooms(
     end = rows["bin_end_s"].to_numpy(dtype=float)
     stop_end = (
         rows[["stop_id"]]
-        .merge(stop_table[["stop_id", "stop_end"]], on="stop_id", how="left")
+        .merge(
+            stop_table[["stop_id", "stop_end"]],
+            on="stop_id",
+            how="left",
+            validate="many_to_one",
+        )
         .loc[:, "stop_end"]
         .to_numpy(dtype=float)
     )
@@ -226,7 +237,10 @@ def expected_drop(
         its mean over the rows' bins, each bin once at its cell's value, the
         centering of the fitted leaving curve (which sums to zero over its
         unit's bins), so that the two are drawn on one axis; ``rows`` are
-        then the unit's rows.
+        then the unit's rows. The mean is over the bins of the cells with a
+        finite drop: a cell that loses every start (``lost_share`` 1, a drop
+        of ``-inf``) or has no at-risk second (NaN) keeps its value, and its
+        bins are counted in ``bins_not_centered``.
 
     Returns
     -------
@@ -234,10 +248,13 @@ def expected_drop(
         One row per cell: ``point`` (the leaving curve's grid point; NaN for
         cells given by ``edges``), ``cell_low_s``, ``cell_high_s``, ``bins``,
         ``at_risk_s``, ``lost_share`` (the at-risk weighted mean of
-        :func:`lost_share` over the cell's bins) and ``log_rate_drop``
-        (``log(1 - lost_share)``, less its mean over the bins with
-        ``center``); NaN for a cell with no at-risk second. The last cell
-        also holds the bins beyond the last edge.
+        :func:`lost_share` over the cell's bins), ``log_rate_drop``
+        (``log(1 - lost_share)``, less its mean over the bins of the cells
+        with a finite drop with ``center``; NaN for a cell with no at-risk
+        second, ``-inf`` for a cell that loses every start) and
+        ``bins_not_centered`` (with ``center``, the bins of a cell whose drop
+        is not finite, which the mean leaves out; 0 without ``center``). The
+        last cell also holds the bins beyond the last edge.
 
     Raises
     ------
@@ -263,17 +280,24 @@ def expected_drop(
     mean_share = np.divide(
         lost, at_risk, out=np.full(n_cells, np.nan), where=at_risk > 0
     )
-    drop = np.log1p(-mean_share)
+    with np.errstate(divide="ignore"):
+        drop = np.log1p(-mean_share)
+    bins = np.bincount(cell, minlength=n_cells)
+    not_centered = np.zeros(n_cells, dtype=int)
     if center:
-        drop = drop - drop[cell].mean()
+        finite = np.isfinite(drop)
+        if finite.any():
+            drop = np.where(finite, drop - drop[cell[finite[cell]]].mean(), drop)
+        not_centered = np.where(finite, 0, bins)
     return pd.DataFrame(
         {
             "point": points,
             "cell_low_s": edges[:-1],
             "cell_high_s": edges[1:],
-            "bins": np.bincount(cell, minlength=n_cells),
+            "bins": bins,
             "at_risk_s": at_risk,
             "lost_share": mean_share,
             "log_rate_drop": drop,
+            "bins_not_centered": not_centered,
         }
     )
