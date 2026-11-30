@@ -68,19 +68,24 @@ from continuum_swr_replay.tables.session_keys import (
 
 from ..declared_tests import DIFFERENCE, KINDS
 from .visit_rate import (
+    APPLIES,
     ARRIVAL,
     ARRIVAL_TERM,
     AXIS_COUNTS,
+    COUNT_GRID,
+    COUNT_TERMS,
     LAG_TERM,
     LAGS,
     LEAVING,
     LEAVING_TERM,
+    LOG_COUNT,
     MODELS,
     REWARD,
     REWARD_EFFECT_TERM,
     VisitRateFit,
     VisitRateSettings,
     clock_grid,
+    count_effect_rows,
     curve_rows,
     lag_curve_rows,
     reward_effect_rows,
@@ -90,6 +95,7 @@ __all__ = [
     "REWARD_ESTIMAND",
     "axis_count_table",
     "clock_curves",
+    "count_effect_curves",
     "lag_curve_band",
     "lag_curves",
     "reward_effect_band",
@@ -163,7 +169,7 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
     """
     rows = []
     for record in _records(fit):
-        for axis, counted in record.cohort_counts[AXIS_COUNTS].items():
+        for axis, counted in record.cohort_counts.get(AXIS_COUNTS, {}).items():
             for state, visits in counted["visits"].items():
                 for j, point in enumerate(counted["grid"]):
                     rows.append(
@@ -205,14 +211,14 @@ def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
     ValueError
         For a model without ``rew``.
     """
-    if "rew" not in MODELS[fit.model].terms:
+    if not _has(fit, "rew"):
         raise ValueError(f"model {fit.model} has no coefficient of rew")
     rows = []
     for record in _records(fit):
         design = fit.design_of(record)
-        contrast = coefficient_contrast(design.coef_names, (REWARD,))
         value = None
-        if _kept(record):
+        if design is not None and _kept(record):
+            contrast = coefficient_contrast(design.coef_names, (REWARD,))
             on_fit = design.contrast_on(contrast, record.coef_names)
             value = evaluate_contrast(
                 on_fit,
@@ -402,7 +408,11 @@ def _curve_rows(
     rows = []
     for record in _records(fit):
         design = fit.design_of(record)
-        C = C_of(design) if all(t in design.by_name for t in terms) else None
+        C = (
+            C_of(design)
+            if design is not None and all(t in design.by_name for t in terms)
+            else None
+        )
         beta = np.asarray(record.coef, dtype=float)
         values = (*(np.full(grid.size, np.nan),) * 4, np.nan)
         if C is not None:
@@ -448,7 +458,11 @@ _CLOCK_CURVES = {
 
 
 def _has(fit: VisitRateFit, key: str) -> bool:
-    return key in MODELS[fit.model].terms
+    """Whether the fit's model has the term ``key``: its records' terms (a
+    model of ``MODELS`` or a question's model on B4, ``visit_rate.on_b4``)."""
+    if fit.model in MODELS:
+        return key in MODELS[fit.model].terms
+    return any(key in r.model_settings.get("terms", ()) for r in fit.records)
 
 
 def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
@@ -579,6 +593,61 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     if len(joined) != len(curves):
         raise ValueError("the counts do not join the reward effect's points")
     return joined
+
+
+def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFrame:
+    """A count curve's total effect in each unit of the fit, with its
+    simultaneous band: the level after the session's first real change or
+    switch (under ``first_segment`` ``"neutral"``) plus the curve
+    (``visit_rate.count_effect_rows``), at each count of ``COUNT_GRID``
+    but the last (the log rate ratio of a bin where the curve applies
+    against one where it does not), and beside it the level alone
+    (``level``, ``level_se``; NaN under ``"from_session_start"``). Shown,
+    not tested.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+    count : str
+        ``visit_rate.SINCE_RULE_CHANGE`` or ``SINCE_PATCH_SWITCH``.
+    seed : int
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`reward_effect_curves`, the point named ``count``, with
+        ``level`` and ``level_se``.
+    """
+    key = next(k for k, c in COUNT_TERMS.items() if c == count)
+    if not _has(fit, key):
+        raise ValueError(f"model {fit.model} has no {key}")
+    grid = np.asarray(COUNT_GRID[:-1], dtype=float)
+    curve = f"s({LOG_COUNT[count]}):{APPLIES[count]}=1"
+    curves = _curve_rows(
+        fit,
+        lambda design: count_effect_rows(design, count, grid),
+        grid,
+        count,
+        seed,
+        (curve,),
+    )
+    levels = {}
+    for record in _records(fit):
+        design = fit.design_of(record)
+        level = (np.nan, np.nan)
+        if (
+            design is not None
+            and _kept(record)
+            and APPLIES[count] in design.coef_names
+            and APPLIES[count] in record.coef_names
+        ):
+            j = record.coef_names.index(APPLIES[count])
+            level = (float(record.coef[j]), float(np.sqrt(record.vcov[j][j])))
+        levels[tuple(_key(record).values())] = level
+    keys = [tuple(row) for row in curves[list(_KEY)].itertuples(index=False)]
+    curves["level"] = [levels[k][0] for k in keys]
+    curves["level_se"] = [levels[k][1] for k in keys]
+    return curves
 
 
 def _band(

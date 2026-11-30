@@ -657,7 +657,7 @@ _DEFINITIONS.extend(
             "Port experiences since the animal entered the patch of the visited "
             "well: 0 at the first visit in the patch, 1 at the next one. On the "
             "visits of the session's first patch it is counted from the "
-            "session's first visit, or missing (a setting).",
+            "session's first visit.",
             grain=_VISIT,
             units="port experiences",
             clock=QueryClock.GOAL_ARRIVAL,
@@ -665,7 +665,7 @@ _DEFINITIONS.extend(
             support="every well visit",
             producer="replay_models.rate.visit_covariates.visits_since_patch_entry",
             window="the session's port experiences up to this one",
-            missingness="none by default; the first patch of the session when set",
+            missingness="none",
         ),
         _definition(
             "reward_this_visit",

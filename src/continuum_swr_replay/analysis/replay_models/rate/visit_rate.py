@@ -127,7 +127,11 @@ from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.sessions import SessionKey, fit_sessions
+from continuum_swr_replay.analysis.regression.sessions import (
+    NOT_FITTED,
+    SessionKey,
+    fit_sessions,
+)
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
@@ -140,7 +144,12 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
 )
-from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns, unit_key
+from continuum_swr_replay.tables.session_keys import (
+    FitBy,
+    fit_by_columns,
+    unit_fields,
+    unit_key,
+)
 
 from ..covariate_timing import assert_predictor_timing
 from ..fit_by import BEHAVIOR_FIT_BY
@@ -174,8 +183,13 @@ __all__ = [
     "REW_X_VALUE",
     "UNDECIDED",
     "UndecidedError",
+    "DERIVED_TIMING",
+    "READ_SLOPES",
+    "UnitNotFitted",
+    "count_effect_rows",
     "on_b4",
     "slope_readings",
+    "timing_atoms",
     "unit_rows",
     "CLOCK_BASES",
     "DRIFT_BASIS",
@@ -300,8 +314,10 @@ LAG_N_BASIS = 8
 LAGS: tuple[int, ...] = tuple(range(1, REWARD_HISTORY_N_LAGS + 1))
 
 #: The drift over the session: the visit index's range and number of basis
-#: functions (beyond the range the curve is flat).
-DRIFT_BASIS: tuple[float, float, int] = (0.0, 400.0, 23)
+#: functions (beyond the range the curve is flat). The range is the author's
+#: number, from the data: the largest visit index of the analyzed visits is
+#: 279 (2026-11-29), so 0 to 300 visits, the knots 20 visits apart.
+DRIFT_BASIS: tuple[float, float, int] = (0.0, 300.0, 18)
 
 #: The two curves over a count of trials or visits, by the count's column:
 #: the count's range and the number of basis functions. The axis is
@@ -454,10 +470,6 @@ class TermDefinition:
         built yet.
     missing : str
         What is not built yet (empty for a built term).
-    timing : tuple of str
-        The predictors whose timing ``covariate_timing`` checks when the term
-        is built (on a bin inside the visit, ``in_visit_bin=True``), in the
-        catalog's names.
     descriptive : bool
         The term references the future (a clock that counts down): it is
         checked with ``descriptive=True``, and the model describes.
@@ -468,7 +480,6 @@ class TermDefinition:
     reads: tuple[str, ...] = ()
     build: Callable[[VisitRateSettings], list[Term]] | None = None
     missing: str = ""
-    timing: tuple[str, ...] = ()
     descriptive: bool = False
 
     def __post_init__(self) -> None:
@@ -482,6 +493,12 @@ class NotBuiltError(ValueError):
     """A model has a term whose covariate or design is not built yet."""
 
 
+class UnitNotFitted(ValueError):
+    """A unit's rows cannot give a term of the model: no visit of the unit has
+    the covariate, or the covariate is constant there. The unit gets a record
+    with the reason in ``no_fit``; the other units are fitted."""
+
+
 class UndecidedError(ValueError):
     """A model has a count curve and ``first_segment`` is :data:`UNDECIDED`."""
 
@@ -489,7 +506,11 @@ class UndecidedError(ValueError):
 def _count_smooth(count: str, settings: VisitRateSettings) -> list[Term]:
     """A count curve on ``log(1 + n)``, zero where it does not apply
     (``by`` :data:`APPLIES`, the curve summing to zero over the rows where it
-    applies), at the REML start penalty."""
+    applies), at the REML start penalty. With ``first_segment``
+    ``"neutral"`` a level comes first: a 0/1 slope on :data:`APPLIES` (after
+    the session's first real change or switch) with the weak penalty, so a
+    lasting step after the change is the level, and the curve is how the
+    effect changes with the count (as ``rew`` and the reward-effect curve)."""
     if settings.first_segment == UNDECIDED:
         raise UndecidedError(
             f"the curve over {count} needs VisitRateSettings.first_segment: how "
@@ -497,7 +518,13 @@ def _count_smooth(count: str, settings: VisitRateSettings) -> list[Term]:
             f"treated, one of {FIRST_SEGMENT_RULES}; the default is not decided"
         )
     lo, hi, n_basis = COUNT_BASES[count]
+    level = (
+        [Slope(APPLIES[count], settings.weak_log_penalty)]
+        if settings.first_segment == "neutral"
+        else []
+    )
     return [
+        *level,
         Smooth(
             LOG_COUNT[count],
             float(np.log1p(lo)),
@@ -506,7 +533,7 @@ def _count_smooth(count: str, settings: VisitRateSettings) -> list[Term]:
             _START_LOG_PENALTY,
             by=Category(APPLIES[count], (0, 1), 0, "none"),
             levels=(1,),
-        )
+        ),
     ]
 
 
@@ -553,7 +580,6 @@ TERMS: dict[str, TermDefinition] = {
             "a curve over time since the first poke-in, shared by both outcomes",
             reads=(ARRIVAL,),
             build=lambda settings: [_clock_smooth(ARRIVAL, settings)],
-            timing=(ARRIVAL,),
         ),
         TermDefinition(
             "rew",
@@ -561,7 +587,6 @@ TERMS: dict[str, TermDefinition] = {
             "weak penalty)",
             reads=(REWARD,),
             build=lambda settings: [Slope(REWARD, settings.weak_log_penalty)],
-            timing=(REWARD,),
         ),
         TermDefinition(
             "s(t_arr, by = rew)",
@@ -572,14 +597,12 @@ TERMS: dict[str, TermDefinition] = {
             build=lambda settings: [
                 _clock_smooth(ARRIVAL, settings, by=_REW, levels=(1,))
             ],
-            timing=(ARRIVAL, REWARD),
         ),
         TermDefinition(
             "s(t_leave)",
             "a curve over time until the final poke-out",
             reads=(LEAVING,),
             build=lambda settings: [_clock_smooth(LEAVING, settings)],
-            timing=(LEAVING,),
             descriptive=True,
         ),
         TermDefinition(
@@ -606,7 +629,6 @@ TERMS: dict[str, TermDefinition] = {
                     _START_LOG_PENALTY,
                 )
             ],
-            timing=PAST_OUTCOME_COLUMNS,
         ),
         TermDefinition(
             "value",
@@ -614,7 +636,6 @@ TERMS: dict[str, TermDefinition] = {
             "probability; the weak penalty)",
             reads=(VALUE,),
             build=lambda settings: [Slope(VALUE, settings.weak_log_penalty)],
-            timing=(VALUE,),
         ),
         TermDefinition(
             "rew:value",
@@ -623,7 +644,6 @@ TERMS: dict[str, TermDefinition] = {
             "reward effect at the unit's mean value",
             reads=(REWARD, VALUE),
             build=lambda settings: [Slope(REW_X_VALUE, settings.weak_log_penalty)],
-            timing=(f"{REWARD}:{VALUE}",),
         ),
         TermDefinition(
             "s(trial)",
@@ -633,7 +653,6 @@ TERMS: dict[str, TermDefinition] = {
             build=lambda settings: [
                 Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], _START_LOG_PENALTY)
             ],
-            timing=(TRIAL,),
         ),
         TermDefinition(
             "uncert",
@@ -641,14 +660,12 @@ TERMS: dict[str, TermDefinition] = {
             "probability squared; the weak penalty)",
             reads=(UNCERTAINTY,),
             build=lambda settings: [Slope(UNCERTAINTY, settings.weak_log_penalty)],
-            timing=(UNCERTAINTY,),
         ),
         TermDefinition(
             "s(since_rule_change)",
             "a curve over the trials since the reward rule changed, on log(1 + n)",
             reads=(SINCE_RULE_CHANGE, AFTER_RULE_CHANGE),
             build=lambda settings: _count_smooth(SINCE_RULE_CHANGE, settings),
-            timing=(SINCE_RULE_CHANGE,),
         ),
         TermDefinition(
             "s(since_patch_switch)",
@@ -656,7 +673,6 @@ TERMS: dict[str, TermDefinition] = {
             "on log(1 + n)",
             reads=(SINCE_PATCH_SWITCH, AFTER_PATCH_SWITCH),
             build=lambda settings: _count_smooth(SINCE_PATCH_SWITCH, settings),
-            timing=(SINCE_PATCH_SWITCH,),
         ),
     )
 }
@@ -862,14 +878,47 @@ def curve_terms(terms: Sequence[Term]) -> tuple[str, ...]:
     return tuple(name for name in _names(terms) if name is not None)
 
 
+#: The columns the series builds from others -> the predictors whose timing
+#: they carry, in the catalog's names (:func:`timing_atoms`).
+DERIVED_TIMING: dict[str, tuple[str, ...]] = {
+    LOG_ARRIVAL: (ARRIVAL,),
+    LOG_LEAVING: (LEAVING,),
+    REW_X_VALUE: (REWARD, VALUE),
+    LOG_COUNT[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
+    LOG_COUNT[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
+    APPLIES[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
+    APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
+}
+
+
+def timing_atoms(terms: Sequence[Term]) -> list[str]:
+    """The predictors whose timing the built regression terms carry: every
+    column a term reads (a slope's, a smooth's and its ``by``'s, a lag
+    functional's lags), a derived column by :data:`DERIVED_TIMING`. The
+    offset is not a predictor."""
+    columns: list[str] = []
+    for term in terms:
+        if isinstance(term, Offset):
+            continue
+        if isinstance(term, LinearFunctional):
+            columns += list(term.lag_columns)
+            continue
+        columns.append(term.column)
+        if getattr(term, "by", None) is not None:
+            columns.append(term.by.column)
+    atoms = [a for c in columns for a in DERIVED_TIMING.get(c, (c,))]
+    return list(dict.fromkeys(atoms))
+
+
 def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
     """The regression terms of a list of term keys: the offset, then each
     term's, in order; a curve of ``settings.held_log_penalties`` at its held
     log penalty.
 
-    Each term's predictors pass ``covariate_timing.assert_predictor_timing``
-    on a bin inside the visit (``in_visit_bin=True``; ``descriptive=True``
-    for a clock that counts down) before the term is built.
+    The columns each built term reads (:func:`timing_atoms`) pass
+    ``covariate_timing.assert_predictor_timing`` on a bin inside the visit
+    (``in_visit_bin=True``; ``descriptive=True`` for a clock that counts
+    down); a column the catalog does not classify is refused.
 
     Raises
     ------
@@ -888,15 +937,13 @@ def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
     missing = [f"{k}: {TERMS[k].missing}" for k in keys if TERMS[k].build is None]
     if missing:
         raise NotBuiltError("; ".join(missing))
-    for key in keys:
-        assert_predictor_timing(
-            list(TERMS[key].timing),
-            in_visit_bin=True,
-            descriptive=TERMS[key].descriptive,
-        )
     out: list[Term] = [Offset(EXPOSURE)]
     for key in keys:
-        out += TERMS[key].build(settings)
+        built = TERMS[key].build(settings)
+        assert_predictor_timing(
+            timing_atoms(built), in_visit_bin=True, descriptive=TERMS[key].descriptive
+        )
+        out += built
     held = dict(settings.held_log_penalties or {})
     names = _names(out)
     unknown_held = sorted(set(held) - {n for n in names if n is not None})
@@ -941,18 +988,19 @@ def model_reads(model: str | SeriesModel) -> tuple[str, ...]:
     return tuple(dict.fromkeys([EXPOSURE, RESPONSE, *reads]))
 
 
-#: The simple coefficients that are read, by term key: each carries the weak
-#: penalty (``support.require_tested_penalized``).
-_READ_SLOPES: dict[str, str] = {
-    "rew": REWARD,
-    "value": VALUE,
-    "uncert": UNCERTAINTY,
-    "rew:value": REW_X_VALUE,
-}
+#: The simple coefficients that are read: each carries the weak penalty
+#: (``support.require_tested_penalized``).
+READ_SLOPES: tuple[str, ...] = (
+    REWARD,
+    VALUE,
+    UNCERTAINTY,
+    REW_X_VALUE,
+    *APPLIES.values(),
+)
 
 
 def _require_weak_penalty(design: Design, keys: Sequence[str]) -> None:
-    read = tuple(_READ_SLOPES[k] for k in keys if k in _READ_SLOPES)
+    read = tuple(c for c in READ_SLOPES if c in design.coef_names)
     if read:
         require_tested_penalized(design, read)
 
@@ -1068,13 +1116,28 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
         ``per_bin_sd`` and ``se_per_bin_sd`` (the fitted coefficient),
         ``bin_sd`` (1 for a 0/1 column), ``per_raw_unit`` and
         ``se_per_raw_unit``, and, where the unit step recorded it
-        (``covariate_scale``), ``visit_sd`` (the SD over the unit's visits)
-        with ``per_visit_sd`` and ``se_per_visit_sd``. A unit without the
-        coefficient has NaN.
+        (``covariate_scale``: value and uncertainty), ``visit_sd`` (the SD
+        over the unit's visits) with ``per_visit_sd`` and ``se_per_visit_sd``.
+        The product :data:`REW_X_VALUE` has no visit SD: ``rew`` is on the
+        bin clock, so the product has no one value per visit (NaN). A unit
+        without the coefficient, or not fitted, has NaN.
+
+    The weak prior (SD 2) acts per SD over the unit's bins, so its width in
+    raw units differs between units (the raw width is 2 divided by
+    ``bin_sd``).
     """
     rows = []
     for record in fit.records:
         design = fit.design_of(record)
+        if design is None:
+            rows.append(
+                {
+                    "animal": record.animal,
+                    "unit_key": record.unit_key,
+                    "status": record.status,
+                }
+            )
+            continue
         entry = {
             "animal": record.animal,
             "unit_key": record.unit_key,
@@ -1100,6 +1163,23 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
         }
         rows.append(entry)
     return pd.DataFrame(rows)
+
+
+def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarray:
+    """The rows of the coefficient vector that give a count curve's total
+    effect at each count of ``grid`` (trials or visits): the level after the
+    session's first real change (the slope on :data:`APPLIES`, under
+    ``first_segment`` ``"neutral"``; none under ``"from_session_start"``)
+    plus the curve there, the log rate ratio of a bin where the curve applies
+    against one where it does not, shape ``(n_points, n_coef)``."""
+    applies = APPLIES[count]
+    curve = curve_rows(design, f"s({LOG_COUNT[count]}):{applies}=1")(
+        np.log1p(np.asarray(grid, dtype=float))
+    )
+    if applies in design.coef_names:
+        level = contrasts.coefficient_contrast(design.coef_names, (applies,))
+        return level[None, :] + curve
+    return curve
 
 
 # --- The data counts along each curve's axis --------------------------------------
@@ -1603,21 +1683,24 @@ def _lag_curve_identified(sessions: Sequence[pd.DataFrame]) -> bool:
 
 
 def _filled_counts(pooled: pd.DataFrame, where: np.ndarray) -> dict:
-    """The visits, bins and at-risk seconds of the rows ``where``, and the
-    visits by ``qvals_missing_reason``."""
+    """The visits, bins and at-risk seconds of the rows ``where``, in all and
+    by ``qvals_missing_reason`` (``by_reason``)."""
+
+    def measured(rows: pd.DataFrame) -> dict:
+        return {
+            "visits": int(len(rows.drop_duplicates(["_session", UNIT]))),
+            "bins": int(len(rows)),
+            "at_risk_s": float(rows[EXPOSURE].sum()),
+        }
+
     rows = pooled.loc[where]
-    visits = rows.drop_duplicates(["_session", UNIT])
-    by_reason = (
-        visits["qvals_missing_reason"].fillna("none").value_counts().to_dict()
-        if "qvals_missing_reason" in visits
-        else {}
-    )
-    return {
-        "visits": int(len(visits)),
-        "bins": int(len(rows)),
-        "at_risk_s": float(rows[EXPOSURE].sum()),
-        "visits_by_reason": {str(k): int(v) for k, v in by_reason.items()},
-    }
+    by_reason = {}
+    if "qvals_missing_reason" in rows:
+        reasons = rows["qvals_missing_reason"].fillna("none").astype(str)
+        by_reason = {
+            reason: measured(part) for reason, part in rows.groupby(reasons.to_numpy())
+        }
+    return {**measured(rows), "by_reason": by_reason}
 
 
 def unit_rows(
@@ -1667,9 +1750,9 @@ def unit_rows(
     ------
     UndecidedError
         If the model has a count curve and ``first_segment`` is undecided.
-    ValueError
+    UnitNotFitted
         If no visit of the unit has a value (or an uncertainty) the model
-        reads.
+        reads, or it is the same on every visit of the unit.
     """
     terms = _model(model).terms
     out = {key: rows.copy() for key, rows in sessions.items()}
@@ -1686,7 +1769,9 @@ def unit_rows(
             continue
         visits = pooled.drop_duplicates(["_session", UNIT])[column].dropna()
         if visits.empty:
-            raise ValueError(f"no visit of the unit has {column}")
+            raise UnitNotFitted(f"no_known_value: no visit of the unit has {column}")
+        if visits.nunique() < 2:
+            raise UnitNotFitted(f"constant_covariate: {column} is constant in the unit")
         mean = float(visits.mean())
         record["covariate_scale"][column] = {
             "visit_mean": mean,
@@ -1747,9 +1832,10 @@ class VisitRateFit(NamedTuple):
     ----------
     model, kind : str
     settings : VisitRateSettings
-    designs : dict of tuple to Design
+    designs : dict of tuple to Design or None
         Each unit's design, by the unit's key (``FitRecord.unit_key``),
-        built on the unit's own rows.
+        built on the unit's own rows; None for a unit that cannot be fitted
+        for a term (its record's ``no_fit`` says why).
     records : list of FitRecord
         One per unit of the fit, in the order of each unit's first session
         given; ``cohort_counts`` holds the cohort step's counts too, summed
@@ -1771,8 +1857,8 @@ class VisitRateFit(NamedTuple):
     records: list[FitRecord]
     animal_fit: VisitRateFit | None = None
 
-    def design_of(self, record: FitRecord) -> Design:
-        """The design of a record's unit."""
+    def design_of(self, record: FitRecord) -> Design | None:
+        """The design of a record's unit (None for a unit not fitted)."""
         return self.designs[record.unit_key]
 
 
@@ -1852,6 +1938,66 @@ def _held_from(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
         "chosen_by_the_unit": own,
     }
     return held, record
+
+
+def _not_fitted(
+    spec: SeriesModel,
+    kind: str,
+    unit: tuple,
+    own: Mapping[SessionKey, pd.DataFrame],
+    unit_counts: dict,
+    settings: VisitRateSettings,
+    error: UnitNotFitted,
+) -> FitRecord:
+    """The record of a unit that cannot be fitted for a term
+    (:class:`UnitNotFitted`): no coefficients, ``no_fit`` the reason."""
+    animal, session_date, epoch = unit_fields(unit)
+    rows = pd.concat(list(own.values()), ignore_index=True)
+    return FitRecord(
+        model=spec.name,
+        kind=kind,
+        animal=animal,
+        session_date=session_date,
+        epoch=epoch,
+        likelihood=Poisson().name,
+        n_rows=len(rows),
+        n_units=int(rows[UNIT].nunique()) if len(rows) else 0,
+        n_events=float(rows[RESPONSE].sum()) if len(rows) else 0.0,
+        cohort_counts={**unit_counts, AXIS_COUNTS: {}},
+        coef_names=[],
+        coef=[],
+        vcov=[],
+        log_penalty={},
+        edf={},
+        status=NOT_FITTED,
+        newton_decrement=float("nan"),
+        n_iter=0,
+        left_out={},
+        left_out_round={},
+        support={},
+        collinearity={},
+        basis={},
+        standardization={},
+        table_sha256={},
+        no_fit=str(error),
+        fit_by=settings.fit_by,
+        sessions=[
+            {
+                "animal": key[0],
+                "session_date": key[1],
+                "epoch": key[2],
+                "n_rows": len(part),
+            }
+            for key, part in own.items()
+        ],
+        model_settings={
+            "model": spec.name,
+            "layer": spec.layer,
+            "parent": spec.parent,
+            "terms": list(spec.terms),
+            "first_segment": settings.first_segment,
+        },
+    )
 
 
 def fit_visit_rate(
@@ -1949,7 +2095,13 @@ def fit_visit_rate(
                 f"unit {'/'.join(unit)}: no rows of model {spec.name} (every bin of "
                 "its sessions lacks a column the model reads, or none is given)"
             )
-        own, prepared = unit_rows(own, spec, settings)
+        try:
+            own, prepared = unit_rows(own, spec, settings)
+        except UnitNotFitted as error:
+            record = _not_fitted(spec, kind, unit, own, unit_counts, settings, error)
+            designs[record.unit_key] = None
+            records.append(record)
+            continue
         rows = pd.concat(list(own.values()), ignore_index=True)
         if "s(log(lag), by = R_past)" in spec.terms:
             identified = _lag_curve_identified(list(own.values()))
