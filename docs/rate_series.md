@@ -18,7 +18,9 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
 ```
 
 - `t_arr`: the time since the first poke-in; `t_leave`: the time until the final poke-out. Both curves
-  are on the log axis `log(t + 0.1 s)`, knots even on that axis. Curves and counts are given in seconds at
+  are on the log axis `log(t + 0.1 s)`, knots even on that axis (log time is the lead's decision, D21 of
+  the plan; the constant 0.1 s and the sensitivity pair 0.05 and 0.25 s are the author's choice, R7).
+  Curves and counts are given in seconds at
   points even on the same axis (dense in the first second; no point at 0, where no bin is); each point's
   count cell is the window around it on the axis.
 - `rew`: 1 from the pump onset of this visit on, 0 before it and 0 on a visit with no reward.
@@ -40,7 +42,8 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
 An animal's fit chooses each curve's stiffness by REML; a day's (or a session's) fit holds the stiffness
 its animal's fit chose (lead, 2026-11-29, 14:47: "Animal stiffness"), and keeps its own coefficients. The
 coefficient of `rew` (and of every simple term that is read) has the weak penalty, a Normal prior of mean
-0 and SD 2. The bands of a unit are conditional on the chosen stiffness (no correction for its choice),
+0 and SD 2 (the weak penalty is the lead's decision, D25 of the plan; the value 2 is the author's
+choice). The bands of a unit are conditional on the chosen stiffness (no correction for its choice),
 and the band across units resamples the units' point estimates; a correction is not implemented.
 
 ## The table
@@ -107,14 +110,17 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   add their two values. The lag is from the event's end to the bin's first at-risk instant. The curve has no sum-to-zero constraint: its level is
   identified against the bins with no past event (every visit's first bins).
 - The zero at 5 s (the author's reading of D33, "an event that ended more than 5 s before has no effect in
-  the model", decided by the coordinator of the work, not the lead's words): the curve is held at zero at
+  the model"; the author's choice, R17, not the lead's words): the curve is held at zero at
   5 s, `f(5 s) = 0`, a linear constraint absorbed into the basis (`terms.SmoothSum(..., zero_at=...)`,
   `pspline.point_constraint`; 19 coefficients from 20 basis functions), so the model has no jump at 5 s.
   The second-order penalty then leaves one direction unpenalized, the straight line on the log axis
   through zero at 5 s (REML's null-space dimension is 1). Without the constraint the unpenalized line
   could turn a real short-lag effect into a long-lag effect of the other sign (simulation: a planted
   `0.8 exp(-lag / 0.3)` was fitted as a line from +0.94 at lag 0 to -0.24 at 5 s with a band that
-  excluded zero there; mgcv gave the same); with it the band at 4 to 5 s holds zero. The cost: an effect
+  excluded zero there; mgcv gave the same; `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/history/mgcv_make.py`
+  and `mgcv_fit.R`, output `mg_exc_r.json`). The scripts of the simulations that this page cites are in the
+  project's research folder, which git does not track; the validation study will replace them by scripts
+  in the repository. With the constraint the band at 4 to 5 s holds zero. The cost: an effect
   that truly lasts to 5 s is pulled to zero near 5 s (simulation: a constant 0.5 is recovered to 2 s and
   fitted as 0.36 at 3 s, 0.18 at 4 s and 0 at 5 s,
   `test_event_history.py::test_an_effect_that_lasts_to_5_s_is_pulled_to_zero_there`). The same fit by
@@ -126,20 +132,23 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   Such bins are counted (`split_at_risk` on each bin, `bins_selected_split_at_risk` in the cohort counts)
   and not split.
 - The counts along the lag axis, in every record (`cohort_counts["axis_counts"][<term>]`,
-  `event_history.history_counts`): for each of 30 cells even on the log axis (in s), the (bin, past event)
+  `event_history.history_counts`): for each of 30 cells even on the log axis (in s; the number of cells is
+  the author's choice), the (bin, past event)
   pairs, the bins and their at-risk seconds, the visits and the past events that contribute; and the bins
   (with their at-risk seconds) that have 0, 1, 2, or 3 or more past events of the kind within 5 s.
   `visit_rate_statistics.history_curves` gives each unit's curves with their pointwise and simultaneous
   bands joined to these counts; `visit_rate_statistics.curve_over_animals` the curve over the animals.
 - The arrival curve and the history: events cluster early in a visit, so with events that excite their own
   kind part of the self-excitation can appear in the arrival curve and the reverse (simulation, 6 seeds,
-  self-excitation only: the arrival curve of B4 ran from -0.42 to +0.39, and B6 removed about half of it).
+  self-excitation only, forward draws in 1 ms steps: the mean arrival curve over the seeds ran from -0.52
+  to +0.29 in B4 and from -0.31 to +0.20 in B6; `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/history/scenario_fit.py`,
+  outputs `s2_selfexc_<seed>_<model>.parquet`).
   The arrival curve is read from B4 and from B6 side by side: `clock_curves` of the two fits of one unit
   concatenate into one table (`pd.concat([clock_curves(b4, seed=0), clock_curves(b6, seed=0)])`; every row
   carries its unit's key, `model` and `term`).
-- Timing: a past event that ended by the bin's left edge is known at the bin's time; the lag columns are in
-  the covariate catalog as known before the outcome on the bin clock (`history_lags_same_kind_s`,
-  `history_lags_other_kind_s`), and the design builder checks them.
+- Timing: a past event that ended by the bin's first at-risk instant is known at that instant; the lag
+  columns are in the covariate catalog as known before the outcome on the clock of the bin's first at-risk
+  instant (`history_lags_same_kind_s`, `history_lags_other_kind_s`), and the design builder checks them.
 
 ## The readings of every curve and coefficient
 
@@ -248,26 +257,30 @@ checks every term's timing when it builds it.
   that unit. `visit_rate.slope_readings` gives each slope per that SD, per raw unit (probability,
   probability squared) and per SD of the unit's visits, with each SD (the product has no visit SD: `rew`
   is on the bin clock). Which scale is reported is the lead's choice, not made here. Because the weak prior
-  acts per SD over the unit's bins, its width in raw units differs between units (value: about 12 to 16 per
-  unit of probability across animals, from visit SDs of 0.126 to 0.173).
+  acts per SD over the unit's bins, its width in raw units differs between units: it is the prior SD over
+  the covariate's SD (the visit SDs of the value per animal are design counts in the thirty-fifth round of
+  [design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md)).
 - `rew:value`: `rew` times the value less the unit's mean value over its visits, the constant recorded in
   each record (`model_settings["covariate_scale"]`): the standard form, the author's choice, so that
   `rew` stays the reward effect at the unit's mean value. It spans the same model as the raw product;
   only `rew`'s coefficient moves, by the constant times the product's slope.
-- `s(since_rule_change)`, `s(since_patch_switch)`: curves (D27), the stiffness chosen by REML, on the
-  axis `log(1 + n)` with the knots even on it, over 0 to 100 trials or visits, clamped beyond. Each has a
-  level as well, a 0/1 term "after the session's first real change" (or switch) with the weak penalty, and the curve is centered over the rows where it applies, as `rew` and the
-  reward-effect curve; the total effect (level plus curve) and the level alone are read with
+- `s(since_rule_change)`, `s(since_patch_switch)`: curves (the lead's decision, D27), the stiffness chosen
+  by REML, on the axis `log(1 + n)` with the knots even on it, over 0 to 100 trials or visits, clamped
+  beyond (the axis and the range are the author's choice). Each has a level as well, a 0/1 term "after the
+  session's first real change" (or switch) with the weak penalty, and the curve is centered over the rows
+  where it applies, as `rew` and the reward-effect curve (the level is the author's form of D32, R15,
+  described to the lead before D32); the total effect (level plus curve) and the level alone are read with
   `visit_rate_statistics.count_effect_curves`. The axis is the author's choice for now, the same idea as log time: most visits and any fast change are in the first
   few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
   outcome state, `axis_counts`).
-- The visits before the session's first real rule change (about a third of the visits) and before its
+- The visits before the session's first real rule change and before its
   first patch switch (DECIDED, D32 of the plan, lead, 2026-11-29, 18:14: "neutral - the curve applies only
   after a real change."): they stay in the model, and neither the level nor the curve contributes there.
   So the level after a change is told apart from the drift over the session only by the jump at the
   change. The other form considered, the curve from the session's start, is not built: there the
-  rule-change count equals the visit index plus a constant in the session's first block (37.4 % of
-  visits), so in the joint model `s(since_rule_change)` and `s(trial)` would be the same curve there.
+  rule-change count equals the visit index plus a constant in the session's first block, so in the joint
+  model `s(since_rule_change)` and `s(trial)` would be the same curve there. The share of the visits
+  before the first real rule change is a design count in the thirty-fifth round of the decision record.
 - The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
   Q-patch-switch have the base B6 and build, as the joint model does (every model of the table builds on
   a synthetic unit, `test_visit_rate_covariates.py::test_every_model_of_the_table_builds_on_a_synthetic_unit`).
@@ -276,25 +289,28 @@ checks every term's timing when it builds it.
   slope is recovered, a planted count effect (a lasting level and a fading dip) is recovered as the total
   effect, level included, nothing planted gives a flat estimate, and an independent covariate does not move
   `rew` (`tests/analysis/replay_models/rate/test_visit_rate_covariates.py`). The drift's range is 0 to 300
-  visits (the largest visit index is 279), the author's number.
+  visits, the author's number, above the largest visit index of the analyzed visits (a design count in the
+  thirty-fifth round of the decision record).
 - A unit whose rows cannot give a term (no visit with the covariate, or the covariate the same on every
   visit) gets a record with the reason in `no_fit`; the other units are fitted.
 
 ## Missing visit covariates
 
 A visit with no qvals row has no value, uncertainty or rule-change count. These visits are not random:
-most are the session's last analyzed visit (`session_final_visit`), and those are almost all omissions,
-so the missingness depends on the outcome. Leaving them out would leave out omissions. The author's
+most are the session's last analyzed visit (`session_final_visit`), and those are almost all omissions
+(design counts in the thirty-fifth round of the decision record), so the missingness depends on the
+outcome. Leaving them out would leave out omissions. The author's
 reading of the lead's rule, by analogy with D29 ("an earlier outcome that does not exist counts as
 neutral"): such a visit stays in every model with the neutral value. Value and uncertainty get the unit's
 mean over its visits (so the centered covariate is 0 there); a missing rule-change count gives no
 contribution of its curve. Each record counts these visits, bins and at-risk seconds, in all and by reason
 (`cohort_counts["neutral_filled"]`); the counts per animal and reason, with the rewarded share, are in the
 provenance of the collinearity gate's tables. The filling is not neutral in content: the filled visits are
-almost all omissions (99.6 %), and omission visits have a lower mean value than rewarded ones (0.470
-against 0.563; design counts of the review), so the filled value is a little high for them; they are about
-0.5 % of visits. The filled bins enter the bin SD by which the fitter scales the slope, but not the
-centering constant or the visit SD. No indicator term is added. The decisions and the author's readings
+almost all omissions, and omission visits have a lower mean value than rewarded ones, so the filled value
+is a little high for them; they are a small share of the visits (the design counts are in the
+thirty-fifth round of the decision record). The filled bins enter the bin SD by which the fitter scales the
+slope, but not the centering constant or the visit SD. No indicator term is added (the author's choice).
+The decisions and the author's readings
 are in the thirty-second and thirty-third rounds of
 [design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md).
 
@@ -337,7 +353,8 @@ bins, visits).
   shorter), and the blocks go to the 5 folds in turn, each session starting the rotation at its place
   among the sessions. So every fold holds blocks from all through the session, a whole visit is in one
   fold, and a session of two visits or more has training rows in every fold. In a short session the
-  block is shorter (`ceil(n_visits / 5)` visits), so that its visits still spread over the folds.
+  block is shorter (`ceil(n_visits / 5)` visits), so that its visits still spread over the folds (the
+  author's choice).
   `block_visits` 1 gives single visits; None gives each fold one contiguous fifth of the session. The
   rule decides what the gain of a slow term means: with single visits, visit-to-visit noise that is
   correlated over a few visits gives a slow curve a positive gain with nothing planted; with one fifth
@@ -359,21 +376,24 @@ bins, visits).
 - Whether a session's baseline is fitted in a fold is the fitter's support rule (a session with no
   event in its training visits gets none): its held-out rows are then not scored, with the reason, and
   counted. A unit with no training rows in a fold is counted the same way.
-- The score: the Poisson log likelihood of each held-out bin with the exposure offset (with `-log y!`),
-  summed; the gain is the difference of two models' sums over the session-folds scored in both, in
-  nats and in nats per held-out event.
-- Over units (`gain_summary`): the mean over the animals with the project's interval
+- The score (the author's choice, R18): the Poisson log likelihood of each held-out bin with the exposure
+  offset (with `-log y!`), summed; the gain is the difference of two models' sums over the session-folds
+  scored in both, in nats and in nats per held-out event.
+- Over units (`gain_summary`, the author's choice): the mean over the animals with the project's interval
   (`regression.units.unit_summary`; at the day unit each animal weighs once) and the number of animals
   with a positive gain; the counts are summed over the units with a finite value, and the units
   without one are counted. `day_spread` gives the spread over the days inside each animal. Every score
   and gain carries the settings that made it (`n_folds`, `block_visits`, `penalties`).
 
-The choices of the coordinator of the work, not the lead's (settings, `HeldoutSettings`): 5 folds; the score in nats per held-out event; the penalties of the
-curves in a training fit. With `penalties="held"` each is held at the value the full-data fit of the
-unit's animal chose: one penalized fit per fold, but the full-data fit has seen the held-out rows, so
-the stiffness is not held out, and the leak favors the curve terms (simulation of the review, paired
-null runs: the drift curve's gain -0.16 nats held against -0.72 with REML in each fold, a difference of
-+0.56 with SE 0.16; the value slope's +0.02). With `penalties="reml"` REML chooses them in each fold,
+The author's choices, not the lead's (settings, `HeldoutSettings`; R18 and R19 of the plan): 5 folds;
+the score in nats per held-out event; the penalties of the curves in a training fit. With
+`penalties="held"` (the default) each is held at the value the full-data fit of the unit's animal chose:
+one penalized fit per fold, but the full-data fit has seen the held-out rows, so the stiffness is not held
+out, and the leak favors the curve terms (simulation of the review, paired null runs with nothing planted:
+the drift curve's gain -0.16 nats held against -0.72 with REML in each fold, a paired difference of +0.56
+with SE 0.16 over 10 seeds; the value slope's +0.02;
+`.claude/research/2026-11-20-regression-prototypes/rate_review_probes/heldout/p3_null.py`, outputs
+`p3_*.log`). With `penalties="reml"` REML chooses them in each fold,
 the search started at the full-data fit's values (`VisitRateSettings.start_log_penalties`); at a day the
 day holds its animal's fit on the fold's training rows. `n_curves_reml_in_unit_fit` counts the curves
 whose penalty REML chose in the unit's own fold fit (0 at a day under both settings).
@@ -403,7 +423,7 @@ gam(is_swr ~ <terms>, family = binomial)
   fitted, its `n_events` the response's sum (the SWR events); in its cohort counts `bins_<step>` and
   `events_<step>` count event rows, `visits_rewarded` and `visits_omission` the visits with an event, and
   `design_rows` holds the same counts of the bins.
-- The design's constants are the rate models' (the coordinator's decision, 2026-11-29): each unit's
+- The design's constants are the rate models' (the author's decision, R19 of the plan, 2026-11-30): each unit's
   design is built on the unit's BIN rows, the rows of its two rate fits (`CohortRows.design_rows`; the
   kind family refuses a cohort without them), and applied to its event rows
   (`visit_rate.unit_rows(covariate_scale=...)` applies the bins' unit constants to the events, as the
@@ -413,7 +433,9 @@ gam(is_swr ~ <terms>, family = binomial)
   there, and a slope enters per SD over the unit's bins, the unit in which the weak prior acts. So from B3
   on `rew` alone is the mean reward effect over the unit's rewarded bins, as in the rate models, not over
   its rewarded events (simulation, the reviewer's probe: a planted effect of 1.5 in the first 1.5 s is
-  0.245 as a mean over bins and 0.562 as a mean over events). The rules before the fit stay on the event
+  0.245 as a mean over bins and 0.562 as a mean over events;
+  `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/kind/p_center2.py`, which runs
+  `p_center.py`). The rules before the fit stay on the event
   rows: the support rule (`regression.support`, visits with an event on each side), the reward history's
   identification and the check of a unit with events of one kind only ask whether the EVENT data can
   identify a term.
@@ -440,7 +462,7 @@ gam(is_swr ~ <terms>, family = binomial)
   is a difference of two rate curves: past SWR = the SWR rate's same-kind curve less the No SWR rate's
   other-kind curve; past No SWR = the SWR rate's other-kind curve less the No SWR rate's same-kind curve.
   Each needs both rate models' B6, so the two curves enter the kind model together, in one step (the
-  coordinator's decision, 2026-11-29): the kind model has no B5, whose one curve would be an arbitrary
+  author's decision, R19 of the plan): the kind model has no B5, whose one curve would be an arbitrary
   one of the two. The models of the kind are in the table below (`event_kind_model.KIND_MODELS`, mirrored
   by `tests/repository/test_kind_series_mirrors_the_table.py`): each has the terms of the rate model of
   the same name and its own question.
@@ -450,8 +472,9 @@ gam(is_swr ~ <terms>, family = binomial)
 - The readings are those of the rate series (`visit_rate_statistics`, `visit_rate.slope_readings`), on
   the log-odds scale (a log odds ratio of SWR against No SWR). The kind model's reward effect is read from
   the curve (`rew` plus the reward-effect curve) with its counts, not from `rew` alone: `rew` alone is the
-  mean over the unit's rewarded bins, which the kind fit determines poorly where events are few
-  (simulation: a standard error of 0.3 to 0.8; the coordinator's decision, 2026-11-30). Their counts along each axis are the events
+  mean over the unit's rewarded bins, which the kind fit determines poorly where events are few (in
+  simulation its standard error was large against the effects it must resolve; the author's decision,
+  2026-11-30). Their counts along each axis are the events
   of each kind (`swr_events`, `no_swr_events`) and the visits (`kind_axis_counts`); the history curves'
   `past_kind` is `SWR` or `No SWR`.
 - A unit where no session has events of both kinds gets a record with the reason in `no_fit`
@@ -490,7 +513,8 @@ gam(is_swr ~ <terms>, family = binomial)
 ## Goodness of fit
 
 `analysis/replay_models/rate/series_checks.py` (`series_checks(fit, cohort)`) gives, for every unit
-of a fit of a model of the series, the time-rescaling test over the unit's at-risk bins and the
+of a fit of a model of the series, the time-rescaling test over the at-risk time of the unit's visits
+joined end to end (no discrete-time correction) and the
 residuals (observed less expected event starts) in cells along each covariate of the series,
 marked by whether the model has a term on it. Nothing is judged: the tables hold the statistic,
 the usual band and the counts. The method and its behavior for a correct model (simulation) are in
