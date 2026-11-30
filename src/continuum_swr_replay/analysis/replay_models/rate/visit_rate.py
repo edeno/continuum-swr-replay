@@ -1581,8 +1581,10 @@ def cohort_rows(
         ``events_not_at_risk_in_default_set`` (the kind's events of the
         default set among those starts, so that the default set's events are
         ``events_selected`` plus these); ``bins_selected`` and
-        ``events_selected`` (by ``select_visit_context``). A model's rows
-        are counted at the fit (:func:`model_rows`).
+        ``events_selected`` (by ``select_visit_context``);
+        ``bins_selected_split_at_risk`` (the selected bins whose at-risk
+        time is in two pieces, ``visit_timebins``' ``split_at_risk``). A
+        model's rows are counted at the fit (:func:`model_rows`).
     """
     _kind(kind)
     bins = visit_timebins(
@@ -1620,6 +1622,8 @@ def cohort_rows(
         ),
     }
     counts |= _counted(selected, "selected")
+    # bins whose at-risk time is in two pieces: history read at the first
+    counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
     if qvals is not None:
         visits = visit_covariates(selected, port_experiences, qvals)
         selected = attach_visit_covariates(selected, visits)

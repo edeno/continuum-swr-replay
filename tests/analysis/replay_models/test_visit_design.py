@@ -463,10 +463,12 @@ def _before_poke_in_events() -> pd.DataFrame:
 
 def test_history_is_the_past_events_of_the_visit() -> None:
     """A bin's past events are the events of either kind that start inside
-    its visit and ended by its left edge: an event of the visit in another
-    stop is history, one of another visit or one that starts before the first
-    poke-in (in the same stop) is not; an event that ends inside a bin is
-    history only for the bins after it."""
+    its visit and ended by its first at-risk instant: an event of the visit in
+    another stop is history, one of another visit or one that starts before
+    the first poke-in (in the same stop) is not; an event ongoing at a bin's
+    left edge that ends inside it is history of that bin at lag 0; one that
+    starts inside a bin and ends at its right edge is history only for the
+    bins after it."""
     events = _before_poke_in_events()
     bins = _bins("SWR", events)
     past = past_events_in_visit(bins, events, max_lag_s=5.0)
@@ -485,6 +487,11 @@ def test_history_is_the_past_events_of_the_visit() -> None:
     first = _of(11.0)
     assert first["is_swr"].tolist() == [False]
     np.testing.assert_allclose(first["lag_from_end_s"], [0.7])
+    # 11.4 - 11.5: the SWR event 11.25 - 11.45 is ongoing at the left edge
+    # and ends inside: at-risk from 11.45, the event at lag 0
+    ongoing = _of(11.4)
+    np.testing.assert_allclose(ongoing["event_end_s"], [10.3, 11.45])
+    np.testing.assert_allclose(ongoing["lag_from_end_s"], [1.15, 0.0])
     # 11.5 - 11.6: the SWR event 11.25 - 11.45 is past; the No SWR event
     # 11.55 - 11.6 ends inside the bin and is not
     middle = _of(11.5)
@@ -510,25 +517,91 @@ def test_history_is_the_past_events_of_the_visit() -> None:
     np.testing.assert_allclose(near_last["event_end_s"], [11.6])
 
 
-def test_an_event_that_ends_after_the_left_edge_is_not_history() -> None:
-    """An event that ends after a bin's left edge (more than the 1e-5 s
-    tolerance) is not a past event of the bin, whatever the lag window: it is
-    not known at the bin's time. One that ends on the edge (within the
-    tolerance) is, at lag 0."""
-    bins = _bins("SWR")
-    left = float(_bin_at(bins, 11.7)["bin_start_s"])
-    for end, is_past in ((left + 2e-5, False), (left + 5e-6, True)):
-        events = _with_visit0_events((11.65, end, False))
-        past = past_events_in_visit(_bins("SWR", events), events, max_lag_s=5.0)
-        later = _bins("SWR", events)
-        row = later.index[np.isclose(later["bin_start_s"], left)]
-        mine = past[past["bin_index"].isin(row) & np.isclose(past["event_end_s"], end)]
-        assert len(mine) == int(is_past), end
+def _rate_bins(events: pd.DataFrame) -> pd.DataFrame:
+    return visit_timebins(
+        _stop_table(),
+        events,
+        _port_experiences(),
+        kind="SWR",
+        bin_s=RATE_BIN_S,
+        excluded_intervals=EXCLUDED,
+    )
+
+
+def test_history_is_read_at_the_bins_first_at_risk_instant() -> None:
+    """15 ms bins from 11.0 s. A No SWR event from 11.65 s ends 5 ms into the
+    bin 11.705 - 11.72: that bin's at-risk time starts at 11.71 (its exposure
+    is the 10 ms after the end) and it has the event at lag 0; the next bin
+    has it at 10 ms; the bins the event covers are absent; an SWR start in the
+    end bin after the end (11.713 s) is counted there, with the event in its
+    history. A short event inside the bin 11.9 - 11.915 makes its at-risk time
+    two pieces: counted, read at the left edge, and history only for the bins
+    after it."""
+    events = _with_visit0_events(
+        (11.65, 11.71, False), (11.713, 11.75, True), (11.903, 11.909, False)
+    )
+    bins = _rate_bins(events)
+    past = past_events_in_visit(bins, events, max_lag_s=5.0)
+
+    def _past(start: float, end: float) -> pd.DataFrame:
+        row = bins.index[np.isclose(bins["bin_start_s"], start)]
+        assert len(row) == 1, start
+        mine = past[past["bin_index"] == row[0]]
+        return mine[np.isclose(mine["event_end_s"], end)]
+
+    end_bin = _bin_at(bins, 11.705)
+    assert end_bin["risk_start_s"] == pytest.approx(11.71)
+    assert end_bin["exposure"] == pytest.approx(11.713 - 11.71)  # then the start
+    assert end_bin["count"] == 1
+    assert _past(11.705, 11.71)["lag_from_end_s"].tolist() == [0.0]
+    # the bins the No SWR event covers (11.66 - 11.705) are absent
+    covered = (bins["bin_start_s"] > 11.655) & (bins["bin_start_s"] < 11.70)
+    assert not covered.any()
+    # the bin after the SWR event's end: both at their lags from that instant
+    after = _bin_at(bins, 11.75)
+    assert after["risk_start_s"] == pytest.approx(11.75)
+    np.testing.assert_allclose(_past(11.75, 11.71)["lag_from_end_s"], [0.04])
+    np.testing.assert_allclose(_past(11.75, 11.75)["lag_from_end_s"], [0.0])
+    # the two-piece bin: read at its left edge; the short event is history only
+    # of the bins after it
+    split = _bin_at(bins, 11.9)
+    assert split["split_at_risk"] and split["risk_start_s"] == pytest.approx(11.9)
+    assert _past(11.9, 11.909).empty
+    np.testing.assert_allclose(_past(11.915, 11.909)["lag_from_end_s"], [0.006])
+    assert bins.attrs["n_bins_split_at_risk"] == int(bins["split_at_risk"].sum())
+    assert bins.attrs["n_bins_split_at_risk"] >= 1
+    # an end bin's exposure is exactly the bin's end less the event's end
+    alone = _rate_bins(_with_visit0_events((11.65, 11.71, False)))
+    np.testing.assert_allclose(_bin_at(alone, 11.705)["exposure"], 11.72 - 11.71)
+    np.testing.assert_allclose(_bin_at(alone, 11.705)["risk_start_s"], 11.71)
+    np.testing.assert_allclose(
+        _past_of(alone, _with_visit0_events((11.65, 11.71, False)), 11.72, 11.71),
+        [0.01],
+    )
+    # every pair ended by its bin's first at-risk instant
+    risk = bins.loc[past["bin_index"], "risk_start_s"].to_numpy()
+    assert np.all(past["event_end_s"].to_numpy() <= risk + 1e-5)
+
+
+def _past_of(bins, events, start: float, end: float) -> np.ndarray:
+    past = past_events_in_visit(bins, events, max_lag_s=5.0)
+    row = bins.index[np.isclose(bins["bin_start_s"], start)]
+    mine = past[past["bin_index"].isin(row) & np.isclose(past["event_end_s"], end)]
+    return mine["lag_from_end_s"].to_numpy()
+
+
+def test_an_event_that_ends_after_the_first_at_risk_instant_is_not_history() -> None:
+    """An event that starts inside a bin, after its left edge, and ends
+    there by more than the 1e-5 s tolerance after the bin's first at-risk
+    instant is not a past event of the bin; one that is ongoing at the left
+    edge and ends within the tolerance of it is, at lag 0."""
+    for event, is_past in (((11.702, 11.712), False), ((11.65, 11.700005), True)):
+        events = _with_visit0_events((*event, False))
+        bins = _bins("SWR", events)
+        lags = _past_of(bins, events, 11.7, event[1])
+        assert len(lags) == int(is_past), event
         if is_past:
-            assert mine["lag_from_end_s"].iloc[0] == 0.0
-        # every pair is an event that ended by its bin's left edge
-        starts = later.loc[past["bin_index"], "bin_start_s"].to_numpy()
-        assert np.all(past["event_end_s"].to_numpy() <= starts + 1e-5)
+            assert lags[0] == 0.0
 
 
 def _with_visit0_events(*rows: tuple[float, float, bool]) -> pd.DataFrame:

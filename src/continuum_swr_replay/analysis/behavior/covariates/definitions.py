@@ -49,6 +49,9 @@ class QueryClock(StrEnum):
     EVENT_RESPONSE = "event_response"
     #: The left edge of a time bin inside a well visit (the visit rate series).
     VISIT_BIN = "visit_bin_left_edge"
+    #: The first at-risk instant of such a bin (its left edge, or the end of an
+    #: event ongoing there): the clock of the event history.
+    VISIT_BIN_FIRST_AT_RISK = "visit_bin_first_at_risk_instant"
     FUTURE_CHOICE = "future_choice"
 
 
@@ -688,11 +691,13 @@ _DEFINITIONS.extend(
                 "The lags (s) from the ends of the bin's past events of "
                 + ("the kind modeled" if which == "same" else "the other kind")
                 + ": the analyzed events that start "
-                "inside the bin's visit and ended at or before the bin's left "
-                "edge, within 5 s. A past event is known at the bin's time.",
+                "inside the bin's visit and ended at or before the bin's first "
+                "at-risk instant (its left edge, or the end of an event ongoing "
+                "there), within 5 s, each lag to that instant. A past event has "
+                "ended, and its kind is known, at that instant.",
                 grain="in-visit time bin",
                 units="list of seconds",
-                clock=QueryClock.VISIT_BIN,
+                clock=QueryClock.VISIT_BIN_FIRST_AT_RISK,
                 availability=Availability.PRE_OUTCOME,
                 support="in-visit bins of the visit rate series",
                 producer="replay_models.rate.event_history.history_columns",
