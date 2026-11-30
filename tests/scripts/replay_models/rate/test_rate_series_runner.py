@@ -153,6 +153,25 @@ def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp
     assert (
         rs.fit_path(run_dir, "ann", "swr", "B0", "animal").stat().st_mtime_ns == before
     )
+    # --overwrite runs a finished piece again once: a second worker of the
+    # same launch finds it finished since the launch
+    launch_time = rs.datetime.now(rs.UTC).isoformat()
+
+    def once():
+        return rs.run_stage(
+            run_dir,
+            "fit",
+            lambda plan, piece: fit_script.fit_piece(plan, piece, run_dir),
+            only=["ann__swr__B0"],
+            overwrite=True,
+            overwrite_before=launch_time,
+        )
+
+    assert once()["ok"] == 1
+    assert once() == {"ok": 0, "failed": 0, "skipped": 1, "held": 0}
+    assert (
+        rs.fit_path(run_dir, "ann", "swr", "B0", "animal").stat().st_mtime_ns > before
+    )
     manifest = rs.manifest(run_dir)["stages"]["fit"]
     assert manifest["failed"] == 2 and set(manifest["errors"]) == set(failed)
 

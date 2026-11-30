@@ -196,6 +196,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir, args),
         only=args.piece,
         overwrite=args.overwrite,
+        overwrite_before=args.overwrite_before,
         tag=tag,
     )
 

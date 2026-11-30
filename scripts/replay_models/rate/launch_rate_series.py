@@ -122,7 +122,7 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
     python = shlex.quote(sys.executable)
     common = [stage, "--run-dir", str(args.run_dir)]
     if args.overwrite:
-        common.append("--overwrite")
+        common += ["--overwrite", "--overwrite-before", args.started]
     if args.allow_real_response:
         common.append(rs.ALLOW_REAL)
     if stage.startswith("heldout"):
@@ -186,6 +186,7 @@ def driver(args, plan: rs.Plan) -> str:
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = parser().parse_args(sys.argv[1:] if argv is None else list(argv))
+    args.started = datetime.now(UTC).isoformat()
     plan = rs.read_plan(args.run_dir)
     rs.require_response_allowed(plan.parsed_response, args.allow_real_response)
     print(f"run {plan.run_id}, response {plan.response}, folder {args.run_dir}")

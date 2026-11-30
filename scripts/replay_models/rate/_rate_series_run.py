@@ -651,9 +651,18 @@ def provenance(
     )
 
 
-def finished(run_dir: Path, piece: Piece, tag: str = "") -> bool:
+def finished(
+    run_dir: Path, piece: Piece, tag: str = "", before: str | None = None
+) -> bool:
+    """Whether a piece has the status ``ok`` (with ``before``, an ISO time:
+    and finished at or after it, so a piece run again since is finished)."""
     path = status_path(run_dir, piece, tag)
-    return path.exists() and json.loads(path.read_text()).get("status") == "ok"
+    if not path.exists():
+        return False
+    status = json.loads(path.read_text())
+    return status.get("status") == "ok" and (
+        before is None or status["finished"] >= before
+    )
 
 
 def _claim(run_dir: Path, piece: Piece, tag: str) -> bool:
@@ -675,6 +684,7 @@ def run_stage(
     *,
     only: Sequence[str] = (),
     overwrite: bool = False,
+    overwrite_before: str | None = None,
     tag: str = "",
 ) -> dict[str, int]:
     """Run each piece of a stage that is not finished and that no other
@@ -689,7 +699,12 @@ def run_stage(
     only : sequence of str
         Piece names to run (empty: every piece).
     overwrite : bool
-        Run finished pieces again.
+        Run again the pieces finished before ``overwrite_before`` (default:
+        this call's start), once: a piece another worker ran again since is
+        finished.
+    overwrite_before : str, optional
+        An ISO time (UTC); the launcher gives its start, so that the workers
+        of one launch run each piece once.
     tag : str
         The settings of a stage that can run with several (its status and
         claims are kept apart by it).
@@ -702,10 +717,13 @@ def run_stage(
     """
     plan = read_plan(run_dir)
     out = {"ok": 0, "failed": 0, "skipped": 0, "held": 0}
+    before = None
+    if overwrite:
+        before = overwrite_before or datetime.now(UTC).isoformat()
     for piece in pieces(plan, stage):
         if only and piece.name not in only:
             continue
-        if finished(run_dir, piece, tag) and not overwrite:
+        if finished(run_dir, piece, tag, before):
             out["skipped"] += 1
             continue
         if not _claim(run_dir, piece, tag):
@@ -810,7 +828,13 @@ def stage_parser(description: str, stages: Sequence[str]) -> argparse.ArgumentPa
         "--piece", nargs="*", default=[], help="Run only these pieces (by name)."
     )
     parser.add_argument(
-        "--overwrite", action="store_true", help="Run finished pieces again."
+        "--overwrite", action="store_true", help="Run finished pieces again (once)."
+    )
+    parser.add_argument(
+        "--overwrite-before",
+        default=None,
+        help="With --overwrite: rerun the pieces finished before this ISO time "
+        "(the launcher's start); default this command's start.",
     )
     parser.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
     parser.add_argument(
