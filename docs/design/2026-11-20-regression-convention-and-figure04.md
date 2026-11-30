@@ -1545,13 +1545,13 @@ What is built (`analysis/replay_models/rate/visit_covariates.py`, `visit_rate.py
   in_visit_bin=True)`); every post-outcome column is refused there, and at any other grain the default
   gate refuses `rew`. The design builder checks every term's timing.
 
-**Choices of the coordinator and the author (not the lead's words):**
+**The author's choices (not the lead's words):**
 
-- `rew:value` uses the value centered on the unit's mean over its visits (the coordinator's choice: the
+- `rew:value` uses the value centered on the unit's mean over its visits (the author's choice: the
   standard form; `rew` keeps its meaning as the reward effect at the unit's mean value). The constant is
   recorded. It spans the same model as the raw product.
 - The two curves are on the axis `log(1 + n)` with the knots even on it, over 0 to 100, clamped beyond
-  (the coordinator's choice for now, the same idea as log time; the range is the author's, from the counts
+  (the author's choice for now, the same idea as log time; the range is the author's too, from the counts
   of the analyzed visits).
 - A missing visit covariate (a visit with no qvals row: mostly each session's final visit, almost all
   omissions, so the missingness depends on the outcome) is kept at the neutral value: value and
@@ -1561,6 +1561,27 @@ What is built (`analysis/replay_models/rate/visit_covariates.py`, `visit_rate.py
 - The value and uncertainty slopes are fitted as every continuous slope of the shared fitter, per SD of
   the unit's bins, with the weak penalty in that unit; `visit_rate.slope_readings` gives them per that SD,
   per raw unit and per SD of the unit's visits. Which scale is reported is the lead's choice, open.
+
+- Under `"neutral"` each count curve has a level: a 0/1 term "after the session's first real rule change"
+  ("after its first patch switch") with the weak penalty, and the curve centered over the rows where it
+  applies, as `rew` and `s(t_arr, by = rew)`; the reader gives the total effect (level plus curve) with its
+  band, and the level alone (`visit_rate_statistics.count_effect_curves`). Without the level a lasting step
+  after a change had nowhere to go (the review's probe: a planted step of +0.5 left a curve of range 0.07);
+  with it the step is recovered. Under `"from_session_start"` the curve applies everywhere and has no level.
+- What each setting can tell apart: under `"from_session_start"` the rule-change count is the visit index
+  plus a constant in the session's first block (about 37 % of visits), so in the joint model
+  `s(since_rule_change)` and `s(trial)` are the same curve there, and Q-rule-change alone measures the drift
+  in part; under `"neutral"` the level after a change is told apart from the drift only by the jump at the
+  change.
+- The neutral filling is not neutral in content: the filled visits are almost all omissions (99.6 %), and
+  omission visits have a lower mean value than rewarded ones (0.470 against 0.563, design counts of the
+  review), so the filled value (the unit's mean) is a little high for them; they are about 0.5 % of visits.
+  The filled bins enter the bin SD by which the fitter scales the slope, but not the centering constant of
+  `rew:value` or the visit SD, which are over the visits with a value. No indicator term is added.
+- A unit whose rows cannot give a term (no visit with the covariate, or the covariate the same on every
+  visit) gets a record with the reason in `no_fit`; the other units are fitted.
+- The drift's range is 0 to 300 visits (the largest visit index of the analyzed visits is 279), the knots
+  20 visits apart as before: the author's number.
 
 **Undecided, for the lead:** how the two curves treat the visits before the session's first real rule
 change (about a third of the visits) and before its first patch switch: `"neutral"` (the curve applies

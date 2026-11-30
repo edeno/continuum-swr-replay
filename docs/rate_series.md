@@ -84,15 +84,20 @@ checks every term's timing when it builds it.
 - `value`, `uncert`: one slope each, with the weak penalty. The shared fitter enters every continuous
   slope divided by its SD over the unit's bins (the convention's "per SD"), so the prior SD of 2 is in
   that unit. `visit_rate.slope_readings` gives each slope per that SD, per raw unit (probability,
-  probability squared) and per SD of the unit's visits, with each SD. Which scale is reported is the
-  lead's choice, not made here.
+  probability squared) and per SD of the unit's visits, with each SD (the product has no visit SD: `rew`
+  is on the bin clock). Which scale is reported is the lead's choice, not made here. Because the weak prior
+  acts per SD over the unit's bins, its width in raw units differs between units (value: about 12 to 16 per
+  unit of probability across animals, from visit SDs of 0.126 to 0.173).
 - `rew:value`: `rew` times the value less the unit's mean value over its visits, the constant recorded in
-  each record (`model_settings["covariate_scale"]`): the standard form, chosen by the coordinator, so that
+  each record (`model_settings["covariate_scale"]`): the standard form, the author's choice, so that
   `rew` stays the reward effect at the unit's mean value. It spans the same model as the raw product;
   only `rew`'s coefficient moves, by the constant times the product's slope.
 - `s(since_rule_change)`, `s(since_patch_switch)`: curves (D27), the stiffness chosen by REML, on the
-  axis `log(1 + n)` with the knots even on it, over 0 to 100 trials or visits, clamped beyond. The axis is
-  the author's choice for now, the same idea as log time: most visits and any fast change are in the first
+  axis `log(1 + n)` with the knots even on it, over 0 to 100 trials or visits, clamped beyond. Under
+  `"neutral"` (below) each has a level as well, a 0/1 term "after the session's first real change" with
+  the weak penalty, and the curve is centered over the rows where it applies, as `rew` and the
+  reward-effect curve; the total effect (level plus curve) and the level alone are read with
+  `visit_rate_statistics.count_effect_curves`. The axis is the author's choice for now, the same idea as log time: most visits and any fast change are in the first
   few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
   outcome state, `axis_counts`).
 - The visits before the session's first real rule change (about a third of the visits) and before its
@@ -100,12 +105,20 @@ checks every term's timing when it builds it.
   after the change; the earlier visits stay in the model with no contribution of the curve, which sums
   to zero over the rows where it applies) or `"from_session_start"` (the count from the session's start).
   The default is not decided (`UNDECIDED`): a model with either curve is refused until the setting is
-  given.
+  given. What each can tell apart: under `"from_session_start"` the rule-change count equals the visit
+  index plus a constant in the session's first block (37.4 % of visits), so in the joint model
+  `s(since_rule_change)` and `s(trial)` are the same curve there and Q-rule-change alone measures the drift
+  in part; under `"neutral"` the level after a change is told apart from the drift only by the jump at the
+  change.
 - The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
   Q-patch-switch have the base B6, whose history terms are not built yet, so they are refused. Their terms
   are built, fitted and tested on B4 (`visit_rate.on_b4`, the test path): on synthetic rows a planted
-  slope or curve is recovered, nothing planted gives a flat estimate, and an independent covariate does
-  not move `rew` (`tests/analysis/replay_models/rate/test_visit_rate_covariates.py`).
+  slope is recovered, a planted count effect (a lasting level and a fading dip) is recovered as the total
+  effect, level included, nothing planted gives a flat estimate, and an independent covariate does not move
+  `rew` (`tests/analysis/replay_models/rate/test_visit_rate_covariates.py`). The drift's range is 0 to 300
+  visits (the largest visit index is 279), the author's number.
+- A unit whose rows cannot give a term (no visit with the covariate, or the covariate the same on every
+  visit) gets a record with the reason in `no_fit`; the other units are fitted.
 
 ## Missing visit covariates
 
@@ -115,16 +128,23 @@ so the missingness depends on the outcome. Leaving them out would leave out omis
 reading of the lead's rule, by analogy with D29 ("an earlier outcome that does not exist counts as
 neutral"): such a visit stays in every model with the neutral value. Value and uncertainty get the unit's
 mean over its visits (so the centered covariate is 0 there); a missing rule-change count gives no
-contribution of its curve. Each record counts these visits, bins and at-risk seconds by reason
+contribution of its curve. Each record counts these visits, bins and at-risk seconds, in all and by reason
 (`cohort_counts["neutral_filled"]`); the counts per animal and reason, with the rewarded share, are in the
-provenance of the collinearity gate's tables.
+provenance of the collinearity gate's tables. The filling is not neutral in content: the filled visits are
+almost all omissions (99.6 %), and omission visits have a lower mean value than rewarded ones (0.470
+against 0.563; design counts of the review), so the filled value is a little high for them; they are about
+0.5 % of visits. The filled bins enter the bin SD by which the fitter scales the slope, but not the
+centering constant or the visit SD. No indicator term is added. The decisions and the author's readings
+are in the thirty-second and thirty-third rounds of
+[design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md).
 
 ## The collinearity gate
 
 `scripts/replay_models/rate/check_visit_covariate_collinearity.py` reports, per animal and for all
 animals, before any fit that reads these terms, on the covariates alone (no event is read): the
 within-session correlation of each pair, each covariate's R^2 and VIF from all the others within session
-(linear, and with the curve covariates on the model's own bases), and the share of each covariate's
+(linear, and with the curve covariates on the model's own bases; the count curves' counts run from the
+session's start, without the setting above), and the share of each covariate's
 variance that is between sessions. It reports the product of the outcome and the value in the model's
 form (centered on the animal's mean) and raw, each as its own rows. It weights each visit once and reads
 the whole-visit outcome, while the model weights its bins by their at-risk seconds and reads `rew` on the
