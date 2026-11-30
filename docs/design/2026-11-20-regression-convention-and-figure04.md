@@ -1734,6 +1734,38 @@ leave zero; the other kind's curve shows no dip at lags under 50 ms (mean z +0.0
 instant of a simulated cohort, 60,036 bins: curve, standard errors and edf 5.011 equal to 1e-4, null-space
 dimension 1).
 
+**Corrected after the review of the rule (2026-11-30, later the same day).** The rows above with the kernel
+`1.5 exp(-lag / 0.3)` on a base of 0.6 per s, and the time-rescaling runs, came from a simulation whose rate
+ran away in bursts (99th percentile of the rate over bins 1,600 to 3,500 per s, up to 89 past events in one
+bin): about 25 starts per session followed the end before them within 1e-5 s and were lost as not at risk.
+The "5 of 40 on the bin grid" came from those lost back-to-back starts, not from the rule or the checking
+code; the "-0.62 against -0.04" contrast came from the same runaway setting. Re-run in bounded settings
+(the kernel `1.0 exp(-lag / 0.3)` on a base of 0.5 per s: at most about 10 past events in a bin, at most one
+start lost per 6 sessions), the mean error under 15 ms with 1 ms draws is -0.19, -0.04 and -0.01 after the
+change and -0.06, -0.00 and -0.06 before it (standard error about 0.1): this measure does not tell the two
+rules apart in a bounded setting. The sharp kernel's rows (on 0.6 per s, bounded: at most 11 past events
+in a bin, no start lost) stand. The calibration evidence for the rule is the review's (simulation; its
+continuous-time simulator `risk_review/probes/my_ctsim.py` and the results `ct2_results.txt`,
+`ct3_results.txt` in the scratch folder of the review): with the TRUE coefficients, the time-rescaling
+check is beyond the KS band in 0.048 ± 0.011 and 0.060 ± 0.012 of data sets at a = 1.0 and a = 1.5 under the
+rule, against 0.225 ± 0.021 under the left-edge rule at a = 1.5.
+
+Two fixes of the same day. (1) A chained start could see its own event: `risk_start_s` followed a chain
+of events (an event that starts within 1e-5 s of the end of the one before) past a start that the start
+rule still counted in that bin, so the bin's history held the response's own event (a hand case and 66 of
+66 such bins in the review's injected cohorts). One rule now: a start is counted only with at-risk time
+just before it, more than 1e-5 s after its bin's first at-risk instant and after the end of the event
+before it; so a counted start lies after its bin's `risk_start_s` and no event in its bin's history ends
+after it (a hand case and an invariant test on a session with injected chains). The rule drops no start
+in the bounded synthetic cohorts of the tests and 41 in a runaway one (`1.5 exp(-lag / 0.3)` on 0.6 per s,
+3 sessions); on the real tables no start is within 1e-5 s of the previous end in its visit (the shortest
+gap is 4.000 ms) and no start not counted lies in a bin at risk, so the counted starts are as before (design counts,
+`rate_at_risk_checks/same_bin_history.py`, `same_bin_history_2026-11-30b.log`). The simulator has a
+setting for the shortest gap after an end (`min_gap_s`; the real 4 ms is `REAL_MIN_GAP_S`, not the
+default), and the tests that plant excitation assert that at most 2 starts are lost. (2) `split_at_risk`
+flagged a bin whose later event chained on and covered the rest of the bin (one piece); it now flags a bin
+only when at-risk time follows the end of the chain from the event inside the bin.
+
 ## 10. Left to the builder
 
 File and function names inside `analysis/regression/`; the tolerance values; the number of basis functions

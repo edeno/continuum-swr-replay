@@ -81,9 +81,12 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   start inside the bin's visit (the selection the models use: `in_visit` and `spans_visit_end`) and ended
   at or before the bin's first at-risk instant (tolerance 1e-5 s), at most 5 s before it. The first
   at-risk instant (`risk_start_s`, `visit_design.visit_timebins`) is the bin's left edge, or, when an
-  event of either kind is ongoing at the left edge and ends inside the bin, that event's end: the bin's
-  exposure is the time after it. So the event that ends inside a bin is a past event of that bin at lag
-  0, and a start in that bin after the end sees it. The rule uses only the past: at that instant the event
+  event of either kind is ongoing at the left edge, the end of the chain of events from the edge (an
+  event that starts within 1e-5 s of the end of the one before continues the chain): the bin's exposure
+  is the time after it. So the event that ends inside a bin is a past event of that bin at lag 0, and a
+  start in that bin after the end sees it. A start is counted only with at-risk time just before it (it
+  lies more than 1e-5 s after its bin's first at-risk instant and after the end of the event before it),
+  so no event in a counted start's history ends after the start. The rule uses only the past: at that instant the event
   has ended and its kind is known. An event of another visit, or one that starts before the first poke-in
   (also in the same stop), is not a past event. Every other covariate (`rew` among them) is read at the
   bin's left edge. The visit rule is the author's reading (R15); the first at-risk instant is the author's
@@ -118,8 +121,8 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   mgcv (`s(L, by = W, bs = "ps", k = 20, pc = log(5 + c))`) gives the same curve, edf and band.
 - What remains of the 15 ms bins: a bin's history is fixed over its at-risk time, so the lag inside a
   bin is resolved to the bin (a kernel that changes within 15 ms is averaged over the bin's at-risk time).
-  A bin whose at-risk time is in two pieces (an event starts after its first at-risk instant and ends
-  inside it) is read at the first piece: the event in the middle is history only for the bins after it.
+  A bin whose at-risk time is in two pieces (an event starts after its first at-risk instant and at-risk
+  time follows the end of its chain inside the bin) is read at the first piece: the event in the middle is history only for the bins after it.
   Such bins are counted (`split_at_risk` on each bin, `bins_selected_split_at_risk` in the cohort counts)
   and not split.
 - The counts along the lag axis, in every record (`cohort_counts["axis_counts"][<term>]`,
