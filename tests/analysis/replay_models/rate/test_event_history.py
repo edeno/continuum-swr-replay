@@ -19,7 +19,7 @@ from continuum_swr_replay.analysis.regression.terms import Offset, build_design
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
-    history_curve_band,
+    curve_over_animals,
     history_curves,
 )
 from tests.analysis.replay_models.test_visit_design import (
@@ -180,7 +180,7 @@ def test_counts_along_the_lag_axis_by_hand() -> None:
     def _frame(starts, exposure, visits, lags):
         return pd.DataFrame(
             {
-                "bin_start_s": starts,
+                "risk_start_s": starts,
                 "exposure": exposure,
                 "well_visit_id": visits,
                 eh.SAME_KIND_LAGS: eh.lag_lists(
@@ -413,8 +413,12 @@ def test_the_history_curves_join_their_counts_and_band() -> None:
             held = record.cohort_counts[vr.AXIS_COUNTS][term]
             np.testing.assert_allclose(mine["pairs"], held["pairs"]["all"])
             np.testing.assert_allclose(mine["lag_s"], held["grid"])
-    band = history_curve_band(curves, vr.HISTORY_SELF_TERM, n_draws=50, seed=0)
-    assert band.estimate.shape == (eh.HISTORY_GRID_POINTS,)
+    over = curve_over_animals(curves, n_draws=50, seed=0)
+    of_self = over[over["term"] == vr.HISTORY_SELF_TERM]
+    assert len(of_self) == eh.HISTORY_GRID_POINTS
+    assert of_self["pairs"].to_numpy() == pytest.approx(
+        curves[curves["term"] == vr.HISTORY_SELF_TERM].groupby("lag_s")["pairs"].sum()
+    )
 
 
 def _sharp(lag):
@@ -422,20 +426,18 @@ def _sharp(lag):
     return 1.5 * np.exp(-np.asarray(lag) / 0.05)
 
 
-@pytest.mark.slow
-def test_a_sharp_kernel_is_attenuated_at_the_shortest_lags_with_fine_draws() -> None:
-    """A documented limit of the left-edge rule. The events are drawn in 1 ms
-    steps, so a past event acts from its end; the model credits it only from
-    the first bin whose left edge is after the end. For a kernel that changes
-    within a bin (``1.5 exp(-lag / 0.05)``) the fitted curve at lags under
-    15 ms is then below the planted one: the mean difference there was -0.31,
-    -0.35 and -0.25 over seeds 1 to 3 (standard error about 0.12), against
-    +0.20, -0.18 and -0.08 with draws in the model's own bins. The curve stays
-    positive and is recovered from 0.1 s on. The test pins the attenuation in
-    [-0.7, -0.1] on one seed (6 sessions of 150 visits)."""
+def _excite(lag):
+    """An excitation of the same kind, large at lag 0, fading over 0.3 s."""
+    return 1.5 * np.exp(-np.asarray(lag) / 0.3)
+
+
+def _fine_curve(kernel, n_sessions: int):
+    """The same-kind curve of a B6 fit at the animal, on events drawn in 1 ms
+    steps (a past event acts from its end, nearly in continuous time), and its
+    error against ``kernel``."""
     planted = Planted(
         log_rate={"SWR": np.log(0.6), "No SWR": np.log(0.6)},
-        self_kernel={"SWR": _sharp, "No SWR": _sharp},
+        self_kernel={"SWR": kernel, "No SWR": kernel},
     )
     sessions = [
         simulate_session(
@@ -445,14 +447,43 @@ def test_a_sharp_kernel_is_attenuated_at_the_shortest_lags_with_fine_draws() -> 
             planted=planted,
             step_s=0.001,
         )
-        for day in range(6)
+        for day in range(n_sessions)
     ]
     curves = history_curves(_fit(simulated_cohort(sessions, "SWR")), seed=0)
     curve = curves[curves["term"] == TERMS[0]]
     lag = curve["lag_s"].to_numpy()
-    error = curve["estimate"].to_numpy() - _sharp(lag)
+    return lag, curve, curve["estimate"].to_numpy() - kernel(lag)
+
+
+@pytest.mark.slow
+def test_an_excitation_at_lag_zero_is_recovered_with_fine_draws() -> None:
+    """The history is read at each bin's first at-risk instant, so the event
+    that ends inside a bin acts on that bin's at-risk tail at lag 0, as it
+    does in continuous time. With events drawn in 1 ms steps and an
+    excitation large at lag 0 (``1.5 exp(-lag / 0.3)``) the curve is
+    recovered at the shortest lags: mean error under 15 ms -0.04, -0.03 and
+    -0.01 over seeds 1 to 3 (6 sessions; standard error about 0.04). With the
+    earlier left-edge rule it was -0.62, -0.69 and -0.61."""
+    lag, curve, error = _fine_curve(_excite, 3)
     shortest = lag < 0.015
-    assert -0.7 <= error[shortest].mean() <= -0.1
+    assert abs(error[shortest].mean()) <= 0.15
+    later = (lag > 0.1) & (lag < 1.0)
+    assert np.all(np.abs(error[later]) <= 1.96 * curve["se"].to_numpy()[later])
+
+
+@pytest.mark.slow
+def test_a_sharp_kernel_is_resolved_to_the_bin_with_fine_draws() -> None:
+    """What remains of the 15 ms bins: a bin's history is fixed over its
+    at-risk time, so a kernel that changes within a bin (``1.5 exp(-lag /
+    0.05)``, which falls by a quarter in 15 ms) is averaged over the bin. With
+    events drawn in 1 ms steps the mean error under 15 ms was -0.31, -0.31 and
+    -0.07 over seeds 1 to 3 (standard error about 0.09), against +0.04,
+    -0.08 and -0.01 with draws in the model's own bins; the curve stays
+    positive and is recovered from 0.1 s on. The test pins the error in
+    [-0.5, 0.05] on one seed (6 sessions of 150 visits)."""
+    lag, curve, error = _fine_curve(_sharp, 6)
+    shortest = lag < 0.015
+    assert -0.5 <= error[shortest].mean() <= 0.05
     assert (curve["estimate"].to_numpy()[shortest] > 0.5).all()
     later = (lag > 0.1) & (lag < 1.0)
     assert np.all(np.abs(error[later]) <= 1.96 * curve["se"].to_numpy()[later])

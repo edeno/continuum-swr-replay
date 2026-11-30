@@ -1176,3 +1176,15 @@ Removed:
 | `replay_models/rate/stop_statistics` `onset_rate_time_course`, `outcome_boundary_statistics`, `onset_time_statistics`, `reward_history_incomplete_statistics` | `rate/visit_clock_curves.py` for the model-free rates; `dwell_statistics` and `still_immobile_fraction` stay | 3c41b931 |
 | `src/continuum_swr_replay/reported/behavior/rate.py` (`per_bin_values`, `per_bin_detail_values`, `per_stop_values`, `rate_contrast_separation_values`, `rate_contrast_audit_values`, `cohort_audit_values`), `reported/behavior/history.py` (`duration_aware_history_values`), the in-transit values of `summarize`, the stop- and onset-table values of `stop_table_values` other than dwell and survival, `TAGS["rate"]`, `TAGS["stay_leave_rate"]` | question 3.3 is "not computed" (planned: the series answers it); the dwell and survival values answer the new question 3.11; the stay/leave stop counts answer 3.5 | 3c41b931 |
 | the runs `rate.per_bin.*`, `rate.per_stop.*`, `rate.swr_contrast.*`, `rate.uncertainty.at_well`, `rate.duration_aware_history.*`, `rate.fig.*` of `scripts/workflows/run_refits.py` | planned: the series' runs; `tables.timebin` (the event onset table) is still built | 21b12890, c7a63f49, 3c41b931 |
+
+## The rate series' readings, 2026-11-29
+
+The lead (2026-11-29): "1 is good." (plain rates of each kind), and no windows (D2, D3); every curve is read
+in the same four ways (`docs/rate_series.md`, "The readings of every curve and coefficient"). Paths are
+under `src/continuum_swr_replay/analysis/`. Branch `rate-series-readings`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/visit_rate_statistics.reward_effect_band`, `lag_curve_band`, `history_curve_band`, `_band` (removed) | `visit_rate_statistics.curve_over_animals`, one function for every curve table (the same simultaneous band, with the pointwise interval over animals and the counts) | fc400261 |
+| `visit_rate_statistics.unit_estimands(fit)`, the coefficient of `rew` only | `unit_estimands(fit, estimand, scale=...)`, every read slope (`ESTIMANDS`) on a scale of `SCALES`; `summarize_estimands` groups by estimand and scale | fc400261 |
+| none (new) | `replay_models/rate/plain_rates.py` (`plain_rates`, `summarize_plain_rates`); `replay_models/rate/event_rule_drop.py` (`expected_drop`, `lost_share`, `bin_rooms`, `event_durations`); `visit_rate_statistics.drift_curves`, `spread_over_days` | e540947f, d3d123b1, fc400261 |

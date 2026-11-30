@@ -113,6 +113,10 @@ def test_representative_clocks_encode_the_scientific_estimands() -> None:
         definition_for("rpe_postoutcome").query_clock is QueryClock.OUTCOME_AVAILABILITY
     )
     assert definition_for("next_arm").query_clock is QueryClock.FUTURE_CHOICE
+    for which in ("same", "other"):
+        lags = definition_for(f"history_lags_{which}_kind_s")
+        assert lags.query_clock is QueryClock.VISIT_BIN_FIRST_AT_RISK
+        assert lags.availability is Availability.PRE_OUTCOME
 
 
 def test_unknown_covariate_definition_fails_loudly() -> None:

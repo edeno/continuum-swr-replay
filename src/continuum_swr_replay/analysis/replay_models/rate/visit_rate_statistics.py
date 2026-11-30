@@ -4,39 +4,61 @@ A fit of a model of the series gives one record per unit of the fit
 (``fit_by``: a recording day or an animal, or a session for the validation
 and comparison; ``visit_rate.VisitRateSettings.fit_by``), each with its own
 design (``visit_rate.VisitRateFit.designs``). The series has no declared time
-window (the convention's thirty-first round). What it reports:
+window and no single reading point (the convention's thirty-first round), and
+no unit is left out for few data (the thirtieth round): a unit with few data
+stays, with its counts.
 
-- The reward effect of B3 and the steps after it (the log rate ratio of the
-  bins with ``rew`` 1 against those with ``rew`` 0 over the time since
-  arrival: ``rew``'s coefficient plus the reward-effect curve), per unit with
-  its simultaneous band (``bands.simultaneous_band``), and across units with
-  its band (``bands.across_session_band``, one row per unit)
-  (:func:`reward_effect_curves`, :func:`reward_effect_band`). So is the
-  reward-history curve over lags 1 to 10 (:func:`lag_curves`), the clock
-  curves (:func:`clock_curves`: each centered on its unit's rows, so only its
-  shape has a meaning), and the event-history curves of B5 and B6
-  (:func:`history_curves`: the log rate ratio of one past event of a kind at
-  a lag from its end against none within 5 s, joined to the counts along
-  the lag axis).
-- The data counts along each curve's axis (:func:`axis_count_table`, from
-  ``visit_rate.axis_counts``): the visits and at-risk seconds of each value
-  of ``rew`` at each grid point, so that a reader sees where the data are.
-  Nothing is judged on them.
-- The coefficient of ``rew`` (:data:`REWARD_ESTIMAND`): in B2 the one
-  constant reward effect, in B3 and after the mean reward effect over the
-  unit's rewarded rows. It is a linear functional of the fit's coefficients,
-  mapped onto each record's coefficients by name
-  (``terms.Design.contrast_on``, which refuses a contrast that reads a
-  baseline), so its variance in a unit is exact: ``c' V c`` with ``V`` the
-  fit's Bayesian covariance (``regression.contrasts``). A unit without a kept
-  fit, or with the coefficient left out, has no value (NaN). Over units it is
-  summarized for each kind and for the difference between the kinds (the
-  SWR unit value less the No SWR one, unit by unit) by
-  ``regression.units.unit_summary`` at the records' ``fit_by`` (design note
-  ``docs/design/2026-11-24-unit-of-fit.md``, section 7), with every finite
-  value: no threshold is applied (the thirtieth round). Values of records of
-  different units are refused. The estimates are on the log scale (a log
-  rate ratio).
+Every curve is read in the same four ways, in the same columns:
+
+- (a) Each unit's curve with its pointwise and its simultaneous band, from
+  one function (:func:`_curve_rows`): ``estimate``, ``se``,
+  ``pointwise_low``, ``pointwise_high``, ``low``, ``high``, ``critical``.
+  The curve tables: :func:`clock_curves` (the arrival and the leaving curve,
+  each summing to zero over its unit's rows, so that only its shape has a
+  meaning), :func:`reward_effect_curves` (``rew``'s coefficient plus the
+  reward-effect curve), :func:`lag_curves` (the reward history over lags 1
+  to 10), :func:`history_curves` (one past event of a kind at a lag from its
+  end against none within 5 s), :func:`drift_curves` (the drift over the
+  session) and :func:`count_effect_curves` (the level after the session's
+  first real change plus the curve over the trials since the rule change or
+  the visits since the patch switch). Every row carries its unit's key,
+  ``kind``, ``model`` and ``term``.
+- (b) The data counts along the axis, joined to each point: on a time,
+  visit or count axis the ``visits_<state>``, ``bins_<state>`` and
+  ``at_risk_s_<state>`` of ``visit_rate.STATES`` (on the lag axis of the
+  reward history, of ``visit_rate.PAST_STATES``) in the point's cell
+  (:func:`axis_count_table`); on the history's lag axis the counts of
+  ``event_history.history_counts``. Nothing is judged on them.
+- (c) The curve over the animals (:func:`curve_over_animals`) on the grid of
+  the unit tables: at each point the mean of the animals' curves (at a day or
+  a session, the mean over the animals of each animal's mean over its days),
+  with the interval over animals of every scalar of the series
+  (``regression.units.unit_summary``) as the pointwise band and the
+  simultaneous band of ``bands.across_session_band``, and the counts summed
+  over the units.
+- (d) The spread over days inside each animal (:func:`spread_over_days`):
+  each day's curve is the day fit's own row; at each point, per animal, the
+  number of days with a value, their mean, SD, smallest and largest.
+
+The simple coefficients that are read (``rew``, value, ``rew:value``,
+uncertainty and the levels after a change; ``visit_rate.READ_SLOPES``) are
+read the same way: each unit's value with its variance
+(:func:`unit_estimands`, on the scale asked for), the value over the
+animals for each kind and for the difference between the kinds
+(:func:`summarize_estimands`, ``units.unit_summary``), and the spread over
+days (:func:`spread_over_days`). A coefficient is a linear functional of the
+fit's coefficients, mapped onto each record's coefficients by name
+(``terms.Design.contrast_on``, which refuses a contrast that reads a
+baseline), so its variance in a unit is exact: ``c' V c`` with ``V`` the
+fit's Bayesian covariance (``regression.contrasts``). A unit without a kept
+fit, or with the coefficient left out, has no value (NaN) and is counted.
+Values of records of different units are refused. The estimates are on the
+log scale (a log rate ratio).
+
+The bands of one unit are conditional on the penalties REML chose (no
+correction for the choice is implemented). The band over the animals
+resamples the units' point estimates; it does not carry each unit's own
+uncertainty.
 """
 
 from __future__ import annotations
@@ -48,10 +70,10 @@ from collections.abc import Callable, Mapping, Sequence
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
+from scipy.stats import t as student_t
 
 from continuum_swr_replay.analysis.regression.bands import (
     BAND_LEVEL,
-    Band,
     across_session_band,
     simultaneous_band,
 )
@@ -63,6 +85,7 @@ from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import unit_summary
+from continuum_swr_replay.analysis.shared_statistics import draws_sd_scale
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     FitBy,
@@ -78,6 +101,7 @@ from .visit_rate import (
     AXIS_COUNTS,
     COUNT_GRID,
     COUNT_TERMS,
+    DRIFT_TERM,
     HISTORY_OTHER_TERM,
     HISTORY_SELF_TERM,
     LAG_TERM,
@@ -86,36 +110,63 @@ from .visit_rate import (
     LEAVING_TERM,
     LOG_COUNT,
     MODELS,
+    REW_X_VALUE,
     REWARD,
     REWARD_EFFECT_TERM,
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    TRIAL,
+    UNCERTAINTY,
+    VALUE,
     VisitRateFit,
     VisitRateSettings,
     clock_grid,
     count_effect_rows,
     curve_rows,
+    drift_grid,
     history_curve_rows,
     lag_curve_rows,
     reward_effect_rows,
+    slope_bin_sd,
 )
 
 __all__ = [
+    "ESTIMANDS",
     "REWARD_ESTIMAND",
+    "SCALES",
     "axis_count_table",
     "clock_curves",
-    "history_curve_band",
-    "history_curves",
     "count_effect_curves",
-    "lag_curve_band",
+    "curve_over_animals",
+    "drift_curves",
+    "history_curves",
     "lag_curves",
-    "reward_effect_band",
     "reward_effect_curves",
     "settings_id",
+    "spread_over_days",
     "summarize_estimands",
     "unit_estimands",
 ]
 
 #: The estimand id of the coefficient of ``rew``.
 REWARD_ESTIMAND = "rew"
+
+#: Each simple coefficient that is read (``visit_rate.READ_SLOPES``): its
+#: estimand id -> its column and the key of its term in the series.
+ESTIMANDS: dict[str, tuple[str, str]] = {
+    REWARD_ESTIMAND: (REWARD, "rew"),
+    VALUE: (VALUE, "value"),
+    UNCERTAINTY: (UNCERTAINTY, "uncert"),
+    REW_X_VALUE: (REW_X_VALUE, "rew:value"),
+    **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
+}
+
+#: The scales a simple coefficient is read on (``visit_rate.slope_readings``):
+#: per SD of its column over the unit's bins (the fitted coefficient; a 0/1
+#: column is not scaled, so there it is the coefficient itself), per raw unit
+#: of the column, and per SD over the unit's visits (only where the unit step
+#: recorded that SD). Which one is reported is not chosen here.
+SCALES: tuple[str, ...] = ("per_bin_sd", "per_raw_unit", "per_visit_sd")
 
 #: The key columns of every unit table: the record's key (``""`` where the
 #: unit has no such part, ``FitRecord``) and the unit of the fit.
@@ -166,15 +217,16 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
     pd.DataFrame
         One row per unit, axis, grid point and state: the unit's key,
         ``fit_by``, ``kind``, ``model``, ``axis`` (a clock column, the visit
-        index, or the reward-history curve's term), ``point`` (the grid
-        point: s on a clock, the visit index on the drift, the lag on the lag
-        axis), ``state`` (on a time axis one of ``visit_rate.STATES``: an
-        omission visit, a rewarded visit before its pump onset, after it; on
-        the lag axis the past outcome: ``omission``, ``rewarded`` or
-        ``unknown``), ``visits``, ``bins`` and ``at_risk_s``. A clock's point
-        holds the rows of its cell (``visit_rate.clock_cells``), the last
-        cell also those beyond the clock's range. The counts are of the
-        unit's rows, whether or not its fit is kept.
+        index, a count column, or the reward-history curve's term), ``point``
+        (the grid point: s on a clock, the visit index on the drift, the
+        count on a count axis, the lag on the lag axis), ``state`` (on a
+        time, visit or count axis one of ``visit_rate.STATES``: an omission
+        visit, a rewarded visit before its pump onset, after it; on the lag
+        axis the past outcome: ``omission``, ``rewarded`` or ``unknown``),
+        ``visits``, ``bins`` and ``at_risk_s``. A point holds the rows of its
+        cell (``visit_rate.clock_cells``), the last cell also those beyond
+        the axis's range. The counts are of the unit's rows, whether or not
+        its fit is kept.
     """
     rows = []
     for record in _records(fit):
@@ -197,52 +249,128 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def unit_estimands(fit: VisitRateFit) -> pd.DataFrame:
-    """The coefficient of ``rew`` in each unit of the fit, with its variance.
+#: The measures of :func:`axis_count_table` that each curve point carries,
+#: one column per measure and state (``<measure>_<state>``).
+_STATE_MEASURES = ("visits", "bins", "at_risk_s")
+
+
+def _with_axis_counts(
+    curves: pd.DataFrame, fit: VisitRateFit, axis: str, point: str
+) -> pd.DataFrame:
+    """``curves`` with the counts of each point's cell on ``axis`` in each
+    state (``<measure>_<state>``, :func:`axis_count_table`), joined on the
+    unit's key and the point (named ``point`` in ``curves``); NaN for a
+    unit with no counts.
+
+    Raises
+    ------
+    ValueError
+        If the counts do not join one to one.
+    """
+    counts = axis_count_table(fit)
+    counts = counts[counts["axis"] == axis] if not counts.empty else counts
+    if counts.empty:
+        return curves
+    wide = counts.pivot_table(
+        index=[*_KEY, "point"], columns="state", values=list(_STATE_MEASURES)
+    )
+    wide.columns = [f"{measure}_{state}" for measure, state in wide.columns]
+    wide = wide.reset_index().rename(columns={"point": point})
+    joined = curves.merge(wide, on=[*_KEY, point], how="left", validate="many_to_one")
+    if len(joined) != len(curves):
+        raise ValueError(f"the counts on {axis} do not join the curve's points")
+    return joined
+
+
+def _estimand(fit: VisitRateFit, estimand: str) -> str:
+    """The column of a simple coefficient the fit's model has.
+
+    Raises
+    ------
+    ValueError
+        If ``estimand`` is not one of :data:`ESTIMANDS` or the model lacks it.
+    """
+    if estimand not in ESTIMANDS:
+        raise ValueError(f"estimand must be one of {sorted(ESTIMANDS)}: {estimand!r}")
+    column, term = ESTIMANDS[estimand]
+    if not _has(fit, term):
+        raise ValueError(f"model {fit.model} has no coefficient of {term}")
+    return column
+
+
+def _scale_factor(design: Design, record: FitRecord, column: str, scale: str) -> float:
+    """The factor that takes the fitted coefficient of ``column`` (per SD
+    over the unit's bins) to ``scale`` (:data:`SCALES`)."""
+    if scale == "per_bin_sd":
+        return 1.0
+    bin_sd = slope_bin_sd(design, column)
+    if scale == "per_raw_unit":
+        return 1.0 / bin_sd
+    visit = record.model_settings.get("covariate_scale", {}).get(column, {})
+    return float(visit.get("visit_sd", np.nan)) / bin_sd
+
+
+def unit_estimands(
+    fit: VisitRateFit, estimand: str = REWARD_ESTIMAND, *, scale: str = SCALES[0]
+) -> pd.DataFrame:
+    """A simple coefficient in each unit of the fit, with its variance.
 
     Parameters
     ----------
     fit : VisitRateFit
-        A fit of one kind of a model with ``rew`` (B2 and after).
+        A fit of one kind of a model with the coefficient.
+    estimand : str
+        One of :data:`ESTIMANDS`: :data:`REWARD_ESTIMAND` (the default; in B2
+        the one constant reward effect, in B3 and after the mean reward
+        effect over the unit's rewarded rows), value, uncertainty,
+        ``rew:value``, or a level after a change.
+    scale : str
+        One of :data:`SCALES` (default: the fitted coefficient). For ``rew``
+        and the levels (0/1 columns) the first two are the same, and there
+        is no visit SD.
 
     Returns
     -------
     pd.DataFrame
         One row per unit: ``animal``, ``session_date``, ``epoch`` (``""``
         for a part the unit lacks), ``fit_by``, ``kind``, ``model``,
-        ``settings`` (:func:`settings_id`), ``estimand_id``
-        (:data:`REWARD_ESTIMAND`), ``estimate``, ``variance`` and ``se``. The
-        value is NaN only for a unit without a kept fit (not converged, or a
-        ``no_fit`` cause) or with the coefficient left out by the fitter.
+        ``settings`` (:func:`settings_id`), ``estimand_id``, ``scale``,
+        ``estimate``, ``variance`` and ``se``. The value is NaN for a unit
+        without a kept fit (not converged, or a ``no_fit`` cause), with the
+        coefficient left out by the fitter, or with no SD of the scale.
 
     Raises
     ------
     ValueError
-        For a model without ``rew``.
+        For an estimand the model lacks, or a scale not in :data:`SCALES`.
     """
-    if not _has(fit, "rew"):
-        raise ValueError(f"model {fit.model} has no coefficient of rew")
+    column = _estimand(fit, estimand)
+    if scale not in SCALES:
+        raise ValueError(f"scale must be one of {SCALES}: {scale!r}")
     rows = []
     for record in _records(fit):
         design = fit.design_of(record)
-        value = None
-        if design is not None and _kept(record):
-            contrast = coefficient_contrast(design.coef_names, (REWARD,))
+        estimate = variance = np.nan
+        if design is not None and _kept(record) and column in design.coef_names:
+            contrast = coefficient_contrast(design.coef_names, (column,))
             on_fit = design.contrast_on(contrast, record.coef_names)
             value = evaluate_contrast(
                 on_fit,
                 np.asarray(record.coef, dtype=float),
                 np.asarray(record.vcov, dtype=float),
             )
-        estimate = np.nan if value is None else value.estimate
-        variance = np.nan if value is None else value.variance
+            if value is not None:
+                factor = _scale_factor(design, record, column, scale)
+                estimate = value.estimate * factor
+                variance = value.variance * factor**2
         rows.append(
             {
                 **_key(record),
                 "kind": fit.kind,
                 "model": fit.model,
                 "settings": settings_id(fit.settings),
-                "estimand_id": REWARD_ESTIMAND,
+                "estimand_id": estimand,
+                "scale": scale,
                 "estimate": estimate,
                 "variance": variance,
                 "se": float(np.sqrt(variance)),
@@ -342,28 +470,29 @@ def summarize_estimands(
     ----------
     unit_values : pd.DataFrame
         :func:`unit_estimands` of both kinds, concatenated, of one unit of the
-        fit.
+        fit (one or more estimands and scales).
     n_draws, seed : int
         The bootstrap's (``units.unit_summary``), the same for every row.
 
     Returns
     -------
     pd.DataFrame
-        One row per estimand and tested (``SWR``, ``No SWR``, ``SWR minus No
-        SWR``): ``estimand_id``, ``tested``, the entries of ``unit_summary``
-        (on the log scale; with ``fit_by`` and ``n_units``) and
-        ``n_units_without_value`` (for a kind, the units of the table whose
-        estimate is not finite; for the difference, the units of either kind
-        without a finite difference, a unit that one kind lacks included).
-        Every finite value enters; the difference is taken unit by unit,
-        over the units where both kinds have a finite value.
+        One row per estimand, scale and tested (``SWR``, ``No SWR``, ``SWR
+        minus No SWR``): ``estimand_id``, ``scale``, ``tested``, the entries
+        of ``unit_summary`` (on the log scale; with ``fit_by`` and
+        ``n_units``) and ``n_units_without_value`` (for a kind, the units of
+        the table whose estimate is not finite; for the difference, the
+        units of either kind without a finite difference, a unit that one
+        kind lacks included). Every finite value enters; the difference is
+        taken unit by unit, over the units where both kinds have a finite
+        value.
 
     Raises
     ------
     ValueError
         If a kind is missing, the values are of more than one unit of the fit
         or of more than one setting (:func:`settings_id`), or a unit has more
-        than one value of an estimand and kind.
+        than one value of an estimand, scale and kind.
     """
     missing = set(KINDS) - set(unit_values["kind"])
     if missing:
@@ -375,21 +504,25 @@ def summarize_estimands(
             f"unit values of {len(settings)} settings: the kinds' fits must share "
             "every setting (prior SD, axis, held penalties, unit)"
         )
-    keys = [*_KEY, "estimand_id", "kind"]
+    keys = [*_KEY, "estimand_id", "scale", "kind"]
     if unit_values.duplicated(keys).any():
-        raise ValueError("a unit has more than one value of an estimand and kind")
+        raise ValueError(
+            "a unit has more than one value of an estimand, scale and kind"
+        )
     out = []
-    for estimand_id, values in unit_values.groupby("estimand_id", sort=False):
+    grouped = unit_values.groupby(["estimand_id", "scale"], sort=False)
+    for (estimand_id, scale), values in grouped:
+        named = {"estimand_id": estimand_id, "scale": scale}
         for kind in KINDS:
             of_kind = values[values["kind"] == kind]
             summary = _summary(of_kind, fit_by, n_draws, seed)
-            out.append({"estimand_id": estimand_id, "tested": kind, **summary})
+            out.append({**named, "tested": kind, **summary})
         estimate = values.pivot(index=list(_KEY), columns="kind", values="estimate")
         wide = pd.DataFrame(
             {"estimate": estimate[KINDS[0]] - estimate[KINDS[1]]}
         ).reset_index()
         summary = _summary(wide, fit_by, n_draws, seed)
-        out.append({"estimand_id": estimand_id, "tested": DIFFERENCE, **summary})
+        out.append({**named, "tested": DIFFERENCE, **summary})
     return pd.DataFrame(out)
 
 
@@ -407,9 +540,10 @@ def _curve_rows(
     (``pointwise_low``, ``pointwise_high``: the estimate plus or minus the
     normal quantile of ``BAND_LEVEL`` times ``se``); NaN for a unit without
     a kept fit, with the curve left out, or whose design lacks a term of
-    ``terms`` (the design terms ``C`` reads). Beside each point, how the
-    penalty of the last of ``terms`` was set (``penalty_set``,
-    ``log_penalty``, ``at_boundary``: the record's ``log_penalty`` entry).
+    ``terms`` (the design terms ``C`` reads). Beside each point, the curve's
+    ``term`` (the last of ``terms``) and how its penalty was set
+    (``penalty_set``, ``log_penalty``, ``at_boundary``: the record's
+    ``log_penalty`` entry).
 
     The bands of a unit are conditional on the penalties REML chose: they
     do not include the uncertainty of the choice of the smoothing parameters
@@ -433,13 +567,15 @@ def _curve_rows(
                 )
                 values = (band.estimate, band.se, band.low, band.high, band.critical)
         estimate, se, low, high, critical = values
-        penalty = record.log_penalty.get(terms[-1], {}) if terms else {}
+        penalty = record.log_penalty.get(terms[-1], {})
         for j, point in enumerate(grid):
             rows.append(
                 {
                     **_key(record),
                     "kind": fit.kind,
                     "model": fit.model,
+                    "settings": settings_id(fit.settings),
+                    "term": terms[-1],
                     "penalty_set": penalty.get("set", ""),
                     "log_penalty": penalty.get("log_penalty"),
                     "at_boundary": penalty.get("at_boundary"),
@@ -453,7 +589,12 @@ def _curve_rows(
                     "critical": critical,
                 }
             )
-    return pd.DataFrame(rows)
+    table = pd.DataFrame(rows)
+    # one dtype for the penalty columns in every table, so that a table whose
+    # curve has no chosen value (all None) concatenates cleanly
+    table["log_penalty"] = table["log_penalty"].astype(float)
+    table["at_boundary"] = table["at_boundary"].astype(object)
+    return table
 
 
 #: The pointwise band's normal quantile, at the simultaneous band's level.
@@ -475,7 +616,8 @@ def _has(fit: VisitRateFit, key: str) -> bool:
 
 
 def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
-    """The clock curves of a fit in each unit, with their bands.
+    """The clock curves of a fit in each unit, with their bands and the
+    counts along their axes.
 
     The curves are the arrival curve shared by both values of ``rew`` and the
     leaving curve, those the model has, each on its clock's grid in seconds
@@ -483,9 +625,11 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     sums to zero over its unit's rows, so only its shape has a meaning: the
     difference of the curve between two times, not its level. Each curve has
     its own simultaneous band and pointwise band (:func:`_curve_rows`).
-    Shown, not tested. The rows join the counts along the axis
-    (:func:`axis_count_table`) on the unit's key, ``axis`` and ``point``;
-    the curve reads the rows of both values of ``rew``.
+    Shown, not tested. The curve reads the rows of both values of ``rew``.
+    The leaving clock counts down to the final poke-out, so the leaving
+    curve describes and uses the future; the event rule alone lowers it in
+    the last moments before the poke-out (``event_rule_drop.expected_drop``
+    gives that drop on the same points).
 
     Parameters
     ----------
@@ -500,9 +644,10 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         One row per unit, curve and grid point: the unit's key, ``fit_by``,
         ``kind``, ``model``, ``term``, ``axis`` (the clock column), ``point``
         (s), ``estimate``, ``se``, ``low``, ``high``, ``pointwise_low``,
-        ``pointwise_high``, ``critical``, ``penalty_set``, ``log_penalty``
-        and ``at_boundary``. NaN for a unit without a kept fit or with the
-        curve left out.
+        ``pointwise_high``, ``critical``, ``penalty_set``, ``log_penalty``,
+        ``at_boundary``, and the counts of the point's cell in each state
+        (``visits_<state>``, ``bins_<state>``, ``at_risk_s_<state>``). NaN
+        for a unit without a kept fit or with the curve left out.
     """
     tables = []
     for key, (term, clock) in _CLOCK_CURVES.items():
@@ -518,15 +663,58 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
             seed,
             (term,),
         )
-        tables.append(table.assign(term=term, axis=clock))
+        table = _with_axis_counts(table.assign(axis=clock), fit, clock, "point")
+        tables.append(table)
     if not tables:
         raise ValueError(f"model {fit.model} has no clock curve")
     return pd.concat(tables, ignore_index=True)
 
 
+def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
+    """The drift over the session in each unit of the fit, with its bands
+    and the counts along its axis.
+
+    The curve is over the visit's place among the session's port
+    experiences (``visit_rate.TRIAL``), on the drift's grid
+    (``visit_rate.drift_grid``). It sums to zero over its unit's rows, so
+    only its shape has a meaning. Shown, not tested.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+        A fit of one kind of a model with the drift (Q-drift and the models
+        built on it).
+    seed : int
+        The bands' seed, the same in every unit.
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`clock_curves`, with ``axis`` ``visit_rate.TRIAL`` and
+        ``point`` the visit index.
+
+    Raises
+    ------
+    ValueError
+        For a model without the drift.
+    """
+    if not _has(fit, "s(trial)"):
+        raise ValueError(f"model {fit.model} has no {DRIFT_TERM}")
+    grid = drift_grid()
+    table = _curve_rows(
+        fit,
+        lambda design: curve_rows(design, DRIFT_TERM)(grid),
+        grid,
+        "point",
+        seed,
+        (DRIFT_TERM,),
+    )
+    return _with_axis_counts(table.assign(axis=TRIAL), fit, TRIAL, "point")
+
+
 def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     """The reward-history curve over lags in each unit of the fit, with its
-    simultaneous band.
+    bands and the counts at each lag.
 
     Parameters
     ----------
@@ -540,14 +728,19 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     -------
     pd.DataFrame
         One row per unit and lag: the unit's key, ``fit_by``, ``kind``,
-        ``model``, ``lag``, ``estimate``, ``se``, ``low``, ``high`` and
-        ``critical``. A unit without a kept fit, or with the curve left out,
-        has NaN.
+        ``model``, ``term``, ``lag``, ``estimate``, ``se``, ``low``,
+        ``high``, ``pointwise_low``, ``pointwise_high``, ``critical``, the
+        penalty's ``penalty_set``, ``log_penalty`` and ``at_boundary``, and
+        the counts of the bins whose past outcome at the lag is each of
+        ``visit_rate.PAST_STATES`` (``visits_<state>``, ``bins_<state>``,
+        ``at_risk_s_<state>``). A unit without a kept fit, or with the curve
+        left out, has NaN estimates.
     """
     if not _has(fit, "s(log(lag), by = R_past)"):
         raise ValueError(f"model {fit.model} has no {LAG_TERM}")
     grid = np.asarray(LAGS)
-    return _curve_rows(fit, lag_curve_rows, grid, "lag", seed, (LAG_TERM,))
+    table = _curve_rows(fit, lag_curve_rows, grid, "lag", seed, (LAG_TERM,))
+    return _with_axis_counts(table, fit, LAG_TERM, "lag")
 
 
 #: The history curves: a term key of the series -> its design term and the
@@ -628,61 +821,36 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
             )
             for measure in _HISTORY_MEASURES
         }
-        table = table.assign(term=term, past_kind=past_kind, **counts)
-        # one dtype for the penalty columns in every table, so that a table
-        # whose curve has no chosen value (all None) concatenates cleanly
-        table["log_penalty"] = table["log_penalty"].astype(float)
-        table["at_boundary"] = table["at_boundary"].astype(object)
-        tables.append(table)
+        tables.append(table.assign(past_kind=past_kind, **counts))
     if not tables:
         raise ValueError(f"model {fit.model} has no history curve")
     return pd.concat(tables, ignore_index=True)
 
 
-def history_curve_band(
-    curves: pd.DataFrame, term: str, *, n_draws: int, seed: int
-) -> Band:
-    """One history curve across units, with its band
-    (``bands.across_session_band``, one row per unit), on the grid of
-    :func:`history_curves`.
-
-    Parameters
-    ----------
-    curves : pd.DataFrame
-        :func:`history_curves` of one kind.
-    term : str
-        ``visit_rate.HISTORY_SELF_TERM`` or ``visit_rate.HISTORY_OTHER_TERM``.
-    n_draws, seed : int
-        As ``bands.across_session_band`` takes them.
-    """
-    of_term = curves[curves["term"] == term]
-    grid = sorted(of_term["lag_s"].unique())
-    return _band(of_term, "lag_s", grid, n_draws, seed)
-
-
 def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
-    """The reward effect in each unit of the fit, with its simultaneous band:
+    """The reward effect in each unit of the fit, with its bands:
     ``rew``'s coefficient plus the reward-effect curve, the log rate ratio of
     a bin with ``rew`` 1 against one with ``rew`` 0 at each time since
     arrival (``visit_rate.reward_effect_rows``, on the arrival clock's grid
     in seconds, ``visit_rate.clock_grid``). Shown, not tested. Beside each
-    point, the visits and at-risk seconds of its cell in each state
+    point, the visits, bins and at-risk seconds of its cell in each state
     (``visits_omission``, ``visits_rewarded_before_pump``,
-    ``visits_rewarded_after_pump``, and ``at_risk_s_...``): the effect
-    compares the rewarded rows after the pump with the other two states, and
-    where no omission visit has data it rests on the rows before the pump
-    and on the penalty, which sets the curve where no row of a state is.
+    ``visits_rewarded_after_pump``, and ``bins_...``, ``at_risk_s_...``): the
+    effect compares the rewarded rows after the pump with the other two
+    states, and where no omission visit has data it rests on the rows before
+    the pump and on the penalty, which sets the curve where no row of a
+    state is.
 
     Returns
     -------
     pd.DataFrame
         One row per unit and grid point: the unit's key, ``fit_by``,
-        ``kind``, ``model``, ``time_since_arrival_s``, ``estimate``, ``se``,
-        ``low``, ``high``, ``pointwise_low``, ``pointwise_high``,
-        ``critical``, the penalty's ``penalty_set``, ``log_penalty`` and
-        ``at_boundary``, and the counts; NaN for a unit without a kept fit,
-        with a coefficient the curve uses left out, or whose design leaves
-        the curve out (a unit with no row of ``rew`` 1).
+        ``kind``, ``model``, ``term``, ``time_since_arrival_s``,
+        ``estimate``, ``se``, ``low``, ``high``, ``pointwise_low``,
+        ``pointwise_high``, ``critical``, the penalty's ``penalty_set``,
+        ``log_penalty`` and ``at_boundary``, and the counts; NaN for a unit
+        without a kept fit, with a coefficient the curve uses left out, or
+        whose design leaves the curve out (a unit with no row of ``rew`` 1).
 
     Raises
     ------
@@ -700,29 +868,17 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         seed,
         (REWARD_EFFECT_TERM,),
     )
-    counts = axis_count_table(fit)
-    counts = counts[counts["axis"] == ARRIVAL].pivot_table(
-        index=[*_KEY, "point"], columns="state", values=["visits", "at_risk_s"]
-    )
-    counts.columns = [f"{measure}_{state}" for measure, state in counts.columns]
-    counts = counts.reset_index().rename(columns={"point": "time_since_arrival_s"})
-    joined = curves.merge(
-        counts, on=[*_KEY, "time_since_arrival_s"], how="left", validate="one_to_one"
-    )
-    if len(joined) != len(curves):
-        raise ValueError("the counts do not join the reward effect's points")
-    return joined
+    return _with_axis_counts(curves, fit, ARRIVAL, "time_since_arrival_s")
 
 
 def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFrame:
     """A count curve's total effect in each unit of the fit, with its
-    simultaneous band: the level after the session's first real change or
-    switch plus the curve
-    (``visit_rate.count_effect_rows``), at each count of ``COUNT_GRID``
-    but the last (the log rate ratio of a bin where the curve applies
-    against one where it does not), and beside it the level alone
-    (``level``, ``level_se``). Shown,
-    not tested.
+    bands: the level after the session's first real change or switch plus
+    the curve (``visit_rate.count_effect_rows``), at each count of
+    ``COUNT_GRID`` but the last (the log rate ratio of a bin where the curve
+    applies against one where it does not), and beside it the level alone
+    (``level``, ``level_se``) and the counts of the point's cell over the
+    rows where the curve applies, in each state. Shown, not tested.
 
     Parameters
     ----------
@@ -766,65 +922,268 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
     keys = [tuple(row) for row in curves[list(_KEY)].itertuples(index=False)]
     curves["level"] = [levels[k][0] for k in keys]
     curves["level_se"] = [levels[k][1] for k in keys]
-    return curves
+    return _with_axis_counts(curves, fit, count, count)
 
 
-def _band(
-    curves: pd.DataFrame, point: str, points: Sequence, n_draws: int, seed: int
-) -> Band:
-    """The across-unit band of one kind's curves: one row per unit, with the
-    animal and the day (the recording day for a session or a day; the animal
-    itself for an animal) as ``across_session_band`` reads them. The band
-    resamples the units' point estimates; it does not carry each unit's own
-    uncertainty or that of its chosen penalties (no correction is
-    implemented)."""
-    if curves["kind"].nunique() != 1:
-        raise ValueError("the curves of one kind")
-    fit_by = _fit_by(curves)
-    wide = curves.pivot(index=list(_KEY), columns=point, values="estimate")
-    wide = wide.reset_index()
-    day = wide["animal"] if fit_by == "animal" else wide["session_date"]
-    return across_session_band(
-        wide[list(points)].to_numpy(dtype=float),
-        wide["animal"].to_numpy(),
-        day.astype(str).to_numpy(),
-        n_draws=n_draws,
-        seed=seed,
-    )
+# --- The readings over the units of one curve table ------------------------------
+
+#: The point column of each curve table: its one axis variable.
+_POINT_COLUMNS = (
+    "point",
+    "time_since_arrival_s",
+    "lag",
+    "lag_s",
+    SINCE_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+)
+
+#: The columns that name one curve (or one coefficient) of a table.
+_IDENTITY = (
+    "kind",
+    "model",
+    "settings",
+    "term",
+    "axis",
+    "past_kind",
+    "estimand_id",
+    "scale",
+)
+
+#: The measures of the counts along an axis: a column is a count when it is
+#: one of them or starts with one and ``_``.
+_COUNT_MEASURES = ("visits", "bins", "at_risk_s", "pairs", "past_events")
 
 
-def lag_curve_band(
-    curves: pd.DataFrame, *, n_draws: int, seed: int, lags: Sequence[int] = LAGS
-) -> Band:
-    """The lag curve across units, with its band.
+def _point_column(table: pd.DataFrame) -> str | None:
+    """The one point column of a curve table; None for a table of values.
+
+    Raises
+    ------
+    ValueError
+        If the table has more than one.
+    """
+    found = [c for c in _POINT_COLUMNS if c in table.columns]
+    if len(found) > 1:
+        raise ValueError(f"a table with more than one point column: {found}")
+    return found[0] if found else None
+
+
+def _count_columns(table: pd.DataFrame) -> list[str]:
+    return [
+        c
+        for c in table.columns
+        if any(c == m or c.startswith(f"{m}_") for m in _COUNT_MEASURES)
+    ]
+
+
+def _simultaneous(
+    values: np.ndarray,
+    keys: pd.DataFrame,
+    fit_by: FitBy,
+    estimate: np.ndarray,
+    sd: np.ndarray,
+    n_draws: int,
+    seed: int,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """The simultaneous band over the animals on the same SD as the
+    pointwise interval at each point (``unit_summary``'s ``sd``), so that it
+    contains the pointwise interval at every point.
+
+    The half width is ``c * sqrt(A / (A - 1)) * sd``, ``c`` the larger of
+    ``bands.across_session_band``'s critical value (on the points where the
+    units differ) and ``t(0.975, A - 1)``, the pointwise interval's. A point
+    where every unit has the same value has ``sd`` 0 and a band of zero
+    width; with fewer than two animals the band is NaN.
 
     Parameters
     ----------
-    curves : pd.DataFrame
-        :func:`lag_curves` of one kind.
+    values : np.ndarray, shape (n_units, n_points)
+        The curves of the units with a value at every point.
+    keys : pd.DataFrame, shape (n_units, ...)
+        Their keys (``animal``, ``session_date``).
+    fit_by : {"session", "day", "animal"}
+    estimate, sd : np.ndarray, shape (n_points,)
+        ``unit_summary``'s at each point.
     n_draws, seed : int
-        As ``bands.across_session_band`` takes them.
-    lags : sequence of int
-        The lags of the grid (all by default).
 
     Returns
     -------
-    Band
+    low, high : np.ndarray, shape (n_points,)
+    critical : float
     """
-    return _band(curves, "lag", lags, n_draws, seed)
+    n_animals = keys["animal"].nunique()
+    nan = np.full(estimate.size, np.nan)
+    if n_animals < 2:
+        return nan, nan.copy(), float("nan")
+    critical = float(student_t.ppf(0.5 + BAND_LEVEL / 2, n_animals - 1))
+    varying = np.isfinite(sd) & (sd > 0)
+    if varying.any():
+        day = keys["animal"] if fit_by == "animal" else keys["session_date"]
+        found = across_session_band(
+            values[:, varying],
+            keys["animal"].to_numpy(),
+            day.astype(str).to_numpy(),
+            n_draws=n_draws,
+            seed=seed,
+        )
+        critical = max(critical, found.critical)
+    half = critical * draws_sd_scale(n_animals) * np.where(varying, sd, 0.0)
+    return estimate - half, estimate + half, critical
 
 
-def reward_effect_band(curves: pd.DataFrame, *, n_draws: int, seed: int) -> Band:
-    """The reward effect across units, with its band
-    (``bands.across_session_band``, one row per unit), on the grid of
-    :func:`reward_effect_curves`.
+def curve_over_animals(
+    curves: pd.DataFrame, *, n_draws: int, seed: int
+) -> pd.DataFrame:
+    """Each curve of a curve table over the animals, on the table's grid.
+
+    At each point, the estimate is the mean of the animals' curves: at the
+    animal, the mean of the animals' curves; at a day or a session, the mean
+    over the animals of each animal's mean over its days (and a day's mean
+    over its sessions). The pointwise band is the interval over the animals
+    of every scalar of the series (``units.unit_summary`` at the point: at
+    the animal the t interval over the animals; at a day or a session the
+    nested bootstrap, scaled to the t interval over the animals). The
+    simultaneous band has the same SD at each point and a critical value for
+    the whole curve, the larger of ``bands.across_session_band``'s and the
+    pointwise t quantile, so it contains the pointwise band at every point
+    (:func:`_simultaneous`). A point where every unit has the same value has
+    bands of zero width. A unit enters when its curve has a value at every
+    point, at every point alike; the others are counted. No unit is left out
+    for few data. With fewer than two animals the bands are NaN. Curves of
+    other kinds, models or settings (``settings``, :func:`settings_id`) are
+    read apart.
 
     Parameters
     ----------
     curves : pd.DataFrame
-        :func:`reward_effect_curves` of one kind.
+        A curve table of one unit of the fit: :func:`clock_curves`,
+        :func:`reward_effect_curves`, :func:`lag_curves`,
+        :func:`history_curves`, :func:`drift_curves` or
+        :func:`count_effect_curves`, of one or both kinds (or several of one
+        sort, concatenated).
     n_draws, seed : int
-        As ``bands.across_session_band`` takes them.
+        The bootstrap's, the same at every point and curve.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per curve (``kind``, ``model``, ``settings``, ``term``, and
+        ``axis`` or ``past_kind`` where the table has them) and point (the table's point
+        column): ``estimate``, ``pointwise_low``, ``pointwise_high``,
+        ``low``, ``high`` (the simultaneous band), ``critical``, ``sd`` (the
+        SD both bands scale: at a day or a session the bootstrap draws' SD at
+        the point; at the animal, where no draws are made, the animals' SD
+        over ``sqrt(A)`` divided by ``sqrt(A / (A - 1))``, as
+        ``units.unit_summary`` gives it), ``n_animals``, ``n_days``, ``n_units``,
+        ``n_units_without_value``, ``n_animals_same_sign``, ``fit_by``,
+        ``n_draws``, ``seed``, and each count column of the table summed over
+        its units (all of them, with a value or not).
+
+    Raises
+    ------
+    ValueError
+        If the table is of more than one unit of the fit, has no point
+        column, or has more than one row of a unit at a point of one curve.
     """
-    grid = sorted(curves["time_since_arrival_s"].unique())
-    return _band(curves, "time_since_arrival_s", grid, n_draws, seed)
+    fit_by = _fit_by(curves)
+    point = _point_column(curves)
+    if point is None:
+        raise ValueError("a curve table has a point column")
+    identity = [c for c in _IDENTITY if c in curves.columns]
+    counted = _count_columns(curves)
+    out = []
+    for name, group in curves.groupby(identity, sort=False, dropna=False):
+        named = dict(zip(identity, name, strict=True))
+        if group.duplicated([*_KEY, point]).any():
+            raise ValueError(
+                f"more than one row of a unit at a point of one curve {named}: two "
+                "tables of the same kind, model and settings concatenated"
+            )
+        wide = group.pivot(index=list(_KEY), columns=point, values="estimate")
+        points = wide.columns.to_numpy()
+        values = wide.to_numpy(dtype=float)
+        with_value = np.isfinite(values).all(axis=1)
+        values[~with_value] = np.nan
+        keys = wide.index.to_frame(index=False)
+        summaries = [
+            _summary(keys.assign(estimate=values[:, j]), fit_by, n_draws, seed)
+            for j in range(points.size)
+        ]
+        estimate = np.array([s["estimate"] for s in summaries], dtype=float)
+        sd = np.array([s["sd"] for s in summaries], dtype=float)
+        low, high, critical = _simultaneous(
+            values[with_value], keys[with_value], fit_by, estimate, sd, n_draws, seed
+        )
+        sums = group.groupby(point)[counted].sum(min_count=1) if counted else None
+        for j, at in enumerate(points):
+            summary = summaries[j]
+            out.append(
+                {
+                    **named,
+                    point: at,
+                    "estimate": summary["estimate"],
+                    "pointwise_low": summary["low"],
+                    "pointwise_high": summary["high"],
+                    "low": low[j],
+                    "high": high[j],
+                    "critical": critical,
+                    "sd": summary["sd"],
+                    "n_animals": summary["n_animals"],
+                    "n_days": summary["n_days"],
+                    "n_units": summary["n_units"],
+                    "n_units_without_value": summary["n_units_without_value"],
+                    "n_animals_same_sign": summary["n_animals_same_sign"],
+                    "fit_by": fit_by,
+                    "n_draws": n_draws,
+                    "seed": seed,
+                    **({} if sums is None else sums.loc[at].to_dict()),
+                }
+            )
+    return pd.DataFrame(out)
+
+
+def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:
+    """The spread of day fits inside each animal: of each curve at each
+    point, or of each coefficient.
+
+    Each day's curve (or value) is the day fit's own row of the table; this
+    gives, per animal, how the days differ. The days of one animal are
+    fitted at the stiffness its animal fit chose, so the spread is that of
+    separate day fits at one stiffness. No day is left out for few data.
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        A curve table (as :func:`curve_over_animals` takes it) or
+        :func:`unit_estimands`, of day fits.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per curve or coefficient (``kind``, ``model``, ``settings``
+        and, where the table has them, ``term``, ``axis``, ``past_kind``, ``estimand_id``,
+        ``scale``), point (a curve table's point column) and animal:
+        ``n_days`` (the days with a finite estimate), ``n_days_without_value``,
+        ``day_mean``, ``day_sd`` (ddof 1; NaN with fewer than two days),
+        ``day_min`` and ``day_max``.
+
+    Raises
+    ------
+    ValueError
+        If the table is not of day fits.
+    """
+    fit_by = _fit_by(table)
+    if fit_by != "day":
+        raise ValueError(f"the spread over days reads day fits, not {fit_by!r} fits")
+    point = _point_column(table)
+    by = [c for c in _IDENTITY if c in table.columns]
+    by += [point] if point is not None else []
+    estimate = table.assign(
+        _finite=np.isfinite(table["estimate"].to_numpy(dtype=float))
+    ).groupby([*by, "animal"], sort=False, dropna=False)
+    out = estimate["estimate"].agg(
+        n_days="count", day_mean="mean", day_sd="std", day_min="min", day_max="max"
+    )
+    out["n_days_without_value"] = estimate["_finite"].agg(lambda f: int((~f).sum()))
+    columns = ["n_days", "n_days_without_value", "day_mean", "day_sd"]
+    return out[[*columns, "day_min", "day_max"]].reset_index()

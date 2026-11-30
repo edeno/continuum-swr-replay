@@ -2,9 +2,12 @@
 
 A bin's history is the past events of its visit
 (``visit_design.past_events_in_visit``): the analyzed events that start
-inside the bin's visit and ended at or before the bin's left edge, at most
-:data:`MAX_LAG_S` before it. The lag of a past event is the time from its end
-to the bin's left edge. The history of a bin of the kind modeled is two lists
+inside the bin's visit and ended at or before the bin's first at-risk
+instant (``risk_start_s``: its left edge, or the end of an event ongoing
+there), at most :data:`MAX_LAG_S` before it. The lag of a past event is the
+time from its end to that instant (the lead's D30: the time since the event
+ended). The rule uses only the past: at the bin's first at-risk instant every
+past event has ended and its kind is known. The history of a bin of the kind modeled is two lists
 of lags: those of the past events of the same kind (:data:`SAME_KIND_LAGS`)
 and those of the other kind (:data:`OTHER_KIND_LAGS`), joined to the bins by
 :func:`history_columns` in the cohort step.
@@ -17,11 +20,13 @@ axis from lag 0 to :data:`MAX_LAG_S`, and the term of a bin is the sum of
 with no past event within :data:`MAX_LAG_S` has 0. So ``f`` at a lag is the
 log rate ratio of a bin with one past event of the kind at that lag against a
 bin with no past event of the kind within :data:`MAX_LAG_S` (the other terms
-equal), and two past events add their two values. The value at a lag ``l``
-is for the bin whose left edge is ``l`` after the event's end: a start in the
-same bin as the end of the event before it sees no history of that event,
-so for a kernel that changes within a bin the curve at the shortest lags is
-a bin average. The curve has no sum-to-zero constraint: its level is
+equal), and two past events add their two values. The bin in which an event
+ends has that event at lag 0, since its at-risk time starts at the end. What
+remains of the bin grid: the history is fixed over a bin's at-risk time, so a
+kernel that changes within 15 ms is averaged over the at-risk time of a bin
+(the lag inside a bin is resolved to the bin); and in the rare bin whose
+at-risk time is in two pieces (an event starts and ends inside it) the event
+in the middle is history only for the bins after it. The curve has no sum-to-zero constraint: its level is
 identified against the bins with no past event. It is held at zero at
 :data:`MAX_LAG_S` (``f(MAX_LAG_S) = 0``, the author's reading of the lead's
 "an event that ended more than 5 s before has no effect in the model"), so
@@ -280,7 +285,7 @@ def history_counts(
     Parameters
     ----------
     sessions : sequence of pd.DataFrame
-        The rows of each session in the unit's fit, with ``bin_start_s``,
+        The rows of each session in the unit's fit, with ``risk_start_s``,
         ``column`` (lists of lags, s), ``unit`` and ``exposure``.
     column : str
         :data:`SAME_KIND_LAGS` or :data:`OTHER_KIND_LAGS`.
@@ -326,7 +331,7 @@ def history_counts(
         visit = pd.factorize(rows[unit].to_numpy()[row])[0]
         visits = np.unique(cell * (visit.max() + 1) + visit)
         out["visits"] += np.bincount(visits // (visit.max() + 1), minlength=n)
-        end = rows["bin_start_s"].to_numpy(dtype=float)[row] - lags
+        end = rows["risk_start_s"].to_numpy(dtype=float)[row] - lags
         counted = _n_distinct(cell, end, _SAME_END_S)
         out["past_events"][: counted.size] += counted
     return {
