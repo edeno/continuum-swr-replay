@@ -377,3 +377,112 @@ null runs: the drift curve's gain -0.16 nats held against -0.72 with REML in eac
 the search started at the full-data fit's values (`VisitRateSettings.start_log_penalties`); at a day the
 day holds its animal's fit on the fold's training rows. `n_curves_reml_in_unit_fit` counts the curves
 whose penalty REML chose in the unit's own fold fit (0 at a day under both settings).
+
+## The kind given an event
+
+`analysis/replay_models/rate/event_kind_model.py`. The decision (lead, 2026-11-29, 04:24, D8 of the
+plan: "Ok" to "the shared risk set, and the direct model of the kind for the SWR against No SWR
+comparison"): beside the two rate models, a Bernoulli model asks, given that an analyzed event starts in a
+bin of the series, whether it is an SWR event. In mgcv notation:
+
+```r
+gam(is_swr ~ <terms>, family = binomial)
+```
+
+- The rules are the series': one fit per unit (each session with its own baseline), the stiffness by REML
+  at the animal and held at a day, the weak penalty (SD 2) on every simple coefficient that is read, the
+  neutral filling of a missing visit covariate (`fit_event_kind`, which runs `visit_rate.fit_visit_rate`
+  with the family `KIND_FAMILY`: Bernoulli, no offset).
+- The rows (`kind_cohort_rows`): one row for each event start that the two rate models count, with its
+  start bin's columns (the same cohort step and the same bins). So `rew` and the clocks are those of the
+  start bin (`rew` at its left edge: an event that starts in the bin that holds the pump onset has `rew`
+  0), and its history is read at the bin's first at-risk instant (an event that ended inside the start
+  bin is a past event at lag 0), as for the rate models. The rows
+  of a session are the two kinds' counted starts; the cohort step checks it and each record holds
+  `rows`, `starts_swr` and `starts_no_swr` (`rows` their sum). A record's `n_rows` is the event rows
+  fitted, its `n_events` the response's sum (the SWR events); in its cohort counts `bins_<step>` and
+  `events_<step>` count event rows, `visits_rewarded` and `visits_omission` the visits with an event, and
+  `design_rows` holds the same counts of the bins.
+- The design's constants are the rate models' (the coordinator's decision, 2026-11-29): each unit's
+  design is built on the unit's BIN rows, the rows of its two rate fits (`CohortRows.design_rows`; the
+  kind family refuses a cohort without them), and applied to its event rows
+  (`visit_rate.unit_rows(covariate_scale=...)` applies the bins' unit constants to the events, as the
+  held-out score applies the training rows'). So every curve sums to zero over the unit's bins (the
+  reward-effect curve over its bins with `rew` 1, a count curve over those where it applies), a missing
+  value or uncertainty is filled with the unit's mean over its visits with bins, `rew:value` is centered
+  there, and a slope enters per SD over the unit's bins, the unit in which the weak prior acts. So from B3
+  on `rew` alone is the mean reward effect over the unit's rewarded bins, as in the rate models, not over
+  its rewarded events (simulation, the reviewer's probe: a planted effect of 1.5 in the first 1.5 s is
+  0.245 as a mean over bins and 0.562 as a mean over events). The rules before the fit stay on the event
+  rows: the support rule (`regression.support`, visits with an event on each side), the reward history's
+  identification and the check of a unit with events of one kind only ask whether the EVENT data can
+  identify a term.
+- Why each term is the difference of the rate models' terms: the two kinds share one risk set, so a bin's
+  exposure is the same for both and, given a start in the bin, logit P(SWR) = log rate(SWR) - log
+  rate(No SWR); the exposure cancels. With the same constants, each TRUE coefficient and curve of the
+  kind model is the SWR rate's less the No SWR rate's: the baselines, the arrival and leaving curves as
+  they are (the same centering), `rew` and the reward-effect curve, every slope (per raw unit and per SD
+  alike), the count curves' levels and curves, and the history curves. The conditions: the shared risk
+  set; both rate models have every term of the kind model (from the history step on); the covariates of
+  an event are its start bin's, and the constants the bins'; the two kinds' starts are independent
+  Poisson counts given the covariates. Fitted, each of the three fits chooses its own penalties and the
+  kind fit reads only the bins with a start, so the estimates agree within their bands, not exactly.
+  Where the support rule leaves a term out or drops rows in one fit and not in the others, the identity
+  does not hold for that unit: `support_actions` tabulates, per unit, what the rule left out and the rows
+  it dropped in a kind fit and the rate fits side by side (it acts more often in the kind fit, which has
+  a visit only where an event is). That rule is an open point with the lead for every model; it is not
+  changed here.
+- The kind of an event is known only when the event ends (an SWR may overlap it at any time up to its
+  end). The model gives the kind to the start bin: it describes the share of SWR events among the starts;
+  it does not predict the kind at a start.
+- The event history is by the past event's kind: the curve of a past SWR event (the series' `H_self`
+  term on rows that carry the SWR rate's history) and the curve of a past No SWR event (`H_other`). Each
+  is a difference of two rate curves: past SWR = the SWR rate's same-kind curve less the No SWR rate's
+  other-kind curve; past No SWR = the SWR rate's other-kind curve less the No SWR rate's same-kind curve.
+  Each needs both rate models' B6, so the two curves enter the kind model together, in one step (the
+  coordinator's decision, 2026-11-29): the kind model has no B5, whose one curve would be an arbitrary
+  one of the two. The models of the kind are in the table below (`event_kind_model.KIND_MODELS`, mirrored
+  by `tests/repository/test_kind_series_mirrors_the_table.py`): each has the terms of the rate model of
+  the same name and its own question.
+- The weak prior on a kind coefficient is SD 2 on the log-odds scale, the series' value (the author's
+  choice); it is not the prior that two independent SD 2 priors on the two log rates imply for their
+  difference (SD 2.83).
+- The readings are those of the rate series (`visit_rate_statistics`, `visit_rate.slope_readings`), on
+  the log-odds scale (a log odds ratio of SWR against No SWR). The kind model's reward effect is read from
+  the curve (`rew` plus the reward-effect curve) with its counts, not from `rew` alone: `rew` alone is the
+  mean over the unit's rewarded bins, which the kind fit determines poorly where events are few
+  (simulation: a standard error of 0.3 to 0.8; the coordinator's decision, 2026-11-30). Their counts along each axis are the events
+  of each kind (`swr_events`, `no_swr_events`) and the visits (`kind_axis_counts`); the history curves'
+  `past_kind` is `SWR` or `No SWR`.
+- A unit where no session has events of both kinds gets a record with the reason in `no_fit`
+  (`one_kind_only`). In a unit with such a session beside others, the fitter leaves that session's
+  baseline out and drops its rows, counted in `rows_dropped` (the fitter's rule).
+- The same fit by mgcv (`gam(is_swr ~ session + s(t_arr) + rew + s(t_leave) + s(L, by = W, pc = ...) x 2,
+  family = binomial, method = "REML")`, the weak penalty by `paraPen`) gives the same edf, `rew` and
+  history curves to 1e-5 on one synthetic unit
+  (`test_event_kind_model.py::test_the_kind_model_matches_mgcv`; the fixture is made by
+  `.claude/research/2026-11-20-regression-prototypes/rate_event_kind/compare_kind_to_mgcv.py`). The
+  clock curves are centered over the bins here and over the events in mgcv, which moves only a constant
+  between a curve and the baselines. The reward-effect curve is not in that check: mgcv has no plain form
+  of its constraint.
+- Not built here: the held-out score of the kind model.
+
+### The models of the kind
+
+| Kind model | Parent | Adds | Question |
+| --- | --- | --- | --- |
+| B0 | - | `session` | What share of the events are SWR events in each session? |
+| B1 | B0 | `s(t_arr)` | Does the share of SWR events change over the visit? |
+| B2 | B1 | `rew` | Is the share of SWR events different after a reward? |
+| B3 | B2 | `s(t_arr, by = rew)` | Does the reward's effect on the share change with time since arrival? |
+| B4 | B3 | `s(t_leave)` | Does the share change before leaving, beyond what the event rule gives? |
+| B6 | B4 | `s(lag, by = H_self) + s(lag, by = H_other)` | Does a past event of either kind change which kind the next event is? |
+| Q-history | B6 | `s(log(lag), by = R_past)` | Does reward history beyond this visit's outcome change the share of SWR events? |
+| Q-value | B6 | `value` | Is the share of SWR events different at a well the animal expects to pay? |
+| Q-surprise | B6 | `value + rew:value` | Does a reward change the share more when it was not expected? |
+| Q-drift | B6 | `s(trial)` | Does the share of SWR events change slowly over the session? |
+| Q-uncertainty | B6 | `uncert` | Is the share of SWR events different when the animal is unsure about this well? |
+| Q-uncertainty-drift | Q-drift | `uncert` | Is the share of SWR events different when the animal is unsure about this well, with the drift over the session in the model? |
+| Q-rule-change | B6 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
+| Q-patch-switch | B6 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
+| joint | B6 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |

@@ -223,15 +223,18 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
         time, visit or count axis one of ``visit_rate.STATES``: an omission
         visit, a rewarded visit before its pump onset, after it; on the lag
         axis the past outcome: ``omission``, ``rewarded`` or ``unknown``),
-        ``visits``, ``bins`` and ``at_risk_s``. A point holds the rows of its
-        cell (``visit_rate.clock_cells``), the last cell also those beyond
-        the axis's range. The counts are of the unit's rows, whether or not
-        its fit is kept.
+        and the measures of the fit's family (``fit.family.axis_measures``):
+        for a rate ``visits``, ``bins`` and ``at_risk_s``; for the kind given
+        an event ``visits``, ``swr_events`` and ``no_swr_events``. A point
+        holds the rows of its cell (``visit_rate.clock_cells``), the last
+        cell also those beyond the axis's range. The counts are of the unit's
+        rows, whether or not its fit is kept.
     """
+    measures = fit.family.axis_measures
     rows = []
     for record in _records(fit):
         for axis, counted in record.cohort_counts.get(AXIS_COUNTS, {}).items():
-            for state, visits in counted["visits"].items():
+            for state in counted[measures[0]]:
                 for j, point in enumerate(counted["grid"]):
                     rows.append(
                         {
@@ -241,24 +244,18 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
                             "axis": axis,
                             "point": point,
                             "state": state,
-                            "visits": visits[j],
-                            "bins": counted["bins"][state][j],
-                            "at_risk_s": counted["at_risk_s"][state][j],
+                            **{m: counted[m][state][j] for m in measures},
                         }
                     )
     return pd.DataFrame(rows)
-
-
-#: The measures of :func:`axis_count_table` that each curve point carries,
-#: one column per measure and state (``<measure>_<state>``).
-_STATE_MEASURES = ("visits", "bins", "at_risk_s")
 
 
 def _with_axis_counts(
     curves: pd.DataFrame, fit: VisitRateFit, axis: str, point: str
 ) -> pd.DataFrame:
     """``curves`` with the counts of each point's cell on ``axis`` in each
-    state (``<measure>_<state>``, :func:`axis_count_table`), joined on the
+    state (``<measure>_<state>``, each of the family's measures,
+    :func:`axis_count_table`), joined on the
     unit's key and the point (named ``point`` in ``curves``); NaN for a
     unit with no counts.
 
@@ -272,7 +269,7 @@ def _with_axis_counts(
     if counts.empty:
         return curves
     wide = counts.pivot_table(
-        index=[*_KEY, "point"], columns="state", values=list(_STATE_MEASURES)
+        index=[*_KEY, "point"], columns="state", values=list(fit.family.axis_measures)
     )
     wide.columns = [f"{measure}_{state}" for measure, state in wide.columns]
     wide = wide.reset_index().rename(columns={"point": point})
@@ -743,16 +740,11 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     return _with_axis_counts(table, fit, LAG_TERM, "lag")
 
 
-#: The history curves: a term key of the series -> its design term and the
-#: kind of its past events, relative to the kind modeled.
+#: The history curves: a term key of the series -> its design term.
 _HISTORY_CURVES = {
-    "s(lag, by = H_self)": (HISTORY_SELF_TERM, "same"),
-    "s(lag, by = H_other)": (HISTORY_OTHER_TERM, "other"),
+    "s(lag, by = H_self)": HISTORY_SELF_TERM,
+    "s(lag, by = H_other)": HISTORY_OTHER_TERM,
 }
-
-#: The counts along the lag axis joined to each point of a history curve
-#: (``event_history.history_counts``).
-_HISTORY_MEASURES = ("pairs", "bins", "at_risk_s", "visits", "past_events")
 
 
 def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
@@ -782,12 +774,16 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     -------
     pd.DataFrame
         One row per unit, curve and grid point: the unit's key, ``fit_by``,
-        ``kind``, ``model``, ``term``, ``past_kind`` (``same`` or ``other``,
-        relative to ``kind``), ``lag_s``, ``estimate``, ``se``, ``low``,
-        ``high``, ``pointwise_low``, ``pointwise_high``, ``critical``,
-        ``penalty_set``, ``log_penalty``, ``at_boundary``, and the counts of
-        the point's cell: ``pairs``, ``bins``, ``at_risk_s``, ``visits`` and
-        ``past_events``. NaN estimates for a unit without a kept fit or with
+        ``kind``, ``model``, ``term``, ``past_kind`` (for a rate ``same`` or
+        ``other``, relative to ``kind``; for the kind given an event ``SWR``
+        or ``No SWR``: ``fit.family.past_kind``), ``lag_s``, ``estimate``,
+        ``se``, ``low``, ``high``, ``pointwise_low``, ``pointwise_high``,
+        ``critical``, ``penalty_set``, ``log_penalty``, ``at_boundary``, and
+        the counts of the point's cell (``fit.family.history_measures``):
+        for a rate ``pairs``, ``bins``, ``at_risk_s``, ``visits`` and
+        ``past_events``; for the kind given an event ``pairs``,
+        ``swr_events``, ``no_swr_events``, ``visits`` and ``past_events``.
+        NaN estimates for a unit without a kept fit or with
         the curve left out; the counts are of the unit's rows either way
         (NaN for a unit not fitted, which has none).
 
@@ -798,7 +794,7 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     """
     grid, _ = eh.history_cells(fit.settings.history_axis_constant_s)
     tables = []
-    for key, (term, past_kind) in _HISTORY_CURVES.items():
+    for key, term in _HISTORY_CURVES.items():
         if not _has(fit, key):
             continue
         table = _curve_rows(
@@ -819,9 +815,9 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
                     for r in fit.records
                 ]
             )
-            for measure in _HISTORY_MEASURES
+            for measure in fit.family.history_measures
         }
-        tables.append(table.assign(past_kind=past_kind, **counts))
+        tables.append(table.assign(past_kind=fit.family.past_kind[term], **counts))
     if not tables:
         raise ValueError(f"model {fit.model} has no history curve")
     return pd.concat(tables, ignore_index=True)
@@ -833,13 +829,15 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     a bin with ``rew`` 1 against one with ``rew`` 0 at each time since
     arrival (``visit_rate.reward_effect_rows``, on the arrival clock's grid
     in seconds, ``visit_rate.clock_grid``). Shown, not tested. Beside each
-    point, the visits, bins and at-risk seconds of its cell in each state
-    (``visits_omission``, ``visits_rewarded_before_pump``,
-    ``visits_rewarded_after_pump``, and ``bins_...``, ``at_risk_s_...``): the
-    effect compares the rewarded rows after the pump with the other two
-    states, and where no omission visit has data it rests on the rows before
-    the pump and on the penalty, which sets the curve where no row of a
-    state is.
+    point, the counts of its cell in each state, the family's measures
+    (``fit.family.axis_measures``): for a rate the visits, bins and at-risk
+    seconds (``visits_omission``, ``visits_rewarded_before_pump``,
+    ``visits_rewarded_after_pump``, and ``bins_...``, ``at_risk_s_...``), for
+    the kind given an event the visits and the events of each kind
+    (``swr_events_...``, ``no_swr_events_...``): the effect compares the
+    rewarded rows after the pump with the other two states, and where no
+    omission visit has data it rests on the rows before the pump and on the
+    penalty, which sets the curve where no row of a state is.
 
     Returns
     -------
@@ -950,8 +948,17 @@ _IDENTITY = (
 )
 
 #: The measures of the counts along an axis: a column is a count when it is
-#: one of them or starts with one and ``_``.
-_COUNT_MEASURES = ("visits", "bins", "at_risk_s", "pairs", "past_events")
+#: one of them or starts with one and ``_`` (the rate's, and the kind
+#: model's events of each kind).
+_COUNT_MEASURES = (
+    "visits",
+    "bins",
+    "at_risk_s",
+    "pairs",
+    "past_events",
+    "swr_events",
+    "no_swr_events",
+)
 
 
 def _point_column(table: pd.DataFrame) -> str | None:

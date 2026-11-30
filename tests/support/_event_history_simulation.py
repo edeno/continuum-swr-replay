@@ -124,12 +124,16 @@ def _forward(
     step_s: float,
     duration: tuple[float, float],
     min_gap_s: float = 0.0,
+    modulation: Callable[[float], np.ndarray] | None = None,
 ) -> list[tuple[float, float, bool]]:
     """The events of one visit, drawn forward in time step by step: in each
     step the rates are those of its first at-risk instant (its left edge, or
     the end of an event ongoing there), and starts are a Poisson process at
     those rates in the step's time after any ongoing event and ``min_gap_s``
-    after its end."""
+    after its end. ``modulation``, if given, maps a step's left edge to a log
+    rate ratio for each kind (in the order of :data:`KINDS`) added to the
+    rates in the step: a covariate effect, read at the left edge as the model
+    reads its covariates."""
     events: list[tuple[float, float, bool]] = []
     ends = {k: [] for k in KINDS}  # each kind's past ends in the visit
     ongoing = -np.inf
@@ -141,6 +145,8 @@ def _forward(
             continue
         t = max(left, ongoing)  # the step's first at-risk instant
         rate = _rates(planted, ends, t)
+        if modulation is not None:
+            rate = rate * np.exp(modulation(left))
         total = rate.sum()
         t = max(t, ongoing + min_gap_s)
         while t < right:

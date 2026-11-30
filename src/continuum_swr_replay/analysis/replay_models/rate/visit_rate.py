@@ -99,6 +99,11 @@ path for a question's own terms on bins without event times (the simulation
 engine's), which cannot carry the history terms. Every term's predictors pass
 the timing check when it is built (:func:`terms_of`).
 
+The fit's family (:class:`SeriesFamily`) says what is fitted: the rate of a
+kind (:data:`RATE_FAMILY`, the default), or the kind given an event, a
+Bernoulli model on the events with the same terms and rules
+(``event_kind_model``).
+
 The two clocks that count down reference the future
 (``covariate_timing.FUTURE_REFERENCING``): this model describes; it does not
 predict.
@@ -133,7 +138,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 )
 from continuum_swr_replay.analysis.regression import contrasts
 from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
-from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -214,6 +219,7 @@ __all__ = [
     "MODELS",
     "PAST_OUTCOME_COLUMNS",
     "PENALTY_RULES",
+    "RATE_FAMILY",
     "RESPONSE",
     "REWARD",
     "REWARD_EFFECT_TERM",
@@ -229,6 +235,7 @@ __all__ = [
     "WEAK_PRIOR_SD_SENSITIVITY",
     "CohortRows",
     "NotBuiltError",
+    "SeriesFamily",
     "SeriesModel",
     "TermDefinition",
     "VisitRateFit",
@@ -916,10 +923,13 @@ def timing_atoms(terms: Sequence[Term]) -> list[str]:
     return list(dict.fromkeys(atoms))
 
 
-def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
-    """The regression terms of a list of term keys: the offset, then each
-    term's, in order; a curve of ``settings.held_log_penalties`` at its held
-    log penalty, else a curve of ``settings.start_log_penalties`` at its start.
+def terms_of(
+    keys: Sequence[str], settings: VisitRateSettings, *, offset: bool = True
+) -> list[Term]:
+    """The regression terms of a list of term keys: the offset (with
+    ``offset``; the Poisson rate's, not the kind model's), then each term's,
+    in order; a curve of ``settings.held_log_penalties`` at its held log
+    penalty, else a curve of ``settings.start_log_penalties`` at its start.
 
     The columns each built term reads (:func:`timing_atoms`) pass
     ``covariate_timing.assert_predictor_timing`` on a bin inside the visit
@@ -940,7 +950,7 @@ def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
     missing = [f"{k}: {TERMS[k].missing}" for k in keys if TERMS[k].build is None]
     if missing:
         raise NotBuiltError("; ".join(missing))
-    out: list[Term] = [Offset(EXPOSURE)]
+    out: list[Term] = [Offset(EXPOSURE)] if offset else []
     for key in keys:
         built = TERMS[key].build(settings)
         assert_predictor_timing(
@@ -1477,6 +1487,77 @@ def axis_counts(
     return out
 
 
+# --- The family of a fit ------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SeriesFamily:
+    """What a fit of the series models, and how it reads and counts its rows.
+
+    The rate of a kind (:data:`RATE_FAMILY`, the default of
+    :func:`fit_visit_rate`) is a Poisson model of each bin's event starts
+    with the offset ``log(exposure)``; the kind given an event
+    (``event_kind_model.KIND_FAMILY``) is a Bernoulli model on the events,
+    with no offset. Both read the same terms and follow the same unit,
+    penalty and neutral-filling rules.
+
+    Attributes
+    ----------
+    name : str
+    likelihood : Likelihood
+    response : str
+        The response column the fitter reads.
+    offset : bool
+        Whether the design has the offset ``log(exposure)``.
+    kinds : tuple of str
+        The values of ``kind`` a fit of the family takes.
+    axis_counts : callable
+        ``(sessions, model, settings) -> dict``: the counts along each
+        curve's axis of one unit's rows (as :func:`axis_counts`), kept in
+        each record's ``cohort_counts[AXIS_COUNTS]``.
+    axis_measures : tuple of str
+        The measures of each grid point and state in those counts.
+    history_measures : tuple of str
+        The measures of each cell of a history curve's lag axis there.
+    past_kind : mapping of str to str
+        Each history curve (its design name) -> the kind of its past events
+        as the readings name it.
+    needs_design_rows : bool
+        Whether every session's cohort rows must give ``design_rows`` (the
+        rows the design's constants come from).
+    check_unit : callable or None
+        ``sessions -> None``, on a unit's rows of each session (a mapping)
+        before its design is built: raises :class:`UnitNotFitted` for a unit
+        the family cannot fit. None: no check.
+    """
+
+    name: str
+    likelihood: Likelihood
+    response: str
+    offset: bool
+    kinds: tuple[str, ...]
+    axis_counts: Callable[..., dict]
+    axis_measures: tuple[str, ...]
+    history_measures: tuple[str, ...]
+    past_kind: Mapping[str, str]
+    needs_design_rows: bool = False
+    check_unit: Callable[[Mapping[SessionKey, pd.DataFrame]], None] | None = None
+
+
+#: The rate of one kind: Poisson on the bins, the offset ``log(exposure)``.
+RATE_FAMILY = SeriesFamily(
+    name="rate",
+    likelihood=Poisson(),
+    response=RESPONSE,
+    offset=True,
+    kinds=tuple(EVENT_KINDS),
+    axis_counts=axis_counts,
+    axis_measures=("visits", "bins", "at_risk_s"),
+    history_measures=("pairs", "bins", "at_risk_s", "visits", "past_events"),
+    past_kind={HISTORY_SELF_TERM: "same", HISTORY_OTHER_TERM: "other"},
+)
+
+
 # --- The cohort step ----------------------------------------------------------
 
 
@@ -1552,11 +1633,17 @@ class CohortRows:
         past events (``event_history.history_columns``).
     counts : dict
         JSON-ready (:func:`cohort_rows`).
+    design_rows : pd.DataFrame or None
+        The rows the design's constants come from, when they are not
+        ``rows`` (the kind given an event: its rows are the event starts, its
+        design rows the bins of the rate models, ``event_kind_model``). None:
+        ``rows``.
     """
 
     kind: str
     rows: pd.DataFrame
     counts: dict
+    design_rows: pd.DataFrame | None = None
 
 
 def _label_counts(table: pd.DataFrame) -> dict[str, dict]:
@@ -1817,9 +1904,9 @@ def unit_rows(
     settings : VisitRateSettings
     covariate_scale : mapping, optional
         The ``covariate_scale`` of another unit step's record (the training
-        rows of a held-out score): its means and centering constant are
-        applied to these rows, and none is computed from them. None computes
-        them from these rows.
+        rows of a held-out score, or the bins of the kind model's design):
+        its means and centering constant are applied to these rows, and none
+        is computed from them. None computes them from these rows.
 
     Returns
     -------
@@ -1935,6 +2022,8 @@ class VisitRateFit(NamedTuple):
     animal_fit : VisitRateFit or None
         At ``fit_by`` day or session, the animal fit whose penalties the
         units hold; None at the animal.
+    family : SeriesFamily
+        What the fit models (:data:`RATE_FAMILY`, the rate of ``kind``).
     """
 
     model: str
@@ -1943,6 +2032,7 @@ class VisitRateFit(NamedTuple):
     designs: dict[tuple, Design]
     records: list[FitRecord]
     animal_fit: VisitRateFit | None = None
+    family: SeriesFamily = RATE_FAMILY
 
     def design_of(self, record: FitRecord) -> Design | None:
         """The design of a record's unit (None for a unit not fitted)."""
@@ -2035,6 +2125,7 @@ def _not_fitted(
     unit_counts: dict,
     settings: VisitRateSettings,
     error: UnitNotFitted,
+    family: SeriesFamily,
 ) -> FitRecord:
     """The record of a unit that cannot be fitted for a term
     (:class:`UnitNotFitted`): no coefficients, ``no_fit`` the reason."""
@@ -2046,10 +2137,10 @@ def _not_fitted(
         animal=animal,
         session_date=session_date,
         epoch=epoch,
-        likelihood=Poisson().name,
+        likelihood=family.likelihood.name,
         n_rows=len(rows),
         n_units=int(rows[UNIT].nunique()) if len(rows) else 0,
-        n_events=float(rows[RESPONSE].sum()) if len(rows) else 0.0,
+        n_events=float(rows[family.response].sum()) if len(rows) else 0.0,
         cohort_counts={**unit_counts, AXIS_COUNTS: {}},
         coef_names=[],
         coef=[],
@@ -2094,13 +2185,18 @@ def fit_visit_rate(
     settings: VisitRateSettings,
     table_sha256: Mapping[str, str] | None = None,
     animal_fit: VisitRateFit | None = None,
+    family: SeriesFamily = RATE_FAMILY,
 ) -> VisitRateFit:
     """Fit one model of one kind in every unit of the sessions given.
 
     Each session's rows are the model's (:func:`model_rows`). For each unit
     of ``settings.fit_by`` the design is built on the unit's own rows
     (:func:`build_visit_rate_design`; a unit with no row of ``rew`` 1 leaves
-    out the reward-effect curve) and fitted by ``sessions.fit_sessions``,
+    out the reward-effect curve), or, where the cohort gives
+    ``CohortRows.design_rows``, on the unit's design rows: their unit step's
+    constants (``covariate_scale``) are applied to the rows fitted, and the
+    design's centering, constraints and scales are theirs. Either way it is
+    fitted by ``sessions.fit_sessions`` on the rows,
     each session with its own intercept. The curves' penalties follow
     :data:`PENALTY_RULES`: at the animal, chosen by REML on the animal's rows;
     at a day or a session, held at the values the fit of the unit's animal
@@ -2124,6 +2220,11 @@ def fit_visit_rate(
         At ``fit_by`` day or session: the animal fit of the same model, kind
         and settings (but ``fit_by``) to hold the penalties from; None fits
         it first. Not read at the animal.
+    family : SeriesFamily
+        What is fitted: the rate of ``kind`` (:data:`RATE_FAMILY`), or the
+        kind given an event (``event_kind_model.fit_event_kind``). A unit
+        that ``family.check_unit`` refuses gets a record with the reason in
+        ``no_fit``.
 
     Returns
     -------
@@ -2140,6 +2241,8 @@ def fit_visit_rate(
     """
     spec = _model(model)
     model_terms(spec, settings)
+    if kind not in family.kinds:
+        raise ValueError(f"kind must be one of {list(family.kinds)}: {kind!r}")
     held_all = dict(settings.held_log_penalties or {})
     if settings.fit_by != "animal":
         animal_settings = replace(settings, fit_by="animal")
@@ -2150,25 +2253,41 @@ def fit_visit_rate(
                 kind=kind,
                 settings=animal_settings,
                 table_sha256=table_sha256,
+                family=family,
             )
-        if (animal_fit.model, animal_fit.kind, animal_fit.settings) != (
-            spec.name,
-            kind,
-            animal_settings,
-        ):
+        if (
+            animal_fit.model,
+            animal_fit.kind,
+            animal_fit.settings,
+            animal_fit.family,
+        ) != (spec.name, kind, animal_settings, family):
             raise ValueError(
                 "animal_fit must be the animal fit of the same model, kind and settings"
             )
         animals = {r.animal: r for r in animal_fit.records}
     else:
         animal_fit = None
-    sessions, counts, units = {}, {}, {}
+    sessions, design_sessions, counts, units = {}, {}, {}, {}
+    given = {rows.design_rows is not None for rows in cohort.values()}
+    if len(given) > 1 or (family.needs_design_rows and given != {True}):
+        raise ValueError(
+            "design_rows must be given for every session or for none"
+            + (
+                f" (the {family.name} family needs them)"
+                if family.needs_design_rows
+                else ""
+            )
+        )
     for key, rows in cohort.items():
-        if rows.kind != _kind(kind):
+        if rows.kind != kind:
             raise ValueError(
                 f"session {'/'.join(key)}: rows of {rows.kind}, not {kind}"
             )
         sessions[key], own_counts = model_rows(rows.rows, spec, settings)
+        if rows.design_rows is not None:
+            design_sessions[key], own_counts["design_rows"] = model_rows(
+                rows.design_rows, spec, settings
+            )
         counts[key] = rows.counts | own_counts
         units.setdefault(unit_key(key, settings.fit_by), []).append(key)
 
@@ -2182,9 +2301,27 @@ def fit_visit_rate(
                 "its sessions lacks a column the model reads, or none is given)"
             )
         try:
-            own, prepared = unit_rows(own, spec, settings)
+            if design_sessions:
+                # the constants from the design rows, applied to the rows fitted
+                design_own, prepared = unit_rows(
+                    {key: design_sessions[key] for key in keys}, spec, settings
+                )
+                own, filled = unit_rows(
+                    own,
+                    spec,
+                    settings,
+                    covariate_scale=prepared["covariate_scale"],
+                )
+                prepared = {**prepared, "neutral_filled": filled["neutral_filled"]}
+            else:
+                own, prepared = unit_rows(own, spec, settings)
+                design_own = own
+            if family.check_unit is not None:
+                family.check_unit(own)
         except UnitNotFitted as error:
-            record = _not_fitted(spec, kind, unit, own, unit_counts, settings, error)
+            record = _not_fitted(
+                spec, kind, unit, own, unit_counts, settings, error, family
+            )
             designs[record.unit_key] = None
             records.append(record)
             continue
@@ -2197,10 +2334,12 @@ def fit_visit_rate(
             )
             if not identified:
                 own = {key: part.iloc[:0] for key, part in own.items()}
-        keys_of_unit, left = _unit_keys(spec, rows)
+        on = pd.concat(list(design_own.values()), ignore_index=True)
+        keys_of_unit, left = _unit_keys(spec, on)
         terms = terms_of(
             keys_of_unit,
             replace(settings, held_log_penalties=None, start_log_penalties=None),
+            offset=family.offset,
         )
         curves = curve_terms(terms)
         held = {c: v for c, v in held_all.items() if c in curves}
@@ -2221,16 +2360,17 @@ def fit_visit_rate(
         terms = terms_of(
             keys_of_unit,
             replace(settings, held_log_penalties=held, start_log_penalties=start),
+            offset=family.offset,
         )
-        design = build_design(terms, rows, intercept=True, baseline=BASELINE)
+        design = build_design(terms, on, intercept=True, baseline=BASELINE)
         _require_weak_penalty(design, keys_of_unit)
         (record,) = fit_sessions(
             design,
             own,
-            Poisson(),
+            family.likelihood,
             model=spec.name,
             kind=kind,
-            response=RESPONSE,
+            response=family.response,
             unit=UNIT,
             table_sha256=dict(table_sha256 or {}),
             fit_by=settings.fit_by,
@@ -2253,7 +2393,9 @@ def fit_visit_rate(
                     **record.cohort_counts,
                     **unit_counts,
                     "neutral_filled": prepared["neutral_filled"],
-                    AXIS_COUNTS: axis_counts(_fitted_rows(record, own), spec, settings),
+                    AXIS_COUNTS: family.axis_counts(
+                        _fitted_rows(record, own), spec, settings
+                    ),
                 },
                 model_settings={
                     "model": spec.name,
@@ -2272,4 +2414,4 @@ def fit_visit_rate(
                 },
             )
         )
-    return VisitRateFit(spec.name, kind, settings, designs, records, animal_fit)
+    return VisitRateFit(spec.name, kind, settings, designs, records, animal_fit, family)
