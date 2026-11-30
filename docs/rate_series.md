@@ -118,7 +118,8 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   could turn a real short-lag effect into a long-lag effect of the other sign (simulation: a planted
   `0.8 exp(-lag / 0.3)` was fitted as a line from +0.94 at lag 0 to -0.24 at 5 s with a band that
   excluded zero there; mgcv gave the same; `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/history/mgcv_make.py`
-  and `mgcv_fit.R`, output `mg_exc_r.json`). The scripts of the simulations that this page cites are in the
+  and `mgcv_fit.R`, output `mg_exc_r.json`; run before the history rule of 2026-11-30, on lags drawn
+  directly, so the rule of the bins does not enter it). The scripts of the simulations that this page cites are in the
   project's research folder, which git does not track; the validation study will replace them by scripts
   in the repository. With the constraint the band at 4 to 5 s holds zero. The cost: an effect
   that truly lasts to 5 s is pulled to zero near 5 s (simulation: a constant 0.5 is recovered to 2 s and
@@ -142,7 +143,8 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   kind part of the self-excitation can appear in the arrival curve and the reverse (simulation, 6 seeds,
   self-excitation only, forward draws in 1 ms steps: the mean arrival curve over the seeds ran from -0.52
   to +0.29 in B4 and from -0.31 to +0.20 in B6; `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/history/scenario_fit.py`,
-  outputs `s2_selfexc_<seed>_<model>.parquet`).
+  outputs `s2_selfexc_<seed>_<model>.parquet`; run before the history rule of 2026-11-30, with the
+  history read at the bins' left edges, so it is to be measured again in the validation study).
   The arrival curve is read from B4 and from B6 side by side: `clock_curves` of the two fits of one unit
   concatenate into one table (`pd.concat([clock_curves(b4, seed=0), clock_curves(b6, seed=0)])`; every row
   carries its unit's key, `model` and `term`).
@@ -393,7 +395,8 @@ out, and the leak favors the curve terms (simulation of the review, paired null 
 the drift curve's gain -0.16 nats held against -0.72 with REML in each fold, a paired difference of +0.56
 with SE 0.16 over 10 seeds; the value slope's +0.02;
 `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/heldout/p3_null.py`, outputs
-`p3_*.log`). With `penalties="reml"` REML chooses them in each fold,
+`p3_*.log`; run on the code of the held-out review, before the folds of blocks of 5 visits, so its
+size is to be measured again in the validation study). With `penalties="reml"` REML chooses them in each fold,
 the search started at the full-data fit's values (`VisitRateSettings.start_log_penalties`); at a day the
 day holds its animal's fit on the fold's training rows. `n_curves_reml_in_unit_fit` counts the curves
 whose penalty REML chose in the unit's own fold fit (0 at a day under both settings).
@@ -435,7 +438,8 @@ gam(is_swr ~ <terms>, family = binomial)
   its rewarded events (simulation, the reviewer's probe: a planted effect of 1.5 in the first 1.5 s is
   0.245 as a mean over bins and 0.562 as a mean over events;
   `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/kind/p_center2.py`, which runs
-  `p_center.py`). The rules before the fit stay on the event
+  `p_center.py`; run before the history rule of 2026-11-30, which does not enter these means). The rules
+  before the fit stay on the event
   rows: the support rule (`regression.support`, visits with an event on each side), the reward history's
   identification and the check of a unit with events of one kind only ask whether the EVENT data can
   identify a term.
