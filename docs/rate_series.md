@@ -673,6 +673,14 @@ per worker. On a GPU (`--device gpu --gpu <index>`; the launcher's `--gpus`), ea
 refuses a card in use or with less than `--min-free-gib` free. On a synthetic cohort the GPU fit gives
 the CPU fit's coefficients to 5e-12 relative (simulation, B6 at the animal and the day).
 
+The cost, measured on 2026-11-30 on the real rows of the largest animal (j16, 58 sessions, 2.14 million
+SWR bins) with a synthetic response, on a host shared with other jobs: the cohort piece (all kinds)
+33 s and 2.9 GB; a fit piece of B6 (the animal, then its 8 days) 16 min on 4 CPU cores and 4.1 min on
+one A100 (13.7 GB of the card), the joint model 35 min on 4 cores and 5.3 min on the card; each piece
+21 to 26 GB of host memory; reading a fit 3 to 5 s. Each fit is 0.6 to 6 MB on disk, a cohort file
+0.8 GB per kind. The held-out comparison fits each compared model again in each of the 5 folds, so it
+costs several times the fit stage (not measured).
+
 What the runner does not do: a held-out score of the kind model (not built), the checks of the kind
 model (not built), and the kind model's values over the animals (`summarize_estimands` reads the two
 rate kinds and their difference; the kind model's values are in `values` and in their spread over
