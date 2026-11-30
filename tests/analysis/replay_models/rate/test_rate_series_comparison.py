@@ -31,83 +31,51 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_scenarios as scenarios,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
-    AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
-    UNCERTAINTY,
     VALUE,
 )
 from tests.support._event_history_simulation import (
     Planted,
+    drawn_cohort,
     simulate_session,
     simulated_cohort,
 )
-
-ANIMAL = vr.VisitRateSettings(fit_by="animal")
-DAY = vr.VisitRateSettings(fit_by="day")
-KEYS = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
-CLOCKS = scenarios.PlantedClocks(
-    arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
-    leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
+from tests.support._visit_rate_cohorts import (
+    ANIMAL,
+    DAY,
+    KEYS,
+    planted_cohort,
 )
 
 
-def _with_covariates(rows: pd.DataFrame, seed: int, missing=()) -> pd.DataFrame:
-    """Synthetic visit covariates, one value per visit (the visits of
-    ``missing`` have no qvals row)."""
-    rng = np.random.default_rng(seed)
-    visit = rows[vr.UNIT].to_numpy(dtype=int)
-    n = int(visit.max()) + 1
-    value = rng.uniform(0.2, 0.8, n)
-    uncert = rng.uniform(0.01, 0.08, n)
-    since_rule = (np.arange(n) % 40).astype(float)
-    after_rule = (np.arange(n) >= 40).astype(float)
-    entry = np.r_[True, rng.random(n - 1) < 0.15]
-    entry[1:3] = False
-    entry[3] = True
-    start = np.maximum.accumulate(np.where(entry, np.arange(n), 0))
-    since_patch = (np.arange(n) - start).astype(float)
-    after_patch = (start > 0).astype(float)
-    reason = np.full(n, None, dtype=object)
-    for m in missing:
-        value[m] = uncert[m] = since_rule[m] = after_rule[m] = np.nan
-        reason[m] = "session_final_visit"
-    return rows.assign(
-        **{
-            VALUE: value[visit],
-            UNCERTAINTY: uncert[visit],
-            SINCE_RULE_CHANGE: since_rule[visit],
-            AFTER_RULE_CHANGE: after_rule[visit],
-            SINCE_PATCH_SWITCH: since_patch[visit],
-            AFTER_PATCH_SWITCH: after_patch[visit],
-            "qvals_missing_reason": reason[visit],
-        }
-    )
+def _without_true_value(cohort: dict) -> dict:
+    """The cohort with no ``true_value`` column (these tests do not read
+    it)."""
+    return {
+        key: dataclasses.replace(rows, rows=rows.rows.drop(columns="true_value"))
+        for key, rows in cohort.items()
+    }
 
 
 def _cohort(effect=None, *, n_visits=80, total=2500.0, seed=0, missing=(), keys=KEYS):
     """Sessions of synthetic bins whose counts are drawn from the clocks, a
-    reward ratio of 1.5 and ``effect(rows)`` (a log rate added to every bin)."""
-    rng = np.random.default_rng(seed)
-    cohort = {}
-    for i, key in enumerate(keys):
-        rows = vs.synthetic_visit_rows(key, n_visits=n_visits, seed=seed + i, bin_s=0.1)
-        rows = _with_covariates(rows, seed + 10 + i, missing)
-        expected = scenarios.constant_ratio(
-            rows, CLOCKS, log_ratio=float(np.log(1.5)), total=total
-        ).expected
-        if effect is not None:
-            expected = expected * np.exp(effect(rows))
-        rows["count"] = rng.poisson(expected).astype(float)
-        cohort[key] = vs.synthetic_cohort_rows(rows, "SWR")
-    return cohort
+    reward ratio of 1.5 and ``effect(rows)`` (a log rate added to every bin),
+    with visit covariates (the first patch switch at visit 3)."""
+    cohort = planted_cohort(
+        keys,
+        n_visits=n_visits,
+        total=total,
+        seed=seed,
+        effect=effect,
+        covariates={"missing": missing, "first_switch": 3},
+        bin_s=0.1,
+    )
+    return _without_true_value(cohort)
 
 
 def _folds(cohort, heldout=None):
@@ -312,14 +280,11 @@ def test_held_out_rows_are_scored_on_the_training_constants_not_their_own():
 
 
 def _history_cohort(n_visits=60, seed=5) -> dict:
-    sessions = [
-        simulate_session(key, n_visits=n_visits, seed=seed + i)
-        for i, key in enumerate(KEYS[:2])
-    ]
-    return {
-        key: dataclasses.replace(rows, rows=_with_covariates(rows.rows, seed + 10 + i))
-        for i, (key, rows) in enumerate(simulated_cohort(sessions, "SWR").items())
-    }
+    return _without_true_value(
+        drawn_cohort(
+            KEYS[:2], seed=seed, n_visits=n_visits, covariates={"first_switch": 3}
+        )
+    )
 
 
 def _names(cohort, model) -> list[str]:

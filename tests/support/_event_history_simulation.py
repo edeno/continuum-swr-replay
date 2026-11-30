@@ -25,11 +25,14 @@ of the bin the starts are a Poisson process at the two rates, and a started
 event takes a duration drawn from a log-normal law. Events of one visit do
 not act on the next. The visit lengths are log-normal with medians near 0.9 s
 after an omission and 5.4 s after a reward, the shape of the real visits.
+An ``effect`` of the visit, the time since arrival and the outcome can be
+added to the log rates at each step's left edge (``simulate_session``).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import dataclasses
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -40,10 +43,18 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 
+from ._visit_rate_cohorts import with_visit_covariates
+
 __all__ = [
+    "DIP",
+    "EXCITATION",
+    "Effect",
+    "KINDS",
     "Planted",
     "SimulatedSession",
     "REAL_MIN_GAP_S",
+    "drawn_cohort",
+    "exp_kernel",
     "session_tables",
     "simulate_session",
     "simulated_cohort",
@@ -52,6 +63,23 @@ __all__ = [
 
 KINDS = ("SWR", "No SWR")
 Kernel = Callable[[np.ndarray], np.ndarray]
+#: (visit index, time since arrival at a step's left edge (s), rew 0/1 there)
+#: -> the log rate ratio of each kind (in the order of :data:`KINDS`).
+Effect = Callable[[int, float, float], np.ndarray]
+
+
+def exp_kernel(weight: float, tau: float) -> Kernel:
+    """The kernel ``weight * exp(-lag / tau)`` (lag in s)."""
+
+    def kernel(lag: np.ndarray) -> np.ndarray:
+        return weight * np.exp(-np.asarray(lag) / tau)
+
+    return kernel
+
+
+#: A refractory dip and an excitation, the history the tests plant.
+DIP = exp_kernel(-1.5, 0.3)
+EXCITATION = exp_kernel(1.0, 0.15)
 
 
 def _zero(lag: np.ndarray) -> np.ndarray:
@@ -270,6 +298,7 @@ def simulate_session(
     duration: tuple[float, float] = (0.06, 0.5),
     gap_s: tuple[float, float] = (5.0, 15.0),
     min_gap_s: float = 0.0,
+    effect: Effect | None = None,
 ) -> SimulatedSession:
     """One session of ``n_visits`` visits with events drawn forward.
 
@@ -307,10 +336,30 @@ def simulate_session(
         no at-risk time before it and is not counted
         (:func:`starts_not_at_risk`): with an excitation whose rate runs away
         (thousands of starts per second in bursts) such starts are many.
+    effect : callable, optional
+        ``effect(visit, time since arrival (s), rew)`` -> the log rate ratio
+        of each kind (in the order of :data:`KINDS`), added at each step's
+        left edge (``rew`` 1 at or after the visit's pump onset, as the model
+        reads it). With an effect the seed of the tables (the pump onsets) is
+        drawn before the events, since the effect reads the onsets; without
+        one it is drawn after them.
     """
     planted = planted or Planted()
     rng = np.random.default_rng(seed)
     rewarded, arrival, departure, _ = _visits(rng, n_visits, p_reward, sigma, gap_s)
+    modulations = [None] * n_visits
+    if effect is not None:
+        table_seed = int(rng.integers(2**31))
+        # the pump onsets depend on the table seed only, not on the events
+        onset = (
+            session_tables(key, arrival, departure, rewarded, [], seed=table_seed)
+            .port_experiences["reward_on_time"]
+            .to_numpy(dtype=float)
+        )
+        modulations = [
+            _modulation(effect, visit, arrival[visit], onset[visit])
+            for visit in range(n_visits)
+        ]
     rows = [
         (start, end, is_swr, visit)
         for visit in range(n_visits)
@@ -322,11 +371,24 @@ def simulate_session(
             bin_s if step_s is None else step_s,
             duration,
             min_gap_s,
+            modulation=modulations[visit],
         )
     ]
-    return session_tables(
-        key, arrival, departure, rewarded, rows, seed=int(rng.integers(2**31))
-    )
+    if effect is None:
+        table_seed = int(rng.integers(2**31))
+    return session_tables(key, arrival, departure, rewarded, rows, seed=table_seed)
+
+
+def _modulation(
+    effect: Effect, visit: int, arrival: float, onset: float
+) -> Callable[[float], np.ndarray]:
+    """``effect`` of one visit as a function of a step's left edge."""
+
+    def modulation(left: float) -> np.ndarray:
+        rew = float(np.isfinite(onset) and left >= onset - 1e-9)
+        return np.asarray(effect(visit, left - arrival, rew), dtype=float)
+
+    return modulation
 
 
 #: The shortest gap from an event's end to the next start in a visit on the
@@ -354,4 +416,55 @@ def simulated_cohort(
             excluded_intervals=s.excluded_intervals,
         )
         for s in sessions
+    }
+
+
+def drawn_cohort(
+    keys: Sequence[tuple[str, str, str]],
+    *,
+    seed: int | Sequence[int],
+    n_visits: int,
+    planted: Planted | None = None,
+    kind: str = "SWR",
+    covariates: dict | None = None,
+    **draw,
+) -> dict[tuple, vr.CohortRows]:
+    """The cohort rows of one kind of sessions drawn forward.
+
+    Parameters
+    ----------
+    keys : sequence of (animal, session_date, epoch)
+    seed : int or sequence of int
+        The seed of each session: ``seed + i`` for the session ``i``, or one
+        given for each key.
+    n_visits : int
+    planted : Planted, optional
+    kind : str
+        The event kind of the cohort rows.
+    covariates : dict, optional
+        The arguments of ``with_visit_covariates`` but the seed (each
+        session's seed plus 10); None gives no covariates.
+    **draw
+        Passed to :func:`simulate_session`.
+
+    Returns
+    -------
+    dict of key to vr.CohortRows
+    """
+    if np.ndim(seed) == 0:
+        seeds = [seed + i for i in range(len(keys))]
+    else:
+        seeds = list(seed)
+    sessions = [
+        simulate_session(key, n_visits=n_visits, seed=s, planted=planted, **draw)
+        for key, s in zip(keys, seeds, strict=True)
+    ]
+    cohort = simulated_cohort(sessions, kind)
+    if covariates is None:
+        return cohort
+    return {
+        key: dataclasses.replace(
+            rows, rows=with_visit_covariates(rows.rows, s + 10, **covariates)
+        )
+        for (key, rows), s in zip(cohort.items(), seeds, strict=True)
     }

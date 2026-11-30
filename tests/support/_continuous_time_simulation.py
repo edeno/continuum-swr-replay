@@ -32,11 +32,11 @@ from __future__ import annotations
 
 import numpy as np
 
+from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
+
 from ._event_history_simulation import SimulatedSession, session_tables
 
 __all__ = ["simulate_continuous_session"]
-
-MAX_LAG_S = 5.0
 
 
 def _kernel_sum(t: float, ends: list[float], weight: float, tau: float) -> float:

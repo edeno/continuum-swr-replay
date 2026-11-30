@@ -15,12 +15,6 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_scenarios as scenarios,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_simulation as vs,
-)
 from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
     TIME_RESCALING_KEYS,
 )
@@ -34,16 +28,18 @@ from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
 from tests.support._event_history_simulation import (
     Planted,
-    simulate_session,
+    drawn_cohort,
     simulated_cohort,
 )
+from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 
-ANIMAL = vr.VisitRateSettings(fit_by="animal")
-KEYS = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
-CLOCKS = scenarios.PlantedClocks(
-    arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
-    leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
-)
+
+def _draw_value(rows: pd.DataFrame, i: int, rng: np.random.Generator) -> pd.DataFrame:
+    """The value of each visit, uniform on 0.2 to 0.8, drawn from the
+    generator of the counts (before the session's counts)."""
+    visit = rows["well_visit_id"].to_numpy(dtype=int)
+    rows[VALUE] = rng.uniform(0.2, 0.8, visit.max() + 1)[visit]
+    return rows
 
 
 def _engine_cohort(
@@ -52,28 +48,20 @@ def _engine_cohort(
     """Sessions of the simulation engine: the clocks, a reward ratio and
     ``effect(rows)`` (a log rate added to every bin), the value of each visit
     uniform on 0.2 to 0.8."""
-    rng = np.random.default_rng(seed)
-    cohort = {}
-    for i, key in enumerate(KEYS):
-        rows = vs.synthetic_visit_rows(key, n_visits=n_visits, seed=seed + i, bin_s=0.1)
-        visit = rows["well_visit_id"].to_numpy(dtype=int)
-        rows[VALUE] = rng.uniform(0.2, 0.8, visit.max() + 1)[visit]
-        expected = scenarios.constant_ratio(
-            rows, CLOCKS, log_ratio=log_ratio, total=3000.0
-        ).expected
-        if effect is not None:
-            expected = expected * np.exp(effect(rows))
-        rows["count"] = rng.poisson(expected).astype(float)
-        cohort[key] = vs.synthetic_cohort_rows(rows, "SWR")
-    return cohort
+    return planted_cohort(
+        KEYS,
+        n_visits=n_visits,
+        total=3000.0,
+        seed=seed,
+        log_ratio=log_ratio,
+        effect=effect,
+        prepare=_draw_value,
+        bin_s=0.1,
+    )
 
 
 def _history_cohort(planted: Planted, *, seed: int, n_visits: int = 150) -> dict:
-    sessions = [
-        simulate_session(key, n_visits=n_visits, seed=seed + i, planted=planted)
-        for i, key in enumerate(KEYS)
-    ]
-    return simulated_cohort(sessions, "SWR")
+    return drawn_cohort(KEYS, seed=seed, n_visits=n_visits, planted=planted)
 
 
 def _axis(residuals: pd.DataFrame, axis: str, state: str = "all") -> pd.DataFrame:
