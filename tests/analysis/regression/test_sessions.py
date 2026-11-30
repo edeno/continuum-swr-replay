@@ -2261,6 +2261,72 @@ def _flat_by_sessions(seed: int) -> tuple[dict, object]:
     return {("sim", "20260101", "02_r1"): rows}, design
 
 
+def test_a_reml_term_inactive_in_a_unit_is_recorded_inactive() -> None:
+    """A curve by the rewarded level in a session with no rewarded row fails
+    the support rule there: its penalty record says ``"inactive"`` with no
+    value and the reason, while the curve without ``by`` is chosen by REML
+    in the same fit; in the session with rewarded rows both are chosen."""
+    sessions = {
+        ("sim", "20260101", "02_r1"): _clock_visits("20260101", 0.5, 0),
+        ("sim", "20260102", "02_r1"): _clock_visits("20260102", 0.0, 1),
+    }
+    rewarded = Category("rewarded", (0, 1), 0, "none")
+    design = build_design(
+        [
+            Offset("exposure"),
+            Smooth("clock", 0.0, 4.5, 8, 2.0),
+            Slope("rewarded", log_penalty_from_prior_sd(2.0)),
+            Smooth("clock", 0.0, 4.5, 8, 2.0, by=rewarded, levels=(1,)),
+        ],
+        pd.concat(sessions.values(), ignore_index=True),
+        intercept=True,
+    )
+    terms = ("s(clock)", "s(clock):rewarded=1")
+    first, second = _fit(
+        design, sessions, Poisson(), response="count", unit="visit", reml_terms=terms
+    )
+    assert first.status == second.status == "converged"
+    assert all(first.log_penalty[t]["set"] == "reml" for t in terms)
+    assert second.log_penalty["s(clock)"]["set"] == "reml"
+    assert second.log_penalty["s(clock):rewarded=1"] == {
+        "set": "inactive",
+        "log_penalty": None,
+        "reason": "the term's columns are inactive in the fit (support)",
+    }
+
+
+def test_a_reml_term_of_a_fit_that_ended_at_its_start_is_not_run() -> None:
+    """A session with no finite maximum along the intercept (the reference
+    level holds no event) ends at its fit at the start penalties: the curve
+    of ``reml_terms`` keeps its start value, recorded as ``"reml not run"``
+    with the reason."""
+    frame = _empty_reference_rows()
+    frame["clock"] = np.tile(np.arange(30) * 0.15, 40)
+    design = build_design(
+        [
+            Category("cat", ("A", "B", "C"), reference="A", penalty="none"),
+            Smooth("clock", 0.0, 4.5, 8, 2.0),
+            Offset("exposure"),
+        ],
+        frame,
+        intercept=True,
+    )
+    (record,) = _fit(
+        design,
+        {("sim", "1", "02_r1"): frame},
+        Poisson(),
+        response="count",
+        unit="visit",
+        reml_terms=("s(clock)",),
+    )
+    assert record.status == "no finite maximum"
+    assert record.log_penalty["s(clock)"] == {
+        "set": "reml not run",
+        "log_penalty": 2.0,
+        "reason": "not run: the fit at the start penalties did not converge",
+    }
+
+
 def test_a_flat_curve_at_the_upper_bound_keeps_the_warm_start(monkeypatch) -> None:
     """A by-curve with no shape: the warm start ends at the upper bound with
     the score flat or falling toward it, and is kept with no call of the grid
