@@ -2853,7 +2853,9 @@ def fit_visit_rate(
         if PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL
         else None
     )
-    cache = cohort.cache if isinstance(cohort, PreparedCohort) else None
+    # The prepared cohort's cache; else one for this call: the pooled design
+    # check and each unit's fit read each design column once.
+    cache = cohort.cache if isinstance(cohort, PreparedCohort) else DesignCache()
     sessions, design_sessions, counts = _session_rows(
         cohort, spec, kind, settings, family
     )

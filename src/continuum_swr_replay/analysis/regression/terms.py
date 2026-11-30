@@ -1116,14 +1116,25 @@ def _finite(x: np.ndarray, name: str) -> np.ndarray:
 _CHUNK_ROWS = 65536
 
 
-def _small_terms(X: np.ndarray, terms: Sequence[DesignTerm]) -> dict[str, float]:
+def _column_sizes(X: np.ndarray) -> np.ndarray:
+    """Each column's largest absolute value over the rows of ``X``, shape
+    ``(p,)`` (0 with no rows), read in chunks of rows: no temporary of the
+    design's size."""
+    size = np.zeros(X.shape[1])
+    for start in range(0, X.shape[0], _CHUNK_ROWS):
+        np.maximum(size, np.abs(X[start : start + _CHUNK_ROWS]).max(axis=0), out=size)
+    return size
+
+
+def _small_terms(
+    X: np.ndarray, terms: Sequence[DesignTerm], size: np.ndarray | None = None
+) -> dict[str, float]:
     """The design check on the rows of ``X``: each term of a measured kind
     whose largest absolute value is above zero and below
     ``SMALLEST_COLUMN_SIZE``, with that value (a smooth's columns measured
-    together, as one term)."""
-    size = np.zeros(X.shape[1])
-    for start in range(0, X.shape[0], _CHUNK_ROWS):  # no temporary of X's size
-        np.maximum(size, np.abs(X[start : start + _CHUNK_ROWS]).max(axis=0), out=size)
+    together, as one term). ``size``: :func:`_column_sizes` of ``X``, when
+    the caller has it."""
+    size = _column_sizes(X) if size is None else size
     return _below_smallest(
         lambda term: float(np.max(size[term.columns], initial=0.0)), terms
     )
@@ -1747,12 +1758,21 @@ class Design:
             )
         return built.X, built.offset
 
-    def small_terms(self, X: np.ndarray) -> dict[str, float]:
+    def small_terms(
+        self, X: np.ndarray, size: np.ndarray | None = None
+    ) -> dict[str, float]:
         """The design check in one session: each term (named as
         :class:`DesignTerm` names it; a smooth's columns measured together)
         whose largest absolute value over the rows of ``X`` is above zero and
-        below ``SMALLEST_COLUMN_SIZE``, with that value."""
-        return _small_terms(X, self.terms)
+        below ``SMALLEST_COLUMN_SIZE``, with that value. ``size``:
+        :meth:`column_sizes` of ``X``, when the caller has it."""
+        return _small_terms(X, self.terms, size)
+
+    @staticmethod
+    def column_sizes(X: np.ndarray) -> np.ndarray:
+        """Each column's largest absolute value over the rows of ``X``, shape
+        ``(p,)`` (read in chunks of rows)."""
+        return _column_sizes(X)
 
 
 def _refuse_small(small: dict[str, float]) -> None:

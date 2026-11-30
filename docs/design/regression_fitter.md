@@ -1121,8 +1121,10 @@ longer built whole and copied). `sessions.fit_units` takes the cache (`cache`) a
 `collinearity=False`, records every active term's collinearity as not measured (NaN, `not_measured`
 `collinearity.NOT_ASKED`) without computing it: for a fit whose readers do not read it (a held-out
 fold fit). The design check over a session's rows reads the design in chunks of rows (no temporary of
-the design's size), and the support rule reads a term judged on every row from the design's column
-itself (no copy): the same counts.
+the design's size) once, and the support rule reads from that pass whether a smooth's or a lag
+functional's columns are zero; a level's support is counted on its rows (`level_rows`; its design
+column is 1 there and 0 elsewhere, a baseline copy's on its session's rows), without reading the
+design: the same counts.
 
 **A session made ready once.** A session's fits at any log penalties (the REML scores
 of a search, its screen, the refits) share one `reml._PreparedSession`, made at the

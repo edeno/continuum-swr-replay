@@ -170,9 +170,10 @@ def binary_support(values: np.ndarray, unit: np.ndarray) -> Support:
         Each row's unit, as integer codes from 0 (``pd.factorize``).
     """
     values = np.asarray(values, dtype=float)
-    if not np.isin(values, (0.0, 1.0)).all():
+    low, high = values == 0.0, values == 1.0
+    if not (low | high).all():
         raise ValueError("a binary column takes only 0 and 1")
-    return _two_sided(unit, values == 0.0, values == 1.0)
+    return _two_sided(unit, low, high)
 
 
 def slope_support(values: np.ndarray, unit: np.ndarray) -> Support:
@@ -209,7 +210,9 @@ def design_support(
     X : np.ndarray, shape (n_rows, p)
         The session's design.
     level_rows : mapping of tuple to np.ndarray of bool, shape (n_rows,)
-        Each level's rows (:attr:`.terms.SessionDesign.level_rows`).
+        Each level's rows (:attr:`.terms.SessionDesign.level_rows`): a
+        level's support is counted on them (its design column is 1 there and
+        0 elsewhere).
     unit : np.ndarray of int, shape (n_rows,)
         Each row's unit, as integer codes from 0 (``pd.factorize``).
 
@@ -224,13 +227,18 @@ def design_support(
         (``Removed.TOO_SMALL`` or ``Removed.SUPPORT``), in column order. A
         slope that fails the design check fails, with that reason.
     """
-    small = design.small_terms(X)
+    size = design.column_sizes(X)  # one pass over the design
+    small = design.small_terms(X, size)
     out = {}
     for term in design.terms:
         if term.kind not in _RULES:
             continue
         (j,) = term.columns
-        if term.reads is None:  # every row: the column itself, not a copy
+        if term.kind == "level":
+            # A level's column is 1 on its rows and 0 on the others (a copy's
+            # on its session's rows): its rows, without reading the design.
+            counted = level_support(level_rows[term.level], unit)
+        elif term.reads is None:
             counted = _RULES[term.kind](X[:, j], unit)
         else:
             reads = level_rows[term.reads]
@@ -243,7 +251,7 @@ def design_support(
     for term in design.terms:  # the smooths and lag functionals
         if term.name in small:
             out[term.name] = Support(None, None, Removed.TOO_SMALL, small[term.name])
-        elif term.kind in ("smooth", "lag") and not np.any(X[:, term.columns]):
+        elif term.kind in ("smooth", "lag") and not np.any(size[term.columns]):
             out[term.name] = Support(None, None, Removed.SUPPORT)
     return out
 

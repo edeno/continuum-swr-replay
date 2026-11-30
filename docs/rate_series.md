@@ -690,7 +690,8 @@ by the term and a digest of those values, so a column is computed once for all t
 its term, for both kinds where it does not read the kind (the two kinds' rows are the same bins; the
 history terms and the response read the kind), and for a unit's design rows and fit rows; a model
 whose rows differ (a column it reads is missing on some bins) computes its own. The numbers are those
-of the plain cohort, to the bit. What each fit still pays: the model rows, the unit step, assembling
+of the plain cohort, to the bit. A fit given the plain cohort makes a cache for itself, so its pooled
+design check and its units' fits read each column once. What each fit still pays: the model rows, the unit step, assembling
 its design from the cached columns, the support rule, the fit, the padding and transfer of its design
 to the device, and the record (its collinearity reads the fitted weights).
 
