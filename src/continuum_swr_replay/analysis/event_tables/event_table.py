@@ -800,6 +800,11 @@ def build_event_table(
     per_event = _attach_stop_ids(per_event, session_key, bout_starts, bout_ends)
 
     per_event = _attach_visit_clocks(per_event, port_experiences, bout_ends)
+    # The event starts at the decode frame's first sample, where analyzed time
+    # begins: its true onset may be earlier, before the position samples.
+    per_event["starts_at_first_sample"] = per_event["event_start_s"].to_numpy(
+        dtype=float
+    ) == float(dot.index[0])
 
     return stamp_covariate_schema(per_event[column_order], table="event")
 

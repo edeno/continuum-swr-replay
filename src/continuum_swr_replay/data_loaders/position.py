@@ -206,7 +206,7 @@ def get_position_info(
             The start and end (s) of the lab's interval
             ``"<epoch_name> noPrePostTrialTimes"``, or None when the database
             has no such interval. ``load_data`` reads the hardware events over
-            it.
+            it. An interval of more than one piece raises ``ValueError``.
 
     Notes
     -----
@@ -322,6 +322,16 @@ def get_position_info(
         )
     else:
         valid_interval_times = (IntervalList & valid_interval_key).fetch1("valid_times")
+        # The position cut and the hardware-event read take one start and one
+        # end. An interval of several pieces would put its gaps inside both, so
+        # it is refused rather than spanned.
+        if len(valid_interval_times) != 1:
+            raise ValueError(
+                f"{nwb_file_name} {epoch_name}: the interval "
+                f"{valid_interval_key['interval_list_name']!r} has "
+                f"{len(valid_interval_times)} pieces; the loaders take an interval "
+                "of one piece"
+            )
         # Slice both axes to the valid interval — position_info is the
         # raw DLC frame, ``time`` is the interpolation grid. They come
         # from independent Spyglass tables, so each must be trimmed

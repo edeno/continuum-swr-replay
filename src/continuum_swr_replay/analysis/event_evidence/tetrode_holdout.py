@@ -172,8 +172,9 @@ def epoch_folds(
 
     The segments are :func:`task_segment_starts`' (each trial from its
     ``movement_start_time`` to the next, of class ``to_well``; the time before
-    the first trial and after the last trial's ``end_time``, each its own
-    class), cut into pieces of at most ``MAX_SEGMENT_S`` and dealt into
+    the first departure inside the axis and after the last trial's
+    ``end_time``, each its own class; a departure before the axis is left out),
+    cut into pieces of at most ``MAX_SEGMENT_S`` and dealt into
     ``N_FOLDS`` folds balanced by class (``analysis/regression/folds.py``,
     ``trial_folds_and_groups``, whose segments and groups give the counts);
     the margin is :data:`TRIAL_MARGIN_S`.

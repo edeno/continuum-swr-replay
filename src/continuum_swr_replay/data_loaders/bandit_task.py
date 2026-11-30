@@ -247,8 +247,11 @@ def load_data(
     include : frozenset[str] | None, optional
         Set of SessionDataKeys to load. If None (default), loads all data.
         Use DataLoadingPreset for common configurations or create custom sets.
-        Position data (position_info, track_graph) is always loaded as it
-        defines time bounds for other data types
+        Position data (position_info, track_graph) is always loaded: the
+        time-indexed data are cut to the span of its samples. The hardware
+        events, well visits and trials are read over the lab's interval
+        ``"<epoch> noPrePostTrialTimes"`` instead (its span when the database
+        has none), so they can begin before the first position sample
     mua_artifact_intervals : Mapping[str, pd.DataFrame], optional
         By brain area, closed ``[start_time, end_time]`` intervals (seconds)
         that multiunit (HSE) detection treats as artifact: left out of its

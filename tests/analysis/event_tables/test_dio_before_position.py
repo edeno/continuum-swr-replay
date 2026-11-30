@@ -228,7 +228,7 @@ _INTERVAL_A = (0.0, 40.0)
 _POSITION_START_A = 8.0
 _FIRST_BOUT_A = (8.0, 9.5, 0)
 _LATER_BOUT_A = (14.2, 14.6, 2)
-_EVENT_A = (8.5, 8.56)
+_EVENT_A = (8.0, 8.06)
 
 
 @pytest.fixture
@@ -400,3 +400,54 @@ def test_without_the_labs_interval_the_position_span_is_read(bandit_task, monkey
     assert ranges == [(_POSITION_START_A, 39.98)]
     # The poke that started before the first sample is not read.
     assert data["port_experiences"]["port"].tolist() == [2, 4, 0]
+
+
+def test_rows_that_start_at_the_first_sample_are_marked(epoch_a, epoch_b):
+    """A stop or an event that starts at the decode frame's first sample is
+    marked: its true start may be before the position samples."""
+    stops = epoch_a["stop_table"]
+    first = np.isclose(stops["stop_start"], _POSITION_START_A)
+    assert stops.loc[first, "starts_at_first_sample"].tolist() == [True]
+    assert not stops.loc[~first, "starts_at_first_sample"].any()
+    events = epoch_a["event_table"]
+    assert events["starts_at_first_sample"].tolist() == [True]
+    stops_b = epoch_b["stop_table"]
+    assert stops_b["starts_at_first_sample"].sum() == 1
+    assert bool(_stop_starting_at(stops_b, _ACROSS_BOUT_B[0])["starts_at_first_sample"])
+
+
+def test_a_visit_after_the_last_position_sample_is_read(bandit_task, monkeypatch):
+    """The read runs to the interval's end, past the last position sample: a
+    visit there keeps its pokes and its reward."""
+    visits = (*_VISITS_A, (2, 33.0, 34.0, 33.05))
+    data, ranges = _load(
+        bandit_task, monkeypatch, visits, _POSITION_START_A, 30.0, _INTERVAL_A
+    )
+    assert ranges == [_INTERVAL_A]
+    last = data["port_experiences"].iloc[-1]
+    assert last["port"] == 2
+    assert last["arrival_time"] == pytest.approx(33.0)
+    assert last["final_poke_out_time"] == pytest.approx(34.0)
+    assert bool(last["is_reward"])
+    assert data["trials"]["to_well"].iloc[-1] == 2
+
+
+def test_a_pump_between_two_pokes_of_the_first_visit_is_its_reward(
+    bandit_task, monkeypatch
+):
+    """The first visit, before position, has two pokes at one well with the
+    pump in the gap between them: the gap recovery credits it to that visit."""
+    visits = (
+        (0, 5.0, 5.1, None),
+        # the pump pulse at 5.2 s lies in the gap, before this second poke
+        (0, 5.3, 10.0, 5.2),
+        *_VISITS_A[1:],
+    )
+    data, _ = _load(
+        bandit_task, monkeypatch, visits, _POSITION_START_A, 40.0, _INTERVAL_A
+    )
+    first = data["port_experiences"].iloc[0]
+    assert first["n_physical_poke_bouts"] == 2
+    assert first["arrival_time"] == pytest.approx(5.0)
+    assert bool(first["is_reward"])
+    assert first["reward_on_time"] == pytest.approx(5.2)

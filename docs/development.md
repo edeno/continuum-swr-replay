@@ -260,6 +260,18 @@ flow above): a visit that started before the first position sample labels the an
 (`visit_context`, its clocks from the true first poke-in), and the visits before it count in the visit
 numbering and the reward history.
 
+The initial experience is the same for every animal: the first visit (first poke-in) inside the lab's
+interval. It is the origin of the first movement trial, so no trial arrives at it: its stops and events have
+no outcome (`is_rewarded_outcome` missing) and no arrival clock, but its reward, when it has one, enters the
+reward history of the later visits. The other animals' first poke is 5 s after the start of the interval and
+inside the position samples; in most of chimi's epochs the first visits lie before the first position sample.
+
+A stop or an event can begin at the first sample of the decode frame (the first position sample), where
+analyzed time begins. Its start is then the start of the samples, not a real onset: the animal may have
+stopped, or the event begun, earlier. Such a row is kept and is marked `starts_at_first_sample` (stop and
+event tables; [covariate_dictionary.md](covariate_dictionary.md)), so a statistic of a stop's start or
+duration can leave it out at the final summary.
+
 The rule is applied once, where a decode frame is read
 (`analysis/event_definition/analyzed_time.py:with_swr_source`), so every table
 inherits it. Each dropped event keeps a reason
