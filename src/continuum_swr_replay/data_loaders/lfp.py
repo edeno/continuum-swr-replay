@@ -9,6 +9,9 @@ Main Functions
 --------------
 get_theta
     Load theta-band (5-11 Hz) filtered LFP with phase and power estimates.
+get_theta_raw_lfp
+    Read the raw LFP of the theta band's first electrode at given samples,
+    read-only, for the Carey detector's theta gate.
 get_ripple
     Load ripple-band (150-250 Hz) filtered LFP and detected ripple events.
 get_ripple_band_inputs
@@ -61,6 +64,7 @@ Examples
 """
 
 from collections.abc import Iterable, Mapping
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -128,14 +132,7 @@ def get_theta(nwb_file_name: str, epoch_name: str) -> ThetaData:
 
     quiet_spyglass()
 
-    theta_lfp_key = {
-        "nwb_file_name": nwb_file_name,
-        "filter_name": "theta_5_11",
-        "filter_sampling_rate": 1000,
-        "lfp_band_sampling_rate": 1000,
-        "target_interval_list_name": epoch_name + " noPrePostTrialTimes",
-    }
-    theta_table = LFPBandV1 & theta_lfp_key
+    theta_table = LFPBandV1 & theta_band_restriction(nwb_file_name, epoch_name)
     theta_filtered_lfp = theta_table.fetch1_dataframe()
     # Pick the first reference electrode
     electrode_list = [theta_table.fetch_nwb()[0]["lfp_band"].electrodes.data[0]]
@@ -145,6 +142,137 @@ def get_theta(nwb_file_name: str, epoch_name: str) -> ThetaData:
         "theta_filtered_lfp": theta_filtered_lfp,
         "theta_phase": theta_phase,
         "theta_power": theta_power,
+    }
+
+
+THETA_BAND_FILTER_NAME = "theta_5_11"
+"""The stored theta band ``get_theta`` reads; its first electrode is the
+corpus callosum tetrode the project uses for theta."""
+
+
+class NoThetaChannelError(ValueError):
+    """An epoch has no single theta band to take the theta channel from."""
+
+
+def theta_band_restriction(nwb_file_name: str, epoch_name: str) -> dict:
+    """The restriction of ``LFPBandV1`` to the epoch's 1000 Hz theta band."""
+    return {
+        "nwb_file_name": nwb_file_name,
+        "filter_name": THETA_BAND_FILTER_NAME,
+        "filter_sampling_rate": 1000,
+        "lfp_band_sampling_rate": 1000,
+        "target_interval_list_name": epoch_name + " noPrePostTrialTimes",
+    }
+
+
+def rows_at_times(timestamps: NDArray, time: NDArray) -> NDArray[np.int64]:
+    """The row of ``timestamps`` that equals each of ``time``.
+
+    Parameters
+    ----------
+    timestamps : NDArray, shape (n_rows,)
+        Increasing timestamps in seconds.
+    time : NDArray, shape (n_time,)
+        Times to find, each one exactly a timestamp.
+
+    Returns
+    -------
+    rows : NDArray[np.int64], shape (n_time,)
+
+    Raises
+    ------
+    ValueError
+        If a time is not exactly one of the timestamps.
+    """
+    timestamps = np.asarray(timestamps, dtype=np.float64)
+    time = np.asarray(time, dtype=np.float64)
+    rows = np.searchsorted(timestamps, time)
+    found = rows < timestamps.size
+    found[found] = timestamps[rows[found]] == time[found]
+    if not found.all():
+        raise ValueError(
+            f"{int(np.count_nonzero(~found))} of the {time.size} times are not "
+            "samples of the raw LFP."
+        )
+    return rows.astype(np.int64)
+
+
+def get_theta_raw_lfp(
+    nwb_file_name: str, epoch_name: str, time: NDArray
+) -> dict[str, Any]:
+    """Read the raw LFP of the epoch's theta channel at the given samples.
+
+    The theta channel is the first electrode of the epoch's ``theta_5_11``
+    band, the channel ``get_theta`` reads: the corpus callosum tetrode. Its
+    raw LFP is the ``LFPOutput`` entry that band was filtered from, referenced
+    as ``LFPBandV1.make`` references it (its band reference subtracted, here
+    in float64; none when the reference is -1). The fetch only reads: it
+    inserts, populates and deletes nothing.
+
+    Parameters
+    ----------
+    nwb_file_name : str
+        NWB file name
+    epoch_name : str
+        Epoch name
+    time : NDArray, shape (n_time,)
+        The samples to read, such as the stored ripple band's; each must be a
+        timestamp of the raw LFP.
+
+    Returns
+    -------
+    dict
+        ``theta_lfp`` (float64, shape (n_time,)), ``electrode_id``,
+        ``reference_id``, ``lfp_merge_id`` and ``band_filter_name``.
+
+    Raises
+    ------
+    NoThetaChannelError
+        If the epoch does not have exactly one theta band.
+    ValueError
+        If a time is not a sample of the raw LFP, or the LFP does not hold the
+        electrode or its reference.
+    """
+    from spyglass.lfp.analysis.v1.lfp_band import LFPBandSelection, LFPBandV1
+    from spyglass.lfp.lfp_merge import LFPOutput
+    from spyglass.utils.nwb_helper_fn import get_electrode_indices
+
+    quiet_spyglass()
+
+    keys = (LFPBandV1 & theta_band_restriction(nwb_file_name, epoch_name)).fetch("KEY")
+    if len(keys) != 1:
+        raise NoThetaChannelError(
+            f"{nwb_file_name} {epoch_name} has {len(keys)} {THETA_BAND_FILTER_NAME} "
+            "bands, not one, so it has no theta channel."
+        )
+    key = keys[0]
+    electrode_id = int((LFPBandV1 & key).fetch_nwb()[0]["lfp_band"].electrodes.data[0])
+    reference_id = int(
+        (
+            LFPBandSelection.LFPBandElectrode & {**key, "electrode_id": electrode_id}
+        ).fetch1("reference_elect_id")
+    )
+    lfp_object = (LFPOutput & {"merge_id": key["lfp_merge_id"]}).fetch_nwb()[0]["lfp"]
+    rows = rows_at_times(np.asarray(lfp_object.timestamps), time)
+    first, last = int(rows.min()), int(rows.max()) + 1
+    wanted = [electrode_id] if reference_id == -1 else [electrode_id, reference_id]
+    columns = [int(c) for c in get_electrode_indices(lfp_object, wanted)]
+    n_columns = lfp_object.data.shape[1]
+    if any(not 0 <= column < n_columns for column in columns):
+        raise ValueError(
+            f"The raw LFP does not hold electrodes {wanted} of the theta band."
+        )
+    theta = np.asarray(lfp_object.data[first:last, columns[0]], dtype=np.float64)
+    if reference_id != -1:
+        theta = theta - np.asarray(
+            lfp_object.data[first:last, columns[1]], dtype=np.float64
+        )
+    return {
+        "theta_lfp": theta[rows - first],
+        "electrode_id": electrode_id,
+        "reference_id": reference_id,
+        "lfp_merge_id": str(key["lfp_merge_id"]),
+        "band_filter_name": THETA_BAND_FILTER_NAME,
     }
 
 

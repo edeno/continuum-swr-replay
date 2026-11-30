@@ -10,7 +10,8 @@ The roster (:data:`ROSTER`):
 
 - the SWR detectors ``kay``, ``karlsson``, ``yu`` and ``zugaro`` (the SWR
   source run, ``paths.SWR_INVENTORY_RUN``) and ``carey``
-  (``--carey-run-id``), the five SWR definitions;
+  (``--carey-run-id``, refused unless made by the current rule,
+  ``swr_detectors.carey_rule_problem``), the five SWR definitions;
 - ``mua`` and ``state_space``, from the canonical decode frame;
 - ``memoryless`` (cohort ``published``) and ``memoryless_criteria`` (cohort
   ``replay_criteria``), from the memoryless run (``--memoryless-run-id``).
@@ -78,6 +79,7 @@ Usage:
 """
 
 import argparse
+import json
 import resource
 import sys
 import time as clock
@@ -90,6 +92,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule_problem
 from continuum_swr_replay.analysis.detector_comparison.adapters import (
     NATIVE_IS_ELIGIBLE,
 )
@@ -384,6 +387,12 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         # a misspelt run would read unavailable in every epoch
         if not (run_dir / "manifest.json").exists():
             sys.exit(f"{option}: no run manifest at {run_dir}.")
+    # a Carey run made by another rule (before the theta gate and the one
+    # ripple channel, say) is refused, not compared as the current one
+    carey_manifest = json.loads((carey_dir / "manifest.json").read_text())
+    problem = carey_rule_problem(carey_manifest.get("settings", {}))
+    if problem is not None:
+        sys.exit(f"--carey-run-id {args.carey_run_id}: {problem}")
     settings = run_settings(args.carey_run_id, args.memoryless_run_id)
     epochs = select_analyzed_epochs(args)
     if not epochs:

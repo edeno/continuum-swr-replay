@@ -2,10 +2,11 @@
 """Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
 ``Carey_candidate_detector`` from ``ripple_detection`` at its pinned commit, in
-the package's default Hilbert configuration with tetrodes as units
-(``swr_detectors.CAREY_SETTINGS``), run by ``run_carey_detector`` on the SWR
-runner's inputs. Its four adaptations of the published detector are recorded
-in the run's settings (``ADAPTATIONS``). Design:
+the package's default Hilbert configuration with tetrodes as units, one ripple
+channel and the theta gate (``swr_detectors.CAREY_SETTINGS``), run by
+``run_carey_detector`` on the SWR runner's inputs. Its four adaptations of the
+published detector are recorded in the run's settings (``ADAPTATIONS``), with
+the rule a reader checks a run against (``swr_detectors.carey_rule``). Design:
 ``docs/design/replay_detection_comparison/03-inventory-comparison.md``.
 
 Per epoch:
@@ -18,6 +19,13 @@ Per epoch:
    times and of the kept band are the ones that run recorded
    (``input_sha256["time"]`` and ``["ripple_band"]``): the same inputs, byte
    for byte.
+   **One channel.** Carey reads one column of that band: the channel the SWR
+   run chose for Zugaro (``zugaro_channel``), a stand-in for the original's
+   channel picked by hand (``swr_detectors.CAREY_RIPPLE_CHANNEL_RULE``). The
+   epoch fails when the SWR run has no Zugaro channel or the band lacks it.
+   **Theta.** The raw LFP of the epoch's theta channel, the first electrode of
+   its ``theta_5_11`` band, at the band's samples (``get_theta_raw_lfp``). An
+   epoch with no theta channel fails; it is not run without the gate.
 2. **Speed.** ``head_speed`` is interpolated linearly onto the LFP times, NaN
    outside the position span, as the SWR runner interpolates it.
 3. **Artifacts.** The mask is the configured artifact run's cores padded by
@@ -83,8 +91,9 @@ from continuum_swr_replay.analysis.detection.detection_inputs import (
     position_span_samples,
 )
 from continuum_swr_replay.analysis.detection.swr_detectors import (
-    CAREY_SETTINGS,
     carey_observed_stretches,
+    carey_ripple_channel,
+    carey_rule,
     run_carey_detector,
     tetrode_spike_counts,
 )
@@ -98,7 +107,10 @@ from continuum_swr_replay.analysis.event_definition.artifact_masks import (
 from continuum_swr_replay.data_loaders.epoch_register import (
     epochs_to_run,
 )
-from continuum_swr_replay.data_loaders.lfp import get_ripple_band_inputs
+from continuum_swr_replay.data_loaders.lfp import (
+    get_ripple_band_inputs,
+    get_theta_raw_lfp,
+)
 from continuum_swr_replay.data_loaders.position import (
     get_epoch_position_info,
 )
@@ -134,14 +146,15 @@ DESIGN_SPEC = "docs/design/replay_detection_comparison/03-inventory-comparison.m
 
 CONFIGURATION = (
     "the package's default Hilbert configuration of Carey_candidate_detector, "
-    "with tetrodes as units"
+    "with tetrodes as units, one ripple channel and the theta gate"
 )
 ADAPTATIONS = (
     "a tetrode's multiunit train is one unit",
     "the Hilbert ripple score, not the published spectral one",
-    "the stored 150-250 Hz band averaged over the R-T kept tetrodes, not one "
-    "140-250 Hz channel",
-    "no theta restriction",
+    "one channel of the stored 150-250 Hz band, the SWR run's Zugaro channel "
+    "standing in for the original's 140-250 Hz channel picked by hand",
+    "the theta gate's z-score is over the epoch's samples less the unobserved "
+    "ones, not over the whole recording",
 )
 """Where this run departs from the published detector."""
 GRID = (
@@ -157,7 +170,9 @@ def swr_run_inputs(identifier: str) -> dict[str, Any]:
     """What the SWR source run read for the epoch.
 
     ``swr_source.ripple_power_inputs`` (the band's and the kept electrodes, the
-    rate and the position span), with the run's ``input_sha256`` record.
+    rate and the position span), with the run's ``input_sha256`` record and
+    the electrode it chose for Zugaro (``zugaro_channel_id``, None when it
+    chose none).
 
     Raises
     ------
@@ -165,8 +180,10 @@ def swr_run_inputs(identifier: str) -> dict[str, Any]:
         If the run does not serve the epoch.
     """
     inputs = swr_source.ripple_power_inputs(identifier)
+    record = swr_source.swr_inventory_record(identifier)
     with_hashes: dict[str, Any] = inputs | {
-        "input_sha256": swr_source.swr_inventory_record(identifier)["input_sha256"]
+        "input_sha256": record["input_sha256"],
+        "zugaro_channel_id": record["zugaro_channel"]["electrode_id"],
     }
     return with_hashes
 
@@ -206,6 +223,7 @@ def _detect(
     fetch_position: Callable,
     fetch_swr_inputs: Callable,
     fetch_marks: Callable,
+    fetch_theta: Callable,
 ) -> tuple[dict, dict[str, pd.DataFrame]]:
     """One epoch's record, and its tables to write (none for a failed epoch)."""
     identifier = swr_source.swr_epoch_id(nwb_file_name, epoch_name)
@@ -251,6 +269,16 @@ def _detect(
                 "input_sha256": input_sha256,
                 "swr_input_sha256": dict(swr_run["input_sha256"]),
             }, {}
+    channel_id = swr_run["zugaro_channel_id"]
+    if channel_id is None:
+        reason = (
+            f"SWR run {swr_run_id} chose no Zugaro channel, which Carey's one "
+            "ripple channel stands in for."
+        )
+        return {"status": "failed", "reason": reason}, {}
+    ripple_channel = carey_ripple_channel(ripple_band, kept_ids, int(channel_id))
+    theta = fetch_theta(nwb_file_name, epoch_name, time)
+    theta_lfp = np.asarray(theta["theta_lfp"], dtype=np.float64)
 
     artifact_mask = epoch_artifact_intervals(artifact_dir, identifier)
     unobserved = interval_mask(time, artifact_mask)
@@ -272,11 +300,12 @@ def _detect(
     spike_counts = tetrode_spike_counts(spike_times, time)
     events = run_carey_detector(
         time,
-        ripple_band,
+        ripple_channel,
         spike_counts,
         speed,
         sampling_frequency,
         unobserved=unobserved,
+        theta_lfp=theta_lfp,
     )
 
     record: dict[str, Any] = {
@@ -295,6 +324,19 @@ def _detect(
         "seconds_outside_decode_span": int(np.count_nonzero(outside_decode))
         / sampling_frequency,
         "input_sha256": input_sha256,
+        "ripple_channel": {
+            "electrode_id": int(channel_id),
+            "sha256": array_sha256(ripple_channel),
+        },
+        "theta": {
+            name: theta[name]
+            for name in ("electrode_id", "reference_id", "lfp_merge_id")
+        }
+        | {
+            "band_filter_name": theta["band_filter_name"],
+            "sha256": array_sha256(theta_lfp),
+            "n_nonfinite": int(np.count_nonzero(~np.isfinite(theta_lfp))),
+        },
         "marks": marks["record"]
         | {"sha256": marks_sha256(spike_times, spike_waveform_features)},
         "artifacts": {
@@ -314,7 +356,10 @@ def _detect(
     )
 
     observed = observation_table(
-        time, carey_observed_stretches(time, ripple_band, spike_counts, unobserved)
+        time,
+        carey_observed_stretches(
+            time, ripple_channel, spike_counts, theta_lfp, unobserved
+        ),
     )
     stamp = {
         "produced_by": PRODUCED_BY,
@@ -336,6 +381,7 @@ def run_epoch(
     fetch_position: Callable = get_epoch_position_info,
     fetch_swr_inputs: Callable = swr_run_inputs,
     fetch_marks: Callable = decode_marks,
+    fetch_theta: Callable = get_theta_raw_lfp,
     run_id: str | None = None,
     artifact_dir: Path | None = None,
 ) -> dict:
@@ -357,6 +403,9 @@ def run_epoch(
         ``(epoch_id) -> dict``, as ``swr_run_inputs`` returns it.
     fetch_marks : Callable, optional
         ``(epoch_id) -> dict``, as ``decode_marks`` returns it.
+    fetch_theta : Callable, optional
+        ``(nwb_file_name, epoch_name, time) -> dict``, as
+        ``get_theta_raw_lfp`` returns it.
     run_id : str, optional
         Stamped on the tables; default ``output_dir.name``.
     artifact_dir : Path, optional
@@ -382,6 +431,7 @@ def run_epoch(
             fetch_position=fetch_position,
             fetch_swr_inputs=fetch_swr_inputs,
             fetch_marks=fetch_marks,
+            fetch_theta=fetch_theta,
         )
         record["outputs"] = replace_outputs(
             carey_output_paths(identifier, output_dir), tables
@@ -409,7 +459,8 @@ def summary(record: dict) -> str:
     return (
         f"{record['status']}: {record['n_events']} events "
         f"({record['n_dropped_overlapping_unobserved']} dropped as unobserved) "
-        f"on {len(record['electrode_ids'])} band tetrodes and "
+        f"on ripple channel {record['ripple_channel']['electrode_id']}, theta "
+        f"channel {record['theta']['electrode_id']} and "
         f"{record['n_multiunit_tetrodes']} multiunit tetrodes; "
         f"{record['wall_clock_s']:.0f} s, worker peak RSS "
         f"{record['worker_peak_rss_gib']:.1f} GiB"
@@ -445,7 +496,7 @@ def run_settings(provenance: dict, artifact_run_id: str | None) -> dict:
         {
             "detector": "Carey_candidate_detector",
             "configuration": CONFIGURATION,
-            "carey_settings": CAREY_SETTINGS,
+            **carey_rule(),
             "adaptations": ADAPTATIONS,
             "ripple_detection_commit": provenance["ripple_detection_commit"],
             "swr_run_id": paths.SWR_INVENTORY_RUN,

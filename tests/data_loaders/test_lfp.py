@@ -729,3 +729,73 @@ def test_ripple_band_inputs_refuse_misaligned_inputs(fake_spyglass, breakage, me
 
     with pytest.raises(ValueError, match=message):
         lfp.get_ripple_band_inputs(_NWB_FILE_NAME, "02_r1")
+
+
+# --- get_theta_raw_lfp, against the same stand-ins ---------------------------
+
+_THETA_KEY = _BAND_KEY | {"filter_name": "theta_5_11"}
+
+
+def _theta_fakes(fakes, *, keys, reference_id=-1):
+    """The theta band: first electrode 5, read from the raw LFP of ``fakes``."""
+    fakes.band_v1.fetch_results[("KEY",)] = keys
+    fakes.band_v1.nwb = {
+        "lfp_band": SimpleNamespace(electrodes=SimpleNamespace(data=np.array([5, 8])))
+    }
+    fakes.band_electrode.fetch1_results[("reference_elect_id",)] = reference_id
+    return fakes
+
+
+def test_rows_at_times_finds_each_time_and_refuses_one_off_the_grid():
+    timestamps = 100.0 + np.arange(10) / 1000
+
+    np.testing.assert_array_equal(
+        lfp.rows_at_times(timestamps, timestamps[[2, 3, 7]]), [2, 3, 7]
+    )
+    with pytest.raises(ValueError, match="1 of the 2 times are not samples"):
+        lfp.rows_at_times(timestamps, np.array([timestamps[1], 100.0005]))
+    with pytest.raises(ValueError, match="1 of the 1 times"):
+        lfp.rows_at_times(timestamps, np.array([200.0]))
+
+
+@pytest.mark.parametrize("reference_id", [-1, 8])
+def test_theta_raw_lfp_is_the_first_theta_electrode_at_the_given_samples(
+    fake_spyglass, reference_id
+):
+    """Electrode 5 (raw column 2), referenced as make references it, read from
+    the LFP the theta band was filtered from, at the ripple band's samples."""
+    fakes = _theta_fakes(fake_spyglass, keys=[_THETA_KEY], reference_id=reference_id)
+    time = fakes.raw.timestamps[1:9]
+
+    theta = lfp.get_theta_raw_lfp(_NWB_FILE_NAME, "02_r1", time)
+
+    assert fakes.band_v1.restrictions[0] == lfp.theta_band_restriction(
+        _NWB_FILE_NAME, "02_r1"
+    )
+    assert fakes.band_electrode.restrictions == [_THETA_KEY | {"electrode_id": 5}]
+    assert fakes.lfp_output.restrictions == [_LFP_KEY]
+    expected = fakes.raw.data[1:9, 2].astype(np.float64)
+    if reference_id != -1:
+        expected = expected - fakes.raw.data[1:9, 0].astype(np.float64)
+    assert theta["theta_lfp"].dtype == np.float64
+    np.testing.assert_array_equal(theta["theta_lfp"], expected)
+    assert theta["electrode_id"] == 5
+    assert theta["reference_id"] == reference_id
+    assert theta["lfp_merge_id"] == _BAND_KEY["lfp_merge_id"]
+    assert theta["band_filter_name"] == "theta_5_11"
+
+
+def test_an_epoch_without_one_theta_band_has_no_theta_channel(fake_spyglass):
+    _theta_fakes(fake_spyglass, keys=[])
+
+    with pytest.raises(lfp.NoThetaChannelError, match="0 theta_5_11 bands"):
+        lfp.get_theta_raw_lfp(_NWB_FILE_NAME, "02_r1", fake_spyglass.raw.timestamps)
+
+
+def test_theta_at_times_the_raw_lfp_lacks_is_refused(fake_spyglass):
+    fakes = _theta_fakes(fake_spyglass, keys=[_THETA_KEY])
+
+    with pytest.raises(ValueError, match="not samples of the raw LFP"):
+        lfp.get_theta_raw_lfp(
+            _NWB_FILE_NAME, "02_r1", fakes.raw.timestamps[1:9] + 0.0005
+        )

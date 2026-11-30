@@ -30,6 +30,7 @@ import pytest
 
 import scripts.detector_comparison.run_inventory_comparison as runner
 from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule
 from continuum_swr_replay.analysis.detector_comparison import (
     epoch_comparison,
     inventory_run,
@@ -160,7 +161,7 @@ def write_carey_run(root: Path) -> None:
             },
         }
     (directory / "manifest.json").write_text(
-        json.dumps({"run_id": CAREY_RUN, "epochs": records})
+        json.dumps({"run_id": CAREY_RUN, "settings": carey_rule(), "epochs": records})
     )
 
 
@@ -768,10 +769,34 @@ def test_a_rerun_under_other_settings_is_refused(run, inputs):
     other = carey_root() / "careyrun02"
     other.mkdir()
     (other / "manifest.json").write_text(
-        json.dumps({"run_id": "careyrun02", "epochs": {}})
+        json.dumps({"run_id": "careyrun02", "settings": carey_rule(), "epochs": {}})
     )
     changed = [*ARGS]
     changed[changed.index(CAREY_RUN)] = "careyrun02"
 
     with pytest.raises(SystemExit, match="other settings"):
         runner.main([*changed, "--epoch-id", WORKED])
+
+
+def test_a_carey_run_made_before_the_theta_gate_is_refused(run, inputs):
+    """Run fa6537e48bcf's settings: no theta settings, no channel rule, no
+    theta source. The comparison refuses it before reading any epoch."""
+    old = carey_root() / "careyrun_old"
+    old.mkdir()
+    rule = carey_rule()
+    settings = {
+        "carey_settings": {
+            name: value
+            for name, value in rule["carey_settings"].items()
+            if not name.startswith("theta")
+        },
+        "adaptations": ["no theta restriction"],
+    }
+    (old / "manifest.json").write_text(
+        json.dumps({"run_id": "careyrun_old", "settings": settings, "epochs": {}})
+    )
+    changed = [*ARGS]
+    changed[changed.index(CAREY_RUN)] = "careyrun_old"
+
+    with pytest.raises(SystemExit, match="made by another rule"):
+        runner.main([*changed, "--run-id", "comparison_old", "--epoch-id", WORKED])

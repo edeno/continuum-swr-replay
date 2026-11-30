@@ -1,8 +1,10 @@
 """Carey's candidate detector on one epoch's shared inputs.
 
 The settings are the package defaults; a tetrode's multiunit train is one
-unit, binned onto the LFP's samples by the MUA rule; the artifact mask is
-left out of the joint score's scaling, and the events it overlaps are dropped.
+unit, binned onto the LFP's samples by the MUA rule; the ripple signal is one
+channel; the theta gate reads one raw theta channel; the artifact mask is
+left out of the joint score's and the theta envelope's scaling, and the events
+it overlaps are dropped.
 """
 
 from __future__ import annotations
@@ -22,7 +24,11 @@ from continuum_swr_replay.analysis.detection import swr_detectors
 from continuum_swr_replay.analysis.detection.swr_detectors import (
     CAREY_SETTINGS,
     DETECTOR_SETTINGS,
+    MissingCareyInputError,
     carey_observed_stretches,
+    carey_ripple_channel,
+    carey_rule,
+    carey_rule_problem,
     run_carey_detector,
     tetrode_spike_counts,
 )
@@ -42,12 +48,31 @@ TETRODE_RATE_HZ = (10.0, 40.0)
 At these rates the 30 s session gives exactly the five injected events and no
 spurious one (the package's default 0.5-5 Hz units at 20 units give 13)."""
 
-INPUT_PARAMETERS = frozenset(
-    {"theta_lfp", "theta_band", "theta_threshold", "ripple_score", "normalization_mask"}
-)
-"""Keyword parameters that are inputs, not settings: no theta channel is given,
-so its band and threshold do not apply; the ripple score is formed from the
-band; the normalization mask comes from the artifact mask."""
+INPUT_PARAMETERS = frozenset({"theta_lfp", "ripple_score", "normalization_mask"})
+"""Keyword parameters that are inputs, not settings: the theta channel is an
+input of each epoch; the ripple score is formed from the band; the
+normalization mask comes from the artifact mask."""
+
+THETA_HZ = 8.0
+"""The planted theta's frequency, inside the gate's 6-10 Hz band."""
+
+QUIET_THETA_AMPLITUDE = 0.1
+"""The theta channel's background: an 8 Hz sine whose amplitude changes by
+10 % over 20 s, so its envelope's z-score stays within +/-1.5 and no sample
+is at or above the threshold of 2."""
+
+
+def _theta(time: NDArray, strong: list[tuple[float, float]]) -> NDArray:
+    """A raw theta channel: the quiet background, and amplitude 1 inside ``strong``.
+
+    ``strong`` holds ``(start_s, end_s)`` windows on the time of the record's
+    first sample.
+    """
+    elapsed = time - time[0]
+    amplitude = QUIET_THETA_AMPLITUDE * (1 + 0.1 * np.sin(2 * np.pi * elapsed / 20.0))
+    for start_s, end_s in strong:
+        amplitude[(elapsed >= start_s) & (elapsed <= end_s)] = 1.0
+    return amplitude * np.sin(2 * np.pi * THETA_HZ * elapsed)
 
 
 def _spike_times(multiunit: NDArray, time: NDArray) -> list[NDArray]:
@@ -71,7 +96,10 @@ def _simulated_epoch() -> SimpleNamespace:
     )
     return SimpleNamespace(
         time=time,
-        band=filter_ripple_band(session.lfps, sampling_frequency=FS),
+        # one channel, as Carey reads: of the four simulated, the second gives
+        # exactly the five injected events and no spurious one
+        band=filter_ripple_band(session.lfps, sampling_frequency=FS)[:, [1]],
+        theta=_theta(time, []),
         spike_times=_spike_times(session.multiunit, time),
         multiunit=session.multiunit,
         speed=session.speed,
@@ -163,6 +191,7 @@ def test_finds_the_injected_events_each_with_five_active_tetrodes():
         epoch.speed,
         FS,
         unobserved=_no_mask(epoch.time.size),
+        theta_lfp=epoch.theta,
     )
 
     assert isinstance(events, pd.DataFrame)
@@ -189,11 +218,18 @@ def test_the_mask_leaves_the_scaling_and_drops_what_it_overlaps(monkeypatch):
     monkeypatch.setattr(swr_detectors, "Carey_candidate_detector", spy)
 
     events = run_carey_detector(
-        epoch.time, epoch.band, counts, epoch.speed, FS, unobserved=unobserved
+        epoch.time,
+        epoch.band,
+        counts,
+        epoch.speed,
+        FS,
+        unobserved=unobserved,
+        theta_lfp=epoch.theta,
     )
 
     (settings,) = calls
     np.testing.assert_array_equal(settings.pop("normalization_mask"), ~unobserved)
+    np.testing.assert_array_equal(settings.pop("theta_lfp"), epoch.theta)
     assert settings == CAREY_SETTINGS
     assert isinstance(events, pd.DataFrame)
     assert len(events) == len(INJECTED_RIPPLE_TIMES) - 1
@@ -214,10 +250,17 @@ def test_no_event_spans_a_nan_stretch_or_a_gap_and_neither_is_observed():
     counts = tetrode_spike_counts(epoch.spike_times, time)
     unobserved = _no_mask(time.size)
 
+    theta = epoch.theta[keep]
     events = run_carey_detector(
-        time, band, counts, epoch.speed[keep], FS, unobserved=unobserved
+        time,
+        band,
+        counts,
+        epoch.speed[keep],
+        FS,
+        unobserved=unobserved,
+        theta_lfp=theta,
     )
-    stretches = carey_observed_stretches(time, band, counts, unobserved)
+    stretches = carey_observed_stretches(time, band, counts, theta, unobserved)
 
     assert isinstance(events, pd.DataFrame)
     assert not _overlapping(events, 9.9, 10.1).any()
@@ -243,16 +286,175 @@ def test_observed_stretches_drop_short_blocks_and_the_mask():
     the mask is still observed.
     """
     time = np.arange(1_000) / FS
-    band = np.ones((1_000, 2))
+    band = np.ones((1_000, 1))
     band[100] = np.nan  # rows 0-99 stay, a 100-sample block
     band[110] = np.nan  # rows 101-109: 9 samples, under the 20 the minimum spans
     counts = np.zeros((1_000, 5), dtype=int)
+    theta = np.ones(1_000)
     unobserved = np.zeros(1_000, dtype=bool)
     unobserved[500:990] = True  # leaves rows 990-999, 10 samples
 
-    stretches = carey_observed_stretches(time, band, counts, unobserved)
+    stretches = carey_observed_stretches(time, band, counts, theta, unobserved)
 
     np.testing.assert_array_equal(stretches, [[0, 100], [111, 500], [990, 1_000]])
+
+
+def test_a_short_theta_run_is_not_observed():
+    """The theta filter needs more than its pad length (15 samples): a run of
+    finite theta samples no longer than that is missing to the detector, and
+    so is a NaN theta sample."""
+    time = np.arange(1_000) / FS
+    band = np.ones((1_000, 1))
+    counts = np.zeros((1_000, 5), dtype=int)
+    theta = np.ones(1_000)
+    theta[[200, 216]] = np.nan  # rows 201-215: 15 samples, too short to filter
+    unobserved = np.zeros(1_000, dtype=bool)
+
+    stretches = carey_observed_stretches(time, band, counts, theta, unobserved)
+
+    np.testing.assert_array_equal(stretches, [[0, 200], [217, 1_000]])
+
+
+# ---------------------------------------------------------------------------
+# The theta gate
+# ---------------------------------------------------------------------------
+
+
+def _detect_with_theta(theta: NDArray, unobserved: NDArray | None = None):
+    epoch = _simulated_epoch()
+    counts = tetrode_spike_counts(epoch.spike_times, epoch.time)
+    return run_carey_detector(
+        epoch.time,
+        epoch.band,
+        counts,
+        epoch.speed,
+        FS,
+        unobserved=_no_mask(epoch.time.size) if unobserved is None else unobserved,
+        theta_lfp=theta,
+    )
+
+
+def test_a_candidate_during_strong_theta_is_not_accepted():
+    """Strong theta over 14-16 s (2 of 30 s: z about 3.7) removes the 15 s
+    event alone; with the quiet channel it is found."""
+    epoch = _simulated_epoch()
+
+    quiet = _detect_with_theta(_theta(epoch.time, []))
+    strong = _detect_with_theta(_theta(epoch.time, [(14.0, 16.0)]))
+
+    assert isinstance(quiet, pd.DataFrame) and isinstance(strong, pd.DataFrame)
+    assert _overlapping(quiet, 14.9, 15.1).sum() == 1
+    assert not _overlapping(strong, 13.0, 17.0).any()
+    assert len(strong) == len(quiet) - 1
+
+
+def test_the_theta_z_score_is_over_the_whole_record_given():
+    """The same strong theta at 14-16 s, and more of it at 0.5-4 s and 26-29.5 s:
+    9 of the 30 s are strong, so their z-score is about 1.5, under 2, and the
+    15 s event is kept. Theta far from it decides its fate, so the statistics
+    are those of the whole record."""
+    epoch = _simulated_epoch()
+
+    events = _detect_with_theta(
+        _theta(epoch.time, [(0.5, 4.0), (14.0, 16.0), (26.0, 29.5)])
+    )
+
+    assert isinstance(events, pd.DataFrame)
+    assert _overlapping(events, 14.9, 15.1).sum() == 1
+
+
+def test_masked_samples_leave_the_theta_z_score():
+    """As the package treats them: the unobserved samples are out of the theta
+    envelope's mean and standard deviation (``normalization_mask``). Masking
+    the far theta leaves 2 strong seconds in 21.5, so the 15 s event is
+    removed again."""
+    epoch = _simulated_epoch()
+    elapsed = epoch.time - epoch.time[0]
+    unobserved = ((elapsed >= 0.5) & (elapsed <= 4.0)) | (
+        (elapsed >= 26.0) & (elapsed <= 29.5)
+    )
+
+    events = _detect_with_theta(
+        _theta(epoch.time, [(0.5, 4.0), (14.0, 16.0), (26.0, 29.5)]), unobserved
+    )
+
+    assert isinstance(events, pd.DataFrame)
+    assert not _overlapping(events, 13.0, 17.0).any()
+    assert _overlapping(events, 9.9, 10.1).sum() == 1
+
+
+@pytest.mark.parametrize("theta", [None, "all_nan"])
+def test_an_epoch_with_no_theta_signal_is_refused(theta):
+    """Not run without the gate: no theta channel, or one with no finite sample."""
+    epoch = _simulated_epoch()
+    if theta == "all_nan":
+        theta = np.full(epoch.time.size, np.nan)
+
+    with pytest.raises(MissingCareyInputError, match="theta"):
+        _detect_with_theta(theta)
+
+
+# ---------------------------------------------------------------------------
+# One ripple channel
+# ---------------------------------------------------------------------------
+
+
+def test_more_than_one_ripple_channel_is_refused():
+    epoch = _simulated_epoch()
+    counts = tetrode_spike_counts(epoch.spike_times, epoch.time)
+
+    with pytest.raises(MissingCareyInputError, match="one ripple channel"):
+        run_carey_detector(
+            epoch.time,
+            np.column_stack([epoch.band[:, 0], epoch.band[:, 0]]),
+            counts,
+            epoch.speed,
+            FS,
+            unobserved=_no_mask(epoch.time.size),
+            theta_lfp=epoch.theta,
+        )
+
+
+def test_the_ripple_channel_is_exactly_the_given_electrodes_column():
+    band = np.arange(12, dtype=float).reshape(4, 3)
+
+    column = carey_ripple_channel(band, np.array([2, 5, 9]), 5)
+
+    np.testing.assert_array_equal(column, band[:, [1]])
+
+
+def test_a_ripple_channel_not_in_the_band_is_refused():
+    with pytest.raises(MissingCareyInputError, match="electrode 7"):
+        carey_ripple_channel(np.zeros((4, 3)), np.array([2, 5, 9]), 7)
+
+
+# ---------------------------------------------------------------------------
+# The rule a Carey run is checked against
+# ---------------------------------------------------------------------------
+
+
+def test_a_run_made_by_the_current_rule_passes():
+    assert carey_rule_problem(carey_rule()) is None
+
+
+def test_a_run_without_the_theta_gate_or_the_one_channel_is_refused():
+    """The settings of run fa6537e48bcf, made before the gate: no theta
+    settings, no channel rule and no theta source."""
+    old = {
+        "carey_settings": {
+            name: value
+            for name, value in carey_rule()["carey_settings"].items()
+            if name not in ("theta_band", "theta_threshold")
+        },
+        "adaptations": ["no theta restriction"],
+    }
+
+    problem = carey_rule_problem(old)
+
+    assert problem is not None
+    assert "carey_settings" in problem
+    assert "ripple_channel_rule" in problem
+    assert "theta_source" in problem
 
 
 # ---------------------------------------------------------------------------
@@ -282,6 +484,7 @@ def test_too_few_tetrodes_or_no_spikes_is_the_package_error(
         epoch.speed,
         FS,
         unobserved=_no_mask(epoch.time.size),
+        theta_lfp=epoch.theta,
     )
 
     assert isinstance(result, ValueError)
