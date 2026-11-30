@@ -415,6 +415,7 @@ def _reml_derivatives(lik, X, y, aux, weight, beta, A):
             np.float64(0.5),
             np.float64(1.0),
             np.array([2.0, 2.0]),
+            np.arange(2),
         )
         return [np.asarray(v) for v in outputs]
 
