@@ -677,3 +677,10 @@ def test_stop_cohort_counts_divide_the_stops_by_occupancy_and_stay():
         "n_mixed_with_stay": 1,
         "n_at_well_with_stay": 1,
     }
+
+
+def test_stop_cohort_counts_refuses_a_table_without_its_columns():
+    stops = pd.DataFrame({"occupancy_state": ["at_well"], "is_stay": [1.0]})
+    for column in ("occupancy_state", "is_stay"):
+        with pytest.raises(ValueError, match=column):
+            stop_cohort_counts(stops.drop(columns=column))

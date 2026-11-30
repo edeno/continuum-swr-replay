@@ -42,6 +42,7 @@ from continuum_swr_replay.analysis.shared_statistics import (
     benjamini_hochberg,
     signed_rank_p,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import TRACK_SEGMENT_TO_PATCH
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
@@ -904,7 +905,13 @@ def stop_cohort_counts(stops: pd.DataFrame) -> dict[str, int]:
         - ``n_mixed``: mixed stops.
         - ``n_mixed_with_stay``: mixed stops with an ``is_stay``.
         - ``n_at_well_with_stay``: at-well stops with an ``is_stay``.
+
+    Raises
+    ------
+    ValueError
+        If ``stops`` lacks ``occupancy_state`` or ``is_stay``.
     """
+    require_columns(stops, ["occupancy_state", "is_stay"], "the stops")
     anchored, report = select_stop_cohort(stops, cohort="at_well")
     occupancy = stops["occupancy_state"]
     has_stay = stops["is_stay"].notna()
