@@ -66,6 +66,7 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D31 | The event-history terms count the past events of the VISIT, not every past event of the same period of immobility | 18:14: "3. visit events" (to: "every past event in the same period of immobility, also one that happened just before the animal poked in. The other option is to count only events inside the visit.") |
 | D32 | For the rule-change and patch-switch terms, the visits before the first real change of a session are neutral | 18:14: "neutral - the curve applies only after a real change." (after the author had described neutral as two parts: a level after a real change, and the curve) |
 | D33 | The event-history curves cover lags up to 5 s; an event that ended more than 5 s before has no effect in the model | 18:14: "2. would 10 s be longer than most stops?"; 18:39: "ok" (to the author's counts, 31 % of visits longer than 5 s and 1.4 % longer than 10 s, and "Do you agree with 5 s?") |
+| D34 | The held-out comparison holds out short blocks of 5 consecutive visits, spread over each session | 2026-11-30 03:39: "Short blocks of 5 is fine" (to the author's table of the gain with nothing planted for single visits, blocks of 5, 10 and 20 and one long piece, and the recommendation of blocks of 5) |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
@@ -84,8 +85,7 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
   (confirmed by the review's derivation and its runs with the true model: 0.050 +/- 0.011 rejected at 0.5/s,
   simulation). (e) The drop that the event rule gives before leaving also has a blocking part (a lost event
   still occupies at-risk time): counted if the lost events' times can be read, else stated as a lower bound.
-  OPEN WITH THE LEAD (asked 2026-11-29 23:40): which visits are held out; the author recommends short blocks
-  of consecutive visits (built as the setting `block_visits`, default 10 pending the lead).
+  The fold rule was the lead's to decide: D34 (blocks of 5 visits; `block_visits`).
 - R18. Step 2's readings (2026-11-29, the briefs of the four workers; each is a setting or one function, told
   to the lead when its first table is shown): 5 folds; a fold's fit holds the penalties of the full-data fit of
   the unit's animal (the rule of R12; a setting allows the REML search in each fold); the held-out score is nats

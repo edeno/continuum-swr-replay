@@ -284,15 +284,16 @@ def _spec(model: str | SeriesModel) -> SeriesModel:
 # --- The settings and the folds --------------------------------------------------
 
 
-#: The default block length of the folds, in visits: the author's number,
-#: pending the lead's decision of the fold rule.
-BLOCK_VISITS = 10
+#: The default block length of the folds, in visits: the lead's decision
+#: (2026-11-30, short blocks of 5 visits).
+BLOCK_VISITS = 5
 
 
 @dataclass(frozen=True)
 class HeldoutSettings:
     """The settings of the held-out comparison (the author's choices of the
-    coordinator of the work; the fold rule is pending the lead).
+    coordinator of the work, but the fold rule, short blocks of 5 visits,
+    which is the lead's decision).
 
     Attributes
     ----------

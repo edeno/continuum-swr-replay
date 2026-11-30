@@ -342,8 +342,9 @@ bins, visits).
   rule decides what the gain of a slow term means: with single visits, visit-to-visit noise that is
   correlated over a few visits gives a slow curve a positive gain with nothing planted; with one fifth
   per fold the curve must reach across a whole held-out part of the session (the study under
-  `.claude/research/2026-11-20-regression-prototypes/rate_heldout_folds/`). The default, 10 visits, is
-  the author's number, pending the lead's decision. The well balance of the project's fold rule is not
+  `.claude/research/2026-11-20-regression-prototypes/rate_heldout_folds/`). The default, 5 visits, is
+  the lead's decision (2026-11-30): in that study it is the shortest block that removes the false
+  gain of single visits, and longer blocks lower a slow term's gain further under slow noise. The well balance of the project's fold rule is not
   used: whole blocks in turn cannot be balanced by well.
 - The event history counts past events of the same visit only, so no history crosses a fold
   boundary; the outcomes of earlier visits (the reward-history curve) are observed covariates and are
@@ -367,8 +368,7 @@ bins, visits).
   without one are counted. `day_spread` gives the spread over the days inside each animal. Every score
   and gain carries the settings that made it (`n_folds`, `block_visits`, `penalties`).
 
-The choices of the coordinator of the work, not the lead's (settings, `HeldoutSettings`): 5 folds;
-blocks of 10 visits (pending the lead); the score in nats per held-out event; the penalties of the
+The choices of the coordinator of the work, not the lead's (settings, `HeldoutSettings`): 5 folds; the score in nats per held-out event; the penalties of the
 curves in a training fit. With `penalties="held"` each is held at the value the full-data fit of the
 unit's animal chose: one penalized fit per fold, but the full-data fit has seen the held-out rows, so
 the stiffness is not held out, and the leak favors the curve terms (simulation of the review, paired

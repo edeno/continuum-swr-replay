@@ -504,11 +504,16 @@ B4 = vr.MODELS["B4"]
 
 @pytest.mark.slow
 def test_the_gain_of_an_added_slope_is_not_positive_without_a_planted_effect():
-    """Nothing planted for the value: over six data sets the mean gain of the
-    value's slope is not above zero; with a planted slope it is above zero in
-    every one."""
+    """Nothing planted for the value: over twelve data sets the mean gain of
+    the value's slope is not above zero; with a planted slope it is above
+    zero in every one.
+
+    Twelve data sets, not six: one null gain is about 1 nat wide, so the mean
+    of six can be above zero by chance (simulation, blocks of 5 visits: the
+    first six of these seeds give +0.22, the twelve -0.37 with standard error
+    0.29; blocks of 10: -0.37 and -0.53 with standard error 0.23)."""
     spec = vr.on_b4("Q-value")
-    null = [_gain(_cohort(seed=100 + 7 * s), spec, B4).gain_nats for s in range(6)]
+    null = [_gain(_cohort(seed=100 + 7 * s), spec, B4).gain_nats for s in range(12)]
     assert np.mean(null) < 0.0
     planted = [
         _gain(_cohort(lambda r: 1.5 * r[VALUE], seed=200 + 7 * s), spec, B4)
