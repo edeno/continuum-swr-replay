@@ -253,6 +253,8 @@ def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(
     run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
     started = []
     monkeypatch.setattr(launch.subprocess, "run", lambda *a, **k: started.append(a))
+    # a machine of 32 cores, whatever cores the test process is given
+    monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(32)))
     launch.main(
         [
             "--run-dir",
