@@ -1562,17 +1562,16 @@ What is built (`analysis/replay_models/rate/visit_covariates.py`, `visit_rate.py
   the unit's bins, with the weak penalty in that unit; `visit_rate.slope_readings` gives them per that SD,
   per raw unit and per SD of the unit's visits. Which scale is reported is the lead's choice, open.
 
-- Under `"neutral"` each count curve has a level: a 0/1 term "after the session's first real rule change"
+- Each count curve has a level: a 0/1 term "after the session's first real rule change"
   ("after its first patch switch") with the weak penalty, and the curve centered over the rows where it
   applies, as `rew` and `s(t_arr, by = rew)`; the reader gives the total effect (level plus curve) with its
   band, and the level alone (`visit_rate_statistics.count_effect_curves`). Without the level a lasting step
   after a change had nowhere to go (the review's probe: a planted step of +0.5 left a curve of range 0.07);
-  with it the step is recovered. Under `"from_session_start"` the curve applies everywhere and has no level.
-- What each setting can tell apart: under `"from_session_start"` the rule-change count is the visit index
-  plus a constant in the session's first block (about 37 % of visits), so in the joint model
-  `s(since_rule_change)` and `s(trial)` are the same curve there, and Q-rule-change alone measures the drift
-  in part; under `"neutral"` the level after a change is told apart from the drift only by the jump at the
-  change.
+  with it the step is recovered.
+- What the form can tell apart: the level after a change is told apart from the drift only by the jump at
+  the change. The form not built (the curve from the session's start) would have made the rule-change count
+  the visit index plus a constant in the session's first block (about 37 % of visits), so that in the joint
+  model `s(since_rule_change)` and `s(trial)` were the same curve there.
 - The neutral filling is not neutral in content: the filled visits are almost all omissions (99.6 %), and
   omission visits have a lower mean value than rewarded ones (0.470 against 0.563, design counts of the
   review), so the filled value (the unit's mean) is a little high for them; they are about 0.5 % of visits.
@@ -1583,10 +1582,12 @@ What is built (`analysis/replay_models/rate/visit_covariates.py`, `visit_rate.py
 - The drift's range is 0 to 300 visits (the largest visit index of the analyzed visits is 279), the knots
   20 visits apart as before: the author's number.
 
-**Undecided, for the lead:** how the two curves treat the visits before the session's first real rule
-change (about a third of the visits) and before its first patch switch: `"neutral"` (the curve applies
-only after it) or `"from_session_start"`. Both are built as one setting (`VisitRateSettings.first_segment`);
-its default is `UNDECIDED`, under which the builder refuses Q-rule-change and Q-patch-switch.
+**Decided (D32 of the plan; lead, 2026-11-29, 18:14):** "neutral - the curve applies only after a real
+change." (to: the curve applies only after the session's first real rule change (or patch switch), the
+earlier visits staying in the model with no contribution, described to the lead as the two-part form, a
+level after a real change plus the curve; or the curve from the session's start). Built for both terms
+as the only form: the setting that held both forms (`first_segment`, with an undecided default that
+refused the two models) is removed, and with it the form from the session's start.
 
 ## 10. Left to the builder
 

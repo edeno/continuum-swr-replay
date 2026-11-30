@@ -43,8 +43,7 @@ CLOCKS = scenarios.PlantedClocks(
     leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
 )
 LOG_RATIO = float(np.log(1.5))
-NEUTRAL = vr.VisitRateSettings(fit_by="animal", first_segment="neutral")
-FROM_START = vr.VisitRateSettings(fit_by="animal", first_segment="from_session_start")
+NEUTRAL = vr.VisitRateSettings(fit_by="animal")
 QUESTIONS = (
     "Q-value",
     "Q-surprise",
@@ -193,11 +192,12 @@ def test_the_question_models_of_the_table_still_need_the_history_terms():
 
 
 @pytest.mark.parametrize("question", ["Q-rule-change", "Q-patch-switch"])
-def test_a_count_curve_is_refused_until_its_first_segment_is_given(question):
-    with pytest.raises(vr.UndecidedError, match="first_segment"):
-        vr.model_terms(vr.on_b4(question), vr.VisitRateSettings())
-    for settings in (NEUTRAL, FROM_START):
-        vr.model_terms(vr.on_b4(question), settings)
+def test_a_count_curve_builds_with_the_default_settings(question):
+    """The lead's decision (2026-11-29): the curve applies only after a real
+    change; there is no setting to give."""
+    vr.model_terms(vr.on_b4(question), vr.VisitRateSettings())
+    assert not hasattr(vr, "UNDECIDED")
+    assert "first_segment" not in vr.VisitRateSettings.__dataclass_fields__
 
 
 def test_the_design_builder_checks_what_a_term_builds(monkeypatch):
@@ -226,8 +226,7 @@ def test_a_built_column_the_catalog_does_not_know_is_refused(monkeypatch):
         vr.model_terms(vr.on_b4("Q-uncertainty"), NEUTRAL)
 
 
-@pytest.mark.parametrize("settings", [NEUTRAL, FROM_START], ids=["neutral", "start"])
-def test_every_built_terms_columns_map_to_a_timing_class(settings):
+def test_every_built_terms_columns_map_to_a_timing_class():
     """Every column a built term reads is cataloged, or derived by the
     explicit map ``DERIVED_TIMING`` from cataloged columns."""
     from continuum_swr_replay.analysis.replay_models.covariate_timing import (
@@ -237,7 +236,7 @@ def test_every_built_terms_columns_map_to_a_timing_class(settings):
     for key, definition in vr.TERMS.items():
         if definition.build is None:
             continue
-        atoms = vr.timing_atoms(definition.build(settings))
+        atoms = vr.timing_atoms(definition.build(NEUTRAL))
         assert set(atoms) <= KNOWN_ATOMS, key
     for column, atoms in vr.DERIVED_TIMING.items():
         assert set(atoms) <= KNOWN_ATOMS, column
@@ -280,19 +279,15 @@ def test_a_missing_value_is_the_units_mean_and_is_counted():
     )
 
 
-def test_a_count_curve_applies_after_the_first_change_or_from_the_start():
+def test_a_count_curve_applies_after_the_first_change_only():
     cohort = _cohort(n_visits=60, missing=(59,))
     _, (neutral, record) = _unit(cohort, "Q-rule-change", NEUTRAL)
-    _, (start, _) = _unit(cohort, "Q-rule-change", FROM_START)
-    a, b = (pd.concat(r.values(), ignore_index=True) for r in (neutral, start))
+    a = pd.concat(neutral.values(), ignore_index=True)
     applies = vr.APPLIES[SINCE_RULE_CHANGE]
     before = a["well_visit_id"] < 40
     missing = a["well_visit_id"] == 59
     assert (a.loc[before | missing, applies] == 0).all()
     assert (a.loc[~before & ~missing, applies] == 1).all()
-    assert (b.loc[missing, applies] == 0).all() and (
-        b.loc[~missing, applies] == 1
-    ).all()
     np.testing.assert_allclose(
         a[vr.LOG_COUNT[SINCE_RULE_CHANGE]],
         np.log1p(a[SINCE_RULE_CHANGE].fillna(0.0)),
@@ -306,23 +301,20 @@ def test_a_count_curve_applies_after_the_first_change_or_from_the_start():
     )
 
 
-def test_the_neutral_form_has_a_level_and_the_other_none():
-    """Under "neutral" a 0/1 slope on the rows after the first change (with
-    the weak penalty) comes before the curve; under "from_session_start"
-    the curve alone."""
+def test_a_count_term_is_a_level_and_a_curve():
+    """A 0/1 slope on the rows after the first change (with the weak penalty)
+    comes before the curve."""
     for question, count in (
         ("Q-rule-change", SINCE_RULE_CHANGE),
         ("Q-patch-switch", SINCE_PATCH_SWITCH),
     ):
         neutral = vr.model_terms(vr.on_b4(question), NEUTRAL)
-        start = vr.model_terms(vr.on_b4(question), FROM_START)
         level = [
             t for t in neutral if isinstance(t, Slope) and t.column == vr.APPLIES[count]
         ]
         assert len(level) == 1 and level[0].penalty == NEUTRAL.weak_log_penalty
-        assert not any(
-            isinstance(t, Slope) and t.column == vr.APPLIES[count] for t in start
-        )
+        smooths = [t for t in neutral if getattr(t, "by", None) is not None]
+        assert any(t.by.column == vr.APPLIES[count] for t in smooths)
 
 
 def test_the_centered_product_is_the_raw_product_reparameterized():
@@ -440,7 +432,7 @@ def _planted(n):
 @pytest.mark.slow
 @pytest.mark.parametrize("question", sorted(COUNT_QUESTIONS))
 def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(question):
-    """Under "neutral", on the visits after the session's first change (or
+    """On the visits after the session's first change (or
     switch, 40 visits into each session): the total effect (level plus curve)
     is the planted one within 0.15 over 0 to 20, its level included; with
     nothing planted it is within 0.15 of 0; rew does not move."""
@@ -468,7 +460,6 @@ def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(questio
     assert abs(rew - _coef(b4, vr.REWARD)[0]) < rew_se
     (record,) = null.records
     assert count in record.cohort_counts[vr.AXIS_COUNTS]
-    assert record.model_settings["first_segment"] == "neutral"
 
 
 @pytest.mark.slow

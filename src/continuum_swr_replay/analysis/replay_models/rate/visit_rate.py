@@ -84,13 +84,14 @@ columns on the unit's rows):
 - ``rew:value``: ``rew`` times the value less the unit's mean value over its
   visits (:data:`REW_X_VALUE`; the constant is recorded), so that ``rew``
   stays the reward effect at the unit's mean value.
-- ``s(since_rule_change)``, ``s(since_patch_switch)``: curves on
-  ``log(1 + n)`` (:data:`COUNT_BASES`, the penalty chosen by REML), zero
-  where they do not apply (:data:`APPLIES`): with ``first_segment``
-  ``"neutral"`` on the visits before the session's first real change or
-  switch, with ``"from_session_start"`` nowhere but where the count is
-  missing. Until the default is decided a model with either curve is
-  refused (:data:`UNDECIDED`).
+- ``s(since_rule_change)``, ``s(since_patch_switch)``: each a level and a
+  curve, applying only after the session's first real change or switch
+  (DECIDED, lead, 2026-11-29, 18:14: "neutral - the curve applies only after
+  a real change."): a 0/1 term after the change with the weak penalty, and a
+  curve on ``log(1 + n)`` (:data:`COUNT_BASES`, the penalty chosen by REML),
+  zero where it does not apply (:data:`APPLIES`: before the first change, or
+  where the count is missing) and summing to zero over the rows where it
+  does, as ``rew`` and the reward-effect curve.
 
 The question models of :data:`MODELS` have the base B6, whose history terms
 are not built; :func:`on_b4` gives a question's model on B4, the test path by
@@ -177,12 +178,9 @@ __all__ = [
     "BASELINE",
     "COUNT_BASES",
     "COUNT_TERMS",
-    "FIRST_SEGMENT_RULES",
     "LOG_COUNT",
     "NEUTRAL_FILLED",
     "REW_X_VALUE",
-    "UNDECIDED",
-    "UndecidedError",
     "DERIVED_TIMING",
     "READ_SLOPES",
     "UnitNotFitted",
@@ -349,16 +347,6 @@ COUNT_TERMS: dict[str, str] = {
     "s(since_patch_switch)": SINCE_PATCH_SWITCH,
 }
 
-#: How a count curve treats the visits before the session's first real rule
-#: change (or patch switch): ``"neutral"``, the curve applies only after it
-#: (the earlier visits stay in the model with no contribution of the curve);
-#: ``"from_session_start"``, the curve applies to every visit, the count from
-#: the session's start. Which is the default is the lead's to decide.
-FIRST_SEGMENT_RULES: tuple[str, ...] = ("neutral", "from_session_start")
-#: The default of ``first_segment`` until the lead decides: a model with a
-#: count curve is refused unless the setting is given.
-UNDECIDED = "undecided"
-
 #: The log penalty a curve starts its fit at, before REML chooses its own.
 _START_LOG_PENALTY = REML_GRID_CENTER
 
@@ -406,19 +394,12 @@ class VisitRateSettings:
         penalty held at this value in every unit, in place of the value REML
         chooses: for example a penalty taken from another fit. None: every
         curve's penalty is chosen in each unit.
-    first_segment : str
-        How the curves over the trials since the rule change and the visits
-        since the patch switch treat the visits before the session's first
-        real change or switch: one of :data:`FIRST_SEGMENT_RULES`, or
-        :data:`UNDECIDED` (the default), under which a model with either curve
-        is refused (:class:`UndecidedError`).
     """
 
     weak_prior_sd: float = WEAK_PRIOR_SD
     axis_constant_s: float = AXIS_CONSTANT_S
     fit_by: FitBy = BEHAVIOR_FIT_BY[0]
     held_log_penalties: Mapping[str, float] | None = None
-    first_segment: str = UNDECIDED
 
     def __post_init__(self) -> None:
         if not (np.isfinite(self.weak_prior_sd) and self.weak_prior_sd > 0):
@@ -428,11 +409,6 @@ class VisitRateSettings:
                 f"axis_constant_s must be positive: {self.axis_constant_s}"
             )
         fit_by_columns(self.fit_by)
-        if self.first_segment not in (*FIRST_SEGMENT_RULES, UNDECIDED):
-            raise ValueError(
-                f"first_segment must be one of {FIRST_SEGMENT_RULES}: "
-                f"{self.first_segment!r}"
-            )
 
     @property
     def weak_log_penalty(self) -> float:
@@ -499,32 +475,17 @@ class UnitNotFitted(ValueError):
     with the reason in ``no_fit``; the other units are fitted."""
 
 
-class UndecidedError(ValueError):
-    """A model has a count curve and ``first_segment`` is :data:`UNDECIDED`."""
-
-
 def _count_smooth(count: str, settings: VisitRateSettings) -> list[Term]:
     """A count curve on ``log(1 + n)``, zero where it does not apply
     (``by`` :data:`APPLIES`, the curve summing to zero over the rows where it
-    applies), at the REML start penalty. With ``first_segment``
-    ``"neutral"`` a level comes first: a 0/1 slope on :data:`APPLIES` (after
-    the session's first real change or switch) with the weak penalty, so a
-    lasting step after the change is the level, and the curve is how the
-    effect changes with the count (as ``rew`` and the reward-effect curve)."""
-    if settings.first_segment == UNDECIDED:
-        raise UndecidedError(
-            f"the curve over {count} needs VisitRateSettings.first_segment: how "
-            "the visits before the session's first real change or switch are "
-            f"treated, one of {FIRST_SEGMENT_RULES}; the default is not decided"
-        )
+    applies), at the REML start penalty, after a level: a 0/1 slope on
+    :data:`APPLIES` (after the session's first real change or switch) with the
+    weak penalty, so a lasting step after the change is the level, and the
+    curve is how the effect changes with the count (as ``rew`` and the
+    reward-effect curve)."""
     lo, hi, n_basis = COUNT_BASES[count]
-    level = (
-        [Slope(APPLIES[count], settings.weak_log_penalty)]
-        if settings.first_segment == "neutral"
-        else []
-    )
     return [
-        *level,
+        Slope(APPLIES[count], settings.weak_log_penalty),
         Smooth(
             LOG_COUNT[count],
             float(np.log1p(lo)),
@@ -924,9 +885,6 @@ def terms_of(keys: Sequence[str], settings: VisitRateSettings) -> list[Term]:
     ------
     NotBuiltError
         If a term is not built yet, naming every such term and what it needs.
-    UndecidedError
-        If a count curve is among the terms and ``settings.first_segment`` is
-        :data:`UNDECIDED`.
     ValueError
         If a key is not a term of :data:`TERMS`, a held penalty names no
         curve of the terms, or a term's timing is refused.
@@ -1168,18 +1126,15 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
 def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarray:
     """The rows of the coefficient vector that give a count curve's total
     effect at each count of ``grid`` (trials or visits): the level after the
-    session's first real change (the slope on :data:`APPLIES`, under
-    ``first_segment`` ``"neutral"``; none under ``"from_session_start"``)
-    plus the curve there, the log rate ratio of a bin where the curve applies
+    session's first real change (the slope on :data:`APPLIES`) plus the curve
+    there, the log rate ratio of a bin where the curve applies
     against one where it does not, shape ``(n_points, n_coef)``."""
     applies = APPLIES[count]
     curve = curve_rows(design, f"s({LOG_COUNT[count]}):{applies}=1")(
         np.log1p(np.asarray(grid, dtype=float))
     )
-    if applies in design.coef_names:
-        level = contrasts.coefficient_contrast(design.coef_names, (applies,))
-        return level[None, :] + curve
-    return curve
+    level = contrasts.coefficient_contrast(design.coef_names, (applies,))
+    return level[None, :] + curve
 
 
 # --- The data counts along each curve's axis --------------------------------------
@@ -1720,10 +1675,10 @@ def unit_rows(
     - ``rew:value``: :data:`REW_X_VALUE`, ``rew`` times the value less the
       unit's mean value over its visits (the centering constant, recorded).
     - a count curve: the count on ``log(1 + n)`` (:data:`LOG_COUNT`) and its
-      ``by`` (:data:`APPLIES`): 1 where the count is known and, with
-      ``first_segment`` ``"neutral"``, the visit is after the session's first
-      real change or switch; else 0, where the curve contributes nothing (a
-      missing rule-change count is neutral).
+      level and ``by`` (:data:`APPLIES`): 1 where the count is known and the
+      visit is after the session's first real change or switch; else 0, where
+      neither the level nor the curve contributes (a missing rule-change count
+      is neutral).
 
     Nothing is dropped; the rows set to a neutral value are counted.
 
@@ -1748,8 +1703,6 @@ def unit_rows(
 
     Raises
     ------
-    UndecidedError
-        If the model has a count curve and ``first_segment`` is undecided.
     UnitNotFitted
         If no visit of the unit has a value (or an uncertainty) the model
         reads, or it is the same on every visit of the unit.
@@ -1791,24 +1744,18 @@ def unit_rows(
     for key, count in COUNT_TERMS.items():
         if key not in terms:
             continue
-        _count_smooth(count, settings)  # refuses an undecided setting
         for rows in out.values():
             known = rows[count].notna().to_numpy()
-            applies = known.copy()
-            if settings.first_segment == "neutral":
-                applies &= rows[_AFTER[count]].to_numpy(dtype=float) == 1
+            applies = known & (rows[_AFTER[count]].to_numpy(dtype=float) == 1)
             rows[LOG_COUNT[count]] = np.log1p(
                 rows[count].fillna(0.0).to_numpy(dtype=float)
             )
             rows[APPLIES[count]] = applies.astype(float)
         known = pooled[count].notna().to_numpy()
-        not_applied = ~known
-        if settings.first_segment == "neutral":
-            not_applied |= pooled[_AFTER[count]].to_numpy(dtype=float) != 1
+        not_applied = ~known | (pooled[_AFTER[count]].to_numpy(dtype=float) != 1)
         record["neutral_filled"][count] = {
             "missing": _filled_counts(pooled, ~known),
             "not_applied": _filled_counts(pooled, not_applied),
-            "first_segment": settings.first_segment,
         }
     return out, record
 
@@ -1995,7 +1942,6 @@ def _not_fitted(
             "layer": spec.layer,
             "parent": spec.parent,
             "terms": list(spec.terms),
-            "first_segment": settings.first_segment,
         },
     )
 
@@ -2170,7 +2116,6 @@ def fit_visit_rate(
                     "animal_fit": from_animal,
                     "held_log_penalties": held_all,
                     "weak_prior_sd": settings.weak_prior_sd,
-                    "first_segment": settings.first_segment,
                     "covariate_scale": prepared["covariate_scale"],
                 },
             )

@@ -93,23 +93,19 @@ checks every term's timing when it builds it.
   `rew` stays the reward effect at the unit's mean value. It spans the same model as the raw product;
   only `rew`'s coefficient moves, by the constant times the product's slope.
 - `s(since_rule_change)`, `s(since_patch_switch)`: curves (D27), the stiffness chosen by REML, on the
-  axis `log(1 + n)` with the knots even on it, over 0 to 100 trials or visits, clamped beyond. Under
-  `"neutral"` (below) each has a level as well, a 0/1 term "after the session's first real change" with
-  the weak penalty, and the curve is centered over the rows where it applies, as `rew` and the
+  axis `log(1 + n)` with the knots even on it, over 0 to 100 trials or visits, clamped beyond. Each has a
+  level as well, a 0/1 term "after the session's first real change" (or switch) with the weak penalty, and the curve is centered over the rows where it applies, as `rew` and the
   reward-effect curve; the total effect (level plus curve) and the level alone are read with
   `visit_rate_statistics.count_effect_curves`. The axis is the author's choice for now, the same idea as log time: most visits and any fast change are in the first
   few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
   outcome state, `axis_counts`).
 - The visits before the session's first real rule change (about a third of the visits) and before its
-  first patch switch: the setting `VisitRateSettings.first_segment`, `"neutral"` (the curve applies only
-  after the change; the earlier visits stay in the model with no contribution of the curve, which sums
-  to zero over the rows where it applies) or `"from_session_start"` (the count from the session's start).
-  The default is not decided (`UNDECIDED`): a model with either curve is refused until the setting is
-  given. What each can tell apart: under `"from_session_start"` the rule-change count equals the visit
-  index plus a constant in the session's first block (37.4 % of visits), so in the joint model
-  `s(since_rule_change)` and `s(trial)` are the same curve there and Q-rule-change alone measures the drift
-  in part; under `"neutral"` the level after a change is told apart from the drift only by the jump at the
-  change.
+  first patch switch (DECIDED, D32 of the plan, lead, 2026-11-29, 18:14: "neutral - the curve applies only
+  after a real change."): they stay in the model, and neither the level nor the curve contributes there.
+  So the level after a change is told apart from the drift over the session only by the jump at the
+  change. The other form considered, the curve from the session's start, is not built: there the
+  rule-change count equals the visit index plus a constant in the session's first block (37.4 % of
+  visits), so in the joint model `s(since_rule_change)` and `s(trial)` would be the same curve there.
 - The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
   Q-patch-switch have the base B6, whose history terms are not built yet, so they are refused. Their terms
   are built, fitted and tested on B4 (`visit_rate.on_b4`, the test path): on synthetic rows a planted

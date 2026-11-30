@@ -598,11 +598,11 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
 def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFrame:
     """A count curve's total effect in each unit of the fit, with its
     simultaneous band: the level after the session's first real change or
-    switch (under ``first_segment`` ``"neutral"``) plus the curve
+    switch plus the curve
     (``visit_rate.count_effect_rows``), at each count of ``COUNT_GRID``
     but the last (the log rate ratio of a bin where the curve applies
     against one where it does not), and beside it the level alone
-    (``level``, ``level_se``; NaN under ``"from_session_start"``). Shown,
+    (``level``, ``level_se``). Shown,
     not tested.
 
     Parameters
