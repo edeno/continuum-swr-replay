@@ -1,0 +1,712 @@
+"""A simulated response for the rate series: events of both kinds drawn forward
+in time on the real visits, with a planted truth.
+
+The rate series runner's response ``simulated:<scenario>:<seed>``
+(``scripts/replay_models/rate/_rate_series_run.py``) fits events drawn here in
+place of the real ones. Only the events are drawn. The real rows give the
+time: each session's in-visit bins of the cohort step with no event
+(``visit_rate.cohort_rows`` on an empty event table, with ``qvals_table``),
+their clocks, outcome and visit covariates. The drawn events then go through
+the same cohort step as real events, so the bins at risk, the exposure, the
+split bins and the lags of the past events are made from the drawn events by
+the real row builders, not taken from the real events. No real event is read.
+
+THE DRAW (:func:`draw_session`). In each visit, through its bins in time
+order (``forward_draw.draw_events``), the rate of kind ``k`` per at-risk
+second at a bin's first at-risk instant is::
+
+    exp(BASE_LOG_RATE[k] + arrival_curve(t_arr) + REWARD_LOG_RATIO * rew
+        + planted effects of the bin's covariates + u_visit,k
+        + history of the visit's drawn events of both kinds)
+
+with no start while an event of either kind is ongoing and for
+``forward_draw.REAL_MIN_GAP_S`` after its end (the present rule: the bins
+are at risk from an event's end, so the fit sees that dead time as at-risk
+time with no start, as it will on the real events). An event takes a
+duration from its animal's and kind's quantiles. A drawn event that does not
+lie wholly inside one piece of its stop's analyzed time (the stop less the
+excluded time) is dropped, as the event rule drops it (``D9``); it still
+blocks the draw while it lasts and acts as history in the draw (it happened;
+it is not in the table). With the noise ``"independent"`` there is no
+history and no visit effect (the starts still block each other).
+
+THE TRUTH (:func:`truth_table`): each planted term on the scale and axis its
+reading reports (``visit_rate_statistics``), per unit of the fit and kind,
+stored beside the data set.
+
+Where each nuisance value comes from (none is computed from the real
+response here):
+
+- :data:`HISTORY_BANDS` and :data:`VISIT_SD`: the nuisance-structure study
+  (``.claude/research/2026-11-20-regression-prototypes/rate_nuisance_structure/``,
+  ``nuisance_kernel.csv`` column ``est_re``, ``nuisance_visit_sd.csv`` column
+  ``visit_sd``): fitted to the real events with the lead's permission (D17).
+  That study states that its visit SD is too small by about 35 to 40 % and
+  that its draws are less clustered than the real events.
+- :data:`DURATION_QUANTILES`: the same study (``nuisance_params.json``,
+  ``duration_quantiles_s``): the real events' durations.
+- :func:`arrival_curve`: the planning simulation's planted arrival curve
+  (``rate_series_planning_sim/fit_ours.py``, ``f0``), the author's shape.
+- :data:`BASE_LOG_RATE` and :data:`REWARD_LOG_RATIO`: the runner's synthetic
+  response (0.3 and 0.5 starts per at-risk second, a reward ratio of 1.5);
+  plain values, not estimates of the real data.
+- :data:`MODERATE_LOG_RATIO`: the planning simulation's planted size, a rate
+  ratio of 1.25 (``rate_series_planning_sim/jobs.txt``); the shapes of the
+  planted curves (:data:`EFFECTS`) are the author's.
+"""
+
+from __future__ import annotations
+
+import zlib
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+from continuum_swr_replay.intervals import subtract
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
+
+from . import event_history as eh
+from . import visit_rate as vr
+from .forward_draw import (
+    KINDS,
+    REAL_MIN_GAP_S,
+    Planted,
+    band_kernel,
+    draw_events,
+    quantile_duration,
+)
+from .visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNCERTAINTY,
+    VALUE,
+)
+
+__all__ = [
+    "BASE_LOG_RATE",
+    "DURATION_PROBABILITIES",
+    "DURATION_QUANTILES",
+    "EFFECTS",
+    "EFFECT_NAMES",
+    "HISTORY_BANDS",
+    "HISTORY_BAND_EDGES_S",
+    "MODERATE_LOG_RATIO",
+    "REWARD_LOG_RATIO",
+    "SCENARIOS",
+    "Scales",
+    "Scenario",
+    "VISIT_SD",
+    "arrival_curve",
+    "draw_session",
+    "planted_log_ratio",
+    "scales_of",
+    "session_rng",
+    "truth_table",
+]
+
+# --- The nuisance ---------------------------------------------------------------
+
+#: Each kind's log rate per at-risk second where the arrival curve is 0, before
+#: the reward, the effects, the visit and the history.
+BASE_LOG_RATE: dict[str, float] = {
+    "SWR": float(np.log(0.3)),
+    "No SWR": float(np.log(0.5)),
+}
+#: The log rate ratio of ``rew`` (this visit's reward, from its pump onset).
+REWARD_LOG_RATIO = float(np.log(1.5))
+
+
+def arrival_curve(t: np.ndarray) -> np.ndarray:
+    """The planted arrival curve: ``-exp(-t / 1 s)``, a rise from -1 at the
+    first poke-in to 0."""
+    return -np.exp(-np.asarray(t, dtype=float) / 1.0)
+
+
+#: The lag bands of the history kernels (s from a past event's end).
+HISTORY_BAND_EDGES_S: tuple[float, ...] = (0.0, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2)
+#: Per animal and kind: the log rate ratio of one past event of the same kind
+#: (``self``) and of the other kind (``other``) in each lag band.
+HISTORY_BANDS: dict[str, dict[str, dict[str, tuple[float, ...]]]] = {
+    "chimi": {
+        "SWR": {
+            "self": (0.7175, -0.0268, -0.0765, 0.0305, 0.1241, 0.1514),
+            "other": (0.5138, 0.0870, 0.0772, 0.0649, 0.0562, 0.0283),
+        },
+        "No SWR": {
+            "self": (0.5128, 0.2742, 0.2064, 0.1769, 0.1113, 0.0789),
+            "other": (0.2102, -0.0760, 0.0233, 0.0515, 0.0710, 0.0567),
+        },
+    },
+    "j16": {
+        "SWR": {
+            "self": (0.6533, -0.2139, -0.2089, -0.1351, -0.0420, -0.0436),
+            "other": (0.4237, -0.1370, 0.0644, 0.0006, 0.0121, 0.0721),
+        },
+        "No SWR": {
+            "self": (0.6688, 0.1424, 0.1142, -0.0000, -0.0076, 0.0449),
+            "other": (0.2025, -0.3168, -0.2303, -0.0412, 0.0419, -0.0391),
+        },
+    },
+    "peanut": {
+        "SWR": {
+            "self": (0.4252, -0.5126, -0.5810, -0.2631, -0.2214, -0.0974),
+            "other": (0.2418, -0.0604, -0.0315, -0.1100, -0.0263, 0.0700),
+        },
+        "No SWR": {
+            "self": (0.3794, -0.0380, 0.0194, 0.0313, 0.0018, 0.0210),
+            "other": (0.1206, -0.5524, -0.2705, -0.0952, -0.0618, -0.0026),
+        },
+    },
+    "senor": {
+        "SWR": {
+            "self": (0.5593, -0.5873, -0.6400, -0.3730, -0.3330, -0.2710),
+            "other": (0.6721, -0.3133, -0.1135, -0.0957, -0.0274, -0.0469),
+        },
+        "No SWR": {
+            "self": (0.3804, -0.1530, -0.1796, -0.0759, -0.0761, -0.0686),
+            "other": (0.2875, -0.4380, -0.4161, -0.0680, -0.0289, 0.0161),
+        },
+    },
+    "wilbur": {
+        "SWR": {
+            "self": (0.2422, -1.0898, -1.0441, -0.6210, -0.5174, -0.6405),
+            "other": (0.8930, -0.0100, -0.1838, 0.0060, -0.1271, -0.0475),
+        },
+        "No SWR": {
+            "self": (0.4890, -0.2935, -0.1523, -0.1200, -0.1324, -0.0266),
+            "other": (0.4844, -0.6893, -0.4447, -0.0579, -0.0062, -0.0579),
+        },
+    },
+}
+#: Per animal and kind: the SD of the visit's log rate term (independent
+#: between the kinds).
+VISIT_SD: dict[str, dict[str, float]] = {
+    "chimi": {"SWR": 0.1963, "No SWR": 0.1378},
+    "j16": {"SWR": 0.1660, "No SWR": 0.1958},
+    "peanut": {"SWR": 0.3663, "No SWR": 0.1857},
+    "senor": {"SWR": 0.4894, "No SWR": 0.2802},
+    "wilbur": {"SWR": 0.6176, "No SWR": 0.3120},
+}
+#: The probabilities of :data:`DURATION_QUANTILES`.
+DURATION_PROBABILITIES: tuple[float, ...] = (
+    0.01,
+    0.05,
+    0.10,
+    0.25,
+    0.50,
+    0.75,
+    0.90,
+    0.95,
+    0.99,
+)
+#: Per animal and kind: the events' durations (s) at
+#: :data:`DURATION_PROBABILITIES`.
+DURATION_QUANTILES: dict[str, dict[str, tuple[float, ...]]] = {
+    "chimi": {
+        "SWR": (0.016, 0.024, 0.032, 0.050, 0.080, 0.132, 0.198, 0.250, 0.371),
+        "No SWR": (0.012, 0.016, 0.018, 0.028, 0.046, 0.076, 0.141, 0.209, 0.426),
+    },
+    "j16": {
+        "SWR": (0.018, 0.028, 0.034, 0.054, 0.094, 0.152, 0.214, 0.260, 0.374),
+        "No SWR": (0.012, 0.016, 0.022, 0.030, 0.048, 0.076, 0.122, 0.174, 0.404),
+    },
+    "peanut": {
+        "SWR": (0.020, 0.032, 0.040, 0.064, 0.104, 0.162, 0.228, 0.272, 0.370),
+        "No SWR": (0.012, 0.016, 0.022, 0.030, 0.046, 0.070, 0.106, 0.134, 0.228),
+    },
+    "senor": {
+        "SWR": (0.018, 0.026, 0.034, 0.052, 0.090, 0.144, 0.210, 0.252, 0.352),
+        "No SWR": (0.012, 0.016, 0.018, 0.028, 0.042, 0.068, 0.108, 0.142, 0.226),
+    },
+    "wilbur": {
+        "SWR": (0.020, 0.032, 0.042, 0.060, 0.098, 0.160, 0.222, 0.272, 0.361),
+        "No SWR": (0.012, 0.018, 0.024, 0.034, 0.050, 0.080, 0.126, 0.162, 0.295),
+    },
+}
+
+# --- The planted effects of the questions ---------------------------------------
+
+#: The size of every planted effect: a rate ratio of 1.25 (per SD of the
+#: animal's visits for a slope; at the curve's largest point for a curve).
+MODERATE_LOG_RATIO = float(np.log(1.25))
+
+
+def _reward_history(lag: np.ndarray) -> np.ndarray:
+    """Per lag (1 the visit before): a reward against an omission there."""
+    return MODERATE_LOG_RATIO * np.exp(-(np.asarray(lag, dtype=float) - 1.0) / 2.0)
+
+
+def _drift(trial: np.ndarray) -> np.ndarray:
+    """Over the visit's place in the session: a decline to 1/1.25."""
+    return -MODERATE_LOG_RATIO * (1.0 - np.exp(-np.asarray(trial, dtype=float) / 60.0))
+
+
+def _rule_change(n: np.ndarray) -> np.ndarray:
+    """Over the trials since the rule changed: a rise that fades in ~5 trials."""
+    return MODERATE_LOG_RATIO * np.exp(-np.asarray(n, dtype=float) / 5.0)
+
+
+def _patch_switch(n: np.ndarray) -> np.ndarray:
+    """Over the visits since the patch entry: a rise that fades in ~3 visits."""
+    return MODERATE_LOG_RATIO * np.exp(-np.asarray(n, dtype=float) / 3.0)
+
+
+#: Each question's planted effect, by its term key: a slope per SD of the
+#: animal's visits (the number is the log rate ratio per SD), or a curve.
+EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
+    vr.REWARD_HISTORY_KEY: _reward_history,
+    vr.VALUE_KEY: MODERATE_LOG_RATIO,
+    vr.REW_X_VALUE_KEY: MODERATE_LOG_RATIO,
+    vr.DRIFT_KEY: _drift,
+    vr.UNCERTAINTY_KEY: MODERATE_LOG_RATIO,
+    vr.RULE_CHANGE_KEY: _rule_change,
+    vr.PATCH_SWITCH_KEY: _patch_switch,
+}
+
+#: The two noises: with the history and the visit term, or without them.
+NOISES: tuple[str, ...] = ("nuisance", "independent")
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """One scenario of the simulated response.
+
+    Attributes
+    ----------
+    planted : tuple of str
+        The keys of :data:`EFFECTS` planted (both kinds the same).
+    noise : {"nuisance", "independent"}
+    """
+
+    planted: tuple[str, ...]
+    noise: str = "nuisance"
+
+    def __post_init__(self) -> None:
+        unknown = sorted(set(self.planted) - set(EFFECTS))
+        if unknown:
+            raise ValueError(f"no planted effect for {unknown}")
+        if self.noise not in NOISES:
+            raise ValueError(f"noise must be one of {NOISES}: {self.noise!r}")
+
+
+#: Each planted effect's short name, for the scenarios that plant it alone.
+EFFECT_NAMES: dict[str, str] = {
+    vr.REWARD_HISTORY_KEY: "reward_history",
+    vr.VALUE_KEY: "value",
+    vr.REW_X_VALUE_KEY: "surprise",
+    vr.DRIFT_KEY: "drift",
+    vr.UNCERTAINTY_KEY: "uncertainty",
+    vr.RULE_CHANGE_KEY: "rule_change",
+    vr.PATCH_SWITCH_KEY: "patch_switch",
+}
+
+#: The scenarios by name: nothing planted, every effect planted, and each
+#: effect planted alone (``alone_<name>``, the rows of the confusion table),
+#: each with the nuisance noise, and the first two with the independent
+#: noise. A later scenario is one more row.
+SCENARIOS: dict[str, Scenario] = {
+    "nothing_planted": Scenario(()),
+    "all_planted": Scenario(tuple(EFFECTS)),
+    **{f"alone_{name}": Scenario((key,)) for key, name in EFFECT_NAMES.items()},
+    "nothing_planted_independent": Scenario((), "independent"),
+    "all_planted_independent": Scenario(tuple(EFFECTS), "independent"),
+}
+
+
+@dataclass(frozen=True)
+class Scales:
+    """An animal's centers and SDs of value and uncertainty over its visits
+    (each visit once, those with a value), which set the planted slopes.
+
+    Attributes
+    ----------
+    center, sd : dict of str to float
+        By column (``VALUE``, ``UNCERTAINTY``).
+    """
+
+    center: dict
+    sd: dict
+
+    def slope(self, key: str) -> float:
+        """A planted slope per raw unit of its column."""
+        column = UNCERTAINTY if key == vr.UNCERTAINTY_KEY else VALUE
+        return float(EFFECTS[key]) / self.sd[column]
+
+
+def _visits(rows: Mapping[tuple, pd.DataFrame]) -> pd.DataFrame:
+    """Each visit once (its first bin), over sessions."""
+    return pd.concat(
+        [r.drop_duplicates(vr.UNIT) for r in rows.values() if len(r)], ignore_index=True
+    )
+
+
+def scales_of(rows: Mapping[tuple, pd.DataFrame]) -> Scales:
+    """:class:`Scales` of an animal from its sessions' cohort rows (a design
+    count of the real covariates); NaN where no visit has the column."""
+    visits = _visits(rows)
+    center, sd = {}, {}
+    for column in (VALUE, UNCERTAINTY):
+        known = visits[column].dropna() if column in visits else pd.Series(dtype=float)
+        center[column] = float(known.mean()) if len(known) else np.nan
+        sd[column] = float(known.std(ddof=0)) if len(known) > 1 else np.nan
+    return Scales(center, sd)
+
+
+def _applies(rows: pd.DataFrame, count: str) -> np.ndarray:
+    after = {
+        SINCE_RULE_CHANGE: AFTER_RULE_CHANGE,
+        SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH,
+    }
+    return rows[count].notna().to_numpy() & (
+        rows[after[count]].to_numpy(dtype=float) == 1
+    )
+
+
+def planted_log_ratio(
+    rows: pd.DataFrame, scenario: Scenario, scales: Scales
+) -> np.ndarray:
+    """The planted effects of the questions at each bin (the same for both
+    kinds), read at the bin's left edge as the model reads them.
+
+    A slope is ``size / SD * (x - center)`` (:class:`Scales`), 0 where the
+    covariate is missing; ``rew:value`` is ``rew`` times that; a count curve
+    is its curve where it applies (``visit_rate.APPLIES``: after the
+    session's first real change or switch, the count known), else 0.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame, shape (n_bins, ...)
+        Cohort rows with the columns the planted terms read.
+    scenario : Scenario
+    scales : Scales
+
+    Returns
+    -------
+    np.ndarray, shape (n_bins,)
+    """
+    out = np.zeros(len(rows))
+    for key in scenario.planted:
+        effect = EFFECTS[key]
+        if key == vr.REWARD_HISTORY_KEY:
+            past = rows[list(vr.PAST_OUTCOME_COLUMNS)].to_numpy(dtype=float)
+            out += past @ effect(np.asarray(vr.LAGS, dtype=float))
+        elif key == vr.DRIFT_KEY:
+            out += effect(rows[vr.TRIAL].to_numpy(dtype=float))
+        elif key in vr.COUNT_TERMS:
+            count = vr.COUNT_TERMS[key]
+            applies = _applies(rows, count)
+            n = rows[count].fillna(0.0).to_numpy(dtype=float)
+            out += np.where(applies, effect(n), 0.0)
+        else:
+            column = UNCERTAINTY if key == vr.UNCERTAINTY_KEY else VALUE
+            x = rows[column].to_numpy(dtype=float) - scales.center[column]
+            term = scales.slope(key) * np.nan_to_num(x, nan=0.0)
+            if key == vr.REW_X_VALUE_KEY:
+                term = term * rows[vr.REWARD].to_numpy(dtype=float)
+            out += term
+    return out
+
+
+def _planted_history(animal: str, noise: str) -> Planted:
+    """The history of the draw: the animal's band kernels (none with the
+    noise ``"independent"``); the log rates are in the step's log ratio."""
+    if noise == "independent":
+        return Planted(log_rate=dict.fromkeys(KINDS, 0.0))
+    bands = HISTORY_BANDS[animal]
+    return Planted(
+        log_rate=dict.fromkeys(KINDS, 0.0),
+        self_kernel={
+            k: band_kernel(HISTORY_BAND_EDGES_S, bands[k]["self"]) for k in KINDS
+        },
+        cross_kernel={
+            k: band_kernel(HISTORY_BAND_EDGES_S, bands[k]["other"]) for k in KINDS
+        },
+    )
+
+
+def session_rng(seed: int, scenario: str, key: Sequence[str]) -> np.random.Generator:
+    """The generator of one session's draw: fixed by the seed, the scenario
+    and the session."""
+    streams = [zlib.crc32(scenario.encode()), zlib.crc32("/".join(key).encode())]
+    return np.random.default_rng([seed, *streams])
+
+
+def _analyzed_pieces(stops: pd.DataFrame, excluded: pd.DataFrame) -> np.ndarray:
+    """The pieces of the stops' analyzed time (each stop less the excluded
+    time), shape (n_pieces, 2), in time order."""
+    spans = stops[["stop_start", "stop_end"]].to_numpy(dtype=float)
+    cut = excluded[["start_time", "end_time"]].to_numpy(dtype=float)
+    pieces = [subtract(span[None, :], cut) for span in spans]
+    out = np.vstack([p for p in pieces if len(p)] or [np.empty((0, 2))])
+    return out[np.argsort(out[:, 0], kind="stable")]
+
+
+def draw_session(
+    rows: pd.DataFrame,
+    stops: pd.DataFrame,
+    port_experiences: pd.DataFrame,
+    excluded: pd.DataFrame,
+    *,
+    animal: str,
+    scenario: Scenario,
+    scales: Scales,
+    rng: np.random.Generator,
+) -> pd.DataFrame:
+    """One session's events of both kinds, drawn forward (module docstring).
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The session's cohort rows with no event (``visit_rate.cohort_rows``
+        on an empty event table): its in-visit bins, the clocks, ``rew`` and
+        the columns the scenario's effects read.
+    stops, port_experiences, excluded : pd.DataFrame
+        The session's stops, port experiences and excluded time.
+    animal : str
+        A key of :data:`HISTORY_BANDS`.
+    scenario : Scenario
+    scales : Scales
+        The animal's (:func:`scales_of`).
+    rng : np.random.Generator
+        :func:`session_rng`.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kept event, as ``visit_rate.cohort_rows`` takes events:
+        the session columns, ``event_start_s``, ``event_end_s``, ``is_swr``,
+        ``visit_context`` (``in_visit``, or ``spans_visit_end`` for an event
+        that ends after the final poke-out), ``well_visit_id``,
+        ``time_since_visit_start_s`` and ``time_until_visit_end_s``.
+        ``attrs["n_dropped_by_event_rule"]`` counts the events drawn and not
+        kept.
+    """
+    if animal not in HISTORY_BANDS:
+        raise ValueError(f"no nuisance values for the animal {animal!r}")
+    ordered = rows.sort_values("bin_start_s", kind="stable")
+    visit = ordered[vr.UNIT].to_numpy(dtype=np.int64)
+    shared = (
+        arrival_curve(ordered[vr.ARRIVAL].to_numpy(dtype=float))
+        + REWARD_LOG_RATIO * ordered[vr.REWARD].to_numpy(dtype=float)
+        + planted_log_ratio(ordered, scenario, scales)
+    )
+    log_ratio = shared[:, None] + np.array([BASE_LOG_RATE[k] for k in KINDS])
+    ids = np.unique(visit)
+    if scenario.noise == "nuisance":
+        sd = np.array([VISIT_SD[animal][k] for k in KINDS])
+        u = rng.normal(0.0, 1.0, (ids.size, 2)) * sd
+        log_ratio = log_ratio + u[np.searchsorted(ids, visit)]
+    planted = _planted_history(animal, scenario.noise)
+    duration = quantile_duration(DURATION_PROBABILITIES, DURATION_QUANTILES[animal])
+    left = ordered["bin_start_s"].to_numpy(dtype=float)
+    right = ordered["bin_end_s"].to_numpy(dtype=float)
+    drawn, ongoing = [], -np.inf
+    # the visits do not overlap in time: each visit's bins lie together
+    for mine in np.split(np.arange(visit.size), np.flatnonzero(np.diff(visit)) + 1):
+        if not mine.size:
+            continue
+        events, ongoing = draw_events(
+            rng,
+            left[mine],
+            right[mine],
+            planted,
+            duration,
+            min_gap_s=REAL_MIN_GAP_S,
+            log_ratio=log_ratio[mine],
+            ongoing=ongoing,
+        )
+        drawn += [(start, end, is_swr, visit[mine[0]]) for start, end, is_swr in events]
+    events = pd.DataFrame(
+        drawn, columns=["event_start_s", "event_end_s", "is_swr", "visit"]
+    )
+    pieces = _analyzed_pieces(stops, excluded)
+    piece = np.searchsorted(pieces[:, 0], events["event_start_s"], side="right") - 1
+    kept = (piece >= 0) & (
+        events["event_end_s"].to_numpy() <= pieces[np.clip(piece, 0, None), 1]
+    )
+    out = _event_table(events.loc[kept], port_experiences, stops)
+    out.attrs["n_dropped_by_event_rule"] = int((~kept).sum())
+    return out
+
+
+def _event_table(
+    events: pd.DataFrame, port_experiences: pd.DataFrame, stops: pd.DataFrame
+) -> pd.DataFrame:
+    """Drawn events as an event table (:func:`draw_session`)."""
+    ports = port_experiences.set_index("experience_id")
+    visit = events["visit"].to_numpy(dtype=np.int64)
+    arrival = ports.loc[visit, "arrival_time"].to_numpy(dtype=float)
+    departure = ports.loc[visit, "departure_time"].to_numpy(dtype=float)
+    start = events["event_start_s"].to_numpy(dtype=float)
+    end = events["event_end_s"].to_numpy(dtype=float)
+    session = {c: stops[c].iloc[0] for c in SESSION_COLUMNS}
+    return pd.DataFrame(
+        {
+            **{c: np.repeat(v, len(events)) for c, v in session.items()},
+            "event_start_s": start,
+            "event_end_s": end,
+            "is_swr": events["is_swr"].to_numpy(dtype=bool),
+            "visit_context": np.where(end <= departure, "in_visit", "spans_visit_end"),
+            "well_visit_id": pd.array(visit, dtype="Int64"),
+            "time_since_visit_start_s": start - arrival,
+            "time_until_visit_end_s": departure - start,
+        }
+    )
+
+
+# --- The truth ----------------------------------------------------------------------
+
+
+def _unit_visit_mean(rows: pd.DataFrame, column: str) -> float:
+    """The unit's mean of a covariate over its visits (each once, those with
+    a value): the center the unit step uses (``visit_rate.unit_rows``)."""
+    keys = [*SESSION_COLUMNS, vr.UNIT]
+    return float(rows.drop_duplicates(keys)[column].dropna().mean())
+
+
+def _truth_rows(
+    rows: pd.DataFrame,
+    scenario: Scenario,
+    scales: Scales,
+    animal: str,
+    kind: str,
+    settings: vr.VisitRateSettings,
+) -> list[dict]:
+    """The truth of one unit and kind: one dict per reading and point."""
+    planted = set(scenario.planted)
+    out: list[dict] = []
+
+    def add(reading: str, name: str, points, values, past_kind: str = "") -> None:
+        for point, value in zip(np.ravel(points), np.ravel(values), strict=True):
+            out.append(
+                {
+                    "reading": reading,
+                    "name": name,
+                    "past_kind": past_kind,
+                    "point": float(point),
+                    "truth": float(value),
+                }
+            )
+
+    def slope(key: str) -> float:
+        return scales.slope(key) if key in planted else 0.0
+
+    # the reward effect at the unit's mean value (the center of rew:value)
+    rew = REWARD_LOG_RATIO
+    if vr.REW_X_VALUE_KEY in planted:
+        rew += slope(vr.REW_X_VALUE_KEY) * (
+            _unit_visit_mean(rows, VALUE) - scales.center[VALUE]
+        )
+    add("values", "rew", [np.nan], [rew])
+    add("values", VALUE, [np.nan], [slope(vr.VALUE_KEY)])
+    add("values", UNCERTAINTY, [np.nan], [slope(vr.UNCERTAINTY_KEY)])
+    add("values", vr.REW_X_VALUE, [np.nan], [slope(vr.REW_X_VALUE_KEY)])
+    grid = vr.clock_grid(vr.ARRIVAL, settings)
+    add("reward_effect_curves", vr.REWARD_EFFECT_TERM, grid, np.full(grid.size, rew))
+    lags = np.asarray(vr.LAGS, dtype=float)
+    history = EFFECTS[vr.REWARD_HISTORY_KEY]
+    add(
+        "lag_curves",
+        vr.LAG_TERM,
+        lags,
+        history(lags) if vr.REWARD_HISTORY_KEY in planted else np.zeros(lags.size),
+    )
+    trials = vr.drift_grid()
+    drift = np.zeros(trials.size)
+    if vr.DRIFT_KEY in planted:
+        drift_of = EFFECTS[vr.DRIFT_KEY]
+        on_rows = drift_of(rows[vr.TRIAL].to_numpy(dtype=float)).mean()
+        drift = drift_of(trials) - on_rows
+    add("drift_curves", vr.DRIFT_TERM, trials, drift)
+    counts = np.asarray(vr.COUNT_GRID[:-1], dtype=float)
+    for key, count in vr.COUNT_TERMS.items():
+        effect = EFFECTS[key] if key in planted else (lambda n: np.zeros(np.shape(n)))
+        add(f"count_effect_curves_{count}", count, counts, effect(counts))
+        level = np.nan
+        if count in rows:
+            n = rows.loc[_applies(rows, count), count].to_numpy(dtype=float)
+            level = float(effect(n).mean()) if n.size else np.nan
+        add("values", vr.APPLIES[count], [np.nan], [level])
+    lag_s, _ = eh.history_cells(settings.history_axis_constant_s)
+    for past_kind, which in (("same", "self"), ("other", "other")):
+        values = np.zeros(lag_s.size)
+        if scenario.noise == "nuisance":
+            values = band_kernel(
+                HISTORY_BAND_EDGES_S, HISTORY_BANDS[animal][kind][which]
+            )(lag_s)
+        add("history_curves", which, lag_s, values, past_kind)
+    return out
+
+
+def truth_table(
+    rows: Mapping[tuple, pd.DataFrame],
+    scenario: Scenario,
+    scales: Scales,
+    *,
+    animal: str,
+    fit_bys: Sequence[str],
+    settings: vr.VisitRateSettings,
+) -> pd.DataFrame:
+    """The planted truth of one animal's data set, on the scale and axis of
+    each reading (``visit_rate_statistics``), per unit of the fit and kind.
+
+    - ``values``: the simple coefficients per raw unit of their column
+      (``rew``, value, uncertainty, ``rew:value``, the levels after a change);
+      ``rew`` is the reward effect at the unit's mean value; a level after a
+      change is the mean of its planted curve over the unit's bins where the
+      curve applies (each bin once, as the curve is centered).
+    - ``reward_effect_curves``: the reward effect at each time since arrival
+      (constant: no timing of the reward effect is planted).
+    - ``lag_curves``: the reward-history coefficient at each lag.
+    - ``drift_curves``: the planted drift less its mean over the unit's bins
+      (the curve sums to zero over its unit's rows).
+    - ``count_effect_curves_<count>``: the level plus the curve where it
+      applies, at each count.
+    - ``history_curves``: the band kernel of one past event of the same kind
+      and of the other kind at each lag (zero with the noise
+      ``"independent"``).
+
+    The truth of a term is the same in every model that has it: in a
+    question's model that lacks another planted term, the term may also take
+    a part of that term's effect (the reading "alone").
+
+    Parameters
+    ----------
+    rows : mapping of session key to pd.DataFrame
+        The animal's cohort rows of the data set (its at-risk bins; the same
+        bins for both kinds), each with the covariates.
+    scenario : Scenario
+    scales : Scales
+    animal : str
+    fit_bys : sequence of {"animal", "day"}
+    settings : VisitRateSettings
+        The run's (the grids of the readings).
+
+    Returns
+    -------
+    pd.DataFrame
+        ``animal``, ``session_date``, ``epoch`` (``""`` for a part the unit
+        lacks), ``fit_by``, ``kind``, ``reading``, ``name`` (the estimand id
+        of a value, the design term of a curve, or ``self``/``other``),
+        ``past_kind``, ``point`` (NaN for a value) and ``truth``.
+    """
+    parts = []
+    for fit_by in fit_bys:
+        units: dict[tuple, list] = {}
+        for key in sorted(rows):
+            units.setdefault(unit_key(key, fit_by), []).append(key)
+        for unit, keys in units.items():
+            pooled = pd.concat([rows[k] for k in keys], ignore_index=True)
+            fields = dict(zip(SESSION_COLUMNS, (*unit, "", "")[:3], strict=True))
+            for kind in KINDS:
+                table = pd.DataFrame(
+                    _truth_rows(pooled, scenario, scales, animal, kind, settings)
+                )
+                parts.append(table.assign(**fields, fit_by=fit_by, kind=kind))
+    columns = [*SESSION_COLUMNS, "fit_by", "kind", "reading", "name", "past_kind"]
+    out = pd.concat(parts, ignore_index=True)
+    return out[[*columns, "point", "truth"]]

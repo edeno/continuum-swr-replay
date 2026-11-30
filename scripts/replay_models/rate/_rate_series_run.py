@@ -4,8 +4,8 @@ rate series runner's scripts share (``fit_rate_series.py``,
 
 A run is one folder under ``paths.rate_series_root()``, named
 ``<run id>__response-<response>``: ``response-real`` for the real event
-starts, ``response-synthetic-<seed>`` for counts drawn on the real rows
-(:class:`Response`). ``run.json`` (:class:`Plan`) fixes everything the pieces
+starts, ``response-simulated-<scenario>-<seed>`` for events drawn from a
+planted scenario (:class:`Response`). ``run.json`` (:class:`Plan`) fixes everything the pieces
 share: the response, the animals and their sessions, the kinds, the models,
 the units of the fit, the settings of the series and the input tables'
 hashes. Every piece reads its settings from there, so the pieces of one run
@@ -21,12 +21,14 @@ piece runs again. A worker takes a piece by making its claim file
 (``claims/<stage>/<piece>``, made only if absent), so many workers can run one
 stage at once; a worker never stops at a failed piece.
 
-THE RESPONSE. With ``synthetic:<seed>`` the cohort step's rows are the real
-rows (the bins, their exposure, the clocks, the outcome, the visit covariates
-and the past events' lags, all from the real tables), and the count of event
-starts of each bin is drawn from a fixed rate (:func:`synthetic_cohort_rows`),
-not read from the real events. The response ``real`` is refused unless the
-caller says so twice (:func:`require_response_allowed`).
+THE RESPONSE. With ``simulated:<scenario>:<seed>`` the events of both kinds
+are drawn forward in time on the real visits from a planted truth
+(``simulated_response``), and the cohort step makes the rows from the drawn
+events (:func:`simulated_cohort`): every count, lag, exposure and duration of
+a simulated run is of the drawn events; only the design (the visits, their
+bins before any event, the covariates) is real. The truth is stored beside
+the data set (``truth/<animal>.parquet``). The response ``real`` is refused
+unless the caller says so twice (:func:`require_response_allowed`).
 """
 
 from __future__ import annotations
@@ -42,23 +44,21 @@ import shutil
 import sys
 import time
 import traceback
-import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_simulation as vs,
+    simulated_response as sr,
 )
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     settings_id,
 )
@@ -73,60 +73,61 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 #: The flag that allows the real response, at every command that runs a piece.
 ALLOW_REAL = "--allow-real-response"
 
-#: The fixed rate the synthetic counts are drawn from: each kind's log rate
-#: per at-risk second at the arrival curve's zero, the arrival curve of
-#: ``visit_rate_simulation.QUICK_CLOCKS`` (a rise over the first 3 s) and a
-#: constant log rate ratio of ``rew``. Nothing else is planted. The numbers
-#: are the runner's, not estimates of the real data.
-SYNTHETIC_LOG_RATE: dict[str, float] = {
-    "SWR": float(np.log(0.3)),
-    "No SWR": float(np.log(0.5)),
-}
-SYNTHETIC_REWARD_LOG_RATIO = float(np.log(1.5))
-
 
 @dataclass(frozen=True)
 class Response:
-    """Which counts are fitted: the real event starts, or synthetic counts
-    drawn on the real rows with a seed.
+    """Which events are fitted: the real ones, or events drawn from a planted
+    scenario.
 
     Attributes
     ----------
     real : bool
     seed : int or None
-        The seed of the synthetic counts (None for the real response).
+        The seed of the drawn response (None for the real response).
+    scenario : str or None
+        The scenario of a simulated response (``simulated_response.SCENARIOS``);
+        None for the others.
     """
 
     real: bool
     seed: int | None = None
+    scenario: str | None = None
 
     @classmethod
     def parse(cls, text: str) -> Response:
-        """``"real"`` or ``"synthetic:<seed>"`` (an argparse type).
+        """``"real"`` or ``"simulated:<scenario>:<seed>"`` (an argparse type).
 
         Raises
         ------
         argparse.ArgumentTypeError
-            For any other text.
+            For any other text, or a scenario not in
+            ``simulated_response.SCENARIOS``.
         """
         if text == "real":
             return cls(True)
-        match = re.fullmatch(r"synthetic:(\d+)", text)
-        if match is None:
-            raise argparse.ArgumentTypeError(
-                f"--response must be 'real' or 'synthetic:<seed>': {text!r}"
-            )
-        return cls(False, int(match.group(1)))
+        match = re.fullmatch(r"simulated:([a-z_]+):(\d+)", text)
+        if match is not None and match.group(1) in sr.SCENARIOS:
+            return cls(False, int(match.group(2)), match.group(1))
+        raise argparse.ArgumentTypeError(
+            "--response must be 'real' or 'simulated:<scenario>:<seed>' (a "
+            f"scenario of {list(sr.SCENARIOS)}): "
+            f"{text!r}"
+        )
+
+    @property
+    def simulated(self) -> bool:
+        return self.scenario is not None
 
     @property
     def text(self) -> str:
         """The form :meth:`parse` reads."""
-        return "real" if self.real else f"synthetic:{self.seed}"
+        return "real" if self.real else f"simulated:{self.scenario}:{self.seed}"
 
     @property
     def label(self) -> str:
-        """The form in folder names: ``real`` or ``synthetic-<seed>``."""
-        return "real" if self.real else f"synthetic-{self.seed}"
+        """The form in folder names: ``real`` or
+        ``simulated-<scenario>-<seed>``."""
+        return self.text.replace(":", "-")
 
 
 def require_response_allowed(response: Response, allowed: bool) -> None:
@@ -144,48 +145,97 @@ def require_response_allowed(response: Response, allowed: bool) -> None:
         )
 
 
-def synthetic_cohort_rows(
-    rows: vr.CohortRows, key: Sequence[str], seed: int
-) -> vr.CohortRows:
-    """One session's cohort rows of one kind with synthetic counts.
+def simulated_cohort(
+    sessions: Mapping[tuple, tuple],
+    no_events: pd.DataFrame,
+    qvals: pd.DataFrame | None,
+    response: Response,
+    *,
+    animal: str,
+    fit_bys: Sequence[str],
+    settings: vr.VisitRateSettings,
+) -> tuple[dict, dict, pd.DataFrame]:
+    """One animal's cohort rows of both rate kinds from events drawn forward on
+    its real visits (``simulated_response``), and the planted truth.
 
-    The count of each bin is drawn from a Poisson law of mean ``exposure *
-    exp(SYNTHETIC_LOG_RATE[kind] + f(t_arr) + SYNTHETIC_REWARD_LOG_RATIO *
-    rew)``, ``f`` the arrival curve of ``visit_rate_simulation.QUICK_CLOCKS``
-    (its leaving curve is flat). The random stream is fixed by the seed, the
-    session and the kind. Every other column is the cohort step's; in the
-    counts, ``events_selected`` becomes the drawn total, and the other counts
-    (of the real events: their labels, the starts not at risk) are design
-    counts of the real tables.
+    Each session's in-visit bins with no event give the time, the clocks, the
+    outcome and the covariates; the events are drawn there
+    (``simulated_response.draw_session``) and go through the cohort step
+    (``visit_rate.cohort_rows``) as real events do. No real event is read.
 
     Parameters
     ----------
-    rows : CohortRows
-        One session's cohort rows of SWR or No SWR (``visit_rate.cohort_rows``).
-    key : (animal, session_date, epoch)
-    seed : int
+    sessions : mapping of session key to (stops, port experiences, excluded)
+    no_events : pd.DataFrame
+        An event table with no row (the columns only).
+    qvals : pd.DataFrame or None
+    response : Response
+        A simulated response.
+    animal : str
+    fit_bys : sequence of str
+        The run's units (the truth is made for each).
+    settings : VisitRateSettings
+        The run's settings (the grids of the truth).
 
     Returns
     -------
-    CohortRows
+    rate : dict
+        ``"SWR"`` and ``"No SWR"`` -> session key -> CohortRows.
+    events : dict
+        Session key -> the drawn events kept (an event table); its
+        ``attrs["n_dropped_by_event_rule"]`` counts the others.
+    truth : pd.DataFrame
+        ``simulated_response.truth_table``.
     """
-    if rows.kind not in SYNTHETIC_LOG_RATE:
-        raise ValueError(
-            f"synthetic counts are drawn for SWR and No SWR: {rows.kind!r}"
+    scenario = sr.SCENARIOS[response.scenario]
+    free = {
+        key: vr.cohort_rows(
+            stops,
+            no_events,
+            experiences,
+            kind="SWR",
+            excluded_intervals=excluded,
+            qvals=qvals,
+        ).rows
+        for key, (stops, experiences, excluded) in sessions.items()
+    }
+    scales = sr.scales_of(free)
+    rate: dict = {"SWR": {}, "No SWR": {}}
+    events = {}
+    for key, (stops, experiences, excluded) in sessions.items():
+        events[key] = sr.draw_session(
+            free[key],
+            stops,
+            experiences,
+            excluded,
+            animal=animal,
+            scenario=scenario,
+            scales=scales,
+            rng=sr.session_rng(response.seed, response.scenario, key),
         )
-    table = rows.rows
-    log_rate = (
-        SYNTHETIC_LOG_RATE[rows.kind]
-        + vs.QUICK_CLOCKS.log_rate(table)
-        + SYNTHETIC_REWARD_LOG_RATIO * table[vr.REWARD].to_numpy(dtype=float)
+        for kind in rate:
+            rate[kind][key] = vr.cohort_rows(
+                stops,
+                events[key],
+                experiences,
+                kind=kind,
+                excluded_intervals=excluded,
+                qvals=qvals,
+            )
+    truth = sr.truth_table(
+        {key: rows.rows for key, rows in rate["SWR"].items()},
+        scenario,
+        scales,
+        animal=animal,
+        fit_bys=fit_bys,
+        settings=settings,
     )
-    expected = table[vr.EXPOSURE].to_numpy(dtype=float) * np.exp(log_rate)
-    stream = zlib.crc32(("/".join(key) + "|" + rows.kind).encode())
-    rng = np.random.default_rng([seed, stream])
-    count = rng.poisson(expected).astype(float)
-    table = table.assign(**{vr.RESPONSE: count})
-    counts = {**rows.counts, "events_selected": int(count.sum())}
-    return vr.CohortRows(rows.kind, table, counts)
+    return rate, events, truth
+
+
+def truth_path(run_dir: Path, animal: str) -> Path:
+    """The planted truth of a simulated response, per animal."""
+    return Path(run_dir) / "truth" / f"{_safe(animal)}.parquet"
 
 
 # --- The kinds, models and units --------------------------------------------------
@@ -631,12 +681,14 @@ def provenance(
                 "run_id": plan.run_id,
                 "response": response.text,
                 "response_is_real": response.real,
-                "synthetic_rate": None
+                "simulated": None
                 if response.real
                 else {
-                    "log_rate": SYNTHETIC_LOG_RATE,
-                    "reward_log_ratio": SYNTHETIC_REWARD_LOG_RATIO,
-                    "arrival_curve": "visit_rate_simulation.QUICK_CLOCKS",
+                    "scenario": response.scenario,
+                    "seed": response.seed,
+                    **dataclasses.asdict(sr.SCENARIOS[response.scenario]),
+                    "truth": "truth/<animal>.parquet",
+                    "drawn_by": "simulated_response.draw_session",
                 },
                 "piece": dataclasses.asdict(piece),
                 "settings": plan.settings,
@@ -897,9 +949,7 @@ __all__ = [
     "RATE_KINDS",
     "Response",
     "STAGES",
-    "SYNTHETIC_LOG_RATE",
     "add_heldout_arguments",
-    "SYNTHETIC_REWARD_LOG_RATIO",
     "Tables",
     "check_inputs",
     "clear_claims",
@@ -915,13 +965,14 @@ __all__ = [
     "provenance",
     "read_plan",
     "require_response_allowed",
+    "simulated_cohort",
     "run_folder",
     "run_stage",
     "setup_device",
     "stage_parser",
     "start_stage",
     "status_path",
-    "synthetic_cohort_rows",
+    "truth_path",
     "write_parquet",
     "write_pickle",
     "write_plan",

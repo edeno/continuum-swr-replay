@@ -14,11 +14,13 @@ Commands:
 - ``plan``: write the run's ``run.json`` (the response, the animals and their
   sessions, the kinds, the models, the units, the settings, the input tables'
   hashes). The run folder is ``<data root>/replay_content/models_rate_series/
-  <run id>__response-<real | synthetic-<seed>>`` (``paths.rate_series_root``).
+  <run id>__response-<real | simulated-<scenario>-<seed>>``
+  (``paths.rate_series_root``).
 - ``cohort``: per animal, each session's cohort rows of SWR and of No SWR
   (``visit_rate.cohort_rows`` with ``qvals_table``) and the kind model's rows
-  from them (``series_io.kind_cohort_from``); with a synthetic response the
-  counts are drawn on these rows (``_rate_series_run.synthetic_cohort_rows``).
+  from them (``series_io.kind_cohort_from``); with a simulated response the
+  rows are made from events drawn on the real visits
+  (``_rate_series_run.simulated_cohort``) and the planted truth is stored.
   Also each bin's room to its limit and the events' durations (the event
   rule's drop, ``event_rule_drop``). Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
@@ -33,8 +35,11 @@ Commands:
 - ``clear-claims``: remove a stage's claims (only when none of its workers
   runs).
 
-THE RESPONSE (``--response``): ``synthetic:<seed>`` fits counts drawn on the
-real rows; ``real`` fits the real event starts and is refused unless
+THE RESPONSE (``--response``): ``simulated:<scenario>:<seed>`` fits events drawn forward in time
+on the real visits from a planted scenario (``simulated_response``; the
+cohort step rebuilds the rows from the drawn events, and the cohort stage
+also writes the planted truth, ``truth/<animal>.parquet``:
+:func:`simulated_cohort_piece`); ``real`` fits the real event starts and is refused unless
 ``--allow-real-response`` is given too (at ``plan`` and at every stage). The
 choice is in the folder's name, in ``run.json`` and in every output's
 ``.provenance.json`` (``response``, ``response_is_real``).
@@ -47,7 +52,7 @@ process's peak memory, the device). A finished piece is skipped unless
 Usage (from the repository root, with the data root set)::
 
     python scripts/replay_models/rate/fit_rate_series.py plan \\
-        --run-id try1 --response synthetic:1 --animals chimi \\
+        --run-id try1 --response simulated:nothing_planted:1 --animals chimi \\
         --kinds swr --models B6 joint
     python scripts/replay_models/rate/fit_rate_series.py cohort \\
         --run-dir <run folder>
@@ -102,7 +107,8 @@ def plan_parser() -> argparse.ArgumentParser:
         "--response",
         type=rs.Response.parse,
         required=True,
-        help="'synthetic:<seed>' (counts drawn on the real rows) or 'real'.",
+        help="'simulated:<scenario>:<seed>' (events drawn forward on the real visits "
+        "from a planted truth) or 'real'.",
     )
     parser.add_argument(rs.ALLOW_REAL, action="store_true")
     parser.add_argument("--animals", nargs="*", default=None, help="Default: all.")
@@ -203,6 +209,8 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     tables = _tables()
     rs.check_inputs(plan, tables)
     response = plan.parsed_response
+    if response.simulated:
+        return simulated_cohort_piece(plan, piece, run_dir)
     by_kind: dict[str, dict] = {k: {} for k in rs.KINDS}
     rooms, durations = {}, {}
     for key in plan.session_keys(piece.animal):
@@ -218,11 +226,6 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
             )
             for kind in ("SWR", "No SWR")
         }
-        if not response.real:
-            rate = {
-                kind: rs.synthetic_cohort_rows(rows, key, response.seed)
-                for kind, rows in rate.items()
-            }
         by_kind["swr"][key] = rate["SWR"]
         by_kind["no_swr"][key] = rate["No SWR"]
         by_kind["kind"][key] = series_io.kind_cohort_from(rate["SWR"], rate["No SWR"])
@@ -238,6 +241,78 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
             stored |= {
                 "rooms": rooms,
                 "durations": {k: d[rs.KINDS[kind]] for k, d in durations.items()},
+            }
+        rs.write_pickle(path, stored)
+        rs.provenance(
+            plan,
+            piece,
+            path,
+            {
+                "n_sessions": len(by_kind[kind]),
+                "n_rows": int(sum(len(c.rows) for c in by_kind[kind].values())),
+            },
+        )
+        outputs.append(path)
+    return outputs
+
+
+def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
+    """The cohort piece of a simulated response: every kind's cohort rows of
+    one animal made from events drawn on its real visits
+    (``_rate_series_run.simulated_cohort``), the bins' rooms, the drawn
+    events' durations, and the planted truth (``truth/<animal>.parquet``).
+    No real event is read."""
+    tables = _tables()
+    response = plan.parsed_response
+    keys = plan.session_keys(piece.animal)
+    sessions = {key: tables.session(key) for key in keys}
+    no_events = next(iter(tables.events.values())).iloc[:0]
+    rate, events, truth = rs.simulated_cohort(
+        {key: (s[0], s[2], s[3]) for key, s in sessions.items()},
+        no_events,
+        tables.qvals,
+        response,
+        animal=piece.animal,
+        fit_bys=plan.fit_bys,
+        settings=plan.visit_settings("animal"),
+    )
+    path = rs.truth_path(run_dir, piece.animal)
+    rs.write_pickle(path.with_suffix(".events.pkl"), events)
+    rs.write_parquet(
+        path,
+        truth.assign(
+            response=response.label,
+            run_id=plan.run_id,
+            scenario=response.scenario,
+            seed=response.seed,
+        ),
+    )
+    dropped = {
+        "/".join(k): e.attrs["n_dropped_by_event_rule"] for k, e in events.items()
+    }
+    rs.provenance(plan, piece, path, {"n_dropped_by_event_rule": dropped})
+    outputs = [path]
+    by_kind = {
+        "swr": rate["SWR"],
+        "no_swr": rate["No SWR"],
+        "kind": {
+            key: series_io.kind_cohort_from(rate["SWR"][key], rate["No SWR"][key])
+            for key in keys
+        },
+    }
+    for kind in plan.kinds:
+        path = rs.cohort_path(run_dir, piece.animal, kind)
+        stored = {"cohort": by_kind[kind]}
+        if kind in rs.RATE_KINDS:
+            stored |= {
+                "rooms": {
+                    key: erd.bin_rooms(rate["SWR"][key].rows, s[0], s[3])
+                    for key, s in sessions.items()
+                },
+                "durations": {
+                    key: erd.event_durations(events[key], rs.KINDS[kind])
+                    for key in keys
+                },
             }
         rs.write_pickle(path, stored)
         rs.provenance(

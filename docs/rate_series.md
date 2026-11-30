@@ -609,14 +609,24 @@ folder, `<data root>/replay_content/models_rate_series/<run id>__response-<respo
 (`paths.rate_series_root()`). Run the commands from the repository root; the data root is
 `$CSR_PROCESSED_DATA_DIR` (see the development guide).
 
-THE RESPONSE. `--response synthetic:<seed>` fits counts drawn on the real rows: the bins, their
-exposure, the clocks, the outcome, the visit covariates and the lags of the past events are the real
-ones, and the count of each bin is drawn from a fixed rate (`_rate_series_run.synthetic_cohort_rows`:
-0.3 SWR and 0.5 No SWR starts per at-risk second at the arrival curve's zero, a rise over the first 3 s
-after arrival, and a reward rate ratio of 1.5). Its outputs are simulation numbers.
-`--response real` fits the real event starts. It is refused unless `--allow-real-response` is given as
-well, at the plan, at every stage and at the launcher. The response is in the folder's name, in
-`run.json` and in every output's `.provenance.json` (`response`, `response_is_real`).
+THE RESPONSE. `--response simulated:<scenario>:<seed>` fits events drawn forward in time on the real
+visits from a planted truth (`simulated_response`): in each visit, through its bins, the two kinds start
+at a rate that is a baseline, an arrival curve, the reward, the planted effects of the visit covariates, a
+visit term and the history of the visit's drawn events (band kernels, a visit SD and event durations of
+each animal and kind from the nuisance-structure study), with no start during an event or in the 4 ms
+after its end; a drawn event that is not wholly inside its stop's analyzed time is dropped (the event
+rule). The cohort step then makes the rows from the drawn events, as from real ones: the bins at risk,
+the exposure, the split bins, the lags, the counts and the durations are all of the drawn events; only
+the visits, their bins before any event and the covariates are real. The scenarios are
+`simulated_response.SCENARIOS`: `nothing_planted`, `all_planted` (every question's effect at a rate
+ratio of 1.25), `alone_<term>` (one effect), and `nothing_planted_independent` and
+`all_planted_independent` (no history and no visit term). The cohort stage stores the planted truth
+beside the data set, `truth/<animal>.parquet` (each planted term on the scale and axis of its reading,
+per unit and kind, with `response`, `run_id`, `scenario` and `seed`), and the drawn events,
+`truth/<animal>.events.pkl`. Its outputs are simulation numbers. `--response real` fits the real event
+starts. It is refused unless `--allow-real-response` is given as well, at the plan, at every stage and
+at the launcher. The response is in the folder's name, in `run.json` and in every output's
+`.provenance.json` (`response`, `response_is_real`, `simulated`).
 
 The stages, in order (each piece is one process step; many workers can run one stage at once):
 
@@ -642,9 +652,9 @@ One animal, one kind, two models, on the CPU:
 
 ```bash
 S=scripts/replay_models/rate
-python $S/fit_rate_series.py plan --run-id try1 --response synthetic:1 \
+python $S/fit_rate_series.py plan --run-id try1 --response simulated:nothing_planted:1 \
     --animals j16 --kinds swr --models B6 joint
-R=Processed-Data/replay_content/models_rate_series/try1__response-synthetic-1
+R=Processed-Data/replay_content/models_rate_series/try1__response-simulated-nothing_planted-1
 python $S/fit_rate_series.py cohort --run-dir $R
 taskset -c 0-3 env OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 \
     python $S/fit_rate_series.py fit --run-dir $R --device cpu
@@ -655,8 +665,8 @@ python $S/read_rate_series.py summarize --run-dir $R
 Everything, in tmux (`launch_rate_series.py` prints what it will run; `--go` starts it):
 
 ```bash
-python $S/fit_rate_series.py plan --run-id all1 --response synthetic:1
-R=Processed-Data/replay_content/models_rate_series/all1__response-synthetic-1
+python $S/fit_rate_series.py plan --run-id all1 --response simulated:all_planted:1
+R=Processed-Data/replay_content/models_rate_series/all1__response-simulated-all_planted-1
 python $S/launch_rate_series.py --run-dir $R --stages cohort fit read rates summarize \
     --workers 16 --cores-per-worker 4 --go
 python $S/launch_rate_series.py --run-dir $R --stages fit --gpus 2 3 8 9 --go
@@ -670,16 +680,22 @@ cores it is allowed. 2 to 4 cores per process is the efficient size: run more wo
 per worker. On a GPU (`--device gpu --gpu <index>`; the launcher's `--gpus`), each worker takes one card
 (`runs.device.configure_jax_gpu`: `CUDA_VISIBLE_DEVICES` the card's uuid,
 `XLA_PYTHON_CLIENT_PREALLOCATE=false`, `--mem-fraction` of the card, 0.5 by default); the launcher
-refuses a card in use or with less than `--min-free-gib` free. On a synthetic cohort the GPU fit gives
+refuses a card in use or with less than `--min-free-gib` free. On a simulated cohort the GPU fit gives
 the CPU fit's coefficients to 5e-12 relative (simulation, B6 at the animal and the day).
 
 The cost, measured on 2026-11-30 on the real rows of the largest animal (j16, 58 sessions, 2.14 million
-SWR bins) with a synthetic response, on a host shared with other jobs: the cohort piece (all kinds)
+SWR bins) with counts drawn on the real rows (an earlier response mode, since removed), on a host shared with other jobs: the cohort piece (all kinds)
 33 s and 2.9 GB; a fit piece of B6 (the animal, then its 8 days) 16 min on 4 CPU cores and 4.1 min on
 one A100 (13.7 GB of the card), the joint model 35 min on 4 cores and 5.3 min on the card; each piece
 21 to 26 GB of host memory; reading a fit 3 to 5 s. Each fit is 0.6 to 6 MB on disk, a cohort file
 0.8 GB per kind. The held-out comparison fits each compared model again in each of the 5 folds, so it
 costs several times the fit stage (not measured).
+
+THE MEASURES of a validation (the share of data sets whose band or interval excludes zero where
+nothing is planted; bias, error and coverage of the planted truth) are read from the stored readings and
+truth of many simulated runs, with no new fit, by
+`.claude/research/2026-11-30-rate-series-validation/measures.py --runs <run folders> --out <folder>`
+(`check_draw.py` checks the drawn events; `plot_measures.py` draws one figure per model).
 
 What the runner does not do: a held-out score of the kind model (not built), the checks of the kind
 model (not built), and the kind model's values over the animals (`summarize_estimands` reads the two
