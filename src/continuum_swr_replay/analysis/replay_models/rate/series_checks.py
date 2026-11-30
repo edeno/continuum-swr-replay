@@ -33,7 +33,11 @@ none within 5 s, and the classes of the number of past events). Value and
 uncertainty have no grid: their cells are the deciles of the unit's visits
 (each visit once) of the values the cohort gives, before the unit step fills
 a missing value, so they are the same for every model, with one cell for a
-missing value. The reward state and each past outcome are categories. The
+missing value. The reward state and each past outcome are categories. A
+value is never moved into a neighbor cell: a value below an axis's first
+cell is refused (``visit_rate.cell_index``), and a bin with no cell on an
+axis (a missing value where the axis has no cell for one) is counted in the
+table's ``bins_in_no_cell``. The
 axis :data:`END_IN_BIN` tells apart the bins that hold the end of an event
 (of the kind modeled, of the other kind, of both). A bin's history is read at
 its first at-risk instant (``risk_start_s``), so an event ongoing at the bin's
@@ -94,6 +98,7 @@ from . import event_history as eh
 from . import visit_rate as vr
 from .model_checks import (
     RESIDUAL_BAND,
+    TIME_RESCALING_KEYS,
     binned_residuals,
     time_rescaling_check,
 )
@@ -161,8 +166,10 @@ class SeriesChecks(NamedTuple):
         ``kind``, ``status``, ``no_fit``, ``starts_not_at_risk`` (the starts
         of the unit's sessions the design does not count, from the cohort
         counts: a start with no at-risk time before it in its bin; NaN when
-        the cohort lacks the count), and the numbers of
-        ``model_checks.time_rescaling_check`` (NaN for a unit without a kept
+        the cohort lacks the count), ``why_no_check`` (empty for a checked
+        unit; else why there is no check: the unit's fit is not kept, with
+        its status and ``no_fit``) and every key of
+        ``model_checks.TIME_RESCALING_KEYS`` (NaN for a unit without a kept
         fit).
     residuals : pd.DataFrame
         One row per unit with a kept fit, axis, state and cell: the unit's
@@ -172,7 +179,9 @@ class SeriesChecks(NamedTuple):
         category), ``lo``, ``hi`` and ``point`` (the cell's bounds and grid
         point on the axis's own scale; NaN for a category), ``bins``,
         ``pieces`` (visits), ``at_risk_s``, ``observed``, ``expected``,
-        ``residual``, ``standardized`` and ``band`` (+/- 1.96).
+        ``residual``, ``standardized``, ``bins_in_no_cell`` (the bins of the
+        unit, and of the state, that are in no cell of the axis; the same on
+        each row of an axis and state) and ``band`` (+/- 1.96).
     """
 
     time_rescaling: pd.DataFrame
@@ -196,6 +205,30 @@ def _spec(fit: vr.VisitRateFit) -> vr.SeriesModel:
             f"{fit.family.name!r} family (the kind model's checks are not built)"
         )
     return fit.spec
+
+
+def _check_kind(
+    fit: vr.VisitRateFit, cohort: Mapping[SessionKey, vr.CohortRows]
+) -> None:
+    """Refuse a cohort whose rows are not of the fit's kind.
+
+    The cohorts of the two kinds have the same bins and the same number of
+    rows (only the response differs), so the row counts cannot tell them
+    apart; only the kind can.
+
+    Raises
+    ------
+    ValueError
+        If a session of a record of the fit has rows of another kind.
+    """
+    for record in fit.records:
+        for e in record.sessions:
+            key = (e["animal"], e["session_date"], e["epoch"])
+            if cohort[key].kind != fit.kind:
+                raise ValueError(
+                    f"session {'/'.join(key)}: the cohort has rows of "
+                    f"{cohort[key].kind!r}, the fit is of {fit.kind!r}"
+                )
 
 
 def _unit_sessions(
@@ -273,9 +306,12 @@ def fitted_bins(
     Raises
     ------
     ValueError
-        If the rows rebuilt from ``cohort`` are not the rows the fit used.
+        If the fit is not of the rate family, a session's rows are not of
+        the fit's kind, or the rows rebuilt from ``cohort`` are not the rows
+        the fit used.
     """
     spec = _spec(fit)
+    _check_kind(fit, cohort)
     out = {}
     for record in fit.records:
         if not vr.kept(record):
@@ -507,6 +543,31 @@ def residual_axes(
     return out
 
 
+def _no_cell_row(axis: ResidualAxis, state: str, n_bins: int) -> pd.DataFrame:
+    """The one row of an axis and state whose bins are all in no cell: cell
+    ``""``, no bin in a cell, every bin counted in ``bins_in_no_cell``."""
+    nan = np.nan
+    return pd.DataFrame(
+        {
+            "axis": [axis.name],
+            "in_model": axis.in_model,
+            "state": state,
+            "cell": "",
+            "bins": 0,
+            "pieces": 0,
+            "at_risk_s": 0.0,
+            "observed": 0.0,
+            "expected": 0.0,
+            "residual": 0.0,
+            "standardized": nan,
+            "bins_in_no_cell": n_bins,
+            "lo": nan,
+            "hi": nan,
+            "point": nan,
+        }
+    )
+
+
 def residual_table(
     rows: pd.DataFrame,
     axes: Sequence[ResidualAxis],
@@ -523,14 +584,17 @@ def residual_table(
         The unit's rows with ``count``, ``expected``, ``exposure`` and the
         session and visit columns.
     axes : sequence
-        Each axis's cell codes (the private ``_axes`` of this module).
+        Each axis's cell codes (:func:`residual_axes`).
     count, expected, variance : str
         As ``model_checks.binned_residuals`` takes them.
 
     Returns
     -------
     pd.DataFrame
-        The columns of :attr:`SeriesChecks.residuals` from ``axis`` on.
+        The columns of :attr:`SeriesChecks.residuals` from ``axis`` on. A
+        state of a split axis with no bin has no row; an axis and state whose
+        bins are all in no cell have one row with cell ``""``, ``bins`` 0 and
+        the bins in ``bins_in_no_cell``.
     """
     states = _states(rows)
     visit = pd.MultiIndex.from_frame(rows[["session_date", "epoch", vr.UNIT]])
@@ -539,11 +603,15 @@ def residual_table(
     for axis in axes:
         for state in ("all", *(vr.STATES if axis.by_state else ())):
             where = np.ones(len(rows), bool) if state == "all" else states == state
-            codes = np.where(where, axis.codes, -1)
-            cells = np.where(codes >= 0, codes, None)
+            if not where.any():
+                continue
+            codes = axis.codes[where]
+            if (codes < 0).all():
+                parts.append(_no_cell_row(axis, state, int(where.sum())))
+                continue
             table = binned_residuals(
-                rows,
-                cells,
+                rows[where],
+                np.where(codes >= 0, codes, None),
                 count=count,
                 expected=expected,
                 variance=variance,
@@ -610,10 +678,14 @@ def series_checks(
             "status": record.status,
             "no_fit": record.no_fit,
             "starts_not_at_risk": _starts_not_at_risk(record, cohort),
+            "why_no_check": "",
         }
         rows = frames.get(record.unit_key)
         if rows is None:
-            tests.append(row)
+            row["why_no_check"] = (
+                f"fit not kept: status {record.status!r}, no_fit {record.no_fit!r}"
+            )
+            tests.append(row | dict.fromkeys(TIME_RESCALING_KEYS, np.nan))
             continue
         row |= time_rescaling_check(
             rows,
@@ -629,8 +701,6 @@ def series_checks(
             table.insert(0, name, value)
         residuals.append(table)
     time_rescaling = pd.DataFrame(tests)
-    if "ks_band" not in time_rescaling:
-        time_rescaling["ks_statistic"] = np.nan
     columns = [*SESSION_COLUMNS, "fit_by", "model", "kind"]
     return SeriesChecks(
         time_rescaling,

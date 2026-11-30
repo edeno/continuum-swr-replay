@@ -104,7 +104,8 @@ counts.
 - **Residuals in cells** (`binned_residuals`): the observed minus the expected
   count in each cell of a covariate, and that difference over the square root
   of the summed variance (the expected count for a Poisson model; a Bernoulli
-  model gives `p (1 - p)`).
+  model gives `p (1 - p)`). A bin whose cell is missing is in no cell and is
+  counted (`bins_in_no_cell`); a frame with no bin in a cell is refused.
 
 `rate/series_checks.py` binds these checks to a fit of the rate series
 (`series_checks(fit, cohort)`, the fit and the cohort rows it was made from):
@@ -127,7 +128,11 @@ cells are beyond +/- 1.96 and the shares of different axes are not
 comparable; +/- 1.96 means little in a cell with a small expected count (such
 cells stay, with their counts); and a missing term shows on its own axis and
 on the axes of covariates that go with it, so an axis does not say which
-term is missing. A start within 1e-5 s of the end of the event before it has
+term is missing. Each table row has `bins_in_no_cell`, the bins of the unit (and
+of the state, on a clock axis split by it) that are in no cell of the axis;
+with the cells' `bins` it gives every bin. A unit with no kept fit has every
+column of the time-rescaling test (`model_checks.TIME_RESCALING_KEYS`) as NaN
+and `why_no_check`. A cohort whose kind is not the fit's is refused. A start within 1e-5 s of the end of the event before it has
 no at-risk time before it in its bin and is not counted, while the at-risk
 time is: a process with many starts back to back fails the check for that
 reason, not for its intensity. `series_checks` gives each unit's
@@ -204,6 +209,38 @@ How to read it:
   statistic and the end-bin cell, which that older rule fails on each seed (its
   end-bin z had mean +9.0 over 100 sessions, against -0.53 for the present
   rule).
+
+**The cross-kind history** (simulation only). The continuous-time simulator
+also takes a cross-kind kernel: the log rate of each kind adds
+`b exp(-lag / 0.3)` for each past event of the other kind, the lag from that
+event's end. One session of 1,000 visits, the SWR rows, the true model in the
+model's discrete form on the project's columns (both kernels at the lags of
+`history_lags_same_kind_s` and `history_lags_other_kind_s`, read at each bin's
+first at-risk instant), 200 sessions (seeds 9100 to 9299) per row. Script:
+`.claude/research/2026-11-20-regression-prototypes/rate_cross_kind_calibration/cross_kind_ct.py`,
+outputs `cross_kind_ct_r<r>_a<a>_b<b>.txt` there. The mutant reads the
+other-kind lags at the bin's left edge (an end inside the bin is not yet
+history). Columns: events per s of visit; the share beyond the 95 % KS band
+with its binomial SE; the end-in-bin cell of the bins that hold the end of a
+No SWR event (`other_kind`): mean z and share beyond +/- 3.
+
+| r, a, b | Events per s | Case | KS beyond band | `other_kind` cell |
+| --- | --- | --- | --- | --- |
+| 0.3, 0.0, 2.0 | 0.86 | true | 0.105 +/- 0.022 | -0.21; 0.010 |
+| 0.3, 0.0, 2.0 | 0.86 | mutant | 0.060 +/- 0.017 | +14.54; 1.000 |
+| 0.3, 0.5, 1.5 | 0.78 | true | 0.065 +/- 0.017 | -0.19; 0.000 |
+| 0.3, 0.5, 1.5 | 0.78 | mutant | 0.040 +/- 0.014 | +7.15; 0.990 |
+| 0.3, 1.0, 1.5 | 1.09 | true | 0.125 +/- 0.023 | -0.72; 0.010 |
+| 0.3, 1.0, 1.5 | 1.09 | mutant | 0.325 +/- 0.033 | +18.43; 1.000 |
+
+The share of starts not at risk was at most 0.0023 in every row. The KS
+statistic does not see the mutant (its share is not above the true model's);
+the `other_kind` cell does, on each session at `b` = 2.0. As for the
+self-kernel, the true model's form is above the nominal KS share where the
+kernels are strong (0.105 and 0.125): the kernel is held over the bin. The
+slow test
+`test_series_checks.py::test_the_true_cross_kind_history_passes_under_continuous_time_draws`
+pins the rule at `r, a, b` = 0.3, 0.0, 2.0 on three of these sessions.
 
 `src/continuum_swr_replay/visualization/model_check_plots.py` draws the KS plot,
 the Q-Q plot, the rescaled-interval autocorrelation and the cumulative residual

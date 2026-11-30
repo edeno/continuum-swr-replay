@@ -21,9 +21,14 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
+from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+    TIME_RESCALING_KEYS,
+)
 from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
     REWARD_STATE,
+    ResidualAxis,
     fitted_bins,
+    residual_table,
     series_checks,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
@@ -121,12 +126,14 @@ def test_the_tables_hold_every_bin_once_per_axis_and_name_the_models_terms():
     checks = series_checks(fit, cohort)
     (row,) = checks.time_rescaling.to_dict("records")
     assert row["model"] == "B2" and row["kind"] == "SWR" and row["status"] == CONVERGED
+    assert row["why_no_check"] == ""
     n_bins = sum(len(c.rows) for c in cohort.values())
     assert row["n_bins"] == n_bins
     assert row["n_starts"] == int(sum(c.rows["count"].sum() for c in cohort.values()))
     residuals = checks.residuals
     for axis, group in residuals[residuals["state"] == "all"].groupby("axis"):
         assert group["bins"].sum() == n_bins, axis
+        assert (group["bins_in_no_cell"] == 0).all(), axis
         assert group["observed"].sum() == pytest.approx(row["n_starts"]), axis
     in_model = residuals.drop_duplicates("axis").set_index("axis")["in_model"]
     assert in_model[vr.ARRIVAL] and in_model[REWARD_STATE]
@@ -150,8 +157,23 @@ def test_a_unit_without_a_kept_fit_has_a_row_and_no_residuals():
     checks = series_checks(fit, cohort)
     (row,) = checks.time_rescaling.to_dict("records")
     assert row["status"] != CONVERGED
-    assert np.isnan(row["ks_statistic"])
+    assert row["why_no_check"].startswith("fit not kept")
+    for name in TIME_RESCALING_KEYS:
+        assert np.isnan(row[name]), name
     assert checks.residuals.empty
+
+
+def test_a_cohort_of_the_other_kind_is_refused():
+    """The cohorts of the two kinds have the same bins and row counts, so a
+    No SWR cohort given with an SWR fit would pass the row check and compare
+    the wrong events: the kind is checked."""
+    cohort = _engine_cohort(n_visits=40)
+    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    other = {k: vr.CohortRows("No SWR", c.rows, c.counts) for k, c in cohort.items()}
+    with pytest.raises(ValueError, match="'No SWR', the fit is of 'SWR'"):
+        series_checks(fit, other)
+    with pytest.raises(ValueError, match="'No SWR', the fit is of 'SWR'"):
+        fitted_bins(fit, other)
 
 
 # --- A planted term the model lacks is seen ----------------------------------------
@@ -321,6 +343,32 @@ def test_the_end_of_an_event_in_a_bin_is_an_axis():
     labels = [axis.labels[c][0] for c in axis.codes[:5]]
     assert labels == ["none", "same_kind", "other_kind", "both", "none"]
     assert all(axis.labels[c][0] == "none" for c in axis.codes[5:])
+
+
+def test_a_bin_in_no_cell_is_counted_per_axis_and_state():
+    """An axis on which two bins have no cell (code -1): they are in no cell
+    and counted in ``bins_in_no_cell``, for the axis and for the state they
+    are in (a state whose bins are all in no cell still has its row); every
+    bin is in a cell or counted."""
+    rows = _hand_rows()
+    codes = np.zeros(len(rows), dtype=int)
+    codes[[1, 7]] = -1
+    rows.loc[7, vr.REWARD] = 1.0  # bin 7: rewarded, after the pump
+    rows.loc[7, vr.VISIT_REWARDED] = 1.0
+    axis = ResidualAxis("x", False, codes, [("only", 0.0, 1.0, 0.5)], by_state=True)
+    table = residual_table(rows, [axis]).set_index("state")
+    assert table.loc["all", "bins"] == len(rows) - 2
+    assert table.loc["all", "bins_in_no_cell"] == 2
+    assert table.loc["omission", "bins_in_no_cell"] == 1
+    assert table.loc["rewarded_after_pump", "bins_in_no_cell"] == 1
+    # no bin is before a pump: that state has no row; the one bin after a
+    # pump is in no cell: one row with no bin in a cell
+    assert "rewarded_before_pump" not in table.index
+    assert table.loc["rewarded_after_pump", "cell"] == ""
+    assert table.loc["rewarded_after_pump", "bins"] == 0
+    in_state = {"all": len(rows), "omission": len(rows) - 1, "rewarded_after_pump": 1}
+    for state, row in table.iterrows():
+        assert row["bins"] + row["bins_in_no_cell"] == in_state[state]
 
 
 def test_the_history_axis_reads_the_most_recent_past_event():
@@ -501,3 +549,68 @@ def test_a_fit_of_any_model_is_checked_by_its_model() -> None:
     checks = series_checks(fit, cohort)
     in_model = checks.residuals.groupby("axis")["in_model"].first()
     assert in_model[vr.ARRIVAL] and not in_model[vr.LEAVING]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed", [9101, 9102, 9104])
+def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
+    """Events drawn in continuous time (``tests/support/
+    _continuous_time_simulation.py``): both kinds at 0.3 per s, the log rate
+    of each kind raised by ``2.0 exp(-lag / 0.3)`` for each past event of the
+    other kind, the lag from that event's END (no self kernel). One session
+    of 1,000 visits, the SWR rows, with the true model in the model's
+    discrete form on the project's columns (the kernel at the other-kind lags
+    the cohort step gives, read at each bin's first at-risk instant): the KS
+    statistic is inside its band, the residuals of the bins that hold the end
+    of a No SWR event (``other_kind``) and of an SWR (``same_kind``) are
+    within +/- 3, and the starts the design cannot count are under 0.5 %.
+
+    Simulation, 200 such sessions (seeds 9100 to 9299; script
+    ``.claude/research/2026-11-20-regression-prototypes/
+    rate_cross_kind_calibration/cross_kind_ct.py``, output
+    ``cross_kind_ct_r0.3_a0.0_b2.0.txt``; the numbers are in
+    ``docs/rate_models.md``, "Calibration of the history models"). The KS
+    statistic of the true model is beyond its band in 0.105 +/- 0.022 of the
+    sessions, seed 9100 among them, so the seeds here are three inside the
+    band. The mutant it kills: the other-kind lags read at the bin's left
+    edge (an end inside the bin is not yet history), with ``other_kind`` z
+    of +14.8 to +17.6 on these seeds."""
+    from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+        time_rescaling_check,
+    )
+    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+        END_IN_BIN,
+        residual_axes,
+    )
+    from tests.support._continuous_time_simulation import (
+        simulate_continuous_session,
+    )
+
+    rate, cross = 0.3, 2.0
+    session = simulate_continuous_session(
+        ("rat", "20200101", "02_r1"),
+        n_visits=1000,
+        seed=seed,
+        rate=rate,
+        a=0.0,
+        b=cross,
+    )
+    cohort = simulated_cohort([session], "SWR")[session.key]
+    rows = cohort.rows
+    lags, lengths = eh.flat(rows[eh.OTHER_KIND_LAGS])
+    owner = np.repeat(np.arange(len(rows)), lengths)
+    eta = np.log(rate) + np.bincount(
+        owner, weights=cross * np.exp(-lags / 0.3), minlength=len(rows)
+    )
+    rows = rows.assign(expected_count=np.exp(eta) * rows[vr.EXPOSURE])
+    check = time_rescaling_check(rows, order=("bin_start_s",), piece=vr.UNIT)
+    lost = cohort.counts["starts_not_at_risk"]
+    assert check["n_intervals"] > 500
+    assert lost < 0.005 * (check["n_starts"] + lost)
+    assert check["ks_statistic"] < check["ks_band"]
+    axes = [x for x in residual_axes(rows, set(), ANIMAL) if x.name == END_IN_BIN]
+    end = residual_table(rows, axes).set_index("cell")
+    assert end.loc["other_kind", "expected"] > 20
+    assert abs(end.loc["other_kind", "standardized"]) < 3
+    assert abs(end.loc["same_kind", "standardized"]) < 3

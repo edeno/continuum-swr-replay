@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+    TIME_RESCALING_KEYS,
     binned_residuals,
     cumulative_residuals,
     isi_autocorrelation_window,
@@ -478,6 +479,34 @@ def test_binned_residuals_by_hand():
     assert other.set_index("cell").loc["a", "standardized"] == pytest.approx(
         1.25 / np.sqrt(0.4375)
     )
+    # the bin with no cell is counted, not put in a cell
+    assert out["bins_in_no_cell"].tolist() == [1, 1]
+    assert out["bins"].sum() + out["bins_in_no_cell"].iloc[0] == len(bins)
+
+
+def test_binned_residuals_refuse_a_frame_with_no_bin_in_a_cell():
+    bins = pd.DataFrame(
+        {"visit": [0, 1], "count": [0, 1], "expected_count": 0.1, "exposure": 0.015}
+    )
+    with pytest.raises(ValueError, match="none of the 2 bins"):
+        binned_residuals(bins, np.array([None, None], dtype=object), piece="visit")
+
+
+def test_the_time_rescaling_keys_are_those_of_the_check():
+    bins = _bins(n_pieces=4, n_bins=50)
+    check = time_rescaling_check(bins.assign(expected_count=bins["mu"]), order=ORDER)
+    assert tuple(check) == TIME_RESCALING_KEYS
+
+
+def test_the_check_reads_intervals_given_once_and_refuses_others():
+    """Intervals the caller has already computed give the same check; the
+    intervals of other bins are refused by their number."""
+    bins = _bins(n_pieces=20, n_bins=100).assign(expected_count=lambda b: b["mu"])
+    intervals = rescaled_intervals(bins, order=ORDER)
+    given = time_rescaling_check(bins, order=ORDER, intervals=intervals)
+    assert given == time_rescaling_check(bins, order=ORDER)
+    with pytest.raises(ValueError, match="not of these bins"):
+        time_rescaling_check(bins, order=ORDER, intervals=intervals.iloc[1:])
 
 
 def test_the_ks_statistic_is_the_standard_two_sided_d():

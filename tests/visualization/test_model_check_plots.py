@@ -66,3 +66,34 @@ def test_the_quartet_draws_four_panels_and_the_residual_in_time_order():
     np.testing.assert_allclose(
         residual, np.cumsum((bins["count"] > 0) - bins["expected_count"])
     )
+
+
+def test_the_quartet_computes_the_rescaled_intervals_once(monkeypatch):
+    import matplotlib.pyplot as plt
+
+    from continuum_swr_replay.analysis.replay_models.rate import model_checks
+    from continuum_swr_replay.visualization import model_check_plots
+
+    calls = []
+    original = model_checks.rescaled_intervals
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(model_checks, "rescaled_intervals", counted)
+    monkeypatch.setattr(model_check_plots, "rescaled_intervals", counted)
+    rng = np.random.default_rng(5)
+    expected = np.full(400, 0.05)
+    bins = pd.DataFrame(
+        {
+            "stop_id": np.repeat(np.arange(8), 50),
+            "binj": np.tile(np.arange(50), 8),
+            "count": rng.poisson(expected),
+            "expected_count": expected,
+        }
+    )
+    fig, axes = plt.subplots(2, 2)
+    plot_model_check_quartet(axes, bins, order=("stop_id", "binj"), piece="stop_id")
+    plt.close(fig)
+    assert len(calls) == 1
