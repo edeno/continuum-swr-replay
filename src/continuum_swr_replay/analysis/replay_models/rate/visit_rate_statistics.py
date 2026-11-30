@@ -70,6 +70,7 @@ from collections.abc import Callable, Mapping, Sequence
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
+from scipy.stats import t as student_t
 
 from continuum_swr_replay.analysis.regression.bands import (
     BAND_LEVEL,
@@ -84,6 +85,7 @@ from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import unit_summary
+from continuum_swr_replay.analysis.shared_statistics import draws_sd_scale
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     FitBy,
@@ -125,6 +127,7 @@ from .visit_rate import (
     history_curve_rows,
     lag_curve_rows,
     reward_effect_rows,
+    slope_bin_sd,
 )
 
 __all__ = [
@@ -300,7 +303,7 @@ def _scale_factor(design: Design, record: FitRecord, column: str, scale: str) ->
     over the unit's bins) to ``scale`` (:data:`SCALES`)."""
     if scale == "per_bin_sd":
         return 1.0
-    bin_sd = float(design.standardization_record().get(column, {}).get("sd", 1.0))
+    bin_sd = slope_bin_sd(design, column)
     if scale == "per_raw_unit":
         return 1.0 / bin_sd
     visit = record.model_settings.get("covariate_scale", {}).get(column, {})
@@ -571,6 +574,7 @@ def _curve_rows(
                     **_key(record),
                     "kind": fit.kind,
                     "model": fit.model,
+                    "settings": settings_id(fit.settings),
                     "term": terms[-1],
                     "penalty_set": penalty.get("set", ""),
                     "log_penalty": penalty.get("log_penalty"),
@@ -934,7 +938,16 @@ _POINT_COLUMNS = (
 )
 
 #: The columns that name one curve (or one coefficient) of a table.
-_IDENTITY = ("kind", "model", "term", "axis", "past_kind", "estimand_id", "scale")
+_IDENTITY = (
+    "kind",
+    "model",
+    "settings",
+    "term",
+    "axis",
+    "past_kind",
+    "estimand_id",
+    "scale",
+)
 
 #: The measures of the counts along an axis: a column is a count when it is
 #: one of them or starts with one and ``_``.
@@ -963,6 +976,61 @@ def _count_columns(table: pd.DataFrame) -> list[str]:
     ]
 
 
+def _simultaneous(
+    values: np.ndarray,
+    keys: pd.DataFrame,
+    fit_by: FitBy,
+    estimate: np.ndarray,
+    sd: np.ndarray,
+    n_draws: int,
+    seed: int,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """The simultaneous band over the animals on the same SD as the
+    pointwise interval at each point (``unit_summary``'s ``sd``), so that it
+    contains the pointwise interval at every point.
+
+    The half width is ``c * sqrt(A / (A - 1)) * sd``, ``c`` the larger of
+    ``bands.across_session_band``'s critical value (on the points where the
+    units differ) and ``t(0.975, A - 1)``, the pointwise interval's. A point
+    where every unit has the same value has ``sd`` 0 and a band of zero
+    width; with fewer than two animals the band is NaN.
+
+    Parameters
+    ----------
+    values : np.ndarray, shape (n_units, n_points)
+        The curves of the units with a value at every point.
+    keys : pd.DataFrame, shape (n_units, ...)
+        Their keys (``animal``, ``session_date``).
+    fit_by : {"session", "day", "animal"}
+    estimate, sd : np.ndarray, shape (n_points,)
+        ``unit_summary``'s at each point.
+    n_draws, seed : int
+
+    Returns
+    -------
+    low, high : np.ndarray, shape (n_points,)
+    critical : float
+    """
+    n_animals = keys["animal"].nunique()
+    nan = np.full(estimate.size, np.nan)
+    if n_animals < 2:
+        return nan, nan.copy(), float("nan")
+    critical = float(student_t.ppf(0.5 + BAND_LEVEL / 2, n_animals - 1))
+    varying = np.isfinite(sd) & (sd > 0)
+    if varying.any():
+        day = keys["animal"] if fit_by == "animal" else keys["session_date"]
+        found = across_session_band(
+            values[:, varying],
+            keys["animal"].to_numpy(),
+            day.astype(str).to_numpy(),
+            n_draws=n_draws,
+            seed=seed,
+        )
+        critical = max(critical, found.critical)
+    half = critical * draws_sd_scale(n_animals) * np.where(varying, sd, 0.0)
+    return estimate - half, estimate + half, critical
+
+
 def curve_over_animals(
     curves: pd.DataFrame, *, n_draws: int, seed: int
 ) -> pd.DataFrame:
@@ -975,11 +1043,15 @@ def curve_over_animals(
     of every scalar of the series (``units.unit_summary`` at the point: at
     the animal the t interval over the animals; at a day or a session the
     nested bootstrap, scaled to the t interval over the animals). The
-    simultaneous band is ``bands.across_session_band`` (the same draws, with
-    a critical value for the whole curve). A unit enters when its curve has
-    a value at every point, at every point alike; the others are counted.
-    No unit is left out for few data. With fewer than two animals the bands
-    are NaN.
+    simultaneous band has the same SD at each point and a critical value for
+    the whole curve, the larger of ``bands.across_session_band``'s and the
+    pointwise t quantile, so it contains the pointwise band at every point
+    (:func:`_simultaneous`). A point where every unit has the same value has
+    bands of zero width. A unit enters when its curve has a value at every
+    point, at every point alike; the others are counted. No unit is left out
+    for few data. With fewer than two animals the bands are NaN. Curves of
+    other kinds, models or settings (``settings``, :func:`settings_id`) are
+    read apart.
 
     Parameters
     ----------
@@ -995,11 +1067,14 @@ def curve_over_animals(
     Returns
     -------
     pd.DataFrame
-        One row per curve (``kind``, ``model``, ``term``, and ``axis`` or
-        ``past_kind`` where the table has them) and point (the table's point
+        One row per curve (``kind``, ``model``, ``settings``, ``term``, and
+        ``axis`` or ``past_kind`` where the table has them) and point (the table's point
         column): ``estimate``, ``pointwise_low``, ``pointwise_high``,
-        ``low``, ``high`` (the simultaneous band), ``critical``, ``sd``
-        (the draws' SD at the point), ``n_animals``, ``n_days``, ``n_units``,
+        ``low``, ``high`` (the simultaneous band), ``critical``, ``sd`` (the
+        SD both bands scale: at a day or a session the bootstrap draws' SD at
+        the point; at the animal, where no draws are made, the animals' SD
+        over ``sqrt(A)`` divided by ``sqrt(A / (A - 1))``, as
+        ``units.unit_summary`` gives it), ``n_animals``, ``n_days``, ``n_units``,
         ``n_units_without_value``, ``n_animals_same_sign``, ``fit_by``,
         ``n_draws``, ``seed``, and each count column of the table summed over
         its units (all of them, with a value or not).
@@ -1007,8 +1082,8 @@ def curve_over_animals(
     Raises
     ------
     ValueError
-        If the table is of more than one unit of the fit, or has no point
-        column.
+        If the table is of more than one unit of the fit, has no point
+        column, or has more than one row of a unit at a point of one curve.
     """
     fit_by = _fit_by(curves)
     point = _point_column(curves)
@@ -1019,29 +1094,29 @@ def curve_over_animals(
     out = []
     for name, group in curves.groupby(identity, sort=False, dropna=False):
         named = dict(zip(identity, name, strict=True))
+        if group.duplicated([*_KEY, point]).any():
+            raise ValueError(
+                f"more than one row of a unit at a point of one curve {named}: two "
+                "tables of the same kind, model and settings concatenated"
+            )
         wide = group.pivot(index=list(_KEY), columns=point, values="estimate")
         points = wide.columns.to_numpy()
         values = wide.to_numpy(dtype=float)
         with_value = np.isfinite(values).all(axis=1)
         values[~with_value] = np.nan
         keys = wide.index.to_frame(index=False)
-        n_animals = keys.loc[with_value, "animal"].nunique()
-        band = (np.full(points.size, np.nan),) * 2 + (np.nan,)
-        if n_animals >= 2:
-            day = keys["animal"] if fit_by == "animal" else keys["session_date"]
-            found = across_session_band(
-                values[with_value],
-                keys.loc[with_value, "animal"].to_numpy(),
-                day[with_value].astype(str).to_numpy(),
-                n_draws=n_draws,
-                seed=seed,
-            )
-            band = (found.low, found.high, found.critical)
+        summaries = [
+            _summary(keys.assign(estimate=values[:, j]), fit_by, n_draws, seed)
+            for j in range(points.size)
+        ]
+        estimate = np.array([s["estimate"] for s in summaries], dtype=float)
+        sd = np.array([s["sd"] for s in summaries], dtype=float)
+        low, high, critical = _simultaneous(
+            values[with_value], keys[with_value], fit_by, estimate, sd, n_draws, seed
+        )
         sums = group.groupby(point)[counted].sum(min_count=1) if counted else None
         for j, at in enumerate(points):
-            summary = _summary(
-                keys.assign(estimate=values[:, j]), fit_by, n_draws, seed
-            )
+            summary = summaries[j]
             out.append(
                 {
                     **named,
@@ -1049,9 +1124,9 @@ def curve_over_animals(
                     "estimate": summary["estimate"],
                     "pointwise_low": summary["low"],
                     "pointwise_high": summary["high"],
-                    "low": band[0][j],
-                    "high": band[1][j],
-                    "critical": band[2],
+                    "low": low[j],
+                    "high": high[j],
+                    "critical": critical,
                     "sd": summary["sd"],
                     "n_animals": summary["n_animals"],
                     "n_days": summary["n_days"],
@@ -1085,8 +1160,8 @@ def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        One row per curve or coefficient (``kind``, ``model`` and, where the
-        table has them, ``term``, ``axis``, ``past_kind``, ``estimand_id``,
+        One row per curve or coefficient (``kind``, ``model``, ``settings``
+        and, where the table has them, ``term``, ``axis``, ``past_kind``, ``estimand_id``,
         ``scale``), point (a curve table's point column) and animal:
         ``n_days`` (the days with a finite estimate), ``n_days_without_value``,
         ``day_mean``, ``day_sd`` (ddof 1; NaN with fewer than two days),

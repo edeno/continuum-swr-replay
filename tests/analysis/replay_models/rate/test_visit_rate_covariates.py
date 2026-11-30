@@ -697,3 +697,21 @@ def test_the_lag_drift_and_count_curves_carry_their_counts(question, read, axis,
                 curves[f"{measure}_{state}"],
                 of_state.set_index("point").loc[curves[point], measure],
             )
+
+
+def test_a_continuous_slope_without_its_sd_is_refused(monkeypatch):
+    """Only a 0/1 column has SD 1 by rule: a continuous slope whose SD is not
+    in the design's standardization record is an error, on every scale but
+    the fitted one, and in ``slope_readings``."""
+    fit = vr.fit_visit_rate(
+        _cohort(seed=61), model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
+    )
+    design = next(iter(fit.designs.values()))
+    monkeypatch.setattr(type(design), "standardization_record", lambda self: {})
+    with pytest.raises(ValueError, match="no SD"):
+        unit_estimands(fit, VALUE, scale="per_raw_unit")
+    with pytest.raises(ValueError, match="no SD"):
+        vr.slope_readings(fit, VALUE)
+    (rew,) = unit_estimands(fit, scale="per_raw_unit").itertuples()
+    assert np.isfinite(rew.estimate)
+    assert np.isfinite(vr.slope_readings(fit, vr.REWARD)["per_raw_unit"].iloc[0])

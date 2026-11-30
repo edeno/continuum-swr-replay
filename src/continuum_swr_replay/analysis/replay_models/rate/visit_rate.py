@@ -998,6 +998,33 @@ READ_SLOPES: tuple[str, ...] = (
 )
 
 
+#: The read slopes whose columns are 0/1: the fitter enters them as they are
+#: (``terms.standardization``), so their SD over the bins is 1 by rule. Every
+#: other read slope is standardized and has its SD in the design's record.
+BINARY_SLOPES: tuple[str, ...] = (REWARD, *APPLIES.values())
+
+
+def slope_bin_sd(design: Design, column: str) -> float:
+    """The SD over the unit's bins by which the fitter divides a read slope's
+    column: 1 for a 0/1 column (:data:`BINARY_SLOPES`), else the design's
+    standardization record.
+
+    Raises
+    ------
+    ValueError
+        If a column that is not 0/1 has no SD in the record.
+    """
+    entry = design.standardization_record().get(column)
+    if entry is not None:
+        return float(entry["sd"])
+    if column in BINARY_SLOPES:
+        return 1.0
+    raise ValueError(
+        f"{column} has no SD in the design's standardization record; only a 0/1 "
+        f"column ({', '.join(BINARY_SLOPES)}) enters without one"
+    )
+
+
 def _require_weak_penalty(design: Design, keys: Sequence[str]) -> None:
     read = tuple(c for c in READ_SLOPES if c in design.coef_names)
     if read:
@@ -1171,7 +1198,7 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
             b, se = float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
         else:
             b = se = np.nan
-        sd = design.standardization_record().get(column, {}).get("sd", 1.0)
+        sd = slope_bin_sd(design, column)
         visit = record.model_settings.get("covariate_scale", {}).get(column, {})
         visit_sd = visit.get("visit_sd", np.nan)
         entry |= {
