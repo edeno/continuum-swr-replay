@@ -553,6 +553,13 @@ poke-out counts up to it.
   `overlapping_visit_id`, poke times, stretch index and end kind are the later
   visit's, the earlier visit gets no stretch from it, and its
   `in_visit_immobile_s` counts its seconds in both.
+- `starts_at_first_sample` (stop and event tables, non-local) — True when the
+  stop's first sample (`stop_start`) or the event's start (`event_start_s`) is
+  the first sample of the epoch's decode frame, the first position sample,
+  where analyzed time begins. The true start is then unknown: the animal may
+  have stopped, or the event begun, before the position samples. Such a row is
+  kept; it can be in a visit (`in_visit`) when the visit began before the first
+  position sample. Descriptive, not a covariate.
 
 **Event table** (non-local and ContFrag, carried to the event × arm and event ×
 patch tables; `event_tables/visit_context.py:event_visit_columns`), for the

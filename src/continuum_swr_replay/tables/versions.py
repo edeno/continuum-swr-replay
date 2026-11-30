@@ -1,6 +1,6 @@
 """Centralized schema/version literals for the covariate pipeline.
 
-Three version strings, each versioned independently (today v5 / v5 / v1) but
+Three version strings, each versioned independently (today v6 / v5 / v1) but
 semantically related, so all three should be reviewed together whenever the
 behavioral derivation or the covariate contract changes. ``assert_versions_
 compatible`` checks each stamped/cached value against its own constant; it does
@@ -22,7 +22,11 @@ declared constant, keeps the bump a one-file edit and makes a drift loud.
 
 from __future__ import annotations
 
-COVARIATE_SCHEMA_VERSION = "covariate_contract_v5_dio_poke_trials"
+# v6 (2026-11-30): the tables built from visits read over the lab's whole
+# interval. The visit and trial ids of an epoch shift where visits before the
+# first position sample are now read, so a reader must refuse v5 tables and a
+# v5 reader must refuse these.
+COVARIATE_SCHEMA_VERSION = "covariate_contract_v6_whole_interval_visits"
 # v5 (2026-11-30): the hardware events are read over the lab's whole interval
 # (``noPrePostTrialTimes``), not over the span of the position samples, so the
 # visits before the first complete position sample are in the entry.
