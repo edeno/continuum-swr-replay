@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "334c1f44f3b5",
+ "commit": "8a8ac75a6a4e",
  "code": {
-  "head": "334c1f44f3b5957edfee71925692870a52cdbd96",
+  "head": "8a8ac75a6a4e3c2a8638d8a69c929f58e9c379d7",
   "python": "3.11",
   "uv_lock_sha256": "3aba25954472135b20769d6131ca2884212754855403d9394eb5f836af641cf4",
   "uncommitted": [],
@@ -43,8 +43,8 @@
     "code_sha256": "121b3e6c7bff878730d3c81a245b04f6032987f470d3534a7a6e9ac3e4f157c5"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "3b793fc62c9afb3ec2fb67da2f8d14cd64d2d3f21d6e5fb03943d45258d6777b",
-    "code_sha256": "6af45375033eada13eceeaa884a01254fb159e025fed003d610fa1dd9c33f395"
+    "sha256": "a2e2633a1da3654729a27b2ee1fc86f5543f4257f6b7bce237eb7f168fb88455",
+    "code_sha256": "6e461a42449d1e137d37c0c78e1ce6a09710a473495b80b8d5e80951f59dc002"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "ea44f8fd4ea0de0136d2050ff52cbe37f807e5e21391f98fdc1c764862c33da2",
@@ -231,8 +231,8 @@
     "code_sha256": "46b0a0829b1d7ceb1df3fa909df3e25bb68f5c3968edccd5ec94692922b77a53"
    },
    "src/continuum_swr_replay/analysis/replay_models/covariate_timing.py": {
-    "sha256": "6fe63da71cc15065723e3c20409ee2a64f48c9578d3b4dbbe7e133732684fa21",
-    "code_sha256": "f4527ac498d90c6f597459b6040f8cb73f0ef4a3b3641be0b3bf594903aa406b"
+    "sha256": "683f3f867c80aa01e4e9220681b5dbad6ad595e78537ca05b7edf2ce32d19782",
+    "code_sha256": "bd2f5a04a8edd94dfbb3fd8966d68c44b030351f9119ae58d3723e9db6e7472f"
    },
    "src/continuum_swr_replay/analysis/replay_models/fit_comparability.py": {
     "sha256": "f3b3061b75cb90063f9b703547b9dde59bb721b81b065dde2a1d37e25fb32083",
