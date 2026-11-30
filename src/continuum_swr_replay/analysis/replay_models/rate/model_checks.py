@@ -76,8 +76,16 @@ by the design (``visit_design.visit_timebins``): the at-risk time is counted
 but the start is not, so a process with many starts back to back fails the
 check for that reason, not for its intensity. The cohort step counts them
 (``cohort_rows(...).counts["starts_not_at_risk"]``; ``series_checks`` gives
-them for each unit beside the test): read the test only where they are few. The calibration of history models
-with events drawn in steps finer than a bin is not done here yet.
+them for each unit beside the test): read the test only where they are few.
+
+History models (simulation; the table and its scripts are in
+``docs/rate_models.md``, "Calibration of the history models"): with events
+drawn in continuous time at bounded settings, the true model in the model's
+discrete form (the kernel at the lags read at each bin's first at-risk
+instant, held over the bin) is beyond the KS band in 0.075 +/- 0.019 and
+0.115 +/- 0.023 of the data sets for a kernel of 1.0 and 1.5; the excess at
+1.5 comes from holding a kernel that falls within 15 ms over the bin. Fitted
+B5 and B6 are within it (0.000 to 0.005).
 
 **Residuals in cells** (:func:`binned_residuals`): for each cell of a
 covariate, the observed minus the expected count, and that difference over

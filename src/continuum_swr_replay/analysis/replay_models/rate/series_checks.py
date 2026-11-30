@@ -59,8 +59,13 @@ estimates the levels the cells sum over (each session's intercept, the
 curves); the shares on different axes are not comparable. A cell with a
 small expected count (11 cells under 1 in these runs) has a standardized
 residual far from normal, and +/- 1.96 means little there; such cells stay,
-with their counts. The calibration for history models with events drawn in
-steps finer than a bin is not done yet. A term the model lacks is seen on
+with their counts. For history models with events drawn in continuous
+time (simulation; ``docs/rate_models.md``, "Calibration of the history
+models"), fitted B5 and B6 are within the KS band (0.000 to 0.005 of 200 data
+sets) and the cell of the bins that hold the end of an event of the kind
+modeled is centered (mean z -0.08 to -0.09); a dead time after each event's
+end that the model lacks (4 ms in the project's simulator) shows in that cell
+(mean z -1.29). A term the model lacks is seen on
 its own axis and also on the axes of covariates that go with it (for
 example, with self-excitation planted and fitted with B4, on the visit index
 and the past outcomes as well as on the history axes, because visits with

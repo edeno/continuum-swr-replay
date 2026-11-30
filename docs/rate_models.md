@@ -128,10 +128,79 @@ cells are beyond +/- 1.96 and the shares of different axes are not
 comparable; +/- 1.96 means little in a cell with a small expected count (such
 cells stay, with their counts); and a missing term shows on its own axis and
 on the axes of covariates that go with it, so an axis does not say which
-term is missing. The calibration for history models with events drawn in
-steps finer than a bin is not done yet: with the model's present rule, the
-at-risk time after an event's end inside a bin has no history of that event,
-and the axis of the bins that hold an end shows this directly.
+term is missing. A start within 1e-5 s of the end of the event before it has
+no at-risk time before it in its bin and is not counted, while the at-risk
+time is: a process with many starts back to back fails the check for that
+reason, not for its intensity. `series_checks` gives each unit's
+`starts_not_at_risk` beside its test (on the real tables the rule drops no
+start: design count, 0 starts within 1e-5 s of the previous end).
+
+### Calibration of the history models
+
+Simulation only. Scripts and outputs:
+`.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/`
+(`calibrate_history.py`, outputs `history_<source>_<case>_a<a>_r<r>.txt`; the
+left-edge rows from a copy of the code with that rule, `end_bin_ct.py` and the
+outputs named in the slow test). Both kinds have the base rate `r` and
+self-excitation `a exp(-lag / 0.3)` on the log rate from the ends of the past
+events of their own kind in the visit: bounded settings, about 1 event per s
+(stronger kernels run away: rates of 1e4 per s and starts back to back that
+the design cannot count, so they are not evidence). `true` is the true model in
+the model's discrete form on the project's columns (one session of 1,000
+visits), `B5` and `B6` are fitted at the animal (three sessions of 200 visits).
+Each row: 200 data sets (100 or 40 where marked), the share beyond the 95 %
+KS band and beyond the lag-1 band with binomial SEs, the share of starts not
+at risk, and for the fitted models the cell of the bins that hold the end of
+an SWR (`event_end_in_bin` = `same_kind`): mean z, and share beyond +/- 1.96.
+
+| Source of events | a, r | Case | KS beyond band | Lag 1 beyond band | Starts not at risk | End-bin cell |
+| --- | --- | --- | --- | --- | --- | --- |
+| continuous time (`ct`) | 1.0, 0.5 | true | 0.075 +/- 0.019 | 0.050 +/- 0.015 | 0.0000 | |
+| continuous time | 1.0, 0.5 | B5 | 0.000 | 0.045 +/- 0.015 | 0.0000 | -0.09; 0.005 |
+| continuous time | 1.0, 0.5 | B6 | 0.000 | 0.050 +/- 0.015 | 0.0000 | -0.09; 0.005 |
+| continuous time | 1.5, 0.3 | true | 0.115 +/- 0.023 | 0.070 +/- 0.018 | 0.0005 | |
+| continuous time | 1.5, 0.3 | B5 | 0.005 +/- 0.005 | 0.030 +/- 0.012 | 0.0005 | -0.08; 0.000 |
+| continuous time | 1.5, 0.3 | B6 | 0.000 | 0.030 +/- 0.012 | 0.0005 | -0.08; 0.000 |
+| project, 1 ms steps, no dead time | 1.0, 0.5 | true | 0.060 +/- 0.017 | 0.045 +/- 0.015 | 0.0000 | |
+| project, 1 ms steps, no dead time | 1.5, 0.3 | true | 0.060 +/- 0.017 | 0.050 +/- 0.015 | 0.0009 | |
+| project, 1 ms steps, 4 ms dead time | 1.0, 0.5 | true | 0.125 +/- 0.023 | 0.070 +/- 0.018 | 0.0000 | |
+| project, 1 ms steps, 4 ms dead time | 1.0, 0.5 | B5 | 0.000 | 0.020 +/- 0.010 | 0.0000 | -1.29; 0.180 |
+| project, 1 ms steps, 4 ms dead time | 1.0, 0.5 | B6 | 0.000 | 0.020 +/- 0.010 | 0.0000 | -1.29; 0.180 |
+| project, bin grid, no dead time | 1.0, 0.5 | true | 0.045 +/- 0.015 | 0.105 +/- 0.022 | 0.0000 | |
+| project, bin grid, no dead time | 1.5, 0.3 | true | 0.035 +/- 0.013 | 0.055 +/- 0.016 | 0.0015 | |
+| history at the left edge: continuous time | 1.0, 0.5 | true | 0.065 +/- 0.017 | 0.080 +/- 0.019 | 0.0000 | |
+| history at the left edge: continuous time | 1.5, 0.3 | true | 0.495 +/- 0.035 | 0.350 +/- 0.034 | 0.0005 | |
+| history at the left edge: project, bin grid, no dead time | 1.5, 0.3 | true (100) | 0.930 +/- 0.026 | 0.830 +/- 0.038 | 0.0014 | |
+| history at the left edge: project, 1 ms, 4 ms dead time | 1.0, 0.5 | true (40) | 0.025 +/- 0.025 | 0.025 +/- 0.025 | 0.0000 | |
+| history at the left edge: project, 1 ms, 4 ms dead time | 1.5, 0.3 | true (40) | 0.150 +/- 0.056 | 0.075 +/- 0.042 | 0.0000 | |
+
+How to read it:
+
+- The fitted history models are within the band (the fitted KS statistic is
+  conservative: about half its band on average), and the end-bin cell is
+  centered, under events drawn in continuous time.
+- The true model in the model's discrete form is above the nominal share at
+  `a` = 1.5 in continuous time (0.115): the model holds the kernel at its value
+  at each bin's first at-risk instant over the bin's at-risk time, and a kernel
+  that falls 5 % within 15 ms then gives a little too much rate right after
+  each event (with the kernel read at the middle of the at-risk time instead,
+  the share was 0.065 +/- 0.017 at `a` = 1.0 and 0.025 +/- 0.011 at 1.5 in an
+  earlier, stronger setting, `diagnose_ctsim*.txt`). The fitted curve takes
+  this in as an average over the bin.
+- A dead time after each end (the project simulator's `min_gap_s`, 4 ms, the
+  shortest gap in the real tables) is a refractory period the model does not
+  have: the true model's form is then beyond the band in 0.125, and the
+  fitted models show it in the end-bin cell (mean z -1.29), not in the KS
+  statistic. The real events have no gap shorter than 4 ms (design count),
+  so a real fit may show the same.
+- The rule before 2026-11-30 (history at the bins' left edges) fails clearly
+  where the kernel is strong at lag 0 (0.495 to 0.930); with a weak kernel
+  or the 4 ms dead time it is not seen by the KS statistic. The slow test
+  `test_series_checks.py::test_the_true_history_model_passes_under_continuous_time_draws`
+  pins the present rule on three continuous-time sessions (`a` = 1.5): the KS
+  statistic and the end-bin cell, which that older rule fails on each seed (its
+  end-bin z had mean +9.0 over 100 sessions, against -0.53 for the present
+  rule).
 
 `src/continuum_swr_replay/visualization/model_check_plots.py` draws the KS plot,
 the Q-Q plot, the rescaled-interval autocorrelation and the cumulative residual
