@@ -1574,6 +1574,12 @@ The event-history terms of the visit rate series (``B5``, ``B6``).
 
 `lag_lists`, `on_axis`, `with_empty_history`, `history_columns`, `history_smooth`, `history_cells`, `history_counts`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/event_kind_model.py`
+
+The kind given an event: a Bernoulli model of SWR against No SWR.
+
+`kind_cohort_rows`, `kind_axis_counts`, `build_event_kind_design`, `fit_event_kind`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/history_checks.py`
 
 Checks of the event-history columns of a rate design, on a generic bin frame.
@@ -1614,7 +1620,7 @@ The visit covariates of the rate series: one row per analyzed well visit.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `VisitRateFit`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 

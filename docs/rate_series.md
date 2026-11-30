@@ -220,3 +220,57 @@ the whole-visit outcome, while the model weights its bins by their at-risk secon
 bin clock, so the two views differ by that weighting. A visit with a missing covariate is left out of the
 gate's measures and counted. Its tables, `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`,
 are counts and correlations of the design, not results.
+
+## The kind given an event
+
+`analysis/replay_models/rate/event_kind_model.py`. The decision (lead, 2026-11-29, 04:24, D8 of the
+plan: "Ok" to "the shared risk set, and the direct model of the kind for the SWR against No SWR
+comparison"): beside the two rate models, a Bernoulli model asks, given that an analyzed event starts in a
+bin of the series, whether it is an SWR event. In mgcv notation:
+
+```r
+gam(is_swr ~ <terms>, family = binomial)
+```
+
+- The models and terms are those of the table above, with the same rules: one fit per unit (each session
+  with its own baseline), the stiffness by REML at the animal and held at a day, the weak penalty (SD 2)
+  on every simple coefficient that is read, each unit's design on its own rows, the neutral filling of a
+  missing visit covariate (`fit_event_kind`, which runs `visit_rate.fit_visit_rate` with the family
+  `KIND_FAMILY`: Bernoulli, no offset).
+- The rows (`kind_cohort_rows`): one row for each event start that the two rate models count, with its
+  start bin's columns (the same cohort step and the same bins). So the covariates are those known at the
+  start bin's left edge: an event that starts in the bin that holds the pump onset has `rew` 0. The rows
+  of a session are the two kinds' counted starts; the cohort step checks it and each record holds
+  `rows`, `starts_swr` and `starts_no_swr` (`rows` their sum). A record's `n_events` is the response's
+  sum, the SWR events.
+- Why each term is a difference: the two kinds share one risk set, so a bin's exposure is the same for
+  both kinds and, given a start in the bin, logit P(SWR) = log rate(SWR) - log rate(No SWR); the
+  exposure cancels. The conditions: the shared risk set; both rate models have every term (from B6 on);
+  the covariates of an event are its start bin's; the two kinds' starts are independent Poisson counts
+  given the covariates. The relation is for the true terms: fitted, the kind model and the difference of
+  the two rate fits agree within their bands (simulation, three data sets of two sessions with 150 visits:
+  the largest difference was 0.85 standard errors of the difference; the kind model's standard errors
+  were 1.0 to 1.3 times those of the difference of the rate fits). The arrival and leaving curves sum to
+  zero over each fit's own rows (bins for a rate, events here), so only their shapes compare; the reward
+  effect, the count curves' total effects and the history curves compare as they are.
+- The kind of an event is known only when the event ends (an SWR may overlap it at any time up to its
+  end). The model gives the kind to the start bin: it describes the share of SWR events among the starts;
+  it does not predict the kind at a start.
+- The event history is by the past event's kind: the curve of a past SWR event (the series' `H_self`
+  term on rows that carry the SWR rate's history) and the curve of a past No SWR event (`H_other`). Each
+  is a difference of two rate curves: past SWR = the SWR rate's same-kind curve less the No SWR rate's
+  other-kind curve; past No SWR = the SWR rate's other-kind curve less the No SWR rate's same-kind curve.
+  So the kind model's B5 (the past SWR curve only) is not the difference of the two rate B5 fits; the
+  difference of the two B6 fits is the kind model's B6.
+- The readings are those of the rate series (`visit_rate_statistics`), on the log-odds scale (a log odds
+  ratio of SWR against No SWR). Their counts along each axis are the events of each kind (`swr_events`,
+  `no_swr_events`) and the visits (`kind_axis_counts`); the history curves' `past_kind` is `SWR` or
+  `No SWR`.
+- A unit whose events are all of one kind gets a record with the reason in `no_fit` (`one_kind_only`).
+- The same fit by mgcv (`gam(is_swr ~ session + s(t_arr) + rew + s(t_leave) + s(L, by = W, pc = ...) x 2,
+  family = binomial, method = "REML")`, the weak penalty by `paraPen`) gives the same edf, `rew` and
+  history curves to 1e-5 on one synthetic unit
+  (`test_event_kind_model.py::test_the_kind_model_matches_mgcv`; the fixture is made by
+  `.claude/research/2026-11-20-regression-prototypes/rate_event_kind/compare_kind_to_mgcv.py`). The
+  reward-effect curve is not in that check: mgcv has no plain form of its constraint.
+- Not built here: the held-out score of the kind model.
