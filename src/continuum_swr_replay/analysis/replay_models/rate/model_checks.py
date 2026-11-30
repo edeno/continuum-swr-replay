@@ -85,6 +85,7 @@ __all__ = [
     "AUTOCORRELATION_BAND_COEFFICIENT",
     "ISI_LAG_MAX",
     "KS_BAND_COEFFICIENT",
+    "MAX_AUTOCORRELATION_BAND_COEFFICIENT",
     "RESIDUAL_BAND",
     "binned_residuals",
     "cumulative_residuals",
@@ -104,6 +105,16 @@ AUTOCORRELATION_BAND_COEFFICIENT = 1.96
 
 #: The lags 1 to ``ISI_LAG_MAX`` of the autocorrelation that the check reads.
 ISI_LAG_MAX = 50
+
+#: The 95 % simultaneous band of the largest absolute autocorrelation over
+#: lags 1 to :data:`ISI_LAG_MAX` is ``MAX_AUTOCORRELATION_BAND_COEFFICIENT /
+#: sqrt(n)``: each lag's two-sided normal quantile at the Sidak level
+#: ``1 - 0.95 ** (1 / ISI_LAG_MAX)``, treating the lags of independent
+#: intervals as independent normals of variance ``1 / n`` (about 3.29 for 50
+#: lags).
+MAX_AUTOCORRELATION_BAND_COEFFICIENT = float(
+    norm.ppf(1 - (1 - 0.95 ** (1 / ISI_LAG_MAX)) / 2)
+)
 
 #: The 95 % band of a standardized residual of one cell.
 RESIDUAL_BAND = 1.96
@@ -169,8 +180,8 @@ def rescaled_intervals(
         One row per bin with a start, in time order: ``interval`` (the
         rescaled interval), ``uniform`` (``1 - exp(-interval)``), ``piece``
         (the piece's place in time order) and ``across_pieces`` (True when
-        the interval begins in an earlier piece: the first start of each
-        piece but the frame's first, which counts from the frame's first bin).
+        the interval begins in an earlier piece: at the start before it or,
+        for the frame's first start, at the frame's first bin).
 
     Raises
     ------
@@ -187,18 +198,24 @@ def rescaled_intervals(
     event = ordered[count].to_numpy() > 0
     interval = np.diff(np.concatenate([[0.0], np.cumsum(mu)[event]]))
     piece_of = codes[event]
+    # the piece where each interval begins: the frame's first bin's for the
+    # first, the start before it for every other
+    begins = np.concatenate([codes[:1], piece_of[:-1]])
     return pd.DataFrame(
         {
             "interval": interval,
             "uniform": -np.expm1(-interval),
             "piece": piece_of,
-            "across_pieces": np.concatenate([[False], np.diff(piece_of) != 0]),
+            "across_pieces": piece_of != begins,
         }
     )
 
 
 def rescaled_autocorrelation(uniform: np.ndarray) -> np.ndarray:
-    """The autocorrelation of the rescaled intervals on the normal scale.
+    """The autocorrelation of the rescaled intervals on the normal scale:
+    ``Phi^-1(uniform)`` less its mean, correlated with itself. The mean is
+    subtracted so that a misfit of scale alone (independent intervals that
+    are not uniform) is not read as dependence.
 
     Parameters
     ----------
@@ -212,6 +229,7 @@ def rescaled_autocorrelation(uniform: np.ndarray) -> np.ndarray:
     """
     eps = np.finfo(float).eps
     z = norm.ppf(np.clip(np.asarray(uniform, dtype=float), eps, 1 - eps))
+    z = z - z.mean()
     c = correlate(z, z)
     return c / c.max()
 
@@ -242,13 +260,17 @@ def time_rescaling_check(
           ``exposure``).
         - ``n_intervals`` (the bins with a start, one interval each) and
           ``n_intervals_across_pieces`` (those that begin in an earlier piece).
-        - ``ks_statistic``: the largest distance between the distribution of
-          the uniform-scaled intervals and the uniform one (NaN below two
-          intervals); ``ks_band``: ``1.36 / sqrt(n_intervals)``, the 95 % band.
-        - ``isi_autocorr_lag1`` and ``max_isi_autocorr`` (the largest absolute
-          value over the lags 1 to :data:`ISI_LAG_MAX`) of
-          :func:`rescaled_autocorrelation` (NaN below three intervals), and
-          ``autocorr_band``: ``1.96 / sqrt(n_intervals)``, the band of one lag.
+        - ``ks_statistic``: the two-sided Kolmogorov-Smirnov statistic ``D``
+          of the uniform-scaled intervals against the uniform law, ``max_i
+          max(i / n - u_(i), u_(i) - (i - 1) / n)`` (NaN below two intervals);
+          ``ks_band``: ``1.36 / sqrt(n_intervals)``, its 95 % band.
+        - ``isi_autocorr_lag1`` (NaN below three intervals) with
+          ``autocorr_band``, ``1.96 / sqrt(n_intervals)``, the band of one lag;
+          ``max_isi_autocorr``, the largest absolute value over the lags 1 to
+          :data:`ISI_LAG_MAX` (or fewer, below ``ISI_LAG_MAX + 1`` intervals),
+          with ``max_autocorr_band``, its simultaneous band
+          (:data:`MAX_AUTOCORRELATION_BAND_COEFFICIENT`), both of
+          :func:`rescaled_autocorrelation`.
         - ``mean_expected_count``, ``max_expected_count``: of the bins.
     """
     pieces = _piece_columns(piece)
@@ -275,12 +297,16 @@ def time_rescaling_check(
         "autocorr_band": (
             AUTOCORRELATION_BAND_COEFFICIENT / np.sqrt(n) if n else np.nan
         ),
+        "max_autocorr_band": (
+            MAX_AUTOCORRELATION_BAND_COEFFICIENT / np.sqrt(n) if n else np.nan
+        ),
         "mean_expected_count": float(mu.mean()) if mu.size else np.nan,
         "max_expected_count": float(mu.max()) if mu.size else np.nan,
     }
     if n >= 2:
         u = np.sort(intervals["uniform"].to_numpy())
-        out["ks_statistic"] = float(np.max(np.abs(u - (np.arange(n) + 0.5) / n)))
+        i = np.arange(1, n + 1)
+        out["ks_statistic"] = float(max(np.max(i / n - u), np.max(u - (i - 1) / n)))
     if n >= 3:
         lags = rescaled_autocorrelation(intervals["uniform"].to_numpy())[
             n : n + ISI_LAG_MAX

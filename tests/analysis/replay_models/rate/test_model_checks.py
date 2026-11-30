@@ -65,6 +65,42 @@ def _two_rate_fit(bins: pd.DataFrame) -> pd.Series:
     return bins["exposure"] * bins["fast"].map(rate)
 
 
+def test_the_rescaled_intervals_by_hand_with_short_exposure_and_two_visits():
+    """Two visits of 15 ms bins. The bin that holds a start is at risk only
+    up to it (exposure 6 and 9 ms), a bin after an event's end only after it
+    (exposure 5 ms). The expected count is the rate times the exposure; the
+    rescaled time is its running sum over the bins in time order, and it runs
+    from the last start of visit 0 into visit 1 (the time between the visits
+    is not at risk and adds nothing)."""
+    bins = pd.DataFrame(
+        {
+            "session": ["s"] * 6,
+            "visit": [0, 0, 0, 0, 1, 1],
+            "bin_start_s": [1.0, 1.015, 1.1, 1.115, 9.0, 9.015],
+            "exposure": [0.015, 0.006, 0.005, 0.009, 0.015, 0.015],
+            "rate": [10.0, 20.0, 10.0, 30.0, 20.0, 10.0],
+            "count": [0, 1, 0, 1, 0, 1],
+        }
+    )
+    bins["expected_count"] = bins["rate"] * bins["exposure"]
+    # running sum: 0.15, 0.27, 0.32, 0.59, 0.89, 1.04
+    order = ("session", "visit", "bin_start_s")
+    out = rescaled_intervals(bins.iloc[::-1], order=order, piece=("session", "visit"))
+    np.testing.assert_allclose(out["interval"], [0.27, 0.32, 0.45])
+    np.testing.assert_allclose(
+        out["uniform"], 1 - np.exp(-np.array([0.27, 0.32, 0.45]))
+    )
+    assert out["across_pieces"].tolist() == [False, False, True]
+    assert out["piece"].tolist() == [0, 0, 1]
+    check = time_rescaling_check(
+        bins, order=order, piece=("session", "visit"), exposure="exposure"
+    )
+    assert check["n_intervals"] == 3
+    assert check["n_intervals_across_pieces"] == 1
+    assert check["n_pieces"] == 2
+    assert check["at_risk_s"] == pytest.approx(0.065)
+
+
 def test_a_correct_model_passes():
     bins = _bins()
     for expected in (bins["mu"], _two_rate_fit(bins)):
@@ -265,6 +301,7 @@ def test_the_isi_autocorrelation_reads_lags_one_to_fifty():
     check = time_rescaling_check(bins, order=ORDER)
     u = rescaled_intervals(bins, order=ORDER)["uniform"].to_numpy()
     z = norm.ppf(u)
+    z = z - z.mean()
     c = np.correlate(z, z, mode="full")
     c = c / c.max()
     n = u.size
@@ -272,53 +309,64 @@ def test_the_isi_autocorrelation_reads_lags_one_to_fifty():
     assert check["isi_autocorr_lag1"] == pytest.approx(c[n])
     assert check["max_isi_autocorr"] == pytest.approx(np.abs(c[n : n + 50]).max())
     assert check["autocorr_band"] == pytest.approx(1.96 / np.sqrt(n))
+    # the band of the largest of 50 lags: each lag at 1 - 0.05 / 50 / 2 ...
+    z50 = norm.ppf(1 - (1 - 0.95 ** (1 / 50)) / 2)
+    assert check["max_autocorr_band"] == pytest.approx(z50 / np.sqrt(n))
 
 
-def test_the_isi_autocorrelation_of_a_correct_model_is_small():
-    bins = _bins().assign(expected_count=lambda b: b["mu"])
-    check = time_rescaling_check(bins, order=ORDER)
-    # 1.96 / sqrt(n) is the 95 % bound of one lag; the largest over 50 lags
-    # stays within a few times it
-    assert check["max_isi_autocorr"] < 4 * check["autocorr_band"]
+def _lag_statistics(u: np.ndarray) -> tuple[float, float, float, float]:
+    """The check's lag statistics of uniform-scaled intervals given directly
+    (one piece, one bin per interval with the interval as its expected
+    count)."""
+    tau = -np.log1p(-u)
+    bins = pd.DataFrame(
+        {
+            "piece_id": 0,
+            "bin_start_s": np.arange(tau.size, dtype=float),
+            "count": 1,
+            "expected_count": tau,
+        }
+    )
+    c = time_rescaling_check(bins, order=ORDER)
+    return (
+        c["isi_autocorr_lag1"],
+        c["autocorr_band"],
+        c["max_isi_autocorr"],
+        c["max_autocorr_band"],
+    )
+
+
+def test_a_scale_misfit_with_independent_intervals_gives_no_lag_one_excess():
+    """Simulation, 400 data sets of 1,000 independent intervals that are
+    exponential with mean 1, rescaled by a rate off by 1.5 (the model's
+    intervals are the true ones over 1.5): the intervals are not uniform but
+    they are independent, so the lag-1 autocorrelation is beyond its band in
+    about 5 % of data sets (the mean is subtracted before the correlation)."""
+    rng = np.random.default_rng(11)
+    beyond = 0
+    for _ in range(400):
+        u = -np.expm1(-rng.exponential(size=1000) / 1.5)
+        lag1, band, _, _ = _lag_statistics(u)
+        beyond += abs(lag1) > band
+    assert beyond / 400 < 0.09
+
+
+def test_the_largest_autocorrelation_is_beyond_its_band_at_about_the_nominal_share():
+    """Simulation, 400 data sets of 1,000 independent uniform intervals: the
+    largest absolute autocorrelation over lags 1 to 50 is beyond its
+    simultaneous band in about 5 % of data sets (and beyond the band of one
+    lag in most of them)."""
+    rng = np.random.default_rng(12)
+    beyond, beyond_one_lag = 0, 0
+    for _ in range(400):
+        _, band, largest, simultaneous = _lag_statistics(rng.uniform(size=1000))
+        beyond += largest > simultaneous
+        beyond_one_lag += largest > band
+    assert 0.01 < beyond / 400 < 0.09
+    assert beyond_one_lag / 400 > 0.5
 
 
 # --- The rescaled intervals on the series' bins ---------------------------------
-
-
-def test_the_rescaled_intervals_by_hand_with_short_exposure_and_two_visits():
-    """Two visits of 15 ms bins. The bin that holds a start is at risk only
-    up to it (exposure 6 and 9 ms), a bin after an event's end only after it
-    (exposure 5 ms). The expected count is the rate times the exposure; the
-    rescaled time is its running sum over the bins in time order, and it runs
-    from the last start of visit 0 into visit 1 (the time between the visits
-    is not at risk and adds nothing)."""
-    bins = pd.DataFrame(
-        {
-            "session": ["s"] * 6,
-            "visit": [0, 0, 0, 0, 1, 1],
-            "bin_start_s": [1.0, 1.015, 1.1, 1.115, 9.0, 9.015],
-            "exposure": [0.015, 0.006, 0.005, 0.009, 0.015, 0.015],
-            "rate": [10.0, 20.0, 10.0, 30.0, 20.0, 10.0],
-            "count": [0, 1, 0, 1, 0, 1],
-        }
-    )
-    bins["expected_count"] = bins["rate"] * bins["exposure"]
-    # running sum: 0.15, 0.27, 0.32, 0.59, 0.89, 1.04
-    order = ("session", "visit", "bin_start_s")
-    out = rescaled_intervals(bins.iloc[::-1], order=order, piece=("session", "visit"))
-    np.testing.assert_allclose(out["interval"], [0.27, 0.32, 0.45])
-    np.testing.assert_allclose(
-        out["uniform"], 1 - np.exp(-np.array([0.27, 0.32, 0.45]))
-    )
-    assert out["across_pieces"].tolist() == [False, False, True]
-    assert out["piece"].tolist() == [0, 0, 1]
-    check = time_rescaling_check(
-        bins, order=order, piece=("session", "visit"), exposure="exposure"
-    )
-    assert check["n_intervals"] == 3
-    assert check["n_intervals_across_pieces"] == 1
-    assert check["n_pieces"] == 2
-    assert check["at_risk_s"] == pytest.approx(0.065)
 
 
 def test_a_bin_with_two_starts_is_one_interval_and_counted():
@@ -389,10 +437,12 @@ def test_the_true_intensity_passes_on_the_series_bins():
     ["1 per s", "self-excitation"],
 )
 def test_the_true_intensity_is_inside_the_band_at_about_the_nominal_share(case):
-    """Simulation, 20 data sets of 300 visits each (about 1,000 and 1,800
-    intervals): with the true expected counts the KS statistic is beyond its
-    95 % band in at most 3 of 20 (measured: 0 of 20 at 1 per s, 1 of 20 with
-    the self-excitation ``exp(-lag / 0.3)``)."""
+    """Simulation, 20 data sets of 300 visits each, events drawn on the
+    model's own bin grid (so the model's form is the truth, history included):
+    with the true expected counts the KS statistic is beyond its 95 % band in
+    at most 3 of 20. A coarse guard of the code; the calibration with 200 data
+    sets and more, and with events drawn in finer steps than a bin, is in the
+    research folder that the module docstring names."""
     kernel = None if case == "1 per s" else (lambda lag: np.exp(-np.asarray(lag) / 0.3))
     beyond = 0
     for seed in range(20):
@@ -428,3 +478,51 @@ def test_binned_residuals_by_hand():
     assert other.set_index("cell").loc["a", "standardized"] == pytest.approx(
         1.25 / np.sqrt(0.4375)
     )
+
+
+def test_the_ks_statistic_is_the_standard_two_sided_d():
+    from scipy.stats import kstest
+
+    count = np.zeros(400, dtype=int)
+    count[::9] = 1
+    bins = pd.DataFrame(
+        {
+            "piece_id": 0,
+            "bin_start_s": np.arange(400, dtype=float),
+            "count": count,
+            "expected_count": np.random.default_rng(1).uniform(0.02, 0.3, 400),
+        }
+    )
+    u = rescaled_intervals(bins, order=ORDER)["uniform"].to_numpy()
+    check = time_rescaling_check(bins, order=ORDER)
+    assert check["ks_statistic"] == pytest.approx(kstest(u, "uniform").statistic)
+
+
+def test_the_first_interval_crosses_pieces_when_its_piece_is_not_the_first():
+    """Piece 0 has no start: the frame's first interval runs from piece 0's
+    first bin into piece 1."""
+    bins = pd.DataFrame(
+        {
+            "piece_id": [0, 0, 1, 1, 1],
+            "bin_start_s": [0.0, 0.015, 5.0, 5.015, 5.03],
+            "count": [0, 0, 1, 0, 1],
+            "expected_count": [0.1, 0.1, 0.2, 0.1, 0.3],
+        }
+    )
+    out = rescaled_intervals(bins, order=ORDER)
+    np.testing.assert_allclose(out["interval"], [0.4, 0.4])
+    assert out["across_pieces"].tolist() == [True, False]
+
+
+def test_binned_residuals_count_visits_not_bins():
+    bins = pd.DataFrame(
+        {
+            "visit": [0, 0, 0, 1],
+            "count": [0, 1, 0, 0],
+            "expected_count": [0.1, 0.1, 0.1, 0.1],
+            "exposure": 0.015,
+        }
+    )
+    out = binned_residuals(bins, np.array(["a", "a", "a", "a"]), piece="visit")
+    assert out["bins"].tolist() == [4]
+    assert out["pieces"].tolist() == [2]

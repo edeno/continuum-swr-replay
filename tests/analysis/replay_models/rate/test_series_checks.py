@@ -245,3 +245,153 @@ def test_a_correct_model_is_inside_the_bands_at_about_the_nominal_share():
         cells_beyond += int((filled["standardized"].abs() > 1.96).sum())
     assert beyond <= 2
     assert cells_beyond / cells < 0.10
+
+
+# --- Hand cases of the cells -------------------------------------------------------
+
+
+def _hand_rows() -> pd.DataFrame:
+    """One session, visit 0 of four 15 ms bins and visits 1 to 10 of one bin
+    each. Visit 0: an SWR (the kind modeled) ends at 0.02 s (in bin 1), a No
+    SWR ends at 0.035 s (in bin 2); bin 3 has those two past events and an
+    older SWR that ended 2 s before its left edge."""
+    from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+
+    starts = [0.0, 0.015, 0.03, 0.045] + [10.0 * v for v in range(1, 11)]
+    visit = [0, 0, 0, 0, *range(1, 11)]
+    same = [[], [], [0.01], [2.0, 0.025]] + [[]] * 10
+    other = [[], [], [], [0.01]] + [[]] * 10
+    n = len(starts)
+    rows = pd.DataFrame(
+        {
+            "animal": "rat",
+            "session_date": "20200101",
+            "epoch": "02_r1",
+            vr.UNIT: visit,
+            "bin_start_s": starts,
+            "bin_end_s": np.asarray(starts) + 0.015,
+            vr.EXPOSURE: 0.015,
+            vr.RESPONSE: 0.0,
+            "expected_count": 0.01,
+            vr.ARRIVAL: 0.5,
+            vr.LEAVING: 0.5,
+            vr.REWARD: 0.0,
+            vr.VISIT_REWARDED: 0.0,
+            vr.TRIAL: np.asarray(visit, dtype=float),
+            # visit 0: one value over its four bins; visits 1-10: 0.1 ... 1.0
+            VALUE: [0.05] * 4 + [0.1 * v for v in range(1, 11)],
+        }
+    )
+    for column, lags in ((eh.SAME_KIND_LAGS, same), (eh.OTHER_KIND_LAGS, other)):
+        lengths = np.array([len(x) for x in lags])
+        flat = np.array([v for x in lags for v in x], dtype=float)
+        rows[column] = eh.lag_lists(flat, lengths, index=rows.index)
+    assert len(rows) == n
+    return rows
+
+
+def _axis_of(rows: pd.DataFrame, name: str):
+    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+        residual_axes,
+    )
+
+    (axis,) = [a for a in residual_axes(rows, {"session"}, ANIMAL) if a.name == name]
+    return axis
+
+
+def test_the_end_of_an_event_in_a_bin_is_an_axis():
+    """The cells: no end in the bin; the end of an event of the kind modeled;
+    the end of an event of the other kind. The ends are read back from the
+    later bins' past events."""
+    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+        END_IN_BIN,
+    )
+
+    axis = _axis_of(_hand_rows(), END_IN_BIN)
+    labels = [axis.labels[c][0] for c in axis.codes[:4]]
+    assert labels == ["none", "same_kind", "other_kind", "none"]
+    assert all(axis.labels[c][0] == "none" for c in axis.codes[4:])
+
+
+def test_the_history_axis_reads_the_most_recent_past_event():
+    from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+
+    axis = _axis_of(_hand_rows(), f"last_{eh.SAME_KIND_LAGS}")
+    label, lo, hi, _ = axis.labels[axis.codes[3]]
+    assert lo <= 0.025 < hi
+
+
+def test_the_value_cells_are_deciles_over_visits_not_bins():
+    """Visit 0 has four bins at value 0.05, the ten others one bin each: the
+    edges are the deciles of the eleven visits' values."""
+    rows = _hand_rows()
+    axis = _axis_of(rows, VALUE)
+    visits = np.array([0.05] + [0.1 * v for v in range(1, 11)])
+    edges = np.unique(np.quantile(visits, np.linspace(0, 1, 11)))
+    cells = [lab for lab in axis.labels if lab[0] != "missing"]
+    np.testing.assert_allclose([lab[1] for lab in cells], edges[:-1])
+    np.testing.assert_allclose([lab[2] for lab in cells], edges[1:])
+
+
+def _with_missing_values(cohort: dict) -> dict:
+    for c in cohort.values():
+        v = c.rows["well_visit_id"].to_numpy(dtype=int)
+        c.rows.loc[v % 7 == 0, VALUE] = np.nan
+    return cohort
+
+
+def test_the_value_cells_are_the_same_with_and_without_the_term():
+    """A missing value is filled with the unit's mean only in a model that
+    reads it; the cells are made from the values before the fill, so every
+    visit is in the same cell for both models, and the missing cell is there
+    for both."""
+    cohort = _with_missing_values(_engine_cohort(seed=5))
+    tables = []
+    for model in ("B4", vr.on_b4("Q-value")):
+        fit = vr.fit_visit_rate(cohort, model=model, kind="SWR", settings=ANIMAL)
+        tables.append(
+            _axis(series_checks(fit, cohort).residuals, VALUE)[
+                ["cell", "lo", "hi", "bins", "pieces"]
+            ].reset_index(drop=True)
+        )
+    pd.testing.assert_frame_equal(*tables)
+    assert "missing" in set(tables[0]["cell"])
+
+
+def test_the_fitted_rows_are_in_time_order_whatever_the_cohort_order():
+    """A session's rows given in reverse time order: the fitted rows of each
+    session are in time order (the at-risk time of a start's bin before the
+    start is counted before the start), and the checks equal those of the rows
+    in order."""
+    forward = _engine_cohort(seed=6)
+    backward = {
+        k: vr.CohortRows(c.kind, c.rows.iloc[::-1].reset_index(drop=True), c.counts)
+        for k, c in forward.items()
+    }
+    results = []
+    for cohort in (forward, backward):
+        fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+        (bins,) = fitted_bins(fit, cohort).values()
+        for _, session in bins.groupby("epoch"):
+            assert np.all(np.diff(session["bin_start_s"].to_numpy()) > 0)
+        results.append(series_checks(fit, cohort).time_rescaling.iloc[0])
+    for name in ("ks_statistic", "n_intervals", "isi_autocorr_lag1"):
+        assert results[0][name] == pytest.approx(results[1][name], rel=1e-6), name
+
+
+def test_a_missing_coefficient_that_the_fit_did_not_leave_out_is_refused():
+    import dataclasses
+
+    cohort = _engine_cohort(seed=7)
+    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
+    (record,) = fit.records
+    j = next(i for i, n in enumerate(record.coef_names) if "Intercept" not in n)
+    coef = list(record.coef)
+    coef[j] = float("nan")
+    broken = fit._replace(records=[dataclasses.replace(record, coef=coef)])
+    with pytest.raises(ValueError, match="not left out"):
+        fitted_bins(broken, cohort)
+    left = dataclasses.replace(
+        record, coef=coef, left_out={record.coef_names[j]: "no_finite_maximum"}
+    )
+    fitted_bins(fit._replace(records=[left]), cohort)

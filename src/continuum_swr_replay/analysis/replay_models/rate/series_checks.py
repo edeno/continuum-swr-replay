@@ -66,7 +66,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
-from continuum_swr_replay.analysis.regression.terms import INTERCEPT, copy_name
+from continuum_swr_replay.analysis.regression.terms import copy_name
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from . import event_history as eh
@@ -86,6 +86,8 @@ from .visit_covariates import (
 )
 
 __all__ = [
+    "BEFORE_FILL",
+    "END_IN_BIN",
     "EXPECTED",
     "REWARD_STATE",
     "ResidualAxis",
@@ -104,6 +106,27 @@ REWARD_STATE = "reward_state"
 
 #: The number of cells of a covariate with no grid (its visits' quantiles).
 N_QUANTILE_CELLS = 10
+
+#: The axis of whether a bin holds the end of an event: ``"none"``,
+#: ``"same_kind"`` (an event of the kind modeled), ``"other_kind"`` or
+#: ``"both"``.
+END_IN_BIN = "event_end_in_bin"
+_END_CELLS = ("none", "same_kind", "other_kind", "both")
+
+#: Each visit covariate's values as the cohort gives them, before the unit
+#: step fills a missing value (only in a model that reads it): the cells are
+#: made from these, the same for every model.
+BEFORE_FILL = {
+    VALUE: f"{VALUE}_before_fill",
+    UNCERTAINTY: f"{UNCERTAINTY}_before_fill",
+}
+
+#: Two ends read back from the past events of different bins within this
+#: many seconds are one end (as ``event_history.history_counts`` reads them).
+_SAME_END_S = 1e-4
+#: An end at most this far after a bin's left edge is history of that bin
+#: (the past-event rule's tolerance), not an end inside it.
+_EDGE_TOLERANCE_S = 1e-5
 
 _AFTER = {SINCE_RULE_CHANGE: AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH}
 _ORDER = "_order"
@@ -157,6 +180,10 @@ def _unit_sessions(
     """The rows of each session of a record's fit, as the fit made them."""
     keys = [(e["animal"], e["session_date"], e["epoch"]) for e in record.sessions]
     rows = {key: vr.model_rows(cohort[key].rows, spec, fit.settings)[0] for key in keys}
+    for part in rows.values():
+        for column, before in BEFORE_FILL.items():
+            if column in part:
+                part[before] = part[column]
     rows, _ = vr.unit_rows(rows, spec, fit.settings)
     for entry, key in zip(record.sessions, keys, strict=True):
         if entry["n_rows"] != len(rows[key]):
@@ -170,18 +197,30 @@ def _unit_sessions(
 def _session_coef(record: FitRecord, base_names: Sequence[str], key) -> np.ndarray:
     """The coefficients of one session over the unit design's columns: the
     session's own copy of the intercept, every other coefficient by name, 0
-    for a column the fit left out."""
+    for a column the fit left out (``record.left_out``).
+
+    Raises
+    ------
+    ValueError
+        If a coefficient is missing from the record, or is NaN and not left
+        out.
+    """
     coef = dict(zip(record.coef_names, record.coef, strict=True))
     out = np.empty(len(base_names))
-    for j, name in enumerate(base_names):
-        value = coef.get(copy_name(name, key), coef.get(name))
-        if value is None:
-            raise ValueError(f"the record has no coefficient {name!r}")
+    for j, base in enumerate(base_names):
+        name = copy_name(base, key) if copy_name(base, key) in coef else base
+        if name not in coef:
+            raise ValueError(f"the record has no coefficient {base!r}")
+        value = float(coef[name])
+        if np.isnan(value):
+            if name not in record.left_out:
+                raise ValueError(
+                    f"session {'/'.join(key)}: the coefficient {name!r} is NaN and "
+                    "not left out by the fit"
+                )
+            value = 0.0
         out[j] = value
-    intercept = base_names.index(INTERCEPT)
-    if not np.isfinite(out[intercept]):
-        raise ValueError(f"session {'/'.join(key)}: its intercept is not fitted")
-    return np.nan_to_num(out, nan=0.0)
+    return out
 
 
 def fitted_bins(
@@ -199,8 +238,8 @@ def fitted_bins(
     -------
     dict
         Unit key -> pd.DataFrame, shape (n_rows, n_columns): the unit's rows
-        as the fit read them, its sessions in the record's order and each in
-        time order, with :data:`EXPECTED` (``exp(eta) * exposure``) and
+        as the fit read them, its sessions in the record's order and each
+        sorted in time order (by ``bin_start_s``), with :data:`EXPECTED` (``exp(eta) * exposure``) and
         ``_order`` (the place in that order). Units without a kept fit are
         left out.
 
@@ -223,7 +262,8 @@ def fitted_bins(
             built = design.build(rows)
             beta = _session_coef(record, list(design.coef_names), key)
             eta = built.X @ beta + built.offset
-            parts.append(rows.assign(**{EXPECTED: np.exp(eta)}))
+            fitted = rows.assign(**{EXPECTED: np.exp(eta)})
+            parts.append(fitted.sort_values("bin_start_s", kind="stable"))
         frame = pd.concat(parts, ignore_index=True)
         frame[_ORDER] = np.arange(len(frame))
         out[record.unit_key] = frame
@@ -313,6 +353,40 @@ def _last_lag(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
     return last, lengths
 
 
+def _ends_in_bins(rows: pd.DataFrame, column: str) -> np.ndarray:
+    """True for a bin that holds the end of a past event of ``column``'s kind
+    (strictly after its left edge, before its right edge).
+
+    The ends are read back from the later bins of the same visit: each past
+    event's end is that bin's left edge less its lag; one end seen from
+    several bins is one end. An event whose end no later bin of its visit
+    sees within ``event_history.MAX_LAG_S`` (its visit ends first) is not
+    found.
+    """
+    values, lengths = eh._flat(rows[column])
+    owner = np.repeat(np.arange(len(rows)), lengths)
+    start = rows["bin_start_s"].to_numpy(dtype=float)
+    end = rows["bin_end_s"].to_numpy(dtype=float)
+    visit = pd.MultiIndex.from_frame(rows[["session_date", "epoch", vr.UNIT]])
+    visit = visit.factorize()[0]
+    held = np.zeros(len(rows), dtype=bool)
+    if not values.size:
+        return held
+    ends = pd.DataFrame({"visit": visit[owner], "end": start[owner] - values})
+    ends["key"] = np.round(ends["end"] / _SAME_END_S).astype(np.int64)
+    ends = ends.drop_duplicates(["visit", "key"])
+    for v, group in ends.groupby("visit"):
+        mine = np.flatnonzero(visit == v)
+        order = mine[np.argsort(start[mine], kind="stable")]
+        t = group["end"].to_numpy()
+        j = np.searchsorted(start[order], t, side="right") - 1
+        ok = j >= 0
+        bins = order[j[ok]]
+        inside = (t[ok] > start[bins] + _EDGE_TOLERANCE_S) & (t[ok] < end[bins])
+        held[bins[inside]] = True
+    return held
+
+
 def residual_axes(
     rows: pd.DataFrame, terms: set[str], settings: vr.VisitRateSettings
 ) -> list[ResidualAxis]:
@@ -346,9 +420,10 @@ def residual_axes(
             values = rows[column].map(vr.PAST_STATES).to_numpy(dtype=object)
             out.append(ResidualAxis(column, lag_term, *_categories(values, past)))
     for column, key in ((VALUE, "value"), (UNCERTAINTY, "uncert")):
-        if column in rows:
+        source = BEFORE_FILL[column] if BEFORE_FILL[column] in rows else column
+        if source in rows:
             out.append(
-                ResidualAxis(column, key in terms, *_quantile_cells(rows, column))
+                ResidualAxis(column, key in terms, *_quantile_cells(rows, source))
             )
     for key, count in vr.COUNT_TERMS.items():
         if count in rows and _AFTER[count] in rows:
@@ -380,6 +455,19 @@ def residual_axes(
                 key in terms,
                 classes,
                 [(c, np.nan, np.nan, np.nan) for c in eh.PAST_EVENT_CLASSES],
+            )
+        )
+    lags = (eh.SAME_KIND_LAGS, eh.OTHER_KIND_LAGS)
+    if all(c in rows for c in lags) and "bin_end_s" in rows:
+        same, other = (_ends_in_bins(rows, c) for c in lags)
+        codes = same.astype(int) + 2 * other.astype(int)
+        history = {"s(lag, by = H_self)", "s(lag, by = H_other)"}
+        out.append(
+            ResidualAxis(
+                END_IN_BIN,
+                bool(history & terms),
+                codes,
+                [(c, np.nan, np.nan, np.nan) for c in _END_CELLS],
             )
         )
     return out
