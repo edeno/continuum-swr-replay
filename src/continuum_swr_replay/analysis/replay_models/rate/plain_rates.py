@@ -8,7 +8,11 @@ session's plain rate is ``exp`` of its baseline in B0, which has no penalty.
 
 A unit's rate (a session, a recording day or an animal) is its events
 divided by its at-risk seconds: a day and an animal pool the bins of their
-sessions. Every unit stays, with its counts; a unit with no at-risk second
+sessions, so each session weighs by its at-risk seconds. This pooling is the
+author's choice; the other form considered, the mean of the session (or day)
+rates, weighs every session alike, and the summary over the animals at the
+day (``summarize_plain_rates(..., fit_by="day")``) gives the animal-balanced
+mean of the day rates. Every unit stays, with its counts; a unit with no at-risk second
 has no rate (NaN) and is counted. Over the animals the summary is the mean of
 the units' rates by the rule of the unit (``regression.units.unit_summary``;
 at the animal the mean of the animals' rates with the t interval over the
@@ -31,6 +35,7 @@ from continuum_swr_replay.tables.session_keys import (
     fit_by_columns,
 )
 
+from ..visit_design import EVENT_KINDS
 from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
 
 __all__ = ["COUNT_COLUMNS", "plain_rates", "summarize_plain_rates"]
@@ -122,19 +127,23 @@ def summarize_plain_rates(
     Returns
     -------
     pd.DataFrame
-        One row per kind: ``kind``, the entries of ``units.unit_summary``
-        (in events per at-risk second), ``n_units_without_value`` (the units
-        with no at-risk second), and the totals of :data:`COUNT_COLUMNS` over
-        every unit.
+        One row per kind of ``visit_design.EVENT_KINDS`` (SWR, No SWR):
+        ``kind``, the entries of ``units.unit_summary`` (in events per at-risk
+        second), ``n_units_without_value`` (the units with no at-risk
+        second), and the totals of :data:`COUNT_COLUMNS` over every unit. A
+        kind with no unit with a rate (none in ``rates``, or none with
+        at-risk time) has NaN entries and ``n_units`` 0.
 
     Raises
     ------
     ValueError
-        If ``fit_by`` is not a unit, or a kind has no unit with a rate.
+        If ``fit_by`` is not a unit.
     """
     columns = list(fit_by_columns(fit_by))
+    at_level = rates[rates["fit_by"] == fit_by]
     out = []
-    for kind, of_kind in rates[rates["fit_by"] == fit_by].groupby("kind"):
+    for kind in EVENT_KINDS:
+        of_kind = at_level[at_level["kind"] == kind]
         finite = np.isfinite(of_kind["rate"].to_numpy(dtype=float))
         index = (
             pd.Index(of_kind[columns[0]], name=columns[0])
@@ -142,7 +151,12 @@ def summarize_plain_rates(
             else pd.MultiIndex.from_frame(of_kind[columns])
         )
         values = pd.Series(of_kind["rate"].to_numpy(dtype=float), index=index)
-        summary = unit_summary(values, fit_by, n_draws=n_draws, seed=seed)
+        summary = (
+            unit_summary(values, fit_by, n_draws=n_draws, seed=seed)
+            if finite.any()
+            else dict.fromkeys(("estimate", "low", "high", "sd"), np.nan)
+            | {"n_animals": 0, "n_units": 0, "fit_by": fit_by}
+        )
         totals = {c: of_kind[c].sum() for c in COUNT_COLUMNS}
         out.append(
             {

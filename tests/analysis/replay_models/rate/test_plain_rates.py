@@ -131,3 +131,15 @@ def test_the_rate_of_a_session_is_the_baseline_of_b0(make_visit_rows, cohort_of)
         assert np.exp(record.coef[j]) == pytest.approx(
             rates.loc[record.animal, "rate"], rel=1e-6
         )
+
+
+def test_a_kind_with_no_unit_is_in_the_summary_with_no_value() -> None:
+    """The summary has a row for each kind; a kind with no unit of the level
+    has NaN and no unit, not an error."""
+    summary = summarize_plain_rates(
+        plain_rates(_hand_cohort("SWR")), n_draws=10, seed=0
+    ).set_index("kind")
+    assert set(summary.index) == {"SWR", "No SWR"}
+    assert np.isnan(summary.loc["No SWR", "estimate"])
+    assert summary.loc["No SWR", "n_units"] == 0
+    assert summary.loc["No SWR", "events"] == 0
