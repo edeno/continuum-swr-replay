@@ -60,6 +60,7 @@ __all__ = [
     "memoryless_root",
     "model_dir",
     "processed_data_dir",
+    "rate_series_root",
     "replay_content_dir",
     "swr_inventory_root",
     "table_path",
@@ -94,6 +95,12 @@ def processed_data_dir() -> Path:
 def replay_content_dir() -> Path:
     """The non-local replay-content tables and the fits made from them."""
     return processed_data_dir() / "replay_content"
+
+
+def rate_series_root() -> Path:
+    """Where the rate series runner writes its run folders, one per run id and
+    response (``scripts/replay_models/rate/fit_rate_series.py``)."""
+    return replay_content_dir() / "models_rate_series"
 
 
 def contfrag_replay_content_dir() -> Path:

@@ -1,0 +1,890 @@
+"""Not a script: the run folder, the pieces and the response switch that the
+rate series runner's scripts share (``fit_rate_series.py``,
+``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``).
+
+A run is one folder under ``paths.rate_series_root()``, named
+``<run id>__response-<response>``: ``response-real`` for the real event
+starts, ``response-synthetic-<seed>`` for counts drawn on the real rows
+(:class:`Response`). ``run.json`` (:class:`Plan`) fixes everything the pieces
+share: the response, the animals and their sessions, the kinds, the models,
+the units of the fit, the settings of the series and the input tables'
+hashes. Every piece reads its settings from there, so the pieces of one run
+cannot differ.
+
+The work is cut into pieces (:class:`Piece`), each one stage of one animal,
+kind, model or unit of the fit (:func:`pieces`). A piece writes its outputs,
+each with a ``.provenance.json`` sidecar (``runs.fit_provenance``), and then
+its status, ``pieces/<stage>/<piece>.json`` (``ok`` or ``failed`` with the
+error, its time, the process's peak memory and the device). A piece with the
+status ``ok`` is skipped unless asked to run again (``--overwrite``); a failed
+piece runs again. A worker takes a piece by making its claim file
+(``claims/<stage>/<piece>``, made only if absent), so many workers can run one
+stage at once; a worker never stops at a failed piece.
+
+THE RESPONSE. With ``synthetic:<seed>`` the cohort step's rows are the real
+rows (the bins, their exposure, the clocks, the outcome, the visit covariates
+and the past events' lags, all from the real tables), and the count of event
+starts of each bin is drawn from a fixed rate (:func:`synthetic_cohort_rows`),
+not read from the real events. The response ``real`` is refused unless the
+caller says so twice (:func:`require_response_allowed`).
+"""
+
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import hashlib
+import json
+import os
+import re
+import resource
+import shutil
+import sys
+import time
+import traceback
+import zlib
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_comparison as rsc,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import (
+    visit_rate_simulation as vs,
+)
+from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    settings_id,
+)
+from continuum_swr_replay.paths import rate_series_root
+from continuum_swr_replay.runs.fit_provenance import git_hash, write_fit_provenance
+from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
+from continuum_swr_replay.tables.io import write_atomically
+
+# --- The response ----------------------------------------------------------------
+
+#: The flag that allows the real response, at every command that runs a piece.
+ALLOW_REAL = "--allow-real-response"
+
+#: The fixed rate the synthetic counts are drawn from: each kind's log rate
+#: per at-risk second at the arrival curve's zero, the arrival curve of
+#: ``visit_rate_simulation.QUICK_CLOCKS`` (a rise over the first 3 s) and a
+#: constant log rate ratio of ``rew``. Nothing else is planted. The numbers
+#: are the runner's, not estimates of the real data.
+SYNTHETIC_LOG_RATE: dict[str, float] = {
+    "SWR": float(np.log(0.3)),
+    "No SWR": float(np.log(0.5)),
+}
+SYNTHETIC_REWARD_LOG_RATIO = float(np.log(1.5))
+
+
+@dataclass(frozen=True)
+class Response:
+    """Which counts are fitted: the real event starts, or synthetic counts
+    drawn on the real rows with a seed.
+
+    Attributes
+    ----------
+    real : bool
+    seed : int or None
+        The seed of the synthetic counts (None for the real response).
+    """
+
+    real: bool
+    seed: int | None = None
+
+    @classmethod
+    def parse(cls, text: str) -> Response:
+        """``"real"`` or ``"synthetic:<seed>"`` (an argparse type).
+
+        Raises
+        ------
+        argparse.ArgumentTypeError
+            For any other text.
+        """
+        if text == "real":
+            return cls(True)
+        match = re.fullmatch(r"synthetic:(\d+)", text)
+        if match is None:
+            raise argparse.ArgumentTypeError(
+                f"--response must be 'real' or 'synthetic:<seed>': {text!r}"
+            )
+        return cls(False, int(match.group(1)))
+
+    @property
+    def text(self) -> str:
+        """The form :meth:`parse` reads."""
+        return "real" if self.real else f"synthetic:{self.seed}"
+
+    @property
+    def label(self) -> str:
+        """The form in folder names: ``real`` or ``synthetic-<seed>``."""
+        return "real" if self.real else f"synthetic-{self.seed}"
+
+
+def require_response_allowed(response: Response, allowed: bool) -> None:
+    """Refuse the real response unless :data:`ALLOW_REAL` was given.
+
+    Raises
+    ------
+    SystemExit
+        For the real response without the flag.
+    """
+    if response.real and not allowed:
+        raise SystemExit(
+            "the response 'real' fits the real event starts; the project lead has "
+            f"to allow it. Give {ALLOW_REAL} as well to run it."
+        )
+
+
+def synthetic_cohort_rows(
+    rows: vr.CohortRows, key: Sequence[str], seed: int
+) -> vr.CohortRows:
+    """One session's cohort rows of one kind with synthetic counts.
+
+    The count of each bin is drawn from a Poisson law of mean ``exposure *
+    exp(SYNTHETIC_LOG_RATE[kind] + f(t_arr) + SYNTHETIC_REWARD_LOG_RATIO *
+    rew)``, ``f`` the arrival curve of ``visit_rate_simulation.QUICK_CLOCKS``
+    (its leaving curve is flat). The random stream is fixed by the seed, the
+    session and the kind. Every other column is the cohort step's; in the
+    counts, ``events_selected`` becomes the drawn total, and the other counts
+    (of the real events: their labels, the starts not at risk) are design
+    counts of the real tables.
+
+    Parameters
+    ----------
+    rows : CohortRows
+        One session's cohort rows of SWR or No SWR (``visit_rate.cohort_rows``).
+    key : (animal, session_date, epoch)
+    seed : int
+
+    Returns
+    -------
+    CohortRows
+    """
+    if rows.kind not in SYNTHETIC_LOG_RATE:
+        raise ValueError(
+            f"synthetic counts are drawn for SWR and No SWR: {rows.kind!r}"
+        )
+    table = rows.rows
+    log_rate = (
+        SYNTHETIC_LOG_RATE[rows.kind]
+        + vs.QUICK_CLOCKS.log_rate(table)
+        + SYNTHETIC_REWARD_LOG_RATIO * table[vr.REWARD].to_numpy(dtype=float)
+    )
+    expected = table[vr.EXPOSURE].to_numpy(dtype=float) * np.exp(log_rate)
+    stream = zlib.crc32(("/".join(key) + "|" + rows.kind).encode())
+    rng = np.random.default_rng([seed, stream])
+    count = rng.poisson(expected).astype(float)
+    table = table.assign(**{vr.RESPONSE: count})
+    counts = {**rows.counts, "events_selected": int(count.sum())}
+    return vr.CohortRows(rows.kind, table, counts)
+
+
+# --- The kinds, models and units --------------------------------------------------
+
+#: The kinds of the runner, by their name on the command line and in file
+#: names: the two rates and the kind given an event.
+KINDS: dict[str, str] = {"swr": "SWR", "no_swr": "No SWR", "kind": ekm.KIND}
+#: The kinds whose rows are bins (the rate models).
+RATE_KINDS: tuple[str, ...] = ("swr", "no_swr")
+#: The units of the fit, in the order a run fits them: a day holds the
+#: penalties of its animal's fit of the same run.
+FIT_BYS: tuple[str, ...] = ("animal", "day")
+
+
+def models_of(kind: str) -> Mapping[str, vr.SeriesModel]:
+    """The table of models of a kind: ``visit_rate.MODELS`` for a rate,
+    ``event_kind_model.KIND_MODELS`` for the kind given an event."""
+    return ekm.KIND_MODELS if kind == "kind" else vr.MODELS
+
+
+def _safe(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._-]", "_", text)
+
+
+# --- The plan ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Plan:
+    """What every piece of one run shares (``run.json``).
+
+    Attributes
+    ----------
+    run_id : str
+    response : str
+        :attr:`Response.text`.
+    sessions : dict of str to list of list of str
+        Animal -> its sessions, each ``[animal, session_date, epoch]``.
+    kinds, models, fit_bys : list of str
+        The kinds (:data:`KINDS`), the models (of ``visit_rate.MODELS``; a
+        kind's pieces are those of its table, :func:`models_of`) and the units
+        (:data:`FIT_BYS`).
+    settings : dict
+        The fields of ``visit_rate.VisitRateSettings`` but ``fit_by`` and
+        the penalties.
+    seed : int
+        The seed of the bands' draws and of the summaries' bootstrap.
+    n_draws : int
+        The summaries' bootstrap draws.
+    inputs : dict
+        The input tables' records (``fit_provenance.record_inputs``).
+    source : dict
+        What the rows were read from (the session cache's record, for the
+        real tables).
+    commit : str
+    created_at : str
+    """
+
+    run_id: str
+    response: str
+    sessions: dict
+    kinds: list
+    models: list
+    fit_bys: list
+    settings: dict
+    seed: int = 0
+    n_draws: int = 2000
+    inputs: dict = field(default_factory=dict)
+    source: dict = field(default_factory=dict)
+    commit: str = ""
+    created_at: str = ""
+
+    @property
+    def animals(self) -> list[str]:
+        return list(self.sessions)
+
+    @property
+    def parsed_response(self) -> Response:
+        return Response.parse(self.response)
+
+    def visit_settings(self, fit_by: str) -> vr.VisitRateSettings:
+        """The series' settings of this run at a unit of the fit."""
+        return vr.VisitRateSettings(fit_by=fit_by, **self.settings)
+
+    def session_keys(self, animal: str) -> list[tuple[str, str, str]]:
+        return [tuple(key) for key in self.sessions[animal]]
+
+
+def run_folder(run_id: str, response: Response, root: Path | None = None) -> Path:
+    """A run's folder: ``<root>/<run id>__response-<response label>``."""
+    root = rate_series_root() if root is None else Path(root)
+    return root / f"{run_id}__response-{response.label}"
+
+
+def plan_path(run_dir: Path) -> Path:
+    return Path(run_dir) / "run.json"
+
+
+def write_plan(run_dir: Path, plan: Plan) -> None:
+    """Write ``run.json``; an existing plan must be the same (a run's plan is
+    never changed: a new plan is a new run)."""
+    path = plan_path(run_dir)
+    record = json_ready(dataclasses.asdict(plan))
+    if path.exists():
+        old = json.loads(path.read_text())
+        same = {k: v for k, v in old.items() if k not in ("created_at", "commit")}
+        new = {k: v for k, v in record.items() if k not in ("created_at", "commit")}
+        if same != new:
+            raise SystemExit(
+                f"{path} holds another plan; a new plan is a new run (another --run-id)"
+            )
+        return
+    write_json(path, record, indent=2, sort_keys=True, final_newline=True)
+
+
+def read_plan(run_dir: Path) -> Plan:
+    """The plan of a run folder.
+
+    Raises
+    ------
+    SystemExit
+        If the folder has no plan, or its name does not carry the plan's
+        response.
+    """
+    path = plan_path(run_dir)
+    if not path.exists():
+        raise SystemExit(f"{run_dir} has no run.json: run 'fit_rate_series.py plan'")
+    plan = Plan(**json.loads(path.read_text()))
+    label = plan.parsed_response.label
+    if not Path(run_dir).name.endswith(f"__response-{label}"):
+        raise SystemExit(
+            f"the folder {Path(run_dir).name} does not end in __response-{label}, "
+            "the plan's response"
+        )
+    return plan
+
+
+# --- The pieces -------------------------------------------------------------------
+
+#: The stages, in the order they run, and what one piece of each is.
+STAGES: dict[str, str] = {
+    "cohort": "an animal: its cohort rows of every kind of the run",
+    "fit": "an animal, kind and model: the fit at each unit of the run",
+    "read": "an animal, kind, model and unit: the unit tables of the fit",
+    "rates": "an animal and rate kind: the plain rates and the event rule's drop",
+    "summarize": "the whole run: the readings over animals and over days",
+    "heldout": "an animal, rate kind and unit: the held-out scores",
+    "heldout_summary": "the whole run: the held-out gains and their summary",
+    "checks": "an animal, rate kind, model and unit: the goodness-of-fit tables",
+    "checks_summary": "the whole run: the goodness-of-fit tables of every piece",
+}
+
+
+@dataclass(frozen=True)
+class Piece:
+    """One stage of one animal, kind, model or unit of the fit (None where
+    the stage has no such part)."""
+
+    stage: str
+    animal: str | None = None
+    kind: str | None = None
+    model: str | None = None
+    fit_by: str | None = None
+
+    @property
+    def name(self) -> str:
+        parts = [self.animal, self.kind, self.model, self.fit_by]
+        named = [_safe(p) for p in parts if p is not None]
+        return "__".join(named) if named else "all"
+
+
+def pieces(plan: Plan, stage: str) -> list[Piece]:
+    """The pieces of a stage, in the order workers take them (an animal's
+    and kind's pieces together, so a worker can keep their cohort rows)."""
+    if stage not in STAGES:
+        raise ValueError(f"stage must be one of {list(STAGES)}: {stage!r}")
+    rate = [k for k in plan.kinds if k in RATE_KINDS]
+    if stage == "cohort":
+        return [Piece(stage, a) for a in plan.animals]
+    if stage in ("summarize", "heldout_summary", "checks_summary"):
+        return [Piece(stage)]
+    if stage == "rates":
+        return [Piece(stage, a, k) for a in plan.animals for k in rate]
+    if stage == "heldout":
+        return [
+            Piece(stage, a, k, None, f)
+            for a in plan.animals
+            for k in rate
+            for f in plan.fit_bys
+        ]
+    kinds = rate if stage == "checks" else plan.kinds
+    out = []
+    for animal in plan.animals:
+        for kind in kinds:
+            for model in plan.models:
+                if model not in models_of(kind):
+                    continue
+                if stage == "fit":
+                    out.append(Piece(stage, animal, kind, model))
+                else:
+                    out += [Piece(stage, animal, kind, model, f) for f in plan.fit_bys]
+    return out
+
+
+# --- Where the outputs are ----------------------------------------------------------
+
+
+def cohort_path(run_dir: Path, animal: str, kind: str) -> Path:
+    return Path(run_dir) / "cohorts" / f"{_safe(animal)}__{kind}.pkl"
+
+
+def fit_path(run_dir: Path, animal: str, kind: str, model: str, fit_by: str) -> Path:
+    return (
+        Path(run_dir)
+        / "fits"
+        / f"{_safe(animal)}__{kind}__{_safe(model)}__{fit_by}.pkl"
+    )
+
+
+def _stage_folder(piece: Piece, tag: str) -> str:
+    return f"{piece.stage}__{tag}" if tag else piece.stage
+
+
+def status_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
+    """A piece's status file; ``tag`` names the settings of a stage that can
+    run with several (the held-out comparison's)."""
+    return Path(run_dir) / "pieces" / _stage_folder(piece, tag) / f"{piece.name}.json"
+
+
+def claim_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
+    return Path(run_dir) / "claims" / _stage_folder(piece, tag) / piece.name
+
+
+def clear_claims(run_dir: Path, stage: str, tag: str = "") -> None:
+    """Remove a stage's claims: call only when no worker of the stage runs
+    (the launcher does, before it starts a stage's workers)."""
+    folder = Path(run_dir) / "claims" / (f"{stage}__{tag}" if tag else stage)
+    if folder.exists():
+        shutil.rmtree(folder)
+
+
+def write_pickle(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomically(path, lambda temporary: pd.to_pickle(value, temporary))
+
+
+def write_parquet(path: Path, table: pd.DataFrame) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
+
+
+# --- The input tables ----------------------------------------------------------------
+
+
+@dataclass
+class Tables:
+    """The rows' inputs, by session.
+
+    Attributes
+    ----------
+    stops, events, excluded : dict of (animal, session_date, epoch) to DataFrame
+    qvals : pd.DataFrame or None
+    experiences_of : callable
+        Session key -> its port experiences.
+    inputs : dict of str to Path
+        The table files read (hashed into the plan).
+    source : dict
+        What else the rows were read from, for the plan.
+    """
+
+    stops: dict
+    events: dict
+    excluded: dict
+    qvals: pd.DataFrame | None
+    experiences_of: Callable
+    inputs: dict
+    source: dict = field(default_factory=dict)
+
+    def session(self, key: tuple) -> tuple:
+        """A session's stops, events, port experiences and excluded time."""
+        some = next(iter(self.events.values()))
+        empty_excluded = pd.DataFrame(
+            {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
+        )
+        return (
+            self.stops[key],
+            self.events.get(key, some.iloc[:0]),
+            self.experiences_of(key),
+            self.excluded.get(key, empty_excluded),
+        )
+
+
+def load_tables() -> Tables:
+    """The canonical stop, event and qvals tables under the data root, with
+    the excluded time of each session and its port experiences from the
+    session cache only (no database)."""
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        excluded_intervals_by_session,
+        read_swr_table,
+    )
+    from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay.decoding.identifiers import (
+        format_epoch_identifier,
+        nwb_file_name,
+    )
+    from continuum_swr_replay.paths import table_path
+    from continuum_swr_replay.tables.io import read_table
+    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+    inputs = {
+        name: table_path(name) for name in ("stop_table", "event_table", "qvals_table")
+    }
+    stops = read_swr_table(inputs["stop_table"])
+    events = read_swr_table(inputs["event_table"])
+    for table in (stops, events):
+        for column in SESSION_COLUMNS:
+            table[column] = table[column].astype(str)
+    keys = list(SESSION_COLUMNS)
+    excluded = excluded_intervals_by_session(stops)
+
+    def experiences_of(key):
+        return prepare_data.cached_port_experiences(
+            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
+        )
+
+    by_session = dict(tuple(stops.groupby(keys, sort=True, observed=True)))
+    epoch_ids = [
+        format_epoch_identifier(nwb_file_name(k[0], k[1]), k[2], "HPC")
+        for k in by_session
+    ]
+    return Tables(
+        stops=by_session,
+        events=dict(tuple(events.groupby(keys, sort=False, observed=True))),
+        excluded=dict(tuple(excluded.groupby(keys, sort=False, observed=True))),
+        qvals=read_table(inputs["qvals_table"]),
+        experiences_of=experiences_of,
+        inputs=inputs,
+        source={"session_cache": prepare_data.session_cache_record(epoch_ids)},
+    )
+
+
+def input_hashes(plan: Plan) -> dict[str, str]:
+    """The input tables' SHA-256 of the plan, by table name (the fits'
+    ``table_sha256``)."""
+    return {name: record["sha256"] for name, record in plan.inputs.items()}
+
+
+def check_inputs(plan: Plan, tables: Tables) -> None:
+    """Refuse tables that are not the bytes the plan recorded."""
+    for name, path in tables.inputs.items():
+        if name not in plan.inputs:
+            raise ValueError(f"the plan has no record of the input {name}")
+        if sha256_file(path) != plan.inputs[name]["sha256"]:
+            raise ValueError(
+                f"{name} ({path}) has changed since the plan was written: a new "
+                "plan is a new run"
+            )
+
+
+# --- Running pieces -----------------------------------------------------------------
+
+#: This process's device record (:func:`setup_device`).
+_DEVICE: dict = {}
+
+
+def setup_device(device: str, gpu: int | None, mem_fraction: float) -> dict:
+    """Put this process's JAX on the CPU or on one GPU, before any fit.
+
+    On the CPU: ``JAX_PLATFORMS`` cpu (``runs.device.default_jax_platforms``);
+    the process computes on the CPUs it is allowed (pin it with ``taskset``
+    and set ``OMP_NUM_THREADS`` and the others to the same count before it
+    starts: ``launch_rate_series.py`` does). On a GPU: one card,
+    ``runs.device.configure_jax_gpu`` (the card ``gpu``, or a free one;
+    ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and a memory fraction), checked.
+
+    Returns
+    -------
+    dict
+        The device record each piece's status and provenance carry.
+    """
+    from continuum_swr_replay.runs.device import (
+        configure_jax_gpu,
+        default_jax_platforms,
+    )
+
+    if device == "cpu":
+        default_jax_platforms("cpu")
+        record = {"jax_backend": "cpu"}
+    else:
+        import jax
+
+        os.environ["JAX_PLATFORMS"] = "cuda"
+        jax.config.update("jax_platforms", "cuda")
+        record = configure_jax_gpu(gpu=gpu, mem_fraction=mem_fraction)
+    record |= {
+        "cpus": sorted(os.sched_getaffinity(0)),
+        "threads": {
+            name: os.environ.get(name)
+            for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+        },
+        "host": os.uname().nodename,
+    }
+    _DEVICE.clear()
+    _DEVICE.update(record)
+    return record
+
+
+def _gpu_peak_bytes() -> int | None:
+    if _DEVICE.get("jax_backend") != "gpu":
+        return None
+    import jax
+
+    stats = jax.devices()[0].memory_stats() or {}
+    return stats.get("peak_bytes_in_use")
+
+
+def provenance(
+    plan: Plan, piece: Piece, output: Path, extra: Mapping | None = None
+) -> None:
+    """The sidecar of one output of a piece: the plan's inputs, the commit,
+    the command line, the run, the response, the settings and the device."""
+    response = plan.parsed_response
+    write_fit_provenance(
+        output,
+        plan.inputs,
+        "visit_rate_series",
+        list(sys.argv),
+        extra=json_ready(
+            {
+                "run_id": plan.run_id,
+                "response": response.text,
+                "response_is_real": response.real,
+                "synthetic_rate": None
+                if response.real
+                else {
+                    "log_rate": SYNTHETIC_LOG_RATE,
+                    "reward_log_ratio": SYNTHETIC_REWARD_LOG_RATIO,
+                    "arrival_curve": "visit_rate_simulation.QUICK_CLOCKS",
+                },
+                "piece": dataclasses.asdict(piece),
+                "settings": plan.settings,
+                "settings_id": {
+                    fit_by: settings_id(plan.visit_settings(fit_by))
+                    for fit_by in plan.fit_bys
+                },
+                "device": dict(_DEVICE),
+                **dict(extra or {}),
+            }
+        ),
+    )
+
+
+def finished(run_dir: Path, piece: Piece, tag: str = "") -> bool:
+    path = status_path(run_dir, piece, tag)
+    return path.exists() and json.loads(path.read_text()).get("status") == "ok"
+
+
+def _claim(run_dir: Path, piece: Piece, tag: str) -> bool:
+    path = claim_path(run_dir, piece, tag)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        return False
+    os.write(handle, f"{os.uname().nodename} {os.getpid()}\n".encode())
+    os.close(handle)
+    return True
+
+
+def run_stage(
+    run_dir: Path,
+    stage: str,
+    work: Callable[[Plan, Piece], Sequence[Path]],
+    *,
+    only: Sequence[str] = (),
+    overwrite: bool = False,
+    tag: str = "",
+) -> dict[str, int]:
+    """Run each piece of a stage that is not finished and that no other
+    worker holds; record each piece's status.
+
+    Parameters
+    ----------
+    run_dir : Path
+    stage : str
+    work : callable
+        (plan, piece) -> the outputs it wrote.
+    only : sequence of str
+        Piece names to run (empty: every piece).
+    overwrite : bool
+        Run finished pieces again.
+    tag : str
+        The settings of a stage that can run with several (its status and
+        claims are kept apart by it).
+
+    Returns
+    -------
+    dict
+        The pieces ``ok``, ``failed``, ``skipped`` (finished) and ``held``
+        (another worker's), in this call.
+    """
+    plan = read_plan(run_dir)
+    out = {"ok": 0, "failed": 0, "skipped": 0, "held": 0}
+    for piece in pieces(plan, stage):
+        if only and piece.name not in only:
+            continue
+        if finished(run_dir, piece, tag) and not overwrite:
+            out["skipped"] += 1
+            continue
+        if not _claim(run_dir, piece, tag):
+            out["held"] += 1
+            continue
+        started = datetime.now(UTC).isoformat()
+        clock = time.perf_counter()
+        record = {
+            "piece": dataclasses.asdict(piece),
+            "name": piece.name,
+            "started": started,
+            "tag": tag,
+        }
+        try:
+            print(f"[{stage}] {piece.name} ...", flush=True)
+            outputs = work(plan, piece)
+            record |= {"status": "ok", "outputs": [str(p) for p in outputs]}
+            out["ok"] += 1
+        except Exception as error:  # a failed piece is recorded; the others run
+            record |= {
+                "status": "failed",
+                "error": f"{type(error).__name__}: {error}",
+                "traceback": traceback.format_exc(),
+            }
+            out["failed"] += 1
+            print(f"[{stage}] {piece.name} FAILED: {record['error']}", flush=True)
+        finally:
+            record |= {
+                "finished": datetime.now(UTC).isoformat(),
+                "seconds": time.perf_counter() - clock,
+                "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+                / 1e6,
+                "gpu_peak_bytes": _gpu_peak_bytes(),
+                "device": dict(_DEVICE),
+                "commit": git_hash(),
+                "response": plan.response,
+            }
+            write_json(status_path(run_dir, piece, tag), json_ready(record), indent=2)
+            claim_path(run_dir, piece, tag).unlink(missing_ok=True)
+    print(f"[{stage}] {out}", flush=True)
+    return out
+
+
+def manifest(run_dir: Path) -> dict:
+    """What ran: per stage (and per settings of a tagged stage), the pieces
+    planned, ``ok``, ``failed`` and not run, each failed piece's error and the
+    seconds of the pieces run; written to ``manifest.json``."""
+    plan = read_plan(run_dir)
+    folders = {stage: (stage, "") for stage in STAGES}
+    for folder in sorted((Path(run_dir) / "pieces").glob("*__*")):
+        stage, tag = folder.name.split("__", 1)
+        folders[folder.name] = (stage, tag)
+    stages = {}
+    for name, (stage, tag) in folders.items():
+        status = {}
+        for piece in pieces(plan, stage):
+            path = status_path(run_dir, piece, tag)
+            status[piece.name] = json.loads(path.read_text()) if path.exists() else None
+        failed = {
+            n: s["error"] for n, s in status.items() if s and s["status"] == "failed"
+        }
+        stages[name] = {
+            "planned": len(status),
+            "ok": sum(1 for s in status.values() if s and s["status"] == "ok"),
+            "failed": len(failed),
+            "not_run": sum(1 for s in status.values() if s is None),
+            "errors": failed,
+            "seconds": sum(s["seconds"] for s in status.values() if s),
+        }
+    record = {
+        "run_id": plan.run_id,
+        "response": plan.response,
+        "written_at": datetime.now(UTC).isoformat(),
+        "stages": stages,
+    }
+    write_json(Path(run_dir) / "manifest.json", json_ready(record), indent=2)
+    return record
+
+
+def heldout_tag(
+    n_folds: int, block_visits: int | None, penalties: str, models: Sequence[str] | None
+) -> str:
+    """The name of a held-out comparison's settings (its folder and its
+    status): the folds, the block, the penalties, and the models when they
+    are not the default."""
+    block = "part" if block_visits is None else block_visits
+    tag = f"folds{n_folds}_block{block}_{penalties}"
+    if models:
+        tag += "_models" + hashlib.sha256(" ".join(models).encode()).hexdigest()[:8]
+    return tag
+
+
+# --- The command line every stage shares ----------------------------------------------
+
+
+def stage_parser(description: str, stages: Sequence[str]) -> argparse.ArgumentParser:
+    """The options of a command that runs the pieces of one stage."""
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("stage", choices=list(stages))
+    parser.add_argument("--run-dir", type=Path, required=True, help="The run folder.")
+    parser.add_argument(
+        "--piece", nargs="*", default=[], help="Run only these pieces (by name)."
+    )
+    parser.add_argument(
+        "--overwrite", action="store_true", help="Run finished pieces again."
+    )
+    parser.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
+    parser.add_argument(
+        "--gpu",
+        type=int,
+        default=None,
+        help="With --device gpu: the card (nvidia-smi index); default a free card.",
+    )
+    parser.add_argument(
+        "--mem-fraction",
+        type=float,
+        default=0.5,
+        help="With --device gpu: the share of the card JAX may take.",
+    )
+    parser.add_argument(
+        ALLOW_REAL,
+        action="store_true",
+        help="Allow a run whose response is the real event starts.",
+    )
+    return parser
+
+
+def _block(text: str) -> int | None:
+    return None if text == "none" else int(text)
+
+
+def add_heldout_arguments(parser: argparse.ArgumentParser) -> None:
+    """The held-out comparison's settings (``rate_series_comparison``)."""
+    parser.add_argument("--n-folds", type=int, default=rsc.N_FOLDS)
+    parser.add_argument(
+        "--block-visits",
+        type=_block,
+        default=rsc.BLOCK_VISITS,
+        help="Visits per block of the folds (default 5); 'none': one part per fold.",
+    )
+    parser.add_argument("--penalties", choices=list(rsc.PENALTIES), default="held")
+    parser.add_argument(
+        "--models",
+        nargs="*",
+        default=None,
+        help="Held-out models (default: every model a gain reads).",
+    )
+
+
+def start_stage(args: argparse.Namespace) -> Plan:
+    """Read the plan, refuse the real response without the flag, and set
+    the device: the first steps of every stage command."""
+    plan = read_plan(args.run_dir)
+    require_response_allowed(plan.parsed_response, args.allow_real_response)
+    setup_device(args.device, args.gpu, args.mem_fraction)
+    return plan
+
+
+__all__ = [
+    "ALLOW_REAL",
+    "FIT_BYS",
+    "KINDS",
+    "Piece",
+    "Plan",
+    "RATE_KINDS",
+    "Response",
+    "STAGES",
+    "SYNTHETIC_LOG_RATE",
+    "add_heldout_arguments",
+    "SYNTHETIC_REWARD_LOG_RATIO",
+    "Tables",
+    "check_inputs",
+    "clear_claims",
+    "cohort_path",
+    "finished",
+    "fit_path",
+    "heldout_tag",
+    "input_hashes",
+    "load_tables",
+    "manifest",
+    "models_of",
+    "pieces",
+    "provenance",
+    "read_plan",
+    "require_response_allowed",
+    "run_folder",
+    "run_stage",
+    "setup_device",
+    "stage_parser",
+    "start_stage",
+    "status_path",
+    "synthetic_cohort_rows",
+    "write_parquet",
+    "write_pickle",
+    "write_plan",
+]

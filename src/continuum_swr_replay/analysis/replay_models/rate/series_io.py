@@ -9,7 +9,9 @@ holds) is stored whole, so that every reading of
 designs, whose bases and constants the readings need. A pickle names the
 classes by their modules, so a file written before a class moves to another
 module cannot be read after the move; the records are also written as JSON
-lines (:func:`save_fit`), which any later code can read.
+lines (:func:`save_fit`), which any later code can read. The family of a
+fit (``visit_rate.RATE_FAMILY``, ``event_kind_model.KIND_FAMILY``) is read
+back as the module's own object, since readers test it by identity.
 
 The kind model's rows (``event_kind_model.kind_cohort_rows``) are built from
 the stop, event and port tables, by the cohort step of each kind.
@@ -88,7 +90,20 @@ def load_fit(path: Path) -> vr.VisitRateFit:
         and isinstance(payload.get("fit"), vr.VisitRateFit)
     ):
         raise ValueError(f"{path} is not a stored fit of format {FIT_FORMAT}")
-    return payload["fit"]
+    return _with_module_family(payload["fit"])
+
+
+#: The families of the series, by name: a fit read back takes these objects.
+_FAMILIES = {family.name: family for family in (vr.RATE_FAMILY, ekm.KIND_FAMILY)}
+
+
+def _with_module_family(fit: vr.VisitRateFit) -> vr.VisitRateFit:
+    """The fit (and its animal fit) with the module's family object of the
+    same name in place of the copy the pickle made."""
+    if fit.family.name not in _FAMILIES:
+        raise ValueError(f"a fit of an unknown family: {fit.family.name!r}")
+    animal_fit = None if fit.animal_fit is None else _with_module_family(fit.animal_fit)
+    return fit._replace(family=_FAMILIES[fit.family.name], animal_fit=animal_fit)
 
 
 def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows:

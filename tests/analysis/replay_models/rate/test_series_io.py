@@ -77,6 +77,7 @@ def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
     assert back.model == fit.model and back.kind == fit.kind
     assert back.settings == fit.settings
     assert back.animal_fit is not None
+    assert back.family is vr.RATE_FAMILY and back.animal_fit.family is vr.RATE_FAMILY
     assert [r.coef for r in back.records] == [r.coef for r in fit.records]
     pd.testing.assert_frame_equal(clock_curves(back, seed=0), clock_curves(fit, seed=0))
     pd.testing.assert_frame_equal(unit_estimands(back), unit_estimands(fit))

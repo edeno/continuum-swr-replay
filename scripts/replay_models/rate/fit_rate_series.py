@@ -1,0 +1,362 @@
+#!/usr/bin/env python
+"""Fit the models of the visit rate series, and store the fits.
+
+The series is ``visit_rate.MODELS`` (``docs/rate_series.md``); the kind given
+an event is ``event_kind_model.KIND_MODELS``. This script plans a run, makes
+each animal's cohort rows once (every kind), and fits each animal, kind and
+model at each unit of the fit; the readings are made from the stored fits by
+``read_rate_series.py``, the held-out comparison and the checks by
+``assess_rate_series.py``. ``launch_rate_series.py`` runs the stages in tmux
+with many workers.
+
+Commands:
+
+- ``plan``: write the run's ``run.json`` (the response, the animals and their
+  sessions, the kinds, the models, the units, the settings, the input tables'
+  hashes). The run folder is ``<data root>/replay_content/models_rate_series/
+  <run id>__response-<real | synthetic-<seed>>`` (``paths.rate_series_root``).
+- ``cohort``: per animal, each session's cohort rows of SWR and of No SWR
+  (``visit_rate.cohort_rows`` with ``qvals_table``) and the kind model's rows
+  from them (``series_io.kind_cohort_from``); with a synthetic response the
+  counts are drawn on these rows (``_rate_series_run.synthetic_cohort_rows``).
+  Also each bin's room to its limit and the events' durations (the event
+  rule's drop, ``event_rule_drop``). Stored as
+  ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
+  ``CohortRows``), ``rooms`` and ``durations``.
+- ``fit``: per animal, kind and model, the fit at each unit of the run, the
+  animal first: a day's fit holds the penalties of the animal fit of the same
+  run (``visit_rate.fit_visit_rate`` with ``animal_fit``). Stored as
+  ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (``series_io.save_fit``:
+  the ``VisitRateFit`` whole, with its designs) and its records as JSON lines
+  beside it.
+- ``manifest``: what ran (``manifest.json``).
+- ``clear-claims``: remove a stage's claims (only when none of its workers
+  runs).
+
+THE RESPONSE (``--response``): ``synthetic:<seed>`` fits counts drawn on the
+real rows; ``real`` fits the real event starts and is refused unless
+``--allow-real-response`` is given too (at ``plan`` and at every stage). The
+choice is in the folder's name, in ``run.json`` and in every output's
+``.provenance.json`` (``response``, ``response_is_real``).
+
+Each output has a ``.provenance.json`` sidecar; each piece writes its status
+(``pieces/<stage>/<piece>.json``: ok or failed with the error, its time, the
+process's peak memory, the device). A finished piece is skipped unless
+``--overwrite``.
+
+Usage (from the repository root, with the data root set)::
+
+    python scripts/replay_models/rate/fit_rate_series.py plan \\
+        --run-id try1 --response synthetic:1 --animals chimi \\
+        --kinds swr --models B6 joint
+    python scripts/replay_models/rate/fit_rate_series.py cohort \\
+        --run-dir <run folder>
+    python scripts/replay_models/rate/fit_rate_series.py fit \\
+        --run-dir <run folder> --device cpu
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    event_kind_model as ekm,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    event_rule_drop as erd,
+)
+from continuum_swr_replay.analysis.replay_models.rate import series_io  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    visit_rate as vr,
+)
+from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (  # noqa: E402
+    spread_sessions,
+)
+from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
+from continuum_swr_replay.runs.fit_provenance import (  # noqa: E402
+    git_hash,
+    record_inputs,
+)
+from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
+
+#: The stages this script runs.
+STAGES = ("cohort", "fit")
+
+#: The cohort rows of the last animal and kind read, kept for the next piece.
+_COHORT: dict = {}
+
+
+def plan_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Plan a run of the rate series.")
+    parser.add_argument("command", choices=["plan"])
+    parser.add_argument("--run-id", type=parse_run_id, required=True)
+    parser.add_argument(
+        "--response",
+        type=rs.Response.parse,
+        required=True,
+        help="'synthetic:<seed>' (counts drawn on the real rows) or 'real'.",
+    )
+    parser.add_argument(rs.ALLOW_REAL, action="store_true")
+    parser.add_argument("--animals", nargs="*", default=None, help="Default: all.")
+    parser.add_argument(
+        "--max-sessions-per-animal",
+        type=int,
+        default=None,
+        help="Smoke runs: this many sessions of each animal, spread over its days.",
+    )
+    parser.add_argument(
+        "--kinds", nargs="+", choices=list(rs.KINDS), default=list(rs.KINDS)
+    )
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=list(vr.MODELS),
+        help="Models of visit_rate.MODELS (default: all).",
+    )
+    parser.add_argument(
+        "--fit-by", nargs="+", choices=list(rs.FIT_BYS), default=list(rs.FIT_BYS)
+    )
+    parser.add_argument("--weak-prior-sd", type=float, default=vr.WEAK_PRIOR_SD)
+    parser.add_argument("--axis-constant-s", type=float, default=vr.AXIS_CONSTANT_S)
+    parser.add_argument(
+        "--history-axis-constant-s",
+        type=float,
+        default=vr.VisitRateSettings().history_axis_constant_s,
+    )
+    parser.add_argument("--seed", type=int, default=0, help="Bands and bootstrap.")
+    parser.add_argument("--n-draws", type=int, default=2000, help="Bootstrap draws.")
+    parser.add_argument(
+        "--output-root",
+        type=Path,
+        default=None,
+        help="Default: paths.rate_series_root() under the data root.",
+    )
+    return parser
+
+
+def make_plan(argv: Sequence[str]) -> Path:
+    """Write a run's plan; returns the run folder."""
+    args = plan_parser().parse_args(argv)
+    rs.require_response_allowed(args.response, args.allow_real_response)
+    unknown = sorted(set(args.models) - set(vr.MODELS))
+    if unknown:
+        raise SystemExit(f"models not in visit_rate.MODELS: {unknown}")
+    tables = rs.load_tables()
+    keys = sorted(tables.stops)
+    if args.max_sessions_per_animal is not None:
+        keys = spread_sessions(keys, args.max_sessions_per_animal)
+    animals = sorted({k[0] for k in keys})
+    if args.animals is not None:
+        missing = sorted(set(args.animals) - set(animals))
+        if missing:
+            raise SystemExit(f"animals with no session in the tables: {missing}")
+        animals = sorted(args.animals)
+    plan = rs.Plan(
+        run_id=args.run_id,
+        response=args.response.text,
+        sessions={a: [list(k) for k in keys if k[0] == a] for a in animals},
+        kinds=list(args.kinds),
+        models=list(args.models),
+        fit_bys=[f for f in rs.FIT_BYS if f in args.fit_by],
+        settings={
+            "weak_prior_sd": args.weak_prior_sd,
+            "axis_constant_s": args.axis_constant_s,
+            "history_axis_constant_s": args.history_axis_constant_s,
+        },
+        seed=args.seed,
+        n_draws=args.n_draws,
+        inputs=record_inputs(tables.inputs),
+        source=tables.source,
+        commit=git_hash(),
+        created_at=datetime.now(UTC).isoformat(),
+    )
+    run_dir = rs.run_folder(args.run_id, args.response, args.output_root)
+    rs.write_plan(run_dir, plan)
+    n_pieces = {stage: len(rs.pieces(plan, stage)) for stage in rs.STAGES}
+    print(f"run folder: {run_dir}\npieces per stage: {n_pieces}", flush=True)
+    return run_dir
+
+
+# --- The stages -------------------------------------------------------------------
+
+#: This process's tables (read once).
+_TABLES: list = []
+
+
+def _tables() -> rs.Tables:
+    if not _TABLES:
+        _TABLES.append(rs.load_tables())
+    return _TABLES[0]
+
+
+def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
+    """Every kind's cohort rows of one animal, the bins' rooms and the
+    events' durations."""
+    tables = _tables()
+    rs.check_inputs(plan, tables)
+    response = plan.parsed_response
+    by_kind: dict[str, dict] = {k: {} for k in rs.KINDS}
+    rooms, durations = {}, {}
+    for key in plan.session_keys(piece.animal):
+        stops, events, experiences, excluded = tables.session(key)
+        rate = {
+            kind: vr.cohort_rows(
+                stops,
+                events,
+                experiences,
+                kind=kind,
+                excluded_intervals=excluded,
+                qvals=tables.qvals,
+            )
+            for kind in ("SWR", "No SWR")
+        }
+        if not response.real:
+            rate = {
+                kind: rs.synthetic_cohort_rows(rows, key, response.seed)
+                for kind, rows in rate.items()
+            }
+        by_kind["swr"][key] = rate["SWR"]
+        by_kind["no_swr"][key] = rate["No SWR"]
+        by_kind["kind"][key] = series_io.kind_cohort_from(rate["SWR"], rate["No SWR"])
+        rooms[key] = erd.bin_rooms(rate["SWR"].rows, stops, excluded)
+        durations[key] = {
+            kind: erd.event_durations(events, kind) for kind in ("SWR", "No SWR")
+        }
+    outputs = []
+    for kind in plan.kinds:
+        path = rs.cohort_path(run_dir, piece.animal, kind)
+        stored = {"cohort": by_kind[kind]}
+        if kind in rs.RATE_KINDS:
+            stored |= {
+                "rooms": rooms,
+                "durations": {k: d[rs.KINDS[kind]] for k, d in durations.items()},
+            }
+        rs.write_pickle(path, stored)
+        rs.provenance(
+            plan,
+            piece,
+            path,
+            {
+                "n_sessions": len(by_kind[kind]),
+                "n_rows": int(sum(len(c.rows) for c in by_kind[kind].values())),
+            },
+        )
+        outputs.append(path)
+    return outputs
+
+
+def load_cohort(run_dir: Path, animal: str, kind: str) -> dict:
+    """An animal's stored cohort rows of a kind, kept for the next piece."""
+    path = rs.cohort_path(run_dir, animal, kind)
+    if _COHORT.get("path") != path:
+        _COHORT.clear()
+        _COHORT.update(path=path, value=pd.read_pickle(path))
+    return _COHORT["value"]
+
+
+def fit_one(
+    cohort: dict,
+    kind: str,
+    model: str,
+    settings: vr.VisitRateSettings,
+    table_sha256: dict,
+    animal_fit: vr.VisitRateFit | None,
+) -> vr.VisitRateFit:
+    """One model's fit of one kind at one unit (the runner calls no other
+    model code)."""
+    if kind == "kind":
+        return ekm.fit_event_kind(
+            cohort,
+            model=model,
+            settings=settings,
+            table_sha256=table_sha256,
+            animal_fit=animal_fit,
+        )
+    return vr.fit_visit_rate(
+        cohort,
+        model=model,
+        kind=rs.KINDS[kind],
+        settings=settings,
+        table_sha256=table_sha256,
+        animal_fit=animal_fit,
+    )
+
+
+def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
+    """One animal's, kind's and model's fits at each unit of the run, the
+    animal's first."""
+    cohort = load_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    animal_fit, outputs = None, []
+    for fit_by in plan.fit_bys:
+        fit = fit_one(
+            cohort,
+            piece.kind,
+            piece.model,
+            plan.visit_settings(fit_by),
+            rs.input_hashes(plan),
+            animal_fit if fit_by != "animal" else None,
+        )
+        path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        series_io.save_fit(fit, path)
+        rs.provenance(
+            plan,
+            piece,
+            path,
+            {
+                "fit_by": fit_by,
+                "statuses": [r.status for r in fit.records],
+                "cohort": str(rs.cohort_path(run_dir, piece.animal, piece.kind)),
+            },
+        )
+        outputs.append(path)
+        if fit_by == "animal":
+            animal_fit = fit
+    return outputs
+
+
+WORK = {"cohort": cohort_piece, "fit": fit_piece}
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "plan":
+        make_plan(argv)
+        return
+    if argv and argv[0] in ("manifest", "clear-claims"):
+        parser = argparse.ArgumentParser()
+        parser.add_argument("command")
+        parser.add_argument("--run-dir", type=Path, required=True)
+        parser.add_argument("--stage", choices=list(rs.STAGES))
+        parser.add_argument("--tag", default="", help="A held-out stage's settings.")
+        args = parser.parse_args(argv)
+        if args.command == "manifest":
+            record = rs.manifest(args.run_dir)
+            for stage, counts in record["stages"].items():
+                print(
+                    f"{stage}: {counts['ok']} ok, {counts['failed']} failed, "
+                    f"{counts['not_run']} not run of {counts['planned']}"
+                )
+        else:
+            rs.clear_claims(args.run_dir, args.stage, args.tag)
+        return
+    args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
+    rs.start_stage(args)
+    rs.run_stage(
+        args.run_dir,
+        args.stage,
+        lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir),
+        only=args.piece,
+        overwrite=args.overwrite,
+    )
+
+
+if __name__ == "__main__":
+    main()
