@@ -17,7 +17,7 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
 - ``rates``: per animal and rate kind, from the stored cohort rows: the plain
   rates (``plain_rates.plain_rates``) and the drop of the log rate before
   leaving that the event rule gives (``event_rule_drop.expected_drop`` on the
-  leaving curve's cells, at each animal and day, plain and centered), both
+  leaving curve's cells, at each unit of the plan, plain and centered), both
   design counts of the rows with the run's response.
 - ``summarize``: the whole run (``summaries/``): every unit table of every
   piece in one table (``<table>.parquet``); each curve over the animals
@@ -27,10 +27,19 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   (``values__over_animals__<unit>.parquet``, ``summarize_estimands``, per
   model; the rate kinds only, as it needs both) and their spread over days;
   the plain rates over the animals (``plain_rates__over_animals__<unit>``).
-  A table that cannot be summarized is listed with its error in
-  ``summaries/errors.json``, and the piece fails.
+  The curves of every kind, the kind model's among them, are read over the
+  animals and over days; the kind model's simple coefficients have no value
+  over the animals (``summarize_estimands`` is of the two rate kinds). It
+  reads every planned ``read`` and ``rates`` piece and refuses when one is
+  not ok, unless ``--allow-partial``; every summary table carries
+  ``partial``, ``animals_planned`` and ``animals_read``. A table that cannot
+  be summarized is listed with its error in ``summaries/errors.json``, and
+  the piece fails.
 
-Every output has a ``.provenance.json`` sidecar with the run's response.
+A piece reads only a source piece that is ok, finished before it started and
+unchanged (``_rate_series_run.require_source``). Every output has a
+``.provenance.json`` sidecar with the run's response; every table carries
+``response`` and ``run_id``.
 
 Usage::
 
@@ -139,15 +148,17 @@ def reading_tables(fit: vr.VisitRateFit, seed: int) -> dict[str, pd.DataFrame]:
     return out
 
 
-def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
-    fit = series_io.load_fit(
-        rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+    path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    rs.require_source(
+        run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
+    fit = series_io.load_fit(path)
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
     for name, table in reading_tables(fit, plan.seed).items():
         path = folder / f"{name}.parquet"
-        rs.write_parquet(path, table)
+        rs.write_parquet(path, table, plan)
         rs.provenance(plan, piece, path)
         outputs.append(path)
     return outputs
@@ -190,15 +201,17 @@ def drop_table(stored: dict, kind: str, settings: vr.VisitRateSettings) -> pd.Da
     return pd.concat(parts, ignore_index=True)
 
 
-def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
-    stored = pd.read_pickle(rs.cohort_path(run_dir, piece.animal, piece.kind))
+def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+    path = rs.cohort_path(run_dir, piece.animal, piece.kind)
+    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
+    stored = pd.read_pickle(path)
     folder = Path(run_dir) / "readings" / piece.name
     tables = {
         "plain_rates": pr.plain_rates(stored["cohort"]),
         "event_rule_drop": pd.concat(
             [
                 drop_table(stored, rs.KINDS[piece.kind], plan.visit_settings(f))
-                for f in rs.FIT_BYS
+                for f in plan.fit_bys
             ],
             ignore_index=True,
         ),
@@ -206,17 +219,23 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     outputs = []
     for name, table in tables.items():
         path = folder / f"{name}.parquet"
-        rs.write_parquet(path, table)
+        rs.write_parquet(path, table, plan)
         rs.provenance(plan, piece, path)
         outputs.append(path)
     return outputs
 
 
-def gathered(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """Every table of every piece's readings, concatenated by name."""
+def gathered(run_dir: Path, sources: list[rs.Piece]) -> dict[str, pd.DataFrame]:
+    """Every table of the given pieces' readings (the outputs their status
+    records), concatenated by name, without the label columns."""
     tables: dict[str, list] = {}
-    for path in sorted((Path(run_dir) / "readings").glob("*/*.parquet")):
-        tables.setdefault(path.stem, []).append(pd.read_parquet(path))
+    for source in sources:
+        status = rs.require_source(run_dir, source)
+        for entry in status["outputs"]:
+            path = Path(entry["path"])
+            if path.suffix == ".parquet":
+                table = rs.without_labels(pd.read_parquet(path))
+                tables.setdefault(path.stem, []).append(table)
     return {
         name: pd.concat([p for p in parts if len(p)], ignore_index=True)
         if any(len(p) for p in parts)
@@ -270,16 +289,28 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
     return out, errors
 
 
-def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
-    made, errors = summaries(gathered(run_dir), plan)
+def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+    read, complete = rs.completeness(
+        run_dir, plan, ("read", "rates"), args.allow_partial
+    )
+    made, errors = summaries(gathered(run_dir, read), plan)
     folder = Path(run_dir) / "summaries"
     outputs = []
     for name, table in made.items():
         path = folder / f"{name}.parquet"
-        rs.write_parquet(path, table)
-        rs.provenance(plan, piece, path)
+        rs.write_parquet(path, table.assign(**complete["columns"]), plan)
+        rs.provenance(
+            plan,
+            piece,
+            path,
+            {
+                "partial": complete["columns"]["partial"],
+                "pieces_not_read": complete["pieces_not_read"],
+            },
+        )
         outputs.append(path)
     write_json(folder / "errors.json", errors, indent=2)
+    rs.record_output(folder / "errors.json")
     if errors:
         raise RuntimeError(f"{len(errors)} summaries failed: {sorted(errors)}")
     return outputs
@@ -292,14 +323,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else list(argv)
     args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
     rs.start_stage(args)
-    rs.run_stage(
+    counts = rs.run_stage(
         args.run_dir,
         args.stage,
-        lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir),
+        lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir, args),
         only=args.piece,
         overwrite=args.overwrite,
         overwrite_before=args.overwrite_before,
     )
+    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":
