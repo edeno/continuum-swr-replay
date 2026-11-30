@@ -35,6 +35,7 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   outcome that does not exist counts as neutral); on a bin with all ten known it is the 0/1 coding less
   1/2, a constant the session's intercept takes.
 - `trial`: the visit's place among the session's port experiences.
+- `s(lag, by = H_self)`, `s(lag, by = H_other)`: the event history (below).
 
 An animal's fit chooses each curve's stiffness by REML; a day's (or a session's) fit holds the stiffness
 its animal's fit chose (lead, 2026-11-29, 14:47: "Animal stiffness"), and keeps its own coefficients. The
@@ -54,20 +55,61 @@ terms is; the builder refuses the others and names what each missing term needs.
 | B2 | base | B1 | `rew` | yes | Is the rate different after a reward? |
 | B3 | base | B2 | `s(t_arr, by = rew)` | yes | Does the reward effect change with time since arrival? |
 | B4 | base | B3 | `s(t_leave)` | yes | Does the rate change before leaving, beyond what the event rule gives? |
-| B5 | base | B4 | `s(lag, by = H_self)` | no | Do events of a kind come in clusters? |
-| B6 | base | B5 | `s(lag, by = H_other)` | no | Does one kind follow the other? |
-| Q-history | question | B6 | `s(log(lag), by = R_past)` | no | Does reward history beyond this visit's outcome matter? |
-| Q-value | question | B6 | `value` | no | Are events more or less frequent at a well the animal expects to pay? |
-| Q-surprise | question | B6 | `value + rew:value` | no | Does a reward change the rate more when it was not expected? |
-| Q-drift | question | B6 | `s(trial)` | no | Does the rate change slowly over the session? |
-| Q-uncertainty | question | B6 | `uncert` | no | Are events more frequent when the animal is unsure about this well? |
-| Q-uncertainty-drift | question | Q-drift | `uncert` | no | Are events more frequent when the animal is unsure about this well, with the drift over the session in the model? |
-| Q-rule-change | question | B6 | `s(since_rule_change)` | no | Does the rate change after the reward rule changes? |
-| Q-patch-switch | question | B6 | `s(since_patch_switch)` | no | Does the rate differ just after the animal moves to a new patch? |
-| joint | joint | B6 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | no | What is each question's effect with every other question's term in the model? |
+| B5 | base | B4 | `s(lag, by = H_self)` | yes | Do events of a kind come in clusters? |
+| B6 | base | B5 | `s(lag, by = H_other)` | yes | Does one kind follow the other? |
+| Q-history | question | B6 | `s(log(lag), by = R_past)` | yes | Does reward history beyond this visit's outcome matter? |
+| Q-value | question | B6 | `value` | yes | Are events more or less frequent at a well the animal expects to pay? |
+| Q-surprise | question | B6 | `value + rew:value` | yes | Does a reward change the rate more when it was not expected? |
+| Q-drift | question | B6 | `s(trial)` | yes | Does the rate change slowly over the session? |
+| Q-uncertainty | question | B6 | `uncert` | yes | Are events more frequent when the animal is unsure about this well? |
+| Q-uncertainty-drift | question | Q-drift | `uncert` | yes | Are events more frequent when the animal is unsure about this well, with the drift over the session in the model? |
+| Q-rule-change | question | B6 | `s(since_rule_change)` | yes | Does the rate change after the reward rule changes? |
+| Q-patch-switch | question | B6 | `s(since_patch_switch)` | yes | Does the rate differ just after the animal moves to a new patch? |
+| joint | joint | B6 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
 
 The three layers: the base (B0 to B6, a chain), one model for each question (the base and that
 question's term), and the joint model (the base and every question's term). The base model is B6.
+
+## The event history
+
+B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead, 2026-11-29, 18:14 and
+18:39): "1. time since event ended is fine" (the lag is from the END of a past event); "3. visit events"
+(history counts the past events of the visit, not every past event of the same period of immobility);
+"ok" to lags up to 5 s (an event that ended more than 5 s before has no effect in the model).
+
+- The past events of a bin (`visit_design.past_events_in_visit`): the analyzed events of either kind that
+  start inside the bin's visit (the selection the models use: `in_visit` and `spans_visit_end`) and ended
+  at or before the bin's left edge (tolerance 1e-5 s), at most 5 s before it. An event of another visit,
+  or one that starts before the first poke-in (also in the same stop), is not a past event. An event that
+  ends inside a bin is history only for the bins after it, so a start in the same bin as the end of the
+  event before it (a gap shorter than the rest of that bin) sees no history of that event. The author's
+  reading (R15), not the lead's words.
+- The axis (the author's reading, R16): a curve over `log(lag + c)`, `c` = one bin, 0.015 s
+  (`VisitRateSettings.history_axis_constant_s`; 0.0075 and 0.03 s are the sensitivity pair), a cubic
+  P-spline with 20 basis functions and knots even on that axis from lag 0 to 5 s, the stiffness chosen by
+  REML in an animal's fit and held at a day's. The number of basis functions is the author's.
+- The term (`terms.SmoothSum`): a bin's history term is the SUM of the curve over its past events of the
+  kind within 5 s; B5 for the past events of the kind modeled (`H_self`), B6 for those of the other kind
+  (`H_other`). The design column `b` of a bin is the sum of the basis function `b` over its past events,
+  computed by a sparse product (no array of bins by past events by basis functions is formed). A bin with
+  no past event has 0.
+- What the curve's value means: at a lag `l`, the log rate ratio of a bin with one past event of that kind
+  at `l` against a bin with no past event of that kind within 5 s, the other terms equal; two past events
+  add their two values. The curve has no sum-to-zero constraint: its level is identified against the bins
+  with no past event (every visit's first bins).
+- The far end: the second-order penalty leaves a constant and a straight line on the log axis
+  unpenalized. Where the data are thin (lags near 5 s: few visits last that long after an event) the curve
+  follows that line from the lags where the data are and its band widens; nothing makes it reach zero at
+  5 s, so the model can step at 5 s from the curve's value there to 0.
+- The counts along the lag axis, in every record (`cohort_counts["axis_counts"][<term>]`,
+  `event_history.history_counts`): for each of 30 cells even on the log axis (in s), the (bin, past event)
+  pairs, the bins and their at-risk seconds, the visits and the past events that contribute; and the bins
+  (with their at-risk seconds) that have 0, 1, 2, or 3 or more past events of the kind within 5 s.
+  `visit_rate_statistics.history_curves` gives each unit's curves with their pointwise and simultaneous
+  bands joined to these counts; `history_curve_band` the curve across units.
+- Timing: a past event that ended by the bin's left edge is known at the bin's time; the lag columns are in
+  the covariate catalog as known before the outcome on the bin clock (`history_lags_same_kind_s`,
+  `history_lags_other_kind_s`), and the design builder checks them.
 
 ## The visit covariates
 
@@ -107,8 +149,10 @@ checks every term's timing when it builds it.
   rule-change count equals the visit index plus a constant in the session's first block (37.4 % of
   visits), so in the joint model `s(since_rule_change)` and `s(trial)` would be the same curve there.
 - The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
-  Q-patch-switch have the base B6, whose history terms are not built yet, so they are refused. Their terms
-  are built, fitted and tested on B4 (`visit_rate.on_b4`, the test path): on synthetic rows a planted
+  Q-patch-switch have the base B6 and build, as the joint model does (every model of the table builds on
+  a synthetic unit, `test_visit_rate_covariates.py::test_every_model_of_the_table_builds_on_a_synthetic_unit`).
+  Their own terms are also fitted and tested on B4 (`visit_rate.on_b4`, a test path for bins without event
+  times, which cannot carry the history terms): on synthetic rows a planted
   slope is recovered, a planted count effect (a lasting level and a fading dip) is recovered as the total
   effect, level included, nothing planted gives a flat estimate, and an independent covariate does not move
   `rew` (`tests/analysis/replay_models/rate/test_visit_rate_covariates.py`). The drift's range is 0 to 300
