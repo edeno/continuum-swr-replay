@@ -118,7 +118,8 @@ No SWR (a log rate ratio of SWR less that of No SWR). The kind model's reward
 effect is read from the curve (``rew`` plus the reward-effect curve) with its
 counts, not from ``rew`` alone: ``rew`` alone is the mean over the unit's
 rewarded bins, which the kind fit determines poorly where events are few
-(simulation: a standard error of 0.3 to 0.8). Their counts along each
+(its standard error is large against the effects it must resolve; the
+reward effect is read from the curve with its counts). Their counts along each
 axis are of events by kind (``swr_events``, ``no_swr_events``) and visits
 (:func:`kind_axis_counts`).
 
