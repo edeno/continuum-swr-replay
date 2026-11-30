@@ -46,7 +46,11 @@ The design's exposure is the bin's length less the time inside an event of
 either kind, so the at-risk time of the bin that holds a start ends at the
 start (``visit_design.visit_timebins``). Its expected count is then the
 integral of the intensity up to the start, and the running sum through that
-bin is the continuous-time rescaled time of the start. The discrete-time
+bin is the continuous-time rescaled time of the start. Where a bin's at-risk
+time starts after its left edge (``risk_start_s``, the end of an event
+ongoing there), nothing changes: the model's intensity is constant over the
+bin's at-risk time, so its integral is that intensity times the at-risk
+seconds (the exposure), wherever in the bin they lie. The discrete-time
 correction of Haslinger, Pipa and Brown (2010, Neural Computation
 22(10):2477-2506), which draws the place of a start inside a bin whose whole
 length is at risk, does not apply to these bins and is not implemented. A frame
@@ -66,7 +70,13 @@ kind. Events drawn in continuous time by an independent simulator: 0.050 +/-
 an event that ends inside the bin of its own start (its at-risk time after
 the end is counted in that start's interval) and a second start in one bin
 (``n_bins_with_two_or_more_starts``), is negligible in these runs: no bin with
-two starts occurred, at 4 per s either. The calibration of history models
+two starts occurred, at 4 per s either. A start with no at-risk time before
+it in its bin (it starts where an event ends, within 1e-5 s) is not counted
+by the design (``visit_design.visit_timebins``): the at-risk time is counted
+but the start is not, so a process with many starts back to back fails the
+check for that reason, not for its intensity. The cohort step counts them
+(``cohort_rows(...).counts["starts_not_at_risk"]``; ``series_checks`` gives
+them for each unit beside the test): read the test only where they are few. The calibration of history models
 with events drawn in steps finer than a bin is not done here yet.
 
 **Residuals in cells** (:func:`binned_residuals`): for each cell of a

@@ -405,3 +405,32 @@ def test_a_missing_coefficient_that_the_fit_did_not_leave_out_is_refused():
         record, coef=coef, left_out={record.coef_names[j]: "no_finite_maximum"}
     )
     fitted_bins(fit._replace(records=[left]), cohort)
+
+
+def test_the_time_rescaling_row_counts_the_starts_not_at_risk():
+    """Each unit's row gives the starts of its sessions that the design does
+    not count (a start with no at-risk time before it in its bin), from the
+    cohort step's counts; NaN where the cohort has no such count."""
+    cohort = _history_cohort(Planted(), seed=11, n_visits=40)
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+    (row,) = series_checks(fit, cohort).time_rescaling.to_dict("records")
+    assert row["starts_not_at_risk"] == sum(
+        c.counts["starts_not_at_risk"] for c in cohort.values()
+    )
+    engine = _engine_cohort()
+    fit = vr.fit_visit_rate(engine, model="B1", kind="SWR", settings=ANIMAL)
+    (row,) = series_checks(fit, engine).time_rescaling.to_dict("records")
+    assert np.isnan(row["starts_not_at_risk"])
+
+
+def test_a_fit_of_the_kind_model_is_refused():
+    from continuum_swr_replay.analysis.replay_models.rate.event_kind_model import (
+        KIND_FAMILY,
+    )
+
+    cohort = _engine_cohort()
+    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    with pytest.raises(ValueError, match="rate"):
+        series_checks(fit._replace(family=KIND_FAMILY), cohort)
+    with pytest.raises(ValueError, match="rate"):
+        fitted_bins(fit._replace(family=KIND_FAMILY), cohort)

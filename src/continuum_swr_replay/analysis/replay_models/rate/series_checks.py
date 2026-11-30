@@ -156,7 +156,10 @@ class SeriesChecks(NamedTuple):
     ----------
     time_rescaling : pd.DataFrame
         One row per unit of the fit: the unit's key, ``fit_by``, ``model``,
-        ``kind``, ``status`` and ``no_fit``, and the numbers of
+        ``kind``, ``status``, ``no_fit``, ``starts_not_at_risk`` (the starts
+        of the unit's sessions the design does not count, from the cohort
+        counts: a start with no at-risk time before it in its bin; NaN when
+        the cohort lacks the count), and the numbers of
         ``model_checks.time_rescaling_check`` (NaN for a unit without a kept
         fit).
     residuals : pd.DataFrame
@@ -175,7 +178,20 @@ class SeriesChecks(NamedTuple):
 
 
 def _spec(fit: vr.VisitRateFit) -> vr.SeriesModel:
-    """The fit's model (a model of the table, or a question on B4)."""
+    """The fit's model (a model of the table, or a question on B4).
+
+    Raises
+    ------
+    ValueError
+        If the fit is not of the rate family: a fit of the kind given an event
+        (``event_kind_model``) has events for rows, not at-risk bins, and its
+        checks are not built.
+    """
+    if fit.family is not vr.RATE_FAMILY:
+        raise ValueError(
+            f"the checks take a fit of the rate family; this fit is of the "
+            f"{fit.family.name!r} family (the kind model's checks are not built)"
+        )
     if fit.model in vr.MODELS:
         return vr.MODELS[fit.model]
     suffix = " on B4"
@@ -549,6 +565,21 @@ def residual_table(
     return out
 
 
+def _starts_not_at_risk(
+    record: FitRecord, cohort: Mapping[SessionKey, vr.CohortRows]
+) -> float:
+    """The starts of the unit's sessions that the design does not count (the
+    cohort step's ``starts_not_at_risk``); NaN when a session's counts lack
+    it."""
+    counts = [
+        cohort[(e["animal"], e["session_date"], e["epoch"])].counts.get(
+            "starts_not_at_risk"
+        )
+        for e in record.sessions
+    ]
+    return np.nan if None in counts else float(sum(counts))
+
+
 def _key(record: FitRecord, fit: vr.VisitRateFit) -> dict:
     return {
         "animal": record.animal,
@@ -583,7 +614,12 @@ def series_checks(
     tests, residuals = [], []
     for record in fit.records:
         key = _key(record, fit)
-        row = {**key, "status": record.status, "no_fit": record.no_fit}
+        row = {
+            **key,
+            "status": record.status,
+            "no_fit": record.no_fit,
+            "starts_not_at_risk": _starts_not_at_risk(record, cohort),
+        }
         rows = frames.get(record.unit_key)
         if rows is None:
             tests.append(row)
