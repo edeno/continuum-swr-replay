@@ -43,9 +43,11 @@ from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 __all__ = [
     "Planted",
     "SimulatedSession",
+    "REAL_MIN_GAP_S",
     "session_tables",
     "simulate_session",
     "simulated_cohort",
+    "starts_not_at_risk",
 ]
 
 KINDS = ("SWR", "No SWR")
@@ -121,11 +123,13 @@ def _forward(
     planted: Planted,
     step_s: float,
     duration: tuple[float, float],
+    min_gap_s: float = 0.0,
 ) -> list[tuple[float, float, bool]]:
     """The events of one visit, drawn forward in time step by step: in each
     step the rates are those of its first at-risk instant (its left edge, or
     the end of an event ongoing there), and starts are a Poisson process at
-    those rates in the step's time after any ongoing event."""
+    those rates in the step's time after any ongoing event and ``min_gap_s``
+    after its end."""
     events: list[tuple[float, float, bool]] = []
     ends = {k: [] for k in KINDS}  # each kind's past ends in the visit
     ongoing = -np.inf
@@ -138,6 +142,7 @@ def _forward(
         t = max(left, ongoing)  # the step's first at-risk instant
         rate = _rates(planted, ends, t)
         total = rate.sum()
+        t = max(t, ongoing + min_gap_s)
         while t < right:
             t += rng.exponential(1.0 / total)
             if t >= right:
@@ -148,7 +153,8 @@ def _forward(
             )
             events.append((t, t + length, kind == "SWR"))
             ends[kind].append(t + length)
-            t = ongoing = t + length
+            ongoing = t + length
+            t = ongoing + min_gap_s
     return events
 
 
@@ -246,6 +252,7 @@ def simulate_session(
     sigma: float = 0.6,
     duration: tuple[float, float] = (0.06, 0.5),
     gap_s: tuple[float, float] = (5.0, 15.0),
+    min_gap_s: float = 0.0,
 ) -> SimulatedSession:
     """One session of ``n_visits`` visits with events drawn forward.
 
@@ -276,6 +283,13 @@ def simulate_session(
         The time from a visit's final poke-out to the next first poke-in
         (uniform, s); under 5 s an event of a visit could reach the next one
         if history crossed visits.
+    min_gap_s : float
+        The shortest time from an event's end to the next start (s): no start
+        in it. 0 by default (the model's form); the real tables' shortest gap
+        is 4 ms (:data:`REAL_MIN_GAP_S`). A start within 1e-5 s of an end has
+        no at-risk time before it and is not counted
+        (:func:`starts_not_at_risk`): with an excitation whose rate runs away
+        (thousands of starts per second in bursts) such starts are many.
     """
     planted = planted or Planted()
     rng = np.random.default_rng(seed)
@@ -290,11 +304,24 @@ def simulate_session(
             planted,
             bin_s if step_s is None else step_s,
             duration,
+            min_gap_s,
         )
     ]
     return session_tables(
         key, arrival, departure, rewarded, rows, seed=int(rng.integers(2**31))
     )
+
+
+#: The shortest gap from an event's end to the next start in a visit on the
+#: real tables (a design count: two 2 ms decode samples).
+REAL_MIN_GAP_S = 0.004
+
+
+def starts_not_at_risk(cohort: dict) -> int:
+    """The event starts of the cohort's kind that the cohort step did not
+    count, having no at-risk time before them: with nothing planted or a
+    bounded rate they are none or a few; many mean a runaway setting."""
+    return int(sum(rows.counts["starts_not_at_risk"] for rows in cohort.values()))
 
 
 def simulated_cohort(

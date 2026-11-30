@@ -30,10 +30,12 @@ from tests.analysis.replay_models.test_visit_design import (
     _stop_table,
 )
 from tests.support._event_history_simulation import (
+    REAL_MIN_GAP_S,
     Planted,
     session_tables,
     simulate_session,
     simulated_cohort,
+    starts_not_at_risk,
 )
 
 ANIMAL_FIT = vr.VisitRateSettings(fit_by="animal")
@@ -325,7 +327,9 @@ def test_a_planted_dip_and_excitation_are_recovered() -> None:
         self_kernel={"SWR": _dip, "No SWR": _dip},
         cross_kernel={"SWR": _excitation, "No SWR": _excitation},
     )
-    curves = history_curves(_fit(_cohort(planted, seed=1, gap_s=(0.5, 3.0))), seed=0)
+    cohort = _cohort(planted, seed=1, gap_s=(0.5, 3.0))
+    assert starts_not_at_risk(cohort) <= MAX_LOST_STARTS  # a bounded rate
+    curves = history_curves(_fit(cohort), seed=0)
     for term, truth in zip(TERMS, (_dip, _excitation), strict=True):
         curve = curves[curves["term"] == term]
         lag = curve["lag_s"].to_numpy()
@@ -428,15 +432,49 @@ def _sharp(lag):
 
 def _excite(lag):
     """An excitation of the same kind, large at lag 0, fading over 0.3 s."""
+    return 1.0 * np.exp(-np.asarray(lag) / 0.3)
+
+
+#: The most event starts a planted setting of these tests may lose for want
+#: of at-risk time before them (a start within 1e-5 s of an end). A setting
+#: whose rate runs away in bursts loses tens per session; a bounded one none
+#: or a few.
+MAX_LOST_STARTS = 2
+
+
+def test_a_runaway_setting_loses_starts_unless_a_gap_follows_each_end() -> None:
+    """``1.5 exp(-lag / 0.3)`` on a base of 0.6 per s runs away in bursts
+    (tens of past events in one bin): starts that follow an end within 1e-5 s
+    have no at-risk time before them and are not counted. The real events
+    are never closer than 4 ms to the end before them; with that gap
+    (``min_gap_s``) no start is lost."""
+    planted = Planted(
+        log_rate={"SWR": np.log(0.6), "No SWR": np.log(0.6)},
+        self_kernel={"SWR": _runaway, "No SWR": _runaway},
+    )
+    for gap, lost in ((0.0, True), (REAL_MIN_GAP_S, False)):
+        session = simulate_session(
+            ("rat", "20200101", "02_r1"),
+            n_visits=150,
+            seed=100,
+            planted=planted,
+            min_gap_s=gap,
+        )
+        n = starts_not_at_risk(simulated_cohort([session], "SWR"))
+        assert (n > MAX_LOST_STARTS) if lost else n == 0, gap
+
+
+def _runaway(lag):
     return 1.5 * np.exp(-np.asarray(lag) / 0.3)
 
 
-def _fine_curve(kernel, n_sessions: int):
+def _fine_curve(kernel, n_sessions: int, rate: float):
     """The same-kind curve of a B6 fit at the animal, on events drawn in 1 ms
     steps (a past event acts from its end, nearly in continuous time), and its
-    error against ``kernel``."""
+    error against ``kernel``; the cohort loses at most
+    :data:`MAX_LOST_STARTS` starts."""
     planted = Planted(
-        log_rate={"SWR": np.log(0.6), "No SWR": np.log(0.6)},
+        log_rate={"SWR": np.log(rate), "No SWR": np.log(rate)},
         self_kernel={"SWR": kernel, "No SWR": kernel},
     )
     sessions = [
@@ -449,26 +487,40 @@ def _fine_curve(kernel, n_sessions: int):
         )
         for day in range(n_sessions)
     ]
-    curves = history_curves(_fit(simulated_cohort(sessions, "SWR")), seed=0)
+    cohort = simulated_cohort(sessions, "SWR")
+    assert starts_not_at_risk(cohort) <= MAX_LOST_STARTS
+    curves = history_curves(_fit(cohort), seed=0)
     curve = curves[curves["term"] == TERMS[0]]
     lag = curve["lag_s"].to_numpy()
     return lag, curve, curve["estimate"].to_numpy() - kernel(lag)
 
 
 @pytest.mark.slow
-def test_an_excitation_at_lag_zero_is_recovered_with_fine_draws() -> None:
+def test_an_excitation_is_recovered_with_fine_draws() -> None:
     """The history is read at each bin's first at-risk instant, so the event
     that ends inside a bin acts on that bin's at-risk tail at lag 0, as it
     does in continuous time. With events drawn in 1 ms steps and an
-    excitation large at lag 0 (``1.5 exp(-lag / 0.3)``) the curve is
-    recovered at the shortest lags: mean error under 15 ms -0.04, -0.03 and
-    -0.01 over seeds 1 to 3 (6 sessions; standard error about 0.04). With the
-    earlier left-edge rule it was -0.62, -0.69 and -0.61."""
-    lag, curve, error = _fine_curve(_excite, 3)
+    excitation large at lag 0 (``1.0 exp(-lag / 0.3)`` on a base of 0.5 per
+    s, a bounded rate: at most about 10 past events in a bin, no start lost)
+    the curve is recovered at the shortest lags: mean error under 15 ms
+    -0.19, -0.04 and -0.01 over seeds 1 to 3 (standard error about 0.1). In
+    this bounded setting the earlier left-edge rule gave -0.06, -0.00 and
+    -0.06: this measure does not tell the two rules apart (the evidence for
+    the rule is the calibration with the true coefficients); the earlier
+    contrast (-0.62 against -0.04) came from a setting whose rate ran away.
+    The test asks for the mean error under 15 ms within 2.5 standard errors,
+    and the planted curve inside the simultaneous band from 0.1 s on."""
+    lag, curve, error = _fine_curve(_excite, 6, 0.5)
     shortest = lag < 0.015
-    assert abs(error[shortest].mean()) <= 0.15
-    later = (lag > 0.1) & (lag < 1.0)
-    assert np.all(np.abs(error[later]) <= 1.96 * curve["se"].to_numpy()[later])
+    se = curve["se"].to_numpy()
+    assert abs(error[shortest].mean()) <= 2.5 * se[shortest].mean()
+    # from 0.1 s on the planted curve is inside the simultaneous band
+    later = lag > 0.1
+    truth = curve["estimate"].to_numpy()[later] - error[later]
+    assert np.all(
+        (curve["low"].to_numpy()[later] <= truth)
+        & (truth <= curve["high"].to_numpy()[later])
+    )
 
 
 @pytest.mark.slow
@@ -479,11 +531,16 @@ def test_a_sharp_kernel_is_resolved_to_the_bin_with_fine_draws() -> None:
     events drawn in 1 ms steps the mean error under 15 ms was -0.31, -0.31 and
     -0.07 over seeds 1 to 3 (standard error about 0.09), against +0.04,
     -0.08 and -0.01 with draws in the model's own bins; the curve stays
-    positive and is recovered from 0.1 s on. The test pins the error in
-    [-0.5, 0.05] on one seed (6 sessions of 150 visits)."""
-    lag, curve, error = _fine_curve(_sharp, 6)
+    positive and is recovered from 0.1 s on (inside the simultaneous band).
+    The test pins the error in [-0.5, 0.05] on one seed (6 sessions of 150
+    visits)."""
+    lag, curve, error = _fine_curve(_sharp, 6, 0.6)
     shortest = lag < 0.015
     assert -0.5 <= error[shortest].mean() <= 0.05
     assert (curve["estimate"].to_numpy()[shortest] > 0.5).all()
-    later = (lag > 0.1) & (lag < 1.0)
-    assert np.all(np.abs(error[later]) <= 1.96 * curve["se"].to_numpy()[later])
+    later = lag > 0.1
+    truth = curve["estimate"].to_numpy()[later] - error[later]
+    assert np.all(
+        (curve["low"].to_numpy()[later] <= truth)
+        & (truth <= curve["high"].to_numpy()[later])
+    )
