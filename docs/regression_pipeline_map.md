@@ -1638,7 +1638,7 @@ The visit covariates of the rate series: one row per analyzed well visit.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `slope_bin_sd`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `kept`, `unit_columns`, `VisitRateFit`, `held_from_animal`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `slope_bin_sd`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `kept`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `VisitRateFit`, `held_from_animal`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 
