@@ -350,6 +350,9 @@ class PositionInfoDict(TypedDict):
         List of edge spacings for linearization
     track_graph : nx.Graph
         NetworkX graph representing track topology
+    no_pre_post_trial_interval : tuple[float, float] | None
+        Start and end (s) of the lab's interval
+        ``"<epoch> noPrePostTrialTimes"``; None when the database has none
 
     """
 
@@ -357,6 +360,7 @@ class PositionInfoDict(TypedDict):
     linear_edge_order: list[tuple[int, int]]
     linear_edge_spacing: list[float]
     track_graph: nx.Graph
+    no_pre_post_trial_interval: tuple[float, float] | None
 
 
 class SpikeDataDict(TypedDict):

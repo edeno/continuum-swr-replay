@@ -301,7 +301,10 @@ def test_v3_cache_is_preserved_when_v4_is_written(patched, fake_session, fake_pa
 
     pdm.load_behavioral_context(fake_session, from_cache=True)
 
-    assert pdm.BEHAVIORAL_CONTEXT_CACHE_VERSION == "comrie_photogate_trials_v4"
+    assert (
+        pdm.BEHAVIORAL_CONTEXT_CACHE_VERSION
+        == "comrie_photogate_trials_v5_whole_interval"
+    )
     assert calls["n"] == 1
     assert previous_path.exists()
     assert pdm.behavioral_context_cache_path(fake_session).exists()

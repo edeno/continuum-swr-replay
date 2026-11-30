@@ -1,6 +1,6 @@
 """Centralized schema/version literals for the covariate pipeline.
 
-Three version strings, each versioned independently (today v5 / v4 / v1) but
+Three version strings, each versioned independently (today v5 / v5 / v1) but
 semantically related, so all three should be reviewed together whenever the
 behavioral derivation or the covariate contract changes. ``assert_versions_
 compatible`` checks each stamped/cached value against its own constant; it does
@@ -23,7 +23,10 @@ declared constant, keeps the bump a one-file edit and makes a drift loud.
 from __future__ import annotations
 
 COVARIATE_SCHEMA_VERSION = "covariate_contract_v5_dio_poke_trials"
-BEHAVIORAL_CONTEXT_CACHE_VERSION = "comrie_photogate_trials_v4"
+# v5 (2026-11-30): the hardware events are read over the lab's whole interval
+# (``noPrePostTrialTimes``), not over the span of the position samples, so the
+# visits before the first complete position sample are in the entry.
+BEHAVIORAL_CONTEXT_CACHE_VERSION = "comrie_photogate_trials_v5_whole_interval"
 MANIFEST_SCHEMA = "covariate_regeneration_bundle_v1"
 
 #: The three versions as one record, for the manifest and for logging.
