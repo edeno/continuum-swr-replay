@@ -653,7 +653,7 @@ def simulate_ripple_events(
     middle = centers + rng.normal(0.0, jitter_fraction, n_bursts) * width
     first = np.clip(np.searchsorted(time, middle - half), 0, n_time - 1)
     last = np.clip(np.searchsorted(time, middle + half), 0, n_time - 1)
-    last = np.maximum(last, first + 6)  # at least 7 samples, as the real minimum
+    last = np.maximum(last, first + 7)  # at least 8 samples, as the real minimum
     cumulative = np.concatenate([[0.0], np.cumsum(z)])
     peak = np.array([z[a : b + 1].max() for a, b in zip(first, last, strict=True)])
     mean = (cumulative[last + 1] - cumulative[first]) / (last - first + 1)

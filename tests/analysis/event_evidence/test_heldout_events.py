@@ -7,7 +7,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
+    detect_nonlocal_events,
+)
 from continuum_swr_replay.analysis.event_evidence import heldout_events as he
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from tests.support._swr_inventory_fixtures import (
@@ -105,20 +109,21 @@ def test_the_threshold_is_strict(source):
     assert list(zip(rows["s"], rows["e"], strict=True)) == [(640, 649)]
 
 
-def test_seven_samples_are_an_event_on_the_decode_grid(source):
-    """15 ms is a count of samples, rounded half up from the median step. On
-    the decode's 500 Hz grid the step reads 2.0000935 ms, so 15 ms is 7.49965
-    samples and 7 suffice; on an exact 2 ms grid (``TIME``) it is 7.5 samples,
-    which round to 8."""
-    trace = _runs({(600, 606): 0.9, (620, 625): 0.9})
-    decode_grid = 100.0 + np.arange(N) * 0.0020000935
-    rows = he.event_rows(
-        he.labeled_frame(_raw(decode_grid), 2 * trace / 3, trace / 3), VISIT
-    )
-    # 7 samples are an event, 6 are not
-    assert list(zip(rows["s"], rows["e"], strict=True)) == [(600, 606)]
+def test_eight_samples_are_an_event_and_seven_are_not(source):
+    """15 ms is a count of samples, rounded half up from the median step: 7.5
+    samples of 2 ms, so 8. On the decode's grid, whose timestamps near 1.6e9 s
+    make the median step read 2.0000935 ms, it is still 8
+    (``nonlocal_event_rule.minimum_run_samples``)."""
+    trace = _runs({(600, 607): 0.9, (620, 626): 0.9})
     rows = he.event_rows(he.labeled_frame(_raw(), 2 * trace / 3, trace / 3), VISIT)
-    assert rows.empty
+    # 8 samples are an event, 7 are not
+    assert list(zip(rows["s"], rows["e"], strict=True)) == [(600, 607)]
+    clock = 1.6e9 + np.arange(N) * 0.002
+    events, labels = detect_nonlocal_events(
+        xr.DataArray(trace, dims="time", coords={"time": clock}), np.zeros(N), clock
+    )
+    assert len(events) == 1
+    assert int((labels.to_numpy() == 1).sum()) == 8
 
 
 @pytest.fixture

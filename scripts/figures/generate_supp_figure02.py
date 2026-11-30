@@ -217,8 +217,8 @@ SWEEP_SCALES = {
 }
 """What each setting's value is multiplied by on the sweep panel's x axis: the
 minimum run length in samples is drawn as the shortest event it keeps, in ms
-(n samples of 2 ms; the rule's 7 samples, its 15 ms, is a shortest event of
-14 ms)."""
+(n samples of 2 ms; the rule's 8 samples, its 15 ms, is a shortest event of
+16 ms)."""
 
 # ---------------------------------------------------------------------------
 # Layout

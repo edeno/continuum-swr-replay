@@ -575,11 +575,9 @@ def ss_features(
     ``get_confident_times`` measures an event, its last sample's time less its
     first, so it reads on the scale of the state-space events'
     ``interval_span_s``. ``get_confident_times`` made an event of a run of at
-    least ``ripple_detection.core.minimum_sample_count(time, 0.015)`` rows:
-    the 15 ms rounded half up to a whole number of samples of the grid's
-    median step. 15 ms is 7.5 samples of 2 ms; on the decode grids the median
-    step reads 2.0000935 ms (float error at their clock), so the count is 7
-    rows, a 12 ms span, where an exact 2 ms step gives 8. So a run inside an
+    least ``nonlocal_event_rule.minimum_run_samples(time, 0.015)`` rows: the
+    15 ms rounded half up to a whole number of samples of the grid's median
+    step, 8 rows (a 14 ms span) on the 2 ms decode grids. So a run inside an
     event no compared state-space event matches is shorter than that,
     continues past the interval's bound, or formed an event that is not
     compared (moving, or set aside).

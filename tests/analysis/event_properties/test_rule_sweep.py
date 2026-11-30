@@ -10,7 +10,7 @@ from continuum_swr_replay.analysis.event_properties import rule_sweep as sweep
 def test_the_rule_is_among_the_swept_values():
     assert sweep.RULE == {
         "probability_threshold": 0.8,
-        "minimum_samples": 7,
+        "minimum_samples": 8,
         "swr_threshold_z": 2.0,
     }
     for name, values in sweep.SETTINGS.items():
@@ -54,7 +54,7 @@ def test_epoch_counts_detect_again_at_each_setting_and_count_those_in_a_visit(
     assert by_value.loc[("probability_threshold", 0.5), "n_events"] == 5
     assert by_value.loc[("probability_threshold", 0.8), "n_events"] == 8
     assert by_value.loc[("probability_threshold", 0.8), "n_no_swr"] == 4
-    assert by_value.loc[("minimum_samples", 7.0), "n_events"] == 8
+    assert by_value.loc[("minimum_samples", 8.0), "n_events"] == 8
     # SWR thresholds: criteria below 1 z are 0, 0.5; below 2 z, 4 of them
     assert by_value.loc[("swr_threshold_z", 1.0), "n_no_swr"] == 2
     assert by_value.loc[("swr_threshold_z", 2.0), "n_no_swr"] == 4

@@ -233,6 +233,17 @@ Spike times are organized as lists of arrays: `spike_times[brain_area][sort_grou
 
 ### Canonical per-event classification table
 
+**The non-local event rule.** A non-local event is a run of decode samples whose
+summed non-local probability (Continuous plus Fragmented) is strictly above 0.8
+for at least 15 ms, during which the animal is immobile throughout
+(`analysis/event_definition/nonlocal_event_rule.py:detect_nonlocal_events`). The
+15 ms is a count of samples (`minimum_run_samples`): 8 samples on the 2 ms decode
+grid, a 14 ms span from the first to the last sample. Until 2026-11-30 it was 7
+samples (a 12 ms span; see
+[docs/known_issues/nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md)).
+The read of a decode frame refuses a frame with a shorter label
+(`validate_nonlocal_event_minimum_contract`): make it again from its decode.
+
 The single source of truth for a non-local event's timing and its
 SWR-overlap classification is
 `analysis/event_definition/classified_table.py:build_classified_nonlocal_event_table`.

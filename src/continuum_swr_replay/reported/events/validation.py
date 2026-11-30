@@ -80,13 +80,13 @@ _SWEEP_SETTINGS = {
     ),
     "minimum_samples": (
         "minimum_samples",
-        "the event rule's minimum run length (2 ms decode samples; 7 samples, "
-        "the rule's 15 ms, is a shortest event of 14 ms, and n samples one of "
+        "the event rule's minimum run length (2 ms decode samples; 8 samples, "
+        "the rule's 15 ms, is a shortest event of 16 ms, and n samples one of "
         "2n ms)",
         dict(
             zip(
                 rule_sweep.MINIMUM_SAMPLES,
-                ("seven", "ten", "fifteen", "twenty_five", "thirty_eight", "fifty"),
+                ("eight", "ten", "fifteen", "twenty_five", "thirty_eight", "fifty"),
                 strict=True,
             )
         ),

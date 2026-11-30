@@ -77,7 +77,8 @@ __all__ = [
 
 #: The two streams of one decoder: SWR-coupled and non-SWR non-local events.
 STREAMS: tuple[str, str] = ("swr", "no_swr")
-#: Shortest event (the decoder's 7-sample minimum at 2 ms is a 12 ms span).
+#: Shortest simulated event: 12 ms, the span of the decoder's minimum of 7 samples
+#: of 2 ms before 2026-11-30 (now 8 samples, 14 ms; the simulation is unchanged).
 MIN_DURATION_S = 0.012
 #: Every kernel is zero beyond this many seconds after its anchor.
 KERNEL_SUPPORT_S = 0.25

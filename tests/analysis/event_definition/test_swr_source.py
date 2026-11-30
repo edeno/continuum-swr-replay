@@ -991,6 +991,21 @@ class TestTheLabelContract:
         with pytest.raises(EventDefinitionError, match="probability-threshold"):
             with_swr_source(dot)
 
+    def test_a_nonlocal_label_shorter_than_the_rules_minimum_is_refused(
+        self, inventory
+    ):
+        """A frame made under the old rule holds 7-sample events (12 ms span);
+        the rule's 15 ms is 8 samples on the 2 ms grid."""
+        dot = self._frame(non_local_event=_labels([(100.100, 100.112)]))
+        assert (dot["non_local_event"] == 1).sum() == 7
+
+        with pytest.raises(EventDefinitionError, match="shorter than"):
+            with_swr_source(dot)
+        with pytest.raises(EventDefinitionError, match="shorter than"):
+            analyzed_time.artifact_event_drops(dot)
+        eight = self._frame(non_local_event=_labels([(100.100, 100.114)]))
+        assert sorted(set(with_swr_source(eight)["non_local_event"]) - {0}) == [1]
+
     def test_the_threshold_is_the_one_the_frame_was_decoded_at(
         self, inventory, tmp_path
     ):

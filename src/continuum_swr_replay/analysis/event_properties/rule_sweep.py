@@ -6,7 +6,7 @@ Three settings are swept, one at a time, the others at the rule's values:
 - the non-local probability an event stays strictly above
   (:data:`PROBABILITY_THRESHOLDS`, the rule's 0.8 among them);
 - the minimum run length in decode samples (:data:`MINIMUM_SAMPLES`, the
-  rule's 7 among them: its 15 ms rounds to 7 samples on the 2 ms grid);
+  rule's 8 among them: its 15 ms is 8 samples on the 2 ms grid);
 - the SWR detector's threshold (:data:`SWR_THRESHOLDS_Z`, the Kay detector's 2 z among
   them).
 
@@ -60,14 +60,14 @@ from continuum_swr_replay.parameters import (
 
 PROBABILITY_THRESHOLDS = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
 """The non-local probabilities an event stays strictly above."""
-MINIMUM_SAMPLES = (7, 10, 15, 25, 38, 50)
-"""The minimum run lengths, in 2 ms decode samples: 7 is the rule's 15 ms, whose
-shortest event lasts 14 ms (7 samples of 2 ms); 25 and 50 are 50 and 100 ms."""
+MINIMUM_SAMPLES = (8, 10, 15, 25, 38, 50)
+"""The minimum run lengths, in 2 ms decode samples: 8 is the rule's 15 ms, whose
+shortest event lasts 16 ms (8 samples of 2 ms); 25 and 50 are 50 and 100 ms."""
 SWR_THRESHOLDS_Z = tuple(float(z) for z in np.arange(0.0, 6.01, 0.5))
 """The SWR thresholds, z of the Kay consensus ripple power: 0 to 6 z in steps
 of 0.5, so that the series spans the events' peak ripple power it is drawn
 beside."""
-RULE_MINIMUM_SAMPLES = 7
+RULE_MINIMUM_SAMPLES = 8
 """The rule's minimum, ``NON_LOCAL_MINIMUM_DURATION_S`` (15 ms) in samples."""
 RULE = {
     "probability_threshold": DEFAULT_NON_LOCAL_THRESHOLD,

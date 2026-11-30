@@ -19,7 +19,7 @@ two fits, each bin still scored under a fit that did not see it.
 The two steps:
 
 1. :func:`labeled_frame`: ``nonlocal_event_rule.detect_nonlocal_events`` on the
-   summed non-local probability (strictly above 0.8 for at least 7 samples, the
+   summed non-local probability (strictly above 0.8 for at least 8 samples, the
    animal immobile throughout); the labels and the two non-local probabilities
    are put into the decode frame as the decoder saved it, and the frame is read
    through ``analyzed_time.with_swr_source`` (the probability contract is

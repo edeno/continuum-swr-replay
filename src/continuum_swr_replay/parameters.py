@@ -120,8 +120,8 @@ DEFAULT_NON_LOCAL_THRESHOLD: Final[float] = 0.8
 NON_LOCAL_MINIMUM_DURATION_S: Final[float] = 0.015
 """Nominal minimum duration (s) of a non-local event.
 
-``get_confident_times`` converts it to a sample count (7 samples on the decode
-grid); the memoryless sweep applies it as a first-to-last timestamp span
+``nonlocal_event_rule.minimum_run_samples`` converts it to a sample count: 8
+samples on the 2 ms decode grid, a 14 ms span from the first to the last sample
 (``docs/known_issues/nonlocal_minimum_duration_rounding.md``)."""
 
 

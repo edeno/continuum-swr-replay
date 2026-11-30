@@ -8,7 +8,7 @@ A period is found by the non-local events' rule applied to the No-Spike state's
 probability (``nonlocal_event_rule.detect_nonlocal_events``, which takes any
 state's probability): a run of samples with the probability strictly above
 :data:`NO_SPIKE_THRESHOLD` that lasts the events' minimum
-(``parameters.NON_LOCAL_MINIMUM_DURATION_S``, 7 samples on the decode grid),
+(``parameters.NON_LOCAL_MINIMUM_DURATION_S``, 8 samples on the decode grid),
 during which the animal is immobile throughout. As the other events are, a period
 is kept only when it lies wholly outside excluded time (the decode frame's
 ``in_excluded_time``) and starts inside a well visit

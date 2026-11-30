@@ -92,6 +92,9 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     validate_nonlocal_event_probability_contract,
     validate_whole_event_immobility_contract,
 )
+from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
+    validate_nonlocal_event_minimum_contract,
+)
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     SWR_LABEL_COLUMN,
     SwrSourceError,
@@ -520,8 +523,10 @@ def _frame_epoch(
     are checked here too, once for every consumer: each event is immobile as a
     whole (``immobility``, the canonical threshold), and each non-local
     event's bins have a summed Non-Local posterior above
-    `non_local_threshold`. The decoder made them so, so a frame that breaks
-    either is stale and is refused, never clipped. ``SWR_event`` is the
+    `non_local_threshold` and number at least the rule's minimum
+    (``nonlocal_event_rule.validate_nonlocal_event_minimum_contract``: 8
+    samples on the 2 ms grid). The decoder made them so, so a frame that breaks
+    any of these is stale and is refused, never clipped. ``SWR_event`` is the
     source's own and its speed rule is a drop (``moving``), in :func:`_drops`.
     """
     require_columns(
@@ -533,6 +538,7 @@ def _frame_epoch(
         validate_nonlocal_event_probability_contract(
             dot, probability_threshold=non_local_threshold
         )
+        validate_nonlocal_event_minimum_contract(dot)
     for column in LABEL_COLUMNS:
         if column in dot.columns:
             validate_whole_event_immobility_contract(dot, column)

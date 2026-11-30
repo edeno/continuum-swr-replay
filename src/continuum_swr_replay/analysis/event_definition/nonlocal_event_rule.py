@@ -23,7 +23,7 @@ Apply the rule to decoding results:
 ...     speed=position_info.head_speed.to_numpy(),
 ...     time=position_info.index.to_numpy(),
 ...     prob_threshold=0.8,
-...     minimum_duration=0.015  # 7 samples on the decode grid (see below)
+...     minimum_duration=0.015  # 8 samples on the 2 ms decode grid
 ... )
 >>> print(f"Detected {len(non_local_times)} non-local events")
 
@@ -41,13 +41,13 @@ Find events that overlap with ripples:
 import numpy as np
 import pandas as pd
 import xarray as xr
-from ripple_detection.core import segment_boolean_series
 
 from continuum_swr_replay.analysis.event_definition.immobility import (
+    EventDefinitionError,
     build_speed_eligible_event_cohort,
     intervals_from_labels,
 )
-from continuum_swr_replay.intervals import total_duration
+from continuum_swr_replay.intervals import contiguous_true_runs, total_duration
 from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
     NON_LOCAL_MINIMUM_DURATION_S,
@@ -105,6 +105,102 @@ def nonlocal_state_probability(
     ) + acausal_state_probabilities.sel(states=fragmented)
 
 
+def minimum_run_samples(time: np.ndarray, minimum_duration: float) -> int:
+    """How many consecutive samples a run needs to last ``minimum_duration``.
+
+    The duration in samples of the median step, rounded half up. The median
+    step is read from timestamps that a float64 resolves only to one spacing
+    at the largest time (about 2.4e-7 s at a 1.6e9 s clock). So the count
+    allows that error before it rounds: on the decode grid, whose median step
+    reads 2.0000935 ms, 15 ms is 7.49965 samples and gives 8, as 7.5 samples
+    do on an exact 2 ms grid. ``ripple_detection.core.minimum_sample_count``
+    allows only 1e-6 samples and gives 7
+    (``docs/known_issues/nonlocal_minimum_duration_rounding.md``).
+
+    Parameters
+    ----------
+    time : np.ndarray, shape (n_time,)
+        Sample times in seconds, increasing.
+    minimum_duration : float
+        Seconds.
+
+    Returns
+    -------
+    int
+        At least 1. Fewer than two samples give 1.
+
+    Raises
+    ------
+    ValueError
+        If the median step is not positive and finite.
+
+    Examples
+    --------
+    >>> minimum_run_samples(1.6e9 + 0.002 * np.arange(100), 0.015)
+    8
+    >>> minimum_run_samples(0.005 * np.arange(100), 0.015)
+    3
+    """
+    time = np.asarray(time, dtype=float)
+    if time.size < 2:
+        return 1
+    step = float(np.median(np.diff(time)))
+    if not np.isfinite(step) or step <= 0:
+        raise ValueError(
+            f"The median timestamp step is {step}, so no duration can be converted "
+            "to a sample count. Check that time is increasing and in seconds."
+        )
+    samples = minimum_duration / step
+    # the median step is off by up to one spacing of the clock's float64
+    resolution = float(np.spacing(np.max(np.abs(time))))
+    tolerance = samples * resolution / step + 1e-6
+    return max(1, int(np.floor(samples + 0.5 + tolerance)))
+
+
+def validate_nonlocal_event_minimum_contract(
+    data: pd.DataFrame,
+    *,
+    event_col: str = "non_local_event",
+    minimum_duration: float = NON_LOCAL_MINIMUM_DURATION_S,
+) -> None:
+    """Refuse a frame whose non-local labels are shorter than the rule's minimum.
+
+    The rule labels only runs of at least ``minimum_run_samples(time,
+    minimum_duration)`` samples (8 on the 2 ms decode grid). A frame made
+    before 2026-11-30 holds 7-sample events; it is stale and must be made
+    again from its decode, not read.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        A decode frame on its time index (seconds), with ``event_col``: 0
+        outside events, the event's label inside.
+    event_col : str, optional
+        By default ``non_local_event``.
+    minimum_duration : float, optional
+        Seconds, by default ``NON_LOCAL_MINIMUM_DURATION_S``.
+
+    Raises
+    ------
+    EventDefinitionError
+        If a label holds fewer samples than the minimum.
+    """
+    labels = data[event_col].to_numpy()
+    active = labels > 0
+    if not active.any():
+        return
+    n_minimum = minimum_run_samples(data.index.to_numpy(), minimum_duration)
+    label_ids, n_samples = np.unique(labels[active], return_counts=True)
+    short = label_ids[n_samples < n_minimum]
+    if short.size:
+        raise EventDefinitionError(
+            f"{short.size} {event_col} labels are shorter than the rule's minimum "
+            f"of {n_minimum} samples ({minimum_duration * 1e3:g} ms), for example "
+            f"{short[:10].tolist()}. The frame was made under an older event rule: "
+            "make the data-over-time file again from its decode."
+        )
+
+
 def get_confident_times(
     prob: xr.DataArray,
     speed: np.ndarray | None = None,
@@ -141,25 +237,21 @@ def get_confident_times(
 
     Notes
     -----
-    The run-length test is ``ripple_detection.core.segment_boolean_series``: a
-    run qualifies when it holds at least
-    ``minimum_sample_count(time, minimum_duration)`` consecutive samples, i.e.
-    ``floor(minimum_duration / median_step + 0.5 + 1e-6)`` (round half up).
-    On the 500 Hz decode grid the median step reads 2.0000935 ms (the
-    timestamps are quantized at a ~1.6e9 s clock), so 0.015 s is 7.49965
-    samples and rounds to 7, not 8. The effective minimum is therefore 7
-    samples: a 12 ms ``duration`` (first-to-last span). See
+    A run qualifies when it holds at least
+    ``minimum_run_samples(time, minimum_duration)`` consecutive samples. On the
+    2 ms decode grid, 15 ms is 8 samples: a 14 ms ``duration`` between the
+    first and the last sample. See
     ``docs/known_issues/nonlocal_minimum_duration_rounding.md``.
 
     """
-    confident_times = np.asarray(
-        segment_boolean_series(
-            (prob > prob_threshold).to_pandas(),
-            minimum_duration=minimum_duration,
-        )
+    prob_time = np.asarray(prob["time"].to_numpy(), dtype=float)
+    runs = contiguous_true_runs(np.asarray(prob > prob_threshold))
+    runs = runs[
+        runs[:, 1] - runs[:, 0] >= minimum_run_samples(prob_time, minimum_duration)
+    ]
+    confident_times = np.column_stack(
+        [prob_time[runs[:, 0]], prob_time[runs[:, 1] - 1]]
     )
-    if len(confident_times) == 0:
-        confident_times = np.full((0, 2), np.nan)
 
     # Calculate max speed for each confident time interval (vectorized index computation)
     if speed is not None and time is not None and len(confident_times) > 0:

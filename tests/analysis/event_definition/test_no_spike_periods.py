@@ -20,7 +20,7 @@ def _frame() -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
     in five runs, 0.5 elsewhere:
 
     - samples 10-19 (10 samples): kept;
-    - samples 30-34 (5 samples): shorter than 7 samples, not a period;
+    - samples 30-34 (5 samples): shorter than 8 samples, not a period;
     - samples 50-59: the animal moves at sample 55 (5 cm/s), dropped;
     - samples 80-89: sample 85 is in excluded time, dropped;
     - samples 170-179: starts at 0.34 s, after the visit, dropped.
