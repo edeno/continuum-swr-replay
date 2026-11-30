@@ -5,8 +5,9 @@ A bin's history is the past events of its visit
 inside the bin's visit and ended at or before the bin's first at-risk
 instant (``risk_start_s``: its left edge, or the end of an event ongoing
 there), at most :data:`MAX_LAG_S` before it. The lag of a past event is the
-time from its end to that instant (the lead's D30: the time since the event
-ended). The rule uses only the past: at the bin's first at-risk instant every
+time from its end to that instant: the lag from the event's end is the lead's
+decision (the time since the event ended); reading it at the bin's first
+at-risk instant is the author's. The rule uses only the past: at the bin's first at-risk instant every
 past event has ended and its kind is known. The history of a bin of the kind modeled is two lists
 of lags: those of the past events of the same kind (:data:`SAME_KIND_LAGS`)
 and those of the other kind (:data:`OTHER_KIND_LAGS`), joined to the bins by
@@ -71,13 +72,17 @@ __all__ = [
     "MAX_LAG_S",
     "OTHER_KIND_LAGS",
     "PAST_EVENT_CLASSES",
+    "SAME_END_S",
     "SAME_KIND_LAGS",
+    "first_of_each_end",
+    "flat",
     "history_cells",
     "history_columns",
     "history_counts",
     "history_smooth",
     "lag_lists",
     "on_axis",
+    "past_event_ends",
     "with_empty_history",
 ]
 
@@ -117,9 +122,9 @@ PAST_EVENT_CLASSES: tuple[str, ...] = ("0", "1", "2", "3_or_more")
 _LIST_TYPE = pa.list_(pa.float64())
 
 #: Seconds within which two estimates of one event's end are one event (an
-#: event's end is read back as a bin's left edge less its lag; distinct
-#: events end at least a few milliseconds apart).
-_SAME_END_S = 1e-4
+#: event's end is read back as a bin's first at-risk instant, ``risk_start_s``,
+#: less its lag; distinct events end at least a few milliseconds apart).
+SAME_END_S = 1e-4
 
 
 def lag_lists(values: np.ndarray, lengths: np.ndarray, index=None) -> pd.Series:
@@ -149,8 +154,20 @@ def lag_lists(values: np.ndarray, lengths: np.ndarray, index=None) -> pd.Series:
     return pd.Series(pd.arrays.ArrowExtensionArray(lists), index=index)
 
 
-def _flat(column: pd.Series) -> tuple[np.ndarray, np.ndarray]:
-    """A column of lists as its values and each row's number of values."""
+def flat(column: pd.Series) -> tuple[np.ndarray, np.ndarray]:
+    """A column of lists as its values and each row's number of values.
+
+    Returns
+    -------
+    values : np.ndarray, shape (n_values,)
+        The lists' values, row after row.
+    lengths : np.ndarray of int, shape (n_rows,)
+
+    Raises
+    ------
+    ValueError
+        If a row's list is missing.
+    """
     lists = pa.array(column.array)
     if isinstance(lists, pa.ChunkedArray):
         lists = lists.combine_chunks()
@@ -162,7 +179,7 @@ def _flat(column: pd.Series) -> tuple[np.ndarray, np.ndarray]:
 
 def on_axis(column: pd.Series, c: float) -> pd.Series:
     """A column of lists of lags (s) on the log axis ``log(lag + c)``."""
-    values, lengths = _flat(column)
+    values, lengths = flat(column)
     return lag_lists(np.log(values + c), lengths, index=column.index)
 
 
@@ -197,7 +214,9 @@ def history_columns(
     -------
     pd.DataFrame
         :data:`SAME_KIND_LAGS` and :data:`OTHER_KIND_LAGS`, on the index of
-        ``bins``.
+        ``bins``. A lag above :data:`MAX_LAG_S` (by at most the past-event
+        rule's tolerance, 1e-5 s) is cut to :data:`MAX_LAG_S`, the end of the
+        curve's range.
     """
     if kind not in EVENT_KINDS:
         raise ValueError(f"kind must be one of {sorted(EVENT_KINDS)}: {kind!r}")
@@ -251,16 +270,55 @@ def history_cells(c: float) -> tuple[np.ndarray, np.ndarray]:
     return points, edges
 
 
-def _n_distinct(group: np.ndarray, value: np.ndarray, tolerance: float) -> np.ndarray:
-    """For each group (integer codes from 0), the number of distinct values,
-    two values within ``tolerance`` being one."""
+def past_event_ends(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
+    """Each (row, past event) pair of a lag column: the row's place and the
+    past event's end, read back as the row's first at-risk instant
+    (``risk_start_s``) less the lag.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        Bins with ``risk_start_s`` and ``column``.
+    column : str
+        :data:`SAME_KIND_LAGS` or :data:`OTHER_KIND_LAGS`.
+
+    Returns
+    -------
+    row : np.ndarray of int, shape (n_pairs,)
+    end : np.ndarray, shape (n_pairs,)
+        Seconds.
+    """
+    lags, lengths = flat(rows[column])
+    row = np.repeat(np.arange(len(rows)), lengths)
+    return row, rows["risk_start_s"].to_numpy(dtype=float)[row] - lags
+
+
+def first_of_each_end(group: np.ndarray, end: np.ndarray) -> np.ndarray:
+    """True for one pair of each distinct past event in each group: the one
+    rule by which the ends of :func:`past_event_ends` seen from several bins
+    are one event. In a group (a visit, a cell), ends sorted in time that
+    follow each other within :data:`SAME_END_S` are one event (an end read
+    from different bins differs by rounding only; distinct events end at
+    least a few milliseconds apart).
+
+    Parameters
+    ----------
+    group : np.ndarray of int, shape (n_pairs,)
+    end : np.ndarray, shape (n_pairs,)
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_pairs,)
+    """
+    out = np.zeros(group.size, dtype=bool)
     if not group.size:
-        return np.zeros(0, dtype=int)
-    order = np.lexsort((value, group))
-    g, v = group[order], value[order]
+        return out
+    order = np.lexsort((end, group))
+    g, v = group[order], end[order]
     new = np.ones(g.size, dtype=bool)
-    new[1:] = (g[1:] != g[:-1]) | (np.diff(v) > tolerance)
-    return np.bincount(g[new], minlength=int(group.max()) + 1)
+    new[1:] = (g[1:] != g[:-1]) | (np.diff(v) > SAME_END_S)
+    out[order[new]] = True
+    return out
 
 
 def history_counts(
@@ -291,6 +349,11 @@ def history_counts(
         :data:`SAME_KIND_LAGS` or :data:`OTHER_KIND_LAGS`.
     c : float
         The lag axis's constant (s).
+    unit : str
+        The column of each row's visit (the visits are counted in each
+        session apart).
+    exposure : str
+        The column of each row's at-risk seconds.
 
     Returns
     -------
@@ -311,7 +374,7 @@ def history_counts(
     for rows in sessions:
         if rows.empty:
             continue
-        lags, lengths = _flat(rows[column])
+        lags, lengths = flat(rows[column])
         weight = rows[exposure].to_numpy(dtype=float)
         k = np.minimum(lengths, len(PAST_EVENT_CLASSES) - 1)
         by_class += np.bincount(k, minlength=len(PAST_EVENT_CLASSES))
@@ -320,7 +383,7 @@ def history_counts(
         )
         if not lags.size:
             continue
-        row = np.repeat(np.arange(len(rows)), lengths)
+        row, end = past_event_ends(rows, column)
         cell = np.clip(np.searchsorted(edges, lags, side="right") - 1, 0, n - 1)
         out["pairs"] += np.bincount(cell, minlength=n)
         # each (cell, bin) once
@@ -331,9 +394,9 @@ def history_counts(
         visit = pd.factorize(rows[unit].to_numpy()[row])[0]
         visits = np.unique(cell * (visit.max() + 1) + visit)
         out["visits"] += np.bincount(visits // (visit.max() + 1), minlength=n)
-        end = rows["risk_start_s"].to_numpy(dtype=float)[row] - lags
-        counted = _n_distinct(cell, end, _SAME_END_S)
-        out["past_events"][: counted.size] += counted
+        out["past_events"] += np.bincount(
+            cell[first_of_each_end(cell, end)], minlength=n
+        )
     return {
         "grid": points.tolist(),
         "edges": edges.tolist(),

@@ -7,8 +7,8 @@ the model's real outcome is never fitted.
 Each run fits the same drawn data sets with the series' step B2
 (``visit_rate.MODELS["B2"]``: ``session + s(t_arr) + rew``) at every unit of
 ``Config.fit_by`` (``"session"``, ``"day"`` and ``"animal"`` by default: one
-model per unit and prior SD, named ``<fit_by>_sd<SD>``; the decided units are
-the day and the animal, the convention's twenty-fourth round, and the session
+model per unit and prior SD, named ``<fit_by>_sd<SD>``; the units of the
+series are the day and the animal, ``fit_by.BEHAVIOR_FIT_BY``, and the session
 is the earlier design, kept for comparison). Its one value is the coefficient
 of ``rew`` (``visit_rate_scenarios.ESTIMAND``). The arrival curve is on the
 log axis at the default constant. Each unit is fitted with its own design,
@@ -97,20 +97,21 @@ from . import visit_rate as vr
 from . import visit_rate_scenarios as sc
 
 __all__ = [
+    "Config",
     "DATA_SEED",
     "FIT_BYS",
+    "MODEL",
     "PRIOR_SDS",
     "SCENARIOS",
-    "VALIDATION_COHORT",
     "TRUTH_FROM_REAL_COUNTS",
-    "MODEL",
-    "Config",
+    "VALIDATION_COHORT",
+    "model_name",
     "real_cohort",
     "shaped_clocks",
     "simulation",
     "smoothed_log_rate",
-    "model_name",
     "spread_sessions",
+    "synthetic_cohort_rows",
     "table",
 ]
 

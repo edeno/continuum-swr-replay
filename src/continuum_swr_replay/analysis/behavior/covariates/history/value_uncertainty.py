@@ -16,7 +16,7 @@ from continuum_swr_replay.data_loaders.constants import (
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-from ._common import _prepare_port_experiences
+from ._common import prepare_port_experiences
 
 # Canonical paper-analysis settings. Patch-switch history uses every movement
 # trip; local value history uses every spatial port experience but updates only
@@ -88,7 +88,7 @@ def canonical_port_value_history(port_experiences: pd.DataFrame) -> np.ndarray:
     origin poke preceding the first complete movement. Its observed outcome
     updates the local value state.
     """
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     if experiences.empty:
         return np.array([], dtype=float)
     return _leaky_q_value_diff(

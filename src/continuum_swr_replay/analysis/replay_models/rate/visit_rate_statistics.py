@@ -4,9 +4,9 @@ A fit of a model of the series gives one record per unit of the fit
 (``fit_by``: a recording day or an animal, or a session for the validation
 and comparison; ``visit_rate.VisitRateSettings.fit_by``), each with its own
 design (``visit_rate.VisitRateFit.designs``). The series has no declared time
-window and no single reading point (the convention's thirty-first round), and
-no unit is left out for few data (the thirtieth round): a unit with few data
-stays, with its counts.
+window and no single reading point: a curve is read as the curve with its
+variability and the counts along its axis. No unit is left out for few data:
+a unit with few data stays, with its counts.
 
 Every curve is read in the same four ways, in the same columns:
 
@@ -81,7 +81,6 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
 )
-from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import unit_summary
@@ -97,27 +96,37 @@ from . import event_history as eh
 from .visit_rate import (
     APPLIES,
     ARRIVAL,
+    ARRIVAL_KEY,
     ARRIVAL_TERM,
     AXIS_COUNTS,
+    COUNT_CURVE_TERMS,
     COUNT_GRID,
     COUNT_TERMS,
+    DRIFT_KEY,
     DRIFT_TERM,
+    HISTORY_OTHER_KEY,
     HISTORY_OTHER_TERM,
+    HISTORY_SELF_KEY,
     HISTORY_SELF_TERM,
     LAG_TERM,
     LAGS,
     LEAVING,
+    LEAVING_KEY,
     LEAVING_TERM,
-    LOG_COUNT,
-    MODELS,
     REW_X_VALUE,
+    REW_X_VALUE_KEY,
     REWARD,
+    REWARD_EFFECT_KEY,
     REWARD_EFFECT_TERM,
+    REWARD_HISTORY_KEY,
+    REWARD_KEY,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     TRIAL,
     UNCERTAINTY,
+    UNCERTAINTY_KEY,
     VALUE,
+    VALUE_KEY,
     VisitRateFit,
     VisitRateSettings,
     clock_grid,
@@ -125,9 +134,11 @@ from .visit_rate import (
     curve_rows,
     drift_grid,
     history_curve_rows,
+    kept,
     lag_curve_rows,
     reward_effect_rows,
     slope_bin_sd,
+    unit_columns,
 )
 
 __all__ = [
@@ -154,10 +165,10 @@ REWARD_ESTIMAND = "rew"
 #: Each simple coefficient that is read (``visit_rate.READ_SLOPES``): its
 #: estimand id -> its column and the key of its term in the series.
 ESTIMANDS: dict[str, tuple[str, str]] = {
-    REWARD_ESTIMAND: (REWARD, "rew"),
-    VALUE: (VALUE, "value"),
-    UNCERTAINTY: (UNCERTAINTY, "uncert"),
-    REW_X_VALUE: (REW_X_VALUE, "rew:value"),
+    REWARD_ESTIMAND: (REWARD, REWARD_KEY),
+    VALUE: (VALUE, VALUE_KEY),
+    UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
+    REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
     **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
 }
 
@@ -187,20 +198,6 @@ def _records(fit: VisitRateFit) -> list[FitRecord]:
             f"records with fit_by {other} in a fit by {fit.settings.fit_by!r}"
         )
     return list(fit.records)
-
-
-def _key(record: FitRecord) -> dict[str, str]:
-    return {
-        "animal": record.animal,
-        "session_date": record.session_date,
-        "epoch": record.epoch,
-        "fit_by": record.fit_by,
-    }
-
-
-def _kept(record: FitRecord) -> bool:
-    """A record whose fit is kept (converged, no ``no_fit`` cause)."""
-    return record.status == CONVERGED and not record.no_fit
 
 
 def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
@@ -238,7 +235,7 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
                 for j, point in enumerate(counted["grid"]):
                     rows.append(
                         {
-                            **_key(record),
+                            **unit_columns(record),
                             "kind": fit.kind,
                             "model": fit.model,
                             "axis": axis,
@@ -348,7 +345,7 @@ def unit_estimands(
     for record in _records(fit):
         design = fit.design_of(record)
         estimate = variance = np.nan
-        if design is not None and _kept(record) and column in design.coef_names:
+        if design is not None and kept(record) and column in design.coef_names:
             contrast = coefficient_contrast(design.coef_names, (column,))
             on_fit = design.contrast_on(contrast, record.coef_names)
             value = evaluate_contrast(
@@ -362,7 +359,7 @@ def unit_estimands(
                 variance = value.variance * factor**2
         rows.append(
             {
-                **_key(record),
+                **unit_columns(record),
                 "kind": fit.kind,
                 "model": fit.model,
                 "settings": settings_id(fit.settings),
@@ -558,7 +555,7 @@ def _curve_rows(
         if C is not None:
             C_fit = np.stack([design.contrast_on(c, record.coef_names) for c in C])
             used = np.any(C_fit != 0.0, axis=0)
-            if _kept(record) and np.isfinite(beta[used]).all():
+            if kept(record) and np.isfinite(beta[used]).all():
                 band = simultaneous_band(
                     C_fit, beta, np.asarray(record.vcov), seed=seed
                 )
@@ -568,7 +565,7 @@ def _curve_rows(
         for j, point in enumerate(grid):
             rows.append(
                 {
-                    **_key(record),
+                    **unit_columns(record),
                     "kind": fit.kind,
                     "model": fit.model,
                     "settings": settings_id(fit.settings),
@@ -599,17 +596,14 @@ _POINTWISE_Z = float(norm.ppf(0.5 + BAND_LEVEL / 2))
 
 #: The clock curves: a term key of the series -> its design term and clock.
 _CLOCK_CURVES = {
-    "s(t_arr)": (ARRIVAL_TERM, ARRIVAL),
-    "s(t_leave)": (LEAVING_TERM, LEAVING),
+    ARRIVAL_KEY: (ARRIVAL_TERM, ARRIVAL),
+    LEAVING_KEY: (LEAVING_TERM, LEAVING),
 }
 
 
 def _has(fit: VisitRateFit, key: str) -> bool:
-    """Whether the fit's model has the term ``key``: its records' terms (a
-    model of ``MODELS`` or a question's model on B4, ``visit_rate.on_b4``)."""
-    if fit.model in MODELS:
-        return key in MODELS[fit.model].terms
-    return any(key in r.model_settings.get("terms", ()) for r in fit.records)
+    """Whether the fit's model has the term ``key`` (``fit.spec``)."""
+    return key in fit.spec.terms
 
 
 def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
@@ -695,7 +689,7 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     ValueError
         For a model without the drift.
     """
-    if not _has(fit, "s(trial)"):
+    if not _has(fit, DRIFT_KEY):
         raise ValueError(f"model {fit.model} has no {DRIFT_TERM}")
     grid = drift_grid()
     table = _curve_rows(
@@ -733,7 +727,7 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         ``at_risk_s_<state>``). A unit without a kept fit, or with the curve
         left out, has NaN estimates.
     """
-    if not _has(fit, "s(log(lag), by = R_past)"):
+    if not _has(fit, REWARD_HISTORY_KEY):
         raise ValueError(f"model {fit.model} has no {LAG_TERM}")
     grid = np.asarray(LAGS)
     table = _curve_rows(fit, lag_curve_rows, grid, "lag", seed, (LAG_TERM,))
@@ -742,8 +736,8 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
 
 #: The history curves: a term key of the series -> its design term.
 _HISTORY_CURVES = {
-    "s(lag, by = H_self)": HISTORY_SELF_TERM,
-    "s(lag, by = H_other)": HISTORY_OTHER_TERM,
+    HISTORY_SELF_KEY: HISTORY_SELF_TERM,
+    HISTORY_OTHER_KEY: HISTORY_OTHER_TERM,
 }
 
 
@@ -751,8 +745,8 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     """The event-history curves of a fit in each unit, with their bands and
     the counts along the lag axis.
 
-    Each curve, at a lag ``l`` (s from a past event's end to the bin's left
-    edge), is the log rate ratio of a bin with one past event of that kind
+    Each curve, at a lag ``l`` (s from a past event's end to the bin's first
+    at-risk instant, ``risk_start_s``), is the log rate ratio of a bin with one past event of that kind
     at ``l`` against a bin with no past event of that kind within
     ``event_history.MAX_LAG_S`` (the other terms equal); a bin's history is
     the sum of the curve over its past events
@@ -855,7 +849,7 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     ValueError
         For a model without the reward-effect curve (before B3).
     """
-    if not _has(fit, "s(t_arr, by = rew)"):
+    if not _has(fit, REWARD_EFFECT_KEY):
         raise ValueError(f"model {fit.model} has no {REWARD_EFFECT_TERM}")
     grid = clock_grid(ARRIVAL, fit.settings)
     curves = _curve_rows(
@@ -895,7 +889,7 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {key}")
     grid = np.asarray(COUNT_GRID[:-1], dtype=float)
-    curve = f"s({LOG_COUNT[count]}):{APPLIES[count]}=1"
+    curve = COUNT_CURVE_TERMS[count]
     curves = _curve_rows(
         fit,
         lambda design: count_effect_rows(design, count, grid),
@@ -910,13 +904,13 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
         level = (np.nan, np.nan)
         if (
             design is not None
-            and _kept(record)
+            and kept(record)
             and APPLIES[count] in design.coef_names
             and APPLIES[count] in record.coef_names
         ):
             j = record.coef_names.index(APPLIES[count])
             level = (float(record.coef[j]), float(np.sqrt(record.vcov[j][j])))
-        levels[tuple(_key(record).values())] = level
+        levels[tuple(unit_columns(record).values())] = level
     keys = [tuple(row) for row in curves[list(_KEY)].itertuples(index=False)]
     curves["level"] = [levels[k][0] for k in keys]
     curves["level_se"] = [levels[k][1] for k in keys]

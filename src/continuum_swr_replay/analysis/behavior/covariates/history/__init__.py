@@ -15,13 +15,15 @@ Reading order — each concern is its own module:
     used only for offline model checking; it produces no cataloged covariate);
   * shared plumbing — :mod:`_common` (port-experience validation).
 
-Only vectorized, all-events public names are re-exported here. Private helpers
-are imported from their owning concern submodule (for example
-``history._common._prepare_port_experiences``), not off this package.
+Only vectorized, all-events public names are re-exported here, and the one
+port-experience validation (``prepare_port_experiences``, of :mod:`_common`)
+that the visit design and the rate series share. Private helpers are imported
+from their owning concern submodule, not off this package.
 """
 
 from __future__ import annotations
 
+from ._common import prepare_port_experiences
 from .diagnostics import (
     q_all_arm,
 )
@@ -70,6 +72,7 @@ __all__ = [
     "lagged_trial_rewards",
     "load_contingency",
     "log1p_known_visit_count_all_events",
+    "prepare_port_experiences",
     "q_all_arm",
     "recent_reward_rate_all_events",
     "recent_trial_reward_rate",

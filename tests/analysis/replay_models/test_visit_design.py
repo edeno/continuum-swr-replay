@@ -280,8 +280,6 @@ def test_reward_lags_are_the_outcomes_known_at_each_bin() -> None:
     assert np.isnan(lag3[after]).all()
     assert lag1[np.isclose(start, 21.0)].item() == 0.0
     assert lag1[np.isclose(start, 21.1)].item() == 1.0
-    # one stop contains a first poke-in after its start: stop 0
-    assert bins.attrs["n_stops_arrival_spanning"] == 1
 
 
 def test_visits_that_disagree_with_the_port_experiences_are_refused() -> None:

@@ -812,10 +812,13 @@ def test_a_linear_term_beside_its_smooth_is_not_identified(rho: float) -> None:
 
 def test_an_unconverged_search_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """A search that runs out of steps, or whose step no halving accepts, is
-    an error that gives the last log penalties, the gradient and the steps."""
+    an error of its own kind (``PenaltySearchNotConverged``) that gives the
+    last log penalties, the gradient and the steps."""
     lik, data, blocks = _session("poisson", 2, seed=7)
     monkeypatch.setattr(reml, "REML_MAX_STEPS", 1)
-    with pytest.raises(ValueError, match=r"not converge.*1 step.*gradient"):
+    with pytest.raises(
+        reml.PenaltySearchNotConverged, match=r"not converge.*1 step.*gradient"
+    ):
         refine_penalties(lik, [data], blocks, [-5.0, 15.0])
     with pytest.raises(ValueError, match=r"not converge.*1 step.*gradient"):
         select_penalties(lik, [data], blocks)

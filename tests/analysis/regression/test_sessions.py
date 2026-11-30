@@ -2266,8 +2266,12 @@ def test_a_flat_curve_at_the_upper_bound_keeps_the_warm_start(monkeypatch) -> No
     the score flat or falling toward it, and is kept with no call of the grid
     search; its fit equals the grid path's (to 1e-4 in each coefficient and
     0.01 in the score). A warm start that does not converge falls back to the
-    grid (one call)."""
+    grid (one call), and the record says why; any other error of the warm
+    start is raised, not sent to the grid."""
     from continuum_swr_replay.analysis.regression import sessions as loop
+    from continuum_swr_replay.analysis.regression.reml import (
+        PenaltySearchNotConverged,
+    )
 
     sessions, design = _flat_by_sessions(3)
     calls = []
@@ -2284,15 +2288,27 @@ def test_a_flat_curve_at_the_upper_bound_keeps_the_warm_start(monkeypatch) -> No
     )
     entry = warm.log_penalty["s(clock):r=1"]
     assert entry["search"] == "warm start" and entry["at_boundary"] and not calls
+    assert entry["warm_start"] == "kept"
 
     def failing(*args, **kwargs):
-        raise ValueError("did not converge")
+        raise PenaltySearchNotConverged("no stationary point in 1 step")
 
     monkeypatch.setattr(loop, "refine_penalties", failing)
     (gridded,) = _fit(
         design, sessions, Poisson(), response="y", unit="unit", reml_terms=terms
     )
     assert len(calls) == 1 and gridded.log_penalty["s(clock)"]["search"] == "grid"
+    assert gridded.log_penalty["s(clock)"]["warm_start"] == (
+        "did not converge: no stationary point in 1 step"
+    )
+
+    def broken(*args, **kwargs):
+        raise ValueError("operands could not be broadcast together")
+
+    monkeypatch.setattr(loop, "refine_penalties", broken)
+    with pytest.raises(ValueError, match="could not be broadcast"):
+        _fit(design, sessions, Poisson(), response="y", unit="unit", reml_terms=terms)
+    assert len(calls) == 1
     np.testing.assert_allclose(warm.coef, gridded.coef, rtol=0, atol=1e-4)
     assert warm.log_penalty["s(clock)"]["score"] == pytest.approx(
         gridded.log_penalty["s(clock)"]["score"], abs=0.01
@@ -2305,7 +2321,7 @@ def test_a_warm_start_at_the_lower_bound_or_rising_falls_back() -> None:
     sends the search to the grid."""
     from types import SimpleNamespace
 
-    from continuum_swr_replay.analysis.regression.sessions import _warm_start_accepted
+    from continuum_swr_replay.analysis.regression.sessions import _warm_start_rejected
 
     lo, hi = LOG_PENALTY_BOUNDS
 
@@ -2319,8 +2335,10 @@ def test_a_warm_start_at_the_lower_bound_or_rising_falls_back() -> None:
             ),
         )
 
-    assert _warm_start_accepted(found([3.0, hi], [0.0, -1e-6]), [0, 1])
-    assert not _warm_start_accepted(found([3.0, lo], [0.0, 0.0]), [0, 1])
-    assert not _warm_start_accepted(found([3.0, hi], [0.0, 0.5]), [0, 1])
-    assert not _warm_start_accepted(found([3.0, hi], [0.0, -1.0], score=2.0), [0, 1])
-    assert _warm_start_accepted(found([3.0, 5.0], [0.0, 0.0]), [0, 1])
+    assert _warm_start_rejected(found([3.0, hi], [0.0, -1e-6]), [0, 1]) == ""
+    assert "lower bound" in _warm_start_rejected(found([3.0, lo], [0.0, 0.0]), [0, 1])
+    assert "rising" in _warm_start_rejected(found([3.0, hi], [0.0, 0.5]), [0, 1])
+    assert "worse" in _warm_start_rejected(
+        found([3.0, hi], [0.0, -1.0], score=2.0), [0, 1]
+    )
+    assert _warm_start_rejected(found([3.0, 5.0], [0.0, 0.0]), [0, 1]) == ""

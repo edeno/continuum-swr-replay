@@ -57,7 +57,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.tables.columns import require_columns
 
 from ..visit_design import EVENT_KINDS
-from .visit_rate import EXPOSURE, LEAVING, VisitRateSettings, clock_cells
+from .visit_rate import EXPOSURE, LEAVING, VisitRateSettings, cell_index, clock_cells
 
 __all__ = [
     "ROOM_END",
@@ -250,10 +250,7 @@ def expected_drop(
     else:
         edges = np.asarray(edges, dtype=float)
         points = np.full(edges.size - 1, np.nan)
-    leaving = rows[LEAVING].to_numpy(dtype=float)
-    if not np.isfinite(leaving).all() or np.any(leaving < edges[0]):
-        raise ValueError(f"a value of {LEAVING} below the first cell or missing")
-    cell = np.minimum(np.searchsorted(edges, leaving, side="right") - 1, edges.size - 2)
+    cell = cell_index(rows[LEAVING].to_numpy(dtype=float), edges, name=LEAVING)
     weight = rows[EXPOSURE].to_numpy(dtype=float)
     share = lost_share(
         rows[ROOM_START].to_numpy(dtype=float),

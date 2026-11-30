@@ -98,6 +98,7 @@ __all__ = [
     "ALONG_THE_INTERCEPT",
     "PenaltyBlock",
     "PenaltySearch",
+    "PenaltySearchNotConverged",
     "PooledFit",
     "PooledScore",
     "RefitEnd",
@@ -118,6 +119,13 @@ __all__ = [
 ]
 
 _LOG_2PI = float(np.log(2.0 * np.pi))
+
+
+class PenaltySearchNotConverged(ValueError):
+    """A penalty search that did not converge from its start: no finite REML
+    score at the start, no stationary point within ``REML_MAX_STEPS`` steps,
+    or a step that no halving accepts. Another start (the grid) may reach
+    one; any other error of a search is not of this kind."""
 
 
 class FreeDirection(NamedTuple):
@@ -1608,7 +1616,7 @@ def _search(
     rho = np.array(start, dtype=float)
     current = evaluate(rho, derivatives=True)
     if not np.isfinite(current.score):
-        raise ValueError(
+        raise PenaltySearchNotConverged(
             f"no finite REML score at the start {rho}: {evaluate.failure(current)}"
         )
     start_score, n_steps = current.score, 0
@@ -1663,9 +1671,9 @@ def _probe(
 
 def _not_converged(
     reason: str, n_steps: int, rho: np.ndarray, current: PooledScore
-) -> ValueError:
+) -> PenaltySearchNotConverged:
     """The error of a search that did not converge, with its last point."""
-    return ValueError(
+    return PenaltySearchNotConverged(
         f"the penalty search did not converge: {reason}, after {n_steps} "
         f"steps; log penalties {rho}, gradient {current.gradient}"
     )

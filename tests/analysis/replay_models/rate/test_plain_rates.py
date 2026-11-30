@@ -143,3 +143,23 @@ def test_a_kind_with_no_unit_is_in_the_summary_with_no_value() -> None:
     assert np.isnan(summary.loc["No SWR", "estimate"])
     assert summary.loc["No SWR", "n_units"] == 0
     assert summary.loc["No SWR", "events"] == 0
+
+
+def test_rows_that_are_not_bins_of_an_event_kind_are_refused() -> None:
+    """The cohort rows check their kind, their design rows and their counts;
+    the plain rates refuse the rows of the kind given an event (event rows:
+    one bin's at-risk seconds would be counted once per event)."""
+    rows = _rows([1, 0], [0.5, 0.5], [0, 0])
+    with pytest.raises(ValueError, match="kind must be one of"):
+        vr.CohortRows("bogus", rows, {})
+    with pytest.raises(ValueError, match="design_rows"):
+        vr.CohortRows("SWR", rows, {}, design_rows=rows)
+    with pytest.raises(ValueError, match="design_rows"):
+        vr.CohortRows(vr.KIND_GIVEN_AN_EVENT, rows, {})
+    with pytest.raises(ValueError, match="must be a count"):
+        vr.CohortRows("SWR", rows, {"bins_selected": 2.5})
+    with pytest.raises(ValueError, match="must be a count"):
+        vr.CohortRows("SWR", rows, {"nested": {"events": np.nan}})
+    events = vr.CohortRows(vr.KIND_GIVEN_AN_EVENT, rows, {"rows": 2}, design_rows=rows)
+    with pytest.raises(ValueError, match="event kind"):
+        plain_rates({("rat0", "20200101", "02_r1"): events})

@@ -85,7 +85,6 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.regression.terms import copy_name
@@ -111,6 +110,7 @@ __all__ = [
     "BEFORE_FILL",
     "END_IN_BIN",
     "EXPECTED",
+    "N_QUANTILE_CELLS",
     "REWARD_STATE",
     "ResidualAxis",
     "SeriesChecks",
@@ -143,9 +143,6 @@ BEFORE_FILL = {
     UNCERTAINTY: f"{UNCERTAINTY}_before_fill",
 }
 
-#: Two ends read back from the past events of different bins within this
-#: many seconds are one end (as ``event_history.history_counts`` reads them).
-_SAME_END_S = 1e-4
 #: An end at most this far after a bin's left edge is at its edge (the
 #: past-event rule's tolerance), not inside the bin.
 _EDGE_TOLERANCE_S = 1e-5
@@ -183,7 +180,8 @@ class SeriesChecks(NamedTuple):
 
 
 def _spec(fit: vr.VisitRateFit) -> vr.SeriesModel:
-    """The fit's model (a model of the table, or a question on B4).
+    """The fit's model (``VisitRateFit.spec``: a model of the table, a
+    question on B4, a drop-one model, any model given whole).
 
     Raises
     ------
@@ -197,16 +195,7 @@ def _spec(fit: vr.VisitRateFit) -> vr.SeriesModel:
             f"the checks take a fit of the rate family; this fit is of the "
             f"{fit.family.name!r} family (the kind model's checks are not built)"
         )
-    if fit.model in vr.MODELS:
-        return vr.MODELS[fit.model]
-    suffix = " on B4"
-    if fit.model.endswith(suffix):
-        return vr.on_b4(fit.model[: -len(suffix)])
-    raise ValueError(f"unknown model {fit.model!r}")
-
-
-def _kept(record: FitRecord) -> bool:
-    return record.status == CONVERGED and not record.no_fit
+    return fit.spec
 
 
 def _unit_sessions(
@@ -289,7 +278,7 @@ def fitted_bins(
     spec = _spec(fit)
     out = {}
     for record in fit.records:
-        if not _kept(record):
+        if not vr.kept(record):
             continue
         design = fit.design_of(record)
         sessions = _unit_sessions(fit, spec, cohort, record)
@@ -337,11 +326,19 @@ class ResidualAxis(NamedTuple):
 def _grid_cells(
     x: np.ndarray, edges: np.ndarray, points: np.ndarray | None, extra: dict
 ) -> tuple[np.ndarray, list]:
-    """Codes of ``x`` in the cells of ``edges`` (the last cell also holds the
-    values beyond); NaN gets the code of ``extra["missing"]`` when given."""
+    """Codes of ``x`` in the cells of ``edges`` (``visit_rate.cell_index``:
+    the last cell also holds the values beyond; a value below the first edge
+    is refused); NaN has no cell (-1) unless an ``extra`` cell takes it.
+
+    Raises
+    ------
+    ValueError
+        If a finite value is below the first edge.
+    """
     n = edges.size - 1
-    codes = np.minimum(np.searchsorted(edges, x, side="right") - 1, n - 1)
-    codes = np.where(np.isfinite(x), np.maximum(codes, 0), -1)
+    finite = np.isfinite(x)
+    codes = np.full(x.shape, -1)
+    codes[finite] = vr.cell_index(x[finite], edges, name="the axis")
     labels = [
         (j, edges[j], edges[j + 1], np.nan if points is None else points[j])
         for j in range(n)
@@ -358,9 +355,8 @@ def _categories(values: np.ndarray, names: Sequence) -> tuple[np.ndarray, list]:
 
 
 def _states(rows: pd.DataFrame) -> np.ndarray:
-    rewarded = rows[vr.VISIT_REWARDED].to_numpy(dtype=float)
-    rew = rows[vr.REWARD].to_numpy(dtype=float)
-    return np.asarray(vr.STATES, dtype=object)[(rewarded + rew).astype(int)]
+    """Each row's state name (``visit_rate.state_index``, checked)."""
+    return np.asarray(vr.STATES, dtype=object)[vr.state_index(rows)]
 
 
 def _quantile_cells(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, list]:
@@ -382,7 +378,7 @@ def _quantile_cells(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, list]:
 def _last_lag(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
     """Each bin's lag (s) of its most recent past event of a kind (NaN with
     none) and its number of past events."""
-    values, lengths = eh._flat(rows[column])
+    values, lengths = eh.flat(rows[column])
     last = np.full(len(rows), np.nan)
     has = lengths > 0
     starts = np.concatenate([[0], np.cumsum(lengths)[:-1]])
@@ -397,25 +393,22 @@ def _ends_in_bins(rows: pd.DataFrame, column: str) -> np.ndarray:
 
     Each past event's end is its bin's first at-risk instant
     (``risk_start_s``) less its lag; one end seen from several bins is one
-    end. So an event ongoing at a bin's left edge that ends inside it is found
+    end (``event_history.first_of_each_end``). So an event ongoing at a bin's left edge that ends inside it is found
     from the bin itself (lag 0, or more when another event follows it at once);
     an event that starts and ends inside a bin (its at-risk time split) is
     found from the bins after it. An event whose end no bin of its visit sees
     within ``event_history.MAX_LAG_S`` (the visit ends first) is not found.
     """
-    values, lengths = eh._flat(rows[column])
-    owner = np.repeat(np.arange(len(rows)), lengths)
+    owner, past_end = eh.past_event_ends(rows, column)
     start = rows["bin_start_s"].to_numpy(dtype=float)
     end = rows["bin_end_s"].to_numpy(dtype=float)
-    risk = rows["risk_start_s"].to_numpy(dtype=float)
     visit = pd.MultiIndex.from_frame(rows[["session_date", "epoch", vr.UNIT]])
     visit = visit.factorize()[0]
     held = np.zeros(len(rows), dtype=bool)
-    if not values.size:
+    if not owner.size:
         return held
-    ends = pd.DataFrame({"visit": visit[owner], "end": risk[owner] - values})
-    ends["key"] = np.round(ends["end"] / _SAME_END_S).astype(np.int64)
-    ends = ends.drop_duplicates(["visit", "key"])
+    first = eh.first_of_each_end(visit[owner], past_end)
+    ends = pd.DataFrame({"visit": visit[owner][first], "end": past_end[first]})
     for v, group in ends.groupby("visit"):
         mine = np.flatnonzero(visit == v)
         order = mine[np.argsort(start[mine], kind="stable")]
@@ -435,14 +428,14 @@ def residual_axes(
     docstring), each with ``in_model`` from ``terms`` (keys of
     ``visit_rate.TERMS``)."""
     out = []
-    for column, key in ((vr.ARRIVAL, "s(t_arr)"), (vr.LEAVING, "s(t_leave)")):
+    for column, key in ((vr.ARRIVAL, vr.ARRIVAL_KEY), (vr.LEAVING, vr.LEAVING_KEY)):
         points, edges = vr.clock_cells(column, settings)
         x = rows[column].to_numpy(dtype=float)
         codes, labels = _grid_cells(x, edges, points, {})
         out.append(ResidualAxis(column, key in terms, codes, labels, by_state=True))
     out.append(
         ResidualAxis(
-            REWARD_STATE, "rew" in terms, *_categories(_states(rows), vr.STATES)
+            REWARD_STATE, vr.REWARD_KEY in terms, *_categories(_states(rows), vr.STATES)
         )
     )
     grid = vr.drift_grid()
@@ -450,17 +443,17 @@ def residual_axes(
     out.append(
         ResidualAxis(
             vr.TRIAL,
-            "s(trial)" in terms,
+            vr.DRIFT_KEY in terms,
             *_grid_cells(x, np.append(grid, np.inf), grid, {}),
         )
     )
-    lag_term = "s(log(lag), by = R_past)" in terms
+    lag_term = vr.REWARD_HISTORY_KEY in terms
     past = [vr.PAST_STATES[c] for c in sorted(vr.PAST_STATES)]
     for column in vr.PAST_OUTCOME_COLUMNS:
         if column in rows:
             values = rows[column].map(vr.PAST_STATES).to_numpy(dtype=object)
             out.append(ResidualAxis(column, lag_term, *_categories(values, past)))
-    for column, key in ((VALUE, "value"), (UNCERTAINTY, "uncert")):
+    for column, key in ((VALUE, vr.VALUE_KEY), (UNCERTAINTY, vr.UNCERTAINTY_KEY)):
         source = BEFORE_FILL[column] if BEFORE_FILL[column] in rows else column
         if source in rows:
             out.append(
@@ -481,8 +474,8 @@ def residual_axes(
             out.append(ResidualAxis(count, key in terms, codes, labels))
     points, edges = eh.history_cells(settings.history_axis_constant_s)
     for column, key in (
-        (eh.SAME_KIND_LAGS, "s(lag, by = H_self)"),
-        (eh.OTHER_KIND_LAGS, "s(lag, by = H_other)"),
+        (eh.SAME_KIND_LAGS, vr.HISTORY_SELF_KEY),
+        (eh.OTHER_KIND_LAGS, vr.HISTORY_OTHER_KEY),
     ):
         if column not in rows:
             continue
@@ -502,7 +495,7 @@ def residual_axes(
     if all(c in rows for c in (*lags, "bin_end_s", "risk_start_s")):
         same, other = (_ends_in_bins(rows, c) for c in lags)
         codes = same.astype(int) + 2 * other.astype(int)
-        history = {"s(lag, by = H_self)", "s(lag, by = H_other)"}
+        history = {vr.HISTORY_SELF_KEY, vr.HISTORY_OTHER_KEY}
         out.append(
             ResidualAxis(
                 END_IN_BIN,
@@ -586,14 +579,7 @@ def _starts_not_at_risk(
 
 
 def _key(record: FitRecord, fit: vr.VisitRateFit) -> dict:
-    return {
-        "animal": record.animal,
-        "session_date": record.session_date,
-        "epoch": record.epoch,
-        "fit_by": record.fit_by,
-        "model": fit.model,
-        "kind": fit.kind,
-    }
+    return vr.unit_columns(record) | {"model": fit.model, "kind": fit.kind}
 
 
 def series_checks(

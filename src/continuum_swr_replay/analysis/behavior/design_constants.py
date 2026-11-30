@@ -16,8 +16,6 @@ from __future__ import annotations
 __all__ = [
     "ARM_FE_PREDICTORS",
     "RATE_BIN_S",
-    "N_HISTORY_BASIS",
-    "N_HISTORY_LAGS",
     "N_REWARD_LAGS",
     "RECENCY_SPLINE_BOUNDS",
     "RECENCY_SPLINE_COLUMNS",
@@ -92,17 +90,6 @@ N_REWARD_LAGS = REWARD_HISTORY_N_LAGS
 
 # ── Rate designs ──
 #
-# The width of a rate design's time bin. Fine bins are needed for the
-# event-history terms and the time-rescaling check.
+# The width of a rate design's time bin (the visit rate series' bins). Fine
+# bins are needed for the event-history terms and the time-rescaling check.
 RATE_BIN_S = 0.015  # 15 ms (refractory <60 ms, bursty ~100 ms)
-# The short history window: 10 lags of RATE_BIN_S = 150 ms after a past event.
-N_HISTORY_LAGS = 10
-# Raised-cosine bumps over the short window (``history_basis.py``).
-N_HISTORY_BASIS = 4
-# The long history window: 67 lags of RATE_BIN_S = 1.005 s after a past event,
-# for a history that reaches past the short window. Six
-# log-spaced bumps keep about the short basis's resolution: neighboring centers
-# are exp(log(67) / 5) = 2.3x apart in lag (short: exp(log(10) / 3) = 2.2x), so
-# the bumps sit near 15, 35, 80, 185, 430 and 1005 ms.
-N_CROSS_LONG_LAGS = 67
-N_CROSS_LONG_BASIS = 6

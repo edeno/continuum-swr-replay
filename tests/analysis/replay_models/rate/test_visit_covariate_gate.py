@@ -104,6 +104,21 @@ def test_rows_with_a_missing_covariate_are_counted_not_hidden():
     assert _row(result, "A", "a")["n_sessions"] == 3
 
 
+def test_a_scope_with_no_visit_of_every_covariate_is_skipped_and_counted():
+    """An animal none of whose visits has every covariate has no measures:
+    its scope is skipped and counted, and the other scopes are measured."""
+    table = _table()
+    table.loc[table["animal"] == "A", "a"] = np.nan
+    result = collinearity_gate(table, linear=["a", "b"], curves={})
+    assert set(result.terms["scope"]) == {"B", "all"}
+    assert result.counts["A"] == {
+        "n_visits": int((table["animal"] == "A").sum()),
+        "n_missing_any": int((table["animal"] == "A").sum()),
+        "skipped": "no visit has every covariate",
+    }
+    assert "skipped" not in result.counts["B"]
+
+
 def test_the_curve_bases_are_the_models():
     """The gate's basis of each curve covariate is the model's: the drift's
     on the visit index, each count's on log(1 + n), clamped and summing to
