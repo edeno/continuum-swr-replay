@@ -566,13 +566,13 @@ The declared log penalty of a smooth term: the one that gives a target edf.
 
 How well the other terms of a fit explain each term, on what the likelihood sees.
 
-`weighted_design`, `concurvity`, `term_collinearity`, `separable`
+`weighted_design`, `concurvity`, `vif`, `term_collinearity`, `separable`
 
 ### `src/continuum_swr_replay/analysis/regression/constants.py`
 
 The shared fitter's numerical rules, in one place.
 
-_No module-level public symbols._
+`check_log_penalty`
 
 ### `src/continuum_swr_replay/analysis/regression/contrasts.py`
 
@@ -614,7 +614,7 @@ Cubic P-splines: a B-spline basis on fixed, equally spaced knots.
 
 The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
-`NoFit`, `FitRecord`
+`NoFit`, `PenaltySet`, `PenaltyEntry`, `reml_outcomes`, `FitRecord`
 
 ### `src/continuum_swr_replay/analysis/regression/reml.py`
 
@@ -632,13 +632,13 @@ How the fitter's JAX code runs: float64 for each call, one device, float64 kerne
 
 The fitting loop: one design, one fit for each unit of the fit.
 
-`fit_sessions`
+`UnitNotFitted`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
 
 ### `src/continuum_swr_replay/analysis/regression/simulation.py`
 
 The simulation engine: a planted truth drawn on a model's own rows, fitted by the real code.
 
-`Model`, `InsideScenario`, `OutsideScenario`, `Simulation`, `SimulationResult`, `data_seed`, `bootstrap_seeds`, `planted_value`, `PreparedDraws`, `prepare_draws`, `draw_data_set`, `reml_outcomes`, `fit_model`, `run_columns`, `run`, `summarize`
+`Model`, `InsideScenario`, `OutsideScenario`, `Simulation`, `SimulationResult`, `data_seed`, `bootstrap_seeds`, `planted_value`, `PreparedDraws`, `prepare_draws`, `draw_data_set`, `fit_model`, `run_columns`, `run`, `summarize`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 
@@ -650,13 +650,13 @@ The support rule: whether a session's design can estimate a simple term.
 
 Model terms and the design they build, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_name`, `SessionDesign`, `Design`, `build_design`
+`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 
 The reduction of one estimate per unit of a fit, and the values of a fit's records.
 
-`unit_values`, `unit_estimate`, `unit_summary`
+`unit_values`, `unit_estimate`, `unit_summary`, `unit_series`, `without_value_column`, `summarize_units`
 
 ### `src/continuum_swr_replay/analysis/replay_models/_fit_diagnostics.py`
 
@@ -1632,7 +1632,7 @@ Plain rates of each kind: events per at-risk second inside the well visits.
 
 The held-out log likelihood of the models of the rate series, and the gains.
 
-`Comparison`, `compared_models`, `HeldoutSettings`, `visit_folds`, `session_folds`, `pointwise_log_likelihood`, `score_rows`, `heldout_rows`, `fold_fit`, `fold_rows`, `heldout_scores`, `terms_left_out`, `heldout_gains`, `gain_summary`, `day_spread`
+`Comparison`, `compared_models`, `HeldoutSettings`, `visit_folds`, `session_folds`, `score_rows`, `heldout_rows`, `fold_fit`, `fold_rows`, `heldout_scores`, `terms_left_out`, `heldout_gains`, `gain_summary`, `day_spread`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
 
@@ -1674,7 +1674,7 @@ The visit covariates of the rate series: one row per analyzed well visit.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `slope_bin_sd`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `kept`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `VisitRateFit`, `held_from_animal`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 

@@ -54,6 +54,7 @@ __all__ = [
     "concurvity",
     "separable",
     "term_collinearity",
+    "vif",
     "weighted_design",
 ]
 
@@ -205,6 +206,15 @@ def _largest_ratio(cross: np.ndarray, whole: np.ndarray) -> float:
 
 
 @in_float64
+def vif(r2: float) -> float:
+    """The variance inflation factor of a column that the others explain by
+    ``r2``: ``1 / (1 - r2)``; infinite when ``1 - r2`` is at most
+    :data:`RANK_TOL` (the others span it); NaN for a NaN ``r2``."""
+    if np.isnan(r2):
+        return float("nan")
+    return float(np.inf if 1.0 - r2 <= RANK_TOL else 1.0 / (1.0 - r2))
+
+
 def term_collinearity(
     lik: Likelihood,
     X: np.ndarray,
@@ -291,8 +301,7 @@ def term_collinearity(
         m = measures[name]
         if cols.size == 1:
             r2 = m["estimate"]
-            vif = np.inf if 1.0 - r2 <= RANK_TOL else 1.0 / (1.0 - r2)
-            out[name] = {"r2": r2, "vif": float(np.nan if np.isnan(r2) else vif)}
+            out[name] = {"r2": r2, "vif": vif(r2)}
         else:
             out[name] = {key: m[key] for key in ("observed", "worst", "estimate")}
         if "not_measured" in m:

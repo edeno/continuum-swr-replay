@@ -9,9 +9,11 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.collinearity import (
     MAX_EXPLAINED,
+    RANK_TOL,
     concurvity,
     separable,
     term_collinearity,
+    vif,
     weighted_design,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import (
@@ -364,3 +366,12 @@ def test_a_copy_with_nothing_left_is_skipped_by_session() -> None:
     )
     off = sequential["a"]["r2"]
     assert np.isnan(off) or abs(off - want["a"]["r2"]) > 1e-6 * want["a"]["r2"]
+
+
+def test_the_variance_inflation_factor_of_an_r2() -> None:
+    """``vif``: ``1 / (1 - r2)``; infinite when the others span the column;
+    NaN for a NaN ``r2``."""
+    assert vif(0.8) == pytest.approx(5.0)
+    assert vif(0.0) == 1.0
+    assert vif(1.0 - RANK_TOL / 2) == np.inf
+    assert np.isnan(vif(np.nan))

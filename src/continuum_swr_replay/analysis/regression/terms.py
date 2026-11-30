@@ -121,7 +121,7 @@ copied.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Literal, NamedTuple
@@ -133,8 +133,9 @@ from scipy import sparse
 
 from continuum_swr_replay.tables.session_keys import SessionKey
 
-from .constants import LOG_PENALTY_BOUNDS
+from .constants import check_log_penalty
 from .pspline import PSplineBasis, point_constraint, sum_to_zero_constraint
+from .record import FitRecord, PenaltySet
 from .reml import PenaltyBlock
 
 __all__ = [
@@ -144,6 +145,7 @@ __all__ = [
     "Category",
     "Design",
     "DesignTerm",
+    "LinearPredictor",
     "LinearFunctional",
     "Offset",
     "SessionDesign",
@@ -153,9 +155,12 @@ __all__ = [
     "Standardization",
     "build_design",
     "copy_name",
+    "design_names",
     "log_penalty_from_prior_sd",
+    "smooth_basis",
     "standardization",
     "term_name",
+    "with_penalty",
 ]
 
 #: The design check's threshold on a column's largest absolute value over a
@@ -187,9 +192,7 @@ def _check_penalty(penalty: Penalty) -> None:
         return
     if isinstance(penalty, bool) or not isinstance(penalty, int | float):
         raise ValueError(f'penalty must be "none" or a log penalty, not {penalty!r}')
-    lo, hi = LOG_PENALTY_BOUNDS
-    if not lo <= penalty <= hi:
-        raise ValueError(f"log penalty {penalty} outside the bounds [{lo}, {hi}]")
+    check_log_penalty(penalty, "log penalty")
 
 
 def log_penalty_from_prior_sd(sd: float) -> float:
@@ -741,33 +744,80 @@ def _level_index(rows: pd.DataFrame, category: Category) -> np.ndarray:
     return index
 
 
-def _level_name(term: Smooth | Slope, base: str, level: object) -> str:
-    return f"{base}:{term.by.column}={level}"
-
-
-def term_name(term: Smooth | LinearFunctional | SmoothSum, level: object = None) -> str:
-    """The design name of a curve: ``s(<column>)`` for a smooth (with
-    ``level``, its piece on that level of its ``by``:
-    ``s(<column>):<by>=<level>``), ``lf(<first>..<last>)`` for a lag
-    functional of its lag columns, ``lf(<column>)`` for a smooth sum. The
-    one rule by which :func:`build_design` names these terms (and a held
-    penalty names its curve).
+def term_name(term: Term, level: object = None) -> str:
+    """The design name of a term, the one rule by which :func:`build_design`
+    names its design terms (and a held penalty names its curve):
+    ``s(<column>)`` for a smooth, ``lf(<first>..<last>)`` for a lag
+    functional of its lag columns, ``lf(<column>)`` for a smooth sum, the
+    column for a slope or a category. With ``level``: a smooth's or a
+    slope's piece on that level of its ``by`` (``s(<column>):<by>=<level>``,
+    ``<column>:<by>=<level>``), a category's coded level
+    (``<column>[<level>]``, its coefficient name).
 
     Raises
     ------
     ValueError
-        If ``level`` is given for a term without a ``by``.
+        If ``level`` is given for a term without a ``by`` (or a lag
+        functional), or the term is an :class:`Offset` (not a design term).
     """
-    if isinstance(term, SmoothSum):
-        return f"lf({term.column})"
-    if isinstance(term, LinearFunctional):
+    if isinstance(term, Offset):
+        raise ValueError(f"an offset ({term.column}) is not a design term")
+    if isinstance(term, SmoothSum | LinearFunctional):
+        if level is not None:
+            raise ValueError(f"a lag functional has no level: {level!r}")
+        if isinstance(term, SmoothSum):
+            return f"lf({term.column})"
         return f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
-    base = f"s({term.column})"
+    if isinstance(term, Category):
+        return term.column if level is None else f"{term.column}[{level}]"
+    base = f"s({term.column})" if isinstance(term, Smooth) else term.column
     if level is None:
         return base
     if term.by is None:
         raise ValueError(f"{base} has no by: no level {level!r}")
-    return _level_name(term, base, level)
+    return f"{base}:{term.by.column}={level}"
+
+
+def design_names(term: Term) -> tuple[str, ...]:
+    """The names of the design terms a term builds (:func:`term_name`): one
+    per level of a ``by``, one for each coded level of a category, none for
+    an offset."""
+    if isinstance(term, Offset):
+        return ()
+    if isinstance(term, Category):
+        return tuple(term_name(term, level) for level in _coded(term))
+    if isinstance(term, Smooth | Slope) and term.by is not None:
+        return tuple(term_name(term, level) for level in term.levels)
+    return (term_name(term),)
+
+
+def with_penalty(term: Term, log_penalty: Penalty) -> Term:
+    """``term`` at another penalty (``"none"`` or a log penalty)."""
+    if isinstance(term, Offset):
+        raise ValueError(f"an offset ({term.column}) has no penalty")
+    if isinstance(term, Smooth | Slope) and term.by is None:
+        # a term without a by keeps no levels (its check refuses any given)
+        return replace(term, penalty=log_penalty, levels=None)
+    return replace(term, penalty=log_penalty)
+
+
+def smooth_basis(term: Smooth, x: np.ndarray) -> np.ndarray:
+    """A smooth's columns at ``x`` with its sum-to-zero constraint computed on
+    ``x`` itself: its basis (``term.lo``, ``term.hi``, ``term.n_basis``),
+    clamped to its range, as :func:`build_design` builds it on pooled rows
+    ``x``. Its ``by`` is not read.
+
+    Parameters
+    ----------
+    term : Smooth
+    x : np.ndarray, shape (n_rows,)
+        Values of the smooth's column, finite.
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows, term.n_basis - 1)
+    """
+    return PSplineBasis(term.lo, term.hi, term.n_basis).constrained(x).design
 
 
 def _build_term(
@@ -793,7 +843,7 @@ def _build_category(term: Category, levels: _Levels) -> _Built:
     levels.index(term)
     kinds = tuple(
         DesignTerm(
-            f"{term.column}[{level}]",
+            term_name(term, level),
             term.column,
             "level",
             np.array([j]),
@@ -852,7 +902,7 @@ def _build_slope(
 ) -> _Built:
     """A slope, or its piece on one level of its ``by``: 0/1 unscaled, a
     continuous column standardized."""
-    name = term.column if level is None else _level_name(term, term.column, level)
+    name = term_name(term, level)
     scale = scales[term.column]
     level_key = None if level is None else (term.by.column, level)
     kind = DesignTerm(
@@ -960,6 +1010,25 @@ class SessionDesign(NamedTuple):
     level_rows: dict[tuple, np.ndarray]
 
 
+class LinearPredictor(NamedTuple):
+    """A fit's linear predictor at rows of one of its sessions
+    (:meth:`Design.linear_predictor`).
+
+    Attributes
+    ----------
+    eta : np.ndarray, shape (n_rows,)
+        ``X @ beta``, without the offset; NaN on a row with a missing value.
+    offset : np.ndarray or None, shape (n_rows,)
+        ``log`` of the exposure; None without an :class:`Offset`.
+    missing : np.ndarray of bool, shape (n_rows,)
+        True for a row with a missing value the design reads.
+    """
+
+    eta: np.ndarray
+    offset: np.ndarray | None
+    missing: np.ndarray
+
+
 @dataclass(frozen=True)
 class Design:
     """The terms of a model as built on its pooled rows (:func:`build_design`).
@@ -1008,6 +1077,39 @@ class Design:
     def column_terms(self) -> tuple[DesignTerm, ...]:
         """Each design column's :class:`DesignTerm`, in column order."""
         return tuple(term for term in self.terms for _ in term.columns)
+
+    def term_of(self, coef_name: str) -> DesignTerm:
+        """The :class:`DesignTerm` of a coefficient, by its name.
+
+        Raises
+        ------
+        KeyError
+            If the design has no such coefficient.
+        """
+        if coef_name not in self._coef_index:
+            raise KeyError(f"the design has no coefficient {coef_name!r}")
+        return self.column_terms[self._coef_index[coef_name]]
+
+    @cached_property
+    def _coef_index(self) -> dict[str, int]:
+        return {name: j for j, name in enumerate(self.coef_names)}
+
+    def column_sd(self, column: str) -> float:
+        """The SD by which the design divides a slope's column: the
+        column's standardization (:meth:`standardization_record`), or 1 for
+        a 0/1 column, which enters as it is (:func:`standardization`).
+
+        Raises
+        ------
+        ValueError
+            If no slope of the design reads ``column``.
+        """
+        entry = self.standardization_record().get(column)
+        if entry is not None:
+            return float(entry["sd"])
+        if any(t.kind == "binary" and t.covariate == column for t in self.terms):
+            return 1.0
+        raise ValueError(f"no slope of the design reads {column!r}")
 
     @property
     def categories(self) -> tuple[Category, ...]:
@@ -1088,6 +1190,98 @@ class Design:
         for j in np.flatnonzero(c):
             out[index[self.coef_names[j]]] = c[j]
         return out
+
+    def with_log_penalties(self, values: Mapping[str, float]) -> Design:
+        """This design with the log penalties of some curves set: each
+        smooth or lag functional named, by its design name, at its value
+        (checked by ``constants.check_log_penalty``), as if its term had been
+        built at that penalty (:func:`with_penalty`). This design itself when
+        ``values`` is empty.
+
+        Raises
+        ------
+        ValueError
+            If a name is not a penalized smooth or lag functional of the
+            design, a value is not a log penalty in the bounds, or the design
+            has baseline copies (:meth:`for_sessions`: set the penalties on
+            the design of the pooled rows).
+        """
+        if not values:
+            return self
+        if self.sessions:
+            raise ValueError("set the penalties before the baselines are copied")
+        rho = self.log_penalties.copy()
+        built = list(self._built)
+        place = {b.name: i for i, b in enumerate(built)}
+        for name, value in values.items():
+            term = self.by_name.get(name)
+            if term is None or term.kind not in ("smooth", "lag") or term.block is None:
+                raise ValueError(
+                    f"{name!r} is not a penalized smooth or lag functional of the design"
+                )
+            value = check_log_penalty(value, f"the log penalty of {name}")
+            rho[term.block] = value
+            piece = built[place[name]]
+            built[place[name]] = replace(piece, term=with_penalty(piece.term, value))
+        return replace(self, log_penalties=rho, _built=tuple(built))
+
+    def linear_predictor(
+        self, record: FitRecord, rows: pd.DataFrame, session: SessionKey
+    ) -> LinearPredictor:
+        """A unit's fit at rows of one of its sessions: the design (this one,
+        the unit's, as its fit built it) with each baseline copied for the
+        fit's sessions, the session's own baseline and the fit's other
+        coefficients.
+
+        A coefficient the record lists as left out (``record.left_out``: the
+        fit has no such term) adds nothing: it is read as 0. Any other
+        coefficient the session's rows read must be finite (a NaN that the
+        record does not explain is an error, never a silent 0).
+
+        Parameters
+        ----------
+        record : FitRecord
+            The unit's fit, of this design.
+        rows : pd.DataFrame
+            Rows of the session, with every column the design reads.
+        session : (animal, session_date, epoch)
+            A session of the fit (``record.session_keys``).
+
+        Returns
+        -------
+        LinearPredictor
+
+        Raises
+        ------
+        ValueError
+            If the session is not one of the fit's, the design's coefficients
+            are not the record's, or a coefficient the session's rows read is
+            not finite and not left out.
+        """
+        keys = record.session_keys
+        session = tuple(session)
+        if session not in keys:
+            raise ValueError(f"session {'/'.join(session)} is not in the fit")
+        full = self.for_sessions(keys)
+        if tuple(full.coef_names) != tuple(record.coef_names):
+            raise ValueError("the design's coefficients are not the record's")
+        built = full.build(rows, np.full(len(rows), keys.index(session)))
+        beta = np.asarray(record.coef, dtype=float)
+        read = np.array(
+            [not t.is_copy or t.session == session for t in full.column_terms]
+        )
+        not_left_out = [
+            name
+            for name, value, own in zip(full.coef_names, beta, read, strict=True)
+            if own and not np.isfinite(value) and name not in record.left_out
+        ]
+        if not_left_out:
+            raise ValueError(
+                f"session {'/'.join(session)}: the coefficients {not_left_out} are "
+                "not finite and not left out by the fit"
+            )
+        eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
+        return LinearPredictor(eta, built.offset, built.missing)
 
     def for_sessions(self, keys: Sequence[SessionKey]) -> Design:
         """The design of one fit of the sessions ``keys``: each baseline term
@@ -1172,7 +1366,7 @@ class Design:
         "none", "log_penalty": None}``."""
         return {
             b.name: {
-                "set": "none" if b.log_penalty is None else "fixed",
+                "set": PenaltySet.NONE if b.log_penalty is None else PenaltySet.FIXED,
                 "log_penalty": b.log_penalty,
             }
             for b in self._built

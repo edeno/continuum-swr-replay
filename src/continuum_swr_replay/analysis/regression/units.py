@@ -6,10 +6,20 @@ one value per record in a series indexed by the unit's key;
 :func:`unit_summary` reduces it by the rule of the unit
 (``docs/design/2026-11-24-unit-of-fit.md``, section 7), with the same keys at
 every unit; :func:`unit_estimate` is its estimate alone.
+
+A table of one value per unit (a row per unit, the unit's key columns
+``tables.session_keys.FIT_BY_COLUMNS``) is read by :func:`unit_series`, and
+reduced by :func:`summarize_units`: :func:`unit_summary` of its finite values
+beside the units without one, in all (``n_units_without_value``) and, where
+the caller gives each such unit's reason from a closed set, for each reason
+(a column per reason, :func:`without_value_column`). With no finite value
+the summary has every key, NaN (the counts 0): no table is left without a
+row.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 import numpy as np
@@ -23,7 +33,14 @@ from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
 
 from .record import FitRecord
 
-__all__ = ["unit_estimate", "unit_summary", "unit_values"]
+__all__ = [
+    "summarize_units",
+    "unit_estimate",
+    "unit_series",
+    "unit_summary",
+    "unit_values",
+    "without_value_column",
+]
 
 
 def unit_values(values: np.ndarray, records: Sequence[FitRecord]) -> pd.Series:
@@ -144,3 +161,123 @@ def unit_summary(
     if fit_by == "day":
         summary["n_sessions"] = float("nan")
     return {**summary, "fit_by": fit_by, "n_units": n_units}
+
+
+def unit_series(frame: pd.DataFrame, fit_by: FitBy, column: str) -> pd.Series:
+    """One value per unit, indexed by the unit's key, as :func:`unit_summary`
+    takes it.
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        One row per unit, with the unit's key columns
+        (``tables.session_keys.FIT_BY_COLUMNS[fit_by]``) and ``column``.
+    fit_by : {"session", "day", "animal"}
+    column : str
+
+    Returns
+    -------
+    pd.Series, shape (n_rows,)
+        ``column`` as floats, indexed by the key columns (an Index of the
+        animal at ``"animal"``, else a MultiIndex), in the frame's order.
+    """
+    columns = list(fit_by_columns(fit_by))
+    index = (
+        pd.Index(frame[columns[0]].to_numpy(), name=columns[0])
+        if len(columns) == 1
+        else pd.MultiIndex.from_frame(frame[columns])
+    )
+    return pd.Series(frame[column].to_numpy(dtype=float), index=index)
+
+
+def without_value_column(reason: str) -> str:
+    """The column that counts the units without a value for ``reason``:
+    ``n_without_value_<reason>``, the reason in lower case with each run of
+    other characters than letters and digits made one ``_``."""
+    return "n_without_value_" + re.sub(r"[^a-z0-9]+", "_", reason.lower()).strip("_")
+
+
+def _empty_summary(fit_by: FitBy, n_draws: int, seed: int) -> dict:
+    """:func:`unit_summary`'s keys when no unit has a value: NaN, the counts 0."""
+    nan = float("nan")
+    return {
+        "estimate": nan,
+        "low": nan,
+        "high": nan,
+        "sd": nan,
+        "n_animals": 0,
+        "n_days": nan,
+        "n_sessions": nan,
+        "n_animals_same_sign": 0,
+        "day_p": nan,
+        "n_draws": n_draws,
+        "seed": seed,
+        "fit_by": fit_by,
+        "n_units": 0,
+    }
+
+
+def summarize_units(
+    frame: pd.DataFrame,
+    fit_by: FitBy,
+    column: str,
+    *,
+    n_draws: int,
+    seed: int,
+    reasons: Sequence[str] | None = None,
+    reason_set: Sequence[str] | None = None,
+) -> dict[str, float | str | int]:
+    """The summary over the units of one value per unit (module docstring).
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        One row per unit (:func:`unit_series`).
+    fit_by : {"session", "day", "animal"}
+    column : str
+        The value; a value that is not finite is a unit without a value.
+    n_draws, seed : int
+        The bootstrap's (:func:`unit_summary`).
+    reasons : sequence of str, optional
+        The reason of each unit without a value, in the frame's order; with
+        ``reason_set``.
+    reason_set : sequence of str, optional
+        Every reason a unit can have no value for: a count column for each
+        (:func:`without_value_column`). None: no reason columns.
+
+    Returns
+    -------
+    dict
+        :func:`unit_summary`'s keys (NaN, the counts 0, when no unit has a
+        finite value), ``n_units_without_value`` and, with ``reason_set``,
+        the units without a value for each reason.
+
+    Raises
+    ------
+    ValueError
+        If ``reasons`` is not one per unit without a value, a reason is not
+        in ``reason_set``, or one of the two is given without the other; as
+        :func:`unit_summary`.
+    """
+    finite = np.isfinite(frame[column].to_numpy(dtype=float))
+    summary = (
+        unit_summary(
+            unit_series(frame, fit_by, column), fit_by, n_draws=n_draws, seed=seed
+        )
+        if finite.any()
+        else _empty_summary(fit_by, n_draws, seed)
+    )
+    out = {**summary, "n_units_without_value": int((~finite).sum())}
+    if (reasons is None) != (reason_set is None):
+        raise ValueError("reasons and reason_set are given together")
+    if reason_set is None:
+        return out
+    reasons = list(reasons)
+    if len(reasons) != int((~finite).sum()):
+        raise ValueError(
+            f"{len(reasons)} reasons for {int((~finite).sum())} units without a value"
+        )
+    unknown = set(reasons) - set(reason_set)
+    if unknown:
+        raise ValueError(f"unknown reasons for no value: {sorted(unknown)}")
+    return out | {without_value_column(r): reasons.count(r) for r in reason_set}

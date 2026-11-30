@@ -19,6 +19,11 @@ The methods that take NumPy arrays:
   identifies (the design check reads it).
 - ``pad(X, y, aux)``: the rows padded to their bucket (``padding``), as the
   kernels take them (:class:`Rows`).
+- ``log_likelihood(y, eta, aux)``: each row's log likelihood, the full
+  probability with its constant (``-log y!`` of the Poisson, the Gaussian's
+  normalizing constant; the grouped softmax's rows sum to their group's,
+  without the multinomial coefficient), shape ``(n_rows,)``: the score of
+  held-out rows.
 - ``weighted_design(X, y, aux, eta)``: the design weighted by the information,
   ``X~`` with ``X~' X~`` the information, shape ``(n_rows, p)`` (what
   ``collinearity`` measures on). It runs in float64
@@ -74,7 +79,7 @@ from typing import Any, Protocol
 import jax
 import jax.numpy as jnp
 import numpy as np
-from scipy.special import expit
+from scipy.special import expit, gammaln
 
 from .padding import (
     Groups,
@@ -116,6 +121,10 @@ class Likelihood(Protocol):
     def identifying_design(self, X: np.ndarray, aux: object) -> np.ndarray: ...
 
     def pad(self, X: np.ndarray, y: np.ndarray, aux: object) -> Rows: ...
+
+    def log_likelihood(
+        self, y: np.ndarray, eta: np.ndarray, aux: object
+    ) -> np.ndarray: ...
 
     def weighted_design(
         self, X: np.ndarray, y: np.ndarray, aux: object, eta: np.ndarray
@@ -374,6 +383,16 @@ class Poisson(_DiagonalFamily):
             offset = np.full(np.shape(y), float(offset))
         return pad_rows(X, y, _one_axis(offset, "offset"))
 
+    def log_likelihood(
+        self, y: np.ndarray, eta: np.ndarray, aux: np.ndarray
+    ) -> np.ndarray:
+        """``y log mu - mu - log y!`` of each row, ``mu = exp(eta + aux)``."""
+        if aux is None:
+            raise TypeError("the Poisson offset is None: give log(exposure)")
+        y = np.asarray(y, dtype=float)
+        log_mu = np.asarray(eta, dtype=float) + np.asarray(aux, dtype=float)
+        return y * log_mu - np.exp(log_mu) - gammaln(y + 1.0)
+
     def _jax_loglik(self, eta, y, aux, weight):
         log_mu = eta + aux
         return jnp.sum(weight * (y * log_mu - jnp.exp(log_mu)))
@@ -408,6 +427,11 @@ class Bernoulli(_DiagonalFamily):
         """The rows padded to their bucket (``padding.pad_rows``); no aux."""
         return pad_rows(X, y)
 
+    def log_likelihood(self, y: np.ndarray, eta: np.ndarray, aux: object) -> np.ndarray:
+        """``y eta - log(1 + exp(eta))`` of each row."""
+        eta = np.asarray(eta, dtype=float)
+        return np.asarray(y, dtype=float) * eta - np.logaddexp(0.0, eta)
+
     def _jax_loglik(self, eta, y, aux, weight):
         return jnp.sum(weight * (y * eta - jnp.logaddexp(0.0, eta)))
 
@@ -440,6 +464,11 @@ class Gaussian(_DiagonalFamily):
         """The rows padded to their bucket (``padding.pad_rows``); the scale
         as a float64 (None stays None: the weighted design does not read it)."""
         return pad_rows(X, y)._replace(aux=None if aux is None else np.float64(aux))
+
+    def log_likelihood(self, y: np.ndarray, eta: np.ndarray, aux: float) -> np.ndarray:
+        """``-(y - eta)^2 / (2 phi) - log(2 pi phi) / 2`` of each row."""
+        residual = np.asarray(y, dtype=float) - np.asarray(eta, dtype=float)
+        return -(residual**2) / (2.0 * aux) - 0.5 * np.log(2.0 * np.pi * aux)
 
     def _jax_loglik(self, eta, y, aux, weight):
         residual = y - eta
@@ -542,6 +571,19 @@ class GroupedSoftmax(_Family):
         norm = self._per_group(exp_shifted, groups)
         p = exp_shifted / norm[groups.index]
         return shifted, norm, p, self._per_group(weight * y, groups)
+
+    def log_likelihood(
+        self, y: np.ndarray, eta: np.ndarray, aux: np.ndarray
+    ) -> np.ndarray:
+        """``y log p`` of each row, ``p`` the softmax of ``eta`` over its
+        group's rows (``aux`` the group id of each row, in any order)."""
+        eta = np.asarray(eta, dtype=float)
+        group = np.unique(np.asarray(aux), return_inverse=True)[1]
+        top = np.full(group.max(initial=-1) + 1, -np.inf)
+        np.maximum.at(top, group, eta)
+        shifted = eta - top[group]
+        norm = np.bincount(group, weights=np.exp(shifted))
+        return np.asarray(y, dtype=float) * (shifted - np.log(norm)[group])
 
     def _jax_loglik(self, eta, y, aux, weight):
         shifted, norm, _, _ = self._jax_parts(eta, y, aux, weight)

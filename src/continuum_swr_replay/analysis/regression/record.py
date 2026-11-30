@@ -14,14 +14,24 @@ readers flag it.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import NamedTuple
 
-from continuum_swr_replay.tables.session_keys import unit_key
+from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
+from .newton import CONVERGED
 from .reml import RefitEnd
 
-__all__ = ["FitRecord", "NoFit"]
+__all__ = [
+    "REML_OUTCOMES",
+    "FitRecord",
+    "NoFit",
+    "PenaltyEntry",
+    "PenaltySet",
+    "reml_outcomes",
+]
 
 
 class NoFit(StrEnum):
@@ -40,6 +50,108 @@ class NoFit(StrEnum):
     ALONG_A_PENALTY = RefitEnd.ALONG_A_PENALTY.value
     TOO_MANY_ROUNDS = RefitEnd.TOO_MANY_ROUNDS.value
     OTHER_STATUS = RefitEnd.OTHER_STATUS.value
+
+
+class PenaltySet(StrEnum):
+    """How a term's penalty was set in a fit (the ``set`` of each entry of a
+    record's ``log_penalty``). A member equals its string, so a record read
+    back from a file compares equal.
+    """
+
+    #: A fixed log penalty of the design (:meth:`.terms.Design.log_penalty_record`).
+    FIXED = "fixed"
+    #: No penalty.
+    NONE = "none"
+    #: Chosen by REML in the unit's own fit (``sessions.fit_sessions``,
+    #: ``reml_terms``).
+    REML = "reml"
+    #: A term of ``reml_terms`` whose search did not run: the fit at its start
+    #: value did not converge, or left columns out.
+    REML_NOT_RUN = "reml not run"
+    #: A term of ``reml_terms`` whose columns are inactive in the fit.
+    INACTIVE = "inactive"
+    #: Held at the value the fit of the unit's animal chose
+    #: (``sessions.fit_units``, ``penalties_from``).
+    HELD_FROM_ANIMAL = "held from the animal's fit"
+    #: Held at a value the caller gave (``held_log_penalties``).
+    HELD = "held_log_penalties"
+
+
+class PenaltyEntry(NamedTuple):
+    """One term's ``log_penalty`` entry of a record, typed
+    (:meth:`FitRecord.penalty`).
+
+    Attributes
+    ----------
+    set : PenaltySet
+    log_penalty : float or None
+        None for a term without a penalty or inactive.
+    at_boundary : bool or None
+        Whether REML's choice is at a bound of the search (for a held entry,
+        the animal's choice); None where no search ran.
+    search : str or None
+        ``"warm start"`` or ``"grid"``: the path of the search (for a held
+        entry, the animal's); None where no search ran.
+    reason : str
+        Why the search did not run or the term is inactive; empty otherwise.
+    """
+
+    set: PenaltySet
+    log_penalty: float | None
+    at_boundary: bool | None = None
+    search: str | None = None
+    reason: str = ""
+
+    @classmethod
+    def of(cls, entry: Mapping) -> PenaltyEntry:
+        """The typed form of a record's ``log_penalty`` entry (a dict)."""
+        return cls(
+            PenaltySet(entry["set"]),
+            entry.get("log_penalty"),
+            entry.get("at_boundary"),
+            entry.get("search"),
+            entry.get("reason", ""),
+        )
+
+
+#: The counts of :func:`reml_outcomes`, in order.
+REML_OUTCOMES = ("n_reml_curves", "n_reml_at_boundary", "n_reml_grid", "n_reml_not_run")
+
+
+def reml_outcomes(
+    log_penalty: Mapping[str, Mapping], reml_terms: Sequence[str]
+) -> dict:
+    """How the REML choice of a fit's curves ended, from its record's
+    ``log_penalty`` (:attr:`FitRecord.log_penalty`).
+
+    Parameters
+    ----------
+    log_penalty : mapping
+        Term -> its entry (:class:`PenaltyEntry`, as a dict).
+    reml_terms : sequence of str
+        The curves whose penalties REML chooses.
+
+    Returns
+    -------
+    dict
+        ``n_reml_curves``: the curves of ``reml_terms`` whose entry is
+        :attr:`PenaltySet.REML` or :attr:`PenaltySet.REML_NOT_RUN` (an
+        inactive or held curve, or one with no entry, is not counted);
+        ``n_reml_at_boundary``: of those, the choices at a bound of the
+        search; ``n_reml_grid``: the searches that fell back to the grid;
+        ``n_reml_not_run``: the curves left at their start value.
+    """
+    entries = [
+        PenaltyEntry.of(log_penalty[name]) for name in reml_terms if name in log_penalty
+    ]
+    chosen = [e for e in entries if e.set == PenaltySet.REML]
+    not_run = [e for e in entries if e.set == PenaltySet.REML_NOT_RUN]
+    return {
+        "n_reml_curves": len(chosen) + len(not_run),
+        "n_reml_at_boundary": sum(bool(e.at_boundary) for e in chosen),
+        "n_reml_grid": sum(e.search == "grid" for e in chosen),
+        "n_reml_not_run": len(not_run),
+    }
 
 
 @dataclass(frozen=True)
@@ -79,11 +191,16 @@ class FitRecord:
     vcov : list of list of float
         ``(H + S)^-1``; NaN rows and columns as ``coef``.
     log_penalty : dict
-        Term -> ``{"set": "fixed" or "none", "log_penalty": value or None}``,
-        for every term (:meth:`.terms.Design.log_penalty_record`); a term
-        whose penalty REML chose in the fit (``sessions.fit_sessions``,
-        ``reml_terms``) is ``{"set": "reml", "log_penalty": value,
-        "at_boundary": bool}``.
+        Term -> its entry, a dict with the fields of :class:`PenaltyEntry`
+        (``set`` a :class:`PenaltySet`; :meth:`penalty` reads it typed):
+        ``{"set": "fixed" or "none", "log_penalty": value or None}`` for
+        every term (:meth:`.terms.Design.log_penalty_record`); a term whose
+        penalty REML chose in the fit (``sessions.fit_sessions``,
+        ``reml_terms``) ``{"set": "reml", "log_penalty": value,
+        "at_boundary": bool, "search", "warm_start", "score"}``; a held term
+        ``{"set": "held from the animal's fit" or "held_log_penalties",
+        "log_penalty": value}`` (held from the animal: with its
+        ``at_boundary`` and ``search``).
     edf : dict
         Term -> effective degrees of freedom (an unpenalized term: its active
         columns; a term left out: 0); a level of a penalized category also by
@@ -169,6 +286,22 @@ class FitRecord:
     fit_by: str
     sessions: list
     model_settings: dict = field(default_factory=dict)
+
+    @property
+    def kept(self) -> bool:
+        """Whether the fit is kept: converged, with no ``no_fit`` cause."""
+        return self.status == CONVERGED and not self.no_fit
+
+    @property
+    def session_keys(self) -> list[SessionKey]:
+        """The fit's sessions, ``(animal, session_date, epoch)``, in the order
+        of its rows (:attr:`sessions`)."""
+        return [(e["animal"], e["session_date"], e["epoch"]) for e in self.sessions]
+
+    def penalty(self, term: str) -> PenaltyEntry | None:
+        """The term's ``log_penalty`` entry, typed; None without one."""
+        entry = self.log_penalty.get(term)
+        return None if entry is None else PenaltyEntry.of(entry)
 
     @property
     def unit_key(self) -> tuple:

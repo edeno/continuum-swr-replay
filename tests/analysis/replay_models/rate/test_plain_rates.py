@@ -99,6 +99,7 @@ def test_a_unit_without_at_risk_time_is_counted_not_dropped() -> None:
         plain_rates(_hand_cohort()), fit_by="day", n_draws=50, seed=0
     ).set_index("kind")
     assert summary.loc["SWR", "n_units_without_value"] == 1
+    assert summary.loc["SWR", "n_without_value_no_at_risk_time"] == 1
     assert summary.loc["SWR", "n_units"] == 3
 
 
@@ -143,6 +144,10 @@ def test_a_kind_with_no_unit_is_in_the_summary_with_no_value() -> None:
     assert np.isnan(summary.loc["No SWR", "estimate"])
     assert summary.loc["No SWR", "n_units"] == 0
     assert summary.loc["No SWR", "events"] == 0
+    # Every entry of the summary is there, as for a kind with units.
+    assert summary.loc["No SWR", "n_animals_same_sign"] == 0
+    assert np.isnan(summary.loc["No SWR", "day_p"])
+    assert summary.loc["No SWR", "n_without_value_no_at_risk_time"] == 0
 
 
 def test_rows_that_are_not_bins_of_an_event_kind_are_refused() -> None:

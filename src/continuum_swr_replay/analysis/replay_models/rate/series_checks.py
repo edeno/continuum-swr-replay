@@ -91,7 +91,6 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
-from continuum_swr_replay.analysis.regression.terms import copy_name
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from . import event_history as eh
@@ -222,8 +221,7 @@ def _check_kind(
         If a session of a record of the fit has rows of another kind.
     """
     for record in fit.records:
-        for e in record.sessions:
-            key = (e["animal"], e["session_date"], e["epoch"])
+        for key in record.session_keys:
             if cohort[key].kind != fit.kind:
                 raise ValueError(
                     f"session {'/'.join(key)}: the cohort has rows of "
@@ -238,7 +236,7 @@ def _unit_sessions(
     record: FitRecord,
 ) -> dict[SessionKey, pd.DataFrame]:
     """The rows of each session of a record's fit, as the fit made them."""
-    keys = [(e["animal"], e["session_date"], e["epoch"]) for e in record.sessions]
+    keys = record.session_keys
     rows = {key: vr.model_rows(cohort[key].rows, spec, fit.settings)[0] for key in keys}
     for part in rows.values():
         for column, before in BEFORE_FILL.items():
@@ -252,35 +250,6 @@ def _unit_sessions(
                 f"{len(rows[key])} rows rebuilt here; the cohort is not the one fitted"
             )
     return rows
-
-
-def _session_coef(record: FitRecord, base_names: Sequence[str], key) -> np.ndarray:
-    """The coefficients of one session over the unit design's columns: the
-    session's own copy of the intercept, every other coefficient by name, 0
-    for a column the fit left out (``record.left_out``).
-
-    Raises
-    ------
-    ValueError
-        If a coefficient is missing from the record, or is NaN and not left
-        out.
-    """
-    coef = dict(zip(record.coef_names, record.coef, strict=True))
-    out = np.empty(len(base_names))
-    for j, base in enumerate(base_names):
-        name = copy_name(base, key) if copy_name(base, key) in coef else base
-        if name not in coef:
-            raise ValueError(f"the record has no coefficient {base!r}")
-        value = float(coef[name])
-        if np.isnan(value):
-            if name not in record.left_out:
-                raise ValueError(
-                    f"session {'/'.join(key)}: the coefficient {name!r} is NaN and "
-                    "not left out by the fit"
-                )
-            value = 0.0
-        out[j] = value
-    return out
 
 
 def fitted_bins(
@@ -307,14 +276,15 @@ def fitted_bins(
     ------
     ValueError
         If the fit is not of the rate family, a session's rows are not of
-        the fit's kind, or the rows rebuilt from ``cohort`` are not the rows
-        the fit used.
+        the fit's kind, the rows rebuilt from ``cohort`` are not the rows
+        the fit used, or a coefficient is not finite and not left out by the
+        fit (``terms.Design.linear_predictor``).
     """
     spec = _spec(fit)
     _check_kind(fit, cohort)
     out = {}
     for record in fit.records:
-        if not vr.kept(record):
+        if not record.kept:
             continue
         design = fit.design_of(record)
         sessions = _unit_sessions(fit, spec, cohort, record)
@@ -322,9 +292,8 @@ def fitted_bins(
         for key, rows in sessions.items():
             if rows.empty:
                 continue
-            built = design.build(rows)
-            beta = _session_coef(record, list(design.coef_names), key)
-            eta = built.X @ beta + built.offset
+            predicted = design.linear_predictor(record, rows, key)
+            eta = predicted.eta + predicted.offset
             fitted = rows.assign(**{EXPECTED: np.exp(eta)})
             parts.append(fitted.sort_values("bin_start_s", kind="stable"))
         frame = pd.concat(parts, ignore_index=True)
@@ -638,10 +607,7 @@ def _starts_not_at_risk(
     cohort step's ``starts_not_at_risk``); NaN when a session's counts lack
     it."""
     counts = [
-        cohort[(e["animal"], e["session_date"], e["epoch"])].counts.get(
-            "starts_not_at_risk"
-        )
-        for e in record.sessions
+        cohort[key].counts.get("starts_not_at_risk") for key in record.session_keys
     ]
     return np.nan if None in counts else float(sum(counts))
 

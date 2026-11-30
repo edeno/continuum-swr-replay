@@ -48,9 +48,10 @@ setting ``axis_constant_s`` (:data:`AXIS_CONSTANT_S`), with knots evenly
 spaced on that axis over a range set in seconds (:data:`CLOCK_BASES`; a
 clock beyond its range is clamped). The curves' grids and the counts along
 their axes are in seconds, at points even on the log axis
-(:func:`clock_cells`). The curves' penalties follow :data:`PENALTY_RULES`:
-chosen by REML in an animal's fit (``sessions.fit_sessions``,
-``reml_terms``); held at its animal's values in a day's or a session's fit.
+(:func:`clock_cells`). The curves' penalties follow the fitter's rule
+(``sessions.PENALTY_RULES``, applied by ``sessions.fit_units``): chosen by
+REML in an animal's fit; held at its animal's values in a day's or a
+session's fit.
 A penalty held at a given value is a setting (``held_log_penalties``). Each
 simple coefficient that is read (``rew``) carries the weak penalty (a Normal
 prior of mean 0 and SD :data:`WEAK_PRIOR_SD`); the intercepts are not
@@ -141,16 +142,17 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 )
 from continuum_swr_replay.analysis.regression import contrasts
 from continuum_swr_replay.analysis.regression.constants import (
-    LOG_PENALTY_BOUNDS,
     REML_GRID_CENTER,
+    check_log_penalty,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
-from continuum_swr_replay.analysis.regression.newton import CONVERGED
-from continuum_swr_replay.analysis.regression.record import FitRecord
+from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import (
-    NOT_FITTED,
+    PENALTY_RULES,
     SessionKey,
-    fit_sessions,
+    UnitDesign,
+    UnitNotFitted,
+    fit_units,
 )
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
 from continuum_swr_replay.analysis.regression.terms import (
@@ -163,14 +165,15 @@ from continuum_swr_replay.analysis.regression.terms import (
     SmoothSum,
     Term,
     build_design,
+    design_names,
     log_penalty_from_prior_sd,
     term_name,
+    with_penalty,
 )
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     FitBy,
     fit_by_columns,
-    unit_fields,
     unit_key,
 )
 
@@ -201,7 +204,6 @@ __all__ = [
     "BASE",
     "BASELINE",
     "BASELINE_KEY",
-    "BINARY_SLOPES",
     "CLOCK_BASES",
     "CLOCK_GRID_POINTS",
     "COEFFICIENT_LEFT_OUT",
@@ -217,7 +219,6 @@ __all__ = [
     "DRIFT_TERM",
     "EXPOSURE",
     "FIT_NOT_KEPT",
-    "HELD_RULE",
     "HISTORY_OTHER_KEY",
     "HISTORY_OTHER_TERM",
     "HISTORY_SELF_KEY",
@@ -242,10 +243,8 @@ __all__ = [
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
     "PATCH_SWITCH_KEY",
-    "PENALTY_RULES",
     "RATE_FAMILY",
     "READ_SLOPES",
-    "REML_RULE",
     "RESPONSE",
     "REWARD",
     "REWARD_EFFECT_KEY",
@@ -264,7 +263,6 @@ __all__ = [
     "TermDefinition",
     "UNCERTAINTY_KEY",
     "UNIT",
-    "UnitNotFitted",
     "VALUE_KEY",
     "VALUE_NOT_FINITE",
     "VISIT_REWARDED",
@@ -285,9 +283,7 @@ __all__ = [
     "drift_grid",
     "fit_not_kept",
     "fit_visit_rate",
-    "held_from_animal",
     "history_curve_rows",
-    "kept",
     "lag_curve_rows",
     "model_reads",
     "model_rows",
@@ -297,7 +293,6 @@ __all__ = [
     "on_b4",
     "outcome_columns",
     "reward_effect_rows",
-    "slope_bin_sd",
     "slope_readings",
     "state_index",
     "term_left_out",
@@ -524,21 +519,12 @@ class VisitRateSettings:
             if not (np.isfinite(value) and value > 0):
                 raise ValueError(f"{name} must be positive: {value}")
         fit_by_columns(self.fit_by)
-        lo, hi = LOG_PENALTY_BOUNDS
         for name in ("held_log_penalties", "start_log_penalties"):
             given = getattr(self, name)
             if given is None:
                 continue
             for curve, value in given.items():
-                if isinstance(value, bool) or not (
-                    isinstance(value, int | float | np.integer | np.floating)
-                    and np.isfinite(value)
-                    and lo <= value <= hi
-                ):
-                    raise ValueError(
-                        f"{name}[{curve!r}] must be a finite log penalty in "
-                        f"[{lo}, {hi}]: {value!r}"
-                    )
+                check_log_penalty(value, f"{name}[{curve!r}]")
             # a read-only copy: the caller's mapping can change after this
             object.__setattr__(self, name, _ReadOnly(given))
 
@@ -599,12 +585,6 @@ class TermDefinition:
 
 class NotBuiltError(ValueError):
     """A model has a term whose covariate or design is not built yet."""
-
-
-class UnitNotFitted(ValueError):
-    """A unit's rows cannot give a term of the model: no visit of the unit has
-    the covariate, or the covariate is constant there. The unit gets a record
-    with the reason in ``no_fit``; the other units are fitted."""
 
 
 def _count_smooth(count: str, settings: VisitRateSettings) -> list[Term]:
@@ -1014,17 +994,16 @@ def on_b4(question: str) -> SeriesModel:
 
 
 def _names(terms: Sequence[Term]) -> list[str | None]:
-    """Each term's design name for a curve (``terms.term_name``: a smooth
+    """Each term's design name for a curve (``terms.design_names``: a smooth
     fitted for at most one level, a lag functional, a history curve); None
     for the others."""
     out: list[str | None] = []
     for t in terms:
-        if isinstance(t, LinearFunctional | SmoothSum):
-            out.append(term_name(t))
-        elif isinstance(t, Smooth):
-            if t.by is not None and len(t.levels) != 1:
+        if isinstance(t, LinearFunctional | SmoothSum | Smooth):
+            names = design_names(t)
+            if len(names) != 1:
                 raise ValueError(f"{term_name(t)}: a curve of the series has one level")
-            out.append(term_name(t, None if t.by is None else t.levels[0]))
+            out.append(names[0])
         else:
             out.append(None)
     return out
@@ -1144,18 +1123,9 @@ def terms_of(
             raise ValueError(f"{what} of curves not in the model: {unknown_given}")
     given = start | held
     return [
-        _with_penalty(t, float(given[name])) if name in given else t
+        with_penalty(t, float(given[name])) if name in given else t
         for t, name in zip(out, names, strict=True)
     ]
-
-
-def _with_penalty(
-    term: Smooth | LinearFunctional | SmoothSum, log_penalty: float
-) -> Term:
-    """``term`` at another log penalty."""
-    if isinstance(term, Smooth) and term.by is None:
-        return replace(term, penalty=log_penalty, levels=None)
-    return replace(term, penalty=log_penalty)
 
 
 def model_terms(model: str | SeriesModel, settings: VisitRateSettings) -> list[Term]:
@@ -1195,33 +1165,6 @@ READ_SLOPES: tuple[str, ...] = (
     REW_X_VALUE,
     *APPLIES.values(),
 )
-
-
-#: The read slopes whose columns are 0/1: the fitter enters them as they are
-#: (``terms.standardization``), so their SD over the bins is 1 by rule. Every
-#: other read slope is standardized and has its SD in the design's record.
-BINARY_SLOPES: tuple[str, ...] = (REWARD, *APPLIES.values())
-
-
-def slope_bin_sd(design: Design, column: str) -> float:
-    """The SD over the unit's bins by which the fitter divides a read slope's
-    column: 1 for a 0/1 column (:data:`BINARY_SLOPES`), else the design's
-    standardization record.
-
-    Raises
-    ------
-    ValueError
-        If a column that is not 0/1 has no SD in the record.
-    """
-    entry = design.standardization_record().get(column)
-    if entry is not None:
-        return float(entry["sd"])
-    if column in BINARY_SLOPES:
-        return 1.0
-    raise ValueError(
-        f"{column} has no SD in the design's standardization record; only a 0/1 "
-        f"column ({', '.join(BINARY_SLOPES)}) enters without one"
-    )
 
 
 def _require_weak_penalty(design: Design) -> None:
@@ -1420,7 +1363,7 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
         b = se = sd = visit_sd = np.nan
         if key is None:
             why = no_value(NOT_IN_MODEL, column)
-        elif design is None or not kept(record):
+        elif design is None or not record.kept:
             why = fit_not_kept(record)
         elif column not in design.coef_names:
             why = term_left_out(record, key, column)
@@ -1429,10 +1372,10 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
         else:
             why = ""
         if design is not None and column in design.coef_names:
-            sd = slope_bin_sd(design, column)
+            sd = design.column_sd(column)
             scale = record.model_settings.get("covariate_scale", {}).get(column, {})
             visit_sd = float(scale.get("visit_sd", np.nan))
-            if column in record.coef_names and kept(record):
+            if column in record.coef_names and record.kept:
                 j = record.coef_names.index(column)
                 b, se = float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
                 if not np.isfinite(b) and not why:
@@ -1845,7 +1788,7 @@ class SeriesFamily:
         (``events_<step>``) sum; None for rows that are each one event.
     check_unit : callable or None
         ``sessions -> None``, on a unit's rows of each session (a mapping)
-        before its design is built: raises :class:`UnitNotFitted` for a unit
+        before its design is built: raises ``sessions.UnitNotFitted`` for a unit
         the family cannot fit. None: no check.
     """
 
@@ -2402,26 +2345,6 @@ def _add_count_columns(
 
 # --- The fit -------------------------------------------------------------------
 
-#: The penalty rule of a unit whose curves' penalties REML chooses.
-REML_RULE = "reml"
-#: The penalty rule of a unit that holds the penalties its animal's fit chose.
-HELD_RULE = "held from the animal's fit"
-#: How the curves' penalties are set at each unit of the fit (lead,
-#: 2026-11-29, 14:47: "Animal stiffness"): an animal's fit chooses them by
-#: REML; a day's (and a session's) fit holds those its animal's fit chose.
-#: :func:`fit_visit_rate` acts by this table.
-PENALTY_RULES: dict[str, str] = {
-    "animal": REML_RULE,
-    "day": HELD_RULE,
-    "session": HELD_RULE,
-}
-
-
-def kept(record: FitRecord) -> bool:
-    """Whether a unit's fit is kept: converged, with no ``no_fit`` cause."""
-    return record.status == CONVERGED and not record.no_fit
-
-
 #: Why a unit has no value of a reading. Each is the first part of a
 #: ``why_no_value`` entry (``"<reason>"`` or ``"<reason>: <detail>"``); the
 #: entry is empty where the unit has a value. The model has no such term; the
@@ -2585,13 +2508,13 @@ def _fitted_rows(
         axis could not say which rows the fit used.
     """
     out = []
-    for entry in record.sessions:
+    for entry, key in zip(record.sessions, record.session_keys, strict=True):
         if entry["n_rows"] == 0:
             continue
-        rows = sessions[(entry["animal"], entry["session_date"], entry["epoch"])]
+        rows = sessions[key]
         if entry["n_rows"] != len(rows):
             raise ValueError(
-                f"session {entry['animal']}/{entry['session_date']}/{entry['epoch']}: "
+                f"session {'/'.join(key)}: "
                 f"the fit used {entry['n_rows']} of its {len(rows)} rows; the counts "
                 "along the axis count whole sessions"
             )
@@ -2614,58 +2537,6 @@ def _unit_keys(spec: SeriesModel, rows: pd.DataFrame) -> tuple[tuple[str, ...], 
     return tuple(k for k in keys if k not in left), left
 
 
-def held_from_animal(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
-    """The log penalties a day holds from its animal's fit, and what is
-    recorded of them.
-
-    The rule: a curve whose penalty REML chose in the animal's converged fit
-    is held at that value, at a bound or not (the bound is recorded); a curve
-    without a chosen value there (the animal's fit not converged, the search
-    not run, the curve inactive) is chosen by REML in the day's own fit, and
-    the record says why.
-
-    Parameters
-    ----------
-    animal : FitRecord
-        The animal's record in the animal fit of the same model, kind and
-        settings.
-    curves : sequence of str
-        The design names of the curves whose penalties the day would hold.
-
-    Returns
-    -------
-    held : dict of str to float
-        Curve -> the log penalty held.
-    record : dict
-        JSON-ready: the animal fit's identity (``animal``, ``model``,
-        ``kind``, ``status``, ``no_fit``), its ``log_penalty`` entry of each
-        curve, ``held`` and ``chosen_by_the_unit`` (curve -> why the day
-        chooses it).
-    """
-    held, own = {}, {}
-    for curve in curves:
-        entry = animal.log_penalty.get(curve, {})
-        if kept(animal) and entry.get("set") == REML_RULE:
-            held[curve] = float(entry["log_penalty"])
-        else:
-            own[curve] = (
-                f"the animal's fit has no chosen value ({animal.status}"
-                + (f", {animal.no_fit}" if animal.no_fit else "")
-                + f", {entry.get('set', 'no entry')})"
-            )
-    record = {
-        "animal": animal.animal,
-        "model": animal.model,
-        "kind": animal.kind,
-        "status": animal.status,
-        "no_fit": animal.no_fit,
-        "log_penalty": {c: animal.log_penalty.get(c) for c in curves},
-        "held": held,
-        "chosen_by_the_unit": own,
-    }
-    return held, record
-
-
 def _model_settings(
     spec: SeriesModel,
     settings: VisitRateSettings,
@@ -2678,9 +2549,9 @@ def _model_settings(
     """A record's ``model_settings``, the same keys for a fitted unit and
     one not fitted: the model (its name, layer, parent and terms), the terms
     the unit's design leaves out (``terms_left_out``), the axis and its
-    constant, the penalty rule (:data:`PENALTY_RULES`) and, at a day or a
+    constant, the penalty rule (``sessions.PENALTY_RULES``) and, at a day or a
     session, the animal fit the penalties are held from (``animal_fit``,
-    :func:`held_from_animal`'s record; None at the animal or for a unit not
+    ``sessions.held_from``'s record; None at the animal or for a unit not
     fitted), the held penalties of the settings, the start penalties the
     unit used, the weak prior SD and the unit step's constants
     (``covariate_scale``)."""
@@ -2699,63 +2570,6 @@ def _model_settings(
         "weak_prior_sd": settings.weak_prior_sd,
         "covariate_scale": dict(covariate_scale),
     }
-
-
-def _not_fitted(
-    spec: SeriesModel,
-    kind: str,
-    unit: tuple,
-    own: Mapping[SessionKey, pd.DataFrame],
-    unit_counts: dict,
-    settings: VisitRateSettings,
-    error: UnitNotFitted,
-    family: SeriesFamily,
-) -> FitRecord:
-    """The record of a unit that cannot be fitted for a term
-    (:class:`UnitNotFitted`): no coefficients, ``no_fit`` the reason."""
-    animal, session_date, epoch = unit_fields(unit)
-    rows = pd.concat(list(own.values()), ignore_index=True)
-    return FitRecord(
-        model=spec.name,
-        kind=kind,
-        animal=animal,
-        session_date=session_date,
-        epoch=epoch,
-        likelihood=family.likelihood.name,
-        n_rows=len(rows),
-        n_units=int(rows[UNIT].nunique()) if len(rows) else 0,
-        n_events=float(rows[family.response].sum()) if len(rows) else 0.0,
-        cohort_counts={**unit_counts, AXIS_COUNTS: {}},
-        coef_names=[],
-        coef=[],
-        vcov=[],
-        log_penalty={},
-        edf={},
-        status=NOT_FITTED,
-        newton_decrement=float("nan"),
-        n_iter=0,
-        left_out={},
-        left_out_round={},
-        support={},
-        collinearity={},
-        basis={},
-        standardization={},
-        table_sha256={},
-        no_fit=str(error),
-        fit_by=settings.fit_by,
-        sessions=[
-            {
-                "animal": key[0],
-                "session_date": key[1],
-                "epoch": key[2],
-                "n_rows": len(part),
-            }
-            for key, part in own.items()
-        ],
-        model_settings=_model_settings(
-            spec, settings, left={}, from_animal=None, start={}, covariate_scale={}
-        ),
-    )
 
 
 def _animal_fit(
@@ -2803,18 +2617,17 @@ def _session_rows(
     kind: str,
     settings: VisitRateSettings,
     family: SeriesFamily,
-) -> tuple[dict, dict, dict, dict]:
+) -> tuple[dict, dict, dict]:
     """Each session's model rows (:func:`model_rows`), its design rows (the
     rows of the kind given an event give them, rows of the rate family;
-    ``CohortRows`` checks that), its counts, and the sessions of each unit of
-    ``settings.fit_by``.
+    ``CohortRows`` checks that) and its counts.
 
     Raises
     ------
     ValueError
         If a session's rows are of another kind.
     """
-    sessions, design_sessions, counts, units = {}, {}, {}, {}
+    sessions, design_sessions, counts = {}, {}, {}
     for key, rows in cohort.items():
         if rows.kind != kind:
             raise ValueError(
@@ -2826,8 +2639,7 @@ def _session_rows(
                 rows.design_rows, spec, settings, RATE_FAMILY
             )
         counts[key] = rows.counts | own_counts
-        units.setdefault(unit_key(key, settings.fit_by), []).append(key)
-    return sessions, design_sessions, counts, units
+    return sessions, design_sessions, counts
 
 
 def _prepared_unit(
@@ -2890,56 +2702,6 @@ def _prepared_unit(
     return dict(own), dict(design_own), prepared
 
 
-def _unit_penalties(
-    curves: Sequence[str],
-    settings: VisitRateSettings,
-    animal: FitRecord | None,
-) -> tuple[dict, dict, dict | None]:
-    """A unit's held and start penalties.
-
-    A curve of ``settings.held_log_penalties`` is held at its value. With
-    ``animal`` (a unit whose rule is :data:`HELD_RULE`), every other curve
-    is held at the value the animal's fit chose (:func:`held_from_animal`);
-    else REML chooses it, from its start in ``settings.start_log_penalties``
-    if given there.
-
-    Returns
-    -------
-    held : dict of str to float
-    start : dict of str to float
-    from_animal : dict or None
-        :func:`held_from_animal`'s record, None without ``animal``.
-    """
-    held = {c: v for c, v in (settings.held_log_penalties or {}).items() if c in curves}
-    from_animal = None
-    if animal is not None:
-        from_animal_held, from_animal = held_from_animal(
-            animal, [c for c in curves if c not in held]
-        )
-        held |= from_animal_held
-    start = {
-        c: v
-        for c, v in (settings.start_log_penalties or {}).items()
-        if c in curves and c not in held
-    }
-    return held, start, from_animal
-
-
-def _held_entry(curve: str, value: float, from_animal: dict | None) -> dict:
-    """The ``log_penalty`` entry of a held curve: held from the animal's fit
-    (with the animal entry's ``at_boundary`` and ``search``), or held by the
-    settings."""
-    if from_animal is not None and curve in from_animal["held"]:
-        animal = from_animal["log_penalty"][curve]
-        return {
-            "set": HELD_RULE,
-            "log_penalty": value,
-            "at_boundary": animal.get("at_boundary"),
-            "search": animal.get("search"),
-        }
-    return {"set": "held_log_penalties", "log_penalty": value}
-
-
 def fit_visit_rate(
     cohort: Mapping[SessionKey, CohortRows],
     *,
@@ -2958,16 +2720,17 @@ def fit_visit_rate(
     out the reward-effect curve), or, where the cohort gives
     ``CohortRows.design_rows``, on the unit's design rows: their unit step's
     constants (``covariate_scale``) are applied to the rows fitted, and the
-    design's centering, constraints and scales are theirs. Either way it is
-    fitted by ``sessions.fit_sessions`` on the rows,
-    each session with its own intercept. The curves' penalties follow
-    :data:`PENALTY_RULES`: at the animal, chosen by REML on the animal's rows;
-    at a day or a session, held at the values the fit of the unit's animal
-    chose (``animal_fit``, or fitted here first on the same sessions), by the
-    rule of :func:`held_from_animal`. A curve of ``held_log_penalties`` is held at
-    every unit. A unit that cannot identify the reward-history curve of a
-    model with it (:func:`_lag_curve_identified`) is not fitted, with the
-    reason ``lag_curve_not_identified``.
+    design's centering, constraints and scales are theirs. The loop over the
+    units, the fit of each and the penalty rule are the fitter's
+    (``sessions.fit_units``, with this module's builder of a unit's rows and
+    design), each session with its own intercept. The curves' penalties
+    follow ``sessions.PENALTY_RULES``: at the animal, chosen by REML on the
+    animal's rows; at a day or a session, held at the values the fit of the
+    unit's animal chose (``animal_fit``, or fitted here first on the same
+    sessions; ``sessions.held_from``). A curve of ``held_log_penalties`` is
+    held at every unit. A unit that cannot identify the reward-history curve
+    of a model with it (:func:`_lag_curve_identified`) is not fitted, with
+    the reason ``lag_curve_not_identified``.
 
     Parameters
     ----------
@@ -3008,100 +2771,101 @@ def fit_visit_rate(
     model_terms(spec, settings)
     if kind not in family.kinds:
         raise ValueError(f"kind must be one of {list(family.kinds)}: {kind!r}")
-    rule = PENALTY_RULES[settings.fit_by]
-    if rule == HELD_RULE:
-        animal_fit = _animal_fit(
-            cohort, spec, kind, settings, table_sha256, animal_fit, family
-        )
-        animals = {r.animal: r for r in animal_fit.records}
-    else:
-        animal_fit = None
-    sessions, design_sessions, counts, units = _session_rows(
+    animal_fit = (
+        _animal_fit(cohort, spec, kind, settings, table_sha256, animal_fit, family)
+        if PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL
+        else None
+    )
+    sessions, design_sessions, counts = _session_rows(
         cohort, spec, kind, settings, family
     )
-    designs, records = {}, []
-    for unit, keys in units.items():
-        own = {key: sessions[key] for key in keys}
+    plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    built: dict[tuple, tuple[dict, dict, dict]] = {}
+
+    def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:
+        """The unit's rows prepared and its design built on them; the unit
+        step's record kept in ``built``."""
+        keys = list(own)
+        unit = unit_key(keys[0], settings.fit_by)
         unit_counts = _summed([counts[key] for key in keys])
+        built[unit] = (unit_counts, {}, {})
         if not any(len(part) for part in own.values()):
             raise ValueError(
                 f"unit {'/'.join(unit)}: no rows of model {spec.name} (every bin of "
                 "its sessions lacks a column the model reads, or none is given)"
             )
-        try:
-            own, design_own, prepared = _prepared_unit(
-                own,
-                {key: design_sessions[key] for key in keys}
-                if design_sessions
-                else None,
-                spec,
-                settings,
-                family,
-                unit_counts,
-            )
-        except UnitNotFitted as error:
-            record = _not_fitted(
-                spec, kind, unit, own, unit_counts, settings, error, family
-            )
-            designs[record.unit_key] = None
-            records.append(record)
-            continue
+        own, design_own, prepared = _prepared_unit(
+            own,
+            {key: design_sessions[key] for key in keys} if design_sessions else None,
+            spec,
+            settings,
+            family,
+            unit_counts,
+        )
         on = pd.concat(list(design_own.values()), ignore_index=True)
         keys_of_unit, left = _unit_keys(spec, on)
-        curves = curve_terms(
-            terms_of(
-                keys_of_unit,
-                replace(settings, held_log_penalties=None, start_log_penalties=None),
-                offset=family.offset,
-            )
+        built[unit] = (unit_counts, prepared, left)
+        design = build_design(
+            terms_of(keys_of_unit, plain, offset=family.offset),
+            on,
+            intercept=True,
+            baseline=BASELINE,
         )
-        animal = None
-        if animal_fit is not None:
-            if unit[0] not in animals:
-                raise ValueError(f"animal_fit has no fit of the animal {unit[0]}")
-            animal = animals[unit[0]]
-        held, start, from_animal = _unit_penalties(curves, settings, animal)
-        terms = terms_of(
-            keys_of_unit,
-            replace(settings, held_log_penalties=held, start_log_penalties=start),
-            offset=family.offset,
-        )
-        design = build_design(terms, on, intercept=True, baseline=BASELINE)
         _require_weak_penalty(design)
-        (record,) = fit_sessions(
-            design,
-            own,
-            family.likelihood,
-            model=spec.name,
-            kind=kind,
-            response=family.response,
-            unit=UNIT,
-            table_sha256=dict(table_sha256 or {}),
-            fit_by=settings.fit_by,
-            reml_terms=tuple(c for c in curves if c not in held),
-        )
-        designs[record.unit_key] = design
-        records.append(
-            replace(
+        return UnitDesign(design, own)
+
+    fits = fit_units(
+        unit_design,
+        sessions,
+        family.likelihood,
+        model=spec.name,
+        kind=kind,
+        response=family.response,
+        unit=UNIT,
+        table_sha256=dict(table_sha256 or {}),
+        fit_by=settings.fit_by,
+        reml_terms=curve_terms(terms_of(spec.terms, plain, offset=family.offset)),
+        held_log_penalties=settings.held_log_penalties,
+        start_log_penalties=settings.start_log_penalties,
+        penalties_from=None if animal_fit is None else animal_fit.records,
+    )
+    designs, records = {}, []
+    for fit in fits:
+        record = fit.record
+        unit_counts, prepared, left = built[record.unit_key]
+        if fit.design is None:
+            record = replace(
                 record,
-                log_penalty=dict(record.log_penalty)
-                | {c: _held_entry(c, v, from_animal) for c, v in held.items()},
+                cohort_counts={**record.cohort_counts, **unit_counts, AXIS_COUNTS: {}},
+                model_settings=_model_settings(
+                    spec,
+                    settings,
+                    left={},
+                    from_animal=None,
+                    start={},
+                    covariate_scale={},
+                ),
+            )
+        else:
+            record = replace(
+                record,
                 cohort_counts={
                     **record.cohort_counts,
                     **unit_counts,
                     "neutral_filled": prepared["neutral_filled"],
                     AXIS_COUNTS: family.axis_counts(
-                        _fitted_rows(record, own), spec, settings
+                        _fitted_rows(record, fit.sessions), spec, settings
                     ),
                 },
                 model_settings=_model_settings(
                     spec,
                     settings,
                     left=left,
-                    from_animal=from_animal,
-                    start=start,
+                    from_animal=fit.held_from,
+                    start=fit.start,
                     covariate_scale=prepared["covariate_scale"],
                 ),
             )
-        )
+        designs[record.unit_key] = fit.design
+        records.append(record)
     return VisitRateFit(spec, kind, settings, designs, records, animal_fit, family)

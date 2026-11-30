@@ -12,12 +12,11 @@ series are the day and the animal, ``fit_by.BEHAVIOR_FIT_BY``, and the session
 is the earlier design, kept for comparison). Its one value is the coefficient
 of ``rew`` (``visit_rate_scenarios.ESTIMAND``). The arrival curve is on the
 log axis at the default constant. Each unit is fitted with its own design,
-built on its own rows, and its curve's penalty is chosen by REML in that
-unit's fit (``Model.unit_design``, ``Model.reml_terms``), as the real fit at
-the animal does. NOT as the real fit at a day or a session: there the real fit
-holds the penalties its animal's fit chose (``visit_rate.PENALTY_RULES``); the
-list's day and session models choose their own. The simulation of the other
-steps' curves is not built yet.
+built on its own rows, and its curve's penalty is set by the real rule
+(``sessions.PENALTY_RULES``; ``Model.unit_design``, ``Model.reml_terms``,
+``Model.penalties_from_animal``): chosen by REML in an animal's fit; at a day
+or a session, held at the value the animal's fit of the same data set chose.
+The simulation of the other steps' curves is not built yet.
 
 ``scripts/checks/run_simulations.py --model visit_rate --config CONFIG`` runs
 it. :func:`simulation` builds one run for one kind of event:
@@ -76,7 +75,12 @@ from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import (
     CONVERGED,
 )
-from continuum_swr_replay.analysis.regression.sessions import SessionKey, fit_sessions
+from continuum_swr_replay.analysis.regression.record import PenaltySet
+from continuum_swr_replay.analysis.regression.sessions import (
+    PENALTY_RULES,
+    SessionKey,
+    fit_sessions,
+)
 from continuum_swr_replay.analysis.regression.simulation import (
     Model,
     OutsideScenario,
@@ -694,7 +698,8 @@ def _unit_design(rows: pd.DataFrame, settings: vr.VisitRateSettings) -> Design:
 def _models(pooled: pd.DataFrame, config: Config) -> list[Model]:
     """The models of the run: B2 at each unit of ``config.fit_by`` and prior
     SD, each unit fitted with its own design (built on its own rows) and its
-    curve's penalty chosen by REML in each unit."""
+    curve's penalty set by the real rule (``sessions.PENALTY_RULES``: REML at
+    the animal, held from the animal's fit at a day or a session)."""
     models = []
     for fit_by in config.fit_by:
         for sd in config.prior_sds:
@@ -715,6 +720,8 @@ def _models(pooled: pd.DataFrame, config: Config) -> list[Model]:
                     fit_by=fit_by,
                     reml_terms=vr.curve_terms(vr.model_terms(MODEL, settings)),
                     unit_design=partial(_unit_design, settings=settings),
+                    penalties_from_animal=PENALTY_RULES[fit_by]
+                    == PenaltySet.HELD_FROM_ANIMAL,
                 )
             )
     return models
@@ -851,7 +858,9 @@ def simulation(
         "rows": record,
         "series_model": MODEL,
         "axis_constant_s": settings.axis_constant_s,
-        "penalty_rule": "reml in each unit's fit",
+        "penalty_rule": {
+            fit_by: str(PENALTY_RULES[fit_by]) for fit_by in config.fit_by
+        },
         "truths": truths,
         "truth_from_real_counts": {
             "scenarios": [n for n in names if n in TRUTH_FROM_REAL_COUNTS],

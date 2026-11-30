@@ -4,8 +4,9 @@ models, the design builder, the outcome, the cohort step and the fit.
 The fits run on synthetic in-visit bins
 (``visit_rate_simulation.synthetic_visit_rows``) whose counts are drawn from a
 planted rate (``visit_rate_scenarios``); the cohort step runs on the
-hand-built session of ``test_visit_design``. One test reads one real session
-(``real_data``). Every fitted number here is a simulation number.
+hand-built session of ``tests/support/_visit_design_session.py``. One test
+reads one real session (``real_data``). Every fitted number here is a
+simulation number.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
-from continuum_swr_replay.analysis.regression.sessions import fit_sessions
+from continuum_swr_replay.analysis.regression.sessions import fit_sessions, held_from
 from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
@@ -48,61 +49,31 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 from continuum_swr_replay.paths import table_path
 from scripts.replay_models.rate.describe_visit_clocks import session_port_experiences
-from tests.analysis.replay_models.test_visit_design import (
-    BIN_S,
-    EXCLUDED,
-    _events,
-    _port_experiences,
-    _stop_table,
-)
 from tests.support._event_history_simulation import (
+    DIP,
     Planted,
     simulate_session,
     simulated_cohort,
 )
-
-#: Planted clocks: a fast rise after arrival (time constant 0.3 s) and a drop
-#: in the last half second before leaving.
-CLOCKS = scenarios.PlantedClocks(
-    arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
-    leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
+from tests.support._visit_design_session import (
+    BIN_S,
+    EXCLUDED,
+    hand_events,
+    hand_port_experiences,
+    hand_stop_table,
 )
-LOG_RATIO = float(np.log(1.5))
+from tests.support._visit_rate_cohorts import ANIMAL as ANIMAL_FIT
+from tests.support._visit_rate_cohorts import (
+    CLOCKS,
+    LOG_RATIO,
+    planted_cohort,
+)
+
 SESSION_FIT = vr.VisitRateSettings(fit_by="session")
 #: The steps of the base up to the leaving curve (no history).
 CLOCK_STEPS = ("B0", "B1", "B2", "B3", "B4")
 #: The models that build: every model of the table.
 BUILT = tuple(vr.MODELS)
-
-
-def _planted_cohort(
-    keys,
-    *,
-    n_visits: int,
-    total: float,
-    seed: int,
-    scenario=None,
-    kind: str = "SWR",
-    **rows_kwargs,
-) -> dict:
-    """Sessions whose counts are drawn from ``scenario(rows, total=...)`` (a
-    constant ratio of 1.5 on :data:`CLOCKS` by default)."""
-    if scenario is None:
-
-        def scenario(rows, total):
-            return scenarios.constant_ratio(
-                rows, CLOCKS, log_ratio=LOG_RATIO, total=total
-            )
-
-    rng = np.random.default_rng(seed)
-    cohort = {}
-    for i, key in enumerate(keys):
-        rows = vs.synthetic_visit_rows(
-            key, n_visits=n_visits, seed=seed + i, **rows_kwargs
-        )
-        rows["count"] = rng.poisson(scenario(rows, total=total).expected).astype(float)
-        cohort[key] = vs.synthetic_cohort_rows(rows, kind)
-    return cohort
 
 
 def _history_rows(model: str, n_visits: int = 60, seed: int = 1) -> pd.DataFrame:
@@ -238,9 +209,9 @@ def test_each_step_adds_exactly_its_term() -> None:
 
 def _cohort(kind: str, stops=None, events=None, port=None) -> vr.CohortRows:
     return vr.cohort_rows(
-        _stop_table() if stops is None else stops,
-        _events() if events is None else events,
-        _port_experiences() if port is None else port,
+        hand_stop_table() if stops is None else stops,
+        hand_events() if events is None else events,
+        hand_port_experiences() if port is None else port,
         kind=kind,
         excluded_intervals=EXCLUDED,
         bin_s=BIN_S,
@@ -369,7 +340,8 @@ def test_a_rewarded_visit_without_a_pump_onset_is_refused() -> None:
 
 
 def test_cohort_counts_on_the_hand_built_session() -> None:
-    """The hand-built session of ``test_visit_design`` in 0.1 s bins.
+    """The hand-built session (``tests/support/_visit_design_session.py``) in
+    0.1 s bins.
 
     The two kinds share one risk set: 48 in-visit bins for each. Every bin
     has ``rew``, so B4's rows are the 48 bins and the SWR kind's 4 starts,
@@ -404,12 +376,12 @@ def test_no_bin_is_dropped_for_its_time_since_arrival() -> None:
     and an SWR event at 30.5 s: the 10 bins whose time since arrival is 10 s
     or more stay in the model with the event, each with its true time since
     arrival."""
-    stops = _stop_table()
+    stops = hand_stop_table()
     stops.loc[stops["stop_id"] == 104, "stop_end"] = 31.0
     stops.loc[stops["overlapping_visit_id"] == 1, "visit_last_poke_out_s"] = 32.0
-    port = _port_experiences()
+    port = hand_port_experiences()
     port.loc[1, "departure_time"] = 32.0
-    events = _events()
+    events = hand_events()
     events.loc[events["well_visit_id"] == 1, "time_until_visit_end_s"] += 8.0
     late = events.iloc[[5]].assign(
         event_start_s=30.5,
@@ -481,16 +453,13 @@ def test_the_clocks_are_on_the_log_axis(c) -> None:
 # --- The fit -------------------------------------------------------------------
 
 
-ANIMAL_FIT = vr.VisitRateSettings(fit_by="animal")
-
-
 def test_reml_chooses_every_curve_and_the_weak_penalty_stays() -> None:
     """At the animal each curve's penalty is chosen by REML in the unit's fit
     and recorded with its edf, the search's path and its score; ``rew``
     keeps the weak penalty (prior SD 2); a curve held at a given value keeps
     it and the others are still chosen. The record names the model, its
     layer, the axis and the rule."""
-    cohort = _planted_cohort(
+    cohort = planted_cohort(
         [("rat", "20200101", "02_r1")], n_visits=40, total=300.0, seed=3, bin_s=0.1
     )
     fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL_FIT)
@@ -538,7 +507,7 @@ def _units_cohort() -> dict:
         for d in range(2)
         for epoch in ("02_r1", "04_r2")
     ]
-    return _planted_cohort(keys, n_visits=25, total=150.0, seed=40, bin_s=0.1)
+    return planted_cohort(keys, n_visits=25, total=150.0, seed=40, bin_s=0.1)
 
 
 def test_an_animals_fit_does_not_depend_on_the_other_animals() -> None:
@@ -658,9 +627,9 @@ def test_a_day_does_not_hold_a_penalty_reml_did_not_choose(entry) -> None:
     changed = dataclasses.replace(
         rat0, log_penalty={**rat0.log_penalty, vr.ARRIVAL_TERM: entry}
     )
-    held, record = vr.held_from_animal(changed, [vr.ARRIVAL_TERM])
+    held, record = held_from(changed, [vr.ARRIVAL_TERM])
     assert held == {} and entry["set"] in record["chosen_by_the_unit"][vr.ARRIVAL_TERM]
-    assert vr.held_from_animal(rat0, [vr.ARRIVAL_TERM])[0] == {
+    assert held_from(rat0, [vr.ARRIVAL_TERM])[0] == {
         vr.ARRIVAL_TERM: rat0.log_penalty[vr.ARRIVAL_TERM]["log_penalty"]
     }
     animal_fit = direct._replace(
@@ -691,7 +660,7 @@ def test_a_unit_without_a_reward_leaves_out_the_reward_effect_curve() -> None:
     is inactive; its reward effect is NaN; the run of that session alone
     fits, and so does a run where no unit has a reward."""
     keys = [("rat0", "20200101", "02_r1"), ("rat1", "20200101", "02_r1")]
-    cohort = _planted_cohort(
+    cohort = planted_cohort(
         keys, n_visits=30, total=200.0, seed=7, bin_s=0.1, p_reward=0.0
     )
     lone = {keys[0]: cohort[keys[0]]}
@@ -712,7 +681,7 @@ def test_a_unit_with_no_omission_visit_is_fitted_and_counted() -> None:
     the pump only with those before it, and where those rows end the
     penalty sets the curve. The fit runs; the counts say there is no
     omission visit, in the record and beside each point of the curve."""
-    cohort = _planted_cohort(
+    cohort = planted_cohort(
         [("rat", "20200101", "02_r1")],
         n_visits=40,
         total=400.0,
@@ -741,7 +710,7 @@ def test_rew_is_the_mean_reward_effect_over_the_rewarded_bins() -> None:
     (coefficient plus curve) at their times, to rounding. The rows that give
     the reward effect (``reward_effect_rows``) are the difference of two
     design rows that differ only in ``rew``."""
-    cohort = _planted_cohort(
+    cohort = planted_cohort(
         [("rat", "20200101", "02_r1")], n_visits=40, total=400.0, seed=9, bin_s=0.1
     )
     fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
@@ -833,7 +802,7 @@ def test_the_planted_curves_are_recovered() -> None:
     the data are (0.05 to 10 s since arrival; 0.05 to 3 s before leaving),
     to a tolerance of 0.05; the reward effect is flat within its band."""
     keys = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
-    cohort = _planted_cohort(
+    cohort = planted_cohort(
         keys, n_visits=120, total=3000.0, seed=11, length_s=(1.5, 12.0)
     )
     settings = vr.VisitRateSettings(fit_by="animal")
@@ -880,7 +849,7 @@ def test_a_later_start_of_the_reward_effect_shows_in_its_curve() -> None:
         return scenarios._from_curves(rows, CLOCKS, later, total=total)
 
     keys = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
-    cohort = _planted_cohort(
+    cohort = planted_cohort(
         keys,
         n_visits=120,
         total=3000.0,
@@ -950,7 +919,7 @@ def test_a_sharp_rise_and_drop_need_the_log_axis_and_reml() -> None:
         return scenarios._from_curves(rows, SHARP, later, total=total)
 
     keys = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
-    cohort = _planted_cohort(
+    cohort = planted_cohort(
         keys,
         n_visits=120,
         total=20000.0,
@@ -1011,20 +980,16 @@ def mgcv_rate_unit() -> dict[tuple, vr.CohortRows]:
     rate for the mgcv comparison, drawn forward: a refractory dip after a
     past SWR event, a rise of the SWR rate after arrival and a reward effect
     of +0.5 on it."""
-    from tests.analysis.replay_models.rate.test_event_kind_model import (
-        drawn_session,
-    )
-
     planted = Planted(
         log_rate={"SWR": np.log(1.5), "No SWR": np.log(0.6)},
-        self_kernel={"SWR": lambda lag: -1.5 * np.exp(-np.asarray(lag) / 0.3)},
+        self_kernel={"SWR": DIP},
     )
 
     def effect(visit, t, rew):
         return np.array([-1.0 * np.exp(-t / 0.5) + 0.5 * rew, 0.0])
 
     sessions = [
-        drawn_session(
+        simulate_session(
             ("rat", f"2020010{day + 1}", "02_r1"),
             n_visits=100,
             seed=300 + day,
@@ -1079,7 +1044,7 @@ def test_the_cohort_counts_join_each_record() -> None:
     """Each unit's record holds its sessions' cohort counts summed, the
     model's counts and the counts along each axis."""
     keys = [("rat", "20200101", "02_r1"), ("rat", "20200101", "04_r2")]
-    cohort = _planted_cohort(keys, n_visits=20, total=100.0, seed=5, bin_s=0.1)
+    cohort = planted_cohort(keys, n_visits=20, total=100.0, seed=5, bin_s=0.1)
     fit = vr.fit_visit_rate(
         cohort, model="B2", kind="SWR", settings=vr.VisitRateSettings(fit_by="day")
     )
@@ -1107,7 +1072,7 @@ def test_a_unit_that_cannot_identify_the_lag_curve_is_not_fitted() -> None:
     the reason ``lag_curve_not_identified`` and its rows counted (not a fit
     of no rows); a unit with varied outcomes beside it is fitted."""
     keys = [("rat0", "20200101", "02_r1"), ("rat1", "20200101", "02_r1")]
-    cohort = _planted_cohort(keys, n_visits=30, total=150.0, seed=9, bin_s=0.1)
+    cohort = planted_cohort(keys, n_visits=30, total=150.0, seed=9, bin_s=0.1)
     same = cohort[keys[0]]
     cohort[keys[0]] = vs.synthetic_cohort_rows(
         same.rows.assign(**dict.fromkeys(vr.PAST_OUTCOME_COLUMNS, 0.5)), "SWR"
@@ -1218,7 +1183,7 @@ def test_a_slope_the_model_lacks_reads_as_no_value() -> None:
     """``slope_readings`` of a slope the model does not have gives NaN for
     every unit (with the reason), as its docstring says, not an error."""
     keys = [("rat", "20200101", "02_r1")]
-    cohort = _planted_cohort(keys, n_visits=20, total=100.0, seed=5, bin_s=0.1)
+    cohort = planted_cohort(keys, n_visits=20, total=100.0, seed=5, bin_s=0.1)
     fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL_FIT)
     table = vr.slope_readings(fit, vr.VALUE)
     assert len(table) == 1

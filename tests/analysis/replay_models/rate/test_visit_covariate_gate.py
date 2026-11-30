@@ -136,6 +136,32 @@ def test_the_curve_bases_are_the_models():
     np.testing.assert_allclose(beyond[0], beyond[1])  # clamped at 100
 
 
+def test_the_curve_bases_equal_the_model_terms_bases_by_hand():
+    """Each gate basis equals the basis of the model's own ``Smooth`` built
+    by hand: the drift's ``DRIFT_BASIS`` on the visit index, a count's
+    ``COUNT_BASES`` on ``log(1 + n)``, each clamped and constrained to sum to
+    zero over the rows given."""
+    from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+
+    x = np.r_[np.arange(0.0, 150.0), 400.0]
+    bases = model_curve_bases()
+    lo, hi, n = vr.DRIFT_BASIS
+    np.testing.assert_allclose(
+        bases[vr.TRIAL](x),
+        PSplineBasis(lo, hi, n).constrained(np.clip(x, lo, hi)).design,
+        rtol=0,
+        atol=1e-12,
+    )
+    for column in vr.COUNT_TERMS.values():
+        lo, hi, n = vr.COUNT_BASES[column]
+        by_hand = (
+            PSplineBasis(np.log1p(lo), np.log1p(hi), n)
+            .constrained(np.log1p(np.clip(x, lo, hi)))
+            .design
+        )
+        np.testing.assert_allclose(bases[column](x), by_hand, rtol=0, atol=1e-12)
+
+
 def test_recording_day_index_counts_days_within_animal():
     visits = pd.DataFrame(
         {

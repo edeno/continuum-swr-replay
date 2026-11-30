@@ -19,6 +19,7 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     evaluate_contrast,
 )
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.regression.sessions import NOT_FITTED
 from continuum_swr_replay.analysis.regression.terms import build_design
 from continuum_swr_replay.analysis.regression.units import unit_summary
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
@@ -39,8 +40,10 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     unit_estimands,
 )
 from continuum_swr_replay.analysis.shared_statistics import estimand_summary
+from tests.support._visit_rate_cohorts import planted_cohort
 
-CLOCKS = scenarios.PlantedClocks(
+#: This file's clocks: a slow rise after arrival and a drop before leaving.
+RISE_CLOCKS = scenarios.PlantedClocks(
     arrival=lambda s: 1.5 * (1.0 - np.exp(-np.asarray(s) / 1.5)),
     leaving=lambda u: -1.0 * np.exp(-np.asarray(u) / 0.3),
 )
@@ -63,18 +66,18 @@ def cohort(make_visit_rows, cohort_of):
     """Three sessions with counts from a constant ratio of 1.3 (3000 expected
     events each), and a fourth
     with no event (0.1 s bins)."""
-    rng = np.random.default_rng(5)
-    out = {}
-    for i in range(3):
-        key = (f"rat{i}", "20200101", "02_r1")
-        rows = make_visit_rows(
-            key, n_visits=40, seed=60 + i, length_s=(1.5, 12.0), bin_s=0.1
-        )
-        truth = scenarios.constant_ratio(
-            rows, CLOCKS, log_ratio=np.log(1.3), total=3000
-        )
-        rows["count"] = rng.poisson(truth.expected).astype(float)
-        out[key] = cohort_of(rows, "SWR")
+    keys = [(f"rat{i}", "20200101", "02_r1") for i in range(3)]
+    out = planted_cohort(
+        keys,
+        n_visits=40,
+        total=3000,
+        seed=5,
+        rows_seed=60,
+        clocks=RISE_CLOCKS,
+        log_ratio=np.log(1.3),
+        length_s=(1.5, 12.0),
+        bin_s=0.1,
+    )
     key = ("rat0", "20200102", "02_r1")
     out[key] = cohort_of(make_visit_rows(key, n_visits=20, seed=70, bin_s=0.1), "SWR")
     return out
@@ -193,40 +196,36 @@ def test_a_curve_a_model_lacks_is_refused(cohort) -> None:
     assert set(clock_curves(fit, seed=0)["term"]) == {vr.ARRIVAL_TERM}
 
 
-def _two_days(make_visit_rows, cohort_of) -> dict:
+def _two_days() -> dict:
     """Two animals of two days, each day two sessions, counts from a constant
     ratio of 1.3."""
-    rng = np.random.default_rng(9)
-    out = {}
-    for a in range(2):
-        for d in range(2):
-            for epoch in ("02_r1", "04_r2"):
-                key = (f"rat{a}", f"2020010{d}", epoch)
-                rows = make_visit_rows(
-                    key,
-                    n_visits=30,
-                    seed=len(out) + 90,
-                    length_s=(1.5, 12.0),
-                    bin_s=0.1,
-                )
-                truth = scenarios.constant_ratio(
-                    rows, CLOCKS, log_ratio=np.log(1.3), total=400
-                )
-                rows["count"] = rng.poisson(truth.expected).astype(float)
-                out[key] = cohort_of(rows, "SWR")
-    return out
+    keys = [
+        (f"rat{a}", f"2020010{d}", epoch)
+        for a in range(2)
+        for d in range(2)
+        for epoch in ("02_r1", "04_r2")
+    ]
+    return planted_cohort(
+        keys,
+        n_visits=30,
+        total=400,
+        seed=9,
+        rows_seed=90,
+        clocks=RISE_CLOCKS,
+        log_ratio=np.log(1.3),
+        length_s=(1.5, 12.0),
+        bin_s=0.1,
+    )
 
 
 @pytest.mark.parametrize(
     ("fit_by", "n_units"), [("session", 8), ("day", 4), ("animal", 2)]
 )
-def test_unit_estimands_at_each_unit(
-    make_visit_rows, cohort_of, fit_by, n_units
-) -> None:
+def test_unit_estimands_at_each_unit(fit_by, n_units) -> None:
     """One row per unit, keyed by the unit; each value is the contrast mapped
     onto the unit's coefficients by name (the baseline copies are not read);
     the summary is ``unit_summary`` at the unit."""
-    cohort = _two_days(make_visit_rows, cohort_of)
+    cohort = _two_days()
     settings = dataclasses.replace(SETTINGS, fit_by=fit_by)
     fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=settings)
     values = unit_estimands(fit)
@@ -269,10 +268,10 @@ def test_unit_estimands_at_each_unit(
     assert summary.loc[(COEF, DIFFERENCE), "estimate"] == pytest.approx(0.1)
 
 
-def test_values_of_mixed_units_are_refused(make_visit_rows, cohort_of) -> None:
+def test_values_of_mixed_units_are_refused() -> None:
     """Records of a day and of an animal are not reduced together; a fit
     whose records are of another unit than its setting is refused."""
-    cohort = _two_days(make_visit_rows, cohort_of)
+    cohort = _two_days()
     tables = []
     for fit_by in ("day", "animal"):
         settings = dataclasses.replace(SETTINGS, fit_by=fit_by)
@@ -530,8 +529,8 @@ def test_the_clock_curves_recover_the_planted_shape(cohort) -> None:
         <= fitted["high"] - fitted["low"] + 1e-12
     ).all()
     planted = {
-        vr.ARRIVAL: (CLOCKS.arrival, 0.3, 5.0),
-        vr.LEAVING: (CLOCKS.leaving, 0.0, 1.5),
+        vr.ARRIVAL: (RISE_CLOCKS.arrival, 0.3, 5.0),
+        vr.LEAVING: (RISE_CLOCKS.leaving, 0.0, 1.5),
     }
     keys = ["animal", "session_date", "epoch", "term"]
     n_checked = 0
@@ -851,10 +850,10 @@ def test_the_spread_over_days_by_hand() -> None:
         spread_over_days(_made_up_curves("animal", FIVE))
 
 
-def test_the_spread_over_days_of_a_coefficient(make_visit_rows, cohort_of) -> None:
+def test_the_spread_over_days_of_a_coefficient() -> None:
     """The coefficient of ``rew`` of day fits: per animal the days' mean and
     SD, read from the unit table (simulation)."""
-    cohort = _two_days(make_visit_rows, cohort_of)
+    cohort = _two_days()
     settings = dataclasses.replace(SETTINGS, fit_by="day")
     fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=settings)
     values = unit_estimands(fit)
@@ -1026,6 +1025,8 @@ def reasons_fit():
         synthetic_visit_rows,
     )
 
+    # Its own loop: each session has its own chance of a reward, and
+    # ``planted_cohort`` gives every session the same row arguments.
     rng = np.random.default_rng(5)
     cohort = {}
     for i, p_reward in enumerate((0.6, 0.6, 0.0)):
@@ -1039,7 +1040,7 @@ def reasons_fit():
             p_reward=p_reward,
         )
         truth = scenarios.constant_ratio(
-            rows, CLOCKS, log_ratio=np.log(1.3), total=2000
+            rows, RISE_CLOCKS, log_ratio=np.log(1.3), total=2000
         )
         rows["count"] = rng.poisson(truth.expected).astype(float)
         cohort[key] = synthetic_cohort_rows(rows, "SWR")
@@ -1079,7 +1080,7 @@ def test_every_unit_table_says_why_a_value_is_missing(reasons_fit) -> None:
         finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
         assert ((table["why_no_value"] == "") == finite).all(), name
         assert table["why_no_value"].map(vr.no_value_reason).notna().all(), name
-    not_kept = f"{vr.FIT_NOT_KEPT}: {vr.NOT_FITTED}; no_events"
+    not_kept = f"{vr.FIT_NOT_KEPT}: {NOT_FITTED}; no_events"
     rew = _why(tables["rew"])
     assert rew[NO_EVENT] == not_kept
     assert rew[NO_REWARD] == f"{vr.COEFFICIENT_LEFT_OUT}: support: {vr.REWARD}"

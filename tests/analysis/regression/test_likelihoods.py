@@ -544,3 +544,34 @@ def test_the_mean_of_each_family() -> None:
     first = np.exp(eta[:2]) / np.exp(eta[:2]).sum()
     second = np.exp(eta[2:]) / np.exp(eta[2:]).sum()
     np.testing.assert_allclose(shares, np.r_[first, second], rtol=1e-15)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_each_rows_log_likelihood_by_hand(name: str) -> None:
+    """``log_likelihood`` is each row's full log probability: the Poisson's
+    with ``-log y!``, the Bernoulli's, the Gaussian's with its constant, and
+    under the grouped softmax ``y log p`` (in any order of the rows)."""
+    from scipy.special import gammaln, logsumexp
+
+    lik, _, y, aux, eta = _case(name)
+    got = lik.log_likelihood(y, eta, aux)
+    if name == "poisson":
+        mu = np.exp(eta + aux)
+        expected = y * np.log(mu) - mu - gammaln(y + 1.0)
+    elif name == "bernoulli":
+        p = 1.0 / (1.0 + np.exp(-eta))
+        expected = y * np.log(p) + (1.0 - y) * np.log1p(-p)
+    elif name == "gaussian":
+        expected = -((y - eta) ** 2) / (2 * aux) - 0.5 * np.log(2 * np.pi * aux)
+    else:
+        expected = np.concatenate(
+            [y[aux == g] * (eta[aux == g] - logsumexp(eta[aux == g])) for g in range(4)]
+        )
+        order = np.random.default_rng(0).permutation(N_ROWS)
+        np.testing.assert_allclose(
+            lik.log_likelihood(y[order], eta[order], aux[order]),
+            expected[order],
+            rtol=1e-12,
+        )
+    assert got.shape == (N_ROWS,)
+    np.testing.assert_allclose(got, expected, rtol=1e-12, atol=1e-14)

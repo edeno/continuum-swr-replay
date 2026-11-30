@@ -40,7 +40,10 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
 - `s(lag, by = H_self)`, `s(lag, by = H_other)`: the event history (below).
 
 An animal's fit chooses each curve's stiffness by REML; a day's (or a session's) fit holds the stiffness
-its animal's fit chose (lead, 2026-11-29, 14:47: "Animal stiffness"), and keeps its own coefficients. The
+its animal's fit chose (lead, 2026-11-29, 14:47: "Animal stiffness"), and keeps its own coefficients.
+The loop over the units, each unit's design (built on its own rows by the series' builder) and this rule
+are the shared fitter's (`regression.sessions.fit_units`, `sessions.PENALTY_RULES`); the rate
+simulation fits by the same code. The
 coefficient of `rew` (and of every simple term that is read) has the weak penalty, a Normal prior of mean
 0 and SD 2 (the weak penalty is the lead's decision, D25 of the plan; the value 2 is the author's
 choice). The bands of a unit are conditional on the chosen stiffness (no correction for its choice),
@@ -236,8 +239,9 @@ animal pool their sessions (events over at-risk seconds, so each session weighs 
 the author's choice, over the other form considered, a mean of the session or day rates, which weighs every
 session alike. Over the
 animals, `summarize_plain_rates` gives the mean of the animals' rates with the t interval over the animals
-(`units.unit_summary` at the animal; at a day, the animal-balanced mean of the days' rates). A unit with no
-at-risk second has no rate and is counted; a kind with no unit has a row with no value. The real rates are
+(`units.summarize_units` at the animal; at a day, the animal-balanced mean of the days' rates). A unit with no
+at-risk second has no rate and is counted (`n_units_without_value`, `n_without_value_no_at_risk_time`); a
+kind with no unit has a row with every entry and no value. The real rates are
 not computed yet.
 
 ## The drop before leaving that the event rule gives
@@ -400,8 +404,10 @@ bins, visits), where a value can exist.
   number of the others and their reasons are beside it (`n_session_folds_with_gain`,
   `n_session_folds_without_gain`, `why_no_gain_by_session_fold`). A unit with no such session-fold
   has no gain, with the reason (`why_no_gain`). The summary over animals counts the units without a
-  value by reason, the units whose value comes from only a part of their session-folds, and the
-  session-folds and rows not used.
+  value (`n_units_without_value`) and by reason, one column each (`NO_GAIN_REASONS`:
+  `n_without_value_<reason>`; a unit's reason is the first kind of its `why_no_gain`, else "no held-out
+  event", else "value not finite"), the units whose value comes from only a part of their
+  session-folds, and the session-folds and rows not used.
 
 - The folds (`visit_folds`, `session_folds`), in plain words: in each session the visits, in their
   order in time, are cut into blocks of `block_visits` consecutive visits (the last block may be
@@ -435,10 +441,13 @@ bins, visits), where a value can exist.
   event in its training visits gets none): its held-out rows are then not scored, with the reason, and
   counted. A unit with no training rows in a fold is counted the same way.
 - The score (the author's choice, R18): the Poisson log likelihood of each held-out bin with the exposure
-  offset (with `-log y!`), summed; the gain is the difference of two models' sums over the session-folds
+  offset (with `-log y!`; `Likelihood.log_likelihood`), summed, at the training fit's linear predictor
+  (`terms.Design.linear_predictor`: a coefficient the fit left out adds nothing; any other coefficient
+  that is not finite is an error, never a silent 0); the gain is the difference of two models' sums over the session-folds
   scored in both, in nats and in nats per held-out event.
 - Over units (`gain_summary`, the author's choice): the mean over the animals with the project's interval
-  (`regression.units.unit_summary`; at the day unit each animal weighs once) and the number of animals
+  (`regression.units.summarize_units`, the reduction of every summary of the series; at the day unit each
+  animal weighs once) and the number of animals
   with a positive gain; the counts are summed over the units with a finite value, and the units
   without one are counted. `day_spread` gives the spread over the days inside each animal. Every score
   and gain carries the settings that made it (`n_folds`, `block_visits`, `penalties`).

@@ -3,6 +3,8 @@ without a finite maximum, records."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import jax
 import numpy as np
 import pandas as pd
@@ -18,13 +20,19 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
 )
-from continuum_swr_replay.analysis.regression.record import NoFit
+from continuum_swr_replay.analysis.regression.record import NoFit, PenaltySet
 from continuum_swr_replay.analysis.regression.reml import (
     SessionData,
     fit_at_penalties,
     select_penalties,
 )
-from continuum_swr_replay.analysis.regression.sessions import fit_sessions
+from continuum_swr_replay.analysis.regression.sessions import (
+    NOT_FITTED,
+    UnitNotFitted,
+    fit_sessions,
+    fit_units,
+    held_from,
+)
 from continuum_swr_replay.analysis.regression.simulation import draw_data_set
 from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
@@ -2408,3 +2416,291 @@ def test_a_warm_start_at_the_lower_bound_or_rising_falls_back() -> None:
         found([3.0, hi], [0.0, -1.0], score=2.0), [0, 1]
     )
     assert _warm_start_rejected(found([3.0, 5.0], [0.0, 0.0]), [0, 1]) == ""
+
+
+# --- The units' own designs and the penalty rule (fit_units) --------------------
+
+
+def _two_animal_clock_sessions() -> dict:
+    """Two animals of two days each, the rows of ``_clock_sessions`` with a
+    baseline per session (simulation)."""
+    out = {}
+    for a, animal in enumerate(("a", "b")):
+        for (_, date, epoch), rows in _clock_sessions(2, seed=20 + a).items():
+            out[(animal, date, epoch)] = rows
+    return out
+
+
+def _clock_design(rows: pd.DataFrame, log_penalty: float = 6.0):
+    weak = log_penalty_from_prior_sd(2.0)
+    return build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 10, log_penalty),
+            Slope("r", weak),
+            Offset("exposure"),
+        ],
+        rows,
+        intercept=True,
+        baseline=("(Intercept)",),
+    )
+
+
+def _builder(own):
+    return _clock_design(pd.concat(list(own.values()), ignore_index=True))
+
+
+def test_a_builder_fits_each_unit_with_its_own_design() -> None:
+    """With a builder, each unit is fitted with the design built on its own
+    rows: the same record as a fit of that unit alone with that design; the
+    design comes back beside the record."""
+    sessions = _two_animal_clock_sessions()
+    fits = fit_units(
+        _builder,
+        sessions,
+        Poisson(),
+        model="test",
+        kind="SWR",
+        response="y",
+        unit="unit",
+        table_sha256={},
+        fit_by="animal",
+        reml_terms=("s(clock)",),
+    )
+    assert [f.record.animal for f in fits] == ["a", "b"]
+    for fit in fits:
+        own = {k: v for k, v in sessions.items() if k[0] == fit.record.animal}
+        (alone,) = fit_sessions(
+            _builder(own),
+            own,
+            Poisson(),
+            model="test",
+            kind="SWR",
+            response="y",
+            unit="unit",
+            table_sha256={},
+            fit_by="animal",
+            reml_terms=("s(clock)",),
+        )
+        np.testing.assert_array_equal(fit.record.coef, alone.coef)
+        assert fit.record.log_penalty == alone.log_penalty
+        assert fit.design.coef_names == _builder(own).coef_names
+        assert fit.held == {} and fit.start == {} and fit.held_from is None
+
+
+def test_a_day_holds_the_penalties_its_animal_chose() -> None:
+    """At the day with ``penalties_from`` (the animal fit's records), each day
+    holds the value its animal's fit chose by REML: the same fit as a fit of
+    the day at that fixed value, recorded as held from the animal's fit with
+    the animal's ``at_boundary`` and ``search``; a curve of
+    ``held_log_penalties`` is held at its value in every unit."""
+    sessions = _two_animal_clock_sessions()
+    common = {
+        "model": "test",
+        "kind": "SWR",
+        "response": "y",
+        "unit": "unit",
+        "table_sha256": {},
+    }
+    animal = fit_sessions(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="animal",
+        reml_terms=("s(clock)",),
+        **common,
+    )
+    days = fit_units(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="day",
+        reml_terms=("s(clock)",),
+        penalties_from=animal,
+        **common,
+    )
+    for fit in days:
+        (parent,) = [r for r in animal if r.animal == fit.record.animal]
+        chosen = parent.log_penalty["s(clock)"]
+        entry = fit.record.log_penalty["s(clock)"]
+        assert entry == {
+            "set": PenaltySet.HELD_FROM_ANIMAL,
+            "log_penalty": chosen["log_penalty"],
+            "at_boundary": chosen["at_boundary"],
+            "search": chosen["search"],
+        }
+        assert fit.held == {"s(clock)": chosen["log_penalty"]}
+        assert fit.held_from["held"] == fit.held
+        own = {k: v for k, v in sessions.items() if k[:2] == fit.record.unit_key}
+        (at_value,) = fit_sessions(
+            _clock_design(
+                pd.concat(list(own.values()), ignore_index=True),
+                chosen["log_penalty"],
+            ),
+            own,
+            Poisson(),
+            fit_by="day",
+            **common,
+        )
+        np.testing.assert_allclose(fit.record.coef, at_value.coef, rtol=0, atol=1e-12)
+    given = fit_units(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="day",
+        reml_terms=("s(clock)",),
+        held_log_penalties={"s(clock)": 3.0},
+        penalties_from=animal,
+        **common,
+    )
+    for fit in given:
+        assert fit.record.log_penalty["s(clock)"] == {
+            "set": PenaltySet.HELD,
+            "log_penalty": 3.0,
+        }
+        assert fit.held_from["held"] == {}
+
+
+def test_a_curve_the_animal_did_not_choose_is_chosen_by_the_day() -> None:
+    """A curve whose search did not run in the animal's fit (here: the
+    animal's fit is not kept) is chosen by REML in the day's own fit, and the
+    record says why (``held_from``)."""
+    sessions = _two_animal_clock_sessions()
+    common = {
+        "model": "test",
+        "kind": "SWR",
+        "response": "y",
+        "unit": "unit",
+        "table_sha256": {},
+    }
+    animal = fit_sessions(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="animal",
+        reml_terms=("s(clock)",),
+        **common,
+    )
+    not_kept = [replace(animal[0], status="max_steps"), animal[1]]
+    held, record = held_from(not_kept[0], ["s(clock)"])
+    assert held == {}
+    assert (
+        "no chosen value (max_steps, reml)" in record["chosen_by_the_unit"]["s(clock)"]
+    )
+    days = fit_sessions(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="day",
+        reml_terms=("s(clock)",),
+        penalties_from=not_kept,
+        **common,
+    )
+    sets = {r.unit_key: r.log_penalty["s(clock)"]["set"] for r in days}
+    assert {k: v for k, v in sets.items() if k[0] == "a"} == dict.fromkeys(
+        [k for k in sets if k[0] == "a"], PenaltySet.REML
+    )
+    assert all(v == PenaltySet.HELD_FROM_ANIMAL for k, v in sets.items() if k[0] == "b")
+
+
+def test_a_unit_the_builder_refuses_is_recorded_not_fitted() -> None:
+    """A builder that raises ``UnitNotFitted`` for a unit gives it a record
+    with no coefficients and the message in ``no_fit``; the other units are
+    fitted."""
+    sessions = _two_animal_clock_sessions()
+
+    def builder(own):
+        if next(iter(own))[0] == "a":
+            raise UnitNotFitted("no_known_value: nothing to fit")
+        return _builder(own)
+
+    first, second = fit_units(
+        builder,
+        sessions,
+        Poisson(),
+        model="test",
+        kind="SWR",
+        response="y",
+        unit="unit",
+        table_sha256={"t": "0"},
+        fit_by="animal",
+    )
+    assert first.design is None and first.record.status == NOT_FITTED
+    assert first.record.no_fit == "no_known_value: nothing to fit"
+    assert first.record.coef == [] and first.record.n_rows == 6000
+    assert first.record.n_events == float(
+        sum(v["y"].sum() for k, v in sessions.items() if k[0] == "a")
+    )
+    assert second.record.status == "converged"
+
+
+def test_the_penalty_rule_refuses_what_it_cannot_hold() -> None:
+    """``penalties_from`` is the animal fit of the same model and kind, never
+    given at the animal and naming every animal; a held or start curve is a
+    curve of ``reml_terms``."""
+    sessions = _two_animal_clock_sessions()
+    common = {
+        "response": "y",
+        "unit": "unit",
+        "table_sha256": {},
+        "reml_terms": ("s(clock)",),
+    }
+    animal = fit_sessions(
+        _builder, sessions, Poisson(), model="m", kind="SWR", fit_by="animal", **common
+    )
+    with pytest.raises(ValueError, match="chooses its own penalties"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="m",
+            kind="SWR",
+            fit_by="animal",
+            penalties_from=animal,
+            **common,
+        )
+    with pytest.raises(ValueError, match="fit at the animal of model 'other'"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="other",
+            kind="SWR",
+            fit_by="day",
+            penalties_from=animal,
+            **common,
+        )
+    with pytest.raises(ValueError, match="no fit of the animal b"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="m",
+            kind="SWR",
+            fit_by="day",
+            penalties_from=animal[:1],
+            **common,
+        )
+    with pytest.raises(ValueError, match="not in reml_terms"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="m",
+            kind="SWR",
+            fit_by="day",
+            held_log_penalties={"s(other)": 1.0},
+            **common,
+        )
+
+
+def test_a_design_at_other_log_penalties_is_the_design_built_at_them() -> None:
+    """``Design.with_log_penalties`` gives the design built with the curve's
+    term at that penalty: the same blocks, values and records."""
+    rows = next(iter(_clock_sessions(1, seed=3).values()))
+    moved = _clock_design(rows).with_log_penalties({"s(clock)": 2.5})
+    built = _clock_design(rows, 2.5)
+    np.testing.assert_array_equal(moved.log_penalties, built.log_penalties)
+    assert moved.log_penalty_record() == built.log_penalty_record()
+    assert moved.coef_names == built.coef_names
+    with pytest.raises(ValueError, match="not a penalized smooth"):
+        _clock_design(rows).with_log_penalties({"r": 1.0})

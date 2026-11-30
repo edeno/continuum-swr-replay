@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
-from continuum_swr_replay.analysis.regression.units import unit_summary
+from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.tables.session_keys import (
     FIT_BY_COLUMNS,
     SESSION_COLUMNS,
@@ -38,10 +38,12 @@ from continuum_swr_replay.tables.session_keys import (
 from ..visit_design import EVENT_KINDS
 from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
 
-__all__ = ["COUNT_COLUMNS", "plain_rates", "summarize_plain_rates"]
+__all__ = ["COUNT_COLUMNS", "NO_AT_RISK_TIME", "plain_rates", "summarize_plain_rates"]
 
 #: The counts of each unit's rate.
 COUNT_COLUMNS: tuple[str, ...] = ("events", "at_risk_s", "visits", "bins")
+#: Why a unit has no rate: it has no at-risk second (the one reason).
+NO_AT_RISK_TIME = "no at-risk time"
 
 
 def _session_counts(rows: pd.DataFrame) -> dict[str, float]:
@@ -135,42 +137,34 @@ def summarize_plain_rates(
     -------
     pd.DataFrame
         One row per kind of ``visit_design.EVENT_KINDS`` (SWR, No SWR):
-        ``kind``, the entries of ``units.unit_summary`` (in events per at-risk
-        second), ``n_units_without_value`` (the units with no at-risk
-        second), and the totals of :data:`COUNT_COLUMNS` over every unit. A
-        kind with no unit with a rate (none in ``rates``, or none with
-        at-risk time) has NaN entries and ``n_units`` 0.
+        ``kind``, the entries of ``units.summarize_units`` (``unit_summary``'s,
+        in events per at-risk second; ``n_units_without_value``, the units
+        with no at-risk second, and the same units by their one reason,
+        :data:`NO_AT_RISK_TIME`, ``n_without_value_no_at_risk_time``), and
+        the totals of :data:`COUNT_COLUMNS` over every unit. A kind with no
+        unit with a rate (none in ``rates``, or none with at-risk time) has
+        every entry, NaN, and ``n_units`` 0.
 
     Raises
     ------
     ValueError
         If ``fit_by`` is not a unit.
     """
-    columns = list(fit_by_columns(fit_by))
+    fit_by_columns(fit_by)
     at_level = rates[rates["fit_by"] == fit_by]
     out = []
     for kind in EVENT_KINDS:
         of_kind = at_level[at_level["kind"] == kind]
-        finite = np.isfinite(of_kind["rate"].to_numpy(dtype=float))
-        index = (
-            pd.Index(of_kind[columns[0]], name=columns[0])
-            if len(columns) == 1
-            else pd.MultiIndex.from_frame(of_kind[columns])
-        )
-        values = pd.Series(of_kind["rate"].to_numpy(dtype=float), index=index)
-        summary = (
-            unit_summary(values, fit_by, n_draws=n_draws, seed=seed)
-            if finite.any()
-            else dict.fromkeys(("estimate", "low", "high", "sd"), np.nan)
-            | {"n_animals": 0, "n_units": 0, "fit_by": fit_by}
+        n_without = int((~np.isfinite(of_kind["rate"].to_numpy(dtype=float))).sum())
+        summary = summarize_units(
+            of_kind,
+            fit_by,
+            "rate",
+            n_draws=n_draws,
+            seed=seed,
+            reasons=[NO_AT_RISK_TIME] * n_without,
+            reason_set=(NO_AT_RISK_TIME,),
         )
         totals = {c: of_kind[c].sum() for c in COUNT_COLUMNS}
-        out.append(
-            {
-                "kind": kind,
-                **summary,
-                "n_units_without_value": int((~finite).sum()),
-                **totals,
-            }
-        )
+        out.append({"kind": kind, **summary, **totals})
     return pd.DataFrame(out)

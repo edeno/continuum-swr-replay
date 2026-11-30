@@ -26,88 +26,57 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     copy_name,
 )
+from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_scenarios as scenarios,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
-    AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
-    UNCERTAINTY,
     VALUE,
 )
 from tests.support._event_history_simulation import (
     Planted,
+    drawn_cohort,
     simulate_session,
     simulated_cohort,
 )
-
-ANIMAL = vr.VisitRateSettings(fit_by="animal")
-DAY = vr.VisitRateSettings(fit_by="day")
-KEYS = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
-CLOCKS = scenarios.PlantedClocks(
-    arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
-    leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
+from tests.support._visit_rate_cohorts import (
+    ANIMAL,
+    DAY,
+    KEYS,
+    planted_cohort,
 )
 
 
-def _with_covariates(rows: pd.DataFrame, seed: int, missing=()) -> pd.DataFrame:
-    """Synthetic visit covariates, one value per visit (the visits of
-    ``missing`` have no qvals row)."""
-    rng = np.random.default_rng(seed)
-    visit = rows[vr.UNIT].to_numpy(dtype=int)
-    n = int(visit.max()) + 1
-    value = rng.uniform(0.2, 0.8, n)
-    uncert = rng.uniform(0.01, 0.08, n)
-    since_rule = (np.arange(n) % 40).astype(float)
-    after_rule = (np.arange(n) >= 40).astype(float)
-    entry = np.r_[True, rng.random(n - 1) < 0.15]
-    entry[1:3] = False
-    entry[3] = True
-    start = np.maximum.accumulate(np.where(entry, np.arange(n), 0))
-    since_patch = (np.arange(n) - start).astype(float)
-    after_patch = (start > 0).astype(float)
-    reason = np.full(n, None, dtype=object)
-    for m in missing:
-        value[m] = uncert[m] = since_rule[m] = after_rule[m] = np.nan
-        reason[m] = "session_final_visit"
-    return rows.assign(
-        **{
-            VALUE: value[visit],
-            UNCERTAINTY: uncert[visit],
-            SINCE_RULE_CHANGE: since_rule[visit],
-            AFTER_RULE_CHANGE: after_rule[visit],
-            SINCE_PATCH_SWITCH: since_patch[visit],
-            AFTER_PATCH_SWITCH: after_patch[visit],
-            "qvals_missing_reason": reason[visit],
-        }
-    )
+def _without_true_value(cohort: dict) -> dict:
+    """The cohort with no ``true_value`` column (these tests do not read
+    it)."""
+    return {
+        key: dataclasses.replace(rows, rows=rows.rows.drop(columns="true_value"))
+        for key, rows in cohort.items()
+    }
 
 
 def _cohort(effect=None, *, n_visits=80, total=2500.0, seed=0, missing=(), keys=KEYS):
     """Sessions of synthetic bins whose counts are drawn from the clocks, a
-    reward ratio of 1.5 and ``effect(rows)`` (a log rate added to every bin)."""
-    rng = np.random.default_rng(seed)
-    cohort = {}
-    for i, key in enumerate(keys):
-        rows = vs.synthetic_visit_rows(key, n_visits=n_visits, seed=seed + i, bin_s=0.1)
-        rows = _with_covariates(rows, seed + 10 + i, missing)
-        expected = scenarios.constant_ratio(
-            rows, CLOCKS, log_ratio=float(np.log(1.5)), total=total
-        ).expected
-        if effect is not None:
-            expected = expected * np.exp(effect(rows))
-        rows["count"] = rng.poisson(expected).astype(float)
-        cohort[key] = vs.synthetic_cohort_rows(rows, "SWR")
-    return cohort
+    reward ratio of 1.5 and ``effect(rows)`` (a log rate added to every bin),
+    with visit covariates (the first patch switch at visit 3)."""
+    cohort = planted_cohort(
+        keys,
+        n_visits=n_visits,
+        total=total,
+        seed=seed,
+        effect=effect,
+        covariates={"missing": missing, "first_switch": 3},
+        bin_s=0.1,
+    )
+    return _without_true_value(cohort)
 
 
 def _folds(cohort, heldout=None):
@@ -123,7 +92,7 @@ def test_the_pointwise_log_likelihood_by_hand():
     exposure = np.array([1.0, 0.5, 2.0])
     mu = np.array([1.0, 1.0, 2.0 * np.exp(-1.0)])
     expected = y * np.log(mu) - mu - gammaln(y + 1)
-    got = rc.pointwise_log_likelihood(Poisson(), y, eta, np.log(exposure))
+    got = Poisson().log_likelihood(y, eta, np.log(exposure))
     np.testing.assert_allclose(got, expected, rtol=1e-12)
     # Three bins by hand: -1, log 1 - 1, 2 log(2 / e) - 2 / e - log 2.
     np.testing.assert_allclose(
@@ -134,7 +103,7 @@ def test_the_pointwise_log_likelihood_by_hand():
     p = 1.0 / (1.0 + np.exp(-eta))
     yb = np.array([0.0, 1.0, 1.0])
     np.testing.assert_allclose(
-        rc.pointwise_log_likelihood(Bernoulli(), yb, eta),
+        Bernoulli().log_likelihood(yb, eta, None),
         yb * np.log(p) + (1 - yb) * np.log1p(-p),
         rtol=1e-12,
     )
@@ -312,14 +281,11 @@ def test_held_out_rows_are_scored_on_the_training_constants_not_their_own():
 
 
 def _history_cohort(n_visits=60, seed=5) -> dict:
-    sessions = [
-        simulate_session(key, n_visits=n_visits, seed=seed + i)
-        for i, key in enumerate(KEYS[:2])
-    ]
-    return {
-        key: dataclasses.replace(rows, rows=_with_covariates(rows.rows, seed + 10 + i))
-        for i, (key, rows) in enumerate(simulated_cohort(sessions, "SWR").items())
-    }
+    return _without_true_value(
+        drawn_cohort(
+            KEYS[:2], seed=seed, n_visits=n_visits, covariates={"first_switch": 3}
+        )
+    )
 
 
 def _names(cohort, model) -> list[str]:
@@ -700,6 +666,24 @@ def test_a_term_the_fit_made_inactive_adds_nothing_to_the_score():
     np.testing.assert_allclose(scored, _expected(record, rows, TWO[0], sd), rtol=1e-10)
 
 
+def test_a_coefficient_not_finite_that_the_fit_did_not_leave_out_is_refused():
+    """The score reads a coefficient as 0 only when the fit lists it as left
+    out; any other coefficient that is not finite is an error, not a silent
+    0 (the same rule as the series checks)."""
+    design, record, parts = _two_session_fit(binary=True)
+    rows = parts[TWO[0]].iloc[:50].assign(z=1.0)
+    coef = list(record.coef)
+    coef[record.coef_names.index("x")] = np.nan
+    broken = dataclasses.replace(record, coef=coef)
+    with pytest.raises(ValueError, match="not left out"):
+        rc.score_rows(design, broken, rows, TWO[0], Poisson(), "count")
+    unexplained = dataclasses.replace(
+        record, left_out={k: v for k, v in record.left_out.items() if k != "z"}
+    )
+    with pytest.raises(ValueError, match=r"\['z'\] are not finite"):
+        rc.score_rows(design, unexplained, rows, TWO[0], Poisson(), "count")
+
+
 def test_the_two_models_of_a_gain_must_have_the_same_held_out_rows():
     scores = pd.DataFrame([_score("big", 0, -10.0), _score("small", 0, -11.0)])
     scores.loc[1, "n_bins"] = 9
@@ -883,7 +867,7 @@ def test_the_summary_at_the_day_unit_weighs_each_animal_once():
     (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert row.estimate == pytest.approx(0.1)
     assert row.n_animals_positive == 1
-    assert row.n_events == 40.0 and row.n_units_not_finite == 1
+    assert row.n_events == 40.0 and row.n_units_without_value == 1
 
 
 def test_the_summary_counts_the_units_without_a_gain_by_reason():
@@ -917,11 +901,15 @@ def test_the_summary_counts_the_units_without_a_gain_by_reason():
         }
     )
     (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
-    assert row.n_units_not_finite == 2
-    assert json.loads(row.units_not_finite_by_reason) == {
-        "own term not in the fit": 1,
-        "no held-out event": 1,
+    assert row.n_units_without_value == 2
+    assert {r: getattr(row, without_value_column(r)) for r in rc.NO_GAIN_REASONS} == {
+        rc.NOT_SCORED: 0,
+        rc.TERM_NOT_FITTED: 1,
+        rc.SHARED_TERM_DIFFERS: 0,
+        rc.NO_HELD_OUT_EVENT: 1,
+        rc.GAIN_NOT_FINITE: 0,
     }
+    assert "units_not_finite_by_reason" not in row._fields
     assert row.n_units_part_of_session_folds == 1
     assert row.n_session_folds == 25
     assert row.n_session_folds_with_gain == 18
@@ -977,8 +965,11 @@ def test_a_fit_without_the_own_term_gives_no_gain_not_zero():
     assert row.n_events == 0.0 and row.n_bins == 0
     gains = rc.heldout_gains(scores, [RULE_CHANGE_GAIN])
     (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
-    assert summary.n_animals == 0 and summary.n_units_not_finite == 1
-    assert json.loads(summary.units_not_finite_by_reason) == {rc.NO_GAIN_KINDS[1]: 1}
+    assert summary.n_animals == 0 and summary.n_units_without_value == 1
+    assert summary.n_without_value_own_term_not_in_the_fit == 1
+    # No unit has a value: every entry of the summary is there, NaN.
+    assert np.isnan(summary.estimate) and np.isnan(summary.day_p)
+    assert summary.n_units == 0 and summary.n_animals_same_sign == 0
 
 
 def test_a_unit_gain_is_over_the_session_folds_where_the_own_term_is_fitted():

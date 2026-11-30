@@ -10,14 +10,12 @@ fitted number here is a simulation number.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
@@ -32,27 +30,22 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     reward_effect_curves,
     unit_estimands,
 )
-from tests.analysis.replay_models.rate.test_visit_rate_covariates import (
-    _with_covariates,
-)
 from tests.support._event_history_simulation import (
+    DIP,
+    EXCITATION,
     KINDS,
+    Effect,
     Planted,
-    _forward,
-    _visits,
     session_tables,
     simulate_session,
 )
+from tests.support._visit_rate_cohorts import ANIMAL as ANIMAL_FIT
+from tests.support._visit_rate_cohorts import DAY as DAY_FIT
+from tests.support._visit_rate_cohorts import with_visit_covariates
 
-ANIMAL_FIT = vr.VisitRateSettings(fit_by="animal")
-DAY_FIT = vr.VisitRateSettings(fit_by="day")
 KEY = ("rat", "20200101", "02_r1")
 
-#: Effect = (visit index, time since arrival at the step's left edge (s),
-#: rew 0/1 there) -> the log rate ratio of each kind (in the order of KINDS).
-Effect = Callable[[int, float, float], np.ndarray]
-
-#: The visit covariates of a drawn session (``_with_covariates``), by column.
+#: The visit covariates of a drawn session (``with_visit_covariates``), by column.
 COVARIATES = (
     vr.VALUE,
     vr.UNCERTAINTY,
@@ -66,63 +59,16 @@ COVARIATES = (
 
 
 def visit_covariates(n_visits: int, seed: int) -> pd.DataFrame:
-    """Synthetic covariates of each visit (``_with_covariates``: a rule
+    """Synthetic covariates of each visit (``with_visit_covariates``: a rule
     change every 40 visits, the first patch switch at visit 3)."""
     frame = pd.DataFrame({"well_visit_id": np.arange(n_visits)})
-    return _with_covariates(frame, seed, first_switch=3).set_index("well_visit_id")
+    return with_visit_covariates(frame, seed, first_switch=3).set_index("well_visit_id")
 
 
 def _attach(rows: pd.DataFrame, covariates: pd.DataFrame) -> pd.DataFrame:
     """``rows`` with each row's visit's covariates."""
     visit = rows["well_visit_id"].to_numpy(dtype=int)
     return rows.assign(**{c: covariates[c].to_numpy()[visit] for c in COVARIATES})
-
-
-def drawn_session(
-    key: tuple[str, str, str],
-    *,
-    n_visits: int,
-    seed: int,
-    planted: Planted,
-    effect: Effect | None = None,
-    gap_s: tuple[float, float] = (5.0, 15.0),
-):
-    """One session drawn forward as ``simulate_session`` draws it, with the
-    log rate ratios ``effect`` added at each step's left edge (``rew`` 1 at
-    or after the visit's pump onset, as the model reads it)."""
-    rng = np.random.default_rng(seed)
-    rewarded, arrival, departure, _ = _visits(rng, n_visits, 0.5, 0.6, gap_s)
-    table_seed = int(rng.integers(2**31))
-    # the pump onsets depend on the table seed only, not on the events
-    onset = (
-        session_tables(key, arrival, departure, rewarded, [], seed=table_seed)
-        .port_experiences["reward_on_time"]
-        .to_numpy(dtype=float)
-    )
-    rows = []
-    for visit in range(n_visits):
-        modulation = None
-        if effect is not None:
-
-            def modulation(
-                left: float, v: int = visit, a: float = arrival[visit]
-            ) -> np.ndarray:
-                rew = float(np.isfinite(onset[v]) and left >= onset[v] - 1e-9)
-                return np.asarray(effect(v, left - a, rew), dtype=float)
-
-        rows += [
-            (start, end, is_swr, visit)
-            for start, end, is_swr in _forward(
-                rng,
-                arrival[visit],
-                departure[visit],
-                planted,
-                RATE_BIN_S,
-                (0.06, 0.5),
-                modulation=modulation,
-            )
-        ]
-    return session_tables(key, arrival, departure, rewarded, rows, seed=table_seed)
 
 
 def _reward(ratio: dict[str, float]) -> Effect:
@@ -566,16 +512,6 @@ def test_the_readings_over_animals_and_the_scales_of_a_kind_fit() -> None:
 # --- The kind model is the difference of the rate models -----------------------------
 
 
-def _dip(lag):
-    """A refractory dip."""
-    return -1.5 * np.exp(-np.asarray(lag) / 0.3)
-
-
-def _excitation(lag):
-    """An excitation."""
-    return 1.0 * np.exp(-np.asarray(lag) / 0.15)
-
-
 def _reward_effect(t):
     """The SWR rate's planted reward effect: large just after arrival."""
     return 2.0 * np.exp(-np.asarray(t, dtype=float) / 0.7)
@@ -599,8 +535,8 @@ VALUE_SLOPE = 1.5
 #: since arrival on No SWR only: :func:`planted_cohort`).
 PLANTED = Planted(
     log_rate={"SWR": np.log(0.7), "No SWR": np.log(0.6)},
-    self_kernel={"SWR": _dip},
-    cross_kernel={"SWR": _excitation},
+    self_kernel={"SWR": DIP},
+    cross_kernel={"SWR": EXCITATION},
 )
 
 
@@ -623,7 +559,7 @@ def planted_cohort(seed: int, n_visits: int = 150):
             return np.array([swr, _arrival_effect(t)])
 
         sessions.append(
-            drawn_session(
+            simulate_session(
                 key,
                 n_visits=n_visits,
                 seed=1000 * seed + day,
@@ -926,7 +862,7 @@ def test_kind_curve_is_the_difference_of_the_rate_curves(seed) -> None:
                 strict=True,
             )
         )
-        planted = {"SWR": _dip, "No SWR": _excitation}
+        planted = {"SWR": DIP, "No SWR": EXCITATION}
         for term in (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
             curve = tables[term]
             values = planted[labels[term]](curve["point"].to_numpy())
@@ -939,7 +875,7 @@ NULL_SEEDS = (21, 22, 23)
 
 def _sessions(planted, reward, *, seed, n_visits=150, days=2, gap_s=(0.5, 3.0)):
     return [
-        drawn_session(
+        simulate_session(
             ("rat", f"2020010{day}", "02_r1"),
             n_visits=n_visits,
             seed=1000 * seed + day,
@@ -961,8 +897,8 @@ def test_with_the_same_planted_terms_the_kind_curves_cover_zero() -> None:
     of the 9 curves (each band has a nominal 5 % chance not to)."""
     planted = Planted(
         log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.5)},
-        self_kernel={"SWR": _dip, "No SWR": _excitation},
-        cross_kernel={"SWR": _excitation, "No SWR": _dip},
+        self_kernel={"SWR": DIP, "No SWR": EXCITATION},
+        cross_kernel={"SWR": EXCITATION, "No SWR": DIP},
     )
     outside = 0
     for seed in NULL_SEEDS:
@@ -1071,8 +1007,8 @@ def mgcv_unit() -> dict[tuple, vr.CohortRows]:
     """One synthetic unit (one animal, two days) for the mgcv comparison."""
     planted = Planted(
         log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.6)},
-        self_kernel={"SWR": _dip},
-        cross_kernel={"SWR": _excitation},
+        self_kernel={"SWR": DIP},
+        cross_kernel={"SWR": EXCITATION},
     )
     sessions = _sessions(
         planted, {"SWR": 0.7, "No SWR": -0.3}, seed=9, n_visits=100, gap_s=(5.0, 15.0)

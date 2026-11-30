@@ -15,11 +15,11 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
     check_in_visit_timing,
 )
 from scripts.replay_models.rate import check_visit_covariate_collinearity as mod
-from tests.analysis.replay_models.test_visit_design import (
+from tests.support._visit_design_session import (
     EXCLUDED,
     SESSION,
-    _port_experiences,
-    _stop_table,
+    hand_port_experiences,
+    hand_stop_table,
 )
 
 
@@ -69,9 +69,9 @@ def _qvals() -> pd.DataFrame:
 def test_session_visits_on_a_hand_built_session():
     """From the stops to one row per visit, with the model's outcome columns
     at the visit's first bin and the products of the outcome and the value."""
-    stops = _stop_table().astype(dict.fromkeys(SESSION, str))
+    stops = hand_stop_table().astype(dict.fromkeys(SESSION, str))
     visits, counts = mod.session_visits(
-        stops, _qvals(), EXCLUDED, experiences_of=lambda key: _port_experiences()
+        stops, _qvals(), EXCLUDED, experiences_of=lambda key: hand_port_experiences()
     )
     assert visits["well_visit_id"].tolist() == [0, 1]
     np.testing.assert_array_equal(visits[mod.OUTCOME], [0.0, 1.0])
@@ -89,10 +89,13 @@ def test_each_session_counts_its_excluded_intervals():
     """A session absent from the excluded-time table has no excluded time (the
     table has no row for a session without artifacts); each session's counts
     say how many intervals it took, so the sessions with none are counted."""
-    stops = _stop_table().astype(dict.fromkeys(SESSION, str))
+    stops = hand_stop_table().astype(dict.fromkeys(SESSION, str))
     for excluded, expected in ((EXCLUDED, 1), (EXCLUDED.iloc[:0], 0)):
         _, counts = mod.session_visits(
-            stops, _qvals(), excluded, experiences_of=lambda key: _port_experiences()
+            stops,
+            _qvals(),
+            excluded,
+            experiences_of=lambda key: hand_port_experiences(),
         )
         assert counts[0]["n_excluded_intervals"] == expected
 
@@ -100,9 +103,12 @@ def test_each_session_counts_its_excluded_intervals():
 def test_an_excluded_session_that_matches_no_stop_session_is_refused():
     """An excluded-time key that is no session of the stop table (here a date
     of another dtype) would leave its session with no excluded time: refused."""
-    stops = _stop_table().astype(dict.fromkeys(SESSION, str))
+    stops = hand_stop_table().astype(dict.fromkeys(SESSION, str))
     excluded = EXCLUDED.assign(session_date=int(SESSION["session_date"]))
     with pytest.raises(ValueError, match="no session of the stop table"):
         mod.session_visits(
-            stops, _qvals(), excluded, experiences_of=lambda key: _port_experiences()
+            stops,
+            _qvals(),
+            excluded,
+            experiences_of=lambda key: hand_port_experiences(),
         )
