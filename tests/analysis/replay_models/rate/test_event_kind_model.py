@@ -495,7 +495,6 @@ def test_every_kind_model_is_built_with_the_rate_designs_constants() -> None:
         assert record.model_settings["covariate_scale"] == unit["covariate_scale"]
 
 
-@pytest.mark.slow
 def test_the_joint_kind_model_fits_and_its_readings_run() -> None:
     """The joint model of the kind converges at the animal on a small
     synthetic cohort, with every term; the readings of the question terms
@@ -709,6 +708,35 @@ def centering_identities(fit, cohort) -> dict[str, tuple[float, float, float]]:
     }
 
 
+def planted_rate_terms(swr_fit, sessions, covariates) -> dict[str, tuple]:
+    """The SWR rate fit's value slope and rule-change level (one unit) with
+    their standard errors and what was planted: the value slope per raw unit
+    against :data:`VALUE_SLOPE`, and the level against the mean of the
+    planted effect after a rule change (:func:`_rule_effect`) over the unit's
+    bins where the curve applies (each bin once), the mean that the level is
+    by its centering. Returns name -> (estimate, se, planted)."""
+    (record,) = swr_fit.records
+    cohort = _rate_cohort(sessions, "SWR", covariates)
+    own = {
+        k: vr.model_rows(c.rows, swr_fit.spec, swr_fit.settings)[0]
+        for k, c in cohort.items()
+    }
+    prepared, _ = vr.unit_rows(
+        own,
+        swr_fit.spec,
+        swr_fit.settings,
+        covariate_scale=record.model_settings["covariate_scale"],
+    )
+    bins = pd.concat(list(prepared.values()), ignore_index=True)
+    applies = vr.APPLIES[vr.SINCE_RULE_CHANGE]
+    level = _mean_over(bins[bins[applies] == 1], vr.SINCE_RULE_CHANGE, _rule_effect)
+    (value,) = vr.slope_readings(swr_fit, vr.VALUE).itertuples()
+    return {
+        vr.VALUE: (value.per_raw_unit, value.se_per_raw_unit, VALUE_SLOPE),
+        applies: (*_coefficient(record, applies), level),
+    }
+
+
 def _coefficient(record, column: str) -> tuple[float, float]:
     j = record.coef_names.index(column)
     return float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
@@ -750,27 +778,32 @@ COMPARED = (vr.REWARD, vr.APPLIES[vr.SINCE_RULE_CHANGE], vr.VALUE)
 #: of the two rate fits (:func:`gaps`), for each curve in units of its median
 #: kind standard error (not each point's: a centered curve's standard error is
 #: near zero where it crosses its center), for a coefficient in its own
-#: standard error. The scale was simulated: eight data sets of this test's
-#: design (seeds 11 to 18; ``.claude/research/2026-11-20-regression-prototypes/
-#: rate_event_kind/difference_scale.py``, log ``difference_scale.log``). The
-#: gap is not much smaller than one kind standard error: its SD over the data
-#: sets was, by point, a median of 0.3 to 0.9 and at most 1.0 to 2.7 for the
-#: curves, and 0.16 to 0.67 for the coefficients; the largest gap was 3.9
-#: (reward effect), 4.0 (arrival), 1.9 (leaving), 3.0 (past SWR), 6.6 (past
-#: No SWR), 1.4 (rew), 0.7 (rule level) and 0.37 (value). The three fits
-#: read the same events, but each chooses its own penalties and the kind fit
-#: reads only the bins with a start. Each bound is 1.5 times that largest
-#: gap: a guard against a gross break of the identity, not a test of it at
-#: the scale of the noise; the exact identities of the constants
-#: (:func:`centering_identities`) bind the definition.
+#: standard error. The scale was simulated on data sets of this test's design,
+#: the joint model at the animal and at the day, on the code with the history
+#: read at each bin's first at-risk instant: seeds 1 and 2 (this test's) and
+#: 11 to 16 (``.claude/research/2026-11-20-regression-prototypes/
+#: rate_event_kind_gap_bounds/gap_bounds.py``, log ``gap_bounds_summary.log``;
+#: the research folder is not tracked by git). The largest gap over the eight
+#: seeds and both units was 5.2 (reward effect), 4.9 (arrival), 2.5
+#: (leaving), 3.1 (past SWR), 3.9 (past No SWR), 1.67 (rew), 1.39 (rule
+#: level) and 0.43 (value). The three fits read the same events, but each
+#: chooses its own penalties and the kind fit reads only the bins with a
+#: start. Each bound is the smaller of about 1.5 times that largest gap and
+#: the earlier bound (1.5 times the largest gap of an earlier study, seeds 11
+#: to 18 at the animal on the code before that history rule,
+#: ``rate_event_kind/difference_scale.py``): only past No SWR is tightened
+#: (from 10.0); the rule level's bound is 2.1, 1.5 times the largest gap of
+#: the newer study (1.39; the earlier bound, 1.0, was below it). A guard against a gross break of the
+#: identity, not a test of it at the scale of the noise; the exact identities
+#: of the constants (:func:`centering_identities`) bind the definition.
 GAP_BOUNDS = {
     "reward": 6.0,
     vr.ARRIVAL_TERM: 6.0,
     vr.LEAVING_TERM: 3.0,
     ek.PAST_SWR_TERM: 4.5,
-    ek.PAST_NO_SWR_TERM: 10.0,
+    ek.PAST_NO_SWR_TERM: 5.8,
     vr.REWARD: 2.0,
-    vr.APPLIES[vr.SINCE_RULE_CHANGE]: 1.0,
+    vr.APPLIES[vr.SINCE_RULE_CHANGE]: 2.1,
     vr.VALUE: 0.6,
 }
 
@@ -841,6 +874,12 @@ def test_kind_curve_is_the_difference_of_the_rate_curves(seed) -> None:
     - The planted history curves are within the kind curves' simultaneous
       bands, the value slope within 2 SE of the planted one, and
       ``past_kind`` names each history curve by the planted kind.
+    - The SWR rate fit recovers its own planted terms (at the animal): the
+      value slope (per raw unit) and the rule-change level (the mean of the
+      planted effect after a change over the bins where it applies) within 3
+      SE (:func:`planted_rate_terms`). Over the seeds of the gap study (1, 2
+      and 11 to 16) the z of the value slope was -0.80 to 2.23 and of the
+      level -0.87 to 0.77, so 2 SE would fail on one seed in eight.
 
     Not asserted: that the planted reward effect is within the kind's band.
     In seed 2 it is not, from 2.8 s on and at the first 0.04 s, and the No
@@ -875,6 +914,10 @@ def test_kind_curve_is_the_difference_of_the_rate_curves(seed) -> None:
             assert abs(over_events - coefficient) > 1e-3, name
         (reading,) = vr.slope_readings(kind, vr.VALUE).itertuples()
         assert abs(reading.per_raw_unit - VALUE_SLOPE) < 2 * reading.se_per_raw_unit
+        for name, (b, se, truth) in planted_rate_terms(
+            swr, sessions, covariates
+        ).items():
+            assert abs(b - truth) < 3 * se, (name, b, se, truth)
         tables = curve_tables(kind)
         labels = dict(
             zip(
@@ -934,24 +977,27 @@ def test_with_the_same_planted_terms_the_kind_curves_cover_zero() -> None:
     assert outside <= 2
 
 
-@pytest.mark.slow
 def test_the_records_hold_the_row_count_identity_and_the_readings_count_events() -> (
     None
 ):
     """Per unit (each day, the penalties held from the animal's fit): the
     kind model's rows are the SWR and No SWR rate models' counted starts and
     its design rows are their bins; the record holds both numbers; the
-    readings carry the events of each kind along each axis, and the history
-    curves name the past event's kind."""
+    readings carry the events of each kind along each axis. At B1 on 20
+    visits a day: the identities do not depend on the model's terms. The
+    history curves' labels by the past event's kind are read on B6 fits in
+    ``test_kind_curve_is_the_difference_of_the_rate_curves`` (each label
+    against its planted curve) and
+    ``test_the_readings_over_animals_and_the_scales_of_a_kind_fit``."""
     planted = Planted(log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.6)})
-    sessions = _sessions(planted, {"SWR": 0.4}, seed=5, n_visits=60, gap_s=(5.0, 15.0))
+    sessions = _sessions(planted, {"SWR": 0.4}, seed=5, n_visits=20, gap_s=(5.0, 15.0))
     kind = _converged(
-        ek.fit_event_kind(_kind_cohort(sessions), model="B6", settings=DAY_FIT)
+        ek.fit_event_kind(_kind_cohort(sessions), model="B1", settings=DAY_FIT)
     )
     rate = {
         k: _converged(
             vr.fit_visit_rate(
-                _rate_cohort(sessions, k), model="B6", kind=k, settings=DAY_FIT
+                _rate_cohort(sessions, k), model="B1", kind=k, settings=DAY_FIT
             )
         )
         for k in KINDS
@@ -969,8 +1015,8 @@ def test_the_records_hold_the_row_count_identity_and_the_readings_count_events()
         # the fitter's n_events is the response's sum: the SWR events
         assert record.n_events == counts["starts_swr"]
         assert record.model_settings["penalty_rule"] == "held from the animal's fit"
-        assert record.model_settings["parent"] == "B4"
-        entry = record.log_penalty[vr.HISTORY_SELF_TERM]
+        assert record.model_settings["parent"] == "B0"
+        entry = record.log_penalty[vr.ARRIVAL_TERM]
         assert entry["set"] == "held from the animal's fit"
     table = axis_count_table(kind)
     assert {"swr_events", "no_swr_events", "visits"} <= set(table.columns)
@@ -980,18 +1026,13 @@ def test_the_records_hold_the_row_count_identity_and_the_readings_count_events()
         mine = arrival[arrival["session_date"] == record.session_date]
         assert mine["swr_events"].sum() == record.cohort_counts["starts_swr"]
         assert mine["no_swr_events"].sum() == record.cohort_counts["starts_no_swr"]
-    effect = reward_effect_curves(kind, seed=0)
+    clocks = clock_curves(kind, seed=0)
     assert {
         "swr_events_rewarded_after_pump",
         "no_swr_events_omission",
         "visits_rewarded_before_pump",
-    } <= set(effect.columns)
-    history = history_curves(kind, seed=0)
-    labels = history.drop_duplicates("term").set_index("term")["past_kind"]
-    assert labels[ek.PAST_SWR_TERM] == "SWR"
-    assert labels[ek.PAST_NO_SWR_TERM] == "No SWR"
-    assert {"swr_events", "no_swr_events", "pairs"} <= set(history.columns)
-    assert (history["kind"] == ek.KIND).all()
+    } <= set(clocks.columns)
+    assert (clocks["kind"] == ek.KIND).all()
 
 
 # --- Agreement with mgcv ------------------------------------------------------------

@@ -243,7 +243,10 @@ def test_every_model_of_the_table_builds_on_a_synthetic_unit():
 @pytest.mark.slow
 def test_the_joint_model_fits_on_a_small_synthetic_cohort():
     """One joint fit at the animal converges, and its record names every
-    term of the model."""
+    term of the model. Nothing is planted on a question's term (the events
+    are drawn with a constant rate and no history): every read coefficient
+    (``rew``, ``value``, ``rew:value``, ``uncert`` and the two levels after a
+    change) is within 3 SE of 0."""
     fit = vr.fit_visit_rate(
         _history_cohort(n_visits=80), model="joint", kind="SWR", settings=NEUTRAL
     )
@@ -253,6 +256,11 @@ def test_the_joint_model_fits_on_a_small_synthetic_cohort():
     assert not record.model_settings["terms_left_out"]
     curves = vr.curve_terms(vr.model_terms("joint", NEUTRAL))
     assert set(curves) <= set(record.log_penalty)
+    read = (vr.REWARD, VALUE, vr.REW_X_VALUE, UNCERTAINTY, *vr.APPLIES.values())
+    for column in read:
+        j = record.coef_names.index(column)
+        b, se = record.coef[j], np.sqrt(record.vcov[j][j])
+        assert np.isfinite(se) and abs(b) < 3 * se, (column, b, se)
 
 
 @pytest.mark.parametrize("question", ["Q-rule-change", "Q-patch-switch"])
@@ -603,6 +611,66 @@ def test_an_independent_covariate_does_not_move_rew_in_q_surprise():
     assert abs(rew - _coef(b4, vr.REWARD)[0]) < rew_se
 
 
+def _drift(trial):
+    """A slow drift over the session: the log rate rises by 0.8 over 100
+    visits."""
+    return 0.8 * (np.asarray(trial, dtype=float) / 100.0 - 0.5)
+
+
+def _drifting_cohort(uncertainty_slope: float, seed: int) -> dict:
+    """Three sessions of 100 visits with the planted :func:`_drift` and, per
+    unit of uncertainty, ``uncertainty_slope``; each visit's uncertainty rises
+    with its visit index (0.01 to 0.06 over the session) plus a uniform part
+    (0 to 0.03), so it is correlated with the drift."""
+
+    def uncertain(rows, seed):
+        rng = np.random.default_rng(seed + 100)
+        trial = rows.drop_duplicates("well_visit_id")[vr.TRIAL].to_numpy(dtype=float)
+        visit_uncert = 0.01 + 0.05 * trial / 100.0 + rng.uniform(0.0, 0.03, trial.size)
+        visit = rows["well_visit_id"].to_numpy(dtype=int)
+        return rows.assign(**{UNCERTAINTY: visit_uncert[visit]})
+
+    rng = np.random.default_rng(seed)
+    cohort = {}
+    for i, key in enumerate(KEYS):
+        rows = vs.synthetic_visit_rows(key, n_visits=100, seed=seed + i, bin_s=0.1)
+        rows = uncertain(_with_covariates(rows, seed + 10 + i), seed + i)
+        expected = scenarios.constant_ratio(
+            rows, CLOCKS, log_ratio=LOG_RATIO, total=3000.0
+        ).expected * np.exp(
+            _drift(rows[vr.TRIAL]) + uncertainty_slope * rows[UNCERTAINTY]
+        )
+        rows["count"] = rng.poisson(expected).astype(float)
+        cohort[key] = vs.synthetic_cohort_rows(rows, "SWR")
+    return cohort
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("truth", [0.0, 10.0])
+def test_a_drift_correlated_with_uncertainty_biases_it_without_the_drift(truth):
+    """A slow drift over the session (:func:`_drift`) with an uncertainty that
+    rises over the session, and an uncertainty slope of ``truth`` (0: none).
+    Q-uncertainty, without the drift, reads the drift as uncertainty: its
+    slope is more than 3 SE from the truth. Q-uncertainty-drift, with the
+    drift's curve, reads the truth within 3 SE. Measured (simulation, per raw
+    unit, estimate (SE); Q-uncertainty, then Q-uncertainty-drift): truth 0,
+    seed 101: 12.2 (0.66), -0.78 (1.27); truth 10: 22.2 (0.52), 11.8 (0.97).
+    Seeds 102 to 104 gave the same picture (Q-uncertainty 10.9 to 12.4 with
+    truth 0 and 21.0 to 21.5 with truth 10; Q-uncertainty-drift within 1.8 SE
+    of the truth in all six)."""
+    cohort = _drifting_cohort(truth, seed=101)
+    without = vr.fit_visit_rate(
+        cohort, model=vr.on_b4("Q-uncertainty"), kind="SWR", settings=NEUTRAL
+    )
+    with_drift = vr.fit_visit_rate(
+        cohort, model=vr.on_b4("Q-uncertainty-drift"), kind="SWR", settings=NEUTRAL
+    )
+    biased, biased_se = _coef(without, UNCERTAINTY)
+    estimate, se = _coef(with_drift, UNCERTAINTY)
+    assert abs(estimate - truth) < 3 * se
+    assert biased - truth > 3 * biased_se
+
+
 # --- Units that cannot be fitted, the readings of a slope -------------------------
 
 
@@ -683,12 +751,16 @@ def test_a_slope_is_read_on_each_scale():
 def test_the_lag_drift_and_count_curves_carry_their_counts(question, read, axis, point):
     """Each point of the curve carries the visits, bins and at-risk seconds
     of its cell in each state, as the count table has them, and the curve
-    has a value in the unit (simulation)."""
+    has a value in the unit (simulation). Nothing is planted on the curve's
+    covariate: its simultaneous band holds zero at every point."""
     fit = vr.fit_visit_rate(
         _cohort(seed=62), model=vr.on_b4(question), kind="SWR", settings=NEUTRAL
     )
     curves = read(fit)
     assert curves["estimate"].notna().all() and curves["term"].notna().all()
+    assert ((curves["low"] <= 0) & (curves["high"] >= 0)).all(), curves[
+        ["estimate", "low", "high"]
+    ]
     counts = axis_count_table(fit)
     counts = counts[counts["axis"] == axis]
     for state, of_state in counts.groupby("state"):

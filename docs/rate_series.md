@@ -548,6 +548,12 @@ gam(is_swr ~ <terms>, family = binomial)
   clock curves are centered over the bins here and over the events in mgcv, which moves only a constant
   between a curve and the baselines. The reward-effect curve is not in that check: mgcv has no plain form
   of its constraint.
+- The rate model has the same kind of check: one synthetic unit of B5 without the reward-effect curve
+  (Poisson with the exposure offset, session baselines, both clock curves, the weakly penalized `rew`,
+  the same-kind history sum held at zero at 5 s) fitted by mgcv (`gam(..., family = poisson, method =
+  "REML")`) gives the same edf, `rew` and curves to 1e-5
+  (`test_visit_rate.py::test_the_rate_model_matches_mgcv`; the fixture is made by
+  `.claude/research/2026-11-20-regression-prototypes/rate_b5_mgcv/compare_b5_to_mgcv.py`).
 - Not built here: the held-out score of the kind model.
 
 ### The models of the kind

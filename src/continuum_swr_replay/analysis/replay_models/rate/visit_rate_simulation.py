@@ -555,8 +555,9 @@ def shaped_clocks(kind: str, curves: pd.DataFrame) -> sc.PlantedClocks:
     """The planted arrival and leaving curves of a kind, shaped like the
     stored model-free curves (module docstring): each clock's event starts
     and at-risk seconds summed over the animals, smoothed by
-    :func:`smoothed_log_rate` (:data:`SMOOTHING`), and centered (any constant
-    is the session's baseline).
+    :func:`smoothed_log_rate` (:data:`SMOOTHING`). The curves are log rates,
+    not centered: the simulation scales each session to its event total, so a
+    curve's constant does not matter.
 
     Parameters
     ----------

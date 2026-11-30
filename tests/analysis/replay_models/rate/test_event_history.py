@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
@@ -294,7 +295,15 @@ def _excitation(lag):
     return 1.0 * np.exp(-np.asarray(lag) / 0.15)
 
 
-def _cohort(planted=None, *, seed: int, n_visits: int = 150, animals=("rat",), **draw):
+def _cohort(
+    planted=None,
+    *,
+    seed: int,
+    n_visits: int = 150,
+    animals=("rat",),
+    kind: str = "SWR",
+    **draw,
+):
     sessions = [
         simulate_session(
             (animal, f"2020010{day}", "02_r1"),
@@ -306,30 +315,33 @@ def _cohort(planted=None, *, seed: int, n_visits: int = 150, animals=("rat",), *
         for a, animal in enumerate(animals)
         for day in range(2)
     ]
-    return simulated_cohort(sessions, "SWR")
+    return simulated_cohort(sessions, kind)
 
 
-def _fit(cohort, model="B6", settings=ANIMAL_FIT):
-    fit = vr.fit_visit_rate(cohort, model=model, kind="SWR", settings=settings)
+def _fit(cohort, model="B6", settings=ANIMAL_FIT, kind="SWR"):
+    fit = vr.fit_visit_rate(cohort, model=model, kind=kind, settings=settings)
     assert all(r.status == CONVERGED and not r.no_fit for r in fit.records)
     return fit
 
 
 @pytest.mark.slow
-def test_a_planted_dip_and_excitation_are_recovered() -> None:
+@pytest.mark.parametrize("kind", ["SWR", "No SWR"])
+def test_a_planted_dip_and_excitation_are_recovered(kind) -> None:
     """A refractory dip of the same kind and an excitation by the other kind
-    are within the curves' simultaneous bands at every point of the grid, and
-    the bands exclude zero at the short lags where the planted effects are
-    large. The visits are 0.5 to 3 s apart, so history that crossed visits
-    would reach the next visit."""
+    (planted on both kinds) are within the curves' simultaneous bands at
+    every point of the grid, in the rate model of each kind, and the bands
+    exclude zero at the short lags where the planted effects are large. The
+    visits are 0.5 to 3 s apart, so history that crossed visits would reach
+    the next visit."""
     planted = Planted(
         log_rate={"SWR": np.log(1.0), "No SWR": np.log(1.0)},
         self_kernel={"SWR": _dip, "No SWR": _dip},
         cross_kernel={"SWR": _excitation, "No SWR": _excitation},
     )
-    cohort = _cohort(planted, seed=1, gap_s=(0.5, 3.0))
+    cohort = _cohort(planted, seed=1, gap_s=(0.5, 3.0), kind=kind)
     assert starts_not_at_risk(cohort) <= MAX_LOST_STARTS  # a bounded rate
-    curves = history_curves(_fit(cohort), seed=0)
+    curves = history_curves(_fit(cohort, kind=kind), seed=0)
+    assert (curves["kind"] == kind).all()
     for term, truth in zip(TERMS, (_dip, _excitation), strict=True):
         curve = curves[curves["term"] == term]
         lag = curve["lag_s"].to_numpy()
@@ -369,13 +381,25 @@ def test_with_nothing_planted_the_curves_are_flat() -> None:
     assert np.mean(shortest) > -2.0 / np.sqrt(len(NULL_SEEDS))
 
 
-@pytest.mark.slow
+#: The history term alone with the session baselines: the term whose design
+#: (the basis and its zero at 5 s) the unit tests read, without the clock
+#: curves, whose independence of other units is bound at B3
+#: (``test_visit_rate.py::test_an_animals_fit_does_not_depend_on_the_other_animals``).
+HISTORY_ONLY = vr.SeriesModel(
+    "history only", "base", "", ("session", "s(lag, by = H_self)"), None
+)
+
+
 def test_a_units_history_fit_does_not_depend_on_other_units() -> None:
-    """An animal's B5 fit is the same alone and beside another animal."""
-    both = _cohort(seed=2, n_visits=60, animals=("rat", "mouse"))
+    """An animal's fit of the history term (a planted dip, so its penalty is
+    chosen inside the bounds) is the same alone and beside another animal:
+    its coefficients and its chosen penalty."""
+    planted = Planted(self_kernel={"SWR": _dip})
+    both = _cohort(planted, seed=2, n_visits=40, animals=("rat", "mouse"))
     alone = {k: v for k, v in both.items() if k[0] == "rat"}
-    together = {r.animal: r for r in _fit(both, "B5").records}
-    (single,) = _fit(alone, "B5").records
+    together = {r.animal: r for r in _fit(both, HISTORY_ONLY).records}
+    (single,) = _fit(alone, HISTORY_ONLY).records
+    assert not single.log_penalty[vr.HISTORY_SELF_TERM]["at_boundary"]
     np.testing.assert_allclose(together["rat"].coef, single.coef, rtol=1e-8, atol=1e-10)
     assert (
         together["rat"].log_penalty[vr.HISTORY_SELF_TERM]
@@ -532,11 +556,19 @@ def test_a_sharp_kernel_is_resolved_to_the_bin_with_fine_draws() -> None:
     -0.07 over seeds 1 to 3 (standard error about 0.09), against +0.04,
     -0.08 and -0.01 with draws in the model's own bins; the curve stays
     positive and is recovered from 0.1 s on (inside the simultaneous band).
-    The test pins the error in [-0.5, 0.05] on one seed (6 sessions of 150
-    visits)."""
+    The bin's average predicts the error: at each grid lag ``l`` under 15 ms,
+    ``log`` of the mean of ``exp(k(l + u))`` over ``u`` in one bin (the
+    at-risk time taken as the whole bin) is below ``k(l)`` by 0.15 to 0.19
+    (mean 0.17). The test asks for the mean error against that average under
+    15 ms within 2.5 standard errors (one seed: 6 sessions of 150 visits; the
+    bound is in the fit's own standard errors, not a fixed interval)."""
     lag, curve, error = _fine_curve(_sharp, 6, 0.6)
     shortest = lag < 0.015
-    assert -0.5 <= error[shortest].mean() <= 0.05
+    u = np.linspace(0.0, RATE_BIN_S, 301)
+    averaged = np.log(np.exp(_sharp(lag[shortest, None] + u)).mean(axis=1))
+    against = curve["estimate"].to_numpy()[shortest] - averaged
+    se = curve["se"].to_numpy()[shortest]
+    assert abs(against.mean()) <= 2.5 * se.mean(), (against, se)
     assert (curve["estimate"].to_numpy()[shortest] > 0.5).all()
     later = lag > 0.1
     truth = curve["estimate"].to_numpy()[later] - error[later]
