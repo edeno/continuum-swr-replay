@@ -633,10 +633,34 @@ The stages, in order (each piece is one process step; many workers can run one s
 | `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test and the residual tables |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
 
-Each piece writes its status, `pieces/<stage>/<piece>.json` (ok, or failed with the error and its
-traceback; its time, the process's peak memory and the device). A finished piece is skipped unless
-`--overwrite`; a failed piece runs again; a failed piece does not stop the others. `fit_rate_series.py
-manifest` writes `manifest.json` (what ran, per stage). The readings are made from the stored fits only.
+The rules of resume and failure, as the runner applies them:
+
+- Each piece writes its status, `pieces/<stage>/<piece>.json`: `running` when it starts, then `ok`, or
+  `failed` with the error and its traceback; its start and end, the process's peak memory, the device
+  (the backend JAX computes on, checked against `--device`), the code (`code`: the commit, and
+  `dirty` when a tracked file differs or an untracked file is under `src/` or `scripts/`) and the
+  response. Each output is recorded in the status as it is written, with its size, time and SHA-256.
+- A piece first removes the outputs its last status records (each by its name, with its provenance
+  sidecar and a fit's records), so that a failed rerun leaves no old output to be read.
+- A piece reads a source piece (a fit reads its cohort; a reading, the held-out comparison and the
+  checks read their fit and cohort) only if the source's status is `ok`, it finished before this piece
+  started, and the file is the one its status recorded (the same size and time). Otherwise the reading
+  piece fails, and its error names the source piece.
+- A finished piece is skipped; `--overwrite` runs it again, once per launch. A failed piece runs again;
+  it does not stop the other pieces of its stage, but the stage command then ends with exit status 1,
+  and the launcher's driver stops before the next stage.
+- A summary (`summarize`, `heldout_summary`, `checks_summary`) reads every planned piece of the stages
+  it summarizes and refuses when one is not `ok`, with the list. `--allow-partial` makes a partial
+  summary: every summary table then has `partial` true, `animals_planned` and `animals_read` (the
+  animals all of whose planned pieces are read), and its provenance lists the pieces not read.
+- The plan records the code it was written with (`code`). A run of the real response refuses a dirty
+  tree, at the plan and at every stage, and a commit other than the plan's; any other response warns
+  and records. `manifest.json` lists the distinct code states of the pieces (`code`) beside the plan's.
+- A cohort piece refuses input tables or a session cache whose record differs from the plan's.
+- Every reading and summary table carries `response` and `run_id`, so that a table copied out of its
+  folder still says what it is. The readings are made from the stored fits only.
+- `clear-claims --stale-only` removes the claims of this host whose process is gone (the launcher does
+  this before each stage); a claim of another host is kept.
 
 One animal, one kind, two models, on the CPU:
 
@@ -681,8 +705,19 @@ one A100 (13.7 GB of the card), the joint model 35 min on 4 cores and 5.3 min on
 0.8 GB per kind. The held-out comparison fits each compared model again in each of the 5 folds, so it
 costs several times the fit stage (not measured).
 
-What the runner does not do: a held-out score of the kind model (not built), the checks of the kind
-model (not built), and the kind model's values over the animals (`summarize_estimands` reads the two
-rate kinds and their difference; the kind model's values are in `values` and in their spread over
-days). The held-out comparison of a piece reads one animal's sessions: the folds' rotation starts at
-each session's place among the animal's sessions.
+What the summaries are for the kind model (the rows of `kind` "SWR given an event"):
+`<curve table>__over_animals__<unit>` is `visit_rate_statistics.curve_over_animals` of the kind model's
+unit curves, each on the log-odds scale of SWR against No SWR (for example the clock curves, each
+summing to zero over its unit's bins, and the reward effect, `rew` plus its curve), the mean of the
+animals' curves with the interval over the animals; `<curve table>__spread_over_days` and
+`values__spread_over_days` are `spread_over_days` of the kind model's day fits. These are the readings
+(c) and (d) of the series, which the kind model has as the rate models do. The kind model's simple
+coefficients have no value over the animals: `summarize_estimands` is defined for the two rate kinds and
+their difference, and the runner writes none for one kind. What the lead would have to decide for it:
+whether the kind model's coefficients (`rew` and the slopes, on the log-odds scale) are summarized over
+the animals at all, and if so, with the series' interval over animals (`units.unit_summary`) as each rate
+kind is, or not (the rate kinds' difference already answers the same question by another estimate).
+
+What the runner does not do: a held-out score of the kind model (not built) and the checks of the kind
+model (not built). The held-out comparison of a piece reads one animal's sessions: the folds' rotation
+starts at each session's place among the animal's sessions.
