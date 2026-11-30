@@ -229,13 +229,12 @@ def design_support(
     for term in design.terms:
         if term.kind not in _RULES:
             continue
-        reads = (
-            np.ones(X.shape[0], dtype=bool)
-            if term.reads is None
-            else level_rows[term.reads]
-        )
         (j,) = term.columns
-        counted = _RULES[term.kind](X[reads, j], unit[reads])
+        if term.reads is None:  # every row: the column itself, not a copy
+            counted = _RULES[term.kind](X[:, j], unit)
+        else:
+            reads = level_rows[term.reads]
+            counted = _RULES[term.kind](X[reads, j], unit[reads])
         if term.name in small:
             counted = counted._replace(
                 reason=Removed.TOO_SMALL, size=small.pop(term.name)

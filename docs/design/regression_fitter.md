@@ -1106,6 +1106,24 @@ row count. It is not a proof: XLA can write the same copy as a `copy` to another
 see if the `transpose` went away, and a form whose copy appears only in some programs is
 caught only in those it compiles.
 
+**A design built once for many fits.** `terms.build_design` and `Design.build` take a
+`terms.DesignCache`: each smooth's sum-to-zero constraint on the pooled rows, and each term's columns
+at the rows they are computed on, are kept, keyed by the term without its penalty (which neither
+reads), its level, constraint and scale, and a digest of the values of the columns the term reads at
+those rows (`terms._column_digest`: the bytes of a numeric column, the lengths, missing lists and
+values of a column of lists). A piece is read again only for the same term at rows of the same values
+in the same order, so a design built with the cache is the design built without it, to the bit; the
+pieces kept are read-only arrays, and a design does not keep the cache. Within one fit the cache makes
+the pooled design check and the fit's design read each column once (they were computed twice); across
+fits it shares each column among the models of a unit, the two event kinds and a unit's design and fit
+rows. A design with baseline copies is written in place from the terms' columns (the base design is no
+longer built whole and copied). `sessions.fit_units` takes the cache (`cache`) and, with
+`collinearity=False`, records every active term's collinearity as not measured (NaN, `not_measured`
+`collinearity.NOT_ASKED`) without computing it: for a fit whose readers do not read it (a held-out
+fold fit). The design check over a session's rows reads the design in chunks of rows (no temporary of
+the design's size), and the support rule reads a term judged on every row from the design's column
+itself (no copy): the same counts.
+
 **A session made ready once.** A session's fits at any log penalties (the REML scores
 of a search, its screen, the refits) share one `reml._PreparedSession`, made at the
 session's first fit (`reml._prepared`) and kept on its `SessionData` for the next fits

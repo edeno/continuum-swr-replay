@@ -48,10 +48,12 @@ from .runtime import in_float64
 
 __all__ = [
     "MAX_EXPLAINED",
+    "NOT_ASKED",
     "NOT_VARYING",
     "RANK_TOL",
     "VARIES_TOL",
     "concurvity",
+    "not_measured",
     "separable",
     "term_collinearity",
     "vif",
@@ -73,6 +75,11 @@ VARIES_TOL = 1e-10
 
 #: Why a term that does not vary is not measured.
 NOT_VARYING = "does not vary in the session beyond the intercept"
+
+#: Why no term of a fit is measured: the fit was asked for without its
+#: collinearity record (``sessions.fit_units`` with ``collinearity=False``:
+#: a held-out fold fit, whose score reads the coefficients only).
+NOT_ASKED = "not computed: the fit was asked for without its collinearity record"
 
 
 def weighted_design(
@@ -354,6 +361,25 @@ def _concurvity_by_session(
         intercept=[place[c] for c in projected if c not in copies],
         size=size,
     )
+
+
+def not_measured(
+    beta: np.ndarray, terms: Mapping[str, np.ndarray], reason: str
+) -> dict[str, dict[str, float]]:
+    """The collinearity record of a fit whose terms are not measured: each
+    term with an active column (``beta`` finite there; shape ``(p,)``) has
+    :func:`term_collinearity`'s keys at NaN and ``"not_measured"`` the
+    ``reason``."""
+    active = np.isfinite(beta)
+    out = {}
+    for name, cols in terms.items():
+        cols = np.asarray(cols, dtype=int)
+        n_active = int(active[cols].sum())
+        if not n_active:
+            continue
+        keys = ("r2", "vif") if n_active == 1 else ("observed", "worst", "estimate")
+        out[name] = {key: float("nan") for key in keys} | {"not_measured": reason}
+    return out
 
 
 def separable(collinearity: Mapping[str, Mapping[str, float]]) -> dict[str, bool]:

@@ -127,7 +127,9 @@ row holds an event when its response is above zero (Poisson, Bernoulli), and
 every row does under the softmax and the Gaussian. The edf of a penalized
 simple coefficient is recorded (:func:`_edf`): near 1 the data decide its
 value, near 0 the penalty does. The collinearity of each term is measured at the fit
-(:func:`.collinearity.term_collinearity`).
+(:func:`.collinearity.term_collinearity`), unless the caller asks for the fit
+without it (``collinearity=False``: each term is then recorded as not
+measured, with the reason).
 """
 
 from __future__ import annotations
@@ -141,7 +143,7 @@ import pandas as pd
 
 from continuum_swr_replay.tables.session_keys import FitBy, unit_fields, unit_key
 
-from .collinearity import term_collinearity
+from .collinearity import NOT_ASKED, not_measured, term_collinearity
 from .constants import LOG_PENALTY_BOUNDS
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
 from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
@@ -158,7 +160,7 @@ from .reml import (
     select_penalties,
 )
 from .support import Removed, Support, design_support
-from .terms import Design, DesignTerm, SessionKey
+from .terms import Design, DesignCache, DesignTerm, SessionKey
 
 __all__ = [
     "NOT_FITTED",
@@ -281,6 +283,8 @@ class _Session:
         unit: str,
         name: str,
         reml_terms: frozenset[str] = frozenset(),
+        cache: DesignCache | None = None,
+        collinearity: bool = True,
     ) -> None:
         parts, units, offset = [], [], 0
         read = list(dict.fromkeys([*design.columns, response, unit]))
@@ -296,7 +300,7 @@ class _Session:
         self.keys = [tuple(key) for key in sessions]
         self.session = np.repeat(np.arange(len(parts)), [len(p) for p in parts])
         design = design.for_sessions(self.keys)
-        built = design.build(rows, self.session)
+        built = design.build(rows, self.session, cache)
         self.design, self.lik, self.name = design, lik, name
         self.X, self.offset, self.level_rows = built.X, built.offset, built.level_rows
         self.y = rows[response].to_numpy(dtype=float)
@@ -312,6 +316,7 @@ class _Session:
         self.fitted_with: tuple[SessionData, list[str]] | None = None
         self.X_kept: np.ndarray | None = None  # the rows kept, at the last judge
         self.reml_terms = reml_terms
+        self.collinearity = collinearity
         # The log penalties of the last fit, by term, and the search that
         # chose those of ``reml_terms`` (None when none was run).
         self.log_penalties: dict[str, float] = {}
@@ -848,10 +853,22 @@ def _fit_unit(
     identity: _Identity,
     response: str,
     unit: str,
+    cache: DesignCache | None = None,
+    collinearity: bool = True,
 ) -> FitRecord:
     """One unit's fit and record (the steps of the module docstring)."""
     name = f"{identity.fit_by} {'/'.join(identity.key)}"
-    session = _Session(design, lik, sessions, response, unit, name, identity.reml_terms)
+    session = _Session(
+        design,
+        lik,
+        sessions,
+        response,
+        unit,
+        name,
+        identity.reml_terms,
+        cache,
+        collinearity,
+    )
     first = True
     while True:
         why = session.judge()
@@ -909,7 +926,9 @@ def _record(
         status = str(last.fit.status)
         decrement, n_iter = float(last.fit.newton_decrement), int(last.fit.n_iter)
         beta, vcov = last.fit.beta, last.covariance
-        if refit.fitted:
+        if refit.fitted and not session.collinearity:
+            collinearity = not_measured(beta, design.term_columns, NOT_ASKED)
+        elif refit.fitted:
             # The intercept always; a baseline copy when it is active.
             projected = [
                 j
@@ -926,6 +945,7 @@ def _record(
                 intercept=projected,
                 session_copies=_session_copies(session, beta),
             )
+        if refit.fitted:
             edf = _edf(design, last, block_terms, np.isfinite(beta))
     animal, session_date, epoch = unit_fields(identity.key)
     return FitRecord(
@@ -1150,6 +1170,8 @@ def fit_units(
     held_log_penalties: Mapping[str, float] | None = None,
     start_log_penalties: Mapping[str, float] | None = None,
     penalties_from: Sequence[FitRecord] | None = None,
+    cache: DesignCache | None = None,
+    collinearity: bool = True,
 ) -> list[UnitFit]:
     """Every unit's fit, with the design it was fitted with and how its
     penalties were set, the units in the order of their first session given
@@ -1192,6 +1214,16 @@ def fit_units(
         The records of the fit at the animal of the same model and kind:
         each unit (a day or a session) holds the curves the record of its
         animal chose by REML (:func:`held_from`).
+    cache : DesignCache, optional
+        Each unit's design columns are read from it where computed before at
+        rows of the same values (and kept there): the same numbers
+        (``terms.DesignCache``).
+    collinearity : bool
+        Measure each term's collinearity at the fit (the record's
+        ``collinearity``). False for a fit whose readers do not read it (a
+        held-out fold fit): each active term's entry is then NaN with
+        ``"not_measured"`` saying it was not computed
+        (``collinearity.NOT_ASKED``).
 
     Returns
     -------
@@ -1291,6 +1323,8 @@ def fit_units(
             replace(identity, reml_terms=frozenset(c for c in curves if c not in held)),
             response,
             unit,
+            cache,
+            collinearity,
         )
         if held:
             record = replace(
