@@ -124,7 +124,7 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `generate_figure01.py`, `generate_figure02.py`, `generate_figure03.py`, `generate_figure05.py`, `generate_all_figures.py` (orchestrator).
 - `generate_uncertainty_content_figure.py` — the uncertainty/content story and its diagnostic figures.
 - `generate_supp_*.py`, `generate_event_gallery.py`, `run_event_gallery.sh`.
-- `plot_swr_contrast_coefs.py` — per-animal coefficient forest plots for the `is_swr` rate and content contrast ladders.
+- `plot_swr_contrast_coefs.py` — per-animal coefficient forest plots for the `is_swr` content contrast ladders (arm and patch).
 - `generate_supp_figure01.py` — supplemental figure: the Widloski & Foster detector against the state-space detector in simulation.
 - `generate_supp_figure02.py` — Figure 2's supplement (S2), twelve panels in five rows: the decoder's states calibrated by held-out spikes and MUA in No-Spike; the event rule's sensitivity and the timing table; non-local time against MUA, the HPD coverage, the held-out tetrode gain split by bins with and without spikes, and tetrode participation; the step test at the SWR threshold and the gain outside SWRs away from the SWRs; Figure 2g's traces per animal and the distance of the content from the animal (reads every analyzed epoch's decode frame with `--workers` processes, 4 by default).
 - `generate_inventory_examples.py` — seeded example events from each cell of one inventory comparison run.
