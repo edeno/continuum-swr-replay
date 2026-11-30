@@ -52,6 +52,10 @@ from tests.analysis.replay_models.test_visit_design import (
     _port_experiences,
     _stop_table,
 )
+from tests.support._event_history_simulation import (
+    simulate_session,
+    simulated_cohort,
+)
 
 #: Planted clocks: a fast rise after arrival (time constant 0.3 s) and a drop
 #: in the last half second before leaving.
@@ -61,7 +65,11 @@ CLOCKS = scenarios.PlantedClocks(
 )
 LOG_RATIO = float(np.log(1.5))
 SESSION_FIT = vr.VisitRateSettings(fit_by="session")
-BUILT = ("B0", "B1", "B2", "B3", "B4")
+#: The steps of the base up to the leaving curve (no history).
+CLOCK_STEPS = ("B0", "B1", "B2", "B3", "B4")
+#: The models that build: the base, and the question models whose terms are
+#: built (the reward history, the drift).
+BUILT = (*CLOCK_STEPS, "B5", "B6", "Q-history", "Q-drift")
 
 
 def _planted_cohort(
@@ -92,6 +100,16 @@ def _planted_cohort(
         rows["count"] = rng.poisson(scenario(rows, total=total).expected).astype(float)
         cohort[key] = vs.synthetic_cohort_rows(rows, kind)
     return cohort
+
+
+def _history_rows(model: str, n_visits: int = 60, seed: int = 1) -> pd.DataFrame:
+    """One simulated session's model rows, with events drawn forward (so the
+    bins have past events) and through the cohort step."""
+    session = simulate_session(
+        ("rat", "20200101", "02_r1"), n_visits=n_visits, seed=seed
+    )
+    (rows,) = simulated_cohort([session], "SWR").values()
+    return vr.model_rows(rows.rows, model, SESSION_FIT)[0]
 
 
 def _rows_of(model: str, n_visits: int = 30, seed: int = 1) -> pd.DataFrame:
@@ -147,8 +165,9 @@ def test_the_table_has_the_three_layers() -> None:
 
 
 def test_a_model_with_a_term_not_built_is_refused() -> None:
-    """Only B0 to B4 build; every other model names each term it lacks and
-    what that term needs, and the fit refuses it before reading a row."""
+    """The base (B0 to B6) and the question models of the reward history and
+    the drift build; every other model names each term it lacks and what that
+    term needs, and the fit refuses it before reading a row."""
     built = [m for m in vr.MODELS if _builds(m)]
     assert built == list(BUILT)
     for name, spec in vr.MODELS.items():
@@ -180,20 +199,22 @@ def _design(keys, rows) -> list[str]:
 
 
 def test_each_step_adds_exactly_its_term() -> None:
-    """Each built step's design has exactly its parent's columns and then its
-    own term's; the reward-history and drift terms, the built terms of the
-    question models, add exactly their columns to B4's design."""
-    rows = _rows_of("B4")
+    """Each step of the base has exactly its parent's columns and then its own
+    term's; the reward-history and drift terms, the built terms of the
+    question models, add exactly their columns to B6's design."""
+    rows = _history_rows("B6")
     names = {
         "s(t_arr)": vr.ARRIVAL_TERM,
         "rew": vr.REWARD,
         "s(t_arr, by = rew)": vr.REWARD_EFFECT_TERM,
         "s(t_leave)": vr.LEAVING_TERM,
+        "s(lag, by = H_self)": vr.HISTORY_SELF_TERM,
+        "s(lag, by = H_other)": vr.HISTORY_OTHER_TERM,
         "s(log(lag), by = R_past)": vr.LAG_TERM,
         "s(trial)": vr.DRIFT_TERM,
     }
     assert _design(vr.MODELS["B0"].terms, rows) == ["(Intercept)"]
-    for name in BUILT[1:]:
+    for name in ("B1", "B2", "B3", "B4", "B5", "B6"):
         spec = vr.MODELS[name]
         parent = _design(vr.MODELS[spec.parent].terms, rows)
         child = _design(spec.terms, rows)
@@ -203,16 +224,11 @@ def test_each_step_adds_exactly_its_term() -> None:
         assert added and all(
             n == names[term] or n.startswith(f"{names[term]}.") for n in added
         )
-    lag_rows = vr.model_rows(
-        vs.synthetic_visit_rows(("rat", "20200101", "02_r1"), n_visits=30, seed=1),
-        "B4",
-        SESSION_FIT,
-    )[0]
-    b4 = _design(vr.MODELS["B4"].terms, lag_rows)
+    b6 = _design(vr.MODELS["B6"].terms, rows)
     for term in ("s(log(lag), by = R_past)", "s(trial)"):
-        with_term = _design((*vr.MODELS["B4"].terms, term), lag_rows)
-        assert with_term[: len(b4)] == b4
-        assert all(n.startswith(f"{names[term]}.") for n in with_term[len(b4) :])
+        with_term = _design((*vr.MODELS["B6"].terms, term), rows)
+        assert with_term[: len(b6)] == b6
+        assert all(n.startswith(f"{names[term]}.") for n in with_term[len(b6) :])
 
 
 # --- The outcome --------------------------------------------------------------
@@ -1034,7 +1050,7 @@ def test_one_real_session_of_each_kind() -> None:
         assert default_set == (
             counts["events_selected"] + counts["events_not_at_risk_in_default_set"]
         )
-        for model in BUILT:
+        for model in CLOCK_STEPS:
             fit = vr.fit_visit_rate(
                 {key: rows}, model=model, kind=kind, settings=SESSION_FIT
             )
