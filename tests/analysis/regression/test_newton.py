@@ -806,6 +806,7 @@ def test_no_kernel_copies_the_transposed_design(family: str) -> None:
                 f,
                 f,
                 ranks,
+                np.arange(2),
             )
         for name, lowered in programs.items():
             text = lowered.compile().as_text()

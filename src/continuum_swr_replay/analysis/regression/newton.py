@@ -572,7 +572,7 @@ def penalized_newton(
         A basis of the coefficients the penalty leaves free, whose
         identification by ``X`` is checked before the fit: the unpenalized
         columns and the null spaces of the penalty blocks
-        (:func:`.reml.reml_and_derivatives` passes it). None: the columns
+        (REML passes it, ``reml._PreparedSession``). None: the columns
         where ``S`` is zero, which misses a penalty's null space.
     max_iter : int
         Most Newton steps; the default is ``NEWTON_MAX_STEPS`` as imported.
