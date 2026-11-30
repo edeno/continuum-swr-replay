@@ -8,14 +8,18 @@ each bin's visit). Only the events are drawn; every other step is the
 pipeline's.
 
 In each visit the bins are laid from the first poke-in, as ``visit_timebins``
-lays them. In a bin with left edge ``L`` the rate of kind ``k`` per at-risk
+lays them. By default the draw goes bin by bin: in a bin with left edge ``L``
+the rate of kind ``k`` per at-risk
 second is
 
     exp(log_rate[k] + sum_e self_k(L - end_e) + sum_e cross_k(L - end_e))
 
 over the past events ``e`` of the visit that ended at or before ``L`` within
 ``MAX_LAG_S`` (the first sum over those of kind ``k``, the second over those
-of the other kind): the model's form, constant inside the bin. While an event
+of the other kind): the model's form, constant inside the bin. A finer step
+(``step_s``, 1 ms) lets a past event act from its end, not from the next
+bin's left edge: the model's convention then differs from the draw's, and
+a kernel that changes within a bin is attenuated at the shortest lags. While an event
 of either kind is ongoing no event starts (the shared risk set); in the rest
 of the bin the starts are a Poisson process at the two rates, and a started
 event takes a duration drawn from a log-normal law. Events of one visit do
@@ -36,7 +40,13 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 
-__all__ = ["Planted", "SimulatedSession", "simulate_session", "simulated_cohort"]
+__all__ = [
+    "Planted",
+    "SimulatedSession",
+    "session_tables",
+    "simulate_session",
+    "simulated_cohort",
+]
 
 KINDS = ("SWR", "No SWR")
 Kernel = Callable[[np.ndarray], np.ndarray]
@@ -81,13 +91,27 @@ class SimulatedSession:
     excluded_intervals: pd.DataFrame
 
 
-def _visits(rng, n_visits: int, p_reward: float, sigma: float):
+def _visits(rng, n_visits: int, p_reward: float, sigma: float, gap_s):
     rewarded = rng.random(n_visits) < p_reward
     median = np.where(rewarded, 5.4, 0.9)
     length = np.maximum(median * np.exp(sigma * rng.standard_normal(n_visits)), 0.1)
-    gap = 5.0 + rng.uniform(0.0, 10.0, n_visits)
+    gap = rng.uniform(*gap_s, n_visits)
     arrival = np.cumsum(np.concatenate([[10.0], (length + gap)[:-1]]))
-    return rewarded, arrival, arrival + length
+    return rewarded, arrival, arrival + length, gap
+
+
+def _rates(planted: Planted, ends: dict, t: float) -> np.ndarray:
+    """Each kind's rate at ``t`` from the past events that ended by ``t``."""
+    rate = np.empty(2)
+    for i, kind in enumerate(KINDS):
+        eta = planted.log_rate[kind]
+        for past in KINDS:
+            lag = t - np.asarray(ends[past])
+            lag = lag[(lag >= 0.0) & (lag <= MAX_LAG_S)]
+            if lag.size:
+                eta += float(np.sum(planted.kernel(kind, past)(lag)))
+        rate[i] = np.exp(eta)
+    return rate
 
 
 def _forward(
@@ -95,26 +119,22 @@ def _forward(
     arrival: float,
     departure: float,
     planted: Planted,
-    bin_s: float,
+    step_s: float,
     duration: tuple[float, float],
 ) -> list[tuple[float, float, bool]]:
-    """The events of one visit, drawn forward in time bin by bin."""
+    """The events of one visit, drawn forward in time step by step: in each
+    step the rates are those of its left edge, and starts are a Poisson
+    process at those rates in the step's time after any ongoing event."""
     events: list[tuple[float, float, bool]] = []
     ends = {k: [] for k in KINDS}  # each kind's past ends in the visit
     ongoing = -np.inf
-    n_bins = max(int(np.ceil((departure - arrival - 1e-5) / bin_s)), 1)
-    for j in range(n_bins):
-        left = arrival + j * bin_s
-        right = departure if j == n_bins - 1 else left + bin_s
-        rate = np.empty(2)
-        for i, kind in enumerate(KINDS):
-            eta = planted.log_rate[kind]
-            for past in KINDS:
-                lag = left - np.asarray(ends[past])
-                lag = lag[(lag >= 0.0) & (lag <= MAX_LAG_S)]
-                if lag.size:
-                    eta += float(np.sum(planted.kernel(kind, past)(lag)))
-            rate[i] = np.exp(eta)
+    n_steps = max(int(np.ceil((departure - arrival - 1e-5) / step_s)), 1)
+    for j in range(n_steps):
+        left = arrival + j * step_s
+        right = departure if j == n_steps - 1 else left + step_s
+        if ongoing >= right:
+            continue
+        rate = _rates(planted, ends, left)
         total = rate.sum()
         t = max(left, ongoing)
         while t < right:
@@ -131,50 +151,28 @@ def _forward(
     return events
 
 
-def simulate_session(
+def session_tables(
     key: tuple[str, str, str],
+    arrival: np.ndarray,
+    departure: np.ndarray,
+    rewarded: np.ndarray,
+    events: list[tuple[float, float, bool, int]],
     *,
-    n_visits: int,
-    seed: int,
-    planted: Planted | None = None,
-    bin_s: float = RATE_BIN_S,
-    p_reward: float = 0.5,
-    sigma: float = 0.6,
-    duration: tuple[float, float] = (0.06, 0.5),
+    stops: list[tuple[float, float, int]] | None = None,
+    seed: int = 0,
 ) -> SimulatedSession:
-    """One session of ``n_visits`` visits with events drawn forward.
-
-    Each visit has one stop, from its first poke-in to 1 s after its final
-    poke-out (so an event that crosses the poke-out stays in the stop). A
-    rewarded visit's pump onset is 0.1 to 0.6 s after the first poke-in (at
-    most its length); an omission is known 0.3 s after it (or at the final
-    poke-out).
-
-    Parameters
-    ----------
-    key : (animal, session_date, epoch)
-    n_visits, seed : int
-    planted : Planted, optional
-        Nothing planted (both log rates log 0.6) by default.
-    bin_s : float
-        The bins of the forward draw, which are the design's.
-    p_reward, sigma : float
-        The chance of a reward; the SD of the log visit length.
-    duration : (median, sigma)
-        The events' log-normal durations (s), at least 12 ms.
-    """
-    planted = planted or Planted()
+    """One session's tables from its visits and its events ``(start, end,
+    is_swr, visit)``. ``stops`` are ``(start, end, visit)``, the visit the stop
+    is labeled with (the last it overlaps); by default one stop for each visit
+    from its first poke-in to 1 s after its final poke-out (at most half way to
+    the next visit). Every event starts inside its visit."""
+    arrival, departure = np.asarray(arrival, float), np.asarray(departure, float)
+    rewarded = np.asarray(rewarded, bool)
+    n_visits = arrival.size
     rng = np.random.default_rng(seed)
-    rewarded, arrival, departure = _visits(rng, n_visits, p_reward, sigma)
     session = dict(zip(("animal", "session_date", "epoch"), key, strict=True))
-    rows = []
-    for visit in range(n_visits):
-        for start, end, is_swr in _forward(
-            rng, arrival[visit], departure[visit], planted, bin_s, duration
-        ):
-            rows.append((start, end, is_swr, visit))
     events = pd.DataFrame(
-        rows, columns=["event_start_s", "event_end_s", "is_swr", "visit"]
+        events, columns=["event_start_s", "event_end_s", "is_swr", "visit"]
     )
     visit = events["visit"].to_numpy(dtype=int)
     start = events["event_start_s"].to_numpy()
@@ -188,16 +186,23 @@ def simulate_session(
     events["time_until_visit_end_s"] = departure[visit] - start
     events["is_swr"] = events["is_swr"].astype(bool)
     events = events.drop(columns="visit").assign(**session)
-    stops = pd.DataFrame(
+    if stops is None:
+        room = np.append((arrival[1:] - departure[:-1]) / 2, 1.0)
+        stops = [
+            (a, d + min(1.0, r), v)
+            for v, (a, d, r) in enumerate(zip(arrival, departure, room, strict=True))
+        ]
+    stop_visit = np.array([v for *_, v in stops])
+    stop_table = pd.DataFrame(
         {
-            "stop_id": np.arange(n_visits),
-            "stop_start": arrival,
-            "stop_end": departure + 1.0,
+            "stop_id": np.arange(len(stops)),
+            "stop_start": [a for a, *_ in stops],
+            "stop_end": [e for _, e, _ in stops],
             "visit_context": "spans_visit_end",
-            "overlapping_visit_id": pd.array(np.arange(n_visits), dtype="Int64"),
-            "visit_first_poke_in_s": arrival,
-            "visit_last_poke_out_s": departure,
-            "visit_stretch_index": pd.array(np.zeros(n_visits, int), dtype="Int64"),
+            "overlapping_visit_id": pd.array(stop_visit, dtype="Int64"),
+            "visit_first_poke_in_s": arrival[stop_visit],
+            "visit_last_poke_out_s": departure[stop_visit],
+            "visit_stretch_index": pd.array(np.zeros(len(stops), int), dtype="Int64"),
         }
     ).assign(**session)
     length = departure - arrival
@@ -225,7 +230,70 @@ def simulate_session(
     excluded = pd.DataFrame(
         {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
     ).assign(**{c: pd.Series(dtype=object) for c in session})
-    return SimulatedSession(key, stops, events, experiences, excluded)
+    return SimulatedSession(key, stop_table, events, experiences, excluded)
+
+
+def simulate_session(
+    key: tuple[str, str, str],
+    *,
+    n_visits: int,
+    seed: int,
+    planted: Planted | None = None,
+    bin_s: float = RATE_BIN_S,
+    step_s: float | None = None,
+    p_reward: float = 0.5,
+    sigma: float = 0.6,
+    duration: tuple[float, float] = (0.06, 0.5),
+    gap_s: tuple[float, float] = (5.0, 15.0),
+) -> SimulatedSession:
+    """One session of ``n_visits`` visits with events drawn forward.
+
+    Each visit has one stop, from its first poke-in to 1 s after its final
+    poke-out (at most half way to the next visit; so an event that crosses
+    the poke-out stays in the stop). A rewarded visit's pump onset is 0.1 to
+    0.6 s after the first poke-in (at most its length); an omission is known
+    0.3 s after it (or at the final poke-out).
+
+    Parameters
+    ----------
+    key : (animal, session_date, epoch)
+    n_visits, seed : int
+    planted : Planted, optional
+        Nothing planted (both log rates log 0.6) by default.
+    bin_s : float
+        The design's bins.
+    step_s : float, optional
+        The steps of the forward draw. None draws in the design's bins (the
+        model's own convention: a past event acts from the first bin whose
+        left edge is after its end); a smaller step (1 ms) lets a past event
+        act from its end, as a continuous-time process would.
+    p_reward, sigma : float
+        The chance of a reward; the SD of the log visit length.
+    duration : (median, sigma)
+        The events' log-normal durations (s), at least 12 ms.
+    gap_s : (low, high)
+        The time from a visit's final poke-out to the next first poke-in
+        (uniform, s); under 5 s an event of a visit could reach the next one
+        if history crossed visits.
+    """
+    planted = planted or Planted()
+    rng = np.random.default_rng(seed)
+    rewarded, arrival, departure, _ = _visits(rng, n_visits, p_reward, sigma, gap_s)
+    rows = [
+        (start, end, is_swr, visit)
+        for visit in range(n_visits)
+        for start, end, is_swr in _forward(
+            rng,
+            arrival[visit],
+            departure[visit],
+            planted,
+            bin_s if step_s is None else step_s,
+            duration,
+        )
+    ]
+    return session_tables(
+        key, arrival, departure, rewarded, rows, seed=int(rng.integers(2**31))
+    )
 
 
 def simulated_cohort(
