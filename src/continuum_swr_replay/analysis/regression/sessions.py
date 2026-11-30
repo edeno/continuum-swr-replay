@@ -65,7 +65,20 @@ design of the kept rows is a slice. For each fit, in order:
    kept. A term leaves whole: when the refit leaves out part of the columns
    of a term of several unpenalized columns (a smooth without a penalty, a
    lag functional), the whole term is removed and the session is fitted
-   again without it.
+   again without it. With ``reml_terms`` (:func:`fit_sessions`), once that
+   refit converges with nothing left out, the log penalties of those terms
+   are chosen by REML on the fit's rows (``reml.select_penalties``, every
+   other block held at the design's value, so a weak penalty stays fixed)
+   and the session is fitted again at them; the record's ``log_penalty``
+   gives each chosen value with ``"set": "reml"``. The search starts from the
+   design's values (Newton, ``reml.refine_penalties``) and falls back to the
+   grid start of ``reml.select_penalties`` when that does not converge, ends
+   with a chosen term at the lower bound, or ends at the upper bound where
+   the score is not flat or falling toward it (:func:`_choose_penalties`);
+   the record names the path. A term of
+   ``reml_terms`` whose search did not run, or that is inactive, says so. Each unit chooses its
+   own; a penalty taken from another fit is a design value and is not named
+   in ``reml_terms``.
 
 A session with no rows, or no events, left is not fitted (``NOT_FITTED``: no
 fit was tried); its record says why and the loop goes on. A fit that was tried
@@ -101,15 +114,19 @@ import pandas as pd
 from continuum_swr_replay.tables.session_keys import FitBy, unit_fields, unit_key
 
 from .collinearity import term_collinearity
+from .constants import LOG_PENALTY_BOUNDS
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
 from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
 from .record import FitRecord, NoFit
 from .reml import (
     PenaltyBlock,
+    PenaltySearch,
     RemlScore,
     SessionData,
     SessionRefit,
+    refine_penalties,
     refit_session,
+    select_penalties,
 )
 from .support import Removed, Support, design_support
 from .terms import Design, DesignTerm, SessionKey
@@ -143,6 +160,7 @@ class _Identity:
     model: str
     kind: str
     table_sha256: Mapping[str, str]
+    reml_terms: frozenset[str] = frozenset()
 
 
 class _Session:
@@ -157,6 +175,7 @@ class _Session:
         response: str,
         unit: str,
         name: str,
+        reml_terms: frozenset[str] = frozenset(),
     ) -> None:
         parts, units, offset = [], [], 0
         read = list(dict.fromkeys([*design.columns, response, unit]))
@@ -187,6 +206,13 @@ class _Session:
         self.no_fit = ""
         self.fitted_with: tuple[SessionData, list[str]] | None = None
         self.X_kept: np.ndarray | None = None  # the rows kept, at the last judge
+        self.reml_terms = reml_terms
+        # The log penalties of the last fit, by term, and the search that
+        # chose those of ``reml_terms`` (None when none was run).
+        self.log_penalties: dict[str, float] = {}
+        self.search: PenaltySearch | None = None
+        self.search_path = ""
+        self.search_score = np.nan
 
     @property
     def kept(self) -> np.ndarray:
@@ -452,13 +478,18 @@ class _Session:
         return data, blocks, rho, [t.name for t in fitted]
 
     def fit(self, first: bool) -> SessionRefit:
-        """The session's refit at the design's log penalties.
+        """The session's refit at the design's log penalties; then, when the
+        design has active blocks of ``reml_terms`` and that refit converged
+        with nothing left out, the refit at the log penalties REML chooses
+        for those blocks (``reml.select_penalties``, the other blocks held at
+        the design's values; step 4 of the module docstring).
 
         Raises
         ------
         ValueError
             At the session's first fit, if its design is not identified or
-            the fit fails for a numerical reason, naming the session.
+            the fit fails for a numerical reason, naming the session; if the
+            penalty search fails, naming the session.
         """
         data, blocks, rho, names = self.data()
         refit = refit_session(self.lik, data, blocks, rho)
@@ -471,8 +502,77 @@ class _Session:
                 else f"its fit ended as {start}, a numerical failure"
             )
             raise ValueError(f"{self.name}: at its first fit {what}")
+        chosen = [j for j, name in enumerate(names) if name in self.reml_terms]
+        self.search, self.search_path, self.search_score = None, "", np.nan
+        if chosen and refit.fitted and not refit.left_out.size:
+            held = {j: float(rho[j]) for j in range(len(names)) if j not in chosen}
+            found, self.search_path = _choose_penalties(
+                self.lik, data, blocks, rho, held, chosen, self.name
+            )
+            rho, self.search = found.rho, found.search
+            self.search_score = float(found.score)
+            refit = refit_session(self.lik, data, blocks, rho)
+        elif chosen:
+            self.search_path = (
+                "not run: the fit at the start penalties did not converge"
+                if not refit.fitted
+                else "not run: the fit at the start penalties left columns out; "
+                "the session is fitted again first"
+            )
+        self.log_penalties = dict(
+            zip(names, np.asarray(rho, dtype=float).tolist(), strict=True)
+        )
         self.fitted_with = (data, names)
         return refit
+
+    def log_penalty_record(self) -> dict[str, dict]:
+        """The design's ``log_penalty`` record (C7), with each term of
+        ``reml_terms`` stated as it was set in the last fit: ``{"set":
+        "reml", "log_penalty": its chosen value, "at_boundary": bool,
+        "search": "warm start" or "grid", "score": the REML score}`` when the
+        search ran; ``{"set": "reml not run", "log_penalty": the start value,
+        "reason": ...}`` when it did not (the fit at the start penalties did
+        not converge, or left columns out and the last fit ended there); and
+        ``{"set": "inactive", "log_penalty": None, "reason": ...}`` for a
+        term inactive in the fit (its columns left out)."""
+        out = self.design.log_penalty_record()
+        names = self.fitted_with[1] if self.fitted_with else []
+        boundary = (
+            {}
+            if self.search is None
+            else dict(zip(names, self.search.at_boundary.tolist(), strict=True))
+        )
+        left_out = self.left_out()
+        for name in self.reml_terms:
+            if name not in out:
+                continue
+            if name in boundary:
+                out[name] = {
+                    "set": "reml",
+                    "log_penalty": self.log_penalties[name],
+                    "at_boundary": bool(boundary[name]),
+                    "search": self.search_path,
+                    "score": self.search_score,
+                }
+            elif name not in names:
+                columns = self.design.by_name[name].columns
+                reasons = sorted(
+                    {left_out.get(self.design.coef_names[j], "") for j in columns}
+                    - {""}
+                )
+                out[name] = {
+                    "set": "inactive",
+                    "log_penalty": None,
+                    "reason": "the term's columns are inactive in the fit"
+                    + (f" ({', '.join(reasons)})" if reasons else ""),
+                }
+            else:
+                out[name] = {
+                    "set": "reml not run",
+                    "log_penalty": self.log_penalties.get(name),
+                    "reason": self.search_path or "no fit was tried",
+                }
+        return out
 
     def apply(self, refit: SessionRefit) -> bool:
         """Remove what the refit left out: a level as in step 2; a term of
@@ -514,6 +614,57 @@ class _Session:
         self.rounds += len(refit.refits) - 1
         self.no_fit = "" if refit.fitted else NoFit[refit.ended.name]
         return (refit.fitted and level_left) or whole
+
+
+def _warm_start_accepted(found, chosen: list[int]) -> bool:
+    """Whether a warm-start search's result is kept (:func:`_choose_penalties`)."""
+    at_bound = [j for j in chosen if found.search.at_boundary[j]]
+    if not at_bound:
+        return True
+    lo, hi = LOG_PENALTY_BOUNDS
+    for j in at_bound:
+        if found.rho[j] - lo < hi - found.rho[j]:
+            return False  # at the lower bound
+        if not found.gradient[j] <= 0.0:
+            return False  # the score would fall back inside the bounds
+    return bool(found.score <= found.search.start_score)
+
+
+def _choose_penalties(
+    lik: Likelihood,
+    data: SessionData,
+    blocks: list[PenaltyBlock],
+    rho: np.ndarray,
+    held: dict[int, float],
+    chosen: list[int],
+    name: str,
+):
+    """REML's log penalties for the blocks ``chosen``, the others held: first
+    Newton from the start values ``rho`` (``reml.refine_penalties``, the
+    warm start). Its result is kept when no chosen block ends at a bound, or
+    when every chosen block at a bound is at the UPPER bound with the score
+    there no worse than at the start and its derivative in that log penalty
+    not positive (the score flat or still falling toward the bound: the term
+    is in its penalty's null space, a flat curve's usual end; mgcv ends
+    there too). The grid start of ``reml.select_penalties`` is taken when the
+    warm start does not converge, a chosen block ends at the LOWER bound, or
+    that check fails. Returns the fit and the path used.
+
+    Raises
+    ------
+    ValueError
+        If the grid search fails too, naming the session.
+    """
+    try:
+        found = refine_penalties(lik, [data], blocks, rho, held=held)
+        if _warm_start_accepted(found, chosen):
+            return found, "warm start"
+    except ValueError:
+        pass
+    try:
+        return select_penalties(lik, [data], blocks, held=held), "grid"
+    except ValueError as error:
+        raise ValueError(f"{name}: the penalty search failed: {error}") from error
 
 
 def _holds_event(lik: Likelihood, y: np.ndarray) -> np.ndarray:
@@ -577,7 +728,7 @@ def _fit_unit(
 ) -> FitRecord:
     """One unit's fit and record (the steps of the module docstring)."""
     name = f"{identity.fit_by} {'/'.join(identity.key)}"
-    session = _Session(design, lik, sessions, response, unit, name)
+    session = _Session(design, lik, sessions, response, unit, name, identity.reml_terms)
     first = True
     while True:
         why = session.judge()
@@ -666,7 +817,7 @@ def _record(
         coef_names=list(design.coef_names),
         coef=beta.tolist(),
         vcov=vcov.tolist(),
-        log_penalty=design.log_penalty_record(),
+        log_penalty=session.log_penalty_record(),
         edf=edf,
         status=status,
         newton_decrement=decrement,
@@ -695,6 +846,7 @@ def fit_sessions(
     unit: str,
     table_sha256: Mapping[str, str],
     fit_by: FitBy = "session",
+    reml_terms: tuple[str, ...] = (),
 ) -> list[FitRecord]:
     """Every unit's fit and record, the units in the order of their first
     session given (module docstring).
@@ -717,6 +869,13 @@ def fit_sessions(
     fit_by : {"session", "day", "animal"}
         The unit of the fit: one fit for each session (the default), for each
         recording day of an animal, or for each animal.
+    reml_terms : tuple of str
+        The penalized terms (smooths and lag functionals, by their term
+        names) whose log penalties are chosen by REML in each unit's fit
+        (``reml.select_penalties`` on the unit's rows); every other penalty
+        stays at the design's value. The design's value of a term named here
+        is the start of its fit. Empty (the default): every penalty is the
+        design's.
 
     Returns
     -------
@@ -739,6 +898,15 @@ def fit_sessions(
         naming the unit; if ``fit_by`` is not a unit; if ``fit_by`` is a day
         or an animal and the design declares no baseline.
     """
+    smooth = {t.name for t in design.terms if t.kind in ("smooth", "lag")}
+    unknown = sorted(set(reml_terms) - smooth)
+    if unknown:
+        raise ValueError(
+            f"reml_terms {unknown} are not smooths or lag functionals of the design"
+        )
+    unpenalized = sorted(n for n in reml_terms if design.by_name[n].block is None)
+    if unpenalized:
+        raise ValueError(f"reml_terms {unpenalized} have no penalty to choose")
     if fit_by != "session" and not design.baseline:
         raise ValueError(
             f"a fit by {fit_by} needs a baseline for each session (one intercept, "
@@ -771,7 +939,7 @@ def fit_sessions(
             design,
             {key: sessions[key] for key in keys},
             lik,
-            _Identity(key, fit_by, model, kind, table_sha256),
+            _Identity(key, fit_by, model, kind, table_sha256, frozenset(reml_terms)),
             response,
             unit,
         )

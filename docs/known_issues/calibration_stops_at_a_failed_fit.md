@@ -1,10 +1,12 @@
 # The calibration of a penalty stops when one unit's fit fails at a trial penalty
 
-**Status:** open, recorded 2026-11-26; to be settled on the real rows in the declared-penalty
-step, before any real fit of the rate model.
+**Status:** open, recorded 2026-11-26. The rate model that met it no longer calibrates its
+penalties: since the convention's thirty-second round (2026-11-29) every curve of the rate
+series has its penalty chosen by REML in each unit's fit, and the rate model's calibration
+code is removed. It stays open for the other users of the calibration.
 **Affects:** the declared-penalty calibration (`analysis/regression/calibration.py`,
-`log_penalty_for_edf`), and through it `visit_rate.calibrate_log_penalty` and the rate
-simulation's `visit_rate_simulation.calibrate_clocks`.
+`log_penalty_for_edf`), which `scripts/checks/simulate_declared_penalty.py`,
+`scripts/checks/time_regression_fitter.py` and `scripts/checks/_regression_reference.py` call.
 
 ## What
 
@@ -20,29 +22,23 @@ fit fails does not drop out: it stops the search.
 
 ## Where it was seen
 
-The numbers below are simulation numbers on synthetic rows (no real table was read).
+The numbers below are simulation numbers on synthetic rows (no real table was read), all
+measured with the rate model's form before the thirty-second round (an arrival curve for each
+last outcome at a declared penalty).
 
 - On a synthetic cohort whose visits after an omission lasted 0.5 to 8 s (5 animals of 4 days
   of 2 sessions, 100 visits and 200 expected events a session), the rate model's curve after
   an omission, at the day and at the animal unit, with targets above the edf at a log penalty
   of -2.5: the bisection tried -6.25, where the curve has no row beyond the longest visit
   after an omission, and a unit's first fit ended at the step limit (2026-11-26).
-- On the present cohort shape (visits after an omission of 0.5 to 12 s), the review reproduced
-  it for one day unit (2 sessions of 100 visits, 200 expected events each) of one seed of three
-  at a log penalty of -6.25 for the omitted curve, with the curves centered on Q2's window and
-  with the curves centered on the rows alike: the centering is not its cause.
-- On `visit_rate_simulation.VALIDATION_COHORT` the search reached every target of
-  `CLOCK_TARGETS` (2026-11-26): the bisection did not try a penalty at which a unit fails.
+- On the cohort shape of that time (visits after an omission of 0.5 to 12 s), the review
+  reproduced it for one day unit (2 sessions of 100 visits, 200 expected events each) of one
+  seed of three at a log penalty of -6.25 for the curve after an omission: the centering was
+  not its cause.
+- On the first validation's synthetic cohort the search reached every target (2026-11-26).
 
-## How to reproduce
-
-On synthetic rows: one day of two sessions from `visit_rate_simulation.synthetic_visit_rows`
-(100 visits each, visit lengths 1 to 14 s, after an omission 0.5 to 12 s, counts drawn from a
-constant ratio of 1.5 with 200 expected events a session), fitted by
-`visit_rate.fit_visit_rate(..., settings=VisitRateSettings(fit_by="day",
-log_penalties={OMITTED_ARRIVAL_TERM: -6.25}), allow_provisional="test")`, for seeds 0 to 2: one
-seed raises. The review's script is `steplimit_check.py` (scratch,
-`scratchpad/rate_fix_review/`, not in the repository).
+The review's script is `steplimit_check.py` (scratch, `scratchpad/rate_fix_review/`, not in the
+repository); the rate model's code it called is removed.
 
 ## What is not decided
 
@@ -50,5 +46,4 @@ seed raises. The review's script is `steplimit_check.py` (scratch,
   fit not kept is), counted as out of reach on that side of the bracket, or a stop as today.
 - Whether the search's lower bound (`LOG_PENALTY_BOUNDS`, -10) should move for these curves, or
   the search should start from a bracket known to fit.
-- Both are settled on the real rows, in the declared-penalty step, before any real fit. Nothing
-  in `calibration.py` is changed until then.
+- Nothing in `calibration.py` is changed until a user of it needs them settled.

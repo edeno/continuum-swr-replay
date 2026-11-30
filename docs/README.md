@@ -8,6 +8,7 @@ it stops drifting; add new docs to the matching home.
 | type | home | what it is |
 |---|---|---|
 | catalog | `docs/models_table.md` | every regression model in R notation (mirrors `model_specs.py`) |
+| catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `visit_rate.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
 | methods | `docs/rate_models.md` | the event-rate model, its point-process and history checks, and the dwell statistics |
@@ -34,6 +35,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
 - [data-lineage.md](data-lineage.md) — *data*: what each stage reads and writes, from the NWB files to the summaries.
 - [development.md](development.md) — *development guide*: the rules for working here (`CLAUDE.md` imports it).
 - [models_table.md](models_table.md) — *catalog*: every model in R formula notation.
+- [rate_series.md](rate_series.md) — *catalog*: the rate series' table of models, in three layers.
 - [covariate_dictionary.md](covariate_dictionary.md) — *definitions*: covariate semantics across families.
 - [behavior_model_covariates.md](behavior_model_covariates.md) — *definitions*: the `qvals_table.parquet` data dictionary.
 - [behavior_models.md](behavior_models.md) — *reference*: the generative behavioral models behind those columns.
