@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression import simulation as engine
+from continuum_swr_replay.analysis.regression.sessions import PENALTY_RULES
 from continuum_swr_replay.analysis.regression.simulation import (
     InsideScenario,
     OutsideScenario,
@@ -52,7 +53,7 @@ def test_the_quick_list_runs_through_the_engine(quick, quick_result) -> None:
     table = vs.table(quick_result, quick)
     assert {"kind", "series_model", "prior_sd"} <= set(table.columns)
     assert (table["series_model"] == "B2").all()
-    assert quick.attrs["penalty_rule"] == "reml in each unit's fit"
+    assert quick.attrs["penalty_rule"] == {"session": "held from the animal's fit"}
     assert all(m.unit_design is not None for m in quick.models)
     assert quick.attrs["axis_constant_s"] == vr.AXIS_CONSTANT_S
     assert all(m.reml_terms == (vr.ARRIVAL_TERM,) for m in quick.models)
@@ -325,12 +326,15 @@ def test_the_run_fits_b2(at_every_unit) -> None:
         }
 
 
-def test_the_engine_fits_each_animal_as_the_real_fit_does() -> None:
-    """At the animal, the engine fits each unit with its own design and REML,
-    so its records equal the real fit's (``visit_rate.fit_visit_rate``) on the
-    same rows and counts: coefficients and chosen penalties."""
+@pytest.mark.parametrize("fit_by", ["animal", "day", "session"])
+def test_the_engine_fits_each_unit_as_the_real_fit_does(fit_by) -> None:
+    """At every unit, the engine fits each unit with its own design and the
+    real penalty rule (REML at the animal; at a day or a session, the
+    penalties the animal's fit of the same data chose, held), so its records
+    equal the real fit's (``visit_rate.fit_visit_rate``) on the same rows and
+    counts: coefficients and penalties, with how each was set."""
     cohort = vs._synthetic_cohort("SWR", SMALL)
-    config = vs.Config(prior_sds=(2.0,), fit_by=("animal",))
+    config = vs.Config(prior_sds=(2.0,), fit_by=(fit_by,))
     sessions = {
         key: vr.model_rows(rows.rows, vs.MODEL, vr.VisitRateSettings())[0]
         for key, rows in cohort.items()
@@ -342,12 +346,11 @@ def test_the_engine_fits_each_animal_as_the_real_fit_does() -> None:
         cohort,
         model=vs.MODEL,
         kind="SWR",
-        settings=vr.VisitRateSettings(fit_by="animal"),
+        settings=vr.VisitRateSettings(fit_by=fit_by),
     )
+    assert len(engine_records) == len(real.records)
     for a, b in zip(engine_records, real.records, strict=True):
         assert a.unit_key == b.unit_key
         np.testing.assert_allclose(a.coef, b.coef, rtol=0, atol=1e-10)
-        assert (
-            a.log_penalty[vr.ARRIVAL_TERM]["log_penalty"]
-            == b.log_penalty[vr.ARRIVAL_TERM]["log_penalty"]
-        )
+        assert a.log_penalty[vr.ARRIVAL_TERM] == b.log_penalty[vr.ARRIVAL_TERM]
+        assert a.log_penalty[vr.ARRIVAL_TERM]["set"] == PENALTY_RULES[fit_by]

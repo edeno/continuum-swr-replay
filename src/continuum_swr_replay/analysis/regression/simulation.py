@@ -47,7 +47,11 @@ inside scenario (:func:`prepare_draws` does the same for a caller of
 it reads (:func:`run_columns`), and a data set's rows with the drawn outcome
 are made one session at a time, as the fit reads them. Each data set is
 fitted by ``fit_sessions``, which builds a session's design again from the
-rows; the fitter's interface has no way to pass a built design in.
+rows; the fitter's interface has no way to pass a built design in. A model
+whose curves' penalties are held from the animal's fit
+(``Model.penalties_from_animal``, the rule of ``sessions.PENALTY_RULES`` at a
+day or a session) fits each data set at the animal first and holds the
+values that fit chose, as the real fit does.
 
 Two planted values (``docs/design/2026-11-24-unit-of-fit.md``, section 6):
 
@@ -185,6 +189,11 @@ class Model:
         names must be every unit design's). None: every unit takes
         ``design``. It must be a module-level function or a partial of one,
         so that a process pool can send it.
+    penalties_from_animal : bool
+        At ``fit_by`` day or session: the curves of ``reml_terms`` are held
+        at the values the model's fit at the animal of the same data chose
+        (the rule of ``sessions.PENALTY_RULES``; :func:`fit_model` fits the
+        animal first). False: each unit chooses its own.
     """
 
     name: str
@@ -196,8 +205,13 @@ class Model:
     fit_by: FitBy = "session"
     reml_terms: tuple[str, ...] = ()
     unit_design: Callable[[pd.DataFrame], Design] | None = None
+    penalties_from_animal: bool = False
 
     def __post_init__(self) -> None:
+        if self.penalties_from_animal and self.fit_by == "animal":
+            raise ValueError(
+                f"model {self.name!r}: an animal's fit chooses its own penalties"
+            )
         n_coef = len(self.design.coef_names)
         if not self.estimands:
             raise ValueError(f"model {self.name!r} has no estimand")
@@ -789,8 +803,19 @@ def fit_model(
 ) -> list[FitRecord]:
     """The model's records on ``sessions``, as a run fits them: one fit of
     every unit with ``model.design``, or each unit with its own design
-    (``unit_design``), REML for ``model.reml_terms``; with ``weak`` False,
-    without the weak penalty of simple terms (the unit targets)."""
+    (``unit_design``), REML for ``model.reml_terms`` (with
+    ``penalties_from_animal``, held at the values of the model's fit at the
+    animal of the same ``sessions``, fitted here first); with ``weak``
+    False, without the weak penalty of simple terms (the unit targets, the
+    animal's fit too)."""
+    parent = None
+    if model.penalties_from_animal:
+        parent = fit_model(
+            replace(model, fit_by="animal", penalties_from_animal=False),
+            sessions,
+            kind=kind,
+            weak=weak,
+        )
     if model.unit_design is None:
         design = model.design if weak else _without_weak_penalty(model.design)
     else:
@@ -806,6 +831,7 @@ def fit_model(
         table_sha256={},
         fit_by=model.fit_by,
         reml_terms=model.reml_terms,
+        penalties_from=parent,
     )
 
 
