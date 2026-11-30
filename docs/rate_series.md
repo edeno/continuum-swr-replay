@@ -220,3 +220,12 @@ the whole-visit outcome, while the model weights its bins by their at-risk secon
 bin clock, so the two views differ by that weighting. A visit with a missing covariate is left out of the
 gate's measures and counted. Its tables, `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`,
 are counts and correlations of the design, not results.
+
+## Goodness of fit
+
+`analysis/replay_models/rate/series_checks.py` (`series_checks(fit, cohort)`) gives, for every unit
+of a fit of a model of the series, the time-rescaling test over the unit's at-risk bins and the
+residuals (observed less expected event starts) in cells along each covariate of the series,
+marked by whether the model has a term on it. Nothing is judged: the tables hold the statistic,
+the usual band and the counts. The method and its behavior for a correct model (simulation) are in
+[rate_models.md](rate_models.md), "Point-process checks". No real fit is checked yet.

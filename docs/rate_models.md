@@ -64,37 +64,60 @@ at-risk second on the visit clocks, for each kind and animal, with no model.
 
 `rate/model_checks.py` checks a fitted rate model as a point process, on a
 generic bin frame (one row per bin of one fit: the event count, the fitted
-expected count, the piece of time the intensity is integrated over, and the
-columns that put the bins in time order; the module docstring states the
-interface).
+expected count, the piece of time a bin belongs to, and the columns that put
+the bins in time order; the module docstring states the interface). Nothing
+is judged: each check gives its statistic, the usual reference band and its
+counts.
 
-- **The time-rescaling test** (Brown et al. 2002). If the fitted conditional
-  intensity is correct, the waiting times between events, rescaled by the
-  integrated intensity, are those of a unit-rate Poisson process: uniform after
-  the transform (the KS plot and the Q-Q plot on the diagonal) and independent
-  (a flat autocorrelation of the rescaled waiting times).
-  `time_rescaling_check` gives the KS statistic, whether it is inside the 95 %
-  band (`1.36 / sqrt(n_events)`), the largest autocorrelation at a lag other
-  than zero, and the mean and largest expected count of a bin. The math is
-  `non_local_detector.model_checking.sorted_spikes` (`TimeRescaling`), with the
-  correction of Wiener (2003) for short pieces and pieces of different lengths.
-- **The integrand is the expected count** of a bin, `exp(linear predictor) *
-  exposure`, not the rate: `TimeRescaling` integrates with unit spacing, so a
-  bin's integral must be its rate times its width. A short last bin of a piece
-  then has its correct small weight.
-- **Bins that expect many events.** The test uses only whether a bin has an
-  event. When a bin expects more than a few hundredths of an event, a correct
-  model can fall outside the band (measured on synthetic data; the module
-  docstring gives the numbers), so `max_expected_count` is reported beside the
-  test.
+- **The time-rescaling test** (Brown et al. 2002; `rescaled_intervals`,
+  `time_rescaling_check`). The rescaled time is the running sum of the
+  expected counts, `exp(linear predictor) * exposure`, over the bins in time
+  order: it runs only through at-risk time, and the time between two visits
+  adds nothing. An interval runs from one start to the next, also from the
+  last start of a visit into the next visit. With a correct model the
+  intervals are exponential with mean 1, so no interval is censored and
+  `1 - exp(-interval)` is uniform. The other form (intervals inside each
+  visit, with the correction of Wiener 2003 for the censored ones) needs the
+  intensity after the next event on the path without it, which is not
+  observed: on the series' bins with the true intensity it fell outside the
+  band too often (simulation; the module docstring gives the shares).
+  `time_rescaling_check` gives the KS statistic and its band
+  `1.36 / sqrt(n_intervals)`, the autocorrelation of the rescaled intervals at
+  lag 1 and its largest absolute value over lags 1 to 50 with the band of one
+  lag `1.96 / sqrt(n_intervals)`, and the counts (bins, visits, starts,
+  intervals, intervals that cross a visit's end, bins with two or more
+  starts, at-risk seconds, the mean and largest expected count).
+- **Discrete time.** The bin of a start is at risk only up to the start (the
+  design's exposure ends where an event begins), so its expected count is the
+  integral of the intensity up to the start and the running sum is the
+  continuous-time rescaled time. The discrete-time correction of Haslinger,
+  Pipa and Brown (2010) is for bins at risk over their whole length; it does
+  not apply to these bins and is not implemented (on the series' bins it moved
+  a correct model out of the band; simulation, module docstring).
 - **The cumulative residual** (`cumulative_residuals`): the running sum of the
-  event indicator less the expected count, in time order. A drift shows a
-  structure the model does not have, for example a slow change over the
-  session.
+  event indicator less the expected count, in time order.
+- **Residuals in cells** (`binned_residuals`): the observed minus the expected
+  count in each cell of a covariate, and that difference over the square root
+  of the summed variance (the expected count for a Poisson model; a Bernoulli
+  model gives `p (1 - p)`).
+
+`rate/series_checks.py` binds these checks to a fit of the rate series
+(`series_checks(fit, cohort)`, the fit and the cohort rows it was made from):
+for every unit of the fit, one row of the time-rescaling test, and the
+residuals along the series' covariates (the two clocks, also split by the
+reward state; the reward state; the visit index, the axis of time in the
+session; the ten past outcomes; value and uncertainty; the counts since the
+rule change and the patch switch; the lag of the most recent past event of
+each kind and the number of past events), each marked `in_model` when the
+model has a term on it, so that a term the model lacks is seen. The cells are
+the curve tables' cells where the series has a grid. With a correct model the
+bands hold about the nominal share; a missing term is seen on its own axis and
+on the axes of covariates that go with it (simulation; the module docstring
+gives the numbers).
 
 `src/continuum_swr_replay/visualization/model_check_plots.py` draws the KS plot,
-the Q-Q plot, the rescaled-ISI autocorrelation and the cumulative residual of one
-fit.
+the Q-Q plot, the rescaled-interval autocorrelation and the cumulative residual
+of one fit.
 
 ## History checks
 

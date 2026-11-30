@@ -13,19 +13,18 @@ from continuum_swr_replay.visualization.model_check_plots import (
 
 def test_the_isi_autocorrelation_panel_draws_its_points_and_the_bounds():
     import matplotlib.pyplot as plt
-    from non_local_detector.model_checking.sorted_spikes import TimeRescaling
 
-    rng = np.random.default_rng(3)
-    rate = np.full(4000, 0.05)
-    is_spike = rng.random(rate.size) < rate
-    trial_id = np.repeat(np.arange(40), 100)
-    tr = TimeRescaling(rate, is_spike, trial_id, adjust_for_short_trials=True)
-    autocorrelation = tr.rescaled_ISI_autocorrelation()
+    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+        rescaled_autocorrelation,
+    )
+
+    uniform = np.random.default_rng(3).uniform(size=200)
+    autocorrelation = rescaled_autocorrelation(uniform)
     n_spikes = autocorrelation.size // 2 + 1
-    assert n_spikes > 50
+    assert n_spikes == 200
 
     fig, ax = plt.subplots()
-    plot_rescaled_isi_autocorrelation(ax, tr, lag_max=50)
+    plot_rescaled_isi_autocorrelation(ax, uniform, lag_max=50)
     offsets = ax.collections[0].get_offsets()
     bounds = sorted(line.get_ydata()[0] for line in ax.lines)
     plt.close(fig)

@@ -7,37 +7,43 @@ the bin frame and its column names are the ones that module describes.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from non_local_detector.model_checking.sorted_spikes import plot_ks, plot_qq
 
 from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+    AUTOCORRELATION_BAND_COEFFICIENT,
     cumulative_residuals,
     isi_autocorrelation_window,
-    time_rescaling,
+    rescaled_autocorrelation,
+    rescaled_intervals,
+    time_rescaling_check,
 )
-
-if TYPE_CHECKING:
-    from non_local_detector.model_checking.sorted_spikes import TimeRescaling
 
 __all__ = ["plot_model_check_quartet", "plot_rescaled_isi_autocorrelation"]
 
 
 def plot_rescaled_isi_autocorrelation(
-    ax: plt.Axes, tr: TimeRescaling, lag_max: int
+    ax: plt.Axes, uniform: np.ndarray, lag_max: int
 ) -> None:
-    """Scatter the rescaled-ISI autocorrelation with its +/- 1.96 / sqrt(n) lines.
+    """Scatter the rescaled-interval autocorrelation with its +/- 1.96 /
+    sqrt(n) lines.
 
-    The values, the bounds and the labels are the ones non_local_detector's own
-    ``plot_rescaled_ISI_autocorrelation`` draws; only the lag selection differs
-    (:func:`~continuum_swr_replay.analysis.replay_models.rate.model_checks.isi_autocorrelation_window`).
+    Parameters
+    ----------
+    ax : plt.Axes
+    uniform : np.ndarray, shape (n_intervals,)
+        The uniform-scaled rescaled intervals in time order
+        (``model_checks.rescaled_intervals(...)["uniform"]``).
+    lag_max : int
+        The largest lag shown, exclusive
+        (:func:`~continuum_swr_replay.analysis.replay_models.rate.model_checks.isi_autocorrelation_window`).
     """
-    autocorrelation = tr.rescaled_ISI_autocorrelation()
+    autocorrelation = rescaled_autocorrelation(uniform)
     lags, values = isi_autocorrelation_window(autocorrelation, lag_max)
-    n_spikes = autocorrelation.size // 2 + 1
-    ci = 1.96 / np.sqrt(n_spikes)
+    ci = AUTOCORRELATION_BAND_COEFFICIENT / np.sqrt(np.size(uniform))
     ax.scatter(lags, values)
     ax.axhline(ci, linestyle="--", color="red")
     ax.axhline(-ci, linestyle="--", color="red")
@@ -74,15 +80,16 @@ def plot_model_check_quartet(
     lag_max : int
         The largest autocorrelation lag shown, exclusive.
     """
-    tr = time_rescaling(bins, order=order, count=count, expected=expected, piece=piece)
-    tr.plot_ks(ax=axes[0, 0])
-    axes[0, 0].set_title(f"KS (stat={tr.ks_statistic():.3f}, n={tr.n_spikes})")
-    tr.plot_qq(ax=axes[0, 1])
+    named = {"order": order, "count": count, "expected": expected, "piece": piece}
+    uniform = rescaled_intervals(bins, **named)["uniform"].to_numpy()
+    check = time_rescaling_check(bins, **named)
+    plot_ks(uniform, ax=axes[0, 0])
+    axes[0, 0].set_title(
+        f"KS (stat={check['ks_statistic']:.3f}, n={check['n_intervals']})"
+    )
+    plot_qq(uniform, ax=axes[0, 1])
     axes[0, 1].set_title("Q-Q rescaled ISIs")
-    # Drawn here, not by ``tr.plot_rescaled_ISI_autocorrelation``: the library's
-    # lag slice is empty (LorenFrankLab/non_local_detector#64). Return to the
-    # library call once #64 is fixed.
-    plot_rescaled_isi_autocorrelation(axes[1, 0], tr, lag_max=lag_max)
+    plot_rescaled_isi_autocorrelation(axes[1, 0], uniform, lag_max=lag_max)
     axes[1, 0].set_title(f"Rescaled-ISI autocorrelation (|lag| < {lag_max})")
 
     # A drift of the cumulative residual over time shows structure the model

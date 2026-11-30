@@ -2,47 +2,72 @@
 
 A fitted rate model gives each time bin an expected count of event starts. These
 checks treat the event starts as a point process and ask whether the expected
-counts describe it: the time-rescaling test (Brown et al. 2002) and the
-cumulative point-process residual. The time-rescaling math is not written here:
-it comes from ``non_local_detector.model_checking.sorted_spikes``.
+counts describe it: the time-rescaling test (Brown et al. 2002), the
+cumulative point-process residual, and the observed against the expected
+counts in cells along a covariate. Nothing here judges a fit: each check gives
+its statistic, the usual reference band and the counts it rests on.
 
 The interface is one bin frame with one row per bin of one fit and these columns
 (each name is a keyword argument):
 
-- ``count``: the event starts in the bin (an integer >= 0). A bin with a count
-  above zero is a bin with an event; the check uses only that indicator.
+- ``count``: the event starts in the bin (an integer >= 0).
 - ``expected``: the bin's fitted expected count, ``exp(linear predictor) *
-  exposure``. Give the expected count, not the rate. ``TimeRescaling``
-  integrates the intensity with unit spacing, so the integral over a bin of
-  width ``Delta`` must be ``rate * Delta``, the expected count. A bin with a
-  short exposure (a stop's or a visit's last bin) then has the correct small
-  weight. If you divide by the exposure, the partial bins get too much weight
-  and the test fails on a correct model (on a homogeneous Poisson process the
-  KS statistic was about 0.10 with the expected count and about 0.99 with the
-  rate).
-- ``piece``: one column, or several, whose values together name the stretch of
-  time over which the intensity is integrated (a stop or a visit piece). A visit
-  id that repeats across sessions needs the session columns beside it. The
-  rescaled waiting times do not cross from one piece to the next.
+  exposure``. Give the expected count, not the rate: the integral of the
+  intensity over the bin's at-risk time is the rate times the exposure.
+- ``piece``: one column, or several, whose values together name a stretch of
+  at-risk time (a well visit; a visit id that repeats across sessions needs
+  the session columns beside it).
 - ``order``: the columns that put the bins in time order (for example the
   session columns, then the bin start). After this sort the bins of each piece
-  must be contiguous and in time order; a piece whose bins are not contiguous is
-  refused (two pieces with one name, as a repeated id does). The cumulative
-  residual follows this order over the pieces, and the pieces are taken in it.
+  must be contiguous; a piece whose bins are not contiguous is refused (two
+  pieces with one name, as a repeated id does).
 
-A caller with the linear predictor and the exposure makes ``expected`` from
-them. A caller with several units of a fit calls a check once per unit.
+**The time-rescaling test** (:func:`rescaled_intervals`,
+:func:`time_rescaling_check`). The rescaled time is the running sum of the
+expected counts over the bins in time order, so it runs only through at-risk
+time: a bin with no at-risk time has no row, and the time between two pieces
+adds nothing. The rescaled interval of an event start is the rescaled time from
+the start before it (or from the frame's first bin) to the end of its own bin.
+The intervals run through the end of one piece into the next. If the model is
+correct, the event starts in rescaled time are a Poisson process of unit rate
+over the at-risk time of all the pieces together (the time-rescaling theorem,
+the pieces' integrated intensities joined end to end), so every interval is
+exponential with mean 1 and ``1 - exp(-interval)`` is uniform; no interval is
+censored but the time after the last start, which is not an interval. The
+other form, intervals inside each piece with the correction of Wiener (2003)
+for the censored ones, needs the integrated intensity up to the piece's end
+on the path with no event: that path is not observed after the next event
+(the event's own duration is not at risk, and the history terms change after
+it), and the bound read on the observed path is too small. On the series'
+bins with the true intensity (simulation, 20 data sets of 300 visits each;
+the share of data sets whose KS statistic is beyond its 95 % band): 0.00,
+0.20 and 0.05 for the form here at 1 event per s of each kind, at 4 per s,
+and at 1 per s with self-excitation; 0.25, 0.45 and 0.25 for the Wiener form;
+0.20, 0.45 and 0.35 for ``non_local_detector``'s ``TimeRescaling`` (Wiener's
+form with a trapezoid integral; its cost grows as pieces times bins).
 
-The test treats a bin as one moment and uses only whether it has an event. When
-a bin expects more than a few hundredths of an event, a correct model can fall
-outside the band: on synthetic pieces where the true model expects 0.06 events
-per bin, its KS statistic was 0.047 against a band of 0.029 (2,200 events); at
-0.03 events per bin or less it was inside the band. Haslinger, Pipa and Brown
-(2010, "Discrete time rescaling theorem: determining goodness of fit for
-discrete time statistical models of neural spiking", Neural Computation
-22(10):2477-2506) give a discrete-time correction for this bias; it is not
-implemented here. ``max_expected_count`` reports the largest expected count of
-a fit's bins, so that the reader can judge whether the bias matters.
+**The bins are short against an event, and the bin of a start is cut at it.**
+The design's exposure is the bin's length less the time inside an event of
+either kind, so the at-risk time of the bin that holds a start ends at the
+start (``visit_design.visit_timebins``). Its expected count is then the
+integral of the intensity up to the start, and the running sum through that
+bin is the continuous-time rescaled time of the start. The discrete-time
+correction of Haslinger, Pipa and Brown (2010, Neural Computation
+22(10):2477-2506), which draws the place of a start inside a bin whose whole
+length is at risk, does not apply to these bins and is not implemented: on the
+data sets above it gave shares of 0.00, 0.45 and 0.70. What the bin frame
+cannot place: at-risk time after an event that ends inside the bin of its own
+start (it is counted in that start's interval, not the next one), and a second
+start in one bin (``n_bins_with_two_or_more_starts``; the bin is one interval
+of the test). Both grow with the rate (the share 0.20 at 4 per s). A frame
+whose bins are at risk over their whole length, whatever happens in them,
+needs the discrete-time correction; this module does not give it.
+
+**Residuals in cells** (:func:`binned_residuals`): for each cell of a
+covariate, the observed minus the expected count, and that difference over
+the square root of the summed variance of the bins (by default the expected
+count, the Poisson variance; a Bernoulli model gives its own). The cells are
+the caller's.
 """
 
 from __future__ import annotations
@@ -51,22 +76,37 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
-from non_local_detector.model_checking.sorted_spikes import (
-    TimeRescaling,
-    point_process_residuals,
-)
+from scipy.signal import correlate
+from scipy.stats import norm
 
 from continuum_swr_replay.tables.columns import require_columns
 
 __all__ = [
+    "AUTOCORRELATION_BAND_COEFFICIENT",
+    "ISI_LAG_MAX",
+    "KS_BAND_COEFFICIENT",
+    "RESIDUAL_BAND",
+    "binned_residuals",
     "cumulative_residuals",
     "isi_autocorrelation_window",
-    "time_rescaling",
+    "rescaled_autocorrelation",
+    "rescaled_intervals",
     "time_rescaling_check",
 ]
 
-#: The 95 % band of the KS statistic is ``KS_BAND_COEFFICIENT / sqrt(n_events)``.
+#: The 95 % band of the KS statistic is ``KS_BAND_COEFFICIENT / sqrt(n)``,
+#: ``n`` the rescaled intervals.
 KS_BAND_COEFFICIENT = 1.36
+
+#: The 95 % band of one lag of the rescaled intervals' autocorrelation is
+#: ``AUTOCORRELATION_BAND_COEFFICIENT / sqrt(n)``.
+AUTOCORRELATION_BAND_COEFFICIENT = 1.96
+
+#: The lags 1 to ``ISI_LAG_MAX`` of the autocorrelation that the check reads.
+ISI_LAG_MAX = 50
+
+#: The 95 % band of a standardized residual of one cell.
+RESIDUAL_BAND = 1.96
 
 
 def _ordered(
@@ -101,46 +141,79 @@ def _piece_codes(ordered: pd.DataFrame, piece: Sequence[str]) -> np.ndarray:
     return codes
 
 
-def time_rescaling(
+def rescaled_intervals(
     bins: pd.DataFrame,
     *,
     order: Sequence[str],
     count: str = "count",
     expected: str = "expected_count",
     piece: str | Sequence[str] = "piece_id",
-    adjust_for_short_trials: bool = True,
-) -> TimeRescaling:
-    """The time-rescaling object of one fit's bins.
+) -> pd.DataFrame:
+    """The rescaled interval of each bin with a start (module docstring).
 
     Parameters
     ----------
     bins : pd.DataFrame, shape (n_bins, n_columns)
         One fit's bins, with the columns that ``count``, ``expected``, ``piece``
-        and ``order`` name (see the module docstring).
+        and ``order`` name.
     order : sequence of str
         The columns that put the bins in time order.
     count, expected : str
         The names of the event-count and expected-count columns.
     piece : str or sequence of str
         The column, or the columns, that together name a bin's piece.
-    adjust_for_short_trials : bool
-        Apply the censoring correction of Wiener (2003) for short pieces and
-        pieces of different lengths.
 
     Returns
     -------
-    TimeRescaling
-        ``non_local_detector``'s object, for its KS statistic, its rescaled
-        waiting times and its plots.
+    pd.DataFrame, shape (n_intervals, 4)
+        One row per bin with a start, in time order: ``interval`` (the
+        rescaled interval), ``uniform`` (``1 - exp(-interval)``), ``piece``
+        (the piece's place in time order) and ``across_pieces`` (True when
+        the interval begins in an earlier piece: the first start of each
+        piece but the frame's first, which counts from the frame's first bin).
+
+    Raises
+    ------
+    ValueError
+        If an expected count is missing or below zero, or the bins of a piece
+        are not contiguous.
     """
     pieces = _piece_columns(piece)
     ordered = _ordered(bins, [count, expected, *pieces], order)
-    return TimeRescaling(
-        conditional_intensity=ordered[expected].to_numpy(dtype=float),
-        is_spike=ordered[count].to_numpy() > 0,
-        trial_id=_piece_codes(ordered, pieces),
-        adjust_for_short_trials=adjust_for_short_trials,
+    codes = _piece_codes(ordered, pieces)
+    mu = ordered[expected].to_numpy(dtype=float)
+    if not np.isfinite(mu).all() or (mu < 0).any():
+        raise ValueError(f"{expected}: an expected count is missing or below zero")
+    event = ordered[count].to_numpy() > 0
+    interval = np.diff(np.concatenate([[0.0], np.cumsum(mu)[event]]))
+    piece_of = codes[event]
+    return pd.DataFrame(
+        {
+            "interval": interval,
+            "uniform": -np.expm1(-interval),
+            "piece": piece_of,
+            "across_pieces": np.concatenate([[False], np.diff(piece_of) != 0]),
+        }
     )
+
+
+def rescaled_autocorrelation(uniform: np.ndarray) -> np.ndarray:
+    """The autocorrelation of the rescaled intervals on the normal scale.
+
+    Parameters
+    ----------
+    uniform : np.ndarray, shape (n_intervals,)
+        ``rescaled_intervals(...)["uniform"]``, in time order.
+
+    Returns
+    -------
+    np.ndarray, shape (2 * n_intervals - 1,)
+        Normalized to 1 at lag 0, which is at index ``n_intervals - 1``.
+    """
+    eps = np.finfo(float).eps
+    z = norm.ppf(np.clip(np.asarray(uniform, dtype=float), eps, 1 - eps))
+    c = correlate(z, z)
+    return c / c.max()
 
 
 def time_rescaling_check(
@@ -150,67 +223,70 @@ def time_rescaling_check(
     count: str = "count",
     expected: str = "expected_count",
     piece: str | Sequence[str] = "piece_id",
-    adjust_for_short_trials: bool = True,
+    exposure: str | None = None,
 ) -> dict:
-    """The time-rescaling test of one fit, as numbers.
+    """The time-rescaling test of one fit, as numbers. No threshold is applied.
 
-    Parameters are those of :func:`time_rescaling`.
+    Parameters
+    ----------
+    bins, order, count, expected, piece
+        As :func:`rescaled_intervals` takes them.
+    exposure : str, optional
+        The at-risk seconds of each bin, summed into ``at_risk_s``.
 
     Returns
     -------
     dict
-        - ``n_events``: the bins with an event.
-        - ``ks_statistic``: the largest distance between the rescaled waiting
-          times' distribution and the uniform one; NaN below two events.
-        - ``ks_within_band``: ``ks_statistic < 1.36 / sqrt(n_events)`` (the 95 %
-          band); False below two events.
-        - ``max_isi_autocorr``: the largest absolute autocorrelation of the
-          rescaled waiting times at a lag other than zero; NaN below two events
-          or when there is no lag other than zero.
-        - ``mean_expected_count``, ``max_expected_count``: of the bins (a check
-          that a bin seldom expects more than one event); NaN with no bin.
+        - ``n_bins``, ``n_pieces``, ``n_starts`` (the count total),
+          ``n_bins_with_two_or_more_starts`` and ``at_risk_s`` (NaN without
+          ``exposure``).
+        - ``n_intervals`` (the bins with a start, one interval each) and
+          ``n_intervals_across_pieces`` (those that begin in an earlier piece).
+        - ``ks_statistic``: the largest distance between the distribution of
+          the uniform-scaled intervals and the uniform one (NaN below two
+          intervals); ``ks_band``: ``1.36 / sqrt(n_intervals)``, the 95 % band.
+        - ``isi_autocorr_lag1`` and ``max_isi_autocorr`` (the largest absolute
+          value over the lags 1 to :data:`ISI_LAG_MAX`) of
+          :func:`rescaled_autocorrelation` (NaN below three intervals), and
+          ``autocorr_band``: ``1.96 / sqrt(n_intervals)``, the band of one lag.
+        - ``mean_expected_count``, ``max_expected_count``: of the bins.
     """
     pieces = _piece_columns(piece)
-    ordered = _ordered(bins, [count, expected, *pieces], order)
-    expected_count = ordered[expected].to_numpy(dtype=float)
-    n_events = int((ordered[count].to_numpy() > 0).sum())
-    out: dict = {
-        "n_events": n_events,
-        "mean_expected_count": (
-            float(expected_count.mean()) if expected_count.size else np.nan
-        ),
-        "max_expected_count": (
-            float(expected_count.max()) if expected_count.size else np.nan
-        ),
-        "ks_statistic": np.nan,
-        "ks_within_band": False,
-        "max_isi_autocorr": np.nan,
-    }
-    tr = time_rescaling(
-        ordered,
-        order=order,
-        count=count,
-        expected=expected,
-        piece=piece,
-        adjust_for_short_trials=adjust_for_short_trials,
+    needed = [count, expected, *pieces, *([exposure] if exposure else [])]
+    ordered = _ordered(bins, needed, order)
+    intervals = rescaled_intervals(
+        ordered, order=order, count=count, expected=expected, piece=piece
     )
-    if n_events < 2:
-        return out
-
-    # The library rescales the waiting times piece by piece each time its KS
-    # statistic or its autocorrelation asks for them; rescale once and let both
-    # read the copy (the autocorrelation changes its array in place).
-    rescaled = tr.uniform_rescaled_ISIs()
-    tr.uniform_rescaled_ISIs = lambda: rescaled.copy()
-    ks = float(tr.ks_statistic())
-    out["ks_statistic"] = ks
-    out["ks_within_band"] = bool(ks < KS_BAND_COEFFICIENT / np.sqrt(n_events))
-
-    isi_ac = tr.rescaled_ISI_autocorrelation()
-    if isi_ac.size > 1:
-        center = isi_ac.size // 2  # the zero lag (1 by construction)
-        off_center = np.delete(np.abs(isi_ac), center)
-        out["max_isi_autocorr"] = float(off_center.max())
+    counts = ordered[count].to_numpy(dtype=float)
+    mu = ordered[expected].to_numpy(dtype=float)
+    n = len(intervals)
+    out: dict = {
+        "n_bins": len(ordered),
+        "n_pieces": int(ordered.groupby(pieces, sort=False).ngroups),
+        "n_starts": int(counts.sum()),
+        "n_bins_with_two_or_more_starts": int((counts >= 2).sum()),
+        "at_risk_s": float(ordered[exposure].sum()) if exposure else np.nan,
+        "n_intervals": n,
+        "n_intervals_across_pieces": int(intervals["across_pieces"].sum()),
+        "ks_statistic": np.nan,
+        "ks_band": KS_BAND_COEFFICIENT / np.sqrt(n) if n else np.nan,
+        "isi_autocorr_lag1": np.nan,
+        "max_isi_autocorr": np.nan,
+        "autocorr_band": (
+            AUTOCORRELATION_BAND_COEFFICIENT / np.sqrt(n) if n else np.nan
+        ),
+        "mean_expected_count": float(mu.mean()) if mu.size else np.nan,
+        "max_expected_count": float(mu.max()) if mu.size else np.nan,
+    }
+    if n >= 2:
+        u = np.sort(intervals["uniform"].to_numpy())
+        out["ks_statistic"] = float(np.max(np.abs(u - (np.arange(n) + 0.5) / n)))
+    if n >= 3:
+        lags = rescaled_autocorrelation(intervals["uniform"].to_numpy())[
+            n : n + ISI_LAG_MAX
+        ]  # lags 1, 2, ...
+        out["isi_autocorr_lag1"] = float(lags[0])
+        out["max_isi_autocorr"] = float(np.max(np.abs(lags)))
     return out
 
 
@@ -242,36 +318,119 @@ def cumulative_residuals(
         The residual after each bin, in the order of ``order``.
     """
     ordered = _ordered(bins, [count, expected], order)
-    return np.asarray(
-        point_process_residuals(
-            ordered[expected].to_numpy(dtype=float), ordered[count].to_numpy() > 0
-        )
+    event = ordered[count].to_numpy() > 0
+    return np.cumsum(event - ordered[expected].to_numpy(dtype=float))
+
+
+def binned_residuals(
+    bins: pd.DataFrame,
+    cell: np.ndarray,
+    *,
+    count: str = "count",
+    expected: str = "expected_count",
+    variance: str | None = None,
+    exposure: str = "exposure",
+    piece: str | Sequence[str] = "piece_id",
+) -> pd.DataFrame:
+    """Observed against expected counts in cells of a covariate.
+
+    Parameters
+    ----------
+    bins : pd.DataFrame, shape (n_bins, n_columns)
+        One fit's bins, with the columns named below.
+    cell : np.ndarray, shape (n_bins,)
+        Each bin's cell (any sortable values of one type; a bin whose cell is
+        missing is in no cell).
+    count, expected : str
+        The observed response and its fitted mean.
+    variance : str, optional
+        The fitted variance of each bin's response; None uses ``expected``
+        (the Poisson variance). A Bernoulli model gives ``p (1 - p)``.
+    exposure : str
+        The at-risk seconds of each bin.
+    piece : str or sequence of str
+        The column, or columns, that name a bin's piece (a visit): counted.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per cell, in sorted order: ``cell``, ``bins``, ``pieces``,
+        ``at_risk_s``, ``observed``, ``expected``, ``residual`` (observed less
+        expected) and ``standardized`` (the residual over the square root of
+        the summed variance; NaN where that is 0). Its reference band is
+        +/- :data:`RESIDUAL_BAND` for a correct model with independent bins.
+        The fit's shrinkage and the dependence of the bins of one visit make
+        that band only approximate.
+    """
+    pieces = _piece_columns(piece)
+    var = expected if variance is None else variance
+    require_columns(
+        bins,
+        list(dict.fromkeys([count, expected, var, exposure, *pieces])),
+        "bins (binned residuals)",
+    )
+    cell = np.asarray(cell, dtype=object)
+    if cell.shape != (len(bins),):
+        raise ValueError("cell must give one value per bin")
+    codes, cells = pd.factorize(cell, sort=True)  # a missing cell is -1
+    keep = codes >= 0
+    codes = codes[keep]
+    if len(pieces) == 1:
+        piece_codes = pd.factorize(bins[pieces[0]].to_numpy())[0]
+    else:
+        piece_codes = pd.MultiIndex.from_frame(bins[pieces]).factorize()[0]
+    piece_codes = piece_codes[keep].astype(np.int64)
+    n = len(cells)
+
+    def summed(column: str) -> np.ndarray:
+        values = bins[column].to_numpy(dtype=float)[keep]
+        return np.bincount(codes, weights=values, minlength=n)
+
+    pairs = np.unique(
+        codes.astype(np.int64) * (piece_codes.max(initial=0) + 1) + piece_codes
+    )
+    observed, mean = summed(count), summed(expected)
+    sd = np.sqrt(summed(var))
+    residual = observed - mean
+    with np.errstate(divide="ignore", invalid="ignore"):
+        standardized = np.where(sd > 0, residual / sd, np.nan)
+    return pd.DataFrame(
+        {
+            "cell": cells,
+            "bins": np.bincount(codes, minlength=n),
+            "pieces": np.bincount(
+                pairs // (piece_codes.max(initial=0) + 1), minlength=n
+            ),
+            "at_risk_s": summed(exposure),
+            "observed": observed,
+            "expected": mean,
+            "residual": residual,
+            "standardized": standardized,
+        }
     )
 
 
 def isi_autocorrelation_window(
     autocorrelation: np.ndarray, lag_max: int
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Lags ``-(lag_max - 1) ... lag_max - 1`` of a rescaled-ISI autocorrelation.
-
-    ``non_local_detector``'s own lag slice is empty
-    (LorenFrankLab/non_local_detector#64); this one is centered on the zero lag.
+    """Lags ``-(lag_max - 1) ... lag_max - 1`` of a rescaled-interval
+    autocorrelation, centered on the zero lag.
 
     Parameters
     ----------
-    autocorrelation : np.ndarray, shape (2 * n_spikes - 1,)
-        ``TimeRescaling.rescaled_ISI_autocorrelation()``; lag 0 is at index
-        ``n_spikes - 1``.
+    autocorrelation : np.ndarray, shape (2 * n_intervals - 1,)
+        :func:`rescaled_autocorrelation`; lag 0 is at index
+        ``n_intervals - 1``.
     lag_max : int
-        The largest lag shown, exclusive. A value above ``n_spikes`` keeps every
-        lag.
+        The largest lag shown, exclusive. A value above ``n_intervals`` keeps
+        every lag.
 
     Returns
     -------
-    lags : np.ndarray, shape (2 * min(lag_max, n_spikes) - 1,)
-    values : np.ndarray, shape (2 * min(lag_max, n_spikes) - 1,)
+    lags : np.ndarray, shape (2 * min(lag_max, n_intervals) - 1,)
+    values : np.ndarray, shape (2 * min(lag_max, n_intervals) - 1,)
     """
-    n_spikes = autocorrelation.size // 2 + 1
-    half = min(lag_max, n_spikes) - 1
+    n_intervals = autocorrelation.size // 2 + 1
+    half = min(lag_max, n_intervals) - 1
     lags = np.arange(-half, half + 1)
-    return lags, autocorrelation[n_spikes - 1 + lags]
+    return lags, autocorrelation[n_intervals - 1 + lags]
