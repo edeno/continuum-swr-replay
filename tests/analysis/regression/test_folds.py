@@ -221,3 +221,17 @@ def test_departures_before_the_axis_leave_the_segmentation_unchanged() -> None:
     )
     with pytest.raises(ValueError, match="no trial departs inside"):
         fo.task_segment_starts(time, before, np.array([4, 5]), 990.0 + 700.0)
+
+
+def test_a_departure_far_before_the_axis_raises() -> None:
+    """A departure at most MAX_DEPARTURE_LEAD_S before the first row is left
+    out; one further before it cannot come from the lab's interval (a clock
+    mismatch) and raises."""
+    time = 1000.0 + np.arange(0.0, 600.0, 0.1)
+    inside = 1000.0 + 10.0 * np.arange(1, 50)
+    wells = np.tile([2, 3], 25)[:49]
+    near = 1000.0 - fo.MAX_DEPARTURE_LEAD_S + 1.0
+    fo.task_segment_starts(time, np.r_[near, inside], np.r_[4, wells], 1595.0)
+    far = 1000.0 - fo.MAX_DEPARTURE_LEAD_S - 1.0
+    with pytest.raises(ValueError, match="before the time axis"):
+        fo.task_segment_starts(time, np.r_[far, inside], np.r_[4, wells], 1595.0)
