@@ -103,15 +103,26 @@ def _visits(rng, n_visits: int, p_reward: float, sigma: float, gap_s):
 
 
 def _rates(planted: Planted, ends: dict, t: float) -> np.ndarray:
-    """Each kind's rate at ``t`` from the past events that ended by ``t``."""
+    """Each kind's rate at ``t`` from the past events that ended by ``t``.
+
+    ``ends`` holds each kind's past ends as an array; the ends more than
+    ``MAX_LAG_S`` before ``t`` are dropped from it (``t`` does not decrease
+    in a visit, so they cannot act again). A kernel that is not given is
+    zero and is not evaluated: the sums are those of every kernel."""
+    lags = {}
+    for past in KINDS:
+        lag = t - ends[past]
+        ends[past] = ends[past][lag <= MAX_LAG_S]
+        lag = lag[(lag >= 0.0) & (lag <= MAX_LAG_S)]
+        if lag.size:
+            lags[past] = lag
     rate = np.empty(2)
     for i, kind in enumerate(KINDS):
         eta = planted.log_rate[kind]
-        for past in KINDS:
-            lag = t - np.asarray(ends[past])
-            lag = lag[(lag >= 0.0) & (lag <= MAX_LAG_S)]
-            if lag.size:
-                eta += float(np.sum(planted.kernel(kind, past)(lag)))
+        for past, lag in lags.items():
+            kernel = planted.kernel(kind, past)
+            if kernel is not _zero:
+                eta += float(np.sum(kernel(lag)))
         rate[i] = np.exp(eta)
     return rate
 
@@ -135,7 +146,7 @@ def _forward(
     rates in the step: a covariate effect, read at the left edge as the model
     reads its covariates."""
     events: list[tuple[float, float, bool]] = []
-    ends = {k: [] for k in KINDS}  # each kind's past ends in the visit
+    ends = {k: np.empty(0) for k in KINDS}  # each kind's past ends in the visit
     ongoing = -np.inf
     n_steps = max(int(np.ceil((departure - arrival - 1e-5) / step_s)), 1)
     for j in range(n_steps):
@@ -158,7 +169,7 @@ def _forward(
                 duration[0] * np.exp(duration[1] * rng.standard_normal()), 0.012
             )
             events.append((t, t + length, kind == "SWR"))
-            ends[kind].append(t + length)
+            ends[kind] = np.append(ends[kind], t + length)
             ongoing = t + length
             t = ongoing + min_gap_s
     return events
