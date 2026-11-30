@@ -36,16 +36,18 @@ the same exposure. Events must not overlap; overlapping events are refused. An
 event start of the modeled kind is counted in the bin that holds the at-risk
 time just before it (a bin is ``(left, right]`` for counting), so an event that
 starts on a bin edge is counted in the bin that ends there. A start with no
-at-risk time before it in its bin (it starts where an event of either kind, or
-a piece of analyzed time, ends) is not counted and is reported in the bins'
-``attrs`` (``n_starts_not_at_risk``, by reason).
+at-risk time just before it (it starts, within 1e-5 s, where an event of
+either kind or a piece of analyzed time ends, or at or before its bin's first
+at-risk instant) is not counted and is reported in the bins' ``attrs``
+(``n_starts_not_at_risk``, by reason). So a counted start lies after its
+bin's ``risk_start_s``, and no event in its bin's history ends after it.
 
 **Event history.** :func:`past_events_in_visit` gives, for each in-visit
 bin, the past events of the bin's visit: the analyzed events of either kind
 that start inside the same visit (the events the models analyze,
 ``cohort_selection.select_visit_context``) and ended at or before the bin's
-first at-risk instant (``risk_start_s``: the left edge, or the end of an
-event ongoing there), within a longest lag, with the lag from each event's
+first at-risk instant (``risk_start_s``: the left edge, or the end of the
+chain of events ongoing there), within a longest lag, with the lag from each event's
 end to that instant. The input
 of the history terms. History does not cross a visit boundary: an event of
 another visit, or one that starts before the visit's first poke-in, is not a
@@ -293,11 +295,13 @@ def visit_timebins(
         - ``exposure``: at-risk seconds, ``bin_end_s - bin_start_s`` less the
           time inside an event of either kind (> 0).
         - ``risk_start_s``: the bin's first at-risk instant: its left edge, or,
-          when an event of either kind is ongoing there, that event's end
-          (the history of the bin is read at it; every other covariate at
-          the left edge).
-        - ``split_at_risk``: the bin's at-risk time is in two pieces (an
-          event starts after its first at-risk instant and ends inside it);
+          when an event of either kind is ongoing there, the end of the chain
+          of events from the edge (each starting within 1e-5 s of the end of
+          the one before). The history of the bin is read at it; every other
+          covariate at the left edge.
+        - ``split_at_risk``: the bin's at-risk time is in two pieces: after
+          its first at-risk instant an event starts, and at-risk time follows
+          the end of the chain from it inside the bin;
           ``attrs["n_bins_split_at_risk"]`` counts them. The bin is not split.
         - ``count``: the starts of the kind's events in the bin.
         - ``time_since_visit_start_s``, ``time_until_visit_end_s``,
@@ -431,7 +435,19 @@ def visit_timebins(
         n_bins[start_piece] - 1,
     )
     start_bin = first_bin[start_piece] + start_binj
-    count = np.bincount(start_bin, minlength=len(bin_start)).astype(float)
+    # A start is counted only with at-risk time just before it: it lies after
+    # its bin's first at-risk instant, and after the end of the event before
+    # it (of either kind), each by more than 1e-5 s. So no counted start is
+    # at or before its bin's ``risk_start_s``, and no event in its bin's
+    # history ends after it.
+    place = np.searchsorted(every_start, ev_start)
+    previous_end = np.where(place > 0, every_end[np.clip(place - 1, 0, None)], -np.inf)
+    lost = (
+        ~(exposure > _TIME_TOLERANCE_S)[start_bin]
+        | (ev_start <= risk_start[start_bin] + _TIME_TOLERANCE_S)
+        | (ev_start <= previous_end + _TIME_TOLERANCE_S)
+    )
+    count = np.bincount(start_bin[~lost], minlength=len(bin_start)).astype(float)
 
     in_visit_start = piece_visit[start_piece] >= 0
     labeled_in = kind_events["visit_context"].isin(STARTS_IN_WELL_VISIT).to_numpy()
@@ -500,7 +516,6 @@ def visit_timebins(
         }
     )
     at_risk = exposure > _TIME_TOLERANCE_S
-    lost = ~at_risk[start_bin]
     out = out.loc[at_risk].reset_index(drop=True)
     out.attrs["n_bins_not_at_risk"] = int((~at_risk).sum())
     out.attrs["n_bins_split_at_risk"] = int(split[at_risk].sum())
@@ -664,6 +679,27 @@ def past_events_in_visit(
     )
 
 
+def _chain_end(
+    ev_start: np.ndarray, ev_end: np.ndarray, t: np.ndarray, until: np.ndarray
+) -> np.ndarray:
+    """The first instant at or after each ``t`` that no event covers: ``t``,
+    or, while an event is ongoing there (it starts at or before the instant,
+    within 1e-5 s, and ends after it), that event's end; followed while the
+    instant is before ``until`` (less 1e-5 s). Events are sorted by start and
+    disjoint."""
+    tol = _TIME_TOLERANCE_S
+    t = np.asarray(t, dtype=float).copy()
+    if not ev_start.size:
+        return t
+    while True:
+        j = np.searchsorted(ev_start, t + tol, side="right") - 1
+        ongoing = (j >= 0) & (ev_end[np.clip(j, 0, None)] > t + tol)
+        ongoing &= t < until - tol
+        if not ongoing.any():
+            return t
+        t[ongoing] = ev_end[j[ongoing]]
+
+
 def _first_at_risk(
     ev_start: np.ndarray,
     ev_end: np.ndarray,
@@ -675,11 +711,13 @@ def _first_at_risk(
 
     The first at-risk instant is the bin's left edge, unless an event of
     either kind is ongoing there (it starts at or before the edge, within
-    1e-5 s, and ends after it): then it is that event's end, or the end of an
-    event that starts where that one ends. A bin wholly inside an event gets
-    its right edge (it has no at-risk time and is dropped). A bin's at-risk
-    time is in two pieces when an event starts after its first at-risk
-    instant and ends before its right edge (each by more than 1e-5 s).
+    1e-5 s, and ends after it): then it is the end of the chain of events
+    from the edge, each starting within 1e-5 s of the end of the one before
+    (``_chain_end``). A bin wholly inside events gets its right edge (it has
+    no at-risk time and is dropped). A bin's at-risk time is in two pieces
+    when, after its first at-risk instant, an event starts (by more than
+    1e-5 s) and the chain from it ends more than 1e-5 s before the right
+    edge, so that at-risk time follows it.
 
     Parameters
     ----------
@@ -693,22 +731,18 @@ def _first_at_risk(
     split : np.ndarray of bool, shape (n_bins,)
     """
     tol = _TIME_TOLERANCE_S
-    risk = bin_start.astype(float).copy()
+    risk = np.minimum(_chain_end(ev_start, ev_end, bin_start, bin_end), bin_end)
+    split = np.zeros(bin_start.size, dtype=bool)
     if ev_start.size:
-        while True:
-            j = np.searchsorted(ev_start, risk + tol, side="right") - 1
-            ongoing = (j >= 0) & (ev_end[np.clip(j, 0, None)] > risk + tol)
-            ongoing &= risk < bin_end - tol
-            if not ongoing.any():
-                break
-            risk[ongoing] = ev_end[j[ongoing]]
         k = np.searchsorted(ev_start, risk + tol, side="right")
         has = k < ev_start.size
         kk = np.clip(k, 0, ev_start.size - 1)
-        split = has & (ev_start[kk] < bin_end - tol) & (ev_end[kk] < bin_end - tol)
-    else:
-        split = np.zeros(bin_start.size, dtype=bool)
-    return np.minimum(risk, bin_end), split
+        inside = has & (ev_start[kk] < bin_end - tol)
+        after = _chain_end(
+            ev_start, ev_end, np.where(inside, ev_start[kk], bin_end), bin_end
+        )
+        split = inside & (after < bin_end - tol)
+    return risk, split
 
 
 def _piece_start_reason(

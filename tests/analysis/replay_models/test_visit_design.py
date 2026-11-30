@@ -590,6 +590,110 @@ def _past_of(bins, events, start: float, end: float) -> np.ndarray:
     return mine["lag_from_end_s"].to_numpy()
 
 
+def test_a_chained_start_is_not_counted_and_never_sees_its_own_event() -> None:
+    """A No SWR event 11.72 - 11.756 s and an SWR event that starts where it
+    ends (11.756 - 11.76 s), in the 15 ms bin 11.75 - 11.765: the bin's first
+    at-risk instant is the end of the chain, 11.76 s, its exposure 5 ms. The
+    SWR start has no at-risk time before it in its bin, so it is not counted
+    (``after_event``); the bin's history holds the SWR event at lag 0 with no
+    start of the bin after which it ended. The same within the 1e-5 s
+    tolerance."""
+    for gap in (0.0, 5e-6):
+        events = _with_visit0_events(
+            (11.72, 11.756, False), (11.756 + gap, 11.76, True)
+        )
+        bins = _rate_bins(events)
+        row = _bin_at(bins, 11.75)
+        assert row["risk_start_s"] == pytest.approx(11.76)
+        assert row["exposure"] == pytest.approx(0.005, abs=1e-5)
+        assert row["count"] == 0 and not row["split_at_risk"]
+        np.testing.assert_allclose(
+            bins.attrs["starts_not_at_risk_s"][-1:], [11.756 + gap]
+        )
+        assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 1
+        assert bins["count"].sum() == _rate_bins(_events())["count"].sum()
+        np.testing.assert_allclose(_past_of(bins, events, 11.75, 11.76), [0.0])
+
+
+def test_an_event_that_starts_on_a_left_edge_moves_the_first_at_risk_instant() -> None:
+    """An SWR event from exactly the left edge 11.75 s to 11.756 s: the bin's
+    first at-risk instant is its end and the event is in the bin's history at
+    lag 0; its start is counted in the bin before, which holds the at-risk
+    time before it."""
+    events = _with_visit0_events((11.75, 11.756, True))
+    bins = _rate_bins(events)
+    left = float(_bin_at(bins, 11.75)["bin_start_s"])
+    events = _with_visit0_events((left, 11.756, True))
+    bins = _rate_bins(events)
+    assert _bin_at(bins, 11.75)["risk_start_s"] == pytest.approx(11.756)
+    np.testing.assert_allclose(_past_of(bins, events, 11.75, 11.756), [0.0])
+    assert _bin_at(bins, 11.735)["count"] == 1
+    assert _bin_at(bins, 11.75)["count"] == 0
+
+
+def test_a_bin_is_split_only_when_at_risk_time_follows_the_event() -> None:
+    """In the bin 11.75 - 11.765 s: an event 11.752 - 11.756 s leaves at-risk
+    time after it (two pieces); one 11.752 - 11.756 s followed by a chained
+    one to 11.78 s does not (one piece); one 11.752 - 11.78 s that runs past
+    the bin's end does not."""
+    cases = (
+        ([(11.752, 11.756, False)], True),
+        ([(11.752, 11.756, False), (11.756, 11.78, True)], False),
+        ([(11.752, 11.78, False)], False),
+    )
+    for rows, split in cases:
+        bins = _rate_bins(_with_visit0_events(*rows))
+        row = _bin_at(bins, 11.75)
+        assert bool(row["split_at_risk"]) is split, rows
+        assert row["risk_start_s"] == pytest.approx(float(row["bin_start_s"]))
+
+
+def test_no_counted_start_has_an_event_of_its_bin_history_after_it() -> None:
+    """On a session with many chained events (each next event starts 0, 5e-6
+    or 2e-5 s after the end of the one before, or later): for every counted
+    start, it lies after its bin's first at-risk instant, and every past event
+    of its bin ended at or before it."""
+    rng = np.random.default_rng(3)
+    rows, t = [], 11.0
+    while True:
+        gap = rng.choice([0.0, 5e-6, 2e-5, 0.004, 0.03])
+        start = t + gap
+        end = start + rng.uniform(0.002, 0.03)
+        if end > 11.95:
+            break
+        rows.append((start, end, bool(rng.random() < 0.5)))
+        t = end
+    events = _with_visit0_events(*rows)
+    # the module's own event 11.25 - 11.45 and 11.55 - 11.6 overlap: drop them
+    events = events[
+        ~((events["event_start_s"] >= 11.0) & (events["event_start_s"] < 12.0))
+        | events["event_start_s"].isin([r[0] for r in rows])
+    ].reset_index(drop=True)
+    bins = _rate_bins(events)
+    past = past_events_in_visit(bins, events, max_lag_s=5.0)
+    swr = events[events["is_swr"]]
+    lost = np.asarray(bins.attrs["starts_not_at_risk_s"])
+    counted = swr[~swr["event_start_s"].isin(lost)]["event_start_s"].to_numpy()
+    left, right = bins["bin_start_s"].to_numpy(), bins["bin_end_s"].to_numpy()
+    checked = 0
+    for start in counted[(counted > 11.0) & (counted < 11.95)]:
+        j = np.flatnonzero((left < start - 1e-5) & (start <= right + 1e-5))
+        assert len(j) == 1, start
+        row = bins.iloc[j[0]]
+        assert row["count"] >= 1
+        assert start > row["risk_start_s"] + 1e-5
+        mine = past[past["bin_index"] == bins.index[j[0]]]
+        assert np.all(mine["event_end_s"].to_numpy() <= start + 1e-12)
+        checked += 1
+    assert checked > 5
+    # every SWR start chained on the end before it (within 1e-5 s) is lost
+    ends = np.array([r[1] for r in rows])
+    chained = [
+        r[0] for i, r in enumerate(rows) if i and r[2] and r[0] - ends[i - 1] < 1e-5
+    ]
+    assert chained and np.isin(np.round(chained, 9), np.round(lost, 9)).all()
+
+
 def test_an_event_that_ends_after_the_first_at_risk_instant_is_not_history() -> None:
     """An event that starts inside a bin, after its left edge, and ends
     there by more than the 1e-5 s tolerance after the bin's first at-risk
