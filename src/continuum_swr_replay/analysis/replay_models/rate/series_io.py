@@ -1,0 +1,160 @@
+"""What a runner of the visit rate series needs beside the models: a fit on
+disk, and the rows of the kind model from the two kinds' cohort rows.
+
+A fit (``visit_rate.VisitRateFit``: the model, the kind, the settings, each
+unit's design and record, and at a day the animal fit whose penalties it
+holds) is stored whole, so that every reading of
+``visit_rate_statistics`` runs on a stored fit without a new fit
+(:func:`save_fit`, :func:`load_fit`). The file is a pickle: it holds the
+designs, whose bases and constants the readings need. A pickle names the
+classes by their modules, so a file written before a class moves to another
+module cannot be read after the move; the records are also written as JSON
+lines (:func:`save_fit`), which any later code can read.
+
+The kind model's rows (``event_kind_model.kind_cohort_rows``) are built from
+the stop, event and port tables, by the cohort step of each kind.
+:func:`kind_cohort_from` builds the same rows from the two kinds' cohort rows
+already made (``visit_rate.cohort_rows``), so that a runner makes each
+kind's cohort rows once and reads the kind model's rows from them; with the
+rows of the cohort step it gives exactly what ``kind_cohort_rows`` gives.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import pickle
+from pathlib import Path
+
+import numpy as np
+
+from continuum_swr_replay.runs.io import json_ready
+from continuum_swr_replay.tables.io import write_atomically
+
+from . import event_kind_model as ekm
+from . import visit_rate as vr
+
+__all__ = ["FIT_FORMAT", "kind_cohort_from", "load_fit", "save_fit"]
+
+#: The format of a stored fit; :func:`load_fit` refuses another.
+FIT_FORMAT = 1
+
+
+def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
+    """Store a fit whole, and its records as JSON lines beside it.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+    path : Path
+        The fit's file (``.pkl``); its folder must exist.
+
+    Returns
+    -------
+    Path
+        The records' file, ``<path stem>.records.jsonl``: one JSON object per
+        record (``FitRecord``'s fields, NaN as null), in the fit's order.
+    """
+    path = Path(path)
+    payload = {"format": FIT_FORMAT, "fit": fit}
+    write_atomically(
+        path,
+        lambda temporary: temporary.write_bytes(
+            pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL)
+        ),
+    )
+    records = path.with_name(f"{path.stem}.records.jsonl")
+    text = "".join(
+        json.dumps(json_ready(dataclasses.asdict(record)), allow_nan=False) + "\n"
+        for record in fit.records
+    )
+    write_atomically(records, lambda temporary: temporary.write_text(text))
+    return records
+
+
+def load_fit(path: Path) -> vr.VisitRateFit:
+    """A fit stored by :func:`save_fit`.
+
+    Raises
+    ------
+    ValueError
+        If the file is not a stored fit of :data:`FIT_FORMAT`.
+    """
+    with open(path, "rb") as handle:
+        payload = pickle.load(handle)
+    if not (
+        isinstance(payload, dict)
+        and payload.get("format") == FIT_FORMAT
+        and isinstance(payload.get("fit"), vr.VisitRateFit)
+    ):
+        raise ValueError(f"{path} is not a stored fit of format {FIT_FORMAT}")
+    return payload["fit"]
+
+
+def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows:
+    """One session's rows of the kind model, from its two kinds' cohort rows.
+
+    The rule of ``event_kind_model.kind_cohort_rows``: the two kinds' rows
+    are the same bins (checked); each bin gives one row for each of its SWR
+    starts (``is_swr`` 1) and one for each of its No SWR starts (``is_swr``
+    0), in the bins' order, with every column of the SWR rows but the count;
+    the design rows are the SWR rows.
+
+    Parameters
+    ----------
+    swr, no_swr : CohortRows
+        One session's cohort rows of SWR and of No SWR
+        (``visit_rate.cohort_rows``, the same bins). The visit covariates are
+        read from the SWR rows.
+
+    Returns
+    -------
+    CohortRows
+        As ``kind_cohort_rows`` returns it: ``rows`` of shape
+        ``(n_starts, n_columns)``, ``design_rows`` the SWR rows, ``counts``
+        with ``SWR``, ``No SWR``, ``rows``, ``starts_swr``, ``starts_no_swr``
+        and, where the SWR rows have them, ``visit_covariates``.
+
+    Raises
+    ------
+    ValueError
+        If the rows are not of SWR and No SWR, the two kinds' bins differ, a
+        count is not a whole number, or the starts are not the kinds'
+        ``events_selected``.
+    """
+    if (swr.kind, no_swr.kind) != ("SWR", "No SWR"):
+        raise ValueError(f"rows of SWR and No SWR, not {swr.kind!r}, {no_swr.kind!r}")
+    a, b = swr.rows, no_swr.rows
+    same = ("bin_start_s", vr.UNIT, vr.EXPOSURE)
+    if len(a) != len(b) or not all(
+        np.array_equal(a[c].to_numpy(), b[c].to_numpy()) for c in same
+    ):
+        raise ValueError("the SWR and No SWR cohort rows are not the same bins")
+    n_swr = a[vr.RESPONSE].to_numpy(dtype=float)
+    n_no_swr = b[vr.RESPONSE].to_numpy(dtype=float)
+    if not all(
+        np.array_equal(n, np.round(n)) and (n >= 0).all() for n in (n_swr, n_no_swr)
+    ):
+        raise ValueError("a bin's count of starts is not a whole number")
+    n_swr, n_no_swr = n_swr.astype(np.int64), n_no_swr.astype(np.int64)
+    position = np.arange(len(a))
+    bin_of = np.concatenate([np.repeat(position, n_swr), np.repeat(position, n_no_swr)])
+    is_swr = np.concatenate([np.ones(n_swr.sum()), np.zeros(n_no_swr.sum())])
+    order = np.lexsort((-is_swr, bin_of))
+    rows = a.iloc[bin_of[order]].reset_index(drop=True)
+    rows = rows.drop(columns=[vr.RESPONSE])
+    rows[ekm.KIND_RESPONSE] = is_swr[order]
+    counts = {
+        "SWR": swr.counts,
+        "No SWR": no_swr.counts,
+        "rows": len(rows),
+        "starts_swr": int(n_swr.sum()),
+        "starts_no_swr": int(n_no_swr.sum()),
+    }
+    if counts["starts_swr"] != swr.counts["events_selected"] or (
+        counts["starts_no_swr"] != no_swr.counts["events_selected"]
+    ):
+        raise ValueError("the rows are not the two kinds' counted starts")
+    if "visit_covariates" in swr.counts:
+        counts["visit_covariates"] = swr.counts["visit_covariates"]
+    return vr.CohortRows(ekm.KIND, rows, counts, design_rows=a)
