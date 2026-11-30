@@ -31,24 +31,39 @@ count) and the history curves' lag cells (``event_history.history_cells``,
 for the lag of the most recent past event of each kind, with one cell for
 none within 5 s, and the classes of the number of past events). Value and
 uncertainty have no grid: their cells are the deciles of the unit's visits
-(each visit once), with one cell for a missing value. The reward state and
-each past outcome are categories.
+(each visit once) of the values the cohort gives, before the unit step fills
+a missing value, so they are the same for every model, with one cell for a
+missing value. The reward state and each past outcome are categories. The
+axis :data:`END_IN_BIN` tells apart the bins that hold the end of an event
+(of the kind modeled, of the other kind, of both): the at-risk time of such a
+bin after the end has no history of that event in the model (an event is a
+past event of a bin only when it ended by the bin's left edge), so a missing
+effect there is seen on this axis.
 
 Nothing is judged (no threshold): each table holds the statistic, the usual
 reference band and the counts it rests on. The bands are those of a correct
-model with independent bins. With a correct model they hold about the nominal
-share (simulation, ``tests/analysis/replay_models/rate/test_series_checks.py``,
-three sessions of 150 visits per data set): the KS statistic was beyond its
-band in 0 of 8 data sets fitted with B4 with nothing planted, and in 0 of 6
-with self-excitation planted and fitted with B5 (the statistic was about 0.5
-of its band); of the residual cells with 20 bins or more, 4.0 % and 4.3 % were
-beyond +/- 1.96. A term the model lacks is seen on its own axis and also on
-the axes of covariates that go with it: with self-excitation planted and
-fitted with B4 the KS statistic was 24 to 28 times its band, and the cells of
-the visit index (84 %) and of the past outcomes (44 to 89 %) were beyond the
-band as well as those of the history axes, because visits with more events
-differ in length and outcome. An axis's residuals do not say which term is
-missing.
+model with independent bins. For a fitted correct model (simulation:
+``.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/``,
+``calibrate_fitted.py``, output ``fitted_b4_200.txt``; 200 data sets of three
+sessions of 150 visits with nothing planted, fitted with B4, binomial SEs):
+the KS statistic was beyond its band in 0.005 +/- 0.005 of the data sets (the
+fitted parameters make it conservative); the lag-1 autocorrelation in 0.075
++/- 0.019; the largest over lags 1 to 50 beyond its simultaneous band in
+0.065 +/- 0.017 (beyond the band of one lag in 0.88). Of the residual cells,
+0.036 +/- 0.002 of those on an axis the model has a term on and 0.032 +/- 0.001
+of the others were beyond +/- 1.96, with a mean squared standardized
+residual of 0.86 and 0.83: the cells are under-dispersed, because the fit
+estimates the levels the cells sum over (each session's intercept, the
+curves); the shares on different axes are not comparable. A cell with a
+small expected count (11 cells under 1 in these runs) has a standardized
+residual far from normal, and +/- 1.96 means little there; such cells stay,
+with their counts. The calibration for history models with events drawn in
+steps finer than a bin is not done yet. A term the model lacks is seen on
+its own axis and also on the axes of covariates that go with it (for
+example, with self-excitation planted and fitted with B4, on the visit index
+and the past outcomes as well as on the history axes, because visits with
+more events differ in length and outcome): an axis's residuals do not say
+which term is missing.
 
 The residual code reads ``expected`` and ``variance`` columns only, so a
 model of the kind given an event (Bernoulli) can use :func:`residual_table`

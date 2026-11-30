@@ -228,4 +228,5 @@ of a fit of a model of the series, the time-rescaling test over the unit's at-ri
 residuals (observed less expected event starts) in cells along each covariate of the series,
 marked by whether the model has a term on it. Nothing is judged: the tables hold the statistic,
 the usual band and the counts. The method and its behavior for a correct model (simulation) are in
-[rate_models.md](rate_models.md), "Point-process checks". No real fit is checked yet.
+[rate_models.md](rate_models.md), "Point-process checks". The check of history models with events
+drawn in steps finer than a bin is not done yet. No real fit is checked yet.

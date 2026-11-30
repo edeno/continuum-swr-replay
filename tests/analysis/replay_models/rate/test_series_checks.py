@@ -231,8 +231,8 @@ def test_a_correct_model_is_inside_the_bands_at_about_the_nominal_share():
     planted (a constant rate of each kind), each fitted with B4, a model that
     holds the truth: the KS statistic is beyond its 95 % band in at most 2 of
     8, and at most 10 % of the residual cells with 20 bins or more are beyond
-    +/- 1.96 (measured: 0 of 8 data sets, and 106 of 2,668 cells, 4.0 %; with
-    self-excitation planted and fitted with B5, 0 of 6 and 87 of 2,005, 4.3 %)."""
+    +/- 1.96. A coarse guard of the code; the calibration over 200 data sets
+    is in the research folder that the module docstring names."""
     beyond, cells, cells_beyond = 0, 0, 0
     for seed in range(8):
         cohort = _history_cohort(Planted(), seed=100 + 10 * seed)

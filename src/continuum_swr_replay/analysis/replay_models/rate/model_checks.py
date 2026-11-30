@@ -30,21 +30,16 @@ adds nothing. The rescaled interval of an event start is the rescaled time from
 the start before it (or from the frame's first bin) to the end of its own bin.
 The intervals run through the end of one piece into the next. If the model is
 correct, the event starts in rescaled time are a Poisson process of unit rate
-over the at-risk time of all the pieces together (the time-rescaling theorem,
-the pieces' integrated intensities joined end to end), so every interval is
-exponential with mean 1 and ``1 - exp(-interval)`` is uniform; no interval is
-censored but the time after the last start, which is not an interval. The
-other form, intervals inside each piece with the correction of Wiener (2003)
-for the censored ones, needs the integrated intensity up to the piece's end
-on the path with no event: that path is not observed after the next event
-(the event's own duration is not at risk, and the history terms change after
-it), and the bound read on the observed path is too small. On the series'
-bins with the true intensity (simulation, 20 data sets of 300 visits each;
-the share of data sets whose KS statistic is beyond its 95 % band): 0.00,
-0.20 and 0.05 for the form here at 1 event per s of each kind, at 4 per s,
-and at 1 per s with self-excitation; 0.25, 0.45 and 0.25 for the Wiener form;
-0.20, 0.45 and 0.35 for ``non_local_detector``'s ``TimeRescaling`` (Wiener's
-form with a trapezoid integral; its cost grows as pieces times bins).
+over the at-risk time of all the pieces joined end to end (the time-rescaling
+theorem: the at-risk indicator is known before each instant, and the
+integrated intensities of the pieces are joined), so every interval is
+exponential with mean 1 and ``1 - exp(-interval)`` is uniform. Joining the
+pieces is what avoids censored intervals: only the tail after the frame's last
+start is left out. The other form, intervals inside each piece with the
+correction of Wiener (2003) for the censored ones, needs the integrated
+intensity up to the piece's end on the path with no event; that path is not
+observed after the next event (the event's own duration is not at risk), and
+the bound read on the observed path is too small.
 
 **The bins are short against an event, and the bin of a start is cut at it.**
 The design's exposure is the bin's length less the time inside an event of
@@ -54,14 +49,25 @@ integral of the intensity up to the start, and the running sum through that
 bin is the continuous-time rescaled time of the start. The discrete-time
 correction of Haslinger, Pipa and Brown (2010, Neural Computation
 22(10):2477-2506), which draws the place of a start inside a bin whose whole
-length is at risk, does not apply to these bins and is not implemented: on the
-data sets above it gave shares of 0.00, 0.45 and 0.70. What the bin frame
-cannot place: at-risk time after an event that ends inside the bin of its own
-start (it is counted in that start's interval, not the next one), and a second
-start in one bin (``n_bins_with_two_or_more_starts``; the bin is one interval
-of the test). Both grow with the rate (the share 0.20 at 4 per s). A frame
+length is at risk, does not apply to these bins and is not implemented. A frame
 whose bins are at risk over their whole length, whatever happens in them,
-needs the discrete-time correction; this module does not give it.
+needs that correction; this module does not give it.
+
+Calibration with the true model, constant rates of both kinds (simulation:
+``.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/``,
+``calibrate_forms.py``, output ``forms_400.txt``; 400 data sets of 300 visits
+per case; the share of data sets beyond the 95 % KS band, with its binomial
+SE). Events drawn on the bin grid by the project's simulator: 0.045 +/- 0.010,
+0.045 +/- 0.010 and 0.062 +/- 0.012 at 0.5, 1 and 4 events per s of each
+kind. Events drawn in continuous time by an independent simulator: 0.050 +/-
+0.011, 0.070 +/- 0.013 and 0.040 +/- 0.010. The Wiener form: 0.09 to 0.64
+(bin grid) and 0.25 to 0.97 (continuous time); the Haslinger correction at
+4 per s: 0.217 +/- 0.021 and 0.203 +/- 0.020. What the bin frame cannot place,
+an event that ends inside the bin of its own start (its at-risk time after
+the end is counted in that start's interval) and a second start in one bin
+(``n_bins_with_two_or_more_starts``), is negligible in these runs: no bin with
+two starts occurred, at 4 per s either. The calibration of history models
+with events drawn in steps finer than a bin is not done here yet.
 
 **Residuals in cells** (:func:`binned_residuals`): for each cell of a
 covariate, the observed minus the expected count, and that difference over

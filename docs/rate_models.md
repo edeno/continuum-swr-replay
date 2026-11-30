@@ -74,17 +74,21 @@ counts.
   expected counts, `exp(linear predictor) * exposure`, over the bins in time
   order: it runs only through at-risk time, and the time between two visits
   adds nothing. An interval runs from one start to the next, also from the
-  last start of a visit into the next visit. With a correct model the
-  intervals are exponential with mean 1, so no interval is censored and
-  `1 - exp(-interval)` is uniform. The other form (intervals inside each
-  visit, with the correction of Wiener 2003 for the censored ones) needs the
-  intensity after the next event on the path without it, which is not
-  observed: on the series' bins with the true intensity it fell outside the
-  band too often (simulation; the module docstring gives the shares).
-  `time_rescaling_check` gives the KS statistic and its band
-  `1.36 / sqrt(n_intervals)`, the autocorrelation of the rescaled intervals at
-  lag 1 and its largest absolute value over lags 1 to 50 with the band of one
-  lag `1.96 / sqrt(n_intervals)`, and the counts (bins, visits, starts,
+  last start of a visit into the next visit. Censored intervals are avoided
+  by joining the at-risk time of the visits end to end: only the one tail
+  after the unit's last start is left out. With a correct model the intervals
+  are then exponential with mean 1, and `1 - exp(-interval)` is uniform. The
+  other form (intervals inside each visit, with the correction of Wiener 2003
+  for the censored ones) needs the intensity after the next event on the path
+  without it, which is not observed, and falls outside its band too often
+  (simulation; the module docstring gives the rates).
+  `time_rescaling_check` gives the two-sided KS statistic `D` and its band
+  `1.36 / sqrt(n_intervals)`; the autocorrelation of the rescaled intervals
+  (on the normal scale, its mean subtracted, so that a misfit of scale alone
+  is not read as dependence) at lag 1 with the band of one lag
+  `1.96 / sqrt(n_intervals)`, and its largest absolute value over lags 1 to
+  50 with a simultaneous band (the Sidak level over 50 lags, about
+  `3.29 / sqrt(n_intervals)`); and the counts (bins, visits, starts,
   intervals, intervals that cross a visit's end, bins with two or more
   starts, at-risk seconds, the mean and largest expected count).
 - **Discrete time.** The bin of a start is at risk only up to the start (the
@@ -92,8 +96,10 @@ counts.
   integral of the intensity up to the start and the running sum is the
   continuous-time rescaled time. The discrete-time correction of Haslinger,
   Pipa and Brown (2010) is for bins at risk over their whole length; it does
-  not apply to these bins and is not implemented (on the series' bins it moved
-  a correct model out of the band; simulation, module docstring).
+  not apply to these bins and is not implemented (with it, a true model fell
+  outside the band in about 0.2 of the data sets at 4 events per s;
+  simulation, module docstring). An event that ends in the bin of its own
+  start, and two starts in one bin, are negligible in the calibration runs.
 - **The cumulative residual** (`cumulative_residuals`): the running sum of the
   event indicator less the expected count, in time order.
 - **Residuals in cells** (`binned_residuals`): the observed minus the expected
@@ -106,14 +112,26 @@ counts.
 for every unit of the fit, one row of the time-rescaling test, and the
 residuals along the series' covariates (the two clocks, also split by the
 reward state; the reward state; the visit index, the axis of time in the
-session; the ten past outcomes; value and uncertainty; the counts since the
-rule change and the patch switch; the lag of the most recent past event of
-each kind and the number of past events), each marked `in_model` when the
-model has a term on it, so that a term the model lacks is seen. The cells are
-the curve tables' cells where the series has a grid. With a correct model the
-bands hold about the nominal share; a missing term is seen on its own axis and
-on the axes of covariates that go with it (simulation; the module docstring
-gives the numbers).
+session; the ten past outcomes; value and uncertainty, in deciles of the
+visits' values before any fill, the same for every model; the counts since
+the rule change and the patch switch; the lag of the most recent past event
+of each kind and the number of past events; whether the bin holds the end of
+an event), each marked `in_model` when the model has a term on it, so that a
+term the model lacks is seen. The cells are the curve tables' cells where the
+series has a grid.
+
+How to read the residual tables (simulation, 200 data sets of a fitted correct
+model; the numbers are in the docstring of `series_checks.py`): the cells
+are under-dispersed (mean squared standardized residual about 0.85), because
+the fit estimates the levels the cells sum over, so fewer than 5 % of the
+cells are beyond +/- 1.96 and the shares of different axes are not
+comparable; +/- 1.96 means little in a cell with a small expected count (such
+cells stay, with their counts); and a missing term shows on its own axis and
+on the axes of covariates that go with it, so an axis does not say which
+term is missing. The calibration for history models with events drawn in
+steps finer than a bin is not done yet: with the model's present rule, the
+at-risk time after an event's end inside a bin has no history of that event,
+and the axis of the bins that hold an end shows this directly.
 
 `src/continuum_swr_replay/visualization/model_check_plots.py` draws the KS plot,
 the Q-Q plot, the rescaled-interval autocorrelation and the cumulative residual
