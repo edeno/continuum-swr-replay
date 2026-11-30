@@ -1099,15 +1099,26 @@ class Design:
         column's standardization (:meth:`standardization_record`), or 1 for
         a 0/1 column, which enters as it is (:func:`standardization`).
 
+        Only a 0/1 column has SD 1 by rule: a continuous slope's column must
+        have its SD in the record.
+
         Raises
         ------
         ValueError
-            If no slope of the design reads ``column``.
+            If a continuous slope reads ``column`` and the record has no SD
+            for it, or no slope of the design reads ``column``.
         """
         entry = self.standardization_record().get(column)
         if entry is not None:
             return float(entry["sd"])
-        if any(t.kind == "binary" and t.covariate == column for t in self.terms):
+        kinds = {t.kind for t in self.terms if t.covariate == column}
+        if "slope" in kinds:
+            raise ValueError(
+                f"{column!r} is read by a continuous slope but has no SD in the "
+                "design's standardization record (only a 0/1 column enters with "
+                "SD 1)"
+            )
+        if "binary" in kinds:
             return 1.0
         raise ValueError(f"no slope of the design reads {column!r}")
 
