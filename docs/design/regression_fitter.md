@@ -678,6 +678,55 @@ references pass unedited (`scripts/checks/_regression_reference.py::_records` ch
 `fit_by` is `"session"` and that `sessions` repeats the record's own session before it
 leaves the two fields out of the comparison).
 
+**What the loop owns** (`sessions.fit_units`; `fit_sessions` is the same loop and returns
+the records only). The loop over the units, each unit's design and the penalty rule are the
+fitter's, for every model family:
+
+- *The unit's own design.* The design is one `Design` for every unit, or a builder:
+  `(the unit's sessions' rows) -> Design | sessions.UnitDesign` (the design and the rows the
+  fit reads, when the builder prepares them). A builder may refuse a unit with
+  `sessions.UnitNotFitted`: the unit gets a record with no coefficients, status "not fitted"
+  and the message in `no_fit`; the other units are fitted. `fit_units` returns, for each unit,
+  a `sessions.UnitFit`: the record, the design the unit was fitted with (its held and start
+  penalties set, `terms.Design.with_log_penalties`), the rows it read, the held and start
+  penalties and the animal record they were held from. (`calibration.log_penalty_for_edf`
+  still takes one design for every unit.)
+- *The penalty rule* (`sessions.PENALTY_RULES`: the lead's "Animal stiffness",
+  2026-11-29). The curves of `reml_terms` are chosen by REML in each unit's fit, less those
+  held: a curve of `held_log_penalties` is held at its value in every unit (entry
+  `record.PenaltySet.HELD`, `"held_log_penalties"`); a curve of `start_log_penalties` starts
+  its search there; with `penalties_from` (the records of the fit at the animal of the same
+  model and kind) a day or a session holds every other curve at the value its animal's fit
+  chose by REML (`sessions.held_from`; entry `PenaltySet.HELD_FROM_ANIMAL`, "held from the
+  animal's fit", with the animal entry's `at_boundary` and `search`). A curve the animal's
+  fit did not choose (its fit not kept, its search not run, the curve inactive) is chosen by
+  REML in the unit, and `held_from`'s record says why. The caller follows the rule by fitting
+  the animal first and passing its records; `penalties_from` at the animal, of another model
+  or kind, or without a unit's animal, is refused.
+- *The typed record.* Each `log_penalty` entry's `set` is a `record.PenaltySet` (a string
+  enum: it equals its string, so a record read back compares equal); `FitRecord.penalty(term)`
+  reads an entry as a `record.PenaltyEntry`, `FitRecord.kept` says whether the fit is kept and
+  `FitRecord.session_keys` gives the sessions' keys; `record.reml_outcomes` counts how the REML
+  choices of a fit ended.
+- *Prediction.* `terms.Design.linear_predictor(record, rows, session)` is a unit's fit at
+  rows of one of its sessions (the session's own baseline copy and the other coefficients);
+  a coefficient the record lists as left out is read as 0, and any other coefficient that is
+  not finite is an error. Each family's `log_likelihood(y, eta, aux)` is each row's full log
+  probability. The rate series' held-out score (`rate_series_comparison.score_rows`) and its
+  checks (`series_checks.fitted_bins`) read both.
+- *Names.* `terms.term_name` and `terms.design_names` name every kind of term as
+  `build_design` names its design terms; `terms.with_penalty` gives a term at another
+  penalty; `Design.term_of(coef_name)` maps a coefficient to its design term;
+  `Design.column_sd(column)` is the SD by which a slope's column is divided (1 for a 0/1
+  column, which enters as it is); `terms.smooth_basis(term, x)` is a smooth's constrained
+  basis on rows `x`. Every log penalty given to the fitter passes
+  `constants.check_log_penalty`.
+- *The reduction over units.* `units.unit_series(frame, fit_by, column)` indexes a table of
+  one value per unit as `unit_summary` takes it; `units.summarize_units` gives `unit_summary`
+  of the finite values with `n_units_without_value` and, given each such unit's reason from
+  a closed set, one count column per reason (`units.without_value_column`:
+  `n_without_value_<reason>`); with no finite value it has every key, NaN, the counts 0.
+
 **The rate series' use of the loop** (`analysis/replay_models/rate/visit_rate.py`, the
 thirty-second round of the convention, 2026-11-29). `VisitRateSettings.fit_by` holds one unit
 for each run: a value of `fit_by.BEHAVIOR_FIT_BY` (the day, the default, or the animal; the
@@ -690,8 +739,8 @@ unit is the author's reading of the twenty-fourth and twenty-sixth rounds, not t
 `docs/rate_series.md`), and one builder, `visit_rate.model_terms`, which refuses a model with a
 term not built yet.
 
-The rate series builds each unit's design on the unit's own rows (`fit_visit_rate` calls
-`fit_sessions` once for each unit), so a unit's curves are centered on its rows and its fit
+The rate series builds each unit's design on the unit's own rows (`fit_visit_rate` gives
+`fit_units` a builder that prepares the unit's rows and builds the design on them), so a unit's curves are centered on its rows and its fit
 does not depend on the other units in the run
 (`test_visit_rate.py::test_an_animals_fit_does_not_depend_on_the_other_animals`, and, its
 penalties given, a day's: `test_a_day_holds_its_animals_stiffness`, with the weak penalty on: coefficients, covariance and chosen
@@ -712,8 +761,10 @@ values. The record's `log_penalty` gives each chosen value with `"set": "reml"`,
 `at_boundary`, the search's path and its score, and `edf` its edf; a term whose search did not
 run says `"reml not run"` with the reason, an inactive term `"inactive"`. A day's (or a
 session's) fit holds the values its animal's fit chose (the lead's "Animal stiffness",
-2026-11-29; `visit_rate.PENALTY_RULES`), the animal fit made first in the same call or given,
-and records "held from the animal's fit" with the animal fit's identity. A unit's bands are
+2026-11-29; `sessions.PENALTY_RULES`, applied by `fit_units` with `penalties_from`), the
+animal fit made first in the same call or given, and records "held from the animal's fit"
+with the animal fit's identity (`model_settings["animal_fit"]`, `sessions.held_from`'s
+record). A unit's bands are
 conditional on the chosen penalties; no correction for their choice is implemented. `FitRecord.model_settings` carries the model's name,
 layer, parent and terms, the axis and its constant, the penalty rule, the held penalties, the
 weak prior SD and the rows the design is centered on.
@@ -970,9 +1021,12 @@ model needs its own columns, `table(result, simulation)`. The phase adds the mod
 penalties in its `attrs`. The visit rate series' list is
 `analysis/replay_models/rate/visit_rate_simulation.py` (`--model visit_rate`): one run
 fits the same draws with step B2 at the session, the day and the animal (one model per unit
-and prior SD, `<fit_by>_sd<SD>`), whose one value is the coefficient of `rew`, the arrival
-curve's penalty chosen by REML in each unit (`Model.reml_terms`), and each unit fitted with its
-own design built on its own rows (`Model.unit_design`), as the real fit at the animal does. A
+and prior SD, `<fit_by>_sd<SD>`), whose one value is the coefficient of `rew`, each unit
+fitted with its own design built on its own rows (`Model.unit_design`) and the arrival curve's
+penalty set by the real rule (`Model.reml_terms`, `Model.penalties_from_animal`): chosen by
+REML at the animal; at a day or a session, held at the value the animal's fit of the same
+data set chose (`fit_model` fits the animal first), as the real fit does
+(`test_visit_rate_simulation.py::test_the_engine_fits_each_unit_as_the_real_fit_does`). A
 simulation of the other steps' curves is not built yet. The
 truth of the coefficient is a Poisson projection of the planted counts onto B2's form
 (`visit_rate_scenarios`); `planted_unit` covers the rest. The first list is the declared-penalty
