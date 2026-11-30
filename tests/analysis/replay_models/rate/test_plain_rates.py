@@ -168,3 +168,48 @@ def test_rows_that_are_not_bins_of_an_event_kind_are_refused() -> None:
     events = vr.CohortRows(vr.KIND_GIVEN_AN_EVENT, rows, {"rows": 2}, design_rows=rows)
     with pytest.raises(ValueError, match="event kind"):
         plain_rates({("rat0", "20200101", "02_r1"): events})
+
+
+@pytest.mark.parametrize("kind", ["SWR", "No SWR"])
+def test_the_plain_rate_of_a_constant_rate_with_the_dead_time_is_unbiased(
+    kind: str,
+) -> None:
+    """Events drawn in continuous time at a constant rate of 10 per at-risk
+    second of each kind, no start in the dead time after each end (4 ms,
+    ``parameters.NON_LOCAL_DEAD_TIME_S``): the dead time is about 8 % of the
+    at-risk time (20 ends per at-risk second). The plain rate (starts per
+    second of time in which a start can be recorded) is within 3 standard
+    errors of 10 (simulation, seed 21: SWR 9.81 and No SWR 10.21 per s, SE
+    0.13 and 0.14, over 542.8 at-risk s). With the dead time counted as at
+    risk (the rule before it was taken out) the same draws gave 9.09 and 9.47
+    per s over 585.3 at-risk s: low by the dead time's share, 7.3 % (4 to 7
+    SE)."""
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        select_visit_context,
+    )
+    from tests.support._continuous_time_simulation import (
+        simulate_continuous_session,
+    )
+
+    session = simulate_continuous_session(
+        ("rat", "20200101", "02_r1"), n_visits=400, seed=21, rate=10.0, a=0.0
+    )
+    cohort = {
+        session.key: vr.cohort_rows(
+            session.stop_table,
+            session.events,
+            session.port_experiences,
+            kind=kind,
+            excluded_intervals=session.excluded_intervals,
+        )
+    }
+    (rate,) = plain_rates(cohort).query("fit_by == 'session'").itertuples()
+    se = np.sqrt(rate.events) / rate.at_risk_s
+    assert rate.events > 4000
+    # only starts within 1e-5 s of the end of a dead time (the time
+    # tolerance) are not counted: about 20 per s x 1e-5 s of the starts
+    assert cohort[session.key].counts["starts_not_at_risk"] < 1e-3 * rate.events
+    in_visit = select_visit_context(session.events)
+    ends_per_s = len(in_visit) / rate.at_risk_s
+    assert ends_per_s * 0.004 > 0.07  # the dead time's share of at-risk time
+    assert abs(rate.rate - 10.0) < 3 * se, (rate.rate, se)

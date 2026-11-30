@@ -19,8 +19,11 @@ that the rule loses is the mean over the durations ``d`` of the share of the
 bin from which an event of length ``d`` ends past the limit
 (:func:`lost_share`); in a cell of the leaving clock the drop of the log rate
 is ``log(1 - s)``, ``s`` the share averaged over the cell's bins weighted by
-their at-risk seconds (:func:`expected_drop`). The model's exposure is not
-corrected for it: the drop is drawn beside the fitted leaving curve. The
+their at-risk seconds (:func:`expected_drop`). An event is analyzed when it
+ends before the limit; the dead time after its end
+(``parameters.NON_LOCAL_DEAD_TIME_S``) need not, so the lost share does not
+depend on it, and only the weights (the bins' at-risk seconds, which exclude
+the dead time) do. The model's exposure is not corrected for it: the drop is drawn beside the fitted leaving curve. The
 fitted curve sums to zero over its unit's bins (each bin once), so only its
 shape compares with the drop; ``expected_drop(..., center=True)`` puts the
 drop on the same centering.
@@ -35,8 +38,8 @@ What the drop leaves out, so that it is a lower bound of the drop's size:
   removed), so it is in no label, no event table and no list of dropped
   events; an event dropped for excluded time is listed only in the decode
   frames (``analyzed_time.artifact_event_drops``), not in the canonical
-  tables. Its time therefore stays in the at-risk seconds, while no analyzed
-  event can start in it. Lost events of BOTH kinds do this. In simulation
+  tables. Its time and the dead time after it therefore stay in the at-risk
+  seconds, while no analyzed event can start in them. Lost events of BOTH kinds do this. In simulation
   (``tests/analysis/replay_models/rate/test_event_rule_drop.py``: 2 events/s
   of the kind and 4/s of the other) the drop within 0.1 s of the poke-out
   was 0.07 larger than this function's (simulation, not a result). The

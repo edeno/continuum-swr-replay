@@ -22,6 +22,12 @@ rate of event starts on the in-visit time bins of
 (`visit_timebins`, 15 ms): Poisson with the offset `log(exposure)`, one fit for
 each unit of the fit (a recording day or an animal) and each kind (SWR, No SWR),
 each session with its own intercept, by the shared fitter (`analysis/regression/`).
+A bin's exposure is the time in which an event start can be recorded: its
+length less the time inside an event of either kind and the dead time after
+each event's end, 4 ms (two decode samples: the sample after an event's last
+sample is below the threshold; `parameters.NON_LOCAL_DEAD_TIME_S`; the lead,
+2026-11-30: "ok take 4 ms out"). So a rate is the starts per second of time in
+which a start can be recorded.
 The module docstring gives the terms, the settings and the cohort step. Its
 statistics are in `rate/visit_rate_statistics.py`, its simulation in
 `rate/visit_rate_simulation.py` and `rate/visit_rate_scenarios.py`.
@@ -132,10 +138,10 @@ term is missing. Each table row has `bins_in_no_cell`, the bins of the unit (and
 of the state, on a clock axis split by it) that are in no cell of the axis;
 with the cells' `bins` it gives every bin. A unit with no kept fit has every
 column of the time-rescaling test (`model_checks.TIME_RESCALING_KEYS`) as NaN
-and `why_no_check`. A cohort whose kind is not the fit's is refused. A start within 1e-5 s of the end of the event before it has
-no at-risk time before it in its bin and is not counted, while the at-risk
-time is: a process with many starts back to back fails the check for that
-reason, not for its intensity. `series_checks` gives each unit's
+and `why_no_check`. A cohort whose kind is not the fit's is refused. A start within 1e-5 s of the end of the dead time after
+the event before it has no at-risk time before it in its bin and is not
+counted, while the at-risk time is: a process with many starts back to back
+fails the check for that reason, not for its intensity. `series_checks` gives each unit's
 `starts_not_at_risk` beside its test (on the real tables the rule drops no
 start: the design count is in the thirty-fifth round of
 [design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md)).
@@ -196,11 +202,14 @@ How to read it:
   this in as an average over the bin.
 - A dead time after each end (the project simulator's `min_gap_s`, 4 ms, the
   shortest gap in the real tables, a design count in the thirty-fifth round
-  of the decision record) is a refractory period the model does not have:
-  the true model's form is then beyond the band in 0.125, and the fitted
-  models show it in the end-bin cell (mean z -1.29), not in the KS
-  statistic. The real events have no gap shorter than that, so a real fit
-  may show the same.
+  of the decision record) was a refractory period the model did not have:
+  the true model's form was then beyond the band in 0.125, and the fitted
+  models showed it in the end-bin cell (mean z -1.29), not in the KS
+  statistic. Since 2026-11-30 (the lead: "ok take 4 ms out") the design
+  takes the dead time out of the at-risk time and the history axis starts at
+  it, so the model has it; the simulators draw it by default. The rows of
+  this table were run before that change and are to be measured again in
+  the validation study.
 - The rule before 2026-11-30 (history at the bins' left edges) fails clearly
   where the kernel is strong at lag 0 (0.495 to 0.930); with a weak kernel
   or the 4 ms dead time it is not seen by the KS statistic. The slow test
@@ -250,8 +259,9 @@ of one fit.
 
 The history terms of the series (B5, B6) are in `rate/event_history.py`: a
 P-spline over `log(lag + c)` from each past event's end to the bin's first
-at-risk instant, summed over the past events of the bin's visit within 5 s,
-held at zero at 5 s ([rate_series.md](rate_series.md), "The event history").
+at-risk instant (from the dead time, 4 ms, the shortest lag that can occur, to
+5 s), summed over the past events of the bin's visit within 5 s, held at zero
+at 5 s ([rate_series.md](rate_series.md), "The event history").
 
 ## Time at the well by outcome
 

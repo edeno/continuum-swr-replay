@@ -1008,10 +1008,12 @@ def test_the_rate_model_matches_mgcv() -> None:
     same edf of each curve (to 1e-3), the same ``rew`` coefficient and
     standard error (to 1e-5), the same arrival and leaving curves on their
     grids (to 1e-5) and the same history curve and standard errors on its
-    grid (to 1e-5 and 1e-4 relative). When the fixture was made (48,941
-    bins, 1,024 events) the differences were at most 2e-6 (an edf), below
-    1e-7 (``rew`` and its standard error) and 2.1e-7 (a curve); the edf were
-    2.95 (arrival), 1.49 (leaving) and 4.28 (history)."""
+    grid (to 1e-5 and 1e-4 relative). When the fixture was made (48,531
+    bins, 1,013 events; made again when the dead time after each event's
+    end was taken out of the at-risk time) the differences were at most
+    7e-7 (an edf), below 1e-7 (``rew`` and its standard error) and 7.9e-8 (a
+    curve); the edf were 2.48 (arrival), 1.54 (leaving) and 4.39
+    (history)."""
     reference = json.loads(MGCV_B5.read_text())
     fit = vr.fit_visit_rate(
         mgcv_rate_unit(), model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT

@@ -262,22 +262,25 @@ def test_a_correct_model_is_inside_the_bands_at_about_the_nominal_share():
 
 def _hand_rows() -> pd.DataFrame:
     """One session; visit 0 of five 15 ms bins, visits 1 to 10 of one bin
-    each. The SWR is the kind modeled. Visit 0's events (s):
+    each. The SWR is the kind modeled; the dead time after each end is 4 ms.
+    Visit 0's events (s):
 
     - SWR A, ongoing at 0.015, ends at 0.020: bin 1's at-risk time starts at
-      its end (``risk_start_s`` 0.020; A at lag 0).
-    - No SWR B, from 0.033 to 0.040, inside bin 2 (its at-risk time is in two
-      pieces, ``split_at_risk``); B is history only of the bins after it.
-    - SWR C, ongoing at 0.045, ends at 0.050, and No SWR D from 0.050 to
-      0.055: bin 3's at-risk time starts at D's end (C at lag 0.005, D at 0).
+      the end of its dead time (``risk_start_s`` 0.024; A at lag 0.004).
+    - No SWR B, from 0.033 to 0.040, inside bin 2 (its at-risk time, from
+      0.044, is in two pieces, ``split_at_risk``); B is history only of the
+      bins after it.
+    - SWR C, from 0.0445 (ongoing at 0.045), ends at 0.050, and No SWR D from
+      0.054 (the end of C's dead time) to 0.055: bin 3's at-risk time starts
+      at the end of D's dead time (0.059; C at lag 0.009, D at 0.004).
     - Bin 4 has A, C, B, D and an older SWR that ended 2 s before."""
     from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 
     starts = [0.0, 0.015, 0.03, 0.045, 0.06] + [10.0 * v for v in range(1, 11)]
-    risk = [0.0, 0.020, 0.03, 0.055, 0.06] + starts[5:]
+    risk = [0.0, 0.024, 0.03, 0.059, 0.06] + starts[5:]
     visit = [0] * 5 + list(range(1, 11))
-    same = [[], [0.0], [0.01], [0.035, 0.005], [2.0, 0.04, 0.01]] + [[]] * 10
-    other = [[], [], [], [0.015, 0.0], [0.02, 0.005]] + [[]] * 10
+    same = [[], [0.004], [0.01], [0.039, 0.009], [2.0, 0.04, 0.01]] + [[]] * 10
+    other = [[], [], [], [0.019, 0.004], [0.02, 0.005]] + [[]] * 10
     rows = pd.DataFrame(
         {
             "animal": "rat",
@@ -318,10 +321,12 @@ def _axis_of(rows: pd.DataFrame, name: str):
 
 def test_the_end_of_an_event_in_a_bin_is_an_axis():
     """The cells: no end in the bin; the end of an event of the kind modeled
-    (bin 1: ongoing at its left edge, at lag 0 at its first at-risk instant);
+    (bin 1: ongoing at its left edge, at the lag of the dead time at its
+    first at-risk instant);
     of the other kind (bin 2: an event that starts and ends inside it, its
     at-risk time split, seen from bin 3 and bin 4); of both (bin 3: two
-    events chained, its first at-risk instant at the second's end). Each end
+    events chained, its first at-risk instant at the end of the second's
+    dead time). Each end
     is that of a past event, its first at-risk instant less its lag."""
     from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
         END_IN_BIN,
@@ -599,6 +604,10 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     assert check["ks_statistic"] < check["ks_band"]
     axes = [x for x in residual_axes(rows, set(), ANIMAL) if x.name == END_IN_BIN]
     end = residual_table(rows, axes).set_index("cell")
-    assert end.loc["other_kind", "expected"] > 20
+    # the end bins whose rest the dead time fills have no at-risk time and no
+    # row, so this cell holds about half of what it held when the dead time
+    # was counted as at risk (expected 17.5, 20.0, 18.2 on these seeds, from
+    # 39.6, 48.2, 48.2)
+    assert end.loc["other_kind", "expected"] > 15
     assert abs(end.loc["other_kind", "standardized"]) < 3
     assert abs(end.loc["same_kind", "standardized"]) < 3

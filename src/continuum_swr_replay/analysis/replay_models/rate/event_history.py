@@ -3,8 +3,8 @@
 A bin's history is the past events of its visit
 (``visit_design.past_events_in_visit``): the analyzed events that start
 inside the bin's visit and ended at or before the bin's first at-risk
-instant (``risk_start_s``: its left edge, or the end of an event ongoing
-there), at most :data:`MAX_LAG_S` before it. The lag of a past event is the
+instant (``risk_start_s``: its left edge, or the end of the dead time after
+an event ongoing there), at most :data:`MAX_LAG_S` before it. The lag of a past event is the
 time from its end to that instant: the lag from the event's end is the lead's
 decision (the time since the event ended); reading it at the bin's first
 at-risk instant is the author's. The rule uses only the past: at the bin's first at-risk instant every
@@ -16,13 +16,18 @@ and those of the other kind (:data:`OTHER_KIND_LAGS`), joined to the bins by
 Each history term is a curve ``f`` over the log axis ``log(lag + c)``
 (``c`` the setting ``history_axis_constant_s``,
 :data:`HISTORY_AXIS_CONSTANT_S`), a cubic P-spline with knots even on that
-axis from lag 0 to :data:`MAX_LAG_S`, and the term of a bin is the sum of
+axis from :data:`MIN_LAG_S` to :data:`MAX_LAG_S`, and the term of a bin is
+the sum of
 ``f`` over the bin's past events of that kind (``terms.SmoothSum``). A bin
 with no past event within :data:`MAX_LAG_S` has 0. So ``f`` at a lag is the
 log rate ratio of a bin with one past event of the kind at that lag against a
 bin with no past event of the kind within :data:`MAX_LAG_S` (the other terms
-equal), and two past events add their two values. The bin in which an event
-ends has that event at lag 0, since its at-risk time starts at the end. What
+equal), and two past events add their two values. No lag is shorter than
+:data:`MIN_LAG_S`, the dead time after an event's end
+(``parameters.NON_LOCAL_DEAD_TIME_S``, two decode samples) in which no start
+can be recorded: the at-risk time after an event starts there, so the curve
+covers no lag that cannot occur. The bin in which the dead time after an
+event ends has that event at :data:`MIN_LAG_S`. What
 remains of the bin grid: the history is fixed over a bin's at-risk time, so a
 kernel that changes within 15 ms is averaged over the at-risk time of a bin
 (the lag inside a bin is resolved to the bin); and in the rare bin whose
@@ -58,6 +63,7 @@ import pyarrow as pa
 
 from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.terms import SmoothSum
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
 
 from ..visit_design import EVENT_KINDS, past_events_in_visit
 
@@ -70,6 +76,7 @@ __all__ = [
     "LOG_OTHER_KIND",
     "LOG_SAME_KIND",
     "MAX_LAG_S",
+    "MIN_LAG_S",
     "OTHER_KIND_LAGS",
     "PAST_EVENT_CLASSES",
     "SAME_END_S",
@@ -90,13 +97,19 @@ __all__ = [
 #: from a past event's end (s); an event that ended longer ago has no effect.
 MAX_LAG_S = 5.0
 
+#: The shortest lag from a past event's end (s): the dead time after an
+#: event's end, in which no start can be recorded, so that the at-risk time
+#: after an event starts there (``parameters.NON_LOCAL_DEAD_TIME_S``). The
+#: lower end of the history curves' lag axis.
+MIN_LAG_S = NON_LOCAL_DEAD_TIME_S
+
 #: The constant ``c`` of the lag axis ``log(lag + c)`` (s): one bin (the
 #: author's number), with the sensitivity pair beside it.
 HISTORY_AXIS_CONSTANT_S = RATE_BIN_S
 HISTORY_AXIS_CONSTANT_SENSITIVITY_S: tuple[float, float] = (0.0075, 0.03)
 
-#: The number of basis functions of each history curve over ``[log c,
-#: log(MAX_LAG_S + c)]`` before the constraint at MAX_LAG_S (one fewer
+#: The number of basis functions of each history curve over ``[log(MIN_LAG_S
+#: + c), log(MAX_LAG_S + c)]`` before the constraint at MAX_LAG_S (one fewer
 #: coefficient after it; the author's number).
 HISTORY_N_BASIS = 20
 
@@ -125,6 +138,9 @@ _LIST_TYPE = pa.list_(pa.float64())
 #: event's end is read back as a bin's first at-risk instant, ``risk_start_s``,
 #: less its lag; distinct events end at least a few milliseconds apart).
 SAME_END_S = 1e-4
+
+#: Seconds below which two times are one (``visit_design``'s tolerance).
+_TOLERANCE_S = 1e-5
 
 
 def lag_lists(values: np.ndarray, lengths: np.ndarray, index=None) -> pd.Series:
@@ -214,17 +230,31 @@ def history_columns(
     -------
     pd.DataFrame
         :data:`SAME_KIND_LAGS` and :data:`OTHER_KIND_LAGS`, on the index of
-        ``bins``. A lag above :data:`MAX_LAG_S` (by at most the past-event
-        rule's tolerance, 1e-5 s) is cut to :data:`MAX_LAG_S`, the end of the
-        curve's range.
+        ``bins``. A lag outside ``[MIN_LAG_S, MAX_LAG_S]`` by at most the
+        past-event rule's tolerance (1e-5 s) is cut to that range, the
+        curve's.
+
+    Raises
+    ------
+    ValueError
+        If ``kind`` is unknown, or a lag is shorter than :data:`MIN_LAG_S` by
+        more than 1e-5 s (the bins' ``risk_start_s`` is not of the dead-time
+        rule of ``visit_design.visit_timebins``).
     """
     if kind not in EVENT_KINDS:
         raise ValueError(f"kind must be one of {sorted(EVENT_KINDS)}: {kind!r}")
     past = past_events_in_visit(bins, events, max_lag_s=MAX_LAG_S)
     position = pd.Index(bins.index).get_indexer(past["bin_index"])
     same = past["is_swr"].to_numpy(dtype=bool) == EVENT_KINDS[kind]
+    lag = past["lag_from_end_s"].to_numpy(dtype=float)
+    if np.any(lag < MIN_LAG_S - _TOLERANCE_S):
+        raise ValueError(
+            f"a past event's lag ({lag.min():.6f} s) is shorter than the dead "
+            f"time ({MIN_LAG_S} s): the bins' risk_start_s is not that of "
+            "visit_design.visit_timebins"
+        )
     # the 1e-5 s tolerance of the past-event rule, cut to the curve's range
-    lag = np.minimum(past["lag_from_end_s"].to_numpy(dtype=float), MAX_LAG_S)
+    lag = np.clip(lag, MIN_LAG_S, MAX_LAG_S)
     out = pd.DataFrame(index=bins.index)
     for column, mine in ((SAME_KIND_LAGS, same), (OTHER_KIND_LAGS, ~same)):
         # pairs are in bin then event-end order: each bin's lags lie together
@@ -234,14 +264,14 @@ def history_columns(
 
 
 def history_smooth(column: str, c: float, start_log_penalty: float) -> SmoothSum:
-    """A history curve: a P-spline over ``log(lag + c)`` from lag 0 to
-    :data:`MAX_LAG_S`, held at zero at :data:`MAX_LAG_S`, summed over each
+    """A history curve: a P-spline over ``log(lag + c)`` from
+    :data:`MIN_LAG_S` to :data:`MAX_LAG_S`, held at zero at :data:`MAX_LAG_S`, summed over each
     bin's past events (``column``, one of :data:`LOG_COLUMNS`' values), at the
     start log penalty."""
     hi = float(np.log(MAX_LAG_S + c))
     return SmoothSum(
         column,
-        float(np.log(c)),
+        float(np.log(MIN_LAG_S + c)),
         hi,
         HISTORY_N_BASIS,
         start_log_penalty,
@@ -251,21 +281,23 @@ def history_smooth(column: str, c: float, start_log_penalty: float) -> SmoothSum
 
 def history_cells(c: float) -> tuple[np.ndarray, np.ndarray]:
     """The lag axis's grid and cells (s): :data:`HISTORY_GRID_POINTS` cells
-    even on ``log(lag + c)`` from 0 to :data:`MAX_LAG_S`, each point the
-    cell's middle on that axis.
+    even on ``log(lag + c)`` from :data:`MIN_LAG_S` to :data:`MAX_LAG_S`,
+    each point the cell's middle on that axis.
 
     Returns
     -------
     points : np.ndarray, shape (n_points,)
-        Where the curves are given (s); none at 0.
+        Where the curves are given (s); none at :data:`MIN_LAG_S`.
     edges : np.ndarray, shape (n_points + 1,)
         The cells' edges (s): cell ``j`` is ``[edges[j], edges[j + 1])``, the
         last closed (it holds the lags up to ``MAX_LAG_S`` and the 1e-5 s
         tolerance of the past-event rule).
     """
-    on = np.linspace(np.log(c), np.log(MAX_LAG_S + c), HISTORY_GRID_POINTS + 1)
+    on = np.linspace(
+        np.log(MIN_LAG_S + c), np.log(MAX_LAG_S + c), HISTORY_GRID_POINTS + 1
+    )
     edges = np.exp(on) - c
-    edges[0], edges[-1] = 0.0, MAX_LAG_S
+    edges[0], edges[-1] = MIN_LAG_S, MAX_LAG_S
     points = np.exp((on[:-1] + on[1:]) / 2) - c
     return points, edges
 

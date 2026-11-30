@@ -12,6 +12,9 @@ SAMPLING_FREQUENCY : int
     Decoding sampling frequency (500 Hz). All temporal analyses use this rate.
 DECODE_SAMPLE_S : float
     The decode's time step, ``1 / SAMPLING_FREQUENCY`` (0.002 s).
+NON_LOCAL_DEAD_TIME_SAMPLES, NON_LOCAL_DEAD_TIME_S : int, float
+    The time after a non-local event's end in which no event start can be
+    recorded: two decode samples (0.004 s).
 DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC : float
     Whole-event speed threshold (4.0 cm/s) shared by Non-Local, SWR, and MUA
     analysis cohorts. Every event sample must be finite and strictly below it.
@@ -79,6 +82,19 @@ SAMPLING_FREQUENCY = 500
 DECODE_SAMPLE_S: Final[float] = 1 / SAMPLING_FREQUENCY
 """The decode's time step (s): 2 ms at ``SAMPLING_FREQUENCY`` = 500 Hz."""
 
+NON_LOCAL_DEAD_TIME_SAMPLES: Final[int] = 2
+"""The decode samples after a non-local event's end in which no event start
+can be recorded. An event is a run of samples above the threshold, and its end
+is its last sample above it, at time ``t``. The sample at ``t + 2 ms`` is below
+the threshold (else the event would not have ended), so the earliest sample
+that can start the next event is ``t + 4 ms``. In the open interval ``(t, t +
+4 ms)`` no start can be recorded. DECIDED (lead, 2026-11-30: "ok take 4 ms
+out"): the rate models do not count this time as at risk."""
+
+NON_LOCAL_DEAD_TIME_S: Final[float] = NON_LOCAL_DEAD_TIME_SAMPLES * DECODE_SAMPLE_S
+"""The dead time after a non-local event's end (s): 0.004 s, see
+``NON_LOCAL_DEAD_TIME_SAMPLES``."""
+
 EXAMPLE_NWB_FILE: Final[str] = "wilbur20210329_.nwb"
 EXAMPLE_EPOCH: Final[str] = "02_r1"
 """The example session drawn in Figure 2's panels a and b, whose recording
@@ -136,6 +152,8 @@ __all__ = [
     # Sampling and thresholds
     "SAMPLING_FREQUENCY",
     "DECODE_SAMPLE_S",
+    "NON_LOCAL_DEAD_TIME_SAMPLES",
+    "NON_LOCAL_DEAD_TIME_S",
     "DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC",
     "PROBABILITY_THRESHOLDS",
     "DEFAULT_NON_LOCAL_THRESHOLD",

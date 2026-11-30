@@ -74,8 +74,9 @@ of its No SWR starts, with the bin's columns. So an event that starts in the
 bin where ``rew`` becomes 1, before the bin's left edge reaches the pump
 onset, has ``rew`` 0, as its start bin has (the left-edge rule); the lags of
 its past events are from the bin's first at-risk instant
-(``visit_design.visit_timebins``' ``risk_start_s``), so the event that ended
-inside the start bin is a past event at lag 0. :func:`kind_cohort_rows` checks
+(``visit_design.visit_timebins``' ``risk_start_s``), so the event whose dead
+time ended inside the start bin is a past event at the lag of the dead time
+(``event_history.MIN_LAG_S``). :func:`kind_cohort_rows` checks
 that a session's rows are exactly the two kinds' counted starts and records
 the numbers (``rows``, ``starts_swr``, ``starts_no_swr``), which each record
 holds summed over its unit. In a record of the kind model the series'

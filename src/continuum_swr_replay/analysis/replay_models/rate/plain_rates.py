@@ -2,8 +2,10 @@
 
 The rows are those of the rate series (``visit_rate.cohort_rows``): the
 in-visit bins of the cohort step, with the at-risk seconds of the shared risk
-set (a bin's length less the time inside an event of either kind) and the
-event starts of the kind counted at risk. These are the rows of B0, so a
+set (a bin's length less the time inside an event of either kind and the dead
+time after its end, in which no start can be recorded) and the event starts
+of the kind counted at risk. So a rate is the starts per second of time in
+which a start can be recorded. These are the rows of B0, so a
 session's plain rate is ``exp`` of its baseline in B0, which has no penalty.
 
 A unit's rate (a session, a recording day or an animal) is its events
