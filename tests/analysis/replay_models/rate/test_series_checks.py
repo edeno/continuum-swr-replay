@@ -434,3 +434,55 @@ def test_a_fit_of_the_kind_model_is_refused():
         series_checks(fit._replace(family=KIND_FAMILY), cohort)
     with pytest.raises(ValueError, match="rate"):
         fitted_bins(fit._replace(family=KIND_FAMILY), cohort)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed", [9000, 9001, 9002])
+def test_the_true_history_model_passes_under_continuous_time_draws(seed):
+    """Events drawn in continuous time (a past event acts from its end at
+    every instant; ``tests/support/_continuous_time_simulation.py``) at a
+    bounded setting: both kinds at 0.3 per s with self-excitation
+    ``1.5 exp(-lag / 0.3)``. One session of 1,000 visits, with the true model
+    in the model's discrete form (the kernel at the lags the cohort step
+    gives, read at each bin's first at-risk instant): the KS statistic is
+    inside its band, the residual of the bins that hold the end of an SWR is
+    within +/- 3, and the starts the design cannot count are under 0.5 %.
+
+    Simulation, 100 such sessions (research folder
+    ``rate_series_checks_calibration``, ``end_bin_ct.py``): KS beyond its band
+    in 0.05; the residual's z mean -0.53, SD 0.97, never beyond +/- 3. With
+    the history read at the bins' left edges (the rule before 2026-11-30): KS
+    beyond its band in 0.56, the z mean +9.0, beyond 3 in 98 of 100; that
+    mutant fails this test on each seed."""
+    from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+        time_rescaling_check,
+    )
+    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+        END_IN_BIN,
+        residual_axes,
+        residual_table,
+    )
+    from tests.support._continuous_time_simulation import (
+        simulate_continuous_session,
+    )
+
+    session = simulate_continuous_session(
+        ("rat", "20200101", "02_r1"), n_visits=1000, seed=seed, rate=0.3, a=1.5
+    )
+    cohort = simulated_cohort([session], "SWR")[session.key]
+    rows = cohort.rows
+    lags, lengths = eh._flat(rows[eh.SAME_KIND_LAGS])
+    owner = np.repeat(np.arange(len(rows)), lengths)
+    eta = np.log(0.3) + np.bincount(
+        owner, weights=1.5 * np.exp(-lags / 0.3), minlength=len(rows)
+    )
+    rows = rows.assign(expected_count=np.exp(eta) * rows[vr.EXPOSURE])
+    check = time_rescaling_check(rows, order=("bin_start_s",), piece=vr.UNIT)
+    lost = cohort.counts["starts_not_at_risk"]
+    assert check["n_intervals"] > 1000
+    assert lost < 0.005 * (check["n_starts"] + lost)
+    assert check["ks_statistic"] < check["ks_band"]
+    axes = [a for a in residual_axes(rows, set(), ANIMAL) if a.name == END_IN_BIN]
+    end = residual_table(rows, axes).set_index("cell")
+    assert abs(end.loc["same_kind", "standardized"]) < 3
