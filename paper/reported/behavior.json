@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "d08fccc6c682",
+ "commit": "bffb14a598b0",
  "code": {
-  "head": "d08fccc6c6825935052503057a2801681ea52d95",
+  "head": "bffb14a598b0b30198c976f1cae9a1c290bf3c9b",
   "python": "3.11",
   "uv_lock_sha256": "3aba25954472135b20769d6131ca2884212754855403d9394eb5f836af641cf4",
   "uncommitted": [],
@@ -43,8 +43,8 @@
     "code_sha256": "121b3e6c7bff878730d3c81a245b04f6032987f470d3534a7a6e9ac3e4f157c5"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "829d4cf98fc33f84182eefa79fa668f843583e1be2d79f8748a6a1f0cdaada6b",
-    "code_sha256": "790490a898bac169ed046424b17e556845fce1b879ab0c942b78dbc3b645bcb6"
+    "sha256": "ee5980ad7c6a7576393d5a91c457f8a284a8d0bdca0885e602385c412b27173d",
+    "code_sha256": "2f5767e7df9bf219d2801554465718c9972f8693618162418f69489582011786"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "ea44f8fd4ea0de0136d2050ff52cbe37f807e5e21391f98fdc1c764862c33da2",
