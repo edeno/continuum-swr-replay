@@ -409,7 +409,7 @@ def _series_bins(seed: int, rate: float = 1.0, self_kernel=None) -> pd.DataFrame
     rows = simulated_cohort([session], "SWR")[session.key].rows
     eta = np.full(len(rows), np.log(rate))
     if self_kernel is not None:
-        lags, lengths = eh._flat(rows[eh.SAME_KIND_LAGS])
+        lags, lengths = eh.flat(rows[eh.SAME_KIND_LAGS])
         owner = np.repeat(np.arange(len(rows)), lengths)
         eta += np.bincount(owner, weights=self_kernel(lags), minlength=len(rows))
     return rows.assign(expected_count=np.exp(eta) * rows["exposure"])

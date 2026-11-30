@@ -658,13 +658,18 @@ def centering_identities(fit, cohort) -> dict[str, tuple[float, float, float]]:
     rows. Returns name -> (coefficient, bin mean, event mean)."""
     (record,) = fit.records
     design = fit.design_of(record)
-    settings, spec = fit.settings, ek.KIND_MODELS[fit.model]
+    settings, spec = fit.settings, fit.spec
     # a coefficient the fit left out (NaN) adds nothing
     beta = np.nan_to_num(np.asarray(record.coef, dtype=float))
 
     def prepared(which: str) -> pd.DataFrame:
         own = {
-            k: vr.model_rows(getattr(c, which), spec, settings)[0]
+            k: vr.model_rows(
+                getattr(c, which),
+                spec,
+                settings,
+                ek.KIND_FAMILY if which == "rows" else vr.RATE_FAMILY,
+            )[0]
             for k, c in cohort.items()
         }
         scale = record.model_settings["covariate_scale"]

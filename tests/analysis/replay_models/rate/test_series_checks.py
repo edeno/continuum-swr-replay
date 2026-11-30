@@ -472,7 +472,7 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
     )
     cohort = simulated_cohort([session], "SWR")[session.key]
     rows = cohort.rows
-    lags, lengths = eh._flat(rows[eh.SAME_KIND_LAGS])
+    lags, lengths = eh.flat(rows[eh.SAME_KIND_LAGS])
     owner = np.repeat(np.arange(len(rows)), lengths)
     eta = np.log(0.3) + np.bincount(
         owner, weights=1.5 * np.exp(-lags / 0.3), minlength=len(rows)
