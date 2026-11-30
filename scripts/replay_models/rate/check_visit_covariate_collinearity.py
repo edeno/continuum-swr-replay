@@ -191,6 +191,8 @@ def session_visits(
         ``qvals_table``.
     excluded : pd.DataFrame
         The excluded time of the sessions (``excluded_intervals_by_session``).
+        A session without artifacts has no row, so it has no excluded time;
+        a row whose session is not one of `stops` is refused.
     experiences_of : callable
         Session key -> its port experiences (default: the session cache).
 
@@ -200,10 +202,27 @@ def session_visits(
         One row per analyzed visit: ``visit_covariates``' columns and
         ``visit_rate.outcome_columns``' at the visit's first bin.
     counts : list of dict
-        Per session: ``visit_covariates``' ``attrs["counts"]``.
+        Per session: ``visit_covariates``' ``attrs["counts"]`` and
+        ``n_excluded_intervals``, the session's rows of `excluded` (0 for a
+        session with no excluded time).
+
+    Raises
+    ------
+    ValueError
+        If a session of `excluded` is not a session of `stops` (another key or
+        another dtype), so that its excluded time would be lost.
     """
     keys = list(SESSION_COLUMNS)
     excluded_by_session = dict(tuple(excluded.groupby(keys, sort=False, observed=True)))
+    stop_sessions = set(
+        stops[keys].drop_duplicates().itertuples(index=False, name=None)
+    )
+    unmatched = sorted(map(str, set(excluded_by_session) - stop_sessions))
+    if unmatched:
+        raise ValueError(
+            f"{len(unmatched)} sessions of the excluded-time table are no session "
+            f"of the stop table (a key or dtype mismatch): {unmatched[:5]}"
+        )
     events = _no_events()
     parts, counts = [], []
     for key, session_stops in stops.groupby(keys, sort=True, observed=True):
@@ -217,6 +236,7 @@ def session_visits(
                 excluded_intervals=excluded_by_session.get(key, excluded.iloc[:0]),
             )
         )
+        n_excluded = len(excluded_by_session.get(key, excluded.iloc[:0]))
         visits = visit_covariates(bins, experiences, qvals)
         first_bins = (
             bins.sort_values("bin_start_s", kind="stable")
@@ -230,7 +250,13 @@ def session_visits(
         ).all():
             raise ValueError("the visits and their first bins are not one to one")
         columns = [OUTCOME, *vr.PAST_OUTCOME_COLUMNS, vr.TRIAL]
-        counts.append({**dict(zip(keys, key, strict=True)), **visits.attrs["counts"]})
+        counts.append(
+            {
+                **dict(zip(keys, key, strict=True)),
+                **visits.attrs["counts"],
+                "n_excluded_intervals": n_excluded,
+            }
+        )
         parts.append(pd.concat([visits, outcomes[columns]], axis=1))
     return pd.concat(parts, ignore_index=True), counts
 
@@ -332,6 +358,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     visits, session_counts = session_visits(
         stops, qvals, excluded_intervals_by_session(stops)
     )
+    n_without_excluded = sum(c["n_excluded_intervals"] == 0 for c in session_counts)
+    logger.info(
+        "%d of %d sessions have no excluded time (no row in the excluded-time table)",
+        n_without_excluded,
+        len(session_counts),
+    )
     visits = add_products(visits)
     terms, pairs, gate_counts = gate_tables(visits)
     extra = json_ready(
@@ -357,6 +389,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "curve_bases": "the model's (visit_covariate_gate.model_curve_bases); "
             "the count curves from the session's start",
             "n_sessions": len(session_counts),
+            "n_sessions_without_excluded_time": n_without_excluded,
             "n_visits": len(visits),
             "linear": list(LINEAR),
             "curves": list(CURVES),

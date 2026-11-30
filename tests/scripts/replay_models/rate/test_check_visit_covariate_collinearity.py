@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import DAY
@@ -82,3 +83,26 @@ def test_session_visits_on_a_hand_built_session():
     np.testing.assert_allclose(out[mod.OUTCOME_X_VALUE], [0.0, 0.7])
     np.testing.assert_allclose(out[mod.OUTCOME_X_VALUE_CENTERED], [0.0, 0.15])
     np.testing.assert_array_equal(out[DAY], [1, 1])
+
+
+def test_each_session_counts_its_excluded_intervals():
+    """A session absent from the excluded-time table has no excluded time (the
+    table has no row for a session without artifacts); each session's counts
+    say how many intervals it took, so the sessions with none are counted."""
+    stops = _stop_table().astype(dict.fromkeys(SESSION, str))
+    for excluded, expected in ((EXCLUDED, 1), (EXCLUDED.iloc[:0], 0)):
+        _, counts = mod.session_visits(
+            stops, _qvals(), excluded, experiences_of=lambda key: _port_experiences()
+        )
+        assert counts[0]["n_excluded_intervals"] == expected
+
+
+def test_an_excluded_session_that_matches_no_stop_session_is_refused():
+    """An excluded-time key that is no session of the stop table (here a date
+    of another dtype) would leave its session with no excluded time: refused."""
+    stops = _stop_table().astype(dict.fromkeys(SESSION, str))
+    excluded = EXCLUDED.assign(session_date=int(SESSION["session_date"]))
+    with pytest.raises(ValueError, match="no session of the stop table"):
+        mod.session_visits(
+            stops, _qvals(), excluded, experiences_of=lambda key: _port_experiences()
+        )
