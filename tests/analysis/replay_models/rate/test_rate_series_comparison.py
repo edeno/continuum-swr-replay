@@ -26,6 +26,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     copy_name,
 )
+from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
@@ -901,7 +902,7 @@ def test_the_summary_at_the_day_unit_weighs_each_animal_once():
     (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert row.estimate == pytest.approx(0.1)
     assert row.n_animals_positive == 1
-    assert row.n_events == 40.0 and row.n_units_not_finite == 1
+    assert row.n_events == 40.0 and row.n_units_without_value == 1
 
 
 def test_the_summary_counts_the_units_without_a_gain_by_reason():
@@ -935,11 +936,15 @@ def test_the_summary_counts_the_units_without_a_gain_by_reason():
         }
     )
     (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
-    assert row.n_units_not_finite == 2
-    assert json.loads(row.units_not_finite_by_reason) == {
-        "own term not in the fit": 1,
-        "no held-out event": 1,
+    assert row.n_units_without_value == 2
+    assert {r: getattr(row, without_value_column(r)) for r in rc.NO_GAIN_REASONS} == {
+        rc.NOT_SCORED: 0,
+        rc.TERM_NOT_FITTED: 1,
+        rc.SHARED_TERM_DIFFERS: 0,
+        rc.NO_HELD_OUT_EVENT: 1,
+        rc.GAIN_NOT_FINITE: 0,
     }
+    assert "units_not_finite_by_reason" not in row._fields
     assert row.n_units_part_of_session_folds == 1
     assert row.n_session_folds == 25
     assert row.n_session_folds_with_gain == 18
@@ -995,8 +1000,11 @@ def test_a_fit_without_the_own_term_gives_no_gain_not_zero():
     assert row.n_events == 0.0 and row.n_bins == 0
     gains = rc.heldout_gains(scores, [RULE_CHANGE_GAIN])
     (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
-    assert summary.n_animals == 0 and summary.n_units_not_finite == 1
-    assert json.loads(summary.units_not_finite_by_reason) == {rc.NO_GAIN_KINDS[1]: 1}
+    assert summary.n_animals == 0 and summary.n_units_without_value == 1
+    assert summary.n_without_value_own_term_not_in_the_fit == 1
+    # No unit has a value: every entry of the summary is there, NaN.
+    assert np.isnan(summary.estimate) and np.isnan(summary.day_p)
+    assert summary.n_units == 0 and summary.n_animals_same_sign == 0
 
 
 def test_a_unit_gain_is_over_the_session_folds_where_the_own_term_is_fitted():

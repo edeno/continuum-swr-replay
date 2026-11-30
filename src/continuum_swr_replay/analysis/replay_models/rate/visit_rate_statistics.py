@@ -98,13 +98,15 @@ from continuum_swr_replay.analysis.regression.contrasts import (
 )
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
-from continuum_swr_replay.analysis.regression.units import unit_summary
+from continuum_swr_replay.analysis.regression.units import (
+    summarize_units,
+    without_value_column,
+)
 from continuum_swr_replay.analysis.shared_statistics import draws_sd_scale
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     FitBy,
-    fit_by_columns,
 )
 
 from ..declared_tests import DIFFERENCE, KINDS
@@ -295,7 +297,7 @@ NO_ROW_OF_A_KIND = "no row of a kind"
 #: :func:`spread_over_days`): reason (``visit_rate.NO_VALUE_REASONS`` and
 #: :data:`NO_ROW_OF_A_KIND`) -> its column, ``n_without_value_<reason>``.
 NO_VALUE_COUNT_COLUMNS: dict[str, str] = {
-    reason: "n_without_value_" + reason.lower().replace(" ", "_")
+    reason: without_value_column(reason)
     for reason in (*NO_VALUE_REASONS, NO_ROW_OF_A_KIND)
 }
 
@@ -571,17 +573,6 @@ def _fit_by(values: pd.DataFrame) -> FitBy:
     return units[0]
 
 
-def _indexed(values: pd.DataFrame, fit_by: FitBy, column: str) -> pd.Series:
-    """One value per unit, indexed by the unit's key (``unit_summary``)."""
-    columns = list(fit_by_columns(fit_by))
-    index = (
-        pd.Index(values[columns[0]].to_numpy(), name=columns[0])
-        if len(columns) == 1
-        else pd.MultiIndex.from_frame(values[columns])
-    )
-    return pd.Series(values[column].to_numpy(dtype=float), index=index)
-
-
 def _reasons(table: pd.DataFrame) -> np.ndarray:
     """Each row's reason for no value (``visit_rate.no_value_reason`` of its
     ``why_no_value``; ``""`` for a row with a value).
@@ -609,19 +600,6 @@ def _reasons(table: pd.DataFrame) -> np.ndarray:
     return reasons
 
 
-def _reason_counts(reasons: Sequence[str]) -> dict[str, int]:
-    """The units without a value for each reason
-    (:data:`NO_VALUE_COUNT_COLUMNS`), from each such unit's reason."""
-    reasons = list(reasons)
-    unknown = set(reasons) - set(NO_VALUE_COUNT_COLUMNS)
-    if unknown:
-        raise ValueError(f"unknown reasons for no value: {sorted(unknown)}")
-    return {
-        column: reasons.count(reason)
-        for reason, column in NO_VALUE_COUNT_COLUMNS.items()
-    }
-
-
 def _summary(
     values: pd.DataFrame,
     fit_by: FitBy,
@@ -629,42 +607,18 @@ def _summary(
     seed: int,
     reasons: Sequence[str],
 ) -> dict[str, float | str]:
-    """``unit_summary`` of one estimand's finite values (one per unit), with
-    the units without a finite value beside it, in all and for each reason
-    (``reasons``: the reason of each unit without a value). With no such
-    value the summary is NaN, with no unit.
-
-    Raises
-    ------
-    ValueError
-        If the reasons are not one per unit without a value.
-    """
-    finite = np.isfinite(values["estimate"].to_numpy(dtype=float))
-    if len(reasons) != int((~finite).sum()):
-        raise ValueError(
-            f"{len(reasons)} reasons for {int((~finite).sum())} units without a value"
-        )
-    kept = _indexed(values, fit_by, "estimate")
-    if finite.any():
-        summary = unit_summary(kept, fit_by, n_draws=n_draws, seed=seed)
-    else:
-        summary = dict.fromkeys(_SUMMARY_NUMBERS, np.nan) | {
-            "n_animals": 0,
-            "n_animals_same_sign": 0,
-            "n_draws": n_draws,
-            "seed": seed,
-            "fit_by": fit_by,
-            "n_units": 0,
-        }
-    return {
-        **summary,
-        "n_units_without_value": int((~finite).sum()),
-        **_reason_counts(reasons),
-    }
-
-
-#: The entries of a summary that are NaN when no unit has a value.
-_SUMMARY_NUMBERS = ("estimate", "low", "high", "sd", "n_days", "n_sessions", "day_p")
+    """``units.summarize_units`` of one estimand (one row per unit), with the
+    units without a finite value for each reason (``reasons``: the reason of
+    each unit without a value, :data:`NO_VALUE_COUNT_COLUMNS`)."""
+    return summarize_units(
+        values,
+        fit_by,
+        "estimate",
+        n_draws=n_draws,
+        seed=seed,
+        reasons=reasons,
+        reason_set=tuple(NO_VALUE_COUNT_COLUMNS),
+    )
 
 
 def summarize_estimands(
@@ -734,7 +688,7 @@ def summarize_estimands(
         for kind in KINDS:
             of_kind = values[values["kind"] == kind]
             reasons = of_kind["_reason"][of_kind["_reason"] != ""]
-            summary = _summary(of_kind, fit_by, n_draws, seed, reasons)
+            summary = _summary(of_kind, fit_by, n_draws, seed, list(reasons))
             out.append({**named, "tested": kind, **summary})
         index = list(UNIT_KEY_COLUMNS)
         estimate = values.pivot(index=index, columns="kind", values="estimate")

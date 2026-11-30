@@ -188,3 +188,60 @@ def test_a_unit_given_twice_is_refused_also_when_one_value_is_missing(
     values = pd.Series([1.0, np.nan, 2.0], index=index)
     with pytest.raises(ValueError, match=f"one value per {fit_by}"):
         units.unit_summary(values, fit_by, n_draws=10, seed=0)
+
+
+def test_a_table_of_one_value_per_unit_is_summarized_with_its_units_without_one():
+    """``summarize_units`` is ``unit_summary`` of the finite values of a
+    table, with the units without a value counted, in all and for each
+    reason; with no finite value every key is there, NaN, the counts 0."""
+    frame = _SESSION_VALUES.rename("v").reset_index()
+    frame.loc[[1, 6], "v"] = np.nan
+    got = units.summarize_units(
+        frame,
+        "session",
+        "v",
+        n_draws=200,
+        seed=3,
+        reasons=["fit not kept", "no visit SD"],
+        reason_set=("fit not kept", "no visit SD", "value not finite"),
+    )
+    expected = units.unit_summary(
+        _SESSION_VALUES.drop([("a", "d1", "e2"), ("c", "d1", "e1")]),
+        "session",
+        n_draws=200,
+        seed=3,
+    )
+    pd.testing.assert_series_equal(
+        pd.Series({k: got[k] for k in expected}, dtype=object),
+        pd.Series(expected, dtype=object),
+    )
+    assert got["n_units_without_value"] == 2
+    assert got["n_without_value_fit_not_kept"] == 1
+    assert got["n_without_value_no_visit_sd"] == 1
+    assert got["n_without_value_value_not_finite"] == 0
+    series = units.unit_series(frame, "day", "v")
+    assert series.index.names == ["animal", "session_date"]
+    assert units.unit_series(frame, "animal", "v").index.name == "animal"
+    empty = units.summarize_units(
+        frame.assign(v=np.nan), "animal", "v", n_draws=10, seed=0
+    )
+    assert set(empty) == set(expected) | {"n_units_without_value"}
+    assert np.isnan(empty["estimate"]) and empty["n_units"] == 0
+    assert empty["n_units_without_value"] == len(frame)
+    with pytest.raises(ValueError, match="reasons for"):
+        units.summarize_units(
+            frame, "session", "v", n_draws=0, seed=0, reasons=[], reason_set=("x",)
+        )
+    with pytest.raises(ValueError, match="unknown reasons"):
+        units.summarize_units(
+            frame,
+            "session",
+            "v",
+            n_draws=0,
+            seed=0,
+            reasons=["x", "y"],
+            reason_set=("x",),
+        )
+    assert units.without_value_column("no held-out event") == (
+        "n_without_value_no_held_out_event"
+    )

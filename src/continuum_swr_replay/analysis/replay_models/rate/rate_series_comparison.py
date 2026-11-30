@@ -113,10 +113,9 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import PENALTY_RULES, held_from
 from continuum_swr_replay.analysis.regression.terms import Design, design_names
-from continuum_swr_replay.analysis.regression.units import unit_summary
+from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.tables.session_keys import (
     SessionKey,
-    fit_by_columns,
     unit_key,
 )
 
@@ -137,6 +136,7 @@ __all__ = [
     "BLOCK_VISITS",
     "N_FOLDS",
     "NO_GAIN_KINDS",
+    "NO_GAIN_REASONS",
     "PENALTIES",
     "Comparison",
     "HeldoutSettings",
@@ -950,6 +950,15 @@ NOT_SCORED = "not scored"
 TERM_NOT_FITTED = "own term not in the fit"
 SHARED_TERM_DIFFERS = "shared term in one fit only"
 NO_GAIN_KINDS: tuple[str, ...] = (NOT_SCORED, TERM_NOT_FITTED, SHARED_TERM_DIFFERS)
+#: Why a unit has a gain without a finite value per event although it has
+#: one in nats: no held-out event; or why the value is not finite otherwise.
+NO_HELD_OUT_EVENT = "no held-out event"
+GAIN_NOT_FINITE = "value not finite"
+#: Why a unit has no gain in :func:`gain_summary`, in order: the first kind
+#: of its ``why_no_gain`` (:data:`NO_GAIN_KINDS`), else no held-out event,
+#: else a value not finite. Each has a count column
+#: (``units.without_value_column``).
+NO_GAIN_REASONS: tuple[str, ...] = (*NO_GAIN_KINDS, NO_HELD_OUT_EVENT, GAIN_NOT_FINITE)
 
 
 def _model_terms(part: pd.DataFrame, model: str) -> tuple[str, ...]:
@@ -1145,15 +1154,15 @@ def gain_summary(
     -------
     pd.DataFrame
         One row per (fit_by, kind, comparison): the comparison's fields,
-        ``unit_summary``'s entries (the mean over the animals with the
-        project's interval), ``n_animals_positive`` (the animals whose value
-        is above zero: at a day, the mean of its days' values), the counts
-        summed over the units with a finite value (``n_events``,
-        ``at_risk_s``, ``n_visits``), ``n_units_not_finite`` (the units
-        without one, not in the counts) and ``units_not_finite_by_reason``
-        (a JSON object: the unit's ``why_no_gain``, else ``"no held-out
-        event"`` or ``"value not finite"`` -> the number of units),
-        ``n_units_part_of_session_folds`` (the units with a finite value
+        ``units.summarize_units``' entries (``unit_summary``'s: the mean
+        over the animals with the project's interval, every entry NaN and
+        the counts 0 when no unit has a value; ``n_units_without_value``,
+        the units without a finite value, not in the counts; and the same
+        units for each reason of :data:`NO_GAIN_REASONS`, a column each,
+        ``n_without_value_<reason>``), ``n_animals_positive`` (the animals
+        whose value is above zero: at a day, the mean of its days' values),
+        the counts summed over the units with a finite value (``n_events``,
+        ``at_risk_s``, ``n_visits``), ``n_units_part_of_session_folds`` (the units with a finite value
         from only a part of their session-folds), and summed over all the
         units: ``n_session_folds``, ``n_session_folds_with_gain``,
         ``n_session_folds_without_gain``, ``n_bins_not_common``,
@@ -1164,24 +1173,18 @@ def gain_summary(
     for group_key, group in gains.groupby(_GROUP, sort=False):
         fields = dict(zip(_GROUP, group_key, strict=True))
         fit_by = fields["fit_by"]
-        columns = list(fit_by_columns(fit_by))
         is_finite = np.isfinite(group[value].to_numpy(dtype=float))
         finite = group[is_finite]
-        not_finite = group[~is_finite]
         reasons = [
-            row.why_no_gain
-            or ("no held-out event" if row.n_events == 0 else "value not finite")
-            for row in not_finite.itertuples()
+            row.why_no_gain.split("; ")[0]
+            or (NO_HELD_OUT_EVENT if row.n_events == 0 else GAIN_NOT_FINITE)
+            for row in group[~is_finite].itertuples()
         ]
         entry = {
             **fields,
             "n_events": float(finite["n_events"].sum()),
             "at_risk_s": float(finite["at_risk_s"].sum()),
             "n_visits": int(finite["n_visits"].sum()),
-            "n_units_not_finite": len(not_finite),
-            "units_not_finite_by_reason": json.dumps(
-                {r: reasons.count(r) for r in dict.fromkeys(reasons)}
-            ),
             "n_units_part_of_session_folds": int(
                 (finite["n_session_folds_without_gain"] > 0).sum()
             ),
@@ -1196,17 +1199,16 @@ def gain_summary(
                 )
             },
         }
-        if finite.empty:
-            out.append(entry | {"n_animals": 0, "n_animals_positive": 0})
-            continue
-        index = (
-            pd.Index(finite["animal"], name="animal")
-            if len(columns) == 1
-            else pd.MultiIndex.from_frame(finite[columns])
+        entry |= summarize_units(
+            group,
+            fit_by,
+            value,
+            n_draws=n_draws,
+            seed=seed,
+            reasons=reasons,
+            reason_set=NO_GAIN_REASONS,
         )
-        values = pd.Series(finite[value].to_numpy(dtype=float), index=index)
         per_animal = finite.groupby("animal")[value].mean()
-        entry |= unit_summary(values, fit_by, n_draws=n_draws, seed=seed)
         entry["n_animals_positive"] = int((per_animal > 0).sum())
         out.append(entry)
     return pd.DataFrame(out)
