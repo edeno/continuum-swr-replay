@@ -81,8 +81,9 @@ def plot_model_check_quartet(
         The largest autocorrelation lag shown, exclusive.
     """
     named = {"order": order, "count": count, "expected": expected, "piece": piece}
-    uniform = rescaled_intervals(bins, **named)["uniform"].to_numpy()
-    check = time_rescaling_check(bins, **named)
+    intervals = rescaled_intervals(bins, **named)
+    check = time_rescaling_check(bins, **named, intervals=intervals)
+    uniform = intervals["uniform"].to_numpy()
     plot_ks(uniform, ax=axes[0, 0])
     axes[0, 0].set_title(
         f"KS (stat={check['ks_statistic']:.3f}, n={check['n_intervals']})"

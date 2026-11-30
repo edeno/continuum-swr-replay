@@ -91,7 +91,8 @@ B5 and B6 are within it (0.000 to 0.005).
 covariate, the observed minus the expected count, and that difference over
 the square root of the summed variance of the bins (by default the expected
 count, the Poisson variance; a Bernoulli model gives its own). The cells are
-the caller's.
+the caller's; a bin whose cell is missing is counted (``bins_in_no_cell``),
+not put in a cell.
 """
 
 from __future__ import annotations
@@ -111,6 +112,7 @@ __all__ = [
     "KS_BAND_COEFFICIENT",
     "MAX_AUTOCORRELATION_BAND_COEFFICIENT",
     "RESIDUAL_BAND",
+    "TIME_RESCALING_KEYS",
     "binned_residuals",
     "cumulative_residuals",
     "isi_autocorrelation_window",
@@ -142,6 +144,26 @@ MAX_AUTOCORRELATION_BAND_COEFFICIENT = float(
 
 #: The 95 % band of a standardized residual of one cell.
 RESIDUAL_BAND = 1.96
+
+#: The keys of :func:`time_rescaling_check`, in its order: a table of units
+#: gives a unit with no check these keys as NaN.
+TIME_RESCALING_KEYS: tuple[str, ...] = (
+    "n_bins",
+    "n_pieces",
+    "n_starts",
+    "n_bins_with_two_or_more_starts",
+    "at_risk_s",
+    "n_intervals",
+    "n_intervals_across_pieces",
+    "ks_statistic",
+    "ks_band",
+    "isi_autocorr_lag1",
+    "max_isi_autocorr",
+    "autocorr_band",
+    "max_autocorr_band",
+    "mean_expected_count",
+    "max_expected_count",
+)
 
 
 def _ordered(
@@ -266,6 +288,7 @@ def time_rescaling_check(
     expected: str = "expected_count",
     piece: str | Sequence[str] = "piece_id",
     exposure: str | None = None,
+    intervals: pd.DataFrame | None = None,
 ) -> dict:
     """The time-rescaling test of one fit, as numbers. No threshold is applied.
 
@@ -275,10 +298,17 @@ def time_rescaling_check(
         As :func:`rescaled_intervals` takes them.
     exposure : str, optional
         The at-risk seconds of each bin, summed into ``at_risk_s``.
+    intervals : pd.DataFrame, optional
+        ``rescaled_intervals`` of the same ``bins``, ``order``, ``count``,
+        ``expected`` and ``piece``, when the caller has them already (a plot
+        that also draws them); None computes them. Only their number is
+        checked against the bins with a start.
 
     Returns
     -------
     dict
+        The keys of :data:`TIME_RESCALING_KEYS`, in that order:
+
         - ``n_bins``, ``n_pieces``, ``n_starts`` (the count total),
           ``n_bins_with_two_or_more_starts`` and ``at_risk_s`` (NaN without
           ``exposure``).
@@ -296,14 +326,26 @@ def time_rescaling_check(
           (:data:`MAX_AUTOCORRELATION_BAND_COEFFICIENT`), both of
           :func:`rescaled_autocorrelation`.
         - ``mean_expected_count``, ``max_expected_count``: of the bins.
+
+    Raises
+    ------
+    ValueError
+        As :func:`rescaled_intervals`; or if ``intervals`` are given and their
+        number is not the number of bins with a start.
     """
     pieces = _piece_columns(piece)
     needed = [count, expected, *pieces, *([exposure] if exposure else [])]
     ordered = _ordered(bins, needed, order)
-    intervals = rescaled_intervals(
-        ordered, order=order, count=count, expected=expected, piece=piece
-    )
     counts = ordered[count].to_numpy(dtype=float)
+    if intervals is None:
+        intervals = rescaled_intervals(
+            ordered, order=order, count=count, expected=expected, piece=piece
+        )
+    elif len(intervals) != int((counts > 0).sum()):
+        raise ValueError(
+            f"{len(intervals)} intervals given for {int((counts > 0).sum())} bins "
+            "with a start: the intervals are not of these bins"
+        )
     mu = ordered[expected].to_numpy(dtype=float)
     n = len(intervals)
     out: dict = {
@@ -390,7 +432,8 @@ def binned_residuals(
         One fit's bins, with the columns named below.
     cell : np.ndarray, shape (n_bins,)
         Each bin's cell (any sortable values of one type; a bin whose cell is
-        missing is in no cell).
+        missing is in no cell: it is counted in ``bins_in_no_cell``, not
+        moved into a cell).
     count, expected : str
         The observed response and its fitted mean.
     variance : str, optional
@@ -406,11 +449,21 @@ def binned_residuals(
     pd.DataFrame
         One row per cell, in sorted order: ``cell``, ``bins``, ``pieces``,
         ``at_risk_s``, ``observed``, ``expected``, ``residual`` (observed less
-        expected) and ``standardized`` (the residual over the square root of
-        the summed variance; NaN where that is 0). Its reference band is
+        expected), ``standardized`` (the residual over the square root of
+        the summed variance; NaN where that is 0) and ``bins_in_no_cell``.
+        The reference band of ``standardized`` is
         +/- :data:`RESIDUAL_BAND` for a correct model with independent bins.
         The fit's shrinkage and the dependence of the bins of one visit make
-        that band only approximate.
+        that band only approximate. ``bins_in_no_cell`` (the same on every
+        row) is the number of bins whose cell is missing: with ``bins``
+        summed over the rows, it gives every bin of the frame.
+
+    Raises
+    ------
+    ValueError
+        If ``cell`` does not give one value per bin, or the frame has bins
+        and none of them is in a cell (the count of bins in no cell would
+        have no row to go on).
     """
     pieces = _piece_columns(piece)
     var = expected if variance is None else variance
@@ -424,6 +477,8 @@ def binned_residuals(
         raise ValueError("cell must give one value per bin")
     codes, cells = pd.factorize(cell, sort=True)  # a missing cell is -1
     keep = codes >= 0
+    if len(bins) and not keep.any():
+        raise ValueError(f"none of the {len(bins)} bins is in a cell")
     codes = codes[keep]
     if len(pieces) == 1:
         piece_codes = pd.factorize(bins[pieces[0]].to_numpy())[0]
@@ -456,6 +511,7 @@ def binned_residuals(
             "expected": mean,
             "residual": residual,
             "standardized": standardized,
+            "bins_in_no_cell": int(np.count_nonzero(~keep)),
         }
     )
 
