@@ -635,6 +635,52 @@ def test_a_day_whose_animal_has_no_chosen_value_chooses_its_own() -> None:
             assert entry["set"] == "held from the animal's fit"
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        {"set": "inactive", "log_penalty": None, "reason": "support"},
+        {"set": "reml not run", "log_penalty": 2.0, "reason": "not run"},
+    ],
+)
+def test_a_day_does_not_hold_a_penalty_reml_did_not_choose(entry) -> None:
+    """The animal's fit converged, but its record of a curve is not one REML
+    chose (the two other entries of the fitter's record,
+    ``FitRecord.log_penalty``: the curve inactive, the search not run): the
+    day does not hold that entry's value; REML chooses the curve in the
+    day's own fit, and the record says why. The other animal's days hold."""
+    cohort = _units_cohort()
+    direct = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL_FIT)
+    rat0 = next(r for r in direct.records if r.animal == "rat0")
+    changed = dataclasses.replace(
+        rat0, log_penalty={**rat0.log_penalty, vr.ARRIVAL_TERM: entry}
+    )
+    held, record = vr.held_from_animal(changed, [vr.ARRIVAL_TERM])
+    assert held == {} and entry["set"] in record["chosen_by_the_unit"][vr.ARRIVAL_TERM]
+    assert vr.held_from_animal(rat0, [vr.ARRIVAL_TERM])[0] == {
+        vr.ARRIVAL_TERM: rat0.log_penalty[vr.ARRIVAL_TERM]["log_penalty"]
+    }
+    animal_fit = direct._replace(
+        records=[changed if r is rat0 else r for r in direct.records]
+    )
+    fit = vr.fit_visit_rate(
+        cohort,
+        model="B1",
+        kind="SWR",
+        settings=vr.VisitRateSettings(fit_by="day"),
+        animal_fit=animal_fit,
+    )
+    for day in fit.records:
+        mine = day.log_penalty[vr.ARRIVAL_TERM]
+        if day.animal == "rat0":
+            assert mine["set"] == "reml" and np.isfinite(mine["log_penalty"])
+            assert (
+                vr.ARRIVAL_TERM
+                in (day.model_settings["animal_fit"]["chosen_by_the_unit"])
+            )
+        else:
+            assert mine["set"] == "held from the animal's fit"
+
+
 def test_a_unit_without_a_reward_leaves_out_the_reward_effect_curve() -> None:
     """A session with no reward cannot center the reward-effect curve: its
     design, built on its own rows, leaves the curve out (recorded); ``rew``
@@ -688,7 +734,9 @@ def test_rew_is_the_mean_reward_effect_over_the_rewarded_bins() -> None:
     """The reward-effect curve sums to zero over the unit's rows with
     ``rew`` 1 (each bin once) and not over all rows, so the coefficient of
     ``rew`` is the mean, over the rewarded bins, of the reward effect
-    (coefficient plus curve) at their times, to rounding."""
+    (coefficient plus curve) at their times, to rounding. The rows that give
+    the reward effect (``reward_effect_rows``) are the difference of two
+    design rows that differ only in ``rew``."""
     cohort = _planted_cohort(
         [("rat", "20200101", "02_r1")], n_visits=40, total=400.0, seed=9, bin_s=0.1
     )
@@ -706,13 +754,23 @@ def test_rew_is_the_mean_reward_effect_over_the_rewarded_bins() -> None:
     j = record.coef_names.index(vr.REWARD)
     total = beta[j] + X[rewarded] @ beta[columns]
     assert total.mean() == pytest.approx(beta[j], abs=1e-9)
+    # the rows of the reward effect are the difference of two design rows
+    # that differ only in rew, at the rows' own times since arrival
+    some = rows.iloc[:: max(len(rows) // 25, 1)]
+    X1 = design.build(some.assign(**{vr.REWARD: 1.0})).X
+    X0 = design.build(some.assign(**{vr.REWARD: 0.0})).X
+    C = vr.reward_effect_rows(design, some[vr.ARRIVAL].to_numpy(), ANIMAL_FIT)
+    assert np.abs(X1 - X0).max() > 0.1
+    np.testing.assert_allclose(C, X1 - X0, rtol=0, atol=1e-9)
 
 
 def test_the_history_code_is_the_0_1_code_up_to_the_intercept() -> None:
     """On rows with all ten past outcomes known, the reward-history term on
     +1/2 and -1/2 and the same term on 1 and 0 give the same lag curve, the
     same chosen penalty and the same fitted rate (REML and the weak penalty
-    on): the codes differ by a constant the session's intercept takes."""
+    on): the codes differ by a constant the session's intercept takes. The
+    planted 0.4 on lag 1 is recovered: the lag curve is within 3 SE of 0.4 at
+    lag 1 and of 0 at every other lag."""
     rows = vs.synthetic_visit_rows(("rat", "20200101", "02_r1"), n_visits=60, seed=5)
     rows = rows[rows[vr.TRIAL] >= 10]
     rng = np.random.default_rng(3)
@@ -742,7 +800,11 @@ def test_the_history_code_is_the_0_1_code_up_to_the_intercept() -> None:
         )
         X, offset = design.session(coded)
         beta = np.asarray(record.coef)
-        out.append((vr.lag_curve_rows(design) @ beta, X @ beta + offset, record))
+        C = vr.lag_curve_rows(design)
+        out.append((C @ beta, X @ beta + offset, record))
+        se = np.sqrt(np.einsum("ij,jk,ik->i", C, np.asarray(record.vcov), C))
+        planted = np.r_[0.4, np.zeros(len(vr.LAGS) - 1)]
+        assert np.all(np.abs(C @ beta - planted) < 3 * se), (C @ beta, se)
     np.testing.assert_allclose(out[0][0], out[1][0], rtol=0, atol=1e-6)
     np.testing.assert_allclose(out[0][1], out[1][1], rtol=0, atol=1e-6)
     for term in (vr.ARRIVAL_TERM, vr.LAG_TERM):
