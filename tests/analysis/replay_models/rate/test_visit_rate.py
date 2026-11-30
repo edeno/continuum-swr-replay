@@ -997,6 +997,9 @@ def test_no_old_name_remains() -> None:
             "difference_curves",
             "difference_curve_band",
             "_passes",
+            "reward_effect_band",
+            "lag_curve_band",
+            "history_curve_band",
         ),
         declared_tests: ("OutcomeWindowContrast", "Q2_WINDOW_S", "ONSET_WINDOW_S"),
     }

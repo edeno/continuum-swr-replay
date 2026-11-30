@@ -19,7 +19,7 @@ from continuum_swr_replay.analysis.regression.terms import Offset, build_design
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
-    history_curve_band,
+    curve_over_animals,
     history_curves,
 )
 from tests.analysis.replay_models.test_visit_design import (
@@ -413,8 +413,12 @@ def test_the_history_curves_join_their_counts_and_band() -> None:
             held = record.cohort_counts[vr.AXIS_COUNTS][term]
             np.testing.assert_allclose(mine["pairs"], held["pairs"]["all"])
             np.testing.assert_allclose(mine["lag_s"], held["grid"])
-    band = history_curve_band(curves, vr.HISTORY_SELF_TERM, n_draws=50, seed=0)
-    assert band.estimate.shape == (eh.HISTORY_GRID_POINTS,)
+    over = curve_over_animals(curves, n_draws=50, seed=0)
+    of_self = over[over["term"] == vr.HISTORY_SELF_TERM]
+    assert len(of_self) == eh.HISTORY_GRID_POINTS
+    assert of_self["pairs"].to_numpy() == pytest.approx(
+        curves[curves["term"] == vr.HISTORY_SELF_TERM].groupby("lag_s")["pairs"].sum()
+    )
 
 
 def _sharp(lag):
