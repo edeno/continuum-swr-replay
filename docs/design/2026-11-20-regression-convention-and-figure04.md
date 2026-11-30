@@ -1766,6 +1766,28 @@ default), and the tests that plant excitation assert that at most 2 starts are l
 flagged a bin whose later event chained on and covered the rest of the bin (one piece); it now flags a bin
 only when at-risk time follows the end of the chain from the event inside the bin.
 
+Design counts, 2026-11-30, moved here from `docs/rate_series.md` (no event read, nothing fitted;
+`.claude/research/2026-11-20-regression-prototypes/rate_series_doc_counts/design_counts.py` on the visits
+of `visits_dump.py` there, which builds them as
+`scripts/replay_models/rate/check_visit_covariate_collinearity.py` does; logs
+`design_counts_2026-11-30.log` and `visits_dump_2026-11-30.log`): 44,440 analyzed visits in 242 sessions.
+
+- Design count: the SD of the value over each animal's visits is 0.126 to 0.173 (chimi 0.173, j16 0.156,
+  peanut 0.126, senor 0.149, wilbur 0.145), so the weak prior (SD 2 per SD of the covariate) is about 12
+  to 16 per unit of probability in raw units.
+- Design count: 37.4 % of the visits are before their session's first real rule change; in those visits
+  the rule-change count from the session's start is the visit index plus a constant.
+- Design count: the largest visit index of the analyzed visits is 279.
+- Design count: 227 visits (0.5 %) have no qvals row (156 of them the session's final analyzed visit,
+  70 with the qvals stop elsewhere, 1 with no trial at the well; the gate's provenance sidecar,
+  `missing_reason_and_outcome`); 226 of the 227 (99.6 %) are omissions. The mean value is 0.470 on the
+  omission visits and 0.563 on the rewarded visits (the visits with a value).
+- Design count: 85 of the 242 sessions have rows in the excluded-time table; the other 157 have no
+  excluded time.
+
+The counts that `docs/rate_models.md` refers to here are those above in this round: on the real tables no
+start is within 1e-5 s of the previous end in its visit, and the shortest gap is 4.000 ms.
+
 ## 10. Left to the builder
 
 File and function names inside `analysis/regression/`; the tolerance values; the number of basis functions

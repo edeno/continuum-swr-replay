@@ -129,6 +129,10 @@ def _summary_row(**values) -> dict:
         "n_sessions": 15,
         "n_sessions_used_min": 15,
         "share_sessions_unused": 0.0,
+        "n_reml_curves": 0,
+        "share_reml_at_boundary": float("nan"),
+        "share_reml_grid": float("nan"),
+        "share_reml_not_run": float("nan"),
         **values,
     }
 
@@ -142,4 +146,29 @@ def test_a_session_unused_by_a_day_fit_is_warned() -> None:
     assert lines == [
         "warning: scenario s, model m, estimand e: an estimate used as few as 14 "
         "of the 15 sessions (6.7 % of the sessions unused, mean over the data sets)"
+    ]
+
+
+def test_reml_outcomes_other_than_a_warm_start_inside_the_bounds_are_warned() -> None:
+    """A run whose REML choices ended at a bound, fell back to the grid or
+    were not run is warned, each with its share of the curves; a run with
+    every choice inside the bounds by the warm start, or with no REML curve,
+    is not."""
+    clean = _summary_row(
+        n_reml_curves=40,
+        share_reml_at_boundary=0.0,
+        share_reml_grid=0.0,
+        share_reml_not_run=0.0,
+    )
+    bad = _summary_row(
+        n_reml_curves=40,
+        share_reml_at_boundary=0.25,
+        share_reml_grid=0.05,
+        share_reml_not_run=0.025,
+    )
+    assert run_simulations.warnings(pd.DataFrame([_summary_row(), clean])) == []
+    assert run_simulations.warnings(pd.DataFrame([bad])) == [
+        "warning: scenario s, model m, estimand e: of the 40 curves whose penalty "
+        "REML chooses, 25.0 % ended at a bound, 5.0 % fell back to the grid "
+        "search and 2.5 % had REML not run"
     ]

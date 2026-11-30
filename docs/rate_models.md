@@ -49,9 +49,8 @@ stiffness its animal's fit chose (lead, 2026-11-29: "Animal stiffness"). The
 coefficient of `rew` has the weak penalty (prior SD 2; 1 and 4 beside it). Each
 unit's design is built on its own rows. The bands of a unit are conditional on
 the chosen stiffness, and the band across units resamples the units' estimates:
-no correction for the choice of the stiffness is implemented. Built now: B0 to
-B4; the other models wait for their terms. No real fit of the series has been
-read. The decisions are in the thirty-second round of
+no correction for the choice of the stiffness is implemented. Every model of
+the series builds; no real fit of the series has been read. The decisions are in the thirty-second round of
 `docs/design/2026-11-20-regression-convention-and-figure04.md`.
 
 ## Model-free rates on the visit clocks
@@ -133,11 +132,14 @@ no at-risk time before it in its bin and is not counted, while the at-risk
 time is: a process with many starts back to back fails the check for that
 reason, not for its intensity. `series_checks` gives each unit's
 `starts_not_at_risk` beside its test (on the real tables the rule drops no
-start: design count, 0 starts within 1e-5 s of the previous end).
+start: the design count is in the thirty-fifth round of
+[design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md)).
 
 ### Calibration of the history models
 
-Simulation only. Scripts and outputs:
+Simulation only. The scripts of the simulations that this page cites are in
+the project's research folder, which git does not track; the validation
+study will replace them by scripts in the repository. Scripts and outputs:
 `.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/`
 (`calibrate_history.py`, outputs `history_<source>_<case>_a<a>_r<r>.txt`; the
 left-edge rows from a copy of the code with that rule, `end_bin_ct.py` and the
@@ -188,11 +190,12 @@ How to read it:
   earlier, stronger setting, `diagnose_ctsim*.txt`). The fitted curve takes
   this in as an average over the bin.
 - A dead time after each end (the project simulator's `min_gap_s`, 4 ms, the
-  shortest gap in the real tables) is a refractory period the model does not
-  have: the true model's form is then beyond the band in 0.125, and the
-  fitted models show it in the end-bin cell (mean z -1.29), not in the KS
-  statistic. The real events have no gap shorter than 4 ms (design count),
-  so a real fit may show the same.
+  shortest gap in the real tables, a design count in the thirty-fifth round
+  of the decision record) is a refractory period the model does not have:
+  the true model's form is then beyond the band in 0.125, and the fitted
+  models show it in the end-bin cell (mean z -1.29), not in the KS
+  statistic. The real events have no gap shorter than that, so a real fit
+  may show the same.
 - The rule before 2026-11-30 (history at the bins' left edges) fails clearly
   where the kernel is strong at lag 0 (0.495 to 0.930); with a weak kernel
   or the 4 ms dead time it is not seen by the KS statistic. The slow test
@@ -206,20 +209,12 @@ How to read it:
 the Q-Q plot, the rescaled-interval autocorrelation and the cumulative residual
 of one fit.
 
-## History checks
+## The event-history terms
 
-`rate/history_checks.py` checks the event-history columns of a rate design that
-the caller names: `lag_support` (how many event starts each lag's coefficient is
-estimated from if history had no effect) and `anchor_collinearity` (the first
-canonical correlation between a history block counted from the past events'
-starts and one counted from their ends). The lag windows are
-`N_HISTORY_LAGS`, `N_HISTORY_BASIS`, `N_CROSS_LONG_LAGS` and `N_CROSS_LONG_BASIS`
-in `analysis/behavior/design_constants.py`, and the basis is
-`analysis/behavior/history_basis.py`.
 The history terms of the series (B5, B6) are in `rate/event_history.py`: a
-P-spline over `log(lag + c)` from each past event's end, summed over the past
-events of the bin's visit within 5 s ([rate_series.md](rate_series.md), "The
-event history").
+P-spline over `log(lag + c)` from each past event's end to the bin's first
+at-risk instant, summed over the past events of the bin's visit within 5 s,
+held at zero at 5 s ([rate_series.md](rate_series.md), "The event history").
 
 ## Time at the well by outcome
 

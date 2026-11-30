@@ -518,6 +518,12 @@ def _hand_tables() -> tuple[pd.DataFrame, pd.DataFrame, Simulation]:
             "estimand": "e",
             "without_value": causes,
             "status": status,
+            # One REML curve in each fit tried: two at a bound, one from the
+            # grid search, one with REML not run (the fit that hit max_iter).
+            "n_reml_curves": [1] * 6 + [0] * 2 + [1, 1],
+            "n_reml_at_boundary": [1, 1] + [0] * 8,
+            "n_reml_grid": [0, 0, 1] + [0] * 7,
+            "n_reml_not_run": [0] * 9 + [1],
         }
     )
     keys = [(f"animal{a}", "20260001", "02_r1") for a in range(4)]
@@ -566,6 +572,11 @@ def test_summary_arithmetic_by_hand() -> None:
         "n_units_used_mean": 2.6,
         # The four sessions, 2.6 of them used on average.
         "share_sessions_unused": 1 - 2.6 / 4,
+        # Over the 8 REML curves of the fits tried.
+        "n_reml_curves": 8,
+        "share_reml_at_boundary": 2 / 8,
+        "share_reml_grid": 1 / 8,
+        "share_reml_not_run": 1 / 8,
     }
     assert row["fit_by"] == "session"
     for column, value in expected.items():
@@ -844,6 +855,10 @@ ADDED_COLUMNS = {
     "coverage_unit_se",
     "n_units_used_mean",
     "share_sessions_unused",
+    "n_reml_curves",
+    "share_reml_at_boundary",
+    "share_reml_grid",
+    "share_reml_not_run",
 }
 
 
@@ -1109,3 +1124,69 @@ if __name__ == "__main__":
         + "\n"
     )
     print(f"wrote {FIXTURE}", file=sys.stderr)
+
+
+def test_reml_outcomes_are_counted_per_unit_fit() -> None:
+    """The REML curves of a record's ``log_penalty``: how many there are, how
+    many ended at a bound, how many fell back to the grid search and how many
+    had REML not run; a fixed or inactive term is not counted."""
+    log_penalty = {
+        "(Intercept)": {"set": "none", "log_penalty": None},
+        "a": {"set": "reml", "log_penalty": 1.0, "at_boundary": True, "search": "grid"},
+        "b": {
+            "set": "reml",
+            "log_penalty": 2.0,
+            "at_boundary": False,
+            "search": "warm start",
+        },
+        "c": {"set": "reml not run", "log_penalty": 3.0, "reason": "x"},
+        "d": {"set": "inactive", "log_penalty": None, "reason": "y"},
+        "e": {"set": "fixed", "log_penalty": 4.0},
+    }
+    assert engine.reml_outcomes(log_penalty, ("a", "b", "c", "d")) == {
+        "n_reml_curves": 3,
+        "n_reml_at_boundary": 1,
+        "n_reml_grid": 1,
+        "n_reml_not_run": 1,
+    }
+    assert engine.reml_outcomes({}, ("a",)) == dict.fromkeys(
+        ("n_reml_curves", "n_reml_at_boundary", "n_reml_grid", "n_reml_not_run"), 0
+    )
+
+
+def test_the_summary_gives_the_shares_of_the_reml_outcomes(
+    rate_sessions_cohort,
+) -> None:
+    """With the clock's penalty chosen by REML in each session's fit, every
+    unit fit has one REML curve, and the summary's shares are the sessions
+    table's counts over its curves; a model with no REML curve has 0 curves
+    and NaN shares."""
+    sessions = rate_sessions_cohort
+    base = rate_model(sessions)
+    reml = Model(
+        "rate_reml",
+        base.design,
+        base.likelihood,
+        base.response,
+        base.unit,
+        base.estimands,
+        reml_terms=("s(time_since_s)",),
+    )
+    result = engine.run(Simulation([base, reml], sessions, [RATE_INSIDE], 2, 200, 5))
+    fits = result.sessions
+    for column in ("n_reml_curves", "n_reml_at_boundary", "n_reml_grid"):
+        assert column in fits
+    assert (fits.loc[fits["model"] == "rate", "n_reml_curves"] == 0).all()
+    assert (fits.loc[fits["model"] == "rate_reml", "n_reml_curves"] == 1).all()
+    summary = result.summary.set_index(["model", "estimand"])
+    for estimand in ("reward", "rise"):
+        row = summary.loc[("rate_reml", estimand)]
+        group = fits[(fits["model"] == "rate_reml") & (fits["estimand"] == estimand)]
+        assert row["n_reml_curves"] == len(group) == 20
+        for name in ("at_boundary", "grid", "not_run"):
+            assert row[f"share_reml_{name}"] == pytest.approx(
+                group[f"n_reml_{name}"].sum() / 20
+            )
+        plain = summary.loc[("rate", estimand)]
+        assert plain["n_reml_curves"] == 0
+        assert np.isnan(plain["share_reml_at_boundary"])
