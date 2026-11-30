@@ -266,9 +266,12 @@ followed:
    less the artifact mask and the time outside the decode span), not over the whole
    recording with rest. The lead's decision (no sleep or rest epochs). Its measured
    consequence, on 11 trial epochs (2 or 3 of each animal, 2026-11-30): 0.2 to 1.1 % of
-   immobile time per animal is at or above the theta threshold, and the gate removes 7 of
-   1811 candidates (0.4 %), all immobile and all overlapping a Kay event, and changes the
-   bounds of none (`.claude/research/2026-11-30-carey-theta-gate/`). Theta during running
+   immobile time per animal is at or above the theta threshold. On the final ripple
+   signal (the channel's raw LFP at 140–250 Hz) the gate removes 6 of 1815 candidates
+   (0.3 %); on the channel's stored 150–250 Hz band it removes 7 of 1811 (0.4 %), all
+   overlapping a Kay event. In both, every removed candidate is immobile and the gate
+   changes the bounds of none (trial run from commit `cb22aad6`;
+   `.claude/research/2026-11-30-carey-theta-gate/`). Theta during running
    dominates a run epoch, so z = 2 is a high bar inside it.
 4. Each tetrode's multiunit train stands in for one sorted unit, for
    `minimum_active_units` and for the per-unit `spike_cap`. There are no sorted units in
