@@ -630,6 +630,9 @@ class _Session:
         self.log_penalties = dict(
             zip(names, np.asarray(rho, dtype=float).tolist(), strict=True)
         )
+        # The fits on this data are done (a next round makes its own): its
+        # design on the device is not kept through the record.
+        data.release()
         self.fitted_with = (data, names)
         return refit
 

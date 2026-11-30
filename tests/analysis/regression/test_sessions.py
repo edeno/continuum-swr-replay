@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from scipy.optimize import brentq
 
-from continuum_swr_replay.analysis.regression import runtime
+from continuum_swr_replay.analysis.regression import reml, runtime
 from continuum_swr_replay.analysis.regression.calibration import log_penalty_for_edf
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
@@ -2235,6 +2235,64 @@ def test_reml_terms_choose_each_units_penalty_and_hold_the_others() -> None:
     assert all(r.log_penalty["s(clock)"]["set"] == "fixed" for r in fixed)
     with pytest.raises(ValueError, match="not smooths or lag functionals"):
         _fit(design, sessions, Poisson(), response="y", unit="unit", reml_terms=("r",))
+
+
+def test_a_unit_fits_from_zero_twice_and_holding_its_penalties_refits_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A unit whose penalties REML chooses fits from zero coefficients twice:
+    at the start penalties (which the screen of the search and its first
+    score read, not fitted again) and at the penalties chosen. The same unit
+    fitted with its penalties held at the chosen values is the same fit,
+    coefficient for coefficient; so is the unit fitted with every fit from
+    zero made afresh."""
+    sessions = _clock_sessions(1, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 12, 6.0),
+            Slope("r", log_penalty_from_prior_sd(2.0)),
+            Offset("exposure"),
+        ],
+        pooled,
+        intercept=True,
+    )
+    kw = {"response": "y", "unit": "unit"}
+    starts = []
+    newton_fit = reml._fit_one
+
+    def counted(problem, S, start, *args, **kwargs):
+        starts.append(not np.any(start))
+        return newton_fit(problem, S, start, *args, **kwargs)
+
+    monkeypatch.setattr(reml, "_fit_one", counted)
+    (searched,) = _fit(design, sessions, Poisson(), reml_terms=("s(clock)",), **kw)
+    entry = searched.log_penalty["s(clock)"]
+    assert entry["set"] == "reml" and entry["search"] == "warm start"
+    assert sum(starts) == 2 and len(starts) > 4
+    (held,) = _fit(
+        design,
+        sessions,
+        Poisson(),
+        reml_terms=("s(clock)",),
+        held_log_penalties={"s(clock)": entry["log_penalty"]},
+        **kw,
+    )
+    assert held.log_penalty["s(clock)"]["set"] == PenaltySet.HELD
+    np.testing.assert_array_equal(held.coef, searched.coef)
+    np.testing.assert_array_equal(held.vcov, searched.vcov)
+    fit = reml._PreparedSession._fit
+    monkeypatch.setattr(
+        reml._PreparedSession,
+        "_fit",
+        lambda self, rho, S, start, cold: fit(self, rho, S, start, False),
+    )
+    starts.clear()
+    (afresh,) = _fit(design, sessions, Poisson(), reml_terms=("s(clock)",), **kw)
+    assert sum(starts) == 4
+    assert afresh.log_penalty == searched.log_penalty
+    np.testing.assert_array_equal(afresh.coef, searched.coef)
+    np.testing.assert_array_equal(afresh.vcov, searched.vcov)
 
 
 def _flat_by_sessions(seed: int) -> tuple[dict, object]:
