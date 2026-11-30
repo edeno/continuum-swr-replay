@@ -11,6 +11,8 @@ hand-built session of ``test_visit_design``. One test reads one real session
 from __future__ import annotations
 
 import dataclasses
+import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -39,6 +41,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
+    history_curves,
     reward_effect_curves,
     unit_estimands,
 )
@@ -53,6 +56,7 @@ from tests.analysis.replay_models.test_visit_design import (
     _stop_table,
 )
 from tests.support._event_history_simulation import (
+    Planted,
     simulate_session,
     simulated_cohort,
 )
@@ -974,6 +978,101 @@ def test_a_sharp_rise_and_drop_need_the_log_axis_and_reml() -> None:
         ANIMAL_FIT, held_log_penalties=dict.fromkeys(curves, 12.0)
     )
     assert not all(recovered(stiff)[1])
+
+
+# --- Agreement with mgcv ------------------------------------------------------------
+
+#: mgcv's fit of :func:`mgcv_rate_unit` (``gam(count ~ ... +
+#: offset(log(exposure)), family = poisson, method = "REML")``, R 4.5.3, mgcv
+#: 1.9-4, the ``csr-mgcv`` environment), written by
+#: ``.claude/research/2026-11-20-regression-prototypes/rate_b5_mgcv/
+#: compare_b5_to_mgcv.py`` (with ``compare_b5_to_mgcv.R``). The research
+#: folder is not tracked by git: the script is kept in the project's working
+#: copy only.
+MGCV_B5 = Path(__file__).parent / "data" / "mgcv_rate_b5.json"
+
+#: The model of the comparison: B5 without the reward-effect curve, whose
+#: constraint (zero where ``rew`` is 0, summing to zero over the rows where it
+#: is 1) mgcv has no plain form for: the session baselines, the arrival and
+#: leaving curves, ``rew`` with the weak penalty, and the same-kind history
+#: sum held at zero at 5 s, with the exposure offset. Both fits read the same
+#: bins, so the clock curves are centered over the same rows in both.
+MGCV_B5_MODEL = vr.SeriesModel(
+    "mgcv check",
+    "base",
+    "",
+    ("session", "s(t_arr)", "rew", "s(t_leave)", "s(lag, by = H_self)"),
+    None,
+)
+
+
+def mgcv_rate_unit() -> dict[tuple, vr.CohortRows]:
+    """One synthetic unit (one animal, two days of 100 visits) of the SWR
+    rate for the mgcv comparison, drawn forward: a refractory dip after a
+    past SWR event, a rise of the SWR rate after arrival and a reward effect
+    of +0.5 on it."""
+    from tests.analysis.replay_models.rate.test_event_kind_model import (
+        drawn_session,
+    )
+
+    planted = Planted(
+        log_rate={"SWR": np.log(1.5), "No SWR": np.log(0.6)},
+        self_kernel={"SWR": lambda lag: -1.5 * np.exp(-np.asarray(lag) / 0.3)},
+    )
+
+    def effect(visit, t, rew):
+        return np.array([-1.0 * np.exp(-t / 0.5) + 0.5 * rew, 0.0])
+
+    sessions = [
+        drawn_session(
+            ("rat", f"2020010{day + 1}", "02_r1"),
+            n_visits=100,
+            seed=300 + day,
+            planted=planted,
+            effect=effect,
+        )
+        for day in range(2)
+    ]
+    return simulated_cohort(sessions, "SWR")
+
+
+@pytest.mark.slow
+def test_the_rate_model_matches_mgcv() -> None:
+    """Outside check, on one synthetic unit (:func:`mgcv_rate_unit`): the
+    shared fitter's REML fit of :data:`MGCV_B5_MODEL` and mgcv's give the
+    same edf of each curve (to 1e-3), the same ``rew`` coefficient and
+    standard error (to 1e-5), the same arrival and leaving curves on their
+    grids (to 1e-5) and the same history curve and standard errors on its
+    grid (to 1e-5 and 1e-4 relative). When the fixture was made (48,941
+    bins, 1,024 events) the differences were at most 2e-6 (an edf), below
+    1e-7 (``rew`` and its standard error) and 2.1e-7 (a curve); the edf were
+    2.95 (arrival), 1.49 (leaving) and 4.28 (history)."""
+    reference = json.loads(MGCV_B5.read_text())
+    fit = vr.fit_visit_rate(
+        mgcv_rate_unit(), model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT
+    )
+    (record,) = fit.records
+    assert record.status == CONVERGED and not record.no_fit
+    assert record.n_rows == reference["n_rows"]
+    assert record.n_events == reference["y_sum"]
+    for term, edf in reference["edf"].items():
+        assert record.edf[term] == pytest.approx(edf, abs=1e-3), term
+    j = record.coef_names.index(vr.REWARD)
+    assert record.coef[j] == pytest.approx(reference["coef_rew"], abs=1e-5)
+    assert np.sqrt(record.vcov[j][j]) == pytest.approx(reference["se_rew"], abs=1e-5)
+    clocks = clock_curves(fit, seed=0)
+    for term in (vr.ARRIVAL_TERM, vr.LEAVING_TERM):
+        mine = clocks[clocks["term"] == term]
+        np.testing.assert_allclose(mine["point"], reference["clocks"][term]["grid"])
+        np.testing.assert_allclose(
+            mine["estimate"], reference["clocks"][term]["curve"], atol=1e-5
+        )
+    history = history_curves(fit, seed=0)
+    mine = history[history["term"] == vr.HISTORY_SELF_TERM]
+    ref = reference["history"][vr.HISTORY_SELF_TERM]
+    np.testing.assert_allclose(mine["lag_s"], ref["grid"])
+    np.testing.assert_allclose(mine["estimate"], ref["curve"], atol=1e-5)
+    np.testing.assert_allclose(mine["se"], ref["se"], rtol=1e-4)
 
 
 def test_the_cohort_counts_join_each_record() -> None:
