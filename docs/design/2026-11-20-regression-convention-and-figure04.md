@@ -1648,8 +1648,11 @@ What is built:
   design counts (no fit; `rate_at_risk_checks/same_bin_history.py`): of 48,748 pairs of consecutive
   events within a visit, 285 have the next start in the same bin as the previous end, 832 a gap of at
   most 15 ms and 2,672 at most 30 ms; the at-risk time after an event's end inside its own bin is 487.8 s
-  of 126,404 in-visit at-risk seconds (0.39 %). Not done: crediting history inside the bin by splitting
-  its exposure at the event's end.
+  of 126,404 in-visit at-risk seconds (0.39 %). By the pair of kinds (design count, 2026-11-29,
+  `rate_at_risk_checks/same_bin_history.py`; pairs; same bin; gap at most 15 ms; at most 30 ms): No SWR
+  then No SWR 16,265; 84; 246; 742. No SWR then SWR 10,231; 22; 82; 379. SWR then No SWR 10,579; 28; 103;
+  440. SWR then SWR 11,673; 151; 401; 1,111. Not done: crediting history inside the bin by splitting its
+  exposure at the event's end.
 - The counts along the lag axis in every record; the readers `visit_rate_statistics.history_curves` (each
   unit's curves on the log-even grid in seconds with pointwise and simultaneous bands, joined to the
   counts) and `history_curve_band` (across units).
