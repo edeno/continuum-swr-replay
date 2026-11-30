@@ -69,6 +69,23 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
+- R19. From the four reviews of step 2 (2026-11-29/30), the author's decisions in the fix rounds:
+  (a) HISTORY RULE CHANGED: a bin's history is taken at the bin's first at-risk instant, not at its left edge,
+  so the event that ends inside a bin is a past event of that bin at lag 0 (D30 applied fully; told to the lead
+  2026-11-30 00:15 as a correction of the "stated and kept" of 21:50; evidence, simulation: with excitation at
+  short lags and events drawn at 1 ms the true model in the old form failed the time-rescaling check in 62 of
+  100 data sets, 4 of 100 on the bin grid). (b) The kind model takes every design constant (centering, means,
+  SDs) from the unit's BIN rows, as the rate fits do, so each term has one definition in both; in the kind
+  model the two history curves enter together as one step (no B5 for the kind). (c) Held-out gains: each gain
+  is the gain of the question's own term (value adjusted = joint without `rew:value` against joint without
+  `value` and `rew:value`); both models of a gain are trained on the same rows; the default of the penalties in
+  a fold ("held" or a warm-started REML search) is decided from the measured cost. (d) The time-rescaling
+  check runs over the at-risk time of the visits joined end to end, with no discrete-time correction
+  (confirmed by the review's derivation and its runs with the true model: 0.050 +/- 0.011 rejected at 0.5/s,
+  simulation). (e) The drop that the event rule gives before leaving also has a blocking part (a lost event
+  still occupies at-risk time): counted if the lost events' times can be read, else stated as a lower bound.
+  OPEN WITH THE LEAD (asked 2026-11-29 23:40): which visits are held out; the author recommends short blocks
+  of consecutive visits (built as the setting `block_visits`, default 10 pending the lead).
 - R18. Step 2's readings (2026-11-29, the briefs of the four workers; each is a setting or one function, told
   to the lead when its first table is shown): 5 folds; a fold's fit holds the penalties of the full-data fit of
   the unit's animal (the rule of R12; a setting allows the REML search in each fold); the held-out score is nats
