@@ -58,8 +58,10 @@ NON_LOCAL_SHADE = {
 ANIMAL_POS_COLOR = "magenta"
 
 # Inches. ``save_figure`` crops to the drawing and adds 0.1 in on each side, so
-# this saves at about 17.3 cm: within Cell Press's 17.4 cm full width.
-FIGURE_WIDTH = 6.9
+# this saves at about 17.1 cm in Arial and 17.3 cm in DejaVu Sans (the font of a
+# machine without Arial, whose letters are wider): within Cell Press's 17.4 cm
+# full width in both.
+FIGURE_WIDTH = 6.8
 # The data axes of the panels that span the figure, in figure fractions.
 DATA_LEFT, DATA_RIGHT = 0.095, 0.985
 # Space shown beyond each end of the track in the decoded-position plots.
