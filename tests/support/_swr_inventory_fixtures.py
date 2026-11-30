@@ -230,3 +230,17 @@ def _use_root(monkeypatch, root: Path) -> None:
     if current != root and current.is_dir():
         raise ValueError(f"{root} is not the data root already in use, {current}")
     monkeypatch.setenv(PROCESSED_DATA_DIR_ENV, str(root))
+
+
+def stamp_event_rules(frame: pd.DataFrame) -> pd.DataFrame:
+    """Stamp `frame` (in place, and return it) as a decode frame made by the
+    current event rules, as the decode runner stamps each frame it writes
+    (``tables.versions.EVENT_RULES_VERSION``); the read refuses a frame
+    without it."""
+    from continuum_swr_replay.tables.versions import (
+        EVENT_RULES_ATTR,
+        EVENT_RULES_VERSION,
+    )
+
+    frame.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
+    return frame

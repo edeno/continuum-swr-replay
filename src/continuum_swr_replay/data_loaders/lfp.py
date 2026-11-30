@@ -83,6 +83,7 @@ from ..data_types import MultiunitData, RippleBandInputs, RippleData, ThetaData
 from ..intervals import (
     get_spikecount_per_time_bin,
     interval_mask,
+    minimum_duration_on_grid,
     overlaps_intervals,
     sample_step,
 )
@@ -823,7 +824,9 @@ def get_multiunit_hse(
         speed,
         sampling_frequency,
         speed_threshold=DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
-        minimum_duration=HSE_MINIMUM_DURATION_SEC,
+        # 15 ms as 8 samples of the 2 ms grid, the non-local events' count
+        # (intervals.minimum_run_samples); the package's own count gives 7
+        minimum_duration=minimum_duration_on_grid(bin_time, HSE_MINIMUM_DURATION_SEC),
         zscore_threshold=HSE_ZSCORE_THRESHOLD,
         close_event_threshold=HSE_CLOSE_EVENT_THRESHOLD_SEC,
         normalization_mask=None if not is_artifact.any() else ~is_artifact,

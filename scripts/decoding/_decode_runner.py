@@ -69,6 +69,7 @@ from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.runs.batch import release_nwb_files, setup_logger
 from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.versions import EVENT_RULES_ATTR, EVENT_RULES_VERSION
 
 
 def save_results_and_model(
@@ -183,6 +184,9 @@ def organize_results(
         sampling_frequency=sampling_frequency,
         **threshold,
     )
+    # the rules its non-local and MUA labels were made by; the read refuses
+    # a frame with another stamp
+    data_over_time.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
     if brain_area == "HPC":
         # SWR_event from the SWR source, so the decode's provenance is the
         # analyses' source: the stored ripples' labels and counts are replaced.

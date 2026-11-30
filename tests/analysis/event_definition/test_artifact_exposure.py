@@ -46,7 +46,11 @@ from continuum_swr_replay.analysis.replay_models.per_bin_design import (
 )
 from continuum_swr_replay.tables.io import SWR_SOURCE_TABLES
 from tests.support._port_experience_fixtures import port_experiences_from_trials
-from tests.support._swr_inventory_fixtures import use_artifact_run, write_artifact_run
+from tests.support._swr_inventory_fixtures import (
+    stamp_event_rules,
+    use_artifact_run,
+    write_artifact_run,
+)
 
 EPOCH_ID = "m20200101_02_r1_HPC"
 TIME = np.round(np.arange(0.0, 20.0, 0.002), 6)
@@ -86,7 +90,7 @@ def _speed() -> np.ndarray:
 
 
 def _dot() -> pd.DataFrame:
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "animal": "m",
             "day": 20200101,
@@ -104,6 +108,7 @@ def _dot() -> pd.DataFrame:
         },
         index=pd.Index(TIME, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 def _graph() -> nx.Graph:

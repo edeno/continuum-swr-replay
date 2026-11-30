@@ -33,6 +33,17 @@ COVARIATE_SCHEMA_VERSION = "covariate_contract_v6_whole_interval_visits"
 BEHAVIORAL_CONTEXT_CACHE_VERSION = "comrie_photogate_trials_v5_whole_interval"
 MANIFEST_SCHEMA = "covariate_regeneration_bundle_v1"
 
+EVENT_RULES_ATTR = "event_rules"
+"""The ``attrs`` key of a decode frame's event-rule stamp."""
+EVENT_RULES_VERSION = "minimum_8_samples_v1"
+"""The event rules a decode frame's labels were made by: since 2026-11-30, a
+15 ms minimum on the 2 ms grid is 8 samples for the non-local events and the
+MUA events alike (``intervals.minimum_run_samples``). The decode runner stamps
+it on each frame it writes (``scripts/decoding/_decode_runner.organize_results``)
+and the read of a frame (``analyzed_time._frame_epoch``) refuses a frame with
+another stamp or none: such a frame must be made again from its decode. Change
+it whenever the rules that make a frame's labels change."""
+
 #: The three versions as one record, for the manifest and for logging.
 VERSION_TRIPLE: dict[str, str] = {
     "covariate_schema_version": COVARIATE_SCHEMA_VERSION,

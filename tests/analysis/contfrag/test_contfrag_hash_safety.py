@@ -77,11 +77,15 @@ _hash_contfrag_event_id = _load_function(
 hash_stop_id = _load_function("tables/event_ids.py", "hash_stop_id")
 
 
+GRID = 1.6e9 + 0.002 * np.arange(10_000)
+"""The decode's clock: timestamps near 1.6e9 s, 2 ms apart."""
+
+
 def _two_row_event_frame(event_col: str) -> pd.DataFrame:
     """Build a minimal frame the hash function expects.
 
-    Same (animal, day, epoch, event_label) tuples on both rows so any
-    collision under the old signature is visible.
+    Same (animal, day, epoch, label, first sample) on both sources and areas
+    so any collision between them is visible.
     """
     return pd.DataFrame(
         {
@@ -89,8 +93,50 @@ def _two_row_event_frame(event_col: str) -> pd.DataFrame:
             "day": [20200212, 20200212],
             "epoch": ["02_r1", "02_r1"],
             event_col: [3, 7],
+            "event_start_s": GRID[[100, 700]],
         }
     )
+
+
+def _events(first_rows, event_col: str = "MUA_event") -> pd.DataFrame:
+    """One row per event, labeled 1..n in time order, with its first sample."""
+    first_rows = np.sort(np.asarray(first_rows))
+    return pd.DataFrame(
+        {
+            "animal": "chimi",
+            "session_date": 20200212,
+            "epoch": "02_r1",
+            event_col: np.arange(1, first_rows.size + 1),
+            "event_start_s": GRID[first_rows],
+        }
+    )
+
+
+def _label_hash(events: pd.DataFrame, event_col: str, source: str) -> np.ndarray:
+    """The ContFrag id before 2026-11-30: a hash of the session and the label."""
+    keys = events[["animal", "session_date", "epoch", event_col]].copy()
+    keys["__event_source"] = source
+    keys["__brain_area"] = "HPC"
+    return (pd.util.hash_pandas_object(keys, index=False) % (2**63)).to_numpy()
+
+
+class TestEventIdFromTheFirstSample:
+    def test_removing_an_event_leaves_every_other_id_unchanged(self):
+        before = _events([10, 50, 90, 130])
+        after = _events([10, 90, 130])  # the second removed; later labels shift
+        ids_before = pd.Series(
+            _hash_contfrag_event_id(before, "MUA"), index=before["event_start_s"]
+        )
+        ids_after = pd.Series(
+            _hash_contfrag_event_id(after, "MUA"), index=after["event_start_s"]
+        )
+        pd.testing.assert_series_equal(ids_after, ids_before.loc[ids_after.index])
+
+    def test_new_ids_are_disjoint_from_the_label_ids(self):
+        for source, column in (("SWR", "SWR_event"), ("MUA", "MUA_event")):
+            events = _events(np.arange(5, 9_000, 7), column)
+            new = _hash_contfrag_event_id(events, source)
+            assert not set(new) & set(_label_hash(events, column, source))
 
 
 class TestEventIdHashSafety:

@@ -47,7 +47,11 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     build_speed_eligible_event_cohort,
     intervals_from_labels,
 )
-from continuum_swr_replay.intervals import contiguous_true_runs, total_duration
+from continuum_swr_replay.intervals import (
+    contiguous_true_runs,
+    minimum_run_samples,
+    total_duration,
+)
 from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
     NON_LOCAL_MINIMUM_DURATION_S,
@@ -103,58 +107,6 @@ def nonlocal_state_probability(
     return acausal_state_probabilities.sel(
         states=continuous
     ) + acausal_state_probabilities.sel(states=fragmented)
-
-
-def minimum_run_samples(time: np.ndarray, minimum_duration: float) -> int:
-    """How many consecutive samples a run needs to last ``minimum_duration``.
-
-    The duration in samples of the median step, rounded half up. The median
-    step is read from timestamps that a float64 resolves only to one spacing
-    at the largest time (about 2.4e-7 s at a 1.6e9 s clock). So the count
-    allows that error before it rounds: on the decode grid, whose median step
-    reads 2.0000935 ms, 15 ms is 7.49965 samples and gives 8, as 7.5 samples
-    do on an exact 2 ms grid. ``ripple_detection.core.minimum_sample_count``
-    allows only 1e-6 samples and gives 7
-    (``docs/known_issues/nonlocal_minimum_duration_rounding.md``).
-
-    Parameters
-    ----------
-    time : np.ndarray, shape (n_time,)
-        Sample times in seconds, increasing.
-    minimum_duration : float
-        Seconds.
-
-    Returns
-    -------
-    int
-        At least 1. Fewer than two samples give 1.
-
-    Raises
-    ------
-    ValueError
-        If the median step is not positive and finite.
-
-    Examples
-    --------
-    >>> minimum_run_samples(1.6e9 + 0.002 * np.arange(100), 0.015)
-    8
-    >>> minimum_run_samples(0.005 * np.arange(100), 0.015)
-    3
-    """
-    time = np.asarray(time, dtype=float)
-    if time.size < 2:
-        return 1
-    step = float(np.median(np.diff(time)))
-    if not np.isfinite(step) or step <= 0:
-        raise ValueError(
-            f"The median timestamp step is {step}, so no duration can be converted "
-            "to a sample count. Check that time is increasing and in seconds."
-        )
-    samples = minimum_duration / step
-    # the median step is off by up to one spacing of the clock's float64
-    resolution = float(np.spacing(np.max(np.abs(time))))
-    tolerance = samples * resolution / step + 1e-6
-    return max(1, int(np.floor(samples + 0.5 + tolerance)))
 
 
 def validate_nonlocal_event_minimum_contract(

@@ -51,6 +51,7 @@ from continuum_swr_replay.tables.io import read_table, write_table
 from tests.support._swr_inventory_fixtures import (
     ARTIFACT_RUN_ID,
     RUN_ID,
+    stamp_event_rules,
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -110,7 +111,7 @@ def stored_labels() -> np.ndarray:
 
 def decode_frame(**columns) -> pd.DataFrame:
     """A decode's ``data_over_time``, as ``get_data_over_time`` saves it."""
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "non_local_event": 0,
             "SWR_event": stored_labels(),
@@ -128,6 +129,7 @@ def decode_frame(**columns) -> pd.DataFrame:
         },
         index=pd.Index(TIME, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 def assert_source_labels(frame: pd.DataFrame) -> None:

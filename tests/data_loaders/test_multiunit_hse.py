@@ -581,3 +581,55 @@ class TestMultiunitHSEMatchesFrozen:
         self._assert_same(
             [np.array([]), np.array([])], np.zeros_like(bin_time), bin_time
         )
+
+
+def _clock_burst(offset_bins: int):
+    """Spikes on a clock-time axis (near 1.6e9 s, 2 ms) whose z-scored
+    population rate is at or above 2 for a short run around row 10,000: a
+    regular background, sparse noise, one spike per unit at row 10,000 and a
+    fifth spike ``offset_bins`` rows away, which sets the run's length."""
+    bin_time = 1.6e9 + 0.002 * np.arange(20_000)
+    rng = np.random.default_rng(0)
+    spikes = []
+    for unit in range(4):
+        parts = [
+            bin_time[::5],
+            rng.uniform(bin_time[0], bin_time[-1], 3_000),
+            [bin_time[10_000]],
+        ]
+        if unit == 0:
+            parts.append([bin_time[10_000 + offset_bins]])
+        spikes.append(np.sort(np.concatenate(parts)))
+    return bin_time, spikes
+
+
+def _run_above_threshold(zscore: NDArray) -> int:
+    """The length of the run of z >= 2 through the peak near row 10,000."""
+    window = np.arange(9_970, 10_031)
+    peak = int(window[np.argmax(zscore[window])])
+    above = zscore >= HSE_ZSCORE_THRESHOLD
+    first = peak
+    while above[first - 1]:
+        first -= 1
+    last = peak
+    while above[last + 1]:
+        last += 1
+    return last - first + 1
+
+
+@pytest.mark.parametrize(
+    ("offset_bins", "n_above", "is_event"), [(-6, 7, False), (-5, 8, True)]
+)
+def test_a_run_above_threshold_of_seven_samples_is_not_an_event_and_eight_is(
+    offset_bins, n_above, is_event
+):
+    """15 ms on the 2 ms grid is 8 samples, as for the non-local events
+    (``intervals.minimum_run_samples``), on the decode's clock (timestamps
+    near 1.6e9 s, where the package's own count gives 7)."""
+    bin_time, spikes = _clock_burst(offset_bins)
+    hse_times, _, zscore = get_multiunit_hse(spikes, np.zeros(bin_time.size), bin_time)
+    assert _run_above_threshold(zscore.to_numpy().ravel()) == n_above
+    near = (hse_times["start_time"] <= bin_time[10_030]) & (
+        hse_times["end_time"] >= bin_time[9_970]
+    )
+    assert bool(near.any()) is is_event

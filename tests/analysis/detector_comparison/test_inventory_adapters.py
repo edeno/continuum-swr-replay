@@ -49,6 +49,7 @@ from continuum_swr_replay.runs.io import sha256_file
 from tests.support._swr_inventory_fixtures import (
     RUN_ID,
     kay_events,
+    stamp_event_rules,
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -102,7 +103,7 @@ def raw_dot(mua=MUA, non_local=NON_LOCAL) -> pd.DataFrame:
     speed[(TIME >= 102.0) & (TIME <= 102.5)] = 10.0
     continuous = np.full(TIME.size, 0.9)
     continuous[(TIME >= 108.5) & (TIME < 108.6)] = np.nan  # no posterior
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "animal": "j16",
             "day": 20210706,
@@ -116,6 +117,7 @@ def raw_dot(mua=MUA, non_local=NON_LOCAL) -> pd.DataFrame:
         },
         index=pd.Index(TIME, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 def _write_events(path: Path, intervals, **columns) -> str:

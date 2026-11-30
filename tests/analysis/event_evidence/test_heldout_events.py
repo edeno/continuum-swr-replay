@@ -15,6 +15,7 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
 from continuum_swr_replay.analysis.event_evidence import heldout_events as he
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from tests.support._swr_inventory_fixtures import (
+    stamp_event_rules,
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -41,10 +42,11 @@ VISIT = np.arange(N) < 500
 def _raw(time: np.ndarray = TIME) -> pd.DataFrame:
     speed = np.zeros(N)
     speed[300:310] = 10.0
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {"animal": "j16", "day": 20210706, "epoch": "02_r1", "head_speed": speed},
         index=pd.Index(time, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 def _runs(spans: dict[tuple[int, int], float]) -> np.ndarray:
@@ -113,7 +115,7 @@ def test_eight_samples_are_an_event_and_seven_are_not(source):
     """15 ms is a count of samples, rounded half up from the median step: 7.5
     samples of 2 ms, so 8. On the decode's grid, whose timestamps near 1.6e9 s
     make the median step read 2.0000935 ms, it is still 8
-    (``nonlocal_event_rule.minimum_run_samples``)."""
+    (``intervals.minimum_run_samples``)."""
     trace = _runs({(600, 607): 0.9, (620, 626): 0.9})
     rows = he.event_rows(he.labeled_frame(_raw(), 2 * trace / 3, trace / 3), VISIT)
     # 8 samples are an event, 7 are not

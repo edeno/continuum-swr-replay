@@ -86,6 +86,7 @@ from continuum_swr_replay.analysis.event_definition.epoch_normalizers import (
     run_speed_baseline,
 )
 from continuum_swr_replay.analysis.event_definition.immobility import (
+    EventDefinitionError,
     build_speed_eligible_event_cohort,
     intervals_from_labels,
     require_time_index,
@@ -117,6 +118,7 @@ from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS_DAY,
     one_session,
 )
+from continuum_swr_replay.tables.versions import EVENT_RULES_ATTR, EVENT_RULES_VERSION
 
 logger = logging.getLogger(__name__)
 
@@ -534,6 +536,14 @@ def _frame_epoch(
     )
     animal, day, epoch = one_session(dot, what)
     require_time_index(dot, what)
+    rules = dot.attrs.get(EVENT_RULES_ATTR)
+    if rules != EVENT_RULES_VERSION:
+        raise EventDefinitionError(
+            f"{what}: the frame's labels were made by event rules {rules!r}, not "
+            f"the current {EVENT_RULES_VERSION!r} (the 8-sample minimum of the "
+            "non-local and MUA events); make the data-over-time file again from "
+            "its decode"
+        )
     if "non_local_event" in dot.columns:
         validate_nonlocal_event_probability_contract(
             dot, probability_threshold=non_local_threshold

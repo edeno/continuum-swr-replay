@@ -575,7 +575,7 @@ def ss_features(
     ``get_confident_times`` measures an event, its last sample's time less its
     first, so it reads on the scale of the state-space events'
     ``interval_span_s``. ``get_confident_times`` made an event of a run of at
-    least ``nonlocal_event_rule.minimum_run_samples(time, 0.015)`` rows: the
+    least ``intervals.minimum_run_samples(time, 0.015)`` rows: the
     15 ms rounded half up to a whole number of samples of the grid's median
     step, 8 rows (a 14 ms span) on the 2 ms decode grids. So a run inside an
     event no compared state-space event matches is shorter than that,

@@ -58,6 +58,7 @@ from continuum_swr_replay.runs.io import sha256_file, write_json
 from tests.support._swr_inventory_fixtures import (
     ARTIFACT_RUN_ID,
     RUN_ID,
+    stamp_event_rules,
     use_artifact_run,
     use_swr_source,
     write_artifact_run,
@@ -546,7 +547,7 @@ class TestCoverage:
 
 def _dot(stored_labels=None, **columns) -> pd.DataFrame:
     stored = np.zeros(TIME.size, dtype=int) if stored_labels is None else stored_labels
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "SWR_event": stored,
             "head_speed": _speed(),
@@ -559,6 +560,7 @@ def _dot(stored_labels=None, **columns) -> pd.DataFrame:
         },
         index=pd.Index(TIME, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 class TestAnAnalysisFrame:
@@ -991,6 +993,23 @@ class TestTheLabelContract:
         with pytest.raises(EventDefinitionError, match="probability-threshold"):
             with_swr_source(dot)
 
+    @pytest.mark.parametrize("stamp", [None, "older_rules"])
+    def test_a_frame_of_other_event_rules_is_refused(self, inventory, stamp):
+        """The MUA labels of a frame made before 2026-11-30 cannot show their
+        rule (the label is longer than the run above threshold), so the frame
+        carries the rules it was made by; the read refuses another."""
+        from continuum_swr_replay.tables.versions import EVENT_RULES_ATTR
+
+        dot = self._frame()
+        if stamp is None:
+            del dot.attrs[EVENT_RULES_ATTR]
+        else:
+            dot.attrs[EVENT_RULES_ATTR] = stamp
+        with pytest.raises(EventDefinitionError, match="event rules"):
+            with_swr_source(dot)
+        with pytest.raises(EventDefinitionError, match="event rules"):
+            analyzed_time.artifact_event_drops(dot)
+
     def test_a_nonlocal_label_shorter_than_the_rules_minimum_is_refused(
         self, inventory
     ):
@@ -1088,7 +1107,7 @@ class TestTheExcludedTimeColumn:
             index=pd.Index(time, name="time"),
         )
 
-        out = with_swr_source(dot)
+        out = with_swr_source(stamp_event_rules(dot))
 
         column = out["in_excluded_time"].to_numpy()
         assert column.dtype == bool

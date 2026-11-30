@@ -194,20 +194,34 @@ def _hash_contfrag_event_id(
     event_source: str = "SWR",
     brain_area: str = "HPC",
 ) -> np.ndarray:
-    """63-bit stable hash of ``(animal, session_date, epoch, event_label)``.
+    """63-bit stable hash of ``(animal, session_date, epoch, first sample,
+    event_source, brain_area)``.
 
-    ``event_source`` and ``brain_area`` are mixed into the hash so a
-    SWR/HPC event with label 7 and a MUA/HPC event with label 7 (or
-    SWR/mPFC) cannot collide. Without this, concatenating tables
-    across sources or brain areas produces silent ID collisions on
-    every join keyed by ``event_id``.
+    The first sample is ``event_start_s``, the time of the event's first
+    sample on the decode grid, read by its exact float64 bits, as for the
+    non-local events (``tables.event_ids.hash_event_id``). Not the label: a
+    label shifts when an earlier event is added or removed (the 8-sample MUA
+    minimum removes MUA events), so an id made from it would name another
+    event; until 2026-11-30 it did. ``event_source`` and ``brain_area`` are
+    mixed into the hash so an SWR and an MUA event, or an HPC and an mPFC
+    event, that start on the same sample cannot collide when tables of
+    several sources or areas are concatenated.
     """
-    event_col = _resolve_event_col(event_source)
+    first_sample = events["event_start_s"].to_numpy(dtype=np.float64)
+    if not np.isfinite(first_sample).all():
+        raise ValueError("an event_id needs a finite first sample time")
     # Read the session-date column by value; ``pd.util.hash_pandas_object``
     # ignores column labels, so the id is identical whether the frame spells
     # it ``session_date`` (canonical) or ``day`` (raw intermediate).
     date_col = "session_date" if "session_date" in events.columns else "day"
-    keys = events[["animal", date_col, "epoch", event_col]].copy()
+    keys = pd.DataFrame(
+        {
+            "animal": events["animal"].to_numpy(),
+            "date": events[date_col].to_numpy(),
+            "epoch": events["epoch"].to_numpy(),
+            "first_sample_bits": first_sample.view(np.int64),
+        }
+    )
     keys["__event_source"] = event_source
     keys["__brain_area"] = brain_area
     return (pd.util.hash_pandas_object(keys, index=False) % (2**63)).to_numpy()
