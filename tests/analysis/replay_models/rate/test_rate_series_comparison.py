@@ -18,7 +18,12 @@ from scipy.special import gammaln
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli, Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
-from continuum_swr_replay.analysis.regression.terms import Offset, Slope, build_design
+from continuum_swr_replay.analysis.regression.terms import (
+    Offset,
+    Slope,
+    build_design,
+    copy_name,
+)
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
@@ -44,6 +49,7 @@ from tests.support._event_history_simulation import (
 )
 
 ANIMAL = vr.VisitRateSettings(fit_by="animal")
+DAY = vr.VisitRateSettings(fit_by="day")
 KEYS = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
 CLOCKS = scenarios.PlantedClocks(
     arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
@@ -102,8 +108,8 @@ def _cohort(effect=None, *, n_visits=80, total=2500.0, seed=0, missing=(), keys=
     return cohort
 
 
-def _folds(cohort, n_folds=rc.N_FOLDS):
-    return {key: rc.visit_folds(c.rows, n_folds=n_folds) for key, c in cohort.items()}
+def _folds(cohort, heldout=None):
+    return rc.session_folds(cohort, heldout or rc.HeldoutSettings())
 
 
 # --- The score -------------------------------------------------------------------
@@ -176,37 +182,66 @@ def test_a_held_out_row_is_scored_with_the_training_design_by_hand():
 # --- The folds -------------------------------------------------------------------
 
 
+def _visit_fold(rows, fold) -> pd.Series:
+    """Each visit's fold (one per visit, or the test fails)."""
+    per_visit = pd.Series(fold).groupby(rows[vr.UNIT].to_numpy())
+    assert (per_visit.nunique() == 1).all()
+    return per_visit.first()
+
+
 def test_no_visit_is_in_two_folds_and_every_session_trains_in_every_fold():
     cohort = _cohort(n_visits=23)
     folds = _folds(cohort)
     for key, c in cohort.items():
         fold = folds[key]
-        per_visit = pd.Series(fold).groupby(c.rows[vr.UNIT].to_numpy()).nunique()
-        assert (per_visit == 1).all(), key
+        _visit_fold(c.rows, fold)
         assert set(fold) == set(range(rc.N_FOLDS)), key
         for k in range(rc.N_FOLDS):
             assert (fold != k).any() and (fold == k).any(), (key, k)
 
 
+def test_the_folds_are_blocks_of_consecutive_visits_in_rotation_by_hand():
+    rows = vs.synthetic_visit_rows(KEYS[0], n_visits=60, seed=2, bin_s=0.1)
+    visit = np.arange(60)
+    # Blocks of 10 visits (ceil(60 / 5) = 12 is longer): six blocks, block b
+    # in fold (b + 2) mod 5.
+    got = _visit_fold(rows, rc.visit_folds(rows, block_visits=10, offset=2))
+    np.testing.assert_array_equal(got.to_numpy(), (visit // 10 + 2) % 5)
+    # Single visits.
+    got = _visit_fold(rows, rc.visit_folds(rows, block_visits=1))
+    np.testing.assert_array_equal(got.to_numpy(), visit % 5)
+    # One contiguous part per fold: blocks of ceil(60 / 5) = 12.
+    got = _visit_fold(rows, rc.visit_folds(rows, block_visits=None))
+    np.testing.assert_array_equal(got.to_numpy(), visit // 12)
+    # A short session: 23 visits, blocks of ceil(23 / 5) = 5, the last of 3.
+    short = vs.synthetic_visit_rows(KEYS[0], n_visits=23, seed=2, bin_s=0.1)
+    got = _visit_fold(short, rc.visit_folds(short, block_visits=10))
+    np.testing.assert_array_equal(got.to_numpy(), np.arange(23) // 5)
+
+
+def test_the_folds_follow_the_rows_in_any_order():
+    rows = vs.synthetic_visit_rows(KEYS[0], n_visits=30, seed=2, bin_s=0.1)
+    order = np.random.default_rng(0).permutation(len(rows))
+    shuffled = rows.iloc[order].reset_index(drop=True)
+    np.testing.assert_array_equal(
+        rc.visit_folds(shuffled, block_visits=3),
+        rc.visit_folds(rows, block_visits=3)[order],
+    )
+
+
+def test_the_sessions_start_the_rotation_at_their_place():
+    cohort = _cohort(n_visits=50)
+    folds = _folds(cohort, rc.HeldoutSettings(block_visits=10))
+    for place, key in enumerate(sorted(cohort)):
+        first = _visit_fold(cohort[key].rows, folds[key]).iloc[0]
+        assert first == place % rc.N_FOLDS
+
+
 def test_a_session_with_fewer_visits_than_folds_keeps_each_visit_whole():
     rows = vs.synthetic_visit_rows(KEYS[0], n_visits=3, seed=1, bin_s=0.1)
     fold = rc.visit_folds(rows, n_folds=5)
-    per_visit = pd.Series(fold).groupby(rows[vr.UNIT].to_numpy()).nunique()
-    assert (per_visit == 1).all()
+    _visit_fold(rows, fold)
     assert sorted(set(fold)) == [0, 1, 2]
-
-
-def test_the_folds_are_balanced_by_well_when_the_wells_are_given():
-    rows = vs.synthetic_visit_rows(KEYS[0], n_visits=60, seed=2, bin_s=0.1)
-    experiences = pd.DataFrame(
-        {"experience_id": np.arange(60), "port": np.arange(60) % 6}
-    )
-    fold = rc.visit_folds(rows, n_folds=5, port_experiences=experiences)
-    first = pd.DataFrame({"visit": rows[vr.UNIT], "fold": fold}).drop_duplicates()
-    wells = first["visit"] % 6
-    # Each well's ten visits are spread over every fold.
-    table = pd.crosstab(wells, first["fold"])
-    assert (table >= 1).all().all() and (table.sum(axis=1) == 10).all()
 
 
 # --- The training constants ----------------------------------------------------
@@ -344,7 +379,12 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
     adjusted = [c for c in rc.COMPARISONS if c.reading == "adjusted"]
     assert {c.question for c in adjusted} == set(rc.DROP_ONE)
     for c in adjusted:
-        assert c.model == "joint" and c.against == rc.DROP_ONE[c.question].name
+        assert c.against == rc.DROP_ONE[c.question].name
+        # Each gain is that of the question's own terms: value adjusted is
+        # the joint model without rew:value against the joint model without
+        # value and rew:value.
+        larger = rc.DROP_ONE["Q-surprise"].name if c.question == "Q-value" else "joint"
+        assert c.model == larger, c
     assert len(by) == len(rc.COMPARISONS)
     assert {m.name for m in rc.compared_models()} == set(vr.MODELS) | {
         s.name for s in rc.DROP_ONE.values()
@@ -364,6 +404,8 @@ def _score(model, fold, ll, events=2.0, scored=True, epoch="02_r1"):
         "epoch": epoch,
         "fold": fold,
         "model": model,
+        "n_folds": 5,
+        "block_visits": 10,
         "penalties": "held",
         "fold_status": CONVERGED,
         "scored": scored,
@@ -405,6 +447,9 @@ def test_the_summary_over_animals_counts_the_animals_with_a_positive_gain():
         {
             "fit_by": "animal",
             "kind": "SWR",
+            "n_folds": 5,
+            "block_visits": 10,
+            "penalties": "held",
             "comparison": "c",
             "reading": "step",
             "question": "q",
@@ -440,15 +485,14 @@ def test_the_summary_over_animals_counts_the_animals_with_a_positive_gain():
 
 
 def _gain(cohort, model, against, *, penalties="held"):
-    folds = _folds(cohort)
     scores = rc.heldout_scores(
         cohort,
         models=[model, against],
         kind="SWR",
         settings=ANIMAL,
-        folds=folds,
         heldout=rc.HeldoutSettings(penalties=penalties),
     )
+    assert (scores["penalties"] == penalties).all()
     assert scores["scored"].all()
     comparison = rc.Comparison("c", "step", "q", model.name, against.name)
     (row,) = rc.heldout_gains(scores, [comparison]).itertuples()
@@ -495,10 +539,283 @@ def test_the_gain_of_the_history_curve_follows_what_is_planted():
 
 @pytest.mark.slow
 def test_the_penalties_chosen_in_each_fold_give_a_gain_close_to_the_held_ones():
-    """The fold setting that chooses the penalties by REML in each fold
-    runs and gives a finite gain of the same sign for a planted slope."""
+    """A planted slope: the gain with the penalties chosen in each fold is
+    within 2 % of the gain with them held (simulation: the slope is not a
+    curve, so the held penalties of the clocks move its gain little)."""
     spec = vr.on_b4("Q-value")
     data = _cohort(lambda r: 1.5 * r[VALUE], seed=500)
     held = _gain(data, spec, B4, penalties="held")
     chosen = _gain(data, spec, B4, penalties="reml")
-    assert held.gain_nats > 0 and chosen.gain_nats > 0
+    assert held.gain_nats > 0
+    assert chosen.gain_nats == pytest.approx(held.gain_nats, rel=0.02)
+
+
+# --- What a score refuses, and what it counts -----------------------------------
+
+TWO = [("rat", "20200101", "02_r1"), ("rat", "20200102", "02_r1")]
+
+
+def _two_session_fit(binary=False):
+    """Two sessions of one animal with rates differing by e^2, one slope,
+    one baseline per session; with ``binary`` a 0/1 slope ``z`` that is 0 on
+    every training row (so the support rule makes it inactive)."""
+    rng = np.random.default_rng(8)
+    parts = {}
+    for i, key in enumerate(TWO):
+        x = rng.uniform(0.0, 3.0, 400)
+        parts[key] = pd.DataFrame(
+            {
+                "x": x,
+                "z": 0.0,
+                "exposure": 0.1,
+                "count": rng.poisson(0.1 * np.exp(2.0 * i + 0.4 * x)).astype(float),
+                "visit": np.arange(400) // 10,
+            }
+        )
+    terms = [Offset("exposure"), Slope("x", "none")]
+    if binary:
+        terms.append(Slope("z", "none"))
+    pooled = pd.concat(list(parts.values()), ignore_index=True)
+    design = build_design(terms, pooled, intercept=True, baseline=("(Intercept)",))
+    (record,) = fit_sessions(
+        design,
+        parts,
+        Poisson(),
+        model="m",
+        kind="SWR",
+        response="count",
+        unit="visit",
+        table_sha256={},
+        fit_by="animal",
+    )
+    assert record.status == CONVERGED
+    return design, record, parts
+
+
+def _expected(record, rows, key, sd):
+    coef = dict(zip(record.coef_names, record.coef, strict=True))
+    eta = coef[copy_name("(Intercept)", key)] + coef["x"] * rows["x"].to_numpy() / sd
+    mu = rows["exposure"].to_numpy() * np.exp(eta)
+    y = rows["count"].to_numpy()
+    return y * np.log(mu) - mu - gammaln(y + 1)
+
+
+def test_each_held_out_row_is_scored_with_its_own_sessions_baseline():
+    design, record, parts = _two_session_fit()
+    sd = float(np.std(pd.concat(list(parts.values()))["x"], ddof=0))
+    for key in TWO:
+        rows = parts[key].iloc[:50]
+        scored, _ = rc.score_rows(design, record, rows, key, Poisson(), "count")
+        np.testing.assert_allclose(scored, _expected(record, rows, key, sd), rtol=1e-10)
+
+
+def test_a_fit_not_converged_or_without_the_sessions_baseline_is_not_scored():
+    design, record, parts = _two_session_fit()
+    rows = parts[TWO[1]].iloc[:50]
+    failed = dataclasses.replace(record, status="step limit")
+    scored, reason = rc.score_rows(design, failed, rows, TWO[1], Poisson(), "count")
+    assert scored is None and "step limit" in reason
+    coef = list(record.coef)
+    coef[record.coef_names.index(copy_name("(Intercept)", TWO[1]))] = np.nan
+    no_baseline = dataclasses.replace(record, coef=coef)
+    scored, reason = rc.score_rows(
+        design, no_baseline, rows, TWO[1], Poisson(), "count"
+    )
+    assert scored is None and "baseline" in reason
+    # The other session keeps its baseline and is scored.
+    scored, _ = rc.score_rows(
+        design, no_baseline, parts[TWO[0]].iloc[:50], TWO[0], Poisson(), "count"
+    )
+    assert scored is not None
+
+
+def test_a_term_the_fit_made_inactive_adds_nothing_to_the_score():
+    design, record, parts = _two_session_fit(binary=True)
+    assert np.isnan(record.coef[record.coef_names.index("z")])
+    sd = float(np.std(pd.concat(list(parts.values()))["x"], ddof=0))
+    rows = parts[TWO[0]].iloc[:50].assign(z=1.0)
+    scored, _ = rc.score_rows(design, record, rows, TWO[0], Poisson(), "count")
+    np.testing.assert_allclose(scored, _expected(record, rows, TWO[0], sd), rtol=1e-10)
+
+
+def test_the_two_models_of_a_gain_must_have_the_same_held_out_rows():
+    scores = pd.DataFrame([_score("big", 0, -10.0), _score("small", 0, -11.0)])
+    scores.loc[1, "n_bins"] = 9
+    comparison = rc.Comparison("c", "step", "q", "big", "small")
+    with pytest.raises(ValueError, match="held-out rows differ"):
+        rc.heldout_gains(scores, [comparison])
+
+
+def _scores(cohort, models, settings=ANIMAL, **heldout):
+    return rc.heldout_scores(
+        cohort,
+        models=models,
+        kind="SWR",
+        settings=settings,
+        heldout=rc.HeldoutSettings(**heldout),
+    )
+
+
+def test_a_visit_with_a_neutral_filled_value_is_scored():
+    cohort = _cohort(n_visits=30, missing=(4, 11))
+    scores = _scores(cohort, [vr.on_b4("Q-value"), B4])
+    assert scores["scored"].all() and (scores["n_bins_not_common"] == 0).all()
+    total = sum(len(c.rows) for c in cohort.values())
+    assert scores.groupby("model")["n_bins"].sum().eq(total).all()
+
+
+def test_rows_a_model_cannot_read_are_left_out_of_both_models_and_counted():
+    """A visit with no patch-switch count (not set to a neutral value): its
+    bins are neither trained on nor scored by B4 or the patch-switch model."""
+    cohort = _cohort(n_visits=30)
+    key = KEYS[0]
+    rows = cohort[key].rows.copy()
+    gone = rows[vr.UNIT] == 6
+    rows.loc[gone, SINCE_PATCH_SWITCH] = np.nan
+    cohort[key] = dataclasses.replace(cohort[key], rows=rows)
+    scores = _scores(cohort, [vr.on_b4("Q-patch-switch"), B4])
+    assert scores["scored"].all()
+    own = scores[scores["epoch"] == key[2]]
+    assert own.groupby("model")["n_bins_not_common"].sum().eq(int(gone.sum())).all()
+    trained = own.groupby("model")["n_train_bins_not_common"].sum()
+    assert trained.eq(int(gone.sum()) * (rc.N_FOLDS - 1)).all()
+    total = sum(len(c.rows) for c in cohort.values()) - int(gone.sum())
+    assert scores.groupby("model")["n_bins"].sum().eq(total).all()
+
+
+def test_the_scores_carry_the_settings_that_ran():
+    """Under "held" no curve's penalty is chosen in a fold at the animal;
+    under "reml" REML chooses them there."""
+    cohort = _cohort(n_visits=25, keys=KEYS[:2])
+    held = _scores(cohort, [B4], block_visits=3)
+    assert (held["penalties"] == "held").all() and (held["block_visits"] == 3).all()
+    assert (held["n_folds"] == rc.N_FOLDS).all()
+    assert (held["n_curves_reml_in_unit_fit"] == 0).all()
+    chosen = _scores(cohort, [B4], penalties="reml")
+    assert (chosen["n_curves_reml_in_unit_fit"] > 0).all()
+
+
+def test_a_start_penalty_starts_the_search_and_reml_still_chooses():
+    cohort = _cohort(n_visits=25, keys=KEYS[:1])
+    start = {vr.ARRIVAL_TERM: 3.0}
+    fit = vr.fit_visit_rate(
+        cohort,
+        model="B4",
+        kind="SWR",
+        settings=dataclasses.replace(ANIMAL, start_log_penalties=start),
+    )
+    (record,) = fit.records
+    assert record.log_penalty[vr.ARRIVAL_TERM]["set"] == "reml"
+    assert record.model_settings["start_log_penalties"] == start
+    cold = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+    (cold_record,) = cold.records
+    assert record.log_penalty[vr.ARRIVAL_TERM]["log_penalty"] == pytest.approx(
+        cold_record.log_penalty[vr.ARRIVAL_TERM]["log_penalty"], abs=0.05
+    )
+    with pytest.raises(ValueError, match="start_log_penalties of curves"):
+        vr.model_terms("B0", dataclasses.replace(ANIMAL, start_log_penalties=start))
+
+
+def test_a_full_fit_of_another_model_is_refused():
+    cohort = _cohort(n_visits=25, keys=KEYS[:1])
+    full = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL)
+    with pytest.raises(ValueError, match="same model, kind and settings"):
+        rc.fold_fit(cohort, B4, "SWR", ANIMAL, "held", full)
+
+
+def _fold_coefficients(cohort, folds, k, penalties, full):
+    common = {key: np.ones(len(c.rows), bool) for key, c in cohort.items()}
+    train, _, _ = rc.fold_rows(cohort, folds, common, k, list(cohort))
+    (record,) = rc.fold_fit(train, B4, "SWR", ANIMAL, penalties, full).records
+    return np.asarray(record.coef)
+
+
+@pytest.mark.parametrize("penalties", ["held", "reml"])
+def test_the_held_out_responses_do_not_reach_the_training_fit(penalties):
+    """Change the counts of the fold's held-out rows: the fold's training
+    coefficients do not change (with the same full-data fit; under "reml"
+    also with the full-data fit made again on the changed counts, which
+    moves only the search's start)."""
+    cohort = _cohort(n_visits=25, keys=KEYS[:2])
+    folds = _folds(cohort)
+    k = 1
+    changed = {
+        key: dataclasses.replace(
+            c,
+            rows=c.rows.assign(
+                count=np.where(folds[key] == k, c.rows["count"] + 3.0, c.rows["count"])
+            ),
+        )
+        for key, c in cohort.items()
+    }
+    full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
+    before = _fold_coefficients(cohort, folds, k, penalties, full)
+    after = _fold_coefficients(changed, folds, k, penalties, full)
+    np.testing.assert_array_equal(before, after)
+    if penalties == "reml":
+        refit = vr.fit_visit_rate(changed, model=B4, kind="SWR", settings=ANIMAL)
+        again = _fold_coefficients(changed, folds, k, penalties, refit)
+        np.testing.assert_allclose(again, before, atol=1e-3)
+
+
+DAYS = [("rat", d, e) for d in ("20200101", "20200102") for e in ("02_r1", "04_r2")]
+
+
+def test_the_day_unit_scores_each_day_with_its_own_fit():
+    cohort = _cohort(n_visits=25, keys=DAYS)
+    scores = _scores(cohort, [vr.on_b4("Q-value"), B4], settings=DAY)
+    assert scores["scored"].all()
+    assert set(scores["unit"]) == {"rat/20200101", "rat/20200102"}
+    assert (scores["unit"] == scores["animal"] + "/" + scores["session_date"]).all()
+    comparison = rc.Comparison("c", "alone", "q", "Q-value on B4", "B4")
+    gains = rc.heldout_gains(scores, [comparison])
+    assert sorted(gains["session_date"]) == ["20200101", "20200102"]
+    assert (gains["epoch"] == "").all()
+
+
+def test_a_day_without_training_rows_in_a_fold_is_counted_not_raised():
+    """A day of one visit: its fold holds the whole day, which has no
+    training rows there; that fold's score of the day is not made, with the
+    reason, and the run goes on."""
+    cohort = _cohort(n_visits=25, keys=DAYS[:3])
+    key = DAYS[2]
+    one = cohort[key].rows[cohort[key].rows[vr.UNIT] == 0].reset_index(drop=True)
+    cohort[key] = dataclasses.replace(cohort[key], rows=one)
+    scores = _scores(cohort, [B4], settings=DAY)
+    day = scores[scores["session_date"] == key[1]]
+    assert not day["scored"].any()
+    reasons = day["reason"].value_counts()
+    assert reasons["the unit has no training rows in the fold"] == 1
+    assert reasons["no held-out rows"] == rc.N_FOLDS - 1
+    assert scores.loc[scores["session_date"] != key[1], "scored"].all()
+
+
+def test_the_summary_at_the_day_unit_weighs_each_animal_once():
+    """Animal a has three days of 0.3, animal b one day of -0.1: the mean is
+    0.1 (each animal once), not 0.2 (each day once)."""
+    gains = pd.DataFrame(
+        {
+            "fit_by": "day",
+            "kind": "SWR",
+            "n_folds": 5,
+            "block_visits": 10,
+            "penalties": "held",
+            "comparison": "c",
+            "reading": "step",
+            "question": "q",
+            "model": "big",
+            "against": "small",
+            "animal": ["a", "a", "a", "b", "b"],
+            "session_date": ["d1", "d2", "d3", "d1", "d2"],
+            "epoch": "",
+            "gain_per_event": [0.3, 0.3, 0.3, -0.1, np.nan],
+            "gain_nats": [3.0, 3.0, 3.0, -1.0, np.nan],
+            "n_events": 10.0,
+            "at_risk_s": 5.0,
+            "n_visits": 4,
+        }
+    )
+    (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
+    assert row.estimate == pytest.approx(0.1)
+    assert row.n_animals_positive == 1
+    assert row.n_events == 40.0 and row.n_units_not_finite == 1
