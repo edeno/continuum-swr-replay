@@ -141,8 +141,8 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 )
 from continuum_swr_replay.analysis.regression import contrasts
 from continuum_swr_replay.analysis.regression.constants import (
-    LOG_PENALTY_BOUNDS,
     REML_GRID_CENTER,
+    check_log_penalty,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
@@ -524,21 +524,12 @@ class VisitRateSettings:
             if not (np.isfinite(value) and value > 0):
                 raise ValueError(f"{name} must be positive: {value}")
         fit_by_columns(self.fit_by)
-        lo, hi = LOG_PENALTY_BOUNDS
         for name in ("held_log_penalties", "start_log_penalties"):
             given = getattr(self, name)
             if given is None:
                 continue
             for curve, value in given.items():
-                if isinstance(value, bool) or not (
-                    isinstance(value, int | float | np.integer | np.floating)
-                    and np.isfinite(value)
-                    and lo <= value <= hi
-                ):
-                    raise ValueError(
-                        f"{name}[{curve!r}] must be a finite log penalty in "
-                        f"[{lo}, {hi}]: {value!r}"
-                    )
+                check_log_penalty(value, f"{name}[{curve!r}]")
             # a read-only copy: the caller's mapping can change after this
             object.__setattr__(self, name, _ReadOnly(given))
 

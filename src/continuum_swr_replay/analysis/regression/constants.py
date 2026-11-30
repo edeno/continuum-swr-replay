@@ -5,6 +5,9 @@ Every family's fit reads these; change a value only here.
 
 from __future__ import annotations
 
+import math
+from numbers import Real
+
 # Penalized Newton. The fit is at its optimum once the Newton decrement
 # ``g' A^-1 g / 2`` (the gain the next step predicts, in log-likelihood units)
 # is below NEWTON_DECREMENT_TOL; the value is the content fitter's
@@ -70,6 +73,31 @@ EXACT_FIT_RESIDUAL = 1e-10
 
 # Bounds of every log penalty strength in the REML search.
 LOG_PENALTY_BOUNDS = (-10.0, 20.0)
+
+
+def check_log_penalty(value: object, what: str) -> float:
+    """``value`` as a log penalty, checked: a real number (not a bool),
+    finite and inside :data:`LOG_PENALTY_BOUNDS`. Every log penalty given to
+    the fitter (a term's fixed one, a held one, a start) passes this check.
+
+    Raises
+    ------
+    ValueError
+        Naming ``what`` and the value, if it is not such a number.
+    """
+    lo, hi = LOG_PENALTY_BOUNDS
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, Real)
+        or not math.isfinite(value)
+        or not lo <= value <= hi
+    ):
+        raise ValueError(
+            f"{what} {value!r} is outside the bounds [{lo}, {hi}] of a finite log "
+            "penalty"
+        )
+    return float(value)
+
 
 # The declared log penalty of a per-session smooth (``calibration``) is found by
 # bisection inside LOG_PENALTY_BOUNDS until the bracket is narrower than

@@ -133,7 +133,7 @@ from scipy import sparse
 
 from continuum_swr_replay.tables.session_keys import SessionKey
 
-from .constants import LOG_PENALTY_BOUNDS
+from .constants import check_log_penalty
 from .pspline import PSplineBasis, point_constraint, sum_to_zero_constraint
 from .reml import PenaltyBlock
 
@@ -187,9 +187,7 @@ def _check_penalty(penalty: Penalty) -> None:
         return
     if isinstance(penalty, bool) or not isinstance(penalty, int | float):
         raise ValueError(f'penalty must be "none" or a log penalty, not {penalty!r}')
-    lo, hi = LOG_PENALTY_BOUNDS
-    if not lo <= penalty <= hi:
-        raise ValueError(f"log penalty {penalty} outside the bounds [{lo}, {hi}]")
+    check_log_penalty(penalty, "log penalty")
 
 
 def log_penalty_from_prior_sd(sd: float) -> float:

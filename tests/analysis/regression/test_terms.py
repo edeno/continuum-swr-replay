@@ -9,6 +9,10 @@ import pandas as pd
 import pyarrow as pa
 import pytest
 
+from continuum_swr_replay.analysis.regression.constants import (
+    LOG_PENALTY_BOUNDS,
+    check_log_penalty,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Bernoulli,
     GroupedSoftmax,
@@ -89,6 +93,17 @@ def test_simple_term_penalty_is_required() -> None:
             Category("g", ("a", "b"), reference="a", penalty=bad)
     with pytest.raises(ValueError, match="outside the bounds"):
         Slope("x", -11.0)
+
+
+def test_one_check_of_a_log_penalty() -> None:
+    """Every log penalty given to the fitter passes one check: a real number,
+    not a bool, finite and inside the bounds (the bounds themselves pass)."""
+    lo, hi = LOG_PENALTY_BOUNDS
+    for good in (lo, hi, 0, np.float64(1.5), np.int64(2)):
+        assert check_log_penalty(good, "p") == float(good)
+    for bad in (lo - 1e-9, hi + 1.0, np.nan, np.inf, True, "1", None):
+        with pytest.raises(ValueError, match=r"^p .* outside the bounds"):
+            check_log_penalty(bad, "p")
 
 
 def test_prior_sd_and_log_penalty() -> None:

@@ -78,6 +78,7 @@ from .constants import (
     REML_GRID_PASSES,
     REML_GRID_POINTS,
     REML_MAX_STEPS,
+    check_log_penalty,
 )
 from .likelihoods import Gaussian, Likelihood, _gram, _mirrored, _upper_pairs
 from .newton import (
@@ -2018,14 +2019,10 @@ def _held_blocks(held: dict[int, float] | None, m: int) -> np.ndarray:
     of the ``m`` blocks, its log penalty in the bounds, and one block at least
     is free."""
     held = held or {}
-    lo, hi = LOG_PENALTY_BOUNDS
     for j, value in held.items():
         if not 0 <= j < m:
             raise ValueError(f"held block {j} is not one of the {m} blocks")
-        if not lo <= value <= hi:
-            raise ValueError(
-                f"held log penalty {value} outside the bounds [{lo}, {hi}]"
-            )
+        check_log_penalty(value, "held log penalty")
     free = np.array([j for j in range(m) if j not in held], dtype=int)
     if not free.size:
         raise ValueError("every penalty is held: none to select; use fit_at_penalties")
