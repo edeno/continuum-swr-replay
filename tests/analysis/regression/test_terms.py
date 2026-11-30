@@ -905,3 +905,22 @@ def test_the_sd_of_a_slopes_column() -> None:
     assert design.column_sd("b") == 1.0
     with pytest.raises(ValueError, match="no slope"):
         design.column_sd("x")
+
+
+def test_a_continuous_slope_without_its_sd_is_not_read_as_sd_1(monkeypatch) -> None:
+    """A continuous slope whose SD is missing from the standardization
+    record is an error that says so ("no SD"), not SD 1 and not "no slope";
+    a 0/1 column keeps SD 1."""
+    rng = np.random.default_rng(1)
+    rows = pd.DataFrame(
+        {"z": rng.normal(2.0, 3.0, 200), "b": rng.integers(0, 2, 200).astype(float)}
+    )
+    design = build_design([Slope("z", 0.0), Slope("b", 0.0)], rows, intercept=True)
+    monkeypatch.setattr(type(design), "standardization_record", lambda self: {})
+    with pytest.raises(
+        ValueError, match="'z' is read by a continuous slope but has no SD"
+    ):
+        design.column_sd("z")
+    assert design.column_sd("b") == 1.0
+    with pytest.raises(ValueError, match="no slope of the design reads 'x'"):
+        design.column_sd("x")
