@@ -1,29 +1,39 @@
-"""The rate series' collinearity gate script: its set of covariates and outputs."""
+"""The rate series' collinearity gate script: its set of covariates, its
+outputs, and its path from the stops to the visits on a hand-built session."""
 
 from __future__ import annotations
 
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
-    DAY,
-    OUTCOME,
-    PAST_OUTCOME_COLUMNS,
-)
+import numpy as np
+import pandas as pd
+
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import DAY
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+    VALUE,
     VISIT_COVARIATES,
     check_in_visit_timing,
 )
 from scripts.replay_models.rate import check_visit_covariate_collinearity as mod
+from tests.analysis.replay_models.test_visit_design import (
+    EXCLUDED,
+    SESSION,
+    _port_experiences,
+    _stop_table,
+)
 
 
 def test_the_gate_reads_every_covariate_of_the_series_once():
-    names = [*mod.LINEAR, *mod.CURVES]
-    assert len(names) == len(set(names))
-    assert set(VISIT_COVARIATES) <= set(names)
-    assert {OUTCOME, mod.OUTCOME_X_VALUE, DAY, *PAST_OUTCOME_COLUMNS} <= set(names)
+    for product in mod.PRODUCTS.values():
+        names = [*mod.LINEAR, product, *mod.CURVES]
+        assert len(names) == len(set(names))
+        assert set(VISIT_COVARIATES) <= set(names)
+    assert {mod.OUTCOME, DAY, *vr.PAST_OUTCOME_COLUMNS} <= set(mod.LINEAR)
     assert set(mod.CURVES) == {
         "visit_index",
         "trials_since_block_change",
         "visits_since_patch_entry",
     }
+    assert mod.PRODUCTS["model"] == vr.REW_X_VALUE
 
 
 def test_the_series_covariates_pass_the_in_visit_timing_check():
@@ -37,3 +47,38 @@ def test_outputs_are_under_the_model_checks_folder(processed_data_root):
         assert full[name].parent.parts[-2:] == ("models_convention", "checks")
         assert full[name].name == f"visit_covariate_gate_{name}.parquet"
         assert smoke[name].name == f"visit_covariate_gate_{name}_smoke.parquet"
+
+
+def _qvals() -> pd.DataFrame:
+    """The hand-built session's stops in two trials: the stops of visit 0
+    (well 1) in trial 0, those of visit 1 (well 2) in trial 1."""
+    return pd.DataFrame(
+        {
+            "stop_id": [100, 101, 102, 104],
+            "trial_number_by_epoch": [0, 0, 0, 1],
+            "chosen_arm": [1, 1, 1, 2],
+            "trial_reward": [0, 0, 0, 1],
+            VALUE: [0.4, 0.4, 0.4, 0.7],
+            "reward_belief_variance_chosen_arm_preoutcome": [0.05] * 3 + [0.03],
+            "trials_since_block_change": [0, 0, 0, 1],
+        }
+    )
+
+
+def test_session_visits_on_a_hand_built_session():
+    """From the stops to one row per visit, with the model's outcome columns
+    at the visit's first bin and the products of the outcome and the value."""
+    stops = _stop_table().astype(dict.fromkeys(SESSION, str))
+    visits, counts = mod.session_visits(
+        stops, _qvals(), EXCLUDED, experiences_of=lambda key: _port_experiences()
+    )
+    assert visits["well_visit_id"].tolist() == [0, 1]
+    np.testing.assert_array_equal(visits[mod.OUTCOME], [0.0, 1.0])
+    np.testing.assert_array_equal(visits[vr.PAST_OUTCOME_COLUMNS[0]], [0.0, -0.5])
+    np.testing.assert_array_equal(visits[vr.TRIAL], [0.0, 1.0])
+    np.testing.assert_allclose(visits[VALUE], [0.4, 0.7])
+    assert counts[0]["n_visits"] == 2
+    out = mod.add_products(visits)
+    np.testing.assert_allclose(out[mod.OUTCOME_X_VALUE], [0.0, 0.7])
+    np.testing.assert_allclose(out[mod.OUTCOME_X_VALUE_CENTERED], [0.0, 0.15])
+    np.testing.assert_array_equal(out[DAY], [1, 1])

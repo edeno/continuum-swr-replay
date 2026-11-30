@@ -9,10 +9,10 @@ animals), on the analyzed visits (one row per visit; no event is read):
   (a session baseline takes that part);
 - for each covariate, the R^2 from all the others within session and its VIF
   (``r2_linear``, ``vif_linear``: every covariate one linear column), and the
-  same with each curve covariate entered as a small spline basis
-  (``r2_with_curves``; for a curve covariate, mgcv's concurvity of its basis
-  on the others, ``curve_estimate`` and ``curve_worst``), so that a relation
-  that is not a line is seen.
+  same with each curve covariate entered as the basis the model gives its
+  curve (``r2_with_curves``; for a curve covariate, mgcv's concurvity of its
+  basis on the others, ``curve_estimate`` and ``curve_worst``), so that a
+  relation that is not a line is seen.
 
 "Within session" is the session indicators projected out of every column
 (``regression.collinearity.concurvity`` with the indicators as the
@@ -20,25 +20,29 @@ intercept): the fits of the series give each session its own baseline. A
 covariate constant in every session (the recording day) has no variance left:
 it is not measured (``not_measured``), and its between-session share is 1.
 
+**What the gate weights.** It weights each visit once and reads the visit's
+whole outcome (rewarded or not). The rate model weights its bins by their
+at-risk seconds (a long visit counts more) and reads ``rew`` on the bin
+clock (0 before the pump onset), so its collinearity differs from the gate's
+by that weighting; the gate is a view of the design at the visit grain.
+
 The gate reports; it drops nothing. A visit with a missing covariate is left
 out of the measures of its scope and counted (``counts``).
 
-:func:`visit_outcome_columns` gives a visit's outcome and the outcomes of the
-ten visits before it in the coding of the series (+1/2 a reward, -1/2 an
-omission, 0 where the session has no such visit), at the visit grain.
+:func:`model_curve_bases` gives each curve covariate's basis as the model
+builds it (``visit_rate``: the drift's P-spline on the visit index, the
+count curves' on ``log(1 + n)``), with the sum-to-zero constraint on the
+scope's visits.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.behavior.design_constants import (
-    REWARD_HISTORY_N_LAGS,
-)
 from continuum_swr_replay.analysis.regression.collinearity import (
     NOT_VARYING,
     RANK_TOL,
@@ -48,35 +52,23 @@ from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from . import visit_rate as vr
+
 __all__ = [
     "ALL",
     "DAY",
-    "GATE_N_BASIS",
     "GateResult",
-    "OUTCOME",
-    "PAST_OUTCOME_COLUMNS",
     "PAIR_COLUMNS",
     "TERM_COLUMNS",
     "collinearity_gate",
+    "model_curve_bases",
     "recording_day_index",
-    "visit_outcome_columns",
 ]
 
-#: This visit's outcome: 1 a reward, 0 an omission.
-OUTCOME = "visit_rewarded"
-#: The outcomes of the ten visits before, lag 1 the visit before.
-PAST_OUTCOME_COLUMNS: tuple[str, ...] = tuple(
-    f"past_visit_reward_lag_{j}" for j in range(1, REWARD_HISTORY_N_LAGS + 1)
-)
 #: The recording day among the animal's days in the table (1 the first).
 DAY = "recording_day_index"
 #: The scope of all animals together.
 ALL = "all"
-#: The B-spline basis functions of a curve covariate (cubic, knots equally
-#: spaced over the scope's range); with the sum-to-zero constraint, one
-#: column fewer.
-GATE_N_BASIS = 6
-
 #: The columns of :attr:`GateResult.terms`.
 TERM_COLUMNS: tuple[str, ...] = (
     "scope",
@@ -117,41 +109,6 @@ class GateResult:
     counts: dict = field(default_factory=dict)
 
 
-def visit_outcome_columns(
-    visits: pd.DataFrame, port_experiences: pd.DataFrame
-) -> pd.DataFrame:
-    """Each visit's outcome and the ten outcomes before it.
-
-    Parameters
-    ----------
-    visits : pd.DataFrame
-        Visits of one session (``well_visit_id``).
-    port_experiences : pd.DataFrame
-        The session's port experiences (``experience_id``, ``is_reward``).
-
-    Returns
-    -------
-    pd.DataFrame
-        On the index of ``visits``: :data:`OUTCOME` (1 or 0) and
-        :data:`PAST_OUTCOME_COLUMNS` (lag ``j`` the outcome of the ``j``-th
-        port experience before: +1/2, -1/2, or 0 before the session's first).
-    """
-    order = port_experiences.sort_values("experience_id")
-    if not np.array_equal(order["experience_id"], np.arange(len(order))):
-        raise ValueError("port experience IDs must be contiguous from zero")
-    rewarded = order["is_reward"].to_numpy(dtype=bool)
-    visit = visits["well_visit_id"].to_numpy(dtype=np.int64)
-    out = pd.DataFrame(index=visits.index)
-    out[OUTCOME] = rewarded[visit].astype(float)
-    coded = np.where(rewarded, 0.5, -0.5)
-    for j, column in enumerate(PAST_OUTCOME_COLUMNS, start=1):
-        before = visit - j
-        values = np.zeros(visit.size)
-        values[before >= 0] = coded[before[before >= 0]]
-        out[column] = values
-    return out
-
-
 def recording_day_index(visits: pd.DataFrame) -> pd.Series:
     """The recording day of each visit among its animal's days in ``visits``.
 
@@ -172,11 +129,34 @@ def _session_indicators(rows: pd.DataFrame) -> np.ndarray:
     return np.eye(codes.max() + 1)[codes]
 
 
-def _curve_basis(x: np.ndarray) -> np.ndarray:
-    lo, hi = float(np.min(x)), float(np.max(x))
-    if not hi > lo:
-        raise ValueError("a curve covariate must vary in the scope")
-    return PSplineBasis(lo, hi, GATE_N_BASIS).constrained(x).design
+def model_curve_bases() -> dict[str, Callable[[np.ndarray], np.ndarray]]:
+    """Each curve covariate of the series -> its basis as the model builds it.
+
+    The drift (:data:`visit_rate.TRIAL`): ``visit_rate.DRIFT_BASIS`` on the
+    visit index; a count (:data:`visit_rate.COUNT_TERMS`): ``COUNT_BASES`` on
+    ``log(1 + n)``. Each is clamped to its range and constrained to sum to
+    zero over the rows given, as ``terms.Smooth`` is. The count curves'
+    ``by`` (where a curve applies) is not read: the gate sees the count from
+    the session's start.
+    """
+
+    def drift(x: np.ndarray) -> np.ndarray:
+        lo, hi, n = vr.DRIFT_BASIS
+        return PSplineBasis(lo, hi, n).constrained(np.clip(x, lo, hi)).design
+
+    def count_basis(column: str) -> Callable[[np.ndarray], np.ndarray]:
+        lo, hi, n = vr.COUNT_BASES[column]
+
+        def basis(x: np.ndarray) -> np.ndarray:
+            axis = np.log1p(np.clip(x, lo, hi))
+            return PSplineBasis(np.log1p(lo), np.log1p(hi), n).constrained(axis).design
+
+        return basis
+
+    return {
+        vr.TRIAL: drift,
+        **{column: count_basis(column) for column in vr.COUNT_TERMS.values()},
+    }
 
 
 def _measures(
@@ -206,7 +186,10 @@ def _vif(r2: float) -> float:
 
 
 def _scope(
-    rows: pd.DataFrame, linear: Sequence[str], curves: Sequence[str], scope: str
+    rows: pd.DataFrame,
+    linear: Sequence[str],
+    curves: Mapping[str, Callable[[np.ndarray], np.ndarray]],
+    scope: str,
 ) -> tuple[list[dict], list[dict]]:
     names = [*linear, *curves]
     indicators = _session_indicators(rows)
@@ -220,7 +203,7 @@ def _scope(
     with_curves = _measures(
         indicators,
         {
-            name: _curve_basis(values[name]) if name in curves else values[name]
+            name: curves[name](values[name]) if name in curves else values[name]
             for name in names
         },
     )
@@ -274,7 +257,7 @@ def collinearity_gate(
     visits: pd.DataFrame,
     *,
     linear: Sequence[str],
-    curves: Sequence[str],
+    curves: Mapping[str, Callable[[np.ndarray], np.ndarray]],
     by: str = "animal",
 ) -> GateResult:
     """The gate's tables for each value of ``by`` and for all visits.
@@ -286,9 +269,10 @@ def collinearity_gate(
         covariates.
     linear : sequence of str
         The covariates entered as one linear column each.
-    curves : sequence of str
-        The covariates of the curve terms: one linear column in the linear
-        measures, a spline basis (:data:`GATE_N_BASIS`) in the others.
+    curves : mapping of str to callable
+        The covariates of the curve terms -> their basis (values of the
+        scope's visits -> columns; :func:`model_curve_bases`): one linear
+        column in the linear measures, the basis in the others.
     by : str
         The column of the scopes (default ``"animal"``).
 
