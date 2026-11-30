@@ -68,3 +68,66 @@ terms is; the builder refuses the others and names what each missing term needs.
 
 The three layers: the base (B0 to B6, a chain), one model for each question (the base and that
 question's term), and the joint model (the base and every question's term). The base model is B6.
+
+## The visit covariates
+
+Value, uncertainty, the trials since the rule change and the visits since the patch entry are one value
+per well visit (`analysis/replay_models/rate/visit_covariates.py`), joined to the bins one to one by the
+cohort step (`visit_rate.cohort_rows(..., qvals=...)`); the visit index comes from
+`visit_rate.outcome_columns`, the one producer of `trial`. The qvals row of a visit is its stops' trial at
+the visited well. On the bins inside a visit every one of them is known (`covariate_timing`,
+`in_visit_bin=True`): value, uncertainty and the visits since the patch entry after the choice, the
+others before it, and `rew` on the bin clock (0 until the pump onset); a post-outcome column such as
+`rpe_postoutcome` is refused, and at any other grain the default gate refuses `rew`. The design builder
+checks every term's timing when it builds it.
+
+- `value`, `uncert`: one slope each, with the weak penalty. The shared fitter enters every continuous
+  slope divided by its SD over the unit's bins (the convention's "per SD"), so the prior SD of 2 is in
+  that unit. `visit_rate.slope_readings` gives each slope per that SD, per raw unit (probability,
+  probability squared) and per SD of the unit's visits, with each SD. Which scale is reported is the
+  lead's choice, not made here.
+- `rew:value`: `rew` times the value less the unit's mean value over its visits, the constant recorded in
+  each record (`model_settings["covariate_scale"]`): the standard form, chosen by the coordinator, so that
+  `rew` stays the reward effect at the unit's mean value. It spans the same model as the raw product;
+  only `rew`'s coefficient moves, by the constant times the product's slope.
+- `s(since_rule_change)`, `s(since_patch_switch)`: curves (D27), the stiffness chosen by REML, on the
+  axis `log(1 + n)` with the knots even on it, over 0 to 100 trials or visits, clamped beyond. The axis is
+  the author's choice for now, the same idea as log time: most visits and any fast change are in the first
+  few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
+  outcome state, `axis_counts`).
+- The visits before the session's first real rule change (about a third of the visits) and before its
+  first patch switch: the setting `VisitRateSettings.first_segment`, `"neutral"` (the curve applies only
+  after the change; the earlier visits stay in the model with no contribution of the curve, which sums
+  to zero over the rows where it applies) or `"from_session_start"` (the count from the session's start).
+  The default is not decided (`UNDECIDED`): a model with either curve is refused until the setting is
+  given.
+- The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
+  Q-patch-switch have the base B6, whose history terms are not built yet, so they are refused. Their terms
+  are built, fitted and tested on B4 (`visit_rate.on_b4`, the test path): on synthetic rows a planted
+  slope or curve is recovered, nothing planted gives a flat estimate, and an independent covariate does
+  not move `rew` (`tests/analysis/replay_models/rate/test_visit_rate_covariates.py`).
+
+## Missing visit covariates
+
+A visit with no qvals row has no value, uncertainty or rule-change count. These visits are not random:
+most are the session's last analyzed visit (`session_final_visit`), and those are almost all omissions,
+so the missingness depends on the outcome. Leaving them out would leave out omissions. The author's
+reading of the lead's rule, by analogy with D29 ("an earlier outcome that does not exist counts as
+neutral"): such a visit stays in every model with the neutral value. Value and uncertainty get the unit's
+mean over its visits (so the centered covariate is 0 there); a missing rule-change count gives no
+contribution of its curve. Each record counts these visits, bins and at-risk seconds by reason
+(`cohort_counts["neutral_filled"]`); the counts per animal and reason, with the rewarded share, are in the
+provenance of the collinearity gate's tables.
+
+## The collinearity gate
+
+`scripts/replay_models/rate/check_visit_covariate_collinearity.py` reports, per animal and for all
+animals, before any fit that reads these terms, on the covariates alone (no event is read): the
+within-session correlation of each pair, each covariate's R^2 and VIF from all the others within session
+(linear, and with the curve covariates on the model's own bases), and the share of each covariate's
+variance that is between sessions. It reports the product of the outcome and the value in the model's
+form (centered on the animal's mean) and raw, each as its own rows. It weights each visit once and reads
+the whole-visit outcome, while the model weights its bins by their at-risk seconds and reads `rew` on the
+bin clock, so the two views differ by that weighting. A visit with a missing covariate is left out of the
+gate's measures and counted. Its tables, `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`,
+are counts and correlations of the design, not results.

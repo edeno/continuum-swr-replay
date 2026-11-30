@@ -1494,7 +1494,7 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 The collinearity gate of the rate series' covariates, on the analyzed visits.
 
-`input_paths`, `output_paths`, `session_visits`, `main`
+`input_paths`, `output_paths`, `epoch_id`, `cached_experiences`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`, `main`
 
 ### `scripts/replay_models/rate/describe_visit_clocks.py`
 
@@ -1596,19 +1596,19 @@ Model-free event-start rates on the three visit clocks, and how stops end.
 
 The collinearity gate of the rate series: the covariates alone, before a fit.
 
-`GateResult`, `visit_outcome_columns`, `recording_day_index`, `collinearity_gate`
+`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_covariates.py`
 
 The visit covariates of the rate series: one row per analyzed well visit.
 
-`visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`, `missing_counts`, `standardize_visit_covariates`, `check_in_visit_timing`
+`visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `curve_terms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `VisitRateFit`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UndecidedError`, `SeriesModel`, `on_b4`, `curve_terms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `slope_readings`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 

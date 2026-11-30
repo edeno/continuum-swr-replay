@@ -95,6 +95,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
   - [smooth_by_a_thin_level.md](known_issues/smooth_by_a_thin_level.md) — *open*: a smooth by a level has no support count.
   - [penalized_level_split_by_its_prior.md](known_issues/penalized_level_split_by_its_prior.md) — *open*: with a baseline intercept per session, a penalized level a session holds alone is split by its prior.
   - [calibration_stops_at_a_failed_fit.md](known_issues/calibration_stops_at_a_failed_fit.md) — *open*: a declared-penalty calibration stops when one unit's first fit fails at a trial penalty.
+  - [block_count_repeated_contingency.md](known_issues/block_count_repeated_contingency.md) — *open*: `trials_since_block_change` continues an old count when a contingency label repeats.
 - [history/2026-module-moves.md](history/2026-module-moves.md) — *history*: where moved code and data went in 2026, and the dated audits the docs once cited.
 
 ## Code layout
@@ -199,7 +200,7 @@ Three tiers:
    | `models_swr_{T,F}/`, `models_patch_swr_{T,F}/` | same, `--swr-subset T\|F` | content split by SWR (T) / non-SWR (F) |
    | `models_dm/` | same, `--estimator dirichlet_multinomial` | the M0–M6 arm ladder refit as a Dirichlet-multinomial; the matching contrast bundles `swr_contrast_content_{arm,patch,audited}_dm{,_rewarded,_omitted,_len}.pkl` sit in `models_swr_contrast/` beside their conditional twins |
    | `models_convention/descriptive/` | `scripts/replay_models/rate/describe_visit_clocks.py` | the model-free event-start rates on the three visit clocks, per kind and animal (`visit_clock_curves.parquet`, with its `.provenance.json`) |
-   | `models_convention/checks/` | `scripts/replay_models/rate/check_visit_covariate_collinearity.py` | the collinearity gate of the rate series' covariates on the analyzed visits, per animal and for all (`visit_covariate_gate_terms.parquet`, `visit_covariate_gate_pairs.parquet`, each with its `.provenance.json`); no event is read |
+   | `models_convention/checks/` | `scripts/replay_models/rate/check_visit_covariate_collinearity.py` | the collinearity gate of the rate series' covariates on the analyzed visits, per animal and for all, the product of the outcome and the value in the model's form and raw (`visit_covariate_gate_terms.parquet`, `visit_covariate_gate_pairs.parquet`, each with its `.provenance.json`); no event is read |
    | `content_estimator_comparison/` | `scripts/replay_models/content/compare_content_estimators.py` | the three-estimator comparison ([design/content_estimator_comparison.md](design/content_estimator_comparison.md)) |
    | `stop_replay_summary.pkl`, `stage6_is_stay_{logistic,pooled_gee}{,_swr,_non_swr,_mua}.pkl` | `scripts/replay_models/choice/run_stay_leave.py` | the per-stop replay summary and the stay/leave models |
    | `stage5b_retrospective{,_swr_only,_non_swr_only}.pkl` | `scripts/replay_models/choice/run_retrospective_alignment.py` | the retrospective/prospective event-grain metrics against their visit-context shuffle |
