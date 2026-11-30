@@ -319,7 +319,7 @@ class SessionData:
     aux: object = None
     name: str | None = None
     active: np.ndarray | None = None
-    _prepared: tuple[tuple, _PreparedSession] | None = field(
+    _prepared: tuple[Likelihood, tuple, _PreparedSession] | None = field(
         default=None, init=False, repr=False, compare=False
     )
 
@@ -1282,12 +1282,18 @@ def _prepared(
     made at the first call and kept on ``data`` for the next ones with the
     same family and the same block objects. A ``SessionData`` made by
     ``dataclasses.replace`` starts without one."""
-    key = (lik, tuple(id(block) for block in blocks))
     kept = data._prepared
-    if kept is None or kept[0] != key:
-        kept = (key, _PreparedSession(lik, data, blocks))
+    if not (
+        kept is not None
+        and kept[0] == lik
+        and len(kept[1]) == len(blocks)
+        and all(a is b for a, b in zip(kept[1], blocks, strict=True))
+    ):
+        # The blocks themselves are kept (not their ids, which a new object
+        # could take once these were freed).
+        kept = (lik, tuple(blocks), _PreparedSession(lik, data, blocks))
         object.__setattr__(data, "_prepared", kept)
-    return kept[1]
+    return kept[2]
 
 
 def _score_of(
