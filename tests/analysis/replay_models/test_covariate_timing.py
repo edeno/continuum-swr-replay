@@ -220,3 +220,46 @@ def test_rejects_a_raw_absolute_session_clock():
     # availability of the clock it is measured from.
     assert timing_of("time_since_last_well_arrival_s") == ["last_well_arrival_time_s"]
     assert_predictor_timing(["time_since_last_well_arrival_s"])
+
+
+def test_the_choice_gate_admits_post_choice_values_only():
+    """``in_visit_bin=True`` (a bin inside the visit: the destination is known)
+    admits the values of the chosen well and nothing post-outcome or
+    future-referencing."""
+    with pytest.raises(ValueError, match="after the choice"):
+        assert_predictor_timing(["reward_belief_mean_chosen_arm_preoutcome"])
+    assert_predictor_timing(
+        [
+            "reward_belief_mean_chosen_arm_preoutcome",
+            "reward_belief_variance_chosen_arm_preoutcome",
+            "task_reward_probability_chosen_arm",
+        ],
+        in_visit_bin=True,
+    )
+    with pytest.raises(ValueError, match="post-outcome"):
+        assert_predictor_timing(["rpe_postoutcome"], in_visit_bin=True)
+    with pytest.raises(ValueError, match="future-referencing"):
+        assert_predictor_timing(["periswitch_index_trials"], in_visit_bin=True)
+
+
+def test_the_bin_clock_outcome_passes_only_on_the_visit_bins():
+    """``reward_this_visit`` (0 until the pump onset) is admitted on the bins of
+    the visit rate series only; at any other grain (a stop, an event, a whole
+    visit) the default gate refuses it, and the whole-visit outcome stays
+    refused on the bins too."""
+    with pytest.raises(ValueError, match="post-outcome"):
+        assert_predictor_timing(["reward_this_visit"])
+    with pytest.raises(ValueError, match="post-outcome"):
+        assert_predictor_timing(
+            ["reward_this_visit:reward_belief_mean_chosen_arm_preoutcome"]
+        )
+    assert_predictor_timing(
+        [
+            "reward_this_visit",
+            "reward_this_visit:reward_belief_mean_chosen_arm_preoutcome",
+        ],
+        in_visit_bin=True,
+    )
+    for whole_visit in ("is_rewarded_outcome", "completed_trial_reward"):
+        with pytest.raises(ValueError, match="post-outcome"):
+            assert_predictor_timing([whole_visit], in_visit_bin=True)

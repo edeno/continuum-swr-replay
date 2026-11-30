@@ -3,9 +3,9 @@
  "summary": "events",
  "title": "the events: their overlap with SWRs and the other detectors, their spike support, and their properties",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "60497ceba9c2",
+ "commit": "8a8ac75a6a4e",
  "code": {
-  "head": "60497ceba9c2e95c8bde771a9dadb3dc0cf40817",
+  "head": "8a8ac75a6a4e3c2a8638d8a69c929f58e9c379d7",
   "python": "3.11",
   "uv_lock_sha256": "3aba25954472135b20769d6131ca2884212754855403d9394eb5f836af641cf4",
   "uncommitted": [],
@@ -43,8 +43,8 @@
     "code_sha256": "121b3e6c7bff878730d3c81a245b04f6032987f470d3534a7a6e9ac3e4f157c5"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "3b793fc62c9afb3ec2fb67da2f8d14cd64d2d3f21d6e5fb03943d45258d6777b",
-    "code_sha256": "6af45375033eada13eceeaa884a01254fb159e025fed003d610fa1dd9c33f395"
+    "sha256": "a2e2633a1da3654729a27b2ee1fc86f5543f4257f6b7bce237eb7f168fb88455",
+    "code_sha256": "6e461a42449d1e137d37c0c78e1ce6a09710a473495b80b8d5e80951f59dc002"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "ea44f8fd4ea0de0136d2050ff52cbe37f807e5e21391f98fdc1c764862c33da2",

@@ -67,9 +67,8 @@ LOG_RATIO = float(np.log(1.5))
 SESSION_FIT = vr.VisitRateSettings(fit_by="session")
 #: The steps of the base up to the leaving curve (no history).
 CLOCK_STEPS = ("B0", "B1", "B2", "B3", "B4")
-#: The models that build: the base, and the question models whose terms are
-#: built (the reward history, the drift).
-BUILT = (*CLOCK_STEPS, "B5", "B6", "Q-history", "Q-drift")
+#: The models that build: every model of the table.
+BUILT = tuple(vr.MODELS)
 
 
 def _planted_cohort(
@@ -164,20 +163,19 @@ def test_the_table_has_the_three_layers() -> None:
     assert {t for m in vr.MODELS.values() for t in m.terms} == set(vr.TERMS)
 
 
-def test_a_model_with_a_term_not_built_is_refused() -> None:
-    """The base (B0 to B6) and the question models of the reward history and
-    the drift build; every other model names each term it lacks and what that
-    term needs, and the fit refuses it before reading a row."""
-    built = [m for m in vr.MODELS if _builds(m)]
-    assert built == list(BUILT)
+def test_every_model_builds_and_a_term_not_built_is_refused(monkeypatch) -> None:
+    """Every model of the table builds. A term without a build names what it
+    needs, and every model that has it is refused, by the builder and by the
+    fit before it reads a row."""
+    assert [m for m in vr.MODELS if _builds(m)] == list(BUILT)
+    lacking = vr.TermDefinition("value", "the value", missing="not built yet: x")
+    monkeypatch.setitem(vr.TERMS, "value", lacking)
     for name, spec in vr.MODELS.items():
-        if name in BUILT:
+        if "value" not in spec.terms:
+            assert _builds(name), name
             continue
-        lacking = [t for t in spec.terms if vr.TERMS[t].build is None]
-        with pytest.raises(vr.NotBuiltError) as raised:
+        with pytest.raises(vr.NotBuiltError, match="value: not built yet: x"):
             vr.model_terms(name, SESSION_FIT)
-        for term in lacking:
-            assert f"{term}: not built yet" in str(raised.value)
         with pytest.raises(vr.NotBuiltError):
             vr.fit_visit_rate({}, model=name, kind="SWR", settings=SESSION_FIT)
 

@@ -357,7 +357,7 @@ def test_counts_along_the_axis_by_hand() -> None:
     axis the visit index. Every other point is zero. The points are the
     cells' middles on the log axis, none at 0. A model has the axes of its
     curves."""
-    counts = vr.axis_counts(_hand_rows(), "Q-history", SETTINGS)
+    counts = vr.axis_counts(_hand_rows(), vr.on_b4("Q-history"), SETTINGS)
     assert set(counts) == {vr.ARRIVAL, vr.LEAVING, vr.LAG_TERM}
     arrival = counts[vr.ARRIVAL]
     assert arrival["grid"] == POINTS.tolist() and arrival["edges"] == EDGES.tolist()
@@ -402,7 +402,7 @@ def test_counts_along_the_axis_by_hand() -> None:
             "unknown_at_risk_s": 0.0,
         }
     )
-    drift = vr.axis_counts(_hand_rows(), "Q-drift", SETTINGS)[vr.TRIAL]
+    drift = vr.axis_counts(_hand_rows(), vr.on_b4("Q-drift"), SETTINGS)[vr.TRIAL]
     assert drift["grid"] == vr.drift_grid().tolist()
     assert drift["visits"]["omission"][0] == 1
     assert drift["at_risk_s"]["rewarded_after_pump"][1] == pytest.approx(0.2)
@@ -426,7 +426,7 @@ def test_an_outcome_outside_its_codes_is_refused(bad) -> None:
     lag = [rows[0].assign(**{vr.PAST_OUTCOME_COLUMNS[4]: bad * 2}), rows[1]]
     vr.axis_counts(lag, "B4", SETTINGS)
     with pytest.raises(ValueError, match="past outcome"):
-        vr.axis_counts(lag, "Q-history", SETTINGS)
+        vr.axis_counts(lag, vr.on_b4("Q-history"), SETTINGS)
 
 
 def test_the_counts_leave_out_a_session_the_fit_drops(make_visit_rows, cohort_of):
