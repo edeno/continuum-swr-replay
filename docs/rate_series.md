@@ -220,3 +220,39 @@ the whole-visit outcome, while the model weights its bins by their at-risk secon
 bin clock, so the two views differ by that weighting. A visit with a missing covariate is left out of the
 gate's measures and counted. Its tables, `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`,
 are counts and correlations of the design, not results.
+
+## The held-out comparison
+
+`analysis/replay_models/rate/rate_series_comparison.py` gives each model's held-out log likelihood in
+each unit (an animal or a day) and kind, and from it the gains a reader needs to judge each term
+(`COMPARISONS`): each step of the base against the step before (`step`), each question's model against
+its parent (`alone`: the base B6; Q-uncertainty-drift against Q-drift) and the joint model against the
+joint model without the question's terms (`adjusted`, `DROP_ONE`). No threshold is applied: every unit
+gets its value with its counts (held-out events, at-risk seconds, bins, visits).
+
+- The folds (`visit_folds`): blocks of whole visits inside each session, by the project's fold rule
+  (`regression/folds.py: trial_folds`, each visit one group, balanced by the visit's well when the port
+  experiences are given), 5 folds. A whole visit is in one fold, so each session's baseline is fitted on
+  its training visits. The event history counts past events of the same visit only, so no history
+  crosses a fold boundary; the outcomes of earlier visits (the reward-history curve) are observed
+  covariates and are used as they are, also when that visit is in another fold.
+- Each training fit is the series' fit (`visit_rate.fit_visit_rate`): the same rows, designs, weak
+  penalty and per-unit centering. The constants of the design and of the unit step (the curves'
+  centering, the SD that scales a slope, the basis constraints, the neutral value of a missing visit
+  covariate, the centering constant of `rew:value`) come from the training rows and are applied
+  unchanged to the held-out rows.
+- The score: the Poisson log likelihood of each held-out bin with the exposure offset (with `-log y!`),
+  summed; the gain is the difference of two models' sums over the session-folds scored in both, in
+  nats and in nats per held-out event. All the models compared are scored on the same held-out rows
+  (those every compared model reads); the others are counted.
+- Over units (`gain_summary`): the mean over the animals with the project's interval
+  (`regression.units.unit_summary`) and the number of animals with a positive gain; `day_spread` gives
+  the spread over the days inside each animal.
+
+The choices of the coordinator of the work, not the lead's (settings, `HeldoutSettings`): 5 folds; the
+penalties of the curves in a training fit held at the values the full-data fit of the unit's animal chose
+(`penalties="held"`: one penalized fit per fold, no REML search; the full-data fit has seen the
+held-out rows, so the stiffness is not held out), with `penalties="reml"` to choose them in each fold;
+Q-value's adjusted reading leaves out `value` and `rew:value` together (no product without its main
+effect), Q-surprise's `rew:value` only, and the uncertainty is read adjusted in the joint model (where
+the drift is). The drop-one models are not models of the table above.

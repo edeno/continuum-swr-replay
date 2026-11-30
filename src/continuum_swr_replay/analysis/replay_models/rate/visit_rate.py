@@ -1749,6 +1749,8 @@ def unit_rows(
     sessions: Mapping[SessionKey, pd.DataFrame],
     model: str | SeriesModel,
     settings: VisitRateSettings,
+    *,
+    covariate_scale: Mapping[str, Mapping[str, float]] | None = None,
 ) -> tuple[dict[SessionKey, pd.DataFrame], dict]:
     """The unit step: one unit's model rows with what the unit sets.
 
@@ -1775,6 +1777,11 @@ def unit_rows(
         The unit's model rows of each session (:func:`model_rows`).
     model : str or SeriesModel
     settings : VisitRateSettings
+    covariate_scale : mapping, optional
+        The ``covariate_scale`` of another unit step's record (the training
+        rows of a held-out score): its means and centering constant are
+        applied to these rows, and none is computed from them. None computes
+        them from these rows.
 
     Returns
     -------
@@ -1792,7 +1799,8 @@ def unit_rows(
     ------
     UnitNotFitted
         If no visit of the unit has a value (or an uncertainty) the model
-        reads, or it is the same on every visit of the unit.
+        reads, or it is the same on every visit of the unit (not checked
+        with ``covariate_scale``).
     """
     terms = _model(model).terms
     out = {key: rows.copy() for key, rows in sessions.items()}
@@ -1807,25 +1815,32 @@ def unit_rows(
     for column in (VALUE, UNCERTAINTY):
         if column not in reads:
             continue
-        visits = pooled.drop_duplicates(["_session", UNIT])[column].dropna()
-        if visits.empty:
-            raise UnitNotFitted(f"no_known_value: no visit of the unit has {column}")
-        if visits.nunique() < 2:
-            raise UnitNotFitted(f"constant_covariate: {column} is constant in the unit")
-        mean = float(visits.mean())
-        record["covariate_scale"][column] = {
-            "visit_mean": mean,
-            "visit_sd": float(visits.std(ddof=0)),
-            "n_visits_known": int(len(visits)),
-        }
+        if covariate_scale is not None:
+            record["covariate_scale"][column] = dict(covariate_scale[column])
+        else:
+            visits = pooled.drop_duplicates(["_session", UNIT])[column].dropna()
+            if visits.empty:
+                raise UnitNotFitted(
+                    f"no_known_value: no visit of the unit has {column}"
+                )
+            if visits.nunique() < 2:
+                raise UnitNotFitted(
+                    f"constant_covariate: {column} is constant in the unit"
+                )
+            record["covariate_scale"][column] = {
+                "visit_mean": float(visits.mean()),
+                "visit_sd": float(visits.std(ddof=0)),
+                "n_visits_known": int(len(visits)),
+            }
+        mean = record["covariate_scale"][column]["visit_mean"]
         record["neutral_filled"][column] = _filled_counts(
             pooled, pooled[column].isna().to_numpy()
         )
         for rows in out.values():
             rows[column] = rows[column].fillna(mean)
     if "rew:value" in terms:
-        center = record["covariate_scale"][VALUE]["visit_mean"]
-        record["covariate_scale"][VALUE]["rew_x_value_center"] = center
+        scale = record["covariate_scale"][VALUE]
+        center = scale.setdefault("rew_x_value_center", scale["visit_mean"])
         for rows in out.values():
             rows[REW_X_VALUE] = rows[REWARD] * (rows[VALUE] - center)
     for key, count in COUNT_TERMS.items():

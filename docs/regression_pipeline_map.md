@@ -1586,6 +1586,12 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 `time_rescaling`, `time_rescaling_check`, `cumulative_residuals`, `isi_autocorrelation_window`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py`
+
+The held-out log likelihood of the models of the rate series, and the gains.
+
+`Comparison`, `compared_models`, `HeldoutSettings`, `visit_folds`, `pointwise_log_likelihood`, `score_rows`, `heldout_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`, `day_spread`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 
 How long the animal stays immobile at a stop, by the outcome of its trial.
