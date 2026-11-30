@@ -145,7 +145,6 @@ from continuum_swr_replay.analysis.regression.constants import (
     check_log_penalty,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
-from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
     NOT_FITTED,
@@ -287,7 +286,6 @@ __all__ = [
     "fit_visit_rate",
     "held_from_animal",
     "history_curve_rows",
-    "kept",
     "lag_curve_rows",
     "model_reads",
     "model_rows",
@@ -1411,7 +1409,7 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
         b = se = sd = visit_sd = np.nan
         if key is None:
             why = no_value(NOT_IN_MODEL, column)
-        elif design is None or not kept(record):
+        elif design is None or not record.kept:
             why = fit_not_kept(record)
         elif column not in design.coef_names:
             why = term_left_out(record, key, column)
@@ -1423,7 +1421,7 @@ def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
             sd = slope_bin_sd(design, column)
             scale = record.model_settings.get("covariate_scale", {}).get(column, {})
             visit_sd = float(scale.get("visit_sd", np.nan))
-            if column in record.coef_names and kept(record):
+            if column in record.coef_names and record.kept:
                 j = record.coef_names.index(column)
                 b, se = float(record.coef[j]), float(np.sqrt(record.vcov[j][j]))
                 if not np.isfinite(b) and not why:
@@ -2408,11 +2406,6 @@ PENALTY_RULES: dict[str, str] = {
 }
 
 
-def kept(record: FitRecord) -> bool:
-    """Whether a unit's fit is kept: converged, with no ``no_fit`` cause."""
-    return record.status == CONVERGED and not record.no_fit
-
-
 #: Why a unit has no value of a reading. Each is the first part of a
 #: ``why_no_value`` entry (``"<reason>"`` or ``"<reason>: <detail>"``); the
 #: entry is empty where the unit has a value. The model has no such term; the
@@ -2576,13 +2569,13 @@ def _fitted_rows(
         axis could not say which rows the fit used.
     """
     out = []
-    for entry in record.sessions:
+    for entry, key in zip(record.sessions, record.session_keys, strict=True):
         if entry["n_rows"] == 0:
             continue
-        rows = sessions[(entry["animal"], entry["session_date"], entry["epoch"])]
+        rows = sessions[key]
         if entry["n_rows"] != len(rows):
             raise ValueError(
-                f"session {entry['animal']}/{entry['session_date']}/{entry['epoch']}: "
+                f"session {'/'.join(key)}: "
                 f"the fit used {entry['n_rows']} of its {len(rows)} rows; the counts "
                 "along the axis count whole sessions"
             )
@@ -2636,7 +2629,7 @@ def held_from_animal(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, di
     held, own = {}, {}
     for curve in curves:
         entry = animal.log_penalty.get(curve, {})
-        if kept(animal) and entry.get("set") == REML_RULE:
+        if animal.kept and entry.get("set") == REML_RULE:
             held[curve] = float(entry["log_penalty"])
         else:
             own[curve] = (

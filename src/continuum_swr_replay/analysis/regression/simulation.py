@@ -75,7 +75,7 @@ The tables of a run (:class:`SimulationResult`):
   a value; otherwise the record's ``no_fit`` code, or the ``left_out`` code
   of the first coefficient of the estimand that the fit left out), the
   record's ``edf``, and the outcomes of its REML curves
-  (:func:`reml_outcomes`: ``n_reml_curves``, ``n_reml_at_boundary``,
+  (:func:`.record.reml_outcomes`: ``n_reml_curves``, ``n_reml_at_boundary``,
   ``n_reml_grid``, ``n_reml_not_run``);
 - ``data_sets``: one row per (scenario, model, data set, estimand): the two
   planted values, ``unit_summary``'s estimate, interval and day-level p, the
@@ -110,7 +110,7 @@ from .likelihoods import (
     mean,
 )
 from .newton import CONVERGED
-from .record import FitRecord, NoFit
+from .record import FitRecord, NoFit, reml_outcomes
 from .sessions import NOT_FITTED, SessionKey, fit_sessions
 from .support import Removed, require_tested_penalized
 from .terms import Design
@@ -118,7 +118,6 @@ from .units import unit_estimate, unit_summary, unit_values
 
 __all__ = [
     "CAUSES",
-    "REML_OUTCOMES",
     "SHARE_TOLERANCE",
     "SUMMARY_COLUMNS",
     "InsideScenario",
@@ -670,43 +669,6 @@ def _n_sessions(record: FitRecord) -> int:
     return sum(entry["n_rows"] > 0 for entry in record.sessions)
 
 
-#: The counts of :func:`reml_outcomes`, in order.
-REML_OUTCOMES = ("n_reml_curves", "n_reml_at_boundary", "n_reml_grid", "n_reml_not_run")
-
-
-def reml_outcomes(log_penalty: Mapping[str, dict], reml_terms: Sequence[str]) -> dict:
-    """How the REML choice of a fit's curves ended, from its record's
-    ``log_penalty`` (:attr:`.record.FitRecord.log_penalty`).
-
-    Parameters
-    ----------
-    log_penalty : mapping
-        Term -> its entry: ``set`` "reml" (with ``at_boundary`` and
-        ``search``, "warm start" or "grid"), "reml not run", "inactive" or a
-        declared penalty's.
-    reml_terms : sequence of str
-        The curves whose penalties REML chooses (``Model.reml_terms``).
-
-    Returns
-    -------
-    dict
-        ``n_reml_curves``: the curves of ``reml_terms`` with an entry "reml" or
-        "reml not run" (an inactive curve, or one with no entry, is not
-        counted); ``n_reml_at_boundary``: of those, the choices at a bound of
-        the search; ``n_reml_grid``: the searches that fell back to the grid;
-        ``n_reml_not_run``: the curves left at their start value.
-    """
-    entries = [log_penalty[name] for name in reml_terms if name in log_penalty]
-    chosen = [e for e in entries if e.get("set") == "reml"]
-    not_run = [e for e in entries if e.get("set") == "reml not run"]
-    return {
-        "n_reml_curves": len(chosen) + len(not_run),
-        "n_reml_at_boundary": sum(bool(e.get("at_boundary")) for e in chosen),
-        "n_reml_grid": sum(e.get("search") == "grid" for e in chosen),
-        "n_reml_not_run": len(not_run),
-    }
-
-
 def _session_rows(
     model: Model, records: Sequence[FitRecord], base: dict
 ) -> tuple[list[dict], dict[str, np.ndarray]]:
@@ -1175,7 +1137,7 @@ def summarize(
     ``n_data_sets_with_estimate``, ``n_data_sets_with_interval`` and
     ``n_data_sets_with_day_p``; ``n_draws`` and ``seed`` the run's.
 
-    Over the REML curves of every unit fit (:func:`reml_outcomes`):
+    Over the REML curves of every unit fit (:func:`.record.reml_outcomes`):
     ``n_reml_curves``, their number, and ``share_reml_at_boundary``,
     ``share_reml_grid`` and ``share_reml_not_run``, the shares of them whose
     choice ended at a bound of the search, whose search fell back to the

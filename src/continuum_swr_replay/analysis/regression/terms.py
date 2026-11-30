@@ -135,6 +135,7 @@ from continuum_swr_replay.tables.session_keys import SessionKey
 
 from .constants import check_log_penalty
 from .pspline import PSplineBasis, point_constraint, sum_to_zero_constraint
+from .record import PenaltySet
 from .reml import PenaltyBlock
 
 __all__ = [
@@ -1170,7 +1171,7 @@ class Design:
         "none", "log_penalty": None}``."""
         return {
             b.name: {
-                "set": "none" if b.log_penalty is None else "fixed",
+                "set": PenaltySet.NONE if b.log_penalty is None else PenaltySet.FIXED,
                 "log_penalty": b.log_penalty,
             }
             for b in self._built

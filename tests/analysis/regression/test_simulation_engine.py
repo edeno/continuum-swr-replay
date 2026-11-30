@@ -35,6 +35,7 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
 )
+from continuum_swr_replay.analysis.regression.record import reml_outcomes
 from continuum_swr_replay.analysis.regression.simulation import (
     CAUSES,
     SUMMARY_COLUMNS,
@@ -1143,13 +1144,13 @@ def test_reml_outcomes_are_counted_per_unit_fit() -> None:
         "d": {"set": "inactive", "log_penalty": None, "reason": "y"},
         "e": {"set": "fixed", "log_penalty": 4.0},
     }
-    assert engine.reml_outcomes(log_penalty, ("a", "b", "c", "d")) == {
+    assert reml_outcomes(log_penalty, ("a", "b", "c", "d")) == {
         "n_reml_curves": 3,
         "n_reml_at_boundary": 1,
         "n_reml_grid": 1,
         "n_reml_not_run": 1,
     }
-    assert engine.reml_outcomes({}, ("a",)) == dict.fromkeys(
+    assert reml_outcomes({}, ("a",)) == dict.fromkeys(
         ("n_reml_curves", "n_reml_at_boundary", "n_reml_grid", "n_reml_not_run"), 0
     )
 

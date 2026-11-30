@@ -157,7 +157,6 @@ from .visit_rate import (
     drift_grid,
     fit_not_kept,
     history_curve_rows,
-    kept,
     lag_curve_rows,
     no_value,
     no_value_reason,
@@ -488,7 +487,7 @@ def unit_estimands(
     for record in _records(fit):
         design = fit.design_of(record)
         estimate = variance = np.nan
-        if design is None or not kept(record):
+        if design is None or not record.kept:
             why = fit_not_kept(record)
         elif column not in design.coef_names:
             why = term_left_out(record, key, column)
@@ -809,7 +808,7 @@ def _curve_rows(
     for record in _records(fit):
         design = fit.design_of(record)
         values = (*(np.full(grid.size, np.nan),) * 4, np.nan)
-        if design is None or not kept(record):
+        if design is None or not record.kept:
             why = fit_not_kept(record)
         elif missing := [t for t in terms if t not in design.by_name]:
             why = term_left_out(record, key, missing[0])
@@ -829,7 +828,7 @@ def _curve_rows(
                 lost = np.flatnonzero(used & ~np.isfinite(beta))
                 why = coefficient_left_out(record, [record.coef_names[j] for j in lost])
         estimate, se, low, high, critical = values
-        penalty = record.log_penalty.get(terms[-1], {})
+        penalty = record.penalty(terms[-1])
         for j, point in enumerate(grid):
             rows.append(
                 {
@@ -838,9 +837,9 @@ def _curve_rows(
                     "model": fit.model,
                     "settings": settings_id(fit.settings),
                     "term": terms[-1],
-                    "penalty_set": penalty.get("set", ""),
-                    "log_penalty": penalty.get("log_penalty"),
-                    "at_boundary": penalty.get("at_boundary"),
+                    "penalty_set": "" if penalty is None else penalty.set.value,
+                    "log_penalty": None if penalty is None else penalty.log_penalty,
+                    "at_boundary": None if penalty is None else penalty.at_boundary,
                     name: point,
                     "estimate": estimate[j],
                     "se": se[j],
@@ -1197,7 +1196,7 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
         level = (np.nan, np.nan)
         if (
             design is not None
-            and kept(record)
+            and record.kept
             and APPLIES[count] in design.coef_names
             and APPLIES[count] in record.coef_names
         ):

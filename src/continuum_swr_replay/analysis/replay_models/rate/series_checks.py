@@ -222,8 +222,7 @@ def _check_kind(
         If a session of a record of the fit has rows of another kind.
     """
     for record in fit.records:
-        for e in record.sessions:
-            key = (e["animal"], e["session_date"], e["epoch"])
+        for key in record.session_keys:
             if cohort[key].kind != fit.kind:
                 raise ValueError(
                     f"session {'/'.join(key)}: the cohort has rows of "
@@ -238,7 +237,7 @@ def _unit_sessions(
     record: FitRecord,
 ) -> dict[SessionKey, pd.DataFrame]:
     """The rows of each session of a record's fit, as the fit made them."""
-    keys = [(e["animal"], e["session_date"], e["epoch"]) for e in record.sessions]
+    keys = record.session_keys
     rows = {key: vr.model_rows(cohort[key].rows, spec, fit.settings)[0] for key in keys}
     for part in rows.values():
         for column, before in BEFORE_FILL.items():
@@ -314,7 +313,7 @@ def fitted_bins(
     _check_kind(fit, cohort)
     out = {}
     for record in fit.records:
-        if not vr.kept(record):
+        if not record.kept:
             continue
         design = fit.design_of(record)
         sessions = _unit_sessions(fit, spec, cohort, record)
@@ -638,10 +637,7 @@ def _starts_not_at_risk(
     cohort step's ``starts_not_at_risk``); NaN when a session's counts lack
     it."""
     counts = [
-        cohort[(e["animal"], e["session_date"], e["epoch"])].counts.get(
-            "starts_not_at_risk"
-        )
-        for e in record.sessions
+        cohort[key].counts.get("starts_not_at_risk") for key in record.session_keys
     ]
     return np.nan if None in counts else float(sum(counts))
 

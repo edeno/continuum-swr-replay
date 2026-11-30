@@ -105,7 +105,7 @@ from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
-from continuum_swr_replay.analysis.regression.record import FitRecord
+from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.terms import (
     Design,
     LinearFunctional,
@@ -504,10 +504,6 @@ def pointwise_log_likelihood(
     raise ValueError(f"no pointwise log likelihood for the family {lik.name!r}")
 
 
-def _record_keys(record: FitRecord) -> list[SessionKey]:
-    return [(e["animal"], e["session_date"], e["epoch"]) for e in record.sessions]
-
-
 def score_rows(
     design: Design,
     record: FitRecord,
@@ -546,11 +542,11 @@ def score_rows(
         Empty, or why not: the fit's status or ``no_fit``, the session not in
         the fit, no baseline of the session in the fit, or a missing value.
     """
-    if not vr.kept(record):
+    if not record.kept:
         return None, f"fit {record.status}" + (
             f": {record.no_fit}" if record.no_fit else ""
         )
-    keys = _record_keys(record)
+    keys = record.session_keys
     if tuple(session) not in keys:
         return None, "session not in the fit"
     full = design.for_sessions(keys)
@@ -904,7 +900,7 @@ def terms_left_out(fit: VisitRateFit, record: FitRecord) -> dict[str, str]:
             for key in fit.spec.terms
             for name in _design_names(key, fit.settings)
         }
-        full = fit.design_of(record).for_sessions(_record_keys(record))
+        full = fit.design_of(record).for_sessions(record.session_keys)
         for j, coef in enumerate(record.coef_names):
             key = owner.get(full.column_terms[j].name)
             if coef in record.left_out and key is not None and key not in left:
@@ -945,7 +941,11 @@ def _scores_of_fit(
             ),
             "n_curves_reml_in_unit_fit": 0
             if record is None
-            else sum(1 for v in record.log_penalty.values() if v.get("set") == "reml"),
+            else sum(
+                1
+                for term in record.log_penalty
+                if record.penalty(term).set == PenaltySet.REML
+            ),
             **dropped[key],
         }
         if not len(rows):

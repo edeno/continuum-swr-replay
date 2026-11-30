@@ -117,7 +117,7 @@ from .collinearity import term_collinearity
 from .constants import LOG_PENALTY_BOUNDS
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
 from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
-from .record import FitRecord, NoFit
+from .record import FitRecord, NoFit, PenaltySet
 from .reml import (
     PenaltyBlock,
     PenaltySearch,
@@ -553,7 +553,7 @@ class _Session:
                 continue
             if name in boundary:
                 out[name] = {
-                    "set": "reml",
+                    "set": PenaltySet.REML,
                     "log_penalty": self.log_penalties[name],
                     "at_boundary": bool(boundary[name]),
                     "search": self.search_path,
@@ -567,14 +567,14 @@ class _Session:
                     - {""}
                 )
                 out[name] = {
-                    "set": "inactive",
+                    "set": PenaltySet.INACTIVE,
                     "log_penalty": None,
                     "reason": "the term's columns are inactive in the fit"
                     + (f" ({', '.join(reasons)})" if reasons else ""),
                 }
             else:
                 out[name] = {
-                    "set": "reml not run",
+                    "set": PenaltySet.REML_NOT_RUN,
                     "log_penalty": self.log_penalties.get(name),
                     "reason": self.search_path or "no fit was tried",
                 }
