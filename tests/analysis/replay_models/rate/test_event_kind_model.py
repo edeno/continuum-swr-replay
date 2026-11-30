@@ -1036,12 +1036,12 @@ def mgcv_unit() -> dict[tuple, vr.CohortRows]:
 
 @pytest.mark.slow
 def test_the_kind_model_matches_mgcv() -> None:
-    """Outside check, on one synthetic unit (1,019 events): the shared
+    """Outside check, on one synthetic unit (1,014 events): the shared
     fitter's REML fit of the kind model and mgcv's give the same edf of each
     curve (to 1e-3), the same ``rew`` coefficient and standard error (to
     1e-5), and the same history curves and standard errors on their grid (to
     1e-5 and 1e-4 relative). When the fixture was made the differences were
-    at most 3e-5 (an edf), 6e-7 (the standard error of ``rew``) and 1.2e-7
+    at most 3e-5 (an edf), 7e-7 (``rew``) and 3e-7
     (a curve). REML makes the arrival curve a straight line on the log axis
     there (edf 1; mgcv warns that its outer iteration did not converge as its
     penalty grows without bound, and records ``converged`` false)."""
