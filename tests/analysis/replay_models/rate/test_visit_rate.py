@@ -27,7 +27,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
-from continuum_swr_replay.analysis.regression.sessions import fit_sessions
+from continuum_swr_replay.analysis.regression.sessions import fit_sessions, held_from
 from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
@@ -658,9 +658,9 @@ def test_a_day_does_not_hold_a_penalty_reml_did_not_choose(entry) -> None:
     changed = dataclasses.replace(
         rat0, log_penalty={**rat0.log_penalty, vr.ARRIVAL_TERM: entry}
     )
-    held, record = vr.held_from_animal(changed, [vr.ARRIVAL_TERM])
+    held, record = held_from(changed, [vr.ARRIVAL_TERM])
     assert held == {} and entry["set"] in record["chosen_by_the_unit"][vr.ARRIVAL_TERM]
-    assert vr.held_from_animal(rat0, [vr.ARRIVAL_TERM])[0] == {
+    assert held_from(rat0, [vr.ARRIVAL_TERM])[0] == {
         vr.ARRIVAL_TERM: rat0.log_penalty[vr.ARRIVAL_TERM]["log_penalty"]
     }
     animal_fit = direct._replace(

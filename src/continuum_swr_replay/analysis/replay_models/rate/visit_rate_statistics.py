@@ -161,7 +161,6 @@ from .visit_rate import (
     no_value,
     no_value_reason,
     reward_effect_rows,
-    slope_bin_sd,
     term_left_out,
     unit_columns,
 )
@@ -435,7 +434,7 @@ def _scale_factor(design: Design, record: FitRecord, column: str, scale: str) ->
     over the unit's bins) to ``scale`` (:data:`SCALES`)."""
     if scale == "per_bin_sd":
         return 1.0
-    bin_sd = slope_bin_sd(design, column)
+    bin_sd = design.column_sd(column)
     if scale == "per_raw_unit":
         return 1.0 / bin_sd
     visit = record.model_settings.get("covariate_scale", {}).get(column, {})

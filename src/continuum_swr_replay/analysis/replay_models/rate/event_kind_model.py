@@ -140,7 +140,10 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli
-from continuum_swr_replay.analysis.regression.sessions import SessionKey
+from continuum_swr_replay.analysis.regression.sessions import (
+    SessionKey,
+    UnitNotFitted,
+)
 
 from . import visit_rate as vr
 
@@ -279,7 +282,7 @@ def _both_kinds(sessions: Mapping[SessionKey, pd.DataFrame]) -> None:
         named = {
             "/".join(key): "SWR" if k == {1.0} else "No SWR" for key, k in kinds.items()
         }
-        raise vr.UnitNotFitted(
+        raise UnitNotFitted(
             "one_kind_only: no session of the unit has events of both kinds "
             f"(the kind of each session's events: {named})"
         )

@@ -90,13 +90,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.runs.threads import pool_context
-from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns, unit_key
+from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
 
 from .contrasts import evaluate_contrast
 from .likelihoods import (
@@ -790,32 +791,31 @@ def fit_model(
     every unit with ``model.design``, or each unit with its own design
     (``unit_design``), REML for ``model.reml_terms``; with ``weak`` False,
     without the weak penalty of simple terms (the unit targets)."""
-
-    def fit(design, own):
-        return fit_sessions(
-            design if weak else _without_weak_penalty(design),
-            own,
-            model.likelihood,
-            model=model.name,
-            kind=kind,
-            response=model.response,
-            unit=model.unit,
-            table_sha256={},
-            fit_by=model.fit_by,
-            reml_terms=model.reml_terms,
-        )
-
     if model.unit_design is None:
-        return fit(model.design, sessions)
-    units: dict[tuple, list[SessionKey]] = {}
-    for key in sessions:
-        units.setdefault(unit_key(key, model.fit_by), []).append(key)
-    records = []
-    for keys in units.values():
-        own = {key: sessions[key] for key in keys}
-        rows = pd.concat([own[key] for key in keys], ignore_index=True)
-        records += fit(model.unit_design(rows), own)
-    return records
+        design = model.design if weak else _without_weak_penalty(model.design)
+    else:
+        design = partial(_unit_design, model=model, weak=weak)
+    return fit_sessions(
+        design,
+        sessions,
+        model.likelihood,
+        model=model.name,
+        kind=kind,
+        response=model.response,
+        unit=model.unit,
+        table_sha256={},
+        fit_by=model.fit_by,
+        reml_terms=model.reml_terms,
+    )
+
+
+def _unit_design(
+    own: Mapping[SessionKey, pd.DataFrame], *, model: Model, weak: bool
+) -> Design:
+    """One unit's design (``Model.unit_design`` on the unit's rows, joined in
+    the order given), without the weak penalty when ``weak`` is False."""
+    design = model.unit_design(pd.concat(list(own.values()), ignore_index=True))
+    return design if weak else _without_weak_penalty(design)
 
 
 def _unit_targets(

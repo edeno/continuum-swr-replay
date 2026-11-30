@@ -123,7 +123,7 @@ def test_the_pointwise_log_likelihood_by_hand():
     exposure = np.array([1.0, 0.5, 2.0])
     mu = np.array([1.0, 1.0, 2.0 * np.exp(-1.0)])
     expected = y * np.log(mu) - mu - gammaln(y + 1)
-    got = rc.pointwise_log_likelihood(Poisson(), y, eta, np.log(exposure))
+    got = Poisson().log_likelihood(y, eta, np.log(exposure))
     np.testing.assert_allclose(got, expected, rtol=1e-12)
     # Three bins by hand: -1, log 1 - 1, 2 log(2 / e) - 2 / e - log 2.
     np.testing.assert_allclose(
@@ -134,7 +134,7 @@ def test_the_pointwise_log_likelihood_by_hand():
     p = 1.0 / (1.0 + np.exp(-eta))
     yb = np.array([0.0, 1.0, 1.0])
     np.testing.assert_allclose(
-        rc.pointwise_log_likelihood(Bernoulli(), yb, eta),
+        Bernoulli().log_likelihood(yb, eta, None),
         yb * np.log(p) + (1 - yb) * np.log1p(-p),
         rtol=1e-12,
     )
@@ -698,6 +698,24 @@ def test_a_term_the_fit_made_inactive_adds_nothing_to_the_score():
     rows = parts[TWO[0]].iloc[:50].assign(z=1.0)
     scored, _ = rc.score_rows(design, record, rows, TWO[0], Poisson(), "count")
     np.testing.assert_allclose(scored, _expected(record, rows, TWO[0], sd), rtol=1e-10)
+
+
+def test_a_coefficient_not_finite_that_the_fit_did_not_leave_out_is_refused():
+    """The score reads a coefficient as 0 only when the fit lists it as left
+    out; any other coefficient that is not finite is an error, not a silent
+    0 (the same rule as the series checks)."""
+    design, record, parts = _two_session_fit(binary=True)
+    rows = parts[TWO[0]].iloc[:50].assign(z=1.0)
+    coef = list(record.coef)
+    coef[record.coef_names.index("x")] = np.nan
+    broken = dataclasses.replace(record, coef=coef)
+    with pytest.raises(ValueError, match="not left out"):
+        rc.score_rows(design, broken, rows, TWO[0], Poisson(), "count")
+    unexplained = dataclasses.replace(
+        record, left_out={k: v for k, v in record.left_out.items() if k != "z"}
+    )
+    with pytest.raises(ValueError, match=r"\['z'\] are not finite"):
+        rc.score_rows(design, unexplained, rows, TWO[0], Poisson(), "count")
 
 
 def test_the_two_models_of_a_gain_must_have_the_same_held_out_rows():

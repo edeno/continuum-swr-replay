@@ -40,16 +40,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.collinearity import (
     NOT_VARYING,
-    RANK_TOL,
     concurvity,
+    vif,
 )
-from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+from continuum_swr_replay.analysis.regression.terms import Smooth, smooth_basis
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -132,33 +133,33 @@ def _session_indicators(rows: pd.DataFrame) -> np.ndarray:
     return np.eye(codes.max() + 1)[codes]
 
 
+def _model_smooth(key: str) -> Smooth:
+    """The ``Smooth`` the series term ``key`` builds (``visit_rate.TERMS``)."""
+    (smooth,) = [
+        t for t in vr.TERMS[key].build(vr.VisitRateSettings()) if isinstance(t, Smooth)
+    ]
+    return smooth
+
+
 def model_curve_bases() -> dict[str, Callable[[np.ndarray], np.ndarray]]:
     """Each curve covariate of the series -> its basis as the model builds it.
 
-    The drift (:data:`visit_rate.TRIAL`): ``visit_rate.DRIFT_BASIS`` on the
-    visit index; a count (:data:`visit_rate.COUNT_TERMS`): ``COUNT_BASES`` on
+    The basis of the model's own ``Smooth`` (``visit_rate.TERMS``;
+    ``terms.smooth_basis``): the drift's on the visit index
+    (:data:`visit_rate.TRIAL`), a count's (:data:`visit_rate.COUNT_TERMS`) on
     ``log(1 + n)``. Each is clamped to its range and constrained to sum to
-    zero over the rows given, as ``terms.Smooth`` is. The count curves'
-    ``by`` (where a curve applies) is not read: the gate sees the count from
-    the session's start.
+    zero over the rows given. The count curves' ``by`` (where a curve
+    applies) is not read: the gate sees the count from the session's start.
     """
+    drift = _model_smooth(vr.DRIFT_KEY)
 
-    def drift(x: np.ndarray) -> np.ndarray:
-        lo, hi, n = vr.DRIFT_BASIS
-        return PSplineBasis(lo, hi, n).constrained(np.clip(x, lo, hi)).design
-
-    def count_basis(column: str) -> Callable[[np.ndarray], np.ndarray]:
-        lo, hi, n = vr.COUNT_BASES[column]
-
-        def basis(x: np.ndarray) -> np.ndarray:
-            axis = np.log1p(np.clip(x, lo, hi))
-            return PSplineBasis(np.log1p(lo), np.log1p(hi), n).constrained(axis).design
-
-        return basis
+    def count_basis(key: str) -> Callable[[np.ndarray], np.ndarray]:
+        smooth = _model_smooth(key)
+        return lambda x: smooth_basis(smooth, np.log1p(x))
 
     return {
-        vr.TRIAL: drift,
-        **{column: count_basis(column) for column in vr.COUNT_TERMS.values()},
+        vr.TRIAL: partial(smooth_basis, drift),
+        **{column: count_basis(key) for key, column in vr.COUNT_TERMS.items()},
     }
 
 
@@ -180,12 +181,6 @@ def _measures(
         np.zeros(X.shape[1]),
         intercept=list(range(indicators.shape[1])),
     )
-
-
-def _vif(r2: float) -> float:
-    if np.isnan(r2):
-        return np.nan
-    return np.inf if 1.0 - r2 <= RANK_TOL else 1.0 / (1.0 - r2)
 
 
 def _scope(
@@ -227,9 +222,9 @@ def _scope(
                 "n_sessions": n_sessions,
                 "between_session_share": float(between),
                 "r2_linear": r2,
-                "vif_linear": _vif(r2),
+                "vif_linear": vif(r2),
                 "r2_with_curves": r2_curves,
-                "vif_with_curves": _vif(r2_curves),
+                "vif_with_curves": vif(r2_curves),
                 "curve_estimate": with_curves[name]["estimate"] if curve else np.nan,
                 "curve_worst": with_curves[name]["worst"] if curve else np.nan,
                 "not_measured": flat[name].get("not_measured") == NOT_VARYING,

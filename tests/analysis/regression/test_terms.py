@@ -38,8 +38,11 @@ from continuum_swr_replay.analysis.regression.terms import (
     _small_terms,
     build_design,
     copy_name,
+    design_names,
     log_penalty_from_prior_sd,
     standardization,
+    term_name,
+    with_penalty,
 )
 
 from .conftest import N_LAGS, ROLE, ROLES, draw_response
@@ -818,3 +821,87 @@ def test_a_contrast_on_a_unit_fit() -> None:
     assert design.baseline_read(np.array([1.0, 0.0, 0.0])) == [INTERCEPT]
     with pytest.raises(ValueError, match="reads the baseline"):
         design.contrast_on(np.array([1.0, 1.0, 0.0]), unit.coef_names)
+
+
+def test_one_rule_names_every_term_and_its_design_terms() -> None:
+    """``term_name`` and ``design_names`` give the names ``build_design``
+    gives its design terms, for every kind of term; ``term_of`` maps a
+    coefficient back to its design term."""
+    group = Category("g", ("a", "b", "c"), "a", 0.0)
+    smooth = Smooth("x", 0.0, 1.0, 6, 1.0)
+    by_smooth = Smooth("x", 0.0, 1.0, 6, 1.0, by=group, levels=("b",))
+    slope = Slope("z", 0.0)
+    by_slope = Slope("w", 0.0, by=group)
+    lag = LinearFunctional(("r1", "r2"), (1, 2), 0.0, 1.0, 5, 1.0)
+    terms = [group, smooth, by_smooth, slope, by_slope, lag, Offset("e")]
+    rng = np.random.default_rng(0)
+    n = 300
+    rows = pd.DataFrame(
+        {
+            "g": rng.choice(["a", "b", "c"], n),
+            "x": rng.uniform(0, 1, n),
+            "z": rng.normal(size=n),
+            "w": rng.integers(0, 2, n).astype(float),
+            "r1": rng.integers(0, 2, n).astype(float),
+            "r2": rng.integers(0, 2, n).astype(float),
+            "e": 1.0,
+        }
+    )
+    design = build_design(terms, rows, intercept=True)
+    named = [n for t in terms for n in design_names(t)]
+    assert named == [t.name for t in design.terms[1:]]
+    assert named == [
+        "g[b]",
+        "g[c]",
+        "s(x)",
+        "s(x):g=b",
+        "z",
+        "w:g=a",
+        "w:g=b",
+        "w:g=c",
+        "lf(r1..r2)",
+    ]
+    assert term_name(group) == "g" and term_name(by_slope) == "w"
+    with pytest.raises(ValueError, match="no by"):
+        term_name(slope, "a")
+    with pytest.raises(ValueError, match="not a design term"):
+        term_name(Offset("e"))
+    for coef in design.coef_names:
+        assert (
+            design.term_of(coef).columns.tolist().count(design.coef_names.index(coef))
+            == 1
+        )
+    assert design.term_of("s(x).2").name == "s(x)"
+    with pytest.raises(KeyError):
+        design.term_of("nothing")
+
+
+def test_a_term_at_another_penalty() -> None:
+    """``with_penalty`` keeps everything but the penalty, with or without a
+    ``by``."""
+    group = Category("g", ("a", "b"), "a", "none")
+    for term in (
+        Smooth("x", 0.0, 1.0, 6, 1.0),
+        Smooth("x", 0.0, 1.0, 6, 1.0, by=group, levels=("b",)),
+        Slope("z", 0.0),
+        SmoothSum("v", 0.0, 1.0, 5, 1.0),
+    ):
+        moved = with_penalty(term, 3.5)
+        assert moved.penalty == 3.5
+        assert with_penalty(moved, term.penalty) == term
+    with pytest.raises(ValueError, match="outside the bounds"):
+        with_penalty(Slope("z", 0.0), 99.0)
+
+
+def test_the_sd_of_a_slopes_column() -> None:
+    """A standardized column's SD is its standardization's; a 0/1 column
+    enters as it is, SD 1; a column no slope reads is refused."""
+    rng = np.random.default_rng(1)
+    rows = pd.DataFrame(
+        {"z": rng.normal(2.0, 3.0, 200), "b": rng.integers(0, 2, 200).astype(float)}
+    )
+    design = build_design([Slope("z", 0.0), Slope("b", 0.0)], rows, intercept=True)
+    assert design.column_sd("z") == pytest.approx(np.std(rows["z"], ddof=0))
+    assert design.column_sd("b") == 1.0
+    with pytest.raises(ValueError, match="no slope"):
+        design.column_sd("x")

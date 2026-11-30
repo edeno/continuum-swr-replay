@@ -5,6 +5,33 @@ likelihood, the names of the response and unit columns and the unit of the fit
 (``fit_by``: ``"session"``, ``"day"`` or ``"animal"``,
 :data:`continuum_swr_replay.tables.session_keys.FitBy`), and returns one
 :class:`.record.FitRecord` per unit. It knows nothing of the task.
+:func:`fit_units` is the same loop and returns, beside each record, the
+design the unit was fitted with and how its penalties were set.
+
+The design is one for every unit, or a callable that builds each unit's
+design on the unit's own rows (a model that centers each unit on its own rows:
+its constraints, scales and centering are the unit's). The callable takes the
+unit's sessions' rows and returns the design, or a :class:`UnitDesign` (the
+design and the rows the unit's fit reads, when the builder prepares them). A
+unit whose rows cannot give the design is refused by the builder with
+:class:`UnitNotFitted`: it gets a record with no coefficients, ``status``
+:data:`NOT_FITTED` and the message in ``no_fit``, and the other units are
+fitted.
+
+The penalties of the curves (``reml_terms``). A curve of
+``held_log_penalties`` is held at its value in every unit; a curve of
+``start_log_penalties`` starts its REML search there. With
+``penalties_from`` (the records of a fit of the same model and kind at the
+animal), each unit holds every other curve at the value its animal's fit
+chose by REML, at a bound or not (:func:`held_from`: a curve without such a
+value, because the animal's fit is not kept, its search did not run or the
+curve is inactive there, is chosen by REML in the unit's own fit, and the
+record says why). This is the rule of :data:`PENALTY_RULES`: the animal's fit
+chooses the penalties by REML, and a day's or a session's fit holds them; the
+caller follows it by fitting the animal first and passing its records. A held
+curve's ``log_penalty`` entry says where its value came from
+(``record.PenaltySet.HELD_FROM_ANIMAL``, with the animal's ``at_boundary``
+and ``search``, or ``record.PenaltySet.HELD``).
 
 The sessions given are grouped by their unit
 (:func:`continuum_swr_replay.tables.session_keys.unit_key`), the units in the
@@ -105,8 +132,9 @@ value, near 0 the penalty does. The collinearity of each term is measured at the
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -117,7 +145,7 @@ from .collinearity import term_collinearity
 from .constants import LOG_PENALTY_BOUNDS
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
 from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
-from .record import FitRecord, NoFit, PenaltySet
+from .record import FitRecord, NoFit, PenaltyEntry, PenaltySet
 from .reml import (
     PenaltyBlock,
     PenaltySearch,
@@ -132,11 +160,87 @@ from .reml import (
 from .support import Removed, Support, design_support
 from .terms import Design, DesignTerm, SessionKey
 
-__all__ = ["NOT_FITTED", "SessionKey", "fit_sessions"]
+__all__ = [
+    "NOT_FITTED",
+    "PENALTY_RULES",
+    "SessionKey",
+    "UnitDesign",
+    "UnitFit",
+    "UnitNotFitted",
+    "fit_sessions",
+    "fit_units",
+    "held_from",
+]
 
 #: The status of a session for which no fit was tried: no rows, or no events
 #: of the kind, are left.
 NOT_FITTED = "not fitted"
+
+#: How the curves' penalties are set at each unit of the fit (lead,
+#: 2026-11-29, 14:47: "Animal stiffness"): an animal's fit chooses them by
+#: REML; a day's (and a session's) fit holds those its animal's fit chose
+#: (:func:`fit_units` with ``penalties_from``, the animal fit's records).
+PENALTY_RULES: dict[str, PenaltySet] = {
+    "animal": PenaltySet.REML,
+    "day": PenaltySet.HELD_FROM_ANIMAL,
+    "session": PenaltySet.HELD_FROM_ANIMAL,
+}
+
+
+class UnitNotFitted(ValueError):
+    """A unit's rows cannot give its design (a builder of :func:`fit_units`
+    raises it): the unit gets a record with the message in ``no_fit``, and
+    the other units are fitted."""
+
+
+class UnitDesign(NamedTuple):
+    """What a builder of :func:`fit_units` gives for one unit.
+
+    Attributes
+    ----------
+    design : Design
+        Built on the unit's rows.
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The rows the unit's fit reads, by session (the builder's preparation
+        of the rows it was given).
+    """
+
+    design: Design
+    sessions: Mapping[SessionKey, pd.DataFrame]
+
+
+#: A builder of each unit's design: the unit's sessions' rows -> its design,
+#: or its :class:`UnitDesign`.
+DesignOf = Callable[[Mapping[SessionKey, pd.DataFrame]], "Design | UnitDesign"]
+
+
+class UnitFit(NamedTuple):
+    """One unit's fit (:func:`fit_units`).
+
+    Attributes
+    ----------
+    record : FitRecord
+    design : Design or None
+        The design the unit was fitted with (its held and start penalties
+        set); None for a unit whose builder refused it (:class:`UnitNotFitted`).
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The rows the unit's fit read, by session.
+    held : dict of str to float
+        Curve -> the log penalty held in the unit.
+    start : dict of str to float
+        Curve -> the start of its REML search, from ``start_log_penalties``.
+    held_from : dict or None
+        :func:`held_from`'s record of the animal's fit; None without
+        ``penalties_from`` or for a unit not fitted.
+    """
+
+    record: FitRecord
+    design: Design | None
+    sessions: Mapping[SessionKey, pd.DataFrame]
+    held: dict[str, float]
+    start: dict[str, float]
+    held_from: dict | None
+
 
 # Why a row of a session is not in its fit (0: it is).
 _KEPT, _MISSING, _LEVEL, _NO_RESPONSE, _EMPTIED = 0, 1, 2, 3, 4
@@ -849,8 +953,185 @@ def _record(
     )
 
 
-def fit_sessions(
+def held_from(animal: FitRecord, curves: Sequence[str]) -> tuple[dict, dict]:
+    """The log penalties a unit holds from its animal's fit, and what is
+    recorded of them (module docstring).
+
+    A curve whose penalty REML chose in the animal's kept fit is held at that
+    value, at a bound or not (the bound is recorded); a curve without a
+    chosen value there (the animal's fit not kept, the search not run, the
+    curve inactive) is chosen by REML in the unit's own fit, and the record
+    says why.
+
+    Parameters
+    ----------
+    animal : FitRecord
+        The animal's record in the fit at the animal of the same model and
+        kind.
+    curves : sequence of str
+        The design names of the curves whose penalties the unit would hold.
+
+    Returns
+    -------
+    held : dict of str to float
+        Curve -> the log penalty held.
+    record : dict
+        JSON-ready: the animal fit's identity (``animal``, ``model``,
+        ``kind``, ``status``, ``no_fit``), its ``log_penalty`` entry of each
+        curve, ``held`` and ``chosen_by_the_unit`` (curve -> why the unit
+        chooses it).
+    """
+    held, own = {}, {}
+    for curve in curves:
+        entry = animal.log_penalty.get(curve, {})
+        if animal.kept and entry.get("set") == PenaltySet.REML:
+            held[curve] = float(entry["log_penalty"])
+        else:
+            own[curve] = (
+                f"the animal's fit has no chosen value ({animal.status}"
+                + (f", {animal.no_fit}" if animal.no_fit else "")
+                + f", {entry.get('set', 'no entry')})"
+            )
+    record = {
+        "animal": animal.animal,
+        "model": animal.model,
+        "kind": animal.kind,
+        "status": animal.status,
+        "no_fit": animal.no_fit,
+        "log_penalty": {c: animal.log_penalty.get(c) for c in curves},
+        "held": held,
+        "chosen_by_the_unit": own,
+    }
+    return held, record
+
+
+def _held_entry(curve: str, value: float, from_animal: dict | None) -> dict:
+    """The ``log_penalty`` entry of a held curve: held from the animal's fit
+    (with the animal entry's ``at_boundary`` and ``search``), or held by
+    ``held_log_penalties``."""
+    if from_animal is not None and curve in from_animal["held"]:
+        animal = PenaltyEntry.of(from_animal["log_penalty"][curve])
+        return {
+            "set": PenaltySet.HELD_FROM_ANIMAL,
+            "log_penalty": value,
+            "at_boundary": animal.at_boundary,
+            "search": animal.search,
+        }
+    return {"set": PenaltySet.HELD, "log_penalty": value}
+
+
+def _check_design(
     design: Design,
+    lik: Likelihood,
+    reml_terms: Sequence[str],
+    fit_by: FitBy,
+    *,
+    every_term: bool,
+) -> None:
+    """The checks of a design against the fit (:func:`fit_units`, Raises);
+    with ``every_term`` False, a curve of ``reml_terms`` the design lacks is
+    skipped (a unit's own design may leave a curve out)."""
+    named = [n for n in reml_terms if every_term or n in design.by_name]
+    smooth = {t.name for t in design.terms if t.kind in ("smooth", "lag")}
+    unknown = sorted(set(named) - smooth)
+    if unknown:
+        raise ValueError(
+            f"reml_terms {unknown} are not smooths or lag functionals of the design"
+        )
+    unpenalized = sorted(n for n in named if design.by_name[n].block is None)
+    if unpenalized:
+        raise ValueError(f"reml_terms {unpenalized} have no penalty to choose")
+    if fit_by != "session" and not design.baseline:
+        raise ValueError(
+            f"a fit by {fit_by} needs a baseline for each session (one intercept, "
+            "or one set of arm effects, for all its sessions is not the model): "
+            "declare it with build_design(..., baseline=...)"
+        )
+    if design.intercept_column is not None and isinstance(lik, GroupedSoftmax):
+        raise ValueError("the grouped softmax cannot see an intercept")
+    if design.offset is not None and not isinstance(lik, Poisson):
+        raise ValueError("an Offset term needs the Poisson likelihood")
+
+
+def _not_fitted(
+    own: Mapping[SessionKey, pd.DataFrame],
+    lik: Likelihood,
+    identity: _Identity,
+    response: str,
+    unit: str,
+    error: UnitNotFitted,
+) -> FitRecord:
+    """The record of a unit whose builder refused it: its rows, units and
+    events as given, no coefficients, ``no_fit`` the builder's message."""
+    animal, session_date, epoch = unit_fields(identity.key)
+    rows = pd.concat(list(own.values()), ignore_index=True)
+    return FitRecord(
+        model=identity.model,
+        kind=identity.kind,
+        animal=animal,
+        session_date=session_date,
+        epoch=epoch,
+        likelihood=lik.name,
+        n_rows=len(rows),
+        n_units=int(rows[unit].nunique()) if len(rows) else 0,
+        n_events=_n_events(
+            lik,
+            rows[response].to_numpy(dtype=float),
+            pd.factorize(rows[unit])[0],
+        )
+        if len(rows)
+        else 0.0,
+        cohort_counts={},
+        coef_names=[],
+        coef=[],
+        vcov=[],
+        log_penalty={},
+        edf={},
+        status=NOT_FITTED,
+        newton_decrement=float("nan"),
+        n_iter=0,
+        left_out={},
+        left_out_round={},
+        support={},
+        collinearity={},
+        basis={},
+        standardization={},
+        table_sha256=dict(identity.table_sha256),
+        no_fit=str(error),
+        fit_by=identity.fit_by,
+        sessions=[
+            {
+                "animal": key[0],
+                "session_date": key[1],
+                "epoch": key[2],
+                "n_rows": len(part),
+            }
+            for key, part in own.items()
+        ],
+    )
+
+
+def _parents(
+    penalties_from: Sequence[FitRecord], model: str, kind: str, fit_by: FitBy
+) -> dict[str, FitRecord]:
+    """The animal fit's records by animal, checked (:func:`fit_units`)."""
+    if fit_by == "animal":
+        raise ValueError("an animal's fit chooses its own penalties: no penalties_from")
+    wrong = [
+        r.unit_key
+        for r in penalties_from
+        if (r.fit_by, r.model, r.kind) != ("animal", model, kind)
+    ]
+    if wrong:
+        raise ValueError(
+            f"penalties_from must be the records of the fit at the animal of model "
+            f"{model!r} and kind {kind!r}; not {wrong}"
+        )
+    return {r.animal: r for r in penalties_from}
+
+
+def fit_units(
+    design: Design | DesignOf,
     sessions: Mapping[SessionKey, pd.DataFrame],
     lik: Likelihood,
     *,
@@ -860,15 +1141,22 @@ def fit_sessions(
     unit: str,
     table_sha256: Mapping[str, str],
     fit_by: FitBy = "session",
-    reml_terms: tuple[str, ...] = (),
-) -> list[FitRecord]:
-    """Every unit's fit and record, the units in the order of their first
-    session given (module docstring).
+    reml_terms: Sequence[str] = (),
+    held_log_penalties: Mapping[str, float] | None = None,
+    start_log_penalties: Mapping[str, float] | None = None,
+    penalties_from: Sequence[FitRecord] | None = None,
+) -> list[UnitFit]:
+    """Every unit's fit, with the design it was fitted with and how its
+    penalties were set, the units in the order of their first session given
+    (module docstring).
 
     Parameters
     ----------
-    design : Design
-        Built on the pooled rows of every session given.
+    design : Design or callable
+        Built on the pooled rows of every session given; or a builder of
+        each unit's design on the unit's rows (module docstring: the unit's
+        sessions' rows -> a ``Design`` or a :class:`UnitDesign`; it may raise
+        :class:`UnitNotFitted`).
     sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
         Each session's rows: the columns the design reads, ``response`` and
         ``unit``.
@@ -883,57 +1171,67 @@ def fit_sessions(
     fit_by : {"session", "day", "animal"}
         The unit of the fit: one fit for each session (the default), for each
         recording day of an animal, or for each animal.
-    reml_terms : tuple of str
-        The penalized terms (smooths and lag functionals, by their term
+    reml_terms : sequence of str
+        The penalized curves (smooths and lag functionals, by their design
         names) whose log penalties are chosen by REML in each unit's fit
-        (``reml.select_penalties`` on the unit's rows); every other penalty
-        stays at the design's value. The design's value of a term named here
-        is the start of its fit. Empty (the default): every penalty is the
-        design's.
+        (``reml.select_penalties`` on the unit's rows), less those held; every
+        other penalty stays at the design's value. A unit's own design
+        (``design`` a builder) may lack a curve; it is skipped there.
+    held_log_penalties : mapping of str to float, optional
+        Curve of ``reml_terms`` -> a log penalty held at this value in every
+        unit.
+    start_log_penalties : mapping of str to float, optional
+        Curve of ``reml_terms`` -> the start of its REML search, where it is
+        not held (else the design's value is the start).
+    penalties_from : sequence of FitRecord, optional
+        The records of the fit at the animal of the same model and kind:
+        each unit (a day or a session) holds the curves the record of its
+        animal chose by REML (:func:`held_from`).
 
     Returns
     -------
-    list of FitRecord
+    list of UnitFit
         One per unit.
 
     Raises
     ------
     ValueError
-        If the design has an intercept under the grouped softmax, or an
-        offset under another likelihood than the Poisson; if a session has a
-        row whose unit id is missing (before any design is built, naming the
-        session, the unit column and the rows); if a session has a response
-        below zero under the Poisson, the Bernoulli or the grouped softmax
-        (before any design is built, naming the session and the rows); if a
-        category has no rows of
-        its reference level on the rows kept of a unit (of a session, for a
-        baseline category), naming the unit; if a session's first
-        fit finds its design not identified or fails for a numerical reason,
-        naming the unit; if ``fit_by`` is not a unit; if ``fit_by`` is a day
-        or an animal and the design declares no baseline.
+        If a curve of ``reml_terms`` is not a penalized smooth or lag
+        functional of the design (with a builder: of a unit's design that
+        has it); if a held or start curve is not in ``reml_terms``; if
+        ``penalties_from`` is given at the animal, is not of the model and
+        kind at the animal, or lacks a unit's animal; if the design has an
+        intercept under the grouped softmax, or an offset under another
+        likelihood than the Poisson; if a session has a row whose unit id is
+        missing (before any design is built, naming the session, the unit
+        column and the rows); if a session has a response below zero under
+        the Poisson, the Bernoulli or the grouped softmax (before any design
+        is built, naming the session and the rows); if a category has no rows
+        of its reference level on the rows kept of a unit (of a session, for a
+        baseline category), naming the unit; if a session's first fit finds
+        its design not identified or fails for a numerical reason, naming
+        the unit; if ``fit_by`` is not a unit; if ``fit_by`` is a day or an
+        animal and the design declares no baseline.
     """
-    smooth = {t.name for t in design.terms if t.kind in ("smooth", "lag")}
-    unknown = sorted(set(reml_terms) - smooth)
-    if unknown:
-        raise ValueError(
-            f"reml_terms {unknown} are not smooths or lag functionals of the design"
-        )
-    unpenalized = sorted(n for n in reml_terms if design.by_name[n].block is None)
-    if unpenalized:
-        raise ValueError(f"reml_terms {unpenalized} have no penalty to choose")
-    if fit_by != "session" and not design.baseline:
-        raise ValueError(
-            f"a fit by {fit_by} needs a baseline for each session (one intercept, "
-            "or one set of arm effects, for all its sessions is not the model): "
-            "declare it with build_design(..., baseline=...)"
-        )
+    built_once = isinstance(design, Design)
+    if built_once:
+        _check_design(design, lik, reml_terms, fit_by, every_term=True)
+    held_given = dict(held_log_penalties or {})
+    start_given = dict(start_log_penalties or {})
+    for what, given in (("held", held_given), ("start", start_given)):
+        outside = sorted(set(given) - set(reml_terms))
+        if outside:
+            raise ValueError(
+                f"{what} log penalties of curves not in reml_terms: {outside}"
+            )
+    parents = (
+        None
+        if penalties_from is None
+        else _parents(penalties_from, model, kind, fit_by)
+    )
     units: dict[tuple, list[SessionKey]] = {}
     for key in sessions:
         units.setdefault(unit_key(key, fit_by), []).append(key)
-    if design.intercept_column is not None and isinstance(lik, GroupedSoftmax):
-        raise ValueError("the grouped softmax cannot see an intercept")
-    if design.offset is not None and not isinstance(lik, Poisson):
-        raise ValueError("an Offset term needs the Poisson likelihood")
     for key, rows in sessions.items():
         n_missing = int(rows[unit].isna().sum())
         if n_missing:
@@ -948,14 +1246,90 @@ def fit_sessions(
                     f"session {'/'.join(key)}: {n_negative} rows with {response} "
                     f"below zero (a {lik.name} response is never negative)"
                 )
-    return [
-        _fit_unit(
-            design,
-            {key: sessions[key] for key in keys},
+    out = []
+    for key, keys in units.items():
+        own = {k: sessions[k] for k in keys}
+        identity = _Identity(key, fit_by, model, kind, table_sha256)
+        if built_once:
+            unit_design = design
+        else:
+            try:
+                given = design(own)
+            except UnitNotFitted as error:
+                record = _not_fitted(own, lik, identity, response, unit, error)
+                out.append(UnitFit(record, None, own, {}, {}, None))
+                continue
+            unit_design, own = (
+                (given.design, dict(given.sessions))
+                if isinstance(given, UnitDesign)
+                else (given, own)
+            )
+            _check_design(unit_design, lik, reml_terms, fit_by, every_term=False)
+        curves = [c for c in reml_terms if c in unit_design.by_name]
+        held = {c: float(v) for c, v in held_given.items() if c in curves}
+        from_animal = None
+        if parents is not None:
+            if key[0] not in parents:
+                raise ValueError(f"penalties_from has no fit of the animal {key[0]}")
+            from_parent, from_animal = held_from(
+                parents[key[0]], [c for c in curves if c not in held]
+            )
+            held |= from_parent
+        start = {
+            c: float(v) for c, v in start_given.items() if c in curves and c not in held
+        }
+        unit_design = unit_design.with_log_penalties(start | held)
+        record = _fit_unit(
+            unit_design,
+            own,
             lik,
-            _Identity(key, fit_by, model, kind, table_sha256, frozenset(reml_terms)),
+            replace(identity, reml_terms=frozenset(c for c in curves if c not in held)),
             response,
             unit,
         )
-        for key, keys in units.items()
+        if held:
+            record = replace(
+                record,
+                log_penalty=dict(record.log_penalty)
+                | {c: _held_entry(c, v, from_animal) for c, v in held.items()},
+            )
+        out.append(UnitFit(record, unit_design, own, held, start, from_animal))
+    return out
+
+
+def fit_sessions(
+    design: Design | DesignOf,
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    lik: Likelihood,
+    *,
+    model: str,
+    kind: str,
+    response: str,
+    unit: str,
+    table_sha256: Mapping[str, str],
+    fit_by: FitBy = "session",
+    reml_terms: Sequence[str] = (),
+    held_log_penalties: Mapping[str, float] | None = None,
+    start_log_penalties: Mapping[str, float] | None = None,
+    penalties_from: Sequence[FitRecord] | None = None,
+) -> list[FitRecord]:
+    """Every unit's record, the units in the order of their first session
+    given: :func:`fit_units`' records (its parameters and errors)."""
+    return [
+        fit.record
+        for fit in fit_units(
+            design,
+            sessions,
+            lik,
+            model=model,
+            kind=kind,
+            response=response,
+            unit=unit,
+            table_sha256=table_sha256,
+            fit_by=fit_by,
+            reml_terms=reml_terms,
+            held_log_penalties=held_log_penalties,
+            start_log_penalties=start_log_penalties,
+            penalties_from=penalties_from,
+        )
     ]

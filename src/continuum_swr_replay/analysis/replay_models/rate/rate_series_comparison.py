@@ -60,16 +60,18 @@ come from the TRAINING rows and are applied unchanged to the held-out rows
 
 The penalties of the curves in a training fit (:class:`HeldoutSettings`):
 ``"held"`` holds each at the value the full-data fit of the unit's animal
-chose (the rule of a day's fit, ``visit_rate.PENALTY_RULES``), one penalized
+chose (the rule of a day's fit, ``sessions.PENALTY_RULES``), one penalized
 fit per fold; the full-data fit has seen the held-out rows, so the stiffness
 is not held out, and the leak favors the curve terms. ``"reml"`` chooses them
 by REML on each fold's training rows, the search started at the full-data
 fit's values (at a day: held from the animal's fit on the fold's training
 rows).
 
-The score (:func:`pointwise_log_likelihood`): the log likelihood of each
-held-out bin, Poisson with the exposure offset (the full probability, with
-``-log y!``), summed. A gain (:func:`heldout_gains`) is summed over the
+The score (:func:`score_rows`): the log likelihood of each held-out bin
+(``Likelihood.log_likelihood``), Poisson with the exposure offset (the full
+probability, with ``-log y!``), summed. A coefficient the training fit left
+out adds nothing; any other coefficient that is not finite is an error
+(``terms.Design.linear_predictor``). A gain (:func:`heldout_gains`) is summed over the
 session-folds with a gain and given in nats and in nats per held-out event,
 with the counts (held-out events, at-risk seconds, bins, visits). A
 session-fold has a gain when both models are scored there, the larger
@@ -101,18 +103,16 @@ from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
-from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
-from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
-from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
-from continuum_swr_replay.analysis.regression.terms import (
-    Design,
-    LinearFunctional,
-    Smooth,
-    SmoothSum,
-    term_name,
+from continuum_swr_replay.analysis.regression.likelihoods import (
+    Bernoulli,
+    Likelihood,
+    Poisson,
 )
+from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
+from continuum_swr_replay.analysis.regression.sessions import PENALTY_RULES, held_from
+from continuum_swr_replay.analysis.regression.terms import Design, design_names
 from continuum_swr_replay.analysis.regression.units import unit_summary
 from continuum_swr_replay.tables.session_keys import (
     SessionKey,
@@ -146,7 +146,6 @@ __all__ = [
     "heldout_gains",
     "heldout_rows",
     "heldout_scores",
-    "pointwise_log_likelihood",
     "score_rows",
     "session_folds",
     "terms_left_out",
@@ -464,46 +463,6 @@ def session_folds(
 # --- The score -------------------------------------------------------------------
 
 
-def pointwise_log_likelihood(
-    lik: Likelihood,
-    y: np.ndarray,
-    eta: np.ndarray,
-    offset: np.ndarray | None = None,
-) -> np.ndarray:
-    """Each row's log likelihood under a diagonal family, the full
-    probability (with its constant).
-
-    Parameters
-    ----------
-    lik : Likelihood
-        ``Poisson`` (log link, ``offset`` the log exposure) or ``Bernoulli``
-        (logit link).
-    y, eta : np.ndarray, shape (n_rows,)
-        The response and the linear predictor.
-    offset : np.ndarray, shape (n_rows,), optional
-        Added to ``eta`` (the Poisson's log exposure).
-
-    Returns
-    -------
-    np.ndarray, shape (n_rows,)
-        Poisson: ``y log mu - mu - log y!``, ``mu = exp(eta + offset)``.
-        Bernoulli: ``y eta - log(1 + exp(eta))``.
-
-    Raises
-    ------
-    ValueError
-        For another family.
-    """
-    y = np.asarray(y, dtype=float)
-    eta = np.asarray(eta, dtype=float)
-    if lik.name == "poisson":
-        log_mu = eta + (0.0 if offset is None else np.asarray(offset, dtype=float))
-        return y * log_mu - np.exp(log_mu) - gammaln(y + 1.0)
-    if lik.name == "bernoulli":
-        return y * eta - np.logaddexp(0.0, eta)
-    raise ValueError(f"no pointwise log likelihood for the family {lik.name!r}")
-
-
 def score_rows(
     design: Design,
     record: FitRecord,
@@ -514,11 +473,13 @@ def score_rows(
 ) -> tuple[np.ndarray | None, str]:
     """Each held-out row's log likelihood under one unit's fit.
 
-    The design is the one built on the unit's training rows (so its
-    centering, scales and constraints are the training rows'), with each
-    baseline copied for the fit's sessions; the row's session's baseline and
-    the fit's other coefficients give the linear predictor. A coefficient the
-    fit left out (NaN) adds nothing: the fit has no such term.
+    The linear predictor is the fit's at the rows
+    (``terms.Design.linear_predictor``): the design built on the unit's
+    training rows (so its centering, scales and constraints are the training
+    rows'), the row's session's baseline and the fit's other coefficients. A
+    coefficient the fit left out (``record.left_out``) adds nothing: the fit
+    has no such term. The score is the family's
+    (``Likelihood.log_likelihood``).
 
     Parameters
     ----------
@@ -531,7 +492,7 @@ def score_rows(
         reads and ``response``.
     session : (animal, session_date, epoch)
     lik : Likelihood
-        A diagonal family (:func:`pointwise_log_likelihood`).
+        ``Poisson`` (the offset the log exposure) or ``Bernoulli``.
     response : str
 
     Returns
@@ -541,33 +502,37 @@ def score_rows(
     reason : str
         Empty, or why not: the fit's status or ``no_fit``, the session not in
         the fit, no baseline of the session in the fit, or a missing value.
+
+    Raises
+    ------
+    ValueError
+        For another family; if the design's coefficients are not the
+        record's, or a coefficient the rows read is not finite and not left
+        out by the fit.
     """
+    if not isinstance(lik, Poisson | Bernoulli):
+        raise ValueError(f"no held-out score for the family {lik.name!r}")
     if not record.kept:
         return None, f"fit {record.status}" + (
             f": {record.no_fit}" if record.no_fit else ""
         )
-    keys = record.session_keys
-    if tuple(session) not in keys:
+    session = tuple(session)
+    if session not in record.session_keys:
         return None, "session not in the fit"
-    full = design.for_sessions(keys)
-    if tuple(full.coef_names) != tuple(record.coef_names):
-        raise ValueError("the design's coefficients are not the record's")
-    place = keys.index(tuple(session))
-    built = full.build(rows, np.full(len(rows), place))
-    if built.missing.any():
-        return None, "missing value"
-    beta = np.asarray(record.coef, dtype=float)
-    baseline = [
-        j
-        for j, term in enumerate(full.column_terms)
-        if term.term in full.baseline
-        and (not term.is_copy or term.session == tuple(session))
-    ]
-    if not np.isfinite(beta[baseline]).all():
+    full = design.for_sessions(record.session_keys)
+    own = {
+        name
+        for name, term in zip(full.coef_names, full.column_terms, strict=True)
+        if term.term in full.baseline and (not term.is_copy or term.session == session)
+    }
+    coef = dict(zip(record.coef_names, record.coef, strict=True))
+    if not all(np.isfinite(coef.get(name, np.nan)) for name in own):
         return None, "no baseline of the session in the fit"
-    eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
+    predicted = design.linear_predictor(record, rows, session)
+    if predicted.missing.any():
+        return None, "missing value"
     y = rows[response].to_numpy(dtype=float)
-    return pointwise_log_likelihood(lik, y, eta, built.offset), ""
+    return lik.log_likelihood(y, predicted.eta, predicted.offset), ""
 
 
 def heldout_rows(
@@ -649,7 +614,7 @@ def fold_fit(
     """One model's fit of one fold's training rows (one animal's sessions).
 
     ``"held"``: at the animal, each curve held at the value ``full_fit``'s
-    record of the animal chose (``visit_rate.held_from_animal``); at a day,
+    record of the animal chose (``sessions.held_from``); at a day,
     the days hold ``full_fit``'s values (``fit_visit_rate``'s ``animal_fit``).
     ``"reml"``: at the animal, REML on the training rows, each search started
     at ``full_fit``'s values; at a day, the animal is fitted so on the
@@ -679,10 +644,13 @@ def fold_fit(
     (animal,) = {key[0] for key in train}
     (record,) = [r for r in full_fit.records if r.animal == animal]
     curves = vr.curve_terms(vr.model_terms(spec, settings))
-    chosen, _ = vr.held_from_animal(record, curves)
+    chosen, _ = held_from(record, curves)
     user = dict(settings.held_log_penalties or {})
     chosen = {c: v for c, v in chosen.items() if c not in user}
-    if penalties == "held" and vr.PENALTY_RULES[settings.fit_by] == vr.HELD_RULE:
+    if (
+        penalties == "held"
+        and PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL
+    ):
         return vr.fit_visit_rate(
             train, model=spec, kind=kind, settings=settings, animal_fit=full_fit
         )
@@ -857,20 +825,6 @@ def heldout_scores(
     return pd.DataFrame(out)
 
 
-def _design_names(key: str, settings: VisitRateSettings) -> tuple[str, ...]:
-    """The design term names (``DesignTerm.name``) of the regression terms a
-    series term builds: a curve's ``terms.term_name``, a slope's column."""
-    out = []
-    for t in vr.terms_of([key], settings, offset=False):
-        if isinstance(t, LinearFunctional | SmoothSum):
-            out.append(term_name(t))
-        elif isinstance(t, Smooth):
-            out.append(term_name(t, None if t.by is None else t.levels[0]))
-        else:
-            out.append(t.column)
-    return tuple(out)
-
-
 def terms_left_out(fit: VisitRateFit, record: FitRecord) -> dict[str, str]:
     """The terms of the fit's model that one unit's fit does not have, with
     why, in the model's term order.
@@ -898,11 +852,12 @@ def terms_left_out(fit: VisitRateFit, record: FitRecord) -> dict[str, str]:
         owner = {
             name: key
             for key in fit.spec.terms
-            for name in _design_names(key, fit.settings)
+            for t in vr.terms_of([key], fit.settings, offset=False)
+            for name in design_names(t)
         }
         full = fit.design_of(record).for_sessions(record.session_keys)
-        for j, coef in enumerate(record.coef_names):
-            key = owner.get(full.column_terms[j].name)
+        for coef in record.coef_names:
+            key = owner.get(full.term_of(coef).name)
             if coef in record.left_out and key is not None and key not in left:
                 why = record.left_out[coef]
                 left[key] = f"coefficient {coef} left out: {getattr(why, 'value', why)}"

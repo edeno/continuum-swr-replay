@@ -19,6 +19,7 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     evaluate_contrast,
 )
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.regression.sessions import NOT_FITTED
 from continuum_swr_replay.analysis.regression.terms import build_design
 from continuum_swr_replay.analysis.regression.units import unit_summary
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
@@ -1079,7 +1080,7 @@ def test_every_unit_table_says_why_a_value_is_missing(reasons_fit) -> None:
         finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
         assert ((table["why_no_value"] == "") == finite).all(), name
         assert table["why_no_value"].map(vr.no_value_reason).notna().all(), name
-    not_kept = f"{vr.FIT_NOT_KEPT}: {vr.NOT_FITTED}; no_events"
+    not_kept = f"{vr.FIT_NOT_KEPT}: {NOT_FITTED}; no_events"
     rew = _why(tables["rew"])
     assert rew[NO_EVENT] == not_kept
     assert rew[NO_REWARD] == f"{vr.COEFFICIENT_LEFT_OUT}: support: {vr.REWARD}"

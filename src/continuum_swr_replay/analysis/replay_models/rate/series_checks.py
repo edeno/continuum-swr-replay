@@ -91,7 +91,6 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
-from continuum_swr_replay.analysis.regression.terms import copy_name
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from . import event_history as eh
@@ -253,35 +252,6 @@ def _unit_sessions(
     return rows
 
 
-def _session_coef(record: FitRecord, base_names: Sequence[str], key) -> np.ndarray:
-    """The coefficients of one session over the unit design's columns: the
-    session's own copy of the intercept, every other coefficient by name, 0
-    for a column the fit left out (``record.left_out``).
-
-    Raises
-    ------
-    ValueError
-        If a coefficient is missing from the record, or is NaN and not left
-        out.
-    """
-    coef = dict(zip(record.coef_names, record.coef, strict=True))
-    out = np.empty(len(base_names))
-    for j, base in enumerate(base_names):
-        name = copy_name(base, key) if copy_name(base, key) in coef else base
-        if name not in coef:
-            raise ValueError(f"the record has no coefficient {base!r}")
-        value = float(coef[name])
-        if np.isnan(value):
-            if name not in record.left_out:
-                raise ValueError(
-                    f"session {'/'.join(key)}: the coefficient {name!r} is NaN and "
-                    "not left out by the fit"
-                )
-            value = 0.0
-        out[j] = value
-    return out
-
-
 def fitted_bins(
     fit: vr.VisitRateFit, cohort: Mapping[SessionKey, vr.CohortRows]
 ) -> dict[tuple, pd.DataFrame]:
@@ -306,8 +276,9 @@ def fitted_bins(
     ------
     ValueError
         If the fit is not of the rate family, a session's rows are not of
-        the fit's kind, or the rows rebuilt from ``cohort`` are not the rows
-        the fit used.
+        the fit's kind, the rows rebuilt from ``cohort`` are not the rows
+        the fit used, or a coefficient is not finite and not left out by the
+        fit (``terms.Design.linear_predictor``).
     """
     spec = _spec(fit)
     _check_kind(fit, cohort)
@@ -321,9 +292,8 @@ def fitted_bins(
         for key, rows in sessions.items():
             if rows.empty:
                 continue
-            built = design.build(rows)
-            beta = _session_coef(record, list(design.coef_names), key)
-            eta = built.X @ beta + built.offset
+            predicted = design.linear_predictor(record, rows, key)
+            eta = predicted.eta + predicted.offset
             fitted = rows.assign(**{EXPECTED: np.exp(eta)})
             parts.append(fitted.sort_values("bin_start_s", kind="stable"))
         frame = pd.concat(parts, ignore_index=True)
