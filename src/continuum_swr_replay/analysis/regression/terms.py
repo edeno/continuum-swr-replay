@@ -14,8 +14,10 @@ A model is a list of terms and, for the diagonal families, an intercept:
 - :class:`SmoothSum`: a smooth curve ``f`` of one variable that enters a row
   as the sum of ``f`` over the row's values (a column of lists: for example
   the lags of a bin's past events on the curve's axis), so that column ``b``
-  is ``sum_x B_b(x)``: zero for a row with no value, with no constraint and
-  the same required ``penalty``. It is a lag functional to the fitting loop
+  is ``sum_x B_b(x)``: zero for a row with no value, with no sum-to-zero
+  constraint (optionally the curve is held at zero at one point, ``zero_at``,
+  absorbed into the basis) and the same required ``penalty``. A value outside
+  its range is refused. It is a lag functional to the fitting loop
   (kind ``"lag"``).
 - :class:`Category`: one 0/1 column for each level but the reference. A
   missing value (None or NaN) makes its row missing; any other value outside
@@ -132,7 +134,7 @@ from scipy import sparse
 from continuum_swr_replay.tables.session_keys import SessionKey
 
 from .constants import LOG_PENALTY_BOUNDS
-from .pspline import PSplineBasis, sum_to_zero_constraint
+from .pspline import PSplineBasis, point_constraint, sum_to_zero_constraint
 from .reml import PenaltyBlock
 
 __all__ = [
@@ -347,15 +349,22 @@ class LinearFunctional:
 
 @dataclass(frozen=True)
 class SmoothSum:
-    """A cubic P-spline ``f`` of a variable over ``[lo, hi]`` (clamped
-    beyond it), entering a row as ``sum_x f(x)`` over the row's values.
+    """A cubic P-spline ``f`` of a variable over ``[lo, hi]``, entering a row
+    as ``sum_x f(x)`` over the row's values.
 
     ``column`` holds a list of values for each row (a ``pandas`` column of
     ``pyarrow`` lists of floats; a missing list makes the row missing).
     Column ``b`` of the design is ``sum_x B_b(x)`` over the row's values, so
     a row with no value has zeros and a row with two values has the sum of
     their basis rows. There is no sum-to-zero constraint: the curve's level
-    is the effect of one value against none.
+    is the effect of one value against none. A value outside ``[lo, hi]`` is
+    refused (not clamped): the caller cuts its values to the range.
+
+    With ``zero_at``, the curve is held at zero there: the constraint
+    ``f(zero_at) = 0`` is absorbed into the basis (``B Z``, with ``Z`` from
+    ``pspline.point_constraint``, one column fewer) and the penalty is
+    ``Z' P Z``, whose null space is the straight line through zero at
+    ``zero_at``.
 
     Attributes
     ----------
@@ -363,8 +372,11 @@ class SmoothSum:
     lo, hi : float
         The range of the knots, on the variable's own scale.
     n_basis : int
+        Basis functions before the constraint (one fewer after it).
     penalty : "none" or float
         As :class:`Smooth`.
+    zero_at : float or None
+        A point of ``[lo, hi]`` where the curve is zero; None for none.
     """
 
     column: str
@@ -372,10 +384,16 @@ class SmoothSum:
     hi: float
     n_basis: int
     penalty: Penalty
+    zero_at: float | None = None
 
     def __post_init__(self) -> None:
         _check_penalty(self.penalty)
         PSplineBasis(self.lo, self.hi, self.n_basis)
+        if self.zero_at is not None and not self.lo <= self.zero_at <= self.hi:
+            raise ValueError(
+                f"lf({self.column}): zero_at {self.zero_at} outside [{self.lo}, "
+                f"{self.hi}]"
+            )
 
 
 @dataclass(frozen=True)
@@ -579,7 +597,8 @@ class _Built:
             lags = rows[list(term.lag_columns)].to_numpy(dtype=float)
             return lags @ self.basis.design(np.log(np.asarray(term.lags, float)))
         if isinstance(term, SmoothSum):
-            return _summed_basis(rows[term.column], self.basis, term.column)
+            out = _summed_basis(rows[term.column], self.basis, term.column)
+            return out if self.constraint is None else out @ self.constraint
         x = rows[term.column].to_numpy(dtype=float)
         if isinstance(term, Smooth):
             if self.level is None:
@@ -630,7 +649,13 @@ class _Built:
             "degree": self.basis.degree,
             "range": [self.basis.lo, self.basis.hi],
             "constraint": None if self.constraint is None else self.constraint.tolist(),
-            "clamp": True,
+            # a smooth sum refuses a value outside its range
+            "clamp": not isinstance(self.term, SmoothSum),
+            **(
+                {"zero_at": self.term.zero_at}
+                if isinstance(self.term, SmoothSum)
+                else {}
+            ),
         }
 
 
@@ -651,6 +676,13 @@ def _summed_basis(column: pd.Series, basis: PSplineBasis, name: str) -> np.ndarr
     lengths = lists.value_lengths().fill_null(0).to_numpy(zero_copy_only=False)
     values = lists.flatten().to_numpy(zero_copy_only=False).astype(float)
     finite = np.isfinite(values)
+    outside = finite & ((values < basis.lo) | (values > basis.hi))
+    if outside.any():
+        raise ValueError(
+            f"{name}: {int(outside.sum())} value(s) outside the smooth sum's range "
+            f"[{basis.lo}, {basis.hi}] (first {values[outside][0]!r}); a smooth "
+            "sum does not clamp: cut the values to the range first"
+        )
     indptr = np.concatenate([[0], np.cumsum(lengths)])
     incidence = sparse.csr_matrix(
         (finite.astype(float), np.arange(values.size), indptr),
@@ -754,9 +786,15 @@ def _build_lag(term: LinearFunctional | SmoothSum) -> _Built:
     else:
         name = f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
-    kind = DesignTerm(name, name, "lag", np.arange(term.n_basis))
-    penalty = None if term.penalty == "none" else basis.penalty()
-    return _Built(name, term, (kind,), basis=basis, penalty=penalty)
+    Z = None
+    if isinstance(term, SmoothSum) and term.zero_at is not None:
+        Z = point_constraint(basis, term.zero_at)
+    n_columns = term.n_basis if Z is None else Z.shape[1]
+    kind = DesignTerm(name, name, "lag", np.arange(n_columns))
+    penalty = None
+    if term.penalty != "none":
+        penalty = basis.penalty() if Z is None else Z.T @ basis.penalty() @ Z
+    return _Built(name, term, (kind,), basis=basis, constraint=Z, penalty=penalty)
 
 
 def _build_smooth(

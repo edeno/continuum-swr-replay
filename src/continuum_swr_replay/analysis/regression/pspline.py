@@ -182,7 +182,28 @@ def sum_to_zero_constraint(B: np.ndarray) -> np.ndarray:
     -------
     np.ndarray, shape (n_basis, n_basis - 1)
     """
-    c = B.sum(axis=0)
+    return _orthogonal_complement(B.sum(axis=0))
+
+
+def point_constraint(basis: PSplineBasis, x0: float) -> np.ndarray:
+    """The coefficients whose curve is zero at ``x0``.
+
+    With ``b = B(x0)``, the basis at ``x0``, ``Z`` is an orthonormal basis of
+    the null space of ``b'``, from a complete QR of ``b`` (as
+    :func:`sum_to_zero_constraint`). Under a second-order difference penalty
+    ``Z' P Z`` keeps one free direction: the straight line through zero at
+    ``x0``.
+
+    Returns
+    -------
+    np.ndarray, shape (n_basis, n_basis - 1)
+    """
+    return _orthogonal_complement(basis.design(np.array([float(x0)]))[0])
+
+
+def _orthogonal_complement(c: np.ndarray) -> np.ndarray:
+    """An orthonormal basis of the vectors orthogonal to ``c``, shape
+    ``(n, n - 1)``."""
     Q, _ = np.linalg.qr(c[:, None], mode="complete")
     return Q[:, 1:]
 
