@@ -652,7 +652,7 @@ _DEFINITIONS.extend(
             clock=QueryClock.GOAL_ARRIVAL,
             availability=Availability.PRE_OUTCOME,
             support="every well visit",
-            producer="replay_models.rate.visit_covariates.visit_covariates",
+            producer="replay_models.rate.visit_rate.outcome_columns",
             missingness="none",
         ),
         _definition(

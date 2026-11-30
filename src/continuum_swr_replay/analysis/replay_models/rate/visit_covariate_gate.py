@@ -27,7 +27,8 @@ clock (0 before the pump onset), so its collinearity differs from the gate's
 by that weighting; the gate is a view of the design at the visit grain.
 
 The gate reports; it drops nothing. A visit with a missing covariate is left
-out of the measures of its scope and counted (``counts``).
+out of the measures of its scope and counted (``counts``); a scope where every
+visit lacks a covariate is skipped and counted.
 
 :func:`model_curve_bases` gives each curve covariate's basis as the model
 builds it (``visit_rate``: the drift's P-spline on the visit index, the
@@ -101,7 +102,9 @@ class GateResult:
         One row per scope and pair of covariates (:data:`PAIR_COLUMNS`).
     counts : dict
         Scope -> ``n_visits`` (its visits) and ``n_missing_any`` (those left
-        out for a missing covariate).
+        out for a missing covariate); a scope with no visit left (every
+        visit lacks a covariate) has no rows in the tables and ``skipped``
+        (why).
     """
 
     terms: pd.DataFrame
@@ -289,6 +292,9 @@ def collinearity_gate(
     for scope, rows in [*scopes, (ALL, visits)]:
         missing = rows[names].isna().any(axis=1).to_numpy()
         counts[scope] = {"n_visits": len(rows), "n_missing_any": int(missing.sum())}
+        if missing.all():
+            counts[scope]["skipped"] = "no visit has every covariate"
+            continue
         scope_terms, scope_pairs = _scope(
             rows.loc[~missing].reset_index(drop=True), linear, curves, scope
         )

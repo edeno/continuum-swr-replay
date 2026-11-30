@@ -13,13 +13,13 @@ series' names (:data:`SERIES_COLUMNS`) and the columns:
   experiences (``experience_id``, 0 the initial one). Its one producer is
   ``visit_rate.outcome_columns``; this module only names it.
   ``qvals_table``'s ``trial_number_by_epoch`` is the same count plus a
-  constant in each session (in 29 sessions the behavioral model's trials
-  start at 1 to 4); it is kept beside, as a check.
+  constant in each session (in some sessions the behavioral model's trials
+  start above 0); it is kept beside, as a check.
 - ``since_rule_change``: :data:`SINCE_RULE_CHANGE`, the trials since the
   reward rule (the contingency block) began, 0 at the block's first trial
   (``qvals_table``). In the session's first block no rule change is before
   the visit: the stored count runs from the model's trial 0, so where the
-  model's trials start at 1 to 4 it starts there. :data:`AFTER_RULE_CHANGE`
+  model's trials start above 0 it starts there. :data:`AFTER_RULE_CHANGE`
   is 1 on the visits after the session's first real change (the count less
   than the trial number), 0 before it, missing where the count is.
 - ``since_patch_switch``: :data:`SINCE_PATCH_SWITCH`, the port experiences
@@ -270,17 +270,12 @@ def _visit_trials(
     at = visits["well_visit_id"].map(n_at_well).fillna(0).to_numpy()
     last = np.arange(len(visits)) == len(visits) - 1
     final, elsewhere, none_at, two_at = MISSING_REASONS
-    reasons = []
-    for r, a, is_last in zip(rows, at, last, strict=True):
-        if r == 0:
-            reasons.append(final if is_last else elsewhere)
-        elif a == 0:
-            reasons.append(none_at)
-        elif a > 1:
-            reasons.append(two_at)
-        else:
-            reasons.append(None)
-    visits["qvals_missing_reason"] = reasons
+    reasons = np.select(
+        [(rows == 0) & last, rows == 0, at == 0, at > 1],
+        [final, elsewhere, none_at, two_at],
+        default="",
+    )
+    visits["qvals_missing_reason"] = np.where(reasons == "", None, reasons)
     first = at_well.drop_duplicates("well_visit_id").set_index("well_visit_id")
     keep = visits["qvals_missing_reason"].isna().to_numpy()
     for column, name in (
