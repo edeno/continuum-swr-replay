@@ -1488,10 +1488,13 @@ class SeriesFamily:
     past_kind : mapping of str to str
         Each history curve (its design name) -> the kind of its past events
         as the readings name it.
+    needs_design_rows : bool
+        Whether every session's cohort rows must give ``design_rows`` (the
+        rows the design's constants come from).
     check_unit : callable or None
-        ``rows -> None``, on a unit's pooled rows before its design is
-        built: raises :class:`UnitNotFitted` for a unit the family cannot
-        fit. None: no check.
+        ``sessions -> None``, on a unit's rows of each session (a mapping)
+        before its design is built: raises :class:`UnitNotFitted` for a unit
+        the family cannot fit. None: no check.
     """
 
     name: str
@@ -1503,7 +1506,8 @@ class SeriesFamily:
     axis_measures: tuple[str, ...]
     history_measures: tuple[str, ...]
     past_kind: Mapping[str, str]
-    check_unit: Callable[[pd.DataFrame], None] | None = None
+    needs_design_rows: bool = False
+    check_unit: Callable[[Mapping[SessionKey, pd.DataFrame]], None] | None = None
 
 
 #: The rate of one kind: Poisson on the bins, the offset ``log(exposure)``.
@@ -1595,11 +1599,17 @@ class CohortRows:
         past events (``event_history.history_columns``).
     counts : dict
         JSON-ready (:func:`cohort_rows`).
+    design_rows : pd.DataFrame or None
+        The rows the design's constants come from, when they are not
+        ``rows`` (the kind given an event: its rows are the event starts, its
+        design rows the bins of the rate models, ``event_kind_model``). None:
+        ``rows``.
     """
 
     kind: str
     rows: pd.DataFrame
     counts: dict
+    design_rows: pd.DataFrame | None = None
 
 
 def _label_counts(table: pd.DataFrame) -> dict[str, dict]:
@@ -1826,6 +1836,8 @@ def unit_rows(
     sessions: Mapping[SessionKey, pd.DataFrame],
     model: str | SeriesModel,
     settings: VisitRateSettings,
+    *,
+    covariate_scale: Mapping[str, Mapping[str, float]] | None = None,
 ) -> tuple[dict[SessionKey, pd.DataFrame], dict]:
     """The unit step: one unit's model rows with what the unit sets.
 
@@ -1852,6 +1864,11 @@ def unit_rows(
         The unit's model rows of each session (:func:`model_rows`).
     model : str or SeriesModel
     settings : VisitRateSettings
+    covariate_scale : mapping, optional
+        The ``covariate_scale`` of another unit step's record (the training
+        rows of a held-out score, or the bins of the kind model's design):
+        its means and centering constant are applied to these rows, and none
+        is computed from them. None computes them from these rows.
 
     Returns
     -------
@@ -1869,7 +1886,8 @@ def unit_rows(
     ------
     UnitNotFitted
         If no visit of the unit has a value (or an uncertainty) the model
-        reads, or it is the same on every visit of the unit.
+        reads, or it is the same on every visit of the unit (not checked
+        with ``covariate_scale``).
     """
     terms = _model(model).terms
     out = {key: rows.copy() for key, rows in sessions.items()}
@@ -1884,25 +1902,32 @@ def unit_rows(
     for column in (VALUE, UNCERTAINTY):
         if column not in reads:
             continue
-        visits = pooled.drop_duplicates(["_session", UNIT])[column].dropna()
-        if visits.empty:
-            raise UnitNotFitted(f"no_known_value: no visit of the unit has {column}")
-        if visits.nunique() < 2:
-            raise UnitNotFitted(f"constant_covariate: {column} is constant in the unit")
-        mean = float(visits.mean())
-        record["covariate_scale"][column] = {
-            "visit_mean": mean,
-            "visit_sd": float(visits.std(ddof=0)),
-            "n_visits_known": int(len(visits)),
-        }
+        if covariate_scale is not None:
+            record["covariate_scale"][column] = dict(covariate_scale[column])
+        else:
+            visits = pooled.drop_duplicates(["_session", UNIT])[column].dropna()
+            if visits.empty:
+                raise UnitNotFitted(
+                    f"no_known_value: no visit of the unit has {column}"
+                )
+            if visits.nunique() < 2:
+                raise UnitNotFitted(
+                    f"constant_covariate: {column} is constant in the unit"
+                )
+            record["covariate_scale"][column] = {
+                "visit_mean": float(visits.mean()),
+                "visit_sd": float(visits.std(ddof=0)),
+                "n_visits_known": int(len(visits)),
+            }
+        mean = record["covariate_scale"][column]["visit_mean"]
         record["neutral_filled"][column] = _filled_counts(
             pooled, pooled[column].isna().to_numpy()
         )
         for rows in out.values():
             rows[column] = rows[column].fillna(mean)
     if "rew:value" in terms:
-        center = record["covariate_scale"][VALUE]["visit_mean"]
-        record["covariate_scale"][VALUE]["rew_x_value_center"] = center
+        scale = record["covariate_scale"][VALUE]
+        center = scale.setdefault("rew_x_value_center", scale["visit_mean"])
         for rows in out.values():
             rows[REW_X_VALUE] = rows[REWARD] * (rows[VALUE] - center)
     for key, count in COUNT_TERMS.items():
@@ -2077,7 +2102,7 @@ def _not_fitted(
         likelihood=family.likelihood.name,
         n_rows=len(rows),
         n_units=int(rows[UNIT].nunique()) if len(rows) else 0,
-        n_events=float(rows[RESPONSE].sum()) if len(rows) else 0.0,
+        n_events=float(rows[family.response].sum()) if len(rows) else 0.0,
         cohort_counts={**unit_counts, AXIS_COUNTS: {}},
         coef_names=[],
         coef=[],
@@ -2129,7 +2154,11 @@ def fit_visit_rate(
     Each session's rows are the model's (:func:`model_rows`). For each unit
     of ``settings.fit_by`` the design is built on the unit's own rows
     (:func:`build_visit_rate_design`; a unit with no row of ``rew`` 1 leaves
-    out the reward-effect curve) and fitted by ``sessions.fit_sessions``,
+    out the reward-effect curve), or, where the cohort gives
+    ``CohortRows.design_rows``, on the unit's design rows: their unit step's
+    constants (``covariate_scale``) are applied to the rows fitted, and the
+    design's centering, constraints and scales are theirs. Either way it is
+    fitted by ``sessions.fit_sessions`` on the rows,
     each session with its own intercept. The curves' penalties follow
     :data:`PENALTY_RULES`: at the animal, chosen by REML on the animal's rows;
     at a day or a session, held at the values the fit of the unit's animal
@@ -2200,13 +2229,27 @@ def fit_visit_rate(
         animals = {r.animal: r for r in animal_fit.records}
     else:
         animal_fit = None
-    sessions, counts, units = {}, {}, {}
+    sessions, design_sessions, counts, units = {}, {}, {}, {}
+    given = {rows.design_rows is not None for rows in cohort.values()}
+    if len(given) > 1 or (family.needs_design_rows and given != {True}):
+        raise ValueError(
+            "design_rows must be given for every session or for none"
+            + (
+                f" (the {family.name} family needs them)"
+                if family.needs_design_rows
+                else ""
+            )
+        )
     for key, rows in cohort.items():
         if rows.kind != kind:
             raise ValueError(
                 f"session {'/'.join(key)}: rows of {rows.kind}, not {kind}"
             )
         sessions[key], own_counts = model_rows(rows.rows, spec, settings)
+        if rows.design_rows is not None:
+            design_sessions[key], own_counts["design_rows"] = model_rows(
+                rows.design_rows, spec, settings
+            )
         counts[key] = rows.counts | own_counts
         units.setdefault(unit_key(key, settings.fit_by), []).append(key)
 
@@ -2220,9 +2263,23 @@ def fit_visit_rate(
                 "its sessions lacks a column the model reads, or none is given)"
             )
         try:
-            own, prepared = unit_rows(own, spec, settings)
+            if design_sessions:
+                # the constants from the design rows, applied to the rows fitted
+                design_own, prepared = unit_rows(
+                    {key: design_sessions[key] for key in keys}, spec, settings
+                )
+                own, filled = unit_rows(
+                    own,
+                    spec,
+                    settings,
+                    covariate_scale=prepared["covariate_scale"],
+                )
+                prepared = {**prepared, "neutral_filled": filled["neutral_filled"]}
+            else:
+                own, prepared = unit_rows(own, spec, settings)
+                design_own = own
             if family.check_unit is not None:
-                family.check_unit(pd.concat(list(own.values()), ignore_index=True))
+                family.check_unit(own)
         except UnitNotFitted as error:
             record = _not_fitted(
                 spec, kind, unit, own, unit_counts, settings, error, family
@@ -2239,7 +2296,8 @@ def fit_visit_rate(
             )
             if not identified:
                 own = {key: part.iloc[:0] for key, part in own.items()}
-        keys_of_unit, left = _unit_keys(spec, rows)
+        on = pd.concat(list(design_own.values()), ignore_index=True)
+        keys_of_unit, left = _unit_keys(spec, on)
         terms = terms_of(
             keys_of_unit,
             replace(settings, held_log_penalties=None),
@@ -2261,7 +2319,7 @@ def fit_visit_rate(
             replace(settings, held_log_penalties=held),
             offset=family.offset,
         )
-        design = build_design(terms, rows, intercept=True, baseline=BASELINE)
+        design = build_design(terms, on, intercept=True, baseline=BASELINE)
         _require_weak_penalty(design, keys_of_unit)
         (record,) = fit_sessions(
             design,

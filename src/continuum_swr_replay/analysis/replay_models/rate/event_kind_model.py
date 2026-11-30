@@ -4,43 +4,61 @@ Given that an analyzed non-local event starts in a bin of the visit rate
 series, is it an SWR event or a No SWR event? The model is on the events, one
 row per event start that the two rate models count
 (:func:`kind_cohort_rows`), with the response ``is_swr`` (1 an SWR event, 0
-a No SWR event) and a logit link. It has the series' models and terms
-(``visit_rate.MODELS``, ``visit_rate.TERMS``) and its rules: one fit per unit
+a No SWR event) and a logit link. Its models (:data:`KIND_MODELS`) have the
+series' terms (``visit_rate.TERMS``) and its rules: one fit per unit
 (``fit_by``: an animal or a day, each session with its own baseline), the
 curves' penalties chosen by REML at the animal and held at a day, the weak
-penalty (Normal prior, SD 2) on every simple coefficient that is read, each
-unit's design on its own rows, the neutral filling of a missing visit
-covariate (:func:`fit_event_kind`, which runs ``visit_rate.fit_visit_rate``
-with :data:`KIND_FAMILY`). In mgcv notation::
+penalty (Normal prior, SD 2) on every simple coefficient that is read, the
+neutral filling of a missing visit covariate (:func:`fit_event_kind`, which
+runs ``visit_rate.fit_visit_rate`` with :data:`KIND_FAMILY`). In mgcv
+notation::
 
     gam(is_swr ~ <terms>, family = binomial)
 
-**Why each term is a difference of the two rate models' terms.** The two
-kinds share one risk set: a bin's exposure ``E`` (its at-risk seconds) is the
-same for both kinds. Suppose that, given the bin's covariates and the past
-events of its visit, the starts of each kind in the bin are Poisson with means
-``E lambda_SWR`` and ``E lambda_NoSWR``, independent of each other, and that
-``log lambda`` of each kind is a sum of the same terms. Then given that a
-start is in the bin, it is an SWR event with probability
-``lambda_SWR / (lambda_SWR + lambda_NoSWR)`` (for any number of starts in the
-bin: given their total, the SWR starts are binomial), so
+**The design's constants are the rate models'.** A unit's design is built on
+the unit's BIN rows, the rows of the two rate fits of that unit
+(``CohortRows.design_rows``), without the offset, and is applied to the event
+rows for the fit. So the centering of every curve (each sums to zero over the
+unit's bins; the reward-effect curve over its bins with ``rew`` 1, a count
+curve over the bins where it applies), the neutral value of a missing value
+or uncertainty and the center of ``rew:value`` (the unit's means over its
+visits with bins), the SD by which a slope enters and in which the weak prior
+acts (over the unit's bins), and the visit SD are those of the rate fits.
+Each coefficient and curve of the kind model has the definition it has in a
+rate model: for example, from B3 on ``rew`` is the mean reward effect over
+the unit's rewarded BINS, not over its rewarded events. What is decided on
+the event rows: the fitter's support rule and its other rules before the fit
+(``regression.support``: they ask whether the EVENT data can identify a
+term), the reward history's identification (``_lag_curve_identified``) and
+the check of a unit with events of one kind only.
+
+**Why each term is the difference of the two rate models' terms.** The two
+kinds share one risk set: a bin's exposure ``E`` is the same for both kinds.
+Suppose that, given the bin's covariates and the past events of its visit,
+the starts of each kind in the bin are independent Poisson counts with means
+``E lambda_SWR`` and ``E lambda_NoSWR``, and that ``log lambda`` of each kind
+is a sum of the same terms built with the same constants. Then given the
+starts in a bin, each is an SWR event with probability
+``lambda_SWR / (lambda_SWR + lambda_NoSWR)``, so
 
     logit P(SWR | a start in the bin) = log lambda_SWR - log lambda_NoSWR:
 
-the exposure cancels, and each coefficient or curve of the kind model is the
-SWR rate's term less the No SWR rate's term. The conditions: (1) the shared
-risk set (``visit_design.visit_timebins``); (2) both rate models have every
-term (from B6 on; see the event history below); (3) the covariates of an
-event are those of its start bin, by the rate model's rules; (4) the two
-kinds' starts are conditionally independent Poisson counts given those
-covariates. The relation holds for the true terms. Fitted, the kind model and
-the difference of the two rate fits agree within their bands, not exactly:
-each fit has its own penalties, and the kind model reads only the bins with an
-event start. What is identified also differs for a centered curve: the
-arrival and leaving curves sum to zero over each fit's own rows (bins in a
-rate fit, events here), so only their shapes compare; the reward effect
-(``rew`` plus the reward-effect curve), the count curves' total effects and
-the history curves are compared as they are.
+the exposure cancels, and each true coefficient or curve of the kind model is
+the SWR rate's less the No SWR rate's: the session baselines, the clock
+curves (with the same centering, as they are, not only their shapes), ``rew``
+and the reward-effect curve, the slopes (per raw unit and per SD alike), the
+count curves' levels and curves, the reward-history curve and the history
+curves. The conditions: (1) the shared risk set
+(``visit_design.visit_timebins``); (2) both rate models have every term of
+the kind model (from the history step on; see below); (3) the covariates of
+an event are those of its start bin, by the rate model's rules, and the
+design's constants are the bins'; (4) the two kinds' starts are
+conditionally independent Poisson counts given those covariates. The
+relation is for the true values. Fitted, each of the three fits chooses its
+own penalties and the kind fit reads only the bins with a start, so the
+estimates agree within their bands, not exactly. Where the support rule
+leaves a term out or drops rows in one fit and not in the others
+(:func:`support_actions`), the identity does not hold for that unit.
 
 **The kind of an event is known only when the event ends.** An event is an
 SWR event when an SWR overlaps it at any time up to its end. The model
@@ -57,41 +75,53 @@ bin where ``rew`` becomes 1, before the bin's left edge reaches the pump
 onset, has ``rew`` 0, as its start bin has (the left-edge rule); the lags of
 its past events are from the bin's left edge. :func:`kind_cohort_rows` checks
 that a session's rows are exactly the two kinds' counted starts and records
-the numbers; :func:`fit_event_kind` records them for each unit.
+the numbers (``rows``, ``starts_swr``, ``starts_no_swr``), which each record
+holds summed over its unit. In a record of the kind model the series'
+cohort counts read: ``bins_<step>`` the event rows of that step (one per
+start), ``events_<step>`` the same number, ``visits_rewarded`` and
+``visits_omission`` the visits with an event start, ``design_rows`` the same
+counts of the bin rows the design is built on; ``n_rows`` the event rows
+fitted and ``n_events`` the response's sum, the SWR events.
 
-**The event history.** In a rate model the two history curves are by the
-past event's kind relative to the kind modeled ("same kind", "other kind").
-Here they are by the past event's kind: :data:`PAST_SWR_TERM`, the curve of a
-past SWR event, and :data:`PAST_NO_SWR_TERM`, the curve of a past No SWR
-event (the rows carry the history as the SWR rate's rows do, so the series'
-"same kind" term is the past SWR events and "other kind" the past No SWR
-events). Each is a difference of two rate curves:
+**The event history and the chain.** In a rate model the two history curves
+are by the past event's kind relative to the kind modeled ("same kind",
+"other kind"). Here they are by the past event's kind: :data:`PAST_SWR_TERM`,
+the curve of a past SWR event, and :data:`PAST_NO_SWR_TERM`, the curve of a
+past No SWR event (the rows carry the history as the SWR rate's rows do).
+Each is the difference of two rate curves:
 
 - past SWR = the SWR rate's same-kind curve less the No SWR rate's
   other-kind curve;
 - past No SWR = the SWR rate's other-kind curve less the No SWR rate's
   same-kind curve.
 
-So the kind model's B5 (the past SWR curve only) is not the difference of the
-two rate models' B5 fits (that difference has both curves); the difference of
-the two B6 fits is the kind model's B6. Every question's model and the joint
-model have the base B6.
+Each of them needs both rate models' B6, so the kind model's chain is B0 to
+B4, then one history step with both curves together, named B6 (its terms are
+those of the rate series' B6); the kind model has no B5, whose one curve
+would be an arbitrary one of the two. Every question's model and the joint
+model have the base B6 and keep the rate series' names; each model of the
+kind has its own question (:data:`KIND_MODELS`).
+
+**The weak prior.** The kind model's simple coefficients have the series'
+weak prior, SD 2 on the log-odds scale (the author's choice). It is not the
+prior that two independent SD 2 priors on the two log rates imply for their
+difference (SD 2.83).
 
 **Readings.** The series' curve tables (``visit_rate_statistics``:
 ``reward_effect_curves``, ``history_curves``, ``clock_curves``,
-``count_effect_curves``, ``lag_curves``, ``unit_estimands``) read a fit of the
-kind model as they read a rate fit, on the log-odds scale: a value is the log
-odds ratio of SWR against No SWR (a log rate ratio of SWR less that of No
-SWR). Their counts along each axis are of events by kind (``swr_events``,
-``no_swr_events``) and visits (:func:`kind_axis_counts`).
+``count_effect_curves``, ``lag_curves``, ``unit_estimands``,
+``visit_rate.slope_readings``) read a fit of the kind model as they read a
+rate fit, on the log-odds scale: a value is the log odds ratio of SWR against
+No SWR (a log rate ratio of SWR less that of No SWR). Their counts along each
+axis are of events by kind (``swr_events``, ``no_swr_events``) and visits
+(:func:`kind_axis_counts`).
 
-**A unit with events of one kind only** cannot be fitted: its record has the
-reason in ``no_fit`` (``one_kind_only``). In a unit of several sessions, a
-session whose events are all of one kind has no finite baseline: the fitter
-leaves the baseline out (``no_finite_maximum``) and drops the session's rows,
+**A unit where no session has events of both kinds** cannot be fitted: its
+record has the reason in ``no_fit`` (``one_kind_only``). In a unit with such a
+session beside others, that session has no finite baseline: the fitter leaves
+the baseline out (``no_finite_maximum``) and drops the session's rows,
 counted in ``rows_dropped`` (the fitter's rule; the cohort counts still hold
-the session's starts). A record's ``n_events`` is the response's sum, the
-SWR events.
+the session's starts).
 """
 
 from __future__ import annotations
@@ -104,21 +134,20 @@ import pandas as pd
 from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
-from continuum_swr_replay.analysis.regression.support import require_tested_penalized
-from continuum_swr_replay.analysis.regression.terms import Design, build_design
 
 from . import visit_rate as vr
 
 __all__ = [
     "KIND",
     "KIND_FAMILY",
+    "KIND_MODELS",
     "KIND_RESPONSE",
     "PAST_NO_SWR_TERM",
     "PAST_SWR_TERM",
-    "build_event_kind_design",
     "fit_event_kind",
     "kind_axis_counts",
     "kind_cohort_rows",
+    "support_actions",
 ]
 
 #: The ``kind`` of a fit of the kind model and of its rows and records.
@@ -169,6 +198,8 @@ def kind_cohort_rows(
     -------
     CohortRows
         ``kind`` :data:`KIND`; ``rows`` of shape ``(n_starts, n_columns)``;
+        ``design_rows``, the SWR rate's cohort rows (the bins, shape
+        ``(n_bins, n_columns)``), on which each unit's design is built;
         ``counts``: ``SWR`` and ``No SWR`` (each kind's cohort counts),
         ``rows``, ``starts_swr`` and ``starts_no_swr`` (the counted starts of
         the selected bins: ``rows`` is their sum), and, with ``qvals``,
@@ -225,16 +256,24 @@ def kind_cohort_rows(
         raise ValueError("the rows are not the two kinds' counted starts")
     if "visit_covariates" in by_kind[_ORIENTED_AS].counts:
         counts["visit_covariates"] = by_kind[_ORIENTED_AS].counts["visit_covariates"]
-    return vr.CohortRows(KIND, rows, counts)
+    return vr.CohortRows(KIND, rows, counts, design_rows=swr)
 
 
-def _both_kinds(rows: pd.DataFrame) -> None:
-    """Refuse a unit whose events are all of one kind."""
-    kinds = set(rows[KIND_RESPONSE].unique().tolist())
-    if kinds != {0.0, 1.0}:
-        only = "SWR" if kinds == {1.0} else "No SWR"
+def _both_kinds(sessions: Mapping[SessionKey, pd.DataFrame]) -> None:
+    """Refuse a unit where no session has events of both kinds (each
+    session's baseline would have no finite maximum)."""
+    kinds = {
+        key: frozenset(rows[KIND_RESPONSE].unique().tolist())
+        for key, rows in sessions.items()
+        if len(rows)
+    }
+    if not any(k == {0.0, 1.0} for k in kinds.values()):
+        named = {
+            "/".join(key): "SWR" if k == {1.0} else "No SWR" for key, k in kinds.items()
+        }
         raise vr.UnitNotFitted(
-            f"one_kind_only: every event of the unit is a {only} event"
+            "one_kind_only: no session of the unit has events of both kinds "
+            f"(the kind of each session's events: {named})"
         )
 
 
@@ -309,28 +348,121 @@ KIND_FAMILY = vr.SeriesFamily(
     axis_measures=("visits", "swr_events", "no_swr_events"),
     history_measures=("pairs", "swr_events", "no_swr_events", "visits", "past_events"),
     past_kind={PAST_SWR_TERM: "SWR", PAST_NO_SWR_TERM: "No SWR"},
+    needs_design_rows=True,
     check_unit=_both_kinds,
 )
 
 
-def build_event_kind_design(
-    model: str | vr.SeriesModel, rows: pd.DataFrame, settings: vr.VisitRateSettings
-) -> Design:
-    """A model's design for the kind model on the rows given (one unit's
-    model rows): the series' terms with no offset, each curve summing to zero
-    over these rows, the weak penalty on every simple coefficient that is
-    read (as ``visit_rate.build_visit_rate_design``)."""
-    spec = model if isinstance(model, vr.SeriesModel) else vr.MODELS[model]
-    design = build_design(
-        vr.terms_of(spec.terms, settings, offset=False),
-        rows,
-        intercept=True,
-        baseline=vr.BASELINE,
-    )
-    read = tuple(c for c in vr.READ_SLOPES if c in design.coef_names)
-    if read:
-        require_tested_penalized(design, read)
-    return design
+#: The kind model's own question for each model (the rate series' models
+#: but B5; the history step B6 adds both history curves to B4).
+_KIND_QUESTIONS = {
+    "B0": "What share of the events are SWR events in each session?",
+    "B1": "Does the share of SWR events change over the visit?",
+    "B2": "Is the share of SWR events different after a reward?",
+    "B3": "Does the reward's effect on the share change with time since arrival?",
+    "B4": "Does the share change before leaving, beyond what the event rule gives?",
+    "B6": "Does a past event of either kind change which kind the next event is?",
+    "Q-history": "Does reward history beyond this visit's outcome change the "
+    "share of SWR events?",
+    "Q-value": "Is the share of SWR events different at a well the animal "
+    "expects to pay?",
+    "Q-surprise": "Does a reward change the share more when it was not expected?",
+    "Q-drift": "Does the share of SWR events change slowly over the session?",
+    "Q-uncertainty": "Is the share of SWR events different when the animal is "
+    "unsure about this well?",
+    "Q-uncertainty-drift": "Is the share of SWR events different when the "
+    "animal is unsure about this well, with the drift over the session in the "
+    "model?",
+    "Q-rule-change": "Does the share of SWR events change after the reward rule "
+    "changes?",
+    "Q-patch-switch": "Is the share of SWR events different just after the "
+    "animal moves to a new patch?",
+    "joint": "What is each question's effect on the share with every other "
+    "question's term in the model?",
+}
+
+
+def _kind_models() -> dict[str, vr.SeriesModel]:
+    out = {}
+    for name, spec in vr.MODELS.items():
+        if name == "B5":
+            continue
+        parent = "B4" if name == "B6" else spec.parent
+        out[name] = vr.SeriesModel(
+            name, spec.layer, _KIND_QUESTIONS[name], spec.terms, parent
+        )
+    return out
+
+
+#: The kind model's models, by name: the rate series' models but B5, each
+#: with the terms of the rate model of the same name and its own question;
+#: B6, the history step, has parent B4 and adds both history curves.
+KIND_MODELS: dict[str, vr.SeriesModel] = _kind_models()
+
+
+def support_actions(fits: Mapping[str, vr.VisitRateFit]) -> pd.DataFrame:
+    """What the fitter's rules before the fit did in each unit of several
+    fits, side by side (for example a kind fit and the two rate fits of the
+    same units): where the support rule left a term out or dropped rows in
+    one fit and not in the others, the kind model's identity with the
+    difference of the rate fits does not hold for that unit. No value is
+    read.
+
+    Parameters
+    ----------
+    fits : mapping of str to VisitRateFit
+        A label of each fit (such as ``"kind"``, ``"SWR"``, ``"No SWR"``) ->
+        the fit.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per fit, unit and term acted on: ``fit``, ``kind``,
+        ``model``, the unit's ``animal``, ``session_date``, ``epoch`` and
+        ``fit_by``, ``term``, ``left_out`` (the fitter's reason, or empty),
+        ``rows_dropped`` (the rows dropped with the term, 0 for none) and
+        ``n_rows`` (the unit's rows fitted). A unit where nothing was acted on
+        has one row with ``term`` empty and ``left_out`` ``"none"``; a unit
+        not fitted has ``left_out`` ``"no_fit: <reason>"``.
+    """
+    rows = []
+    for label, fit in fits.items():
+        for record in fit.records:
+            key = {
+                "fit": label,
+                "kind": fit.kind,
+                "model": fit.model,
+                "animal": record.animal,
+                "session_date": record.session_date,
+                "epoch": record.epoch,
+                "fit_by": record.fit_by,
+                "n_rows": record.n_rows,
+            }
+            if record.no_fit:
+                rows.append(
+                    key
+                    | {
+                        "term": "",
+                        "left_out": f"no_fit: {record.no_fit}",
+                        "rows_dropped": 0,
+                    }
+                )
+                continue
+            dropped = dict(record.cohort_counts.get("rows_dropped", {}))
+            terms = list(dict.fromkeys([*record.left_out, *dropped]))
+            if not terms:
+                rows.append(key | {"term": "", "left_out": "none", "rows_dropped": 0})
+            for term in terms:
+                reason = record.left_out.get(term, "")
+                rows.append(
+                    key
+                    | {
+                        "term": term,
+                        "left_out": str(getattr(reason, "value", reason)),
+                        "rows_dropped": int(dropped.get(term, 0)),
+                    }
+                )
+    return pd.DataFrame(rows)
 
 
 def fit_event_kind(
@@ -356,7 +488,7 @@ def fit_event_kind(
     cohort : mapping of (animal, session_date, epoch) to CohortRows
         Each session's rows (:func:`kind_cohort_rows`).
     model : str or SeriesModel
-        A model of ``visit_rate.MODELS``.
+        A model of :data:`KIND_MODELS` (by name), or a model given whole.
     settings : VisitRateSettings
     table_sha256 : mapping of str to str, optional
     animal_fit : VisitRateFit, optional
@@ -368,6 +500,13 @@ def fit_event_kind(
     VisitRateFit
         ``kind`` :data:`KIND`, ``family`` :data:`KIND_FAMILY`.
     """
+    if isinstance(model, str):
+        if model not in KIND_MODELS:
+            raise ValueError(
+                f"model must be one of {list(KIND_MODELS)} (the kind model has no "
+                f"B5): {model!r}"
+            )
+        model = KIND_MODELS[model]
     return vr.fit_visit_rate(
         cohort,
         model=model,

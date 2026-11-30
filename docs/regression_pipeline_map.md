@@ -1578,7 +1578,7 @@ The event-history terms of the visit rate series (``B5``, ``B6``).
 
 The kind given an event: a Bernoulli model of SWR against No SWR.
 
-`kind_cohort_rows`, `kind_axis_counts`, `build_event_kind_design`, `fit_event_kind`
+`kind_cohort_rows`, `kind_axis_counts`, `support_actions`, `fit_event_kind`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/history_checks.py`
 
