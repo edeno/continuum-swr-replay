@@ -1,0 +1,654 @@
+"""The goodness-of-fit checks of a fitted model of the visit rate series.
+
+For each unit of a fit (``visit_rate.VisitRateFit``: one model, one kind, one
+record per recording day or animal) with a kept fit, the checks a reader
+expects of a point-process model (the point-process math is in
+:mod:`.model_checks`):
+
+- the time-rescaling test (``model_checks.time_rescaling_check``) over the
+  unit's at-risk bins in time order, a well visit as a piece;
+- the residuals in cells along each covariate of the series
+  (``model_checks.binned_residuals``): the observed minus the expected event
+  starts in each cell, the expected count and the standardized residual.
+  The covariates are those of the series' terms whether the model has the
+  term or not (``in_model``), so that a term the model lacks is seen; and
+  the visit index, the axis of time in the session (the drift's axis).
+
+The fitted expected count of a bin is ``exp(linear predictor) * exposure``,
+the exposure the shared risk set's at-risk seconds (:func:`fitted_bins`): the
+unit's rows are those of the fit (``visit_rate.model_rows`` and
+``visit_rate.unit_rows``, as ``visit_rate.fit_visit_rate`` makes them), the
+design is the unit's own and each session's intercept is its own copy. A
+column the fit left out adds nothing, as in the fit.
+
+The cells are the curve tables' cells where the series has a grid: the
+clocks' (``visit_rate.clock_cells``; the reward-effect curve is on the
+arrival clock, so the clock axes are also split by the three reward states,
+``visit_rate.STATES``), the drift's (``visit_rate.drift_grid``), the count
+curves' (``visit_rate.COUNT_GRID``, on the visits after the session's first
+real change, with one cell for the visits before it and one for a missing
+count) and the history curves' lag cells (``event_history.history_cells``,
+for the lag of the most recent past event of each kind, with one cell for
+none within 5 s, and the classes of the number of past events). Value and
+uncertainty have no grid: their cells are the deciles of the unit's visits
+(each visit once) of the values the cohort gives, before the unit step fills
+a missing value, so they are the same for every model, with one cell for a
+missing value. The reward state and each past outcome are categories. The
+axis :data:`END_IN_BIN` tells apart the bins that hold the end of an event
+(of the kind modeled, of the other kind, of both). A bin's history is read at
+its first at-risk instant (``risk_start_s``), so an event ongoing at the bin's
+left edge that ends inside it is history of the bin at lag 0; but the kernel
+is held over the bin's at-risk time, and in a bin whose at-risk time is in
+two pieces the event in the middle is history only of the bins after it. A
+misfit of the history in the bins where events end is seen on this axis.
+
+Nothing is judged (no threshold): each table holds the statistic, the usual
+reference band and the counts it rests on. The bands are those of a correct
+model with independent bins. For a fitted correct model (simulation:
+``.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/``,
+``calibrate_fitted.py``, output ``fitted_b4_200.txt``; 200 data sets of three
+sessions of 150 visits with nothing planted, fitted with B4, binomial SEs):
+the KS statistic was beyond its band in 0.005 +/- 0.005 of the data sets (the
+fitted parameters make it conservative); the lag-1 autocorrelation in 0.075
++/- 0.019; the largest over lags 1 to 50 beyond its simultaneous band in
+0.065 +/- 0.017 (beyond the band of one lag in 0.88). Of the residual cells,
+0.036 +/- 0.002 of those on an axis the model has a term on and 0.032 +/- 0.001
+of the others were beyond +/- 1.96, with a mean squared standardized
+residual of 0.86 and 0.83: the cells are under-dispersed, because the fit
+estimates the levels the cells sum over (each session's intercept, the
+curves); the shares on different axes are not comparable. A cell with a
+small expected count (11 cells under 1 in these runs) has a standardized
+residual far from normal, and +/- 1.96 means little there; such cells stay,
+with their counts. For history models with events drawn in continuous
+time (simulation; ``docs/rate_models.md``, "Calibration of the history
+models"), fitted B5 and B6 are within the KS band (0.000 to 0.005 of 200 data
+sets) and the cell of the bins that hold the end of an event of the kind
+modeled is centered (mean z -0.08 to -0.09); a dead time after each event's
+end that the model lacks (4 ms in the project's simulator) shows in that cell
+(mean z -1.29). A term the model lacks is seen on
+its own axis and also on the axes of covariates that go with it (for
+example, with self-excitation planted and fitted with B4, on the visit index
+and the past outcomes as well as on the history axes, because visits with
+more events differ in length and outcome): an axis's residuals do not say
+which term is missing.
+
+The residual code reads ``expected`` and ``variance`` columns only, so a
+model of the kind given an event (Bernoulli) can use :func:`residual_table`
+with its own probabilities and ``p (1 - p)``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import NamedTuple
+
+import numpy as np
+import pandas as pd
+
+from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.regression.record import FitRecord
+from continuum_swr_replay.analysis.regression.sessions import SessionKey
+from continuum_swr_replay.analysis.regression.terms import copy_name
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+from . import event_history as eh
+from . import visit_rate as vr
+from .model_checks import (
+    RESIDUAL_BAND,
+    binned_residuals,
+    time_rescaling_check,
+)
+from .visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNCERTAINTY,
+    VALUE,
+)
+
+__all__ = [
+    "BEFORE_FILL",
+    "END_IN_BIN",
+    "EXPECTED",
+    "REWARD_STATE",
+    "ResidualAxis",
+    "SeriesChecks",
+    "fitted_bins",
+    "residual_axes",
+    "residual_table",
+    "series_checks",
+]
+
+#: The fitted expected count of a bin.
+EXPECTED = "expected_count"
+
+#: The axis of the reward state of a bin (``visit_rate.STATES``).
+REWARD_STATE = "reward_state"
+
+#: The number of cells of a covariate with no grid (its visits' quantiles).
+N_QUANTILE_CELLS = 10
+
+#: The axis of whether a bin holds the end of an event: ``"none"``,
+#: ``"same_kind"`` (an event of the kind modeled), ``"other_kind"`` or
+#: ``"both"``.
+END_IN_BIN = "event_end_in_bin"
+_END_CELLS = ("none", "same_kind", "other_kind", "both")
+
+#: Each visit covariate's values as the cohort gives them, before the unit
+#: step fills a missing value (only in a model that reads it): the cells are
+#: made from these, the same for every model.
+BEFORE_FILL = {
+    VALUE: f"{VALUE}_before_fill",
+    UNCERTAINTY: f"{UNCERTAINTY}_before_fill",
+}
+
+#: Two ends read back from the past events of different bins within this
+#: many seconds are one end (as ``event_history.history_counts`` reads them).
+_SAME_END_S = 1e-4
+#: An end at most this far after a bin's left edge is at its edge (the
+#: past-event rule's tolerance), not inside the bin.
+_EDGE_TOLERANCE_S = 1e-5
+
+_AFTER = {SINCE_RULE_CHANGE: AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH}
+_ORDER = "_order"
+
+
+class SeriesChecks(NamedTuple):
+    """The checks of one fit.
+
+    Attributes
+    ----------
+    time_rescaling : pd.DataFrame
+        One row per unit of the fit: the unit's key, ``fit_by``, ``model``,
+        ``kind``, ``status``, ``no_fit``, ``starts_not_at_risk`` (the starts
+        of the unit's sessions the design does not count, from the cohort
+        counts: a start with no at-risk time before it in its bin; NaN when
+        the cohort lacks the count), and the numbers of
+        ``model_checks.time_rescaling_check`` (NaN for a unit without a kept
+        fit).
+    residuals : pd.DataFrame
+        One row per unit with a kept fit, axis, state and cell: the unit's
+        key, ``fit_by``, ``model``, ``kind``, ``axis``, ``in_model``,
+        ``state`` (``"all"``, or one of ``visit_rate.STATES`` on a clock
+        axis), ``cell`` (the cell's label: its index on a grid, or a
+        category), ``lo``, ``hi`` and ``point`` (the cell's bounds and grid
+        point on the axis's own scale; NaN for a category), ``bins``,
+        ``pieces`` (visits), ``at_risk_s``, ``observed``, ``expected``,
+        ``residual``, ``standardized`` and ``band`` (+/- 1.96).
+    """
+
+    time_rescaling: pd.DataFrame
+    residuals: pd.DataFrame
+
+
+def _spec(fit: vr.VisitRateFit) -> vr.SeriesModel:
+    """The fit's model (a model of the table, or a question on B4).
+
+    Raises
+    ------
+    ValueError
+        If the fit is not of the rate family: a fit of the kind given an event
+        (``event_kind_model``) has events for rows, not at-risk bins, and its
+        checks are not built.
+    """
+    if fit.family is not vr.RATE_FAMILY:
+        raise ValueError(
+            f"the checks take a fit of the rate family; this fit is of the "
+            f"{fit.family.name!r} family (the kind model's checks are not built)"
+        )
+    if fit.model in vr.MODELS:
+        return vr.MODELS[fit.model]
+    suffix = " on B4"
+    if fit.model.endswith(suffix):
+        return vr.on_b4(fit.model[: -len(suffix)])
+    raise ValueError(f"unknown model {fit.model!r}")
+
+
+def _kept(record: FitRecord) -> bool:
+    return record.status == CONVERGED and not record.no_fit
+
+
+def _unit_sessions(
+    fit: vr.VisitRateFit,
+    spec: vr.SeriesModel,
+    cohort: Mapping[SessionKey, vr.CohortRows],
+    record: FitRecord,
+) -> dict[SessionKey, pd.DataFrame]:
+    """The rows of each session of a record's fit, as the fit made them."""
+    keys = [(e["animal"], e["session_date"], e["epoch"]) for e in record.sessions]
+    rows = {key: vr.model_rows(cohort[key].rows, spec, fit.settings)[0] for key in keys}
+    for part in rows.values():
+        for column, before in BEFORE_FILL.items():
+            if column in part:
+                part[before] = part[column]
+    rows, _ = vr.unit_rows(rows, spec, fit.settings)
+    for entry, key in zip(record.sessions, keys, strict=True):
+        if entry["n_rows"] != len(rows[key]):
+            raise ValueError(
+                f"session {'/'.join(key)}: the fit used {entry['n_rows']} of the "
+                f"{len(rows[key])} rows rebuilt here; the cohort is not the one fitted"
+            )
+    return rows
+
+
+def _session_coef(record: FitRecord, base_names: Sequence[str], key) -> np.ndarray:
+    """The coefficients of one session over the unit design's columns: the
+    session's own copy of the intercept, every other coefficient by name, 0
+    for a column the fit left out (``record.left_out``).
+
+    Raises
+    ------
+    ValueError
+        If a coefficient is missing from the record, or is NaN and not left
+        out.
+    """
+    coef = dict(zip(record.coef_names, record.coef, strict=True))
+    out = np.empty(len(base_names))
+    for j, base in enumerate(base_names):
+        name = copy_name(base, key) if copy_name(base, key) in coef else base
+        if name not in coef:
+            raise ValueError(f"the record has no coefficient {base!r}")
+        value = float(coef[name])
+        if np.isnan(value):
+            if name not in record.left_out:
+                raise ValueError(
+                    f"session {'/'.join(key)}: the coefficient {name!r} is NaN and "
+                    "not left out by the fit"
+                )
+            value = 0.0
+        out[j] = value
+    return out
+
+
+def fitted_bins(
+    fit: vr.VisitRateFit, cohort: Mapping[SessionKey, vr.CohortRows]
+) -> dict[tuple, pd.DataFrame]:
+    """Each kept unit's fitted rows with their expected counts.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+        The rows the fit was made from (``visit_rate.fit_visit_rate``).
+
+    Returns
+    -------
+    dict
+        Unit key -> pd.DataFrame, shape (n_rows, n_columns): the unit's rows
+        as the fit read them, its sessions in the record's order and each
+        sorted in time order (by ``bin_start_s``), with :data:`EXPECTED` (``exp(eta) * exposure``) and
+        ``_order`` (the place in that order). Units without a kept fit are
+        left out.
+
+    Raises
+    ------
+    ValueError
+        If the rows rebuilt from ``cohort`` are not the rows the fit used.
+    """
+    spec = _spec(fit)
+    out = {}
+    for record in fit.records:
+        if not _kept(record):
+            continue
+        design = fit.design_of(record)
+        sessions = _unit_sessions(fit, spec, cohort, record)
+        parts = []
+        for key, rows in sessions.items():
+            if rows.empty:
+                continue
+            built = design.build(rows)
+            beta = _session_coef(record, list(design.coef_names), key)
+            eta = built.X @ beta + built.offset
+            fitted = rows.assign(**{EXPECTED: np.exp(eta)})
+            parts.append(fitted.sort_values("bin_start_s", kind="stable"))
+        frame = pd.concat(parts, ignore_index=True)
+        frame[_ORDER] = np.arange(len(frame))
+        out[record.unit_key] = frame
+    return out
+
+
+# --- The cells of each axis ---------------------------------------------------------
+
+
+class ResidualAxis(NamedTuple):
+    """One axis of the residual tables.
+
+    Attributes
+    ----------
+    name : str
+    in_model : bool
+        Whether the model has a term on this covariate.
+    codes : np.ndarray of int, shape (n_bins,)
+        Each bin's cell, -1 for none.
+    labels : list of tuple
+        Cell code -> ``(label, lo, hi, point)``.
+    by_state : bool
+        Whether the axis is also split by the reward state.
+    """
+
+    name: str
+    in_model: bool
+    codes: np.ndarray
+    labels: list
+    by_state: bool = False
+
+
+def _grid_cells(
+    x: np.ndarray, edges: np.ndarray, points: np.ndarray | None, extra: dict
+) -> tuple[np.ndarray, list]:
+    """Codes of ``x`` in the cells of ``edges`` (the last cell also holds the
+    values beyond); NaN gets the code of ``extra["missing"]`` when given."""
+    n = edges.size - 1
+    codes = np.minimum(np.searchsorted(edges, x, side="right") - 1, n - 1)
+    codes = np.where(np.isfinite(x), np.maximum(codes, 0), -1)
+    labels = [
+        (j, edges[j], edges[j + 1], np.nan if points is None else points[j])
+        for j in range(n)
+    ]
+    for name, where in extra.items():
+        codes = np.where(where, len(labels), codes)
+        labels.append((name, np.nan, np.nan, np.nan))
+    return codes.astype(int), labels
+
+
+def _categories(values: np.ndarray, names: Sequence) -> tuple[np.ndarray, list]:
+    codes = pd.Categorical(values, categories=list(names)).codes.astype(int)
+    return codes, [(name, np.nan, np.nan, np.nan) for name in names]
+
+
+def _states(rows: pd.DataFrame) -> np.ndarray:
+    rewarded = rows[vr.VISIT_REWARDED].to_numpy(dtype=float)
+    rew = rows[vr.REWARD].to_numpy(dtype=float)
+    return np.asarray(vr.STATES, dtype=object)[(rewarded + rew).astype(int)]
+
+
+def _quantile_cells(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, list]:
+    x = rows[column].to_numpy(dtype=float)
+    visits = rows.drop_duplicates(["session_date", "epoch", vr.UNIT])[column]
+    visits = visits.dropna().to_numpy(dtype=float)
+    missing = ~np.isfinite(x)
+    if not visits.size:
+        return np.where(missing, 0, -1), [("missing", np.nan, np.nan, np.nan)]
+    edges = np.unique(np.quantile(visits, np.linspace(0, 1, N_QUANTILE_CELLS + 1)))
+    if edges.size < 2:
+        edges = np.array([edges[0], edges[0]])
+    points = (edges[:-1] + edges[1:]) / 2
+    filled = np.where(missing, edges[0], x)
+    codes, labels = _grid_cells(filled, edges, points, {"missing": missing})
+    return codes, labels
+
+
+def _last_lag(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
+    """Each bin's lag (s) of its most recent past event of a kind (NaN with
+    none) and its number of past events."""
+    values, lengths = eh._flat(rows[column])
+    last = np.full(len(rows), np.nan)
+    has = lengths > 0
+    starts = np.concatenate([[0], np.cumsum(lengths)[:-1]])
+    if values.size:
+        last[has] = np.minimum.reduceat(values, starts[has])
+    return last, lengths
+
+
+def _ends_in_bins(rows: pd.DataFrame, column: str) -> np.ndarray:
+    """True for a bin that holds the end of a past event of ``column``'s kind
+    (strictly after its left edge, before its right edge).
+
+    Each past event's end is its bin's first at-risk instant
+    (``risk_start_s``) less its lag; one end seen from several bins is one
+    end. So an event ongoing at a bin's left edge that ends inside it is found
+    from the bin itself (lag 0, or more when another event follows it at once);
+    an event that starts and ends inside a bin (its at-risk time split) is
+    found from the bins after it. An event whose end no bin of its visit sees
+    within ``event_history.MAX_LAG_S`` (the visit ends first) is not found.
+    """
+    values, lengths = eh._flat(rows[column])
+    owner = np.repeat(np.arange(len(rows)), lengths)
+    start = rows["bin_start_s"].to_numpy(dtype=float)
+    end = rows["bin_end_s"].to_numpy(dtype=float)
+    risk = rows["risk_start_s"].to_numpy(dtype=float)
+    visit = pd.MultiIndex.from_frame(rows[["session_date", "epoch", vr.UNIT]])
+    visit = visit.factorize()[0]
+    held = np.zeros(len(rows), dtype=bool)
+    if not values.size:
+        return held
+    ends = pd.DataFrame({"visit": visit[owner], "end": risk[owner] - values})
+    ends["key"] = np.round(ends["end"] / _SAME_END_S).astype(np.int64)
+    ends = ends.drop_duplicates(["visit", "key"])
+    for v, group in ends.groupby("visit"):
+        mine = np.flatnonzero(visit == v)
+        order = mine[np.argsort(start[mine], kind="stable")]
+        t = group["end"].to_numpy()
+        j = np.searchsorted(start[order], t, side="right") - 1
+        ok = j >= 0
+        bins = order[j[ok]]
+        inside = (t[ok] > start[bins] + _EDGE_TOLERANCE_S) & (t[ok] < end[bins])
+        held[bins[inside]] = True
+    return held
+
+
+def residual_axes(
+    rows: pd.DataFrame, terms: set[str], settings: vr.VisitRateSettings
+) -> list[ResidualAxis]:
+    """The axes of the residual tables that ``rows`` can give (module
+    docstring), each with ``in_model`` from ``terms`` (keys of
+    ``visit_rate.TERMS``)."""
+    out = []
+    for column, key in ((vr.ARRIVAL, "s(t_arr)"), (vr.LEAVING, "s(t_leave)")):
+        points, edges = vr.clock_cells(column, settings)
+        x = rows[column].to_numpy(dtype=float)
+        codes, labels = _grid_cells(x, edges, points, {})
+        out.append(ResidualAxis(column, key in terms, codes, labels, by_state=True))
+    out.append(
+        ResidualAxis(
+            REWARD_STATE, "rew" in terms, *_categories(_states(rows), vr.STATES)
+        )
+    )
+    grid = vr.drift_grid()
+    x = rows[vr.TRIAL].to_numpy(dtype=float)
+    out.append(
+        ResidualAxis(
+            vr.TRIAL,
+            "s(trial)" in terms,
+            *_grid_cells(x, np.append(grid, np.inf), grid, {}),
+        )
+    )
+    lag_term = "s(log(lag), by = R_past)" in terms
+    past = [vr.PAST_STATES[c] for c in sorted(vr.PAST_STATES)]
+    for column in vr.PAST_OUTCOME_COLUMNS:
+        if column in rows:
+            values = rows[column].map(vr.PAST_STATES).to_numpy(dtype=object)
+            out.append(ResidualAxis(column, lag_term, *_categories(values, past)))
+    for column, key in ((VALUE, "value"), (UNCERTAINTY, "uncert")):
+        source = BEFORE_FILL[column] if BEFORE_FILL[column] in rows else column
+        if source in rows:
+            out.append(
+                ResidualAxis(column, key in terms, *_quantile_cells(rows, source))
+            )
+    for key, count in vr.COUNT_TERMS.items():
+        if count in rows and _AFTER[count] in rows:
+            x = rows[count].to_numpy(dtype=float)
+            known = np.isfinite(x)
+            after = rows[_AFTER[count]].to_numpy(dtype=float) == 1
+            edges = np.asarray(vr.COUNT_GRID, dtype=float)
+            codes, labels = _grid_cells(
+                np.where(known & after, x, np.nan),
+                edges,
+                edges[:-1],
+                {"before_first_change": known & ~after, "missing": ~known},
+            )
+            out.append(ResidualAxis(count, key in terms, codes, labels))
+    points, edges = eh.history_cells(settings.history_axis_constant_s)
+    for column, key in (
+        (eh.SAME_KIND_LAGS, "s(lag, by = H_self)"),
+        (eh.OTHER_KIND_LAGS, "s(lag, by = H_other)"),
+    ):
+        if column not in rows:
+            continue
+        last, n = _last_lag(rows, column)
+        codes, labels = _grid_cells(last, edges, points, {"none": np.isnan(last)})
+        out.append(ResidualAxis(f"last_{column}", key in terms, codes, labels))
+        classes = np.minimum(n, len(eh.PAST_EVENT_CLASSES) - 1)
+        out.append(
+            ResidualAxis(
+                f"n_{column}",
+                key in terms,
+                classes,
+                [(c, np.nan, np.nan, np.nan) for c in eh.PAST_EVENT_CLASSES],
+            )
+        )
+    lags = (eh.SAME_KIND_LAGS, eh.OTHER_KIND_LAGS)
+    if all(c in rows for c in (*lags, "bin_end_s", "risk_start_s")):
+        same, other = (_ends_in_bins(rows, c) for c in lags)
+        codes = same.astype(int) + 2 * other.astype(int)
+        history = {"s(lag, by = H_self)", "s(lag, by = H_other)"}
+        out.append(
+            ResidualAxis(
+                END_IN_BIN,
+                bool(history & terms),
+                codes,
+                [(c, np.nan, np.nan, np.nan) for c in _END_CELLS],
+            )
+        )
+    return out
+
+
+def residual_table(
+    rows: pd.DataFrame,
+    axes: Sequence[ResidualAxis],
+    *,
+    count: str = vr.RESPONSE,
+    expected: str = EXPECTED,
+    variance: str | None = None,
+) -> pd.DataFrame:
+    """The residuals of one unit's rows along each axis.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame, shape (n_bins, n_columns)
+        The unit's rows with ``count``, ``expected``, ``exposure`` and the
+        session and visit columns.
+    axes : sequence
+        Each axis's cell codes (the private ``_axes`` of this module).
+    count, expected, variance : str
+        As ``model_checks.binned_residuals`` takes them.
+
+    Returns
+    -------
+    pd.DataFrame
+        The columns of :attr:`SeriesChecks.residuals` from ``axis`` on.
+    """
+    states = _states(rows)
+    visit = pd.MultiIndex.from_frame(rows[["session_date", "epoch", vr.UNIT]])
+    rows = rows.assign(_visit=visit.factorize()[0])
+    parts = []
+    for axis in axes:
+        for state in ("all", *(vr.STATES if axis.by_state else ())):
+            where = np.ones(len(rows), bool) if state == "all" else states == state
+            codes = np.where(where, axis.codes, -1)
+            cells = np.where(codes >= 0, codes, None)
+            table = binned_residuals(
+                rows,
+                cells,
+                count=count,
+                expected=expected,
+                variance=variance,
+                exposure=vr.EXPOSURE,
+                piece="_visit",
+            )
+            labels = [axis.labels[int(c)] for c in table["cell"]]
+            table["cell"] = [str(label[0]) for label in labels]
+            for k, name in enumerate(("lo", "hi", "point"), start=1):
+                table[name] = [float(label[k]) for label in labels]
+            table.insert(0, "state", state)
+            table.insert(0, "in_model", axis.in_model)
+            table.insert(0, "axis", axis.name)
+            parts.append(table)
+    out = pd.concat(parts, ignore_index=True)
+    out["band"] = RESIDUAL_BAND
+    return out
+
+
+def _starts_not_at_risk(
+    record: FitRecord, cohort: Mapping[SessionKey, vr.CohortRows]
+) -> float:
+    """The starts of the unit's sessions that the design does not count (the
+    cohort step's ``starts_not_at_risk``); NaN when a session's counts lack
+    it."""
+    counts = [
+        cohort[(e["animal"], e["session_date"], e["epoch"])].counts.get(
+            "starts_not_at_risk"
+        )
+        for e in record.sessions
+    ]
+    return np.nan if None in counts else float(sum(counts))
+
+
+def _key(record: FitRecord, fit: vr.VisitRateFit) -> dict:
+    return {
+        "animal": record.animal,
+        "session_date": record.session_date,
+        "epoch": record.epoch,
+        "fit_by": record.fit_by,
+        "model": fit.model,
+        "kind": fit.kind,
+    }
+
+
+def series_checks(
+    fit: vr.VisitRateFit, cohort: Mapping[SessionKey, vr.CohortRows]
+) -> SeriesChecks:
+    """The time-rescaling test and the residual tables of every unit of a fit.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+        One model's fit of one kind (``visit_rate.fit_visit_rate``).
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+        The rows the fit was made from.
+
+    Returns
+    -------
+    SeriesChecks
+    """
+    frames = fitted_bins(fit, cohort)
+    terms = set(_spec(fit).terms)
+    order = (_ORDER,)
+    piece = ["session_date", "epoch", vr.UNIT]
+    tests, residuals = [], []
+    for record in fit.records:
+        key = _key(record, fit)
+        row = {
+            **key,
+            "status": record.status,
+            "no_fit": record.no_fit,
+            "starts_not_at_risk": _starts_not_at_risk(record, cohort),
+        }
+        rows = frames.get(record.unit_key)
+        if rows is None:
+            tests.append(row)
+            continue
+        row |= time_rescaling_check(
+            rows,
+            order=order,
+            count=vr.RESPONSE,
+            expected=EXPECTED,
+            piece=piece,
+            exposure=vr.EXPOSURE,
+        )
+        tests.append(row)
+        table = residual_table(rows, residual_axes(rows, terms, fit.settings))
+        for name, value in reversed(key.items()):
+            table.insert(0, name, value)
+        residuals.append(table)
+    time_rescaling = pd.DataFrame(tests)
+    if "ks_band" not in time_rescaling:
+        time_rescaling["ks_statistic"] = np.nan
+    columns = [*SESSION_COLUMNS, "fit_by", "model", "kind"]
+    return SeriesChecks(
+        time_rescaling,
+        pd.concat(residuals, ignore_index=True)
+        if residuals
+        else pd.DataFrame(columns=[*columns, "axis"]),
+    )

@@ -1596,7 +1596,7 @@ Checks of the event-history columns of a rate design, on a generic bin frame.
 
 Point-process checks of a fitted event-rate model, on a generic bin frame.
 
-`time_rescaling`, `time_rescaling_check`, `cumulative_residuals`, `isi_autocorrelation_window`
+`rescaled_intervals`, `rescaled_autocorrelation`, `time_rescaling_check`, `cumulative_residuals`, `binned_residuals`, `isi_autocorrelation_window`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 
@@ -1609,6 +1609,12 @@ Plain rates of each kind: events per at-risk second inside the well visits.
 The held-out log likelihood of the models of the rate series, and the gains.
 
 `Comparison`, `compared_models`, `HeldoutSettings`, `visit_folds`, `session_folds`, `pointwise_log_likelihood`, `score_rows`, `heldout_rows`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`, `day_spread`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
+
+The goodness-of-fit checks of a fitted model of the visit rate series.
+
+`SeriesChecks`, `fitted_bins`, `ResidualAxis`, `residual_axes`, `residual_table`, `series_checks`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 

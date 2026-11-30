@@ -1,0 +1,488 @@
+"""The goodness-of-fit checks of a fitted model of the rate series, per unit.
+
+Every number here is a simulation number: the responses are drawn, from the
+event-history simulator (``tests/support/_event_history_simulation.py``,
+events drawn forward in time with a shared risk set, through the real cohort
+step) or from the simulation engine's expected counts
+(``visit_rate_simulation.synthetic_visit_rows``, the B4 test path).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import (
+    visit_rate_scenarios as scenarios,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (
+    visit_rate_simulation as vs,
+)
+from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+    REWARD_STATE,
+    fitted_bins,
+    series_checks,
+)
+from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
+from tests.support._event_history_simulation import (
+    Planted,
+    simulate_session,
+    simulated_cohort,
+)
+
+ANIMAL = vr.VisitRateSettings(fit_by="animal")
+KEYS = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
+CLOCKS = scenarios.PlantedClocks(
+    arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
+    leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
+)
+
+
+def _engine_cohort(
+    *, log_ratio: float = 0.0, effect=None, seed: int = 0, n_visits: int = 100
+):
+    """Sessions of the simulation engine: the clocks, a reward ratio and
+    ``effect(rows)`` (a log rate added to every bin), the value of each visit
+    uniform on 0.2 to 0.8."""
+    rng = np.random.default_rng(seed)
+    cohort = {}
+    for i, key in enumerate(KEYS):
+        rows = vs.synthetic_visit_rows(key, n_visits=n_visits, seed=seed + i, bin_s=0.1)
+        visit = rows["well_visit_id"].to_numpy(dtype=int)
+        rows[VALUE] = rng.uniform(0.2, 0.8, visit.max() + 1)[visit]
+        expected = scenarios.constant_ratio(
+            rows, CLOCKS, log_ratio=log_ratio, total=3000.0
+        ).expected
+        if effect is not None:
+            expected = expected * np.exp(effect(rows))
+        rows["count"] = rng.poisson(expected).astype(float)
+        cohort[key] = vs.synthetic_cohort_rows(rows, "SWR")
+    return cohort
+
+
+def _history_cohort(planted: Planted, *, seed: int, n_visits: int = 150) -> dict:
+    sessions = [
+        simulate_session(key, n_visits=n_visits, seed=seed + i, planted=planted)
+        for i, key in enumerate(KEYS)
+    ]
+    return simulated_cohort(sessions, "SWR")
+
+
+def _axis(residuals: pd.DataFrame, axis: str, state: str = "all") -> pd.DataFrame:
+    return residuals[(residuals["axis"] == axis) & (residuals["state"] == state)]
+
+
+# --- The binding ----------------------------------------------------------------------
+
+
+def test_the_expected_counts_are_the_fits_own():
+    """Each session's intercept is not penalized, so at the fit its expected
+    counts sum to its observed ones (the score equation): a check that the
+    expected counts are rebuilt with the fit's coefficients, the session's
+    own intercept and the offset. Every row of the fit is there once."""
+    cohort = _engine_cohort(log_ratio=np.log(1.5))
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+    (record,) = fit.records
+    assert record.status == CONVERGED
+    (bins,) = fitted_bins(fit, cohort).values()
+    assert len(bins) == record.n_rows
+    for key in KEYS:
+        own = bins[bins["epoch"] == key[2]]
+        assert len(own) == len(cohort[key].rows)
+        assert own["expected_count"].sum() == pytest.approx(
+            own["count"].sum(), rel=1e-5
+        )
+    assert np.all(np.diff(bins["_order"].to_numpy()) > 0)
+
+
+def test_a_day_fit_gives_one_frame_per_day():
+    keys = [("rat", "20200101", "02_r1"), ("rat", "20200102", "02_r1")]
+    sessions = list(_engine_cohort().values())[:2]
+    cohort = {
+        k: vr.CohortRows("SWR", v.rows.assign(session_date=k[1]), v.counts)
+        for k, v in zip(keys, sessions, strict=True)
+    }
+    fit = vr.fit_visit_rate(
+        cohort, model="B1", kind="SWR", settings=vr.VisitRateSettings(fit_by="day")
+    )
+    frames = fitted_bins(fit, cohort)
+    assert sorted(frames) == [("rat", "20200101"), ("rat", "20200102")]
+    checks = series_checks(fit, cohort)
+    assert len(checks.time_rescaling) == 2
+    assert set(checks.time_rescaling["session_date"]) == {"20200101", "20200102"}
+
+
+def test_the_tables_hold_every_bin_once_per_axis_and_name_the_models_terms():
+    cohort = _engine_cohort()
+    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
+    checks = series_checks(fit, cohort)
+    (row,) = checks.time_rescaling.to_dict("records")
+    assert row["model"] == "B2" and row["kind"] == "SWR" and row["status"] == CONVERGED
+    n_bins = sum(len(c.rows) for c in cohort.values())
+    assert row["n_bins"] == n_bins
+    assert row["n_starts"] == int(sum(c.rows["count"].sum() for c in cohort.values()))
+    residuals = checks.residuals
+    for axis, group in residuals[residuals["state"] == "all"].groupby("axis"):
+        assert group["bins"].sum() == n_bins, axis
+        assert group["observed"].sum() == pytest.approx(row["n_starts"]), axis
+    in_model = residuals.drop_duplicates("axis").set_index("axis")["in_model"]
+    assert in_model[vr.ARRIVAL] and in_model[REWARD_STATE]
+    assert not in_model[vr.LEAVING] and not in_model[vr.TRIAL]
+    assert not in_model[VALUE]
+    # the clock cells are the curve tables' cells
+    points, _ = vr.clock_cells(vr.ARRIVAL, fit.settings)
+    arrival = _axis(residuals, vr.ARRIVAL)
+    cell = arrival["cell"].astype(int).to_numpy()
+    np.testing.assert_allclose(arrival["point"], points[cell])
+    assert {"omission", "rewarded_before_pump", "rewarded_after_pump"} <= set(
+        residuals.loc[residuals["axis"] == vr.ARRIVAL, "state"]
+    )
+
+
+def test_a_unit_without_a_kept_fit_has_a_row_and_no_residuals():
+    cohort = _engine_cohort()
+    for c in cohort.values():
+        c.rows["count"] = 0.0
+    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    checks = series_checks(fit, cohort)
+    (row,) = checks.time_rescaling.to_dict("records")
+    assert row["status"] != CONVERGED
+    assert np.isnan(row["ks_statistic"])
+    assert checks.residuals.empty
+
+
+# --- A planted term the model lacks is seen ----------------------------------------
+
+
+@pytest.mark.slow
+def test_a_planted_reward_effect_is_seen_along_the_reward_state_by_b1():
+    """A reward ratio of 2 from the pump onset, fitted with B1 (no reward
+    term): the bins after the pump have more starts than B1 expects; B2
+    (the reward level) leaves the reward state within the band."""
+    cohort = _engine_cohort(log_ratio=np.log(2.0), seed=3)
+    b1 = series_checks(
+        vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL), cohort
+    ).residuals
+    b2 = series_checks(
+        vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL), cohort
+    ).residuals
+    after = _axis(b1, REWARD_STATE).set_index("cell").loc["rewarded_after_pump"]
+    assert after["standardized"] > 5
+    assert _axis(b2, REWARD_STATE)["standardized"].abs().max() < 3
+
+
+@pytest.mark.slow
+def test_a_planted_value_slope_is_seen_along_value_by_the_base():
+    """A slope of 1.5 per unit of value, fitted with B4 (the base of the
+    engine's test path): the lowest and the highest value cells are beyond the
+    band, with opposite signs; Q-value on B4 leaves every value cell inside
+    three."""
+    cohort = _engine_cohort(
+        log_ratio=np.log(1.5), effect=lambda r: 1.5 * (r[VALUE] - 0.5), seed=4
+    )
+    base = series_checks(
+        vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
+    ).residuals
+    with_value = series_checks(
+        vr.fit_visit_rate(
+            cohort, model=vr.on_b4("Q-value"), kind="SWR", settings=ANIMAL
+        ),
+        cohort,
+    ).residuals
+    cells = _axis(base, VALUE).sort_values("lo")
+    assert cells["standardized"].iloc[0] < -3
+    assert cells["standardized"].iloc[-1] > 3
+    assert not cells["in_model"].any()
+    assert _axis(with_value, VALUE)["standardized"].abs().max() < 3
+    assert _axis(with_value, VALUE)["in_model"].all()
+
+
+SELF = {"SWR": lambda lag: 1.5 * np.exp(-np.asarray(lag) / 0.3)}
+
+
+@pytest.mark.slow
+def test_a_planted_history_is_seen_by_the_time_rescaling_check_of_b4():
+    """Self-excitation ``1.5 exp(-lag / 0.3)`` from each past SWR's end,
+    fitted with B4 (no history term): the KS statistic is beyond its band and
+    the rescaled intervals are correlated at lag 1; B5 (the history of the
+    kind) brings the KS statistic inside its band."""
+    cohort = _history_cohort(Planted(self_kernel=SELF), seed=7)
+    b4 = series_checks(
+        vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
+    ).time_rescaling.iloc[0]
+    b5 = series_checks(
+        vr.fit_visit_rate(cohort, model="B5", kind="SWR", settings=ANIMAL), cohort
+    ).time_rescaling.iloc[0]
+    assert b4["ks_statistic"] > 1.5 * b4["ks_band"]
+    assert b4["isi_autocorr_lag1"] > 3 * b4["autocorr_band"]
+    assert b5["ks_statistic"] < b5["ks_band"]
+    assert b5["ks_statistic"] < 0.5 * b4["ks_statistic"]
+
+
+# --- A correct model ----------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_a_correct_model_is_inside_the_bands_at_about_the_nominal_share():
+    """Simulation, 8 data sets of 3 sessions of 150 visits with nothing
+    planted (a constant rate of each kind), each fitted with B4, a model that
+    holds the truth: the KS statistic is beyond its 95 % band in at most 2 of
+    8, and at most 10 % of the residual cells with 20 bins or more are beyond
+    +/- 1.96. A coarse guard of the code; the calibration over 200 data sets
+    is in the research folder that the module docstring names."""
+    beyond, cells, cells_beyond = 0, 0, 0
+    for seed in range(8):
+        cohort = _history_cohort(Planted(), seed=100 + 10 * seed)
+        fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+        checks = series_checks(fit, cohort)
+        row = checks.time_rescaling.iloc[0]
+        beyond += row["ks_statistic"] > row["ks_band"]
+        filled = checks.residuals[checks.residuals["bins"] >= 20]
+        cells += len(filled)
+        cells_beyond += int((filled["standardized"].abs() > 1.96).sum())
+    assert beyond <= 2
+    assert cells_beyond / cells < 0.10
+
+
+# --- Hand cases of the cells -------------------------------------------------------
+
+
+def _hand_rows() -> pd.DataFrame:
+    """One session; visit 0 of five 15 ms bins, visits 1 to 10 of one bin
+    each. The SWR is the kind modeled. Visit 0's events (s):
+
+    - SWR A, ongoing at 0.015, ends at 0.020: bin 1's at-risk time starts at
+      its end (``risk_start_s`` 0.020; A at lag 0).
+    - No SWR B, from 0.033 to 0.040, inside bin 2 (its at-risk time is in two
+      pieces, ``split_at_risk``); B is history only of the bins after it.
+    - SWR C, ongoing at 0.045, ends at 0.050, and No SWR D from 0.050 to
+      0.055: bin 3's at-risk time starts at D's end (C at lag 0.005, D at 0).
+    - Bin 4 has A, C, B, D and an older SWR that ended 2 s before."""
+    from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+
+    starts = [0.0, 0.015, 0.03, 0.045, 0.06] + [10.0 * v for v in range(1, 11)]
+    risk = [0.0, 0.020, 0.03, 0.055, 0.06] + starts[5:]
+    visit = [0] * 5 + list(range(1, 11))
+    same = [[], [0.0], [0.01], [0.035, 0.005], [2.0, 0.04, 0.01]] + [[]] * 10
+    other = [[], [], [], [0.015, 0.0], [0.02, 0.005]] + [[]] * 10
+    rows = pd.DataFrame(
+        {
+            "animal": "rat",
+            "session_date": "20200101",
+            "epoch": "02_r1",
+            vr.UNIT: visit,
+            "bin_start_s": starts,
+            "bin_end_s": np.asarray(starts) + 0.015,
+            "risk_start_s": risk,
+            "split_at_risk": [False, False, True, False, False] + [False] * 10,
+            vr.EXPOSURE: 0.01,
+            vr.RESPONSE: 0.0,
+            "expected_count": 0.01,
+            vr.ARRIVAL: 0.5,
+            vr.LEAVING: 0.5,
+            vr.REWARD: 0.0,
+            vr.VISIT_REWARDED: 0.0,
+            vr.TRIAL: np.asarray(visit, dtype=float),
+            # visit 0: one value over its five bins; visits 1-10: 0.1 ... 1.0
+            VALUE: [0.05] * 5 + [0.1 * v for v in range(1, 11)],
+        }
+    )
+    for column, lags in ((eh.SAME_KIND_LAGS, same), (eh.OTHER_KIND_LAGS, other)):
+        lengths = np.array([len(x) for x in lags])
+        flat = np.array([v for x in lags for v in x], dtype=float)
+        rows[column] = eh.lag_lists(flat, lengths, index=rows.index)
+    return rows
+
+
+def _axis_of(rows: pd.DataFrame, name: str):
+    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+        residual_axes,
+    )
+
+    (axis,) = [a for a in residual_axes(rows, {"session"}, ANIMAL) if a.name == name]
+    return axis
+
+
+def test_the_end_of_an_event_in_a_bin_is_an_axis():
+    """The cells: no end in the bin; the end of an event of the kind modeled
+    (bin 1: ongoing at its left edge, at lag 0 at its first at-risk instant);
+    of the other kind (bin 2: an event that starts and ends inside it, its
+    at-risk time split, seen from bin 3 and bin 4); of both (bin 3: two
+    events chained, its first at-risk instant at the second's end). Each end
+    is that of a past event, its first at-risk instant less its lag."""
+    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+        END_IN_BIN,
+    )
+
+    axis = _axis_of(_hand_rows(), END_IN_BIN)
+    labels = [axis.labels[c][0] for c in axis.codes[:5]]
+    assert labels == ["none", "same_kind", "other_kind", "both", "none"]
+    assert all(axis.labels[c][0] == "none" for c in axis.codes[5:])
+
+
+def test_the_history_axis_reads_the_most_recent_past_event():
+    from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+
+    axis = _axis_of(_hand_rows(), f"last_{eh.SAME_KIND_LAGS}")
+    label, lo, hi, _ = axis.labels[axis.codes[4]]
+    assert lo <= 0.01 < hi
+
+
+def test_the_value_cells_are_deciles_over_visits_not_bins():
+    """Visit 0 has five bins at value 0.05, the ten others one bin each: the
+    edges are the deciles of the eleven visits' values."""
+    rows = _hand_rows()
+    axis = _axis_of(rows, VALUE)
+    visits = np.array([0.05] + [0.1 * v for v in range(1, 11)])
+    edges = np.unique(np.quantile(visits, np.linspace(0, 1, 11)))
+    cells = [lab for lab in axis.labels if lab[0] != "missing"]
+    np.testing.assert_allclose([lab[1] for lab in cells], edges[:-1])
+    np.testing.assert_allclose([lab[2] for lab in cells], edges[1:])
+
+
+def _with_missing_values(cohort: dict) -> dict:
+    for c in cohort.values():
+        v = c.rows["well_visit_id"].to_numpy(dtype=int)
+        c.rows.loc[v % 7 == 0, VALUE] = np.nan
+    return cohort
+
+
+def test_the_value_cells_are_the_same_with_and_without_the_term():
+    """A missing value is filled with the unit's mean only in a model that
+    reads it; the cells are made from the values before the fill, so every
+    visit is in the same cell for both models, and the missing cell is there
+    for both."""
+    cohort = _with_missing_values(_engine_cohort(seed=5))
+    tables = []
+    for model in ("B4", vr.on_b4("Q-value")):
+        fit = vr.fit_visit_rate(cohort, model=model, kind="SWR", settings=ANIMAL)
+        tables.append(
+            _axis(series_checks(fit, cohort).residuals, VALUE)[
+                ["cell", "lo", "hi", "bins", "pieces"]
+            ].reset_index(drop=True)
+        )
+    pd.testing.assert_frame_equal(*tables)
+    assert "missing" in set(tables[0]["cell"])
+
+
+def test_the_fitted_rows_are_in_time_order_whatever_the_cohort_order():
+    """A session's rows given in reverse time order: the fitted rows of each
+    session are in time order (the at-risk time of a start's bin before the
+    start is counted before the start), and the checks equal those of the rows
+    in order."""
+    forward = _engine_cohort(seed=6)
+    backward = {
+        k: vr.CohortRows(c.kind, c.rows.iloc[::-1].reset_index(drop=True), c.counts)
+        for k, c in forward.items()
+    }
+    results = []
+    for cohort in (forward, backward):
+        fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+        (bins,) = fitted_bins(fit, cohort).values()
+        for _, session in bins.groupby("epoch"):
+            assert np.all(np.diff(session["bin_start_s"].to_numpy()) > 0)
+        results.append(series_checks(fit, cohort).time_rescaling.iloc[0])
+    for name in ("ks_statistic", "n_intervals", "isi_autocorr_lag1"):
+        assert results[0][name] == pytest.approx(results[1][name], rel=1e-6), name
+
+
+def test_a_missing_coefficient_that_the_fit_did_not_leave_out_is_refused():
+    import dataclasses
+
+    cohort = _engine_cohort(seed=7)
+    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
+    (record,) = fit.records
+    j = next(i for i, n in enumerate(record.coef_names) if "Intercept" not in n)
+    coef = list(record.coef)
+    coef[j] = float("nan")
+    broken = fit._replace(records=[dataclasses.replace(record, coef=coef)])
+    with pytest.raises(ValueError, match="not left out"):
+        fitted_bins(broken, cohort)
+    left = dataclasses.replace(
+        record, coef=coef, left_out={record.coef_names[j]: "no_finite_maximum"}
+    )
+    fitted_bins(fit._replace(records=[left]), cohort)
+
+
+def test_the_time_rescaling_row_counts_the_starts_not_at_risk():
+    """Each unit's row gives the starts of its sessions that the design does
+    not count (a start with no at-risk time before it in its bin), from the
+    cohort step's counts; NaN where the cohort has no such count."""
+    cohort = _history_cohort(Planted(), seed=11, n_visits=40)
+    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+    (row,) = series_checks(fit, cohort).time_rescaling.to_dict("records")
+    assert row["starts_not_at_risk"] == sum(
+        c.counts["starts_not_at_risk"] for c in cohort.values()
+    )
+    engine = _engine_cohort()
+    fit = vr.fit_visit_rate(engine, model="B1", kind="SWR", settings=ANIMAL)
+    (row,) = series_checks(fit, engine).time_rescaling.to_dict("records")
+    assert np.isnan(row["starts_not_at_risk"])
+
+
+def test_a_fit_of_the_kind_model_is_refused():
+    from continuum_swr_replay.analysis.replay_models.rate.event_kind_model import (
+        KIND_FAMILY,
+    )
+
+    cohort = _engine_cohort()
+    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    with pytest.raises(ValueError, match="rate"):
+        series_checks(fit._replace(family=KIND_FAMILY), cohort)
+    with pytest.raises(ValueError, match="rate"):
+        fitted_bins(fit._replace(family=KIND_FAMILY), cohort)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("seed", [9000, 9001, 9002])
+def test_the_true_history_model_passes_under_continuous_time_draws(seed):
+    """Events drawn in continuous time (a past event acts from its end at
+    every instant; ``tests/support/_continuous_time_simulation.py``) at a
+    bounded setting: both kinds at 0.3 per s with self-excitation
+    ``1.5 exp(-lag / 0.3)``. One session of 1,000 visits, with the true model
+    in the model's discrete form (the kernel at the lags the cohort step
+    gives, read at each bin's first at-risk instant): the KS statistic is
+    inside its band, the residual of the bins that hold the end of an SWR is
+    within +/- 3, and the starts the design cannot count are under 0.5 %.
+
+    Simulation, 100 such sessions (research folder
+    ``rate_series_checks_calibration``, ``end_bin_ct.py``): KS beyond its band
+    in 0.05; the residual's z mean -0.53, SD 0.97, never beyond +/- 3. With
+    the history read at the bins' left edges (the rule before 2026-11-30): KS
+    beyond its band in 0.56, the z mean +9.0, beyond 3 in 98 of 100; that
+    mutant fails this test on each seed."""
+    from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+        time_rescaling_check,
+    )
+    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+        END_IN_BIN,
+        residual_axes,
+        residual_table,
+    )
+    from tests.support._continuous_time_simulation import (
+        simulate_continuous_session,
+    )
+
+    session = simulate_continuous_session(
+        ("rat", "20200101", "02_r1"), n_visits=1000, seed=seed, rate=0.3, a=1.5
+    )
+    cohort = simulated_cohort([session], "SWR")[session.key]
+    rows = cohort.rows
+    lags, lengths = eh._flat(rows[eh.SAME_KIND_LAGS])
+    owner = np.repeat(np.arange(len(rows)), lengths)
+    eta = np.log(0.3) + np.bincount(
+        owner, weights=1.5 * np.exp(-lags / 0.3), minlength=len(rows)
+    )
+    rows = rows.assign(expected_count=np.exp(eta) * rows[vr.EXPOSURE])
+    check = time_rescaling_check(rows, order=("bin_start_s",), piece=vr.UNIT)
+    lost = cohort.counts["starts_not_at_risk"]
+    assert check["n_intervals"] > 1000
+    assert lost < 0.005 * (check["n_starts"] + lost)
+    assert check["ks_statistic"] < check["ks_band"]
+    axes = [a for a in residual_axes(rows, set(), ANIMAL) if a.name == END_IN_BIN]
+    end = residual_table(rows, axes).set_index("cell")
+    assert abs(end.loc["same_kind", "standardized"]) < 3

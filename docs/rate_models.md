@@ -64,37 +64,147 @@ at-risk second on the visit clocks, for each kind and animal, with no model.
 
 `rate/model_checks.py` checks a fitted rate model as a point process, on a
 generic bin frame (one row per bin of one fit: the event count, the fitted
-expected count, the piece of time the intensity is integrated over, and the
-columns that put the bins in time order; the module docstring states the
-interface).
+expected count, the piece of time a bin belongs to, and the columns that put
+the bins in time order; the module docstring states the interface). Nothing
+is judged: each check gives its statistic, the usual reference band and its
+counts.
 
-- **The time-rescaling test** (Brown et al. 2002). If the fitted conditional
-  intensity is correct, the waiting times between events, rescaled by the
-  integrated intensity, are those of a unit-rate Poisson process: uniform after
-  the transform (the KS plot and the Q-Q plot on the diagonal) and independent
-  (a flat autocorrelation of the rescaled waiting times).
-  `time_rescaling_check` gives the KS statistic, whether it is inside the 95 %
-  band (`1.36 / sqrt(n_events)`), the largest autocorrelation at a lag other
-  than zero, and the mean and largest expected count of a bin. The math is
-  `non_local_detector.model_checking.sorted_spikes` (`TimeRescaling`), with the
-  correction of Wiener (2003) for short pieces and pieces of different lengths.
-- **The integrand is the expected count** of a bin, `exp(linear predictor) *
-  exposure`, not the rate: `TimeRescaling` integrates with unit spacing, so a
-  bin's integral must be its rate times its width. A short last bin of a piece
-  then has its correct small weight.
-- **Bins that expect many events.** The test uses only whether a bin has an
-  event. When a bin expects more than a few hundredths of an event, a correct
-  model can fall outside the band (measured on synthetic data; the module
-  docstring gives the numbers), so `max_expected_count` is reported beside the
-  test.
+- **The time-rescaling test** (Brown et al. 2002; `rescaled_intervals`,
+  `time_rescaling_check`). The rescaled time is the running sum of the
+  expected counts, `exp(linear predictor) * exposure`, over the bins in time
+  order: it runs only through at-risk time, and the time between two visits
+  adds nothing. An interval runs from one start to the next, also from the
+  last start of a visit into the next visit. Censored intervals are avoided
+  by joining the at-risk time of the visits end to end: only the one tail
+  after the unit's last start is left out. With a correct model the intervals
+  are then exponential with mean 1, and `1 - exp(-interval)` is uniform. The
+  other form (intervals inside each visit, with the correction of Wiener 2003
+  for the censored ones) needs the intensity after the next event on the path
+  without it, which is not observed, and falls outside its band too often
+  (simulation; the module docstring gives the rates).
+  `time_rescaling_check` gives the two-sided KS statistic `D` and its band
+  `1.36 / sqrt(n_intervals)`; the autocorrelation of the rescaled intervals
+  (on the normal scale, its mean subtracted, so that a misfit of scale alone
+  is not read as dependence) at lag 1 with the band of one lag
+  `1.96 / sqrt(n_intervals)`, and its largest absolute value over lags 1 to
+  50 with a simultaneous band (the Sidak level over 50 lags, about
+  `3.29 / sqrt(n_intervals)`); and the counts (bins, visits, starts,
+  intervals, intervals that cross a visit's end, bins with two or more
+  starts, at-risk seconds, the mean and largest expected count).
+- **Discrete time.** The bin of a start is at risk only up to the start (the
+  design's exposure ends where an event begins), so its expected count is the
+  integral of the intensity up to the start and the running sum is the
+  continuous-time rescaled time. The discrete-time correction of Haslinger,
+  Pipa and Brown (2010) is for bins at risk over their whole length; it does
+  not apply to these bins and is not implemented (with it, a true model fell
+  outside the band in about 0.2 of the data sets at 4 events per s;
+  simulation, module docstring). An event that ends in the bin of its own
+  start, and two starts in one bin, are negligible in the calibration runs.
 - **The cumulative residual** (`cumulative_residuals`): the running sum of the
-  event indicator less the expected count, in time order. A drift shows a
-  structure the model does not have, for example a slow change over the
-  session.
+  event indicator less the expected count, in time order.
+- **Residuals in cells** (`binned_residuals`): the observed minus the expected
+  count in each cell of a covariate, and that difference over the square root
+  of the summed variance (the expected count for a Poisson model; a Bernoulli
+  model gives `p (1 - p)`).
+
+`rate/series_checks.py` binds these checks to a fit of the rate series
+(`series_checks(fit, cohort)`, the fit and the cohort rows it was made from):
+for every unit of the fit, one row of the time-rescaling test, and the
+residuals along the series' covariates (the two clocks, also split by the
+reward state; the reward state; the visit index, the axis of time in the
+session; the ten past outcomes; value and uncertainty, in deciles of the
+visits' values before any fill, the same for every model; the counts since
+the rule change and the patch switch; the lag of the most recent past event
+of each kind and the number of past events; whether the bin holds the end of
+an event), each marked `in_model` when the model has a term on it, so that a
+term the model lacks is seen. The cells are the curve tables' cells where the
+series has a grid.
+
+How to read the residual tables (simulation, 200 data sets of a fitted correct
+model; the numbers are in the docstring of `series_checks.py`): the cells
+are under-dispersed (mean squared standardized residual about 0.85), because
+the fit estimates the levels the cells sum over, so fewer than 5 % of the
+cells are beyond +/- 1.96 and the shares of different axes are not
+comparable; +/- 1.96 means little in a cell with a small expected count (such
+cells stay, with their counts); and a missing term shows on its own axis and
+on the axes of covariates that go with it, so an axis does not say which
+term is missing. A start within 1e-5 s of the end of the event before it has
+no at-risk time before it in its bin and is not counted, while the at-risk
+time is: a process with many starts back to back fails the check for that
+reason, not for its intensity. `series_checks` gives each unit's
+`starts_not_at_risk` beside its test (on the real tables the rule drops no
+start: design count, 0 starts within 1e-5 s of the previous end).
+
+### Calibration of the history models
+
+Simulation only. Scripts and outputs:
+`.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/`
+(`calibrate_history.py`, outputs `history_<source>_<case>_a<a>_r<r>.txt`; the
+left-edge rows from a copy of the code with that rule, `end_bin_ct.py` and the
+outputs named in the slow test). Both kinds have the base rate `r` and
+self-excitation `a exp(-lag / 0.3)` on the log rate from the ends of the past
+events of their own kind in the visit: bounded settings, about 1 event per s
+(stronger kernels run away: rates of 1e4 per s and starts back to back that
+the design cannot count, so they are not evidence). `true` is the true model in
+the model's discrete form on the project's columns (one session of 1,000
+visits), `B5` and `B6` are fitted at the animal (three sessions of 200 visits).
+Each row: 200 data sets (100 or 40 where marked), the share beyond the 95 %
+KS band and beyond the lag-1 band with binomial SEs, the share of starts not
+at risk, and for the fitted models the cell of the bins that hold the end of
+an SWR (`event_end_in_bin` = `same_kind`): mean z, and share beyond +/- 1.96.
+
+| Source of events | a, r | Case | KS beyond band | Lag 1 beyond band | Starts not at risk | End-bin cell |
+| --- | --- | --- | --- | --- | --- | --- |
+| continuous time (`ct`) | 1.0, 0.5 | true | 0.075 +/- 0.019 | 0.050 +/- 0.015 | 0.0000 | |
+| continuous time | 1.0, 0.5 | B5 | 0.000 | 0.045 +/- 0.015 | 0.0000 | -0.09; 0.005 |
+| continuous time | 1.0, 0.5 | B6 | 0.000 | 0.050 +/- 0.015 | 0.0000 | -0.09; 0.005 |
+| continuous time | 1.5, 0.3 | true | 0.115 +/- 0.023 | 0.070 +/- 0.018 | 0.0005 | |
+| continuous time | 1.5, 0.3 | B5 | 0.005 +/- 0.005 | 0.030 +/- 0.012 | 0.0005 | -0.08; 0.000 |
+| continuous time | 1.5, 0.3 | B6 | 0.000 | 0.030 +/- 0.012 | 0.0005 | -0.08; 0.000 |
+| project, 1 ms steps, no dead time | 1.0, 0.5 | true | 0.060 +/- 0.017 | 0.045 +/- 0.015 | 0.0000 | |
+| project, 1 ms steps, no dead time | 1.5, 0.3 | true | 0.060 +/- 0.017 | 0.050 +/- 0.015 | 0.0009 | |
+| project, 1 ms steps, 4 ms dead time | 1.0, 0.5 | true | 0.125 +/- 0.023 | 0.070 +/- 0.018 | 0.0000 | |
+| project, 1 ms steps, 4 ms dead time | 1.0, 0.5 | B5 | 0.000 | 0.020 +/- 0.010 | 0.0000 | -1.29; 0.180 |
+| project, 1 ms steps, 4 ms dead time | 1.0, 0.5 | B6 | 0.000 | 0.020 +/- 0.010 | 0.0000 | -1.29; 0.180 |
+| project, bin grid, no dead time | 1.0, 0.5 | true | 0.045 +/- 0.015 | 0.105 +/- 0.022 | 0.0000 | |
+| project, bin grid, no dead time | 1.5, 0.3 | true | 0.035 +/- 0.013 | 0.055 +/- 0.016 | 0.0015 | |
+| history at the left edge: continuous time | 1.0, 0.5 | true | 0.065 +/- 0.017 | 0.080 +/- 0.019 | 0.0000 | |
+| history at the left edge: continuous time | 1.5, 0.3 | true | 0.495 +/- 0.035 | 0.350 +/- 0.034 | 0.0005 | |
+| history at the left edge: project, bin grid, no dead time | 1.5, 0.3 | true (100) | 0.930 +/- 0.026 | 0.830 +/- 0.038 | 0.0014 | |
+| history at the left edge: project, 1 ms, 4 ms dead time | 1.0, 0.5 | true (40) | 0.025 +/- 0.025 | 0.025 +/- 0.025 | 0.0000 | |
+| history at the left edge: project, 1 ms, 4 ms dead time | 1.5, 0.3 | true (40) | 0.150 +/- 0.056 | 0.075 +/- 0.042 | 0.0000 | |
+
+How to read it:
+
+- The fitted history models are within the band (the fitted KS statistic is
+  conservative: about half its band on average), and the end-bin cell is
+  centered, under events drawn in continuous time.
+- The true model in the model's discrete form is above the nominal share at
+  `a` = 1.5 in continuous time (0.115): the model holds the kernel at its value
+  at each bin's first at-risk instant over the bin's at-risk time, and a kernel
+  that falls 5 % within 15 ms then gives a little too much rate right after
+  each event (with the kernel read at the middle of the at-risk time instead,
+  the share was 0.065 +/- 0.017 at `a` = 1.0 and 0.025 +/- 0.011 at 1.5 in an
+  earlier, stronger setting, `diagnose_ctsim*.txt`). The fitted curve takes
+  this in as an average over the bin.
+- A dead time after each end (the project simulator's `min_gap_s`, 4 ms, the
+  shortest gap in the real tables) is a refractory period the model does not
+  have: the true model's form is then beyond the band in 0.125, and the
+  fitted models show it in the end-bin cell (mean z -1.29), not in the KS
+  statistic. The real events have no gap shorter than 4 ms (design count),
+  so a real fit may show the same.
+- The rule before 2026-11-30 (history at the bins' left edges) fails clearly
+  where the kernel is strong at lag 0 (0.495 to 0.930); with a weak kernel
+  or the 4 ms dead time it is not seen by the KS statistic. The slow test
+  `test_series_checks.py::test_the_true_history_model_passes_under_continuous_time_draws`
+  pins the present rule on three continuous-time sessions (`a` = 1.5): the KS
+  statistic and the end-bin cell, which that older rule fails on each seed (its
+  end-bin z had mean +9.0 over 100 sessions, against -0.53 for the present
+  rule).
 
 `src/continuum_swr_replay/visualization/model_check_plots.py` draws the KS plot,
-the Q-Q plot, the rescaled-ISI autocorrelation and the cumulative residual of one
-fit.
+the Q-Q plot, the rescaled-interval autocorrelation and the cumulative residual
+of one fit.
 
 ## History checks
 

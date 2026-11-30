@@ -486,3 +486,13 @@ gam(is_swr ~ <terms>, family = binomial)
 | Q-rule-change | B6 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
 | Q-patch-switch | B6 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
 | joint | B6 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
+
+## Goodness of fit
+
+`analysis/replay_models/rate/series_checks.py` (`series_checks(fit, cohort)`) gives, for every unit
+of a fit of a model of the series, the time-rescaling test over the unit's at-risk bins and the
+residuals (observed less expected event starts) in cells along each covariate of the series,
+marked by whether the model has a term on it. Nothing is judged: the tables hold the statistic,
+the usual band and the counts. The method and its behavior for a correct model (simulation) are in
+[rate_models.md](rate_models.md), "Point-process checks", with the calibration of the history models under events drawn in
+continuous time. No real fit is checked yet.
