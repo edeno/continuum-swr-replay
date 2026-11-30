@@ -70,7 +70,10 @@ events too.
 Carey
 -----
 ``run_carey_detector`` runs ``Carey_candidate_detector``, which needs a
-ripple and a multiunit burst together, with the package defaults
+ripple and a multiunit burst together: the Hilbert configuration of the Carey
+et al. (2019) code, with its theta and single-channel rules, not the published
+detection (the differences are in the replay detection comparison overview,
+"Inventory 8, Carey"). It runs with the package defaults
 (``CAREY_SETTINGS``), the theta gate included. It is run on its own, not by
 ``run_swr_detectors``. It reads one ripple channel, the one the Zugaro rule
 chooses (``choose_carey_channel``), filtered from its raw LFP as the original

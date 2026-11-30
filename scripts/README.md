@@ -37,7 +37,7 @@ them importable.
 ## `detection/` — the event detectors (Part 1)
 - `run_artifact_detection.py` — the artifact mask of every epoch's CA1 data (`docs/design/2026-10-09-artifact-detection.md`).
 - `run_swr_detection.py` — the four SWR inventories (Kay, Karlsson, Yu, Zugaro) for every epoch, on shared CA1 inputs.
-- `run_carey_detection.py` — Carey's candidate detector, the fifth SWR definition, for every analyzed epoch.
+- `run_carey_detection.py` — the Hilbert configuration of the Carey et al. (2019) code, with its theta and single-channel rules (not the published detection; differences in `docs/design/replay_detection_comparison/overview.md`, "Inventory 8, Carey"), the fifth SWR definition, for every analyzed epoch.
 - `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode.
 - `sweep_memoryless_detection.py` — injected replays scored by both detectors; writes `paper/reported/inputs/detection/detection_sweep_summary.csv`.
 - `sweep_memoryless_controls.py` — the detectors on activity that is not one clean replay; writes `detection_controls_summary.csv` beside it.

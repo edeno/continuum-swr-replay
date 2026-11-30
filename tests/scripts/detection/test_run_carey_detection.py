@@ -648,8 +648,8 @@ def test_the_manifest_records_the_settings_and_the_epoch(tmp_path, driver):
     assert settings["ripple_channel_rule"] == CAREY_RIPPLE_CHANNEL_RULE
     assert settings["swr_run_id"] == paths.SWR_INVENTORY_RUN
     assert settings["artifacts"]["run_id"] is None
-    assert len(settings["adaptations"]) == 4
-    assert "tetrodes as units" in settings["configuration"]
+    assert len(settings["differences_from_published"]) == 7
+    assert "not the published detection" in settings["configuration"]
     assert {"ripple_detection_commit", "marks_rule", "grid"} <= set(settings)
     assert manifest["epochs"][IDENTIFIER]["status"] == "ok"
     assert (tmp_path / "logs" / f"{IDENTIFIER}_carey.log").exists()

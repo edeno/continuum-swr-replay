@@ -4,9 +4,13 @@
 ``Carey_candidate_detector`` from ``ripple_detection`` at its pinned commit, in
 the package's default Hilbert configuration with tetrodes as units, one ripple
 channel and the theta gate (``swr_detectors.CAREY_SETTINGS``), run by
-``run_carey_detector`` on the SWR runner's inputs. Its four adaptations of the
-published detector are recorded in the run's settings (``ADAPTATIONS``), with
-the rule a reader checks a run against (``swr_detectors.carey_rule``). Design:
+``run_carey_detector`` on the SWR runner's inputs. This is the Hilbert
+configuration of the Carey et al. (2019) code, with its theta and
+single-channel rules, not the published detection: its differences from the
+published method are recorded in the run's settings (``DIFFERENCES``) and
+listed in ``docs/design/replay_detection_comparison/overview.md`` ("Inventory 8,
+Carey"), with the rule a reader checks a run against
+(``swr_detectors.carey_rule``). Design:
 ``docs/design/replay_detection_comparison/03-inventory-comparison.md``.
 
 Per epoch:
@@ -151,19 +155,24 @@ PRODUCED_BY = produced_by(__file__)
 DESIGN_SPEC = "docs/design/replay_detection_comparison/03-inventory-comparison.md"
 
 CONFIGURATION = (
-    "the package's default Hilbert configuration of Carey_candidate_detector, "
-    "with tetrodes as units, one ripple channel and the theta gate"
+    "the Hilbert configuration of the Carey et al. (2019) code "
+    "(Carey_candidate_detector's default), with its theta gate and one ripple "
+    "channel; not the published detection"
 )
-ADAPTATIONS = (
-    "a tetrode's multiunit train is one unit",
-    "the Hilbert ripple score, not the published spectral one",
-    "one ripple channel chosen by the Zugaro rule (bz_GetBestRippleChan), not "
-    "the original's channel picked by hand; its raw LFP filtered at the "
-    "original's 140-250 Hz",
-    "the theta gate's z-score is over the run epoch's samples less the "
-    "unobserved ones, not over the whole recording",
+DIFFERENCES = (
+    "the ripple score is Hilbert band power (140-250 Hz, the code's Hilbert "
+    "option), not the spectral score from ripples picked by hand",
+    "the threshold rule is z 1 for bounds and 3 for the peak, not one cut at 4 "
+    "on the mean-0.5 scale",
+    "the scores and the theta z-score are normalized over the run epoch, not "
+    "over the whole recording with rest",
+    "a tetrode's multiunit train is one unit, not a sorted cell",
+    "the ripple channel is chosen by the Zugaro rule (bz_GetBestRippleChan), "
+    "not by hand",
+    "the LFP is at 1 kHz, not 2 kHz",
+    "the theta channel is the project's corpus callosum tetrode",
 )
-"""Where this run departs from the published detector."""
+"""Where this run departs from the published method (the overview's list)."""
 GRID = (
     "the stored band's own samples within the position span; each tetrode's "
     "spikes binned onto them by the MUA rule (tetrode_spike_counts); samples "
@@ -514,7 +523,7 @@ def run_settings(provenance: dict, artifact_run_id: str | None) -> dict:
             "detector": "Carey_candidate_detector",
             "configuration": CONFIGURATION,
             **carey_rule(),
-            "adaptations": ADAPTATIONS,
+            "differences_from_published": DIFFERENCES,
             "ripple_detection_commit": provenance["ripple_detection_commit"],
             "swr_run_id": paths.SWR_INVENTORY_RUN,
             "artifacts": {"run_id": artifact_run_id, "padding_s": PADDING_S},
