@@ -8,18 +8,18 @@ each bin's visit). Only the events are drawn; every other step is the
 pipeline's.
 
 In each visit the bins are laid from the first poke-in, as ``visit_timebins``
-lays them. By default the draw goes bin by bin: in a bin with left edge ``L``
-the rate of kind ``k`` per at-risk
+lays them. By default the draw goes bin by bin: in a bin whose first at-risk
+instant is ``L`` (its left edge, or the end of an event ongoing there) the
+rate of kind ``k`` per at-risk
 second is
 
     exp(log_rate[k] + sum_e self_k(L - end_e) + sum_e cross_k(L - end_e))
 
 over the past events ``e`` of the visit that ended at or before ``L`` within
 ``MAX_LAG_S`` (the first sum over those of kind ``k``, the second over those
-of the other kind): the model's form, constant inside the bin. A finer step
-(``step_s``, 1 ms) lets a past event act from its end, not from the next
-bin's left edge: the model's convention then differs from the draw's, and
-a kernel that changes within a bin is attenuated at the shortest lags. While an event
+of the other kind): the model's form, constant over the bin's at-risk time.
+A finer step (``step_s``, 1 ms) is the nearly continuous reference: the rate
+follows the lag within a bin, which the model resolves only to the bin. While an event
 of either kind is ongoing no event starts (the shared risk set); in the rest
 of the bin the starts are a Poisson process at the two rates, and a started
 event takes a duration drawn from a log-normal law. Events of one visit do
@@ -123,8 +123,9 @@ def _forward(
     duration: tuple[float, float],
 ) -> list[tuple[float, float, bool]]:
     """The events of one visit, drawn forward in time step by step: in each
-    step the rates are those of its left edge, and starts are a Poisson
-    process at those rates in the step's time after any ongoing event."""
+    step the rates are those of its first at-risk instant (its left edge, or
+    the end of an event ongoing there), and starts are a Poisson process at
+    those rates in the step's time after any ongoing event."""
     events: list[tuple[float, float, bool]] = []
     ends = {k: [] for k in KINDS}  # each kind's past ends in the visit
     ongoing = -np.inf
@@ -134,9 +135,9 @@ def _forward(
         right = departure if j == n_steps - 1 else left + step_s
         if ongoing >= right:
             continue
-        rate = _rates(planted, ends, left)
+        t = max(left, ongoing)  # the step's first at-risk instant
+        rate = _rates(planted, ends, t)
         total = rate.sum()
-        t = max(left, ongoing)
         while t < right:
             t += rng.exponential(1.0 / total)
             if t >= right:
