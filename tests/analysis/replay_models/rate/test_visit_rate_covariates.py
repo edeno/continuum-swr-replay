@@ -190,7 +190,7 @@ def test_each_question_term_builds_on_b4_and_adds_its_columns():
         names_of = list(vr.build_visit_rate_design(spec, rows, NEUTRAL).coef_names)
         assert names_of[: len(b4)] == b4
         added = names_of[len(b4) :]
-        expected = [n for term in spec.added for n in names[term]]
+        expected = [n for term in spec.added(vr.MODELS) for n in names[term]]
         assert all(
             any(a == e or a.startswith(f"{e}.") for e in expected) for a in added
         )

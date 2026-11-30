@@ -88,8 +88,7 @@ from continuum_swr_replay.intervals import intersect, subtract
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-from ..behavior.covariates.history import lagged_trial_rewards
-from ..behavior.covariates.history import prepare_port_experiences
+from ..behavior.covariates.history import lagged_trial_rewards, prepare_port_experiences
 from ..behavior.design_constants import RATE_BIN_S, REWARD_HISTORY_N_LAGS
 from ..constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
 
@@ -322,9 +321,7 @@ def visit_timebins(
         either kind that fills the bin before it;
         ``starts_not_at_risk_s`` lists their start times and
         ``n_starts_not_at_risk_by_reason`` counts them by ``stop_start``,
-        ``poke_in``, ``poke_out``, ``excluded_end`` and ``after_event``) and
-        ``n_stops_arrival_spanning`` (stops that contain a first poke-in after
-        their start, ``stop_start < arrival <= stop_end``).
+        ``poke_in``, ``poke_out``, ``excluded_end`` and ``after_event``).
 
     Raises
     ------
@@ -488,10 +485,6 @@ def visit_timebins(
 
     # The outcomes known at each bin's left edge.
     lags = lagged_trial_rewards(bin_start, port_experiences, REWARD_HISTORY_N_LAGS)
-    # A stop spans an arrival when a first poke-in lies in (stop_start, stop_end].
-    spans_arrival = np.searchsorted(arrival, stop_end, side="right") > np.searchsorted(
-        arrival, stop_start, side="right"
-    )
 
     out = pd.DataFrame(
         {
@@ -534,7 +527,6 @@ def visit_timebins(
     out.attrs["n_starts_not_at_risk_by_reason"] = {
         name: int((reason[lost] == name).sum()) for name in _NOT_AT_RISK_REASONS
     }
-    out.attrs["n_stops_arrival_spanning"] = int(spans_arrival.sum())
     return out
 
 
@@ -586,8 +578,8 @@ def past_events_in_visit(
         (boolean, no missing value), ``visit_context`` and
         ``well_visit_id``.
     max_lag_s : float
-        The longest lag from an event's end to the bin's left edge (s; finite,
-        >= 0).
+        The longest lag from an event's end to the bin's first at-risk instant
+        (``risk_start_s``; s, finite, >= 0).
 
     Returns
     -------

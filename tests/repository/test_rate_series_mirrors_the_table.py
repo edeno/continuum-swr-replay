@@ -38,7 +38,7 @@ def test_the_doc_mirrors_the_table_of_models() -> None:
         model = vr.MODELS[name]
         assert layer == model.layer, name
         assert parent == (model.parent or "-"), name
-        assert adds == f"`{' + '.join(model.added)}`", name
+        assert adds == f"`{' + '.join(model.added(vr.MODELS))}`", name
         is_built = all(vr.TERMS[t].build is not None for t in model.terms)
         assert built == ("yes" if is_built else "no"), name
         assert question == model.question, name

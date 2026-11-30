@@ -9,8 +9,8 @@ ongoing), each with base rate ``rate`` (per s) and self-excitation
 ``a exp(-lag / tau)`` on the log rate from the ends of the past events of its
 own kind in the same visit, within 5 s. Durations log-normal, median 60 ms,
 log-SD 0.5, at least 12 ms; visits log-normal, median 3 s, log-SD 0.5, at least
-0.2 s, 5 to 15 s apart. The generator is the one of an independent review of
-the history rule (2026-11-30). With ``(a, rate)`` = (1.0, 0.5) or (1.5, 0.3)
+0.2 s, 5 to 15 s apart. The generator does not share the model's bin grid,
+so it checks the history rule from outside. With ``(a, rate)`` = (1.0, 0.5) or (1.5, 0.3)
 and ``tau`` = 0.3 s it gives about 1 event per s and almost no start back to
 back with the end of the event before it (a bounded setting); larger kernels
 run away.

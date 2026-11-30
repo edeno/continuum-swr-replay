@@ -133,7 +133,7 @@ def test_the_table_has_the_three_layers() -> None:
         spec = vr.MODELS[name]
         assert spec.layer == "base" and spec.parent == before
         assert spec.terms[:-1] == vr.MODELS[before].terms
-        assert spec.added == spec.terms[-1:]
+        assert spec.added(vr.MODELS) == spec.terms[-1:]
     assert vr.MODELS["B3"].terms == ("session", "s(t_arr)", "rew", "s(t_arr, by = rew)")
     base_terms = vr.MODELS[vr.BASE].terms
     questions = {
@@ -151,7 +151,7 @@ def test_the_table_has_the_three_layers() -> None:
         assert spec.layer == "question" and spec.question
         assert spec.terms == (*base_terms, *added)
     assert vr.MODELS["Q-uncertainty-drift"].parent == "Q-drift"
-    assert vr.MODELS["Q-uncertainty-drift"].added == ("uncert",)
+    assert vr.MODELS["Q-uncertainty-drift"].added(vr.MODELS) == ("uncert",)
     assert all(
         vr.MODELS[n].parent == vr.BASE for n in questions if n != "Q-uncertainty-drift"
     )
@@ -216,7 +216,7 @@ def test_each_step_adds_exactly_its_term() -> None:
         spec = vr.MODELS[name]
         parent = _design(vr.MODELS[spec.parent].terms, rows)
         child = _design(spec.terms, rows)
-        (term,) = spec.added
+        (term,) = spec.added(vr.MODELS)
         assert child[: len(parent)] == parent
         added = child[len(parent) :]
         assert added and all(
@@ -583,6 +583,8 @@ def test_a_day_holds_its_animals_stiffness(fit_by) -> None:
             assert record.log_penalty[curve] == {
                 "set": "held from the animal's fit",
                 "log_penalty": animal.log_penalty[curve]["log_penalty"],
+                "at_boundary": animal.log_penalty[curve]["at_boundary"],
+                "search": animal.log_penalty[curve]["search"],
             }
             assert source["log_penalty"][curve] == animal.log_penalty[curve]
         assert record.status == CONVERGED
@@ -936,6 +938,131 @@ def test_the_lag_curve_needs_outcomes_that_vary() -> None:
     assert vr._lag_curve_identified([rows])
     same = rows.assign(**dict.fromkeys(vr.PAST_OUTCOME_COLUMNS, 0.5))
     assert not vr._lag_curve_identified([same])
+
+
+def test_a_unit_that_cannot_identify_the_lag_curve_is_not_fitted() -> None:
+    """A unit whose past outcomes are all the same in each session cannot
+    identify the reward-history curve: its record is a unit not fitted with
+    the reason ``lag_curve_not_identified`` and its rows counted (not a fit
+    of no rows); a unit with varied outcomes beside it is fitted."""
+    keys = [("rat0", "20200101", "02_r1"), ("rat1", "20200101", "02_r1")]
+    cohort = _planted_cohort(keys, n_visits=30, total=150.0, seed=9, bin_s=0.1)
+    same = cohort[keys[0]]
+    cohort[keys[0]] = vs.synthetic_cohort_rows(
+        same.rows.assign(**dict.fromkeys(vr.PAST_OUTCOME_COLUMNS, 0.5)), "SWR"
+    )
+    fit = vr.fit_visit_rate(
+        cohort, model=vr.on_b4("Q-history"), kind="SWR", settings=ANIMAL_FIT
+    )
+    first, second = fit.records
+    assert first.no_fit.startswith("lag_curve_not_identified")
+    assert first.n_rows == len(same.rows) and fit.design_of(first) is None
+    assert first.cohort_counts["bins_lag_curve_not_identified"] == len(same.rows)
+    assert second.status == CONVERGED and not second.no_fit
+    assert second.cohort_counts["bins_lag_curve_not_identified"] == 0
+    assert set(first.model_settings) == set(second.model_settings)
+
+
+def test_a_model_name_is_read_from_the_familys_table() -> None:
+    """The kind model's B6 adds both history curves to B4; fitted by name
+    with the kind family, the fit's model is the kind table's (parent B4),
+    and a name the kind table lacks (B5) is refused. A model given whole
+    under the name of another model of the table is refused."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        event_kind_model as ek,
+    )
+
+    session = simulate_session(("rat", "20200101", "02_r1"), n_visits=30, seed=2)
+    cohort = {
+        session.key: ek.kind_cohort_rows(
+            session.stop_table,
+            session.events,
+            session.port_experiences,
+            excluded_intervals=session.excluded_intervals,
+        )
+    }
+    fit = vr.fit_visit_rate(
+        cohort, model="B6", kind=ek.KIND, settings=ANIMAL_FIT, family=ek.KIND_FAMILY
+    )
+    assert fit.spec == ek.KIND_MODELS["B6"] and fit.spec.parent == "B4"
+    assert fit.records[0].model_settings["parent"] == "B4"
+    with pytest.raises(ValueError, match="must be one of"):
+        vr.fit_visit_rate(
+            cohort, model="B5", kind=ek.KIND, settings=ANIMAL_FIT, family=ek.KIND_FAMILY
+        )
+    with pytest.raises(ValueError, match="another model in this table"):
+        vr.fit_visit_rate(
+            cohort,
+            model=vr.MODELS["B6"],
+            kind=ek.KIND,
+            settings=ANIMAL_FIT,
+            family=ek.KIND_FAMILY,
+        )
+
+
+def test_a_model_has_the_series_rules() -> None:
+    """A model's layer is one of the three, its terms are terms of the
+    series, none repeated, the baseline first; what it adds is read against
+    the table it is given, which must hold its parent and not another model
+    of its name."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        event_kind_model as ek,
+    )
+
+    good = ("session", "s(t_arr)")
+    for layer, terms in (
+        ("bogus", good),
+        ("base", ("session", "nope")),
+        ("base", ("s(t_arr)",)),
+        ("base", ("s(t_arr)", "session")),
+        ("base", ("session", "s(t_arr)", "s(t_arr)")),
+    ):
+        with pytest.raises(ValueError):
+            vr.SeriesModel("X", layer, "q", terms, None)
+    kind_b6 = ek.KIND_MODELS["B6"]
+    assert set(kind_b6.added(ek.KIND_MODELS)) == {
+        vr.HISTORY_SELF_KEY,
+        vr.HISTORY_OTHER_KEY,
+    }
+    with pytest.raises(ValueError, match="another model"):
+        kind_b6.added(vr.MODELS)
+    orphan = vr.SeriesModel("X", "base", "q", good, "nowhere")
+    with pytest.raises(ValueError, match="not in the table"):
+        orphan.added(vr.MODELS)
+    assert vr.on_b4("Q-value").added(vr.MODELS) == (vr.VALUE_KEY,)
+
+
+def test_the_settings_keep_a_checked_copy_of_their_penalties() -> None:
+    """A held or start penalty must be a finite log penalty within the
+    bounds; the settings keep a copy that the caller's mapping cannot
+    change, compare equal to it and can be pickled."""
+    import pickle
+
+    for value in (np.nan, np.inf, 1e9, -1e9, True):
+        for name in ("held_log_penalties", "start_log_penalties"):
+            with pytest.raises(ValueError, match="finite log penalty"):
+                vr.VisitRateSettings(**{name: {vr.ARRIVAL_TERM: value}})
+    given = {vr.ARRIVAL_TERM: 3.0}
+    settings = vr.VisitRateSettings(held_log_penalties=given)
+    given[vr.ARRIVAL_TERM] = 5.0
+    given[vr.LEAVING_TERM] = 1.0
+    assert dict(settings.held_log_penalties) == {vr.ARRIVAL_TERM: 3.0}
+    assert settings == vr.VisitRateSettings(held_log_penalties={vr.ARRIVAL_TERM: 3})
+    with pytest.raises(TypeError):
+        settings.held_log_penalties[vr.ARRIVAL_TERM] = 4.0
+    assert pickle.loads(pickle.dumps(settings)) == settings
+
+
+def test_a_slope_the_model_lacks_reads_as_no_value() -> None:
+    """``slope_readings`` of a slope the model does not have gives NaN for
+    every unit (with the reason), as its docstring says, not an error."""
+    keys = [("rat", "20200101", "02_r1")]
+    cohort = _planted_cohort(keys, n_visits=20, total=100.0, seed=5, bin_s=0.1)
+    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL_FIT)
+    table = vr.slope_readings(fit, vr.VALUE)
+    assert len(table) == 1
+    assert np.isnan(table["per_bin_sd"]).all() and np.isnan(table["bin_sd"]).all()
+    assert table["why_no_value"].iloc[0] == f"the model has no {vr.VALUE}"
 
 
 def test_no_old_name_remains() -> None:

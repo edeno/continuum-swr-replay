@@ -75,11 +75,18 @@ def plain_rates(cohort: Mapping[SessionKey, CohortRows]) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        If the sessions are of more than one kind.
+        If the sessions are of more than one kind, or of a kind that is not
+        an event kind (the kind given an event has event rows, not bins: its
+        at-risk seconds would be counted once per event).
     """
     kinds = sorted({rows.kind for rows in cohort.values()})
     if len(kinds) != 1:
         raise ValueError(f"the sessions of one kind, not {kinds}")
+    if kinds[0] not in EVENT_KINDS:
+        raise ValueError(
+            f"the rows of an event kind ({sorted(EVENT_KINDS)}), whose rows are "
+            f"the at-risk bins; not {kinds[0]!r}"
+        )
     sessions = pd.DataFrame(
         [
             {**dict(zip(SESSION_COLUMNS, key, strict=True)), **_session_counts(r.rows)}

@@ -486,3 +486,18 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
     axes = [a for a in residual_axes(rows, set(), ANIMAL) if a.name == END_IN_BIN]
     end = residual_table(rows, axes).set_index("cell")
     assert abs(end.loc["same_kind", "standardized"]) < 3
+
+
+def test_a_fit_of_any_model_is_checked_by_its_model() -> None:
+    """The checks read the fit's model (``VisitRateFit.spec``), not its
+    name: a model given whole under a name that is no model of the table (a
+    drop-one model, for one) is checked on its own terms."""
+    cohort = _engine_cohort(n_visits=40)
+    spec = vr.SeriesModel(
+        "joint without everything", "joint", "q", ("session", "s(t_arr)"), "joint"
+    )
+    fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
+    assert fit.spec == spec and fit.model == spec.name
+    checks = series_checks(fit, cohort)
+    in_model = checks.residuals.groupby("axis")["in_model"].first()
+    assert in_model[vr.ARRIVAL] and not in_model[vr.LEAVING]

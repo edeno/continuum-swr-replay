@@ -438,7 +438,7 @@ Machine-readable scientific definitions for model-facing covariates.
 
 Shared port-experience validation for the history covariates.
 
-_No module-level public symbols._
+`prepare_port_experiences`
 
 ### `src/continuum_swr_replay/analysis/behavior/covariates/history/diagnostics.py`
 
@@ -620,7 +620,7 @@ The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 Penalty strengths by restricted maximum likelihood (REML), with exact derivatives.
 
-`FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `assemble_penalty`, `free_basis`, `reml_and_derivatives`, `pooled_reml`, `RefitEnd`, `SessionRefit`, `refit_session`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `assemble_penalty`, `free_basis`, `reml_and_derivatives`, `pooled_reml`, `RefitEnd`, `SessionRefit`, `refit_session`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
@@ -650,7 +650,7 @@ The support rule: whether a session's design can estimate a simple term.
 
 Model terms and the design they build, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `SessionDesign`, `Design`, `build_design`
+`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_name`, `SessionDesign`, `Design`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 
@@ -1572,7 +1572,7 @@ Which sessions of a rung pair can be compared by an information criterion.
 
 The event-history terms of the visit rate series (``B5``, ``B6``).
 
-`lag_lists`, `on_axis`, `with_empty_history`, `history_columns`, `history_smooth`, `history_cells`, `history_counts`
+`lag_lists`, `flat`, `on_axis`, `with_empty_history`, `history_columns`, `history_smooth`, `history_cells`, `past_event_ends`, `first_of_each_end`, `history_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_kind_model.py`
 
@@ -1585,12 +1585,6 @@ The kind given an event: a Bernoulli model of SWR against No SWR.
 The drop of the rate before leaving that the event rule alone gives.
 
 `bin_rooms`, `event_durations`, `lost_share`, `expected_drop`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/history_checks.py`
-
-Checks of the event-history columns of a rate design, on a generic bin frame.
-
-`lag_support`, `anchor_collinearity`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/model_checks.py`
 
@@ -1644,7 +1638,7 @@ The visit covariates of the rate series: one row per analyzed well visit.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `slope_bin_sd`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `VisitRateFit`, `held_from_animal`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `UnitNotFitted`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `slope_bin_sd`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `kept`, `unit_columns`, `VisitRateFit`, `held_from_animal`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 

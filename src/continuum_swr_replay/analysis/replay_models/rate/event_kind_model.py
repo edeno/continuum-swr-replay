@@ -157,7 +157,7 @@ __all__ = [
 ]
 
 #: The ``kind`` of a fit of the kind model and of its rows and records.
-KIND = "SWR given an event"
+KIND = vr.KIND_GIVEN_AN_EVENT
 #: The response: 1 for an SWR event, 0 for a No SWR event.
 KIND_RESPONSE = "is_swr"
 #: The history curve of a past SWR event (the series' "same kind" term on
@@ -188,8 +188,8 @@ def kind_cohort_rows(
     its SWR starts (``is_swr`` 1) and one for each of its No SWR starts
     (``is_swr`` 0), in the bins' order, with every column of the bin as the
     SWR rate's rows have it (so the series' "same kind" history is the past
-    SWR events). Each row's ``count`` (``visit_rate.RESPONSE``) is 1: one
-    event start.
+    SWR events) but the bin's count of starts (``visit_rate.RESPONSE``): each
+    row is one event start.
 
     Parameters
     ----------
@@ -246,8 +246,9 @@ def kind_cohort_rows(
     is_swr = np.concatenate([np.ones(n_swr.sum()), np.zeros(n_no_swr.sum())])
     order = np.lexsort((-is_swr, bin_of))
     rows = swr.iloc[bin_of[order]].reset_index(drop=True)
+    # each row is one event: the bin's count of SWR starts is not its column
+    rows = rows.drop(columns=[vr.RESPONSE])
     rows[KIND_RESPONSE] = is_swr[order]
-    rows[vr.RESPONSE] = 1.0
     counts = {
         "SWR": by_kind["SWR"].counts,
         "No SWR": by_kind["No SWR"].counts,
@@ -343,22 +344,6 @@ def kind_axis_counts(
     return out
 
 
-#: The kind given an event: Bernoulli on the events, no offset.
-KIND_FAMILY = vr.SeriesFamily(
-    name="event kind",
-    likelihood=Bernoulli(),
-    response=KIND_RESPONSE,
-    offset=False,
-    kinds=(KIND,),
-    axis_counts=kind_axis_counts,
-    axis_measures=("visits", "swr_events", "no_swr_events"),
-    history_measures=("pairs", "swr_events", "no_swr_events", "visits", "past_events"),
-    past_kind={PAST_SWR_TERM: "SWR", PAST_NO_SWR_TERM: "No SWR"},
-    needs_design_rows=True,
-    check_unit=_both_kinds,
-)
-
-
 #: The kind model's own question for each model (the rate series' models
 #: but B5; the history step B6 adds both history curves to B4).
 _KIND_QUESTIONS = {
@@ -404,6 +389,23 @@ def _kind_models() -> dict[str, vr.SeriesModel]:
 #: with the terms of the rate model of the same name and its own question;
 #: B6, the history step, has parent B4 and adds both history curves.
 KIND_MODELS: dict[str, vr.SeriesModel] = _kind_models()
+
+
+#: The kind given an event: Bernoulli on the events, no offset.
+KIND_FAMILY = vr.SeriesFamily(
+    name="event kind",
+    likelihood=Bernoulli(),
+    response=KIND_RESPONSE,
+    offset=False,
+    kinds=(KIND,),
+    axis_counts=kind_axis_counts,
+    axis_measures=("visits", "swr_events", "no_swr_events"),
+    history_measures=("pairs", "swr_events", "no_swr_events", "visits", "past_events"),
+    past_kind={PAST_SWR_TERM: "SWR", PAST_NO_SWR_TERM: "No SWR"},
+    models=KIND_MODELS,
+    event_count=None,
+    check_unit=_both_kinds,
+)
 
 
 def support_actions(fits: Mapping[str, vr.VisitRateFit]) -> pd.DataFrame:
@@ -494,7 +496,8 @@ def fit_event_kind(
     cohort : mapping of (animal, session_date, epoch) to CohortRows
         Each session's rows (:func:`kind_cohort_rows`).
     model : str or SeriesModel
-        A model of :data:`KIND_MODELS` (by name), or a model given whole.
+        A model of :data:`KIND_MODELS` (by name; the kind model has no B5),
+        or a model given whole.
     settings : VisitRateSettings
     table_sha256 : mapping of str to str, optional
     animal_fit : VisitRateFit, optional
@@ -506,13 +509,6 @@ def fit_event_kind(
     VisitRateFit
         ``kind`` :data:`KIND`, ``family`` :data:`KIND_FAMILY`.
     """
-    if isinstance(model, str):
-        if model not in KIND_MODELS:
-            raise ValueError(
-                f"model must be one of {list(KIND_MODELS)} (the kind model has no "
-                f"B5): {model!r}"
-            )
-        model = KIND_MODELS[model]
     return vr.fit_visit_rate(
         cohort,
         model=model,

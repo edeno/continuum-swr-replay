@@ -199,7 +199,7 @@ def test_the_rows_are_the_two_kinds_counted_starts() -> None:
     assert kind_rows.counts["rows"] == len(rows)
     assert kind_rows.counts["starts_swr"] == n_swr == int(rows[ek.KIND_RESPONSE].sum())
     assert kind_rows.counts["starts_no_swr"] == n_no_swr
-    assert (rows[vr.RESPONSE] == 1.0).all()
+    assert vr.RESPONSE not in rows  # each row is one event: no column of ones
     per_bin = rows.groupby("bin_start_s")[ek.KIND_RESPONSE].agg(["sum", "size"])
     counted = swr.rows.set_index("bin_start_s")[vr.RESPONSE]
     other = no_swr.rows.set_index("bin_start_s")[vr.RESPONSE]
@@ -219,7 +219,7 @@ def test_the_rows_are_the_two_kinds_counted_starts() -> None:
                 rows[column].iloc[i],
                 by_start.loc[rows["bin_start_s"].iloc[i], column],
             )
-    model_rows, _ = vr.model_rows(rows, "B6", ANIMAL_FIT)
+    model_rows, _ = vr.model_rows(rows, "B6", ANIMAL_FIT, ek.KIND_FAMILY)
     counts = ek.kind_axis_counts([model_rows], "B6", ANIMAL_FIT)
     arrival = counts[vr.ARRIVAL]
     assert sum(sum(v) for v in arrival["swr_events"].values()) == n_swr
@@ -346,15 +346,12 @@ def test_a_kind_other_than_the_kind_models_is_refused() -> None:
         vr.fit_visit_rate(
             _kind_cohort([session]), model="B0", kind="SWR", settings=ANIMAL_FIT
         )
-    with pytest.raises(ValueError, match="the kind model has no B5"):
+    with pytest.raises(ValueError, match=r"must be one of \['B0'.*'B4', 'B6'"):
         ek.fit_event_kind(_kind_cohort([session]), model="B5", settings=ANIMAL_FIT)
-    # the design's constants come from the bins: no cohort without them
-    events_only = {
-        k: vr.CohortRows(c.kind, c.rows, c.counts)
-        for k, c in _kind_cohort([session]).items()
-    }
-    with pytest.raises(ValueError, match="the event kind family needs them"):
-        ek.fit_event_kind(events_only, model="B0", settings=ANIMAL_FIT)
+    # the design's constants come from the bins: no kind rows without them
+    (rows,) = _kind_cohort([session]).values()
+    with pytest.raises(ValueError, match="design_rows are given exactly"):
+        vr.CohortRows(rows.kind, rows.rows, rows.counts)
 
 
 def test_a_day_refuses_an_animal_fit_of_another_family() -> None:
@@ -451,7 +448,10 @@ def test_the_kind_models_have_one_history_step() -> None:
     assert list(ek.KIND_MODELS) == [m for m in vr.MODELS if m != "B5"]
     b6 = ek.KIND_MODELS["B6"]
     assert b6.parent == "B4"
-    assert set(b6.added) == {"s(lag, by = H_self)", "s(lag, by = H_other)"}
+    assert set(b6.added(ek.KIND_MODELS)) == {
+        "s(lag, by = H_self)",
+        "s(lag, by = H_other)",
+    }
     for name, spec in ek.KIND_MODELS.items():
         assert spec.terms == vr.MODELS[name].terms, name
         assert spec.question != vr.MODELS[name].question, name

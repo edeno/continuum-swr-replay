@@ -91,7 +91,6 @@ from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
-from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import unit_summary
@@ -488,7 +487,7 @@ def score_rows(
         Empty, or why not: the fit's status or ``no_fit``, the session not in
         the fit, no baseline of the session in the fit, or a missing value.
     """
-    if record.no_fit or record.status != CONVERGED:
+    if not vr.kept(record):
         return None, f"fit {record.status}" + (
             f": {record.no_fit}" if record.no_fit else ""
         )
@@ -572,13 +571,15 @@ def _counts(rows: pd.DataFrame) -> dict:
 def _check_full_fit(
     full_fit: VisitRateFit, spec: SeriesModel, kind: str, settings: VisitRateSettings
 ) -> None:
-    if (full_fit.model, full_fit.kind, full_fit.settings) != (
-        spec.name,
+    if (full_fit.spec, full_fit.kind, full_fit.settings, full_fit.family) != (
+        spec,
         kind,
         replace(settings, fit_by="animal"),
+        vr.RATE_FAMILY,
     ):
         raise ValueError(
-            "full_fit must be the animal fit of the same model, kind and settings"
+            "full_fit must be the animal fit of the same model, kind and settings, "
+            "of the rate family"
         )
 
 
@@ -624,7 +625,7 @@ def fold_fit(
     chosen, _ = vr.held_from_animal(record, curves)
     user = dict(settings.held_log_penalties or {})
     chosen = {c: v for c, v in chosen.items() if c not in user}
-    if penalties == "held" and settings.fit_by != "animal":
+    if penalties == "held" and vr.PENALTY_RULES[settings.fit_by] == vr.HELD_RULE:
         return vr.fit_visit_rate(
             train, model=spec, kind=kind, settings=settings, animal_fit=full_fit
         )

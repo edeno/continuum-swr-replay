@@ -56,6 +56,7 @@ from .visit_rate import (
     LEAVING,
     RESPONSE,
     REWARD,
+    cell_index,
 )
 
 __all__ = [
@@ -390,6 +391,14 @@ def session_log_ratios(
     ----------
     sessions : pd.DataFrame
         The session columns, one row per session.
+    mean : float
+        The log ratio's mean over animals and sessions.
+    animal_sd : float
+        The SD of each animal's term.
+    session_sd : float
+        The SD of each session's term (within its animal).
+    seed : int
+        The seed of the one draw.
 
     Returns
     -------
@@ -460,10 +469,7 @@ class RateTable:
             (LEAVING, self.leaving_edges),
         ):
             value = rows[column].to_numpy(dtype=float)
-            index = np.searchsorted(edges, value, side="right") - 1
-            if np.any((index < 0) | (index >= edges.size - 1)):
-                raise ValueError(f"{column} outside the table's edges")
-            out.append(index)
+            out.append(cell_index(value, edges, name=column, beyond="refuse"))
         return _rewarded(rows).astype(int), out[0], out[1]
 
 

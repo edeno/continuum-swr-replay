@@ -36,5 +36,5 @@ def test_the_doc_mirrors_the_kind_models() -> None:
     for name, parent, adds, question in rows:
         model = ek.KIND_MODELS[name]
         assert parent == (model.parent or "-"), name
-        assert adds == f"`{' + '.join(model.added)}`", name
+        assert adds == f"`{' + '.join(model.added(ek.KIND_MODELS))}`", name
         assert question == model.question, name
