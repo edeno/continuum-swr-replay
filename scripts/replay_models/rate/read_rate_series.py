@@ -107,13 +107,10 @@ CURVE_TABLES = {
 }
 
 
-units_table = rs.units_table
-
-
 def reading_tables(fit: vr.VisitRateFit, seed: int) -> dict[str, pd.DataFrame]:
     """Every unit table of one fit (module docstring), by name."""
     terms = set(fit.spec.terms)
-    out = {"units": units_table(fit), "axis_counts": vst.axis_count_table(fit)}
+    out = {"units": rs.units_table(fit), "axis_counts": vst.axis_count_table(fit)}
     values = [
         vst.unit_estimands(fit, estimand, scale=scale)
         for estimand, (_, key) in vst.ESTIMANDS.items()
@@ -256,7 +253,7 @@ WORK = {"read": read_piece, "rates": rates_piece, "summarize": summarize_piece}
 def main(argv: Sequence[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else list(argv)
     args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
-    rs.start_stage(args)
+    rs.start_stage(args, "rate")
     counts = rs.run_stage(
         args.run_dir,
         args.stage,

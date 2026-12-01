@@ -305,9 +305,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser = rs.stage_parser(__doc__.splitlines()[0], STAGES)
     parser.add_argument("--collinearity", choices=COLLINEARITY, default="measure")
     args = parser.parse_args(argv)
-    plan = rs.start_stage(args)
-    if plan.family != FAMILY:
-        raise SystemExit(f"{args.run_dir} is a run of the {plan.family} series")
+    rs.start_stage(args, FAMILY)
     work = partial(WORK[args.stage], run_dir=args.run_dir)
     options = {}
     if args.stage == "fit":

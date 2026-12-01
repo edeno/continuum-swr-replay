@@ -339,9 +339,9 @@ def test_the_heldout_stage_fits_every_model_of_every_gain_by_default(tmp_path):
     _, models, _ = assess.heldout_settings(parsed)
     needed = {m for c in assess.rsc.COMPARISONS for m in (c.model, c.against)}
     assert needed <= set(models)
-    assert {"B6 with the slow curves", "joint without the slow curves"} <= needed
+    assert {"B7 with the slow curves", "joint without the slow curves"} <= needed
     assert {"rival", "group"} <= {c.reading for c in assess.rsc.COMPARISONS}
-    for name in ("B6 with the slow curves", "joint without the slow curves"):
+    for name in ("B7 with the slow curves", "joint without the slow curves"):
         assert assess.COMPARED[name] in assess.rsc.GROUP.values()
 
 

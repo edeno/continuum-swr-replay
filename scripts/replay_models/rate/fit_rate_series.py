@@ -70,7 +70,6 @@ Usage (from the repository root, with the data root set)::
 
 from __future__ import annotations
 
-import argparse
 import sys
 import time
 from collections.abc import Sequence
@@ -104,11 +103,6 @@ _COHORT: dict = {}
 #: The design cache of the last animal fitted (both kinds share it: their
 #: rows are the same bins), kept for the animal's next pieces.
 _DESIGNS: dict = {}
-
-
-def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
-    """The options of ``plan`` (``_rate_series_run.plan_parser``)."""
-    return rs.plan_parser(family)
 
 
 def make_plan(argv: Sequence[str]) -> Path:
@@ -401,7 +395,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "responses only; each term's entry says it was not computed).",
     )
     args = parser.parse_args(argv)
-    plan = rs.start_stage(args)
+    plan = rs.start_stage(args, "rate")
     options = {}
     work = partial(WORK[args.stage], run_dir=args.run_dir)
     if args.stage == "fit":

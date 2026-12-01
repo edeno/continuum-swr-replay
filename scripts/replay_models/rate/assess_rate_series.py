@@ -232,7 +232,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     rs.add_heldout_arguments(parser)
     args = parser.parse_args(argv)
     tag = heldout_settings(args)[2] if args.stage.startswith("heldout") else ""
-    rs.start_stage(args)
+    rs.start_stage(args, "rate")
     counts = rs.run_stage(
         args.run_dir,
         args.stage,

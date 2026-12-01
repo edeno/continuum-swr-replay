@@ -308,6 +308,11 @@ class Family:
         The ``analysis`` of its outputs' provenance.
     drawn_by : str
         The function that draws a simulated response, for the provenance.
+    response_help : str
+        What a simulated response of the family draws (the plan's help).
+    settings : tuple of str
+        The fields of ``VisitRateSettings`` a plan of the family sets (the
+        others keep their defaults).
     """
 
     name: str
@@ -318,6 +323,8 @@ class Family:
     root: Callable[[], Path]
     provenance_name: str
     drawn_by: str
+    response_help: str
+    settings: tuple[str, ...]
 
 
 def _content_models() -> Mapping:
@@ -357,6 +364,9 @@ FAMILIES: dict[str, Family] = {
         lambda: rate_series_root(),
         "visit_rate_series",
         "simulated_response.draw_session",
+        "events drawn forward on the real visits from a planted truth "
+        "(simulated_response)",
+        ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
     ),
     "content": Family(
         "content",
@@ -367,6 +377,9 @@ FAMILIES: dict[str, Family] = {
         lambda: content_series_root(),
         "content_series",
         "content_series_simulation.draw_response",
+        "each event's shares drawn on the real rows from a planted truth "
+        "(content_series_simulation)",
+        ("weak_prior_sd", "axis_constant_s"),
     ),
 }
 
@@ -1512,8 +1525,8 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
         "--response",
         type=partial(Response.parse, scenarios=spec.scenarios()),
         required=True,
-        help="'simulated:<scenario>:<seed>' (events drawn forward on the real visits "
-        "from a planted truth) or 'real'.",
+        help=f"'simulated:<scenario>:<seed>' ({spec.response_help}; a scenario of "
+        f"{list(spec.scenarios())}) or 'real'.",
     )
     parser.add_argument(ALLOW_REAL, action="store_true")
     parser.add_argument("--animals", nargs="*", default=None, help="Default: all.")
@@ -1530,19 +1543,18 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
         "--models",
         nargs="+",
         default=list(vr.MODELS if family == "rate" else spec.models()),
-        help="Models of the family's table (default: all; for the rate series "
-        "visit_rate.MODELS).",
+        help="Models of the family's table (default: all"
+        + ("; visit_rate.MODELS" if family == "rate" else "")
+        + ").",
     )
     parser.add_argument(
         "--fit-by", nargs="+", choices=list(FIT_BYS), default=list(FIT_BYS)
     )
-    parser.add_argument("--weak-prior-sd", type=float, default=vr.WEAK_PRIOR_SD)
-    parser.add_argument("--axis-constant-s", type=float, default=vr.AXIS_CONSTANT_S)
-    parser.add_argument(
-        "--history-axis-constant-s",
-        type=float,
-        default=vr.VisitRateSettings().history_axis_constant_s,
-    )
+    defaults = vr.VisitRateSettings()
+    for name in spec.settings:
+        parser.add_argument(
+            f"--{name.replace('_', '-')}", type=float, default=getattr(defaults, name)
+        )
     parser.add_argument(
         "--seed",
         type=int,
@@ -1555,8 +1567,13 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
         "--output-root",
         type=Path,
         default=None,
-        help="Default: the family's root under the data root "
-        "(paths.rate_series_root() for the rate series).",
+        help="Default: the family's root under the data root ("
+        + (
+            "paths.rate_series_root()"
+            if family == "rate"
+            else f"paths.{family}_series_root()"
+        )
+        + ").",
     )
     return parser
 
@@ -1613,11 +1630,7 @@ def make_plan(
         kinds=list(args.kinds),
         models=list(args.models),
         fit_bys=[f for f in FIT_BYS if f in args.fit_by],
-        settings={
-            "weak_prior_sd": args.weak_prior_sd,
-            "axis_constant_s": args.axis_constant_s,
-            "history_axis_constant_s": args.history_axis_constant_s,
-        },
+        settings={name: getattr(args, name) for name in FAMILIES[family].settings},
         seed=args.seed
         if args.seed is not None
         else (args.response.seed if args.response.simulated else 0),
@@ -1753,10 +1766,22 @@ def add_heldout_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def start_stage(args: argparse.Namespace) -> Plan:
-    """Read the plan, refuse the real response without the flag, and set
-    the device: the first steps of every stage command."""
+def start_stage(args: argparse.Namespace, family: str) -> Plan:
+    """Read the plan, refuse a run of another family than the calling
+    script's (``family``) and the real response without the flag, and set
+    the device: the first steps of every stage command.
+
+    Raises
+    ------
+    SystemExit
+        For a run of another family, or the real response without the flag.
+    """
     plan = read_plan(args.run_dir)
+    if plan.family != family:
+        raise SystemExit(
+            f"{args.run_dir} is a run of the {plan.family} series, not of the "
+            f"{family} series"
+        )
     require_response_allowed(plan.parsed_response, args.allow_real_response)
     require_code(plan, code_state())
     setup_device(args.device, args.gpu, args.mem_fraction, args.workers_per_gpu)

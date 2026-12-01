@@ -190,3 +190,75 @@ def test_the_launcher_runs_the_content_scripts(simulated, tmp_path, monkeypatch)
     monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(64)))
     with pytest.raises(SystemExit, match="does not have"):
         launch.main(["--run-dir", str(run_dir), "--stages", "rates"])
+
+
+@pytest.mark.parametrize(
+    ("script", "stage"),
+    [
+        ("fit_rate_series", "cohort"),
+        ("fit_rate_series", "fit"),
+        ("read_rate_series", "read"),
+        ("read_rate_series", "summarize"),
+        ("assess_rate_series", "heldout"),
+        ("assess_rate_series", "checks"),
+    ],
+)
+def test_each_rate_stage_refuses_a_content_run(simulated, tmp_path, script, stage):
+    import importlib
+
+    module = importlib.import_module(f"scripts.replay_models.rate.{script}")
+    run_dir = _plan(tmp_path, response="simulated:nothing:1")
+    with pytest.raises(SystemExit, match="a run of the content series"):
+        module.main([stage, "--run-dir", str(run_dir)])
+    assert not (run_dir / "pieces").exists()
+
+
+@pytest.mark.parametrize(
+    ("script", "stage"),
+    [(fit_script, "cohort"), (fit_script, "fit"), (read_script, "read")],
+)
+def test_each_content_stage_refuses_a_rate_run(tmp_path, monkeypatch, script, stage):
+    run_dir = rs.run_folder("t", rs.Response(False, 1, "nothing_planted"), tmp_path)
+    rs.write_plan(run_dir, _rate_plan())
+    monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
+    with pytest.raises(SystemExit, match="a run of the rate series"):
+        script.main([stage, "--run-dir", str(run_dir)])
+
+
+def _rate_plan() -> rs.Plan:
+    return rs.Plan(
+        run_id="t",
+        response="simulated:nothing_planted:1",
+        sessions={"chimi": [list(KEYS[0])]},
+        kinds=["swr"],
+        models=["B0"],
+        fit_bys=["animal"],
+        settings={},
+    )
+
+
+def test_a_plan_written_before_the_family_field_reads_as_a_rate_plan(tmp_path):
+    run_dir = rs.run_folder("t", rs.Response(False, 1, "nothing_planted"), tmp_path)
+    rs.write_plan(run_dir, _rate_plan())
+    path = rs.plan_path(run_dir)
+    record = json.loads(path.read_text())
+    del record["family"]
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    before = path.read_bytes()
+    plan = rs.read_plan(run_dir)
+    assert plan.family == "rate"
+    rs.write_plan(run_dir, plan)  # the same plan: accepted, the file kept
+    assert path.read_bytes() == before
+    assert [p.name for p in rs.pieces(plan, "fit")] == [
+        p.name for p in rs.pieces(_rate_plan(), "fit")
+    ]
+
+
+def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
+    with pytest.raises(SystemExit):
+        _plan(tmp_path, "--history-axis-constant-s", "0.02")
+    plan = rs.read_plan(_plan(tmp_path, "--axis-constant-s", "0.05"))
+    assert plan.settings == {"weak_prior_sd": 2.0, "axis_constant_s": 0.05}
+    help_text = rs.plan_parser("content").format_help()
+    assert "content_series_simulation" in help_text
+    assert "forward on the real visits" not in help_text
