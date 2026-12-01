@@ -34,6 +34,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_tables import prepare_data
+from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_noise as cn,
@@ -44,7 +45,6 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.decoding.identifiers import (
     format_epoch_identifier,

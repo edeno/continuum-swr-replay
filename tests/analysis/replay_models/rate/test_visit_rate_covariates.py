@@ -26,14 +26,6 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
-    AFTER_PATCH_SWITCH,
-    AFTER_RULE_CHANGE,
-    SINCE_PATCH_SWITCH,
-    SINCE_RULE_CHANGE,
-    UNCERTAINTY,
-    VALUE,
-)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     SCALES,
     axis_count_table,
@@ -41,6 +33,14 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     drift_curves,
     lag_curves,
     unit_estimands,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNCERTAINTY,
+    VALUE,
 )
 from tests.support._event_history_simulation import drawn_cohort
 from tests.support._visit_rate_cohorts import ANIMAL as NEUTRAL

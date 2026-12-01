@@ -2,7 +2,7 @@
 
 The readings of the content series (``content_series``) in the rate series'
 table shapes (``rate.visit_rate_statistics``), so that the readings over units
-of that module read these tables as they are:
+(``series_readings``) read these tables as they are:
 
 - each simple coefficient of a unit (:func:`unit_estimands`): a role level
   against another leaf arm, ``rew:cur``, the value and uncertainty slopes, the
@@ -13,14 +13,14 @@ of that module read these tables as they are:
   (``content_series.PER_DAY``), with the copies left out counted;
   :func:`day_levels` reads each day's copy.
 - each curve of a unit with its pointwise and simultaneous band, by the rate
-  series' one function (``visit_rate_statistics.unit_curve_rows``):
+  series' one function (``series_readings.unit_curve_rows``):
   :func:`clock_curves` (time since arrival and time until leaving, on the
   current arm's row), :func:`drift_curves`, :func:`lag_curves` (the arm's
   reward history over lags 1 to 10), :func:`recency_curves` (trials since the
   arm's last visit, other-leaf rows) and :func:`count_effect_curves` (the level
   after the change plus the curve).
 - over the animals for each kind and for SWR less No SWR, and the spread over
-  days: ``visit_rate_statistics.summarize_estimands``,
+  days: ``series_readings.summarize_estimands``,
   ``curve_over_animals`` and ``spread_over_days``, re-exported here.
 
 In the length-adjusted variant every reading is at ``len = 0`` (the event of
@@ -28,7 +28,7 @@ the cohort's median log duration): the length terms are plain products with
 ``len``, zero there, so a reading is the same contrast of the coefficients.
 
 Every value that cannot exist is NaN with its reason in ``why_no_value``
-(``visit_rate.NO_VALUE_REASONS``). The counts along each curve's axis
+(``series_form.NO_VALUE_REASONS``). The counts along each curve's axis
 (``content_series.axis_counts``, held in each record's ``cohort_counts``)
 are joined to each curve point: ``events`` and ``rows`` in the point's cell
 over the rows where the curve applies (NaN for a unit not fitted). Nothing
@@ -48,8 +48,8 @@ from continuum_swr_replay.analysis.regression.contrasts import (
 )
 from continuum_swr_replay.analysis.regression.terms import Design
 
-from ..rate import visit_rate as vr
-from ..rate import visit_rate_statistics as vs
+from .. import series_form as sf
+from .. import series_readings as sr
 from . import content_series as cs
 
 __all__ = [
@@ -68,9 +68,9 @@ __all__ = [
     "unit_estimands",
 ]
 
-summarize_estimands = vs.summarize_estimands
-curve_over_animals = vs.curve_over_animals
-spread_over_days = vs.spread_over_days
+summarize_estimands = sr.summarize_estimands
+curve_over_animals = sr.curve_over_animals
+spread_over_days = sr.spread_over_days
 
 
 def _slope_name(column: str) -> str:
@@ -156,9 +156,9 @@ def unit_estimands(
         copies = design.copies_of(name, record.coef_names) if design else []
         left = [n for n in copies if n in record.left_out]
         if design is None or not record.kept:
-            why = vr.fit_not_kept(record)
+            why = sf.fit_not_kept(record)
         elif name not in design.coef_names:
-            why = vr.term_left_out(record, key, name)
+            why = sf.term_left_out(record, key, name)
         else:
             contrast = coefficient_contrast(design.coef_names, (name,))
             value = evaluate_contrast(
@@ -174,17 +174,17 @@ def unit_estimands(
             estimate = value.estimate * factor
             variance = value.variance * factor**2
             if not np.isfinite(value.estimate):
-                why = vr.coefficient_left_out(record, copies or [name])
+                why = sf.coefficient_left_out(record, copies or [name])
             elif not np.isfinite(estimate):
-                why = vr.no_value(vr.VALUE_NOT_FINITE)
+                why = sf.no_value(sf.VALUE_NOT_FINITE)
             else:
                 why = ""
         rows.append(
             {
-                **vr.unit_columns(record),
+                **sf.unit_columns(record),
                 "kind": fit.kind,
                 "model": fit.model,
-                "settings": vs.settings_id(fit.settings),
+                "settings": sr.settings_id(fit.settings),
                 "estimand_id": estimand,
                 "scale": scale,
                 "estimate": estimate,
@@ -235,14 +235,14 @@ def day_levels(fit: cs.ContentSeriesFit, estimand: str) -> pd.DataFrame:
             why = ""
             if not np.isfinite(estimate):
                 estimate = variance = np.nan
-                why = vr.coefficient_left_out(record, [copy])
+                why = sf.coefficient_left_out(record, [copy])
             rows.append(
                 {
-                    **vr.unit_columns(record),
+                    **sf.unit_columns(record),
                     "session_date": copy.rsplit("/", 1)[1],
                     "kind": fit.kind,
                     "model": fit.model,
-                    "settings": vs.settings_id(fit.settings),
+                    "settings": sr.settings_id(fit.settings),
                     "estimand_id": estimand,
                     "estimate": estimate,
                     "variance": variance,
@@ -273,7 +273,7 @@ def _with_counts(
         parts.append(
             pd.DataFrame(
                 {
-                    **vr.unit_columns(record),
+                    **sf.unit_columns(record),
                     point: np.asarray(counted["grid"], dtype=float),
                     "events": counted["events"],
                     "rows": counted["rows"],
@@ -337,7 +337,7 @@ def curve_rows(design: Design, term: str) -> Callable[[np.ndarray], np.ndarray]:
 
 def _curve_name(key: str) -> str:
     """The design name of the one curve a term of the series builds."""
-    (name,) = vr.curve_terms(cs.TERMS[key].build(vr.VisitRateSettings()))
+    (name,) = sf.curve_terms(cs.TERMS[key].build(sf.VisitRateSettings()))
     return name
 
 
@@ -364,9 +364,9 @@ def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         if not _has(fit, key):
             continue
         term = _curve_name(key)
-        grid = vr.clock_grid(clock, fit.settings)
+        grid = sf.clock_grid(clock, fit.settings)
         axis = fit.settings.axis(grid)
-        table = vs.unit_curve_rows(
+        table = sr.unit_curve_rows(
             fit,
             lambda design, t=term, x=axis: curve_rows(design, t)(x),
             grid,
@@ -388,8 +388,8 @@ def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     if not _has(fit, cs.DRIFT_KEY):
         raise ValueError(f"model {fit.model} has no {cs.DRIFT_KEY}")
     term = _curve_name(cs.DRIFT_KEY)
-    grid = vr.drift_grid()
-    table = vs.unit_curve_rows(
+    grid = sf.drift_grid()
+    table = sr.unit_curve_rows(
         fit,
         lambda design: curve_rows(design, term)(grid),
         grid,
@@ -403,13 +403,15 @@ def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
 
 def lag_curve_rows(design: Design) -> np.ndarray:
     """The rows of the coefficient vector that give the arm's reward-history
-    curve ``f(log k)`` at each lag ``k`` of ``visit_rate.LAGS``: the log odds
-    ratio of an arm whose visit ``k`` back was rewarded against one whose
-    visit ``k`` back did not exist, half the step from an omission to a
-    reward (the coding +1/2, -1/2)."""
+    curve ``f(log k)`` at each lag ``k`` of ``series_form.LAGS``. The probe
+    sets ``R_arm`` at ``k`` to 1, so the row reads ``f(log k)`` itself: with
+    the coding +1/2 a reward, -1/2 an omission, that is the full step from
+    an omission to a reward ``k`` visits back (the log odds ratio of the
+    arm's share), twice the step from a visit that does not exist (0) to a
+    reward."""
     term = _curve_name(cs.HISTORY_KEY)
-    frame = _probe(design, len(vr.LAGS))
-    frame[list(cs.ARM_REWARD_LAGS)] = np.eye(len(vr.LAGS))
+    frame = _probe(design, len(sf.LAGS))
+    frame[list(cs.ARM_REWARD_LAGS)] = np.eye(len(sf.LAGS))
     return _term_rows(design, term, frame)
 
 
@@ -419,10 +421,10 @@ def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     if not _has(fit, cs.HISTORY_KEY):
         raise ValueError(f"model {fit.model} has no {cs.HISTORY_KEY}")
     term = _curve_name(cs.HISTORY_KEY)
-    table = vs.unit_curve_rows(
+    table = sr.unit_curve_rows(
         fit,
         lag_curve_rows,
-        np.asarray(vr.LAGS),
+        np.asarray(sf.LAGS),
         "lag",
         seed,
         (term,),
@@ -439,7 +441,7 @@ def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         raise ValueError(f"model {fit.model} has no {cs.RECENCY_KEY}")
     term = _curve_name(cs.RECENCY_KEY)
     grid = np.asarray(RECENCY_GRID, dtype=float)
-    table = vs.unit_curve_rows(
+    table = sr.unit_curve_rows(
         fit,
         lambda design: curve_rows(design, term)(np.log(grid)),
         grid,
@@ -462,7 +464,7 @@ def count_effect_curves(
     fit: cs.ContentSeriesFit, count: str, *, seed: int
 ) -> pd.DataFrame:
     """A count curve's total effect in each unit: the level where it applies
-    plus the curve, at each count of ``visit_rate.COUNT_GRID`` but the last
+    plus the curve, at each count of ``series_form.COUNT_GRID`` but the last
     (the log odds ratio of a row where the curve applies against the same row
     where it does not), the point column named ``count``, as
     ``visit_rate_statistics.count_effect_curves``.
@@ -482,11 +484,11 @@ def count_effect_curves(
         raise ValueError(f"model {fit.model} has no {key}")
     term = _curve_name(key)
     applies = cs.COUNT_APPLIES[count]
-    grid = np.asarray(vr.COUNT_GRID[:-1], dtype=float)
+    grid = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
 
     def rows(design: Design) -> np.ndarray:
         level = coefficient_contrast(design.coef_names, (applies,))
         return level[None, :] + curve_rows(design, term)(np.log1p(grid))
 
-    table = vs.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
+    table = sr.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
     return _with_counts(table, fit, count, count)

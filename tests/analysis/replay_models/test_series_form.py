@@ -1,0 +1,70 @@
+"""The form and the readings both behavior model series share
+(``series_form``, ``series_readings``): what the rate and the content
+families import from one place."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import (
+    visit_rate_statistics as vs,
+)
+
+
+def test_both_families_read_one_settings_one_grid_and_one_reader():
+    assert vr.VisitRateSettings is sf.VisitRateSettings
+    assert vr.clock_grid is sf.clock_grid and vr.LAGS is sf.LAGS
+    assert vs.curve_over_animals is sr.curve_over_animals
+    assert vs.unit_curve_rows is sr.unit_curve_rows
+    assert issubclass(vr.SeriesModel, sf.BaseSeriesModel)
+    assert issubclass(cs.ContentModel, sf.BaseSeriesModel)
+
+
+@pytest.mark.parametrize(
+    ("model", "terms", "message"),
+    [
+        (vr.SeriesModel, ("session", "nothing"), "terms not in the series"),
+        (vr.SeriesModel, ("s(t_arr)", "session"), "first term"),
+        (cs.ContentModel, (cs.ARM_SESSION_KEY, "s(trial)"), "terms not in"),
+        (cs.ContentModel, (cs.ROLE_KEY,), "first term"),
+        (cs.ContentModel, (cs.ARM_SESSION_KEY, cs.ROLE_KEY) * 2, "repeated"),
+    ],
+)
+def test_each_family_refuses_a_model_of_terms_it_does_not_have(model, terms, message):
+    with pytest.raises(ValueError, match=message):
+        model("m", "question", "?", terms, None)
+
+
+def test_a_model_of_another_layer_is_refused():
+    with pytest.raises(ValueError, match="layer"):
+        cs.ContentModel("m", "other", "?", (cs.ARM_SESSION_KEY,), None)
+
+
+def test_the_content_counts_are_summed_over_the_units():
+    curves = pd.DataFrame(
+        {
+            "animal": ["a1", "a2"] * 2,
+            "session_date": "",
+            "epoch": "",
+            "fit_by": "animal",
+            "kind": "SWR",
+            "model": "m",
+            "settings": "s",
+            "term": "t",
+            "point": [1.0, 1.0, 2.0, 2.0],
+            "estimate": [0.1, 0.3, 0.2, 0.4],
+            "why_no_value": "",
+            "events": [3, 4, 5, 6],
+            "rows": [27, 36, 45, 54],
+        }
+    )
+    over = sr.curve_over_animals(curves, n_draws=20, seed=0)
+    np.testing.assert_array_equal(over["events"], [7, 11])
+    np.testing.assert_array_equal(over["rows"], [63, 99])
+    np.testing.assert_allclose(over["estimate"], [0.2, 0.3])

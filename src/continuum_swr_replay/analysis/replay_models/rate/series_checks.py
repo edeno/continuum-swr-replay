@@ -96,6 +96,14 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from ..visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNCERTAINTY,
+    VALUE,
+)
 from . import event_history as eh
 from . import visit_rate as vr
 from .model_checks import (
@@ -105,14 +113,6 @@ from .model_checks import (
     binned_residuals,
     grid_hazard,
     time_rescaling_check,
-)
-from .visit_covariates import (
-    AFTER_PATCH_SWITCH,
-    AFTER_RULE_CHANGE,
-    SINCE_PATCH_SWITCH,
-    SINCE_RULE_CHANGE,
-    UNCERTAINTY,
-    VALUE,
 )
 
 __all__ = [

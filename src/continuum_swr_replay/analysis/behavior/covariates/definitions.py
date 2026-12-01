@@ -666,7 +666,7 @@ _DEFINITIONS.extend(
             clock=QueryClock.GOAL_ARRIVAL,
             availability=Availability.POST_CHOICE,
             support="every well visit",
-            producer="replay_models.rate.visit_covariates.visits_since_patch_entry",
+            producer="replay_models.visit_covariates.visits_since_patch_entry",
             window="the session's port experiences up to this one",
             missingness="none",
         ),

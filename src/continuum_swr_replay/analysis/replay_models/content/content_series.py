@@ -44,7 +44,7 @@ and the roles are those of ``role_content`` (``check_candidates``,
 for the event's visit (the visit that holds the event's start, so an event
 that crosses its visit's final poke-out takes that visit's values):
 
-- ``rew``: ``rate.visit_rate.outcome_columns`` at the event's start (1 from
+- ``rew``: ``series_form.outcome_columns`` at the event's start (1 from
   the pump onset of a rewarded visit on, else 0); ``trial``: the visit's
   place among the session's port experiences, from the same function;
 - ``t_arr``, ``t_leave``: the time from the visit's first poke-in to the
@@ -52,7 +52,7 @@ that crosses its visit's final poke-out takes that visit's values):
   (the event-arm table's clocks, checked against the port experiences);
 - ``since_rule_change``, ``since_patch_switch`` and their flags (after the
   session's first real change or switch): the rate series' visit table
-  (``rate.visit_covariates.visit_covariates``), joined on the visit by
+  (``visit_covariates.visit_covariates``), joined on the visit by
   ``attach_visit_covariates``.
 
 The arm-level covariates:
@@ -66,7 +66,7 @@ The arm-level covariates:
   most recent earlier visit to this arm's well in the session (the current
   visit is not counted), +1/2 a reward, -1/2 an omission, 0 where there is no
   such visit and on the trunk rows (the rate series' coding of its reward
-  history, ``visit_rate.outcome_columns``); ten lags, as the rate series'
+  history, ``series_form.outcome_columns``); ten lags, as the rate series'
   reward-history curve;
 - ``value_arm``, ``uncert_arm``: the behavior model's belief about this arm's
   well before the outcome (the event-arm table's candidate-arm belief mean and
@@ -132,8 +132,8 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
 
 from ...behavior.covariates.history import prepare_port_experiences
 from .. import declared_tests as dt
-from ..rate import visit_rate as vr
-from ..rate.visit_covariates import (
+from .. import series_form as sf
+from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
@@ -180,15 +180,15 @@ UNIT = rc.UNIT
 ARM = rc.ARM
 ROLE = rc.ROLE
 KIND = rc.KIND
-VISIT = vr.UNIT
+VISIT = sf.UNIT
 
 #: The event-level covariates of the rate series (their columns there).
-REWARD = vr.REWARD
-ARRIVAL = vr.ARRIVAL
-LEAVING = vr.LEAVING
-TRIAL = vr.TRIAL
-LOG_ARRIVAL = vr.LOG_ARRIVAL
-LOG_LEAVING = vr.LOG_LEAVING
+REWARD = sf.REWARD
+ARRIVAL = sf.ARRIVAL
+LEAVING = sf.LEAVING
+TRIAL = sf.TRIAL
+LOG_ARRIVAL = sf.LOG_ARRIVAL
+LOG_LEAVING = sf.LOG_LEAVING
 
 #: The arm indicators: 1 on the current arm's row, on the other-leaf rows, on
 #: the six arms that end in a well.
@@ -200,7 +200,7 @@ REW_X_CUR = "rew_x_cur"
 #: 1 on the leaf arms of the patch the animal left at its last patch switch.
 LEFT_PATCH = "left_patch"
 #: The outcomes of the arm's own earlier visits, lag 1 the most recent.
-ARM_REWARD_LAGS: tuple[str, ...] = tuple(f"arm_reward_lag_{k}" for k in vr.LAGS)
+ARM_REWARD_LAGS: tuple[str, ...] = tuple(f"arm_reward_lag_{k}" for k in sf.LAGS)
 #: The belief about the arm's well before the outcome (leaf rows).
 VALUE_ARM = "reward_belief_mean_candidate_arm_preoutcome"
 UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
@@ -222,7 +222,7 @@ COUNT_APPLIES: dict[str, str] = {
     SINCE_RULE_CHANGE: RULE_CHANGE_APPLIES,
     SINCE_PATCH_SWITCH: PATCH_SWITCH_APPLIES,
 }
-LOG_COUNT = vr.LOG_COUNT
+LOG_COUNT = sf.LOG_COUNT
 #: The length products of the role levels: ``len`` on the rows of a role.
 LEN_X_ROLE: dict[str, str] = {
     role: f"len_x_{role}" for role in ("current", "previous", "trunk")
@@ -265,13 +265,13 @@ def _indicator(column: str) -> Category:
     return Category(column, (0, 1), 0, "none")
 
 
-def _clock_smooth(clock: str, settings: vr.VisitRateSettings) -> Smooth:
+def _clock_smooth(clock: str, settings: sf.VisitRateSettings) -> Smooth:
     """A clock's curve on the current arm's row, on the rate series' log axis
     and basis."""
-    lo, hi, n_basis = vr.CLOCK_BASES[clock]
+    lo, hi, n_basis = sf.CLOCK_BASES[clock]
     lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
     return Smooth(
-        vr._LOG_COLUMN[clock],
+        sf.LOG_CLOCK[clock],
         float(lo_axis),
         float(hi_axis),
         n_basis,
@@ -281,11 +281,11 @@ def _clock_smooth(clock: str, settings: vr.VisitRateSettings) -> Smooth:
     )
 
 
-def _count_smooth(count: str, settings: vr.VisitRateSettings) -> list[Term]:
+def _count_smooth(count: str, settings: sf.VisitRateSettings) -> list[Term]:
     """A count curve where it applies (``COUNT_APPLIES``), after its level
     (a 0/1 slope with the weak penalty), as the rate series' count curves:
     the curve sums to zero over the rows where it applies."""
-    lo, hi, n_basis = vr.COUNT_BASES[count]
+    lo, hi, n_basis = sf.COUNT_BASES[count]
     applies = COUNT_APPLIES[count]
     return [
         Slope(applies, settings.weak_log_penalty),
@@ -301,24 +301,24 @@ def _count_smooth(count: str, settings: vr.VisitRateSettings) -> list[Term]:
     ]
 
 
-def _leaf_slope(column: str, settings: vr.VisitRateSettings) -> Slope:
+def _leaf_slope(column: str, settings: sf.VisitRateSettings) -> Slope:
     """One slope fitted on the leaf rows (the trunk rows carry no value),
     per SD of the column over the unit's leaf rows."""
     return Slope(column, settings.weak_log_penalty, by=_indicator(LEAF), levels=(1,))
 
 
-#: Every term of the series, by its key (``visit_rate.TermDefinition``).
-TERMS: dict[str, vr.TermDefinition] = {
+#: Every term of the series, by its key (``series_form.TermDefinition``).
+TERMS: dict[str, sf.TermDefinition] = {
     t.key: t
     for t in (
-        vr.TermDefinition(
+        sf.TermDefinition(
             ARM_SESSION_KEY,
             "one effect for each arm in each session (the arm category, copied "
             "per session; not penalized)",
             reads=(ARM,),
             build=lambda settings: [Category(ARM, ALL_ARMS, ALL_ARMS[0], "none")],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             ROLE_KEY,
             "the role levels: current and previous against another leaf arm "
             "(the trunk level is uncoded: on the trunk arms it is the arm "
@@ -334,27 +334,27 @@ TERMS: dict[str, vr.TermDefinition] = {
                 )
             ],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             ARRIVAL_KEY,
             "a curve over time since the first poke-in on the current arm's row",
             reads=(ARRIVAL, CUR),
             build=lambda settings: [_clock_smooth(ARRIVAL, settings)],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             REW_X_CUR_KEY,
             "this visit's outcome from the pump onset on, on the current arm's "
             "row (the weak penalty)",
             reads=(REW_X_CUR,),
             build=lambda settings: [Slope(REW_X_CUR, settings.weak_log_penalty)],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             LEAVING_KEY,
             "a curve over time until the final poke-out on the current arm's row",
             reads=(LEAVING, CUR),
             build=lambda settings: [_clock_smooth(LEAVING, settings)],
             descriptive=True,
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             HISTORY_KEY,
             "a curve over the outcomes of the arm's own last ten earlier visits, "
             "lag 1 the most recent",
@@ -362,22 +362,22 @@ TERMS: dict[str, vr.TermDefinition] = {
             build=lambda settings: [
                 LinearFunctional(
                     ARM_REWARD_LAGS,
-                    vr.LAGS,
+                    sf.LAGS,
                     0.0,
-                    float(np.log(vr.LAGS[-1])),
-                    vr.LAG_N_BASIS,
+                    float(np.log(sf.LAGS[-1])),
+                    sf.LAG_N_BASIS,
                     _START,
                 )
             ],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             VALUE_KEY,
             "the belief mean of the arm's well before the outcome (leaf rows; "
             "the weak penalty)",
             reads=(VALUE_ARM, LEAF),
             build=lambda settings: [_leaf_slope(VALUE_ARM, settings)],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             RECENCY_KEY,
             "a curve over log trials since the arm's well was last visited, on "
             "the other-leaf rows",
@@ -392,14 +392,14 @@ TERMS: dict[str, vr.TermDefinition] = {
                 )
             ],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             NEVER_KEY,
             "never visited so far in the session, on the other-leaf rows (the "
             "weak penalty)",
             reads=(NEVER_X_OTH,),
             build=lambda settings: [Slope(NEVER_X_OTH, settings.weak_log_penalty)],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             DRIFT_KEY,
             "a drift over the session on the current arm's row: a curve over "
             "the visit's place among the session's port experiences",
@@ -407,29 +407,29 @@ TERMS: dict[str, vr.TermDefinition] = {
             build=lambda settings: [
                 Smooth(
                     TRIAL,
-                    *vr.DRIFT_BASIS[:2],
-                    vr.DRIFT_BASIS[2],
+                    *sf.DRIFT_BASIS[:2],
+                    sf.DRIFT_BASIS[2],
                     _START,
                     by=_indicator(CUR),
                     levels=(1,),
                 )
             ],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             UNCERTAINTY_KEY,
             "the belief variance of the arm's well before the outcome (leaf "
             "rows; the weak penalty)",
             reads=(UNCERT_ARM, LEAF),
             build=lambda settings: [_leaf_slope(UNCERT_ARM, settings)],
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             PATCH_SWITCH_KEY,
             "a level and a curve over the visits since the patch switch, on the "
             "leaf arms of the patch just left",
             reads=(SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES),
             build=lambda settings: _count_smooth(SINCE_PATCH_SWITCH, settings),
         ),
-        vr.TermDefinition(
+        sf.TermDefinition(
             RULE_CHANGE_KEY,
             "a level and a curve over the trials since the reward rule changed, "
             "on the current arm's row",
@@ -459,21 +459,16 @@ def _length_product(column: str) -> str:
 
 
 @dataclass(frozen=True)
-class ContentModel(vr.SeriesModel):
-    """One model of the content series: the rate series' form
-    (``visit_rate.SeriesModel``: name, layer, question, terms, parent), its
-    terms keys of :data:`TERMS` (and :data:`LEN_KEY`), ``arm:session`` first."""
+class ContentModel(sf.BaseSeriesModel):
+    """One model of the content series (``series_form.BaseSeriesModel``:
+    name, layer, question, terms, parent), its terms keys of :data:`TERMS`
+    (and :data:`LEN_KEY`), ``arm:session`` first."""
 
-    def __post_init__(self) -> None:
-        if self.layer not in vr.LAYERS:
-            raise ValueError(f"{self.name}: layer must be one of {vr.LAYERS}")
-        unknown = [t for t in self.terms if t not in TERMS and t != LEN_KEY]
-        if unknown:
-            raise ValueError(f"{self.name}: terms not in the series: {unknown}")
-        if len(set(self.terms)) != len(self.terms):
-            raise ValueError(f"{self.name}: a term is repeated: {self.terms}")
-        if not self.terms or self.terms[0] != ARM_SESSION_KEY:
-            raise ValueError(f"{self.name}: the first term must be {ARM_SESSION_KEY!r}")
+    def known_terms(self) -> set[str]:
+        return {*TERMS, LEN_KEY}
+
+    def first_term(self) -> str:
+        return ARM_SESSION_KEY
 
 
 _BASE_STEPS = (
@@ -622,7 +617,7 @@ LENGTH_ADJUSTED: dict[str, ContentModel] = {
 }
 
 
-def _length_terms(built: Sequence[Term], settings: vr.VisitRateSettings) -> list[Term]:
+def _length_terms(built: Sequence[Term], settings: sf.VisitRateSettings) -> list[Term]:
     """The length terms of a model whose other terms are ``built``: ``len`` on
     the current and the previous role's rows (the weak penalty) and on the
     trunk rows (not penalized: the trunk level itself is the arm effect), and
@@ -639,7 +634,7 @@ def _length_terms(built: Sequence[Term], settings: vr.VisitRateSettings) -> list
 
 
 def model_terms(
-    model: str | ContentModel, settings: vr.VisitRateSettings
+    model: str | ContentModel, settings: sf.VisitRateSettings
 ) -> list[Term]:
     """A model's regression terms (:data:`TERMS` of each key, in order; the
     length terms last), with a curve of ``settings.held_log_penalties`` at
@@ -658,7 +653,7 @@ def model_terms(
             out += TERMS[key].build(settings)
     if LEN_KEY in spec.terms:
         out += _length_terms(out, settings)
-    names = vr._names(out)
+    names = sf.term_curve_names(out)
     held = dict(settings.held_log_penalties or {})
     start = dict(settings.start_log_penalties or {})
     for what, given in (("held_log_penalties", held), ("start_log_penalties", start)):
@@ -729,7 +724,7 @@ def refuse_event_level_columns(design: Design, rows: pd.DataFrame) -> None:
 
 
 def build_content_design(
-    model: str | ContentModel, rows: pd.DataFrame, settings: vr.VisitRateSettings
+    model: str | ContentModel, rows: pd.DataFrame, settings: sf.VisitRateSettings
 ) -> Design:
     """A model's design on the rows given (one unit's rows after
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
@@ -894,12 +889,12 @@ def _session_covariates(
         raise ValueError("an event's well_visit_id is not a port experience")
     visit = visit.astype(np.int64)
     start = table["event_start_s"].to_numpy(dtype=float)
-    outcome = vr.outcome_columns(
-        pd.DataFrame({vr.UNIT: visit, "bin_start_s": start}, index=table.index),
+    outcome = sf.outcome_columns(
+        pd.DataFrame({sf.UNIT: visit, "bin_start_s": start}, index=table.index),
         port_experiences,
     )
     current = table["occupancy_well_arm"].to_numpy(dtype=float)
-    well_arm = np.asarray(WELL_ARMS, dtype=float)[outcome[vr.WELL].to_numpy()]
+    well_arm = np.asarray(WELL_ARMS, dtype=float)[outcome[sf.WELL].to_numpy()]
     if not np.array_equal(well_arm, current):
         raise ValueError(
             "an event's current arm is not the arm of its visit's well: the "
@@ -955,7 +950,7 @@ def content_rows(
         Each session's port experiences (the rate series reads the same).
     visits : pd.DataFrame
         The rate series' visit covariates of the sessions
-        (``rate.visit_covariates.visit_covariates`` of each session's bins,
+        (``visit_covariates.visit_covariates`` of each session's bins,
         concatenated): one row per analyzed visit.
     contexts : str or sequence of str
         The ``visit_context`` labels kept (``select_visit_context``).
@@ -1106,7 +1101,7 @@ def _missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
 def unit_rows(
     sessions: Mapping[SessionKey, pd.DataFrame],
     model: str | ContentModel,
-    settings: vr.VisitRateSettings,
+    settings: sf.VisitRateSettings,
 ) -> tuple[dict[SessionKey, pd.DataFrame], dict]:
     """One unit's rows ready for its design (module docstring).
 
@@ -1213,7 +1208,7 @@ def _cells(
         on = part if where is None else part[part[where] == 1]
         if not len(on):
             continue
-        cell = vr.cell_index(values_of(on), edges, name=name)
+        cell = sf.cell_index(values_of(on), edges, name=name)
         rows += np.bincount(cell, minlength=n)
         pairs = pd.DataFrame({"cell": cell, "event": on[UNIT].to_numpy()})
         per = pairs.drop_duplicates().groupby("cell").size()
@@ -1229,19 +1224,19 @@ def _cells(
 def axis_counts(
     sessions: Sequence[pd.DataFrame],
     model: str | ContentModel,
-    settings: vr.VisitRateSettings,
+    settings: sf.VisitRateSettings,
 ) -> dict[str, dict]:
     """The data along each curve's axis in one unit of the fit: at each grid
     point, the events and the rows in the point's cell, over the rows where
     the curve applies. No response is read and nothing is judged.
 
-    The cells: a clock's (``visit_rate.clock_cells``) on the current arm's
-    rows; the visit index's (``visit_rate.drift_grid``, each cell from a
+    The cells: a clock's (``series_form.clock_cells``) on the current arm's
+    rows; the visit index's (``series_form.drift_grid``, each cell from a
     point to the next) on the current arm's rows; at each lag ``k``, the rows
     whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0); the recency
     grid's (:data:`RECENCY_GRID`, edges half way between points on the log
     axis) on the other-leaf rows of an arm visited before; a count's
-    (``visit_rate.COUNT_GRID``) on the rows where its curve applies.
+    (``series_form.COUNT_GRID``) on the rows where its curve applies.
 
     Parameters
     ----------
@@ -1262,7 +1257,7 @@ def axis_counts(
     out: dict[str, dict] = {}
     for key, clock in ((ARRIVAL_KEY, ARRIVAL), (LEAVING_KEY, LEAVING)):
         if key in terms:
-            points, edges = vr.clock_cells(clock, settings)
+            points, edges = sf.clock_cells(clock, settings)
             out[clock] = _cells(
                 sessions,
                 CUR,
@@ -1272,7 +1267,7 @@ def axis_counts(
                 clock,
             )
     if DRIFT_KEY in terms:
-        grid = vr.drift_grid()
+        grid = sf.drift_grid()
         out[TRIAL] = _cells(
             sessions,
             CUR,
@@ -1282,7 +1277,7 @@ def axis_counts(
             TRIAL,
         )
     if HISTORY_KEY in terms:
-        lags = np.asarray(vr.LAGS, dtype=float)
+        lags = np.asarray(sf.LAGS, dtype=float)
         events, rows = [], []
         for column in ARM_REWARD_LAGS:
             at = [part[part[column] != 0] for part in sessions]
@@ -1314,7 +1309,7 @@ def axis_counts(
         (PATCH_SWITCH_KEY, SINCE_PATCH_SWITCH),
     ):
         if key in terms:
-            edges = np.asarray(vr.COUNT_GRID, dtype=float)
+            edges = np.asarray(sf.COUNT_GRID, dtype=float)
             out[count] = _cells(
                 sessions,
                 COUNT_APPLIES[count],
@@ -1353,7 +1348,7 @@ class ContentSeriesFit(NamedTuple):
 
     spec: ContentModel
     kind: str
-    settings: vr.VisitRateSettings
+    settings: sf.VisitRateSettings
     designs: dict[tuple, Design | None]
     records: list[FitRecord]
     animal_fit: ContentSeriesFit | None = None
@@ -1368,8 +1363,8 @@ class ContentSeriesFit(NamedTuple):
         return self.designs[record.unit_key]
 
 
-def _curve_names(spec: ContentModel, settings: vr.VisitRateSettings) -> tuple:
-    return vr.curve_terms(model_terms(spec, settings))
+def _curve_names(spec: ContentModel, settings: sf.VisitRateSettings) -> tuple:
+    return sf.curve_terms(model_terms(spec, settings))
 
 
 def fit_content_series(
@@ -1377,7 +1372,7 @@ def fit_content_series(
     *,
     model: str | ContentModel,
     kind: str,
-    settings: vr.VisitRateSettings,
+    settings: sf.VisitRateSettings,
     animal_fit: ContentSeriesFit | None = None,
     table_sha256: Mapping[str, str] | None = None,
     collinearity: bool = True,

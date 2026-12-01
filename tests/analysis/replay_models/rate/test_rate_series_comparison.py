@@ -34,7 +34,7 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_simulation as vs,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,

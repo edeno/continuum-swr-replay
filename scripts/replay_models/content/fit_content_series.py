@@ -70,7 +70,7 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (  # noqa: E402
     visit_covariates,
 )
 from continuum_swr_replay.runs.io import json_ready  # noqa: E402

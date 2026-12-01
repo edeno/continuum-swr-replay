@@ -87,8 +87,8 @@ from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
-from ...behavior.covariates.history import prepare_port_experiences
-from ..covariate_timing import assert_predictor_timing
+from ..behavior.covariates.history import prepare_port_experiences
+from .covariate_timing import assert_predictor_timing
 
 __all__ = [
     "AFTER_PATCH_SWITCH",

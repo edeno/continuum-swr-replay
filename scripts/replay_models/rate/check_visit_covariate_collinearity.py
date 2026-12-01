@@ -5,7 +5,7 @@ For every session of the canonical stop table, lays the in-visit bins
 (``replay_models.visit_design.visit_timebins`` with no events: the behavior
 only), keeps them by ``select_visit_context`` (the analyzed visits: those
 with a bin), and gives each visit its covariates
-(``replay_models.rate.visit_covariates.visit_covariates``, from
+(``replay_models.visit_covariates.visit_covariates``, from
 ``qvals_table`` and the session's port experiences, read from the
 behavioral-context cache only) and its outcome, ten earlier outcomes and
 visit index (``visit_rate.outcome_columns`` at the visit's first bin, the
@@ -75,7 +75,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate impor
     model_curve_bases,
     recording_day_index,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,

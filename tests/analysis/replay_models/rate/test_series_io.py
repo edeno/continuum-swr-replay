@@ -13,11 +13,11 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
     unit_estimands,
 )
+from continuum_swr_replay.analysis.replay_models.visit_covariates import VALUE
 from tests.support._event_history_simulation import simulate_session
 from tests.support._visit_rate_cohorts import with_visit_covariates
 

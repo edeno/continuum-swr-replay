@@ -61,10 +61,13 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.terms import SmoothSum
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
 
+from ..series_form import (
+    HISTORY_AXIS_CONSTANT_S,
+    HISTORY_AXIS_CONSTANT_SENSITIVITY_S,
+)
 from ..visit_design import EVENT_KINDS, past_events_in_visit
 
 __all__ = [
@@ -102,11 +105,6 @@ MAX_LAG_S = 5.0
 #: time after an event starts there (``parameters.NON_LOCAL_DEAD_TIME_S``). The
 #: lower end of the history curves' lag axis.
 MIN_LAG_S = NON_LOCAL_DEAD_TIME_S
-
-#: The constant ``c`` of the lag axis ``log(lag + c)`` (s): one bin (the
-#: author's number), with the sensitivity pair beside it.
-HISTORY_AXIS_CONSTANT_S = RATE_BIN_S
-HISTORY_AXIS_CONSTANT_SENSITIVITY_S: tuple[float, float] = (0.0075, 0.03)
 
 #: The number of basis functions of each history curve over ``[log(MIN_LAG_S
 #: + c), log(MAX_LAG_S + c)]`` before the constraint at MAX_LAG_S (one fewer

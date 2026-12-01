@@ -9,7 +9,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     SERIES_COLUMNS,

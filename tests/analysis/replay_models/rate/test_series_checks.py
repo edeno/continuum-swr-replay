@@ -26,7 +26,7 @@ from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
     residual_table,
     series_checks,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
+from continuum_swr_replay.analysis.replay_models.visit_covariates import VALUE
 from tests.support._event_history_simulation import (
     Planted,
     drawn_cohort,

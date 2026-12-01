@@ -9,7 +9,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import DAY
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     VALUE,
     VISIT_COVARIATES,
     check_in_visit_timing,

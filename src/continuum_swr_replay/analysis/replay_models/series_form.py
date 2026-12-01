@@ -1,0 +1,699 @@
+"""The form both behavior model series share: the rate series
+(``rate.visit_rate``) and the content series (``content.content_series``).
+
+What a series is made of, whatever its response: the visit's columns and
+their log axes, the curves' bases and the grids they are read on, the
+settings of a series (:class:`VisitRateSettings`), a term's definition
+(:class:`TermDefinition`), a model of the table (:class:`BaseSeriesModel`),
+each visit's outcome columns (:func:`outcome_columns`), and why a unit has no
+value of a reading (:data:`NO_VALUE_REASONS`). The readings over units are in
+``series_readings``. The families import these from here and do not import
+each other.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
+)
+from continuum_swr_replay.analysis.behavior.design_constants import (
+    RATE_BIN_S,
+    REWARD_HISTORY_N_LAGS,
+)
+from continuum_swr_replay.analysis.regression.constants import check_log_penalty
+from continuum_swr_replay.analysis.regression.record import FitRecord
+from continuum_swr_replay.analysis.regression.terms import (
+    LinearFunctional,
+    Smooth,
+    SmoothSum,
+    Term,
+    design_names,
+    log_penalty_from_prior_sd,
+    term_name,
+)
+from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
+
+from .fit_by import BEHAVIOR_FIT_BY
+from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
+from .visit_covariates import TRIAL as _VISIT_INDEX
+
+__all__ = [
+    "ARRIVAL",
+    "AXIS_CONSTANT_S",
+    "AXIS_CONSTANT_SENSITIVITY_S",
+    "BaseSeriesModel",
+    "cell_index",
+    "CLOCK_BASES",
+    "clock_cells",
+    "clock_grid",
+    "CLOCK_GRID_POINTS",
+    "COEFFICIENT_LEFT_OUT",
+    "coefficient_left_out",
+    "COUNT_BASES",
+    "COUNT_GRID",
+    "curve_terms",
+    "DRIFT_BASIS",
+    "drift_grid",
+    "DRIFT_GRID_STEP",
+    "FIT_NOT_KEPT",
+    "fit_not_kept",
+    "HISTORY_AXIS_CONSTANT_S",
+    "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
+    "LAG_N_BASIS",
+    "LAGS",
+    "LAYERS",
+    "LEAVING",
+    "LOG_ARRIVAL",
+    "LOG_CLOCK",
+    "LOG_COUNT",
+    "LOG_LEAVING",
+    "no_value",
+    "no_value_reason",
+    "NO_VALUE_REASONS",
+    "NO_VISIT_SD",
+    "NOT_IN_MODEL",
+    "outcome_columns",
+    "PAST_OUTCOME_COLUMNS",
+    "PAST_STATES",
+    "REWARD",
+    "STATES",
+    "term_curve_names",
+    "TERM_LEFT_OUT",
+    "term_left_out",
+    "TermDefinition",
+    "TRIAL",
+    "UNIT",
+    "unit_columns",
+    "VALUE_NOT_FINITE",
+    "VISIT_REWARDED",
+    "VisitRateSettings",
+    "WEAK_PRIOR_SD",
+    "WEAK_PRIOR_SD_SENSITIVITY",
+    "WELL",
+]
+
+# --- The columns -------------------------------------------------------------
+
+#: Time since the first poke-in of the visit (s).
+ARRIVAL = "time_since_visit_start_s"
+#: Time until the final poke-out of the visit (s); counts down.
+LEAVING = "time_until_visit_end_s"
+#: This visit's outcome from the moment it is known: 1 from the pump onset of
+#: a rewarded visit on, else 0 (:func:`outcome_columns`).
+REWARD = "reward_this_visit"
+#: Whether the bin's visit is rewarded (1) or not (0), from its first bin on:
+#: no model reads it; the counts tell the bins before a pump onset from those
+#: of a visit with no reward by it.
+VISIT_REWARDED = "visit_rewarded"
+#: The outcomes of the ten visits before this one, lag 1 the visit before:
+#: +1/2 a reward, -1/2 an omission, 0 an outcome that does not exist (before
+#: the session's first visits), so "unknown" is halfway between the two.
+PAST_OUTCOME_COLUMNS: tuple[str, ...] = tuple(
+    f"past_visit_reward_lag_{j}" for j in range(1, REWARD_HISTORY_N_LAGS + 1)
+)
+#: The visit's place among the session's port experiences (0 the initial
+#: one): the axis of the drift over the session (``visit_covariates.TRIAL``;
+#: :func:`outcome_columns` makes it).
+TRIAL = _VISIT_INDEX
+
+
+#: The visit's well (the port of its port experience, 0 to 5), the same in
+#: every bin of the visit (:func:`outcome_columns`).
+WELL = "visit_well"
+
+
+#: The unit of the support rule: the well visit.
+UNIT = "well_visit_id"
+
+
+#: The columns of the clocks on the log axis (the families' unit steps add them).
+LOG_ARRIVAL = "log_time_since_visit_start"
+LOG_LEAVING = "log_time_until_visit_end"
+#: Each clock's column on the log axis.
+LOG_CLOCK = {ARRIVAL: LOG_ARRIVAL, LEAVING: LOG_LEAVING}
+
+
+# --- The bases -------------------------------------------------------------
+
+#: The constant ``c`` of the log axis ``log(t + c)`` of the curves over time
+#: (s): the default, with the sensitivity pair beside it.
+AXIS_CONSTANT_S = 0.1
+AXIS_CONSTANT_SENSITIVITY_S: tuple[float, float] = (0.05, 0.25)
+
+#: Each clock's range (s) and number of basis functions. The knots are evenly
+#: spaced on the log axis between ``log(lo + c)`` and ``log(hi + c)``; beyond
+#: ``hi`` a clock is clamped (the curve is flat there).
+CLOCK_BASES: dict[str, tuple[float, float, int]] = {
+    ARRIVAL: (0.0, 20.0, 43),
+    LEAVING: (0.0, 3.0, 33),
+}
+
+#: The reward-history curve over the last ten outcomes: basis functions over
+#: ``[log 1, log 10]``.
+LAG_N_BASIS = 8
+#: The lags of the reward history (1 the visit before).
+LAGS: tuple[int, ...] = tuple(range(1, REWARD_HISTORY_N_LAGS + 1))
+
+#: The drift over the session: the visit index's range and number of basis
+#: functions (beyond the range the curve is flat), the knots 20 visits apart.
+#: The range is the author's number, chosen from the range of the real
+#: covariates (a design count; see the dated decision record): it holds the
+#: largest visit index of the analyzed visits.
+DRIFT_BASIS: tuple[float, float, int] = (0.0, 300.0, 18)
+
+#: The two curves over a count of trials or visits, by the count's column:
+#: the count's range and the number of basis functions. The axis is
+#: ``log(1 + n)`` with the knots even on it (the author's choice, as for log
+#: time: most visits and any fast change are in the first few trials); beyond
+#: ``hi`` the count is clamped (the curve is flat). The range is chosen from
+#: the range of the real covariates (a design count; see the dated decision
+#: record): few analyzed visits are beyond it.
+COUNT_BASES: dict[str, tuple[float, float, int]] = {
+    SINCE_RULE_CHANGE: (0.0, 100.0, 12),
+    SINCE_PATCH_SWITCH: (0.0, 100.0, 12),
+}
+#: Each count's column on the axis ``log(1 + n)`` (the families' unit steps).
+LOG_COUNT: dict[str, str] = {
+    SINCE_RULE_CHANGE: "log1p_trials_since_block_change",
+    SINCE_PATCH_SWITCH: "log1p_visits_since_patch_entry",
+}
+
+
+#: DECIDED (lead, 2026-11-23): the weak penalty on ``rew`` and on every
+#: simple coefficient that is read, a Normal prior of mean 0 and this SD (the
+#: author's value under the lead's "pick a penalty that's reasonable"). An SD
+#: of 2 says that a rate ratio within a factor of about 50 either way is
+#: plausible (``exp(1.96 * 2)``). The log penalty is ``log(1 / SD^2)``
+#: (``terms.log_penalty_from_prior_sd``).
+WEAK_PRIOR_SD = 2.0
+#: The stiffer and looser prior SDs reported beside :data:`WEAK_PRIOR_SD`.
+WEAK_PRIOR_SD_SENSITIVITY: tuple[float, float] = (1.0, 4.0)
+
+
+#: The constant ``c`` of the history curves' lag axis ``log(lag + c)`` (s):
+#: one bin (the author's number), with the sensitivity pair beside it
+#: (``rate.event_history``).
+HISTORY_AXIS_CONSTANT_S = RATE_BIN_S
+HISTORY_AXIS_CONSTANT_SENSITIVITY_S: tuple[float, float] = (0.0075, 0.03)
+
+
+class _ReadOnly(Mapping):
+    """A read-only copy of a mapping of str to float (a setting's penalties):
+    it can be pickled and compared with any mapping."""
+
+    def __init__(self, given: Mapping[str, float]) -> None:
+        self._items = tuple((str(k), float(v)) for k, v in given.items())
+
+    def __getitem__(self, key: str) -> float:
+        for k, v in self._items:
+            if k == key:
+                return v
+        raise KeyError(key)
+
+    def __iter__(self):
+        return (k for k, _ in self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def __hash__(self) -> int:
+        return hash(frozenset(self._items))
+
+    def __repr__(self) -> str:
+        return repr(dict(self._items))
+
+
+@dataclass(frozen=True)
+class VisitRateSettings:
+    """One choice of each setting of the series.
+
+    Attributes
+    ----------
+    weak_prior_sd : float
+        The weak penalty's prior SD: :data:`WEAK_PRIOR_SD`, or one of
+        :data:`WEAK_PRIOR_SD_SENSITIVITY` (any positive value).
+    axis_constant_s : float
+        The constant ``c`` of the log axis (s): :data:`AXIS_CONSTANT_S`, or
+        one of :data:`AXIS_CONSTANT_SENSITIVITY_S` (any positive value).
+    history_axis_constant_s : float
+        The constant ``c`` of the history curves' lag axis ``log(lag + c)``
+        (s): :data:`HISTORY_AXIS_CONSTANT_S`, or one of
+        :data:`HISTORY_AXIS_CONSTANT_SENSITIVITY_S` (any positive
+        value).
+    fit_by : {"day", "animal", "session"}
+        The unit of the fit, one for each run: one of
+        ``fit_by.BEHAVIOR_FIT_BY`` (the first is the default); ``"session"``
+        is the earlier design, kept for the validation and for comparison.
+    held_log_penalties : mapping of str to float or None
+        Curve (its design name, such as ``visit_rate.ARRIVAL_TERM``) -> a log
+        penalty held at this value in every unit, in place of the value REML
+        chooses: for example a penalty taken from another fit. None: every
+        curve's penalty is chosen in each unit. Kept as a read-only copy;
+        each value must be finite and inside ``LOG_PENALTY_BOUNDS``.
+    start_log_penalties : mapping of str to float or None
+        Curve -> the log penalty its REML search starts from (a warm start,
+        for example the value another fit chose); REML still chooses it. A
+        held curve is held. None: every search starts from the default. As
+        ``held_log_penalties``, a checked read-only copy.
+    """
+
+    weak_prior_sd: float = WEAK_PRIOR_SD
+    axis_constant_s: float = AXIS_CONSTANT_S
+    history_axis_constant_s: float = HISTORY_AXIS_CONSTANT_S
+    fit_by: FitBy = BEHAVIOR_FIT_BY[0]
+    held_log_penalties: Mapping[str, float] | None = None
+    start_log_penalties: Mapping[str, float] | None = None
+
+    def __post_init__(self) -> None:
+        if not (np.isfinite(self.weak_prior_sd) and self.weak_prior_sd > 0):
+            raise ValueError(f"weak_prior_sd must be positive: {self.weak_prior_sd}")
+        for name in ("axis_constant_s", "history_axis_constant_s"):
+            value = getattr(self, name)
+            if not (np.isfinite(value) and value > 0):
+                raise ValueError(f"{name} must be positive: {value}")
+        fit_by_columns(self.fit_by)
+        for name in ("held_log_penalties", "start_log_penalties"):
+            given = getattr(self, name)
+            if given is None:
+                continue
+            for curve, value in given.items():
+                check_log_penalty(value, f"{name}[{curve!r}]")
+            # a read-only copy: the caller's mapping can change after this
+            object.__setattr__(self, name, _ReadOnly(given))
+
+    @property
+    def weak_log_penalty(self) -> float:
+        """The weak penalty's log penalty, ``log(1 / SD^2)``."""
+        return log_penalty_from_prior_sd(self.weak_prior_sd)
+
+    def axis(self, t: np.ndarray) -> np.ndarray:
+        """Seconds on a clock -> the log axis, ``log(t + c)``."""
+        return np.log(np.asarray(t, dtype=float) + self.axis_constant_s)
+
+
+# --- The terms -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TermDefinition:
+    """One term of the series.
+
+    Attributes
+    ----------
+    key : str
+        The term in mgcv notation, as the table of models names it.
+    description : str
+    reads : tuple of str
+        The cohort rows' columns it reads; a row missing one is not in the
+        rows of a model that has the term.
+    build : callable or None
+        ``settings -> list of regression terms``; None for a term that is not
+        built yet.
+    missing : str
+        What is not built yet (empty for a built term).
+    descriptive : bool
+        The term references the future (a clock that counts down): it is
+        checked with ``descriptive=True``, and the model describes.
+    """
+
+    key: str
+    description: str
+    reads: tuple[str, ...] = ()
+    build: Callable[[VisitRateSettings], list[Term]] | None = None
+    missing: str = ""
+    descriptive: bool = False
+
+    def __post_init__(self) -> None:
+        if (self.build is None) == (not self.missing):
+            raise ValueError(
+                f"term {self.key!r}: a build or what is missing, one of the two"
+            )
+
+
+#: The layers of the series.
+LAYERS: tuple[str, ...] = ("base", "question", "joint")
+
+
+@dataclass(frozen=True)
+class BaseSeriesModel:
+    """One model of a series (the rate series' ``visit_rate.SeriesModel``,
+    the content series' ``content_series.ContentModel``).
+
+    Attributes
+    ----------
+    name : str
+    layer : {"base", "question", "joint"}
+    question : str
+    terms : tuple of str
+        Its terms, keys of the family's table of terms, the family's first
+        term first (:meth:`first_term`).
+    parent : str or None
+        The model it adds to: for a step of the base, the step before; for a
+        question's model, the base (or the model it is built on); for the
+        joint model, the base. None for the first step of the base.
+    """
+
+    name: str
+    layer: Literal["base", "question", "joint"]
+    question: str
+    terms: tuple[str, ...]
+    parent: str | None
+
+    def known_terms(self) -> Collection[str]:
+        """The keys a model of the family may have."""
+        raise NotImplementedError
+
+    def first_term(self) -> str:
+        """The key every model of the family starts with (its baseline)."""
+        raise NotImplementedError
+
+    def __post_init__(self) -> None:
+        if self.layer not in LAYERS:
+            raise ValueError(f"{self.name}: layer must be one of {LAYERS}")
+        known = self.known_terms()
+        unknown = [t for t in self.terms if t not in known]
+        if unknown:
+            raise ValueError(f"{self.name}: terms not in the series: {unknown}")
+        if len(set(self.terms)) != len(self.terms):
+            raise ValueError(f"{self.name}: a term is repeated: {self.terms}")
+        first = self.first_term()
+        if not self.terms or self.terms[0] != first:
+            raise ValueError(f"{self.name}: the first term must be {first!r}")
+
+    def added(self, table: Mapping[str, BaseSeriesModel]) -> tuple[str, ...]:
+        """The terms it has that its parent has not, the parent read from
+        ``table`` (the table the model belongs to, or for a model built on
+        one, the table its parent is in).
+
+        Raises
+        ------
+        ValueError
+            If the parent is not in ``table``, or ``table`` holds another
+            model of this name (the model is not of that table).
+        """
+        if self.name in table and table[self.name] != self:
+            raise ValueError(f"{self.name} of this table is another model")
+        if self.parent is None:
+            return self.terms
+        if self.parent not in table:
+            raise ValueError(
+                f"{self.name}: its parent {self.parent} is not in the table"
+            )
+        before = set(table[self.parent].terms)
+        return tuple(t for t in self.terms if t not in before)
+
+
+def term_curve_names(terms: Sequence[Term]) -> list[str | None]:
+    """Each term's design name for a curve (``terms.design_names``: a smooth
+    fitted for at most one level, a lag functional, a history curve); None
+    for the others."""
+    out: list[str | None] = []
+    for t in terms:
+        if isinstance(t, LinearFunctional | SmoothSum | Smooth):
+            names = design_names(t)
+            if len(names) != 1:
+                raise ValueError(f"{term_name(t)}: a curve of the series has one level")
+            out.append(names[0])
+        else:
+            out.append(None)
+    return out
+
+
+def curve_terms(terms: Sequence[Term]) -> tuple[str, ...]:
+    """The design names of the curves among ``terms`` (smooths, lag
+    functionals and history curves), in order."""
+    return tuple(name for name in term_curve_names(terms) if name is not None)
+
+
+#: The number of points of each clock's grid (:func:`clock_cells`): even on
+#: the log axis, so dense in the first second.
+CLOCK_GRID_POINTS: dict[str, int] = {ARRIVAL: 40, LEAVING: 30}
+
+#: The step of the drift's grid (visits).
+DRIFT_GRID_STEP = 10
+
+#: The cells of a count curve's counts (trials or visits): cell ``j`` is
+#: ``[COUNT_GRID[j], COUNT_GRID[j + 1])``, even on ``log(1 + n)`` near
+#: enough; the last also holds the counts beyond.
+COUNT_GRID: tuple[int, ...] = (0, 1, 2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100)
+
+#: The states of a bin the counts along a time axis tell apart: a visit with
+#: no reward; a rewarded visit before its pump onset (``rew`` 0); a rewarded
+#: visit from its pump onset on (``rew`` 1).
+STATES: tuple[str, ...] = ("omission", "rewarded_before_pump", "rewarded_after_pump")
+
+#: The states of a past outcome on the reward history's axis.
+PAST_STATES: dict[float, str] = {-0.5: "omission", 0.5: "rewarded", 0.0: "unknown"}
+
+
+def clock_cells(
+    clock: str, settings: VisitRateSettings
+) -> tuple[np.ndarray, np.ndarray]:
+    """A clock's grid and cells (s): :data:`CLOCK_GRID_POINTS` cells even on
+    the log axis ``log(t + c)`` from the clock's range's start to its end
+    (:data:`CLOCK_BASES`), each point the cell's middle on that axis.
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+        Where the curves are given (s); none at 0.
+    edges : np.ndarray, shape (n_points + 1,)
+        The cells' edges (s): cell ``j`` is ``[edges[j], edges[j + 1])``; the
+        last cell also holds the rows beyond the range (where the clock is
+        clamped and the curve is flat).
+    """
+    lo, hi, _ = CLOCK_BASES[clock]
+    c = settings.axis_constant_s
+    on_axis = np.linspace(np.log(lo + c), np.log(hi + c), CLOCK_GRID_POINTS[clock] + 1)
+    edges = np.exp(on_axis) - c
+    edges[0], edges[-1] = lo, hi
+    points = np.exp((on_axis[:-1] + on_axis[1:]) / 2) - c
+    return points, edges
+
+
+def clock_grid(clock: str, settings: VisitRateSettings) -> np.ndarray:
+    """The points of a clock's grid (s) (:func:`clock_cells`)."""
+    return clock_cells(clock, settings)[0]
+
+
+def drift_grid() -> np.ndarray:
+    """The drift's grid (visits): :data:`DRIFT_GRID_STEP` steps over its
+    range (:data:`DRIFT_BASIS`); cell ``j`` runs from point ``j`` to point
+    ``j + 1``, the last also holds the visits beyond."""
+    lo, hi, _ = DRIFT_BASIS
+    return np.arange(lo, hi + 1e-9, DRIFT_GRID_STEP)
+
+
+def cell_index(
+    values: np.ndarray,
+    edges: np.ndarray,
+    *,
+    name: str,
+    beyond: Literal["last", "refuse"] = "last",
+) -> np.ndarray:
+    """Each value's cell: cell ``j`` is ``[edges[j], edges[j + 1])``. The one
+    rule by which a value is put in a cell of a grid (the axis counts, the
+    residual cells of the checks, the event rule's drop, a rate table).
+
+    Parameters
+    ----------
+    values : np.ndarray, shape (n_values,)
+    edges : np.ndarray, shape (n_cells + 1,)
+        Increasing; the last may be ``inf``.
+    name : str
+        The values' name, for the message.
+    beyond : {"last", "refuse"}
+        A value at or beyond the last edge: in the last cell (``"last"``, a
+        clock clamped beyond its range) or refused.
+
+    Returns
+    -------
+    np.ndarray of int, shape (n_values,)
+
+    Raises
+    ------
+    ValueError
+        If a value is not finite, is below the first edge, or (``"refuse"``)
+        is at or beyond the last edge.
+    """
+    x = np.asarray(values, dtype=float)
+    edges = np.asarray(edges, dtype=float)
+    if not np.isfinite(x).all() or np.any(x < edges[0]):
+        raise ValueError(f"a value of {name} below its first cell or missing")
+    index = np.searchsorted(edges, x, side="right") - 1
+    if beyond == "refuse" and np.any(index > edges.size - 2):
+        raise ValueError(f"a value of {name} at or beyond its last edge")
+    return np.minimum(index, edges.size - 2)
+
+
+def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.DataFrame:
+    """Each in-visit bin's outcome columns: :data:`REWARD`,
+    :data:`VISIT_REWARDED`, :data:`PAST_OUTCOME_COLUMNS`, :data:`TRIAL` and
+    :data:`WELL`.
+
+    ``rew`` is 1 when the bin's visit is rewarded and its outcome is known at
+    the bin's left edge, else 0. An outcome is known at a time ``t`` when its
+    ``outcome_known_time`` is at or before ``t`` (the rule by which
+    ``lagged_trial_rewards`` gives the bins' known outcomes): for a rewarded
+    visit that is its pump onset (``reward_on_time``), so a bin whose left
+    edge is at or after the pump onset has ``rew`` 1 and a bin that holds the
+    onset inside it has 0. A visit with no reward has 0 in every bin (when
+    its omission becomes known does not change the value). Lag ``j`` of the
+    reward history is the outcome of the ``j``-th port experience before the
+    bin's visit (lag 1 the visit before), the same in every bin of the visit
+    (each earlier outcome is known before the visit starts): +1/2 a reward,
+    -1/2 an omission, 0 where the session has no such visit. The trial is
+    the visit's ``experience_id``, the well its ``port`` (a well visit is at
+    one well; the port experiences' checks refuse a port that is not a
+    well, so every in-visit bin has its well).
+
+    Parameters
+    ----------
+    bins : pd.DataFrame
+        In-visit bins of one session (``well_visit_id`` and ``bin_start_s``).
+    port_experiences : pd.DataFrame
+        The session's port experiences (``visit_timebins`` reads the same).
+        Their checks refuse a rewarded visit without a pump onset and an
+        outcome without a time, so every in-visit bin has an outcome.
+
+    Returns
+    -------
+    pd.DataFrame
+        The columns, on the index of ``bins``.
+
+    Raises
+    ------
+    ValueError
+        If a bin has no visit.
+    """
+    require_columns(bins, [UNIT, "bin_start_s"], "the bins")
+    experiences = prepare_port_experiences(port_experiences)
+    rewarded = experiences["is_reward"].to_numpy(dtype=bool)
+    known = experiences["outcome_known_time"].to_numpy(dtype=float)
+    visit = bins[UNIT].to_numpy(dtype=float, na_value=np.nan)
+    if np.isnan(visit).any():
+        raise ValueError("an outcome needs the bin's visit: in-visit bins only")
+    visit = visit.astype(np.int64)
+    out = pd.DataFrame(index=bins.index)
+    out[REWARD] = (
+        rewarded[visit] & (bins["bin_start_s"].to_numpy(dtype=float) >= known[visit])
+    ).astype(float)
+    out[VISIT_REWARDED] = rewarded[visit].astype(float)
+    coded = np.where(rewarded, 0.5, -0.5)
+    for j, column in enumerate(PAST_OUTCOME_COLUMNS, start=1):
+        before = visit - j
+        values = np.zeros(visit.size)
+        values[before >= 0] = coded[before[before >= 0]]
+        out[column] = values
+    out[TRIAL] = visit.astype(float)
+    out[WELL] = experiences["port"].to_numpy(dtype=np.int64)[visit]
+    return out
+
+
+#: Why a unit has no value of a reading. Each is the first part of a
+#: ``why_no_value`` entry (``"<reason>"`` or ``"<reason>: <detail>"``); the
+#: entry is empty where the unit has a value. The model has no such term; the
+#: unit's fit is not kept (its status and ``no_fit`` cause); the unit's design
+#: leaves the term out (with the design's reason, ``terms_left_out``); the
+#: fitter left a coefficient the reading uses out (with its reason,
+#: ``FitRecord.left_out``); the unit step recorded no SD over the visits; the
+#: value is not finite for no other recorded reason.
+NOT_IN_MODEL = "not in the model"
+FIT_NOT_KEPT = "fit not kept"
+TERM_LEFT_OUT = "term left out"
+COEFFICIENT_LEFT_OUT = "coefficient left out"
+NO_VISIT_SD = "no visit SD"
+VALUE_NOT_FINITE = "value not finite"
+NO_VALUE_REASONS: tuple[str, ...] = (
+    NOT_IN_MODEL,
+    FIT_NOT_KEPT,
+    TERM_LEFT_OUT,
+    COEFFICIENT_LEFT_OUT,
+    NO_VISIT_SD,
+    VALUE_NOT_FINITE,
+)
+
+
+def no_value(reason: str, detail: str = "") -> str:
+    """A ``why_no_value`` entry: one of :data:`NO_VALUE_REASONS` and its
+    detail.
+
+    Raises
+    ------
+    ValueError
+        If ``reason`` is not one of :data:`NO_VALUE_REASONS`.
+    """
+    if reason not in NO_VALUE_REASONS:
+        raise ValueError(f"reason must be one of {NO_VALUE_REASONS}: {reason!r}")
+    return f"{reason}: {detail}" if detail else reason
+
+
+def no_value_reason(why: str) -> str:
+    """The reason of a ``why_no_value`` entry (:data:`NO_VALUE_REASONS`; the
+    part before ``": "``), ``""`` for an empty entry.
+
+    Raises
+    ------
+    ValueError
+        If the entry does not start with one of :data:`NO_VALUE_REASONS`.
+    """
+    if not why:
+        return ""
+    reason = why.split(": ", 1)[0]
+    if reason not in NO_VALUE_REASONS:
+        raise ValueError(f"an unknown reason for no value: {why!r}")
+    return reason
+
+
+def fit_not_kept(record: FitRecord) -> str:
+    """The ``why_no_value`` entry of a unit whose fit is not kept: its status
+    and its ``no_fit`` cause."""
+    return no_value(
+        FIT_NOT_KEPT, record.status + (f"; {record.no_fit}" if record.no_fit else "")
+    )
+
+
+def term_left_out(record: FitRecord, key: str, name: str) -> str:
+    """The ``why_no_value`` entry of a unit whose design has no ``name`` (a
+    design term or column) of the term ``key``: the design's reason
+    (``model_settings["terms_left_out"]``), else that the design lacks it."""
+    reason = record.model_settings.get("terms_left_out", {}).get(key)
+    return no_value(
+        TERM_LEFT_OUT,
+        f"{key}: {reason}" if reason else f"the unit's design has no {name}",
+    )
+
+
+def coefficient_left_out(record: FitRecord, names: Sequence[str]) -> str:
+    """The ``why_no_value`` entry of a unit whose fit has no finite value of
+    the coefficients ``names``: each of the fitter's reasons
+    (``record.left_out``; ``"not finite"`` where it gives none) with the
+    coefficients it left out, ``"<reason>: <name>, ..."``, joined by ``"; "``."""
+    by_reason: dict[str, list[str]] = {}
+    for name in names:
+        by_reason.setdefault(str(record.left_out.get(name) or "not finite"), []).append(
+            name
+        )
+    return no_value(
+        COEFFICIENT_LEFT_OUT,
+        "; ".join(f"{r}: {', '.join(n)}" for r, n in sorted(by_reason.items())),
+    )
+
+
+def unit_columns(record: FitRecord) -> dict[str, str]:
+    """A record's unit as table columns: ``animal``, ``session_date``,
+    ``epoch`` (``""`` for a part the unit lacks) and ``fit_by``."""
+    return {
+        "animal": record.animal,
+        "session_date": record.session_date,
+        "epoch": record.epoch,
+        "fit_by": record.fit_by,
+    }

@@ -16,8 +16,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
-from continuum_swr_replay.analysis.replay_models.rate import visit_covariates as vc
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 
 N_ARMS = 9

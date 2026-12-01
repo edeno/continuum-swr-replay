@@ -31,11 +31,11 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
     series_checks,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (
     synthetic_cohort_rows,
     synthetic_visit_rows,
 )
+from continuum_swr_replay.analysis.replay_models.visit_covariates import VALUE
 from tests.support._event_history_simulation import simulate_session
 from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 

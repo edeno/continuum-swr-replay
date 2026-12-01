@@ -94,6 +94,14 @@ from scipy.interpolate import CubicSpline
 from continuum_swr_replay.intervals import subtract
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
 
+from ..visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNCERTAINTY,
+    VALUE,
+)
 from . import event_history as eh
 from . import visit_rate as vr
 from .forward_draw import (
@@ -102,14 +110,6 @@ from .forward_draw import (
     Planted,
     draw_events,
     quantile_duration,
-)
-from .visit_covariates import (
-    AFTER_PATCH_SWITCH,
-    AFTER_RULE_CHANGE,
-    SINCE_PATCH_SWITCH,
-    SINCE_RULE_CHANGE,
-    UNCERTAINTY,
-    VALUE,
 )
 from .visit_rate_statistics import (
     VALUE_IN_REWARDED_TIME,

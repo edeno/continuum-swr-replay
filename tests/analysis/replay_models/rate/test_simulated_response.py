@@ -17,7 +17,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_history import (
     SAME_KIND_LAGS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import KINDS
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,

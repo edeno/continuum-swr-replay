@@ -70,7 +70,7 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
 
-from ..rate import visit_rate as vr
+from .. import series_form as sf
 from . import content_series as cs
 from . import content_series_noise as cn
 from . import content_series_statistics as css
@@ -236,23 +236,23 @@ def _clip(values: np.ndarray, lo: float, hi: float) -> np.ndarray:
 
 
 def _arrival(t: np.ndarray) -> np.ndarray:
-    return arrival_curve(_clip(t, *vr.CLOCK_BASES[cs.ARRIVAL][:2]))
+    return arrival_curve(_clip(t, *sf.CLOCK_BASES[cs.ARRIVAL][:2]))
 
 
 def _leaving(t: np.ndarray) -> np.ndarray:
-    return leaving_curve(_clip(t, *vr.CLOCK_BASES[cs.LEAVING][:2]))
+    return leaving_curve(_clip(t, *sf.CLOCK_BASES[cs.LEAVING][:2]))
 
 
 def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
     """A planted curve on its raw axis, flat beyond the basis range."""
     effect = EFFECTS[key]
     if key == cs.DRIFT_KEY:
-        return lambda x: effect(_clip(x, *vr.DRIFT_BASIS[:2]))
+        return lambda x: effect(_clip(x, *sf.DRIFT_BASIS[:2]))
     if key == cs.RECENCY_KEY:
         return lambda x: effect(_clip(x, *cs.RECENCY_TRIALS))
     if key in _COUNTS:
         count = _COUNTS[key][0]
-        return lambda x: effect(_clip(x, *vr.COUNT_BASES[count][:2]))
+        return lambda x: effect(_clip(x, *sf.COUNT_BASES[count][:2]))
     raise ValueError(f"{key} is not a curve over one covariate")
 
 
@@ -439,7 +439,7 @@ def term_values(
             out[name] = np.where(on, _curve_of(name)(n), 0.0)
         elif name == cs.HISTORY_KEY:
             lags = rows[list(cs.ARM_REWARD_LAGS)].to_numpy(dtype=float)
-            out[name] = lags @ _history(np.asarray(vr.LAGS, dtype=float))
+            out[name] = lags @ _history(np.asarray(sf.LAGS, dtype=float))
         elif name == cs.REW_X_CUR_KEY:
             out[name] = EFFECTS[name] * rows[cs.REW_X_CUR].to_numpy(dtype=float)
         elif name == cs.NEVER_KEY:
@@ -558,7 +558,7 @@ def _unit_truth(
     days: Sequence[str],
     scenario: Scenario,
     context: AnimalContext,
-    settings: vr.VisitRateSettings,
+    settings: sf.VisitRateSettings,
 ) -> list[dict]:
     """The truth of one unit (its pooled rows and recording days): one dict
     per reading, name, scale and point."""
@@ -623,10 +623,10 @@ def _unit_truth(
         (cs.ARRIVAL, "arrival", _arrival),
         (cs.LEAVING, "leaving", _leaving),
     ):
-        grid = vr.clock_grid(clock, settings)
+        grid = sf.clock_grid(clock, settings)
         mean = _mean_where(rows, cs.CUR, curve(_CENTERED[name][1](rows)))
         add("clock_curves", clock, curve(grid) - mean, grid)
-    trials = vr.drift_grid()
+    trials = sf.drift_grid()
     drift = np.zeros(trials.size)
     if cs.DRIFT_KEY in planted:
         curve = _curve_of(cs.DRIFT_KEY)
@@ -634,7 +634,7 @@ def _unit_truth(
             rows, cs.CUR, curve(rows[cs.TRIAL].to_numpy(dtype=float))
         )
     add("drift_curves", cs.TRIAL, drift, trials)
-    lags = np.asarray(vr.LAGS, dtype=float)
+    lags = np.asarray(sf.LAGS, dtype=float)
     history = _history(lags) if cs.HISTORY_KEY in planted else np.zeros(lags.size)
     add("lag_curves", "lag", history, lags)
     grid = np.asarray(css.RECENCY_GRID, dtype=float)
@@ -645,7 +645,7 @@ def _unit_truth(
             rows, cs.OTH, curve(_CENTERED[cs.RECENCY_KEY][1](rows))
         )
     add("recency_curves", "trials_since_last_visit", recency, grid)
-    counts = np.asarray(vr.COUNT_GRID[:-1], dtype=float)
+    counts = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
     for key, (count, _) in _COUNTS.items():
         total = _curve_of(key)(counts) if key in planted else np.zeros(counts.size)
         add("count_effect_curves", count, total, counts)
@@ -665,7 +665,7 @@ def truth_table(
     scenario: Scenario | str,
     *,
     seed: int,
-    settings: vr.VisitRateSettings,
+    settings: sf.VisitRateSettings,
     fit_bys: Sequence[str] = ("animal", "day"),
 ) -> pd.DataFrame:
     """The planted truth of one animal's data set of one kind, for every
