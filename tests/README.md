@@ -129,6 +129,13 @@ Shared fixtures in [`conftest.py`](conftest.py):
 - **Composite**: `mock_session_data` — synthetic session matching the shape
   of `load_data()`. Note: it's a *mock*, not a snapshot of real loader
   output — schema regressions in the live loader are invisible to it.
+- **Matplotlib style**: every test starts in matplotlib's default style and a
+  style it sets ends with it (two autouse fixtures), because a figure script
+  sets its style when it is imported and would otherwise leave it on for
+  whichever tests run next. A module that tests a paper figure asks for the
+  style the figure is saved in:
+  `pytestmark = pytest.mark.usefixtures("paper_figure_style")`
+  (`tests/scripts/figures/conftest.py`).
 
 ## Property tests
 

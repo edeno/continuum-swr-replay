@@ -17,6 +17,8 @@ from scripts.figures import generate_supp_figure01 as figure  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
 
+pytestmark = pytest.mark.usefixtures("paper_figure_style")
+
 
 @pytest.fixture(scope="module")
 def summary() -> pd.DataFrame:

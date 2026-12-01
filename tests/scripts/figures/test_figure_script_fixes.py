@@ -249,20 +249,6 @@ def test_the_data_flow_figure_reads_its_frame_through_the_source(tmp_path, monke
 # --------------------------------------------------------------------------
 
 
-@pytest.fixture
-def default_style():
-    """Draw with matplotlib's defaults, whatever an earlier test leaked.
-
-    ``generate_figure02`` and ``generate_figure03`` call
-    ``set_figure_defaults("paper")`` when they are imported, which sets font size
-    7, dpi 450 and constrained layout for the rest of the process. The figure
-    scripts these tests draw run on the defaults, and a test of text that must
-    fit inside a figure passes for the wrong reason on the paper style.
-    """
-    with matplotlib.rc_context(matplotlib.rcParamsDefault):
-        yield
-
-
 def _log_box_statistics(values: np.ndarray) -> dict[str, float]:
     """Quartiles and 1.5 IQR whiskers of ``log(values)``, clipped to the data.
 
@@ -280,7 +266,6 @@ def _log_box_statistics(values: np.ndarray) -> dict[str, float]:
     }
 
 
-@pytest.mark.usefixtures("default_style")
 def test_the_rate_summary_panel_b_takes_its_box_statistics_in_log_space():
     """A rate ratio is skewed, so on RR the 1.5 IQR whisker runs to the minimum:
     a near-separated session (RR 0.0006 in the R6b fit) stretched the axis over
@@ -466,7 +451,6 @@ def _contrast_plotting_namespace() -> dict:
     return namespace
 
 
-@pytest.mark.usefixtures("default_style")
 @pytest.mark.parametrize(
     "figure_function", ["rate_figure", "content_arm_figure", "content_patch_figure"]
 )
@@ -599,7 +583,6 @@ def test_the_arrival_retention_note_is_words_only_without_the_cohort_tallies():
     assert "retention" in note
 
 
-@pytest.mark.usefixtures("default_style")
 def test_the_gof_ladder_title_carries_the_computed_retention_note(
     processed_data_root, monkeypatch
 ):
@@ -651,7 +634,6 @@ def test_the_isi_autocorrelation_window_is_centered_on_the_zero_lag(n_spikes, la
     np.testing.assert_allclose(values, values[::-1])
 
 
-@pytest.mark.usefixtures("default_style")
 def test_the_isi_autocorrelation_panel_draws_its_points_and_the_bounds():
     import matplotlib.pyplot as plt
     from non_local_detector.model_checking.sorted_spikes import TimeRescaling

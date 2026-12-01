@@ -17,11 +17,9 @@ from continuum_swr_replay.analysis.pfc.load_population import (
     CALLED_ALPHA,
     HELDOUT_P_COLUMNS,
 )
-from continuum_swr_replay.visualization import figure_utilities
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.publication_style import (
     check_journal_limits,
-    set_publication_style,
 )
 
 matplotlib.use("Agg")
@@ -36,6 +34,8 @@ _SPEC = importlib.util.spec_from_file_location(
 )
 figure05 = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(figure05)
+
+pytestmark = pytest.mark.usefixtures("paper_figure_style")
 
 
 def _one_session(frame):
@@ -198,21 +198,14 @@ def _synthetic_inputs(non_swr_peak=1.6, n_units=150):
 
 @pytest.fixture
 def paper_style():
-    """The style the figure is saved in, without leaking it into other tests.
+    """The paper style in a font every host has.
 
-    ``set_figure_defaults("paper")`` resets rcParams and ``set_publication_style``
-    sets the paper figures' sizes and turns the layout engine off. Inside
-    ``rc_context`` both are undone on exit, and a layout test cannot pass only
-    because another test's import left a style on.
+    The style asks for Arial first and falls back to DejaVu Sans, so the drawn
+    text depends on the host's fonts. DejaVu Sans ships with matplotlib and is
+    the wider of the two: a layout that clears it clears Arial, and the test no
+    longer depends on what is installed.
     """
-    with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
-        # The style asks for Arial first and falls back to DejaVu Sans, so the
-        # drawn text depends on the host's fonts. DejaVu Sans ships with
-        # matplotlib and is the wider of the two: a layout that clears it clears
-        # Arial, and the test no longer depends on what is installed.
-        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+    with matplotlib.rc_context({"font.sans-serif": ["DejaVu Sans"]}):
         yield
 
 

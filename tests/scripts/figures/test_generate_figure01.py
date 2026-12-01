@@ -16,6 +16,8 @@ from continuum_swr_replay.analysis.detection.simulated_run import (  # noqa: E40
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from scripts.figures import generate_figure01 as figure  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("paper_figure_style")
+
 
 @pytest.fixture(scope="module")
 def sim() -> DecodedSimulation:

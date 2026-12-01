@@ -6,7 +6,13 @@ import importlib
 import sys
 import types
 
+import matplotlib
 import pytest
+
+from continuum_swr_replay.visualization.figure_utilities import set_figure_defaults
+from continuum_swr_replay.visualization.publication_style import (
+    set_publication_style,
+)
 
 
 @pytest.fixture
@@ -36,3 +42,23 @@ def offline(monkeypatch):
             vars(sys.modules[parent]).pop(child, None)
     if not load_data_was_cached:
         vars(data_loaders).pop("load_data", None)
+
+
+@pytest.fixture(scope="module")
+def paper_figure_style():
+    """The style the paper figures are saved in, for a module's tests.
+
+    A paper figure's script sets this style when it is imported, but the suite
+    starts every test in matplotlib's defaults (``tests/conftest.py``), so that
+    no test draws in a style another module's import left. A module that tests
+    a paper figure asks for the style by name
+    (``pytestmark = pytest.mark.usefixtures("paper_figure_style")``):
+    ``set_figure_defaults("paper")`` resets rcParams and
+    ``set_publication_style`` sets the paper figures' sizes and turns the
+    layout engine off; inside ``rc_context`` both are undone when the module's
+    tests end.
+    """
+    with matplotlib.rc_context():
+        set_figure_defaults(context="paper")
+        set_publication_style()
+        yield
