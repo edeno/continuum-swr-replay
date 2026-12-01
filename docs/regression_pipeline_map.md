@@ -1614,7 +1614,7 @@ The kind given an event: a Bernoulli model of SWR against No SWR.
 
 The drop of the rate before leaving that the event rule alone gives.
 
-`bin_rooms`, `event_durations`, `lost_share`, `expected_drop`
+`bin_rooms`, `event_durations`, `lost_share`, `expected_drop`, `drop_over_animals`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
 
