@@ -128,6 +128,17 @@ def test_an_arms_reward_history_on_the_rows_is_that_of_the_port_experiences():
         np.testing.assert_array_equal(row[list(cs.ARM_REWARD_LAGS)], expected)
 
 
+def test_len_is_read_against_the_cohorts_median_when_given():
+    table, pe, visits = synthetic_sessions(n_visits=30, seed=6)
+    plain = cs.content_rows(table, pe, visits)
+    assert plain.reference_log_duration == cs.reference_log_duration(table)
+    given = cs.content_rows(table, pe, visits, reference_log_duration=-3.0)
+    assert given.reference_log_duration == -3.0
+    np.testing.assert_allclose(
+        given.rows[cs.LEN] - plain.rows[cs.LEN], plain.reference_log_duration + 3.0
+    )
+
+
 def test_clocks_that_disagree_with_the_visit_are_refused():
     table, pe, visits = _hand_session([(1, 12.0, 0.05, False)])
     table[cs.ARRIVAL] = table[cs.ARRIVAL] + 0.01
@@ -259,8 +270,8 @@ def test_every_model_but_c0_has_its_length_variant():
         cs.length_adjusted("C0")
 
 
-def test_the_role_levels_are_one_per_unit_until_the_fitter_copies_them_per_day():
-    assert cs.ROLE_LEVELS_PER_DAY is False
+def test_the_role_levels_are_per_day_in_an_animals_fit():
+    assert cs.ROLE_LEVELS_PER_DAY is True
 
 
 # --- A simulated unit ----------------------------------------------------------------
@@ -448,3 +459,124 @@ def test_a_curve_with_no_row_where_it_applies_has_its_reason():
     assert curves["why_no_value"].str.startswith("term left out").all()
     level = css.unit_estimands(fit, "after_patch_switch")
     assert level["why_no_value"].str.startswith("term left out").all()
+
+
+# --- The role levels per day (R1) ------------------------------------------------
+
+#: Two recording days of one animal, two sessions each.
+DAY_KEYS = (
+    ("a1", "20200101", "02_r1"),
+    ("a1", "20200101", "04_r2"),
+    ("a1", "20200102", "02_r1"),
+    ("a1", "20200102", "04_r2"),
+)
+#: The current level planted on each day.
+DAY_CURRENT = {"20200101": 0.3, "20200102": 1.3}
+
+
+def _per_day_sessions(seed: int = 31) -> dict:
+    """Shares drawn with the current level planted per day and the previous
+    level shared."""
+
+    def eta_of(rows):
+        day = rows["session_date"].map(DAY_CURRENT).to_numpy()
+        role = rows[cs.ROLE].to_numpy()
+        eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()]
+        return (
+            eta + day * (role == "current") + LEVELS["previous"] * (role == "previous")
+        )
+
+    return _simulated(eta_of, seed=seed, n_visits=100, keys=DAY_KEYS)
+
+
+def test_an_animals_role_level_is_the_mean_of_its_day_levels():
+    sessions = _per_day_sessions()
+    settings = vr.VisitRateSettings(fit_by="animal")
+    fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
+    (record,) = fit.records
+    assert record.status == "converged"
+    assert record.model_settings["role_levels_per_day"] is True
+    copies = [n for n in record.coef_names if n.startswith("role[current]@")]
+    assert copies == ["role[current]@a1/20200101", "role[current]@a1/20200102"]
+    mean = float(np.mean(list(DAY_CURRENT.values())))
+    current = css.unit_estimands(fit, "role_current")
+    assert _within(current, mean)
+    assert current["copies_left_out"].tolist() == [0]
+    assert _within(css.unit_estimands(fit, "role_previous"), LEVELS["previous"])
+    # each day's own level, read from the same fit
+    days = css.day_levels(fit, "role_current")
+    assert days["session_date"].tolist() == list(DAY_CURRENT)
+    for row in days.itertuples():
+        assert abs(row.estimate - DAY_CURRENT[row.session_date]) <= Z * row.se
+        assert row.why_no_value == ""
+    # the mean's SE is that of the mean of the copies, from the full covariance
+    j = [record.coef_names.index(n) for n in copies]
+    vcov = np.asarray(record.vcov)[np.ix_(j, j)]
+    np.testing.assert_allclose(current["se"].iloc[0], np.sqrt(vcov.sum()) / 2)
+
+
+def test_a_day_fit_has_one_role_level_per_day():
+    sessions = _per_day_sessions()
+    settings = vr.VisitRateSettings(fit_by="day")
+    fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
+    assert len(fit.records) == 2
+    for record in fit.records:
+        assert "role[current]" in record.coef_names
+        assert not any("@" in n and n.startswith("role[") for n in record.coef_names)
+    current = css.unit_estimands(fit, "role_current")
+    for row in current.itertuples():
+        assert abs(row.estimate - DAY_CURRENT[row.session_date]) <= Z * row.se
+
+
+def test_a_day_copy_without_support_is_left_out_of_the_mean_and_counted():
+    sessions = _per_day_sessions()
+    # no previous arm on the second day: its copy of the level has no rows
+    sessions = {
+        key: rows.assign(**{cs.ROLE: rows[cs.ROLE].replace("previous", "other_leaf")})
+        if key[1] == "20200102"
+        else rows
+        for key, rows in sessions.items()
+    }
+    settings = vr.VisitRateSettings(fit_by="animal")
+    fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
+    (record,) = fit.records
+    assert "role[previous]@a1/20200102" in record.left_out
+    previous = css.unit_estimands(fit, "role_previous")
+    assert previous["copies_left_out"].tolist() == [1]
+    assert np.isfinite(previous["estimate"].iloc[0])
+    j = record.coef_names.index("role[previous]@a1/20200101")
+    np.testing.assert_allclose(previous["estimate"].iloc[0], record.coef[j])
+    days = css.day_levels(fit, "role_previous")
+    assert days["why_no_value"].iloc[1].startswith("coefficient left out")
+
+
+# --- The counts along the curves' axes --------------------------------------------
+
+
+def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
+    sessions = _unit(n_visits=60)
+    settings = vr.VisitRateSettings(fit_by="animal")
+    fit = cs.fit_content_series(
+        sessions, model="joint", kind="No SWR", settings=settings, collinearity=False
+    )
+    rows = pd.concat(cs.unit_rows(sessions, "joint", settings)[0].values())
+    current = rows[rows[cs.CUR] == 1]
+    clocks = css.clock_curves(fit, seed=0)
+    for clock in (cs.ARRIVAL, cs.LEAVING):
+        on = clocks[clocks["axis"] == clock]
+        # every current row is in one cell of each clock
+        assert on["rows"].sum() == len(current)
+        assert on["events"].sum() == current[cs.UNIT].nunique()
+        assert (on["events"] <= on["rows"]).all()
+    drift = css.drift_curves(fit, seed=0)
+    assert drift["rows"].sum() == len(current)
+    lags = css.lag_curves(fit, seed=0)
+    first = rows[rows[cs.ARM_REWARD_LAGS[0]] != 0]
+    assert lags.loc[lags["lag"] == 1, "rows"].item() == len(first)
+    assert lags["rows"].is_monotonic_decreasing
+    recency = css.recency_curves(fit, seed=0)
+    visited = rows[(rows[cs.OTH] == 1) & (rows[cs.NEVER_X_OTH] == 0)]
+    assert recency["rows"].sum() == len(visited)
+    switch = css.count_effect_curves(fit, cs.SINCE_PATCH_SWITCH, seed=0)
+    applies = rows[rows[cs.PATCH_SWITCH_APPLIES] == 1]
+    assert switch["rows"].sum() == len(applies)

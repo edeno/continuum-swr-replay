@@ -8,7 +8,10 @@ of that module read these tables as they are:
   against another leaf arm, ``rew:cur``, the value and uncertainty slopes, the
   never-visited level, the levels after a patch switch and after a rule
   change; with its variance, on one of :data:`SCALES`. A value is a log odds
-  ratio of an arm's share within the event (the grouped softmax).
+  ratio of an arm's share within the event (the grouped softmax). In an
+  animal's fit a role level is the mean of its active day copies
+  (``content_series.PER_DAY``), with the copies left out counted;
+  :func:`day_levels` reads each day's copy.
 - each curve of a unit with its pointwise and simultaneous band, by the rate
   series' one function (``visit_rate_statistics.unit_curve_rows``):
   :func:`clock_curves` (time since arrival and time until leaving, on the
@@ -25,9 +28,11 @@ the cohort's median log duration): the length terms are plain products with
 ``len``, zero there, so a reading is the same contrast of the coefficients.
 
 Every value that cannot exist is NaN with its reason in ``why_no_value``
-(``visit_rate.NO_VALUE_REASONS``). The counts along each curve's axis are
-not joined yet (the rate series' ``axis_counts`` are of bins; the content
-series' are not built).
+(``visit_rate.NO_VALUE_REASONS``). The counts along each curve's axis
+(``content_series.axis_counts``, held in each record's ``cohort_counts``)
+are joined to each curve point: ``events`` and ``rows`` in the point's cell
+over the rows where the curve applies (NaN for a unit not fitted). Nothing
+is judged on them.
 """
 
 from __future__ import annotations
@@ -54,6 +59,7 @@ __all__ = [
     "clock_curves",
     "count_effect_curves",
     "curve_over_animals",
+    "day_levels",
     "drift_curves",
     "lag_curves",
     "recency_curves",
@@ -99,9 +105,8 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
 #: the column.
 SCALES: tuple[str, ...] = ("per_row_sd", "per_raw_unit")
 
-#: The points of the recency curve (trials since the arm's last visit): a
-#: visited other-leaf arm is at least 2 trials since its last visit.
-RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
+#: The points of the recency curve (``content_series.RECENCY_GRID``).
+RECENCY_GRID = cs.RECENCY_GRID
 
 
 def _has(fit: cs.ContentSeriesFit, key: str) -> bool:
@@ -128,7 +133,9 @@ def unit_estimands(
         One row per unit, in the columns of
         ``visit_rate_statistics.unit_estimands``: the unit's key, ``fit_by``,
         ``kind``, ``model``, ``settings``, ``estimand_id``, ``scale``,
-        ``estimate``, ``variance``, ``se``, ``why_no_value``.
+        ``estimate``, ``variance``, ``se``, ``why_no_value``, and
+        ``copies_left_out``: the day copies of a per-day level that the fit
+        left out of the mean (0 where the level is not copied).
 
     Raises
     ------
@@ -146,6 +153,8 @@ def unit_estimands(
     for record in fit.records:
         design = fit.design_of(record)
         estimate = variance = np.nan
+        copies = design.copies_of(name, record.coef_names) if design else []
+        left = [n for n in copies if n in record.left_out]
         if design is None or not record.kept:
             why = vr.fit_not_kept(record)
         elif name not in design.coef_names:
@@ -153,7 +162,7 @@ def unit_estimands(
         else:
             contrast = coefficient_contrast(design.coef_names, (name,))
             value = evaluate_contrast(
-                design.contrast_on(contrast, record.coef_names),
+                design.contrast_on(contrast, record.coef_names, record.left_out),
                 np.asarray(record.coef, dtype=float),
                 np.asarray(record.vcov, dtype=float),
             )
@@ -165,7 +174,7 @@ def unit_estimands(
             estimate = value.estimate * factor
             variance = value.variance * factor**2
             if not np.isfinite(value.estimate):
-                why = vr.coefficient_left_out(record, [name])
+                why = vr.coefficient_left_out(record, copies or [name])
             elif not np.isfinite(estimate):
                 why = vr.no_value(vr.VALUE_NOT_FINITE)
             else:
@@ -182,9 +191,110 @@ def unit_estimands(
                 "variance": variance,
                 "se": float(np.sqrt(variance)),
                 "why_no_value": why,
+                "copies_left_out": len(left),
             }
         )
     return pd.DataFrame(rows)
+
+
+def day_levels(fit: cs.ContentSeriesFit, estimand: str) -> pd.DataFrame:
+    """Each day's copy of a role level in each unit of an animal's fit.
+
+    Parameters
+    ----------
+    fit : ContentSeriesFit
+    estimand : {"role_current", "role_previous"}
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per day copy, in the fit's order: the unit's key with
+        ``session_date`` the copy's day, ``fit_by``, ``kind``, ``model``,
+        ``settings``, ``estimand_id``, ``estimate``, ``variance``, ``se``,
+        ``why_no_value`` (the fitter's reason for a copy left out). A unit
+        whose fit has no copies has no row.
+
+    Raises
+    ------
+    ValueError
+        For an estimand that is not a role level.
+    """
+    if estimand not in ("role_current", "role_previous"):
+        raise ValueError(f"estimand must be a role level: {estimand!r}")
+    name = ESTIMANDS[estimand][0]
+    rows = []
+    for record in fit.records:
+        design = fit.design_of(record)
+        if design is None:
+            continue
+        coef = np.asarray(record.coef, dtype=float)
+        vcov = np.asarray(record.vcov, dtype=float)
+        for copy in design.copies_of(name, record.coef_names):
+            j = record.coef_names.index(copy)
+            estimate, variance = coef[j], vcov[j, j]
+            why = ""
+            if not np.isfinite(estimate):
+                estimate = variance = np.nan
+                why = vr.coefficient_left_out(record, [copy])
+            rows.append(
+                {
+                    **vr.unit_columns(record),
+                    "session_date": copy.rsplit("/", 1)[1],
+                    "kind": fit.kind,
+                    "model": fit.model,
+                    "settings": vs.settings_id(fit.settings),
+                    "estimand_id": estimand,
+                    "estimate": estimate,
+                    "variance": variance,
+                    "se": float(np.sqrt(variance)),
+                    "why_no_value": why,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def _with_counts(
+    table: pd.DataFrame, fit: cs.ContentSeriesFit, axis: str, point: str
+) -> pd.DataFrame:
+    """``table`` (a curve's rows, the point column ``point``) with the
+    ``events`` and ``rows`` of each point's cell on ``axis`` in its unit
+    (:data:`content_series.AXIS_COUNTS`); NaN for a unit with none.
+
+    Raises
+    ------
+    ValueError
+        If a unit's counts are on another grid than the curve's points.
+    """
+    parts = []
+    for record in fit.records:
+        counted = record.cohort_counts.get(cs.AXIS_COUNTS, {}).get(axis)
+        if counted is None:
+            continue
+        parts.append(
+            pd.DataFrame(
+                {
+                    **vr.unit_columns(record),
+                    point: np.asarray(counted["grid"], dtype=float),
+                    "events": counted["events"],
+                    "rows": counted["rows"],
+                }
+            )
+        )
+    keys = ["animal", "session_date", "epoch", "fit_by", point]
+    if not parts:
+        return table.assign(events=np.nan, rows=np.nan)
+    counts = pd.concat(parts, ignore_index=True)
+    joined = table.merge(
+        counts.astype({point: table[point].dtype}),
+        on=keys,
+        how="left",
+        validate="many_to_one",
+    )
+    have = table[["animal", "session_date", "epoch", "fit_by"]].apply(tuple, axis=1)
+    counted_units = set(counts[keys[:-1]].apply(tuple, axis=1))
+    if joined.loc[have.isin(counted_units).to_numpy(), "events"].isna().any():
+        raise ValueError(f"the counts on {axis} do not join the curve's points")
+    return joined
 
 
 def _probe(design: Design, n: int) -> pd.DataFrame:
@@ -265,7 +375,7 @@ def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
             (term,),
             key,
         )
-        tables.append(table.assign(axis=clock))
+        tables.append(_with_counts(table, fit, clock, "point").assign(axis=clock))
     if not tables:
         raise ValueError(f"model {fit.model} has no clock curve")
     return pd.concat(tables, ignore_index=True)
@@ -288,7 +398,7 @@ def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         (term,),
         cs.DRIFT_KEY,
     )
-    return table.assign(axis=cs.TRIAL)
+    return _with_counts(table, fit, cs.TRIAL, "point").assign(axis=cs.TRIAL)
 
 
 def lag_curve_rows(design: Design) -> np.ndarray:
@@ -309,7 +419,7 @@ def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     if not _has(fit, cs.HISTORY_KEY):
         raise ValueError(f"model {fit.model} has no {cs.HISTORY_KEY}")
     term = _curve_name(cs.HISTORY_KEY)
-    return vs.unit_curve_rows(
+    table = vs.unit_curve_rows(
         fit,
         lag_curve_rows,
         np.asarray(vr.LAGS),
@@ -318,6 +428,7 @@ def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         (term,),
         cs.HISTORY_KEY,
     )
+    return _with_counts(table, fit, "lag", "lag")
 
 
 def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
@@ -337,7 +448,8 @@ def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         (term,),
         cs.RECENCY_KEY,
     )
-    return table.assign(axis="trials_since_last_visit")
+    axis = "trials_since_last_visit"
+    return _with_counts(table, fit, axis, "point").assign(axis=axis)
 
 
 _COUNT_KEYS = {
@@ -376,4 +488,5 @@ def count_effect_curves(
         level = coefficient_contrast(design.coef_names, (applies,))
         return level[None, :] + curve_rows(design, term)(np.log1p(grid))
 
-    return vs.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
+    table = vs.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
+    return _with_counts(table, fit, count, count)

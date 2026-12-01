@@ -27,11 +27,14 @@ REML at the animal, held at a day at the value its animal's fit chose. Every
 simple coefficient that is read has the weak penalty (``WEAK_PRIOR_SD`` of
 the rate series, per SD of its column over the unit's rows where it is read).
 
-The role levels are ONE level per unit (:data:`ROLE_LEVELS_PER_DAY` is
-False): the lead's decision R1 (2026-11-27) asks for a level per recording day
-inside an animal's fit, the animal's value the mean of its day values. That
-needs a tested term copied per day in the shared fitter, which this branch
-does not have; until it does, an animal's fit has one level for the animal.
+The role levels are per recording day in an animal's fit (the lead's
+decision R1, 2026-11-27; :data:`ROLE_LEVELS_PER_DAY`, :data:`PER_DAY`): the
+shared fitter copies each coded role level once for each day of a fit of
+several days (``regression.terms``, "Day copies"), each copy with the weak
+penalty; the curves and slopes stay shared in the animal. The animal's value
+is the plain mean of its active day copies, its variance from the full
+covariance (``Design.contrast_on``); a day copy without support is left out
+of the mean and counted. A day fit has one level per role, the day's.
 
 Rows (:func:`content_rows`): one per (event, arm) for the events
 ``cohort_selection.select_visit_context`` selects (its default, the events
@@ -141,8 +144,12 @@ from . import role_content as rc
 
 __all__ = [
     "ARM_REWARD_LAGS",
+    "AXIS_COUNTS",
+    "RECENCY_GRID",
+    "axis_counts",
     "BASE",
     "BASELINE",
+    "PER_DAY",
     "LEN_KEY",
     "LENGTH_ADJUSTED",
     "MODELS",
@@ -154,6 +161,7 @@ __all__ = [
     "ContentSeriesFit",
     "build_content_design",
     "refuse_event_level_columns",
+    "reference_log_duration",
     "content_rows",
     "fit_content_series",
     "length_adjusted",
@@ -161,12 +169,9 @@ __all__ = [
     "unit_rows",
 ]
 
-#: NOT the lead's decision R1: the role levels are one level per unit of the
-#: fit. R1 (2026-11-27) is a level per recording day inside an animal's fit,
-#: the animal's value the mean of its day values; the shared fitter on this
-#: branch cannot copy a tested term per day (branch ``fitter-term-by-day`` is
-#: not merged), so an animal's fit has one role level per role here.
-ROLE_LEVELS_PER_DAY = False
+#: The lead's decision R1 (2026-11-27): the role levels are per recording day
+#: inside an animal's fit, the animal's value the mean of its day values.
+ROLE_LEVELS_PER_DAY = True
 
 # --- The columns ------------------------------------------------------------
 
@@ -229,6 +234,9 @@ _RECENCY_BASIS = (0.0, float(np.log(RECENCY_TRIALS[1])), 10)
 
 #: Every model's baseline: the arm category, copied for each session.
 BASELINE: tuple[str, ...] = (ARM,)
+#: The categories whose coded levels are copied for each day in a fit of
+#: several days (``build_design(..., per_day=...)``).
+PER_DAY: tuple[str, ...] = (ROLE,) if ROLE_LEVELS_PER_DAY else ()
 
 # --- The term keys -----------------------------------------------------------
 
@@ -726,11 +734,16 @@ def build_content_design(
     """A model's design on the rows given (one unit's rows after
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
     sees none), the arm category the baseline (copied per session in a fit of
-    several), each curve summing to zero over the rows where it applies,
+    several), the role levels per day (:data:`PER_DAY`; copied for each day
+    in a fit of several days), each curve summing to zero over the rows where
+    it applies,
     every read coefficient with the weak penalty, and no column the same on
     every row of each event (:func:`refuse_event_level_columns`)."""
+    terms = model_terms(model, settings)
+    categories = {t.column for t in terms if isinstance(t, Category)}
+    per_day = [c for c in PER_DAY if c in categories]
     design = build_design(
-        model_terms(model, settings), rows, intercept=False, baseline=BASELINE
+        terms, rows, intercept=False, baseline=BASELINE, per_day=per_day
     )
     _require_weak_penalty(design)
     refuse_event_level_columns(design, rows)
@@ -929,6 +942,7 @@ def content_rows(
     visits: pd.DataFrame,
     *,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
+    reference_log_duration: float | None = None,
 ) -> ContentCohort:
     """The cohort rows of the content series (module docstring).
 
@@ -945,6 +959,10 @@ def content_rows(
         concatenated): one row per analyzed visit.
     contexts : str or sequence of str
         The ``visit_context`` labels kept (``select_visit_context``).
+    reference_log_duration : float, optional
+        ``L0``, when the rows given are part of a larger cohort (one animal's
+        of a run): :func:`reference_log_duration` of the whole cohort's
+        table. Default: that of ``event_arm_table``.
 
     Returns
     -------
@@ -1027,8 +1045,11 @@ def content_rows(
         rows[LOG_COUNT[count]] = np.log1p(rows[count].fillna(0.0).to_numpy())
 
     log_duration = np.log(table["event_duration_s"].to_numpy(dtype=float))
-    per_event = pd.Series(log_duration).groupby(rows[UNIT].to_numpy()).first()
-    reference = float(np.median(per_event.to_numpy()))
+    reference = (
+        _median_log_duration(table)
+        if reference_log_duration is None
+        else float(reference_log_duration)
+    )
     rows[LEN] = log_duration - reference
     for role_name, column in LEN_X_ROLE.items():
         rows[column] = rows[LEN] * is_role[role_name]
@@ -1052,6 +1073,22 @@ def content_rows(
             ),
         }
     return ContentCohort(rows, counts, reference)
+
+
+def _median_log_duration(table: pd.DataFrame) -> float:
+    """The median over the events of ``table`` of their log duration (s)."""
+    per_event = table.groupby(UNIT, sort=False)["event_duration_s"].first()
+    return float(np.median(np.log(per_event.to_numpy(dtype=float))))
+
+
+def reference_log_duration(
+    event_arm_table: pd.DataFrame,
+    *,
+    contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
+) -> float:
+    """``L0``: the median log event duration (s) over the events of both
+    kinds that :func:`content_rows` selects from ``event_arm_table``."""
+    return _median_log_duration(select_visit_context(event_arm_table, contexts))
 
 
 def _missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
@@ -1147,6 +1184,146 @@ def _unit_keys(
         ):
             left[key] = "the unit has no row where the curve applies"
     return tuple(k for k in spec.terms if k not in left), left
+
+
+# --- The counts along the curves' axes ---------------------------------------------
+
+#: The points of the recency curve (trials since the arm's last visit): a
+#: visited other-leaf arm is at least 2 trials since its last visit.
+RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
+
+#: The key of the counts along the curves' axes in a record's
+#: ``cohort_counts``.
+AXIS_COUNTS = "axis_counts"
+
+
+def _cells(
+    sessions: Sequence[pd.DataFrame],
+    where: str | None,
+    values_of,
+    points: np.ndarray,
+    edges: np.ndarray,
+    name: str,
+) -> dict:
+    """The events and rows of each cell of a grid, over the rows where the
+    curve applies (``where`` 1; every row for None)."""
+    n = points.size
+    events, rows = np.zeros(n, dtype=int), np.zeros(n, dtype=int)
+    for part in sessions:
+        on = part if where is None else part[part[where] == 1]
+        if not len(on):
+            continue
+        cell = vr.cell_index(values_of(on), edges, name=name)
+        rows += np.bincount(cell, minlength=n)
+        pairs = pd.DataFrame({"cell": cell, "event": on[UNIT].to_numpy()})
+        per = pairs.drop_duplicates().groupby("cell").size()
+        events[per.index.to_numpy()] += per.to_numpy()
+    return {
+        "grid": points.tolist(),
+        "edges": edges.tolist(),
+        "events": events.tolist(),
+        "rows": rows.tolist(),
+    }
+
+
+def axis_counts(
+    sessions: Sequence[pd.DataFrame],
+    model: str | ContentModel,
+    settings: vr.VisitRateSettings,
+) -> dict[str, dict]:
+    """The data along each curve's axis in one unit of the fit: at each grid
+    point, the events and the rows in the point's cell, over the rows where
+    the curve applies. No response is read and nothing is judged.
+
+    The cells: a clock's (``visit_rate.clock_cells``) on the current arm's
+    rows; the visit index's (``visit_rate.drift_grid``, each cell from a
+    point to the next) on the current arm's rows; at each lag ``k``, the rows
+    whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0); the recency
+    grid's (:data:`RECENCY_GRID`, edges half way between points on the log
+    axis) on the other-leaf rows of an arm visited before; a count's
+    (``visit_rate.COUNT_GRID``) on the rows where its curve applies.
+
+    Parameters
+    ----------
+    sessions : sequence of pd.DataFrame
+        The rows of each session in the unit (:func:`unit_rows`).
+    model : str or ContentModel
+    settings : VisitRateSettings
+
+    Returns
+    -------
+    dict
+        Axis (a clock column, ``TRIAL``, ``"lag"``,
+        ``"trials_since_last_visit"`` or a count column) ->
+        ``{"grid", "edges", "events", "rows"}``, one entry per grid point,
+        JSON-ready.
+    """
+    terms = set(_model(model).terms)
+    out: dict[str, dict] = {}
+    for key, clock in ((ARRIVAL_KEY, ARRIVAL), (LEAVING_KEY, LEAVING)):
+        if key in terms:
+            points, edges = vr.clock_cells(clock, settings)
+            out[clock] = _cells(
+                sessions,
+                CUR,
+                lambda r, c=clock: r[c].to_numpy(dtype=float),
+                points,
+                edges,
+                clock,
+            )
+    if DRIFT_KEY in terms:
+        grid = vr.drift_grid()
+        out[TRIAL] = _cells(
+            sessions,
+            CUR,
+            lambda r: r[TRIAL].to_numpy(dtype=float),
+            grid,
+            np.append(grid, np.inf),
+            TRIAL,
+        )
+    if HISTORY_KEY in terms:
+        lags = np.asarray(vr.LAGS, dtype=float)
+        events, rows = [], []
+        for column in ARM_REWARD_LAGS:
+            at = [part[part[column] != 0] for part in sessions]
+            rows.append(int(sum(len(a) for a in at)))
+            events.append(int(sum(a[UNIT].nunique() for a in at)))
+        out["lag"] = {
+            "grid": lags.tolist(),
+            "edges": [],
+            "events": events,
+            "rows": rows,
+        }
+    if RECENCY_KEY in terms:
+        points = np.asarray(RECENCY_GRID, dtype=float)
+        middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
+        edges = np.r_[1.0, middle, np.inf]
+        visited = [
+            part[(part[OTH] == 1) & (part[NEVER_X_OTH] == 0)] for part in sessions
+        ]
+        out["trials_since_last_visit"] = _cells(
+            visited,
+            None,
+            lambda r: np.exp(r[SINCE_VISIT].to_numpy(dtype=float)),
+            points,
+            edges,
+            "trials_since_last_visit",
+        )
+    for key, count in (
+        (RULE_CHANGE_KEY, SINCE_RULE_CHANGE),
+        (PATCH_SWITCH_KEY, SINCE_PATCH_SWITCH),
+    ):
+        if key in terms:
+            edges = np.asarray(vr.COUNT_GRID, dtype=float)
+            out[count] = _cells(
+                sessions,
+                COUNT_APPLIES[count],
+                lambda r, c=count: r[c].to_numpy(dtype=float),
+                edges[:-1],
+                edges,
+                count,
+            )
+    return out
 
 
 # --- The fit -------------------------------------------------------------------
@@ -1277,6 +1454,7 @@ def fit_content_series(
         built[unit] = ({}, {})
         own, prepared = unit_rows(own, spec, settings)
         keys, left = _unit_keys(spec, list(own.values()))
+        prepared[AXIS_COUNTS] = axis_counts(list(own.values()), spec, settings)
         built[unit] = (prepared, left)
         reduced = replace(spec, terms=keys)
         reads = [*term_reads(model_terms(reduced, plain)), UNIT]
@@ -1308,6 +1486,7 @@ def fit_content_series(
             cohort_counts={
                 **record.cohort_counts,
                 "neutral_filled": prepared.get("neutral_filled", {}),
+                AXIS_COUNTS: prepared.get(AXIS_COUNTS, {}),
             },
             model_settings={
                 "model": spec.name,
