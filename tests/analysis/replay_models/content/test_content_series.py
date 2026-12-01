@@ -178,6 +178,35 @@ def test_an_event_level_covariate_without_an_arm_indicator_is_refused():
 
 
 @pytest.mark.parametrize(
+    ("model", "column"),
+    [("Q-value", cs.VALUE_ARM), ("Q-uncertainty", cs.UNCERT_ARM)],
+)
+def test_a_constant_added_to_an_events_leaf_values_changes_nothing(model, column):
+    """The value and uncertainty slopes are within the event's leaf arms: an
+    event's mean leaf value does not act as a leaf-against-trunk contrast."""
+    settings = vr.VisitRateSettings(fit_by="animal")
+    sessions = _unit(n_visits=40)
+    rng = np.random.default_rng(0)
+    shifted = {}
+    for key, rows in sessions.items():
+        events = pd.factorize(rows[cs.UNIT])[0]
+        shift = rng.normal(0.0, 1.0, events.max() + 1)[events]
+        leaf = rows[cs.LEAF].to_numpy() == 1
+        shifted[key] = rows.assign(
+            **{column: rows[column] + np.where(leaf, shift, 0.0)}
+        )
+
+    def design_matrix(given):
+        prepared, _ = cs.unit_rows(given, model, settings)
+        rows = pd.concat(list(prepared.values()), ignore_index=True)
+        return cs.build_content_design(model, rows, settings).build(rows).X
+
+    np.testing.assert_allclose(
+        design_matrix(shifted), design_matrix(sessions), atol=1e-12
+    )
+
+
+@pytest.mark.parametrize(
     "model", [*cs.MODELS, *(m.name for m in cs.LENGTH_ADJUSTED.values())]
 )
 def test_every_model_builds_on_a_synthetic_unit(model):

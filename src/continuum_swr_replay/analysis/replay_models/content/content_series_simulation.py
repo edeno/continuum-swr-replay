@@ -28,9 +28,11 @@ shares are drawn about them by the calibrated noise
   beyond the basis range (as the model's basis is), and centered over the
   animal's rows where it applies (so that at the animal unit a role level's
   truth is its planted level plus the mean of the day deviations).
-- A slope is planted per SD of its column over the animal's leaf rows (a
-  missing value set to their mean, as ``content_series.unit_rows`` does),
-  ``size / SD * (x - mean)``; a missing value gives 0.
+- A slope is planted on its column's deviation within the event
+  (``content_series.within_event_deviation``: each leaf row less the mean of
+  its event's leaf rows with a value; 0 on a trunk row and on a leaf row
+  without a value), per SD of that deviation over the animal's leaf rows,
+  ``size / SD * deviation``, as the model reads it.
 
 THE RANDOM STREAMS: the day deviations from the seed, the animal, the day and
 the kind; each session's draws from the seed, the session and the kind. None
@@ -287,10 +289,9 @@ class AnimalContext:
         Each session's arm baselines, by arm.
     day_deviation : dict of str to dict of str to float
         Recording day -> role -> the day's deviation of the role level.
-    slope_center, slope_sd : dict of str to float
-        Each slope's column -> its mean over the animal's leaf rows with a
-        value, and its SD (``ddof = 0``) over the leaf rows with a missing
-        value set to that mean.
+    slope_sd : dict of str to float
+        Each slope's column -> the SD (``ddof = 0``) of its deviation within
+        the event over the animal's leaf rows.
     curve_center : dict of str to float
         Each centered curve (:data:`_CENTERED`) -> its mean over the
         animal's rows where it applies.
@@ -300,7 +301,6 @@ class AnimalContext:
     kind: str
     baselines: dict
     day_deviation: dict
-    slope_center: dict
     slope_sd: dict
     curve_center: dict
 
@@ -337,15 +337,15 @@ def _one(sessions: Mapping[SessionKey, pd.DataFrame], column: str) -> str:
     return values.pop()
 
 
-def _leaf_scale(rows: pd.DataFrame, column: str) -> tuple[float, float]:
-    """The mean over the leaf rows with a value, and the SD over the leaf
-    rows with a missing value set to it (``content_series.unit_rows``)."""
-    values = rows.loc[rows[cs.LEAF].to_numpy() == 1, column].to_numpy(dtype=float)
-    known = values[np.isfinite(values)]
-    if not known.size:
-        return np.nan, np.nan
-    mean = float(known.mean())
-    return mean, float(np.std(np.where(np.isfinite(values), values, mean)))
+def _leaf_sd(sessions: Sequence[pd.DataFrame], column: str) -> float:
+    """The SD (``ddof = 0``) over the leaf rows of the sessions of the
+    column's deviation within the event (``content_series.unit_rows``)."""
+    on_leaf = [
+        cs.within_event_deviation(rows, column)[rows[cs.LEAF].to_numpy() == 1]
+        for rows in sessions
+    ]
+    on_leaf = np.concatenate(on_leaf) if on_leaf else np.array([])
+    return float(on_leaf.std()) if on_leaf.size else np.nan
 
 
 def animal_context(
@@ -376,9 +376,7 @@ def animal_context(
             role: float(z[j] * ROLE_DAY_SD[kind][role])
             for j, role in enumerate(("current", "previous"))
         }
-    center, sd = {}, {}
-    for column in _SLOPES.values():
-        center[column], sd[column] = _leaf_scale(pooled, column)
+    sd = {c: _leaf_sd(list(sessions.values()), c) for c in _SLOPES.values()}
     curve_center = {}
     for name, (where, raw, curve) in _CENTERED.items():
         on = pooled[where].to_numpy() == 1
@@ -390,7 +388,6 @@ def animal_context(
         kind,
         {key: _baselines(rows) for key, rows in sessions.items()},
         deviation,
-        center,
         sd,
         curve_center,
     )
@@ -428,10 +425,8 @@ def term_values(
         if name in _CENTERED:
             out[name] = _centered(name, rows, context)
         elif name in _SLOPES:
-            column = _SLOPES[name]
-            x = rows[column].to_numpy(dtype=float) - context.slope_center[column]
-            leaf = rows[cs.LEAF].to_numpy() == 1
-            out[name] = np.where(leaf, context.slope(name) * np.nan_to_num(x), 0.0)
+            deviation = cs.within_event_deviation(rows, _SLOPES[name])
+            out[name] = context.slope(name) * deviation
         elif name in _COUNTS:
             count, applies = _COUNTS[name]
             on = rows[applies].to_numpy() == 1
@@ -602,7 +597,7 @@ def _unit_truth(
         ("uncert_arm", cs.UNCERTAINTY_KEY),
     ):
         raw = context.slope(key) if key in planted else 0.0
-        _, unit_sd = _leaf_scale(rows, _SLOPES[key])
+        unit_sd = _leaf_sd([rows], _SLOPES[key])
         values[estimand] = {"per_row_sd": raw * unit_sd, "per_raw_unit": raw}
     for estimand, key in (
         ("after_patch_switch", cs.PATCH_SWITCH_KEY),

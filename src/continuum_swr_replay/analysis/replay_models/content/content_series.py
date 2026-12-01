@@ -71,7 +71,8 @@ The arm-level covariates:
 - ``value_arm``, ``uncert_arm``: the behavior model's belief about this arm's
   well before the outcome (the event-arm table's candidate-arm belief mean and
   variance), on the leaf rows only; the trunk rows carry none (0, with no
-  column of their own: the slope is fitted on the leaf rows);
+  column of their own: the slope is fitted on the leaf rows); the unit step
+  reads each as its deviation within the event (:func:`unit_rows`);
 - ``since_visit``, ``never``: the trials since the arm's well was last visited
   (``log``, clipped to 1 to 200 trials, as ``role_content``) and whether it
   was never visited in the session, on the other-leaf rows only (decided:
@@ -79,9 +80,12 @@ The arm-level covariates:
 - ``len``: the log event duration less the median log duration over the
   cohort's events of both kinds (``L0``).
 
-The unit step (:func:`unit_rows`): the clocks on the log axis, a missing
-value or uncertainty set to the unit's mean over its leaf rows with a value
-(the rate series' neutral value, counted), and the length products. A missing
+The unit step (:func:`unit_rows`): the clocks on the log axis, the value and
+the uncertainty as their deviation within the event (each leaf row less the
+mean of its event's leaf rows with a value; 0 on a trunk row, and on a leaf
+row without a value: the event's mean, the neutral value, counted), so that
+their slopes compare an event's leaf arms with each other only, per SD of
+that deviation over the unit's leaf rows; and the length products. A missing
 rule-change count gives no contribution of its curve (its ``by`` is 0 there).
 """
 
@@ -167,6 +171,7 @@ __all__ = [
     "length_adjusted",
     "model_terms",
     "unit_rows",
+    "within_event_deviation",
 ]
 
 #: The lead's decision R1 (2026-11-27): the role levels are per recording day
@@ -302,8 +307,9 @@ def _count_smooth(count: str, settings: sf.VisitRateSettings) -> list[Term]:
 
 
 def _leaf_slope(column: str, settings: sf.VisitRateSettings) -> Slope:
-    """One slope fitted on the leaf rows (the trunk rows carry no value),
-    per SD of the column over the unit's leaf rows."""
+    """One slope fitted on the leaf rows (the trunk rows carry no value), on
+    the column's deviation within the event (:func:`unit_rows`), per SD of
+    that deviation over the unit's leaf rows."""
     return Slope(column, settings.weak_log_penalty, by=_indicator(LEAF), levels=(1,))
 
 
@@ -1098,6 +1104,24 @@ def _missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
 # --- The unit step -------------------------------------------------------------
 
 
+def within_event_deviation(rows: pd.DataFrame, column: str) -> np.ndarray:
+    """Each leaf row's ``column`` less the mean of its event's leaf rows with
+    a value; 0 on a trunk row and on a leaf row without a value (the event's
+    mean, the neutral value), shape ``(n_rows,)``.
+
+    A slope on this deviation is purely within the event's six leaf arms: a
+    constant added to every leaf arm's value in one event changes nothing, so
+    an event's mean leaf value cannot act as a contrast of the leaf arms
+    against the trunk arms (under the grouped softmax only differences
+    between an event's arms are fitted).
+    """
+    leaf = rows[LEAF].to_numpy() == 1
+    values = rows[column].where(leaf)
+    mean = values.groupby(rows[UNIT].to_numpy(), sort=False).transform("mean")
+    deviation = (values - mean).to_numpy(dtype=float)
+    return np.where(leaf & np.isfinite(deviation), deviation, 0.0)
+
+
 def unit_rows(
     sessions: Mapping[SessionKey, pd.DataFrame],
     model: str | ContentModel,
@@ -1106,24 +1130,31 @@ def unit_rows(
     """One unit's rows ready for its design (module docstring).
 
     The clocks on the series' log axis; for a model that reads the value or
-    the uncertainty, each missing value on a leaf row set to the unit's mean
-    over its leaf rows with a value (counted); for the length-adjusted
-    variant, each read slope's column times ``len``.
+    the uncertainty, the column replaced by its deviation within the event
+    (:func:`within_event_deviation`: each leaf row less the mean of its
+    event's leaf rows with a value; 0 on a trunk row and on a leaf row
+    without a value, counted), so that the slope, per SD of that deviation
+    over the unit's leaf rows, compares an event's leaf arms with each
+    other only; for the length-adjusted variant, each read slope's column
+    times ``len``.
 
     Returns
     -------
     rows : dict
         The unit's rows, by session (copies).
     prepared : dict
-        ``covariate_scale`` (column -> ``leaf_mean``, ``leaf_sd``,
-        ``n_leaf_rows_known``) and ``neutral_filled`` (column -> ``rows``,
-        ``events``).
+        ``covariate_scale`` (column -> ``leaf_mean`` and ``leaf_sd`` of the
+        raw values over the unit's leaf rows with a value,
+        ``within_event_sd``, the SD of the deviation over the unit's leaf
+        rows, and ``n_leaf_rows_known``) and ``neutral_filled`` (column ->
+        ``rows``, ``events``: the leaf rows without a value).
 
     Raises
     ------
     UnitNotFitted
         If a model reads the value or the uncertainty and no leaf row of the
-        unit has one, or it is the same on every leaf row.
+        unit has one, or its deviation within the event is zero on every leaf
+        row.
     """
     spec = _model(model)
     out = {key: rows.copy() for key, rows in sessions.items()}
@@ -1140,20 +1171,30 @@ def unit_rows(
         values = pooled.loc[leaf, column].dropna()
         if values.empty:
             raise UnitNotFitted(f"no_known_value: no leaf row of the unit has {column}")
-        if values.nunique() < 2:
-            raise UnitNotFitted(f"constant_covariate: {column} is constant in the unit")
+        deviation = {k: within_event_deviation(r, column) for k, r in out.items()}
+        on_leaf = np.concatenate(
+            [
+                d[r[LEAF].to_numpy() == 1]
+                for d, r in zip(deviation.values(), out.values(), strict=True)
+            ]
+        )
+        if not np.any(on_leaf != 0):
+            raise UnitNotFitted(
+                f"constant_covariate: {column} is constant within every event"
+            )
         scale[column] = {
             "leaf_mean": float(values.mean()),
             "leaf_sd": float(values.std(ddof=0)),
+            "within_event_sd": float(on_leaf.std()),
             "n_leaf_rows_known": int(values.size),
         }
-        missing = pooled[column].isna().to_numpy()
+        missing = leaf & pooled[column].isna().to_numpy()
         filled[column] = {
             "rows": int(missing.sum()),
             "events": int(pooled.loc[missing, UNIT].nunique()),
         }
-        for rows in out.values():
-            rows[column] = rows[column].fillna(scale[column]["leaf_mean"])
+        for k, rows in out.items():
+            rows[column] = deviation[k]
     if LEN_KEY in spec.terms:
         for rows in out.values():
             for column in READ_SLOPES:

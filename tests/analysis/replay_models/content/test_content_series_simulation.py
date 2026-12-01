@@ -133,12 +133,13 @@ def test_a_planted_slope_is_b_per_raw_unit_and_b_times_the_unit_sd_per_sd(cohort
     np.testing.assert_allclose(
         _value(truth, "value_arm", "per_row_sd"), sim.EFFECTS[cs.VALUE_KEY]
     )
-    # at a day, b times the SD over that day's leaf rows (missing at its mean)
+    # at a day, b times the SD over that day's leaf rows of the deviation
+    # within the event
     day_rows = pd.concat(
         [r for k, r in sessions.items() if k[1] == "20200102"], ignore_index=True
     )
-    leaf = day_rows.loc[day_rows[cs.LEAF] == 1, cs.VALUE_ARM]
-    sd = float(np.std(leaf.fillna(leaf.mean())))
+    deviation = cs.within_event_deviation(day_rows, cs.VALUE_ARM)
+    sd = float(np.std(deviation[day_rows[cs.LEAF] == 1]))
     day = truth[(truth["fit_by"] == "day") & (truth["session_date"] == "20200102")]
     np.testing.assert_allclose(_value(day, "value_arm", "per_row_sd", "day"), b * sd)
     np.testing.assert_allclose(_value(truth, "uncert_arm", "per_raw_unit"), 0.0)
@@ -266,6 +267,20 @@ def test_the_truth_has_every_unit_of_each_fit_by(cohort):
     assert units["animal"] == {("a1", "", "")}
     assert units["day"] == {("a1", d, "") for d in ("20200101", "20200102")}
     assert set(truth["kind"]) == {"SWR"}
+
+
+def test_the_value_slope_is_planted_within_the_event(cohort):
+    sessions = cohort.kind_rows("No SWR")
+    scenario = sim.SCENARIOS["value_only"]
+    context = sim.animal_context(sessions, seed=0)
+    for rows in sessions.values():
+        planted = sim.term_values(rows, scenario, context)[cs.VALUE_KEY]
+        events = rows[cs.UNIT].to_numpy()
+        leaf = rows[cs.LEAF].to_numpy() == 1
+        # zero on the trunk rows, summing to zero over each event's leaf rows
+        assert not planted[~leaf].any()
+        sums = pd.Series(planted[leaf]).groupby(events[leaf]).sum()
+        np.testing.assert_allclose(sums, 0.0, atol=1e-12)
 
 
 def test_a_scenario_of_an_unknown_term_is_refused():
