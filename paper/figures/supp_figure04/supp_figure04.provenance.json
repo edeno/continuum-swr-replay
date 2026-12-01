@@ -1,55 +1,55 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure04.py",
-  "git_commit": "e05556c755f9-dirty",
-  "rate_series_run": "real-draft3__response-real",
+  "git_commit": "64a3c940737c-dirty",
+  "rate_series_run": "real-draft4__response-real",
   "tables": {
     "plain_rates": {
-      "sha256": "e97762cbdf1178427da4fd2eb6c2d2e88b5d31a20edac9aa4e71f5d0580dc125",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "456d73c95b7de9c6363c7fec3d7010649684abbef4d2692fc49710808afb1227",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "reward_effect_curves": {
-      "sha256": "516c9d302b46e5ef70112c6c3f110a11c636569f93608c319511dc455eef0729",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "630c211a309f6fc54a73d59c16dc4e72c7657446d8b5cd525ed7fb625db33600",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "reward_effect_curves__over_animals__animal": {
-      "sha256": "b6f2c56d0a3af8b77d70cbcbe380bf0838b2c4f6b3dd39144c7561e9bbbeef06",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "78aee5ae13922e2ffbec456073038f7b888015a7734147646b486a86a1137f2c",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "clock_curves": {
-      "sha256": "24a659a7fd0d55dd28cc77dd254ff21b368b040ffb31ef1933bbd4e214c4b30d",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "9cb12590a6aa0e653a21ec3f850be86e224c6d37a6a0704aa6aa6767f4a288a6",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "clock_curves__over_animals__animal": {
-      "sha256": "8a281e72d16f538a32933de7c9262522d9fdbf38b0e0cc46ec2aa1538d36530f",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "580b2d42d96ad2605f2c7c9016e268c5f0c6866f055d4d5b16412d21dae6ed65",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "values": {
-      "sha256": "1e2065c704f7b4ea405edf483d011a95d6ee5eadb2cd6992c972f7e45d7773a8",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "a16f16ee58aa347065c5751edc905e9a70b063012f80abf6a880909243bf44fd",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "values__over_animals__animal__Q-value": {
-      "sha256": "6d1851960c0b464c11e93b35dd9947589bd95246ef4a3e9968cc7a9d71406023",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "f68f802849a0a028dafc63b96291f45854c993d1d219278960955311f6f81d25",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "values__over_animals__animal__joint": {
-      "sha256": "69545e795903b7eefa77c9d5f905290e10b829f7d1c48baa5892cfaeb0fbd41c",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "3dfa657808d29bf1b3203415bf09cec68c11e5f76d0e8ba7ca1c180e7d90c5ea",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "count_effect_curves_trials_since_block_change": {
-      "sha256": "9e829876d7b12b77dd4439e4a5acf75756e967062f62737fd50917a3e9d94481",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "ca73b4711f6970500883c59430255f5c26a29694e77e8dbf9cd122feb9d13f25",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "count_effect_curves_trials_since_block_change__over_animals__animal": {
-      "sha256": "5ac1e85371dadba6787fd4d41123a34fa3964226a160b37d96fc3d5655d68a0a",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "7f99f019b07de0b5bb1795dfeb193ba91ca9ffa57ffa3d15809733ff08a802e3",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "count_effect_curves_visits_since_patch_entry": {
-      "sha256": "6e137c32d244360ca124722d7cb11f5925499a18e7413ee03506b0895c8e8f73",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "0614ec79b47b5cd9ffb7a23ce5020f2955dc6aeb980b8c7152b5ae39275ae5a2",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "count_effect_curves_visits_since_patch_entry__over_animals__animal": {
-      "sha256": "5c598a73dd4a8da10d9ad27783a70f53d50c4282ae973d8f461a589306b320f0",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "0b88707a81ec0f38c3dfd2df8026b57b80c1744bcd678dbb00627e5a184065c9",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     }
   }
 }

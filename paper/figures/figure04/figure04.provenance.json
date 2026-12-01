@@ -1,51 +1,51 @@
 {
   "produced_by": "scripts/figures/generate_figure04.py",
-  "git_commit": "e05556c755f9-dirty",
-  "rate_series_run": "real-draft3__response-real",
+  "git_commit": "64a3c940737c-dirty",
+  "rate_series_run": "real-draft4__response-real",
   "tables": {
     "plain_rates": {
-      "sha256": "e97762cbdf1178427da4fd2eb6c2d2e88b5d31a20edac9aa4e71f5d0580dc125",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "456d73c95b7de9c6363c7fec3d7010649684abbef4d2692fc49710808afb1227",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "reward_effect_curves": {
-      "sha256": "516c9d302b46e5ef70112c6c3f110a11c636569f93608c319511dc455eef0729",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "630c211a309f6fc54a73d59c16dc4e72c7657446d8b5cd525ed7fb625db33600",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "clock_curves": {
-      "sha256": "24a659a7fd0d55dd28cc77dd254ff21b368b040ffb31ef1933bbd4e214c4b30d",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "9cb12590a6aa0e653a21ec3f850be86e224c6d37a6a0704aa6aa6767f4a288a6",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "clock_curves__over_animals__animal": {
-      "sha256": "8a281e72d16f538a32933de7c9262522d9fdbf38b0e0cc46ec2aa1538d36530f",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "580b2d42d96ad2605f2c7c9016e268c5f0c6866f055d4d5b16412d21dae6ed65",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "event_rule_drop": {
-      "sha256": "981b4361888d2117e55c3a04a991af8af3332d6af5eed9259afc5dab3779cc1e",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "09adc466d3628e00b285424f74426bbe158de02779f56ef5c984f2aa12b3c341",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "lag_curves": {
-      "sha256": "b5eb7f8539ee377f1ba29ef0e1bf6422b291f215d002ad5b6572487df2fff9cf",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "870b06288415c9b565f4709787e2960e9f9eeb8df7ad7fac0cee67a1989822c7",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "lag_curves__over_animals__animal": {
-      "sha256": "61e7eb2ba2ecc57f7ff918a1a76b0ed8af97fe8aef9b8b991e2c82c02a148816",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "e48e01ce88343605dae39c84dd844f8cea1fe98fa22b39f9b3d5cdfeb706fac3",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "drift_curves": {
-      "sha256": "c771b4093ea134a73470bdff3bc63990d8716d84ec0accf52b967f77b2b2c46b",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "c0e425d73be6f707cc33faf96a34204ddf584b5aa28b0e210c4430e67354458b",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "drift_curves__over_animals__animal": {
-      "sha256": "8a59ebbe5cb4258ad49ab9514c5c40494c733ea984de5a7c47a85ca9d649bee0",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "abff85e6d865fdae1c97012ade5afd2c11f940107cbd595adb8e4a6825c1d4d9",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "history_curves": {
-      "sha256": "a2ed8c4858c54f7f4358e7b1498e09c35c8a659806176127c913d8cd37fef63e",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "d18b6992fe5a36c778a7e828ed3ebb20e74decb725fec53ffb944b91ef7279d6",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     },
     "history_curves__over_animals__animal": {
-      "sha256": "42dce1baed81c29bd89cd0e01783d2101ee4204074817964af65b759bfe158a3",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
+      "sha256": "055c0d99373f6f341f6a7fa663b49e93d6ce15198d08fb49031a5cec0c4afbbf",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     }
   }
 }
