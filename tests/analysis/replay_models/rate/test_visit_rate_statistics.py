@@ -27,6 +27,9 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_scenarios as scenarios,
 )
+from continuum_swr_replay.analysis.replay_models.rate import (
+    visit_rate_statistics as vst,
+)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     REWARD_ESTIMAND,
     axis_count_table,
@@ -1250,3 +1253,195 @@ def test_an_unknown_count_is_refused(reasons_fit) -> None:
 
     with pytest.raises(ValueError, match="count must be one of"):
         count_effect_curves(reasons_fit, "bogus", seed=0)
+
+
+# --- The value slope in rewarded time (D43) -------------------------------------
+
+#: A cohort of one animal and day (three sessions) with synthetic visit
+#: covariates (``with_visit_covariates``: the value uniform on 0.2 to 0.8).
+VALUE_SETTINGS = vr.VisitRateSettings(fit_by="animal")
+
+
+def _value_cohort(seed: int, keys=None, effect=None, **rows_kwargs) -> dict:
+    return planted_cohort(
+        keys or [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")],
+        n_visits=40,
+        total=1500.0,
+        seed=seed,
+        effect=effect,
+        covariates={},
+        bin_s=0.1,
+        **rows_kwargs,
+    )
+
+
+def _with_coefficients(fit, values: dict, covariance: dict):
+    """The fit with its one record's coefficients and covariance entries set
+    by hand: ``values`` name -> coefficient, ``covariance`` (name, name) ->
+    entry (set on both sides)."""
+    (record,) = fit.records
+    coef = list(record.coef)
+    vcov = [list(row) for row in record.vcov]
+    for name, value in values.items():
+        coef[record.coef_names.index(name)] = value
+    for (one, two), value in covariance.items():
+        i, j = record.coef_names.index(one), record.coef_names.index(two)
+        vcov[i][j] = vcov[j][i] = value
+    changed = record.__class__(**{**record.__dict__, "coef": coef, "vcov": vcov})
+    return fit._replace(records=[changed])
+
+
+def test_the_value_slope_in_rewarded_time_by_hand() -> None:
+    """Q-surprise with its coefficients set by hand: the value's ``a`` = 0.4
+    per SD of the value over the bins and the product's ``b`` = -0.3 per SD of
+    the product over the bins, var 0.04 and 0.09, covariance -0.05. Per raw
+    unit of value the slope in rewarded time is ``a / sd_v + b / sd_p`` with
+    the variance ``0.04 / sd_v^2 + 0.09 / sd_p^2 - 0.1 / (sd_v sd_p)``; per
+    SD of the value over the bins it is that times ``sd_v``, per SD of the
+    value over the visits that times the visits' SD (the SDs by hand from the
+    rows; simulation rows)."""
+    cohort = _value_cohort(seed=91)
+    fit = vr.fit_visit_rate(
+        cohort, model=vr.on_b4("Q-surprise"), kind="SWR", settings=VALUE_SETTINGS
+    )
+    a, b = 0.4, -0.3
+    fit = _with_coefficients(
+        fit,
+        {vr.VALUE: a, vr.REW_X_VALUE: b},
+        {
+            (vr.VALUE, vr.VALUE): 0.04,
+            (vr.REW_X_VALUE, vr.REW_X_VALUE): 0.09,
+            (vr.VALUE, vr.REW_X_VALUE): -0.05,
+        },
+    )
+    rows = pd.concat([c.rows for c in cohort.values()], ignore_index=True)
+    visits = rows.drop_duplicates(["epoch", "well_visit_id"])[vr.VALUE]
+    product = rows[vr.REWARD] * (rows[vr.VALUE] - visits.mean())
+    sd_v, sd_p = rows[vr.VALUE].std(ddof=0), product.std(ddof=0)
+    visit_sd = visits.std(ddof=0)
+    (record,) = fit.records
+    design = fit.design_of(record)
+    assert design.column_sd(vr.VALUE) == pytest.approx(sd_v)
+    assert design.column_sd(vr.REW_X_VALUE) == pytest.approx(sd_p)
+    raw = a / sd_v + b / sd_p
+    raw_variance = 0.04 / sd_v**2 + 0.09 / sd_p**2 + 2 * -0.05 / (sd_v * sd_p)
+    estimand = vst.VALUE_IN_REWARDED_TIME
+    for scale, factor in (
+        ("per_raw_unit", 1.0),
+        ("per_bin_sd", sd_v),
+        ("per_visit_sd", visit_sd),
+    ):
+        (row,) = unit_estimands(fit, estimand, scale=scale).itertuples()
+        assert row.estimand_id == estimand and row.scale == scale
+        assert row.estimate == pytest.approx(raw * factor, rel=1e-10), scale
+        assert row.variance == pytest.approx(raw_variance * factor**2, rel=1e-10)
+        assert row.se == pytest.approx(np.sqrt(raw_variance) * factor, rel=1e-10)
+        assert row.why_no_value == ""
+    # per raw unit it is the sum of the two readings; its variance is not
+    # the sum of theirs (the covariance enters)
+    value, rew_x = (
+        unit_estimands(fit, name, scale="per_raw_unit").iloc[0]
+        for name in (vr.VALUE, vr.REW_X_VALUE)
+    )
+    (row,) = unit_estimands(fit, estimand, scale="per_raw_unit").itertuples()
+    assert row.estimate == pytest.approx(value["estimate"] + rew_x["estimate"])
+    assert row.variance < value["variance"] + rew_x["variance"]
+
+
+def test_a_model_without_the_product_has_no_value_slope_in_rewarded_time() -> None:
+    """Q-value's value slope is one slope for all time: the reading is
+    refused, with the reason (simulation rows)."""
+    fit = vr.fit_visit_rate(
+        _value_cohort(seed=92),
+        model=vr.on_b4("Q-value"),
+        kind="SWR",
+        settings=VALUE_SETTINGS,
+    )
+    with pytest.raises(ValueError, match="one slope for all time"):
+        unit_estimands(fit, vst.VALUE_IN_REWARDED_TIME)
+
+
+def test_the_value_slope_in_rewarded_time_without_a_coefficient_says_why() -> None:
+    """A unit whose fitter left the product out has no value: the reason
+    names the coefficient (simulation rows)."""
+    fit = vr.fit_visit_rate(
+        _value_cohort(seed=93),
+        model=vr.on_b4("Q-surprise"),
+        kind="SWR",
+        settings=VALUE_SETTINGS,
+    )
+    fit = _with_coefficients(fit, {vr.REW_X_VALUE: np.nan}, {})
+    (row,) = unit_estimands(fit, vst.VALUE_IN_REWARDED_TIME).itertuples()
+    assert np.isnan(row.estimate)
+    assert row.why_no_value == vr.coefficient_left_out(fit.records[0], [vr.REW_X_VALUE])
+
+
+def test_the_value_slope_in_rewarded_time_over_animals_and_days() -> None:
+    """The reading is summarized like the other values: for each kind and
+    their difference over the animals, and spread over days (simulation)."""
+    keys = [(f"rat{a}", f"2020010{d}", "02_r1") for a in range(2) for d in (1, 2)]
+    cohort = _value_cohort(seed=94, keys=keys)
+    estimand = vst.VALUE_IN_REWARDED_TIME
+    tables = {}
+    for fit_by in ("animal", "day"):
+        settings = dataclasses.replace(VALUE_SETTINGS, fit_by=fit_by)
+        fit = vr.fit_visit_rate(
+            cohort, model=vr.on_b4("Q-surprise"), kind="SWR", settings=settings
+        )
+        tables[fit_by] = unit_estimands(fit, estimand, scale="per_raw_unit")
+        assert np.isfinite(tables[fit_by]["estimate"]).all()
+    values = tables["animal"]
+    both = pd.concat([values, values.assign(kind="No SWR", estimate=0.0)])
+    summary = summarize_estimands(both, n_draws=50, seed=0).set_index("tested")
+    assert set(summary["estimand_id"]) == {estimand}
+    assert summary.loc["SWR", "estimate"] == pytest.approx(values["estimate"].mean())
+    assert summary.loc[DIFFERENCE, "estimate"] == pytest.approx(
+        values["estimate"].mean()
+    )
+    spread = spread_over_days(tables["day"]).set_index("animal")
+    for animal, own in tables["day"].groupby("animal"):
+        assert spread.loc[animal, "n_days"] == 2
+        assert spread.loc[animal, "day_mean"] == pytest.approx(own["estimate"].mean())
+
+
+#: The planted value slopes per raw unit of value: ``a`` with no reward
+#: delivered, ``b`` the change after it; the slope in rewarded time is
+#: ``a + b`` = -0.5.
+PLANTED_A, PLANTED_B = 1.0, -1.5
+
+
+@pytest.mark.slow
+def test_a_planted_value_slope_in_rewarded_time_is_recovered() -> None:
+    """Twenty sessions, each its own unit, where nearly all events start in
+    rewarded time (a visit rewarded with chance 0.95, the pump 0.1 to 0.2 s
+    after the first poke-in), with ``a`` and ``b`` planted
+    (:data:`PLANTED_A`, :data:`PLANTED_B`): per raw unit of value the slope in
+    rewarded time reads ``a + b`` with a calibrated interval (at least 17 of
+    the 20 intervals of estimate +/- 1.96 SE hold it), and in every session
+    its interval is narrower than those of ``a`` and ``b`` (simulation)."""
+    keys = [("rat", f"202001{d:02d}", "02_r1") for d in range(1, 21)]
+    cohort = _value_cohort(
+        seed=95,
+        keys=keys,
+        effect=lambda r: (PLANTED_A + PLANTED_B * r[vr.REWARD]) * (r[vr.VALUE] - 0.5),
+        p_reward=0.95,
+        pump_delay_s=(0.1, 0.2),
+    )
+    rows = pd.concat([c.rows for c in cohort.values()], ignore_index=True)
+    rewarded = rows[vr.REWARD] == 1
+    assert rows.loc[rewarded, "count"].sum() > 0.9 * rows["count"].sum()
+    settings = dataclasses.replace(VALUE_SETTINGS, fit_by="session")
+    fit = vr.fit_visit_rate(
+        cohort, model=vr.on_b4("Q-surprise"), kind="SWR", settings=settings
+    )
+    assert all(r.status == CONVERGED for r in fit.records)
+    read = {
+        name: unit_estimands(fit, name, scale="per_raw_unit").set_index("session_date")
+        for name in (vst.VALUE_IN_REWARDED_TIME, vr.VALUE, vr.REW_X_VALUE)
+    }
+    rewarded_slope = read[vst.VALUE_IN_REWARDED_TIME]
+    z = (rewarded_slope["estimate"] - (PLANTED_A + PLANTED_B)) / rewarded_slope["se"]
+    assert int((z.abs() < 1.96).sum()) >= 17, z.round(2).tolist()
+    assert abs(z.mean()) < 3 / np.sqrt(len(z)), z.mean()
+    for name in (vr.VALUE, vr.REW_X_VALUE):
+        assert (rewarded_slope["se"] < read[name]["se"]).all(), name

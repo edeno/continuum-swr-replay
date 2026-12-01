@@ -364,3 +364,33 @@ def test_a_null_term_reading_without_a_truth_is_counted():
         1,
         1,
     )
+
+
+def test_the_value_slope_in_rewarded_time_is_measured_on_its_own(tmp_path):
+    """The value slope in rewarded time is a value of its own name: it is
+    joined to its own truth and measured apart from the value slope (by
+    hand: estimate 0.5 per raw unit, se 0.2, truth 0.4 against the value's
+    truth 0); without its truth it is refused."""
+    name = "value_in_rewarded_time"
+    run = _run(tmp_path, 1, {("rat", "M1"): (0.5, "")})
+    piece = run / "readings" / "rat__swr__M1__animal" / "values.parquet"
+    values = pd.read_parquet(piece)
+    pd.concat([values, values.assign(estimand_id=name)], ignore_index=True).to_parquet(
+        piece
+    )
+    truth_path = run / "truth" / "all.parquet"
+    truth = pd.read_parquet(truth_path)
+    value_truth = truth[truth["name"] == "value"]
+    pd.concat(
+        [truth, value_truth.assign(name=name, truth=0.4)], ignore_index=True
+    ).to_parquet(truth_path)
+    out = vm.tables([run])
+    rec = out["recovery"].set_index(["reading", "name"]).loc[("values", name)]
+    assert rec["bias"] == pytest.approx(0.1)
+    assert rec["n_cover_whole"] == 1 and rec["detection"] == 1.0
+    null = out["exclusion"].set_index(["reading", "name"])
+    assert ("values", name) not in null.index
+    assert null.loc[("values", "value"), "n_excl_sim"] == 1
+    truth.to_parquet(truth_path)
+    with pytest.raises(ValueError, match="no truth"):
+        vm.tables([run])

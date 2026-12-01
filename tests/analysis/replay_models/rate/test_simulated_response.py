@@ -404,6 +404,35 @@ def test_the_kind_difference_and_the_kind_model_have_their_truth():
     assert np.allclose(kind["truth"].fillna(0.0), 0.0)
 
 
+#: The estimand id of the value slope in rewarded time.
+VALUE_IN_REWARDED_TIME = "value_in_rewarded_time"
+
+
+def test_the_value_slope_in_rewarded_time_has_its_truth():
+    """Its truth is the planted value slope plus the planted product slope
+    per raw unit of value, for each kind (the kind model's: the SWR truth
+    less the No SWR truth), 0 where nothing is planted."""
+    slope = sr.MODERATE_LOG_RATIO
+    for name, kinds, value, product in (
+        ("all_planted", ("SWR", "No SWR"), 1, 1),
+        ("kind_difference", ("SWR",), 1, 1),
+        ("alone_value", ("SWR", "No SWR"), 1, 0),
+        ("alone_surprise", ("SWR", "No SWR"), 0, 1),
+        ("nothing_planted", (), 0, 0),
+    ):
+        truth, _, scales = _truth(name, fit_bys=("animal",))
+        expected = (value + product) * slope / scales.sd[VALUE]
+        for kind in KINDS:
+            got = _value(truth, VALUE_IN_REWARDED_TIME, kind)
+            assert got == pytest.approx(expected if kind in kinds else 0.0), name
+            assert got == pytest.approx(
+                _value(truth, VALUE, kind) + _value(truth, vr.REW_X_VALUE, kind)
+            )
+        swr, no_swr = (_value(truth, VALUE_IN_REWARDED_TIME, k) for k in KINDS)
+        kind_model = _value(truth, VALUE_IN_REWARDED_TIME, vr.KIND_GIVEN_AN_EVENT)
+        assert kind_model == pytest.approx(swr - no_swr), name
+
+
 # --- A large draw against the stored truth ------------------------------------------
 
 

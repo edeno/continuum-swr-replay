@@ -543,3 +543,96 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
         fit_script.main(
             ["fit", "--run-dir", str(real), rs.ALLOW_REAL, "--collinearity", "skip"]
         )
+
+
+# --- The value readings (D43) --------------------------------------------------------
+
+#: The estimand id of the value slope in rewarded time.
+VALUE_IN_REWARDED_TIME = "value_in_rewarded_time"
+
+
+@pytest.fixture(scope="module")
+def value_fits() -> dict[str, vr.VisitRateFit]:
+    """Q-value and Q-surprise (on B4) fitted at the animal on three sessions
+    with synthetic visit covariates (simulation)."""
+    from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
+
+    cohort = planted_cohort(
+        KEYS, n_visits=60, total=2000.0, seed=7, covariates={}, bin_s=0.1
+    )
+    return {
+        model: vr.fit_visit_rate(
+            cohort, model=vr.on_b4(model), kind="SWR", settings=ANIMAL
+        )
+        for model in ("Q-value", "Q-surprise")
+    }
+
+
+def test_the_stored_value_readings_keep_their_names_and_numbers(value_fits):
+    """The stored values of Q-value and Q-surprise, but the value slope in
+    rewarded time, are the readings of ``rew``, value and ``rew:value`` on
+    each scale, each the coefficient of ``slope_readings`` on that scale
+    (simulation)."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+
+    for model, columns in (
+        ("Q-value", (vr.REWARD, vr.VALUE)),
+        ("Q-surprise", (vr.REWARD, vr.VALUE, vr.REW_X_VALUE)),
+    ):
+        fit = value_fits[model]
+        values = read_script.reading_tables(fit, 0)["values"]
+        old = values[values["estimand_id"] != VALUE_IN_REWARDED_TIME]
+        ids = {vst.REWARD_ESTIMAND if c == vr.REWARD else c for c in columns}
+        assert list(old["estimand_id"].drop_duplicates()) == [
+            e for e in vst.ESTIMANDS if e in ids
+        ]
+        assert len(old) == len(ids) * len(vst.SCALES)
+        old = old.set_index(["estimand_id", "scale"])
+        for column in columns:
+            reading = vr.slope_readings(fit, column).iloc[0]
+            estimand = vst.REWARD_ESTIMAND if column == vr.REWARD else column
+            for scale in vst.SCALES:
+                row = old.loc[(estimand, scale)]
+                if column == vr.REWARD and scale == "per_visit_sd":
+                    assert np.isnan(row["estimate"])
+                    continue
+                np.testing.assert_allclose(
+                    [row["estimate"], row["se"]],
+                    [reading[scale], reading[f"se_{scale}"]],
+                    rtol=1e-12,
+                )
+
+
+def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
+    """Q-surprise stores the value slope in rewarded time on every scale and
+    the summary over the animals reads it for each kind and their difference;
+    Q-value, whose value slope is one slope for all time, stores none
+    (simulation)."""
+    from types import SimpleNamespace
+
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+
+    stored = {
+        model: read_script.reading_tables(fit, 0)["values"]
+        for model, fit in value_fits.items()
+    }
+    assert VALUE_IN_REWARDED_TIME not in set(stored["Q-value"]["estimand_id"])
+    new = stored["Q-surprise"][
+        stored["Q-surprise"]["estimand_id"] == VALUE_IN_REWARDED_TIME
+    ]
+    assert list(new["scale"]) == list(vst.SCALES)
+    assert np.isfinite(new["estimate"]).all() and (new["why_no_value"] == "").all()
+    values = stored["Q-surprise"]
+    both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
+    made, errors = read_script.summaries(
+        {"values": both}, SimpleNamespace(n_draws=20, seed=0)
+    )
+    assert not errors
+    (name,) = [n for n in made if n.startswith("values__over_animals__")]
+    summary = made[name]
+    rows = summary[summary["estimand_id"] == VALUE_IN_REWARDED_TIME]
+    assert len(rows) == len(vst.SCALES) * 3

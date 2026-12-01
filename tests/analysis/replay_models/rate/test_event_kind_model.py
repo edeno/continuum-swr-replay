@@ -520,6 +520,43 @@ def test_the_joint_kind_model_fits_and_its_readings_run() -> None:
     assert np.isfinite(unit_estimands(fit)["estimate"]).all()
 
 
+def test_the_kind_model_reads_the_value_slope_in_rewarded_time() -> None:
+    """In the kind model the value slope in rewarded time (the SWR slope less
+    the No SWR slope there) is, per raw unit of value, its value reading plus
+    its product reading, and per SD the value's SD carries it on each scale
+    (simulation; nothing planted)."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+
+    sessions, covariates = _covariate_cohort(n_visits=80)
+    fit = _converged(
+        ek.fit_event_kind(
+            _kind_cohort(sessions, covariates), model="Q-surprise", settings=ANIMAL_FIT
+        )
+    )
+    (record,) = fit.records
+    design = fit.design_of(record)
+    read = {
+        scale: unit_estimands(fit, vst.VALUE_IN_REWARDED_TIME, scale=scale).iloc[0]
+        for scale in vst.SCALES
+    }
+    raw = read["per_raw_unit"]
+    value, product = (
+        unit_estimands(fit, c, scale="per_raw_unit").iloc[0]
+        for c in (vr.VALUE, vr.REW_X_VALUE)
+    )
+    assert raw["kind"] == ek.KIND and raw["why_no_value"] == ""
+    assert raw["estimate"] == pytest.approx(value["estimate"] + product["estimate"])
+    visit_sd = record.model_settings["covariate_scale"][vr.VALUE]["visit_sd"]
+    for scale, factor in (
+        ("per_bin_sd", design.column_sd(vr.VALUE)),
+        ("per_visit_sd", visit_sd),
+    ):
+        assert read[scale]["estimate"] == pytest.approx(raw["estimate"] * factor)
+        assert read[scale]["se"] == pytest.approx(raw["se"] * factor)
+
+
 @pytest.mark.slow
 def test_the_readings_over_animals_and_the_scales_of_a_kind_fit() -> None:
     """Kind fits of three synthetic animals (Q-value, at the animal): the

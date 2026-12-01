@@ -9,7 +9,8 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   (``readings/<piece>/<table>.parquet``): ``units`` (each unit's fit:
   status, ``no_fit``, rows, events, penalties, edf), ``axis_counts``
   (``axis_count_table``), ``values`` (``unit_estimands`` of every simple
-  coefficient the model has, on every scale of ``SCALES``), and each curve
+  coefficient the model has, on every scale of ``SCALES``; with ``rew:value``
+  also the value slope in rewarded time, ``VALUE_IN_REWARDED_TIME``), and each curve
   table the model has: ``clock_curves``, ``reward_effect_curves``,
   ``lag_curves``, ``history_curves``, ``drift_curves``,
   ``count_effect_curves_<count>``. Every table has ``why_no_value``; the kind

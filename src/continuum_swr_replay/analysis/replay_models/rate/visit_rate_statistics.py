@@ -41,12 +41,13 @@ Every curve is read in the same four ways, in the same columns:
   number of days with a value, their mean, SD, smallest and largest.
 
 The simple coefficients that are read (``rew``, value, ``rew:value``,
-uncertainty and the levels after a change; ``visit_rate.READ_SLOPES``) are
-read the same way: each unit's value with its variance
-(:func:`unit_estimands`, on the scale asked for), the value over the
-animals for each kind and for the difference between the kinds
-(:func:`summarize_estimands`, ``units.unit_summary``), and the spread over
-days (:func:`spread_over_days`). A coefficient is a linear functional of the
+uncertainty and the levels after a change; ``visit_rate.READ_SLOPES``), and
+the value slope in rewarded time, the sum of the value's and ``rew:value``'s
+(:data:`VALUE_IN_REWARDED_TIME`), are read the same way: each unit's value
+with its variance (:func:`unit_estimands`, on the scale asked for), the
+value over the animals for each kind and for the difference between the
+kinds (:func:`summarize_estimands`, ``units.unit_summary``), and the spread
+over days (:func:`spread_over_days`). A coefficient is a linear functional of the
 fit's coefficients, mapped onto each record's coefficients by name
 (``terms.Design.contrast_on``, which refuses a contrast that reads a
 baseline), so its variance in a unit is exact: ``c' V c`` with ``V`` the
@@ -180,6 +181,7 @@ __all__ = [
     "UNIT_KEY_COLUMNS",
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
+    "VALUE_IN_REWARDED_TIME",
     "axis_count_table",
     "clock_curves",
     "count_effect_curves",
@@ -197,14 +199,36 @@ __all__ = [
 #: The estimand id of the coefficient of ``rew``.
 REWARD_ESTIMAND = "rew"
 
+#: The estimand id of the value slope in rewarded time: in a model with
+#: ``value`` and ``rew:value``, the log rate changes with the value by ``a``
+#: (the value's coefficient) while no reward has been delivered and by
+#: ``a + b`` (``b`` the product's) after it; this reading is ``a + b``, per
+#: unit of value. The value's reading is ``a`` (the slope in unrewarded
+#: time), the product's ``b`` (their difference).
+VALUE_IN_REWARDED_TIME = "value_in_rewarded_time"
+
 #: Each simple coefficient that is read (``visit_rate.READ_SLOPES``): its
-#: estimand id -> its column and the key of its term in the series.
+#: estimand id -> its column and the key of its term in the series. The value
+#: slope in rewarded time (:data:`VALUE_IN_REWARDED_TIME`) is the sum of the
+#: coefficients of :data:`_SUMMED` on the value's scale: its column is the
+#: value (the column whose unit and SD it is read in) and its term
+#: ``rew:value``, which every model that has it builds beside ``value``. A
+#: model with ``value`` but without ``rew:value`` (``Q-value``) has no such
+#: reading: its value slope is one slope for all time, read as ``value``.
 ESTIMANDS: dict[str, tuple[str, str]] = {
     REWARD_ESTIMAND: (REWARD, REWARD_KEY),
     VALUE: (VALUE, VALUE_KEY),
     UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
     REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
     **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
+    VALUE_IN_REWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
+}
+
+#: The readings that are a sum of coefficients: estimand id -> each summed
+#: coefficient's column and the key of its term. Each coefficient is taken to
+#: the unit of the estimand's column (:data:`ESTIMANDS`) before the sum.
+_SUMMED: dict[str, tuple[tuple[str, str], ...]] = {
+    VALUE_IN_REWARDED_TIME: ((VALUE, VALUE_KEY), (REW_X_VALUE, REW_X_VALUE_KEY)),
 }
 
 #: The scales a simple coefficient is read on (``visit_rate.slope_readings``):
@@ -426,8 +450,15 @@ def _estimand(fit: VisitRateFit, estimand: str) -> str:
     if estimand not in ESTIMANDS:
         raise ValueError(f"estimand must be one of {sorted(ESTIMANDS)}: {estimand!r}")
     column, term = ESTIMANDS[estimand]
-    if not _has(fit, term):
-        raise ValueError(f"model {fit.model} has no coefficient of {term}")
+    for key in [term, *(k for _, k in _SUMMED.get(estimand, ()))]:
+        if not _has(fit, key):
+            why = (
+                f": without {REW_X_VALUE_KEY} its value slope is one slope for all "
+                f"time, read as {VALUE}"
+                if estimand == VALUE_IN_REWARDED_TIME
+                else ""
+            )
+            raise ValueError(f"model {fit.model} has no coefficient of {key}{why}")
     return column
 
 
@@ -443,6 +474,43 @@ def _scale_factor(design: Design, record: FitRecord, column: str, scale: str) ->
     return float(visit.get("visit_sd", np.nan)) / bin_sd
 
 
+def _reading_contrast(design: Design, column: str, names: Sequence[str]) -> np.ndarray:
+    """The contrast over the design's coefficients of a reading per SD of
+    ``column`` over the unit's bins.
+
+    One coefficient (``names`` is ``[column]``) is itself. A sum takes each
+    coefficient, fitted per SD of its own column over the bins, to the unit
+    of ``column`` first: its weight is the SD of ``column`` over the SD of
+    its own column (``Design.column_sd``), so that the sum is formed on one
+    scale.
+
+    Returns
+    -------
+    np.ndarray, shape (n_coef,)
+    """
+    if list(names) == [column]:
+        return coefficient_contrast(design.coef_names, (column,))
+    contrast = np.zeros(len(design.coef_names))
+    sd = design.column_sd(column)
+    for name in names:
+        contrast[design.coef_names.index(name)] = sd / design.column_sd(name)
+    return contrast
+
+
+def _not_finite(record: FitRecord, summed: Sequence[tuple[str, str]]) -> list[str]:
+    """The coefficients of a reading (``summed``: each one's column and term
+    key) that the record has no finite value of; all of them if none is
+    found."""
+    names = [name for name, _ in summed]
+    found = [
+        name
+        for name in names
+        if name in record.coef_names
+        and not np.isfinite(record.coef[record.coef_names.index(name)])
+    ]
+    return found or names
+
+
 def unit_estimands(
     fit: VisitRateFit, estimand: str = REWARD_ESTIMAND, *, scale: str = SCALES[0]
 ) -> pd.DataFrame:
@@ -455,12 +523,28 @@ def unit_estimands(
     estimand : str
         One of :data:`ESTIMANDS`: :data:`REWARD_ESTIMAND` (the default; in B2
         the one constant reward effect, in B3 and after the mean reward
-        effect over the unit's rewarded rows), value, uncertainty,
-        ``rew:value``, or a level after a change.
+        effect over the unit's rewarded rows), value (in a model with
+        ``rew:value``, the value slope in unrewarded time), uncertainty,
+        ``rew:value`` (the value slope in rewarded time less that in
+        unrewarded time), a level after a change, or
+        :data:`VALUE_IN_REWARDED_TIME`, the value slope in rewarded time
+        ``a + b`` (``a`` the value's coefficient, ``b`` the product's; only
+        in a model with both).
     scale : str
         One of :data:`SCALES` (default: the fitted coefficient). For ``rew``
         and the levels (0/1 columns) the first two are the same, and there
-        is no visit SD.
+        is no visit SD. The value slope in rewarded time is read on the
+        value's scales, as the value slope is. With ``a`` and ``b`` the
+        fitted coefficients (each per SD of its own column over the unit's
+        bins) and ``sd_v`` and ``sd_p`` the SDs of the value and of the
+        product over the bins (by which the fit divides their columns): per
+        SD of the value over the bins ``a + b sd_v / sd_p``, per raw unit of
+        value ``a / sd_v + b / sd_p``, and
+        per SD of the value over the unit's visits (the raw slope times that
+        SD). Its variance is ``w' V w`` over the two coefficients, the
+        covariance of ``a`` and ``b`` included. Per SD it is not the sum of
+        the value's and the product's readings per SD: the product's is per
+        SD of the product.
 
     Returns
     -------
@@ -481,19 +565,24 @@ def unit_estimands(
         For an estimand the model lacks, or a scale not in :data:`SCALES`.
     """
     column = _estimand(fit, estimand)
-    key = ESTIMANDS[estimand][1]
+    summed = _SUMMED.get(estimand, ((column, ESTIMANDS[estimand][1]),))
     if scale not in SCALES:
         raise ValueError(f"scale must be one of {SCALES}: {scale!r}")
     rows = []
     for record in _records(fit):
         design = fit.design_of(record)
         estimate = variance = np.nan
+        absent = [
+            (name, key)
+            for name, key in summed
+            if design is not None and name not in design.coef_names
+        ]
         if design is None or not record.kept:
             why = fit_not_kept(record)
-        elif column not in design.coef_names:
-            why = term_left_out(record, key, column)
+        elif absent:
+            why = term_left_out(record, absent[0][1], absent[0][0])
         else:
-            contrast = coefficient_contrast(design.coef_names, (column,))
+            contrast = _reading_contrast(design, column, [n for n, _ in summed])
             on_fit = design.contrast_on(contrast, record.coef_names)
             value = evaluate_contrast(
                 on_fit,
@@ -504,7 +593,7 @@ def unit_estimands(
             estimate = value.estimate * factor
             variance = value.variance * factor**2
             if not np.isfinite(value.estimate):
-                why = coefficient_left_out(record, [column])
+                why = coefficient_left_out(record, _not_finite(record, summed))
             elif scale == "per_visit_sd" and not np.isfinite(factor):
                 why = no_value(NO_VISIT_SD, column)
             elif not np.isfinite(estimate):
