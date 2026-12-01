@@ -345,7 +345,7 @@ def test_every_analyzed_epoch_round_trips_through_its_names():
     agree, and the identifier parses back to the epoch."""
     register = read_register()
     analyzed = register.index[register["status"] == Status.ANALYZED]
-    assert len(analyzed) == 242
+    assert len(analyzed) == 238
     for name, epoch in analyzed:
         animal, date = parse_nwb_filename(name)
         assert nwb_file_name(animal, date) == name

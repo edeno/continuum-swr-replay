@@ -3,13 +3,13 @@
 The rule:
 
     An epoch is analyzed if and only if it is a run epoch (`^[0-9]+_r[0-9]+$`) of
-    a regular spatial-bandit session in Spyglass (or of a listed first-exposure
-    session), with parsed trials (`noPrePostTrialTimes`), and every decode input
-    resolves to exactly one row: position map, position info and linearization,
-    ripple band, CA1 ripple times, HPC marks; and the artifact run finds no S
-    block in the epoch. Every other run epoch of a project session is excluded
-    with exactly one enumerated reason code and its evidence, in one register
-    that every stage reads and the audit checks.
+    a regular spatial-bandit session in Spyglass that is not the animal's
+    first-exposure session, with parsed trials (`noPrePostTrialTimes`), and every
+    decode input resolves to exactly one row: position map, position info and
+    linearization, ripple band, CA1 ripple times, HPC marks; and the artifact run
+    finds no S block in the epoch. Every other run epoch of a project session is
+    excluded with exactly one enumerated reason code and its evidence, in one
+    register that every stage reads and the audit checks.
 
 The register is ``epoch_register.csv`` beside this module, one row per
 ``(nwb_file_name, epoch)``: its ``status`` (:class:`Status`), its ``reason``
@@ -26,14 +26,19 @@ together.
 An animal's first-exposure session is its first spatial-bandit run session:
 p(R) of 1 at all six ports for 100 trials, then 0.5 at all six for the next 100
 (Comrie et al. 2024, bioRxiv, doi:10.1101/2024.09.23.613567, Methods). The
-register flags it on one epoch per animal, whatever that epoch's status: peanut's,
-``peanut20201124_.nwb 02_r1``, is excluded for ``NO_TRIAL_INTERVALS``.
+register flags it on one epoch per animal, and that epoch is excluded for
+``FIRST_EXPOSURE``: the task has no bandit structure there, and the paper analyzes
+one cohort throughout (project lead, 2026-12-01). The flag stays a fact about the
+epoch; a flagged epoch has the reason ``FIRST_EXPOSURE`` and no other, and
+``FIRST_EXPOSURE`` is the reason of a flagged epoch only.
 
 When several reasons hold for one epoch, the register records the first in the
 rule's order: no data (``NO_NWB``, ``NO_RUN_EPOCH``), then the task
-(``DEPLETION_TASK``), then Spyglass (``NOT_INGESTED``, ``NO_TRIAL_INTERVALS``),
+(``DEPLETION_TASK``, ``FIRST_EXPOSURE``), then Spyglass (``NOT_INGESTED``, ``NO_TRIAL_INTERVALS``),
 then the decode inputs (``PENDING_POPULATE``, ``MISSING_INPUT``), then the
-artifact run (``SUSTAINED_NOISE``). The evidence names the others. An epoch the
+artifact run (``SUSTAINED_NOISE``). The evidence names the others: peanut's
+first-exposure epoch, ``peanut20201124_.nwb 02_r1``, has no parsed trials either,
+and is ``FIRST_EXPOSURE``. An epoch the
 artifact run has read is populated, so ``PENDING_POPULATE`` no longer holds for
 it.
 
@@ -80,8 +85,8 @@ SESSION_WIDE = "*"
 
 RULE = (
     "An epoch is analyzed if and only if it is a run epoch (`^[0-9]+_r[0-9]+$`) "
-    "of a regular spatial-bandit session in Spyglass (or of a listed "
-    "first-exposure session), with parsed trials (`noPrePostTrialTimes`), and "
+    "of a regular spatial-bandit session in Spyglass that is not the animal's "
+    "first-exposure session, with parsed trials (`noPrePostTrialTimes`), and "
     "every decode input resolves to exactly one row: position map, position info "
     "and linearization, ripple band, CA1 ripple times, HPC marks; and the artifact "
     "run finds no S block in the epoch. Every other run epoch of a project session "
@@ -89,7 +94,7 @@ RULE = (
     "register that every stage reads and the audit checks."
 )
 """The project lead's exclusion rule (2026-10-05), with the S-block clause added
-on 2026-10-10."""
+on 2026-10-10 and the first-exposure clause on 2026-12-01."""
 
 _FLAGS = {"True": True, "False": False}
 """How ``first_exposure`` is written in the CSV, and what it reads as."""
@@ -114,6 +119,7 @@ class Reason(StrEnum):
     NO_NWB = "NO_NWB"
     NO_RUN_EPOCH = "NO_RUN_EPOCH"
     DEPLETION_TASK = "DEPLETION_TASK"
+    FIRST_EXPOSURE = "FIRST_EXPOSURE"
     NOT_INGESTED = "NOT_INGESTED"
     NO_TRIAL_INTERVALS = "NO_TRIAL_INTERVALS"
     PENDING_POPULATE = "PENDING_POPULATE"
@@ -129,6 +135,11 @@ REASON_DEFINITIONS: dict[Reason, str] = {
     Reason.DEPLETION_TASK: (
         "A depletion session: a decaying reward schedule, a task variant, not the "
         "regular spatial bandit."
+    ),
+    Reason.FIRST_EXPOSURE: (
+        "The animal's first-exposure session: every port pays with certainty for "
+        "100 trials, then with probability 0.5 for 100, so the task has no bandit "
+        "structure; left out of the paper's cohort (project lead, 2026-12-01)."
     ),
     Reason.NOT_INGESTED: "The session is not (fully) ingested in Spyglass.",
     Reason.NO_TRIAL_INTERVALS: (
@@ -193,6 +204,15 @@ def _problems(frame: pd.DataFrame) -> list[str]:
             )
         elif row.first_exposure == "True" and row.epoch == SESSION_WIDE:
             problems.append(f"{key}: a session-wide '*' entry is not first exposure")
+        elif row.first_exposure == "True" and row.reason != Reason.FIRST_EXPOSURE:
+            problems.append(
+                f"{key}: a first-exposure epoch is excluded for FIRST_EXPOSURE, not "
+                f"{row.status} {row.reason!r}"
+            )
+        elif row.first_exposure == "False" and row.reason == Reason.FIRST_EXPOSURE:
+            problems.append(
+                f"{key}: FIRST_EXPOSURE is the reason of a first-exposure epoch only"
+            )
         if row.status not in set(Status):
             problems.append(
                 f"{key}: status {row.status!r} is not one of "
@@ -250,7 +270,9 @@ def read_register(path: Path | None = None) -> pd.DataFrame:
         a session-wide entry beside epoch entries, an unknown status or reason,
         a reason that does not match the status, an unanalyzed entry with no
         evidence, a ``first_exposure`` other than ``True`` or ``False`` (or set
-        on a session-wide entry), or an animal with two first-exposure epochs.
+        on a session-wide entry), an animal with two first-exposure epochs, a
+        first-exposure epoch not excluded for ``FIRST_EXPOSURE``, or that reason on
+        an epoch not flagged.
     """
     if path is None:
         path = REGISTER_PATH
@@ -522,7 +544,7 @@ def analyzed_animals(register: pd.DataFrame | None = None) -> tuple[str, ...]:
 def first_exposure_epochs(
     register: pd.DataFrame | None = None,
 ) -> list[tuple[str, str]]:
-    """Each animal's first-exposure epoch, whatever its status.
+    """Each animal's first-exposure epoch (excluded for ``FIRST_EXPOSURE``).
 
     Read from the register's ``first_exposure`` column alone, like
     :func:`analyzed_epoch_ids`, so a reader needs no database.
@@ -536,8 +558,7 @@ def first_exposure_epochs(
     -------
     list of (str, str)
         ``(nwb_file_name, epoch)``, sorted. The committed register gives one
-        per animal, peanut's excluded ``("peanut20201124_.nwb", "02_r1")``
-        among them.
+        per animal, ``("peanut20201124_.nwb", "02_r1")`` among them.
     """
     if register is None:
         register = read_register()

@@ -16,12 +16,18 @@ from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.data_loaders import epoch_register
 from scripts.replay_models.rate import _rate_series_run as rs
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from scripts.replay_models.rate import launch_rate_series as launch
 from scripts.replay_models.rate import read_rate_series as read_script
-from tests.scripts.replay_models.rate.conftest import _plan, _status
+from tests.scripts.replay_models.rate.conftest import (
+    KEYS,
+    _plan,
+    _status,
+    write_register,
+)
 
 
 def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
@@ -152,6 +158,32 @@ def test_a_piece_another_worker_holds_is_left_to_it(simulated, tmp_path):
     assert counts == {"ok": 1, "failed": 0, "skipped": 0, "held": 1}
     rs.clear_claims(run_dir, "cohort")
     assert not held.exists()
+
+
+@pytest.mark.parametrize("response", ["simulated:nothing_planted:3", "real"])
+def test_a_plan_leaves_out_a_session_the_epoch_register_does_not_analyze(
+    simulated, tmp_path, monkeypatch, capsys, response
+):
+    """The tables still hold a first-exposure session the register excludes
+    (tables built before the exclusion): the plan leaves it out for every
+    response, records it with its reason and counts it."""
+    first = KEYS[2]  # j16's first session
+    register = write_register(tmp_path / "register.csv", first_exposure=first)
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", register)
+
+    run_dir = _plan(tmp_path, rs.ALLOW_REAL, response=response)
+    plan = rs.read_plan(run_dir)
+
+    assert plan.sessions == {
+        "chimi": [list(KEYS[0]), list(KEYS[1])],
+        "j16": [list(KEYS[3])],
+    }
+    assert plan.not_analyzed == {"FIRST_EXPOSURE": [list(first)]}
+    assert "1 left out (FIRST_EXPOSURE: 1)" in capsys.readouterr().out
+    assert rs.manifest(run_dir)["sessions"] == {
+        "planned": 3,
+        "not_analyzed": {"FIRST_EXPOSURE": 1},
+    }
 
 
 def test_the_real_response_needs_the_second_flag(simulated, tmp_path):
