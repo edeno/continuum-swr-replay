@@ -153,6 +153,53 @@ def test_the_visit_term_is_one_draw_per_visit_and_the_effects_are_per_kind():
             )
 
 
+def test_without_the_visit_term_the_history_stays_and_no_visit_has_a_level():
+    """The control scenarios ``*_no_visit_term``: the same planted effects,
+    event rule and kinds; the animal's history kernels are drawn and are the
+    truth, as with the visit term; no visit has its own level."""
+    with_term = sr.SCENARIOS["alone_value"]
+    scenario = sr.SCENARIOS["alone_value_no_visit_term"]
+    assert scenario.planted == with_term.planted
+    assert (scenario.event_rule, scenario.kinds) == (True, KINDS)
+    for name in ("nothing_planted", "all_planted"):
+        assert sr.SCENARIOS[f"{name}_no_visit_term"].planted == (
+            sr.SCENARIOS[name].planted
+        )
+    drawn = sr._planted_history("j16", scenario.noise)
+    lag = np.array([0.003, 0.05, 0.3, 3.0])
+    for kind in KINDS:
+        other = KINDS[1] if kind == KINDS[0] else KINDS[0]
+        np.testing.assert_array_equal(
+            drawn.kernel(kind, kind)(lag), sr.history_kernel("j16", kind, "self")(lag)
+        )
+        np.testing.assert_array_equal(
+            drawn.kernel(kind, other)(lag), sr.history_kernel("j16", kind, "other")(lag)
+        )
+    _, free = _session(KEYS[0], 0, 40)
+    scales = sr.scales_of({KEYS[0]: free})
+    known = (
+        sr.arrival_curve(free[vr.ARRIVAL]) + sr.REWARD_LOG_RATIO * free[vr.REWARD]
+    ).to_numpy() + sr.planted_log_ratio(free, scenario, scales)
+    log_ratio = sr.step_log_ratio(
+        free, scenario, scales, "j16", sr.visit_term_rng(2, KEYS[0])
+    )
+    for k, kind in enumerate(KINDS):
+        np.testing.assert_allclose(
+            log_ratio[:, k], sr.BASE_LOG_RATE[kind] + known, atol=1e-12
+        )
+    truth, _, _ = _truth("alone_value_no_visit_term")
+    reference, _, _ = _truth("alone_value")
+    for kind in KINDS:
+        for past_kind in ("same", "other"):
+            point, value = _curve(truth, "history_curves", kind, past_kind=past_kind)
+            ref_point, ref_value = _curve(
+                reference, "history_curves", kind, past_kind=past_kind
+            )
+            np.testing.assert_array_equal(point, ref_point)
+            np.testing.assert_array_equal(value, ref_value)
+            assert np.abs(value).max() > 0.1
+
+
 def test_the_draw_plants_each_kinds_own_kernels():
     planted = sr._planted_history("j16", "nuisance")
     lag = np.array([0.003, 0.05, 0.12, 0.3, 1.0, 3.0])

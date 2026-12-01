@@ -51,7 +51,10 @@ draws of a visit differ only where their rates differ (common random
 numbers, for paired comparisons).
 
 With the noise ``"independent"`` there is no history and no visit effect
-(the starts still block each other).
+(the starts still block each other); with ``"history_only"`` the history is
+drawn and is the truth, and no visit has its own level (the control
+scenarios ``*_no_visit_term``: what the visit term, which the models do not
+hold, does to their estimates).
 
 THE TRUTH (:func:`truth_table`): each planted term on the scale and axis its
 reading reports (``visit_rate_statistics``), per unit of the fit and kind,
@@ -82,7 +85,7 @@ from __future__ import annotations
 
 import zlib
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -342,8 +345,9 @@ EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
     vr.PATCH_SWITCH_KEY: _patch_switch,
 }
 
-#: The two noises: with the history and the visit term, or without them.
-NOISES: tuple[str, ...] = ("nuisance", "independent")
+#: The noises: with the history and the visit term, with the history only,
+#: or with neither.
+NOISES: tuple[str, ...] = ("nuisance", "history_only", "independent")
 
 
 @dataclass(frozen=True)
@@ -354,7 +358,7 @@ class Scenario:
     ----------
     planted : tuple of str
         The keys of :data:`EFFECTS` planted.
-    noise : {"nuisance", "independent"}
+    noise : {"nuisance", "history_only", "independent"}
     event_rule : bool
         Whether a drawn event that is not wholly inside one piece of its
         stop's analyzed time is dropped from the tables (the event rule, as on
@@ -409,6 +413,19 @@ SCENARIOS: dict[str, Scenario] = {
     "nothing_planted_independent": Scenario((), "independent"),
     "all_planted_independent": Scenario(tuple(EFFECTS), "independent"),
 }
+#: The controls without the visit term (the history stays): nothing planted,
+#: every effect planted and each effect alone, on the same random streams as
+#: the scenario with the visit term.
+SCENARIOS.update(
+    {
+        f"{name}_no_visit_term": replace(SCENARIOS[name], noise="history_only")
+        for name in (
+            "nothing_planted",
+            "all_planted",
+            *(f"alone_{name}" for name in EFFECT_NAMES.values()),
+        )
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -836,7 +853,7 @@ def _truth_rows(
     lag_s, _ = eh.history_cells(settings.history_axis_constant_s)
     for past_kind, which in (("same", "self"), ("other", "other")):
         values = np.zeros(lag_s.size)
-        if scenario.noise == "nuisance":
+        if scenario.noise != "independent":
             values = history_kernel(animal, kind, which)(lag_s)
         add("history_curves", which, lag_s, values, past_kind)
     return out

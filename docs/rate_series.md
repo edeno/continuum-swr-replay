@@ -714,7 +714,9 @@ effect at a rate ratio of 1.25, both kinds); `alone_<term>` (one effect; the row
 table); `nothing_planted_no_event_rule` and `all_planted_no_event_rule`; `kind_difference` (every effect
 for SWR only, so that the difference between the kinds and the kind model's terms have a truth); and
 `nothing_planted_independent` and `all_planted_independent` (no history and no visit term; not in the
-core set). The cohort stage stores the planted truth beside the data set, `truth/<animal>.parquet`
+core set); and the controls `<scenario>_no_visit_term` of `nothing_planted`, `all_planted` and each
+`alone_<term>` (the history is drawn and is the truth, and no visit has its own level; the same random
+streams as the scenario with the visit term). The cohort stage stores the planted truth beside the data set, `truth/<animal>.parquet`
 (each planted term on the scale and axis of its reading, per unit and kind, the two rates and the kind
 model, with `response`, `run_id`, `scenario`, `seed`, `event_rule` and `truth_of`), and every drawn event,
 `truth/<animal>.events.pkl` (with whether it enters the tables, the reward state at its start and the
