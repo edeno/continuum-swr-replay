@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure04.py",
-  "git_commit": "64a3c940737c-dirty",
+  "git_commit": "3081e52d21ee-dirty",
   "rate_series_run": "real-draft4__response-real",
   "tables": {
     "plain_rates": {
@@ -46,6 +46,14 @@
     "history_curves__over_animals__animal": {
       "sha256": "055c0d99373f6f341f6a7fa663b49e93d6ce15198d08fb49031a5cec0c4afbbf",
       "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
+    }
+  },
+  "heldout": {
+    "run": "real-draft3__response-real",
+    "settings": "folds5_block5_held_models2e0ff8f0",
+    "scores": {
+      "sha256": "97c737bdb8c74a7a520b3484715eeb0b38216785eaa13eb5cb34a51017687fab",
+      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
     }
   }
 }
