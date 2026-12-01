@@ -29,7 +29,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VA
 from tests.support._event_history_simulation import (
     Planted,
     drawn_cohort,
-    simulated_cohort,
 )
 from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 
@@ -488,7 +487,10 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
     in the model's discrete form (the kernel at the lags the cohort step
     gives, read at each bin's first at-risk instant): the KS statistic is
     inside its band, the residual of the bins that hold the end of an SWR is
-    within +/- 3, and the starts the design cannot count are under 0.5 %.
+    within +/- 3, and the starts the design cannot count are under 0.5 %. The
+    rows are made with the draws' own dead time and minimum gap, 2 ms
+    (``continuous_cohort``): the design that matches their continuous-time
+    truth.
 
     Simulation, 100 such sessions (research folder
     ``rate_series_checks_calibration``, ``end_bin_ct.py``): KS beyond its band
@@ -506,13 +508,14 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
         residual_table,
     )
     from tests.support._continuous_time_simulation import (
+        continuous_cohort,
         simulate_continuous_session,
     )
 
     session = simulate_continuous_session(
         ("rat", "20200101", "02_r1"), n_visits=1000, seed=seed, rate=0.3, a=1.5
     )
-    cohort = simulated_cohort([session], "SWR")[session.key]
+    cohort = continuous_cohort([session], "SWR")[session.key]
     rows = cohort.rows
     lags, lengths = eh.flat(rows[eh.SAME_KIND_LAGS])
     owner = np.repeat(np.arange(len(rows)), lengths)
@@ -557,7 +560,9 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     the cohort step gives, read at each bin's first at-risk instant): the KS
     statistic is inside its band, the residuals of the bins that hold the end
     of a No SWR event (``other_kind``) and of an SWR (``same_kind``) are
-    within +/- 3, and the starts the design cannot count are under 0.5 %.
+    within +/- 3, and the starts the design cannot count are under 0.5 %. The
+    rows are made with the draws' own dead time and minimum gap, 2 ms
+    (``continuous_cohort``).
 
     Simulation, 200 such sessions (seeds 9100 to 9299; script
     ``.claude/research/2026-11-20-regression-prototypes/
@@ -578,6 +583,7 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
         residual_axes,
     )
     from tests.support._continuous_time_simulation import (
+        continuous_cohort,
         simulate_continuous_session,
     )
 
@@ -590,7 +596,7 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
         a=0.0,
         b=cross,
     )
-    cohort = simulated_cohort([session], "SWR")[session.key]
+    cohort = continuous_cohort([session], "SWR")[session.key]
     rows = cohort.rows
     lags, lengths = eh.flat(rows[eh.OTHER_KIND_LAGS])
     owner = np.repeat(np.arange(len(rows)), lengths)

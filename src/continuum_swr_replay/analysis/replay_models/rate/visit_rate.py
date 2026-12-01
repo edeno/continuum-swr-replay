@@ -172,6 +172,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     term_name,
     with_penalty,
 )
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     FitBy,
@@ -1976,6 +1977,8 @@ def cohort_rows(
     excluded_intervals: pd.DataFrame | None = None,
     bin_s: float = RATE_BIN_S,
     qvals: pd.DataFrame | None = None,
+    dead_time_s: float = NON_LOCAL_DEAD_TIME_S,
+    min_gap_s: float = NON_LOCAL_MIN_GAP_S,
 ) -> CohortRows:
     """One session's rows of one kind, by the cohort step (module docstring).
 
@@ -1995,6 +1998,10 @@ def cohort_rows(
         As ``visit_timebins`` takes it (None reads it from the SWR source).
     bin_s : float
         Bin width (s); default ``RATE_BIN_S``.
+    dead_time_s, min_gap_s : float
+        As ``visit_timebins`` takes them: the non-local events' dead time
+        and minimum gap by default; an event source with another rule (a
+        continuous-time simulation) gives its own.
 
     Returns
     -------
@@ -2022,6 +2029,8 @@ def cohort_rows(
         kind=kind,
         bin_s=bin_s,
         excluded_intervals=excluded_intervals,
+        dead_time_s=dead_time_s,
+        min_gap_s=min_gap_s,
     )
     kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
     selected = select_visit_context(bins).reset_index(drop=True)
