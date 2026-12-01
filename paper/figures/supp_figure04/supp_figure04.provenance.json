@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure04.py",
-  "git_commit": "cfd17bbfe912-dirty",
+  "git_commit": "6453ec4759aa-dirty",
   "rate_series_run": "real-draft4__response-real",
   "tables": {
     "plain_rates": {
@@ -94,8 +94,8 @@
   },
   "behavior": {
     "window_s": [
-      1581887597.1211843,
-      1581887671.4458337
+      1581887599.1211843,
+      1581887669.4458337
     ],
     "decode_frame": {
       "path": "chimi20200216_02_r1_HPC_80_data_over_time.pkl",
@@ -107,7 +107,7 @@
     },
     "dio": {
       "nwb_file_name": "chimi20200216_.nwb",
-      "n_pokes": 122,
+      "n_pokes": 119,
       "n_pumps": 5
     }
   },
