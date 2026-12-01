@@ -1,18 +1,18 @@
 {
   "produced_by": "scripts/figures/generate_figure04.py",
-  "git_commit": "f8c43db95d00-dirty",
+  "git_commit": "4dfbd7a7e2b0-dirty",
   "rate_series_run": "real-draft3__response-real",
   "tables": {
     "plain_rates": {
       "sha256": "e97762cbdf1178427da4fd2eb6c2d2e88b5d31a20edac9aa4e71f5d0580dc125",
       "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
     },
-    "values": {
-      "sha256": "1e2065c704f7b4ea405edf483d011a95d6ee5eadb2cd6992c972f7e45d7773a8",
+    "reward_effect_curves": {
+      "sha256": "516c9d302b46e5ef70112c6c3f110a11c636569f93608c319511dc455eef0729",
       "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
     },
-    "values__over_animals__animal__joint": {
-      "sha256": "69545e795903b7eefa77c9d5f905290e10b829f7d1c48baa5892cfaeb0fbd41c",
+    "reward_effect_curves__over_animals__animal": {
+      "sha256": "b6f2c56d0a3af8b77d70cbcbe380bf0838b2c4f6b3dd39144c7561e9bbbeef06",
       "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
     },
     "clock_curves": {

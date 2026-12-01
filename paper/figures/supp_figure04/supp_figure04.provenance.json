@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure04.py",
-  "git_commit": "78cf07875732-dirty",
+  "git_commit": "4dfbd7a7e2b0-dirty",
   "rate_series_run": "real-draft3__response-real",
   "tables": {
     "plain_rates": {
@@ -17,14 +17,6 @@
     },
     "values__over_animals__animal__joint": {
       "sha256": "69545e795903b7eefa77c9d5f905290e10b829f7d1c48baa5892cfaeb0fbd41c",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
-    },
-    "reward_effect_curves": {
-      "sha256": "516c9d302b46e5ef70112c6c3f110a11c636569f93608c319511dc455eef0729",
-      "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
-    },
-    "reward_effect_curves__over_animals__animal": {
-      "sha256": "b6f2c56d0a3af8b77d70cbcbe380bf0838b2c4f6b3dd39144c7561e9bbbeef06",
       "git_hash": "bb5723f896d1b85c4a19490af54afd3b33b120cf"
     },
     "count_effect_curves_trials_since_block_change": {
