@@ -68,7 +68,7 @@ def plot_model(part: pd.DataFrame, title: str, path: Path) -> None:
                 color="tab:blue",
             )
             ax.axhline(ordered["truth"].mean(), color="black")
-            ax.axhline(0.0, color="grey", lw=0.5, ls=":")
+            ax.axhline(0.0, color="gray", lw=0.5, ls=":")
             ax.set_xlabel("data set x unit")
         else:
             for _, curve in p.groupby(["seed", "animal", "session_date"]):
@@ -78,7 +78,7 @@ def plot_model(part: pd.DataFrame, title: str, path: Path) -> None:
                 mean["point"], mean["low"], mean["high"], color="tab:blue", alpha=0.15
             )
             ax.plot(mean["point"], mean["truth"], color="black", lw=1.5)
-            ax.axhline(0.0, color="grey", lw=0.5, ls=":")
+            ax.axhline(0.0, color="gray", lw=0.5, ls=":")
             if reading in ("reward_effect_curves", "history_curves"):
                 ax.set_xscale("symlog", linthresh=0.1)
             ax.set_xlabel(reading.replace("_curves", "") + " axis")

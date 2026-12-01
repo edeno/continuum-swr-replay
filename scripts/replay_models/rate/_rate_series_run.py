@@ -40,7 +40,6 @@ import json
 import os
 import re
 import resource
-import shutil
 import sys
 import time
 import traceback
@@ -63,7 +62,10 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     settings_id,
 )
 from continuum_swr_replay.paths import rate_series_root
-from continuum_swr_replay.runs.fit_provenance import git_hash, write_fit_provenance
+from continuum_swr_replay.runs.fit_provenance import (
+    fit_provenance_path,
+    write_fit_provenance,
+)
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.tables.io import write_atomically
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -291,6 +293,9 @@ class Plan:
         What the rows were read from (the session cache's record, for the
         real tables).
     commit : str
+    code : dict
+        The code the plan was written with (:func:`code_state`: the commit
+        and whether the tree was dirty).
     created_at : str
     """
 
@@ -306,6 +311,7 @@ class Plan:
     inputs: dict = field(default_factory=dict)
     source: dict = field(default_factory=dict)
     commit: str = ""
+    code: dict = field(default_factory=dict)
     created_at: str = ""
 
     @property
@@ -335,7 +341,7 @@ def plan_path(run_dir: Path) -> Path:
 
 
 #: The fields of a plan that may differ when the same plan is written again.
-_WRITE_TIMES = ("created_at", "commit", "hashed_at", "mtime")
+_WRITE_TIMES = ("created_at", "commit", "code", "hashed_at", "mtime")
 
 
 def _without_times(record: object) -> object:
@@ -380,6 +386,53 @@ def read_plan(run_dir: Path) -> Plan:
             "the plan's response"
         )
     return plan
+
+
+# --- The code a run runs -------------------------------------------------------------
+
+#: The repository the runner's code is in.
+REPO = Path(__file__).resolve().parents[3]
+
+
+def code_state(repo: Path = REPO) -> dict:
+    """The code this process runs: ``commit`` (``git rev-parse HEAD``) and
+    ``dirty`` (a tracked file differs from the commit, or an untracked file
+    is under ``src/`` or ``scripts/``, where it can change how the code
+    runs)."""
+    from continuum_swr_replay.runs.provenance import git, git_commit, git_dirty
+
+    untracked = git(
+        repo, "ls-files", "--others", "--exclude-standard", "--", "src", "scripts"
+    )
+    return {
+        "commit": git_commit(repo),
+        "dirty": git_dirty(repo) or bool(untracked.strip()),
+    }
+
+
+def require_code(plan: Plan, code: Mapping) -> None:
+    """Refuse, for a run of the real response, a dirty tree or a commit other
+    than the plan's; for any other response, warn (the status records it).
+
+    Raises
+    ------
+    SystemExit
+        For the real response, when the code is not the plan's clean commit.
+    """
+    problems = []
+    if code["dirty"]:
+        problems.append("the tree is dirty (changed or untracked files)")
+    planned = plan.code.get("commit")
+    if planned and code["commit"] != planned:
+        problems.append(f"the commit is {code['commit']}, the plan's {planned}")
+    if not problems:
+        return
+    if plan.parsed_response.real:
+        raise SystemExit(
+            "a run of the real response runs the plan's commit on a clean tree: "
+            + "; ".join(problems)
+        )
+    print("warning: " + "; ".join(problems) + " (recorded)", file=sys.stderr)
 
 
 # --- The pieces -------------------------------------------------------------------
@@ -478,12 +531,45 @@ def claim_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
     return Path(run_dir) / "claims" / _stage_folder(piece, tag) / piece.name
 
 
-def clear_claims(run_dir: Path, stage: str, tag: str = "") -> None:
-    """Remove a stage's claims: call only when no worker of the stage runs
-    (the launcher does, before it starts a stage's workers)."""
+def _process_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # another user's process
+        return True
+    return True
+
+
+def clear_claims(
+    run_dir: Path, stage: str, tag: str = "", stale_only: bool = False
+) -> list[str]:
+    """Remove a stage's claims, and return the pieces whose claims were
+    removed.
+
+    Parameters
+    ----------
+    stale_only : bool
+        Remove only the claims of processes that are gone: a claim names its
+        host and process id; a claim of this host whose process is not alive
+        is removed, a claim of another host (which cannot be checked from
+        here) or of a live process is kept. False removes every claim: call
+        it only when no worker of the stage runs.
+    """
     folder = Path(run_dir) / "claims" / (f"{stage}__{tag}" if tag else stage)
-    if folder.exists():
-        shutil.rmtree(folder)
+    if not folder.exists():
+        return []
+    removed = []
+    host = os.uname().nodename
+    for claim in sorted(folder.iterdir()):
+        if stale_only:
+            parts = claim.read_text().split()
+            if len(parts) == 2 and parts[1].isdigit():
+                if parts[0] != host or _process_alive(int(parts[1])):
+                    continue
+        claim.unlink()
+        removed.append(claim.name)
+    return removed
 
 
 def write_pickle(path: Path, value: object) -> None:
@@ -491,9 +577,23 @@ def write_pickle(path: Path, value: object) -> None:
     write_atomically(path, lambda temporary: pd.to_pickle(value, temporary))
 
 
-def write_parquet(path: Path, table: pd.DataFrame) -> None:
+#: The columns every reading and summary table carries, so that a table
+#: copied out of its run folder still says what it is.
+LABEL_COLUMNS: tuple[str, ...] = ("response", "run_id")
+
+
+def write_parquet(path: Path, table: pd.DataFrame, plan: Plan | None = None) -> None:
+    """Write a table atomically; with ``plan``, with :data:`LABEL_COLUMNS`."""
+    if plan is not None:
+        table = table.assign(response=plan.response, run_id=plan.run_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
+
+
+def without_labels(table: pd.DataFrame) -> pd.DataFrame:
+    """A stored table without :data:`LABEL_COLUMNS`, for a function that reads
+    a table by its contract."""
+    return table.drop(columns=[c for c in LABEL_COLUMNS if c in table])
 
 
 # --- The input tables ----------------------------------------------------------------
@@ -597,7 +697,14 @@ def input_hashes(plan: Plan) -> dict[str, str]:
 
 
 def check_inputs(plan: Plan, tables: Tables) -> None:
-    """Refuse tables that are not the bytes the plan recorded."""
+    """Refuse tables that are not the bytes the plan recorded, and a source
+    (the session cache's record) that is not the plan's."""
+    for name in sorted(set(plan.source) | set(tables.source)):
+        if json_ready(tables.source.get(name)) != plan.source.get(name):
+            raise ValueError(
+                f"the {name} record has changed since the plan was written: a new "
+                "plan is a new run"
+            )
     for name, path in tables.inputs.items():
         if name not in plan.inputs:
             raise ValueError(f"the plan has no record of the input {name}")
@@ -613,37 +720,55 @@ def check_inputs(plan: Plan, tables: Tables) -> None:
 #: This process's device record (:func:`setup_device`).
 _DEVICE: dict = {}
 
+#: The piece this process runs now (:func:`run_stage`): its run folder,
+#: piece, tag, start and the outputs it has written so far.
+_CURRENT: dict = {}
+
 
 def setup_device(device: str, gpu: int | None, mem_fraction: float) -> dict:
-    """Put this process's JAX on the CPU or on one GPU, before any fit.
+    """Put this process's JAX on the CPU or on one GPU, before any fit, and
+    check that it is there.
 
-    On the CPU: ``JAX_PLATFORMS`` cpu (``runs.device.default_jax_platforms``);
-    the process computes on the CPUs it is allowed (pin it with ``taskset``
-    and set ``OMP_NUM_THREADS`` and the others to the same count before it
-    starts: ``launch_rate_series.py`` does). On a GPU: one card,
-    ``runs.device.configure_jax_gpu`` (the card ``gpu``, or a free one;
-    ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and a memory fraction), checked.
+    On the CPU: ``JAX_PLATFORMS`` is set to cpu whatever it was (and JAX's
+    ``jax_platforms`` config with it); the process computes on the CPUs it is
+    allowed (pin it with ``taskset`` and set ``OMP_NUM_THREADS`` and the others
+    to the same count before it starts: ``launch_rate_series.py`` does). On a
+    GPU: one card, ``runs.device.configure_jax_gpu`` (the card ``gpu``, or a
+    free one; ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and a memory fraction).
 
     Returns
     -------
     dict
-        The device record each piece's status and provenance carry.
+        The device record each piece's status and provenance carry, with
+        ``backend`` (``jax.default_backend()``) and ``jax_device`` (the device
+        JAX computes on).
+
+    Raises
+    ------
+    SystemExit
+        If JAX's backend is not the one asked for.
     """
-    from continuum_swr_replay.runs.device import (
-        configure_jax_gpu,
-        default_jax_platforms,
-    )
+    import jax
+
+    from continuum_swr_replay.runs.device import configure_jax_gpu
 
     if device == "cpu":
-        default_jax_platforms("cpu")
+        os.environ["JAX_PLATFORMS"] = "cpu"
+        jax.config.update("jax_platforms", "cpu")
         record = {"jax_backend": "cpu"}
     else:
-        import jax
-
         os.environ["JAX_PLATFORMS"] = "cuda"
         jax.config.update("jax_platforms", "cuda")
         record = configure_jax_gpu(gpu=gpu, mem_fraction=mem_fraction)
+    backend = jax.default_backend()
+    if backend != device:
+        raise SystemExit(
+            f"--device {device} was asked for, but JAX computes on the {backend!r} "
+            "backend"
+        )
     record |= {
+        "backend": backend,
+        "jax_device": str(jax.devices()[0]),
         "cpus": sorted(os.sched_getaffinity(0)),
         "threads": {
             name: os.environ.get(name)
@@ -665,11 +790,39 @@ def _gpu_peak_bytes() -> int | None:
     return stats.get("peak_bytes_in_use")
 
 
+def _file_record(path: Path) -> dict:
+    stat = Path(path).stat()
+    return {
+        "path": str(path),
+        "bytes": stat.st_size,
+        "mtime_ns": stat.st_mtime_ns,
+        "sha256": sha256_file(path),
+    }
+
+
+def _write_status(record: Mapping) -> None:
+    write_json(
+        status_path(_CURRENT["run_dir"], _CURRENT["piece"], _CURRENT["tag"]),
+        json_ready(record),
+        indent=2,
+    )
+
+
+def record_output(path: Path) -> None:
+    """Add a file to the outputs of the piece this process runs, in its status
+    at once, so that a rerun removes it even if the piece stops later."""
+    if not _CURRENT:
+        return
+    _CURRENT["outputs"].append(_file_record(path))
+    _write_status({**_CURRENT["record"], "outputs": _CURRENT["outputs"]})
+
+
 def provenance(
     plan: Plan, piece: Piece, output: Path, extra: Mapping | None = None
 ) -> None:
     """The sidecar of one output of a piece: the plan's inputs, the commit,
-    the command line, the run, the response, the settings and the device."""
+    the command line, the run, the response, the settings and the device; and
+    the output is recorded in the piece's status (:func:`record_output`)."""
     response = plan.parsed_response
     write_fit_provenance(
         output,
@@ -697,10 +850,41 @@ def provenance(
                     for fit_by in plan.fit_bys
                 },
                 "device": dict(_DEVICE),
+                "code": code_state(),
                 **dict(extra or {}),
             }
         ),
     )
+    record_output(output)
+
+
+def _owned_files(output: str) -> list[Path]:
+    """An output and the files written beside it under names made from it:
+    its provenance sidecar and, for a fit, its records."""
+    path = Path(output)
+    return [
+        path,
+        fit_provenance_path(path),
+        path.with_name(f"{path.stem}.records.jsonl"),
+    ]
+
+
+def remove_outputs(status: Mapping) -> list[str]:
+    """Remove the outputs a piece's status records (each by its name, with the
+    files written beside it); returns the files removed."""
+    removed = []
+    for entry in status.get("outputs", []):
+        output = entry if isinstance(entry, str) else entry["path"]
+        for path in _owned_files(output):
+            if path.exists():
+                path.unlink()
+                removed.append(str(path))
+    return removed
+
+
+def _status(run_dir: Path, piece: Piece, tag: str = "") -> dict | None:
+    path = status_path(run_dir, piece, tag)
+    return json.loads(path.read_text()) if path.exists() else None
 
 
 def finished(
@@ -708,13 +892,131 @@ def finished(
 ) -> bool:
     """Whether a piece has the status ``ok`` (with ``before``, an ISO time:
     and finished at or after it, so a piece run again since is finished)."""
-    path = status_path(run_dir, piece, tag)
-    if not path.exists():
-        return False
-    status = json.loads(path.read_text())
-    return status.get("status") == "ok" and (
-        before is None or status["finished"] >= before
+    status = _status(run_dir, piece, tag)
+    return (
+        status is not None
+        and status.get("status") == "ok"
+        and (before is None or status["finished"] >= before)
     )
+
+
+class SourceNotReady(RuntimeError):
+    """A piece's source piece is not finished, failed, finished after the
+    piece started, or its output is not the file its status recorded."""
+
+
+def require_source(
+    run_dir: Path,
+    source: Piece,
+    path: Path | None = None,
+    *,
+    tag: str = "",
+    started: str | None = None,
+) -> dict:
+    """Refuse a source piece that a piece reads unless it is ``ok``, finished
+    before the reading piece started, and (with ``path``) its output is the
+    file its status recorded (the same size and time; the digest is in the
+    status).
+
+    Parameters
+    ----------
+    source : Piece
+    path : Path, optional
+        The source's output the piece reads.
+    started : str, optional
+        The reading piece's start (ISO); default the piece this process runs.
+
+    Returns
+    -------
+    dict
+        The source's status.
+
+    Raises
+    ------
+    SourceNotReady
+        With a message that names the source piece.
+    """
+    name = f"{_stage_folder(source, tag)}/{source.name}"
+    status = _status(run_dir, source, tag)
+    if status is None:
+        raise SourceNotReady(f"the source piece {name} has not run")
+    if status.get("status") != "ok":
+        raise SourceNotReady(
+            f"the source piece {name} is {status.get('status')!r}: "
+            f"{status.get('error', '')}"
+        )
+    started = started or _CURRENT.get("started")
+    if started is not None and status["finished"] > started:
+        raise SourceNotReady(
+            f"the source piece {name} finished at {status['finished']}, after this "
+            f"piece started at {started}"
+        )
+    if path is not None:
+        recorded = {
+            e["path"]: e for e in status.get("outputs", []) if isinstance(e, dict)
+        }
+        entry = recorded.get(str(path))
+        stat = Path(path).stat() if Path(path).exists() else None
+        if (
+            entry is None
+            or stat is None
+            or (stat.st_size, stat.st_mtime_ns) != (entry["bytes"], entry["mtime_ns"])
+        ):
+            raise SourceNotReady(
+                f"{path} is not the file its source piece {name} recorded"
+            )
+    return status
+
+
+def planned_sources(
+    run_dir: Path, plan: Plan, stages: Sequence[str], tag: str = ""
+) -> tuple[list[Piece], list[str]]:
+    """The planned pieces of ``stages`` that a summary may read (each
+    :func:`require_source`), and the others with why."""
+    read, not_read = [], []
+    for stage in stages:
+        for piece in pieces(plan, stage):
+            try:
+                require_source(run_dir, piece, tag=tag)
+            except SourceNotReady as error:
+                not_read.append(str(error))
+            else:
+                read.append(piece)
+    return read, not_read
+
+
+def completeness(
+    run_dir: Path, plan: Plan, stages, allow_partial: bool, tag: str = ""
+) -> tuple[list[Piece], dict]:
+    """The planned pieces a summary reads, and its completeness: the columns
+    ``partial``, ``animals_planned`` and ``animals_read`` (the animals all of
+    whose planned pieces are read) that every summary table carries, and
+    ``pieces_not_read`` (with why) for its provenance.
+
+    Raises
+    ------
+    RuntimeError
+        If a planned piece is not ok and ``allow_partial`` is False; the
+        message lists every such piece.
+    """
+    read, not_read = planned_sources(run_dir, plan, stages, tag)
+    planned = [p for stage in stages for p in pieces(plan, stage)]
+    if not_read and not allow_partial:
+        raise RuntimeError(
+            f"{len(not_read)} planned pieces are not ok (give --allow-partial for a "
+            "partial summary): " + "; ".join(not_read)
+        )
+    columns = {
+        "partial": bool(not_read),
+        "animals_planned": ",".join(sorted(plan.animals)),
+        "animals_read": ",".join(
+            sorted(
+                {p.animal for p in read if p.animal}
+                - {p.animal for p in planned if p.animal and p not in read}
+            )
+        ),
+    }
+    return read, {"columns": columns, "pieces_not_read": not_read}
 
 
 def _claim(run_dir: Path, piece: Piece, tag: str) -> bool:
@@ -741,6 +1043,12 @@ def run_stage(
 ) -> dict[str, int]:
     """Run each piece of a stage that is not finished and that no other
     worker holds; record each piece's status.
+
+    A piece first removes the outputs its last status records
+    (:func:`remove_outputs`), so that no output of an earlier run is left to
+    be read; its status records each output as it is written, with its size
+    and digest (:func:`record_output`), the code (:func:`code_state`), the
+    response and the device.
 
     Parameters
     ----------
@@ -772,6 +1080,7 @@ def run_stage(
     before = None
     if overwrite:
         before = overwrite_before or datetime.now(UTC).isoformat()
+    code = code_state()
     for piece in pieces(plan, stage):
         if only and piece.name not in only:
             continue
@@ -781,18 +1090,39 @@ def run_stage(
         if not _claim(run_dir, piece, tag):
             out["held"] += 1
             continue
+        if finished(run_dir, piece, tag, before):  # finished while we claimed it
+            claim_path(run_dir, piece, tag).unlink(missing_ok=True)
+            out["skipped"] += 1
+            continue
+        old = _status(run_dir, piece, tag) or {}
+        removed = remove_outputs(old)
         started = datetime.now(UTC).isoformat()
         clock = time.perf_counter()
         record = {
             "piece": dataclasses.asdict(piece),
             "name": piece.name,
-            "started": started,
             "tag": tag,
+            "status": "running",
+            "started": started,
+            "removed_before_start": removed,
+            "code": code,
+            "commit": code["commit"],
+            "response": plan.response,
         }
+        _CURRENT.clear()
+        _CURRENT.update(
+            run_dir=run_dir,
+            piece=piece,
+            tag=tag,
+            started=started,
+            outputs=[],
+            record=record,
+        )
+        _write_status({**record, "outputs": []})
         try:
             print(f"[{stage}] {piece.name} ...", flush=True)
-            outputs = work(plan, piece)
-            record |= {"status": "ok", "outputs": [str(p) for p in outputs]}
+            work(plan, piece)
+            record |= {"status": "ok"}
             out["ok"] += 1
         except Exception as error:  # a failed piece is recorded; the others run
             record |= {
@@ -804,16 +1134,16 @@ def run_stage(
             print(f"[{stage}] {piece.name} FAILED: {record['error']}", flush=True)
         finally:
             record |= {
+                "outputs": _CURRENT["outputs"],
                 "finished": datetime.now(UTC).isoformat(),
                 "seconds": time.perf_counter() - clock,
                 "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
                 / 1e6,
                 "gpu_peak_bytes": _gpu_peak_bytes(),
                 "device": dict(_DEVICE),
-                "commit": git_hash(),
-                "response": plan.response,
             }
-            write_json(status_path(run_dir, piece, tag), json_ready(record), indent=2)
+            _write_status(record)
+            _CURRENT.clear()
             claim_path(run_dir, piece, tag).unlink(missing_ok=True)
     print(f"[{stage}] {out}", flush=True)
     return out
@@ -822,20 +1152,23 @@ def run_stage(
 def manifest(run_dir: Path) -> dict:
     """What ran: per stage (and per settings of a tagged stage), the pieces
     planned, ``ok``, ``failed`` and not run, each failed piece's error and the
-    seconds of the pieces run; written to ``manifest.json``."""
+    seconds of the pieces run; the distinct code states of the pieces
+    (``code``: the plan's first); written to ``manifest.json``."""
     plan = read_plan(run_dir)
     folders = {stage: (stage, "") for stage in STAGES}
     for folder in sorted((Path(run_dir) / "pieces").glob("*__*")):
         stage, tag = folder.name.split("__", 1)
         folders[folder.name] = (stage, tag)
-    stages = {}
+    stages, codes = {}, []
     for name, (stage, tag) in folders.items():
-        status = {}
-        for piece in pieces(plan, stage):
-            path = status_path(run_dir, piece, tag)
-            status[piece.name] = json.loads(path.read_text()) if path.exists() else None
+        status = {p.name: _status(run_dir, p, tag) for p in pieces(plan, stage)}
+        for s in status.values():
+            if s and s.get("code") and s["code"] not in codes:
+                codes.append(s["code"])
         failed = {
-            n: s["error"] for n, s in status.items() if s and s["status"] == "failed"
+            n: s.get("error", "")
+            for n, s in status.items()
+            if s and s["status"] != "ok"
         }
         stages[name] = {
             "planned": len(status),
@@ -843,11 +1176,13 @@ def manifest(run_dir: Path) -> dict:
             "failed": len(failed),
             "not_run": sum(1 for s in status.values() if s is None),
             "errors": failed,
-            "seconds": sum(s["seconds"] for s in status.values() if s),
+            "seconds": sum(s.get("seconds", 0.0) for s in status.values() if s),
         }
     record = {
         "run_id": plan.run_id,
         "response": plan.response,
+        "plan_code": plan.code,
+        "code": codes,
         "written_at": datetime.now(UTC).isoformat(),
         "stages": stages,
     }
@@ -859,13 +1194,13 @@ def heldout_tag(
     n_folds: int, block_visits: int | None, penalties: str, models: Sequence[str] | None
 ) -> str:
     """The name of a held-out comparison's settings (its folder and its
-    status): the folds, the block, the penalties, and the models when they
-    are not the default."""
+    status): the folds, the block, the penalties, and a digest of the models
+    in sorted order (the default models when None: every model a gain reads,
+    ``rate_series_comparison.compared_models``)."""
+    names = sorted(models or [spec.name for spec in rsc.compared_models()])
     block = "part" if block_visits is None else block_visits
-    tag = f"folds{n_folds}_block{block}_{penalties}"
-    if models:
-        tag += "_models" + hashlib.sha256(" ".join(models).encode()).hexdigest()[:8]
-    return tag
+    digest = hashlib.sha256(" ".join(names).encode()).hexdigest()[:8]
+    return f"folds{n_folds}_block{block}_{penalties}_models{digest}"
 
 
 # --- The command line every stage shares ----------------------------------------------
@@ -906,6 +1241,12 @@ def stage_parser(description: str, stages: Sequence[str]) -> argparse.ArgumentPa
         action="store_true",
         help="Allow a run whose response is the real event starts.",
     )
+    parser.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="A summary stage: summarize the pieces that are ok when some planned "
+        "piece is not (the tables and provenance say partial).",
+    )
     return parser
 
 
@@ -936,8 +1277,16 @@ def start_stage(args: argparse.Namespace) -> Plan:
     the device: the first steps of every stage command."""
     plan = read_plan(args.run_dir)
     require_response_allowed(plan.parsed_response, args.allow_real_response)
+    require_code(plan, code_state())
     setup_device(args.device, args.gpu, args.mem_fraction)
     return plan
+
+
+def exit_on_failure(counts: Mapping[str, int]) -> None:
+    """End a stage command with exit status 1 when a piece failed, so that a
+    driver stops before the next stage."""
+    if counts["failed"]:
+        raise SystemExit(1)
 
 
 __all__ = [
@@ -950,8 +1299,19 @@ __all__ = [
     "Response",
     "STAGES",
     "add_heldout_arguments",
+    "LABEL_COLUMNS",
+    "SourceNotReady",
     "Tables",
     "check_inputs",
+    "code_state",
+    "completeness",
+    "exit_on_failure",
+    "planned_sources",
+    "record_output",
+    "remove_outputs",
+    "require_code",
+    "require_source",
+    "without_labels",
     "clear_claims",
     "cohort_path",
     "finished",

@@ -4,6 +4,7 @@ kinds' cohort rows. Every fitted number is a simulation number."""
 from __future__ import annotations
 
 import json
+import pickle
 
 import numpy as np
 import pandas as pd
@@ -12,11 +13,13 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
     unit_estimands,
 )
 from tests.support._event_history_simulation import simulate_session
+from tests.support._visit_rate_cohorts import with_visit_covariates
 
 KEYS = [("rat", "20200101", "02_r1"), ("rat", "20200102", "02_r1")]
 
@@ -97,3 +100,63 @@ def test_a_file_that_is_not_a_stored_fit_is_refused(tmp_path):
     pd.to_pickle({"format": 0}, path)
     with pytest.raises(ValueError, match="not a stored fit"):
         series_io.load_fit(path)
+
+
+def _stored(sessions, tmp_path):
+    cohort = {s.key: _both_kinds(s)[0] for s in sessions}
+    fit = vr.fit_visit_rate(
+        cohort, model="B0", kind="SWR", settings=vr.VisitRateSettings(fit_by="animal")
+    )
+    path = tmp_path / "fit.pkl"
+    series_io.save_fit(fit, path)
+    return path
+
+
+def test_a_fit_of_another_family_definition_is_refused(sessions, tmp_path):
+    path = _stored(sessions, tmp_path)
+    with open(path, "rb") as handle:
+        header = pickle.load(handle)
+        body = handle.read()
+    assert header["family"] == "rate" and header["family_digest"]
+    header["family_digest"] = "another"
+    path.write_bytes(pickle.dumps(header) + body)
+    with pytest.raises(ValueError, match="family"):
+        series_io.load_fit(path)
+
+
+def test_a_fit_whose_class_moved_is_refused_with_a_message(sessions, tmp_path):
+    path = _stored(sessions, tmp_path)
+    with open(path, "rb") as handle:
+        header = pickle.load(handle)
+    # a pickle that names a class of a module that is gone
+    path.write_bytes(pickle.dumps(header) + b"cno_such_module_now\nVisitRateFit\n.")
+    with pytest.raises(ValueError, match="moved"):
+        series_io.load_fit(path)
+
+
+def test_the_kind_rows_carry_the_visit_covariates_and_two_starts_of_one_bin(
+    sessions,
+):
+    swr, no_swr = _both_kinds(sessions[0])
+    rows = [with_visit_covariates(c.rows, seed=1) for c in (swr, no_swr)]
+    j = len(rows[0]) // 2
+    counts = [np.zeros(len(rows[0])), np.zeros(len(rows[0]))]
+    counts[0][[0, j]] = [1, 2]  # two SWR starts in bin j
+    counts[1][j] = 1  # and one No SWR start
+    given = [
+        vr.CohortRows(
+            c.kind,
+            r.assign(**{vr.RESPONSE: n}),
+            {"events_selected": int(n.sum()), "visit_covariates": {"n_visits": 30}},
+        )
+        for c, r, n in zip((swr, no_swr), rows, counts, strict=True)
+    ]
+    kind = series_io.kind_cohort_from(*given)
+    assert len(kind.rows) == 4
+    assert kind.rows[ekm.KIND_RESPONSE].tolist() == [1.0, 1.0, 1.0, 0.0]
+    in_j = kind.rows.iloc[1:]
+    assert (in_j["bin_start_s"] == rows[0]["bin_start_s"].iloc[j]).all()
+    assert (in_j[VALUE] == rows[0][VALUE].iloc[j]).all()
+    assert kind.counts["visit_covariates"] == {"n_visits": 30}
+    assert (kind.counts["starts_swr"], kind.counts["starts_no_swr"]) == (3, 1)
+    pd.testing.assert_frame_equal(kind.design_rows, given[0].rows)

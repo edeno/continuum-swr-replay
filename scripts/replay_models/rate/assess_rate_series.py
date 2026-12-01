@@ -25,6 +25,13 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
 - ``checks_summary``: every piece's checks in one table each:
   ``checks/summary/``.
 
+Each piece reads only source pieces (the cohort, the stored fits) that are
+ok, finished before it started and unchanged
+(``_rate_series_run.require_source``); each summary reads every planned
+piece of its stage and refuses when one is not ok, unless
+``--allow-partial`` (its tables then say ``partial``). Every table carries
+``response`` and ``run_id``.
+
 The held-out comparison at a piece reads the sessions of one animal: the
 folds' rotation starts at each session's place among the animal's sessions
 (``rate_series_comparison.session_folds``), not among the cohort's.
@@ -83,12 +90,15 @@ def heldout_settings(args) -> tuple[rsc.HeldoutSettings, list[str], str]:
 def full_fits(
     plan: rs.Plan, run_dir: Path, piece: rs.Piece, cohort: dict, models: Sequence[str]
 ) -> dict[str, vr.VisitRateFit]:
-    """Each model's full-data animal fit: the run's stored fit where there
-    is one, else fitted here on the same rows and settings."""
+    """Each model's full-data animal fit: the run's stored fit for a model of
+    the plan (its fit piece must be ok and unchanged, ``require_source``),
+    else fitted here on the same rows and settings (the drop-one models)."""
     out = {}
     for name in models:
         path = rs.fit_path(run_dir, piece.animal, piece.kind, name, "animal")
-        if path.exists():
+        if name in plan.models and "animal" in plan.fit_bys:
+            source = rs.Piece("fit", piece.animal, piece.kind, name)
+            rs.require_source(run_dir, source, path)
             out[name] = series_io.load_fit(path)
         else:
             out[name] = vr.fit_visit_rate(
@@ -103,7 +113,9 @@ def full_fits(
 
 def heldout_piece(plan, piece, run_dir: Path, args) -> list[Path]:
     settings, models, tag = heldout_settings(args)
-    cohort = pd.read_pickle(rs.cohort_path(run_dir, piece.animal, piece.kind))["cohort"]
+    path = rs.cohort_path(run_dir, piece.animal, piece.kind)
+    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
+    cohort = pd.read_pickle(path)["cohort"]
     scores = rsc.heldout_scores(
         cohort,
         models=[COMPARED[m] for m in models],
@@ -113,7 +125,7 @@ def heldout_piece(plan, piece, run_dir: Path, args) -> list[Path]:
         full_fits=full_fits(plan, run_dir, piece, cohort, models),
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
-    rs.write_parquet(path, scores)
+    rs.write_parquet(path, scores, plan)
     rs.provenance(plan, piece, path, {"heldout": settings.record(), "models": models})
     return [path]
 
@@ -121,8 +133,14 @@ def heldout_piece(plan, piece, run_dir: Path, args) -> list[Path]:
 def heldout_summary_piece(plan, piece, run_dir: Path, args) -> list[Path]:
     settings, models, tag = heldout_settings(args)
     folder = Path(run_dir) / "heldout" / tag
+    read, complete = rs.completeness(
+        run_dir, plan, ("heldout",), args.allow_partial, tag
+    )
     scores = pd.concat(
-        [pd.read_parquet(p) for p in sorted(folder.glob("*.parquet"))],
+        [
+            rs.without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
+            for p in read
+        ],
         ignore_index=True,
     )
     present = set(scores["model"])
@@ -139,24 +157,36 @@ def heldout_summary_piece(plan, piece, run_dir: Path, args) -> list[Path]:
     outputs = []
     for name, table in tables.items():
         path = folder / "summary" / f"{name}.parquet"
-        rs.write_parquet(path, table)
+        rs.write_parquet(path, table.assign(**complete["columns"]), plan)
         rs.provenance(
-            plan, piece, path, {"heldout": settings.record(), "models": models}
+            plan,
+            piece,
+            path,
+            {
+                "heldout": settings.record(),
+                "models": models,
+                "partial": complete["columns"]["partial"],
+                "pieces_not_read": complete["pieces_not_read"],
+            },
         )
         outputs.append(path)
     return outputs
 
 
 def checks_piece(plan, piece, run_dir: Path, args) -> list[Path]:
-    fit = series_io.load_fit(
-        rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    fit_file = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    cohort_file = rs.cohort_path(run_dir, piece.animal, piece.kind)
+    rs.require_source(
+        run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
     )
-    cohort = pd.read_pickle(rs.cohort_path(run_dir, piece.animal, piece.kind))["cohort"]
+    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), cohort_file)
+    fit = series_io.load_fit(fit_file)
+    cohort = pd.read_pickle(cohort_file)["cohort"]
     checks = series_checks(fit, cohort)
     outputs = []
     for name in ("time_rescaling", "residuals"):
         path = Path(run_dir) / "checks" / piece.name / f"{name}.parquet"
-        rs.write_parquet(path, getattr(checks, name))
+        rs.write_parquet(path, getattr(checks, name), plan)
         rs.provenance(plan, piece, path)
         outputs.append(path)
     return outputs
@@ -164,13 +194,26 @@ def checks_piece(plan, piece, run_dir: Path, args) -> list[Path]:
 
 def checks_summary_piece(plan, piece, run_dir: Path, args) -> list[Path]:
     folder = Path(run_dir) / "checks"
+    read, complete = rs.completeness(run_dir, plan, ("checks",), args.allow_partial)
     outputs = []
     for name in ("time_rescaling", "residuals"):
-        parts = [pd.read_parquet(p) for p in sorted(folder.glob(f"*/{name}.parquet"))]
+        parts = [
+            rs.without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
+            for p in read
+        ]
         parts = [p for p in parts if len(p)] or parts
         path = folder / "summary" / f"{name}.parquet"
-        rs.write_parquet(path, pd.concat(parts, ignore_index=True))
-        rs.provenance(plan, piece, path)
+        table = pd.concat(parts, ignore_index=True).assign(**complete["columns"])
+        rs.write_parquet(path, table, plan)
+        rs.provenance(
+            plan,
+            piece,
+            path,
+            {
+                "partial": complete["columns"]["partial"],
+                "pieces_not_read": complete["pieces_not_read"],
+            },
+        )
         outputs.append(path)
     return outputs
 
@@ -190,7 +233,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     tag = heldout_settings(args)[2] if args.stage.startswith("heldout") else ""
     rs.start_stage(args)
-    rs.run_stage(
+    counts = rs.run_stage(
         args.run_dir,
         args.stage,
         lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir, args),
@@ -199,6 +242,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         overwrite_before=args.overwrite_before,
         tag=tag,
     )
+    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":

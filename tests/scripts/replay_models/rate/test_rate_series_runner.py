@@ -20,68 +20,7 @@ from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from scripts.replay_models.rate import launch_rate_series as launch
 from scripts.replay_models.rate import read_rate_series as read_script
-from tests.support._event_history_simulation import simulate_session
-
-KEYS = [
-    ("chimi", "20200101", "02_r1"),
-    ("chimi", "20200102", "02_r1"),
-    ("j16", "20200101", "02_r1"),
-    ("j16", "20200102", "02_r1"),
-]
-
-
-@pytest.fixture(scope="module")
-def tables() -> rs.Tables:
-    sessions = {
-        key: simulate_session(key, n_visits=30, seed=i) for i, key in enumerate(KEYS)
-    }
-    return rs.Tables(
-        stops={k: s.stop_table for k, s in sessions.items()},
-        events={k: s.events for k, s in sessions.items()},
-        # the last session has no excluded time: no row, as in the real table
-        excluded={
-            k: s.excluded_intervals for k, s in sessions.items() if k != KEYS[-1]
-        },
-        qvals=None,
-        experiences_of=lambda key: sessions[key].port_experiences,
-        inputs={},
-    )
-
-
-@pytest.fixture
-def simulated(tables, monkeypatch):
-    monkeypatch.setattr(rs, "load_tables", lambda: tables)
-    fit_script._TABLES.clear()
-    fit_script._COHORT.clear()
-    return tables
-
-
-def _plan(
-    tmp_path, *extra, response="simulated:nothing_planted:3", models=("B0", "B2")
-):
-    return fit_script.make_plan(
-        [
-            "plan",
-            "--run-id",
-            "t",
-            "--response",
-            response,
-            "--output-root",
-            str(tmp_path),
-            "--models",
-            *models,
-            "--n-draws",
-            "50",
-            *extra,
-        ]
-    )
-
-
-def _status(run_dir, stage):
-    return {
-        p.stem: json.loads(p.read_text())
-        for p in (run_dir / "pieces" / stage).glob("*.json")
-    }
+from tests.scripts.replay_models.rate.conftest import _plan, _status
 
 
 def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
@@ -110,7 +49,9 @@ def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
                     run_dir / "readings" / piece.name / f"{name}.parquet"
                 )
                 pd.testing.assert_frame_equal(
-                    stored, table.reset_index(drop=True), check_dtype=False
+                    rs.without_labels(stored),
+                    table.reset_index(drop=True),
+                    check_dtype=False,
                 )
             stored_fit = series_io.load_fit(
                 rs.fit_path(run_dir, "j16", kind, "B2", fit_by)
@@ -225,7 +166,7 @@ def test_a_simulated_output_is_labeled_and_cannot_be_read_as_real(simulated, tmp
         assert record["response_is_real"] is False
         assert record["simulated"]["scenario"] == "nothing_planted"
     truth = pd.read_parquet(rs.truth_path(run_dir, "j16"))
-    assert set(truth["response"]) == {"simulated-nothing_planted-3"}
+    assert set(truth["response"]) == {"simulated:nothing_planted:3"}
     # a folder whose name is not the plan's response is refused
     moved = run_dir.with_name("t__response-real")
     run_dir.rename(moved)
@@ -332,9 +273,11 @@ def test_the_day_fits_hold_the_penalties_of_the_animal_fit_of_the_run(
             assert len(day.records) == 2
             for unit in day.records:
                 for curve, value in chosen.items():
+                    # held from this animal's fit: no REML search in the day
                     entry = unit.log_penalty[curve]
-                    assert entry["set"] != "reml"
+                    assert entry["set"] == "held from the animal's fit"
                     assert entry["log_penalty"] == value
+                assert not any(e["set"] == "reml" for e in unit.log_penalty.values())
 
 
 @pytest.mark.slow
@@ -371,6 +314,8 @@ def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(
     run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
     started = []
     monkeypatch.setattr(launch.subprocess, "run", lambda *a, **k: started.append(a))
+    # a machine of 32 cores, whatever cores the test process is given
+    monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(32)))
     launch.main(
         [
             "--run-dir",
