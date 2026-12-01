@@ -347,9 +347,11 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
     }
     adjusted = [c for c in rc.COMPARISONS if c.reading == "adjusted"]
     assert {c.question_model for c in adjusted} == set(rc.DROP_ONE)
-    # The question in words is always that of the question's model.
+    # The question in words is always that of the question's model (the
+    # rival and group readings: test_the_rival_and_group_comparisons_...).
     for c in rc.COMPARISONS:
-        assert c.question == vr.MODELS[c.question_model].question, c
+        if c.reading in ("step", "alone", "adjusted"):
+            assert c.question == vr.MODELS[c.question_model].question, c
     for c in adjusted:
         assert c.against == rc.DROP_ONE[c.question_model].name
         # Each gain is that of the question's own terms: value adjusted is
@@ -361,7 +363,7 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
         assert c.model == larger, c
     assert len(by) == len(rc.COMPARISONS)
     assert {m.name for m in rc.compared_models()} == set(vr.MODELS) | {
-        s.name for s in rc.DROP_ONE.values()
+        s.name for s in (*rc.DROP_ONE.values(), *rc.GROUP.values())
     }
 
 
@@ -1182,6 +1184,140 @@ def test_a_comparison_whose_smaller_model_is_not_nested_is_refused():
     with pytest.raises(ValueError, match="are not all terms of big"):
         rc.heldout_gains(
             scores, [rc.Comparison("c", "step", "big", "q", "big", "small")]
+        )
+
+
+# --- The rival and group readings ----------------------------------------------------
+
+
+def test_the_rival_and_group_comparisons_and_their_models():
+    """Q-value against Q-history (D39), and the three slow curves as a group
+    alone (the base with the three against the base) and adjusted (the joint
+    model against the joint model without them; D41)."""
+    assert rc.SLOW_CURVES == (vr.DRIFT_KEY, vr.RULE_CHANGE_KEY, vr.PATCH_SWITCH_KEY)
+    new = rc.COMPARISONS[len(PINNED_COMPARISONS) :]
+    assert [(c.name, c.reading, c.question_model, c.model, c.against) for c in new] == [
+        ("Q-value against Q-history", "rival", "Q-value", "Q-value", "Q-history"),
+        (
+            "B6 with the slow curves against B6",
+            "group",
+            "B6 with the slow curves",
+            "B6 with the slow curves",
+            "B6",
+        ),
+        (
+            "joint against joint without the slow curves",
+            "group",
+            "B6 with the slow curves",
+            "joint",
+            "joint without the slow curves",
+        ),
+    ]
+    assert new[1].question == new[2].question == rc.GROUP["alone"].question
+    alone, adjusted = rc.GROUP["alone"], rc.GROUP["adjusted"]
+    assert alone.name == "B6 with the slow curves"
+    assert alone.terms == (*vr.MODELS["B6"].terms, *rc.SLOW_CURVES)
+    assert adjusted.name == "joint without the slow curves"
+    # The uncertainty stays in both models of the adjusted reading.
+    assert adjusted.terms == tuple(
+        t for t in vr.MODELS["joint"].terms if t not in rc.SLOW_CURVES
+    )
+    assert vr.UNCERTAINTY_KEY in adjusted.terms
+    names = [m.name for m in rc.compared_models()]
+    assert len(names) == len(set(names))
+    assert {alone.name, adjusted.name} <= set(names)
+    for c in rc.COMPARISONS:
+        assert {c.model, c.against} <= set(names), c
+
+
+def test_the_rival_gain_by_hand():
+    """Two models that are not nested: the first model's held-out log
+    likelihood less the second's over the session-folds where both are
+    scored, each fit has its own model's own term, and each shared term is
+    in both fits or in neither."""
+    rows = [
+        _score("big", 0, -10.0),
+        _score("big", 1, -12.0),
+        _score("big", 2, -9.0, left='{"session": "no baseline"}'),
+        _score("big", 3, np.nan, scored=False),
+        _score("big", 4, -8.0, left='{"x": "support"}'),
+        _score("small", 0, -11.0),
+        _score("small", 1, -12.5, left='{"y": "support"}'),
+        _score("small", 2, -9.5),
+        _score("small", 3, -7.0),
+        _score("small", 4, -8.5),
+    ]
+    scores = pd.DataFrame(rows)
+    scores.loc[scores["model"] == "small", "model_terms"] = '["session", "y"]'
+    rival = rc.Comparison("big against small", "rival", "big", "q", "big", "small")
+    gains = rc.heldout_gains(scores, [rival])
+    (row,) = gains.itertuples()
+    assert row.gain_nats == pytest.approx(1.0)
+    assert row.gain_per_event == pytest.approx(0.5)
+    assert row.n_session_folds == 5 and row.n_session_folds_scored == 4
+    assert row.n_session_folds_with_gain == 1
+    assert json.loads(row.why_no_gain_by_session_fold) == {
+        f"{rc.TERM_NOT_FITTED}: y: support": 1,
+        f"{rc.SHARED_TERM_DIFFERS}: session not in the fit of big: no baseline": 1,
+        f"{rc.NOT_SCORED}: big: no_baseline": 1,
+        f"{rc.TERM_NOT_FITTED}: x: support": 1,
+    }
+    assert row.reading == "rival" and row.why_no_gain == ""
+    # The summaries carry the rival reading with the counts of every gain.
+    (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
+    assert summary.reading == "rival" and summary.n_session_folds_without_gain == 4
+    assert summary.n_animals == 1 and summary.n_animals_positive == 1
+    assert {r: getattr(summary, without_value_column(r)) for r in rc.NO_GAIN_REASONS}
+    (spread,) = rc.day_spread(gains.assign(fit_by="day")).itertuples()
+    assert spread.reading == "rival" and spread.n_days == 1
+
+
+def test_a_rival_session_fold_without_the_second_models_own_term_has_no_gain():
+    scores = pd.DataFrame(
+        [_score("big", 0, -10.0), _score("small", 0, -11.0, left='{"y": "support"}')]
+    )
+    scores.loc[1, "model_terms"] = '["session", "y"]'
+    (row,) = rc.heldout_gains(
+        scores, [rc.Comparison("c", "rival", "big", "q", "big", "small")]
+    ).itertuples()
+    assert np.isnan(row.gain_nats) and row.why_no_gain == rc.TERM_NOT_FITTED
+
+
+@pytest.mark.slow
+def test_the_rival_gain_from_fits_of_drawn_sessions():
+    """The rival's two models are fitted and scored by the real fitter on
+    sessions whose events are drawn forward; the gain is the difference of
+    the two models' summed scores over the session-folds with a value. (The
+    group's models are not scored here: on these sessions a fold fit of the
+    patch-switch curve leaves a coefficient out, and ``terms_left_out``
+    refuses a fit with held penalties then, the joint model's too.)"""
+    cohort = _history_cohort()
+    new = [c for c in rc.COMPARISONS if c.reading == "rival"]
+    models = sorted({m for c in new for m in (c.model, c.against)})
+    scores = _scores(cohort, models)
+    assert set(scores["model"]) == set(models)
+    gains = rc.heldout_gains(scores, new)
+    assert list(gains["comparison"]) == [c.name for c in new]
+    for row in gains.itertuples():
+        assert row.n_session_folds_with_gain > 0, row.comparison
+        both = scores[scores["model"].isin([row.model, row.against])]
+        pivot = both.pivot_table(
+            index=["epoch", "fold"], columns="model", values="log_likelihood"
+        )
+        if row.n_session_folds_without_gain == 0:
+            assert row.gain_nats == pytest.approx(
+                float((pivot[row.model] - pivot[row.against]).sum()), rel=1e-9
+            )
+    summary = rc.gain_summary(gains, n_draws=0, seed=0)
+    assert list(summary["reading"]) == ["rival"]
+
+
+def test_a_group_comparison_whose_smaller_model_is_not_nested_is_refused():
+    scores = pd.DataFrame([_score("big", 0, -10.0), _score("small", 0, -11.0)])
+    scores.loc[1, "model_terms"] = '["session", "y"]'
+    with pytest.raises(ValueError, match="are not all terms of big"):
+        rc.heldout_gains(
+            scores, [rc.Comparison("c", "group", "big", "q", "big", "small")]
         )
 
 
