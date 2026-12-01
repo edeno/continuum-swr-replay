@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure04.py",
-  "git_commit": "f4dddb01b205-dirty",
+  "git_commit": "cfd17bbfe912-dirty",
   "rate_series_run": "real-draft4__response-real",
   "tables": {
     "plain_rates": {
@@ -90,8 +90,26 @@
       "n_visits": 12,
       "max_visit_s": 20.0,
       "min_visits_each_side": 3
+    }
+  },
+  "behavior": {
+    "window_s": [
+      1581887597.1211843,
+      1581887671.4458337
+    ],
+    "decode_frame": {
+      "path": "chimi20200216_02_r1_HPC_80_data_over_time.pkl",
+      "sha256": "7aa08267573da5d512676c7a147c36cf347b609e54e071de22f9fda932bfbdd6"
     },
-    "enlarged_visit": 98
+    "decode_environment": {
+      "path": "chimi20200216_02_r1_HPC_environment.pkl",
+      "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
+    },
+    "dio": {
+      "nwb_file_name": "chimi20200216_.nwb",
+      "n_pokes": 122,
+      "n_pumps": 5
+    }
   },
   "cohorts": {
     "chimi__swr.pkl": {
