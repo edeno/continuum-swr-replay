@@ -6,10 +6,13 @@ the animal's penalties) and the kind model's B6, on one small synthetic
 cohort whose events are drawn forward. Each record's fitted numbers (the
 coefficients, their covariance, the penalties, the edf, what the fitter left
 out and why, the support counts, the collinearity, the standardizations, the
-Newton status) are compared with the stored ones as the SHA-256 of their
-exact text (``repr`` of each float), so a change in the last bit fails; the
-coefficients are stored as well, to show what changed. The stored file
-was made before the base got its well step (2026-12-01, D46):
+Newton status) are compared with the stored numbers themselves: each float
+within ``rtol=1e-10, atol=1e-12`` (the fits differ by about 1e-14 between
+machines and BLAS builds, so a comparison to the bit is not portable), each
+integer and string exactly. Of the covariance the diagonal and the first
+off-diagonal are stored (``vcov_diagonal``, ``vcov_off_diagonal``), to keep
+the file small. The stored file was made with the base's well step in the
+code (2026-12-01, D46), which leaves B0 to B6 unchanged:
 ``python tests/analysis/replay_models/rate/test_base_steps_pinned.py``
 writes it again. Every fitted number here is a simulation number.
 """
@@ -17,7 +20,6 @@ writes it again. Every fitted number here is a simulation number.
 from __future__ import annotations
 
 import enum
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -32,7 +34,10 @@ from tests.support._event_history_simulation import simulate_session
 PINNED = Path(__file__).parent / "data" / "base_steps_pinned.json"
 #: The models pinned: the base's steps before the well step.
 MODELS = ("B0", "B1", "B2", "B3", "B4", "B5", "B6")
-#: The record's fitted fields compared.
+#: The tolerances of a float.
+RTOL, ATOL = 1e-10, 1e-12
+#: The record's fitted fields compared (the covariance by its diagonal and
+#: first off-diagonal, :func:`_record`).
 FIELDS = (
     "status",
     "no_fit",
@@ -41,7 +46,8 @@ FIELDS = (
     "n_events",
     "coef_names",
     "coef",
-    "vcov",
+    "vcov_diagonal",
+    "vcov_off_diagonal",
     "log_penalty",
     "edf",
     "left_out",
@@ -66,6 +72,16 @@ def _plain(value):
     if isinstance(value, float) and math.isnan(value):
         return "NaN"
     return value
+
+
+def _record(record) -> dict:
+    """One record's compared fields in JSON types."""
+    vcov = np.asarray(record.vcov, dtype=float)
+    fields = {
+        "vcov_diagonal": np.diag(vcov),
+        "vcov_off_diagonal": np.diag(vcov, k=1),
+    }
+    return {f: _plain(fields[f] if f in fields else getattr(record, f)) for f in FIELDS}
 
 
 def _cohorts() -> tuple[dict, dict]:
@@ -112,38 +128,59 @@ def fitted() -> dict[str, list[dict]]:
         )
         for fit in (at_animal, at_day):
             out[f"rate/{model}/{fit.settings.fit_by}"] = [
-                {f: _plain(getattr(r, f)) for f in FIELDS} for r in fit.records
+                _record(r) for r in fit.records
             ]
     kind_fit = ek.fit_event_kind(kind, model="B6", settings=animal)
-    out["kind/B6/animal"] = [
-        {f: _plain(getattr(r, f)) for f in FIELDS} for r in kind_fit.records
-    ]
+    out["kind/B6/animal"] = [_record(r) for r in kind_fit.records]
     return out
 
 
-def pinned() -> dict[str, dict]:
-    """Each fit's records as the SHA-256 of their exact text, with each
-    record's coefficients."""
-    return {
-        name: {
-            "sha256": hashlib.sha256(
-                json.dumps(records, sort_keys=True).encode()
-            ).hexdigest(),
-            "coef": [r["coef"] for r in records],
-        }
-        for name, records in fitted().items()
-    }
+def assert_matches(now: object, stored: object, where: str) -> None:
+    """``now`` equals ``stored``: floats within :data:`RTOL` and :data:`ATOL`
+    (``"NaN"`` and the infinities matched exactly), integers, strings, booleans
+    and ``None`` exactly, containers key by key and item by item.
+
+    Raises
+    ------
+    AssertionError
+        At the first difference, naming where it is.
+    """
+    if isinstance(stored, dict):
+        assert isinstance(now, dict) and sorted(now) == sorted(stored), where
+        for key in stored:
+            assert_matches(now[key], stored[key], f"{where}/{key}")
+    elif isinstance(stored, list):
+        assert isinstance(now, list) and len(now) == len(stored), where
+        for i, (a, b) in enumerate(zip(now, stored, strict=True)):
+            assert_matches(a, b, f"{where}[{i}]")
+    elif isinstance(stored, float) and not isinstance(now, bool):
+        assert isinstance(now, float), (where, now, stored)
+        np.testing.assert_allclose(now, stored, rtol=RTOL, atol=ATOL, err_msg=where)
+    else:
+        assert type(now) is type(stored) and now == stored, (where, now, stored)
 
 
 @pytest.mark.slow
 def test_the_base_steps_before_the_well_give_their_pinned_numbers() -> None:
     stored = json.loads(PINNED.read_text())
-    now = json.loads(json.dumps(pinned()))
+    now = json.loads(json.dumps(fitted()))
     assert list(now) == list(stored)
-    for name in stored:
-        assert now[name]["coef"] == stored[name]["coef"], name
-        assert now[name]["sha256"] == stored[name]["sha256"], name
+    assert_matches(now, stored, "")
+
+
+def test_a_difference_of_1e_6_in_one_coefficient_fails() -> None:
+    """The comparison is not loose: a coefficient moved by 1e-6 fails, one
+    moved by 1e-14 (a BLAS difference) passes."""
+    stored = json.loads(PINNED.read_text())["rate/B6/animal"]
+    for shift, fails in ((1e-6, True), (1e-14, False)):
+        now = json.loads(json.dumps(stored))
+        now[0]["coef"][5] += shift
+        if fails:
+            with pytest.raises(AssertionError):
+                assert_matches(now, stored, "rate/B6/animal")
+        else:
+            assert_matches(now, stored, "rate/B6/animal")
 
 
 if __name__ == "__main__":
-    PINNED.write_text(json.dumps(pinned(), indent=1) + "\n")
+    PINNED.write_text(json.dumps(fitted(), indent=1) + "\n")
