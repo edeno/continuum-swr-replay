@@ -12,7 +12,8 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   of an animal's fit is the mean of its day copies, with ``copies_left_out``),
   ``day_levels`` (each day's copy of the role levels, for a model with them),
   and each curve table the model has: ``clock_curves``, ``drift_curves``,
-  ``lag_curves``, ``recency_curves``, ``count_effect_curves_<count>``. Every
+  ``lag_curves``, ``familiarity_curves``, ``recency_curves``,
+  ``count_effect_curves_<count>``. Every
   table has ``why_no_value``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``_rate_series_run.summaries``): every unit table of every piece in one
@@ -48,6 +49,7 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
+FAMILY = "content"
 STAGES = ("read", "summarize")
 
 #: The curve tables: name -> (the term keys of which the model needs one, the
@@ -56,6 +58,7 @@ CURVE_TABLES = {
     "clock_curves": ((cs.ARRIVAL_KEY, cs.LEAVING_KEY), css.clock_curves),
     "drift_curves": ((cs.DRIFT_KEY,), css.drift_curves),
     "lag_curves": ((cs.HISTORY_KEY,), css.lag_curves),
+    "familiarity_curves": ((cs.FAMILIARITY_KEY,), css.familiarity_curves),
     "recency_curves": ((cs.RECENCY_KEY,), css.recency_curves),
     **{
         f"count_effect_curves_{count}": (
@@ -141,9 +144,7 @@ WORK = {"read": read_piece, "summarize": summarize_piece}
 def main(argv: Sequence[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else list(argv)
     args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
-    plan = rs.start_stage(args)
-    if plan.family != "content":
-        raise SystemExit(f"{args.run_dir} is a run of the {plan.family} series")
+    rs.start_stage(args, FAMILY)
     counts = rs.run_stage(
         args.run_dir,
         args.stage,

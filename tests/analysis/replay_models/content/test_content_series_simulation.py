@@ -174,6 +174,7 @@ def test_every_reading_has_a_truth_row_on_its_grid(cohort):
         (r, n): set(p["point"]) for (r, n), p in curves.groupby(["reading", "name"])
     }
     assert points[("lag_curves", "lag")] == set(map(float, vr.LAGS))
+    assert points[("familiarity_curves", "lag")] == set(map(float, vr.LAGS))
     assert points[("recency_curves", "trials_since_last_visit")] == set(
         map(float, css.RECENCY_GRID)
     )
@@ -334,3 +335,114 @@ def test_a_days_role_level_holds_its_deviation_and_its_curves_remainders(cohort)
         _value(of_day, "role_previous", fit_by="day"),
         sim.ROLE_LEVELS["previous"] + deviation["previous"] - on_oth,
     )
+
+
+# --- Recovery of each planted question term on a small unit --------------------
+
+#: A gentle noise (no one-draw events, a Dirichlet-multinomial of high
+#: concentration over the event's bins), so that a small unit has power.
+GENTLE = cn.NoiseParameters((0.0,), (-20.0,), (6.0,))
+
+
+@pytest.fixture(scope="module")
+def recovery_rows():
+    keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
+    table, pe, visits = synthetic_sessions(keys, n_visits=200, swr_share=0.0, seed=21)
+    cohort = cs.content_rows(table, pe, visits)
+    return cohort.kind_rows("No SWR"), cohort.reference_log_duration
+
+
+#: The planted size is scaled by this in the recovery tests, so that a small
+#: unit has the power to show a term attached to the wrong arm.
+SCALE = 3.0
+
+
+#: The smoothing bias allowed beyond a band: where a centered curve crosses
+#: zero its band is nearly of zero width, and the penalized spline's small
+#: misfit of the planted shape (0.013 at 6 trials for the recency curve,
+#: the same in three data sets) shows there.
+BIAS = 0.02
+
+
+def _recovered(recovery_rows, key, model, monkeypatch):
+    sessions, reference = recovery_rows
+    effect = sim.EFFECTS[key]
+    monkeypatch.setitem(sim.EFFECTS, key, lambda x: SCALE * effect(x))
+    scenario = sim.Scenario((key,), key)
+    drawn = sim.draw_response(
+        sessions, scenario, seed=2, reference_log_duration=reference, noise=GENTLE
+    )
+    fit = cs.fit_content_series(
+        drawn, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    assert fit.records[0].status == "converged"
+    truth = sim.truth_table(sessions, scenario, seed=2, settings=SETTINGS)
+    return fit, truth[truth["fit_by"] == "animal"]
+
+
+def _curve_recovered(curves, truth, reading, name, point="point"):
+    """The truth is inside the simultaneous band at every point with data
+    (within :data:`BIAS`), and the band excludes zero somewhere (the test has
+    the power to fail)."""
+    planted = truth[(truth["reading"] == reading) & (truth["name"] == name)]
+    joined = curves.merge(
+        planted[["point", "truth"]].rename(columns={"point": point}), on=point
+    )
+    joined = joined[joined["events"] > 0]
+    assert len(joined) >= 3
+    inside = (joined["low"] - BIAS <= joined["truth"]) & (
+        joined["truth"] <= joined["high"] + BIAS
+    )
+    assert inside.all(), joined[[point, "estimate", "truth", "low", "high"]]
+    assert ((joined["low"] > 0) | (joined["high"] < 0)).any()
+
+
+def test_the_reward_history_curve_is_recovered(recovery_rows, monkeypatch):
+    fit, truth = _recovered(recovery_rows, cs.HISTORY_KEY, "Q-history", monkeypatch)
+    curves = css.lag_curves(fit, seed=0)
+    _curve_recovered(curves, truth, "lag_curves", "lag", point="lag")
+
+
+def test_the_familiarity_curve_is_recovered(recovery_rows, monkeypatch):
+    fit, truth = _recovered(recovery_rows, cs.FAMILIARITY_KEY, "C5", monkeypatch)
+    curves = css.familiarity_curves(fit, seed=0)
+    _curve_recovered(curves, truth, "familiarity_curves", "lag", point="lag")
+
+
+def test_the_recency_curve_is_recovered(recovery_rows, monkeypatch):
+    fit, truth = _recovered(recovery_rows, cs.RECENCY_KEY, "Q-recency", monkeypatch)
+    curves = css.recency_curves(fit, seed=0)
+    _curve_recovered(curves, truth, "recency_curves", "trials_since_last_visit")
+
+
+def test_the_drift_curve_is_recovered(recovery_rows, monkeypatch):
+    fit, truth = _recovered(recovery_rows, cs.DRIFT_KEY, "Q-drift", monkeypatch)
+    _curve_recovered(css.drift_curves(fit, seed=0), truth, "drift_curves", cs.TRIAL)
+
+
+@pytest.mark.parametrize(
+    ("key", "model", "count", "level"),
+    [
+        (
+            cs.PATCH_SWITCH_KEY,
+            "Q-patch-switch",
+            cs.SINCE_PATCH_SWITCH,
+            "after_patch_switch",
+        ),
+        (
+            cs.RULE_CHANGE_KEY,
+            "Q-rule-change",
+            cs.SINCE_RULE_CHANGE,
+            "after_rule_change",
+        ),
+    ],
+)
+def test_a_count_curve_is_recovered(
+    recovery_rows, monkeypatch, key, model, count, level
+):
+    fit, truth = _recovered(recovery_rows, key, model, monkeypatch)
+    curves = css.count_effect_curves(fit, count, seed=0)
+    _curve_recovered(curves, truth, "count_effect_curves", count, point=count)
+    (row,) = css.unit_estimands(fit, level).itertuples()
+    (planted,) = _value(truth, level)
+    assert abs(row.estimate - planted) <= 3.5 * row.se

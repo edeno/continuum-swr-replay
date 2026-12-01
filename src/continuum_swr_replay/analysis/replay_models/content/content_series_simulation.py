@@ -139,6 +139,13 @@ def _history(lag: np.ndarray) -> np.ndarray:
     return -MODERATE * np.exp(-(np.asarray(lag, dtype=float) - 1.0) / 2.0)
 
 
+def _familiarity(lag: np.ndarray) -> np.ndarray:
+    """Per lag (1 the arm's last earlier visit), on another leaf arm: that
+    visit exists against not; an arm visited recently is represented more,
+    +0.3 at lag 1 fading over its visits (the author's size)."""
+    return MODERATE * np.exp(-(np.asarray(lag, dtype=float) - 1.0) / 3.0)
+
+
 def _recency(trials: np.ndarray) -> np.ndarray:
     """Over the trials since another leaf arm's last visit: a rise to 0.3."""
     return MODERATE * (1.0 - np.exp(-(np.asarray(trials, dtype=float) - 1.0) / 10.0))
@@ -163,14 +170,14 @@ def _rule_change(n: np.ndarray) -> np.ndarray:
 
 
 #: Each planted question term, by its key in ``content_series.TERMS``: a
-#: level (``rew:cur``, ``never:oth``), a slope per SD of the animal's leaf
+#: level (``rew:cur``), a slope per SD of the animal's leaf
 #: rows (value, uncertainty) or a curve.
 EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
     cs.REW_X_CUR_KEY: MODERATE,
+    cs.FAMILIARITY_KEY: _familiarity,
     cs.HISTORY_KEY: _history,
     cs.VALUE_KEY: -MODERATE,
     cs.RECENCY_KEY: _recency,
-    cs.NEVER_KEY: MODERATE,
     cs.DRIFT_KEY: _drift,
     cs.UNCERTAINTY_KEY: MODERATE,
     cs.PATCH_SWITCH_KEY: _patch_switch,
@@ -211,9 +218,21 @@ SCENARIOS: dict[str, Scenario] = {
     "nothing": Scenario(
         (),
         "the baselines, the role levels with their day deviations and the "
-        "visit time course only; every question term zero",
+        "visit time course only; every question term and the familiarity "
+        "curve zero",
     ),
     "every_effect": Scenario(tuple(EFFECTS), "every term of the model table"),
+    "familiarity_only": Scenario(
+        (cs.FAMILIARITY_KEY,),
+        "the familiarity curve alone: do the recency curve, the patch-switch "
+        "curve, the uncertainty slope, the history curve or the value slope "
+        "show an effect that is not there?",
+    ),
+    "recency_only": Scenario(
+        (cs.RECENCY_KEY,),
+        "the recency curve alone: do the familiarity or the patch-switch curve "
+        "show an effect that is not there?",
+    ),
     "patch_switch_only": Scenario(
         (cs.PATCH_SWITCH_KEY,),
         "the patch-switch curve alone: does the recency curve or the previous "
@@ -247,14 +266,13 @@ def _leaving(t: np.ndarray) -> np.ndarray:
 
 def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
     """A planted curve on its raw axis, flat beyond the basis range."""
-    effect = EFFECTS[key]
     if key == cs.DRIFT_KEY:
-        return lambda x: effect(_clip(x, *sf.DRIFT_BASIS[:2]))
+        return lambda x: EFFECTS[key](_clip(x, *sf.DRIFT_BASIS[:2]))
     if key == cs.RECENCY_KEY:
-        return lambda x: effect(_clip(x, *cs.RECENCY_TRIALS))
+        return lambda x: EFFECTS[key](_clip(x, *cs.RECENCY_TRIALS))
     if key in _COUNTS:
         count = _COUNTS[key][0]
-        return lambda x: effect(_clip(x, *sf.COUNT_BASES[count][:2]))
+        return lambda x: EFFECTS[key](_clip(x, *sf.COUNT_BASES[count][:2]))
     raise ValueError(f"{key} is not a curve over one covariate")
 
 
@@ -434,11 +452,12 @@ def term_values(
             out[name] = np.where(on, _curve_of(name)(n), 0.0)
         elif name == cs.HISTORY_KEY:
             lags = rows[list(cs.ARM_REWARD_LAGS)].to_numpy(dtype=float)
-            out[name] = lags @ _history(np.asarray(sf.LAGS, dtype=float))
+            out[name] = lags @ EFFECTS[name](np.asarray(sf.LAGS, dtype=float))
         elif name == cs.REW_X_CUR_KEY:
             out[name] = EFFECTS[name] * rows[cs.REW_X_CUR].to_numpy(dtype=float)
-        elif name == cs.NEVER_KEY:
-            out[name] = EFFECTS[name] * rows[cs.NEVER_X_OTH].to_numpy(dtype=float)
+        elif name == cs.FAMILIARITY_KEY:
+            visited = rows[list(cs.ARM_VISIT_LAGS)].to_numpy(dtype=float)
+            out[name] = visited @ EFFECTS[name](np.asarray(sf.LAGS, dtype=float))
     return out
 
 
@@ -588,7 +607,7 @@ def _unit_truth(
         )
         level += (on_cur if role == "current" else 0.0) - on_oth
         values[f"role_{role}"] = dict.fromkeys(css.SCALES, level)
-    for estimand, key in (("rew:cur", cs.REW_X_CUR_KEY), ("never:oth", cs.NEVER_KEY)):
+    for estimand, key in (("rew:cur", cs.REW_X_CUR_KEY),):
         values[estimand] = dict.fromkeys(
             css.SCALES, EFFECTS[key] if key in planted else 0.0
         )
@@ -630,7 +649,17 @@ def _unit_truth(
         )
     add("drift_curves", cs.TRIAL, drift, trials)
     lags = np.asarray(sf.LAGS, dtype=float)
-    history = _history(lags) if cs.HISTORY_KEY in planted else np.zeros(lags.size)
+    history = (
+        EFFECTS[cs.HISTORY_KEY](lags)
+        if cs.HISTORY_KEY in planted
+        else np.zeros(lags.size)
+    )
+    familiar = (
+        EFFECTS[cs.FAMILIARITY_KEY](lags)
+        if cs.FAMILIARITY_KEY in planted
+        else np.zeros(lags.size)
+    )
+    add("familiarity_curves", "lag", familiar, lags)
     add("lag_curves", "lag", history, lags)
     grid = np.asarray(css.RECENCY_GRID, dtype=float)
     recency = np.zeros(grid.size)
@@ -684,6 +713,9 @@ def truth_table(
       mean over the unit's rows where it applies (each sums to zero there).
     - ``lag_curves`` (name ``lag``): the planted reward-history curve at
       each lag, the step from an omission to a reward ``k`` visits back.
+    - ``familiarity_curves`` (name ``lag``): the planted familiarity curve at
+      each lag, on another leaf arm the step from no visit ``k`` back to one
+      (not centered, as the model's lag curve is not).
     - ``count_effect_curves`` (name the count column): the level plus the
       curve, the planted curve itself, at each count.
 

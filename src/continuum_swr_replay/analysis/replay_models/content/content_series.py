@@ -8,15 +8,30 @@ A term that is the same on the nine rows of an event cancels, so an
 event-level covariate enters only as a product with an arm indicator. Each
 kind (``SWR``, ``No SWR``) is fitted alone.
 
+THE LIKELIHOOD'S ASSUMPTION. The fit is a grouped softmax with one draw per
+event: no event weight (a long event counts as much as a short one), no
+dispersion parameter, and no clustering by visit (the events of one visit
+are treated as independent). Real shares are neither one multinomial draw
+(many events put all their content on one arm, others spread it over
+several, and the two err in opposite directions) nor independent within a
+visit, so a unit's standard errors and bands are not calibrated by
+construction. The validation (``content_series_simulation``, whose noise and
+visit-level deviations are calibrated to the real events) measures their
+coverage; the intervals over the animals rest on the spread between the
+animals' estimates, not on the units' standard errors.
+
 The series has three layers (:data:`MODELS`, the one table of its models):
 
-- the base, a short chain ``C0`` to ``C4``, each step its parent's terms and
-  one term more;
+- the base, a short chain ``C0`` to ``C5``, each step its parent's terms and
+  one term more (``C5``, the last, the familiarity curve; decision C6);
 - one model for each question (``Q-...``): the base and that question's term;
 - the joint model: the base and every question's term.
 
 Every model is fitted a second time with the length terms (:data:`LEN_KEY`,
-:func:`length_adjusted`), the length-adjusted variant.
+:func:`length_adjusted`), the length-adjusted variant. Its readings are
+conditional: each is read at ``len = 0``, the event of the cohort's median
+log duration, so they are not the unadjusted model's readings (those
+average over the events' own lengths); both are reported.
 
 One fit for each unit of the fit (``VisitRateSettings.fit_by``: a recording
 day or an animal; a session for the validation), by the shared fitter
@@ -34,7 +49,12 @@ several days (``regression.terms``, "Day copies"), each copy with the weak
 penalty; the curves and slopes stay shared in the animal. The animal's value
 is the plain mean of its active day copies, its variance from the full
 covariance (``Design.contrast_on``); a day copy without support is left out
-of the mean and counted. A day fit has one level per role, the day's.
+of the mean and counted. A copy left out DROPS that role's rows on that day
+(the fitter drops a level's rows; it does not put them at the reference):
+those events become events of eight arms, and for a dropped ``current`` copy
+they also leave ``rew:cur``, the clocks, the drift and the rule-change curve,
+which are read on the current arm's row. A day fit has one level per role,
+the day's.
 
 Rows (:func:`content_rows`): one per (event, arm) for the events
 ``cohort_selection.select_visit_context`` selects (its default, the events
@@ -73,10 +93,17 @@ The arm-level covariates:
   variance), on the leaf rows only; the trunk rows carry none (0, with no
   column of their own: the slope is fitted on the leaf rows); the unit step
   reads each as its deviation within the event (:func:`unit_rows`);
+- ``V_arm`` at lag ``k`` (:data:`ARM_VISIT_LAGS`): 1 when the k-th most
+  recent earlier visit to this arm's well in the session exists (the current
+  visit is not counted; the ordering and the ten lags of ``R_arm``), else 0;
+  on the other-leaf rows only (0 on the current, previous and trunk rows):
+  the familiarity curve's columns (the lead's decision C6, 2026-12-01). An
+  arm never visited has 0 at every lag, so the curve carries it (there is no
+  never-visited term);
 - ``since_visit``, ``never``: the trials since the arm's well was last visited
   (``log``, clipped to 1 to 200 trials, as ``role_content``) and whether it
   was never visited in the session, on the other-leaf rows only (decided:
-  Phase 6a, option B);
+  Phase 6a, option B); ``never`` is read by no model term;
 - ``len``: the log event duration less the median log duration over the
   cohort's events of both kinds (``L0``).
 
@@ -148,6 +175,8 @@ from . import role_content as rc
 
 __all__ = [
     "ARM_REWARD_LAGS",
+    "ARM_VISIT_LAGS",
+    "arm_visit_lags",
     "AXIS_COUNTS",
     "RECENCY_GRID",
     "axis_counts",
@@ -206,13 +235,19 @@ REW_X_CUR = "rew_x_cur"
 LEFT_PATCH = "left_patch"
 #: The outcomes of the arm's own earlier visits, lag 1 the most recent.
 ARM_REWARD_LAGS: tuple[str, ...] = tuple(f"arm_reward_lag_{k}" for k in sf.LAGS)
+#: Whether the k-th most recent earlier visit to this arm's well exists (1)
+#: or not (0), on the other-leaf rows only (0 elsewhere), lag 1 the most
+#: recent: the familiarity curve's columns.
+ARM_VISIT_LAGS: tuple[str, ...] = tuple(f"arm_visited_lag_{k}_x_oth" for k in sf.LAGS)
 #: The belief about the arm's well before the outcome (leaf rows).
 VALUE_ARM = "reward_belief_mean_candidate_arm_preoutcome"
 UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
 #: The trials since the arm's well was last visited, on ``log``, clipped
 #: (other-leaf rows; 0 elsewhere).
 SINCE_VISIT = rc.RECENCY
-#: Never visited so far in the session, on the other-leaf rows.
+#: Never visited so far in the session, on the other-leaf rows (no model
+#: term reads it: the familiarity curve carries an arm never visited; the
+#: recency curve's counts read it).
 NEVER_X_OTH = "never_visited_x_oth"
 #: ``log(duration) - L0``.
 LEN = "len"
@@ -250,10 +285,10 @@ ROLE_KEY = "role"
 ARRIVAL_KEY = "s(t_arr, by = cur)"
 REW_X_CUR_KEY = "rew:cur"
 LEAVING_KEY = "s(t_leave, by = cur)"
+FAMILIARITY_KEY = "s(log(k), by = V_arm:oth)"
 HISTORY_KEY = "s(log(k), by = R_arm)"
 VALUE_KEY = "value_arm"
 RECENCY_KEY = "s(log(since_visit), by = oth)"
-NEVER_KEY = "never:oth"
 DRIFT_KEY = "s(trial, by = cur)"
 UNCERTAINTY_KEY = "uncert_arm"
 PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
@@ -361,6 +396,23 @@ TERMS: dict[str, sf.TermDefinition] = {
             descriptive=True,
         ),
         sf.TermDefinition(
+            FAMILIARITY_KEY,
+            "a curve over the arm's own last ten earlier visits, on the "
+            "other-leaf rows: whether the visit k back exists, lag 1 the most "
+            "recent (the familiarity curve)",
+            reads=ARM_VISIT_LAGS,
+            build=lambda settings: [
+                LinearFunctional(
+                    ARM_VISIT_LAGS,
+                    sf.LAGS,
+                    0.0,
+                    float(np.log(sf.LAGS[-1])),
+                    sf.LAG_N_BASIS,
+                    _START,
+                )
+            ],
+        ),
+        sf.TermDefinition(
             HISTORY_KEY,
             "a curve over the outcomes of the arm's own last ten earlier visits, "
             "lag 1 the most recent",
@@ -397,13 +449,6 @@ TERMS: dict[str, sf.TermDefinition] = {
                     levels=(1,),
                 )
             ],
-        ),
-        sf.TermDefinition(
-            NEVER_KEY,
-            "never visited so far in the session, on the other-leaf rows (the "
-            "weak penalty)",
-            reads=(NEVER_X_OTH,),
-            build=lambda settings: [Slope(NEVER_X_OTH, settings.weak_log_penalty)],
         ),
         sf.TermDefinition(
             DRIFT_KEY,
@@ -451,7 +496,6 @@ READ_SLOPES: tuple[str, ...] = (
     REW_X_CUR,
     VALUE_ARM,
     UNCERT_ARM,
-    NEVER_X_OTH,
     *COUNT_APPLIES.values(),
 )
 
@@ -492,10 +536,16 @@ _BASE_STEPS = (
         "Does a reward on this visit change the current arm's share?",
     ),
     ("C4", LEAVING_KEY, "Does the current arm's share change before leaving?"),
+    (
+        "C5",
+        FAMILIARITY_KEY,
+        "Is another arm represented more when the animal has visited it "
+        "recently and often?",
+    ),
 )
 
 #: The base model: the last step of the base.
-BASE = "C4"
+BASE = "C5"
 
 _QUESTIONS = (
     (
@@ -512,7 +562,7 @@ _QUESTIONS = (
     ),
     (
         "Q-recency",
-        (RECENCY_KEY, NEVER_KEY),
+        (RECENCY_KEY,),
         "Is an arm represented more when it has not been visited for long?",
         BASE,
     ),
@@ -850,6 +900,27 @@ def arm_reward_lags(
     return out
 
 
+def arm_visit_lags(visit: np.ndarray, arm: np.ndarray, port: np.ndarray) -> np.ndarray:
+    """Whether each row's arm has its k-th most recent earlier visit in the
+    session (:func:`arm_reward_lags`' visits: the row's visit itself is not
+    counted).
+
+    Parameters
+    ----------
+    visit : np.ndarray of int, shape (n_rows,)
+    arm : np.ndarray of int, shape (n_rows,)
+    port : np.ndarray of int, shape (n_experiences,)
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows, len(ARM_VISIT_LAGS))
+        Column ``k - 1``: 1 when the visit ``k`` back to the row's arm's well
+        exists, else 0 (and 0 on a trunk arm).
+    """
+    rewarded = np.zeros(np.asarray(port).size, dtype=bool)
+    return (arm_reward_lags(visit, arm, port, rewarded) != 0).astype(float)
+
+
 def left_patch_of(patch: np.ndarray) -> np.ndarray:
     """The patch each visit's animal left at its last patch switch.
 
@@ -926,6 +997,9 @@ def _session_covariates(
     )
     for j, column in enumerate(ARM_REWARD_LAGS):
         out[column] = lags[:, j]
+    visited = arm_visit_lags(visit, arm, port)
+    for j, column in enumerate(ARM_VISIT_LAGS):
+        out[column] = visited[:, j]
     left = left_patch_of(patch)[visit]
     arm_patch = np.array(
         [
@@ -1034,6 +1108,8 @@ def content_rows(
     rows[SINCE_VISIT] = np.where(is_role[rc.REFERENCE_ROLE], np.log(recency), 0.0)
     never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
     rows[NEVER_X_OTH] = np.where(is_role[rc.REFERENCE_ROLE], never, 0.0)
+    for column in ARM_VISIT_LAGS:
+        rows[column] = np.where(is_role[rc.REFERENCE_ROLE], rows[column], 0.0)
 
     known = rows[SINCE_RULE_CHANGE].notna().to_numpy()
     rows[RULE_CHANGE_APPLIES] = (
@@ -1274,7 +1350,9 @@ def axis_counts(
     The cells: a clock's (``series_form.clock_cells``) on the current arm's
     rows; the visit index's (``series_form.drift_grid``, each cell from a
     point to the next) on the current arm's rows; at each lag ``k``, the rows
-    whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0); the recency
+    whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0), and for the
+    familiarity curve (axis ``"familiarity_lag"``) the other-leaf rows whose
+    arm has a visit ``k`` back (``V_arm`` at ``k`` 1); the recency
     grid's (:data:`RECENCY_GRID`, edges half way between points on the log
     axis) on the other-leaf rows of an arm visited before; a count's
     (``series_form.COUNT_GRID``) on the rows where its curve applies.
@@ -1289,7 +1367,7 @@ def axis_counts(
     Returns
     -------
     dict
-        Axis (a clock column, ``TRIAL``, ``"lag"``,
+        Axis (a clock column, ``TRIAL``, ``"lag"``, ``"familiarity_lag"``,
         ``"trials_since_last_visit"`` or a count column) ->
         ``{"grid", "edges", "events", "rows"}``, one entry per grid point,
         JSON-ready.
@@ -1325,6 +1403,19 @@ def axis_counts(
             rows.append(int(sum(len(a) for a in at)))
             events.append(int(sum(a[UNIT].nunique() for a in at)))
         out["lag"] = {
+            "grid": lags.tolist(),
+            "edges": [],
+            "events": events,
+            "rows": rows,
+        }
+    if FAMILIARITY_KEY in terms:
+        lags = np.asarray(sf.LAGS, dtype=float)
+        events, rows = [], []
+        for column in ARM_VISIT_LAGS:
+            at = [part[part[column] != 0] for part in sessions]
+            rows.append(int(sum(len(a) for a in at)))
+            events.append(int(sum(a[UNIT].nunique() for a in at)))
+        out["familiarity_lag"] = {
             "grid": lags.tolist(),
             "edges": [],
             "events": events,

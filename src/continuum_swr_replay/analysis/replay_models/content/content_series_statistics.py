@@ -16,7 +16,8 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
   series' one function (``series_readings.unit_curve_rows``):
   :func:`clock_curves` (time since arrival and time until leaving, on the
   current arm's row), :func:`drift_curves`, :func:`lag_curves` (the arm's
-  reward history over lags 1 to 10), :func:`recency_curves` (trials since the
+  reward history over lags 1 to 10), :func:`familiarity_curves` (whether the
+  arm's visit k back exists, other-leaf rows), :func:`recency_curves` (trials since the
   arm's last visit, other-leaf rows) and :func:`count_effect_curves` (the level
   after the change plus the curve).
 - over the animals for each kind and for SWR less No SWR, and the spread over
@@ -25,7 +26,13 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
 
 In the length-adjusted variant every reading is at ``len = 0`` (the event of
 the cohort's median log duration): the length terms are plain products with
-``len``, zero there, so a reading is the same contrast of the coefficients.
+``len``, zero there, so a reading is the same contrast of the coefficients. These are
+conditional readings, at the median-duration event; they are not the
+unadjusted model's readings, which average over the events' own lengths.
+
+In an animal's fit a role level is the mean of its active day copies; a copy
+left out drops that role's rows on that day from the fit (``content_series``,
+the role levels per day), and ``copies_left_out`` counts them.
 
 Every value that cannot exist is NaN with its reason in ``why_no_value``
 (``series_form.NO_VALUE_REASONS``). The counts along each curve's axis
@@ -61,6 +68,7 @@ __all__ = [
     "curve_over_animals",
     "day_levels",
     "drift_curves",
+    "familiarity_curves",
     "lag_curves",
     "recency_curves",
     "spread_over_days",
@@ -86,7 +94,6 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     "rew:cur": (cs.REW_X_CUR, cs.REW_X_CUR, cs.REW_X_CUR_KEY),
     "value_arm": (_slope_name(cs.VALUE_ARM), cs.VALUE_ARM, cs.VALUE_KEY),
     "uncert_arm": (_slope_name(cs.UNCERT_ARM), cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
-    "never:oth": (cs.NEVER_X_OTH, cs.NEVER_X_OTH, cs.NEVER_KEY),
     "after_patch_switch": (
         cs.PATCH_SWITCH_APPLIES,
         cs.PATCH_SWITCH_APPLIES,
@@ -431,6 +438,37 @@ def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         cs.HISTORY_KEY,
     )
     return _with_counts(table, fit, "lag", "lag")
+
+
+def familiarity_curve_rows(design: Design) -> np.ndarray:
+    """The rows of the coefficient vector that give the familiarity curve
+    ``g(log k)`` at each lag ``k`` of ``series_form.LAGS``: the probe sets
+    ``V_arm`` at ``k`` to 1, so the row reads ``g(log k)``, the log odds
+    ratio of another leaf arm's share when its visit ``k`` back exists
+    against when it does not (the other visits held)."""
+    term = _curve_name(cs.FAMILIARITY_KEY)
+    frame = _probe(design, len(sf.LAGS))
+    frame[list(cs.ARM_VISIT_LAGS)] = np.eye(len(sf.LAGS))
+    return _term_rows(design, term, frame)
+
+
+def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+    """The familiarity curve over lags 1 to 10 in each unit
+    (:func:`familiarity_curve_rows`), the point column ``lag``, with the
+    other-leaf rows and events that have a visit ``k`` back."""
+    if not _has(fit, cs.FAMILIARITY_KEY):
+        raise ValueError(f"model {fit.model} has no {cs.FAMILIARITY_KEY}")
+    term = _curve_name(cs.FAMILIARITY_KEY)
+    table = sr.unit_curve_rows(
+        fit,
+        familiarity_curve_rows,
+        np.asarray(sf.LAGS),
+        "lag",
+        seed,
+        (term,),
+        cs.FAMILIARITY_KEY,
+    )
+    return _with_counts(table, fit, "familiarity_lag", "lag")
 
 
 def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:

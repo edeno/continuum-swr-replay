@@ -50,6 +50,35 @@ def test_an_arms_reward_history_does_not_count_the_current_visit():
     )
 
 
+def test_an_arms_familiarity_marks_each_earlier_visit_that_exists():
+    # well 0 visited at 0, 2, 4, 6: in visit 7 it has three... four earlier
+    port = np.array([0, 1, 0, 2, 0, 3, 0, 4])
+    arms = np.array([0, 1, 2, 5, 6])
+    lags = cs.arm_visit_lags(np.full(5, 6), arms, port)
+    assert lags.shape == (5, 10)
+    # well 0 before visit 6: visits 4, 2, 0 (the current visit not counted)
+    np.testing.assert_array_equal(lags[0], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0])
+    np.testing.assert_array_equal(lags[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    np.testing.assert_array_equal(lags[2], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    np.testing.assert_array_equal(lags[3], 0.0)  # never visited
+    np.testing.assert_array_equal(lags[4], 0.0)  # a trunk arm
+
+
+def test_the_familiarity_columns_are_on_the_other_leaf_rows_only():
+    table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
+    rows = cs.content_rows(table, pe, visits).rows
+    other = (rows[cs.ROLE] == "other_leaf").to_numpy()
+    familiar = rows[list(cs.ARM_VISIT_LAGS)].to_numpy()
+    assert not familiar[~other].any()
+    assert familiar[other].any()
+    # on an other-leaf row: 1 exactly where its reward history has a visit
+    rewards = rows[list(cs.ARM_REWARD_LAGS)].to_numpy()[other]
+    np.testing.assert_array_equal(familiar[other], (rewards != 0).astype(float))
+    # an arm never visited has no visit back at any lag
+    never = rows.loc[other, cs.NEVER_X_OTH].to_numpy() == 1
+    assert never.any() and not familiar[other][never].any()
+
+
 def test_the_patch_left_is_that_before_the_last_switch():
     left = cs.left_patch_of(np.array([1, 1, 2, 2, 3, 1]))
     np.testing.assert_array_equal(left, [np.nan, np.nan, 1, 1, 2, 3])
@@ -246,6 +275,7 @@ def test_the_table_is_the_plans():
         "C2",
         "C3",
         "C4",
+        "C5",
         "Q-history",
         "Q-value",
         "Q-recency",
@@ -255,7 +285,7 @@ def test_the_table_is_the_plans():
         "Q-rule-change",
         "joint",
     ]
-    assert cs.BASE == "C4"
+    assert cs.BASE == "C5"
     added = {name: spec.added(cs.MODELS) for name, spec in cs.MODELS.items()}
     assert added == {
         "C0": ("arm:session",),
@@ -263,9 +293,10 @@ def test_the_table_is_the_plans():
         "C2": ("s(t_arr, by = cur)",),
         "C3": ("rew:cur",),
         "C4": ("s(t_leave, by = cur)",),
+        "C5": ("s(log(k), by = V_arm:oth)",),
         "Q-history": ("s(log(k), by = R_arm)",),
         "Q-value": ("value_arm",),
-        "Q-recency": ("s(log(since_visit), by = oth)", "never:oth"),
+        "Q-recency": ("s(log(since_visit), by = oth)",),
         "Q-drift": ("s(trial, by = cur)",),
         "Q-uncertainty": ("uncert_arm",),
         "Q-patch-switch": ("s(since_patch_switch, by = left_patch)",),
@@ -274,7 +305,6 @@ def test_the_table_is_the_plans():
             "s(log(k), by = R_arm)",
             "value_arm",
             "s(log(since_visit), by = oth)",
-            "never:oth",
             "s(trial, by = cur)",
             "uncert_arm",
             "s(since_patch_switch, by = left_patch)",
@@ -283,11 +313,16 @@ def test_the_table_is_the_plans():
     }
     parents = {name: spec.parent for name, spec in cs.MODELS.items()}
     assert parents["C0"] is None and parents["Q-uncertainty"] == "Q-drift"
-    assert all(parents[f"C{i}"] == f"C{i - 1}" for i in range(1, 5))
+    assert all(parents[f"C{i}"] == f"C{i - 1}" for i in range(1, 6))
     for name, spec in cs.MODELS.items():
         if spec.layer != "base":
             assert set(cs.MODELS[cs.BASE].terms) <= set(spec.terms), name
+            assert spec.parent in ("C5", "Q-drift"), name
     assert {s.layer for s in cs.MODELS.values()} == {"base", "question", "joint"}
+    # the never-visited level is no term of any model: the familiarity
+    # curve carries an arm never visited
+    assert "never:oth" not in cs.TERMS
+    assert not any("never:oth" in m.terms for m in cs.MODELS.values())
 
 
 def test_every_model_but_c0_has_its_length_variant():
@@ -544,6 +579,28 @@ def test_an_animals_role_level_is_the_mean_of_its_day_levels():
     np.testing.assert_allclose(current["se"].iloc[0], np.sqrt(vcov.sum()) / 2)
 
 
+def test_an_animals_role_level_is_the_unweighted_mean_of_unequal_days():
+    # the first day has two sessions, the second one: twice the events
+    sessions = {k: v for k, v in _per_day_sessions().items() if k != DAY_KEYS[3]}
+    events = {
+        day: sum(r[cs.UNIT].nunique() for k, r in sessions.items() if k[1] == day)
+        for day in DAY_CURRENT
+    }
+    assert events["20200101"] > 1.5 * events["20200102"]
+    settings = vr.VisitRateSettings(fit_by="animal")
+    fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
+    (record,) = fit.records
+    copies = {
+        day: record.coef[record.coef_names.index(f"role[current]@a1/{day}")]
+        for day in DAY_CURRENT
+    }
+    (row,) = css.unit_estimands(fit, "role_current").itertuples()
+    np.testing.assert_allclose(row.estimate, np.mean(list(copies.values())))
+    weighted = sum(events[d] * copies[d] for d in copies) / sum(events.values())
+    assert abs(row.estimate - weighted) > 0.1  # the weights would matter here
+    assert abs(row.estimate - np.mean(list(DAY_CURRENT.values()))) <= Z * row.se
+
+
 def test_a_day_fit_has_one_role_level_per_day():
     sessions = _per_day_sessions()
     settings = vr.VisitRateSettings(fit_by="day")
@@ -603,6 +660,12 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
     first = rows[rows[cs.ARM_REWARD_LAGS[0]] != 0]
     assert lags.loc[lags["lag"] == 1, "rows"].item() == len(first)
     assert lags["rows"].is_monotonic_decreasing
+    familiar = css.familiarity_curves(fit, seed=0)
+    for k, column in zip(vr.LAGS, cs.ARM_VISIT_LAGS, strict=True):
+        assert familiar.loc[familiar["lag"] == k, "rows"].item() == int(
+            (rows[column] == 1).sum()
+        )
+    assert familiar["rows"].is_monotonic_decreasing
     recency = css.recency_curves(fit, seed=0)
     visited = rows[(rows[cs.OTH] == 1) & (rows[cs.NEVER_X_OTH] == 0)]
     assert recency["rows"].sum() == len(visited)
