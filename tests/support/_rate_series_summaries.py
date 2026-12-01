@@ -229,6 +229,13 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     )
     for name, table in leaving_tables.items():
         tables[name] = pd.concat([tables[name], table], ignore_index=True)
+    # Every table of a run read whole: not partial, every planned animal read;
+    # every summary over the animals with a value from each unit.
+    for name, table in tables.items():
+        table["partial"] = False
+        table["animals_planned"] = table["animals_read"] = ",".join(ANIMALS)
+        if "__over_animals__" in name:
+            table["n_units_without_value"] = 0
     return tables
 
 

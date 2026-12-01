@@ -330,8 +330,24 @@ def drop_over_animals(drop: pd.DataFrame, kind: str) -> pd.Series:
     Raises
     ------
     ValueError
-        If the kind has no centered animal drop, or an animal has more than one
-        at a point.
+        If the kind has no centered animal drop, an animal has more than one
+        at a point, or an animal of the kind has none at a point where another
+        has one (the mean there would be over fewer animals).
+
+    Notes
+    -----
+    Each animal's drop and fitted leaving curve are both centered over the
+    animal's bins, and the curve over the animals is the mean of the animals'
+    curves as this is the mean of their drops; but the two are not centered on
+    the same values. The fitted curve sums to zero over the bins at each bin's
+    own time; the drop is centered at each bin's cell value (its grid point),
+    and the summaries store the curve only at the grid points, so the drop
+    cannot be centered on the curve's values from them. The curve's mean over
+    the bins at the grid points is therefore not exactly zero, and the drawn
+    drop can sit off the curve by a constant level: in the draft run
+    ``real-draft1__response-real``, up to about 0.035 on the log scale for an
+    animal (the SWR curve's mean, less for No SWR), small beside the drop. Only
+    the shapes compare.
     """
     require_columns(
         drop,
@@ -345,4 +361,15 @@ def drop_over_animals(drop: pd.DataFrame, kind: str) -> pd.Series:
         raise ValueError(f"No centered drop of an animal for kind {kind!r}.")
     if rows.duplicated(["animal", "point"]).any():
         raise ValueError(f"An animal has more than one drop at a point ({kind!r}).")
+    grid = pd.MultiIndex.from_product(
+        [sorted(rows["animal"].unique()), sorted(rows["point"].unique())],
+        names=["animal", "point"],
+    )
+    missing = grid.difference(pd.MultiIndex.from_frame(rows[["animal", "point"]]))
+    if len(missing):
+        raise ValueError(
+            f"{len(missing)} (animal, point) pairs of kind {kind!r} have no drop, "
+            f"first {missing[0]!r}: the mean over the animals there would be "
+            "over fewer animals."
+        )
     return rows.groupby("point")["log_rate_drop"].mean()

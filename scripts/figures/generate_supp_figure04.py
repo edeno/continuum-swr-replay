@@ -5,13 +5,16 @@ summaries of the rate series run Figure 4 reads.
 
 Drawn as Figure 4 is (``generate_figure04.py``): rate ratios on log axes, No
 SWR and SWR events overlaid, a thin line for each animal, the mean over the
-animals and its 95 % band over the animals; for a coefficient, a dot per animal
-(No SWR, SWR, and each animal's SWR value less its No SWR value) and the
-summary over the animals with its 95 % interval. The kinds are named above the
+animals and its simultaneous 95 % band over the animals (simultaneous over the
+curve's points, not pointwise); for a coefficient, a dot per animal (No SWR,
+SWR, and each animal's SWR value less its No SWR value) and the summary over
+the animals with its 95 % interval. A mean curve that leaves its axis is
+marked by a triangle on the axis' edge in the kind's color; a band or an
+animal's line may run past the axis unmarked. The kinds are named above the
 panels with their numbers of events. Nothing is fitted here.
 
     a — the change of the time course of a visit with reward (the model with
-        every term).
+        every term; the axis from the mean curves' decades).
     b — value, per SD of value over the visits (the value-only model,
         ``Q-value``).
     c — uncertainty, per SD of uncertainty over the visits (the model with
@@ -52,6 +55,7 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.rate_series_panels import (
     JOINT,
     cell_axes,
+    decade_ratio_axis,
     draw_both_kinds,
     draw_kind_legend,
     draw_values,
@@ -78,10 +82,12 @@ PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
 
 LAYOUT = (
     ("reward_time_course", "value", "uncertainty"),
-    ("rule_change", "patch_stay"),
+    ("rule_change", "patch_stay", None),
 )
 """The figure's rows, each its panels left to right; the panels are lettered
-in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
+in reading order. A panel is added by naming it in a row and in :data:`DRAW`.
+The second row's last cell is empty, so that its panels are as wide as the
+first row's and sit under a and b."""
 
 TABLES = (
     "plain_rates",
@@ -109,7 +115,7 @@ def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
 def draw_reward_time_course(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
     log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
-    ratio_axis(ax, 0.2, 6, [0.3, 1, 3])
+    decade_ratio_axis(ax)
     set_title(ax, "Change of the time course\nwith reward")
 
 

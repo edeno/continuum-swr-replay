@@ -6,13 +6,22 @@ run's ``summaries/`` tables (``read_rate_series.py summarize``), drawn as a
 rate ratio, ``exp`` of the stored log rate ratio (:func:`rate_ratio`). The
 marks are those of Figures 2 and 3. A curve panel draws, for No SWR then SWR
 events, a thin line per animal (the animal fit's row), the curve over the
-animals (the summary's estimate) and its band (the summary's ``low`` to
-``high``) (:func:`draw_curve`). A coefficient panel draws, for No SWR, SWR and
-their difference, a dot per animal and, beside them, the summary over the
-animals with its interval in black (``heldout_gain_panels.draw_animal_gain``,
-Figure 2j's mark) (:func:`draw_values`). The two kinds are named once, in a
-strip above the panels with each kind's number of events
-(:func:`draw_kind_legend`), as in Figures 2, 3 and 5.
+animals (the summary's estimate) and its simultaneous 95 % band over the
+animals (the summary's ``low`` to ``high``, simultaneous over the curve's
+points; not its ``pointwise_low`` to ``pointwise_high``) (:func:`draw_curve`).
+A coefficient panel draws, for No SWR, SWR and their difference, a dot per
+animal and, beside them, the summary over the animals with its interval in
+black (``heldout_gain_panels.draw_animal_gain``, Figure 2j's mark)
+(:func:`draw_values`). The two kinds are named once, in a strip above the
+panels with each kind's number of events (:func:`draw_kind_legend`), as in
+Figures 2, 3 and 5.
+
+Only a run read whole is drawn: :func:`read_summaries` refuses a table marked
+partial or missing a planned animal (:func:`check_complete`), and a panel
+refuses a summary with units without a value, over another number of animals
+than it draws beside it, or with a value that is not finite
+(:func:`check_drawn_summary`). A mean curve that leaves its axis is marked at
+the axis' edge (:func:`mark_off_axis`).
 
 The figures share one layout (:func:`grid_figure`): rows of panels, each row's
 panels of one width, at one row height, so that a panel added to a figure is a
@@ -31,8 +40,10 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit
@@ -63,11 +74,13 @@ __all__ = [
     "draw_curve",
     "draw_kind_legend",
     "draw_values",
+    "decade_ratio_axis",
     "events_by_kind",
     "figure_record",
     "grid_figure",
     "letter_panels",
     "log_time_axis",
+    "mark_off_axis",
     "name_kinds",
     "over_animals",
     "rate_ratio",
@@ -96,6 +109,12 @@ KINDS = dict(EVENT_KINDS.values())
 BY_ANIMAL = "animal"
 """The unit of the fit the figures draw: one fit per animal."""
 
+COMPLETENESS = ("partial", "animals_planned", "animals_read")
+"""The columns every summary table of a run carries that say whether the run
+was read whole (``_rate_series_run.completeness``): ``partial`` is True when a
+planned piece was not read, and ``animals_read`` lists the animals all of
+whose planned pieces were read, beside ``animals_planned``."""
+
 #: The figure's width (in), as Figures 2, 3 and 5; each row's axes height, the
 #: gap between rows (room for two-line labels and titles), the room above the
 #: first row (the kinds' strip, titles, letters) and below the last (in); the
@@ -112,6 +131,17 @@ LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
 #: draws an animal's line and the mean (Figure 3g), and the band's alpha, as
 #: Figure 5c's.
 ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.2
+
+#: The ends of the ``gid`` of a panel's mean curves: the curve over the animals
+#: (:func:`draw_curve`, and a coefficient's summary, :func:`draw_values`) and
+#: the event rule's drop over the animals (Figure 4c). Their limits set a
+#: decade axis (:func:`decade_ratio_axis`), and a part of one outside the axis
+#: is marked at its edge (:func:`mark_off_axis`).
+MEAN_CURVES = ("|over animals", "|event rule")
+
+#: The size (pt) of the mark at the axis' edge where a mean curve leaves it,
+#: and the most labeled decades of a decade axis (beyond it, every other).
+OFF_AXIS_MARKER_SIZE, MAX_DECADES = 3.5, 5
 
 #: The groups of a coefficient panel, in the figures' order: the summary's
 #: ``tested``, the dots' color and the tick label. The difference is the
@@ -153,6 +183,8 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     ------
     FileNotFoundError
         If the run has no summaries folder, or naming every table it lacks.
+    ValueError
+        If a table was not made from the whole run (:func:`check_complete`).
     """
     folder = Path(run_dir) / SUMMARIES
     if not folder.is_dir():
@@ -167,7 +199,46 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
             f"The rate series run {Path(run_dir).name!r} lacks the summary "
             f"tables {missing} in {folder}."
         )
-    return {name: pd.read_parquet(folder / f"{name}.parquet") for name in names}
+    tables = {name: pd.read_parquet(folder / f"{name}.parquet") for name in names}
+    for name, table in tables.items():
+        check_complete(table, name)
+    return tables
+
+
+def check_complete(table: pd.DataFrame, name: str) -> None:
+    """Refuse a summary table that was not made from the whole run.
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        A summary table, with the columns :data:`COMPLETENESS`.
+    name : str
+        Its name, for the message.
+
+    Raises
+    ------
+    ValueError
+        If the table lacks a column of :data:`COMPLETENESS`, a row is marked
+        ``partial``, or a row's animals read are not its animals planned
+        (naming the animals not read).
+    """
+    require_columns(table, COMPLETENESS, f"The summary table {name!r}")
+    if table["partial"].astype(bool).any():
+        raise ValueError(
+            f"The summary table {name!r} is marked partial: a planned piece of "
+            "the run was not read, so its summaries are not over the whole run."
+        )
+    for planned, read in (
+        table[["animals_planned", "animals_read"]]
+        .drop_duplicates()
+        .itertuples(index=False)
+    ):
+        not_read = sorted(set(planned.split(",")) - set(read.split(",")))
+        if not_read or planned != read:
+            raise ValueError(
+                f"The summary table {name!r} did not read every planned animal: "
+                f"planned {planned!r}, read {read!r} (not read: {not_read})."
+            )
 
 
 def figure_record(run_dir: Path, names: Iterable[str], produced_by: str) -> dict:
@@ -228,6 +299,65 @@ def select(table: pd.DataFrame, kind: str, model: str, **where: object) -> pd.Da
     return rows
 
 
+def check_finite(rows: pd.DataFrame, columns: Sequence[str], name: str) -> None:
+    """Refuse drawn rows whose ``columns`` are not all finite.
+
+    Raises
+    ------
+    ValueError
+        Naming the table ``name``, the columns and the number of such rows.
+    """
+    bad = ~np.isfinite(rows[list(columns)].to_numpy(dtype=float)).all(axis=1)
+    if bad.any():
+        raise ValueError(
+            f"{int(bad.sum())} drawn rows of {name!r} have a value of "
+            f"{list(columns)} that is not finite."
+        )
+
+
+def check_drawn_summary(
+    rows: pd.DataFrame, n_drawn: int, name: str, drawn_from: str
+) -> None:
+    """Refuse the drawn rows of a summary over the animals that are not over
+    every animal drawn beside them, or not finite.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The summary's drawn rows: ``estimate``, ``low``, ``high``,
+        ``n_animals`` and ``n_units_without_value``.
+    n_drawn : int
+        The number of animals whose fits are drawn beside the summary.
+    name, drawn_from : str
+        The summary table and the table of the animals' fits, for the message.
+
+    Raises
+    ------
+    ValueError
+        If a row has units without a value, its ``n_animals`` is not
+        ``n_drawn``, or its estimate or a bound of its band or interval is not
+        finite.
+    """
+    require_columns(
+        rows,
+        ["estimate", "low", "high", "n_animals", "n_units_without_value"],
+        f"The summary table {name!r}",
+    )
+    without = int(rows["n_units_without_value"].max())
+    if without > 0:
+        raise ValueError(
+            f"The drawn rows of {name!r} have up to {without} units without a "
+            "value: the summary is not over every unit."
+        )
+    counts = sorted(set(rows["n_animals"].astype(int)))
+    if counts != [n_drawn]:
+        raise ValueError(
+            f"The animals drawn from {drawn_from!r} ({n_drawn} animals) are not "
+            f"those the summary {name!r} is over ({counts} animals)."
+        )
+    check_finite(rows, ["estimate", "low", "high"], name)
+
+
 def rate_ratio(log_ratio: np.ndarray | pd.Series) -> np.ndarray:
     """A stored log rate ratio (or log odds ratio) as the ratio itself."""
     return np.exp(np.asarray(log_ratio, dtype=float))
@@ -260,12 +390,23 @@ def draw_curve(
     **where
         Further columns to select on, such as ``term`` or ``past_kind``.
 
+    Raises
+    ------
+    ValueError
+        If an animal's estimate, or the summary's estimate or band, is not
+        finite, a summary row has units without a value, or the number of
+        animals drawn is not the summary's ``n_animals``
+        (:func:`check_drawn_summary`).
+
     Notes
     -----
     The artists carry ``gid`` ``"<kind>|<animal>"`` (each animal's line),
     ``"<kind>|band"`` and ``"<kind>|over animals"``.
     """
     units = select(tables[name], kind, model, fit_by=BY_ANIMAL, **where)
+    over = select(tables[over_animals(name)], kind, model, **where).sort_values(point)
+    check_finite(units, ["estimate"], name)
+    check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
     for animal, rows in units.groupby("animal"):
         rows = rows.sort_values(point)
         ax.plot(
@@ -276,7 +417,6 @@ def draw_curve(
             alpha=ANIMAL_ALPHA,
             gid=f"{kind}|{animal}",
         )
-    over = select(tables[over_animals(name)], kind, model, **where).sort_values(point)
     ax.fill_between(
         over[point],
         rate_ratio(over["low"]),
@@ -313,27 +453,33 @@ def animal_values(
 ) -> pd.Series:
     """Each animal fit's value of one coefficient (log scale), by animal
     (sorted): of a kind, its estimate; of ``DIFFERENCE``, the SWR estimate
-    less the No SWR estimate, over the animals where both are finite, as
+    less the No SWR estimate of each animal with both, as
     ``visit_rate_statistics.summarize_estimands`` forms the difference that
-    its summary is over."""
+    its summary is over.
+
+    Raises
+    ------
+    ValueError
+        If an animal's value is not finite.
+    """
     if tested != DIFFERENCE:
         rows = select(
             values, tested, model, fit_by=BY_ANIMAL, estimand_id=estimand, scale=scale
         )
+        check_finite(rows, ["estimate"], "values")
         return rows.set_index("animal")["estimate"].sort_index()
     swr, no_swr = (
         animal_values(values, estimand, scale, model, kind)
         for kind in ("SWR", "No SWR")
     )
-    difference = (swr - no_swr).sort_index()
-    return difference[np.isfinite(difference)]
+    return (swr - no_swr).dropna().sort_index()
 
 
 def summary_value(
     over: pd.DataFrame, estimand: str, scale: str, tested: str
 ) -> pd.Series:
     """The value over the animals of one coefficient (log scale): the
-    summary's ``estimate``, ``low`` and ``high``.
+    summary's ``estimate``, ``low``, ``high`` and ``n_animals``.
 
     Raises
     ------
@@ -350,7 +496,7 @@ def summary_value(
             f"{len(rows)} summary rows of {estimand!r} ({scale}, {tested!r}); "
             "expected one."
         )
-    return rows.iloc[0][["estimate", "low", "high"]].astype(float)
+    return rows.iloc[0][["estimate", "low", "high", "n_animals"]].astype(float)
 
 
 def draw_values(
@@ -367,10 +513,25 @@ def draw_values(
     ``tables`` holds ``"values"`` and ``values_over_animals(model)``. The dots
     carry ``gid`` ``"<tested>|animals"`` and the summary's error bar
     ``"<tested>|over animals"``.
+
+    Raises
+    ------
+    ValueError
+        If an animal's value, or the summary's estimate or interval, is not
+        finite, the summary row has units without a value, or the number of
+        animals drawn is not the summary's ``n_animals``
+        (:func:`check_drawn_summary`).
     """
-    over = tables[values_over_animals(model)]
+    name = values_over_animals(model)
+    over = tables[name]
     for group, (tested, color, _) in enumerate(VALUE_GROUPS):
         animals = animal_values(tables["values"], estimand, scale, model, tested)
+        rows = over[
+            (over["estimand_id"] == estimand)
+            & (over["scale"] == scale)
+            & (over["tested"] == tested)
+        ]
+        check_drawn_summary(rows, len(animals), name, "values")
         summary = summary_value(over, estimand, scale, tested)
         row = pd.Series(
             {
@@ -404,7 +565,9 @@ def ratio_axis(
     """A log axis of ratios from ``low`` to ``high``, its ticks at ``ticks``
     and no minor ticks (as Figure 3g's log axis), with the reference line at
     1 (dashed, in the reference gray, as ``heldout_gain_panels.draw_zero_line``
-    draws zero)."""
+    draws zero), and a mark at the axis' edge where a mean curve already drawn
+    leaves it (:func:`mark_off_axis`). Call it after the curves are drawn and
+    the x axis is set."""
     ax.set_yscale("log")
     ax.set_ylim(low, high)
     ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
@@ -412,6 +575,98 @@ def ratio_axis(
     ax.yaxis.set_minor_locator(mticker.NullLocator())
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
     ax.set_ylabel(label)
+    mark_off_axis(ax)
+
+
+def _mean_lines(ax: Axes) -> list[Line2D]:
+    """The mean curves drawn in ``ax`` (:data:`MEAN_CURVES`)."""
+    return [line for line in ax.lines if (line.get_gid() or "").endswith(MEAN_CURVES)]
+
+
+def _in_x_range(ax: Axes, line: Line2D) -> tuple[np.ndarray, np.ndarray]:
+    """A line's points within the axes' x limits: ``(x, y)``."""
+    x = np.asarray(line.get_xdata(), dtype=float)
+    y = np.asarray(line.get_ydata(), dtype=float)
+    x_low, x_high = sorted(ax.get_xlim())
+    keep = (x >= x_low) & (x <= x_high)
+    return x[keep], y[keep]
+
+
+def decade_ratio_axis(
+    ax: Axes, floor: float | None = None, label: str = "Rate ratio"
+) -> tuple[float, float]:
+    """A log axis of ratios (:func:`ratio_axis`) from the decade at or below
+    the lowest point of the panel's mean curves (:data:`MEAN_CURVES`, within
+    the x limits) to the decade at or above the highest, but not below
+    ``floor``; ticks at the decades (every other, keeping 1, beyond
+    :data:`MAX_DECADES`). A mean curve below ``floor`` is marked at the axis'
+    edge. Call it after the curves are drawn and the x axis is set.
+
+    Returns
+    -------
+    low, high : float
+        The axis' limits.
+
+    Raises
+    ------
+    ValueError
+        If the panel has no mean curve with a positive point.
+    """
+    y = np.concatenate([_in_x_range(ax, line)[1] for line in _mean_lines(ax)] or [[]])
+    y = y[np.isfinite(y) & (y > 0)]
+    if y.size == 0:
+        raise ValueError("The panel has no mean curve to set a decade axis from.")
+    low_exp = int(np.floor(np.log10(y.min())))
+    high_exp = max(int(np.ceil(np.log10(y.max()))), low_exp + 1)
+    if floor is not None:
+        low_exp = max(low_exp, int(np.round(np.log10(floor))))
+    exponents = np.arange(low_exp, high_exp + 1)
+    if exponents.size > MAX_DECADES:
+        exponents = exponents[exponents % 2 == 0]
+    low, high = float(10.0**low_exp), float(10.0**high_exp)
+    ratio_axis(ax, low, high, [float(10.0**e) for e in exponents], label)
+    return low, high
+
+
+def mark_off_axis(ax: Axes) -> list[Line2D]:
+    """Mark where a mean curve of ``ax`` (:data:`MEAN_CURVES`) leaves its y
+    axis within its x limits: for each stretch of the curve below (above) the
+    axis, a triangle pointing down (up) on the axis' edge, at the stretch's
+    lowest (highest) point, in the curve's color and not clipped. A band or
+    an animal's line is not marked.
+
+    Returns
+    -------
+    list[Line2D]
+        The marks, ``gid`` ``"<kind>|off axis"``.
+    """
+    y_low, y_high = sorted(ax.get_ylim())
+    marks = []
+    for line in _mean_lines(ax):
+        x, y = _in_x_range(ax, line)
+        kind = line.get_gid().split("|")[0]
+        for edge, outside, marker, extreme in (
+            (y_low, y < y_low, "v", np.argmin),
+            (y_high, y > y_high, "^", np.argmax),
+        ):
+            starts = np.flatnonzero(np.diff(np.r_[0, outside.astype(int)]) == 1)
+            ends = np.flatnonzero(np.diff(np.r_[outside.astype(int), 0]) == -1) + 1
+            for start, end in zip(starts, ends, strict=True):
+                at = start + int(extreme(y[start:end]))
+                (mark,) = ax.plot(
+                    [x[at]],
+                    [edge],
+                    ls="none",
+                    marker=marker,
+                    ms=OFF_AXIS_MARKER_SIZE,
+                    mew=0,
+                    color=line.get_color(),
+                    clip_on=False,
+                    zorder=4,
+                    gid=f"{kind}|off axis",
+                )
+                marks.append(mark)
+    return marks
 
 
 def log_time_axis(
@@ -470,14 +725,17 @@ def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> None:
     )  # fmt: skip
 
 
-def grid_figure(layout: Sequence[Sequence[str]]) -> tuple[Figure, dict[str, Axes]]:
+def grid_figure(
+    layout: Sequence[Sequence[str | None]],
+) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
 
     Parameters
     ----------
-    layout : sequence of sequence of str
-        Each row's panels left to right, by name.
+    layout : sequence of sequence of str or None
+        Each row's panels left to right, by name; None is an empty cell, so
+        that a row of fewer panels keeps the other rows' panel width.
 
     Returns
     -------
@@ -501,12 +759,18 @@ def grid_figure(layout: Sequence[Sequence[str]]) -> tuple[Figure, dict[str, Axes
     for r, row in enumerate(layout):
         cells = grid[r].subgridspec(1, len(row), wspace=COLUMN_GAP)
         for c, panel in enumerate(row):
-            axes[panel] = fig.add_subplot(cells[c])
+            if panel is not None:
+                axes[panel] = fig.add_subplot(cells[c])
     return fig, axes
 
 
+def _panels(layout: Sequence[Sequence[str | None]]) -> list[str]:
+    """The panels of ``layout`` in reading order, its empty cells left out."""
+    return [panel for row in layout for panel in row if panel is not None]
+
+
 def letter_panels(
-    fig: Figure, axes: Mapping[str, Axes], layout: Sequence[Sequence[str]]
+    fig: Figure, axes: Mapping[str, Axes], layout: Sequence[Sequence[str | None]]
 ) -> dict[str, list[Axes]]:
     """Letter the panels of ``layout`` in reading order, the letters of a row
     at one height and of the panels that share a left edge at one left edge
@@ -518,9 +782,9 @@ def letter_panels(
     dict[str, list[Axes]]
         Each letter's axes.
     """
-    order = [panel for row in layout for panel in row]
+    order = _panels(layout)
     letters = {panel: chr(ord("a") + k) for k, panel in enumerate(order)}
-    rows = ["".join(letters[panel] for panel in row) for row in layout]
+    rows = ["".join(letters[panel] for panel in row if panel) for row in layout]
     columns: dict[float, str] = {}
     for panel in order:
         left = round(axes[panel].get_position().x0, 6)
@@ -532,6 +796,6 @@ def letter_panels(
     return panels
 
 
-def cell_axes(fig: Figure, layout: Sequence[Sequence[str]], panel: str) -> Axes:
+def cell_axes(fig: Figure, layout: Sequence[Sequence[str | None]], panel: str) -> Axes:
     """The axes of a panel of a figure :func:`grid_figure` made of ``layout``."""
-    return fig.axes[[p for row in layout for p in row].index(panel)]
+    return fig.axes[_panels(layout).index(panel)]

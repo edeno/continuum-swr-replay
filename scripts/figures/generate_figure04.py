@@ -4,27 +4,38 @@ wells, from the stored summaries of a rate series run (``docs/rate_series.md``).
 
 Every panel is read from the model with every term (``joint``), fit per animal,
 and drawn as a rate ratio on a log axis: No SWR and SWR events overlaid, a thin
-line for each animal, the mean over the animals and its 95 % band over the
-animals. Nothing is fitted here. The kinds are named once, above the panels,
+line for each animal, the mean over the animals and its simultaneous 95 % band
+over the animals (``low`` to ``high`` of the summary, simultaneous over the
+curve's points, not pointwise). Nothing is fitted here. The figure refuses a
+run that was not read whole, or a summary that is not over every animal drawn
+beside it (``rate_series_panels.check_complete``, ``check_drawn_summary``).
+Where a mean curve leaves its axis, a triangle on the axis' edge in the kind's
+color marks it (``rate_series_panels.mark_off_axis``); a band or an animal's
+line may run past the axis unmarked. The kinds are named once, above the panels,
 with each kind's number of events in the series' rows (``plain_rates``).
 
     a — reward on this visit (rewarded over unrewarded): for No SWR, SWR, and
         SWR over No SWR (each animal's SWR value less its No SWR value), a dot
         per animal and the summary over the animals with its 95 % interval.
-    b — the time course of a visit, by the time since arrival.
+    b — the time course of a visit, by the time since arrival (the axis from
+        the mean curves' decades, not below 0.001).
     c — before leaving, by the time until leaving, with the drop that the event
         rule alone gives (dashed; the mean over the animals of the centered
         drop, ``event_rule_drop.drop_over_animals``).
     d — reward on earlier visits, by visits back.
-    e — over the session, by the visit number.
+    e — over the session, by the visit number, to visit 200
+        (:data:`DRIFT_LAST_VISIT`): the curves run to 300, but beyond 200
+        they rest on 20 or fewer visits of one animal.
     f — after a SWR event, by the time since its end: the SWR rate (the SWR
         model's same-kind history curve) and the No SWR rate (the No SWR
         model's other-kind curve).
     g — after a No SWR event: the No SWR rate (same kind) and the SWR rate
         (other kind).
     h — the kind of the next event: the odds that an event is a SWR event (the
-        kind model) after a SWR event and after a No SWR event, the ratio of
-        the two curves of f and of g.
+        kind model) after a SWR event and after a No SWR event, against no
+        past event. The kind model is fit apart from the two rate models, so
+        its curves estimate the ratio of the two curves of f and of g; they
+        agree with it within their bands, not exactly.
 
 The run is :data:`paths.RATE_SERIES_RUN`; the figure saves beside itself what
 it read (``figure04.provenance.json``). The change of the time course with
@@ -67,6 +78,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KIND_MODEL,
     KINDS,
     cell_axes,
+    decade_ratio_axis,
     draw_both_kinds,
     draw_curve,
     draw_kind_legend,
@@ -136,10 +148,17 @@ def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Reward on this visit\n(rewarded over unrewarded)")
 
 
+#: The lowest ratio of panel b's axis: the SWR curve falls far below it in the
+#: first moments of a visit, where it is marked at the axis' edge.
+ARRIVAL_FLOOR = 1e-3
+
+
 def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The arrival curve of each kind, on a decade axis from the mean curves
+    (not below :data:`ARRIVAL_FLOOR`)."""
     draw_both_kinds(ax, tables, "clock_curves", "point", term=vr.ARRIVAL_TERM)
     log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
-    ratio_axis(ax, 0.02, 8, [0.03, 0.1, 0.3, 1, 3])
+    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
     set_title(ax, "Time course of a visit")
 
 
@@ -171,7 +190,7 @@ def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     )
     log_time_axis(ax, 0.01, 3, [0.01, 0.1, 1], "Time until leaving (s)")
     ax.invert_xaxis()
-    ratio_axis(ax, 0.03, 8, [0.03, 0.1, 0.3, 1, 3])
+    decade_ratio_axis(ax)
     set_title(ax, "Before leaving")
 
 
@@ -183,9 +202,18 @@ def draw_reward_history(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Reward on earlier visits\n(rewarded over unrewarded)")
 
 
+#: The last visit number panel e shows. The curves run to visit 300 (the
+#: drift's range), but beyond 200 they rest on few visits: from visit 210 on,
+#: each point's cell holds 20 or fewer visits of one animal and none of the
+#: others (``drift_curves``' ``visits_<state>`` counts of the run read), and
+#: from 190 on four of the five animals have 20 or fewer.
+DRIFT_LAST_VISIT = 200
+
+
 def draw_drift(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The drift curve of each kind, to visit :data:`DRIFT_LAST_VISIT`."""
     draw_both_kinds(ax, tables, "drift_curves", "point")
-    ax.set_xlim(0, 200)
+    ax.set_xlim(0, DRIFT_LAST_VISIT)
     ax.set_xlabel("Visit number in the session")
     ratio_axis(ax, 0.45, 2.2, [0.5, 0.75, 1, 1.5, 2])
     set_title(ax, "Over the session")
@@ -195,6 +223,10 @@ HISTORY_XLABEL = "Time since the past\nevent's end (s)"
 """The x label of the event history panels: the lag runs from a past event's
 end to the bin's first at-risk instant (``docs/rate_series.md``, "The event
 history")."""
+
+NEXT_KIND_LABEL = "Odds ratio of a SWR event\n(vs no past event)"
+"""Panel h's y label: the odds against those with no past event within the
+history's reach."""
 
 KIND_ORDER = ("SWR", "No SWR")
 """The past kinds in panel order: f after a SWR event, g after a No SWR event,
@@ -222,8 +254,10 @@ def draw_after(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
 
 def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The kind model's odds of a SWR event after a SWR event and after a No
-    SWR event (the ratio of the two curves of f and of g), in the past event's
-    color, named in the panel in that order."""
+    SWR event, against no past event, in the past event's color, named in the
+    panel in that order. The kind model is a separate fit, so its curves
+    estimate the ratio of the two curves of f and of g and agree with it
+    within their bands, not exactly."""
     for past in KIND_ORDER:
         draw_curve(
             ax,
@@ -235,7 +269,7 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
             past_kind=past,
         )
     log_time_axis(ax, *HISTORY_TIME, HISTORY_XLABEL)
-    ratio_axis(ax, *HISTORY_RATIO, "Odds ratio of\na SWR event")
+    ratio_axis(ax, *HISTORY_RATIO, NEXT_KIND_LABEL)
     set_title(ax, "Kind of the next event")
     name_kinds(ax, {past: f"After {past}" for past in KIND_ORDER}, 0.42, 0.98)
 

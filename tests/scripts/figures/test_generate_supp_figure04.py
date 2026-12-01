@@ -69,6 +69,21 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     check_journal_limits(drawn)
 
 
+def test_every_panel_is_as_wide_as_the_first_rows_and_d_e_sit_under_a_b(drawn):
+    """The second row's two panels keep the first row's panel width (its last
+    cell empty), d under a and e under b."""
+    boxes = {
+        panel: figure.panel_axes(drawn, panel).get_position()
+        for row in figure.LAYOUT
+        for panel in row
+        if panel
+    }
+    widths = {panel: round(box.width, 6) for panel, box in boxes.items()}
+    assert len(set(widths.values())) == 1, widths
+    assert boxes["rule_change"].x0 == pytest.approx(boxes["reward_time_course"].x0)
+    assert boxes["patch_stay"].x0 == pytest.approx(boxes["value"].x0)
+
+
 @pytest.mark.parametrize(
     ("panel", "name", "point"),
     [

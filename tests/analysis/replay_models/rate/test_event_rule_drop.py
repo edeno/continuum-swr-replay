@@ -373,3 +373,17 @@ def test_the_drop_over_animals_refuses_a_kind_without_drops_or_doubled_rows() ->
     drops = _stored_drops()
     with pytest.raises(ValueError, match="more than one"):
         drop_over_animals(pd.concat([drops, drops]), "SWR")
+
+
+def test_the_drop_over_animals_refuses_an_animal_missing_at_a_point() -> None:
+    """The mean at a point over fewer animals than the others is another
+    mean; it is refused, naming the point and the animal."""
+    drops = _stored_drops()
+    missing = (
+        (drops["animal"] == "b")
+        & (drops["kind"] == "SWR")
+        & drops["centered"]
+        & (drops["point"] == 1.0)
+    )
+    with pytest.raises(ValueError, match=r"'b'.*1\.0|1\.0.*'b'"):
+        drop_over_animals(drops[~missing], "SWR")

@@ -174,7 +174,7 @@ def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
             and a.get_color() == COLORS[past]
         ]
         np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
-    assert ax.get_ylabel() == "Odds ratio of\na SWR event"
+    assert ax.get_ylabel() == "Odds ratio of a SWR event\n(vs no past event)"
     assert [t.get_text() for t in ax.texts] == [
         "After SWR",
         "After No SWR",
