@@ -16,6 +16,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     ROOM_END,
     ROOM_START,
     bin_rooms,
+    drop_over_animals,
     event_durations,
     expected_drop,
     lost_share,
@@ -310,3 +311,79 @@ def test_a_stop_with_two_rows_is_refused() -> None:
     excluded = pd.DataFrame({"start_time": [], "end_time": []})
     with pytest.raises(pd.errors.MergeError):
         bin_rooms(rows, stops, excluded)
+
+
+def _stored_drops() -> pd.DataFrame:
+    """Drops as the summary stores them: two animals and a day unit, both
+    centerings, two kinds, two points."""
+    rows = []
+    for unit, fit_by, base in (("a", "animal", -0.1), ("b", "animal", -0.3)):
+        for kind, shift in (("SWR", 0.0), ("No SWR", 1.0)):
+            for centered in (True, False):
+                for point, step in ((0.01, -1.0), (1.0, 0.0)):
+                    rows.append(
+                        {
+                            "animal": unit,
+                            "fit_by": fit_by,
+                            "kind": kind,
+                            "centered": centered,
+                            "point": point,
+                            "log_rate_drop": base + step + shift + 5 * (not centered),
+                        }
+                    )
+    rows.append(
+        {
+            "animal": "a",
+            "fit_by": "day",
+            "kind": "SWR",
+            "centered": True,
+            "point": 0.01,
+            "log_rate_drop": 100.0,
+        }
+    )
+    return pd.DataFrame(rows)
+
+
+def test_the_drop_over_animals_is_the_mean_of_the_animals_centered_drops() -> None:
+    """At each point the mean over the animal units of the kind's centered
+    drop; the uncentered drops and the day units are not read."""
+    mean = drop_over_animals(_stored_drops(), "SWR")
+    assert mean.index.tolist() == [0.01, 1.0]
+    assert mean.to_numpy() == pytest.approx([-1.2, -0.2])
+    assert drop_over_animals(_stored_drops(), "No SWR").to_numpy() == pytest.approx(
+        [-0.2, 0.8]
+    )
+
+
+def test_a_drop_that_is_not_finite_is_not_left_out_of_the_mean() -> None:
+    drops = _stored_drops()
+    drops.loc[
+        (drops["animal"] == "b")
+        & (drops["kind"] == "SWR")
+        & drops["centered"]
+        & (drops["point"] == 0.01),
+        "log_rate_drop",
+    ] = -np.inf
+    assert drop_over_animals(drops, "SWR").iloc[0] == -np.inf
+
+
+def test_the_drop_over_animals_refuses_a_kind_without_drops_or_doubled_rows() -> None:
+    with pytest.raises(ValueError, match="No centered drop"):
+        drop_over_animals(_stored_drops(), "MUA")
+    drops = _stored_drops()
+    with pytest.raises(ValueError, match="more than one"):
+        drop_over_animals(pd.concat([drops, drops]), "SWR")
+
+
+def test_the_drop_over_animals_refuses_an_animal_missing_at_a_point() -> None:
+    """The mean at a point over fewer animals than the others is another
+    mean; it is refused, naming the point and the animal."""
+    drops = _stored_drops()
+    missing = (
+        (drops["animal"] == "b")
+        & (drops["kind"] == "SWR")
+        & drops["centered"]
+        & (drops["point"] == 1.0)
+    )
+    with pytest.raises(ValueError, match=r"'b'.*1\.0|1\.0.*'b'"):
+        drop_over_animals(drops[~missing], "SWR")

@@ -1,0 +1,47 @@
+{
+  "produced_by": "scripts/figures/generate_supp_figure04.py",
+  "git_commit": "caca0da51825-dirty",
+  "rate_series_run": "real-draft1__response-real",
+  "tables": {
+    "plain_rates": {
+      "sha256": "391132ed8598f0128e46d86d6547d0c891c0224add2e9ee189981e4252065e14",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "values": {
+      "sha256": "fed860d9f49e71475035992722a3d0c6a21efde22fbdd9c462ef9cce7d198005",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "values__over_animals__animal__Q-value": {
+      "sha256": "7a5d9911f2c2796fcab1774acf573f2951b6032b39921fec2bb915401ddbcf94",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "values__over_animals__animal__joint": {
+      "sha256": "c2ccc6a224ec4ab3f2e64a80c38134cdd8f5625301a1e580275d1eaca34c0c14",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "reward_effect_curves": {
+      "sha256": "3dea577993d8a6b235673eab38a652d3b60ec2626a07fdf80e1f801cf2edb3c1",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "reward_effect_curves__over_animals__animal": {
+      "sha256": "4607785651cb382669a7bd7ae6c5a3b2fc687ef6745df7a4a956afce0db485a8",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "count_effect_curves_trials_since_block_change": {
+      "sha256": "58d9294c2b660fea6e4dd4ab454edab6355256947b081d51b9a85ede28c1f030",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "count_effect_curves_trials_since_block_change__over_animals__animal": {
+      "sha256": "0edd2ecb5d5925bdcdb8cbfc1cd34f7b71e12e86388f05b7fa53995f30b2c27d",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "count_effect_curves_visits_since_patch_entry": {
+      "sha256": "43dca59f4a8dc6986a91b97205b7b289e5abfb0d3f08ed4a0d45e46235337a90",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "count_effect_curves_visits_since_patch_entry__over_animals__animal": {
+      "sha256": "8949a7a2b4505d1d589e3a6cf8d5c182705f95039c8826608f00a02575d39579",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    }
+  }
+}

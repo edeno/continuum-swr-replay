@@ -1,7 +1,5 @@
 #!/usr/bin/env python
-"""Generate the main manuscript figures that have a script: Figures 1-3 and 5.
-
-Figure 4 (the events and behavior) has no script yet.
+"""Generate the main manuscript figures: Figures 1-5.
 
 Runs each script in ``FIGURE_SCRIPTS`` in turn, each in its own subprocess
 with this Python interpreter, so no matplotlib state carries from one figure
@@ -15,6 +13,8 @@ Figures it covers (``FIGURE_SCRIPTS``):
   distributions + triggered avg)
 - figure03 (``generate_figure03.py``): what SWR and no-SWR events are like
   (size and movement, where the content is, brain state)
+- figure04 (``generate_figure04.py``): what the rate of SWR and No SWR
+  events follows at the wells (the rate series run ``paths.RATE_SERIES_RUN``)
 - figure05 (``generate_figure05.py``): PFC responds regardless (GLM +
   population heatmaps + significance)
 
@@ -60,6 +60,10 @@ FIGURE_SCRIPTS = {
     "figure03": {
         "script": "scripts/figures/generate_figure03.py",
         "output_dir": "paper/figures/figure03",
+    },
+    "figure04": {
+        "script": "scripts/figures/generate_figure04.py",
+        "output_dir": "paper/figures/figure04",
     },
     "figure05": {
         "script": "scripts/figures/generate_figure05.py",
