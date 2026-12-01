@@ -26,7 +26,12 @@ Two more readings (the lead's decisions of 2026-12-01):
 - ``rival``: Q-value against Q-history (D39: value and reward history are
   two descriptions of one thing). The two models are not nested; the value
   is Q-value's held-out log likelihood less Q-history's, positive when
-  Q-value predicts the held-out bins better.
+  Q-value predicts the held-out bins better. Under ``"held"`` penalties the
+  rival leans toward Q-history, whose curve's penalty is held from the
+  animal fit that saw the held-out rows, so the rival is read under
+  ``"reml"`` (or under both). For a rival the columns named gain and
+  ``n_animals_positive`` mean Q-value better than Q-history, not an
+  improvement.
 - ``group``: the three slow curves (:data:`SLOW_CURVES`; D41) together,
   alone (the base B6 with the three against B6) and adjusted (the joint
   model against the joint model without them and every term that needs one
@@ -1078,24 +1083,32 @@ def _model_terms(part: pd.DataFrame, model: str) -> tuple[str, ...]:
 
 
 def _why_no_gain(
-    row: pd.Series, model: str, against: str, own, shared, own_against=()
+    row: pd.Series,
+    model: str,
+    against: str,
+    own,
+    shared,
+    own_against=(),
+    rival: bool = False,
 ) -> str:
     """Why one session-fold has no gain (empty when it has one): one of the
     models not scored there; an own term of the comparison not in the larger
     model's fit (for a rival, an own term of either model not in its fit,
-    ``own_against`` the second model's); a term of both models in one
-    model's fit only."""
+    ``own_against`` the second model's, the reason naming the model); a term
+    of both models in one model's fit only."""
     for side, suffix in ((model, ""), (against, "_against")):
         if not row[f"scored{suffix}"]:
             return f"{NOT_SCORED}: {side}: {row[f'reason{suffix}']}"
     left = json.loads(row["terms_left_out"])
     left_against = json.loads(row["terms_left_out_against"])
-    for key in own:
-        if key in left:
-            return f"{TERM_NOT_FITTED}: {key}: {left[key]}"
-    for key in own_against:
-        if key in left_against:
-            return f"{TERM_NOT_FITTED}: {key}: {left_against[key]}"
+    for side, keys, side_left in (
+        (model, own, left),
+        (against, own_against, left_against),
+    ):
+        for key in keys:
+            if key in side_left:
+                where = f" not in the fit of {side}" if rival else ""
+                return f"{TERM_NOT_FITTED}: {key}{where}: {side_left[key]}"
     for key in shared:
         if (key in left) != (key in left_against):
             side, why = (
@@ -1196,7 +1209,13 @@ def heldout_gains(
                 )
         joined["why_no_gain"] = [
             _why_no_gain(
-                row, comparison.model, comparison.against, own, shared, own_against
+                row,
+                comparison.model,
+                comparison.against,
+                own,
+                shared,
+                own_against,
+                rival=comparison.reading == "rival",
             )
             for _, row in joined.iterrows()
         ]

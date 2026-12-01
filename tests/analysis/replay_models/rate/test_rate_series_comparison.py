@@ -1276,10 +1276,10 @@ def test_the_rival_gain_by_hand():
     assert row.n_session_folds == 5 and row.n_session_folds_scored == 4
     assert row.n_session_folds_with_gain == 1
     assert json.loads(row.why_no_gain_by_session_fold) == {
-        f"{rc.TERM_NOT_FITTED}: y: support": 1,
+        f"{rc.TERM_NOT_FITTED}: y not in the fit of small: support": 1,
         f"{rc.SHARED_TERM_DIFFERS}: session not in the fit of big: no baseline": 1,
         f"{rc.NOT_SCORED}: big: no_baseline": 1,
-        f"{rc.TERM_NOT_FITTED}: x: support": 1,
+        f"{rc.TERM_NOT_FITTED}: x not in the fit of big: support": 1,
     }
     assert row.reading == "rival" and row.why_no_gain == ""
     # The summaries carry the rival reading with the counts of every gain.
