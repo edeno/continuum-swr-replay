@@ -1,0 +1,89 @@
+# Phase 6c — The content series (the content models in the rate series' form)
+
+[← back to PLAN.md](PLAN.md) · [the rate series](phase-5c-rate-series.md) · [the earlier content design](phase-6a-content-models.md)
+
+Replaces the model set of Phase 6a (one main model and one uncertainty model, twelve fixed tests) with a
+series in the rate series' form: a base built in steps, one model for each question, and one model with
+every term. The cohort step, the roles, the grouped softmax and the simulation tools of Phase 6a (branch
+`content-unit-of-fit`, e8331ea9: `content/role_content.py`, `role_content_statistics.py`,
+`role_content_scenarios.py`, `role_content_simulation.py`) are the starting material.
+
+## The lead's decisions (their words quoted; 2026-12-01 PST)
+
+| Id | Decision | Words |
+| --- | --- | --- |
+| C1 | The unit of content is the nine arms, for SWR and No SWR events alike. Not wells for one kind; not the well arms split in two | 09:15: "For content: A. Nine arms / B. I don't think this is right but explain / C. No" |
+| C2 | The set of questions: reward on this visit, an arm's reward history, an arm's value as the rival description of the history (compared on held-out events), time since the arm was last visited, an arm's uncertainty (read only from the model with every term); time since arrival and time until leaving for the current arm in the base; event length reported both ways; the next choice and the previous-goal term later, separately | 09:25: "I agree with your set." |
+| C3 | The models of the table below, as written (reward on this visit as a step of the base; the reward history as a curve over the arm's own past visits; the drift term) | 09:40: "For content those models are good." |
+| C4 | The patch switch and the rule change are added, each as its own question model and in the model with every term | 09:40: "I think we should account for patch switch or rule switch. But give me pros and cons"; 09:52, after the pros and cons and the two forms: "Okay add both" |
+
+Earlier decisions that stay: the recency curve and the never-visited indicator are on the other leaf arms only
+(Phase 6a, option B, 2026-11-23); one fit per animal and per day, each session with its own baseline, the
+tested terms shared in the unit (design C, 2026-11-24); the role levels are per day inside an animal's fit and
+the animal's value is the mean of its day values (R1, 2026-11-27: "Agree on r1."); the families follow one
+convention (2026-11-27: "Remember that we want to have consistency between the rate, contract, etc models");
+no exclusion before the last step; no declared time windows; the claims rest on the summary over the animals
+and the day fits; Benjamini-Hochberg over the question terms at the over-animals level (D42).
+
+**The author's readings (NOT the lead's words):**
+
+- The uncertainty is one measure, the belief variance (`uncert_arm`), as in the rate series. The lead was
+  asked A (belief variance only) or B (with the number of samples) at 09:27 and answered by accepting the
+  table, which has `uncert_arm` only. The number of samples is a later check in both families.
+- The forms of C4 (given to the lead at 09:42 before "Okay add both"): the patch switch acts on the arms of
+  the patch just left; the rule change acts on the current arm.
+- The reward history as a curve over the arm's own past visits replaces Phase 6a's reward fraction over the
+  arm's last ten visits (a fixed window). It has not been simulated.
+
+## Notation
+
+One row for each event and each of the nine arms. The outcome `share` is the event's share of content on
+the arm (`arm_fraction`); the nine shares of an event sum to 1. The model is a multinomial logit within the
+event (the grouped softmax, one event per group): `share ~ terms | event`. A term that is the same on the
+nine rows of an event cancels, so an event-level covariate enters only as a product with an arm indicator.
+SWR and No SWR events are fitted separately; the kinds are compared by the difference of their fits.
+
+| Name | Meaning |
+| --- | --- |
+| `role` | current, previous, other (the reference: another arm that ends in a well), trunk |
+| `cur`, `oth` | 1 on the current arm's row; 1 on the other-leaf rows |
+| `left_patch` | 1 on the leaf arms of the patch the animal was in before its last patch switch, when that is not the current patch |
+| `rew`, `t_arr`, `t_leave`, `trial`, `since_patch_switch`, `since_rule_change` | the visit's covariates, as in the rate series (`rate/visit_covariates.py`) |
+| `R_arm` at `k` | 1 when the k-th most recent earlier visit to this arm's well was rewarded (the current visit is not counted) |
+| `value_arm`, `uncert_arm` | the behavior model's belief about this arm's well before the outcome: its mean and its variance |
+| `since_visit`, `never` | trials since this arm's well was last visited; never visited so far in the session |
+| `len` | log event duration less the median log duration over the cohort's events of both kinds |
+
+## The models
+
+| Model | Layer | Parent | Adds | Question |
+| --- | --- | --- | --- | --- |
+| C0 | base | - | `arm:session` | Which arms does content favor in each session? |
+| C1 | base | C0 | `role` (a level per day in an animal's fit) | Is the current arm, or the arm just visited, represented more than another arm? |
+| C2 | base | C1 | `s(t_arr, by = cur)` | Does the current arm's share change over the visit? |
+| C3 | base | C2 | `rew:cur` | Does a reward on this visit change the current arm's share? |
+| C4 | base | C3 | `s(t_leave, by = cur)` | Does the current arm's share change before leaving? |
+| Q-history | question | C4 | `s(log(k), by = R_arm)` | Is an arm represented less after it paid on its recent visits? |
+| Q-value | question | C4 | `value_arm` | Is an arm the animal expects to pay represented more or less? |
+| Q-recency | question | C4 | `s(log(since_visit), by = oth) + never:oth` | Is an arm represented more when it has not been visited for long? |
+| Q-drift | question | C4 | `s(trial, by = cur)` | Does the current arm's share change slowly over the session? |
+| Q-uncertainty | question | Q-drift | `uncert_arm` | Is an arm the animal is unsure about represented more? |
+| Q-patch-switch | question | C4 | `s(since_patch_switch, by = left_patch)` | After a move to a new patch, are the arms of the patch just left represented more, and for how long? |
+| Q-rule-change | question | C4 | `s(since_rule_change, by = cur)` | After the reward rule changes, does content move away from the current arm? |
+| joint | joint | C4 | every question's term | What is each effect with every other term in the model? |
+
+The base model is C4. Comparisons on held-out events, as in the rate series: each step of the base, each
+question alone (against its parent), each question adjusted (the joint model with and without its terms), the
+rival reading Q-value against Q-history, and the slow terms (drift, patch switch, rule change) as a group.
+Every model is fitted a second time with `:len` on each role level and each slope (the length-adjusted
+variant); both are reported.
+
+## Order of work
+
+1. The series' rows and models: the event-by-arm rows with every covariate of the table, the model table,
+   the design of each model from the shared terms (`analysis/regression/`), the fit per animal and per day
+   with the session baselines and the role levels per day, the readings (levels, slopes, curves with
+   simultaneous bands), tests on simulated outcomes and on hand cases. No real fit.
+2. The runner stages (cohort, fit, read, summarize, held-out, checks), in the rate series runner's form.
+3. Validation on real rows with the outcome drawn (the lead decides the scope before a real fit is read).
+4. The real fits, the checks, the held-out comparison; the panels for Figure 4.
