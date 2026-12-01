@@ -13,8 +13,8 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   also the value slope in rewarded time, in unrewarded time and their
   difference on the value's scales, ``VALUE_IN_REWARDED_TIME``,
   ``VALUE_IN_UNREWARDED_TIME``, ``VALUE_REWARDED_LESS_UNREWARDED``; with the
-  well term each well's level and the SD of the levels,
-  ``WELL_LEVEL_ESTIMANDS``, ``WELL_SD``), and each curve
+  well term each well's level, the SD of the levels and its noise floor,
+  ``WELL_LEVEL_ESTIMANDS``, ``WELL_SD``, ``WELL_SD_NOISE_FLOOR``), and each curve
   table the model has: ``clock_curves``, ``reward_effect_curves``,
   ``lag_curves``, ``history_curves``, ``drift_curves``,
   ``count_effect_curves_<count>``. Every table has ``why_no_value``; the kind

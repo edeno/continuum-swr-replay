@@ -190,6 +190,65 @@ def test_the_levels_by_hand() -> None:
     assert per_visit["why_no_value"].iloc[0].startswith(vr.NO_VISIT_SD)
 
 
+def _one_session_fit(levels: np.ndarray, seed: int):
+    """B0 with the well on one session whose rate has ``levels``: the fit, and
+    each well's events and at-risk seconds."""
+    rows = synthetic_visit_rows(KEYS[0], n_visits=60, seed=seed)
+    rng = np.random.default_rng(seed)
+    rate = 0.8 * np.exp(levels[rows[vr.WELL].to_numpy(dtype=int)])
+    rows[vr.RESPONSE] = rng.poisson(rate * rows[vr.EXPOSURE]).astype(float)
+    fit = vr.fit_visit_rate(
+        {KEYS[0]: synthetic_cohort_rows(rows, "SWR")},
+        model=WELL_ON_B0,
+        kind="SWR",
+        settings=ANIMAL,
+    )
+    by_well = rows.groupby(vr.WELL)
+    return (
+        fit,
+        by_well[vr.RESPONSE].sum().to_numpy(),
+        by_well[vr.EXPOSURE].sum().to_numpy(),
+    )
+
+
+def test_the_noise_floor_of_the_sd_by_hand() -> None:
+    """The noise floor of the SD of the levels is the root of the mean over
+    the wells of each reading's variance, ``sqrt(mean(diag(C V C')))``, with
+    ``V`` the inverse of the penalized information computed by hand; it has
+    no variance, and it is the same on the bins' scales."""
+    fit, n, exposure = _one_session_fit(LEVELS, seed=3)
+    _, V = _hand_fit(n, exposure, vr.WEAK_PRIOR_SD)
+    C = np.column_stack([np.zeros(6), np.eye(6) - 1 / 6])
+    expected = np.sqrt(np.mean(np.diag(C @ V @ C.T)))
+    for scale in ("per_raw_unit", "per_bin_sd"):
+        (floor,) = vst.unit_estimands(
+            fit, vst.WELL_SD_NOISE_FLOOR, scale=scale
+        ).itertuples()
+        assert floor.estimate == pytest.approx(expected, rel=1e-5)
+        assert np.isnan(floor.se) and floor.why_no_value == ""
+
+
+def test_with_equal_levels_the_sd_squared_averages_the_floor_squared() -> None:
+    """With every well at one level, the SD of the levels is noise alone:
+    over 2000 redraws of each well's events (from its at-risk seconds, fitted
+    by hand), the mean square of the SD is the square of the noise floor
+    that the fit reads, within 5 %, and the SD is well above zero."""
+    fit, _, exposure = _one_session_fit(np.zeros(6), seed=8)
+    (floor,) = vst.unit_estimands(
+        fit, vst.WELL_SD_NOISE_FLOOR, scale="per_raw_unit"
+    ).itertuples()
+    C = np.eye(6) - 1 / 6
+    rng = np.random.default_rng(8)
+    squares = []
+    for _ in range(2000):
+        theta, _ = _hand_fit(
+            rng.poisson(0.8 * exposure).astype(float), exposure, vr.WEAK_PRIOR_SD
+        )
+        squares.append(np.mean((C @ theta[1:]) ** 2))
+    assert np.mean(squares) == pytest.approx(floor.estimate**2, rel=0.05)
+    assert floor.estimate > 0.02
+
+
 def test_a_well_with_too_few_visits_is_left_out_with_its_reason() -> None:
     """A well with fewer than five visits in the unit is left out by the
     support rule (no row is dropped); the other wells are read against their
