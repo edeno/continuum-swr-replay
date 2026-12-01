@@ -47,9 +47,25 @@ once, above the panels, with each kind's number of events in the series' rows
         past event. The kind model is fit apart from the two rate models, so
         its curves estimate the ratio of the two curves of f and of g; they
         agree with it within their bands, not exactly.
+    i — prediction of held-out visits, across the figure's width: each term's
+        gain in held-out prediction, in nats per held-out event, from every
+        held-out visit (5 folds of blocks of 5 consecutive visits; the curves'
+        penalties held at the full fit's values), the terms in the order of
+        :data:`HELDOUT_TERMS`. For each term, No SWR then SWR: a dot per
+        animal (the animal fit's gain, ``rate_series_comparison.heldout_gains``)
+        and the mean over the animals with its 95 % interval
+        (``gain_summary``), on a symmetric log axis, linear within 0.01 of
+        zero. The reward on this visit is B3 against B1 (the reward step and
+        its change with the time since arrival together); the slow changes
+        are the three slow curves together, alone; the uncertainty is read
+        adjusted, in the joint model. One animal's negative gain for the
+        reward on this visit (chimi, SWR) comes from one visit of 18 minutes
+        at one well (the lead's decision D52: the long stays are kept).
 
-The run is :data:`paths.RATE_SERIES_RUN`; the figure saves beside itself what
-it read (``figure04.provenance.json``). The model's reward effect curve and
+The run is :data:`paths.RATE_SERIES_RUN`; panel i reads the held-out stage
+:data:`paths.RATE_SERIES_HELDOUT`, a draft of the same fits (refused when its
+run's fits differ, ``rate_series_panels.check_same_fits``). The figure saves
+beside itself what it read (``figure04.provenance.json``). The model's reward effect curve and
 time course of a visit, and the change of the rate with value, uncertainty,
 the rule change, the stay in a patch and the well, are the supplement's
 (``generate_supp_figure04.py``).
@@ -61,11 +77,13 @@ Usage
 """
 
 import argparse
+import json
 import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -74,6 +92,9 @@ from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_comparison as rsc,
+)
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
@@ -82,9 +103,15 @@ from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     observed_rates,
     summarize_observed_rates,
 )
-from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
+from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.heldout_gain_panels import (
+    MEAN_OFFSET,
+    draw_animal_gain,
+    draw_zero_line,
+)
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
@@ -94,11 +121,14 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
+    BY_ANIMAL,
     KIND_MODEL,
     KINDS,
     MEAN_LW,
     cell_axes,
+    check_drawn_summary,
     check_finite,
+    check_same_fits,
     decade_ratio_axis,
     draw_both_kinds,
     draw_curve,
@@ -112,6 +142,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     over_animals,
     rate_ratio,
     ratio_axis,
+    read_heldout_scores,
     read_summaries,
     set_title,
 )
@@ -122,6 +153,7 @@ set_publication_style()
 LAYOUT = (
     ("no_swr_rates", "swr_rates", "leaving", "reward_history"),
     ("drift", "after_swr", "after_no_swr", "next_kind"),
+    ("heldout",),
 )
 """The figure's rows, each its panels left to right; the panels are lettered
 in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
@@ -153,12 +185,88 @@ HISTORY_TIME = (0.004, 5, [0.01, 0.1, 1])
 HISTORY_RATIO = (0.3, 9, [0.5, 1, 2, 4, 8])
 
 
-def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
+HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
+    ("Time course of a visit", "B1 against B0"),
+    ("Reward on this visit", "B3 against B1"),
+    ("Before leaving", "B4 against B3"),
+    ("Clustering, same kind", "B5 against B4"),
+    ("Other kind's events", "B6 against B5"),
+    ("Wells", "B7 against B6"),
+    ("Slow changes, group", "B7 with the slow curves against B7"),
+    ("Reward history", "Q-history against B7"),
+    ("Value", "Q-value against B7"),
+    ("Uncertainty", "joint against joint without Q-uncertainty"),
+)
+"""Panel i's terms, left to right: each term's label and the comparison of
+``rate_series_comparison.COMPARISONS`` whose gain it draws. The slow changes
+are the group's ``alone`` form; the uncertainty its adjusted reading."""
+
+#: The tables of panel i that :func:`heldout_tables` adds.
+HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
+
+
+def heldout_dir() -> Path:
+    """The pinned held-out stage's settings folder
+    (:data:`paths.RATE_SERIES_HELDOUT`)."""
+    run, settings = paths.RATE_SERIES_HELDOUT
+    return paths.rate_series_root() / run / "heldout" / settings
+
+
+def heldout_tables(
+    scores: pd.DataFrame, n_draws: int, seed: int
+) -> dict[str, pd.DataFrame]:
+    """The gains of :data:`HELDOUT_TERMS`' comparisons in each animal unit
+    (``rate_series_comparison.heldout_gains``) and over the animals
+    (``gain_summary``).
+
+    Parameters
+    ----------
+    scores : pd.DataFrame
+        The held-out scores (``rate_series_panels.read_heldout_scores``); the
+        day units are left out.
+    n_draws, seed : int
+        The held-out run's (``run.json``), for ``gain_summary``.
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY`.
+
+    Raises
+    ------
+    ValueError
+        If a term's comparison is not one of the series'.
+    """
+    declared = {c.name: c for c in rsc.COMPARISONS}
+    unknown = [name for _, name in HELDOUT_TERMS if name not in declared]
+    if unknown:
+        raise ValueError(
+            f"Panel i names comparisons the series does not have: {unknown}"
+        )
+    comparisons = [declared[name] for _, name in HELDOUT_TERMS]
+    gains = rsc.heldout_gains(scores[scores["fit_by"] == BY_ANIMAL], comparisons)
+    summary = rsc.gain_summary(gains, n_draws=n_draws, seed=seed)
+    return {HELDOUT_GAINS: gains, HELDOUT_SUMMARY: summary}
+
+
+def read_inputs(
+    run_dir: Path | None = None, heldout: Path | None = None
+) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the run ``run_dir`` (by default
-    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``)."""
+    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``) and
+    panel i's tables (:func:`heldout_tables`) from the held-out stage
+    ``heldout`` (by default :func:`heldout_dir`), whose run must have the same
+    fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
         run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    return read_summaries(run_dir, TABLES)
+    if heldout is None:
+        heldout = heldout_dir()
+    tables = read_summaries(run_dir, TABLES)
+    heldout_run = Path(heldout).parents[1]
+    check_same_fits(run_dir, heldout_run)
+    plan = json.loads((heldout_run / "run.json").read_text())
+    scores = read_heldout_scores(heldout)
+    return tables | heldout_tables(scores, plan["n_draws"], plan["seed"])
 
 
 #: The reward states panels a and b draw and their line styles: rewarded
@@ -376,6 +484,115 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     name_kinds(ax, {past: f"After {past}" for past in KIND_ORDER}, 0.42, 0.98)
 
 
+#: Panel i's y axis: the symmetric log axis' linear part (nats per event),
+#: its limits and its ticks.
+GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
+GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
+
+#: Panel i's x positions: a term's first kind at ``term * TERM_STEP``, the
+#: next kind ``KIND_STEP`` to its right (each kind's mean ``MEAN_OFFSET``
+#: right of its dots).
+TERM_STEP, KIND_STEP = 2.6, 1.0
+
+
+def _heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:
+    """The run's animals: the planned animals of its summaries."""
+    (planned,) = tables["plain_rates"]["animals_planned"].unique()
+    return sorted(planned.split(","))
+
+
+def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel i: each term of :data:`HELDOUT_TERMS`, No SWR then SWR, a dot per
+    animal at its gain per held-out event in the kind's color and the mean
+    over the animals with its interval in black
+    (``heldout_gain_panels.draw_animal_gain``).
+
+    The dots carry ``gid`` ``"<label>|<kind>|animals"`` and the mean's error
+    bar ``"<label>|<kind>|over animals"``.
+
+    Raises
+    ------
+    ValueError
+        If the gains lack a term's comparison, a kind lacks an animal of the
+        run (or has another), a gain is not finite, the summary has not one
+        row of a term and kind, it is not over the animals drawn or not
+        finite (``check_drawn_summary``), or a value is outside the axis.
+    """
+    gains = tables[HELDOUT_GAINS]
+    gains = gains[gains["fit_by"] == BY_ANIMAL]
+    summary = tables[HELDOUT_SUMMARY]
+    summary = summary[summary["fit_by"] == BY_ANIMAL]
+    animals = _heldout_animals(tables)
+    low, high = GAIN_LIMITS
+    for j, (label, comparison) in enumerate(HELDOUT_TERMS):
+        if not (gains["comparison"] == comparison).any():
+            raise ValueError(f"The held-out gains have no comparison {comparison!r}.")
+        for k, kind in enumerate(KINDS):
+            rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
+            if sorted(rows["animal"]) != animals:
+                raise ValueError(
+                    f"The gains of {comparison!r} ({kind}) are of the animals "
+                    f"{sorted(rows['animal'])}, not the run's {animals}."
+                )
+            check_finite(rows, ["gain_per_event"], HELDOUT_GAINS)
+            over = summary[
+                (summary["comparison"] == comparison) & (summary["kind"] == kind)
+            ]
+            if len(over) != 1:
+                raise ValueError(
+                    f"{len(over)} summary rows of {comparison!r} ({kind}); expected one."
+                )
+            check_drawn_summary(over, len(rows), HELDOUT_SUMMARY, HELDOUT_GAINS)
+            row = over.iloc[0]
+            values = [*rows["gain_per_event"], row["low"], row["high"]]
+            if min(values) < low or max(values) > high:
+                raise ValueError(
+                    f"A gain of {comparison!r} ({kind}) is outside the axis "
+                    f"{GAIN_LIMITS}: {min(values):.3g} to {max(values):.3g}."
+                )
+            rows = rows.sort_values("animal")
+            mark = pd.Series(
+                {
+                    "animals": rows["gain_per_event"].to_numpy(dtype=float),
+                    "animal_names": list(rows["animal"]),
+                    "estimate": float(row["estimate"]),
+                    "ci_low": float(row["low"]),
+                    "ci_high": float(row["high"]),
+                }
+            )
+            n_collections = len(ax.collections)
+            draw_animal_gain(
+                ax, j * TERM_STEP + k * KIND_STEP, mark, KINDS[kind], spread=True
+            )
+            ax.collections[n_collections].set_gid(f"{label}|{kind}|animals")
+            ax.containers[-1].lines[0].set_gid(f"{label}|{kind}|over animals")
+    draw_zero_line(ax)
+    ax.set_yscale("symlog", linthresh=GAIN_LINEAR, linscale=1.0)
+    ax.set_ylim(*GAIN_LIMITS)
+    ax.yaxis.set_major_locator(mticker.FixedLocator(GAIN_TICKS))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    centers = [
+        j * TERM_STEP + (KIND_STEP + MEAN_OFFSET) / 2 for j in range(len(HELDOUT_TERMS))
+    ]
+    ax.set_xticks(centers, [_two_lines(label) for label, _ in HELDOUT_TERMS])
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlim(-0.6, centers[-1] + (KIND_STEP + MEAN_OFFSET) / 2 + 0.6)
+    ax.set_ylabel("Gain in held-out prediction\n(nats per event)")
+    set_title(ax, "Prediction of held-out visits")
+
+
+def _two_lines(label: str) -> str:
+    """A term's label on two lines at its middle space (one word stays on
+    one line), so that the labels sit side by side unrotated."""
+    words = label.split(" ")
+    if len(words) == 1:
+        return label
+    lengths = [len(" ".join(words[:n])) for n in range(1, len(words))]
+    cut = 1 + int(np.argmin([abs(2 * n - len(label)) for n in lengths]))
+    return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
+
+
 DRAW = {
     "leaving": draw_leaving,
     "reward_history": draw_reward_history,
@@ -383,6 +600,7 @@ DRAW = {
     "after_swr": lambda ax, tables: draw_after(ax, tables, "SWR"),
     "after_no_swr": lambda ax, tables: draw_after(ax, tables, "No SWR"),
     "next_kind": draw_next_kind,
+    "heldout": draw_heldout,
 }
 """Each panel's drawing but a and b's (:func:`draw_rates`)."""
 
@@ -424,13 +642,24 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    fig = generate_figure(read_inputs(run_dir))
+    heldout = heldout_dir()
+    fig = generate_figure(read_inputs(run_dir, heldout))
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure04", base_dir=args.output_dir)
+    scores = heldout / "summary" / "scores.parquet"
+    record = figure_record(run_dir, TABLES, produced_by(__file__))
+    record["heldout"] = {
+        "run": heldout.parents[1].name,
+        "settings": heldout.name,
+        "scores": {
+            "sha256": sha256_file(scores),
+            "git_hash": json.loads(fit_provenance_path(scores).read_text())["git_hash"],
+        },
+    }
     write_json(
         args.output_dir / "figure04.provenance.json",
-        figure_record(run_dir, TABLES, produced_by(__file__)),
+        record,
         indent=2,
         final_newline=True,
     )

@@ -26,6 +26,10 @@ each kind's color marks where the curve rests on events of that kind with and
 without reward in every animal (:func:`mark_support`, a display of the stored
 counts). The well levels are drawn per animal only (:func:`draw_wells`).
 
+The held-out comparison is read from the scores of a run's held-out stage
+(:func:`read_heldout_scores`), refused when that run's fits are not those of
+the run the other panels read (:func:`check_same_fits`).
+
 The figures share one layout (:func:`grid_figure`): rows of panels, each row's
 panels of one width, at one row height, so that a panel added to a figure is a
 name added to a row of its layout.
@@ -77,6 +81,7 @@ __all__ = [
     "SUMMARIES",
     "animal_values",
     "cell_axes",
+    "check_same_fits",
     "draw_both_kinds",
     "draw_curve",
     "draw_kind_legend",
@@ -94,6 +99,7 @@ __all__ = [
     "over_animals",
     "rate_ratio",
     "ratio_axis",
+    "read_heldout_scores",
     "read_summaries",
     "select",
     "set_title",
@@ -213,6 +219,83 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     for name, table in tables.items():
         check_complete(table, name)
     return tables
+
+
+def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
+    """Read the held-out scores of a run's held-out stage.
+
+    Parameters
+    ----------
+    heldout_dir : Path
+        The stage's settings folder, ``<run>/heldout/<settings>``
+        (``paths.RATE_SERIES_HELDOUT``); its scores are
+        ``summary/scores.parquet`` (``assess_rate_series.py heldout_summary``).
+
+    Returns
+    -------
+    pd.DataFrame
+        ``rate_series_comparison.heldout_scores``' rows of every piece.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the folder has no scores.
+    ValueError
+        If the scores were not made from the whole run (:func:`check_complete`).
+    """
+    path = Path(heldout_dir) / "summary" / "scores.parquet"
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"The held-out stage {Path(heldout_dir).name!r} has no held-out scores "
+            f"({path}); paths.RATE_SERIES_HELDOUT names the stage the figure reads."
+        )
+    scores = pd.read_parquet(path)
+    check_complete(scores, "scores")
+    return scores
+
+
+#: The keys of a run's ``run.json`` that define its fits: the sessions, the
+#: kinds, the models, the fit settings, the units of the fit and the
+#: response; and each input table's ``sha256`` (``inputs``). The run id, the
+#: commit and when the inputs were hashed do not.
+FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
+
+
+def _fits(run_dir: Path) -> dict:
+    """What defines a run's fits (:data:`FIT_PLAN`), from its ``run.json``."""
+    plan = json.loads((Path(run_dir) / "run.json").read_text())
+    missing = [key for key in (*FIT_PLAN, "inputs") if key not in plan]
+    if missing:
+        raise ValueError(
+            f"The plan of the run {Path(run_dir).name!r} lacks {missing}: "
+            "what defines its fits cannot be compared."
+        )
+    fits = {key: plan[key] for key in FIT_PLAN}
+    fits["inputs"] = {name: entry["sha256"] for name, entry in plan["inputs"].items()}
+    return fits
+
+
+def check_same_fits(run_dir: Path, other_dir: Path) -> None:
+    """Refuse two runs whose fits differ: in sessions, kinds, models, fit
+    settings, units of the fit, response or input tables (:data:`FIT_PLAN`).
+
+    Parameters
+    ----------
+    run_dir, other_dir : Path
+        The two runs' folders, each with its ``run.json``.
+
+    Raises
+    ------
+    ValueError
+        Naming each key that differs, or a key a plan lacks.
+    """
+    fits, other = _fits(run_dir), _fits(other_dir)
+    differ = [key for key in fits if fits[key] != other[key]]
+    if differ:
+        raise ValueError(
+            f"The runs {Path(run_dir).name!r} and {Path(other_dir).name!r} differ "
+            f"in {', '.join(differ)}: they are not the same fits."
+        )
 
 
 def check_complete(table: pd.DataFrame, name: str) -> None:

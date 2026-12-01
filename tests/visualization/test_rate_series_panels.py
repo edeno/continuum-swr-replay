@@ -17,9 +17,13 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 )
 from continuum_swr_replay.visualization import rate_series_panels as rsp  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
+    RUN_PLAN,
     assert_support,
     assert_wells,
+    heldout_scores,
     summary_tables,
+    write_heldout,
+    write_plan,
     write_run,
 )
 
@@ -286,3 +290,61 @@ def test_wells_with_a_non_finite_level_are_refused(ax, tables):
     values.loc[row, "estimate"] = np.inf
     with pytest.raises(ValueError, match="not finite"):
         rsp.draw_wells(ax, tables)
+
+
+# --- The held-out stage: its scores, and the plan of its fits ------------------------
+
+
+def test_the_heldout_scores_of_a_run_read_whole_are_read(tmp_path):
+    folder = write_heldout(tmp_path / "run", heldout_scores())
+    scores = rsp.read_heldout_scores(folder)
+    assert len(scores) == len(heldout_scores())
+
+
+def test_heldout_scores_marked_partial_or_missing_are_refused(tmp_path):
+    scores = heldout_scores()
+    scores["partial"] = True
+    folder = write_heldout(tmp_path / "run", scores)
+    with pytest.raises(ValueError, match="partial"):
+        rsp.read_heldout_scores(folder)
+    with pytest.raises(FileNotFoundError, match="no held-out scores"):
+        rsp.read_heldout_scores(tmp_path / "elsewhere")
+
+
+def test_runs_with_the_same_fits_pass(tmp_path):
+    """Two runs that differ only in what does not define the fits (the run
+    id, the commit, when the inputs were hashed) are the same fits."""
+    other = {
+        **RUN_PLAN,
+        "run_id": "other",
+        "commit": "x",
+        "inputs": {"event_table": {"sha256": "abc", "hashed_at": "now"}},
+    }
+    rsp.check_same_fits(write_plan(tmp_path / "a"), write_plan(tmp_path / "b", other))
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("sessions", {"a1": [["a1", "20200101", "02_r1"]]}),
+        ("kinds", ["swr", "no_swr"]),
+        ("models", ["B0", "joint"]),
+        ("settings", {"weak_prior_sd": 3.0}),
+        ("inputs", {"event_table": {"sha256": "def", "hashed_at": "then"}}),
+    ],
+)
+def test_a_heldout_stage_of_other_fits_is_refused_naming_what_differs(
+    tmp_path, key, value
+):
+    run = write_plan(tmp_path / "a")
+    other = write_plan(tmp_path / "b", {**RUN_PLAN, key: value})
+    with pytest.raises(ValueError, match=f"differ in {key}"):
+        rsp.check_same_fits(run, other)
+
+
+def test_a_plan_without_a_key_that_defines_the_fits_is_refused(tmp_path):
+    plan = {k: v for k, v in RUN_PLAN.items() if k != "models"}
+    with pytest.raises(ValueError, match="models"):
+        rsp.check_same_fits(
+            write_plan(tmp_path / "a"), write_plan(tmp_path / "b", plan)
+        )

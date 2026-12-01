@@ -466,3 +466,95 @@ def assert_wells(ax, tables, model: str = "joint") -> None:
         "No SWR",
         "SWR",
     }
+
+
+# --- A made-up held-out stage ------------------------------------------------------
+
+#: The plan of a made-up run (its ``run.json``): what defines its fits.
+RUN_PLAN = {
+    "sessions": {a: [[a, "20200101", "02_r1"]] for a in ANIMALS},
+    "kinds": ["swr", "no_swr", "kind"],
+    "models": ["B0", "B1", "joint"],
+    "settings": {"weak_prior_sd": 2.0},
+    "fit_bys": ["animal", "day"],
+    "response": "real",
+    "inputs": {"event_table": {"sha256": "abc", "hashed_at": "then"}},
+    "n_draws": 0,
+    "seed": 0,
+}
+
+HELDOUT_SETTINGS = "folds5_block5_held_modelsx"
+"""The settings folder of the made-up held-out stage."""
+
+
+def heldout_scores() -> pd.DataFrame:
+    """Held-out scores of every compared model (``rate_series_comparison``)
+    at the animal unit, in the columns ``heldout_scores`` writes: one session,
+    5 folds of 10 held-out events each. A model with ``n`` terms has the
+    log likelihood ``-100 + 0.01 n (i + 1) (k + 1)`` in each fold, for animal
+    ``i`` and kind ``k`` (No SWR 0, SWR 1), so every gain of a nested pair is
+    positive and differs by animal and kind. Every unit also has a day
+    fit, which the figure must not draw."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        rate_series_comparison as rsc,
+    )
+
+    rows = []
+    for spec in rsc.compared_models():
+        for k, kind in enumerate(("No SWR", "SWR")):
+            for i, animal in enumerate(ANIMALS):
+                for fit_by, unit in (
+                    ("animal", animal),
+                    ("day", f"{animal}/20200101"),
+                ):
+                    for fold in range(5):
+                        rows.append(
+                            {
+                                "fit_by": fit_by,
+                                "kind": kind,
+                                "unit": unit,
+                                "animal": animal,
+                                "session_date": "20200101",
+                                "epoch": "02_r1",
+                                "fold": fold,
+                                "model": spec.name,
+                                "model_terms": json.dumps(list(spec.terms)),
+                                "n_folds": 5,
+                                "block_visits": 5,
+                                "penalties": "held",
+                                "terms_left_out": "{}",
+                                "scored": True,
+                                "reason": "",
+                                "log_likelihood": -100
+                                + 0.01 * len(spec.terms) * (i + 1) * (k + 1),
+                                "n_bins": 50,
+                                "n_events": 10.0,
+                                "at_risk_s": 20.0,
+                                "n_visits": 5,
+                                "n_bins_not_common": 0,
+                                "n_train_bins_not_common": 0,
+                            }
+                        )
+    scores = pd.DataFrame(rows)
+    scores["partial"] = False
+    scores["animals_planned"] = scores["animals_read"] = ",".join(ANIMALS)
+    return scores
+
+
+def write_plan(run_dir: Path, plan: dict | None = None) -> Path:
+    """Write a run's ``run.json`` (:data:`RUN_PLAN` by default)."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "run.json").write_text(json.dumps(plan or RUN_PLAN))
+    return run_dir
+
+
+def write_heldout(run_dir: Path, scores: pd.DataFrame) -> Path:
+    """Write ``scores`` as the held-out stage :data:`HELDOUT_SETTINGS` of the
+    run ``run_dir``, with a provenance sidecar; return the settings folder."""
+    folder = run_dir / "heldout" / HELDOUT_SETTINGS
+    (folder / "summary").mkdir(parents=True)
+    scores.to_parquet(folder / "summary" / "scores.parquet")
+    (folder / "summary" / "scores.provenance.json").write_text(
+        json.dumps({"git_hash": "commit-of-scores"})
+    )
+    return folder

@@ -42,6 +42,7 @@ __all__ = [
     "MODEL_SUBDIRS",
     "PROCESSED_DATA_DIR_ENV",
     "QVALS_STANDARDIZATION_REFERENCE",
+    "RATE_SERIES_HELDOUT",
     "RATE_SERIES_RUN",
     "STANDARDIZATION_REFERENCE",
     "STATE_EVIDENCE_RUN",
@@ -248,6 +249,19 @@ supplement draw (``scripts/figures/generate_figure04.py``,
 real event starts (``<run id>__response-<response>``). The figures read only
 its ``summaries/`` tables (``read_rate_series.py summarize``). A draft run:
 its results are not reported."""
+
+RATE_SERIES_HELDOUT: tuple[str, str] = (
+    "real-draft3__response-real",
+    "folds5_block5_held_models2e0ff8f0",
+)
+"""The held-out stage that Figure 4i draws: the run folder, under
+:func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
+of blocks of 5 visits, the curves' penalties held at the full fit's values;
+``scripts/replay_models/rate/assess_rate_series.py heldout``). It is the
+held-out comparison of the same models and sessions as
+:data:`RATE_SERIES_RUN` (real-draft4 only adds two readings to real-draft3's
+fits; the figure refuses a stage whose run's fits differ). A draft: it moves
+to :data:`RATE_SERIES_RUN` when that run's held-out stage exists."""
 
 
 # The events measurements' folders, under the processed-data root: each is

@@ -30,16 +30,24 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 )
 from scripts.figures import generate_figure04 as figure  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
+    ANIMALS,
+    HELDOUT_SETTINGS,
+    RUN_PLAN,
     artist,
     assert_curve,
+    dots,
+    errorbar,
+    heldout_scores,
     summary_tables,
+    write_heldout,
+    write_plan,
     write_run,
 )
 
 
 @pytest.fixture(scope="module")
 def tables():
-    return summary_tables()
+    return summary_tables() | figure.heldout_tables(heldout_scores(), 0, 0)
 
 
 @pytest.fixture(scope="module")
@@ -64,17 +72,21 @@ def _ax(fig, panel):
 def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     drawn,
 ):
-    """Two rows of four panels, no empty cell; the letters of a row at one
-    height and of a column at one left edge; the saved size within the
-    journal's and as wide as the other figures (6.5 in)."""
+    """Two rows of four panels and a third of one, panel i, as wide as the
+    rows above; the letters of a row at one height and of a column at one
+    left edge; the saved size within the journal's and as wide as the other
+    figures (6.5 in)."""
     letters = {
         t.get_text(): t.get_position() for t in drawn.texts if len(t.get_text()) == 1
     }
-    assert sorted(letters) == list("abcdefgh")
+    assert sorted(letters) == list("abcdefghi")
     for row in ("abcd", "efgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["a"][1] > letters["e"][1]
-    for column in ("ae", "bf", "cg", "dh"):
+    assert letters["a"][1] > letters["e"][1] > letters["i"][1]
+    heldout = _ax(drawn, "heldout").get_position()
+    assert heldout.x0 == pytest.approx(_ax(drawn, "no_swr_rates").get_position().x0)
+    assert heldout.x1 == pytest.approx(_ax(drawn, "next_kind").get_position().x1)
+    for column in ("aei", "bf", "cg", "dh"):
         assert len({letters[k][0] for k in column}) == 1, column
     assert letters["a"][0] < letters["b"][0] < letters["c"][0] < letters["d"][0]
     assert drawn.get_figwidth() == 6.5
@@ -268,11 +280,14 @@ def test_a_missing_table_is_refused_by_name(tmp_path, tables):
 
 
 def test_main_reads_the_pinned_run_and_records_what_it_read(
-    processed_data_root, monkeypatch, tmp_path, tables
+    processed_data_root, monkeypatch, tmp_path
 ):
     run = paths.rate_series_root() / "trial__response-real"
-    write_run(run, tables)
+    write_plan(write_run(run, summary_tables()))
     monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    heldout = paths.rate_series_root() / "trial-heldout__response-real"
+    write_heldout(write_plan(heldout), heldout_scores())
+    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure04.pdf").is_file()
@@ -282,3 +297,196 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     assert record["rate_series_run"] == run.name
     assert set(record["tables"]) == set(figure.TABLES)
     assert record["tables"]["lag_curves"]["git_hash"] == "commit-of-lag_curves"
+    assert record["heldout"] == {
+        "run": heldout.name,
+        "settings": HELDOUT_SETTINGS,
+        "scores": {
+            "sha256": record["heldout"]["scores"]["sha256"],
+            "git_hash": "commit-of-scores",
+        },
+    }
+
+
+# --- Panel i: the prediction of held-out visits ---------------------------------------
+
+
+def _gains(tables, comparison, kind):
+    rows = tables["heldout_gains"]
+    rows = rows[
+        (rows["comparison"] == comparison)
+        & (rows["kind"] == kind)
+        & (rows["fit_by"] == "animal")
+    ]
+    return rows.set_index("animal")["gain_per_event"].sort_index()
+
+
+def test_the_heldout_terms_are_declared_once_in_order():
+    assert figure.HELDOUT_TERMS == (
+        ("Time course of a visit", "B1 against B0"),
+        ("Reward on this visit", "B3 against B1"),
+        ("Before leaving", "B4 against B3"),
+        ("Clustering, same kind", "B5 against B4"),
+        ("Other kind's events", "B6 against B5"),
+        ("Wells", "B7 against B6"),
+        ("Slow changes, group", "B7 with the slow curves against B7"),
+        ("Reward history", "Q-history against B7"),
+        ("Value", "Q-value against B7"),
+        ("Uncertainty", "joint against joint without Q-uncertainty"),
+    )
+
+
+def test_each_term_draws_its_comparisons_gains_and_summary(drawn, tables):
+    """For each term, No SWR then SWR: a dot per animal at the animal unit's
+    gain per held-out event, and the summary's estimate from ``low`` to
+    ``high``; the terms labeled on the x axis in order, No SWR left of SWR."""
+    ax = _ax(drawn, "heldout")
+    summary = tables["heldout_gain_summary"]
+    for label, comparison in figure.HELDOUT_TERMS:
+        x = {}
+        for kind in ("No SWR", "SWR"):
+            gid = f"{label}|{kind}"
+            np.testing.assert_allclose(
+                np.sort(dots(ax, f"{gid}|animals")),
+                np.sort(_gains(tables, comparison, kind).to_numpy()),
+            )
+            (row,) = summary[
+                (summary["comparison"] == comparison)
+                & (summary["kind"] == kind)
+                & (summary["fit_by"] == "animal")
+            ].itertuples()
+            np.testing.assert_allclose(
+                errorbar(ax, f"{gid}|over animals"), (row.estimate, row.low, row.high)
+            )
+            (collection,) = [
+                c for c in ax.collections if c.get_gid() == f"{gid}|animals"
+            ]
+            assert tuple(collection.get_facecolor()[0][:3]) == pytest.approx(
+                matplotlib.colors.to_rgb(COLORS[kind])
+            )
+            x[kind] = collection.get_offsets()[:, 0].mean()
+        assert x["No SWR"] < x["SWR"], label
+    labels = [t.get_text() for t in ax.get_xticklabels()]
+    assert [label.replace("\n", " ") for label in labels] == [
+        label for label, _ in figure.HELDOUT_TERMS
+    ]
+    assert ax.get_title() == "Prediction of held-out visits"
+    assert ax.get_ylabel() == "Gain in held-out prediction\n(nats per event)"
+    assert ax.get_yscale() == "symlog"
+    assert list(ax.get_yticks()) == list(figure.GAIN_TICKS)
+    assert any(
+        line.get_linestyle() == "--" and list(line.get_ydata()) == [0, 0]
+        for line in ax.lines
+    )
+
+
+def _drawn_heldout(tables):
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(tables)
+    ax = _ax(fig, "heldout")
+    return fig, ax
+
+
+def test_a_changed_gain_moves_its_own_dot_only(tables):
+    """Change the SWR gain of a2 for the reward on this visit: that dot moves
+    to the new value, and no other term's dots change."""
+    gains = tables["heldout_gains"].copy()
+    where = (
+        (gains["comparison"] == "B3 against B1")
+        & (gains["kind"] == "SWR")
+        & (gains["fit_by"] == "animal")
+        & (gains["animal"] == "a2")
+    )
+    assert where.sum() == 1
+    gains.loc[where, "gain_per_event"] = 0.2
+    fig, ax = _drawn_heldout({**tables, "heldout_gains": gains})
+    try:
+        for label, comparison in figure.HELDOUT_TERMS:
+            for kind in ("No SWR", "SWR"):
+                expected = _gains({"heldout_gains": gains}, comparison, kind)
+                drawn_y = np.sort(dots(ax, f"{label}|{kind}|animals"))
+                np.testing.assert_allclose(drawn_y, np.sort(expected.to_numpy()))
+        assert 0.2 in dots(ax, "Reward on this visit|SWR|animals")
+        assert 0.2 not in dots(ax, "Reward on this visit|No SWR|animals")
+    finally:
+        plt.close(fig)
+
+
+def _without(table, **where):
+    keep = np.ones(len(table), dtype=bool)
+    for column, value in where.items():
+        keep &= table[column].to_numpy() == value
+    return table[~keep]
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        (
+            lambda t: {
+                "heldout_gains": _without(
+                    t["heldout_gains"], comparison="B4 against B3"
+                )
+            },
+            "B4 against B3",
+        ),
+        (
+            lambda t: {
+                "heldout_gains": _without(
+                    t["heldout_gains"], comparison="Q-value against B7", animal="a3"
+                )
+            },
+            "a3",
+        ),
+        (
+            lambda t: {
+                "heldout_gains": t["heldout_gains"].assign(
+                    gain_per_event=np.where(
+                        t["heldout_gains"]["comparison"] == "B5 against B4",
+                        np.nan,
+                        t["heldout_gains"]["gain_per_event"],
+                    )
+                )
+            },
+            "not finite",
+        ),
+        (
+            lambda t: {
+                "heldout_gain_summary": t["heldout_gain_summary"].assign(n_animals=2)
+            },
+            "are not those the summary",
+        ),
+    ],
+    ids=["missing comparison", "missing animal", "gain not finite", "n_animals"],
+)
+def test_the_heldout_panel_refuses(tables, change, match):
+    with pytest.raises(ValueError, match=match):
+        _drawn_heldout({**tables, **change(tables)})
+
+
+def test_a_term_whose_comparison_the_series_does_not_have_is_refused(monkeypatch):
+    monkeypatch.setattr(figure, "HELDOUT_TERMS", (("Made up", "B9 against B1"),))
+    with pytest.raises(ValueError, match="B9 against B1"):
+        figure.heldout_tables(heldout_scores(), 0, 0)
+
+
+def test_the_heldout_tables_are_the_animal_units_gains_of_the_comparisons():
+    """``heldout_tables`` gives each term's comparison over the animal units
+    only (no day fit), from the scores by ``heldout_gains`` and
+    ``gain_summary``; the fixture's gain is ``0.01 d (i + 1) (k + 1)`` per
+    fold of 10 events, ``d`` the comparison's number of own terms."""
+    held = figure.heldout_tables(heldout_scores(), 0, 0)
+    gains = held["heldout_gains"]
+    assert set(gains["fit_by"]) == {"animal"}
+    assert list(gains["comparison"].unique()) == [c for _, c in figure.HELDOUT_TERMS]
+    reward = _gains(held, "B3 against B1", "SWR")
+    np.testing.assert_allclose(
+        reward.to_numpy(), [0.01 * 2 * (i + 1) * 2 / 10 for i in range(len(ANIMALS))]
+    )
+
+
+def test_the_heldout_stage_of_other_fits_is_refused(tmp_path, tables):
+    run = write_plan(write_run(tmp_path / "run", summary_tables()))
+    other = write_plan(tmp_path / "other", {**RUN_PLAN, "models": ["B0"]})
+    folder = write_heldout(other, heldout_scores())
+    with pytest.raises(ValueError, match="differ in models"):
+        figure.read_inputs(run, folder)
