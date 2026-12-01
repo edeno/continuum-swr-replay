@@ -125,6 +125,12 @@ def parser() -> argparse.ArgumentParser:
         f"(default by allocator: {GIB_PER_WORKER}).",
     )
     out.add_argument("--mem-fraction", type=float, default=0.5)
+    out.add_argument(
+        "--collinearity",
+        choices=("measure", "skip"),
+        default="measure",
+        help="Passed to the fit stage (fit_rate_series.py --collinearity).",
+    )
     out.add_argument("--session", default=None, help="tmux session name.")
     out.add_argument("--overwrite", action="store_true")
     out.add_argument(rs.ALLOW_REAL, action="store_true")
@@ -210,6 +216,8 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
         common += ["--overwrite", "--overwrite-before", args.started]
     if args.allow_real_response:
         common.append(rs.ALLOW_REAL)
+    if stage == "fit":
+        common += ["--collinearity", args.collinearity]
     if stage.startswith("heldout"):
         common += ["--n-folds", str(args.n_folds), "--penalties", args.penalties]
         block = "none" if args.block_visits is None else str(args.block_visits)

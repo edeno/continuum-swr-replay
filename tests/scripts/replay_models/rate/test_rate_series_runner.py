@@ -401,6 +401,16 @@ def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(
     assert all("XLA_PYTHON_CLIENT_PREALLOCATE=false" in c for c in commands)
     assert all("env -u JAX_PLATFORMS" in c for c in commands)
     assert all("--workers-per-gpu" not in c and "ALLOCATOR" not in c for c in commands)
+    assert all("--collinearity measure" in c for c in commands)
+    args = launch.parser().parse_args(
+        ["--run-dir", str(run_dir), "--stages", "fit", "--collinearity", "skip"]
+    )
+    assert all(
+        "--collinearity skip" in c for c in launch.worker_commands(args, "fit", "")
+    )
+    assert all(
+        "--collinearity" not in c for c in launch.worker_commands(args, "read", "")
+    )
 
 
 def _launch(run_dir, *extra):
