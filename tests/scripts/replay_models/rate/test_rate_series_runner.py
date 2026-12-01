@@ -704,7 +704,7 @@ def test_the_well_readings_are_stored_and_summarized():
     )
     fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
     values = read_script.reading_tables(fit, 0)["values"]
-    ids = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD]
+    ids = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD, vst.WELL_SD_NOISE_FLOOR]
     wells = values[values["estimand_id"].isin(ids)]
     assert list(zip(wells["estimand_id"], wells["scale"], strict=True)) == [
         (e, s) for e in ids for s in vst.SCALES

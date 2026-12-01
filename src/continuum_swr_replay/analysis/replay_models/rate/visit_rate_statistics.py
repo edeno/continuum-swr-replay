@@ -45,7 +45,8 @@ uncertainty and the levels after a change; ``visit_rate.READ_SLOPES``), the
 value slope in rewarded time, the sum of the value's and ``rew:value``'s
 (:data:`VALUE_IN_REWARDED_TIME`), each well's level (its deviation from the
 mean of the unit's wells, :data:`WELL_LEVEL_ESTIMANDS`) and the SD of the
-levels (:data:`WELL_SD`, no variance), are read the same way: each unit's value
+levels (:data:`WELL_SD`, no variance) with its noise floor
+(:data:`WELL_SD_NOISE_FLOOR`, no variance), are read the same way: each unit's value
 with its variance (:func:`unit_estimands`, on the scale asked for), the
 value over the animals for each kind and for the difference between the
 kinds (:func:`summarize_estimands`, ``units.unit_summary``), and the spread
@@ -192,6 +193,7 @@ __all__ = [
     "VALUE_REWARDED_LESS_UNREWARDED",
     "WELL_LEVEL_ESTIMANDS",
     "WELL_SD",
+    "WELL_SD_NOISE_FLOOR",
     "axis_count_table",
     "clock_curves",
     "count_effect_curves",
@@ -236,9 +238,19 @@ WELL_LEVEL_ESTIMANDS: dict[int, str] = {w: f"well_level_{w}" for w in WELLS}
 #: levels (:data:`WELL_LEVEL_ESTIMANDS`) over its wells with a level, each well
 #: once (population SD, the root mean square of the readings, which average
 #: zero). It has no variance (NaN): an SD near zero has no useful normal
-#: interval; it is read over the animals. Its noise floor is above zero: with
-#: no well effect it is about the levels' typical SE.
+#: interval; it is read over the animals. It is biased upward by the levels'
+#: estimation noise: its expected square is the square of the SD of the true
+#: levels plus that of :data:`WELL_SD_NOISE_FLOOR`, which differs by unit of
+#: the fit (larger at a day than at an animal); it is not corrected.
 WELL_SD = "well_sd"
+#: The estimand id of the SD of the well levels expected from estimation
+#: noise alone, when the wells do not differ: ``sqrt(mean(diag(C V C')))``
+#: over the unit's wells with a level, ``C`` the contrasts of their readings
+#: (:data:`WELL_LEVEL_ESTIMANDS`) and ``V`` the fit's covariance, the root of
+#: the mean of the readings' variances. Read beside :data:`WELL_SD`, whose
+#: expected square is the true levels' SD squared plus this squared. It has
+#: no variance (NaN).
+WELL_SD_NOISE_FLOOR = "well_sd_noise_floor"
 
 #: Each simple coefficient that is read (``visit_rate.READ_SLOPES``): its
 #: estimand id -> its column and the key of its term in the series. The three
@@ -261,6 +273,7 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     VALUE_REWARDED_LESS_UNREWARDED: (VALUE, REW_X_VALUE_KEY),
     **{e: (WELL_COLUMNS[w], WELL_KEY) for w, e in WELL_LEVEL_ESTIMANDS.items()},
     WELL_SD: (WELL, WELL_KEY),
+    WELL_SD_NOISE_FLOOR: (WELL, WELL_KEY),
 }
 
 #: The readings of coefficients on another column's scale: estimand id ->
@@ -575,8 +588,9 @@ def unit_estimands(
         ``b`` the product's); :data:`VALUE_IN_UNREWARDED_TIME`, ``a`` (the
         ``value`` rows' numbers); :data:`VALUE_REWARDED_LESS_UNREWARDED`,
         ``b`` per unit of value. On every scale the first is the second plus
-        the third. A well's level (:data:`WELL_LEVEL_ESTIMANDS`) or the SD
-        of the levels (:data:`WELL_SD`), in a model with the well term
+        the third. A well's level (:data:`WELL_LEVEL_ESTIMANDS`), the SD
+        of the levels (:data:`WELL_SD`) or its noise floor
+        (:data:`WELL_SD_NOISE_FLOOR`), in a model with the well term
         (:func:`_well_estimands`).
     scale : str
         One of :data:`SCALES` (default: the fitted coefficient). For ``rew``
@@ -670,16 +684,22 @@ def unit_estimands(
 
 
 def _well_estimands(fit: VisitRateFit, estimand: str, scale: str) -> pd.DataFrame:
-    """:func:`unit_estimands` of a well's level or of the SD of the levels.
+    """:func:`unit_estimands` of a well's level, of the SD of the levels or
+    of the SD's noise floor.
 
     In each unit, the wells with a level are those whose coefficient is
-    finite (the support rule leaves out a well with too few visits, its rows
-    kept at level 0). A well's reading is its coefficient less the mean of
-    those wells' coefficients, with the variance of that contrast; the SD is
-    the population SD of the readings over those wells, with no variance.
-    A unit with fewer than two wells with a level has no value (the fitter's
-    reasons for the wells left out). The scales are those of a 0/1 column:
-    per SD over the bins and per raw unit the same, no visit SD.
+    finite. The support rule leaves out a well with too few visits: its rows
+    stay in the fit with no column of their own, so that well becomes the
+    reference of the raw well coefficients (each is then the log rate ratio
+    against the left-out well, the session baselines fitting its rows); the
+    readings are not, because they are re-centered on the wells with a
+    level. A well's reading is its coefficient less the mean of those wells'
+    coefficients, with the variance of that contrast; the SD is the
+    population SD of the readings over those wells, and the noise floor the
+    root of the mean of their variances, each with no variance. A unit with
+    fewer than two wells with a level has no value (the fitter's reasons for
+    the wells left out). The scales are those of a 0/1 column: per SD over
+    the bins and per raw unit the same, no visit SD.
     """
     target = next((w for w, e in WELL_LEVEL_ESTIMANDS.items() if e == estimand), None)
     named = WELL if target is None else WELL_COLUMNS[target]
@@ -717,9 +737,12 @@ def _well_estimands(fit: VisitRateFit, estimand: str, scale: str) -> pd.DataFram
                         )
                     )
                 factor = _scale_factor(design, record, WELL_COLUMNS[active[0]], scale)
-                if target is None:
+                if estimand == WELL_SD:
                     d = np.array([r.estimate for r in readings])
                     estimate = float(np.sqrt(np.mean(d**2))) * factor
+                elif estimand == WELL_SD_NOISE_FLOOR:
+                    v = np.array([r.variance for r in readings])
+                    estimate = float(np.sqrt(np.mean(v))) * factor
                 else:
                     estimate = readings[0].estimate * factor
                     variance = readings[0].variance * factor**2

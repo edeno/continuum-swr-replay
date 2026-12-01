@@ -886,14 +886,15 @@ def test_the_well_readings_have_a_truth_of_zero():
     """No scenario plants a well effect: each well's level and the SD of the
     levels have the truth 0 in every unit and kind, the kind model's
     included, so that the measures count how often a level looks real with
-    nothing planted."""
+    nothing planted. The SD's noise floor has the row 0 too (not a planted
+    effect: every reading needs a truth row)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
         visit_rate_statistics as vst,
     )
     from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
     truth, _, _ = _truth("all_planted")
-    names = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD]
+    names = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD, vst.WELL_SD_NOISE_FLOOR]
     rows = truth[(truth["reading"] == "values") & truth["name"].isin(names)]
     units = truth[[*SESSION_COLUMNS, "fit_by"]].drop_duplicates()
     kinds = (*KINDS, vr.KIND_GIVEN_AN_EVENT)

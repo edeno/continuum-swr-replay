@@ -190,6 +190,65 @@ def test_the_levels_by_hand() -> None:
     assert per_visit["why_no_value"].iloc[0].startswith(vr.NO_VISIT_SD)
 
 
+def _one_session_fit(levels: np.ndarray, seed: int):
+    """B0 with the well on one session whose rate has ``levels``: the fit, and
+    each well's events and at-risk seconds."""
+    rows = synthetic_visit_rows(KEYS[0], n_visits=60, seed=seed)
+    rng = np.random.default_rng(seed)
+    rate = 0.8 * np.exp(levels[rows[vr.WELL].to_numpy(dtype=int)])
+    rows[vr.RESPONSE] = rng.poisson(rate * rows[vr.EXPOSURE]).astype(float)
+    fit = vr.fit_visit_rate(
+        {KEYS[0]: synthetic_cohort_rows(rows, "SWR")},
+        model=WELL_ON_B0,
+        kind="SWR",
+        settings=ANIMAL,
+    )
+    by_well = rows.groupby(vr.WELL)
+    return (
+        fit,
+        by_well[vr.RESPONSE].sum().to_numpy(),
+        by_well[vr.EXPOSURE].sum().to_numpy(),
+    )
+
+
+def test_the_noise_floor_of_the_sd_by_hand() -> None:
+    """The noise floor of the SD of the levels is the root of the mean over
+    the wells of each reading's variance, ``sqrt(mean(diag(C V C')))``, with
+    ``V`` the inverse of the penalized information computed by hand; it has
+    no variance, and it is the same on the bins' scales."""
+    fit, n, exposure = _one_session_fit(LEVELS, seed=3)
+    _, V = _hand_fit(n, exposure, vr.WEAK_PRIOR_SD)
+    C = np.column_stack([np.zeros(6), np.eye(6) - 1 / 6])
+    expected = np.sqrt(np.mean(np.diag(C @ V @ C.T)))
+    for scale in ("per_raw_unit", "per_bin_sd"):
+        (floor,) = vst.unit_estimands(
+            fit, vst.WELL_SD_NOISE_FLOOR, scale=scale
+        ).itertuples()
+        assert floor.estimate == pytest.approx(expected, rel=1e-5)
+        assert np.isnan(floor.se) and floor.why_no_value == ""
+
+
+def test_with_equal_levels_the_sd_squared_averages_the_floor_squared() -> None:
+    """With every well at one level, the SD of the levels is noise alone:
+    over 2000 redraws of each well's events (from its at-risk seconds, fitted
+    by hand), the mean square of the SD is the square of the noise floor
+    that the fit reads, within 5 %, and the SD is well above zero."""
+    fit, _, exposure = _one_session_fit(np.zeros(6), seed=8)
+    (floor,) = vst.unit_estimands(
+        fit, vst.WELL_SD_NOISE_FLOOR, scale="per_raw_unit"
+    ).itertuples()
+    C = np.eye(6) - 1 / 6
+    rng = np.random.default_rng(8)
+    squares = []
+    for _ in range(2000):
+        theta, _ = _hand_fit(
+            rng.poisson(0.8 * exposure).astype(float), exposure, vr.WEAK_PRIOR_SD
+        )
+        squares.append(np.mean((C @ theta[1:]) ** 2))
+    assert np.mean(squares) == pytest.approx(floor.estimate**2, rel=0.05)
+    assert floor.estimate > 0.02
+
+
 def test_a_well_with_too_few_visits_is_left_out_with_its_reason() -> None:
     """A well with fewer than five visits in the unit is left out by the
     support rule (no row is dropped); the other wells are read against their
@@ -221,6 +280,39 @@ def test_a_well_with_too_few_visits_is_left_out_with_its_reason() -> None:
     assert spread.estimate == pytest.approx(
         np.sqrt(np.mean(kept["estimate"] ** 2)), rel=1e-12
     )
+
+
+def test_a_left_out_well_leaves_the_others_read_against_their_own_mean() -> None:
+    """Three sessions of one unit, levels planted with the left-out well far
+    from the others: well 5 has one visit per session (three in the unit,
+    fewer than five), so the support rule leaves it out and it becomes the
+    reference of the raw coefficients (each about its level less well 5's).
+    Each other well's reading is its planted level less the mean planted
+    level of the five wells with a level, within 4 SE and 0.1 (simulation:
+    the SEs about 0.045, the errors at most 0.06). Read without the
+    re-centering (the raw coefficients) they are 0.62 to 0.74 off (measured
+    with the re-centering removed), which this test fails."""
+    planted = np.array([0.3, -0.3, 0.2, -0.2, 0.0, 0.8])
+    cohort = {}
+    for i, key in enumerate(KEYS):
+        rows = synthetic_visit_rows(key, n_visits=60, seed=20 + i)
+        visit = rows[vr.UNIT].to_numpy(dtype=int)
+        rare = np.unique(visit[(rows[vr.WELL] == 5).to_numpy()])
+        rows = rows.loc[~np.isin(visit, rare[1:])].reset_index(drop=True)
+        rng = np.random.default_rng(20 + i)
+        rate = 3.0 * np.exp(planted[rows[vr.WELL].to_numpy(dtype=int)])
+        rows[vr.RESPONSE] = rng.poisson(rate * rows[vr.EXPOSURE]).astype(float)
+        cohort[key] = synthetic_cohort_rows(rows, "SWR")
+    fit = vr.fit_visit_rate(cohort, model=WELL_ON_B0, kind="SWR", settings=ANIMAL)
+    (record,) = fit.records
+    assert record.status == CONVERGED and record.n_units > 1
+    assert record.left_out == {vr.WELL_COLUMNS[5]: "support"}
+    readings = _levels(fit).drop(index=5)
+    assert (readings["why_no_value"] == "").all()
+    truth = planted[:5] - planted[:5].mean()
+    error = readings["estimate"].to_numpy() - truth
+    assert (np.abs(error) < 4 * readings["se"].to_numpy()).all(), error
+    assert np.abs(error).max() < 0.1, error
 
 
 # --- The table ----------------------------------------------------------------------
