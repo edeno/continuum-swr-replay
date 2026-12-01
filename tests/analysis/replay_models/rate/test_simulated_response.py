@@ -15,15 +15,16 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import (
     SAME_KIND_LAGS,
 )
-from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
-    REAL_MIN_GAP_S,
-    band_kernel,
-)
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     unit_estimands,
 )
 from continuum_swr_replay.intervals import intersect
+from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
+    NON_LOCAL_DEAD_TIME_S,
+    NON_LOCAL_MIN_GAP_S,
+)
 from tests.support._event_history_simulation import simulate_session
 from tests.support._visit_rate_cohorts import with_visit_covariates
 
@@ -97,10 +98,14 @@ def test_the_at_risk_rows_are_rebuilt_from_the_drawn_events():
         swr, no_swr = rows["SWR"].rows, rows["No SWR"].rows
         # one risk set: the same bins and exposure for both kinds
         np.testing.assert_array_equal(swr["exposure"], no_swr["exposure"])
-        # the time an event of either kind covers is not at risk: the free
-        # bins' seconds less the drawn events' seconds inside them
+        # events and their durations are on the 2 ms decode grid
+        span = (events["event_end_s"] - events["event_start_s"]) / DECODE_SAMPLE_S
+        np.testing.assert_allclose(span, np.round(span), atol=1e-6)
+        # the time an event of either kind covers, and its dead time, is not
+        # at risk: the free bins' seconds less those seconds inside them
         bins = free[["bin_start_s", "bin_end_s"]].to_numpy()
         spans = events[["event_start_s", "event_end_s"]].to_numpy()
+        spans[:, 1] += NON_LOCAL_DEAD_TIME_S
         inside = np.diff(intersect(bins, spans), axis=1).sum()
         assert swr["exposure"].sum() == pytest.approx(
             np.diff(bins, axis=1).sum() - inside, abs=1e-6
@@ -116,7 +121,7 @@ def test_the_at_risk_rows_are_rebuilt_from_the_drawn_events():
             ordered["event_start_s"].to_numpy()[1:]
             - ordered["event_end_s"].to_numpy()[:-1]
         )
-        assert gap.min() >= REAL_MIN_GAP_S - 1e-12
+        assert gap.min() >= NON_LOCAL_MIN_GAP_S - 1e-9
         # the past events' lags come from the drawn events: a bin after a
         # drawn event of its visit has that event in its history
         assert swr[SAME_KIND_LAGS].map(len).sum() > 0
@@ -173,10 +178,7 @@ def test_the_truth_of_each_curve_is_the_curve_the_draw_used():
     n, value = curve("count_effect_curves_trials_since_block_change")
     np.testing.assert_allclose(value, sr.EFFECTS[vr.RULE_CHANGE_KEY](n))
     lag_s, value = curve("history_curves", "same")
-    bands = sr.HISTORY_BANDS["j16"]["SWR"]["self"]
-    np.testing.assert_allclose(
-        value, band_kernel(sr.HISTORY_BAND_EDGES_S, bands)(lag_s)
-    )
+    np.testing.assert_allclose(value, sr.history_kernel("j16", "SWR", "self")(lag_s))
     # the drift sums to zero over the unit's bins, as the fitted curve does
     pooled = pd.concat(rows.values())
     trial, value = curve("drift_curves")

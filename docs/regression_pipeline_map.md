@@ -1618,7 +1618,7 @@ The drop of the rate before leaving that the event rule alone gives.
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
 
-Non-local events of the two kinds drawn forward in time, with history and a shared risk set.
+Non-local events of the two kinds drawn forward in time, on the decode's 2 ms grid, with history and a shared risk set.
 
 `Planted`, `band_kernel`, `lognormal_duration`, `quantile_duration`, `draw_events`
 
@@ -1656,7 +1656,7 @@ What a runner of the visit rate series needs beside the models: a fit on disk, a
 
 A simulated response for the rate series: events of both kinds drawn forward in time on the real visits, with a planted truth.
 
-`arrival_curve`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `session_rng`, `draw_session`, `truth_table`
+`arrival_curve`, `history_kernel`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `session_rng`, `draw_session`, `truth_table`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 

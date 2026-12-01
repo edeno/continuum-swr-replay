@@ -28,27 +28,41 @@ exactly the events of the default event set
 when it starts, and an event starts inside a visit exactly when its start lies
 in an in-visit bin. The rate and the content models analyze the same events.
 
-**At-risk time.** A bin's ``exposure`` is its length less the time inside an
-ongoing event of either kind; a bin with none left is dropped. The two kinds
-share one risk set: an event of a kind can start only while no event is
-ongoing, so the bins of the SWR and the No SWR designs are the same bins with
-the same exposure. Events must not overlap; overlapping events are refused. An
-event start of the modeled kind is counted in the bin that holds the at-risk
-time just before it (a bin is ``(left, right]`` for counting), so an event that
-starts on a bin edge is counted in the bin that ends there. A start with no
-at-risk time just before it (it starts, within 1e-5 s, where an event of
-either kind or a piece of analyzed time ends, or at or before its bin's first
-at-risk instant) is not counted and is reported in the bins' ``attrs``
-(``n_starts_not_at_risk``, by reason). So a counted start lies after its
-bin's ``risk_start_s``, and no event in its bin's history ends after it.
+**At-risk time.** A bin's ``exposure`` is its length less the time in which no
+event start can be recorded: the time inside an event of either kind and the
+dead time after its end, ``[event start, event end + dead time)`` (the dead
+time is ``parameters.NON_LOCAL_DEAD_TIME_S``, one decode sample, 2 ms: the
+sample after an event's last sample is below the threshold, and a start
+recorded at a sample stands for a crossing in the sample interval before it,
+so only the first 2 ms after the end cannot give a recorded start). A bin with
+no at-risk time left is dropped. The two kinds share one risk set: an event of
+a kind can start only while no event is ongoing and no dead time runs, so the
+bins of the SWR and the No SWR designs are the same bins with the same
+exposure. Events must be at least the minimum gap apart
+(``parameters.NON_LOCAL_MIN_GAP_S``, two decode samples, 4 ms: the earliest
+sample that can start the next event); a start closer to the end of the event
+before it, by more than 1e-5 s, is refused: the event rule cannot give it. A
+start exactly at the minimum gap is counted, with the 2 ms between the end of
+the dead time and it as its at-risk time. An event start of the modeled kind
+is counted in the bin that holds the at-risk time just before it (a bin is
+``(left, right]`` for counting), so an event that starts on a bin edge is
+counted in the bin that ends there. A start with no at-risk time just before
+it (it starts, within 1e-5 s, where a piece of analyzed time begins or where
+the dead time after an event of either kind ends, or at or before its bin's
+first at-risk instant) is not counted and is reported in the bins' ``attrs``
+(``n_starts_not_at_risk``, by reason; ``after_event`` is empty when the events
+are at least the minimum gap apart and the minimum gap is longer than the dead
+time). So a counted start lies after its bin's ``risk_start_s``, and no event
+in its bin's history ends after it.
 
 **Event history.** :func:`past_events_in_visit` gives, for each in-visit
 bin, the past events of the bin's visit: the analyzed events of either kind
 that start inside the same visit (the events the models analyze,
 ``cohort_selection.select_visit_context``) and ended at or before the bin's
 first at-risk instant (``risk_start_s``: the left edge, or the end of the
-chain of events ongoing there), within a longest lag, with the lag from each event's
-end to that instant. The input
+dead time after the chain of events ongoing there), within a longest lag, with
+the lag from each event's end to that instant. A lag is therefore at least the
+dead time. The input
 of the history terms. History does not cross a visit boundary: an event of
 another visit, or one that starts before the visit's first poke-in, is not a
 past event of the bin.
@@ -85,6 +99,7 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
 from continuum_swr_replay.intervals import intersect, subtract
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -235,6 +250,8 @@ def visit_timebins(
     kind: str | None,
     bin_s: float = RATE_BIN_S,
     excluded_intervals: pd.DataFrame | None = None,
+    dead_time_s: float = NON_LOCAL_DEAD_TIME_S,
+    min_gap_s: float = NON_LOCAL_MIN_GAP_S,
 ) -> pd.DataFrame:
     """The time bins of one session's stops, for the rate of one event kind.
 
@@ -272,6 +289,15 @@ def visit_timebins(
         non-empty frame must hold rows of this session (a session with no
         excluded time passes an empty frame). None reads it from the SWR
         source (``analyzed_time.excluded_intervals_by_session``).
+    dead_time_s : float
+        The time after an event's end that cannot give a recorded start (s,
+        finite, >= 0), left out of the at-risk time:
+        ``parameters.NON_LOCAL_DEAD_TIME_S`` for the non-local events
+        (default); an event source with another rule gives its own.
+    min_gap_s : float
+        The shortest gap from an event's end to the next start that the event
+        rule can give (s, finite, >= 0): ``parameters.NON_LOCAL_MIN_GAP_S``
+        for the non-local events (default). A closer start is refused.
 
     Returns
     -------
@@ -292,15 +318,17 @@ def visit_timebins(
         - ``bin_start_s``, ``bin_end_s``: the bin's bounds (absolute s); the
           last bin of a piece of analyzed time ends with it.
         - ``exposure``: at-risk seconds, ``bin_end_s - bin_start_s`` less the
-          time inside an event of either kind (> 0).
+          time inside an event of either kind and the dead time after it
+          (> 0).
         - ``risk_start_s``: the bin's first at-risk instant: its left edge, or,
-          when an event of either kind is ongoing there, the end of the chain
-          of events from the edge (each starting within 1e-5 s of the end of
+          when an event of either kind or the dead time after it is ongoing
+          there, the end of the dead time after the chain of events from the
+          edge (each starting within 1e-5 s of the end of the dead time of
           the one before). The history of the bin is read at it; every other
           covariate at the left edge.
         - ``split_at_risk``: the bin's at-risk time is in two pieces: after
           its first at-risk instant an event starts, and at-risk time follows
-          the end of the chain from it inside the bin;
+          the end of the chain from it (with its dead time) inside the bin;
           ``attrs["n_bins_split_at_risk"]`` counts them. The bin is not split.
         - ``count``: the starts of the kind's events in the bin.
         - ``time_since_visit_start_s``, ``time_until_visit_end_s``,
@@ -317,8 +345,9 @@ def visit_timebins(
         bins, not counted: an event that starts at the start of a piece of
         analyzed time, a stop's first sample, a first poke-in, a final poke-out
         or the end of excluded time, and fills the piece's first bin has no
-        at-risk time before it, nor has one that starts right after an event of
-        either kind that fills the bin before it;
+        at-risk time before it, nor has one that starts right where the dead
+        time after an event of either kind ends, the event and its dead time
+        filling the bin before it;
         ``starts_not_at_risk_s`` lists their start times and
         ``n_starts_not_at_risk_by_reason`` counts them by ``stop_start``,
         ``poke_in``, ``poke_out``, ``excluded_end`` and ``after_event``).
@@ -328,8 +357,11 @@ def visit_timebins(
     ValueError
         If ``stop_table`` holds no stop or more than one session, ``events``
         or ``excluded_intervals`` lacks the session columns or holds rows of
-        other sessions only, ``kind`` is unknown, two
-        events overlap (of one kind or of the two), an event of the kind starts
+        other sessions only, ``kind`` is unknown, ``dead_time_s`` or
+        ``min_gap_s`` is not finite and >= 0, an event starts less than
+        ``min_gap_s`` after the
+        end of the event before it (of one kind or of the two; also two events
+        that overlap), an event of the kind starts
         outside every
         stop's analyzed time, or an event's label disagrees with its bin's
         (the event and stop tables place the visits differently), or a stop's
@@ -337,14 +369,18 @@ def visit_timebins(
 
     Notes
     -----
-    In-visit exposure plus the time of all the events inside in-visit
-    analyzed time equals the sum of the stop table's ``in_visit_immobile_s``
-    (up to the at-risk floor of 1e-5 s per dropped bin). A stop across two
+    In-visit exposure plus the time of all the events and of their dead times
+    inside in-visit analyzed time equals the sum of the stop table's
+    ``in_visit_immobile_s`` (up to the at-risk floor of 1e-5 s per dropped
+    bin). A stop across two
     visits gives bins in both: those in the earlier visit carry its
     ``well_visit_id`` and no stretch index.
     """
     if kind is not None and kind not in EVENT_KINDS:
         raise ValueError(f"kind must be one of {sorted(EVENT_KINDS)} or None: {kind!r}")
+    for name, value in (("dead_time_s", dead_time_s), ("min_gap_s", min_gap_s)):
+        if not (np.isfinite(value) and value >= 0):
+            raise ValueError(f"{name} must be finite and >= 0: {value!r}")
     require_columns(stop_table, list(_STOP_COLUMNS), "stop_table (visit bins)")
     require_columns(
         events,
@@ -392,18 +428,31 @@ def visit_timebins(
     bin_start = piece_start[bin_piece] + left
     bin_end = piece_start[bin_piece] + right
 
-    # The at-risk time: the bins less the time inside events of either kind.
+    # The at-risk time: the bins less the time in which no start can be
+    # recorded, each event of either kind and the dead time after its end.
     every = events.sort_values("event_start_s", kind="stable")
     every_start = every["event_start_s"].to_numpy(dtype=float)
     every_end = every["event_end_s"].to_numpy(dtype=float)
-    if np.any(every_start[1:] < every_end[:-1] - _TIME_TOLERANCE_S):
+    gap = every_start[1:] - every_end[:-1]
+    close = gap < min_gap_s - _TIME_TOLERANCE_S
+    if close.any():
+        first = int(np.flatnonzero(close)[0]) + 1
         raise ValueError(
-            "events overlap (of one kind or of the two); the shared at-risk "
-            "time needs disjoint events"
+            f"{int(close.sum())} event(s) start less than the minimum gap "
+            f"({min_gap_s} s) after the end of the event before them, or "
+            "overlap it (of one kind or of the two; the first at "
+            f"{every_start[first]:.6f} s, {gap[first - 1]:.6f} s after the end "
+            "before it); the event rule cannot record such a start"
         )
+    # Each event's blocked time, [start, end + dead time). Where the next
+    # event starts before the end of the dead time (a minimum gap shorter
+    # than the dead time), the blocked time ends at that start, so the
+    # blocked times are disjoint.
+    blocked_end = every_end + dead_time_s
+    blocked_end[:-1] = np.minimum(blocked_end[:-1], every_start[1:])
     covered = _covered_by_bin(
         every_start,
-        every_end,
+        blocked_end,
         piece_start,
         piece_end,
         n_bins,
@@ -411,7 +460,7 @@ def visit_timebins(
         bin_s=bin_s,
     )
     exposure = (right - left) - covered
-    risk_start, split = _first_at_risk(every_start, every_end, bin_start, bin_end)
+    risk_start, split = _first_at_risk(every_start, blocked_end, bin_start, bin_end)
 
     kind_events = every if kind is None else every[every["is_swr"] == EVENT_KINDS[kind]]
     ev_start = kind_events["event_start_s"].to_numpy(dtype=float)
@@ -433,12 +482,14 @@ def visit_timebins(
     )
     start_bin = first_bin[start_piece] + start_binj
     # A start is counted only with at-risk time just before it: it lies after
-    # its bin's first at-risk instant, and after the end of the event before
-    # it (of either kind), each by more than 1e-5 s. So no counted start is
-    # at or before its bin's ``risk_start_s``, and no event in its bin's
-    # history ends after it.
+    # its bin's first at-risk instant, and after the end of the dead time of
+    # the event before it (of either kind), each by more than 1e-5 s. So no
+    # counted start is at or before its bin's ``risk_start_s``, and no event
+    # in its bin's history ends after it.
     place = np.searchsorted(every_start, ev_start)
-    previous_end = np.where(place > 0, every_end[np.clip(place - 1, 0, None)], -np.inf)
+    previous_end = np.where(
+        place > 0, every_end[np.clip(place - 1, 0, None)] + dead_time_s, -np.inf
+    )
     lost = (
         ~(exposure > _TIME_TOLERANCE_S)[start_bin]
         | (ev_start <= risk_start[start_bin] + _TIME_TOLERANCE_S)
@@ -514,8 +565,8 @@ def visit_timebins(
     out.attrs["n_bins_split_at_risk"] = int(split[at_risk].sum())
     out.attrs["n_starts_not_at_risk"] = int(lost.sum())
     out.attrs["starts_not_at_risk_s"] = ev_start[lost].tolist()
-    # Why: the start of the piece it starts at, or an event of either kind that
-    # fills the bin before it.
+    # Why: the start of the piece it starts at, or an event of either kind
+    # whose time and dead time fill the bin before it.
     at_piece_start = offset < _TIME_TOLERANCE_S
     reason = np.where(
         at_piece_start,
@@ -541,10 +592,10 @@ def past_events_in_visit(
     An event is a past event of a bin when it is an event of the bin's visit
     and it ended at or before the bin's first at-risk instant
     (``risk_start_s``, :func:`visit_timebins`: the left edge, or the end of
-    an event ongoing there), at most ``max_lag_s`` before it: ``0 <=
-    risk_start_s - event_end_s <= max_lag_s``, each bound with a tolerance of
-    1e-5 s (an event that ends up to 1e-5 s after that instant, or up to 1e-5
-    s before the window, is kept; its ``lag_from_end_s`` is then 0 or up to
+    the dead time after an event ongoing there), at most ``max_lag_s`` before
+    it: ``0 <= risk_start_s - event_end_s <= max_lag_s``, each bound with a
+    tolerance of 1e-5 s (an event that ends up to 1e-5 s after that instant,
+    or up to 1e-5 s before the window, is kept; its ``lag_from_end_s`` is then 0 or up to
     ``max_lag_s + 1e-5``). The rule uses only the past: at the bin's first
     at-risk instant every past event has ended, and its kind is known at its
     end. An event of the visit is one of
@@ -555,10 +606,12 @@ def past_events_in_visit(
     poke-in (also in the same stop), or in another visit, is not a past event
     of the bin, and an event dropped by the analyzed-time rule
     (``analyzed_time.excluded_intervals``) is not in ``events``. An event
-    ongoing at a bin's left edge that ends inside the bin is a past event of
-    that bin at lag 0 (its at-risk time starts at the end) and of the bins
-    after it. An event that starts after the bin's first at-risk instant is
-    not a past event of the bin, though it may end inside it (a bin whose
+    ongoing at a bin's left edge whose dead time ends inside the bin is a
+    past event of that bin at the lag of the dead time (its at-risk time
+    starts there) and of the bins after it: with the bins of
+    :func:`visit_timebins`, no lag is shorter than the dead time. An event
+    that starts after the bin's first at-risk instant is not a past event of
+    the bin, though it may end inside it (a bin whose
     at-risk time is in two pieces, ``split_at_risk``); it is a past event of
     the bins after it. A bin outside
     every visit has no past event. History crosses excluded time inside a
@@ -674,11 +727,13 @@ def past_events_in_visit(
 def _chain_end(
     ev_start: np.ndarray, ev_end: np.ndarray, t: np.ndarray, until: np.ndarray
 ) -> np.ndarray:
-    """The first instant at or after each ``t`` that no event covers: ``t``,
-    or, while an event is ongoing there (it starts at or before the instant,
-    within 1e-5 s, and ends after it), that event's end; followed while the
-    instant is before ``until`` (less 1e-5 s). Events are sorted by start and
-    disjoint."""
+    """The first instant at or after each ``t`` that no blocked time covers:
+    ``t``, or, while an event's blocked time is ongoing there (the event
+    starts at or before the instant, within 1e-5 s, and its blocked time ends
+    after it), the end of that blocked time; followed while the instant is
+    before ``until`` (less 1e-5 s). ``ev_end`` is the end of each event's
+    blocked time (its end plus the dead time); the blocked times are sorted
+    by start and disjoint."""
     tol = _TIME_TOLERANCE_S
     t = np.asarray(t, dtype=float).copy()
     if not ev_start.size:
@@ -701,20 +756,22 @@ def _first_at_risk(
     """Each bin's first at-risk instant, and whether its at-risk time is in
     two pieces.
 
-    The first at-risk instant is the bin's left edge, unless an event of
-    either kind is ongoing there (it starts at or before the edge, within
-    1e-5 s, and ends after it): then it is the end of the chain of events
-    from the edge, each starting within 1e-5 s of the end of the one before
-    (``_chain_end``). A bin wholly inside events gets its right edge (it has
-    no at-risk time and is dropped). A bin's at-risk time is in two pieces
-    when, after its first at-risk instant, an event starts (by more than
-    1e-5 s) and the chain from it ends more than 1e-5 s before the right
-    edge, so that at-risk time follows it.
+    The first at-risk instant is the bin's left edge, unless the blocked
+    time of an event of either kind (the event and the dead time after it)
+    is ongoing there (the event starts at or before the edge, within 1e-5 s,
+    and its blocked time ends after it): then it is the end of the chain of
+    blocked times from the edge, each starting within 1e-5 s of the end of
+    the one before (``_chain_end``). A bin wholly inside blocked time gets
+    its right edge (it has no at-risk time and is dropped). A bin's at-risk
+    time is in two pieces when, after its first at-risk instant, an event
+    starts (by more than 1e-5 s) and the chain from it ends more than 1e-5 s
+    before the right edge, so that at-risk time follows it.
 
     Parameters
     ----------
     ev_start, ev_end : np.ndarray, shape (n_events,)
-        The events of both kinds, sorted by start, disjoint.
+        Each event's blocked time, from its start to its end plus the dead
+        time, of both kinds, sorted by start, disjoint.
     bin_start, bin_end : np.ndarray, shape (n_bins,)
 
     Returns
@@ -868,7 +925,8 @@ def _covered_by_bin(
     *,
     bin_s: float,
 ) -> np.ndarray:
-    """Seconds of each bin inside an event, shape (n_bins_total,)."""
+    """Seconds of each bin inside an interval (an event's blocked time),
+    shape (n_bins_total,)."""
     # The pieces each event overlaps: those that end after it starts and start
     # before it ends (pieces are disjoint and in time order).
     lo = np.searchsorted(piece_end, ev_start, side="right")

@@ -1,10 +1,23 @@
-"""Non-local events of the two kinds drawn forward in time, with history and a
-shared risk set.
+"""Non-local events of the two kinds drawn forward in time, on the decode's
+2 ms grid, with history and a shared risk set.
+
+The events are made the way the real grid makes them. A start is a decode
+sample (``parameters.DECODE_SAMPLE_S``, 2 ms; the grid runs from the first
+step's left edge); a start recorded at a sample stands for a crossing of the
+threshold in the sample interval before it. An event lasts a whole number of
+samples, and its end is its last sample. The sample after the end is below
+the threshold, so the first sample that can start the next event is two
+samples after the end (``parameters.NON_LOCAL_MIN_GAP_S``): its interval, the
+second 2 ms after the end, is at-risk time, and only the first 2 ms after the
+end (``parameters.NON_LOCAL_DEAD_TIME_S``) cannot give a start. These are the
+design's at-risk rules (``visit_design.visit_timebins``), so the truth and
+the design's exposure agree sample by sample.
 
 The draw goes step by step through given time steps (the bins of a visit, or
-finer steps). In a step whose first at-risk instant is ``L`` (its left edge,
-or the end of an event ongoing there) the rate of kind ``k`` per at-risk
-second is
+finer steps); a sample belongs to the step ``(left, right]`` that holds it.
+In a step whose first at-risk instant is ``L`` (its left edge, or the end of
+the dead time after an event ongoing there) the rate of kind ``k`` per
+at-risk second is
 
     exp(log_rate[k] + log_ratio[step, k]
         + sum_e self_k(L - end_e) + sum_e cross_k(L - end_e))
@@ -12,11 +25,15 @@ second is
 over the past events ``e`` drawn before ``L`` that ended at or before ``L``,
 within ``event_history.MAX_LAG_S`` (the first sum over those of kind ``k``,
 the second over those of the other kind): the form of the series' history
-terms, constant over the step's at-risk time. While an event of either kind
-is ongoing, and for ``min_gap_s`` after its end, no event starts (the shared
-risk set; the real tables' shortest gap is :data:`REAL_MIN_GAP_S`). In the
-rest of the step the starts are a Poisson process at the two rates; a
-started event takes a duration from the duration law of its kind.
+terms, constant over the step's at-risk time. At each sample of the step
+that can start an event, an event starts with the probability ``1 - exp(-(r_1
++ r_2) dt)``, the hazard accumulated over the sample interval, of kind ``k``
+with the probability ``r_k / (r_1 + r_2)``; while an event of either kind is
+ongoing no event starts (the shared risk set). A started event takes a
+duration from the duration law of its kind, rounded to whole samples. With
+this per-sample probability the expected starts per at-risk second are
+``(1 - exp(-r dt)) / dt``, below ``r`` by about ``r dt / 2`` (1 % at 10
+starts per s).
 
 Only the events are drawn here; the tables, bins and designs are made by the
 pipeline's own functions from the drawn events. The tests of the history
@@ -31,6 +48,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S, NON_LOCAL_MIN_GAP_S
+
 from .event_history import MAX_LAG_S
 
 __all__ = [
@@ -38,7 +57,6 @@ __all__ = [
     "KINDS",
     "Kernel",
     "Planted",
-    "REAL_MIN_GAP_S",
     "band_kernel",
     "draw_events",
     "lognormal_duration",
@@ -47,10 +65,6 @@ __all__ = [
 
 #: The two kinds, in the order of the rate columns.
 KINDS: tuple[str, str] = ("SWR", "No SWR")
-#: The shortest gap from an event's end to the next start in a visit on the
-#: real tables (a design count: two 2 ms decode samples).
-REAL_MIN_GAP_S = 0.004
-
 #: Lag (s from a past event's end) -> the log rate ratio of one past event.
 Kernel = Callable[[np.ndarray], np.ndarray]
 #: (generator, kind) -> the duration (s) of an event of that kind.
@@ -186,12 +200,12 @@ def draw_events(
     planted: Planted,
     duration: Duration,
     *,
-    min_gap_s: float = 0.0,
+    min_gap_s: float = NON_LOCAL_MIN_GAP_S,
     log_ratio: np.ndarray | None = None,
     ongoing: float = -np.inf,
 ) -> tuple[list[tuple[float, float, bool]], float]:
-    """The events of one visit, drawn forward through its steps (module
-    docstring).
+    """The events of one visit, drawn forward on the decode grid through its
+    steps (module docstring).
 
     Parameters
     ----------
@@ -201,43 +215,77 @@ def draw_events(
         time between two steps (no start is drawn there).
     planted : Planted
     duration : callable
-        (generator, kind) -> an event's duration (s).
+        (generator, kind) -> an event's duration (s, its first to its last
+        sample), rounded to whole samples (at least one).
     min_gap_s : float
-        No start in the ``min_gap_s`` after an event's end.
+        The time from an event's end to the first sample that can start the
+        next event: ``parameters.NON_LOCAL_MIN_GAP_S``, two samples (the
+        event rule's), or a longer whole number of samples. The sample
+        interval before that sample is at-risk time.
     log_ratio : np.ndarray, shape (n_steps, 2), optional
         A log rate ratio of each kind (the order of :data:`KINDS`) in each
         step, added to the rates there: the effects of the step's covariates.
     ongoing : float
         The end of an event drawn before the first step (of another visit):
-        no start before it.
+        no start before ``ongoing + min_gap_s``.
 
     Returns
     -------
     events : list of (start, end, is_swr)
+        Start and end on the grid ``left[0] + j * dt``.
     ongoing : float
         The end of the last event (``ongoing`` if none was drawn).
+
+    Raises
+    ------
+    ValueError
+        If ``min_gap_s`` is not a whole number of samples of at least two.
     """
+    dt = DECODE_SAMPLE_S
+    gap = int(round(min_gap_s / dt))
+    if gap < 2 or abs(gap * dt - min_gap_s) > 1e-9:
+        raise ValueError(
+            f"min_gap_s must be a whole number of {dt} s samples, at least two: "
+            f"{min_gap_s!r}"
+        )
     left = np.asarray(left, dtype=float)
     right = np.asarray(right, dtype=float)
     events: list[tuple[float, float, bool]] = []
+    if not left.size:
+        return events, ongoing
+    origin = left[0]
     ends = {k: np.empty(0) for k in KINDS}  # each kind's past ends in the visit
+    # the first sample that can start an event
+    first = (
+        int(np.ceil((ongoing + min_gap_s - origin) / dt - 1e-6))
+        if np.isfinite(ongoing)
+        else -(2**62)
+    )
     for j in range(left.size):
-        if ongoing >= right[j]:
+        # the samples of the step, (left, right]
+        lo = max(int(np.floor((left[j] - origin) / dt + 1e-6)) + 1, first)
+        hi = int(np.floor((right[j] - origin) / dt + 1e-6))
+        if lo > hi:
             continue
-        t = max(left[j], ongoing)  # the step's first at-risk instant
+        # the step's first at-risk instant: the end of the dead time
+        t = max(left[j], ongoing + min_gap_s - dt)
         rate = _rates(planted, ends, t)
         if log_ratio is not None:
             rate = rate * np.exp(log_ratio[j])
         total = rate.sum()
-        t = max(t, ongoing + min_gap_s)
-        while t < right[j]:
-            t += rng.exponential(1.0 / total)
-            if t >= right[j]:
+        p_start = -np.expm1(-total * dt)
+        k = lo
+        while k <= hi:
+            # the samples up to the next start: geometric
+            k += int(rng.geometric(p_start)) - 1
+            if k > hi:
                 break
             kind = KINDS[0] if rng.random() < rate[0] / total else KINDS[1]
-            length = duration(rng, kind)
-            events.append((t, t + length, kind == "SWR"))
-            ends[kind] = np.append(ends[kind], t + length)
-            ongoing = t + length
-            t = ongoing + min_gap_s
+            span = max(int(round(duration(rng, kind) / dt)), 1)
+            start, end = origin + k * dt, origin + (k + span) * dt
+            events.append((start, end, kind == "SWR"))
+            ends[kind] = np.append(ends[kind], end)
+            ongoing = end
+            first = k + span + gap
+            k = first
     return events, ongoing

@@ -19,11 +19,11 @@ second at a bin's first at-risk instant is::
         + planted effects of the bin's covariates + u_visit,k
         + history of the visit's drawn events of both kinds)
 
-with no start while an event of either kind is ongoing and for
-``forward_draw.REAL_MIN_GAP_S`` after its end (the present rule: the bins
-are at risk from an event's end, so the fit sees that dead time as at-risk
-time with no start, as it will on the real events). An event takes a
-duration from its animal's and kind's quantiles. A drawn event that does not
+drawn on the 2 ms decode grid (``forward_draw.draw_events``): the first
+possible start is two samples after an event's end
+(``parameters.NON_LOCAL_MIN_GAP_S``), whose sample interval is at-risk time,
+as the real grid makes it; events of both kinds block each other. An event
+takes a duration from its animal's and kind's quantiles, in whole samples. A drawn event that does not
 lie wholly inside one piece of its stop's analyzed time (the stop less the
 excluded time) is dropped, as the event rule drops it (``D9``); it still
 blocks the draw while it lasts and acts as history in the draw (it happened;
@@ -71,9 +71,8 @@ from . import event_history as eh
 from . import visit_rate as vr
 from .forward_draw import (
     KINDS,
-    REAL_MIN_GAP_S,
+    Kernel,
     Planted,
-    band_kernel,
     draw_events,
     quantile_duration,
 )
@@ -101,6 +100,7 @@ __all__ = [
     "Scenario",
     "VISIT_SD",
     "arrival_curve",
+    "history_kernel",
     "draw_session",
     "planted_log_ratio",
     "scales_of",
@@ -129,7 +129,9 @@ def arrival_curve(t: np.ndarray) -> np.ndarray:
 #: The lag bands of the history kernels (s from a past event's end).
 HISTORY_BAND_EDGES_S: tuple[float, ...] = (0.0, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2)
 #: Per animal and kind: the log rate ratio of one past event of the same kind
-#: (``self``) and of the other kind (``other``) in each lag band.
+#: (``self``) and of the other kind (``other``) in each lag band (both signs:
+#: a rise in the first band, mostly a dip after it). The planted kernel is a
+#: smooth curve through them (:func:`history_kernel`).
 HISTORY_BANDS: dict[str, dict[str, dict[str, tuple[float, ...]]]] = {
     "chimi": {
         "SWR": {
@@ -191,6 +193,29 @@ VISIT_SD: dict[str, dict[str, float]] = {
     "senor": {"SWR": 0.4894, "No SWR": 0.2802},
     "wilbur": {"SWR": 0.6176, "No SWR": 0.3120},
 }
+
+
+def history_kernel(animal: str, kind: str, which: str) -> Kernel:
+    """The planted history kernel of a kind from one past event (``which``:
+    ``"self"`` or ``"other"``): linear on the history axis ``log(lag + c)``
+    (``c`` = ``event_history.HISTORY_AXIS_CONSTANT_S``) through each band's
+    value at the band's middle (the first band's at 0.05 s, the others' at
+    their geometric middle), flat before the first middle, and down to 0 at
+    ``event_history.MAX_LAG_S``, where the model holds its curve at zero. A
+    smooth reading of the bands, so that a fitted curve can follow it."""
+    edges = np.asarray(HISTORY_BAND_EDGES_S)
+    middle = np.r_[edges[1] / 2, np.sqrt(edges[1:-1] * edges[2:])]
+    points = np.r_[middle, eh.MAX_LAG_S]
+    values = np.r_[HISTORY_BANDS[animal][kind][which], 0.0]
+    c = eh.HISTORY_AXIS_CONSTANT_S
+
+    def kernel(lag: np.ndarray) -> np.ndarray:
+        x = np.log(np.asarray(lag, dtype=float) + c)
+        return np.interp(x, np.log(points + c), values, right=0.0)
+
+    return kernel
+
+
 #: The probabilities of :data:`DURATION_QUANTILES`.
 DURATION_PROBABILITIES: tuple[float, ...] = (
     0.01,
@@ -416,15 +441,10 @@ def _planted_history(animal: str, noise: str) -> Planted:
     noise ``"independent"``); the log rates are in the step's log ratio."""
     if noise == "independent":
         return Planted(log_rate=dict.fromkeys(KINDS, 0.0))
-    bands = HISTORY_BANDS[animal]
     return Planted(
         log_rate=dict.fromkeys(KINDS, 0.0),
-        self_kernel={
-            k: band_kernel(HISTORY_BAND_EDGES_S, bands[k]["self"]) for k in KINDS
-        },
-        cross_kernel={
-            k: band_kernel(HISTORY_BAND_EDGES_S, bands[k]["other"]) for k in KINDS
-        },
+        self_kernel={k: history_kernel(animal, k, "self") for k in KINDS},
+        cross_kernel={k: history_kernel(animal, k, "other") for k in KINDS},
     )
 
 
@@ -515,7 +535,6 @@ def draw_session(
             right[mine],
             planted,
             duration,
-            min_gap_s=REAL_MIN_GAP_S,
             log_ratio=log_ratio[mine],
             ongoing=ongoing,
         )
@@ -635,9 +654,7 @@ def _truth_rows(
     for past_kind, which in (("same", "self"), ("other", "other")):
         values = np.zeros(lag_s.size)
         if scenario.noise == "nuisance":
-            values = band_kernel(
-                HISTORY_BAND_EDGES_S, HISTORY_BANDS[animal][kind][which]
-            )(lag_s)
+            values = history_kernel(animal, kind, which)(lag_s)
         add("history_curves", which, lag_s, values, past_kind)
     return out
 
@@ -666,7 +683,7 @@ def truth_table(
       (the curve sums to zero over its unit's rows).
     - ``count_effect_curves_<count>``: the level plus the curve where it
       applies, at each count.
-    - ``history_curves``: the band kernel of one past event of the same kind
+    - ``history_curves``: the planted kernel (:func:`history_kernel`) of one past event of the same kind
       and of the other kind at each lag (zero with the noise
       ``"independent"``).
 
