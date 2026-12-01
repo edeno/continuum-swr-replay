@@ -1,7 +1,8 @@
 #!/usr/bin/env python
 """Checks of the drawn events of simulated-response runs (SIMULATION numbers).
 
-For each run and animal: the drawn events per kind, their rate per at-risk
+For each run and animal: the drawn events and those in the tables
+(``in_tables``), per kind, their rate per at-risk
 second, the events dropped by the event rule, the shortest gap from an
 event's end to the next start in a session, the starts not at risk, and the
 rate that the planted log rate gives with no history and no visit term
@@ -44,7 +45,9 @@ def main() -> None:
             dropped = sum(prov["n_dropped_by_event_rule"].values())
             print(f"== {run.name} {animal}")
             print(
-                f"sessions {len(events)}, events kept {sum(map(len, events.values()))}, "
+                f"sessions {len(events)}, events drawn "
+                f"{sum(map(len, events.values()))}, in the tables "
+                f"{sum(int(t['in_tables'].sum()) for t in events.values())}, "
                 f"dropped by the event rule {dropped}, shortest gap {gaps.min():.4f} s, "
                 f"gaps < 0.1 s {np.mean(gaps < 0.1):.3f}"
             )

@@ -686,7 +686,10 @@ at a rate that is a baseline, an arrival curve, the reward, the planted effects 
 visit term and the history of the visit's drawn events (smooth kernels through the band values, a visit
 SD and event durations of each animal and kind from the nuisance-structure study), drawn on the 2 ms
 decode grid with the first possible start two samples after an event's end (the sample interval before
-it at risk, as on the real grid). The event rule: a drawn event that is not wholly inside one piece of its
+it at risk, as on the real grid). The planted rate is per sample: a start at a sample has the
+probability ``1 - exp(-r * 2 ms)``. At a piece's start the first sample that can start an event is the
+first with a whole sample interval inside the piece, so up to one sample of a piece's exposure (about
+1 ms per edge on average) cannot hold a drawn start. The event rule: a drawn event that is not wholly inside one piece of its
 stop's analyzed time is dropped from the tables; this stands for the rule's per-sample form, since a
 stop is a stretch in which every sample is immobile. A dropped event still blocks the draw and acts as
 history in the draw, as in the real process. The cohort step then makes the rows from the drawn events

@@ -240,3 +240,84 @@ def test_the_exclusion_over_animals_counts_data_sets(tmp_path):
     ]
     null = vm.tables(runs)["over_animals_exclusion"].set_index("reading").loc["values"]
     assert null["n"] == 3 and null["n_excl"] == 1
+
+
+def test_a_reading_with_no_point_with_data_is_counted_not_dropped(tmp_path):
+    """A drift curve whose band excludes 0 everywhere but has no point with
+    data: counted in ``n_no_points_with_data`` and in the whole-grid
+    measures, not left out of the tables; a reading without a value is
+    counted beside ``n`` (``n_no_value``)."""
+    run = _run(
+        tmp_path,
+        1,
+        {("rat", "M1"): (0.5, ""), ("rat", "M2"): (np.nan, "fit not kept: x")},
+        {("rat", "M1"): ([0.05, 0.05, 0.05], [0.05, 0.05, 0.05], [0, 0, 0])},
+    )
+    out = vm.tables([run])
+    null = out["exclusion"].set_index(["model", "reading"])
+    drift = null.loc[("M1", "drift_curves")]
+    assert drift["n_readings"] == 1 and drift["n"] == 0
+    assert drift["n_no_points_with_data"] == 1
+    assert drift["grid_n"] == 1 and drift["grid_n_excl_sim"] == 1
+    m2 = null.loc[("M2", "values")]
+    assert (m2["n_readings"], m2["n_no_value"], m2["n"]) == (1, 1, 0)
+    rec = out["recovery"].set_index(["model", "reading"])
+    assert rec.loc[("M1", "drift_curves"), "n_no_points_with_data"] == 1
+    axis = out["along_axis"]
+    assert (axis["n_with_data"] == 0).all() and (axis["n"] == 1).all()
+
+
+def test_the_summaries_over_animals_are_refused_without_truth_and_say_why(tmp_path):
+    run = _run(
+        tmp_path / "one",
+        1,
+        {("a1", "M1"): (0.2, "")},
+        summary={"M1": (0.2, np.nan, np.nan)},
+    )
+    out = vm.tables([run])
+    rec = out["over_animals_recovery"].set_index("reading").loc["values"]
+    assert rec["reason"] == vm.ONE_ANIMAL
+    assert (rec["n_readings"], rec["n_no_interval"], rec["n"]) == (1, 1, 0)
+    # no summary at all is said, not an empty table
+    bare = _run(tmp_path / "bare", 2, {("a1", "M1"): (0.2, "")})
+    none = vm.tables([bare])["over_animals_recovery"]
+    assert list(none["reason"]) == [vm.NO_SUMMARY]
+    # a summary row of a model with no unit reading has no truth: refused
+    other = _run(
+        tmp_path / "other",
+        3,
+        {("a1", "M1"): (0.2, "")},
+        summary={"M9": (0.2, 0.1, 0.3)},
+    )
+    with pytest.raises(ValueError, match="no truth"):
+        vm.tables([other])
+
+
+def test_the_difference_of_the_kinds_truth_is_over_the_units_with_both():
+    """The difference SWR minus No SWR over the animals takes the units where
+    both kinds have a value: animal a1 has days d1 (SWR 1, No SWR 0) and d2
+    (SWR 3, No SWR without a value); the difference is 1 (d1 only), not
+    mean(1, 3) - 0 = 2."""
+    rows = []
+    for day, kind, truth, why in (
+        ("d1", "SWR", 1.0, ""),
+        ("d1", "No SWR", 0.0, ""),
+        ("d2", "SWR", 3.0, ""),
+        ("d2", "No SWR", 0.0, "fit not kept: x"),
+    ):
+        rows.append(
+            {
+                **_unit("a1", "day", day),
+                "kind": kind,
+                "model": "M1",
+                "reading": "values",
+                "name": "value",
+                "past_kind": "",
+                "point": np.nan,
+                "truth": truth,
+                "why_no_value": why,
+            }
+        )
+    truth = vm._summary_truth(pd.DataFrame(rows))
+    diff = truth[truth["kind"] == vm.DIFFERENCE]["truth"]
+    assert list(diff) == [pytest.approx(1.0)]

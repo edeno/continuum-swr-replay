@@ -30,7 +30,11 @@ reading) or data sets (a reading over the animals), as ``n_counts`` says:
   interval.
 - :func:`along_axis`: for a curve, at each point: bias, RMSE and pointwise
   coverage, with whether the point has data.
-- :func:`no_value`: the readings without a value, by reason.
+- :func:`no_value`: the readings without a value, by reason; every table also
+  counts beside ``n`` the readings it does not measure (``n_no_value``,
+  ``n_no_truth``, ``n_no_points_with_data``; over the animals
+  ``n_no_estimate``, ``n_no_interval`` with a ``reason``), so no reading
+  leaves a table uncounted.
 - :func:`over_animals` and :func:`over_animals_measures`: the same for the
   summaries over the animals (values of each kind and of their difference,
   and the curves), against the mean of the animals' truths over the units
@@ -52,7 +56,10 @@ from scipy.stats import norm
 
 __all__ = [
     "CURVES",
+    "DIFFERENCE",
     "GROUP",
+    "NO_SUMMARY",
+    "ONE_ANIMAL",
     "UNIT",
     "Z",
     "along_axis",
@@ -230,10 +237,33 @@ def with_truth(readings: pd.DataFrame, truth: pd.DataFrame) -> pd.DataFrame:
     return out.drop(columns="key")
 
 
+def _shares(out: pd.DataFrame, k: str, n: str, name: str) -> None:
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out[name] = out[k] / out[n]
+    out[f"{name}_low"], out[f"{name}_high"] = wilson(out[k], out[n])
+
+
+#: The keys of one reading of one data set: a unit's curve or value.
+_READING = ["response", "run_id", "seed", *GROUP, "animal", "session_date", "epoch"]
+
+
 def per_curve(joined: pd.DataFrame) -> pd.DataFrame:
     """One row per data set, unit, model, kind and term (a value is a curve of
-    one point): what each measure reads, on the points with data and (the
-    ``grid_`` columns) on the whole grid."""
+    one point), every reading kept: ``has_value`` (no ``why_no_value``),
+    ``truth_known`` (every point has a truth), ``truth_zero``, and what each
+    measure reads on the points with data (NaN for a reading with no point
+    with data: ``n_points`` NaN) and, in the ``grid_`` columns, on the whole
+    grid (NaN for a reading without a value)."""
+    base = (
+        joined.groupby(_READING, dropna=False)
+        .agg(
+            why_no_value=("why_no_value", "first"),
+            truth_known=("truth", lambda t: bool(t.notna().all())),
+            truth_zero=("truth", lambda t: bool(np.all(np.abs(t) < _ZERO))),
+        )
+        .reset_index()
+    )
+    base["has_value"] = base["why_no_value"] == ""
     j = joined[(joined["why_no_value"] == "") & joined["truth"].notna()].copy()
     j["err"] = j["estimate"] - j["truth"]
     j["excl_sim"] = (j["low"] > 0) | (j["high"] < 0)
@@ -242,11 +272,9 @@ def per_curve(joined: pd.DataFrame) -> pd.DataFrame:
     j["cover_pw"] = (j["pointwise_low"] <= j["truth"]) & (
         j["truth"] <= j["pointwise_high"]
     )
-    keys = ["response", "run_id", "seed", *GROUP, "animal", "session_date", "epoch"]
 
     def measures(part: pd.DataFrame) -> pd.DataFrame:
-        return part.groupby(keys, dropna=False).agg(
-            truth_zero=("truth", lambda t: bool(np.all(np.abs(t) < _ZERO))),
+        return part.groupby(_READING, dropna=False).agg(
             n_points=("truth", "size"),
             excl_sim=("excl_sim", "any"),
             excl_pointwise=("excl_pw", "any"),
@@ -260,90 +288,123 @@ def per_curve(joined: pd.DataFrame) -> pd.DataFrame:
 
     with_data = measures(j[j["has_data"]])
     grid = measures(j).add_prefix("grid_")
-    out = grid.join(with_data, how="left").reset_index()
-    out["truth_zero"] = out["grid_truth_zero"]
-    return out.drop(columns="grid_truth_zero")
+    out = base.join(grid, on=_READING).join(with_data, on=_READING)
+    for column in ("excl_sim", "excl_pointwise", "cover_whole"):
+        out[column] = out[column].astype(float)
+        out[f"grid_{column}"] = out[f"grid_{column}"].astype(float)
+    return out
 
 
-def _shares(out: pd.DataFrame, k: str, n: str, name: str) -> None:
-    out[name] = out[k] / out[n]
-    out[f"{name}_low"], out[f"{name}_high"] = wilson(out[k], out[n])
+def _counts(part: pd.DataFrame) -> pd.Series:
+    """Every reading of a group, counted by what it lacks: ``n_readings``;
+    ``n_no_value`` (a ``why_no_value``, also in :func:`no_value`);
+    ``n_no_truth`` (a value without a truth: a level whose unit has no bin
+    where it applies); ``n_no_points_with_data`` (a value with a truth and no
+    point with data: its ``grid_`` measures are kept); ``n`` (the readings
+    the measures are made on) and ``grid_n``."""
+    valued = part["has_value"]
+    return pd.Series(
+        {
+            "n_readings": len(part),
+            "n_no_value": int((~valued).sum()),
+            "n_no_truth": int((valued & ~part["truth_known"]).sum()),
+            "n_no_points_with_data": int(
+                (valued & part["truth_known"] & part["n_points"].isna()).sum()
+            ),
+            "n": int(part["n_points"].notna().sum()),
+            "grid_n": int(part["grid_n_points"].notna().sum()),
+        }
+    )
+
+
+def _grouped(curves: pd.DataFrame, extra: dict) -> pd.DataFrame:
+    if curves.empty:
+        counts = ["n_readings", "n_no_value", "n_no_truth", "n_no_points_with_data"]
+        return pd.DataFrame(columns=[*GROUP, *counts, "n", "grid_n", *extra])
+    groups = curves.groupby(GROUP, dropna=False)
+    counts = groups.apply(_counts, include_groups=False)
+    measured = groups.agg(**extra)
+    return counts.join(measured).reset_index()
 
 
 def exclusion(curves: pd.DataFrame) -> pd.DataFrame:
     """How often a band or an interval excludes zero, for the terms whose
-    truth is zero (module docstring)."""
-    null = curves[curves["truth_zero"] & curves["n_points"].notna()]
-    out = (
-        null.groupby(GROUP, dropna=False)
-        .agg(
-            n=("excl_sim", "size"),
-            n_excl_sim=("excl_sim", "sum"),
-            n_excl_pointwise=("excl_pointwise", "sum"),
-            mean_pointwise_share=("pointwise_share", "mean"),
-            grid_n_excl_sim=("grid_excl_sim", "sum"),
-        )
-        .reset_index()
+    truth is zero (module docstring); every reading counted (:func:`_counts`)."""
+    null = curves[curves["truth_zero"] & curves["truth_known"]]
+    out = _grouped(
+        null,
+        {
+            "n_excl_sim": ("excl_sim", "sum"),
+            "n_excl_pointwise": ("excl_pointwise", "sum"),
+            "mean_pointwise_share": ("pointwise_share", "mean"),
+            "grid_n_excl_sim": ("grid_excl_sim", "sum"),
+        },
     )
     _shares(out, "n_excl_sim", "n", "share_excl_sim")
     _shares(out, "n_excl_pointwise", "n", "share_excl_pointwise")
+    _shares(out, "grid_n_excl_sim", "grid_n", "grid_share_excl_sim")
     return out.assign(n_counts="data sets x units")
 
 
 def recovery(curves: pd.DataFrame) -> pd.DataFrame:
     """Bias, RMSE, coverage and, where the truth is not zero, detection, for
-    every term with a truth (module docstring)."""
-    known = curves[curves["n_points"].notna()]
-    out = (
-        known.groupby(GROUP, dropna=False)
-        .agg(
-            n=("bias", "size"),
-            truth_zero=("truth_zero", "all"),
-            bias=("bias", "mean"),
-            abs_bias_max=("abs_bias_max", "max"),
-            rmse=("sq_err", lambda s: float(np.sqrt(np.mean(s)))),
-            coverage_pointwise=("cover_pointwise", "mean"),
-            n_cover_whole=("cover_whole", "sum"),
-            n_detect=("excl_sim", "sum"),
-            grid_bias=("grid_bias", "mean"),
-            grid_rmse=("grid_sq_err", lambda s: float(np.sqrt(np.mean(s)))),
-            grid_n_cover_whole=("grid_cover_whole", "sum"),
-        )
-        .reset_index()
+    every term (module docstring); every reading counted (:func:`_counts`)."""
+    out = _grouped(
+        curves,
+        {
+            "truth_zero": ("truth_zero", "all"),
+            "bias": ("bias", "mean"),
+            "abs_bias_max": ("abs_bias_max", "max"),
+            "rmse": ("sq_err", lambda s: float(np.sqrt(np.mean(s)))),
+            "coverage_pointwise": ("cover_pointwise", "mean"),
+            "n_cover_whole": ("cover_whole", "sum"),
+            "n_detect": ("excl_sim", "sum"),
+            "grid_bias": ("grid_bias", "mean"),
+            "grid_rmse": ("grid_sq_err", lambda s: float(np.sqrt(np.mean(s)))),
+            "grid_n_cover_whole": ("grid_cover_whole", "sum"),
+        },
     )
     _shares(out, "n_cover_whole", "n", "coverage_whole")
+    _shares(out, "grid_n_cover_whole", "grid_n", "grid_coverage_whole")
     _shares(out, "n_detect", "n", "detection")
-    zero = out["truth_zero"].to_numpy()
+    zero = out["truth_zero"].to_numpy(dtype=bool)
     for column in ("n_detect", "detection", "detection_low", "detection_high"):
         out.loc[zero, column] = np.nan
     return out.assign(n_counts="data sets x units")
 
 
 def along_axis(joined: pd.DataFrame) -> pd.DataFrame:
-    """For each curve, at each point: whether it has data in any reading, the
-    truth, the mean estimate, bias, RMSE, pointwise coverage and the mean
-    half width of the simultaneous band over the data sets and units."""
-    j = joined[(joined["why_no_value"] == "") & (joined["reading"] != "values")]
+    """For each curve, at each point: the readings without a value
+    (``n_no_value``), and over those with one: whether the point has data
+    (``n_with_data``), the truth, the mean estimate, bias, RMSE, pointwise
+    coverage and the mean half width of the simultaneous band over the data
+    sets and units (``n``)."""
+    curves = joined[joined["reading"] != "values"]
+    no_value = (
+        curves.assign(missing=curves["why_no_value"] != "")
+        .groupby([*GROUP, "point"], dropna=False)["missing"]
+        .sum()
+        .rename("n_no_value")
+    )
+    j = curves[curves["why_no_value"] == ""]
     j = j.assign(
         err=j["estimate"] - j["truth"],
         cover=(j["pointwise_low"] <= j["truth"]) & (j["truth"] <= j["pointwise_high"]),
         half_width=(j["high"] - j["low"]) / 2,
     )
-    return (
-        j.groupby([*GROUP, "point"], dropna=False)
-        .agg(
-            n=("err", "size"),
-            n_with_data=("has_data", "sum"),
-            truth=("truth", "mean"),
-            estimate=("estimate", "mean"),
-            bias=("err", "mean"),
-            rmse=("err", lambda e: float(np.sqrt(np.mean(e**2)))),
-            coverage_pointwise=("cover", "mean"),
-            mean_band_half_width=("half_width", "mean"),
-        )
-        .reset_index()
-        .assign(n_counts="data sets x units")
+    measured = j.groupby([*GROUP, "point"], dropna=False).agg(
+        n=("err", "size"),
+        n_with_data=("has_data", "sum"),
+        truth=("truth", "mean"),
+        estimate=("estimate", "mean"),
+        bias=("err", "mean"),
+        rmse=("err", lambda e: float(np.sqrt(np.mean(e**2)))),
+        coverage_pointwise=("cover", "mean"),
+        mean_band_half_width=("half_width", "mean"),
     )
+    out = no_value.to_frame().join(measured).reset_index()
+    out["n"] = out["n"].fillna(0).astype(int)
+    return out.assign(n_counts="data sets x units")
 
 
 def no_value(joined: pd.DataFrame) -> pd.DataFrame:
@@ -367,27 +428,45 @@ def _summary_truth(joined: pd.DataFrame) -> pd.DataFrame:
     """The truth over the animals of each model, kind, term and point: the
     mean over the animals of each animal's mean truth over its units with a
     value (the units the summaries use); for the values, also the difference
-    SWR minus No SWR."""
+    SWR minus No SWR, over the units where both kinds have a value (as
+    ``visit_rate_statistics.summarize_estimands`` takes it)."""
     keys = ["model", "fit_by", "kind", "reading", "name", "past_kind"]
     j = joined[joined["why_no_value"] == ""].assign(key=_point(joined))
     per_animal = j.groupby([*keys, "key", "animal"], dropna=False)["truth"].mean()
     out = per_animal.groupby([*keys, "key"], dropna=False).mean().reset_index()
-    values = out[out["reading"] == "values"]
-    wide = values.pivot_table(
-        index=["model", "fit_by", "reading", "name", "past_kind", "key"],
-        columns="kind",
-        values="truth",
-    )
+    unit = ["model", "fit_by", "reading", "name", "past_kind", "key", *UNIT[:3]]
+    values = j[(j["reading"] == "values") & j["kind"].isin(["SWR", "No SWR"])]
+    wide = values.pivot_table(index=unit, columns="kind", values="truth")
     if {"SWR", "No SWR"} <= set(wide.columns):
-        diff = (wide["SWR"] - wide["No SWR"]).rename("truth").reset_index()
-        out = pd.concat([out, diff.assign(kind="SWR minus No SWR")], ignore_index=True)
+        both = wide.dropna(subset=["SWR", "No SWR"])
+        diff = (both["SWR"] - both["No SWR"]).rename("truth").reset_index()
+        diff = (
+            diff.groupby([*unit[:-2]], dropna=False)["truth"]
+            .mean()
+            .groupby(unit[:-3], dropna=False)
+            .mean()
+            .reset_index()
+        )
+        out = pd.concat([out, diff.assign(kind=DIFFERENCE)], ignore_index=True)
     return out
+
+
+#: The kind of the difference of the kinds' values over the animals.
+DIFFERENCE = "SWR minus No SWR"
 
 
 def over_animals(run: Path, record: dict, joined: pd.DataFrame) -> pd.DataFrame:
     """The summaries over the animals joined to their truth
     (:func:`_summary_truth`): one row per model, kind (and the difference of
-    the kinds' values), term and point."""
+    the kinds' values), term and point, with the units without a value
+    (``n_units_without_value``) and the animals (``n_animals``).
+
+    Raises
+    ------
+    ValueError
+        If a summary row with an estimate has no truth (but a level whose
+        units have no bin where it applies).
+    """
     parts = []
     summaries = Path(run) / "summaries"
     for path in sorted(summaries.glob("values__over_animals__*__*.parquet")):
@@ -426,8 +505,10 @@ def over_animals(run: Path, record: dict, joined: pd.DataFrame) -> pd.DataFrame:
         "low",
         "high",
         "has_data",
+        "n_animals",
+        "n_units_without_value",
     ]
-    s = pd.concat([p[columns] for p in parts], ignore_index=True)
+    s = pd.concat([p.reindex(columns=columns) for p in parts], ignore_index=True)
     s = s.assign(key=_point(s))
     truth = _summary_truth(joined)
     out = s.merge(
@@ -435,53 +516,108 @@ def over_animals(run: Path, record: dict, joined: pd.DataFrame) -> pd.DataFrame:
         on=["model", "fit_by", "kind", "reading", "name", "past_kind", "key"],
         how="left",
     ).drop(columns="key")
+    missing = (
+        out["truth"].isna()
+        & np.isfinite(out["estimate"].astype(float))
+        & ~((out["reading"] == "values") & out["name"].str.endswith("_applies"))
+    )
+    if missing.any():
+        first = out.loc[missing].iloc[0]
+        raise ValueError(
+            f"{run}: {int(missing.sum())} summary row(s) have no truth, the first "
+            f"{first['kind']} {first['model']} {first['fit_by']} {first['reading']} "
+            f"{first['name']} {first['past_kind']} at {first['point']}"
+        )
     return out.assign(**record)
+
+
+#: Why a reading over the animals has no measure.
+ONE_ANIMAL = "one animal: no interval over animals"
+NO_SUMMARY = "no summary row"
 
 
 def over_animals_measures(s: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Exclusion of zero (truth zero) and recovery with detection over the
-    animals, on the points with data; ``n`` counts data sets."""
-    s = s[np.isfinite(s["estimate"]) & np.isfinite(s["low"]) & s["truth"].notna()]
-    s = s[s["has_data"]].copy()
-    if s.empty:  # one animal: no interval over animals
-        return pd.DataFrame(), pd.DataFrame()
+    animals, on the points with data; ``n`` counts data sets. Every summary
+    reading is counted: ``n_readings``, ``n_no_estimate`` (no value over the
+    animals), ``n_no_interval`` (a value but no interval: one animal),
+    ``n_no_points_with_data``, and ``reason`` names why a group has no
+    measure (:data:`ONE_ANIMAL`); ``n_units_without_value`` sums the units
+    the summaries left out."""
+    if s.empty:
+        empty = pd.DataFrame({"reason": [NO_SUMMARY], "n": [0]})
+        return empty, empty.copy()
+    s = s.copy()
+    estimate = s["estimate"].astype(float)
+    low = s["low"].astype(float)
+    s["usable"] = np.isfinite(estimate) & np.isfinite(low) & s["has_data"]
     s["excl"] = (s["low"] > 0) | (s["high"] < 0)
     s["cover"] = (s["low"] <= s["truth"]) & (s["truth"] <= s["high"])
     s["err"] = s["estimate"] - s["truth"]
-    curve = (
-        s.groupby(["seed", *GROUP], dropna=False)
-        .agg(
-            truth_zero=("truth", lambda t: bool(np.all(np.abs(t) < _ZERO))),
-            excl=("excl", "any"),
-            cover=("cover", "all"),
-            bias=("err", "mean"),
-            sq_err=("err", lambda e: float(np.mean(e**2))),
+    keys = ["seed", *GROUP]
+    reading = s.groupby(keys, dropna=False).agg(
+        has_estimate=("estimate", lambda e: bool(np.isfinite(e.astype(float)).any())),
+        has_interval=("low", lambda e: bool(np.isfinite(e.astype(float)).any())),
+        has_data=("usable", "any"),
+        units_without_value=("n_units_without_value", "max"),
+        truth_zero=("truth", lambda t: bool(np.all(np.abs(t) < _ZERO))),
+    )
+    u = s[s["usable"]]
+    measured = u.groupby(keys, dropna=False).agg(
+        excl=("excl", "any"),
+        cover=("cover", "all"),
+        bias=("err", "mean"),
+        sq_err=("err", lambda e: float(np.mean(e**2))),
+    )
+    curve = reading.join(measured).reset_index()
+    curve["excl"] = curve["excl"].astype(float)
+    curve["cover"] = curve["cover"].astype(float)
+
+    def counted(part: pd.DataFrame) -> pd.Series:
+        no_estimate = ~part["has_estimate"]
+        no_interval = part["has_estimate"] & ~part["has_interval"]
+        n = int(part["excl"].notna().sum())
+        return pd.Series(
+            {
+                "n_readings": len(part),
+                "n_no_estimate": int(no_estimate.sum()),
+                "n_no_interval": int(no_interval.sum()),
+                "n_no_points_with_data": int(
+                    (part["has_interval"] & part["excl"].isna()).sum()
+                ),
+                "n": n,
+                "n_units_without_value": float(part["units_without_value"].sum()),
+                "reason": ONE_ANIMAL if n == 0 and no_interval.any() else "",
+            }
         )
-        .reset_index()
-    )
-    null = (
-        curve[curve["truth_zero"]]
-        .groupby(GROUP, dropna=False)
-        .agg(n=("excl", "size"), n_excl=("excl", "sum"))
-        .reset_index()
-    )
+
+    def grouped(part: pd.DataFrame, extra: dict) -> pd.DataFrame:
+        if part.empty:
+            return pd.DataFrame(columns=[*GROUP, "n", "reason", *extra])
+        groups = part.groupby(GROUP, dropna=False)
+        return (
+            groups.apply(counted, include_groups=False)
+            .join(groups.agg(**extra))
+            .reset_index()
+        )
+
+    null = grouped(curve[curve["truth_zero"]], {"n_excl": ("excl", "sum")})
     _shares(null, "n_excl", "n", "share_excl")
-    rec = (
-        curve.groupby(GROUP, dropna=False)
-        .agg(
-            n=("bias", "size"),
-            truth_zero=("truth_zero", "all"),
-            bias=("bias", "mean"),
-            rmse=("sq_err", lambda e: float(np.sqrt(np.mean(e)))),
-            n_cover=("cover", "sum"),
-            n_detect=("excl", "sum"),
-        )
-        .reset_index()
+    rec = grouped(
+        curve,
+        {
+            "truth_zero": ("truth_zero", "all"),
+            "bias": ("bias", "mean"),
+            "rmse": ("sq_err", lambda e: float(np.sqrt(np.mean(e)))),
+            "n_cover": ("cover", "sum"),
+            "n_detect": ("excl", "sum"),
+        },
     )
     _shares(rec, "n_cover", "n", "coverage")
     _shares(rec, "n_detect", "n", "detection")
+    zero = rec["truth_zero"].to_numpy(dtype=bool)
     for column in ("n_detect", "detection", "detection_low", "detection_high"):
-        rec.loc[rec["truth_zero"].to_numpy(), column] = np.nan
+        rec.loc[zero, column] = np.nan
     return null.assign(n_counts="data sets"), rec.assign(n_counts="data sets")
 
 
@@ -511,8 +647,9 @@ def tables(runs: list[Path]) -> dict[str, pd.DataFrame]:
         "per_data_set": curves,
     }
     summaries = [s for s in summaries if len(s)]
-    if summaries:
-        null, rec = over_animals_measures(pd.concat(summaries, ignore_index=True))
-        out["over_animals_exclusion"] = null
-        out["over_animals_recovery"] = rec
+    null, rec = over_animals_measures(
+        pd.concat(summaries, ignore_index=True) if summaries else pd.DataFrame()
+    )
+    out["over_animals_exclusion"] = null
+    out["over_animals_recovery"] = rec
     return out
