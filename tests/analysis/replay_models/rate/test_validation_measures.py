@@ -170,6 +170,7 @@ def test_detection_is_counted_where_the_effect_is_planted(tmp_path):
     rec = vm.tables(runs)["recovery"].set_index("reading").loc["values"]
     assert rec["n_detect"] == 2  # 0.9 and 0.5 exclude 0 with se 0.2; 0.1 does not
     assert rec["detection"] == pytest.approx(2 / 3)
+    assert rec["truth_mean"] == pytest.approx(0.4)
     assert rec["bias"] == pytest.approx(np.mean([0.5, 0.1, -0.3]))
     assert vm.tables(runs)["exclusion"].empty
 

@@ -260,6 +260,7 @@ def per_curve(joined: pd.DataFrame) -> pd.DataFrame:
             why_no_value=("why_no_value", "first"),
             truth_known=("truth", lambda t: bool(t.notna().all())),
             truth_zero=("truth", lambda t: bool(np.all(np.abs(t) < _ZERO))),
+            truth_mean=("truth", "mean"),
         )
         .reset_index()
     )
@@ -361,11 +362,14 @@ def exclusion(curves: pd.DataFrame) -> pd.DataFrame:
 
 def recovery(curves: pd.DataFrame) -> pd.DataFrame:
     """Bias, RMSE, coverage and, where the truth is not zero, detection, for
-    every term (module docstring); every reading counted (:func:`_counts`)."""
+    every term (module docstring), with the mean truth over the readings
+    (``truth_mean``, over the points of a curve); every reading counted
+    (:func:`_counts`)."""
     out = _grouped(
         curves,
         {
             "truth_zero": ("truth_zero", "all"),
+            "truth_mean": ("truth_mean", "mean"),
             "bias": ("bias", "mean"),
             "abs_bias_max": ("abs_bias_max", "max"),
             "rmse": ("sq_err", lambda s: float(np.sqrt(np.mean(s)))),

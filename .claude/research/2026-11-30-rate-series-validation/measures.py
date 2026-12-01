@@ -12,7 +12,10 @@ and the paired comparison of the event rule on and off
 draws, the rule's drop the only difference), the estimate with the rule on
 less the estimate with it off, of ``rew`` and of each point of the history
 curves, per model, kind and unit of the fit: each data set's mean over its
-units, then the mean and the SD over the data sets. Nothing is fitted.
+units, then the mean and the SD over the data sets; and the fitted history
+curves less their truth (``<out>/history_gap.csv`` along the lag,
+``<out>/history_gap_at_lags.csv`` at 0.1, 0.3, 1 and 3 s). Nothing is
+fitted.
 
 Runs are given as folders (``--runs``) or as a run list and a status folder
 (``--run-list``, ``--status``, ``--root``: the lines ``<scenario> <seed>
@@ -149,6 +152,65 @@ def event_rule_paired(runs: list[Path]) -> pd.DataFrame:
     )
 
 
+#: The lags (s) of the history gap's short table.
+GAP_LAGS_S = (0.1, 0.3, 1.0, 3.0)
+
+
+def history_gap(runs: list[Path]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The fitted history curves less their truth, per scenario, model, kind,
+    unit of the fit, past event's kind and lag: each data set's mean over its
+    units (with a value) of the estimate less the truth, then the mean and
+    the SD over the data sets, on the log scale and as a rate ratio
+    (``exp``); and the same read at :data:`GAP_LAGS_S` (linear on log lag
+    between the grid's points)."""
+    keys = ["scenario", "model", "kind", "fit_by", "past_kind", "point"]
+    parts = []
+    for run in runs:
+        record = vm.run_record(run)
+        joined = vm.with_truth(vm.unit_readings(run), _truth_of(run)).assign(**record)
+        h = joined[
+            (joined["reading"] == "history_curves") & (joined["why_no_value"] == "")
+        ]
+        h = h.assign(gap=h["estimate"] - h["truth"])
+        per = h.groupby([*keys, "seed"], dropna=False).agg(
+            gap=("gap", "mean"), n_units=("gap", "size")
+        )
+        parts.append(per.reset_index())
+    if not parts:
+        return pd.DataFrame(), pd.DataFrame()
+    table = pd.concat(parts, ignore_index=True)
+    curve = (
+        table.groupby(keys, dropna=False)
+        .agg(
+            n_data_sets=("seed", "size"),
+            n_units=("n_units", "sum"),
+            mean_gap=("gap", "mean"),
+            sd_gap_over_data_sets=("gap", "std"),
+        )
+        .reset_index()
+    )
+    curve["rate_ratio_of_gap"] = np.exp(curve["mean_gap"])
+    rows = []
+    for key, part in curve.groupby(keys[:-1], dropna=False):
+        part = part.sort_values("point")
+        x = np.log(part["point"].to_numpy())
+        for lag in GAP_LAGS_S:
+            gap = float(np.interp(np.log(lag), x, part["mean_gap"]))
+            sd = float(np.interp(np.log(lag), x, part["sd_gap_over_data_sets"]))
+            rows.append(
+                {
+                    **dict(zip(keys[:-1], key, strict=True)),
+                    "lag_s": lag,
+                    "mean_gap": gap,
+                    "sd_gap_over_data_sets": sd,
+                    "rate_ratio_of_gap": float(np.exp(gap)),
+                    "n_data_sets": int(part["n_data_sets"].max()),
+                    "n_units": int(part["n_units"].max()),
+                }
+            )
+    return curve, pd.DataFrame(rows)
+
+
 def _truth_of(run: Path) -> pd.DataFrame:
     return pd.concat(
         [pd.read_parquet(p) for p in sorted((Path(run) / "truth").glob("*.parquet"))]
@@ -193,9 +255,12 @@ def main() -> None:
                 table.insert(0, "response", "simulated (every data set)")
             table.to_csv(folder / f"{name}.csv", index=False)
         print(f"{scenario}: {len(good)} data sets", flush=True)
+    gap, gap_at = history_gap(usable)
     for name, table in (
         ("event_rule_drop", event_rule_drop(usable)),
         ("event_rule_paired", event_rule_paired(usable)),
+        ("history_gap", gap),
+        ("history_gap_at_lags", gap_at),
     ):
         table.to_csv(args.out / f"{name}.csv", index=False)
     pd.DataFrame(refused, columns=["run", "reason"]).to_csv(
