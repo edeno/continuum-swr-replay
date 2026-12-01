@@ -222,19 +222,25 @@ starts by well differed by up to about 9 standard errors within an animal.
   `at_well_0` to `at_well_5`), each with the weak penalty (SD 2), and no reference well. With each
   session's own baseline the six columns sum to the baselines' columns, so the likelihood does not see
   the levels' mean; the weak penalty, the same on each level, sets it to zero (exactly, when every well
-  has its level in the unit). So a session's baseline is the rate at the mean of the wells, and a level
+  has its level in the unit). A level
   is read as the well's deviation from the mean of the unit's wells with a level, each well once: the
   log rate ratio of a bin at that well against the mean over the wells, the other terms equal
   (`visit_rate_statistics.WELL_LEVEL_ESTIMANDS`, `well_level_<well>`, with the SE of that contrast).
   The levels are fitted per unit (an animal; a day).
 - A well with fewer than five visits in a unit is left out by the support rule (`left_out`
-  `support`); its rows stay, at level 0, and the other wells are read against their own mean
+  `support`); its rows stay in the fit with no column of their own, so that well becomes the reference
+  of the raw well coefficients and the session baselines fit its rows; the readings are still right,
+  because they are re-centered on the unit's wells with a level (nothing reads the baselines)
   (`why_no_value` `coefficient left out: support: at_well_<well>` for the well left out). A unit with
   fewer than two wells with a level has no reading.
 - How much the wells differ in a unit: the SD of its levels over its wells with a level, each well once
-  (population SD; `WELL_SD`, `well_sd`). It has no variance: its interval is that over the animals. Its
-  noise floor is above zero (simulation: with nothing planted it was 0.033, about the levels' SE;
-  `test_well_term.py::test_planted_well_levels_are_recovered_with_calibrated_intervals`).
+  (population SD; `WELL_SD`, `well_sd`). It has no variance: its interval is that over the animals. The
+  SD is biased upward by estimation noise: E[`well_sd`^2] is the true SD squared plus
+  `well_sd_noise_floor` squared, the floor being sqrt(mean(diag(C V C'))) over the unit's wells with a
+  level (`WELL_SD_NOISE_FLOOR`). The floor is read beside `well_sd` and is not subtracted from it. It
+  differs by unit: about 0.1 at the day unit and about 0.03 at the animal unit (the reviewer's estimate
+  from the real event counts, 2026-12-01, not a fitted result; simulation with nothing planted at the
+  animal scale: 0.033), so a spread over days and an animal's value are not compared without it.
 - The readings: in `values` (`unit_estimands`, every scale: per SD over the bins and per raw unit are
   the same for a 0/1 column, and there is no visit SD, as for `rew`), over the animals for each kind and
   their difference (`summarize_estimands`) and the spread over days. The wells are the same six ports in
