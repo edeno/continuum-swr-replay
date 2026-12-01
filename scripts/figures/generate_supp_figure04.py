@@ -3,10 +3,12 @@
 effects on the rate of SWR and No SWR events at the wells, from the stored
 summaries of the rate series run Figure 4 reads.
 
-Drawn as Figure 4 is (``generate_figure04.py``): rate ratios on log axes, SWR
-and No SWR events overlaid, a thin line for each animal, the mean over the
-animals and its 95 % band over the animals, each animal fit's coefficient with
-its 95 % interval and the value over the animals. Nothing is fitted here.
+Drawn as Figure 4 is (``generate_figure04.py``): rate ratios on log axes, No
+SWR and SWR events overlaid, a thin line for each animal, the mean over the
+animals and its 95 % band over the animals; for a coefficient, a dot per animal
+(No SWR, SWR, and each animal's SWR value less its No SWR value) and the
+summary over the animals with its 95 % interval. The kinds are named above the
+panels with their numbers of events. Nothing is fitted here.
 
     a — the change of the time course of a visit with reward (the model with
         every term).
@@ -19,7 +21,7 @@ its 95 % interval and the value over the animals. Nothing is fitted here.
     e — during a stay in a patch, by the visits since the patch switch (the
         model with every term).
 
-The key has a cell of its own. The figure saves beside itself what it read
+The figure saves beside itself what it read
 (``supp_figure04.provenance.json``).
 
 Usage
@@ -49,11 +51,11 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
     JOINT,
-    KEY,
     cell_axes,
     draw_both_kinds,
-    draw_key,
+    draw_kind_legend,
     draw_values,
+    events_by_kind,
     figure_record,
     grid_figure,
     letter_panels,
@@ -61,6 +63,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     over_animals,
     ratio_axis,
     read_summaries,
+    set_title,
     values_over_animals,
 )
 
@@ -75,12 +78,13 @@ PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
 
 LAYOUT = (
     ("reward_time_course", "value", "uncertainty"),
-    ("rule_change", "patch_stay", KEY),
+    ("rule_change", "patch_stay"),
 )
-"""The figure's rows, each three cells left to right; the panels are lettered
-in reading order, the key's cell left out."""
+"""The figure's rows, each its panels left to right; the panels are lettered
+in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
 
 TABLES = (
+    "plain_rates",
     "values",
     values_over_animals(VALUE_ONLY),
     values_over_animals(JOINT),
@@ -104,35 +108,35 @@ def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
 
 def draw_reward_time_course(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
-    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "time since arrival (s)")
+    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
     ratio_axis(ax, 0.2, 6, [0.3, 1, 3])
-    ax.set_title("Change of the time course\nwith reward")
+    set_title(ax, "Change of the time course\nwith reward")
 
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_values(ax, tables, vr.VALUE, "per_visit_sd", VALUE_ONLY)
-    ratio_axis(ax, 0.82, 1.12, [0.85, 0.9, 1, 1.1], "rate ratio\nper SD of value")
-    ax.set_title("Value\n(value-only model)")
+    ratio_axis(ax, 0.82, 1.12, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of value")
+    set_title(ax, "Value\n(value-only model)")
 
 
 def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", JOINT)
-    ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "rate ratio\nper SD of uncertainty")
-    ax.set_title("Uncertainty\n(model with every term)")
+    ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
+    set_title(ax, "Uncertainty\n(model with every term)")
 
 
 def draw_rule_change(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_both_kinds(ax, tables, RULE_CHANGE, "trials_since_block_change")
-    ax.set_xlabel("trials since a rule change")
+    ax.set_xlabel("Trials since a rule change")
     ratio_axis(ax, 0.5, 2, [0.5, 0.75, 1, 1.5, 2])
-    ax.set_title("After a rule change")
+    set_title(ax, "After a rule change")
 
 
 def draw_patch_stay(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_both_kinds(ax, tables, PATCH_STAY, "visits_since_patch_entry")
-    ax.set_xlabel("visits since a patch switch")
+    ax.set_xlabel("Visits since a patch switch")
     ratio_axis(ax, 0.4, 2.2, [0.5, 0.75, 1, 1.5, 2])
-    ax.set_title("During a stay in a patch")
+    set_title(ax, "During a stay in a patch")
 
 
 DRAW = {
@@ -152,7 +156,7 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     """Draw the figure from :func:`read_inputs`'s tables, laid out by
-    :data:`LAYOUT`, its letters placed and its placement checked.
+    :data:`LAYOUT`, the kinds named above the panels, its letters placed and its placement checked.
 
     Raises
     ------
@@ -163,7 +167,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     fig, axes = grid_figure(LAYOUT)
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
-    draw_key(axes[KEY], int(tables[values_over_animals(JOINT)]["n_animals"].max()))
+    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     letter_panels(fig, axes, LAYOUT)
     return fig
 

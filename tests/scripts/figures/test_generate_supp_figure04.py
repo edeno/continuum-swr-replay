@@ -58,7 +58,14 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     assert sorted(letters) == list("abcde")
     assert letters["a"][1] == letters["b"][1] == letters["c"][1] > letters["d"][1]
     assert letters["d"][1] == letters["e"][1]
-    assert letters["a"][0] == letters["d"][0] < letters["b"][0] == letters["e"][0]
+    assert letters["a"][0] == letters["d"][0] < letters["b"][0] < letters["c"][0]
+    assert letters["d"][0] < letters["e"][0]
+    assert drawn.get_figwidth() == 6.5
+    (legend,) = drawn.legends
+    assert [t.get_text() for t in legend.get_texts()] == [
+        "No SWR (n = 60 events)",
+        "SWR (n = 600 events)",
+    ]
     check_journal_limits(drawn)
 
 

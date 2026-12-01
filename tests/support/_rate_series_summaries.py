@@ -76,12 +76,22 @@ def _curve_tables(
 def _values(estimands: list[tuple[str, str, str]]) -> dict[str, pd.DataFrame]:
     """Each animal's value of each (estimand, scale, model) and kind, and the
     summaries over the animals by model. Animal ``i`` of estimand ``e`` and
-    kind ``k`` has ``0.05 (e + 1) (i + 1) - 0.1 k`` with SE ``0.02 (i + 1)``."""
+    kind ``k`` has ``0.05 (e + 1) (i + 1) (k + 1) - 0.1 k`` with SE ``0.02``.
+    The summary of a kind is the mean of its animals' values, and of the
+    difference the mean of each animal's SWR value less its No SWR value, as
+    ``summarize_estimands`` forms them; its interval is -0.1 to +0.15 about
+    it."""
     units, over = [], {}
     for e, (estimand, scale, model) in enumerate(estimands):
+        by_kind = {}
         for k, kind in enumerate(KINDS):
+            by_kind[kind] = 0.05 * (e + 1) * (np.arange(len(ANIMALS)) + 1) * (k + 1)
+            by_kind[kind] -= 0.1 * k
             for i, animal in enumerate(ANIMALS):
-                for fit_by, settings in (("animal", SETTINGS), ("day", DAY_SETTINGS)):
+                for fit_by, settings, shift in (
+                    ("animal", SETTINGS, 0.0),
+                    ("day", DAY_SETTINGS, 2.0),
+                ):
                     units.append(
                         {
                             "animal": animal,
@@ -91,19 +101,24 @@ def _values(estimands: list[tuple[str, str, str]]) -> dict[str, pd.DataFrame]:
                             "model": model,
                             "estimand_id": estimand,
                             "scale": scale,
-                            "estimate": 0.05 * (e + 1) * (i + 1) - 0.1 * k,
-                            "se": 0.02 * (i + 1),
+                            "estimate": by_kind[kind][i] + shift,
+                            "se": 0.02,
                         }
                     )
-        for t, tested in enumerate(("SWR", "No SWR", "SWR minus No SWR")):
+        means = {
+            "SWR": by_kind["SWR"].mean(),
+            "No SWR": by_kind["No SWR"].mean(),
+            "SWR minus No SWR": (by_kind["SWR"] - by_kind["No SWR"]).mean(),
+        }
+        for tested, mean in means.items():
             over.setdefault(model, []).append(
                 {
                     "estimand_id": estimand,
                     "scale": scale,
                     "tested": tested,
-                    "estimate": 0.07 * (e + 1) - 0.05 * t,
-                    "low": 0.07 * (e + 1) - 0.05 * t - 0.1,
-                    "high": 0.07 * (e + 1) - 0.05 * t + 0.15,
+                    "estimate": mean,
+                    "low": mean - 0.1,
+                    "high": mean + 0.15,
                     "n_animals": len(ANIMALS),
                 }
             )
@@ -111,6 +126,19 @@ def _values(estimands: list[tuple[str, str, str]]) -> dict[str, pd.DataFrame]:
     for model, rows in over.items():
         tables[f"values__over_animals__animal__{model}"] = pd.DataFrame(rows)
     return tables
+
+
+def _plain_rates() -> pd.DataFrame:
+    """Events of each kind by unit: animal ``i`` has ``100 (i + 1)`` SWR and
+    ``10 (i + 1)`` No SWR events (600 and 60 in all); the day units count
+    the same events again."""
+    rows = [
+        {"animal": animal, "fit_by": fit_by, "kind": kind, "events": n * (i + 1)}
+        for i, animal in enumerate(ANIMALS)
+        for fit_by in ("animal", "day")
+        for kind, n in (("SWR", 100), ("No SWR", 10))
+    ]
+    return pd.DataFrame(rows)
 
 
 def _drops(points: np.ndarray) -> pd.DataFrame:
@@ -193,6 +221,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             ]
         ),
         "event_rule_drop": _drops(leaving),
+        "plain_rates": _plain_rates(),
     }
     # The leaving clock's curves, in the same table as the arrival clock's.
     leaving_tables = _curve_tables(
@@ -260,48 +289,55 @@ def assert_curve(ax, tables, name, point, kind, model="joint", **where) -> None:
             assert np.isclose(vertices, [x, y]).all(axis=1).any(), (kind, x, y)
 
 
-def errorbars(ax, gid: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The points of the error bars ``gid`` of ``ax`` and their bars' ends:
+def errorbar(ax, gid: str) -> tuple[float, float, float]:
+    """The point of the error bar ``gid`` of ``ax`` and its bar's ends:
     ``(y, low, high)``."""
     (container,) = [c for c in ax.containers if c.lines[0].get_gid() == gid]
-    y = np.asarray(container.lines[0].get_ydata(), dtype=float)
-    segments = np.asarray(container.lines[2][0].get_segments())
-    return y, segments[:, 0, 1], segments[:, 1, 1]
+    y = float(np.asarray(container.lines[0].get_ydata(), dtype=float)[0])
+    ((_, low), (_, high)) = container.lines[2][0].get_segments()[0]
+    return y, float(low), float(high)
+
+
+def dots(ax, gid: str) -> np.ndarray:
+    """The y of the dots ``gid`` of ``ax``."""
+    (collection,) = [c for c in ax.collections if c.get_gid() == gid]
+    return np.asarray(collection.get_offsets(), dtype=float)[:, 1]
 
 
 def assert_values(ax, tables, estimand, scale, model) -> None:
-    """``ax`` draws each animal's value of the coefficient, in the three
-    groups, at ``exp(estimate)`` with its interval ``exp(estimate -+ 1.96
-    se)``, and the summary over the animals at ``exp(estimate)`` from
-    ``exp(low)`` to ``exp(high)``."""
+    """``ax`` draws, for No SWR, SWR and their difference, a dot per animal at
+    ``exp`` of its value (of the difference, its SWR value less its No SWR
+    value) and the summary at ``exp(estimate)`` from ``exp(low)`` to
+    ``exp(high)``; and the summary is the mean of the dots on the log scale,
+    so the dots and the summary are one estimand."""
     values = tables["values"]
     over = tables[f"values__over_animals__animal__{model}"]
-    for kind, tested in (
-        ("SWR", "SWR"),
-        ("No SWR", "No SWR"),
-        ("SWR given an event", "SWR minus No SWR"),
-    ):
+
+    def animals(kind):
         rows = values[
             (values["kind"] == kind)
             & (values["model"] == model)
             & (values["fit_by"] == "animal")
             & (values["estimand_id"] == estimand)
             & (values["scale"] == scale)
-        ].sort_values("animal")
-        y, low, high = errorbars(ax, f"{kind}|animals")
-        np.testing.assert_allclose(y, np.exp(rows["estimate"]))
-        np.testing.assert_allclose(
-            low, np.exp(rows["estimate"] - 1.959964 * rows["se"]), rtol=1e-6
-        )
-        np.testing.assert_allclose(
-            high, np.exp(rows["estimate"] + 1.959964 * rows["se"]), rtol=1e-6
-        )
+        ]
+        return rows.set_index("animal")["estimate"].sort_index().to_numpy()
+
+    expected = {
+        "No SWR": animals("No SWR"),
+        "SWR": animals("SWR"),
+        "SWR minus No SWR": animals("SWR") - animals("No SWR"),
+    }
+    for tested, logs in expected.items():
+        drawn = dots(ax, f"{tested}|animals")
+        np.testing.assert_allclose(np.sort(drawn), np.sort(np.exp(logs)))
         (row,) = over[
             (over["estimand_id"] == estimand)
             & (over["scale"] == scale)
             & (over["tested"] == tested)
         ].itertuples()
-        y, low, high = errorbars(ax, f"{tested}|over animals")
+        y, low, high = errorbar(ax, f"{tested}|over animals")
         np.testing.assert_allclose(
-            [y[0], low[0], high[0]], np.exp([row.estimate, row.low, row.high])
+            [y, low, high], np.exp([row.estimate, row.low, row.high])
         )
+        np.testing.assert_allclose(np.log(drawn).mean(), np.log(y), atol=1e-12)

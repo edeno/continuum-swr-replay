@@ -26,7 +26,6 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 )
 from scripts.figures import generate_figure04 as figure  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
-    ANIMALS,
     artist,
     assert_curve,
     assert_values,
@@ -62,17 +61,38 @@ def _ax(fig, panel):
 def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     drawn,
 ):
+    """Two rows of four panels, no empty cell; the letters of a row at one
+    height and of a column at one left edge; the saved size within the
+    journal's and as wide as the other figures (6.5 in)."""
     letters = {
         t.get_text(): t.get_position() for t in drawn.texts if len(t.get_text()) == 1
     }
     assert sorted(letters) == list("abcdefgh")
-    for row in ("abc", "de", "fgh"):
+    for row in ("abcd", "efgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["a"][1] > letters["d"][1] > letters["f"][1]
-    for column in ("adf", "beg", "ch"):
+    assert letters["a"][1] > letters["e"][1]
+    for column in ("ae", "bf", "cg", "dh"):
         assert len({letters[k][0] for k in column}) == 1, column
-    assert letters["a"][0] < letters["b"][0] < letters["c"][0]
+    assert letters["a"][0] < letters["b"][0] < letters["c"][0] < letters["d"][0]
+    assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+
+
+def test_the_kinds_are_named_above_the_panels_with_their_events(drawn):
+    """One strip, No SWR first, each kind's events summed over the animal
+    units of ``plain_rates`` (60 and 600), as Figure 3's legend."""
+    (legend,) = drawn.legends
+    assert [t.get_text() for t in legend.get_texts()] == [
+        "No SWR (n = 60 events)",
+        "SWR (n = 600 events)",
+    ]
+    assert not [ax for ax in drawn.axes if ax.get_legend()]
+
+
+def test_labels_start_with_a_capital(drawn):
+    for ax in drawn.axes:
+        for text in (ax.get_xlabel(), ax.get_ylabel(), ax.get_title()):
+            assert not text or text[0].isupper() or text[0].isdigit(), text
 
 
 def test_the_reward_panel_draws_each_animal_and_the_summary(drawn, tables):
@@ -104,7 +124,7 @@ def test_a_curve_panel_draws_both_kinds_of_the_model_with_every_term(
 def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
     """The dashed line of each kind is ``exp`` of the mean over the animals of
     their centered drops (made up as ``-(i + 1)(k + 1) x``: the mean over
-    three animals is ``-2 (k + 1) x``)."""
+    three animals is ``-2 (k + 1) x``), named in the panel."""
     ax = _ax(drawn, "leaving")
     for k, kind in enumerate(("SWR", "No SWR")):
         line = artist(ax, f"{kind}|event rule")
@@ -112,11 +132,12 @@ def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
         x = np.asarray(line.get_xdata())
         np.testing.assert_allclose(line.get_ydata(), np.exp(-2 * (k + 1) * x))
         assert len(x) == 8
+    assert "Dashed: event rule alone" in [t.get_text() for t in ax.texts]
 
 
 def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
-    """Panel h: the odds of a SWR event after a SWR event and after a No SWR
-    event, each in the color of the past event's kind."""
+    """Panel h: the odds of a SWR event after a No SWR event and after a SWR
+    event, each in the color of the past event's kind and named in it."""
     ax = _ax(drawn, "next_kind")
     for past in ("SWR", "No SWR"):
         rows = tables["history_curves__over_animals__animal"]
@@ -130,14 +151,11 @@ def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
             and a.get_color() == COLORS[past]
         ]
         np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
-    assert ax.get_ylabel() == "odds ratio of a SWR event"
-
-
-def test_the_key_names_the_animals(drawn):
-    (legend,) = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
-    labels = [t.get_text() for t in legend.get_texts()]
-    assert f"95 % band over\nthe {len(ANIMALS)} animals" in labels
-    assert "drop expected from the\nevent rule alone (c)" in labels
+    assert ax.get_ylabel() == "Odds ratio of\na SWR event"
+    assert [t.get_text() for t in ax.texts] == [
+        "After No SWR",
+        "After SWR",
+    ]
 
 
 def test_a_missing_table_is_refused_by_name(tmp_path, tables):

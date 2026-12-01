@@ -1,19 +1,22 @@
 """What Figure 4 and its supplement draw from the stored summaries of a rate
 series run (``docs/rate_series.md``).
 
-Nothing is fitted or summarized here: every curve, band, value and interval is
-a row of the run's ``summaries/`` tables (``read_rate_series.py summarize``),
-drawn as a rate ratio, ``exp`` of the stored log rate ratio
-(:func:`rate_ratio`). A curve panel draws, for each kind of event, each
-animal's curve (a thin line, the animal fit's row), the curve over the animals
-(the summary's estimate) and its band (the summary's ``low`` to ``high``)
-(:func:`draw_curve`). A coefficient panel draws each animal's value with its
-95 % interval and the value over the animals with its interval
-(:func:`draw_values`).
+Nothing is fitted here: every curve, band, value and interval is a row of the
+run's ``summaries/`` tables (``read_rate_series.py summarize``), drawn as a
+rate ratio, ``exp`` of the stored log rate ratio (:func:`rate_ratio`). The
+marks are those of Figures 2 and 3. A curve panel draws, for No SWR then SWR
+events, a thin line per animal (the animal fit's row), the curve over the
+animals (the summary's estimate) and its band (the summary's ``low`` to
+``high``) (:func:`draw_curve`). A coefficient panel draws, for No SWR, SWR and
+their difference, a dot per animal and, beside them, the summary over the
+animals with its interval in black (``heldout_gain_panels.draw_animal_gain``,
+Figure 2j's mark) (:func:`draw_values`). The two kinds are named once, in a
+strip above the panels with each kind's number of events
+(:func:`draw_kind_legend`), as in Figures 2, 3 and 5.
 
-The figures share one grid (:func:`grid_figure`): rows of three cells, each
-cell a panel or the key, at one width and one row height, so that a panel
-added to a figure is a cell added to its layout.
+The figures share one layout (:func:`grid_figure`): rows of panels, each row's
+panels of one width, at one row height, so that a panel added to a figure is a
+name added to a row of its layout.
 """
 
 from __future__ import annotations
@@ -28,15 +31,20 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
-from scipy.stats import norm
 
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit
-from continuum_swr_replay.visualization.palettes import COLORS
+from continuum_swr_replay.visualization.heldout_gain_panels import (
+    NEUTRAL_DOTS,
+    draw_animal_gain,
+)
+from continuum_swr_replay.visualization.palettes import (
+    EVENT_KINDS,
+    REFERENCE_COLOR,
+    readable_text_color,
+)
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
@@ -46,26 +54,27 @@ from continuum_swr_replay.visualization.publication_style import (
 __all__ = [
     "BY_ANIMAL",
     "JOINT",
-    "KEY",
     "KIND_MODEL",
     "KINDS",
     "SUMMARIES",
-    "Z_95",
     "animal_values",
     "cell_axes",
     "draw_both_kinds",
     "draw_curve",
-    "draw_key",
+    "draw_kind_legend",
     "draw_values",
+    "events_by_kind",
     "figure_record",
     "grid_figure",
     "letter_panels",
     "log_time_axis",
+    "name_kinds",
     "over_animals",
     "rate_ratio",
     "ratio_axis",
     "read_summaries",
     "select",
+    "set_title",
     "summary_value",
     "values_over_animals",
 ]
@@ -80,39 +89,39 @@ KIND_MODEL = "SWR given an event"
 """The kind model's ``kind``: the odds that an event is a SWR event
 (``visit_rate.KIND_GIVEN_AN_EVENT``)."""
 
-KINDS = ("No SWR", "SWR")
-"""The two kinds of event, in drawing order (SWR on top)."""
+KINDS = dict(EVENT_KINDS.values())
+"""The two kinds of event and their colors, No SWR first (the figures' order,
+``palettes.EVENT_KINDS``)."""
 
 BY_ANIMAL = "animal"
 """The unit of the fit the figures draw: one fit per animal."""
 
-Z_95 = float(norm.ppf(0.975))
-"""The normal quantile of a 95 % interval around an animal's value."""
+#: The figure's width (in), as Figures 2, 3 and 5; each row's axes height, the
+#: gap between rows (room for two-line labels and titles), the room above the
+#: first row (the kinds' strip, titles, letters) and below the last (in); the
+#: layout's left and right edges (figure width) and the gap between a row's
+#: panels (a share of a panel's width).
+WIDTH = 6.5
+AXES_HEIGHT = 1.3
+ROW_GAP = 0.75
+TOP = 0.58
+BOTTOM = 0.5
+LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
 
-KEY = "key"
-"""The name of the grid cell that holds a figure's key."""
+#: The marks of a curve, as ``heldout_gain_panels.draw_cumulative_by_animal``
+#: draws an animal's line and the mean (Figure 3g), and the band's alpha, as
+#: Figure 5c's.
+ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.2
 
-#: The figure's width and its rows, in cm: a full page width; each row's axes
-#: height and the gap between rows (room for two-line labels and titles); the
-#: room above the first row's axes and below the last row's.
-WIDTH_CM = 16.9
-AXES_HEIGHT_CM = 2.6
-ROW_GAP_CM = 2.1
-TOP_CM = 0.85
-BOTTOM_CM = 1.2
-#: The grid's left and right edges (figure width) and the gap between columns
-#: (a share of a cell's width).
-LEFT, RIGHT, COLUMN_GAP = 0.07, 0.985, 0.40
-
-#: The groups of a coefficient panel: the kind of the animals' values, the
-#: summary's ``tested`` and the tick label. The kind model's values stand
-#: beside the difference of the two kinds over the animals.
+#: The groups of a coefficient panel, in the figures' order: the summary's
+#: ``tested``, the dots' color and the tick label. The difference is the
+#: per-animal difference of the two kinds' values, the quantity the summary of
+#: ``DIFFERENCE`` is over.
 VALUE_GROUPS = (
-    ("SWR", "SWR", "SWR"),
-    ("No SWR", "No SWR", "No SWR"),
-    (KIND_MODEL, DIFFERENCE, "SWR over\nNo SWR"),
+    ("No SWR", KINDS["No SWR"], "No SWR"),
+    ("SWR", KINDS["SWR"], "SWR"),
+    (DIFFERENCE, NEUTRAL_DOTS, "SWR over No SWR"),
 )
-_DIFFERENCE_COLOR = "0.3"
 
 
 def over_animals(name: str) -> str:
@@ -263,8 +272,8 @@ def draw_curve(
             rows[point],
             rate_ratio(rows["estimate"]),
             color=color,
-            lw=0.5,
-            alpha=0.4,
+            lw=ANIMAL_LW,
+            alpha=ANIMAL_ALPHA,
             gid=f"{kind}|{animal}",
         )
     over = select(tables[over_animals(name)], kind, model, **where).sort_values(point)
@@ -273,7 +282,7 @@ def draw_curve(
         rate_ratio(over["low"]),
         rate_ratio(over["high"]),
         color=color,
-        alpha=0.2,
+        alpha=BAND_ALPHA,
         lw=0,
         gid=f"{kind}|band",
     )
@@ -281,7 +290,7 @@ def draw_curve(
         over[point],
         rate_ratio(over["estimate"]),
         color=color,
-        lw=1.3,
+        lw=MEAN_LW,
         gid=f"{kind}|over animals",
     )
 
@@ -295,45 +304,36 @@ def draw_both_kinds(
     **where: object,
 ) -> None:
     """:func:`draw_curve` for No SWR, then SWR events, in their colors."""
-    for kind in KINDS:
-        draw_curve(ax, tables, name, point, kind, COLORS[kind], model, **where)
+    for kind, color in KINDS.items():
+        draw_curve(ax, tables, name, point, kind, color, model, **where)
 
 
 def animal_values(
-    values: pd.DataFrame, estimand: str, scale: str, model: str, kind: str
-) -> pd.DataFrame:
-    """Each animal's value of one coefficient as a rate ratio, with its 95 %
-    interval (the estimate plus or minus :data:`Z_95` standard errors).
-
-    Returns
-    -------
-    pd.DataFrame
-        By animal (sorted): ``ratio``, ``low``, ``high``.
-    """
-    rows = select(
-        values,
-        kind,
-        model,
-        fit_by=BY_ANIMAL,
-        estimand_id=estimand,
-        scale=scale,
-    ).set_index("animal")
-    rows = rows.sort_index()
-    return pd.DataFrame(
-        {
-            "ratio": rate_ratio(rows["estimate"]),
-            "low": rate_ratio(rows["estimate"] - Z_95 * rows["se"]),
-            "high": rate_ratio(rows["estimate"] + Z_95 * rows["se"]),
-        },
-        index=rows.index,
+    values: pd.DataFrame, estimand: str, scale: str, model: str, tested: str
+) -> pd.Series:
+    """Each animal fit's value of one coefficient (log scale), by animal
+    (sorted): of a kind, its estimate; of ``DIFFERENCE``, the SWR estimate
+    less the No SWR estimate, over the animals where both are finite, as
+    ``visit_rate_statistics.summarize_estimands`` forms the difference that
+    its summary is over."""
+    if tested != DIFFERENCE:
+        rows = select(
+            values, tested, model, fit_by=BY_ANIMAL, estimand_id=estimand, scale=scale
+        )
+        return rows.set_index("animal")["estimate"].sort_index()
+    swr, no_swr = (
+        animal_values(values, estimand, scale, model, kind)
+        for kind in ("SWR", "No SWR")
     )
+    difference = (swr - no_swr).sort_index()
+    return difference[np.isfinite(difference)]
 
 
 def summary_value(
     over: pd.DataFrame, estimand: str, scale: str, tested: str
 ) -> pd.Series:
-    """The value over the animals of one coefficient as a rate ratio, with its
-    interval (the summary's ``low`` and ``high``).
+    """The value over the animals of one coefficient (log scale): the
+    summary's ``estimate``, ``low`` and ``high``.
 
     Raises
     ------
@@ -350,10 +350,7 @@ def summary_value(
             f"{len(rows)} summary rows of {estimand!r} ({scale}, {tested!r}); "
             "expected one."
         )
-    row = rows.iloc[0]
-    return pd.Series(
-        {name: float(rate_ratio(row[name])) for name in ("estimate", "low", "high")}
-    )
+    return rows.iloc[0][["estimate", "low", "high"]].astype(float)
 
 
 def draw_values(
@@ -364,47 +361,36 @@ def draw_values(
     model: str,
 ) -> None:
     """One coefficient as a rate ratio, in three groups (:data:`VALUE_GROUPS`):
-    each animal's value with its 95 % interval, and beside them the value over
-    the animals with its interval.
+    a dot per animal and, beside them, the summary over the animals with its
+    interval in black (``heldout_gain_panels.draw_animal_gain``).
 
-    ``tables`` holds ``"values"`` and ``values_over_animals(model)``. The
-    artists carry ``gid`` ``"<kind>|animals"`` and ``"<tested>|over animals"``.
+    ``tables`` holds ``"values"`` and ``values_over_animals(model)``. The dots
+    carry ``gid`` ``"<tested>|animals"`` and the summary's error bar
+    ``"<tested>|over animals"``.
     """
     over = tables[values_over_animals(model)]
-    for group, (kind, tested, _) in enumerate(VALUE_GROUPS):
-        color = COLORS.get(kind, _DIFFERENCE_COLOR)
-        animals = animal_values(tables["values"], estimand, scale, model, kind)
-        x = group + np.linspace(-0.22, 0.1, len(animals))
-        ax.errorbar(
-            x,
-            animals["ratio"],
-            yerr=[
-                animals["ratio"] - animals["low"],
-                animals["high"] - animals["ratio"],
-            ],
-            fmt="o",
-            ms=2,
-            color=color,
-            alpha=0.55,
-            lw=0.6,
-            gid=f"{kind}|animals",
-        )
+    for group, (tested, color, _) in enumerate(VALUE_GROUPS):
+        animals = animal_values(tables["values"], estimand, scale, model, tested)
         summary = summary_value(over, estimand, scale, tested)
-        ax.errorbar(
-            [group + 0.3],
-            [summary["estimate"]],
-            yerr=[
-                [summary["estimate"] - summary["low"]],
-                [summary["high"] - summary["estimate"]],
-            ],
-            fmt="D",
-            ms=3.5,
-            color=color,
-            lw=1.2,
-            capsize=2,
-            gid=f"{tested}|over animals",
+        row = pd.Series(
+            {
+                "animals": rate_ratio(animals),
+                "animal_names": list(animals.index),
+                "estimate": float(rate_ratio(summary["estimate"])),
+                "ci_low": float(rate_ratio(summary["low"])),
+                "ci_high": float(rate_ratio(summary["high"])),
+            }
         )
-    ax.set_xticks(range(len(VALUE_GROUPS)), [label for *_, label in VALUE_GROUPS])
+        n_collections = len(ax.collections)
+        draw_animal_gain(ax, group, row, color, spread=True)
+        ax.collections[n_collections].set_gid(f"{tested}|animals")
+        ax.containers[-1].lines[0].set_gid(f"{tested}|over animals")
+    ax.set_xticks(
+        range(len(VALUE_GROUPS)),
+        [label for *_, label in VALUE_GROUPS],
+        rotation=30,
+        ha="right",
+    )
     ax.set_xlim(-0.5, len(VALUE_GROUPS) - 0.4)
 
 
@@ -413,129 +399,139 @@ def ratio_axis(
     low: float,
     high: float,
     ticks: Sequence[float],
-    label: str = "rate ratio",
+    label: str = "Rate ratio",
 ) -> None:
-    """A log axis of ratios from ``low`` to ``high``, its ticks at ``ticks``,
-    with a line at 1."""
+    """A log axis of ratios from ``low`` to ``high``, its ticks at ``ticks``
+    and no minor ticks (as Figure 3g's log axis), with the reference line at
+    1 (dashed, in the reference gray, as ``heldout_gain_panels.draw_zero_line``
+    draws zero)."""
     ax.set_yscale("log")
     ax.set_ylim(low, high)
     ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
     ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_formatter(mticker.NullFormatter())
-    ax.axhline(1, color="0.3", lw=0.5, zorder=0)
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
     ax.set_ylabel(label)
 
 
 def log_time_axis(
     ax: Axes, low: float, high: float, ticks: Sequence[float], label: str
 ) -> None:
-    """A log time axis from ``low`` to ``high`` (s), its ticks at ``ticks``."""
+    """A log time axis from ``low`` to ``high`` (s), its ticks at ``ticks``,
+    no minor ticks."""
     ax.set_xscale("log")
     ax.set_xlim(low, high)
     ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
     ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.xaxis.set_minor_formatter(mticker.NullFormatter())
+    ax.xaxis.set_minor_locator(mticker.NullLocator())
     ax.set_xlabel(label)
 
 
-def draw_key(ax: Axes, n_animals: int, extra: Sequence[Line2D] = ()) -> None:
-    """The key of a figure in a cell of its own: the two kinds, an animal's
-    line, the band over the ``n_animals`` animals, the value over the animals,
-    then ``extra``."""
-    ax.axis("off")
-    handles = [
-        Line2D([], [], color=COLORS["SWR"], lw=1.3, label="SWR events"),
-        Line2D([], [], color=COLORS["No SWR"], lw=1.3, label="No SWR events"),
-        Line2D([], [], color="0.5", lw=0.5, label="each animal"),
-        Patch(
-            color="0.5",
-            alpha=0.25,
-            lw=0,
-            label=f"95 % band over\nthe {n_animals} animals",
-        ),
-        Line2D(
-            [],
-            [],
-            color="0.3",
-            marker="D",
-            ms=3.5,
-            lw=1.2,
-            label="summary over animals\n(95 % interval)",
-        ),  # fmt: skip
-        *extra,
-    ]
-    ax.legend(
-        handles=handles,
-        loc="center left",
-        frameon=False,
-        fontsize=SMALL_SIZE,
-        handlelength=1.8,
-        labelspacing=0.9,
-        borderaxespad=0,
-    )
+def set_title(ax: Axes, title: str) -> None:
+    """A panel's title, as Figure 2's: the small size, 3 pt above the axes."""
+    ax.set_title(title, fontsize=SMALL_SIZE, pad=3)
+
+
+def name_kinds(ax: Axes, names: Mapping[str, str], x: float, top: float) -> None:
+    """Each kind's ``names[kind]`` in its color, No SWR then SWR, one under
+    the other from ``top`` down, at ``x`` (axes fractions, left aligned), as
+    ``heldout_gain_panels.name_groups`` names the groups."""
+    for k, (kind, color) in enumerate(KINDS.items()):
+        ax.text(
+            x,
+            top - 0.1 * k,
+            names[kind],
+            transform=ax.transAxes,
+            ha="left",
+            va="top",
+            fontsize=SMALL_SIZE,
+            color=readable_text_color(color),
+        )
+
+
+def events_by_kind(plain_rates: pd.DataFrame) -> dict[str, int]:
+    """Each kind's number of events in the series' rows: the events of its
+    animal units summed (``plain_rates``, whose rows are the series')."""
+    animals = plain_rates[plain_rates["fit_by"] == BY_ANIMAL]
+    return {
+        kind: int(animals.loc[animals["kind"] == kind, "events"].sum())
+        for kind in KINDS
+    }
+
+
+def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> None:
+    """The kinds, No SWR then SWR, in one strip above the panels with each
+    kind's number of events, as Figure 3's legend."""
+    handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in KINDS.values()]
+    labels = [f"{kind} (n = {events[kind]:,} events)" for kind in KINDS]
+    fig.legend(
+        handles, labels, frameon=False, loc="upper center",
+        bbox_to_anchor=(0.5, 1.0), ncol=2, handlelength=0.8, columnspacing=1.5,
+    )  # fmt: skip
 
 
 def grid_figure(layout: Sequence[Sequence[str]]) -> tuple[Figure, dict[str, Axes]]:
-    """A figure of ``layout``'s rows, each of three cells, one axes per cell.
+    """A figure of ``layout``'s rows, each row's panels side by side at one
+    width, one axes per panel.
 
     Parameters
     ----------
     layout : sequence of sequence of str
-        Each row's cells left to right, by name; :data:`KEY` is the key's cell.
+        Each row's panels left to right, by name.
 
     Returns
     -------
     fig : Figure
     axes : dict[str, Axes]
-        Each cell's axes, added to the figure in the layout's order.
+        Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    height = TOP_CM + n_rows * AXES_HEIGHT_CM + (n_rows - 1) * ROW_GAP_CM + BOTTOM_CM
-    fig = plt.figure(figsize=(WIDTH_CM / 2.54, height / 2.54), layout="none")
+    height = TOP + n_rows * AXES_HEIGHT + (n_rows - 1) * ROW_GAP + BOTTOM
+    fig = plt.figure(figsize=(WIDTH, height), layout="none")
     grid = fig.add_gridspec(
         n_rows,
-        3,
+        1,
         left=LEFT,
         right=RIGHT,
-        top=1 - TOP_CM / height,
-        bottom=BOTTOM_CM / height,
-        wspace=COLUMN_GAP,
-        hspace=ROW_GAP_CM / AXES_HEIGHT_CM,
+        top=1 - TOP / height,
+        bottom=BOTTOM / height,
+        hspace=ROW_GAP / AXES_HEIGHT,
     )
-    axes = {
-        cell: fig.add_subplot(grid[r, c])
-        for r, row in enumerate(layout)
-        for c, cell in enumerate(row)
-    }
+    axes = {}
+    for r, row in enumerate(layout):
+        cells = grid[r].subgridspec(1, len(row), wspace=COLUMN_GAP)
+        for c, panel in enumerate(row):
+            axes[panel] = fig.add_subplot(cells[c])
     return fig, axes
 
 
 def letter_panels(
     fig: Figure, axes: Mapping[str, Axes], layout: Sequence[Sequence[str]]
 ) -> dict[str, list[Axes]]:
-    """Letter the panels of ``layout`` (every cell but the key) in reading
-    order, aligned by row and column (``place_letters``), and check that no
-    text or panel runs into another (``check_placement``).
+    """Letter the panels of ``layout`` in reading order, the letters of a row
+    at one height and of the panels that share a left edge at one left edge
+    (``place_letters``), and check that no text or panel runs into another
+    (``check_placement``).
 
     Returns
     -------
     dict[str, list[Axes]]
         Each letter's axes.
     """
-    order = [cell for row in layout for cell in row if cell != KEY]
-    letters = {cell: chr(ord("a") + k) for k, cell in enumerate(order)}
-    rows = ["".join(letters[c] for c in row if c != KEY) for row in layout]
-    columns = [
-        "".join(letters[row[c]] for row in layout if c < len(row) and row[c] != KEY)
-        for c in range(3)
-    ]
-    panels = {letters[cell]: [axes[cell]] for cell in order}
+    order = [panel for row in layout for panel in row]
+    letters = {panel: chr(ord("a") + k) for k, panel in enumerate(order)}
+    rows = ["".join(letters[panel] for panel in row) for row in layout]
+    columns: dict[float, str] = {}
+    for panel in order:
+        left = round(axes[panel].get_position().x0, 6)
+        columns[left] = columns.get(left, "") + letters[panel]
+    panels = {letters[panel]: [axes[panel]] for panel in order}
     fig.draw_without_rendering()
-    place_letters(fig, panels, rows, columns)
+    place_letters(fig, panels, rows, list(columns.values()))
     check_placement(fig, panels)
     return panels
 
 
-def cell_axes(fig: Figure, layout: Sequence[Sequence[str]], cell: str) -> Axes:
-    """The axes of a cell of a figure :func:`grid_figure` made of ``layout``."""
-    return fig.axes[[c for row in layout for c in row].index(cell)]
+def cell_axes(fig: Figure, layout: Sequence[Sequence[str]], panel: str) -> Axes:
+    """The axes of a panel of a figure :func:`grid_figure` made of ``layout``."""
+    return fig.axes[[p for row in layout for p in row].index(panel)]
