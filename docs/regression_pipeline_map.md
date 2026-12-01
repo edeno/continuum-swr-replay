@@ -1632,7 +1632,7 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 Plain rates of each kind: events per at-risk second inside the well visits.
 
-`plain_rates`, `summarize_plain_rates`
+`plain_rates`, `summarize_plain_rates`, `arrival_cells`, `observed_rates`, `summarize_observed_rates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py`
 
