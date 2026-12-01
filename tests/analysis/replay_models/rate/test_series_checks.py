@@ -16,6 +16,7 @@ import pytest
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+    GRID_HAZARD_KEYS,
     TIME_RESCALING_KEYS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
@@ -29,7 +30,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VA
 from tests.support._event_history_simulation import (
     Planted,
     drawn_cohort,
-    simulated_cohort,
 )
 from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 
@@ -146,7 +146,7 @@ def test_a_unit_without_a_kept_fit_has_a_row_and_no_residuals():
     (row,) = checks.time_rescaling.to_dict("records")
     assert row["status"] != CONVERGED
     assert row["why_no_check"].startswith("fit not kept")
-    for name in TIME_RESCALING_KEYS:
+    for name in (*TIME_RESCALING_KEYS, *GRID_HAZARD_KEYS):
         assert np.isnan(row[name]), name
     assert checks.residuals.empty
 
@@ -210,16 +210,35 @@ def test_a_planted_value_slope_is_seen_along_value_by_the_base():
     assert _axis(with_value, VALUE)["in_model"].all()
 
 
-SELF = {"SWR": lambda lag: 1.5 * np.exp(-np.asarray(lag) / 0.3)}
+#: A bounded self-excitation of the SWR kind on the decode grid.
+SELF = {"SWR": lambda lag: 1.2 * np.exp(-np.asarray(lag) / 0.3)}
 
 
 @pytest.mark.slow
 def test_a_planted_history_is_seen_by_the_time_rescaling_check_of_b4():
-    """Self-excitation ``1.5 exp(-lag / 0.3)`` from each past SWR's end,
-    fitted with B4 (no history term): the KS statistic is beyond its band and
-    the rescaled intervals are correlated at lag 1; B5 (the history of the
-    kind) brings the KS statistic inside its band."""
-    cohort = _history_cohort(Planted(self_kernel=SELF), seed=7)
+    """Self-excitation ``1.2 exp(-lag / 0.3)`` from each past SWR's end on a
+    base of 0.3 per s of each kind, drawn on the 2 ms decode grid, fitted
+    with B4 (no history term): the KS statistic is beyond 1.5 times its band;
+    B5 (the history of the kind) brings it inside its band and below half of
+    B4's.
+
+    The setting is bounded so that the model form holds on the grid: the
+    per-sample hazard of both kinds at the starts was 0.0012 at the median,
+    0.0062 at the 99th percentile and 0.023 at most over seeds 7 to 14
+    (simulation). With a weight of 1.5 the 99th percentile was 2.74 (bursts
+    that run away), where the model cannot describe gridded starts and even
+    the true model fails the check (``docs/rate_series.md``, "What the model
+    assumes on the 2 ms grid"). Over 8 seeds fixed in advance (7 to 14) each
+    assertion held on 8 of 8; the test keeps seed 7. The assertion that B4's
+    rescaled intervals are correlated at lag 1 (beyond 3 times the band) was
+    removed: it held on 0 of 8 at this rate and sample size (the lag-1
+    autocorrelation was -0.01 to 0.10 against bands of 0.08 to 0.09), while
+    the missing history shows in the KS distance on 8 of 8, so the
+    autocorrelation is not a reliable sign of this misfit here."""
+    cohort = _history_cohort(
+        Planted(log_rate={"SWR": np.log(0.3), "No SWR": np.log(0.3)}, self_kernel=SELF),
+        seed=7,
+    )
     b4 = series_checks(
         vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
     ).time_rescaling.iloc[0]
@@ -227,7 +246,6 @@ def test_a_planted_history_is_seen_by_the_time_rescaling_check_of_b4():
         vr.fit_visit_rate(cohort, model="B5", kind="SWR", settings=ANIMAL), cohort
     ).time_rescaling.iloc[0]
     assert b4["ks_statistic"] > 1.5 * b4["ks_band"]
-    assert b4["isi_autocorr_lag1"] > 3 * b4["autocorr_band"]
     assert b5["ks_statistic"] < b5["ks_band"]
     assert b5["ks_statistic"] < 0.5 * b4["ks_statistic"]
 
@@ -488,7 +506,10 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
     in the model's discrete form (the kernel at the lags the cohort step
     gives, read at each bin's first at-risk instant): the KS statistic is
     inside its band, the residual of the bins that hold the end of an SWR is
-    within +/- 3, and the starts the design cannot count are under 0.5 %.
+    within +/- 3, and the starts the design cannot count are under 0.5 %. The
+    rows are made with the draws' own dead time and minimum gap, 2 ms
+    (``continuous_cohort``): the design that matches their continuous-time
+    truth.
 
     Simulation, 100 such sessions (research folder
     ``rate_series_checks_calibration``, ``end_bin_ct.py``): KS beyond its band
@@ -506,13 +527,14 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
         residual_table,
     )
     from tests.support._continuous_time_simulation import (
+        continuous_cohort,
         simulate_continuous_session,
     )
 
     session = simulate_continuous_session(
         ("rat", "20200101", "02_r1"), n_visits=1000, seed=seed, rate=0.3, a=1.5
     )
-    cohort = simulated_cohort([session], "SWR")[session.key]
+    cohort = continuous_cohort([session], "SWR")[session.key]
     rows = cohort.rows
     lags, lengths = eh.flat(rows[eh.SAME_KIND_LAGS])
     owner = np.repeat(np.arange(len(rows)), lengths)
@@ -557,7 +579,9 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     the cohort step gives, read at each bin's first at-risk instant): the KS
     statistic is inside its band, the residuals of the bins that hold the end
     of a No SWR event (``other_kind``) and of an SWR (``same_kind``) are
-    within +/- 3, and the starts the design cannot count are under 0.5 %.
+    within +/- 3, and the starts the design cannot count are under 0.5 %. The
+    rows are made with the draws' own dead time and minimum gap, 2 ms
+    (``continuous_cohort``).
 
     Simulation, 200 such sessions (seeds 9100 to 9299; script
     ``.claude/research/2026-11-20-regression-prototypes/
@@ -578,6 +602,7 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
         residual_axes,
     )
     from tests.support._continuous_time_simulation import (
+        continuous_cohort,
         simulate_continuous_session,
     )
 
@@ -590,7 +615,7 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
         a=0.0,
         b=cross,
     )
-    cohort = simulated_cohort([session], "SWR")[session.key]
+    cohort = continuous_cohort([session], "SWR")[session.key]
     rows = cohort.rows
     lags, lengths = eh.flat(rows[eh.OTHER_KIND_LAGS])
     owner = np.repeat(np.arange(len(rows)), lengths)

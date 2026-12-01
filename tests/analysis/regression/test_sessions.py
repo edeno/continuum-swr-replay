@@ -3,6 +3,8 @@ without a finite maximum, records."""
 
 from __future__ import annotations
 
+import gc
+import weakref
 from dataclasses import replace
 
 import jax
@@ -12,6 +14,7 @@ import pytest
 from scipy.optimize import brentq
 
 from continuum_swr_replay.analysis.regression import reml, runtime
+from continuum_swr_replay.analysis.regression import sessions as sessions_module
 from continuum_swr_replay.analysis.regression.calibration import log_penalty_for_edf
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
@@ -2235,6 +2238,47 @@ def test_reml_terms_choose_each_units_penalty_and_hold_the_others() -> None:
     assert all(r.log_penalty["s(clock)"]["set"] == "fixed" for r in fixed)
     with pytest.raises(ValueError, match="not smooths or lag functionals"):
         _fit(design, sessions, Poisson(), response="y", unit="unit", reml_terms=("r",))
+
+
+def test_a_unit_fit_that_raises_keeps_no_session_made_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When a unit's fit raises after its data was made ready (here, its
+    penalty search), the data releases the session made ready: nothing of the
+    unit holds one, even while the error and its frames are alive."""
+    made = []
+    prepared = reml._PreparedSession.__init__
+
+    def kept(self, *a, **k):
+        prepared(self, *a, **k)
+        made.append(weakref.ref(self))
+
+    monkeypatch.setattr(reml._PreparedSession, "__init__", kept)
+
+    def fails(*a, **k):
+        raise ValueError("the search failed")
+
+    monkeypatch.setattr(sessions_module, "_choose_penalties", fails)
+    sessions = _clock_sessions(1, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = build_design(
+        [Smooth("clock", 0.0, 5.0, 12, 6.0), Offset("exposure")], pooled, intercept=True
+    )
+    gc.disable()
+    try:
+        with pytest.raises(ValueError, match="the search failed") as raised:
+            _fit(
+                design,
+                sessions,
+                Poisson(),
+                response="y",
+                unit="unit",
+                reml_terms=("s(clock)",),
+            )
+        assert made and raised.value is not None
+        assert all(ref() is None for ref in made)
+    finally:
+        gc.enable()
 
 
 def test_a_unit_fits_from_zero_twice_and_holding_its_penalties_refits_it(

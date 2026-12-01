@@ -48,6 +48,7 @@ def simulated(tables, monkeypatch):
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     fit_script._TABLES.clear()
     fit_script._COHORT.clear()
+    fit_script._DESIGNS.clear()
     return tables
 
 

@@ -66,6 +66,7 @@ import jax.numpy as jnp
 import jax.scipy.linalg
 import numpy as np
 
+from . import newton
 from .constants import (
     AT_BOUNDARY_MARGIN,
     EXACT_FIT_RESIDUAL,
@@ -310,8 +311,11 @@ class SessionData:
     The arrays are read when the session is first fitted, and the session
     made ready then (its design checked, rotated, padded and moved to the
     device; :class:`_PreparedSession`) is kept here for its next fits with
-    the same family and blocks: the arrays must not change after the first
-    fit. :meth:`release` drops it (as does dropping the ``SessionData``).
+    the same family and blocks. The arrays are made read-only then: a caller
+    that changes the data makes a new ``SessionData`` with new arrays.
+    :meth:`release` drops the session made ready, as does dropping the
+    ``SessionData`` (the session made ready holds the arrays it reads, not
+    the ``SessionData``: there is no reference cycle).
     """
 
     X: np.ndarray
@@ -955,8 +959,12 @@ class _PreparedSession:
     Attributes
     ----------
     lik : Likelihood
-    data : SessionData
-        As given; its arrays are read once, here, and must not change after.
+    X : np.ndarray, shape (n_rows, p)
+        The session's design, all its columns (``SessionData.X``, made
+        read-only here with the response and ``aux``: they are read once,
+        here).
+    aux : object
+        The family's extra data (``SessionData.aux``).
     active : np.ndarray of bool or None, shape (p,)
         The columns of the session's fit; None when every column is.
     blocks : list of PenaltyBlock, length m
@@ -986,7 +994,13 @@ class _PreparedSession:
         # Counted before the rotation, which spreads a value that is not finite
         # over its row's columns of the block.
         _check_design_finite(np.asarray(X))
-        self.lik, self.data, self.active, self.blocks = lik, data, active, list(blocks)
+        for array in (data.X, data.y, data.aux, data.active):
+            if isinstance(array, np.ndarray):
+                array.setflags(write=False)
+        # The arrays, not ``data``: ``data`` keeps this object, and a cycle
+        # would keep the padded design on the device after ``data`` is dropped.
+        self.lik, self.X, self.aux = lik, data.X, data.aux
+        self.active, self.blocks = active, list(blocks)
         self.n_rows = n_rows
         self.working = np.nan
         fit_lik, fit_aux = lik, data.aux
@@ -1007,24 +1021,30 @@ class _PreparedSession:
         self.masks = _block_masks(self.rotated, n_columns)
         self.ranks = _ranks(self.rotated)
         self.n_null = _null_dimension(self.rotated, n_columns)
-        self._cold: tuple[np.ndarray, NewtonFit] | None = None
+        self._cold: tuple[tuple, NewtonFit] | None = None
 
     def _design(self) -> np.ndarray:
         """The design on the active columns, unrotated, shape (n_rows, p)."""
-        X = self.data.X
-        return X if self.active is None else X[:, self.active]
+        return self.X if self.active is None else self.X[:, self.active]
 
     def _fit(
         self, rho: np.ndarray, S: np.ndarray, start: np.ndarray, cold: bool
     ) -> NewtonFit:
         """The Newton fit at the penalty ``S`` (made at ``rho``) from
         ``start``, in the eigenbasis; a fit from zero (``cold``) at the log
-        penalties of the last one is that fit."""
-        if cold and self._cold is not None and np.array_equal(self._cold[0], rho):
+        penalties and Newton rules of the last one is that fit (read-only)."""
+        rules = (newton.NEWTON_DECREMENT_TOL, newton.NEWTON_MAX_STEPS)
+        if (
+            cold
+            and self._cold is not None
+            and self._cold[0][1:] == rules
+            and np.array_equal(self._cold[0][0], rho)
+        ):
             return self._cold[1]
-        fit = _fit_one(self.problem, S, start)
+        fit = _fit_one(self.problem, S, start, max_iter=rules[1])
         if cold:
-            self._cold = (rho.copy(), fit)
+            _read_only(fit)
+            self._cold = ((rho.copy(), *rules), fit)
         return fit
 
     def score(
@@ -1216,7 +1236,7 @@ class _PreparedSession:
         if fit.step is not None:
             directions = _directions(self.rotated, fit.running_away)
             step = _rotate(blocks, fit.step)
-            identifying = self.lik.identifying_design(self._design(), self.data.aux)
+            identifying = self.lik.identifying_design(self._design(), self.aux)
             fit = replace(
                 fit, step=step, running_away=running_away_columns(identifying, step)
             )
@@ -1278,6 +1298,13 @@ class _PreparedSession:
             running_away_directions=in_session(session.running_away_directions),
             unidentified_directions=in_session(session.unidentified_directions),
         )
+
+
+def _read_only(fit: NewtonFit) -> None:
+    """Make a kept fit's arrays read-only: it is returned again as it is."""
+    for value in vars(fit).values():
+        if isinstance(value, np.ndarray):
+            value.setflags(write=False)
 
 
 def _prepared(
@@ -2038,47 +2065,47 @@ def refit_session(
     left_out: list[int] = []
     rounds: list[int] = []
     refits = [_labeled_score(lik, data, index, blocks, rho, None, False)]
-    ended, reason = RefitEnd.CONVERGED, ""
-    while not refits[-1].fit.converged:
-        last = refits[-1]
-        if last.fit.status != NO_FINITE_MAXIMUM:
-            ended = RefitEnd.OTHER_STATUS
-            reason = f"its fit at the chosen log penalties ended as {last.fit.status}"
-            break
-        along = last.running_away_directions
-        if any(d.block is not None for d in along):
-            ended = RefitEnd.ALONG_A_PENALTY
-            reason = (
-                "no finite maximum along a penalty block ("
-                + ", ".join(str(d) for d in along)
-                + "), whose columns cannot be made inactive"
+    copies: list[SessionData] = []  # each round's data, released at the end
+    try:
+        ended, reason = RefitEnd.CONVERGED, ""
+        while not refits[-1].fit.converged:
+            last = refits[-1]
+            if last.fit.status != NO_FINITE_MAXIMUM:
+                ended = RefitEnd.OTHER_STATUS
+                reason = (
+                    f"its fit at the chosen log penalties ended as {last.fit.status}"
+                )
+                break
+            along = last.running_away_directions
+            if any(d.block is not None for d in along):
+                ended = RefitEnd.ALONG_A_PENALTY
+                reason = (
+                    "no finite maximum along a penalty block ("
+                    + ", ".join(str(d) for d in along)
+                    + "), whose columns cannot be made inactive"
+                )
+                break
+            if np.intersect1d(last.fit.running_away, _intercepts(data.X)).size:
+                ended, reason = RefitEnd.ALONG_THE_INTERCEPT, ALONG_THE_INTERCEPT
+                break
+            if len(refits) > REFIT_MAX_ROUNDS:
+                ended = RefitEnd.TOO_MANY_ROUNDS
+                reason = (
+                    f"no finite maximum after {REFIT_MAX_ROUNDS} rounds of columns "
+                    f"made inactive (still running away: {last.fit.running_away.tolist()})"
+                )
+                break
+            new = [int(c) for c in last.fit.running_away if active[c]]
+            active[new] = False
+            left_out.extend(new)
+            rounds.extend([len(refits)] * len(new))
+            copies.append(replace(data, active=active.copy()))
+            refits.append(
+                _labeled_score(lik, copies[-1], index, blocks, rho, None, False)
             )
-            break
-        if np.intersect1d(last.fit.running_away, _intercepts(data.X)).size:
-            ended, reason = RefitEnd.ALONG_THE_INTERCEPT, ALONG_THE_INTERCEPT
-            break
-        if len(refits) > REFIT_MAX_ROUNDS:
-            ended = RefitEnd.TOO_MANY_ROUNDS
-            reason = (
-                f"no finite maximum after {REFIT_MAX_ROUNDS} rounds of columns "
-                f"made inactive (still running away: {last.fit.running_away.tolist()})"
-            )
-            break
-        new = [int(c) for c in last.fit.running_away if active[c]]
-        active[new] = False
-        left_out.extend(new)
-        rounds.extend([len(refits)] * len(new))
-        refits.append(
-            _labeled_score(
-                lik,
-                replace(data, active=active.copy()),
-                index,
-                blocks,
-                rho,
-                None,
-                False,
-            )
-        )
+    finally:
+        for copy in copies:
+            copy.release()
     if refits[-1].fit.converged:
         reason = "converged at the chosen log penalties" + (
             f" with columns {left_out} inactive" if left_out else ""

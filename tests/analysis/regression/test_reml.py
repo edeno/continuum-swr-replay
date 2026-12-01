@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import re
+import weakref
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -13,7 +15,7 @@ import numpy as np
 import pytest
 import scipy.optimize
 
-from continuum_swr_replay.analysis.regression import reml, runtime
+from continuum_swr_replay.analysis.regression import newton, reml, runtime
 from continuum_swr_replay.analysis.regression.constants import (
     LOG_PENALTY_BOUNDS,
     NULL_SPACE_EDF_TOL,
@@ -362,14 +364,115 @@ def test_a_second_score_from_zero_at_the_same_penalties_reads_the_first_fit(
     assert len(fits) == 6
 
 
+def _made_ready(monkeypatch: pytest.MonkeyPatch) -> list:
+    """Weak references to each session made ready from now on."""
+    made = []
+    prepared = reml._PreparedSession.__init__
+
+    def kept(self, *a, **k):
+        prepared(self, *a, **k)
+        made.append(weakref.ref(self))
+
+    monkeypatch.setattr(reml._PreparedSession, "__init__", kept)
+    return made
+
+
+def test_dropping_the_data_frees_the_session_made_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The session made ready holds the arrays it reads, not the
+    ``SessionData``: with the garbage collector off, dropping the data frees
+    it (its padded design on the device with it)."""
+    made = _made_ready(monkeypatch)
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    gc.disable()
+    try:
+        refit_session(lik, data, blocks, [1.0, 1.0])
+        assert len(made) == 1 and made[0]() is not None
+        del data
+        assert made[0]() is None
+    finally:
+        gc.enable()
+
+
+def _separated(seed: int) -> tuple[object, SessionData, list[PenaltyBlock]]:
+    """A Poisson session with a 0/1 column whose rows hold no event: its fit
+    has no finite maximum along that column, and the refit leaves it out."""
+    lik, data, blocks = _session("poisson", 2, seed=seed)
+    flag = (np.arange(data.X.shape[0]) % 5 == 0).astype(float)
+    X = np.column_stack([data.X, flag])
+    y = np.where(flag == 1.0, 0.0, data.y)
+    return lik, SessionData(X, y, data.aux), blocks
+
+
+def test_the_rounds_of_a_refit_release_their_sessions_made_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each round of :func:`refit_session` fits a copy of the data with
+    columns made inactive; the copies' sessions made ready are released when
+    the refit returns: only the data given keeps one (collector off)."""
+    made = _made_ready(monkeypatch)
+    lik, data, blocks = _separated(seed=4)
+    gc.disable()
+    try:
+        refit = refit_session(lik, data, blocks, [1.0, 1.0])
+        assert refit.left_out.tolist() == [data.X.shape[1] - 1]
+        alive = [ref() for ref in made if ref() is not None]
+        assert len(made) == 2 and alive == [data._prepared[2]]
+    finally:
+        gc.enable()
+
+
+def test_the_arrays_of_a_session_made_ready_are_read_only() -> None:
+    """Once a session is made ready its arrays cannot change: a write in
+    place raises (a caller that changes the data makes a new SessionData)."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    refit_session(lik, data, blocks, [1.0, 1.0])
+    for array in (data.X, data.y, data.aux):
+        with pytest.raises(ValueError, match="read-only"):
+            array[0] = 1.0
+
+
+def test_the_kept_fit_from_zero_follows_the_newton_rules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The kept fit from zero is read again only under the same Newton
+    tolerance and step cap; its arrays are read-only."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    fits = []
+    newton_fit = reml._fit_one
+    monkeypatch.setattr(
+        reml, "_fit_one", lambda *a, **k: fits.append(k) or newton_fit(*a, **k)
+    )
+    rho = np.array([1.0, 3.0])
+    with jax.enable_x64(True):
+        first = reml._session_score(lik, data, blocks, rho, None, False)
+        reml._session_score(lik, data, blocks, rho, None, False)
+        assert len(fits) == 1
+        monkeypatch.setattr(newton, "NEWTON_DECREMENT_TOL", 1e-6)
+        reml._session_score(lik, data, blocks, rho, None, False)
+        assert len(fits) == 2
+        monkeypatch.setattr(newton, "NEWTON_MAX_STEPS", 50)
+        reml._session_score(lik, data, blocks, rho, None, False)
+    assert len(fits) == 3 and fits[-1]["max_iter"] == 50
+    kept = data._prepared[2]._cold[1]
+    for array in (kept.beta, kept.A, kept.running_away):
+        assert not array.flags.writeable
+    assert first.fit.beta is not kept.beta  # rotated back: a new array
+
+
 @pytest.mark.parametrize("family", FAMILIES)
 def test_derivatives_of_the_free_blocks_are_those_of_every_block(
     family: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The derivatives in the log penalties of some blocks only (a search with
     the others held) are the rows and columns of those blocks of the
-    derivatives in every block, to the bit; the Laplace kernel makes the
-    derivative of the information for those blocks only."""
+    derivatives in every block; the Laplace kernel makes the derivative of
+    the information for those blocks only. To the bit on the CPU for every
+    family, and on a GPU for the Poisson, the Bernoulli and the Gaussian; on
+    a GPU the grouped softmax's derivatives, score and fit agree to rounding
+    (a different compiled graph: entries moved by up to 4.4e-16 when
+    measured)."""
     lik, data, blocks = _session(family, 3, seed=11)
     rho = np.array([0.5, 2.0, -1.0])
     every = _score(lik, data, blocks, rho)
@@ -385,10 +488,17 @@ def test_derivatives_of_the_free_blocks_are_those_of_every_block(
     with jax.enable_x64(True):
         some = reml._session_score(lik, data, blocks, rho, None, True, free)
     assert made == ([] if family == "gaussian" else [[0, 2]])
-    np.testing.assert_array_equal(some.gradient, every.gradient[free])
-    np.testing.assert_array_equal(some.hessian, every.hessian[np.ix_(free, free)])
-    assert some.score == every.score
-    np.testing.assert_array_equal(some.fit.beta, every.fit.beta)
+    pairs = [
+        (some.gradient, every.gradient[free]),
+        (some.hessian, every.hessian[np.ix_(free, free)]),
+        (np.array(some.score), np.array(every.score)),
+        (some.fit.beta, every.fit.beta),
+    ]
+    for got, want in pairs:
+        if family == "grouped_softmax" and jax.default_backend() == "gpu":
+            np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
+        else:
+            np.testing.assert_array_equal(got, want)
 
 
 @pytest.mark.parametrize("family", ["poisson", "bernoulli", "grouped_softmax"])
@@ -559,7 +669,7 @@ def test_a_numerical_failure_at_the_reference_point_raises(
 
     def fails_for_one(prepared, *args, **kwargs):
         fit = newton_fit(prepared, *args, **kwargs)
-        mine = prepared.data.y is sessions[1].y
+        mine = prepared.X is sessions[1].X
         return replace(fit, status=HALVING_FAILED) if mine else fit
 
     monkeypatch.setattr(reml._PreparedSession, "_fit", fails_for_one)
@@ -1017,7 +1127,7 @@ def test_grid_failures_of_two_sessions_with_one_status_are_summed(
     def fails_at_one_end(prepared, rho, S, *args, **kwargs):
         fit = newton_fit(prepared, rho, S, *args, **kwargs)
         strength = np.linalg.eigvalsh(S)[-1] / blocks[0].eigenvalues[-1]
-        if prepared.data.y is first.y:
+        if prepared.X is first.X:
             fails = strength < np.exp(-4.5)  # log penalties -10 to -5
         else:
             fails = strength > np.exp(17.5)  # log penalties 18 to 20

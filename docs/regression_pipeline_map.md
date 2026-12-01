@@ -566,7 +566,7 @@ The declared log penalty of a smooth term: the one that gives a target edf.
 
 How well the other terms of a fit explain each term, on what the likelihood sees.
 
-`weighted_design`, `concurvity`, `vif`, `term_collinearity`, `separable`
+`weighted_design`, `concurvity`, `vif`, `term_collinearity`, `not_measured`, `separable`
 
 ### `src/continuum_swr_replay/analysis/regression/constants.py`
 
@@ -650,7 +650,7 @@ The support rule: whether a session's design can estimate a simple term.
 
 Model terms and the design they build, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `build_design`
+`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 
@@ -1518,7 +1518,7 @@ Model-free event-start rates on the three visit clocks, per kind and animal.
 
 Fit the models of the visit rate series, and store the fits.
 
-`plan_parser`, `make_plan`, `cohort_piece`, `simulated_cohort_piece`, `load_cohort`, `fit_one`, `fit_piece`, `main`
+`plan_parser`, `make_plan`, `cohort_piece`, `simulated_cohort_piece`, `load_cohort`, `prepared_cohort`, `fit_one`, `fit_piece`, `main`
 
 ### `scripts/replay_models/rate/launch_rate_series.py`
 
@@ -1626,7 +1626,7 @@ Non-local events of the two kinds drawn forward in time, on the decode's 2 ms gr
 
 Point-process checks of a fitted event-rate model, on a generic bin frame.
 
-`rescaled_intervals`, `rescaled_autocorrelation`, `time_rescaling_check`, `cumulative_residuals`, `binned_residuals`, `isi_autocorrelation_window`
+`grid_hazard`, `rescaled_intervals`, `rescaled_autocorrelation`, `time_rescaling_check`, `cumulative_residuals`, `binned_residuals`, `isi_autocorrelation_window`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 
@@ -1686,7 +1686,7 @@ The visit covariates of the rate series: one row per analyzed well visit.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `VisitRateFit`, `fit_visit_rate`
+`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 

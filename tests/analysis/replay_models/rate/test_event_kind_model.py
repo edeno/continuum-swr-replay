@@ -769,33 +769,29 @@ COMPARED = (vr.REWARD, vr.APPLIES[vr.SINCE_RULE_CHANGE], vr.VALUE)
 #: of the two rate fits (:func:`gaps`), for each curve in units of its median
 #: kind standard error (not each point's: a centered curve's standard error is
 #: near zero where it crosses its center), for a coefficient in its own
-#: standard error. The scale was simulated on data sets of this test's design,
-#: the joint model at the animal and at the day, on the code with the history
-#: read at each bin's first at-risk instant: seeds 1 and 2 (this test's) and
-#: 11 to 16 (``.claude/research/2026-11-20-regression-prototypes/
-#: rate_event_kind_gap_bounds/gap_bounds.py``, log ``gap_bounds_summary.log``;
-#: the research folder is not tracked by git). The largest gap over the eight
-#: seeds and both units was 5.2 (reward effect), 4.9 (arrival), 2.5
-#: (leaving), 3.1 (past SWR), 3.9 (past No SWR), 1.67 (rew), 1.39 (rule
-#: level) and 0.43 (value). The three fits read the same events, but each
-#: chooses its own penalties and the kind fit reads only the bins with a
-#: start. Each bound is the smaller of about 1.5 times that largest gap and
-#: the earlier bound (1.5 times the largest gap of an earlier study, seeds 11
-#: to 18 at the animal on the code before that history rule,
-#: ``rate_event_kind/difference_scale.py``): only past No SWR is tightened
-#: (from 10.0); the rule level's bound is 2.1, 1.5 times the largest gap of
-#: the newer study (1.39; the earlier bound, 1.0, was below it). A guard against a gross break of the
-#: identity, not a test of it at the scale of the noise; the exact identities
-#: of the constants (:func:`centering_identities`) bind the definition.
+#: standard error. Each bound is 1.5 times the largest gap over the seeds of
+#: ``data/kind_gap_bounds.py`` (1, 2 and 11 to 16) and the two units (the
+#: animal and the day), rounded up to 0.1, on data sets of this test's design
+#: drawn on the 2 ms decode grid (simulation; the commands are in the
+#: script). The largest gaps were 7.5 (reward effect), 6.6 (arrival), 4.8
+#: (leaving), 4.0 (past SWR), 4.1 (past No SWR), 2.24 (rew), 1.06 (rule
+#: level) and 0.86 (value). Before, on the draws in continuous time within
+#: each bin, the bounds were 6.0, 6.0, 3.0, 4.5, 5.8, 2.0, 2.1 and 0.6 (the
+#: smaller of 1.5 times the largest gap of that study and of an earlier one,
+#: a step dropped with the old draws). The three fits read the same events,
+#: but each chooses its own penalties and the kind fit reads only the bins
+#: with a start. A guard against a gross break of the identity, not a test
+#: of it at the scale of the noise; the exact identities of the constants
+#: (:func:`centering_identities`) bind the definition.
 GAP_BOUNDS = {
-    "reward": 6.0,
-    vr.ARRIVAL_TERM: 6.0,
-    vr.LEAVING_TERM: 3.0,
-    ek.PAST_SWR_TERM: 4.5,
-    ek.PAST_NO_SWR_TERM: 5.8,
-    vr.REWARD: 2.0,
-    vr.APPLIES[vr.SINCE_RULE_CHANGE]: 2.1,
-    vr.VALUE: 0.6,
+    "reward": 11.3,
+    vr.ARRIVAL_TERM: 10.0,
+    vr.LEAVING_TERM: 7.2,
+    ek.PAST_SWR_TERM: 6.1,
+    ek.PAST_NO_SWR_TERM: 6.2,
+    vr.REWARD: 3.4,
+    vr.APPLIES[vr.SINCE_RULE_CHANGE]: 1.6,
+    vr.VALUE: 1.3,
 }
 
 
@@ -871,6 +867,13 @@ def test_kind_curve_is_the_difference_of_the_rate_curves(seed) -> None:
       SE (:func:`planted_rate_terms`). Over the seeds of the gap study (1, 2
       and 11 to 16) the z of the value slope was -0.80 to 2.23 and of the
       level -0.87 to 0.77, so 2 SE would fail on one seed in eight.
+
+    Over 8 seeds fixed in advance (1 to 8; simulation, draws on the decode
+    grid, the animal fit): the history bands held both planted curves on 6
+    of 8 (seeds 3 and 8 miss the SWR dip at 0.03 to 0.09 s and 0.03 to
+    0.25 s, by at most 0.12 and 0.37 of the band's half-width) and the
+    value slope was within 2 SE on 7 of 8 (seed 8: z 2.13); the test's seeds
+    pass both, so they stay in this test.
 
     Not asserted: that the planted reward effect is within the kind's band.
     In seed 2 it is not, from 2.8 s on and at the first 0.04 s, and the No

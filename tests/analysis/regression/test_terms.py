@@ -924,3 +924,109 @@ def test_a_continuous_slope_without_its_sd_is_not_read_as_sd_1(monkeypatch) -> N
     assert design.column_sd("b") == 1.0
     with pytest.raises(ValueError, match="no slope of the design reads 'x'"):
         design.column_sd("x")
+
+
+def _cache_rows(seed: int, n: int = 400) -> pd.DataFrame:
+    """Rows of two sessions read by every kind of term: a clock, a 0/1
+    category with a missing value, a continuous slope, lag columns, a column
+    of lists and the exposure."""
+    rng = np.random.default_rng(seed)
+    lists = [list(rng.uniform(0.0, 2.0, rng.integers(0, 3))) for _ in range(n)]
+    rows = pd.DataFrame(
+        {
+            "clock": rng.uniform(0.0, 5.0, n),
+            "rew": rng.integers(0, 2, n).astype(float),
+            "x": rng.normal(size=n),
+            "lag_1": rng.integers(0, 2, n).astype(float),
+            "lag_2": rng.integers(0, 2, n).astype(float),
+            "h": _lists(lists),
+            "exposure": rng.uniform(0.5, 1.0, n),
+        }
+    )
+    rows.loc[3, "rew"] = np.nan
+    return rows
+
+
+def _cache_terms(penalty: float = 2.0) -> list:
+    rew = Category("rew", (0.0, 1.0), 0.0, "none")
+    return [
+        Smooth("clock", 0.0, 5.0, 8, penalty),
+        Smooth("clock", 0.0, 5.0, 8, penalty, by=rew, levels=(1.0,)),
+        Slope("x", 1.0, by=rew),
+        LinearFunctional(("lag_1", "lag_2"), (1, 2), 0.0, float(np.log(2)), 5, 1.0),
+        SmoothSum("h", 0.0, 2.0, 7, 1.5, zero_at=2.0),
+        Offset("exposure"),
+    ]
+
+
+def test_a_design_built_with_a_cache_is_the_design_built_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a cache, each term's columns and each smooth's constraint are
+    computed once for rows of the same values (the pooled check and the fit's
+    design, a second design of other penalties): the designs, with baseline
+    copies or not, equal those built without it, to the bit. Rows of other
+    values compute their own. The cached pieces are read-only; the design
+    built is not."""
+    from continuum_swr_replay.analysis.regression import terms as terms_module
+
+    computed = []
+    values = terms_module._Built._values
+    monkeypatch.setattr(
+        terms_module._Built,
+        "_values",
+        lambda self, *a: computed.append(self.name) or values(self, *a),
+    )
+    rows = _cache_rows(1)
+    session = np.repeat([0, 1], len(rows) // 2)
+    keys = [("rat", "20200101", "02_r1"), ("rat", "20200101", "04_r2")]
+    plain = build_design(_cache_terms(), rows, intercept=True, baseline=["(Intercept)"])
+    n_plain = len(computed)
+    cache = terms_module.DesignCache()
+    cached = build_design(
+        _cache_terms(),
+        rows.copy(),
+        intercept=True,
+        baseline=["(Intercept)"],
+        cache=cache,
+    )
+    n_first = len(computed) - n_plain
+    assert n_first == n_plain  # the pooled check: once each, as without
+    for design in (plain, cached):
+        assert design.basis_record() == plain.basis_record()
+    for with_copies in (False, True):
+        a = plain.for_sessions(keys) if with_copies else plain
+        b = cached.for_sessions(keys) if with_copies else cached
+        before = len(computed)
+        got = b.build(rows.copy(), session, cache)
+        assert len(computed) == before  # read from the cache
+        want = a.build(rows, session)
+        np.testing.assert_array_equal(got.X, want.X)
+        np.testing.assert_array_equal(got.offset, want.offset)
+        np.testing.assert_array_equal(got.missing, want.missing)
+        assert got.level_rows.keys() == want.level_rows.keys()
+        for level in want.level_rows:
+            np.testing.assert_array_equal(got.level_rows[level], want.level_rows[level])
+        assert got.X.flags.writeable
+    # Other penalties: the same columns, read from the cache.
+    before = len(computed)
+    other = build_design(
+        _cache_terms(penalty=5.0), rows, intercept=True, cache=cache
+    ).build(rows, cache=cache)
+    assert len(computed) == before
+    np.testing.assert_array_equal(other.X, plain.build(rows).X)
+    # Rows of other values: computed again, and the design of those rows.
+    moved = _cache_rows(2)
+    before = len(computed)
+    again = build_design(_cache_terms(), moved, intercept=True, cache=cache)
+    assert len(computed) > before
+    fresh = build_design(_cache_terms(), moved, intercept=True)
+    assert again.basis_record() == fresh.basis_record()
+    np.testing.assert_array_equal(
+        again.build(moved, cache=cache).X, fresh.build(moved).X
+    )
+    assert len(cache) and cache.nbytes > 0
+    for piece in cache._values.values():
+        assert not piece.flags.writeable
+    cache.clear()
+    assert len(cache) == 0

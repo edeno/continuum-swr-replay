@@ -435,6 +435,14 @@ bins, visits), where a value can exist.
   event", else "value not finite"), the units whose value comes from only a part of their
   session-folds, and the session-folds and rows not used.
 
+- The fold fits: every model of a fold is fitted on one design cache (`visit_rate.prepare_cohort`;
+  each design column of the fold's training rows is computed once, for all the models that have its
+  term, with the same numbers), dropped with the fold. A fold fit is made without the record's
+  collinearity (`fit_visit_rate(..., collinearity=False)`): the score reads a fit's coefficients,
+  status, penalties and terms left out, never its collinearity, and the fold fits are not stored. Each
+  active term's collinearity entry in a fold fit's record is NaN with `not_measured` saying it was not
+  computed (`collinearity.NOT_ASKED`).
+
 - The folds (`visit_folds`, `session_folds`), in plain words: in each session the visits, in their
   order in time, are cut into blocks of `block_visits` consecutive visits (the last block may be
   shorter), and the blocks go to the 5 folds in turn, each session starting the rotation at its place
@@ -627,6 +635,43 @@ kind tells them apart. The method and its behavior for a correct model (simulati
 [rate_models.md](rate_models.md), "Point-process checks", with the calibration of the history models under events drawn in
 continuous time. No real fit is checked yet.
 
+Each row of the time-rescaling table also holds the grid-hazard columns (`model_checks.grid_hazard`,
+`model_checks.GRID_HAZARD_KEYS`): the per-sample hazard `q` of the unit's bins (the fitted rate of the
+fit's kind times 0.002 s) at the 50, 90, 99 and 99.9 % quantiles and its largest value, over the bins and
+over the bins with a start (`q_rows_<p>`, `q_starts_<p>`), the factor `(1 - exp(-q)) / q` at each
+(`factor_rows_<p>`, `factor_starts_<p>`), and the share of the starts in bins with `q` above 0.02 (about 1 %
+of bias) and above 0.1 (about 5 %) (`share_starts_q_above_0.02`, `share_starts_q_above_0.1`). They say
+whether the grid bites in a fit; no bin is dropped and no fit changes. The grid's bias is set by the hazard
+of both kinds together, `Q`; one kind's fit sees only its own `q`, so `Q` is the sum of the two kinds'
+columns, bin by bin, which needs both fits.
+
+### What the model assumes on the 2 ms grid
+
+The real starts fall on the decode's 2 ms grid: at most one start per sample, a start recorded at a sample
+standing for a crossing in the sample interval before it. The model is a Poisson model with the exposure:
+a start's sample interval counts as at-risk time whole. At a per-sample hazard of both kinds together
+`Q = (rate of SWR + rate of No SWR) x 0.002 s` the chance of a start in a sample is `1 - exp(-Q)`, while the
+model's expected count is `Q`: the expected count is too large by the factor `(1 - exp(-Q)) / Q`, about
+`1 - Q / 2`, and the rescaled times of the time-rescaling test are quantized in steps of about `Q`, a floor
+under its KS statistic. The kind given an event is not affected: the chance that a start is an SWR event
+is `rate of SWR / (rate of SWR + rate of No SWR)` on the grid too.
+
+Simulation (events drawn on the grid by `forward_draw.draw_events` at a constant rate of each kind, the
+true model, three sessions of 400 visits, 1,300 to 21,000 starts per session):
+
+| Rate of each kind (per s) | `Q` | Observed / expected | `(1 - exp(-Q)) / Q` | True model's KS | KS band |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.004 | 0.98 to 1.00 | 0.998 | 0.015 to 0.021 | 0.036 to 0.039 |
+| 10 | 0.04 | 0.97 to 0.99 | 0.98 | 0.020 to 0.023 | 0.014 to 0.015 |
+| 50 | 0.2 | 0.90 to 0.91 | 0.906 | 0.095 | 0.010 to 0.011 |
+| 200 | 0.8 | 0.68 to 0.69 | 0.69 | 0.33 | about 0.01 |
+
+At the rates of the real events (about 1 per s) the bias is about 0.2 % and the KS floor about 0.002,
+far below the bands. Where the rate reaches about 10 per s or more (for example right after an event, if
+the history is strong there) the expected counts are too large and the check reports a misfit that the
+model form, not the data, makes. `test_model_checks.py::test_the_true_model_on_the_decode_grid_at_a_high_and_a_low_rate`
+pins the limit; the grid-hazard columns say, for each real fit, how many starts lie where it bites.
+
 ## How to run
 
 The runner fits the series on the canonical tables and stores the fits and their readings, so that the
@@ -661,7 +706,7 @@ The stages, in order (each piece is one process step; many workers can run one s
 | --- | --- | --- | --- |
 | `plan` | `fit_rate_series.py` | the run | `run.json`: the response, the animals and their sessions, the kinds, the models, the units, the settings, the input tables' hashes |
 | `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.pkl`: each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `series_io.kind_cohort_from`), each bin's room to its limit and the events' durations |
-| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit`) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties |
+| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit`) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
 | `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `event_rule_drop` (plain and centered, at the animal and the day) |
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
@@ -733,6 +778,20 @@ per worker. On a GPU (`--device gpu --gpu <index>`; the launcher's `--gpus`), ea
 `XLA_PYTHON_CLIENT_PREALLOCATE=false`, `--mem-fraction` of the card, 0.5 by default); the launcher
 refuses a card in use or with less than `--min-free-gib` free. On a simulated cohort the GPU fit gives
 the CPU fit's coefficients to 5e-12 relative (simulation, B6 at the animal and the day).
+
+What is built once, and what at each fit. A fit's design is built on each unit's own rows (the
+standardizations, the sum-to-zero constraints and the knots are the unit's), so a day's or a fold's
+design is not rows of the animal's. Within one set of rows, a design column depends only on its term
+and on the values of the columns it reads: `visit_rate.PreparedCohort` (`prepare_cohort`) carries a
+design cache (`terms.DesignCache`) that keeps each smooth's constraint and each term's columns, keyed
+by the term and a digest of those values, so a column is computed once for all the models that have
+its term, for both kinds where it does not read the kind (the two kinds' rows are the same bins; the
+history terms and the response read the kind), and for a unit's design rows and fit rows; a model
+whose rows differ (a column it reads is missing on some bins) computes its own. The numbers are those
+of the plain cohort, to the bit. A fit given the plain cohort makes a cache for itself, so its pooled
+design check and its units' fits read each column once. What each fit still pays: the model rows, the unit step, assembling
+its design from the cached columns, the support rule, the fit, the padding and transfer of its design
+to the device, and the record (its collinearity reads the fitted weights).
 
 The cost, measured on 2026-11-30 on the real rows of the largest animal (j16, 58 sessions, 2.14 million
 SWR bins) with counts drawn on the real rows (an earlier response mode, since removed), on a host shared with other jobs: the cohort piece (all kinds)
