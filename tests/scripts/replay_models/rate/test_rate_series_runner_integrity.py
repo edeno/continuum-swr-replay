@@ -329,6 +329,22 @@ def test_the_heldout_tag_names_the_models_in_any_order_and_by_default():
     assert default == rs.heldout_tag(5, 5, "held", sorted(assess.COMPARED))
 
 
+def test_the_heldout_stage_fits_every_model_of_every_gain_by_default(tmp_path):
+    """With no --models the held-out stage scores every model a gain reads,
+    the rival's and the group's included, and the summary then has every
+    gain (it keeps the comparisons whose two models were scored)."""
+    args = rs.stage_parser("t", assess.STAGES)
+    rs.add_heldout_arguments(args)
+    parsed = args.parse_args(["heldout", "--run-dir", str(tmp_path)])
+    _, models, _ = assess.heldout_settings(parsed)
+    needed = {m for c in assess.rsc.COMPARISONS for m in (c.model, c.against)}
+    assert needed <= set(models)
+    assert {"B6 with the slow curves", "joint without the slow curves"} <= needed
+    assert {"rival", "group"} <= {c.reading for c in assess.rsc.COMPARISONS}
+    for name in ("B6 with the slow curves", "joint without the slow curves"):
+        assert assess.COMPARED[name] in assess.rsc.GROUP.values()
+
+
 def test_the_launcher_refuses_a_card_twice_and_cores_the_machine_lacks(
     simulated, tmp_path
 ):

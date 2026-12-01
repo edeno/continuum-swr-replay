@@ -21,6 +21,23 @@ ONE question's own term:
   joint model without ``rew:value`` against the joint model without
   ``value`` and ``rew:value``.
 
+Two more readings (the lead's decisions of 2026-12-01):
+
+- ``rival``: Q-value against Q-history (D39: value and reward history are
+  two descriptions of one thing). The two models are not nested; the value
+  is Q-value's held-out log likelihood less Q-history's, positive when
+  Q-value predicts the held-out bins better. Under ``"held"`` penalties the
+  rival leans toward Q-history, whose curve's penalty is held from the
+  animal fit that saw the held-out rows, so the rival is read under
+  ``"reml"`` (or under both). For a rival the columns named gain and
+  ``n_animals_positive`` mean Q-value better than Q-history, not an
+  improvement.
+- ``group``: the three slow curves (:data:`SLOW_CURVES`; D41) together,
+  alone (the base B6 with the three against B6) and adjusted (the joint
+  model against the joint model without them and every term that needs one
+  of them). The two models these add (:data:`GROUP`) are not models of the
+  table.
+
 The folds (:func:`visit_folds`, :func:`session_folds`): in each session the
 visits, in their order in time, are cut into blocks of
 ``HeldoutSettings.block_visits`` consecutive visits (the last block may be
@@ -78,8 +95,11 @@ session-fold has a gain when both models are scored there, the larger
 model's training fit has each of the comparison's own terms, and each term
 of the smaller model is in both fits or in neither (the scores carry the
 terms each fit does not have, :func:`terms_left_out`: those the unit's
-design leaves out and those whose coefficients the fitter leaves out). A
-fit without the own term is scored as the smaller model, so its difference
+design leaves out and those whose coefficients the fitter leaves out). For
+a rival (two models not nested), each model's own terms are those the other
+does not have: a session-fold has a value when both models are scored
+there, each model's fit has each of its own terms, and each term of both
+models is in both fits or in neither. A fit without the own term is scored as the smaller model, so its difference
 would be a gain of 0 for a term that was not fitted: such a session-fold
 has no gain, with the reason. A unit's gain is over its session-folds with
 a gain, the others counted beside it by reason; a unit with none has no
@@ -132,12 +152,14 @@ from .visit_rate import (
 __all__ = [
     "COMPARISONS",
     "DROP_ONE",
+    "GROUP",
     "LEFT_OUT",
     "BLOCK_VISITS",
     "N_FOLDS",
     "NO_GAIN_KINDS",
     "NO_GAIN_REASONS",
     "PENALTIES",
+    "SLOW_CURVES",
     "Comparison",
     "HeldoutSettings",
     "compared_models",
@@ -174,7 +196,13 @@ def _own_terms(question: str) -> tuple[str, ...]:
 def _left_out(question: str) -> tuple[str, ...]:
     """A question's own terms, and every term of the joint model that reads
     all the columns of one of them (no product without its main effect)."""
-    own = _own_terms(question)
+    return _with_needing(_own_terms(question))
+
+
+def _with_needing(own: Sequence[str]) -> tuple[str, ...]:
+    """The terms ``own`` of the joint model, and every term of the joint
+    model that reads all the columns of one of them, in the joint model's
+    order."""
     joint = MODELS["joint"].terms
     return tuple(
         t
@@ -213,6 +241,48 @@ DROP_ONE: dict[str, SeriesModel] = {
     for question, left in LEFT_OUT.items()
 }
 
+#: The three slow curves, read together as a group (the lead's decision D41,
+#: 2026-12-01): the drift over the session, the trials since a rule change,
+#: the visits since a patch switch.
+SLOW_CURVES: tuple[str, ...] = (vr.DRIFT_KEY, vr.RULE_CHANGE_KEY, vr.PATCH_SWITCH_KEY)
+
+_SLOW_QUESTION = (
+    "Does the rate change slowly, over the session, after the reward rule "
+    "changes or after the animal moves to a new patch?"
+)
+
+#: The models of the group reading of :data:`SLOW_CURVES`, by form: "alone",
+#: the base B6 with the three curves (its larger model, against B6);
+#: "adjusted", the joint model without the three curves and without every
+#: term that needs one of them (the rule of :data:`LEFT_OUT`; its smaller
+#: model, against the joint model). The uncertainty stays in both models of
+#: the adjusted form. These models are not in ``visit_rate.MODELS``: they
+#: exist for the group reading only, as the drop-one models do.
+GROUP: dict[str, SeriesModel] = {
+    "alone": SeriesModel(
+        f"{vr.BASE} with the slow curves",
+        "question",
+        _SLOW_QUESTION,
+        (*MODELS[vr.BASE].terms, *SLOW_CURVES),
+        vr.BASE,
+    ),
+    "adjusted": SeriesModel(
+        "joint without the slow curves",
+        "joint",
+        "The joint model without the slow curves",
+        tuple(t for t in MODELS["joint"].terms if t not in _with_needing(SLOW_CURVES)),
+        "joint",
+    ),
+}
+
+#: The rival reading (the lead's decision D39, 2026-12-01): the first model
+#: against the second, two models that are not nested.
+_RIVAL = ("Q-value", "Q-history")
+_RIVAL_QUESTION = (
+    "Which predicts the rate better: the value of the visited well or the "
+    "reward history?"
+)
+
 
 class Comparison(NamedTuple):
     """One gain: ``model`` against ``against``.
@@ -220,20 +290,23 @@ class Comparison(NamedTuple):
     Attributes
     ----------
     name : str
-    reading : {"step", "alone", "adjusted"}
+    reading : {"step", "alone", "adjusted", "rival", "group"}
     question_model : str
         The name of the model whose question the gain judges: the step's
         model for a step, the question's model for a question alone or
-        adjusted.
+        adjusted, the first model for a rival, the group's model
+        (``GROUP["alone"]``) for both forms of a group.
     question : str
-        That model's question, in words (``SeriesModel.question``).
+        That model's question, in words (``SeriesModel.question``); for a
+        rival, the question of the two models together.
     model, against : str
-        The two models' names; ``against`` is the smaller, and its terms
-        are terms of ``model`` (:func:`heldout_gains` checks it).
+        The two models' names. Except for a rival, ``against`` is the
+        smaller, and its terms are terms of ``model`` (:func:`heldout_gains`
+        checks it); a rival's two models are not nested.
     """
 
     name: str
-    reading: Literal["step", "alone", "adjusted"]
+    reading: Literal["step", "alone", "adjusted", "rival", "group"]
     question_model: str
     question: str
     model: str
@@ -294,17 +367,36 @@ def _comparisons() -> tuple[Comparison, ...]:
                 smaller,
             )
         )
+    first, second = _RIVAL
+    out.append(
+        Comparison(
+            f"{first} against {second}", "rival", first, _RIVAL_QUESTION, first, second
+        )
+    )
+    alone, adjusted = GROUP["alone"], GROUP["adjusted"]
+    for larger, smaller in ((alone.name, vr.BASE), ("joint", adjusted.name)):
+        out.append(
+            Comparison(
+                f"{larger} against {smaller}",
+                "group",
+                alone.name,
+                alone.question,
+                larger,
+                smaller,
+            )
+        )
     return tuple(out)
 
 
-#: Every gain the series reports, in the order of the layers.
+#: Every gain the series reports: the steps, alone and adjusted in the order
+#: of the layers, then the rival and the group's two forms.
 COMPARISONS: tuple[Comparison, ...] = _comparisons()
 
 
 def compared_models() -> tuple[SeriesModel, ...]:
     """Every model a gain of :data:`COMPARISONS` reads: the models of the
-    table and the drop-one models."""
-    return (*MODELS.values(), *DROP_ONE.values())
+    table, the drop-one models and the group's models."""
+    return (*MODELS.values(), *DROP_ONE.values(), *GROUP.values())
 
 
 def _spec(model: str | SeriesModel) -> SeriesModel:
@@ -312,10 +404,12 @@ def _spec(model: str | SeriesModel) -> SeriesModel:
         return model
     if model in MODELS:
         return MODELS[model]
-    drop = {s.name: s for s in DROP_ONE.values()}
-    if model in drop:
-        return drop[model]
-    raise ValueError(f"not a model of the series or a drop-one model: {model!r}")
+    extra = {s.name: s for s in (*DROP_ONE.values(), *GROUP.values())}
+    if model in extra:
+        return extra[model]
+    raise ValueError(
+        f"not a model of the series, a drop-one model or a group's model: {model!r}"
+    )
 
 
 # --- The settings and the folds --------------------------------------------------
@@ -865,10 +959,13 @@ def terms_left_out(fit: VisitRateFit, record: FitRecord) -> dict[str, str]:
     """
     left = dict(record.model_settings["terms_left_out"])
     if record.left_out:
+        # one term at a time: the penalties given for the model's other
+        # curves would be refused, and a penalty does not change a name
+        named = replace(fit.settings, held_log_penalties=None, start_log_penalties=None)
         owner = {
             name: key
             for key in fit.spec.terms
-            for t in vr.terms_of([key], fit.settings, offset=False)
+            for t in vr.terms_of([key], named, offset=False)
             for name in design_names(t)
         }
         full = fit.design_of(record).for_sessions(record.session_keys)
@@ -985,18 +1082,33 @@ def _model_terms(part: pd.DataFrame, model: str) -> tuple[str, ...]:
     return tuple(json.loads(values[0]))
 
 
-def _why_no_gain(row: pd.Series, model: str, against: str, own, shared) -> str:
+def _why_no_gain(
+    row: pd.Series,
+    model: str,
+    against: str,
+    own,
+    shared,
+    own_against=(),
+    rival: bool = False,
+) -> str:
     """Why one session-fold has no gain (empty when it has one): one of the
     models not scored there; an own term of the comparison not in the larger
-    model's fit; a term of both models in one model's fit only."""
+    model's fit (for a rival, an own term of either model not in its fit,
+    ``own_against`` the second model's, the reason naming the model); a term
+    of both models in one model's fit only."""
     for side, suffix in ((model, ""), (against, "_against")):
         if not row[f"scored{suffix}"]:
             return f"{NOT_SCORED}: {side}: {row[f'reason{suffix}']}"
     left = json.loads(row["terms_left_out"])
     left_against = json.loads(row["terms_left_out_against"])
-    for key in own:
-        if key in left:
-            return f"{TERM_NOT_FITTED}: {key}: {left[key]}"
+    for side, keys, side_left in (
+        (model, own, left),
+        (against, own_against, left_against),
+    ):
+        for key in keys:
+            if key in side_left:
+                where = f" not in the fit of {side}" if rival else ""
+                return f"{TERM_NOT_FITTED}: {key}{where}: {side_left[key]}"
     for key in shared:
         if (key in left) != (key in left_against):
             side, why = (
@@ -1020,7 +1132,11 @@ def heldout_gains(
     that ``against`` does not have). A session-fold has a gain when both
     models are scored there, the larger model's training fit has every own
     term (:func:`terms_left_out`), and each term of the smaller model is in
-    both fits or in neither. Otherwise it has no gain, not a gain of 0, and
+    both fits or in neither. For a rival (two models not nested) each
+    model's own terms are those the other does not have: a session-fold has
+    a value when both models are scored there, each model's training fit
+    has every one of its own terms, and each term of both models is in both
+    fits or in neither. Otherwise it has no gain, not a gain of 0, and
     its reason is counted. A unit's gain is summed over its session-folds
     with a gain; the counts of the others are beside it, by reason.
 
@@ -1056,8 +1172,8 @@ def heldout_gains(
     ------
     ValueError
         If a comparison's model is not in ``scores``, the terms of
-        ``against`` are not terms of ``model``, or the two models' held-out
-        rows differ in a session-fold.
+        ``against`` are not terms of ``model`` (except for a rival), or the
+        two models' held-out rows differ in a session-fold.
     """
     out = []
     for comparison in comparisons:
@@ -1067,13 +1183,19 @@ def heldout_gains(
             if part.empty:
                 raise ValueError(f"no scores of the model {side!r}")
             parts[side], terms[side] = part, _model_terms(part, side)
-        shared = terms[comparison.against]
-        if not set(shared) <= set(terms[comparison.model]):
-            raise ValueError(
-                f"{comparison.name}: the terms of {comparison.against} are not all "
-                f"terms of {comparison.model}"
-            )
+        if comparison.reading == "rival":
+            shared = [
+                t for t in terms[comparison.against] if t in terms[comparison.model]
+            ]
+        else:
+            shared = terms[comparison.against]
+            if not set(shared) <= set(terms[comparison.model]):
+                raise ValueError(
+                    f"{comparison.name}: the terms of {comparison.against} are not "
+                    f"all terms of {comparison.model}"
+                )
         own = [t for t in terms[comparison.model] if t not in shared]
+        own_against = [t for t in terms[comparison.against] if t not in shared]
         joined = parts[comparison.model].merge(
             parts[comparison.against],
             on=_SESSION_FOLD,
@@ -1086,7 +1208,15 @@ def heldout_gains(
                     f"{comparison.name}: the models' held-out rows differ ({column})"
                 )
         joined["why_no_gain"] = [
-            _why_no_gain(row, comparison.model, comparison.against, own, shared)
+            _why_no_gain(
+                row,
+                comparison.model,
+                comparison.against,
+                own,
+                shared,
+                own_against,
+                rival=comparison.reading == "rival",
+            )
             for _, row in joined.iterrows()
         ]
         for unit_fields, group in joined.groupby(_UNIT, sort=False):
