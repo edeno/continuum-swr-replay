@@ -160,6 +160,7 @@ __all__ = [
     "RoleContentFit",
     "RoleContentSettings",
     "assign_roles",
+    "check_candidates",
     "design_rows",
     "estimand_contrasts",
     "fit_role_content",
@@ -527,7 +528,7 @@ class RoleContentCohort(NamedTuple):
         return self.rows.loc[kept].reset_index(drop=True)
 
 
-def _check_candidates(table: pd.DataFrame) -> None:
+def check_candidates(table: pd.DataFrame) -> None:
     """Nine rows per event, each arm of the track once; one current leaf arm;
     shares summing to one. A junction place bin is not an arm: a candidate
     arm outside the nine is refused."""
@@ -603,7 +604,7 @@ def role_content_cohort(
     )
     visit_counts = count_visit_context(event_arm_table, contexts, unit_col=UNIT)
     table = select_visit_context(event_arm_table, contexts)
-    _check_candidates(table)
+    check_candidates(table)
     table = table.sort_values([UNIT, ARM], kind="stable").reset_index(drop=True)
     rows = pd.DataFrame(
         {

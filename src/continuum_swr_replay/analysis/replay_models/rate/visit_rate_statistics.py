@@ -11,7 +11,7 @@ a unit with few data stays, with its counts.
 Every curve is read in the same four ways, in the same columns:
 
 - (a) Each unit's curve with its pointwise and its simultaneous band, from
-  one function (:func:`_curve_rows`): ``estimate``, ``se``,
+  one function (:func:`unit_curve_rows`): ``estimate``, ``se``,
   ``pointwise_low``, ``pointwise_high``, ``low``, ``high``, ``critical``.
   The curve tables: :func:`clock_curves` (the arrival and the leaving curve,
   each summing to zero over its unit's rows, so that only its shape has a
@@ -205,6 +205,7 @@ __all__ = [
     "settings_id",
     "spread_over_days",
     "summarize_estimands",
+    "unit_curve_rows",
     "unit_estimands",
 ]
 
@@ -973,7 +974,7 @@ def _difference_reasons(estimate: pd.DataFrame, reason: pd.DataFrame) -> list[st
     return out
 
 
-def _curve_rows(
+def unit_curve_rows(
     fit: VisitRateFit,
     C_of: Callable[[Design], np.ndarray],
     grid: np.ndarray,
@@ -994,6 +995,10 @@ def _curve_rows(
     Beside each point, the curve's ``term`` (the last of ``terms``) and how
     its penalty was set (``penalty_set``, ``log_penalty``, ``at_boundary``:
     the record's ``log_penalty`` entry).
+
+    ``fit`` is a fit of the rate series or of another series of the same
+    form (the content series): any fit with ``records``, ``design_of``,
+    ``kind``, ``model`` and ``settings``.
 
     The bands of a unit are conditional on the penalties REML chose: they
     do not include the uncertainty of the choice of the smoothing parameters
@@ -1078,7 +1083,7 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     (``visit_rate.clock_grid``; the curve is on the log axis). Each curve
     sums to zero over its unit's rows, so only its shape has a meaning: the
     difference of the curve between two times, not its level. Each curve has
-    its own simultaneous band and pointwise band (:func:`_curve_rows`).
+    its own simultaneous band and pointwise band (:func:`unit_curve_rows`).
     Shown, not tested. The curve reads the rows of both values of ``rew``.
     The leaving clock counts down to the final poke-out, so the leaving
     curve describes and uses the future; the event rule alone lowers it in
@@ -1110,7 +1115,7 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
             continue
         grid = clock_grid(clock, fit.settings)
         axis = fit.settings.axis(grid)
-        table = _curve_rows(
+        table = unit_curve_rows(
             fit,
             lambda design, t=term, x=axis: curve_rows(design, t)(x),
             grid,
@@ -1157,7 +1162,7 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     if not _has(fit, DRIFT_KEY):
         raise ValueError(f"model {fit.model} has no {DRIFT_TERM}")
     grid = drift_grid()
-    table = _curve_rows(
+    table = unit_curve_rows(
         fit,
         lambda design: curve_rows(design, DRIFT_TERM)(grid),
         grid,
@@ -1197,7 +1202,7 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     if not _has(fit, REWARD_HISTORY_KEY):
         raise ValueError(f"model {fit.model} has no {LAG_TERM}")
     grid = np.asarray(LAGS)
-    table = _curve_rows(
+    table = unit_curve_rows(
         fit, lag_curve_rows, grid, "lag", seed, (LAG_TERM,), REWARD_HISTORY_KEY
     )
     return _with_axis_counts(table, fit, LAG_TERM, "lag")
@@ -1222,7 +1227,7 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     (``visit_rate.history_curve_rows``). The grid is the lag axis's cells
     (``event_history.history_cells``: even on ``log(lag + c)``, in s). Each
     curve has its own simultaneous band and pointwise band, conditional on
-    the penalties chosen (``_curve_rows``). Where the counts are thin (the
+    the penalties chosen (``unit_curve_rows``). Where the counts are thin (the
     far end near ``MAX_LAG_S``) the curve is set by its penalty, which
     leaves a straight line on the log axis unpenalized. Shown, not tested.
 
@@ -1261,7 +1266,7 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     for key, term in _HISTORY_CURVES.items():
         if not _has(fit, key):
             continue
-        table = _curve_rows(
+        table = unit_curve_rows(
             fit,
             lambda design, t=term: history_curve_rows(design, t, grid, fit.settings),
             grid,
@@ -1325,7 +1330,7 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     if not _has(fit, REWARD_EFFECT_KEY):
         raise ValueError(f"model {fit.model} has no {REWARD_EFFECT_TERM}")
     grid = clock_grid(ARRIVAL, fit.settings)
-    curves = _curve_rows(
+    curves = unit_curve_rows(
         fit,
         lambda design: reward_effect_rows(design, grid, fit.settings),
         grid,
@@ -1375,7 +1380,7 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
         raise ValueError(f"model {fit.model} has no {key}")
     grid = np.asarray(COUNT_GRID[:-1], dtype=float)
     curve = COUNT_CURVE_TERMS[count]
-    curves = _curve_rows(
+    curves = unit_curve_rows(
         fit,
         lambda design: count_effect_rows(design, count, grid),
         grid,
