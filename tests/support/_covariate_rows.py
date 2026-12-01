@@ -1,6 +1,6 @@
 """Made-up cohort rows of one session, in the columns of the rate series'
-stored cohort (``visit_rate.CohortRows.rows``), for the covariate diagram of
-the supplement to Figure 4.
+stored cohort (``visit_rate.CohortRows.rows``), and the animal's made-up
+behavior over them, for the covariate diagram of the supplement to Figure 4.
 
 Fourteen visits on bins of 0.25 s: rewarded visits of 8 s (pump 1 s after
 the poke-in) with SWR starts at 2 and 4 s and No SWR starts at 3 and 6 s,
@@ -90,6 +90,67 @@ def session_rows(
     swr = pd.DataFrame(rows)
     no_swr = swr.assign(**{vr.RESPONSE: swr["no_swr"]})
     return swr.drop(columns="no_swr"), no_swr.drop(columns="no_swr")
+
+
+#: A made-up track in the decode's edge order: every arm 50 cm long, 15 cm
+#: between arms.
+EDGE_ORDER = [(9, 6), (6, 0), (6, 1), (9, 7), (7, 2), (7, 3), (9, 8), (8, 4), (8, 5)]
+ARM_CM, SPACING_CM = 50.0, 15.0
+RUN_SPEED = 30.0
+
+
+def track_graph():
+    """The made-up track: wells 0 to 5, patch junctions 6 to 8, center 9; an
+    edge's id is its arm (the well's id for a leaf, the junction's for a
+    trunk)."""
+    import networkx as nx
+
+    graph = nx.Graph()
+    for u, v in EDGE_ORDER:
+        graph.add_edge(u, v, distance=ARM_CM, edge_id=v)
+    return graph
+
+
+def session_behavior(swr: pd.DataFrame | None = None, rewarded_pokes: int = 2):
+    """The animal's made-up behavior over :func:`session_rows`' session
+    (``rate_covariate_diagram.Behavior``): at each visit's well (the end of its
+    arm) and still through the visit, running between visits; a visit's
+    nose in the port as ``rewarded_pokes`` beam breaks (one for an unrewarded
+    visit), the pump at 1 s after the poke-in of a rewarded visit."""
+    from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
+
+    if swr is None:
+        swr, _ = session_rows()
+    arms = diagram.arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM)
+    well_cm = arms.set_index("well")["well_cm"]
+    visits = swr.groupby(vr.UNIT).agg(
+        start=("bin_start_s", "min"), end=("bin_end_s", "max"),
+        well=(vr.WELL, "first"), rewarded=(vr.VISIT_REWARDED, "first"),
+    )  # fmt: skip
+    time = np.arange(visits["start"].min() - 5.0, visits["end"].max() + 5.0, 0.01)
+    anchors_t = np.ravel(np.column_stack([visits["start"], visits["end"]]))
+    anchors_cm = np.repeat(well_cm.loc[visits["well"]].to_numpy(), 2)
+    linear = np.interp(time, anchors_t, anchors_cm)
+    inside = np.zeros(time.size, dtype=bool)
+    pokes, pumps = [], []
+    for visit in visits.itertuples():
+        inside |= (time >= visit.start) & (time < visit.end)
+        n = rewarded_pokes if visit.rewarded else 1
+        edges = np.linspace(visit.start, visit.end, n + 1)
+        pokes += [
+            {"start_time": a, "end_time": b - 0.05 * (k < n - 1), "well": visit.well}
+            for k, (a, b) in enumerate(zip(edges[:-1], edges[1:], strict=True))
+        ]
+        if visit.rewarded:
+            pumps.append({"start_time": visit.start + 1.0, "well": visit.well})
+    position = pd.DataFrame(
+        {"linear_position": linear, "head_speed": np.where(inside, 0.5, RUN_SPEED)},
+        index=pd.Index(time, name="time"),
+    )
+    return diagram.Behavior(
+        position=position, pokes=pd.DataFrame(pokes), pumps=pd.DataFrame(pumps),
+        arms=arms,
+    )  # fmt: skip
 
 
 def stretch(**session):

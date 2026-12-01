@@ -819,7 +819,9 @@ def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> None:
 
 
 def grid_figure(
-    layout: Sequence[Sequence[str | None]], above: float = 0.0
+    layout: Sequence[Sequence[str | None]],
+    above: float = 0.0,
+    axes_height: float = AXES_HEIGHT,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -831,6 +833,8 @@ def grid_figure(
         that a row of fewer panels keeps the other rows' panel width.
     above : float, optional
         Room (in) added above the rows, for panels a figure places itself.
+    axes_height : float, optional
+        Each row's axes height (in).
 
     Returns
     -------
@@ -839,7 +843,7 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    height = above + TOP + n_rows * AXES_HEIGHT + (n_rows - 1) * ROW_GAP + BOTTOM
+    height = above + TOP + n_rows * axes_height + (n_rows - 1) * ROW_GAP + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     grid = fig.add_gridspec(
         n_rows,
@@ -848,7 +852,7 @@ def grid_figure(
         right=RIGHT,
         top=1 - (above + TOP) / height,
         bottom=BOTTOM / height,
-        hspace=ROW_GAP / AXES_HEIGHT,
+        hspace=ROW_GAP / axes_height,
     )
     axes = {}
     for r, row in enumerate(layout):

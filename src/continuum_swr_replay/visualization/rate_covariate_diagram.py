@@ -1,23 +1,20 @@
-"""The covariates of the rate series drawn over real visits: panels a and b of
-the supplement to Figure 4 (``scripts/figures/generate_supp_figure04.py``).
+"""The covariates of the rate series drawn over real visits: panel a of the
+supplement to Figure 4 (``scripts/figures/generate_supp_figure04.py``).
 
 The drawing reads the stored cohort rows of a rate series run
 (``<run>/cohorts/<animal>__<kind>.pkl``: per session, the model's in-visit
 bins with every covariate column, ``visit_rate.CohortRows``), one stretch of
 consecutive well visits of one session, chosen by stated criteria
-(:func:`choose_stretch`). Each track draws one column of those rows as the
-model has it (:data:`TRACK_COLUMNS`); nothing is computed but where to draw
-it. The event starts are the bins of each kind's rows that hold a start (the
-response, ``count``), so they are placed on the model's bins.
+(:func:`choose_stretch`). Each covariate track draws one column of those rows
+as the model has it (:data:`TRACK_COLUMNS`); nothing is computed but where to
+draw it. The event starts are the bins of each kind's rows that hold a start
+(the response, ``count``), so they are placed on the model's bins.
 
-Panel a (:func:`draw_stretch`) stacks the tracks on one time axis, the time in
-each visit, with the runs between visits drawn short (gray); the visit panel b
-enlarges is outlined dashed, the visit whose earlier rewards are drawn solid. Panel b
-(:func:`draw_inside_visit`) enlarges one rewarded visit of the stretch and
-draws the event history of one moment of it: the time from each past event's
-end of each kind, up to the 5 s the model reaches back
-(``history_lags_same_kind_s`` and ``history_lags_other_kind_s`` of the SWR
-rows: the same kind is SWR, the other No SWR).
+Above the covariates, the animal's behavior over the same time
+(:class:`Behavior`): its linearized position on the track, its speed, the
+beam breaks at the wells and the reward pump's onsets. All tracks share one
+real time axis, in seconds from the stretch's first poke-in; the time between
+visits is drawn as it was.
 """
 
 from __future__ import annotations
@@ -25,14 +22,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+import networkx as nx
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
+from matplotlib.transforms import blended_transform_factory
 
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -43,26 +41,29 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
     VALUE,
 )
 from continuum_swr_replay.columns import require_columns
-from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
+from continuum_swr_replay.data_loaders.constants import (
+    TRACK_SEGMENT_TO_PATCH,
+    WELL_PATCH_MAPPING,
+)
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.visualization.palettes import COLORS
 
 __all__ = [
-    "ARRIVAL_HELD_S",
-    "LEAVING_HELD_S",
+    "Behavior",
     "N_VISITS",
     "PATCH_COLORS",
     "SESSION_KEY",
     "Stretch",
     "TRACKS",
     "TRACK_COLUMNS",
-    "choose_moment",
+    "arm_ranges",
     "choose_stretch",
-    "choose_visit",
-    "one_rule_change",
-    "draw_inside_visit",
     "draw_stretch",
-    "draw_track_map",
+    "figure_axes",
+    "lag_cells",
+    "one_rule_change",
     "stretch_of",
+    "time_window",
     "visit_table",
 ]
 
@@ -79,32 +80,31 @@ MIN_VISITS_EACH_SIDE = 3
 #: Each patch's color: three muted colors that are not the two event colors.
 PATCH_COLORS: dict[int, str] = {1: "#9db4cf", 2: "#a9c7a0", 3: "#d8cc96"}
 
-#: Where each clock is held in the model (s): beyond it the curve is flat
-#: (``visit_rate.CLOCK_BASES``).
-ARRIVAL_HELD_S = vr.CLOCK_BASES[vr.ARRIVAL][1]
-LEAVING_HELD_S = vr.CLOCK_BASES[vr.LEAVING][1]
-
-#: The tracks of panel a, top to bottom: name, label (Figure 4's words) and
-#: height (in).
-TRACKS: tuple[tuple[str, str, float], ...] = (
-    ("well", "Well", 0.24),
-    ("events", "Event starts", 0.15),
-    ("reward", "Reward on this visit", 0.17),
-    ("arrival", "Time since arrival (s)\nheld at 20 s", 0.2),
-    ("leaving", "Time until leaving (s)\nheld at 3 s", 0.2),
-    ("value", "Value", 0.16),
-    ("uncertainty", "Uncertainty", 0.16),
-    ("visit_number", "Visit number in the session", 0.16),
-    ("patch_switch", "Visits since a patch switch", 0.16),
-    ("rule_change", "Trials since a rule change", 0.16),
-    ("earlier", "Reward on earlier visits", 0.36),
+#: The tracks of the panel, top to bottom: name, label at the left (None: the
+#: track names its rows by its tick labels) and height (in).
+TRACKS: tuple[tuple[str, str | None, float], ...] = (
+    ("position", "Position on the track", 0.5),
+    ("speed", "Speed (cm/s)", 0.18),
+    ("ports", None, 0.18),
+    ("visits", "Well visit (well)", 0.12),
+    ("events", None, 0.18),
+    ("reward", "Reward on this visit", 0.16),
+    ("arrival", "Time since arrival (s)", 0.16),
+    ("leaving", "Time until leaving (s)", 0.16),
+    ("value", "Value of the well", 0.16),
+    ("uncertainty", "Uncertainty of the well", 0.16),
+    ("visit_number", "Visit number in the session", 0.11),
+    ("patch_switch", "Visits since a patch switch", 0.11),
+    ("rule_change", "Trials since a rule change", 0.11),
+    ("earlier", "Reward on earlier visits\n(filled: rewarded)", 0.48),
 )
 
-#: The cohort column each track draws. The event starts are the response of
-#: each kind's rows; the reward on earlier visits the lags of
-#: ``visit_rate.PAST_OUTCOME_COLUMNS`` (+1/2 a reward, -1/2 an omission).
+#: The cohort column each covariate track draws. The event starts are the
+#: response of each kind's rows; the reward on earlier visits the lags of
+#: ``visit_rate.PAST_OUTCOME_COLUMNS`` (+1/2 a reward, -1/2 an omission, 0 no
+#: such visit).
 TRACK_COLUMNS: dict[str, str] = {
-    "well": vr.WELL,
+    "visits": vr.WELL,
     "events": vr.RESPONSE,
     "reward": vr.REWARD,
     "arrival": vr.ARRIVAL,
@@ -117,28 +117,32 @@ TRACK_COLUMNS: dict[str, str] = {
     "earlier": "past_visit_reward_lag_<k>",
 }
 
-#: Where a count curve applies: the rows after the session's first real
-#: change (``visit_rate.APPLIES``); before it the count is drawn dashed.
+#: The counts written as a number at each visit, and where a count applies:
+#: the rows after the session's first real change (``visit_rate.APPLIES``).
+#: Before it nothing is written, and the words say why, once.
+_COUNTS = ("visit_number", "patch_switch", "rule_change")
 _APPLIES = {"patch_switch": AFTER_PATCH_SWITCH, "rule_change": AFTER_RULE_CHANGE}
+_NOT_YET = {"patch_switch": "no patch switch yet", "rule_change": "no rule change yet"}
 
 #: The no-SWR rows' response, joined to the SWR rows.
 NO_SWR_COUNT = "no_swr_count"
-#: The drawn width of each run between two visits (s of the time axis).
-RUN_GAP_S = 2.5
-#: The scale bar of panel a's time axis (s).
-SCALE_S = 5.0
-#: The thin lines' width (pt) and the gray of the runs and arrows.
+#: The time drawn before the stretch's first poke-in and after its final
+#: poke-out (s), so that the runs to and from it are seen.
+PAD_S = 3.0
+#: The width of a column of the earlier-visit cells (s of the time axis).
+CELL_S = 1.4
+#: Thin lines (pt), the light gray of the visits' shading, the text size.
 THIN = 0.6
-RUN_GRAY = "#efefef"
-ARROW_GRAY = "0.35"
+VISIT_SHADE = "#f0f0f0"
 SMALL = 6
+#: The animal's position: magenta, the project's convention.
+ANIMAL_COLOR = "magenta"
 
 _ROW_COLUMNS = (
     *SESSION_KEY,
     vr.UNIT,
     "bin_start_s",
     "bin_end_s",
-    "risk_start_s",
     vr.RESPONSE,
     vr.REWARD,
     vr.VISIT_REWARDED,
@@ -153,8 +157,6 @@ _ROW_COLUMNS = (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     *vr.PAST_OUTCOME_COLUMNS,
-    "history_lags_same_kind_s",
-    "history_lags_other_kind_s",
 )
 
 
@@ -281,7 +283,7 @@ def choose_stretch(visits: pd.DataFrame, n_visits: int = N_VISITS) -> pd.DataFra
     - it has rewarded and unrewarded visits, and every rewarded visit has its
       pump onset among its bins;
     - it has event starts of both kinds, and a rewarded visit with starts of
-      both kinds (the visit panel b enlarges);
+      both kinds;
     - every visit has its value, uncertainty and both counts;
     - it has exactly one move to another patch (the well's patch changes from
       one visit to the next once), with at least
@@ -358,7 +360,6 @@ class Stretch:
                 "max_visit_s": MAX_VISIT_S,
                 "min_visits_each_side": MIN_VISITS_EACH_SIDE,
             },
-            "enlarged_visit": int(choose_visit(self)),
         }
 
 
@@ -376,419 +377,400 @@ def stretch_of(
     return Stretch(visits=visits.reset_index(drop=True), rows=rows)
 
 
-def choose_visit(stretch: Stretch) -> int:
-    """The visit panel b enlarges (its ``well_visit_id``): of the rewarded
-    visits with event starts of both kinds, the one with the most starts of
-    the rarer kind, the first if tied."""
-    visits = stretch.visits
-    both = visits[
-        (visits["rewarded"] == 1) & (visits["n_swr"] > 0) & (visits["n_no_swr"] > 0)
-    ]
-    if both.empty:
-        raise ValueError("the stretch has no rewarded visit with events of both kinds")
-    rarer = np.minimum(both["n_swr"], both["n_no_swr"])
-    return int(both.loc[rarer.idxmax(), vr.UNIT])
+def time_window(stretch: Stretch) -> tuple[float, float]:
+    """The times the panel draws (s): the stretch's first poke-in less
+    :data:`PAD_S` to its final poke-out plus :data:`PAD_S`."""
+    return (
+        float(stretch.visits["start_s"].iloc[0]) - PAD_S,
+        float(stretch.visits["end_s"].iloc[-1]) + PAD_S,
+    )
 
 
-def choose_moment(stretch: Stretch, visit: int) -> pd.Series:
-    """The bin of ``visit`` whose event history panel b draws: of its bins
-    with a past event of each kind, those at least the history's reach
-    (5 s) after the poke-in if any, the one with the fewest past events, the
-    first if tied."""
-    rows = stretch.rows[stretch.rows[vr.UNIT] == visit]
-    n_same = rows["history_lags_same_kind_s"].map(len)
-    n_other = rows["history_lags_other_kind_s"].map(len)
-    both = rows[(n_same > 0) & (n_other > 0)]
-    if both.empty:
-        raise ValueError(f"visit {visit} has no bin with past events of both kinds")
-    late = both[both[vr.ARRIVAL] >= MAX_LAG_S]
-    if not late.empty:
-        both = late
-    total = (n_same + n_other).loc[both.index]
-    return both.loc[total.idxmin()]
+# --- The animal's behavior ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Behavior:
+    """What the animal did over the stretch's :func:`time_window`.
+
+    Attributes
+    ----------
+    position : pd.DataFrame
+        Indexed by time (s): ``linear_position`` (cm, the decode's
+        linearization) and ``head_speed`` (cm/s).
+    pokes : pd.DataFrame
+        One row per beam break at a well (a nose in the port): ``start_time``,
+        ``end_time`` (s) and ``well``.
+    pumps : pd.DataFrame
+        One row per reward pump onset: ``start_time`` (s) and ``well``.
+    arms : pd.DataFrame
+        :func:`arm_ranges` of the decode's track.
+    """
+
+    position: pd.DataFrame
+    pokes: pd.DataFrame
+    pumps: pd.DataFrame
+    arms: pd.DataFrame
+
+
+def arm_ranges(
+    track_graph: nx.Graph, edge_order: list, edge_spacing: float | list[float]
+) -> pd.DataFrame:
+    """Where each arm lies on the linearized track.
+
+    The arms follow ``edge_order``, each its edge's ``distance`` long, with
+    ``edge_spacing`` cm between consecutive arms, as the linearization lays
+    them out. An edge ``(u, v)`` runs from ``u`` at its start to ``v`` at its
+    end.
+
+    Parameters
+    ----------
+    track_graph : nx.Graph
+        The track, with ``distance`` and ``edge_id`` on each edge.
+    edge_order : list of 2-tuples
+    edge_spacing : float or list of float
+        One gap for all, or one per pair of consecutive arms.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per arm in ``edge_order``: ``arm`` (the edge id),
+        ``start_cm``, ``end_cm``, ``patch`` and ``well`` (the well at the
+        arm's end, -1 for an arm between two junctions) and ``well_cm`` (the
+        well's place, NaN for no well).
+    """
+    n = len(edge_order)
+    gaps = (
+        [float(edge_spacing)] * (n - 1)
+        if np.isscalar(edge_spacing)
+        else [float(g) for g in edge_spacing]
+    )
+    rows = []
+    start = 0.0
+    for k, (u, v) in enumerate(edge_order):
+        end = start + float(track_graph.edges[u, v]["distance"])
+        arm = int(track_graph.edges[u, v]["edge_id"])
+        well = next((node for node in (v, u) if track_graph.degree(node) == 1), -1)
+        rows.append(
+            {
+                "arm": arm,
+                "start_cm": start,
+                "end_cm": end,
+                "patch": TRACK_SEGMENT_TO_PATCH[arm],
+                "well": int(well),
+                "well_cm": np.nan if well == -1 else (end if well == v else start),
+            }
+        )
+        if k < n - 1:
+            start = end + gaps[k]
+    return pd.DataFrame(rows)
 
 
 # --- Drawing -----------------------------------------------------------------
 
 
-def _offsets(visits: pd.DataFrame) -> dict[int, float]:
-    """Each visit's place on panel a's axis: the drawn time of its poke-in,
-    the visits' durations with :data:`RUN_GAP_S` between them."""
-    durations = visits["duration_s"].to_numpy()
-    starts = np.concatenate([[0.0], np.cumsum(durations[:-1] + RUN_GAP_S)])
-    return dict(zip(visits[vr.UNIT].astype(int), starts, strict=True))
+def lag_cells(stretch: Stretch) -> pd.DataFrame:
+    """The cells of the reward-on-earlier-visits raster.
+
+    For each visit of the stretch, read from its first row, one cell per lag
+    ``k`` (1 to 10, the visit ``k`` back) with an outcome: ``rewarded`` True
+    for +1/2 (a reward), False for -1/2 (an omission). A lag of 0 (no such
+    visit) has no cell.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``well_visit_id``, ``lag``, ``rewarded``.
+    """
+    first = stretch.rows.groupby(vr.UNIT, sort=False).first()
+    cells = []
+    for visit in stretch.visits[vr.UNIT]:
+        for k, column in enumerate(vr.PAST_OUTCOME_COLUMNS, start=1):
+            value = float(first.loc[visit, column])
+            if value != 0 and np.isfinite(value):
+                cells.append({vr.UNIT: int(visit), "lag": k, "rewarded": value > 0})
+    return pd.DataFrame(cells, columns=[vr.UNIT, "lag", "rewarded"])
 
 
-def _drawn(stretch: Stretch, times: np.ndarray, visit_ids: np.ndarray) -> np.ndarray:
-    """Panel a's x of ``times`` in the visits ``visit_ids``."""
-    offsets = _offsets(stretch.visits)
-    start = stretch.visits.set_index(vr.UNIT)["start_s"]
-    ids = np.asarray(visit_ids, dtype=int)
-    return (
-        np.asarray([offsets[v] for v in ids], dtype=float)
-        + np.asarray(times, dtype=float)
-        - start.loc[ids].to_numpy()
-    )
-
-
-def _track_axis(ax: Axes, label: str | None, lo: float, hi: float, ticks) -> None:
-    """A track's frame: no x axis, the y range and its ticks, the label at the
-    left."""
+def _frame(
+    ax: Axes, label: str | None, lo: float, hi: float, ticks, names=None
+) -> None:
+    """A track's frame: no x axis, the y range and its ticks (named by
+    ``names`` when given), the label at the left."""
     ax.set_ylim(lo, hi)
     ax.set_yticks(ticks)
     ax.tick_params(axis="y", labelsize=SMALL, length=1.5, pad=1)
     ax.tick_params(axis="x", bottom=False, labelbottom=False)
     for side in ("bottom", "top", "right"):
         ax.spines[side].set_visible(False)
-    if label is None:
-        ax.tick_params(axis="y", left=False, labelleft=False)
+    if names is not None:
+        ax.set_yticklabels(names)
+        ax.tick_params(axis="y", length=0)
         ax.spines["left"].set_visible(False)
-    else:
+    elif ticks:
         ax.set_yticklabels([f"{t:g}" for t in ticks])
         labels = ax.get_yticklabels()
         if len(labels) == 2:
             labels[0].set_va("bottom")
             labels[1].set_va("top")
+    else:
+        ax.tick_params(axis="y", left=False)
+        ax.spines["left"].set_visible(False)
+    if label is not None:
         ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
 
 
-def _blank(ax: Axes, label: str | None) -> None:
-    _track_axis(ax, label, 0, 1, [])
-    ax.spines["left"].set_visible(False)
-    ax.tick_params(axis="y", left=False)
+def _round_top(value: float) -> float:
+    """A round top for an axis: 1, 2 or 5 times a power of ten."""
+    if not np.isfinite(value) or value <= 0:
+        return 1.0
+    power = 10 ** np.floor(np.log10(value))
+    return float(next(m * power for m in (1, 2, 5, 10) if value <= m * power))
 
 
-def _draw_visits_box(
-    ax: Axes, visits: pd.DataFrame, x0: np.ndarray, x_pump: np.ndarray
-) -> None:
-    """The well track: a box per visit in its patch's color with its well
-    number, a filled mark at the pump onset of a rewarded visit and an open
-    mark on an unrewarded visit."""
-    for (_, visit), left, pump in zip(visits.iterrows(), x0, x_pump, strict=True):
-        ax.add_patch(
-            Rectangle(
-                (left, 0.0),
-                visit["duration_s"],
-                0.55,
-                facecolor=PATCH_COLORS[int(visit["patch"])],
-                edgecolor="none",
-                gid=f"well|{int(visit[vr.UNIT])}",
-            )
-        )
-        ax.text(
-            left + visit["duration_s"] / 2, 0.27, f"{int(visit['well'])}",
-            ha="center", va="center", fontsize=SMALL, gid="well|label",
+def _right_note(ax: Axes, y: float, text: str, **style) -> None:
+    """A note in the margin right of a track, at ``y`` in data units."""
+    ax.annotate(
+        text, (1.0, y), xycoords=ax.get_yaxis_transform(), xytext=(3, 0),
+        textcoords="offset points", ha="left", va="center", fontsize=SMALL,
+        annotation_clip=False, **style,
+    )  # fmt: skip
+
+
+def _draw_position(ax: Axes, behavior: Behavior, zero: float) -> None:
+    """The animal's linearized position in magenta over the arms, each a
+    light band in its patch's color; each well numbered at its place left of
+    the track, each patch named at the right."""
+    arms = behavior.arms
+    for arm in arms.itertuples():
+        ax.axhspan(arm.start_cm, arm.end_cm, color=PATCH_COLORS[arm.patch],
+                   alpha=0.35, lw=0, zorder=0, gid=f"position|arm|{arm.arm}")  # fmt: skip
+    transform = blended_transform_factory(ax.transAxes, ax.transData)
+    wells = arms[arms["well"] >= 0].sort_values("well_cm")
+    for k, arm in enumerate(wells.itertuples()):
+        ax.plot([-0.004, 0.0], [arm.well_cm] * 2, color="black", lw=THIN,
+                transform=transform, clip_on=False)  # fmt: skip
+        ax.annotate(
+            f"{arm.well}", (0.0, arm.well_cm), xycoords=transform,
+            xytext=(-3 - 6 * (k % 2), 0), textcoords="offset points",
+            ha="right", va="center", fontsize=SMALL, gid=f"position|well|{arm.well}",
         )  # fmt: skip
-        if visit["rewarded"] == 1:
-            ax.plot(pump, 0.82, "v", ms=3, color="black", mew=0, gid="well|pump")
-        else:
-            center = left + visit["duration_s"] / 2
-            ax.plot(center, 0.82, "v", ms=3, mfc="white", mec="black", mew=0.5,
-                    gid="well|no pump")  # fmt: skip
+    for patch, group in arms.groupby("patch"):
+        middle = (group["start_cm"].min() + group["end_cm"].max()) / 2
+        _right_note(ax, middle, f"patch {patch}")
+    position = behavior.position
+    ax.plot(position.index.to_numpy() - zero, position["linear_position"].to_numpy(),
+            color=ANIMAL_COLOR, lw=THIN, gid="position|animal")  # fmt: skip
+    _frame(ax, None, arms["start_cm"].min(), arms["end_cm"].max(), [])
+    ax.set_ylabel("Position on the track\n(wells numbered)", rotation=0, ha="right",
+                  va="center", fontsize=SMALL, labelpad=16)  # fmt: skip
 
 
-def _per_visit_lines(
-    ax: Axes, x: np.ndarray, rows: pd.DataFrame, column: str, gid: str, **style
+def _draw_speed(ax: Axes, behavior: Behavior, zero: float, label: str) -> None:
+    """The speed as a filled gray trace, with the line the event rule uses."""
+    speed = behavior.position["head_speed"].to_numpy(dtype=float)
+    top = _round_top(float(np.nanmax(speed)))
+    ax.fill_between(behavior.position.index.to_numpy() - zero, speed, color="0.7",
+                    lw=0, gid="speed")  # fmt: skip
+    threshold = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+    ax.axhline(threshold, color="black", lw=0.5, ls=(0, (1, 1)), gid="speed|threshold")
+    _right_note(ax, threshold, f"{threshold:g} cm/s")
+    _frame(ax, label, 0, top, [0, top])
+
+
+def _draw_ports(ax: Axes, behavior: Behavior, zero: float) -> None:
+    """Each beam break at a well as a bar, each pump onset as a tick."""
+    pokes = behavior.pokes
+    ax.broken_barh(
+        list(zip(pokes["start_time"] - zero, pokes["end_time"] - pokes["start_time"],
+                 strict=True)),
+        (-0.3, 0.6), facecolors="0.3", lw=0, gid="ports|poke",
+    )  # fmt: skip
+    pumps = behavior.pumps["start_time"].to_numpy(dtype=float) - zero
+    ax.plot(pumps, np.ones(pumps.size), "|", ms=5, mew=THIN, color="black",
+            gid="ports|pump")  # fmt: skip
+    _frame(ax, None, -0.6, 1.6, [0, 1], names=["Nose in port", "Reward pump"])
+
+
+def _draw_visit_boxes(
+    ax: Axes, rows: pd.DataFrame, visits: pd.DataFrame, zero: float, label: str
 ) -> None:
-    """One line per visit of ``column`` against ``x`` (a line does not cross a
-    run)."""
-    for visit in pd.unique(rows[vr.UNIT]):
-        mask = (rows[vr.UNIT] == visit).to_numpy()
-        ax.plot(x[mask], rows.loc[mask, column].to_numpy(dtype=float),
-                color="black", lw=THIN, gid=gid, clip_on=False, **style)  # fmt: skip
+    """A box per well visit, first poke-in to final poke-out, in its patch's
+    color with its well's number (the visit's rows' ``visit_well``)."""
+    wells = rows.groupby(vr.UNIT, sort=False)[vr.WELL].first()
+    for visit in visits.itertuples():
+        unit = int(getattr(visit, vr.UNIT))
+        well = int(wells.loc[unit])
+        left = visit.start_s - zero
+        ax.add_patch(
+            Rectangle((left, 0.0), visit.duration_s, 1.0,
+                      facecolor=PATCH_COLORS[WELL_PATCH_MAPPING[well]],
+                      edgecolor="none", gid=f"visits|{unit}")
+        )  # fmt: skip
+        ax.text(left + visit.duration_s / 2, 0.5, f"{well}", ha="center",
+                va="center", fontsize=SMALL, gid="visits|well")  # fmt: skip
+    _frame(ax, label, 0, 1, [])
 
 
 def _draw_events(ax: Axes, x: np.ndarray, rows: pd.DataFrame) -> None:
-    """A tick at each bin that holds an event start, SWR above No SWR."""
-    for kind, column, y in (("SWR", vr.RESPONSE, 0.72), ("No SWR", NO_SWR_COUNT, 0.25)):
+    """A tick at each bin that holds an event start, SWR above No SWR, the
+    rows named in the kinds' colors."""
+    for kind, column, y in (("SWR", vr.RESPONSE, 1.0), ("No SWR", NO_SWR_COUNT, 0.0)):
         starts = rows[column].to_numpy(dtype=float) > 0
-        ax.plot(x[starts], np.full(starts.sum(), y), "|", ms=4, mew=0.6,
+        ax.plot(x[starts], np.full(starts.sum(), y), "|", ms=5, mew=THIN,
                 color=COLORS[kind], gid=f"events|{kind}")  # fmt: skip
+    _frame(ax, None, -0.6, 1.6, [0, 1], names=["No SWR start", "SWR start"])
+    for text, kind in zip(ax.get_yticklabels(), ("No SWR", "SWR"), strict=True):
+        text.set_color(COLORS[kind])
 
 
-def _count_lines(
-    ax: Axes, x: np.ndarray, rows: pd.DataFrame, track: str, gid: str
+def _per_visit_lines(
+    ax: Axes, x: np.ndarray, rows: pd.DataFrame, column: str, gid: str
 ) -> None:
-    """A count, solid where its curve applies (after the session's first real
-    change) and dashed before."""
-    applies = rows[_APPLIES[track]].to_numpy(dtype=float) == 1
-    for flag, style in ((True, "-"), (False, (0, (1.5, 1.5)))):
-        part = rows[applies == flag]
-        if len(part):
-            _per_visit_lines(ax, x[applies == flag], part, TRACK_COLUMNS[track],
-                             f"{gid}|{'applies' if flag else 'before'}", ls=style)  # fmt: skip
+    """One line per visit of ``column`` against ``x`` (no line between
+    visits)."""
+    for visit in pd.unique(rows[vr.UNIT]):
+        mask = (rows[vr.UNIT] == visit).to_numpy()
+        ax.plot(x[mask], rows.loc[mask, column].to_numpy(dtype=float),
+                color="black", lw=THIN, gid=gid, clip_on=False)  # fmt: skip
 
 
-def _nice_top(value: float) -> float:
-    """A round top for a count's axis."""
-    for step in (5, 10, 20, 50, 100, 200, 500):
-        if value <= step:
-            return float(step)
-    return float(np.ceil(value / 100) * 100)
+def _draw_reward(ax: Axes, rows: pd.DataFrame, zero: float, label: str) -> None:
+    """The reward on this visit, a step per visit from its first bin's start
+    to its last bin's end."""
+    for visit in pd.unique(rows[vr.UNIT]):
+        part = rows[rows[vr.UNIT] == visit]
+        x = np.append(part["bin_start_s"].to_numpy(), part["bin_end_s"].iloc[-1]) - zero
+        y = part[vr.REWARD].to_numpy(dtype=float)
+        ax.step(x, np.append(y, y[-1]), where="post", color="black", lw=THIN,
+                gid="reward", clip_on=False)  # fmt: skip
+    _frame(ax, label, 0, 1, [0, 1])
 
 
-def draw_stretch(axes: Mapping[str, Axes], stretch: Stretch) -> None:
-    """Panel a: every track of :data:`TRACKS` over the stretch.
+def _draw_count(
+    ax: Axes, rows: pd.DataFrame, visits: pd.DataFrame, track: str, zero: float,
+    label: str,
+) -> None:  # fmt: skip
+    """A count written as a number at the middle of each visit; nothing where
+    it does not apply, and the words saying so once."""
+    first = rows.groupby(vr.UNIT, sort=False).first()
+    middles = ((visits["start_s"] + visits["end_s"]) / 2 - zero).to_numpy()
+    missing = []
+    for visit, middle in zip(visits[vr.UNIT], middles, strict=True):
+        if track in _APPLIES and first.loc[visit, _APPLIES[track]] != 1:
+            missing.append(middle)
+            continue
+        value = float(first.loc[visit, TRACK_COLUMNS[track]])
+        ax.text(middle, 0.5, f"{value:g}", ha="center", va="center", fontsize=SMALL,
+                gid=f"{track}|{int(visit)}")  # fmt: skip
+    if missing:
+        ax.text((min(missing) + max(missing)) / 2, 0.5, _NOT_YET[track], ha="center",
+                va="center", fontsize=SMALL, color="0.4", gid=f"{track}|not yet")  # fmt: skip
+    _frame(ax, label, 0, 1, [])
+
+
+def _draw_earlier(
+    ax: Axes, stretch: Stretch, zero: float, label: str
+) -> None:  # fmt: skip
+    """For each visit a column of cells at its middle, the row ``k`` the
+    visit ``k`` back (1 at the top): filled where that visit was rewarded,
+    open where it was not, none where there was no such visit."""
+    visits = stretch.visits.set_index(vr.UNIT)
+    n_lags = len(vr.PAST_OUTCOME_COLUMNS)
+    for cell in lag_cells(stretch).itertuples():
+        visit = visits.loc[getattr(cell, vr.UNIT)]
+        middle = (visit["start_s"] + visit["end_s"]) / 2 - zero
+        ax.add_patch(
+            Rectangle(
+                (middle - CELL_S / 2, cell.lag - 0.32), CELL_S, 0.64,
+                facecolor="0.2" if cell.rewarded else "white",
+                edgecolor="0.2" if cell.rewarded else "0.55",
+                lw=0.5, gid=f"earlier|{getattr(cell, vr.UNIT)}|{cell.lag}|"
+                f"{'rewarded' if cell.rewarded else 'not'}",
+            )
+        )  # fmt: skip
+    ax.set_ylim(n_lags + 0.6, 0.4)
+    for side in ("top", "left", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.yaxis.tick_right()
+    ax.set_yticks([1, 5, 10])
+    ax.tick_params(axis="y", labelsize=SMALL, length=1.5, pad=1)
+    ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
+    ax.yaxis.set_label_position("left")
+    ax.annotate(
+        "visits\nback", (1.0, 0.5), xycoords="axes fraction", xytext=(12, 0),
+        textcoords="offset points", ha="left", va="center", fontsize=SMALL,
+        annotation_clip=False,
+    )  # fmt: skip
+
+
+def draw_stretch(
+    axes: Mapping[str, Axes], stretch: Stretch, behavior: Behavior
+) -> None:
+    """The panel: every track of :data:`TRACKS` over the stretch, on one real
+    time axis in seconds from the stretch's first poke-in, each visit shaded
+    on the tracks below the position.
 
     Parameters
     ----------
     axes : Mapping[str, Axes]
-        Each track's axes, by name, sharing one x axis.
+        Each track's axes, by name (:func:`figure_axes`).
     stretch : Stretch
+    behavior : Behavior
+        The animal's behavior over :func:`time_window` of the stretch.
     """
     rows, visits = stretch.rows, stretch.visits
-    x = _drawn(stretch, rows["mid_s"].to_numpy(), rows[vr.UNIT].to_numpy())
-    x_start = _drawn(stretch, rows["bin_start_s"].to_numpy(), rows[vr.UNIT].to_numpy())
-    offsets = _offsets(visits)
-    x0 = np.asarray([offsets[int(v)] for v in visits[vr.UNIT]])
-    x_pump = x0 + (visits["pump_s"] - visits["start_s"]).to_numpy()
-    end = x0[-1] + visits["duration_s"].iloc[-1]
+    zero = float(visits["start_s"].iloc[0])
+    x = rows["mid_s"].to_numpy() - zero
     labels = {name: label for name, label, _ in TRACKS}
 
-    _blank(axes["well"], labels["well"])
-    _draw_visits_box(axes["well"], visits, x0, x_pump)
-    axes["well"].add_patch(
-        Rectangle((x0[-1], 0.0), visits["duration_s"].iloc[-1], 0.55, facecolor="none",
-                  edgecolor="black", lw=0.6, gid="well|highlighted")
-    )  # fmt: skip
-    enlarged = int(
-        np.flatnonzero(visits[vr.UNIT].to_numpy() == choose_visit(stretch))[0]
-    )
-    axes["well"].add_patch(
-        Rectangle((x0[enlarged], 0.0), visits["duration_s"].iloc[enlarged], 0.55,
-                  facecolor="none", edgecolor="black", lw=0.6, ls=(0, (2, 1.5)),
-                  gid="well|enlarged")
-    )  # fmt: skip
-    _blank(axes["events"], labels["events"])
+    _draw_position(axes["position"], behavior, zero)
+    _draw_speed(axes["speed"], behavior, zero, labels["speed"])
+    _draw_ports(axes["ports"], behavior, zero)
+    _draw_visit_boxes(axes["visits"], rows, visits, zero, labels["visits"])
     _draw_events(axes["events"], x, rows)
+    _draw_reward(axes["reward"], rows, zero, labels["reward"])
 
-    ax = axes["reward"]
-    _track_axis(ax, labels["reward"], 0, 1, [0, 1])
-    for visit in pd.unique(rows[vr.UNIT]):
-        mask = (rows[vr.UNIT] == visit).to_numpy()
-        ax.step(x_start[mask], rows.loc[mask, vr.REWARD].to_numpy(dtype=float),
-                where="post", color="black", lw=THIN, gid="reward", clip_on=False)  # fmt: skip
-
-    for track, held in (("arrival", ARRIVAL_HELD_S), ("leaving", LEAVING_HELD_S)):
-        ax = axes[track]
-        _track_axis(ax, labels[track], 0, MAX_VISIT_S, [0, 20])
-        _per_visit_lines(ax, x, rows, TRACK_COLUMNS[track], track)
-        ax.axhline(
-            held, color=ARROW_GRAY, lw=0.5, ls=(0, (1.5, 1.5)), gid=f"{track}|held"
-        )
-
-    _track_axis(axes["value"], labels["value"], 0, 1, [0, 1])
+    clock_top = _round_top(float(visits["duration_s"].max()))
+    for track in ("arrival", "leaving"):
+        _per_visit_lines(axes[track], x, rows, TRACK_COLUMNS[track], track)
+        _frame(axes[track], labels[track], 0, clock_top, [0, clock_top])
     _per_visit_lines(axes["value"], x, rows, VALUE, "value")
-    top = (
-        float(np.nanmax(rows[UNCERTAINTY])) if rows[UNCERTAINTY].notna().any() else 0.1
-    )
-    top = 0.1 if top <= 0.1 else float(np.ceil(top * 10) / 10)
-    _track_axis(axes["uncertainty"], labels["uncertainty"], 0, top, [0, top])
+    _frame(axes["value"], labels["value"], 0, 1, [0, 1])
+    top = _round_top(float(np.nanmax(rows[UNCERTAINTY])))
     _per_visit_lines(axes["uncertainty"], x, rows, UNCERTAINTY, "uncertainty")
+    _frame(axes["uncertainty"], labels["uncertainty"], 0, top, [0, top])
+    for track in _COUNTS:
+        _draw_count(axes[track], rows, visits, track, zero, labels[track])
+    _draw_earlier(axes["earlier"], stretch, zero, labels["earlier"])
 
-    lo = float(np.nanmin(rows[TRIAL]))
-    hi = float(np.nanmax(rows[TRIAL]))
-    _track_axis(axes["visit_number"], labels["visit_number"], lo, hi,
-                [int(lo), int(hi)])  # fmt: skip
-    _per_visit_lines(axes["visit_number"], x, rows, TRIAL, "visit_number")
-    for track in ("patch_switch", "rule_change"):
-        top = _nice_top(float(np.nanmax(rows[TRACK_COLUMNS[track]])))
-        _track_axis(axes[track], labels[track], 0, top, [0, int(top)])
-        _count_lines(axes[track], x, rows, track, track)
-
-    _draw_earlier(axes["earlier"], stretch, x0, labels["earlier"])
-
-    for ax in axes.values():
-        ax.set_xlim(-0.5, end + 0.5)
-        for left in x0[1:]:
-            ax.axvspan(left - RUN_GAP_S, left, color=RUN_GRAY, lw=0, zorder=0)
-
-
-def _draw_earlier(ax: Axes, stretch: Stretch, x0: np.ndarray, label: str) -> None:
-    """For the stretch's last visit, an arc back to each earlier visit of the
-    stretch that the reward history reaches (lag 1 the visit before), marked
-    by its value in that visit's rows: filled +1/2 (a reward), open -1/2 (an
-    omission)."""
-    visits, rows = stretch.visits, stretch.rows
-    centers = x0 + visits["duration_s"].to_numpy() / 2
-    last = visits.iloc[-1]
-    first_row = rows[rows[vr.UNIT] == last[vr.UNIT]].iloc[0]
-    n_lags = min(len(vr.PAST_OUTCOME_COLUMNS), len(visits) - 1)
-    _blank(ax, label)
-    ax.set_ylim(-1.45, 1.15)
-    ax.plot([0, SCALE_S], [-1.2, -1.2], color="black", lw=THIN, gid="scale")
-    ax.text(SCALE_S + 0.5, -1.2, f"{SCALE_S:g} s; gray: the runs between visits, "
-            "drawn short", fontsize=SMALL, ha="left", va="center")  # fmt: skip
-    here = centers[-1]
-    ax.plot(here, 0.0, "o", ms=3.0, color="black", mew=0, gid="earlier|this visit")
-    for k in range(1, n_lags + 1):
-        value = float(first_row[vr.PAST_OUTCOME_COLUMNS[k - 1]])
-        there = centers[-1 - k]
-        height = 0.25 + 0.75 * k / n_lags
-        t = np.linspace(0, np.pi, 40)
-        ax.plot(
-            here + (there - here) * (1 - np.cos(t)) / 2, height * np.sin(t),
-            color=ARROW_GRAY, lw=0.5, gid=f"earlier|arc|{k}",
-        )  # fmt: skip
-        filled = value > 0
-        ax.plot(there, 0.0, "o", ms=3.0, mew=0.5, mec="black",
-                mfc="black" if filled else "white",
-                gid=f"earlier|lag|{k}|{value:+g}")  # fmt: skip
-        ax.text(there, -0.2, f"{k} back" if k == 1 else f"{k}", fontsize=SMALL,
-                ha="center", va="top")  # fmt: skip
-
-
-def draw_track_map(ax: Axes) -> None:
-    """A schematic of the track (not to scale): three patches around the
-    center, each a hallway that splits into two hallways to a well; the wells
-    numbered and the patches in :data:`PATCH_COLORS`."""
-    angles = {1: 90.0, 2: 210.0, 3: 330.0}
-    wells = {
-        patch: [w for w, p in WELL_PATCH_MAPPING.items() if p == patch]
-        for patch in angles
-    }
-    for patch, angle in angles.items():
-        a = np.deg2rad(angle)
-        junction = np.array([np.cos(a), np.sin(a)])
-        ax.plot([0, junction[0]], [0, junction[1]], color=PATCH_COLORS[patch], lw=1.5,
-                solid_capstyle="round", gid=f"map|patch|{patch}")  # fmt: skip
-        for well, side in zip(sorted(wells[patch]), (-1, 1), strict=True):
-            b = a + side * np.deg2rad(35)
-            tip = junction + 0.8 * np.array([np.cos(b), np.sin(b)])
-            ax.plot([junction[0], tip[0]], [junction[1], tip[1]], color=PATCH_COLORS[patch],
-                    lw=1.5, solid_capstyle="round")  # fmt: skip
-            label = tip + 0.42 * np.array([np.cos(b), np.sin(b)])
-            ax.text(label[0], label[1], f"{well}", fontsize=SMALL, ha="center",
-                    va="center", gid=f"map|well|{well}")  # fmt: skip
-    ax.set_xlim(-2.3, 2.3)
-    ax.set_ylim(-1.75, 2.3)
-    ax.set_aspect("equal")
-    ax.axis("off")
-
-
-def draw_inside_visit(
-    axes: Mapping[str, Axes], history_ax: Axes, stretch: Stretch, visit: int
-) -> pd.Series:
-    """Panel b: one visit enlarged, on the time since its poke-in.
-
-    The tracks well (poke-in, pump, final poke-out), event starts, reward on
-    this visit and the two clocks, drawn as in panel a, and below them the
-    event history of one moment (:func:`choose_moment`): an arrow from each
-    past event's end of each kind to the moment, and the 5 s the model reaches
-    back.
-
-    Returns
-    -------
-    pd.Series
-        The moment's bin.
-    """
-    visits = stretch.visits[stretch.visits[vr.UNIT] == visit]
-    rows = stretch.rows[stretch.rows[vr.UNIT] == visit]
-    start = float(visits["start_s"].iloc[0])
-    duration = float(visits["duration_s"].iloc[0])
-    x = rows["mid_s"].to_numpy() - start
-    x_start = rows["bin_start_s"].to_numpy() - start
-    pump = float(visits["pump_s"].iloc[0]) - start
-
-    _blank(axes["well"], None)
-    _draw_visits_box(axes["well"], visits, np.array([0.0]), np.array([pump]))
-    well_ax = axes["well"]
-    well_ax.text(0.05, 0.27, "poke-in", fontsize=SMALL, ha="left", va="center")
-    well_ax.text(duration - 0.05, 0.27, "poke-out", fontsize=SMALL, ha="right",
-                 va="center")  # fmt: skip
-    well_ax.text(pump + 0.2, 0.82, "pump", fontsize=SMALL, ha="left", va="center")
-    _blank(axes["events"], None)
-    _draw_events(axes["events"], x, rows)
-    _track_axis(axes["reward"], None, -0.15, 1.15, [])
-    axes["reward"].step(x_start, rows[vr.REWARD].to_numpy(dtype=float), where="post",
-                        color="black", lw=THIN, gid="reward")  # fmt: skip
-    for track, held in (("arrival", ARRIVAL_HELD_S), ("leaving", LEAVING_HELD_S)):
-        _track_axis(axes[track], None, 0, MAX_VISIT_S, [])
-        axes[track].plot(x, rows[TRACK_COLUMNS[track]].to_numpy(dtype=float),
-                         color="black", lw=THIN, gid=track)  # fmt: skip
-        axes[track].axhline(held, color=ARROW_GRAY, lw=0.5, ls=(0, (1.5, 1.5)))
-
-    moment = choose_moment(stretch, visit)
-    at = float(moment["risk_start_s"]) - start
-    ax = history_ax
-    for side in ("left", "top", "right"):
-        ax.spines[side].set_visible(False)
-    ax.set_yticks([])
-    for y, kind, column in (
-        (1.0, "SWR", "history_lags_same_kind_s"),
-        (0.0, "No SWR", "history_lags_other_kind_s"),
-    ):
-        lags = np.asarray(moment[column], dtype=float)
-        for lag in lags:
-            ax.annotate(
-                "", xy=(at, y), xytext=(at - lag, y),
-                arrowprops={"arrowstyle": "-|>", "color": ARROW_GRAY, "lw": 0.5,
-                            "shrinkA": 0, "shrinkB": 0, "mutation_scale": 4},
-            )  # fmt: skip
-        ax.plot(at - lags, np.full(lags.size, y), "o", ms=2.5, mew=0, color=COLORS[kind],
-                gid=f"history|{kind}")  # fmt: skip
-        ax.text(0.0, y + 0.25, f"Time since each past\n{kind} event's end",
-                fontsize=SMALL, ha="left", va="bottom")  # fmt: skip
-    reach = max(at - MAX_LAG_S, -0.5)
-    ax.plot([reach, at], [-0.75, -0.75], color="black", lw=THIN, gid="history|reach")
-    ax.plot([at - MAX_LAG_S] * 2, [-0.88, -0.62], color="black", lw=THIN)
-    ax.text((reach + at) / 2, -0.9, f"{MAX_LAG_S:g} s back", fontsize=SMALL,
-            ha="center", va="top")  # fmt: skip
-    for a in (*axes.values(), ax):
-        a.axvline(at, color=ARROW_GRAY, lw=0.5, ls=(0, (1, 1)), zorder=0)
-        a.set_xlim(-0.5, duration + 0.5)
-    ax.set_ylim(-1.5, 2.2)
-    ax.text(at + 0.1, 2.2, "one moment", fontsize=SMALL, ha="left", va="top",
-            color=ARROW_GRAY)  # fmt: skip
-    ax.set_xlabel("Time since the poke-in (s)", fontsize=SMALL)
-    ax.tick_params(axis="x", labelsize=SMALL)
-    return moment
+    lo, hi = time_window(stretch)
+    for name, ax in axes.items():
+        ax.set_xlim(lo - zero, hi - zero)
+        if name not in ("position", "visits"):
+            for visit in visits.itertuples():
+                ax.axvspan(visit.start_s - zero, visit.end_s - zero, color=VISIT_SHADE,
+                           lw=0, zorder=0)  # fmt: skip
+    bottom = axes["earlier"]
+    bottom.spines["bottom"].set_visible(True)
+    bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL)
+    bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
+    bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
 
 
 def figure_axes(
-    fig: Figure, top_in: float, left_in: float, a_width_in: float, gap_in: float,
-    b_width_in: float,
-) -> tuple[dict[str, Axes], dict[str, Axes], Axes, Axes]:  # fmt: skip
-    """The axes of panels a and b: a track per row of :data:`TRACKS` for
-    panel a, beside it the same first five rows for panel b and one axes
-    under them for its event history, and the track map's axes left of
-    panel a's first rows.
-
-    Returns
-    -------
-    a_axes, b_axes : dict[str, Axes]
-    history_ax, map_ax : Axes
-    """
+    fig: Figure, top_in: float, left_in: float, width_in: float, gap_in: float = 0.035
+) -> dict[str, Axes]:
+    """One axes per row of :data:`TRACKS`, top to bottom from ``top_in`` (in)
+    below the figure's top, ``left_in`` (in) from its left and ``width_in``
+    wide, ``gap_in`` between rows; each labeled ``a|<track>``."""
     width, height = fig.get_size_inches()
-    space = 0.035
-    a_axes: dict[str, Axes] = {}
-    b_axes: dict[str, Axes] = {}
+    axes: dict[str, Axes] = {}
     y = top_in
-    b_left = left_in + a_width_in + gap_in
-    tops = {}
     for name, _, h in TRACKS:
-        rect = (
-            left_in / width,
-            (height - y - h) / height,
-            a_width_in / width,
-            h / height,
+        axes[name] = fig.add_axes(
+            (left_in / width, (height - y - h) / height, width_in / width, h / height),
+            label=f"a|{name}",
         )
-        a_axes[name] = fig.add_axes(rect, label=f"a|{name}")
-        tops[name] = (y, h)
-        if name in ("well", "events", "reward", "arrival", "leaving"):
-            b_axes[name] = fig.add_axes(
-                (b_left / width, rect[1], b_width_in / width, rect[3]),
-                label=f"b|{name}",
-            )
-        y += h + space
-    first = tops["value"][0] + 0.1
-    bottom = tops["earlier"][0] + tops["earlier"][1]
-    history_ax = fig.add_axes(
-        (b_left / width, (height - bottom) / height, b_width_in / width,
-         (bottom - first) / height), label="b|history",
-    )  # fmt: skip
-    map_ax = fig.add_axes(
-        (0.02, (height - top_in - 0.3) / height, 0.55 / width, 0.55 / height),
-        label="a|map",
-    )
-    return a_axes, b_axes, history_ax, map_ax
+        y += h + gap_in
+    return axes

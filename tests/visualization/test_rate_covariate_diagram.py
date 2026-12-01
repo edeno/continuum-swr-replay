@@ -1,5 +1,6 @@
-"""The covariate diagram of the supplement to Figure 4: the stretch it chooses
-and that each track draws the cohort column it names."""
+"""The covariate diagram of the supplement to Figure 4: the stretch it chooses,
+that each covariate track draws the cohort column it names, and the animal's
+behavior drawn from the tables it is given."""
 
 from __future__ import annotations
 
@@ -18,7 +19,13 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 from continuum_swr_replay.visualization import (
     rate_covariate_diagram as diagram,  # noqa: E402
 )
-from tests.support._covariate_rows import session_rows  # noqa: E402
+from tests.support._covariate_rows import (  # noqa: E402
+    EDGE_ORDER,
+    SPACING_CM,
+    session_behavior,
+    session_rows,
+    track_graph,
+)
 
 
 def hand_visits(n: int = 8, **changes) -> pd.DataFrame:
@@ -121,26 +128,35 @@ def test_rows_of_other_bins_are_refused():
         diagram.visit_table(swr, no_swr.iloc[1:])
 
 
-def _draw(stretch: diagram.Stretch) -> plt.Figure:
-    fig = plt.figure(figsize=(6.5, 3.0))
-    a_axes, b_axes, history_ax, map_ax = diagram.figure_axes(
-        fig, 0.3, 1.3, 3.5, 0.35, 1.25
-    )
-    diagram.draw_stretch(a_axes, stretch)
-    diagram.draw_track_map(map_ax)
-    diagram.draw_inside_visit(
-        b_axes, history_ax, stretch, diagram.choose_visit(stretch)
-    )
+def _draw(stretch: diagram.Stretch, behavior: diagram.Behavior) -> plt.Figure:
+    fig = plt.figure(figsize=(6.5, 4.0))
+    axes = diagram.figure_axes(fig, 0.3, 1.3, 4.7)
+    diagram.draw_stretch(axes, stretch, behavior)
     return fig
 
 
-def _track_data(fig: plt.Figure, axes_label: str) -> dict[str, list]:
-    (ax,) = [ax for ax in fig.axes if ax.get_label() == axes_label]
+def _axes(fig: plt.Figure, track: str):
+    (ax,) = [ax for ax in fig.axes if ax.get_label() == f"a|{track}"]
+    return ax
+
+
+def _track_data(fig: plt.Figure, track: str) -> dict[str, list]:
+    """What a track draws, by gid: its lines' points, its patches' corners
+    and colors, its texts and its collections' paths."""
+    ax = _axes(fig, track)
     data: dict[str, list] = {}
+
+    def add(artist, value) -> None:
+        data.setdefault(artist.get_gid() or "", []).append(np.asarray(value))
+
     for line in ax.lines:
-        data.setdefault(line.get_gid() or "", []).append(
-            np.column_stack([line.get_xdata(), line.get_ydata()])
-        )
+        add(line, np.column_stack([line.get_xdata(), line.get_ydata()]))
+    for patch in ax.patches:
+        add(patch, [*patch.get_bbox().bounds, *patch.get_facecolor()])
+    for text in ax.texts:
+        add(text, [hash(text.get_text()), *text.get_position()])
+    for collection in ax.collections:
+        add(collection, np.concatenate([p.vertices for p in collection.get_paths()]))
     return data
 
 
@@ -161,75 +177,151 @@ def _stretch(swr: pd.DataFrame, no_swr: pd.DataFrame) -> diagram.Stretch:
     )
 
 
-TRACKS = [
-    name for name, _, _ in diagram.TRACKS if name not in ("well", "events", "earlier")
+ALL_TRACKS = [name for name, _, _ in diagram.TRACKS]
+COVARIATE_TRACKS = [
+    "visits",
+    "reward",
+    "arrival",
+    "leaving",
+    "value",
+    "uncertainty",
+    "visit_number",
+    "patch_switch",
+    "rule_change",
 ]
 
 
-@pytest.mark.parametrize("track", TRACKS)
-def test_each_track_draws_the_column_it_names(track):
-    """A change of one value of a track's column moves that track's line and
-    no other track's."""
+@pytest.mark.parametrize("track", COVARIATE_TRACKS)
+def test_each_covariate_track_draws_the_column_it_names(track):
+    """A change of a track's column over one visit (after the rule change,
+    where every count applies) changes that track's drawing and no other
+    track's."""
     swr, no_swr = session_rows()
+    visits = diagram.choose_stretch(diagram.visit_table(swr, no_swr))
+    behavior = session_behavior(swr)
     column = diagram.TRACK_COLUMNS[track]
-    before = _draw(_stretch(swr, no_swr))
+    before = _draw(diagram.stretch_of(swr, no_swr, visits), behavior)
     changed = swr.copy()
-    row = changed.index[changed[vr.UNIT] == 2][3]  # not the first: it sets the start
-    changed.loc[row, column] = changed.loc[row, column] + 0.5
-    after = _draw(_stretch(changed, no_swr))
-    for name in TRACKS:
-        same = _same(_track_data(before, f"a|{name}"), _track_data(after, f"a|{name}"))
+    in_visit = changed[vr.UNIT] == 6
+    changed.loc[in_visit, column] = changed.loc[in_visit, column] + 1
+    after = _draw(diagram.stretch_of(changed, no_swr, visits), behavior)
+    for name in ALL_TRACKS:
+        same = _same(_track_data(before, name), _track_data(after, name))
         assert same == (name != track), name
     plt.close("all")
 
 
 def test_the_event_ticks_are_the_bins_with_a_start_of_each_kind():
     stretch = _stretch(*session_rows())
-    fig = _draw(stretch)
-    data = _track_data(fig, "a|events")
+    fig = _draw(stretch, session_behavior())
+    data = _track_data(fig, "events")
     assert len(data["events|SWR"][0]) == int(stretch.rows[vr.RESPONSE].sum())
     assert len(data["events|No SWR"][0]) == int(stretch.rows["no_swr_count"].sum())
+    names = [t.get_text() for t in _axes(fig, "events").get_yticklabels()]
+    assert names == ["No SWR start", "SWR start"]
     plt.close(fig)
 
 
-def test_the_earlier_visits_are_marked_by_the_last_visits_past_outcomes():
-    """Lag k's mark is filled for +1/2 and open for -1/2, read from the last
-    visit's rows: changing lag 1 there flips its mark."""
+def test_a_reward_moves_one_row_back_at_each_new_visit():
+    """The made-up session alternates rewarded and unrewarded visits: a
+    rewarded visit fills row 1 of the next visit and row 2 of the one after,
+    an unrewarded one leaves them open, and the first visits have no cell for
+    the visits before the session."""
     swr, no_swr = session_rows()
     stretch = _stretch(swr, no_swr)
-    last = stretch.visits[vr.UNIT].iloc[-1]
-    data = _track_data(_draw(stretch), "a|earlier")
-    marks = {gid.split("|")[2]: gid.split("|")[3] for gid in data if "|lag|" in gid}
-    assert len(marks) == 10
-    lag_1 = swr.loc[swr[vr.UNIT] == last, "past_visit_reward_lag_1"].iloc[0]
-    assert marks["1"] == f"{lag_1:+g}"
-    changed = swr.copy()
-    changed.loc[changed[vr.UNIT] == last, "past_visit_reward_lag_1"] = -lag_1
-    data = _track_data(_draw(_stretch(changed, no_swr)), "a|earlier")
-    marks = {gid.split("|")[2]: gid.split("|")[3] for gid in data if "|lag|" in gid}
-    assert marks["1"] == f"{-lag_1:+g}"
+    cells = diagram.lag_cells(stretch).set_index([vr.UNIT, "lag"])["rewarded"]
+    assert cells.loc[(1, 1)] and cells.loc[(2, 2)]  # visit 0 rewarded
+    assert not cells.loc[(2, 1)] and not cells.loc[(3, 2)]  # visit 1 not
+    assert 0 not in cells.index.get_level_values(vr.UNIT)
+    assert sorted(cells.loc[1].index) == [1]
+    drawn = _track_data(_draw(stretch, session_behavior()), "earlier")
+    assert "earlier|1|1|rewarded" in drawn and "earlier|2|1|not" in drawn
+    assert len([gid for gid in drawn if gid.startswith("earlier|")]) == len(cells)
     plt.close("all")
 
 
-def test_the_history_draws_the_lags_of_the_moment():
-    """Panel b's past-event ends are the moment's bin less its lags of each
-    kind, the moment at least 5 s after the poke-in."""
+def test_the_pokes_and_pump_onsets_are_drawn_from_the_dio_table():
     stretch = _stretch(*session_rows())
-    visit = diagram.choose_visit(stretch)
-    moment = diagram.choose_moment(stretch, visit)
-    assert moment[vr.ARRIVAL] >= 5.0
-    data = _track_data(_draw(stretch), "b|history")
-    start = stretch.visits.set_index(vr.UNIT).loc[visit, "start_s"]
-    at = moment["risk_start_s"] - start
-    for kind, column in (
-        ("SWR", "history_lags_same_kind_s"),
-        ("No SWR", "history_lags_other_kind_s"),
-    ):
-        (points,) = data[f"history|{kind}"]
-        np.testing.assert_allclose(
-            np.sort(points[:, 0]), np.sort(at - np.asarray(moment[column]))
-        )
+    zero = stretch.visits["start_s"].iloc[0]
+    behavior = session_behavior()
+    behavior = diagram.Behavior(
+        position=behavior.position,
+        pokes=pd.DataFrame(
+            {
+                "start_time": zero + np.array([0.0, 2.0]),
+                "end_time": zero + 1.5 + 2.0 * np.arange(2),
+                "well": 2,
+            }
+        ),
+        pumps=pd.DataFrame({"start_time": [zero + 1.0], "well": [2]}),
+        arms=behavior.arms,
+    )
+    fig = _draw(stretch, behavior)
+    ax = _axes(fig, "ports")
+    (bars,) = [c for c in ax.collections if c.get_gid() == "ports|poke"]
+    starts = sorted(p.vertices[:, 0].min() for p in bars.get_paths())
+    widths = sorted(np.ptp(p.vertices[:, 0]) for p in bars.get_paths())
+    np.testing.assert_allclose(starts, [0.0, 2.0])
+    np.testing.assert_allclose(widths, [1.5, 1.5])
+    (pumps,) = _track_data(fig, "ports")["ports|pump"]
+    np.testing.assert_allclose(pumps[:, 0], [1.0])
+    assert [t.get_text() for t in ax.get_yticklabels()] == [
+        "Nose in port",
+        "Reward pump",
+    ]
+    plt.close(fig)
+
+
+def test_the_position_is_the_animals_on_the_numbered_wells():
+    stretch = _stretch(*session_rows())
+    behavior = session_behavior()
+    fig = _draw(stretch, behavior)
+    zero = stretch.visits["start_s"].iloc[0]
+    (line,) = _track_data(fig, "position")["position|animal"]
+    np.testing.assert_allclose(line[:, 0], behavior.position.index - zero)
+    np.testing.assert_allclose(line[:, 1], behavior.position["linear_position"])
+    ax = _axes(fig, "position")
+    assert (
+        next(t for t in ax.texts if t.get_gid() == "position|well|0").get_text() == "0"
+    )
+    wells = {t.get_gid().split("|")[2]: t.xy[1] for t in ax.texts
+             if (t.get_gid() or "").startswith("position|well|")}  # fmt: skip
+    assert wells == {str(w): behavior.arms.set_index("well").loc[w, "well_cm"]
+                     for w in range(6)}  # fmt: skip
+    (speed,) = _track_data(fig, "speed")["speed"]
+    assert speed.size
+    plt.close(fig)
+
+
+def test_a_count_is_not_written_before_it_applies():
+    """Before the session's first rule change (visits 0 to 4) no count is
+    written, and the words say so once; after it each visit has its count."""
+    stretch = _stretch(*session_rows())
+    data = _track_data(_draw(stretch, session_behavior()), "rule_change")
+    assert len(data["rule_change|not yet"]) == 1
+    assert sorted(
+        int(g.split("|")[1]) for g in data if g.split("|")[-1].isdigit()
+    ) == list(range(5, 12))
     plt.close("all")
+
+
+def test_no_text_says_held_at():
+    fig = _draw(_stretch(*session_rows()), session_behavior())
+    fig.draw_without_rendering()
+    texts = [t.get_text() for t in fig.findobj(matplotlib.text.Text)]
+    assert texts and not [t for t in texts if "held" in t.lower()]
+    plt.close(fig)
+
+
+def test_the_arms_lie_in_edge_order_with_their_spacing():
+    arms = diagram.arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM)
+    np.testing.assert_allclose(arms["start_cm"], 65.0 * np.arange(9))
+    np.testing.assert_allclose(arms["end_cm"], 65.0 * np.arange(9) + 50.0)
+    assert arms["arm"].tolist() == [6, 0, 1, 7, 2, 3, 8, 4, 5]
+    assert arms["patch"].tolist() == [1, 1, 1, 2, 2, 2, 3, 3, 3]
+    assert arms["well"].tolist() == [-1, 0, 1, -1, 2, 3, -1, 4, 5]
+    np.testing.assert_allclose(arms.set_index("well").loc[0, "well_cm"], 115.0)
+    assert np.isnan(arms["well_cm"].iloc[0])
 
 
 def test_the_stretch_record_names_the_session_and_visits():
@@ -240,4 +332,3 @@ def test_the_stretch_record_names_the_session_and_visits():
         "02_r1",
     )
     assert record["visit_indices"] == list(range(30, 42))
-    assert record["enlarged_visit"] == 0

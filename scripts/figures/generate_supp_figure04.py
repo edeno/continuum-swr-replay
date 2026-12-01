@@ -13,28 +13,30 @@ marked by a triangle on the axis' edge in the kind's color; a band or an
 animal's line may run past the axis unmarked. The kinds are named above the
 panels with their numbers of events. Nothing is fitted here.
 
-Panels a and b draw what each covariate of the models is, on real visits: the
+Panel a draws what each covariate of the models is, on real visits: the
 model's own covariate columns over one stretch of one session, read from the
 run's stored cohort rows (``<run>/cohorts/<animal>__swr.pkl`` and
-``__no_swr.pkl``) and drawn by ``rate_covariate_diagram``. The stretch is
-chosen by stated criteria (``rate_covariate_diagram.choose_stretch``), the
-animals read in order until the first that holds the preferred kind of stretch.
+``__no_swr.pkl``) and drawn by ``rate_covariate_diagram``, under the animal's
+behavior over the same time. The stretch is chosen by stated criteria
+(``rate_covariate_diagram.choose_stretch``), the animals read in order until
+the first that holds the preferred kind of stretch.
 
-    a — the covariates over the stretch, one track each, on the time in each
-        visit (the runs between visits drawn short): the visits (well, patch,
-        pump onset or none), the event starts of both kinds, the reward on
-        this visit, the two clocks, value, uncertainty, the visit number, the
-        visits since a patch switch, the trials since a rule change (dashed
-        before the session's first real change, where its curve does not
-        apply), and the reward on the earlier visits of the stretch's last
-        visit. A schematic of the track gives the wells' patches.
-    b — one rewarded visit of the stretch enlarged, with the event history of
-        one moment: the time since each past event's end of each kind, up to
-        the 5 s the model reaches back.
+    a — on one real time axis, from top to bottom: the animal's linearized
+        position on the track (magenta; the arms as bands in their patch's
+        color, the wells numbered) and its speed (from the epoch's decode
+        frame, ``<epoch>_80_data_over_time.pkl``, and the track from its
+        decode environment); the beam breaks at the wells and the reward pump
+        onsets (the lab's DIO events, read from Spyglass); then the model's
+        covariates: the well visits, the event starts of both kinds, the
+        reward on this visit, the two clocks, value, uncertainty, the visit
+        number, the visits since a patch switch and the trials since a rule
+        change (written at each visit; nothing before the session's first
+        change, where the count does not apply), and the reward on the ten
+        earlier visits of each visit.
 
 The summary panels follow:
 
-    c — reward on this visit, from the model (rewarded over unrewarded, the
+    b — reward on this visit, from the model (rewarded over unrewarded, the
         model with every term), by the time since arrival: the reward effect
         curve that was Figure 4a before the lead's decision D51. Figure 4a and
         b draw the observed rates, with nothing adjusted; the claim that the
@@ -43,18 +45,18 @@ The summary panels follow:
         curve rests on events of that kind with and without reward in every
         animal (``rate_series_panels.mark_support``); outside it the curve
         rests on the other animals, the time course and the penalty.
-    d — the time course of a visit, from the model, by the time since arrival
+    c — the time course of a visit, from the model, by the time since arrival
         (the axis from the mean curves' decades, not below 0.001), which was
         Figure 4b.
-    e — value, per SD of value over the visits (the value-only model,
+    d — value, per SD of value over the visits (the value-only model,
         ``Q-value``).
-    f — uncertainty, per SD of uncertainty over the visits (the model with
+    e — uncertainty, per SD of uncertainty over the visits (the model with
         every term).
-    g — after a rule change, by the trials since it (the model with every
+    f — after a rule change, by the trials since it (the model with every
         term).
-    h — during a stay in a patch, by the visits since the patch switch (the
+    g — during a stay in a patch, by the visits since the patch switch (the
         model with every term).
-    i — the wells (the model with every term): each animal's level of each
+    h — the wells (the model with every term): each animal's level of each
         well, as the rate ratio against the mean of its wells (``exp`` of
         ``well_level_<well>``), a thin line with a marker per well, No SWR's
         wells then SWR's side by side. No summary over the animals: the docs do not establish that a
@@ -117,7 +119,7 @@ figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
 
 VALUE_ONLY = "Q-value"
-"""The value-only model, whose value panel b draws."""
+"""The value-only model, whose value panel d draws."""
 
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
@@ -150,12 +152,14 @@ TABLES = (
 COHORTS = "cohorts"
 """The folder of a run that holds the cohort rows."""
 
-#: Panels a and b's place (in): the room above the summary rows that they
-#: take, their top below the figure's top, the left edge of panel a's tracks
-#: (the labels left of it), panel a's width, the gap to panel b and its width.
-DIAGRAM_ABOVE = 3.05
-DIAGRAM_TOP, DIAGRAM_LEFT = 0.4, 1.3
-DIAGRAM_A_WIDTH, DIAGRAM_GAP, DIAGRAM_B_WIDTH = 3.5, 0.35, 1.25
+#: Panel a's place (in): the room above the summary rows that it takes, its
+#: top below the figure's top, the left edge of its tracks (the labels left of
+#: it) and their width (the margin right of it holds the tracks' notes).
+DIAGRAM_ABOVE = 3.85
+DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
+#: The summary rows' axes height (in), below the rate series' default so the
+#: figure stays within the page height with panel a above it.
+SUMMARY_AXES_HEIGHT = 1.05
 
 
 def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
@@ -171,7 +175,7 @@ def _cohort(run_dir: Path, animal: str, kind: str) -> Path:
 
 
 def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Path]]:
-    """The stretch panels a and b draw, from the run's cohort rows, and the
+    """The stretch panel a draws, from the run's cohort rows, and the
     cohort files read.
 
     The animals are read in name order. In each, :func:`choose_stretch
@@ -219,28 +223,91 @@ def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Pat
     return fallback, read
 
 
-def draw_diagram(fig: Figure, stretch: diagram.Stretch) -> list[list]:
-    """Panels a and b in the room above the summary rows; their axes."""
-    a_axes, b_axes, history_ax, map_ax = diagram.figure_axes(
-        fig, DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_A_WIDTH, DIAGRAM_GAP, DIAGRAM_B_WIDTH
+def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
+    """The animal's behavior over the stretch's time window, and a record of
+    what was read.
+
+    The position (``linear_position``, cm) and speed (``head_speed``, cm/s)
+    are the epoch's decode frame's, the arms' places on the linearized track
+    its decode environment's (``decode_paths``, under
+    ``paths.processed_data_dir()``); the beam breaks and the pump onsets are
+    the session's DIO events (``data_loaders.events.load_dios``, which only
+    reads the lab's Spyglass database), each beam break's well from its
+    channel (``POKE_EVENT_TO_WELL``, ``PUMP_EVENT_TO_WELL``).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the epoch's decode frame or environment is missing.
+    """
+    from continuum_swr_replay.data_loaders.constants import (
+        POKE_EVENT_TO_WELL,
+        PUMP_EVENT_TO_WELL,
     )
-    diagram.draw_stretch(a_axes, stretch)
-    diagram.draw_track_map(map_ax)
-    diagram.draw_inside_visit(
-        b_axes, history_ax, stretch, diagram.choose_visit(stretch)
+    from continuum_swr_replay.data_loaders.events import load_dios
+    from continuum_swr_replay.data_loaders.trials import get_poke_in_poke_out_times
+    from continuum_swr_replay.decoding.files import decode_paths
+    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
+
+    first = stretch.visits.iloc[0]
+    nwb_file_name = f"{first['animal']}{first['session_date']}_.nwb"
+    identifier = format_epoch_identifier(nwb_file_name, str(first["epoch"]), "HPC")
+    files = decode_paths(identifier, paths.processed_data_dir())
+    lo, hi = diagram.time_window(stretch)
+    frame = pd.read_pickle(files.data_over_time)
+    position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
+    environment = pd.read_pickle(files.environment)
+    arms = diagram.arm_ranges(
+        environment.track_graph, environment.edge_order, environment.edge_spacing
     )
-    return [[*a_axes.values(), map_ax], [*b_axes.values(), history_ax]]
+    dios = load_dios(nwb_file_name, (lo, hi))
+    pokes = get_poke_in_poke_out_times(dios["beam_breaks"].reset_index())
+    pokes = pokes.assign(well=pokes["event_name"].map(POKE_EVENT_TO_WELL))
+    pumps = dios["pump_events"].reset_index()
+    pumps = pumps.assign(well=pumps["event_name"].map(PUMP_EVENT_TO_WELL))
+    behavior = diagram.Behavior(
+        position=position,
+        pokes=pokes[["start_time", "end_time", "well"]].reset_index(drop=True),
+        pumps=pumps[["start_time", "well"]].reset_index(drop=True),
+        arms=arms,
+    )
+    record = {
+        "window_s": [lo, hi],
+        "decode_frame": {
+            "path": files.data_over_time.name,
+            "sha256": sha256_file(files.data_over_time),
+        },
+        "decode_environment": {
+            "path": files.environment.name,
+            "sha256": sha256_file(files.environment),
+        },
+        "dio": {
+            "nwb_file_name": nwb_file_name,
+            "n_pokes": len(behavior.pokes),
+            "n_pumps": len(behavior.pumps),
+        },
+    }
+    return behavior, record
 
 
-#: The lowest ratio of panels a and b's axes: the SWR curve of b falls far
-#: below it in the first moments of a visit, where it is marked at the axis'
-#: edge.
+def draw_diagram(
+    fig: Figure, stretch: diagram.Stretch, behavior: diagram.Behavior
+) -> list[Axes]:
+    """Panel a in the room above the summary rows; its axes."""
+    axes = diagram.figure_axes(fig, DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH)
+    diagram.draw_stretch(axes, stretch, behavior)
+    return list(axes.values())
+
+
+#: The lowest ratio of the reward and arrival panels' axes: the arrival
+#: panel's SWR curve falls far below it in the first moments of a visit, where
+#: it is marked at the axis' edge.
 ARRIVAL_FLOOR = 1e-3
 
 
 def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """The reward effect curve of each kind on panel b's time axis, a decade
-    axis from the mean curves, and under the x axis where each kind's curve
+    """The reward effect curve of each kind on the arrival panel's time axis,
+    a decade axis from the mean curves, and under the x axis where each kind's curve
     rests on events of that kind with and without reward in every animal
     (``mark_support``: at least one event in each reward state, ``rew`` 1 and
     ``rew`` 0, in each animal at the point's cell)."""
@@ -305,8 +372,8 @@ DRAW = {
 
 
 def diagram_axes(fig: Figure, name: str) -> Axes:
-    """An axes of panels a and b by its label (``a|<track>``, ``a|map``,
-    ``b|<track>``, ``b|history``)."""
+    """An axes of panel a by its label (``a|<track>``, a track of
+    ``rate_covariate_diagram.TRACKS``)."""
     (ax,) = [ax for ax in fig.axes if ax.get_label() == name]
     return ax
 
@@ -317,10 +384,13 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 
 def generate_figure(
-    tables: Mapping[str, pd.DataFrame], stretch: diagram.Stretch
+    tables: Mapping[str, pd.DataFrame],
+    stretch: diagram.Stretch,
+    behavior: diagram.Behavior,
 ) -> Figure:
-    """Draw the figure from :func:`read_inputs`'s tables and
-    :func:`read_stretch`'s stretch: panels a and b above the summary panels,
+    """Draw the figure from :func:`read_inputs`'s tables,
+    :func:`read_stretch`'s stretch and :func:`read_behavior`'s behavior over
+    it: panel a above the summary panels,
     laid out by :data:`LAYOUT`, the kinds named above the panels, its letters
     placed and its placement checked.
 
@@ -330,12 +400,14 @@ def generate_figure(
         If a text runs into another or a panel into another
         (``check_placement``), or a table lacks a curve a panel draws.
     """
-    fig, axes = grid_figure(LAYOUT, above=DIAGRAM_ABOVE)
+    fig, axes = grid_figure(
+        LAYOUT, above=DIAGRAM_ABOVE, axes_height=SUMMARY_AXES_HEIGHT
+    )
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
-    first = draw_diagram(fig, stretch)
+    first = draw_diagram(fig, stretch, behavior)
     draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
-    letter_panels(fig, axes, LAYOUT, first=first)
+    letter_panels(fig, axes, LAYOUT, first=[first])
     return fig
 
 
@@ -352,12 +424,14 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
     stretch, cohorts = read_stretch(run_dir)
-    fig = generate_figure(read_inputs(run_dir), stretch)
+    behavior, behavior_record = read_behavior(stretch)
+    fig = generate_figure(read_inputs(run_dir), stretch, behavior)
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure04", base_dir=args.output_dir)
     record = figure_record(run_dir, TABLES, produced_by(__file__))
     record["stretch"] = stretch.record()
+    record["behavior"] = behavior_record
     record["cohorts"] = {
         path.name: {
             "sha256": sha256_file(path),

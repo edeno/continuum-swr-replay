@@ -25,7 +25,7 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     set_publication_style,
 )
 from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
-from tests.support._covariate_rows import session_rows  # noqa: E402
+from tests.support._covariate_rows import session_behavior, session_rows  # noqa: E402
 from tests.support._covariate_rows import stretch as made_up_stretch  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
     assert_curve,
@@ -48,14 +48,19 @@ def stretch():
 
 
 @pytest.fixture(scope="module")
-def drawn(tables, stretch):
+def behavior():
+    return session_behavior()
+
+
+@pytest.fixture(scope="module")
+def drawn(tables, stretch, behavior):
     """The figure drawn once in the paper style with DejaVu Sans;
     ``generate_figure`` runs ``check_placement``."""
     with matplotlib.rc_context():
         figure_utilities.set_figure_defaults(context="paper")
         set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(tables, stretch)
+        fig = figure.generate_figure(tables, stretch, behavior)
         yield fig
     plt.close(fig)
 
@@ -63,7 +68,7 @@ def drawn(tables, stretch):
 def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     drawn,
 ):
-    """The diagram's two panels on top, then a row of four panels and a row of
+    """The diagram across the top, then a row of four panels and a row of
     three, left-aligned: the letters of a row at one height, of a column at
     one left edge."""
     letters = {
@@ -71,14 +76,13 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
         for t in drawn.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("abcdefghi")
-    for row in ("ab", "cdef", "ghi"):
+    assert sorted(letters) == list("abcdefgh")
+    for row in ("bcde", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["a"][1] > letters["c"][1] > letters["g"][1]
-    for column in ("cg", "dh", "ei"):
+    assert letters["a"][1] > letters["b"][1] > letters["f"][1]
+    for column in ("bf", "cg", "dh"):
         assert len({letters[k][0] for k in column}) == 1, column
-    assert letters["c"][0] < letters["d"][0] < letters["e"][0] < letters["f"][0]
-    assert letters["a"][0] < letters["b"][0]
+    assert letters["b"][0] < letters["c"][0] < letters["d"][0] < letters["e"][0]
     assert drawn.get_figwidth() == 6.5
     (legend,) = drawn.legends
     assert [t.get_text() for t in legend.get_texts()] == [
@@ -207,17 +211,19 @@ def write_cohorts(run, animals=("aa",)) -> None:
             )
 
 
-def test_the_diagram_draws_the_stretch_beside_the_summaries(drawn, stretch):
-    """Panels a and b are drawn from the stretch: panel a's visits are the
-    stretch's, and panel b enlarges the visit ``choose_visit`` names."""
-    well = figure.diagram_axes(drawn, "a|well")
-    boxes = [p for p in well.patches if (p.get_gid() or "").startswith("well|")]
-    assert len(
-        [b for b in boxes if b.get_gid() not in ("well|highlighted", "well|enlarged")]
-    ) == len(stretch.visits)
-    assert figure.diagram_axes(drawn, "b|history").get_xlabel() == (
-        "Time since the poke-in (s)"
-    )
+def test_the_diagram_draws_the_stretch_above_the_summaries(drawn, stretch):
+    """Panel a is drawn from the stretch, across the figure's width above the
+    summary panels: a box per visit of the stretch, and the animal's position
+    on top."""
+    visits = figure.diagram_axes(drawn, "a|visits")
+    boxes = [p for p in visits.patches if (p.get_gid() or "").startswith("visits|")]
+    assert len(boxes) == len(stretch.visits)
+    top = figure.diagram_axes(drawn, "a|position").get_position()
+    bottom = figure.diagram_axes(drawn, "a|earlier").get_position()
+    assert top.y0 > bottom.y1 > figure.panel_axes(drawn, "reward").get_position().y1
+    assert top.width > 0.7
+    texts = [t.get_text() for t in drawn.findobj(matplotlib.text.Text)]
+    assert not [t for t in texts if "held" in t.lower()]
 
 
 def test_the_stretch_is_read_from_the_runs_cohorts_in_animal_order(tmp_path):
@@ -240,6 +246,9 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     write_run(run, tables)
     write_cohorts(run)
     monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    monkeypatch.setattr(
+        figure, "read_behavior", lambda stretch: (session_behavior(), {"made": "up"})
+    )
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "supp_figure04.pdf").is_file()
@@ -251,3 +260,4 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     assert set(record["tables"]) == set(figure.TABLES)
     assert record["stretch"]["visit_indices"] == list(range(30, 42))
     assert set(record["cohorts"]) == {"aa__swr.pkl", "aa__no_swr.pkl"}
+    assert record["behavior"] == {"made": "up"}
