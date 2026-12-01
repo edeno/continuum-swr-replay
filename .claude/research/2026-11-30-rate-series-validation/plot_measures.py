@@ -16,7 +16,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import importlib.util
 from pathlib import Path
 
 import matplotlib
@@ -25,11 +24,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd  # noqa: E402
 
-_spec = importlib.util.spec_from_file_location(
-    "measures", Path(__file__).with_name("measures.py")
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    validation_measures as measures,
 )
-measures = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(measures)
 
 
 def _panels(part: pd.DataFrame) -> list[tuple]:
@@ -52,6 +49,7 @@ def plot_model(part: pd.DataFrame, title: str, path: Path) -> None:
             & (part["past_kind"] == past_kind)
             & (part["kind"] == kind)
             & (part["why_no_value"] == "")
+            & part["has_data"]
         ]
         label = f"{reading} {name} {past_kind} {kind}".replace("_curves", "")
         if reading == "values":
@@ -104,9 +102,6 @@ def main() -> None:
         truth = pd.concat(
             [pd.read_parquet(p) for p in sorted((run / "truth").glob("*.parquet"))]
         )
-        truth = truth[
-            [*measures.UNIT, "kind", "reading", "name", "past_kind", "point", "truth"]
-        ]
         joined.append(
             measures.with_truth(measures.unit_readings(run), truth).assign(
                 **measures.run_record(run)

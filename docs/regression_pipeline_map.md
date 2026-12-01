@@ -1656,13 +1656,19 @@ What a runner of the visit rate series needs beside the models: a fit on disk, a
 
 A simulated response for the rate series: events of both kinds drawn forward in time on the real visits, with a planted truth.
 
-`arrival_curve`, `history_kernel`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `session_rng`, `draw_session`, `truth_table`
+`arrival_curve`, `history_kernel`, `history_kernel_roughness`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `visit_term_rng`, `visit_rng`, `step_log_ratio`, `draw_session`, `table_events`, `truth_table`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 
 How long the animal stays immobile at a stop, by the outcome of its trial.
 
 `dwell_statistics`, `still_immobile_fraction`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/validation_measures.py`
+
+The measures of the rate series' validation, read from stored data sets.
+
+`wilson`, `run_record`, `has_data`, `unit_readings`, `with_truth`, `per_curve`, `exclusion`, `recovery`, `along_axis`, `no_value`, `over_animals`, `over_animals_measures`, `tables`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_clock_curves.py`
 

@@ -686,19 +686,37 @@ at a rate that is a baseline, an arrival curve, the reward, the planted effects 
 visit term and the history of the visit's drawn events (smooth kernels through the band values, a visit
 SD and event durations of each animal and kind from the nuisance-structure study), drawn on the 2 ms
 decode grid with the first possible start two samples after an event's end (the sample interval before
-it at risk, as on the real grid); a drawn event that is not wholly inside its stop's analyzed time is dropped (the event
-rule). The cohort step then makes the rows from the drawn events, as from real ones: the bins at risk,
-the exposure, the split bins, the lags, the counts and the durations are all of the drawn events; only
-the visits, their bins before any event and the covariates are real. The scenarios are
-`simulated_response.SCENARIOS`: `nothing_planted`, `all_planted` (every question's effect at a rate
-ratio of 1.25), `alone_<term>` (one effect), and `nothing_planted_independent` and
-`all_planted_independent` (no history and no visit term). The cohort stage stores the planted truth
-beside the data set, `truth/<animal>.parquet` (each planted term on the scale and axis of its reading,
-per unit and kind, with `response`, `run_id`, `scenario` and `seed`), and the drawn events,
-`truth/<animal>.events.pkl`. Its outputs are simulation numbers. `--response real` fits the real event
-starts. It is refused unless `--allow-real-response` is given as well, at the plan, at every stage and
-at the launcher. The response is in the folder's name, in `run.json` and in every output's
-`.provenance.json` (`response`, `response_is_real`, `simulated`).
+it at risk, as on the real grid). The event rule: a drawn event that is not wholly inside one piece of its
+stop's analyzed time is dropped from the tables; this stands for the rule's per-sample form, since a
+stop is a stretch in which every sample is immobile. A dropped event still blocks the draw and acts as
+history in the draw, as in the real process. The cohort step then makes the rows from the drawn events
+that enter the tables, as from real ones: the bins at risk, the exposure, the split bins, the lags, the
+counts and the durations are all of the drawn events; only the visits, their bins before any event and
+the covariates are real.
+
+The truth is that of the planted hazard of drawn starts BEFORE the event rule (`TRUTH_OF`, a column of
+the truth table). The rule drops more events in short visits and near the end of a piece, so the kept
+starts' rate differs from the planted one by state: the fit is expected to show it (a `rew` above its
+truth), and the scenarios `*_no_event_rule` keep every drawn event in the tables, so that the same
+seeds with the rule on and off separate the rule's effect from the model's error. The random streams
+are those of the data set's seed, the session and the visit, not of the scenario, so scenarios that
+differ only in their planted effects or in the rule share their visit terms and their draws of a visit
+differ only where their rates differ.
+
+The scenarios are `simulated_response.SCENARIOS`: `nothing_planted`; `all_planted` (every question's
+effect at a rate ratio of 1.25, both kinds); `alone_<term>` (one effect; the rows of the confusion
+table); `nothing_planted_no_event_rule` and `all_planted_no_event_rule`; `kind_difference` (every effect
+for SWR only, so that the difference between the kinds and the kind model's terms have a truth); and
+`nothing_planted_independent` and `all_planted_independent` (no history and no visit term; not in the
+core set). The cohort stage stores the planted truth beside the data set, `truth/<animal>.parquet`
+(each planted term on the scale and axis of its reading, per unit and kind, the two rates and the kind
+model, with `response`, `run_id`, `scenario`, `seed`, `event_rule` and `truth_of`), and every drawn event,
+`truth/<animal>.events.pkl` (with whether it enters the tables, the reward state at its start and the
+time to its piece's end). A simulated run's bands draw from the data set's seed unless `--seed` is
+given. Its outputs are simulation numbers. `--response real` fits the real event starts. It is refused
+unless `--allow-real-response` is given as well, at the plan, at every stage and at the launcher. The
+response is in the folder's name, in `run.json` and in every output's `.provenance.json` (`response`,
+`response_is_real`, `simulated`).
 
 The stages, in order (each piece is one process step; many workers can run one stage at once):
 
@@ -821,11 +839,19 @@ one A100 (13.7 GB of the card), the joint model 35 min on 4 cores and 5.3 min on
 0.8 GB per kind. The held-out comparison fits each compared model again in each of the 5 folds, so it
 costs several times the fit stage (not measured).
 
-THE MEASURES of a validation (the share of data sets whose band or interval excludes zero where
-nothing is planted; bias, error and coverage of the planted truth) are read from the stored readings and
-truth of many simulated runs, with no new fit, by
-`.claude/research/2026-11-30-rate-series-validation/measures.py --runs <run folders> --out <folder>`
-(`check_draw.py` checks the drawn events; `plot_measures.py` draws one figure per model).
+THE MEASURES of a validation are read from the stored readings, summaries and truth of many simulated
+runs, with no new fit (`validation_measures`, tested; the command
+`.claude/research/2026-11-30-rate-series-validation/measures.py --runs <run folders> --out <folder>`):
+per scenario, model, kind (the two rates, their difference over the animals, and the kind model), unit
+and term, never pooled over models, with `n` the data sets x units or the data sets: the share of
+readings whose band or interval excludes zero where the truth is zero (`exclusion`, the simultaneous
+band anywhere, the pointwise band anywhere and the pointwise share, with Wilson intervals); bias, error,
+pointwise and whole-curve coverage and, where the truth is not zero, the detection at the planted size
+(`recovery`); the same along the axis (`along_axis`), the readings without a value by reason
+(`no_value`) and the same over the animals against the mean truth of the units the summary used. A
+curve's measures are on the points with data, beside the whole grid (`grid_`). The command also writes
+the event rule's drop by reward state and time to the piece's end (`event_rule_drop`); `check_draw.py`
+checks the drawn events and `plot_measures.py` draws one figure per model.
 
 What the summaries are for the kind model (the rows of `kind` "SWR given an event"):
 `<curve table>__over_animals__<unit>` is `visit_rate_statistics.curve_over_animals` of the kind model's

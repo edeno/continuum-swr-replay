@@ -1,0 +1,242 @@
+"""The validation's measures on hand-made stored readings, with the counts
+worked by hand (``validation_measures``)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models.rate import validation_measures as vm
+
+Z = vm.Z
+
+
+def _unit(animal: str, fit_by: str = "animal", day: str = "") -> dict:
+    return {"animal": animal, "session_date": day, "epoch": "", "fit_by": fit_by}
+
+
+def _run(
+    root: Path,
+    seed: int,
+    values: dict,
+    drift: dict | None = None,
+    truth_value: float = 0.0,
+    summary: dict | None = None,
+) -> Path:
+    """A run folder. ``values``: (animal, model) -> (estimate per raw unit,
+    why_no_value), se 0.2 (the per-SD estimate is 10 times it); ``drift``:
+    (animal, model) -> (low, pointwise_low, visits) at three points (high 0.3,
+    pointwise high 0.2, estimate 0.1); ``summary``: model -> (estimate, low,
+    high) of the value over the animals."""
+    run = root / f"r__response-simulated-nothing_planted-{seed}"
+    (run / "truth").mkdir(parents=True)
+    (run / "run.json").write_text(
+        json.dumps({"response": f"simulated:nothing_planted:{seed}", "run_id": "r"})
+    )
+    truth = []
+    for (animal, model), (estimate, why) in values.items():
+        piece = run / "readings" / f"{animal}__swr__{model}__animal"
+        piece.mkdir(parents=True, exist_ok=True)
+        common = {**_unit(animal), "kind": "SWR", "model": model, "why_no_value": why}
+        pd.DataFrame(
+            [
+                {
+                    **common,
+                    "estimand_id": "value",
+                    "scale": scale,
+                    "estimate": estimate * factor,
+                    "se": 0.2 * factor,
+                }
+                for scale, factor in (("per_bin_sd", 10.0), ("per_raw_unit", 1.0))
+            ]
+        ).to_parquet(piece / "values.parquet")
+        if drift and (animal, model) in drift:
+            low, pointwise_low, visits = drift[animal, model]
+            pd.DataFrame(
+                {
+                    **{k: [v] * 3 for k, v in common.items()},
+                    "point": [0.0, 10.0, 20.0],
+                    "estimate": [0.1] * 3,
+                    "low": low,
+                    "high": [0.3] * 3,
+                    "pointwise_low": pointwise_low,
+                    "pointwise_high": [0.2] * 3,
+                    "visits_omission": visits,
+                }
+            ).to_parquet(piece / "drift_curves.parquet")
+    for animal in {a for a, _ in values}:
+        truth.append(
+            {
+                **_unit(animal),
+                "kind": "SWR",
+                "reading": "values",
+                "name": "value",
+                "past_kind": "",
+                "point": np.nan,
+                "truth": truth_value,
+            }
+        )
+        truth += [
+            {
+                **_unit(animal),
+                "kind": "SWR",
+                "reading": "drift_curves",
+                "name": "s(trial)",
+                "past_kind": "",
+                "point": p,
+                "truth": 0.0,
+            }
+            for p in (0.0, 10.0, 20.0)
+        ]
+    pd.DataFrame(truth).to_parquet(run / "truth" / "all.parquet")
+    if summary:
+        (run / "summaries").mkdir()
+        for model, (estimate, low, high) in summary.items():
+            pd.DataFrame(
+                {
+                    "estimand_id": ["value"] * 2,
+                    "scale": ["per_raw_unit", "per_bin_sd"],
+                    "tested": ["SWR"] * 2,
+                    "estimate": [estimate, 99.0],
+                    "low": [low, 98.0],
+                    "high": [high, 100.0],
+                }
+            ).to_parquet(
+                run / "summaries" / f"values__over_animals__animal__{model}.parquet"
+            )
+    return run
+
+
+def test_the_measures_give_the_counts_worked_by_hand(tmp_path):
+    runs = [
+        # data set 1: value 0.5 +/- 0.392 excludes 0 (both models); drift: the
+        # pointwise band excludes 0 at one point of three, the simultaneous
+        # band nowhere; the third point has no data
+        _run(
+            tmp_path / "a",
+            1,
+            {("rat", "M1"): (0.5, ""), ("rat", "M2"): (0.5, "")},
+            {("rat", "M1"): ([-0.1, -0.1, 0.05], [-0.05, 0.05, 0.05], [3, 3, 0])},
+        ),
+        # data set 2: value 0.1 holds 0; M2 has no value (left out); drift:
+        # the simultaneous band excludes 0 only at the point without data
+        _run(
+            tmp_path / "b",
+            2,
+            {("rat", "M1"): (0.1, ""), ("rat", "M2"): (np.nan, "fit not kept: x")},
+            {("rat", "M1"): ([-0.1, -0.1, 0.01], [-0.05, -0.05, 0.02], [3, 3, 0])},
+        ),
+    ]
+    out = vm.tables(runs)
+    null = out["exclusion"].set_index(["model", "reading"])
+    # counted per model: n is data sets x units of that model, never pooled
+    assert null.loc[("M1", "values"), "n"] == 2
+    assert null.loc[("M1", "values"), "n_excl_sim"] == 1
+    assert null.loc[("M2", "values"), "n"] == 1  # the unit without a value is out
+    assert null.loc[("M2", "values"), "n_excl_sim"] == 1
+    # on the points with data: data set 1 excludes 0 pointwise at one of two
+    assert null.loc[("M1", "drift_curves"), "n_excl_sim"] == 0
+    assert null.loc[("M1", "drift_curves"), "n_excl_pointwise"] == 1
+    assert null.loc[("M1", "drift_curves"), "mean_pointwise_share"] == pytest.approx(
+        (1 / 2 + 0) / 2
+    )
+    # on the whole grid both data sets exclude 0 at the point without data
+    assert null.loc[("M1", "drift_curves"), "grid_n_excl_sim"] == 2
+    low, high = vm.wilson(np.array([1]), np.array([2]))
+    assert null.loc[("M1", "values"), "share_excl_sim_low"] == pytest.approx(low[0])
+    rec = out["recovery"].set_index(["model", "reading"])
+    # bias is signed, from the per-raw-unit scale (not the per-SD one)
+    assert rec.loc[("M1", "values"), "bias"] == pytest.approx(0.3)
+    assert rec.loc[("M1", "values"), "rmse"] == pytest.approx(
+        np.sqrt((0.25 + 0.01) / 2)
+    )
+    assert rec.loc[("M1", "values"), "n_cover_whole"] == 1
+    assert np.isnan(rec.loc[("M1", "values"), "detection"])  # the truth is zero
+    no_value = out["no_value"].set_index(["model", "reading", "reason"])
+    assert no_value.loc[("M2", "values", "fit not kept"), "n"] == 1
+    # the 95 % interval of a value is estimate +/- z se
+    assert Z == pytest.approx(1.959964, abs=1e-6)
+
+
+def test_detection_is_counted_where_the_effect_is_planted(tmp_path):
+    runs = [
+        _run(tmp_path / f"s{s}", s, {("rat", "M1"): (e, "")}, truth_value=0.4)
+        for s, e in ((1, 0.9), (2, 0.5), (3, 0.1))
+    ]
+    rec = vm.tables(runs)["recovery"].set_index("reading").loc["values"]
+    assert rec["n_detect"] == 2  # 0.9 and 0.5 exclude 0 with se 0.2; 0.1 does not
+    assert rec["detection"] == pytest.approx(2 / 3)
+    assert rec["bias"] == pytest.approx(np.mean([0.5, 0.1, -0.3]))
+    assert vm.tables(runs)["exclusion"].empty
+
+
+def test_a_truth_below_the_tolerance_is_zero(tmp_path):
+    tiny = vm.tables(
+        [_run(tmp_path / "t", 1, {("rat", "M1"): (0.5, "")}, truth_value=1e-13)]
+    )
+    assert len(tiny["exclusion"]) == 1
+    small = vm.tables(
+        [_run(tmp_path / "s", 1, {("rat", "M1"): (0.5, "")}, truth_value=1e-3)]
+    )
+    assert small["exclusion"].empty
+
+
+def test_a_reading_without_a_truth_is_refused(tmp_path):
+    run = _run(tmp_path, 1, {("rat", "M1"): (0.5, "")})
+    truth = pd.read_parquet(run / "truth" / "all.parquet")
+    truth[truth["reading"] != "values"].to_parquet(run / "truth" / "all.parquet")
+    with pytest.raises(ValueError, match="no truth"):
+        vm.tables([run])
+
+
+def test_the_truth_over_animals_is_over_the_units_with_a_value(tmp_path):
+    """Three animals with planted values 0.2, 0.4 and 0.9; the third has no
+    value, so the summary's truth is the mean of the first two, 0.3; a
+    summary interval that holds 0.3 and excludes 0 covers and detects."""
+    runs = []
+    for seed in (1, 2):
+        run = _run(
+            tmp_path / f"o{seed}",
+            seed,
+            {
+                ("a1", "M1"): (0.2, ""),
+                ("a2", "M1"): (0.4, ""),
+                ("a3", "M1"): (np.nan, "fit not kept: x"),
+            },
+            summary={"M1": (0.3, 0.1, 0.5) if seed == 1 else (0.0, -0.2, 0.2)},
+        )
+        truth = pd.read_parquet(run / "truth" / "all.parquet")
+        planted = {"a1": 0.2, "a2": 0.4, "a3": 0.9}
+        mine = truth["reading"] == "values"
+        truth.loc[mine, "truth"] = truth.loc[mine, "animal"].map(planted)
+        truth.to_parquet(run / "truth" / "all.parquet")
+        runs.append(run)
+    out = vm.tables(runs)
+    rec = out["over_animals_recovery"].set_index("reading").loc["values"]
+    assert rec["n"] == 2  # data sets
+    assert rec["bias"] == pytest.approx(np.mean([0.0, -0.3]))
+    assert rec["n_cover"] == 1
+    assert rec["n_detect"] == 1
+    assert out["over_animals_exclusion"].empty
+
+
+def test_the_exclusion_over_animals_counts_data_sets(tmp_path):
+    runs = [
+        _run(
+            tmp_path / f"e{s}",
+            s,
+            {("a1", "M1"): (0.1, ""), ("a2", "M1"): (0.1, "")},
+            summary={"M1": interval},
+        )
+        for s, interval in (
+            (1, (0.3, 0.1, 0.5)),
+            (2, (0.0, -0.2, 0.2)),
+            (3, (0.0, -0.1, 0.1)),
+        )
+    ]
+    null = vm.tables(runs)["over_animals_exclusion"].set_index("reading").loc["values"]
+    assert null["n"] == 3 and null["n_excl"] == 1
