@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure04.py",
-  "git_commit": "64a3c940737c-dirty",
+  "git_commit": "f4dddb01b205-dirty",
   "rate_series_run": "real-draft4__response-real",
   "tables": {
     "plain_rates": {
@@ -49,6 +49,57 @@
     },
     "count_effect_curves_visits_since_patch_entry__over_animals__animal": {
       "sha256": "0b88707a81ec0f38c3dfd2df8026b57b80c1744bcd678dbb00627e5a184065c9",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
+    }
+  },
+  "stretch": {
+    "animal": "chimi",
+    "session_date": "20200216",
+    "epoch": "02_r1",
+    "well_visit_ids": [
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106
+    ],
+    "visit_indices": [
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106
+    ],
+    "start_s": 1581887600.1211843,
+    "end_s": 1581887668.4458337,
+    "criteria": {
+      "n_visits": 12,
+      "max_visit_s": 20.0,
+      "min_visits_each_side": 3
+    },
+    "enlarged_visit": 98
+  },
+  "cohorts": {
+    "chimi__swr.pkl": {
+      "sha256": "259d8d037d3996b05fd183bbe829bc3cd78c50ad1fc1b06f73cd8d5e0a37e93c",
+      "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
+    },
+    "chimi__no_swr.pkl": {
+      "sha256": "d988126d0137abcc2fff7d9bdae19f44cef7238145d3e91079707c2837882c0b",
       "git_hash": "bdb6b523ba0f884942e02e2381ff3f1cf9d4d527"
     }
   }
