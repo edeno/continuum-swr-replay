@@ -460,7 +460,15 @@ def visit_timebins(
         bin_s=bin_s,
     )
     exposure = (right - left) - covered
-    risk_start, split = _first_at_risk(every_start, blocked_end, bin_start, bin_end)
+    # The first at-risk instant compares times with the 1e-5 s tolerance; at
+    # epoch seconds (resolution 2.4e-7 s) ``t + 1e-5`` rounds, so the
+    # comparisons are made on times from the session's first piece, as the
+    # exposure is made on times from each piece's start: the two then agree.
+    origin = piece_start[0] if piece_start.size else 0.0
+    risk_start, split = _first_at_risk(
+        every_start - origin, blocked_end - origin, bin_start - origin, bin_end - origin
+    )
+    risk_start = risk_start + origin
 
     kind_events = every if kind is None else every[every["is_swr"] == EVENT_KINDS[kind]]
     ev_start = kind_events["event_start_s"].to_numpy(dtype=float)
@@ -490,10 +498,11 @@ def visit_timebins(
     previous_end = np.where(
         place > 0, every_end[np.clip(place - 1, 0, None)] + dead_time_s, -np.inf
     )
+    # on times from the first piece, as the first at-risk instant
     lost = (
         ~(exposure > _TIME_TOLERANCE_S)[start_bin]
-        | (ev_start <= risk_start[start_bin] + _TIME_TOLERANCE_S)
-        | (ev_start <= previous_end + _TIME_TOLERANCE_S)
+        | (ev_start - origin <= (risk_start[start_bin] - origin) + _TIME_TOLERANCE_S)
+        | (ev_start - origin <= (previous_end - origin) + _TIME_TOLERANCE_S)
     )
     count = np.bincount(start_bin[~lost], minlength=len(bin_start)).astype(float)
 

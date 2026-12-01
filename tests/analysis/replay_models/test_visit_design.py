@@ -996,3 +996,58 @@ def test_the_dead_time_on_the_clock_and_the_decode_grid(n_samples: int) -> None:
     mine = past[past["bin_index"] == row.Index]
     mine = mine[np.isclose(mine["event_end_s"], g, rtol=0, atol=1e-6)]
     np.testing.assert_allclose(mine["lag_from_end_s"], [DEAD], rtol=0, atol=1e-6)
+
+
+def test_the_first_at_risk_instant_and_the_exposure_agree_at_epoch_times() -> None:
+    """At epoch-second times (resolution 2.4e-7 s) an event that starts 10.01
+    microseconds after a bin's left edge, just past the 1e-5 s tolerance: the
+    bin's at-risk time before the event is in its exposure, so its first
+    at-risk instant is its left edge, the event is no past event of the bin
+    (no lag below the dead time), and the cohort step accepts the session.
+    The state of a drawn session that crashed (j16 20210707 08_r4)."""
+    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+    from tests.support._event_history_simulation import simulate_session
+
+    s = simulate_session(("j16", "20210707", "08_r4"), n_visits=3, seed=0)
+    shift = 1625688000.0
+    stops = s.stop_table.copy()
+    for column in (
+        "stop_start",
+        "stop_end",
+        "visit_first_poke_in_s",
+        "visit_last_poke_out_s",
+    ):
+        stops[column] += shift
+    ports = s.port_experiences.copy()
+    for column in (
+        "arrival_time",
+        "departure_time",
+        "reward_on_time",
+        "outcome_known_time",
+    ):
+        ports[column] += shift
+    arrival, departure = ports["arrival_time"].iloc[0], ports["departure_time"].iloc[0]
+    start = arrival + 3 * RATE_BIN_S + 1.0013e-5
+    events = pd.DataFrame(
+        {
+            "event_start_s": [start],
+            "event_end_s": [start + 0.014],
+            "is_swr": [False],
+            "visit_context": "in_visit",
+            "well_visit_id": pd.array([0], dtype="Int64"),
+            "time_since_visit_start_s": [start - arrival],
+            "time_until_visit_end_s": [departure - start],
+        }
+    ).assign(**dict(zip(SESSION_COLUMNS, s.key, strict=True)))
+    bins = visit_timebins(
+        stops, events, ports, kind="SWR", excluded_intervals=s.excluded_intervals
+    )
+    row = bins.iloc[3]
+    assert row["bin_start_s"] < start < row["bin_end_s"]
+    assert row["risk_start_s"] == row["bin_start_s"]
+    in_visit = bins[bins["visit_context"] == IN_WELL_VISIT]
+    past = past_events_in_visit(in_visit, events, max_lag_s=5.0)
+    assert (past["lag_from_end_s"] >= DEAD - 1e-9).all()
+    vr.cohort_rows(
+        stops, events, ports, kind="SWR", excluded_intervals=s.excluded_intervals
+    )

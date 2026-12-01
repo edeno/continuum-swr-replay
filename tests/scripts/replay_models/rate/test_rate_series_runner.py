@@ -476,7 +476,7 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
         status = _status(run_dir, "fit")
         assert all(s["options"] == {"collinearity": choice} for s in status.values())
         for fit_by in ("animal", "day"):
-            path = rs.fit_path(run_dir, "ann", "swr", "B2", fit_by)
+            path = rs.fit_path(run_dir, "chimi", "swr", "B2", fit_by)
             sidecar = json.loads(path.with_suffix(".provenance.json").read_text())
             assert sidecar["collinearity"] == choice
             stored[choice, fit_by] = series_io.load_fit(path)
