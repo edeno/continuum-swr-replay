@@ -46,7 +46,7 @@ def simulated(tables, monkeypatch, tmp_path_factory):
     return tables
 
 
-def _plan(tmp_path, *extra, response="simulated:role_planted:3", models=("C1",)):
+def _plan(tmp_path, *extra, response="simulated:nothing:3", models=("C1",)):
     return fit_script.make_plan(
         [
             "plan",
@@ -69,7 +69,7 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     run_dir = _plan(tmp_path, models=("C1", "C1:len"))
     plan = rs.read_plan(run_dir)
     assert plan.family == "content"
-    assert run_dir.name == "t__response-simulated-role_planted-3"
+    assert run_dir.name == "t__response-simulated-nothing-3"
     assert [p.name for p in rs.pieces(plan, "cohort")] == ["chimi", "j16"]
     fits = [p.name for p in rs.pieces(plan, "fit")]
     assert fits == [
@@ -92,6 +92,8 @@ def test_the_real_response_is_refused_without_the_flag(simulated, tmp_path):
         _plan(tmp_path, response="real")
     with pytest.raises(SystemExit):
         _plan(tmp_path, response="simulated:nothing_planted_rate:1")
+    with pytest.raises(SystemExit):  # a rate series scenario
+        _plan(tmp_path, response="simulated:nothing_planted:1")
 
 
 def _run(run_dir, script, *stages):
@@ -127,8 +129,21 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         (values["estimand_id"] == "role_current") & (values["scale"] == "per_row_sd")
     ]
     (row,) = current.itertuples()
-    assert abs(row.estimate - 0.8) < 4 * row.se
-    assert row.copies_left_out == 0 and row.response == "simulated:role_planted:3"
+    truth = pd.read_parquet(rs.truth_path(run_dir, "chimi"))
+    assert set(truth["kind"]) == {"No SWR"} and set(truth["fit_by"]) == {
+        "animal",
+        "day",
+    }
+    assert set(truth["scenario"]) == {"nothing"} and set(truth["seed"]) == {3}
+    (planted,) = truth.loc[
+        (truth["fit_by"] == "animal")
+        & (truth["reading"] == "values")
+        & (truth["name"] == "role_current")
+        & (truth["scale"] == "per_row_sd"),
+        "truth",
+    ]
+    assert abs(row.estimate - planted) < 4 * row.se
+    assert row.copies_left_out == 0 and row.response == "simulated:nothing:3"
     days = pd.read_parquet(
         run_dir / "readings" / "chimi__no_swr__C1__animal" / "day_levels.parquet"
     )
@@ -136,8 +151,6 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     summary = pd.read_parquet(run_dir / "summaries" / "values.parquet")
     assert set(summary["animal"]) == {"chimi", "j16"}
     assert not summary["partial"].any()
-    truth = pd.read_parquet(rs.truth_path(run_dir, "chimi"))
-    assert set(truth["estimand_id"]) == {"role_current", "role_previous"}
     manifest = rs.manifest(run_dir)
     assert set(manifest["stages"]) == {"cohort", "fit", "read", "summarize"}
     assert all(s["failed"] == 0 for s in manifest["stages"].values())

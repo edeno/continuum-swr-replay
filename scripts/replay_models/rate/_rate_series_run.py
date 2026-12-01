@@ -330,10 +330,10 @@ def _content_models() -> Mapping:
 
 def _content_scenarios() -> Mapping:
     from continuum_swr_replay.analysis.replay_models.content import (
-        simulated_shares,
+        content_series_simulation,
     )
 
-    return simulated_shares.SCENARIOS
+    return content_series_simulation.SCENARIOS
 
 
 #: The families a run can be of, by the plan's ``family``.
@@ -366,7 +366,7 @@ FAMILIES: dict[str, Family] = {
         _content_scenarios,
         lambda: content_series_root(),
         "content_series",
-        "simulated_shares.draw_shares",
+        "content_series_simulation.draw_response",
     ),
 }
 

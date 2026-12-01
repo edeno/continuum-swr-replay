@@ -236,6 +236,38 @@ def test_a_session_of_another_animal_is_refused(cohort):
         sim.animal_context(sessions, seed=0)
 
 
+def test_the_planted_role_levels_are_on_the_role_rows_only(cohort):
+    sessions = cohort.kind_rows("No SWR")
+    context = sim.animal_context(sessions, seed=0)
+    key = next(iter(sessions))
+    rows = sessions[key]
+    parts = sim.term_values(rows, sim.SCENARIOS["nothing"], context)
+    role = rows[cs.ROLE].to_numpy()
+    for name in ("current", "previous"):
+        np.testing.assert_array_equal(
+            parts["role"][role == name], sim.ROLE_LEVELS[name]
+        )
+        np.testing.assert_array_equal(
+            parts["day"][role == name], context.day_deviation[key[1]][name]
+        )
+    other = ~np.isin(role, list(sim.ROLE_LEVELS))
+    assert not parts["role"][other].any() and not parts["day"][other].any()
+    assert set(parts) == {"baseline", "role", "day", "arrival", "leaving"}
+
+
+def test_the_truth_has_every_unit_of_each_fit_by(cohort):
+    sessions = cohort.kind_rows("SWR")
+    truth = sim.truth_table(
+        sessions, "nothing", seed=0, settings=SETTINGS, fit_bys=("animal", "day")
+    )
+    units = truth.groupby("fit_by")[["animal", "session_date", "epoch"]].apply(
+        lambda t: set(map(tuple, t.drop_duplicates().to_numpy()))
+    )
+    assert units["animal"] == {("a1", "", "")}
+    assert units["day"] == {("a1", d, "") for d in ("20200101", "20200102")}
+    assert set(truth["kind"]) == {"SWR"}
+
+
 def test_a_scenario_of_an_unknown_term_is_refused():
     with pytest.raises(ValueError, match="no planted effect"):
         sim.Scenario(("s(nothing)",), "")

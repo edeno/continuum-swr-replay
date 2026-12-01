@@ -22,8 +22,11 @@ Commands:
   session joined on the event's visit, the cached port experiences), with
   ``len`` read against the median log duration over every planned session's
   events (``content_series.reference_log_duration``). With a simulated
-  response the shares are drawn on these rows (``simulated_shares``) and the
-  planted values stored (``truth/<animal>.parquet``). Stored as
+  response the shares of each kind are drawn on these rows
+  (``content_series_simulation.draw_response``, the scenario and seed of the
+  response) and the planted truth of every reading, at each unit of the run,
+  stored for both kinds in one table (``truth/<animal>.parquet``,
+  ``content_series_simulation.truth_table``). Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
   rows), ``counts`` and ``reference_log_duration``.
 - ``fit``: per animal, kind and model, the fit at each unit of the run, the
@@ -38,7 +41,7 @@ The real response is refused unless ``--allow-real-response`` is given too.
 Usage (from the repository root, with the data root set)::
 
     python scripts/replay_models/content/fit_content_series.py plan \\
-        --run-id try1 --response simulated:role_planted:1 --animals chimi \\
+        --run-id try1 --response simulated:every_effect:1 --animals chimi \\
         --models C1 C4
     python scripts/replay_models/content/fit_content_series.py cohort --run-dir <run>
     python scripts/replay_models/content/fit_content_series.py fit --run-dir <run>
@@ -62,7 +65,7 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
-    simulated_shares as ss,
+    content_series_simulation as sim,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
@@ -175,27 +178,25 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         reference_log_duration=reference,
     )
     response = plan.parsed_response
-    outputs = []
-    if response.simulated:
-        scenario = ss.SCENARIOS[response.scenario]
-        path = rs.truth_path(run_dir, piece.animal)
-        truth = ss.truth_table(scenario, animal=piece.animal, fit_bys=plan.fit_bys)
-        rs.write_parquet(
-            path,
-            truth.assign(scenario=response.scenario, seed=response.seed),
-            plan=plan,
-        )
-        rs.provenance(plan, piece, path)
-        outputs.append(path)
+    outputs, truths = [], []
     for kind in plan.kinds:
         rows = cohort.kind_rows(rs.KINDS[kind])
-        if response.simulated:
-            rows = {
-                key: ss.draw_shares(
-                    part, scenario, seed=response.seed, key=(*key, kind)
+        if response.simulated and rows:
+            truths.append(
+                sim.truth_table(
+                    rows,
+                    response.scenario,
+                    seed=response.seed,
+                    settings=plan.visit_settings(plan.fit_bys[0]),
+                    fit_bys=plan.fit_bys,
                 )
-                for key, part in rows.items()
-            }
+            )
+            rows = sim.draw_response(
+                rows,
+                response.scenario,
+                seed=response.seed,
+                reference_log_duration=reference,
+            )
         path = rs.cohort_path(run_dir, piece.animal, kind)
         rs.write_pickle(
             path,
@@ -218,6 +219,17 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 "reference_log_duration": reference,
             },
         )
+        outputs.append(path)
+    if truths:
+        path = rs.truth_path(run_dir, piece.animal)
+        rs.write_parquet(
+            path,
+            pd.concat(truths, ignore_index=True).assign(
+                scenario=response.scenario, seed=response.seed
+            ),
+            plan=plan,
+        )
+        rs.provenance(plan, piece, path)
         outputs.append(path)
     return outputs
 
