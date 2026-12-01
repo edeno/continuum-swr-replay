@@ -45,6 +45,12 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   effect carry the visits and at-risk seconds of the three states. Where no visit with no reward has
   data, the effect compares the rows after the pump only with those before it; where neither has data
   the penalty sets the curve.
+  The reward effect is quoted as `rew_at_event_times` (the lead, 2026-12-01, D51): `rew` plus the curve,
+  averaged over the unit's events of the kind (each event once, at the time since arrival of the bin it
+  starts in; in the kind model every event). `rew` alone is the average of the log ratio over the unit's
+  bins, which weights the first second after arrival, where SWR events are rare and the penalty sets the
+  curve: between two real runs one animal's `rew` moved from 0.44 to 0.08 while the curve from 2 s on
+  did not move (draft values of the runs' summaries). No claim rests on `rew` alone.
 - `R_past`: the outcomes of the ten visits before (lag 1 is the visit before), each +1/2 a reward, -1/2
   an omission and 0 where the session has no such visit, so that no bin is dropped and every model runs
   on the same rows. This is the author's way of carrying out the lead's decision "Keep" (an earlier
@@ -291,7 +297,8 @@ variability."), and no unit is left out for few data: a unit with few data stays
   day fit's own row, and at each point, per animal, the days with a value, their mean, SD, smallest and
   largest. The days of an animal are fitted at the stiffness its animal fit chose.
 
-The simple coefficients that are read (`rew`, `value`, `rew:value`, `uncert`, the levels after a change,
+The simple coefficients that are read (`rew`, `rew_at_event_times` (read with the cohort's rows; `rew`'s
+scales), `value`, `rew:value`, `uncert`, the levels after a change,
 and the well's levels with their SD, above) are read the same way: `unit_estimands(fit, estimand, scale=...)` gives each unit's value with its
 variance on one of three scales (per SD over the unit's bins, the fitted coefficient; per raw unit; per SD
 over the unit's visits, where recorded; which one is reported is the lead's choice, not made here),
