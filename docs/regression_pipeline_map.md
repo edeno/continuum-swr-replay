@@ -1626,7 +1626,7 @@ Non-local events of the two kinds drawn forward in time, on the decode's 2 ms gr
 
 Point-process checks of a fitted event-rate model, on a generic bin frame.
 
-`rescaled_intervals`, `rescaled_autocorrelation`, `time_rescaling_check`, `cumulative_residuals`, `binned_residuals`, `isi_autocorrelation_window`
+`grid_hazard`, `rescaled_intervals`, `rescaled_autocorrelation`, `time_rescaling_check`, `cumulative_residuals`, `binned_residuals`, `isi_autocorrelation_window`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 

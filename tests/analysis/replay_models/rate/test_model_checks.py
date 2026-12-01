@@ -7,9 +7,11 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+    GRID_HAZARD_KEYS,
     TIME_RESCALING_KEYS,
     binned_residuals,
     cumulative_residuals,
+    grid_hazard,
     isi_autocorrelation_window,
     rescaled_autocorrelation,
     rescaled_intervals,
@@ -555,3 +557,82 @@ def test_binned_residuals_count_visits_not_bins():
     out = binned_residuals(bins, np.array(["a", "a", "a", "a"]), piece="visit")
     assert out["bins"].tolist() == [4]
     assert out["pieces"].tolist() == [2]
+
+
+def test_the_grid_hazard_by_hand() -> None:
+    """Bins of a constant rate 5 per s and 15 ms (some partial, some with a
+    start): every quantile of ``q`` is ``5 x 0.002 = 0.01``, the factor
+    ``(1 - exp(-0.01)) / 0.01``, and no start lies above 0.02. Doubling the
+    rate of the bins with a start makes their ``q`` 0.02 (not above the first
+    limit); four times makes it 0.04: every start above 0.02, none above
+    0.1."""
+    exposure = np.array([0.015, 0.015, 0.005, 0.015, 0.010])
+    count = np.array([0.0, 1.0, 0.0, 2.0, 0.0])
+    frame = pd.DataFrame(
+        {"count": count, "expected": 5.0 * exposure, "exposure": exposure}
+    )
+    out = grid_hazard(frame, sample_s=0.002)
+    assert list(out) == list(GRID_HAZARD_KEYS)
+    for key, value in out.items():
+        if key.startswith("q_"):
+            assert value == pytest.approx(0.01), key
+        elif key.startswith("factor_"):
+            assert value == pytest.approx(-np.expm1(-0.01) / 0.01), key
+    assert out["share_starts_q_above_0.02"] == 0.0
+    assert out["share_starts_q_above_0.1"] == 0.0
+    started = count > 0
+    for scale, above_002 in ((2.0, 0.0), (4.0, 1.0)):
+        rate = np.where(started, 5.0 * scale, 5.0)
+        out = grid_hazard(frame.assign(expected=rate * exposure), sample_s=0.002)
+        assert out["q_starts_max"] == pytest.approx(0.01 * scale)
+        assert out["q_rows_p50"] == pytest.approx(0.01)
+        assert out["share_starts_q_above_0.02"] == above_002
+        assert out["share_starts_q_above_0.1"] == 0.0
+    none = grid_hazard(frame.assign(count=0.0), sample_s=0.002)
+    assert np.isnan(none["q_starts_p50"]) and np.isnan(
+        none["share_starts_q_above_0.02"]
+    )
+
+
+@pytest.mark.slow
+def test_the_true_model_on_the_decode_grid_at_a_high_and_a_low_rate() -> None:
+    """The grid limit of the model (simulation): events drawn on the 2 ms
+    decode grid (``forward_draw.draw_events``) at a constant rate of each
+    kind, durations 30 ms, one session of 400 visits, the TRUE model's
+    expected counts (the planted rate times the exposure). At 50 per s of
+    each kind the per-sample hazard of the two together is ``Q = 0.2`` and
+    the observed over the expected starts is near ``(1 - exp(-Q)) / Q =
+    0.906`` (within 0.02), and the KS statistic is above its band (each
+    start's sample interval counts as at-risk time whole, and the rescaled
+    times are quantized). At 1 per s (``Q = 0.004``) the KS statistic is
+    inside its band and the ratio within 3 Poisson SE of
+    ``(1 - exp(-0.004)) / 0.004``. Earlier runs (3 sessions each, seed 7):
+    0.90 to 0.91 and KS 0.095 against a band of 0.011 at 50 per s; 0.98 to
+    1.00 and KS 0.015 to 0.021 against 0.036 to 0.039 at 1 per s."""
+    for rate, inside in ((50.0, False), (1.0, True)):
+        session = simulate_session(
+            ("rat", "20200101", "02_r1"),
+            n_visits=400,
+            seed=7,
+            planted=Planted(log_rate={"SWR": np.log(rate), "No SWR": np.log(rate)}),
+            duration=(0.03, 0.3),
+        )
+        (rows,) = simulated_cohort([session], "SWR").values()
+        bins = rows.rows.assign(expected=rate * rows.rows["exposure"])
+        check = time_rescaling_check(
+            bins,
+            order=("bin_start_s",),
+            count="count",
+            expected="expected",
+            piece="well_visit_id",
+        )
+        q_both = 2 * rate * 0.002
+        factor = -np.expm1(-q_both) / q_both
+        n = bins["count"].sum()
+        ratio = n / bins["expected"].sum()
+        if inside:
+            assert check["ks_statistic"] < check["ks_band"]
+            assert abs(ratio - factor) < 3 * np.sqrt(n) / bins["expected"].sum()
+        else:
+            assert check["ks_statistic"] > check["ks_band"]
+            assert ratio == pytest.approx(factor, abs=0.02)

@@ -92,14 +92,17 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from . import event_history as eh
 from . import visit_rate as vr
 from .model_checks import (
+    GRID_HAZARD_KEYS,
     RESIDUAL_BAND,
     TIME_RESCALING_KEYS,
     binned_residuals,
+    grid_hazard,
     time_rescaling_check,
 )
 from .visit_covariates import (
@@ -169,8 +172,18 @@ class SeriesChecks(NamedTuple):
         the cohort lacks the count), ``why_no_check`` (empty for a checked
         unit; else why there is no check: the unit's fit is not kept, with
         its status and ``no_fit``) and every key of
-        ``model_checks.TIME_RESCALING_KEYS`` (NaN for a unit without a kept
-        fit).
+        ``model_checks.TIME_RESCALING_KEYS`` and of
+        ``model_checks.GRID_HAZARD_KEYS`` (NaN for a unit without a kept
+        fit). The grid-hazard columns (``model_checks.grid_hazard``) say
+        whether the 2 ms decode grid bites: the per-sample hazard ``q`` of
+        the bins, the fitted rate of the fit's KIND times
+        ``parameters.DECODE_SAMPLE_S``, its quantiles over the unit's bins and
+        over its bins with a start, the factor ``(1 - exp(-q)) / q`` by which
+        the expected count is too large there, and the share of the starts in
+        bins with ``q`` above 0.02 and 0.1. The grid's bias is set by the
+        hazard of both kinds together, ``Q``: one kind's fit sees only its
+        own ``q``, so ``Q`` is the sum of the two kinds' columns, bin by bin,
+        which needs both fits.
     residuals : pd.DataFrame
         One row per unit with a kept fit, axis, state and cell: the unit's
         key, ``fit_by``, ``model``, ``kind``, ``axis``, ``in_model``,
@@ -655,7 +668,9 @@ def series_checks(
             row["why_no_check"] = (
                 f"fit not kept: status {record.status!r}, no_fit {record.no_fit!r}"
             )
-            tests.append(row | dict.fromkeys(TIME_RESCALING_KEYS, np.nan))
+            tests.append(
+                row | dict.fromkeys((*TIME_RESCALING_KEYS, *GRID_HAZARD_KEYS), np.nan)
+            )
             continue
         row |= time_rescaling_check(
             rows,
@@ -663,6 +678,13 @@ def series_checks(
             count=vr.RESPONSE,
             expected=EXPECTED,
             piece=piece,
+            exposure=vr.EXPOSURE,
+        )
+        row |= grid_hazard(
+            rows,
+            sample_s=DECODE_SAMPLE_S,
+            count=vr.RESPONSE,
+            expected=EXPECTED,
             exposure=vr.EXPOSURE,
         )
         tests.append(row)

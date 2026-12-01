@@ -16,6 +16,7 @@ import pytest
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+    GRID_HAZARD_KEYS,
     TIME_RESCALING_KEYS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
@@ -145,7 +146,7 @@ def test_a_unit_without_a_kept_fit_has_a_row_and_no_residuals():
     (row,) = checks.time_rescaling.to_dict("records")
     assert row["status"] != CONVERGED
     assert row["why_no_check"].startswith("fit not kept")
-    for name in TIME_RESCALING_KEYS:
+    for name in (*TIME_RESCALING_KEYS, *GRID_HAZARD_KEYS):
         assert np.isnan(row[name]), name
     assert checks.residuals.empty
 

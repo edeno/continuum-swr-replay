@@ -108,6 +108,9 @@ from continuum_swr_replay.tables.columns import require_columns
 
 __all__ = [
     "AUTOCORRELATION_BAND_COEFFICIENT",
+    "GRID_HAZARD_KEYS",
+    "GRID_HAZARD_LIMITS",
+    "GRID_HAZARD_QUANTILES",
     "ISI_LAG_MAX",
     "KS_BAND_COEFFICIENT",
     "MAX_AUTOCORRELATION_BAND_COEFFICIENT",
@@ -115,6 +118,7 @@ __all__ = [
     "TIME_RESCALING_KEYS",
     "binned_residuals",
     "cumulative_residuals",
+    "grid_hazard",
     "isi_autocorrelation_window",
     "rescaled_autocorrelation",
     "rescaled_intervals",
@@ -147,6 +151,96 @@ RESIDUAL_BAND = 1.96
 
 #: The keys of :func:`time_rescaling_check`, in its order: a table of units
 #: gives a unit with no check these keys as NaN.
+#: The quantiles of the per-sample hazard that :func:`grid_hazard` gives.
+GRID_HAZARD_QUANTILES: tuple[float, ...] = (0.5, 0.9, 0.99, 0.999)
+
+#: The per-sample hazards above which :func:`grid_hazard` gives the share of
+#: the starts: about 1 % and about 5 % of bias in the expected count.
+GRID_HAZARD_LIMITS: tuple[float, ...] = (0.02, 0.1)
+
+
+def _quantile_label(p: float) -> str:
+    return "p" + f"{100 * p:g}".replace(".", "_")
+
+
+#: The keys of :func:`grid_hazard`, in order.
+GRID_HAZARD_KEYS: tuple[str, ...] = (
+    *(
+        f"{measure}_{rows}_{label}"
+        for rows in ("rows", "starts")
+        for label in (*map(_quantile_label, GRID_HAZARD_QUANTILES), "max")
+        for measure in ("q", "factor")
+    ),
+    *(f"share_starts_q_above_{limit:g}" for limit in GRID_HAZARD_LIMITS),
+)
+
+
+def grid_hazard(
+    frame: pd.DataFrame,
+    *,
+    sample_s: float,
+    count: str = "count",
+    expected: str = "expected",
+    exposure: str = "exposure",
+) -> dict:
+    """How far the bins' expected counts are from the starts on a sample grid.
+
+    Where starts can fall only on a grid of samples ``sample_s`` apart (the
+    decode's 2 ms), a start's sample interval counts as at-risk time whole.
+    At a per-sample hazard ``q`` (the bin's fitted rate, ``expected /
+    exposure``, times ``sample_s``) the chance of a start in a sample is ``1 -
+    exp(-q)``, while the expected count is ``q``: the expected count is too
+    large by the factor ``(1 - exp(-q)) / q`` (about ``1 - q / 2``), and the
+    rescaled times are quantized in steps of about ``q``, a floor under the KS
+    statistic. This gives ``q`` over the bins (each bin once) and over the
+    bins that hold a start, the factor at each, and the share of the starts
+    in bins whose ``q`` is above each of :data:`GRID_HAZARD_LIMITS`. Nothing
+    is judged and nothing is dropped.
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        One fit's bins, with ``count``, ``expected`` and ``exposure`` (> 0).
+    sample_s : float
+        The grid's step (s).
+    count, expected, exposure : str
+        The columns.
+
+    Returns
+    -------
+    dict
+        :data:`GRID_HAZARD_KEYS`: ``q_rows_<p>`` and ``factor_rows_<p>`` at
+        each quantile of :data:`GRID_HAZARD_QUANTILES` and the largest
+        (``max``), the same over the bins with a start (``starts``; NaN with
+        none), and ``share_starts_q_above_<limit>`` (NaN with no start).
+    """
+    require_columns(frame, [count, expected, exposure], "the bins (grid hazard)")
+    q = frame[expected].to_numpy(dtype=float) / frame[exposure].to_numpy(dtype=float)
+    q = q * sample_s
+    starts = frame[count].to_numpy(dtype=float)
+    out: dict = {}
+    for rows, values in (("rows", q), ("starts", q[starts > 0])):
+        for label, p in (
+            *zip(
+                map(_quantile_label, GRID_HAZARD_QUANTILES),
+                GRID_HAZARD_QUANTILES,
+                strict=True,
+            ),
+            ("max", 1.0),
+        ):
+            value = float(np.quantile(values, p)) if values.size else np.nan
+            out[f"q_{rows}_{label}"] = value
+            out[f"factor_{rows}_{label}"] = (
+                float(-np.expm1(-value) / value) if value > 0 else np.nan
+            )
+    total = starts.sum()
+    for limit in GRID_HAZARD_LIMITS:
+        out[f"share_starts_q_above_{limit:g}"] = (
+            float(starts[q > limit].sum() / total) if total > 0 else np.nan
+        )
+    return {k: out[k] for k in GRID_HAZARD_KEYS}
+
+
 TIME_RESCALING_KEYS: tuple[str, ...] = (
     "n_bins",
     "n_pieces",

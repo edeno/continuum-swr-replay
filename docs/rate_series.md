@@ -635,6 +635,43 @@ kind tells them apart. The method and its behavior for a correct model (simulati
 [rate_models.md](rate_models.md), "Point-process checks", with the calibration of the history models under events drawn in
 continuous time. No real fit is checked yet.
 
+Each row of the time-rescaling table also holds the grid-hazard columns (`model_checks.grid_hazard`,
+`model_checks.GRID_HAZARD_KEYS`): the per-sample hazard `q` of the unit's bins (the fitted rate of the
+fit's kind times 0.002 s) at the 50, 90, 99 and 99.9 % quantiles and its largest value, over the bins and
+over the bins with a start (`q_rows_<p>`, `q_starts_<p>`), the factor `(1 - exp(-q)) / q` at each
+(`factor_rows_<p>`, `factor_starts_<p>`), and the share of the starts in bins with `q` above 0.02 (about 1 %
+of bias) and above 0.1 (about 5 %) (`share_starts_q_above_0.02`, `share_starts_q_above_0.1`). They say
+whether the grid bites in a fit; no bin is dropped and no fit changes. The grid's bias is set by the hazard
+of both kinds together, `Q`; one kind's fit sees only its own `q`, so `Q` is the sum of the two kinds'
+columns, bin by bin, which needs both fits.
+
+### What the model assumes on the 2 ms grid
+
+The real starts fall on the decode's 2 ms grid: at most one start per sample, a start recorded at a sample
+standing for a crossing in the sample interval before it. The model is a Poisson model with the exposure:
+a start's sample interval counts as at-risk time whole. At a per-sample hazard of both kinds together
+`Q = (rate of SWR + rate of No SWR) x 0.002 s` the chance of a start in a sample is `1 - exp(-Q)`, while the
+model's expected count is `Q`: the expected count is too large by the factor `(1 - exp(-Q)) / Q`, about
+`1 - Q / 2`, and the rescaled times of the time-rescaling test are quantized in steps of about `Q`, a floor
+under its KS statistic. The kind given an event is not affected: the chance that a start is an SWR event
+is `rate of SWR / (rate of SWR + rate of No SWR)` on the grid too.
+
+Simulation (events drawn on the grid by `forward_draw.draw_events` at a constant rate of each kind, the
+true model, three sessions of 400 visits, 1,300 to 21,000 starts per session):
+
+| Rate of each kind (per s) | `Q` | Observed / expected | `(1 - exp(-Q)) / Q` | True model's KS | KS band |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 0.004 | 0.98 to 1.00 | 0.998 | 0.015 to 0.021 | 0.036 to 0.039 |
+| 10 | 0.04 | 0.97 to 0.99 | 0.98 | 0.020 to 0.023 | 0.014 to 0.015 |
+| 50 | 0.2 | 0.90 to 0.91 | 0.906 | 0.095 | 0.010 to 0.011 |
+| 200 | 0.8 | 0.68 to 0.69 | 0.69 | 0.33 | about 0.01 |
+
+At the rates of the real events (about 1 per s) the bias is about 0.2 % and the KS floor about 0.002,
+far below the bands. Where the rate reaches about 10 per s or more (for example right after an event, if
+the history is strong there) the expected counts are too large and the check reports a misfit that the
+model form, not the data, makes. `test_model_checks.py::test_the_true_model_on_the_decode_grid_at_a_high_and_a_low_rate`
+pins the limit; the grid-hazard columns say, for each real fit, how many starts lie where it bites.
+
 ## How to run
 
 The runner fits the series on the canonical tables and stores the fits and their readings, so that the
