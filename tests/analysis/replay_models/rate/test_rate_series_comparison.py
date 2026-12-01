@@ -1291,6 +1291,7 @@ def test_the_rival_and_group_comparisons_and_their_models():
             "joint",
             "joint without the slow curves",
         ),
+        ("B3 against B1", "group", "B3", "B3", "B1"),
     ]
     assert new[1].question == new[2].question == rc.GROUP["alone"].question
     alone, adjusted = rc.GROUP["alone"], rc.GROUP["adjusted"]
@@ -1400,7 +1401,69 @@ def test_the_rival_and_group_gains_from_fits_of_drawn_sessions():
             rel=1e-9,
         )
     summary = rc.gain_summary(gains, n_draws=0, seed=0)
-    assert list(summary["reading"]) == ["rival", "group", "group"]
+    assert list(summary["reading"]) == ["rival", "group", "group", "group"]
+
+
+def test_the_reward_on_this_visit_is_one_comparison_of_two_base_steps():
+    """The reward on this visit is read as one effect: B3 (``rew`` and
+    ``s(t_arr, by = rew)``) against B1, beside the two steps B2 against B1
+    and B3 against B2, which stay."""
+    assert rc.REWARD_ON_VISIT == (vr.REWARD_KEY, vr.REWARD_EFFECT_KEY)
+    assert set(vr.MODELS["B3"].terms) - set(vr.MODELS["B1"].terms) == set(
+        rc.REWARD_ON_VISIT
+    )
+    (reward,) = [c for c in rc.COMPARISONS if c.name == "B3 against B1"]
+    assert (reward.reading, reward.question_model, reward.model, reward.against) == (
+        "group",
+        "B3",
+        "B3",
+        "B1",
+    )
+    assert reward.question == "Does a reward on this visit change the rate?"
+    names = [c.name for c in rc.COMPARISONS]
+    assert {"B2 against B1", "B3 against B2"} <= set(names)
+
+
+def test_the_reward_on_this_visit_gain_by_hand():
+    """B3 against B1 from scores of B1, B2 and B3: B3's held-out log
+    likelihood less B1's, summed over the session-folds where both are
+    scored and B3's fit has both reward terms; it is the sum of the two
+    steps' gains where all three models have a gain."""
+    terms = {m: json.dumps(list(vr.MODELS[m].terms)) for m in ("B1", "B2", "B3")}
+    lls = {
+        "B1": (-12.0, -20.0, -7.0),
+        "B2": (-11.0, -19.5, -6.5),
+        "B3": (-10.5, -18.0, -6.0),
+    }
+    rows = []
+    for model, values in lls.items():
+        for fold, ll in enumerate(values):
+            left = (
+                json.dumps({vr.REWARD_EFFECT_KEY: "support"})
+                if model == "B3" and fold == 2
+                else "{}"
+            )
+            rows.append(
+                _score("big", fold, ll, events=4.0, left=left)
+                | {"model": model, "model_terms": terms[model]}
+            )
+    scores = pd.DataFrame(rows)
+    reward = [c for c in rc.COMPARISONS if c.name == "B3 against B1"]
+    (row,) = rc.heldout_gains(scores, reward).itertuples()
+    assert row.gain_nats == pytest.approx((-10.5 + 12.0) + (-18.0 + 20.0))
+    assert row.gain_per_event == pytest.approx(3.5 / 8.0)
+    assert row.n_session_folds_with_gain == 2
+    assert json.loads(row.why_no_gain_by_session_fold) == {
+        f"{rc.TERM_NOT_FITTED}: {vr.REWARD_EFFECT_KEY}: support": 1
+    }
+    steps = [c for c in rc.COMPARISONS if c.name in ("B2 against B1", "B3 against B2")]
+    gains = rc.heldout_gains(scores[scores["fold"] < 2], steps)
+    assert gains["gain_nats"].sum() == pytest.approx(row.gain_nats)
+    (summary,) = rc.gain_summary(
+        rc.heldout_gains(scores, reward), n_draws=0, seed=0
+    ).itertuples()
+    assert summary.comparison == "B3 against B1" and summary.reading == "group"
+    assert summary.estimate == pytest.approx(3.5 / 8.0)
 
 
 def test_a_group_comparison_whose_smaller_model_is_not_nested_is_refused():
