@@ -46,7 +46,9 @@ value slope in rewarded time, the sum of the value's and ``rew:value``'s
 (:data:`VALUE_IN_REWARDED_TIME`), each well's level (its deviation from the
 mean of the unit's wells, :data:`WELL_LEVEL_ESTIMANDS`) and the SD of the
 levels (:data:`WELL_SD`, no variance) with its noise floor
-(:data:`WELL_SD_NOISE_FLOOR`, no variance), are read the same way: each unit's value
+(:data:`WELL_SD_NOISE_FLOOR`, no variance), and the reward effect at the times
+events start (:data:`REWARD_AT_EVENT_TIMES`, read with the cohort rows), are
+read the same way: each unit's value
 with its variance (:func:`unit_estimands`, on the scale asked for), the
 value over the animals for each kind and for the difference between the
 kinds (:func:`summarize_estimands`, ``units.unit_summary``), and the spread
@@ -135,6 +137,7 @@ from .visit_rate import (
     LEAVING,
     LEAVING_KEY,
     LEAVING_TERM,
+    LOG_ARRIVAL,
     NO_VALUE_REASONS,
     NO_VISIT_SD,
     PAST_STATES,
@@ -158,6 +161,7 @@ from .visit_rate import (
     WELL_COLUMNS,
     WELL_KEY,
     WELLS,
+    CohortRows,
     VisitRateFit,
     VisitRateSettings,
     clock_grid,
@@ -168,6 +172,7 @@ from .visit_rate import (
     fit_not_kept,
     history_curve_rows,
     lag_curve_rows,
+    model_rows,
     no_value,
     no_value_reason,
     reward_effect_rows,
@@ -183,6 +188,7 @@ __all__ = [
     "NO_ROW_OF_A_KIND",
     "NO_VALUE_COUNT_COLUMNS",
     "POINT_COLUMNS",
+    "REWARD_AT_EVENT_TIMES",
     "REWARD_ESTIMAND",
     "SCALES",
     "UNIT_KEY_COLUMNS",
@@ -210,6 +216,18 @@ __all__ = [
 
 #: The estimand id of the coefficient of ``rew``.
 REWARD_ESTIMAND = "rew"
+
+#: The estimand id of the reward effect at the times events start (D51): in a
+#: model with ``rew`` and the reward-effect curve ``f``, the log rate ratio of
+#: rewarded to unrewarded time at time ``t`` since arrival is ``rew + f(t)``;
+#: this reading is its mean over the unit's events of the fitted kind (every
+#: event in the unit's fitted rows, rewarded or not, each event once, at the
+#: time since arrival of the bin it starts in). ``rew`` alone is that log ratio
+#: averaged over the unit's rewarded bins, the first second after arrival
+#: included, where events are rare and the curve is set by the penalty. In the
+#: kind model the events are every row, and the reading is the log odds ratio
+#: averaged the same way.
+REWARD_AT_EVENT_TIMES = "rew_at_event_times"
 
 #: The estimand id of the value slope in rewarded time: in a model with
 #: ``value`` and ``rew:value``, the log rate changes with the value by ``a``
@@ -264,6 +282,7 @@ WELL_SD_NOISE_FLOOR = "well_sd_noise_floor"
 #: for all time, read as ``value``.
 ESTIMANDS: dict[str, tuple[str, str]] = {
     REWARD_ESTIMAND: (REWARD, REWARD_KEY),
+    REWARD_AT_EVENT_TIMES: (REWARD, REWARD_EFFECT_KEY),
     VALUE: (VALUE, VALUE_KEY),
     UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
     REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
@@ -275,6 +294,10 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     WELL_SD: (WELL, WELL_KEY),
     WELL_SD_NOISE_FLOOR: (WELL, WELL_KEY),
 }
+
+#: The reward at the events' times is read on ``rew``'s scales: its column is
+#: ``rew``, and its term the reward-effect curve, which every model that has
+#: it builds beside ``rew``.
 
 #: The readings of coefficients on another column's scale: estimand id ->
 #: each coefficient's column and the key of its term. Each coefficient is
@@ -567,7 +590,11 @@ def _not_finite(record: FitRecord, summed: Sequence[tuple[str, str]]) -> list[st
 
 
 def unit_estimands(
-    fit: VisitRateFit, estimand: str = REWARD_ESTIMAND, *, scale: str = SCALES[0]
+    fit: VisitRateFit,
+    estimand: str = REWARD_ESTIMAND,
+    *,
+    scale: str = SCALES[0],
+    cohort: Mapping[tuple[str, str, str], CohortRows] | None = None,
 ) -> pd.DataFrame:
     """A simple coefficient in each unit of the fit, with its variance.
 
@@ -591,7 +618,10 @@ def unit_estimands(
         the third. A well's level (:data:`WELL_LEVEL_ESTIMANDS`), the SD
         of the levels (:data:`WELL_SD`) or its noise floor
         (:data:`WELL_SD_NOISE_FLOOR`), in a model with the well term
-        (:func:`_well_estimands`).
+        (:func:`_well_estimands`). The reward effect at the times events
+        start (:data:`REWARD_AT_EVENT_TIMES`), in a model with the
+        reward-effect curve, read from ``cohort``
+        (:func:`_event_time_estimands`).
     scale : str
         One of :data:`SCALES` (default: the fitted coefficient). For ``rew``
         and the levels (0/1 columns) the first two are the same, and there
@@ -609,6 +639,10 @@ def unit_estimands(
         over the bins, ``b / sd_p`` per raw unit, the raw slope times the
         value's visit SD per SD over the visits. Per SD the ``rew:value``
         reading is per SD of the product, so it is not this difference.
+    cohort : mapping of (animal, session_date, epoch) to CohortRows, optional
+        The cohort rows the fit was made from (``visit_rate.cohort_rows``;
+        the kind model's, ``event_kind_model``): where the events are. Read
+        only for :data:`REWARD_AT_EVENT_TIMES`, which needs it.
 
     Returns
     -------
@@ -626,7 +660,9 @@ def unit_estimands(
     Raises
     ------
     ValueError
-        For an estimand the model lacks, or a scale not in :data:`SCALES`.
+        For an estimand the model lacks, or a scale not in :data:`SCALES`;
+        for :data:`REWARD_AT_EVENT_TIMES` without ``cohort``, or with rows
+        that are not those the fit used.
     """
     column = _estimand(fit, estimand)
     summed = _SUMMED.get(estimand, ((column, ESTIMANDS[estimand][1]),))
@@ -634,6 +670,8 @@ def unit_estimands(
         raise ValueError(f"scale must be one of {SCALES}: {scale!r}")
     if ESTIMANDS[estimand][1] == WELL_KEY:
         return _well_estimands(fit, estimand, scale)
+    if estimand == REWARD_AT_EVENT_TIMES:
+        return _event_time_estimands(fit, scale, cohort)
     rows = []
     for record in _records(fit):
         design = fit.design_of(record)
@@ -673,6 +711,145 @@ def unit_estimands(
                 "model": fit.model,
                 "settings": settings_id(fit.settings),
                 "estimand_id": estimand,
+                "scale": scale,
+                "estimate": estimate,
+                "variance": variance,
+                "se": float(np.sqrt(variance)),
+                "why_no_value": why,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _unit_events(
+    fit: VisitRateFit,
+    record: FitRecord,
+    cohort: Mapping[tuple[str, str, str], CohortRows],
+) -> tuple[np.ndarray, np.ndarray]:
+    """The events of one unit's fitted rows: each bin's time since arrival
+    on the curve's log axis and its events, for the bins with an event.
+
+    The fitted rows are the model's rows of each of the unit's sessions
+    (``visit_rate.model_rows``, the rows the fit reads). A row of the rate
+    holds its bin's event starts (its response); a row of the kind model is
+    one event.
+
+    Returns
+    -------
+    x : np.ndarray, shape (n_bins_with_events,)
+        The bins' times since arrival on the log axis
+        (``visit_rate.LOG_ARRIVAL``).
+    n : np.ndarray, shape (n_bins_with_events,)
+        The events of each bin.
+
+    Raises
+    ------
+    ValueError
+        If a session of the unit is not in ``cohort``, its rows are of
+        another kind, or its model rows are not as many as the fit used.
+    """
+    x, n = [], []
+    for entry, key in zip(record.sessions, record.session_keys, strict=True):
+        if entry["n_rows"] == 0:
+            continue
+        if key not in cohort:
+            raise ValueError(f"session {'/'.join(key)} is not in the cohort rows")
+        if cohort[key].kind != fit.kind:
+            raise ValueError(
+                f"session {'/'.join(key)}: rows of {cohort[key].kind}, not {fit.kind}"
+            )
+        rows, _ = model_rows(cohort[key].rows, fit.spec, fit.settings, fit.family)
+        if len(rows) != entry["n_rows"]:
+            raise ValueError(
+                f"session {'/'.join(key)}: {len(rows)} model rows, but the fit "
+                f"used {entry['n_rows']}: the rows are not the fit's"
+            )
+        count = fit.family.event_count
+        events = (
+            rows[count].to_numpy(dtype=float)
+            if count is not None
+            else np.ones(len(rows))
+        )
+        has = events > 0
+        x.append(rows[LOG_ARRIVAL].to_numpy(dtype=float)[has])
+        n.append(events[has])
+    return np.concatenate([np.empty(0), *x]), np.concatenate([np.empty(0), *n])
+
+
+def _event_time_estimands(
+    fit: VisitRateFit,
+    scale: str,
+    cohort: Mapping[tuple[str, str, str], CohortRows] | None,
+) -> pd.DataFrame:
+    """:func:`unit_estimands` of the reward effect at the times events start
+    (:data:`REWARD_AT_EVENT_TIMES`).
+
+    In each unit the reading is the contrast ``c = e_rew + sum_e n_e r(x_e) /
+    sum_e n_e`` of the fit's coefficients: ``e_rew`` picks ``rew``'s
+    coefficient, ``r(x)`` is the row of the reward-effect curve's basis at
+    the log time since arrival ``x`` (``visit_rate.curve_rows``), and the sum
+    runs over the bins of the unit's fitted rows with ``n_e`` events of the
+    fitted kind (:func:`_unit_events`). It is ``rew + f(t)`` averaged over
+    the events. Its variance is ``c' V c`` from the fit's covariance: the
+    events' times are taken as fixed, as the other constants of the design
+    are. A unit with no event of the kind has no value
+    (``VALUE_NOT_FINITE``, with that detail); the scales are ``rew``'s (a
+    0/1 column: per SD over the bins and per raw unit the same, no visit SD).
+
+    Raises
+    ------
+    ValueError
+        Without ``cohort``, or with rows that are not the fit's
+        (:func:`_unit_events`).
+    """
+    if cohort is None:
+        raise ValueError(
+            f"{REWARD_AT_EVENT_TIMES} needs the cohort rows the fit was made from"
+        )
+    rows = []
+    for record in _records(fit):
+        design = fit.design_of(record)
+        estimate = variance = np.nan
+        if design is None or not record.kept:
+            why = fit_not_kept(record)
+        elif REWARD_EFFECT_TERM not in design.by_name:
+            why = term_left_out(record, REWARD_EFFECT_KEY, REWARD_EFFECT_TERM)
+        else:
+            x, n = _unit_events(fit, record, cohort)
+            if n.sum() == 0:
+                why = no_value(VALUE_NOT_FINITE, "the unit has no event of the kind")
+            else:
+                contrast = coefficient_contrast(design.coef_names, (REWARD,))
+                curve = curve_rows(design, REWARD_EFFECT_TERM)(x)
+                contrast = contrast + n @ curve / n.sum()
+                on_fit = design.contrast_on(contrast, record.coef_names)
+                beta = np.asarray(record.coef, dtype=float)
+                used = on_fit != 0.0
+                lost = np.flatnonzero(used & ~np.isfinite(beta))
+                factor = _scale_factor(design, record, REWARD, scale)
+                if lost.size:
+                    why = coefficient_left_out(
+                        record, [record.coef_names[j] for j in lost]
+                    )
+                else:
+                    value = evaluate_contrast(
+                        on_fit, beta, np.asarray(record.vcov, dtype=float)
+                    )
+                    estimate = value.estimate * factor
+                    variance = value.variance * factor**2
+                    if scale == "per_visit_sd" and not np.isfinite(factor):
+                        why = no_value(NO_VISIT_SD, REWARD)
+                    elif not np.isfinite(estimate):
+                        why = no_value(VALUE_NOT_FINITE)
+                    else:
+                        why = ""
+        rows.append(
+            {
+                **unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": settings_id(fit.settings),
+                "estimand_id": REWARD_AT_EVENT_TIMES,
                 "scale": scale,
                 "estimate": estimate,
                 "variance": variance,

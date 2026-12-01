@@ -1543,3 +1543,215 @@ def test_a_planted_value_slope_in_rewarded_time_where_the_sds_differ() -> None:
     for name, truth in zip((*THREE, DIFFERENCE_ID), (a + b, a, b), strict=True):
         assert abs(read[name]["estimate"] - truth) < 3 * read[name]["se"], name
     assert abs(b * (1.0 - ratio)) > 4 * read[THREE[0]]["se"]
+
+
+# --- The reward effect at the events' times (D51) -------------------------------------
+
+#: One session with few events (simulation rows, 0.1 s bins).
+FEW_KEY = ("rat", "20200101", "02_r1")
+
+
+def _few_events_cohort() -> dict:
+    """One session of 30 visits whose counts are zero but at five bins: one
+    event at four bins, two at one (simulation rows)."""
+    (cohort,) = planted_cohort(
+        [FEW_KEY], n_visits=30, total=1500.0, seed=31, bin_s=0.1
+    ).values()
+    rows = cohort.rows.assign(**{vr.RESPONSE: 0.0})
+    at = np.random.default_rng(1).choice(len(rows), 5, replace=False)
+    rows.loc[at, vr.RESPONSE] = [2.0, 1.0, 1.0, 1.0, 1.0]
+    return {FEW_KEY: vr.CohortRows("SWR", rows, {})}
+
+
+def _event_bins(rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """The times since arrival (s) of the bins with events and their counts."""
+    has = rows[vr.RESPONSE].to_numpy(dtype=float) > 0
+    return (
+        rows.loc[has, vr.ARRIVAL].to_numpy(dtype=float),
+        rows.loc[has, vr.RESPONSE].to_numpy(dtype=float),
+    )
+
+
+def _curve_coefficients(fit) -> list[str]:
+    """The reward-effect curve's coefficient names in a fit of one unit."""
+    (record,) = fit.records
+    design = fit.design_of(record)
+    columns = design.by_name[vr.REWARD_EFFECT_TERM].columns
+    return [design.coef_names[j] for j in columns]
+
+
+def test_the_reward_at_event_times_by_hand() -> None:
+    """B3 with ``rew`` and the curve's coefficients set by hand, and their
+    covariance diagonal by hand. The reading is ``rew`` plus the curve at
+    each event's bin, averaged over the events (a bin of two events counts
+    twice): by hand from the curve at the event times
+    (``visit_rate.reward_effect_rows``), its variance ``w' V w`` with ``w`` the
+    mean of those rows; the same on both bin scales (a 0/1 column), none per
+    SD over the visits (simulation rows)."""
+    cohort = _few_events_cohort()
+    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=VALUE_SETTINGS)
+    (record,) = fit.records
+    assert record.kept
+    curve = _curve_coefficients(fit)
+    assert len(curve) >= 3
+    values = {vr.REWARD: 0.3, **{n: 0.1 * (j - 2) for j, n in enumerate(curve)}}
+    variances = {vr.REWARD: 0.04, **{n: 0.01 * (j + 1) for j, n in enumerate(curve)}}
+    names = [vr.REWARD, *curve]
+    covariance = {
+        (a, b): (variances[a] if a == b else 0.0) for a in names for b in names
+    }
+    fit = _with_coefficients(fit, values, covariance)
+    (record,) = fit.records
+    design = fit.design_of(record)
+    times, counts = _event_bins(cohort[FEW_KEY].rows)
+    assert counts.sum() == 6
+    rows = vr.reward_effect_rows(design, times, VALUE_SETTINGS)
+    on_fit = np.stack([design.contrast_on(r, record.coef_names) for r in rows])
+    w = counts @ on_fit / counts.sum()
+    beta, vcov = np.asarray(record.coef), np.asarray(record.vcov)
+    expected = float(w @ beta)
+    variance = float(w @ vcov @ w)
+    # by hand on the named coefficients: rew plus the mean of the curve
+    curve_at = on_fit[:, [record.coef_names.index(n) for n in curve]]
+    assert expected == pytest.approx(
+        0.3 + counts @ (curve_at @ [values[n] for n in curve]) / counts.sum()
+    )
+    assert variance == pytest.approx(
+        0.04
+        + sum(
+            (counts @ curve_at[:, j] / counts.sum()) ** 2 * variances[n]
+            for j, n in enumerate(curve)
+        )
+    )
+    for scale in ("per_bin_sd", "per_raw_unit"):
+        (row,) = unit_estimands(
+            fit, vst.REWARD_AT_EVENT_TIMES, scale=scale, cohort=cohort
+        ).itertuples()
+        assert row.estimand_id == vst.REWARD_AT_EVENT_TIMES and row.why_no_value == ""
+        assert row.estimate == pytest.approx(expected, rel=1e-10), scale
+        assert row.variance == pytest.approx(variance, rel=1e-10)
+        assert row.se == pytest.approx(np.sqrt(variance), rel=1e-10)
+    (row,) = unit_estimands(
+        fit, vst.REWARD_AT_EVENT_TIMES, scale="per_visit_sd", cohort=cohort
+    ).itertuples()
+    assert np.isnan(row.estimate) and row.why_no_value.startswith(vr.NO_VISIT_SD)
+
+
+def test_the_reward_at_event_times_needs_the_rows_and_the_curve() -> None:
+    """Without the cohort rows the reading is refused; B2 has no curve, and
+    the reading is refused as every reading of a term the model lacks
+    (simulation rows)."""
+    cohort = _few_events_cohort()
+    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=VALUE_SETTINGS)
+    with pytest.raises(ValueError, match="cohort rows"):
+        unit_estimands(fit, vst.REWARD_AT_EVENT_TIMES)
+    b2 = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=VALUE_SETTINGS)
+    with pytest.raises(ValueError, match="no coefficient of"):
+        unit_estimands(b2, vst.REWARD_AT_EVENT_TIMES, cohort=cohort)
+
+
+def test_a_unit_without_an_event_of_the_kind_says_why() -> None:
+    """A session with no event in its unit: its B3 fit is not kept, with its
+    reason; a kept fit read on rows without an event (the same bins, every
+    count zero) has no value, with the reason (simulation rows)."""
+    cohort = _few_events_cohort()
+    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=VALUE_SETTINGS)
+    rows = cohort[FEW_KEY].rows.assign(**{vr.RESPONSE: 0.0})
+    empty = {FEW_KEY: vr.CohortRows("SWR", rows, {})}
+    (row,) = unit_estimands(fit, vst.REWARD_AT_EVENT_TIMES, cohort=empty).itertuples()
+    assert np.isnan(row.estimate)
+    assert row.why_no_value == vr.no_value(
+        vr.VALUE_NOT_FINITE, "the unit has no event of the kind"
+    )
+    unfitted = vr.fit_visit_rate(empty, model="B3", kind="SWR", settings=VALUE_SETTINGS)
+    (row,) = unit_estimands(
+        unfitted, vst.REWARD_AT_EVENT_TIMES, cohort=empty
+    ).itertuples()
+    assert np.isnan(row.estimate)
+    assert row.why_no_value == vr.fit_not_kept(unfitted.records[0])
+
+
+def test_bins_without_events_early_in_the_visit_move_rew_but_not_the_reading() -> None:
+    """The same reward effect over time since arrival, read in two designs:
+    the session's bins, and the same bins plus copies, without events, of its
+    rewarded bins in the first second. The curve is centered on each
+    design's rewarded bins, so ``rew`` (the effect averaged over the bins)
+    moves with the added bins; the effect at the events' times does not (to
+    the bit, up to rounding). The coefficients of the second design are those
+    that give the same effect at every time (least squares on a grid of the
+    curve's axis; simulation rows)."""
+    cohort = _few_events_cohort()
+    rows = cohort[FEW_KEY].rows
+    early = rows[(rows[vr.REWARD] == 1) & (rows[vr.ARRIVAL] < 1.0)]
+    assert len(early) > 20
+    more = pd.concat(
+        [rows, early.assign(**{vr.RESPONSE: 0.0}), early.assign(**{vr.RESPONSE: 0.0})],
+        ignore_index=True,
+    )
+    padded = {FEW_KEY: vr.CohortRows("SWR", more, {})}
+    fits = {
+        name: vr.fit_visit_rate(c, model="B3", kind="SWR", settings=VALUE_SETTINGS)
+        for name, c in (("plain", cohort), ("padded", padded))
+    }
+    (plain,), (other,) = (f.records for f in fits.values())
+    grid = np.geomspace(0.05, 60.0, 80)
+    effect = {}
+    for name, fit in fits.items():
+        (record,) = fit.records
+        design = fit.design_of(record)
+        rows_at = vr.reward_effect_rows(design, grid, VALUE_SETTINGS)
+        effect[name] = np.stack(
+            [design.contrast_on(r, record.coef_names) for r in rows_at]
+        )
+    used = [vr.REWARD, *_curve_coefficients(fits["padded"])]
+    at = [other.coef_names.index(n) for n in used]
+    target = effect["plain"] @ np.asarray(plain.coef)
+    solved, *_ = np.linalg.lstsq(effect["padded"][:, at], target, rcond=None)
+    np.testing.assert_allclose(effect["padded"][:, at] @ solved, target, atol=1e-8)
+    moved = _with_coefficients(fits["padded"], dict(zip(used, solved, strict=True)), {})
+    reading = {
+        name: unit_estimands(fit, vst.REWARD_AT_EVENT_TIMES, cohort=c).iloc[0]
+        for name, fit, c in (
+            ("plain", fits["plain"], cohort),
+            ("padded", moved, padded),
+        )
+    }
+    assert reading["padded"]["estimate"] == pytest.approx(
+        reading["plain"]["estimate"], abs=1e-8
+    )
+    rew = {
+        name: unit_estimands(fit, REWARD_ESTIMAND).iloc[0]["estimate"]
+        for name, fit in (("plain", fits["plain"]), ("padded", moved))
+    }
+    assert abs(rew["padded"] - rew["plain"]) > 0.05, rew
+
+
+def test_a_planted_reward_curve_is_recovered_at_the_events_times() -> None:
+    """Three sessions of one animal with a planted reward level and a planted
+    reward-by-time curve: the log rate ratio of rewarded to unrewarded time is
+    ``log 1.5 - 1.2 exp(-t / 1.5)``. The reading's truth is that ratio averaged
+    over the drawn events' times (every event of the kind, rewarded or not):
+    its interval of 3 SE holds it (simulation)."""
+
+    def curve(t):
+        return -1.2 * np.exp(-np.asarray(t, dtype=float) / 1.5)
+
+    keys = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
+    cohort = planted_cohort(
+        keys,
+        n_visits=60,
+        total=2500.0,
+        seed=41,
+        bin_s=0.1,
+        effect=lambda r: r[vr.REWARD].to_numpy() * curve(r[vr.ARRIVAL]),
+    )
+    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=VALUE_SETTINGS)
+    (record,) = fit.records
+    assert record.status == CONVERGED
+    times, counts = zip(*(_event_bins(c.rows) for c in cohort.values()), strict=True)
+    times, counts = np.concatenate(times), np.concatenate(counts)
+    truth = np.log(1.5) + counts @ curve(times) / counts.sum()
+    (row,) = unit_estimands(
+        fit, vst.REWARD_AT_EVENT_TIMES, scale="per_raw_unit", cohort=cohort
+    ).itertuples()
+    assert abs(row.estimate - truth) < 3 * row.se, (row.estimate, truth, row.se)
