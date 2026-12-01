@@ -1141,6 +1141,25 @@ def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
     assert rc.terms_left_out(full, full.records[0]) == {}
 
 
+def test_terms_left_out_of_a_fit_with_held_penalties():
+    """A fold fit holds its curves' penalties (``fold_fit``, "held"): the
+    term left out is named as without them, not refused because a held
+    penalty names a curve of another term."""
+    cohort = _rule_change_cohort(
+        lambda key, visit: (key == KEYS[0]) & np.isin(visit, [3, 4, 5])
+    )
+    arrival = vr._curve_name(vr.ARRIVAL_KEY)
+    held = dataclasses.replace(ANIMAL, held_log_penalties={arrival: 2.0})
+    fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=held)
+    (record,) = fit.records
+    assert record.log_penalty[arrival]["log_penalty"] == 2.0
+    assert rc.terms_left_out(fit, record) == {
+        vr.RULE_CHANGE_KEY: (
+            f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
+        )
+    }
+
+
 def test_a_term_of_both_models_in_one_fit_only_gives_no_gain():
     """The smaller model's fit lacks a term the larger one's has (or the
     reverse): the difference is not the own term's alone, so no gain."""
@@ -1284,15 +1303,13 @@ def test_a_rival_session_fold_without_the_second_models_own_term_has_no_gain():
 
 
 @pytest.mark.slow
-def test_the_rival_gain_from_fits_of_drawn_sessions():
-    """The rival's two models are fitted and scored by the real fitter on
-    sessions whose events are drawn forward; the gain is the difference of
-    the two models' summed scores over the session-folds with a value. (The
-    group's models are not scored here: on these sessions a fold fit of the
-    patch-switch curve leaves a coefficient out, and ``terms_left_out``
-    refuses a fit with held penalties then, the joint model's too.)"""
+def test_the_rival_and_group_gains_from_fits_of_drawn_sessions():
+    """The rival's and both group forms' models are fitted and scored by the
+    real fitter (penalties held) on sessions whose events are drawn forward;
+    each gain is the difference of the two models' summed scores over the
+    session-folds with a value."""
     cohort = _history_cohort()
-    new = [c for c in rc.COMPARISONS if c.reading == "rival"]
+    new = [c for c in rc.COMPARISONS if c.reading in ("rival", "group")]
     models = sorted({m for c in new for m in (c.model, c.against)})
     scores = _scores(cohort, models)
     assert set(scores["model"]) == set(models)
@@ -1300,16 +1317,30 @@ def test_the_rival_gain_from_fits_of_drawn_sessions():
     assert list(gains["comparison"]) == [c.name for c in new]
     for row in gains.itertuples():
         assert row.n_session_folds_with_gain > 0, row.comparison
-        both = scores[scores["model"].isin([row.model, row.against])]
-        pivot = both.pivot_table(
-            index=["epoch", "fold"], columns="model", values="log_likelihood"
+        # By hand: the session-folds where both fits leave out the same
+        # terms (here: none) have a value; the others (the patch-switch
+        # curve without support in a fold) are counted.
+        side = {
+            m: scores[scores["model"] == m].set_index(["epoch", "fold"])
+            for m in (row.model, row.against)
+        }
+        kept = (
+            side[row.model]["scored"]
+            & side[row.against]["scored"]
+            & (side[row.model]["terms_left_out"] == side[row.against]["terms_left_out"])
         )
-        if row.n_session_folds_without_gain == 0:
-            assert row.gain_nats == pytest.approx(
-                float((pivot[row.model] - pivot[row.against]).sum()), rel=1e-9
-            )
+        assert int(kept.sum()) == row.n_session_folds_with_gain, row.comparison
+        assert row.gain_nats == pytest.approx(
+            float(
+                (
+                    side[row.model]["log_likelihood"]
+                    - side[row.against]["log_likelihood"]
+                )[kept].sum()
+            ),
+            rel=1e-9,
+        )
     summary = rc.gain_summary(gains, n_draws=0, seed=0)
-    assert list(summary["reading"]) == ["rival"]
+    assert list(summary["reading"]) == ["rival", "group", "group"]
 
 
 def test_a_group_comparison_whose_smaller_model_is_not_nested_is_refused():

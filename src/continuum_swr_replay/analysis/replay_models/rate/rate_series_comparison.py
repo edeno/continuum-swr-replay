@@ -954,10 +954,13 @@ def terms_left_out(fit: VisitRateFit, record: FitRecord) -> dict[str, str]:
     """
     left = dict(record.model_settings["terms_left_out"])
     if record.left_out:
+        # one term at a time: the penalties given for the model's other
+        # curves would be refused, and a penalty does not change a name
+        named = replace(fit.settings, held_log_penalties=None, start_log_penalties=None)
         owner = {
             name: key
             for key in fit.spec.terms
-            for t in vr.terms_of([key], fit.settings, offset=False)
+            for t in vr.terms_of([key], named, offset=False)
             for name in design_names(t)
         }
         full = fit.design_of(record).for_sessions(record.session_keys)
