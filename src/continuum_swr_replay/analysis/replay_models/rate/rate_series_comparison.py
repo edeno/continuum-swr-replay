@@ -33,7 +33,7 @@ Two more readings (the lead's decisions of 2026-12-01):
   ``n_animals_positive`` mean Q-value better than Q-history, not an
   improvement.
 - ``group``: the three slow curves (:data:`SLOW_CURVES`; D41) together,
-  alone (the base B6 with the three against B6) and adjusted (the joint
+  alone (the base B7 with the three against B7) and adjusted (the joint
   model against the joint model without them and every term that needs one
   of them). The two models these add (:data:`GROUP`) are not models of the
   table.
@@ -252,7 +252,7 @@ _SLOW_QUESTION = (
 )
 
 #: The models of the group reading of :data:`SLOW_CURVES`, by form: "alone",
-#: the base B6 with the three curves (its larger model, against B6);
+#: the base B7 with the three curves (its larger model, against B7);
 #: "adjusted", the joint model without the three curves and without every
 #: term that needs one of them (the rule of :data:`LEFT_OUT`; its smaller
 #: model, against the joint model). The uncertainty stays in both models of

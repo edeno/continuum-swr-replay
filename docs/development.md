@@ -372,7 +372,7 @@ The rate of event starts is modeled on the in-visit time bins
 offset, one fit per unit of the fit (a recording day or an animal) and per kind
 (SWR, No SWR), by the shared fitter. Its models are one table in three layers
 (`visit_rate.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
-B0 to B6, one model for each question, and the joint model; every model builds, and no
+B0 to B7, one model for each question, and the joint model; every model builds, and no
 real fit of the series has been read.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
 each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the

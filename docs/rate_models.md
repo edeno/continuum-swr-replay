@@ -37,9 +37,9 @@ statistics are in `rate/visit_rate_statistics.py`, its simulation in
 
 The rate questions are asked by a series of models in three layers
 ([rate_series.md](rate_series.md), which mirrors `visit_rate.MODELS`): the base
-B0 to B6 (session; the arrival curve `s(t_arr)`; the outcome `rew`; the
+B0 to B7 (session; the arrival curve `s(t_arr)`; the outcome `rew`; the
 reward-effect curve `s(t_arr, by = rew)`; the leaving curve `s(t_leave)`; the
-history of the same and of the other kind), one model for each question (the
+history of the same and of the other kind; one level for each well), one model for each question (the
 base and that question's term), and the joint model. `rew` is 1 from the pump
 onset of this visit on, 0 before it and 0 on a visit with no reward; the outcomes
 of earlier visits are the reward history (lag 1 the visit before; +1/2 a reward,

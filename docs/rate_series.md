@@ -52,13 +52,14 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   1/2, a constant the session's intercept takes.
 - `trial`: the visit's place among the session's port experiences.
 - `s(lag, by = H_self)`, `s(lag, by = H_other)`: the event history (below).
+- `well`: the visit's well, one level for each of the six wells (below, "The well").
 
 An animal's fit chooses each curve's stiffness by REML; a day's (or a session's) fit holds the stiffness
 its animal's fit chose (lead, 2026-11-29, 14:47: "Animal stiffness"), and keeps its own coefficients.
 The loop over the units, each unit's design (built on its own rows by the series' builder) and this rule
 are the shared fitter's (`regression.sessions.fit_units`, `sessions.PENALTY_RULES`); the rate
 simulation fits by the same code. The
-coefficient of `rew` (and of every simple term that is read) has the weak penalty, a Normal prior of mean
+coefficient of `rew` (and of every simple term that is read, the well's levels among them) has the weak penalty, a Normal prior of mean
 0 and SD 2 (the weak penalty is the lead's decision, D25 of the plan; the value 2 is the author's
 choice). The bands of a unit are conditional on the chosen stiffness (no correction for its choice),
 and the band across units resamples the units' point estimates; a correction is not implemented.
@@ -77,18 +78,19 @@ terms is; the builder refuses the others and names what each missing term needs.
 | B4 | base | B3 | `s(t_leave)` | yes | Does the rate change before leaving, beyond what the event rule gives? |
 | B5 | base | B4 | `s(lag, by = H_self)` | yes | Do events of a kind come in clusters? |
 | B6 | base | B5 | `s(lag, by = H_other)` | yes | Does one kind follow the other? |
-| Q-history | question | B6 | `s(log(lag), by = R_past)` | yes | Does reward history beyond this visit's outcome matter? |
-| Q-value | question | B6 | `value` | yes | Are events more or less frequent at a well the animal expects to pay? |
-| Q-surprise | question | B6 | `value + rew:value` | yes | Does a reward change the rate more when it was not expected? |
-| Q-drift | question | B6 | `s(trial)` | yes | Does the rate change slowly over the session? |
-| Q-uncertainty | question | B6 | `uncert` | yes | Are events more frequent when the animal is unsure about this well? |
+| B7 | base | B6 | `well` | yes | Does the rate differ between the wells? |
+| Q-history | question | B7 | `s(log(lag), by = R_past)` | yes | Does reward history beyond this visit's outcome matter? |
+| Q-value | question | B7 | `value` | yes | Are events more or less frequent at a well the animal expects to pay? |
+| Q-surprise | question | B7 | `value + rew:value` | yes | Does a reward change the rate more when it was not expected? |
+| Q-drift | question | B7 | `s(trial)` | yes | Does the rate change slowly over the session? |
+| Q-uncertainty | question | B7 | `uncert` | yes | Are events more frequent when the animal is unsure about this well? |
 | Q-uncertainty-drift | question | Q-drift | `uncert` | yes | Are events more frequent when the animal is unsure about this well, with the drift over the session in the model? |
-| Q-rule-change | question | B6 | `s(since_rule_change)` | yes | Does the rate change after the reward rule changes? |
-| Q-patch-switch | question | B6 | `s(since_patch_switch)` | yes | Does the rate differ just after the animal moves to a new patch? |
-| joint | joint | B6 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
+| Q-rule-change | question | B7 | `s(since_rule_change)` | yes | Does the rate change after the reward rule changes? |
+| Q-patch-switch | question | B7 | `s(since_patch_switch)` | yes | Does the rate differ just after the animal moves to a new patch? |
+| joint | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
 
-The three layers: the base (B0 to B6, a chain), one model for each question (the base and that
-question's term), and the joint model (the base and every question's term). The base model is B6.
+The three layers: the base (B0 to B7, a chain), one model for each question (the base and that
+question's term), and the joint model (the base and every question's term). The base model is B7.
 
 ## The event history
 
@@ -203,6 +205,55 @@ and one animal's interval alone is too narrow. Claims rest on the summary over t
 fits. The study that gave the visit level's size states that it is too small by about 35 to 40 %, so the
 real errors can be larger than these.
 
+## The well
+
+B7 (the lead, 2026-12-01, D46 of the plan: "I think I am being convinced that there should be a
+spatial well term in the rate model"; then "lets skip the simulation check"): one level for each well,
+as the last step of the base, so that every question's model and the joint model have it. The reason
+given to the lead: in the fits of the model with every term, the observed against the expected event
+starts by well differed by up to about 9 standard errors within an animal.
+
+- The covariate (`visit_rate.WELL`, `visit_well`): the visit's well, the `port` of its port experience
+  (`visit_rate.outcome_columns`; a well visit is at one well, and the port experiences' checks refuse a
+  port that is not a well, so every in-visit bin has its well). A model with the term counts its bins
+  without one (`bins_missing["visit_well"]`, 0 by construction) and would drop them, as any column
+  that is not filled.
+- The coding (the author's choice): one 0/1 column per well (`visit_rate.WELL_COLUMNS`,
+  `at_well_0` to `at_well_5`), each with the weak penalty (SD 2), and no reference well. With each
+  session's own baseline the six columns sum to the baselines' columns, so the likelihood does not see
+  the levels' mean; the weak penalty, the same on each level, sets it to zero (exactly, when every well
+  has its level in the unit). So a session's baseline is the rate at the mean of the wells, and a level
+  is read as the well's deviation from the mean of the unit's wells with a level, each well once: the
+  log rate ratio of a bin at that well against the mean over the wells, the other terms equal
+  (`visit_rate_statistics.WELL_LEVEL_ESTIMANDS`, `well_level_<well>`, with the SE of that contrast).
+  The levels are fitted per unit (an animal; a day).
+- A well with fewer than five visits in a unit is left out by the support rule (`left_out`
+  `support`); its rows stay, at level 0, and the other wells are read against their own mean
+  (`why_no_value` `coefficient left out: support: at_well_<well>` for the well left out). A unit with
+  fewer than two wells with a level has no reading.
+- How much the wells differ in a unit: the SD of its levels over its wells with a level, each well once
+  (population SD; `WELL_SD`, `well_sd`). It has no variance: its interval is that over the animals. Its
+  noise floor is above zero (simulation: with nothing planted it was 0.033, about the levels' SE;
+  `test_well_term.py::test_planted_well_levels_are_recovered_with_calibrated_intervals`).
+- The readings: in `values` (`unit_estimands`, every scale: per SD over the bins and per raw unit are
+  the same for a 0/1 column, and there is no visit SD, as for `rew`), over the animals for each kind and
+  their difference (`summarize_estimands`) and the spread over days. The wells are the same six ports in
+  every animal as far as the docs say (one track in one room, the ports numbered by their beam-break
+  channel, `data_loaders.constants.POKE_EVENT_TO_WELL`, with the same well-to-patch map;
+  [task_description.md](task_description.md)), so each well's level is also summarized over the
+  animals; the docs do not say that each animal's rig was wired and placed alike, and the wells' reward
+  probabilities change between sessions, so a level is of a place, not of a value. The counts at each
+  well (visits, bins and at-risk seconds by reward state) are in each record's `axis_counts` (axis
+  `visit_well`).
+- The collinearity record has an entry for each level. Each level's `r2` is 1 by construction (the six
+  columns and the session baselines are linearly dependent; the penalty identifies the split), so it
+  says nothing; what the wells take from another term is seen in that term's entry (for example the
+  value's `r2` with the wells in the model).
+- Simulation (`test_well_term.py`; the waived study of the term is not this): with levels planted on
+  three sessions of 60 visits (B4 with the well), 0.95 of 120 intervals held their truth; with nothing
+  planted 0.917 held zero. A value slope of 1 planted with well levels that follow each well's mean
+  value is read as 1.04 (SE 0.10) with the well term and 2.64 (SE 0.04) without it.
+
 ## The readings of every curve and coefficient
 
 `analysis/replay_models/rate/visit_rate_statistics.py`. Every curve of the series is read in the same four
@@ -234,8 +285,8 @@ variability."), and no unit is left out for few data: a unit with few data stays
   day fit's own row, and at each point, per animal, the days with a value, their mean, SD, smallest and
   largest. The days of an animal are fitted at the stiffness its animal fit chose.
 
-The simple coefficients that are read (`rew`, `value`, `rew:value`, `uncert` and the levels after a change)
-are read the same way: `unit_estimands(fit, estimand, scale=...)` gives each unit's value with its
+The simple coefficients that are read (`rew`, `value`, `rew:value`, `uncert`, the levels after a change,
+and the well's levels with their SD, above) are read the same way: `unit_estimands(fit, estimand, scale=...)` gives each unit's value with its
 variance on one of three scales (per SD over the unit's bins, the fitted coefficient; per raw unit; per SD
 over the unit's visits, where recorded; which one is reported is the lead's choice, not made here),
 `summarize_estimands` the value over the animals for each kind and for the difference between the kinds,
@@ -398,7 +449,7 @@ checks every term's timing when it builds it.
   model `s(since_rule_change)` and `s(trial)` would be the same curve there. The share of the visits
   before the first real rule change is a design count in the thirty-fifth round of the decision record.
 - The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
-  Q-patch-switch have the base B6 and build, as the joint model does (every model of the table builds on
+  Q-patch-switch have the base B7 and build, as the joint model does (every model of the table builds on
   a synthetic unit, `test_visit_rate_covariates.py::test_every_model_of_the_table_builds_on_a_synthetic_unit`).
   Their own terms are also fitted and tested on B4 (`visit_rate.on_b4`, a test path for bins without event
   times, which cannot carry the history terms): on synthetic rows a planted
@@ -452,8 +503,8 @@ each unit (an animal or a day) and kind, and from it the gains a reader needs to
 positive gain means the larger model predicts the held-out bins better. Each gain is the gain of one
 question's own term:
 
-- `step`: each step of the base against the step before (B1 against B0, ..., B6 against B5).
-- `alone`: each question's model against its parent: the base B6, and for Q-uncertainty-drift the drift's
+- `step`: each step of the base against the step before (B1 against B0, ..., B7 against B6).
+- `alone`: each question's model against its parent: the base B7, and for Q-uncertainty-drift the drift's
   model Q-drift (the uncertainty with the drift in the model).
 - `adjusted`: the joint model with the question's own terms against the joint model without them
   (`DROP_ONE`). Value adjusted is the joint model without `rew:value` against the joint model without
@@ -634,7 +685,7 @@ gam(is_swr ~ <terms>, family = binomial)
   other-kind curve; past No SWR = the SWR rate's other-kind curve less the No SWR rate's same-kind curve.
   Each needs both rate models' B6, so the two curves enter the kind model together, in one step (the
   author's decision, R19 of the plan): the kind model has no B5, whose one curve would be an arbitrary
-  one of the two. The models of the kind are in the table below (`event_kind_model.KIND_MODELS`, mirrored
+  one of the two; B7 adds the well after it. The models of the kind are in the table below (`event_kind_model.KIND_MODELS`, mirrored
   by `tests/repository/test_kind_series_mirrors_the_table.py`): each has the terms of the rate model of
   the same name and its own question.
 - The weak prior on a kind coefficient is SD 2 on the log-odds scale, the series' value (the author's
@@ -677,22 +728,24 @@ gam(is_swr ~ <terms>, family = binomial)
 | B3 | B2 | `s(t_arr, by = rew)` | Does the reward's effect on the share change with time since arrival? |
 | B4 | B3 | `s(t_leave)` | Does the share change before leaving, beyond what the event rule gives? |
 | B6 | B4 | `s(lag, by = H_self) + s(lag, by = H_other)` | Does a past event of either kind change which kind the next event is? |
-| Q-history | B6 | `s(log(lag), by = R_past)` | Does reward history beyond this visit's outcome change the share of SWR events? |
-| Q-value | B6 | `value` | Is the share of SWR events different at a well the animal expects to pay? |
-| Q-surprise | B6 | `value + rew:value` | Does a reward change the share more when it was not expected? |
-| Q-drift | B6 | `s(trial)` | Does the share of SWR events change slowly over the session? |
-| Q-uncertainty | B6 | `uncert` | Is the share of SWR events different when the animal is unsure about this well? |
+| B7 | B6 | `well` | Does the share of SWR events differ between the wells? |
+| Q-history | B7 | `s(log(lag), by = R_past)` | Does reward history beyond this visit's outcome change the share of SWR events? |
+| Q-value | B7 | `value` | Is the share of SWR events different at a well the animal expects to pay? |
+| Q-surprise | B7 | `value + rew:value` | Does a reward change the share more when it was not expected? |
+| Q-drift | B7 | `s(trial)` | Does the share of SWR events change slowly over the session? |
+| Q-uncertainty | B7 | `uncert` | Is the share of SWR events different when the animal is unsure about this well? |
 | Q-uncertainty-drift | Q-drift | `uncert` | Is the share of SWR events different when the animal is unsure about this well, with the drift over the session in the model? |
-| Q-rule-change | B6 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
-| Q-patch-switch | B6 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
-| joint | B6 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
+| Q-rule-change | B7 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
+| Q-patch-switch | B7 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
+| joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
 
 ## Goodness of fit
 
 `analysis/replay_models/rate/series_checks.py` (`series_checks(fit, cohort)`) gives, for every unit
 of a fit of a model of the series, the time-rescaling test over the at-risk time of the unit's visits
 joined end to end (no discrete-time correction) and the
-residuals (observed less expected event starts) in cells along each covariate of the series,
+residuals (observed less expected event starts) in cells along each covariate of the series
+(the visit's well among them, one cell per well),
 marked by whether the model has a term on it. Nothing is judged: the tables hold the statistic,
 the usual band and the counts. Every bin is in one cell of each axis or counted: a value below an
 axis's first cell is refused, and a bin with no cell on an axis is counted in `bins_in_no_cell` (per
@@ -777,7 +830,9 @@ are those of the data set's seed, the session and the visit, not of the scenario
 differ only in their planted effects or in the rule share their visit terms and their draws of a visit
 differ only where their rates differ.
 
-The scenarios are `simulated_response.SCENARIOS`: `nothing_planted`; `all_planted` (every question's
+No scenario plants a well effect: each well's level and their SD have the truth 0, so that the
+measures count how often a level looks real with nothing planted. The scenarios are
+`simulated_response.SCENARIOS`: `nothing_planted`; `all_planted` (every question's
 effect at a rate ratio of 1.25, both kinds); `alone_<term>` (one effect; the rows of the confusion
 table); `nothing_planted_no_event_rule` and `all_planted_no_event_rule`; `kind_difference` (every effect
 for SWR only, so that the difference between the kinds and the kind model's terms have a truth); and

@@ -368,7 +368,8 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
 
 
 #: The comparisons of the step, alone and adjusted readings as they were before
-#: the rival and group readings (2026-12-01): name, reading, question's model,
+#: the rival and group readings (2026-12-01), with the well step B7 as the
+#: base (D46): name, reading, question's model,
 #: model, against.
 PINNED_COMPARISONS = (
     ("B1 against B0", "step", "B1", "B1", "B0"),
@@ -377,11 +378,12 @@ PINNED_COMPARISONS = (
     ("B4 against B3", "step", "B4", "B4", "B3"),
     ("B5 against B4", "step", "B5", "B5", "B4"),
     ("B6 against B5", "step", "B6", "B6", "B5"),
-    ("Q-history against B6", "alone", "Q-history", "Q-history", "B6"),
-    ("Q-value against B6", "alone", "Q-value", "Q-value", "B6"),
-    ("Q-surprise against B6", "alone", "Q-surprise", "Q-surprise", "B6"),
-    ("Q-drift against B6", "alone", "Q-drift", "Q-drift", "B6"),
-    ("Q-uncertainty against B6", "alone", "Q-uncertainty", "Q-uncertainty", "B6"),
+    ("B7 against B6", "step", "B7", "B7", "B6"),
+    ("Q-history against B7", "alone", "Q-history", "Q-history", "B7"),
+    ("Q-value against B7", "alone", "Q-value", "Q-value", "B7"),
+    ("Q-surprise against B7", "alone", "Q-surprise", "Q-surprise", "B7"),
+    ("Q-drift against B7", "alone", "Q-drift", "Q-drift", "B7"),
+    ("Q-uncertainty against B7", "alone", "Q-uncertainty", "Q-uncertainty", "B7"),
     (
         "Q-uncertainty-drift against Q-drift",
         "alone",
@@ -389,8 +391,8 @@ PINNED_COMPARISONS = (
         "Q-uncertainty-drift",
         "Q-drift",
     ),
-    ("Q-rule-change against B6", "alone", "Q-rule-change", "Q-rule-change", "B6"),
-    ("Q-patch-switch against B6", "alone", "Q-patch-switch", "Q-patch-switch", "B6"),
+    ("Q-rule-change against B7", "alone", "Q-rule-change", "Q-rule-change", "B7"),
+    ("Q-patch-switch against B7", "alone", "Q-patch-switch", "Q-patch-switch", "B7"),
     (
         "joint against joint without Q-history",
         "adjusted",
@@ -472,7 +474,7 @@ def test_the_comparisons_of_the_step_alone_and_adjusted_readings_are_unchanged()
             t for t in joint if t not in PINNED_DROPPED[spec.name]
         )
     assert joint == (
-        *vr.MODELS["B6"].terms,
+        *vr.MODELS["B7"].terms,
         "s(log(lag), by = R_past)",
         "value",
         "rew:value",
@@ -1218,24 +1220,24 @@ def test_the_rival_and_group_comparisons_and_their_models():
     assert [(c.name, c.reading, c.question_model, c.model, c.against) for c in new] == [
         ("Q-value against Q-history", "rival", "Q-value", "Q-value", "Q-history"),
         (
-            "B6 with the slow curves against B6",
+            "B7 with the slow curves against B7",
             "group",
-            "B6 with the slow curves",
-            "B6 with the slow curves",
-            "B6",
+            "B7 with the slow curves",
+            "B7 with the slow curves",
+            "B7",
         ),
         (
             "joint against joint without the slow curves",
             "group",
-            "B6 with the slow curves",
+            "B7 with the slow curves",
             "joint",
             "joint without the slow curves",
         ),
     ]
     assert new[1].question == new[2].question == rc.GROUP["alone"].question
     alone, adjusted = rc.GROUP["alone"], rc.GROUP["adjusted"]
-    assert alone.name == "B6 with the slow curves"
-    assert alone.terms == (*vr.MODELS["B6"].terms, *rc.SLOW_CURVES)
+    assert alone.name == "B7 with the slow curves"
+    assert alone.terms == (*vr.MODELS["B7"].terms, *rc.SLOW_CURVES)
     assert adjusted.name == "joint without the slow curves"
     # The uncertainty stays in both models of the adjusted reading.
     assert adjusted.terms == tuple(
