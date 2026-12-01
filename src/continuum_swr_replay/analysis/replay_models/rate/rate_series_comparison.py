@@ -617,7 +617,7 @@ def score_rows(
     own = {
         name
         for name, term in zip(full.coef_names, full.column_terms, strict=True)
-        if term.term in full.baseline and (not term.is_copy or term.session == session)
+        if term.term in full.baseline and (not term.is_copy or term.group == session)
     }
     coef = dict(zip(record.coef_names, record.coef, strict=True))
     if not all(np.isfinite(coef.get(name, np.nan)) for name in own):
