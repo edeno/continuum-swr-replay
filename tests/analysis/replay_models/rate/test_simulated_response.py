@@ -599,3 +599,75 @@ def test_the_visit_term_sd_is_recovered_from_the_drawn_counts(monkeypatch):
             m = np.bincount(visit, mu)
             variance = np.log1p(max(np.sum((y - m) ** 2 - y) / np.sum(m**2), 0.0))
             assert check(np.sqrt(variance)), (kind, planted_sd, np.sqrt(variance))
+
+
+def test_an_event_that_starts_on_its_piece_end_is_not_kept(monkeypatch):
+    """At epoch-second times, visits whose final poke-out (and stop end) is
+    on the 2 ms grid of their first poke-in, and high rates, so that some
+    drawn events start on the last sample of a piece, its end. A piece holds
+    starts in [start, end), as the design does: with the event rule off such
+    an event is counted (``starts_on_piece_end``) and not kept, and the
+    cohort step runs; with the rule on it is dropped as before (it crosses
+    the end)."""
+    monkeypatch.setitem(sr.BASE_LOG_RATE, "SWR", float(np.log(30.0)))
+    monkeypatch.setitem(sr.BASE_LOG_RATE, "No SWR", float(np.log(30.0)))
+    s = simulate_session(KEYS[0], n_visits=40, seed=0)
+    shift = 1604360000.0
+    ports = s.port_experiences.copy()
+    length = ports["departure_time"] - ports["arrival_time"]
+    ports["departure_time"] = (
+        ports["arrival_time"] + np.round(length / DECODE_SAMPLE_S) * DECODE_SAMPLE_S
+    )
+    for column in (
+        "arrival_time",
+        "departure_time",
+        "reward_on_time",
+        "outcome_known_time",
+    ):
+        ports[column] += shift
+    stops = s.stop_table.copy()
+    stops["visit_first_poke_in_s"] = ports["arrival_time"].to_numpy()[
+        stops["overlapping_visit_id"]
+    ]
+    stops["visit_last_poke_out_s"] = ports["departure_time"].to_numpy()[
+        stops["overlapping_visit_id"]
+    ]
+    stops["stop_start"] = stops["visit_first_poke_in_s"]
+    stops["stop_end"] = stops["visit_last_poke_out_s"]
+    free = vr.cohort_rows(
+        stops,
+        s.events.iloc[:0],
+        ports,
+        kind="SWR",
+        excluded_intervals=s.excluded_intervals,
+    ).rows
+    free = with_visit_covariates(free, 50)
+    scales = sr.scales_of({KEYS[0]: free})
+    n_on_end = []
+    for name in ("nothing_planted", "nothing_planted_no_event_rule"):
+        events = sr.draw_session(
+            free,
+            stops,
+            ports,
+            s.excluded_intervals,
+            animal="j16",
+            scenario=sr.SCENARIOS[name],
+            scales=scales,
+            seed=1,
+            key=KEYS[0],
+        )
+        on_end = events["starts_on_piece_end"].to_numpy()
+        n_on_end.append(int(on_end.sum()))
+        assert not events.loc[on_end, "in_tables"].any()
+        assert (events.loc[on_end, "crosses_piece_end"]).all()
+        if name == "nothing_planted_no_event_rule":
+            assert events.loc[~on_end, "in_tables"].all()
+        for kind in KINDS:
+            vr.cohort_rows(
+                stops,
+                sr.table_events(events),
+                ports,
+                kind=kind,
+                excluded_intervals=s.excluded_intervals,
+            )
+    assert n_on_end[0] == n_on_end[1] > 0

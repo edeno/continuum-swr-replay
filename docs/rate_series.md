@@ -689,7 +689,10 @@ decode grid with the first possible start two samples after an event's end (the 
 it at risk, as on the real grid). The planted rate is per sample: a start at a sample has the
 probability ``1 - exp(-r * 2 ms)``. At a piece's start the first sample that can start an event is the
 first with a whole sample interval inside the piece, so up to one sample of a piece's exposure (about
-1 ms per edge on average) cannot hold a drawn start. The event rule: a drawn event that is not wholly inside one piece of its
+1 ms per edge on average) cannot hold a drawn start; a piece holds starts in [start, end), as the
+design does, so a drawn event that starts on the last sample of a piece, its end, never enters the
+tables (with the event rule it crosses the end anyway; without the rule it is counted,
+`starts_on_piece_end`). The event rule: a drawn event that is not wholly inside one piece of its
 stop's analyzed time is dropped from the tables; this stands for the rule's per-sample form, since a
 stop is a stretch in which every sample is immobile. A dropped event still blocks the draw and acts as
 history in the draw, as in the real process. The cohort step then makes the rows from the drawn events

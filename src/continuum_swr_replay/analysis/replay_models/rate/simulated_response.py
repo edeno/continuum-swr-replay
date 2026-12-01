@@ -637,8 +637,12 @@ def draw_session(
         for an event that ends after the final poke-out, ``well_visit_id``,
         ``time_since_visit_start_s``, ``time_until_visit_end_s``), and:
         ``crosses_piece_end`` (not wholly inside one piece of its stop's
-        analyzed time), ``in_tables`` (it enters the tables: not crossing,
-        or the scenario without the event rule; :func:`table_events`),
+        analyzed time), ``starts_on_piece_end`` (its start is on its piece's
+        end, within 1e-5 s: a piece holds starts in [start, end), as the
+        design does, so such an event never enters the tables; with the
+        event rule it crosses the end anyway), ``in_tables`` (it enters the
+        tables: not crossing, or the scenario without the event rule, and
+        not starting on the end; :func:`table_events`),
         ``rew_at_start`` (``rew`` of the bin it starts in),
         ``visit_rewarded`` and ``time_to_piece_end_s``.
     """
@@ -677,14 +681,24 @@ def draw_session(
     pieces = _analyzed_pieces(stops, excluded)
     piece = np.clip(np.searchsorted(pieces[:, 0], start, side="right") - 1, 0, None)
     crosses = events["event_end_s"].to_numpy() > pieces[piece, 1]
+    # a piece holds starts in [start, end), as the design does: a start on
+    # the last sample of a piece, its end, has no at-risk time in the piece
+    on_end = start >= pieces[piece, 1] - _PIECE_END_TOLERANCE_S
     out = _event_table(events, ordered, port_experiences, stops)
     out["crosses_piece_end"] = crosses
-    out["in_tables"] = ~crosses | (not scenario.event_rule)
+    out["starts_on_piece_end"] = on_end
+    out["in_tables"] = (~crosses | (not scenario.event_rule)) & ~on_end
     out["rew_at_start"] = ordered[vr.REWARD].to_numpy(dtype=float)[in_bin]
     out["visit_rewarded"] = ordered[vr.VISIT_REWARDED].to_numpy(dtype=float)[in_bin]
     out["time_to_piece_end_s"] = pieces[piece, 1] - start
     out.attrs["n_dropped_by_event_rule"] = int((~out["in_tables"]).sum())
+    out.attrs["n_starts_on_piece_end"] = int(on_end.sum())
     return out
+
+
+#: A start closer than this to its piece's end is on the end (the design's
+#: tolerance, ``visit_design.visit_timebins``).
+_PIECE_END_TOLERANCE_S = 1e-5
 
 
 def table_events(events: pd.DataFrame) -> pd.DataFrame:
