@@ -304,6 +304,16 @@ model's exposure is not corrected for it (the author's reading R5 of the lead's 
 the drop is drawn beside the fitted leaving curve, whose shape only has a meaning (it sums to zero over its
 unit's rows).
 
+The rule also moves the reward effect, and the model is not corrected for that either (the lead's decision,
+2026-12-01, D37). On the simulated events of the validation (the real visits; the same draws with the rule
+on and off; `.claude/research/2026-11-30-rate-series-validation/core_outputs/core/report/event_rule.txt`)
+the rule dropped 16 % of the SWR events and 9 % of the No SWR events of unrewarded visits and 4 % and 2 % of
+those of rewarded visits, with events that behave the same in both: unrewarded visits are shorter, so more
+of their time is close to the end. The reward effect came out larger by 0.041 (SWR) and 0.026 (No SWR) in
+log rate ratio, 0.02 to 0.09 by animal. These are simulation numbers. The caution for every reading of the
+reward effect: it is likely a few percent too large from the rule, for both kinds, so the error works
+against a claim that No SWR events do not rise with reward and is kept in mind for a claim of a small rise.
+
 `expected_drop` gives the drop on the leaving clock from the design alone: the bins' room to their limit
 (`bin_rooms`) and the durations of the kind's analyzed events (`event_durations`). The share of a bin's
 starts that the rule loses is the mean over the durations of the share of the bin from which an event of
