@@ -210,16 +210,35 @@ def test_a_planted_value_slope_is_seen_along_value_by_the_base():
     assert _axis(with_value, VALUE)["in_model"].all()
 
 
-SELF = {"SWR": lambda lag: 1.5 * np.exp(-np.asarray(lag) / 0.3)}
+#: A bounded self-excitation of the SWR kind on the decode grid.
+SELF = {"SWR": lambda lag: 1.2 * np.exp(-np.asarray(lag) / 0.3)}
 
 
 @pytest.mark.slow
 def test_a_planted_history_is_seen_by_the_time_rescaling_check_of_b4():
-    """Self-excitation ``1.5 exp(-lag / 0.3)`` from each past SWR's end,
-    fitted with B4 (no history term): the KS statistic is beyond its band and
-    the rescaled intervals are correlated at lag 1; B5 (the history of the
-    kind) brings the KS statistic inside its band."""
-    cohort = _history_cohort(Planted(self_kernel=SELF), seed=7)
+    """Self-excitation ``1.2 exp(-lag / 0.3)`` from each past SWR's end on a
+    base of 0.3 per s of each kind, drawn on the 2 ms decode grid, fitted
+    with B4 (no history term): the KS statistic is beyond 1.5 times its band;
+    B5 (the history of the kind) brings it inside its band and below half of
+    B4's.
+
+    The setting is bounded so that the model form holds on the grid: the
+    per-sample hazard of both kinds at the starts was 0.0012 at the median,
+    0.0062 at the 99th percentile and 0.023 at most over seeds 7 to 14
+    (simulation). With a weight of 1.5 the 99th percentile was 2.74 (bursts
+    that run away), where the model cannot describe gridded starts and even
+    the true model fails the check (``docs/rate_series.md``, "What the model
+    assumes on the 2 ms grid"). Over 8 seeds fixed in advance (7 to 14) each
+    assertion held on 8 of 8; the test keeps seed 7. The assertion that B4's
+    rescaled intervals are correlated at lag 1 (beyond 3 times the band) was
+    removed: it held on 0 of 8 at this rate and sample size (the lag-1
+    autocorrelation was -0.01 to 0.10 against bands of 0.08 to 0.09), while
+    the missing history shows in the KS distance on 8 of 8, so the
+    autocorrelation is not a reliable sign of this misfit here."""
+    cohort = _history_cohort(
+        Planted(log_rate={"SWR": np.log(0.3), "No SWR": np.log(0.3)}, self_kernel=SELF),
+        seed=7,
+    )
     b4 = series_checks(
         vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
     ).time_rescaling.iloc[0]
@@ -227,7 +246,6 @@ def test_a_planted_history_is_seen_by_the_time_rescaling_check_of_b4():
         vr.fit_visit_rate(cohort, model="B5", kind="SWR", settings=ANIMAL), cohort
     ).time_rescaling.iloc[0]
     assert b4["ks_statistic"] > 1.5 * b4["ks_band"]
-    assert b4["isi_autocorr_lag1"] > 3 * b4["autocorr_band"]
     assert b5["ks_statistic"] < b5["ks_band"]
     assert b5["ks_statistic"] < 0.5 * b4["ks_statistic"]
 
