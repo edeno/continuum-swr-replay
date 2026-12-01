@@ -8,6 +8,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+from dataclasses import replace  # noqa: E402
+
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -255,6 +257,7 @@ def test_the_pokes_and_pump_onsets_are_drawn_from_the_dio_table():
         ),
         pumps=pd.DataFrame({"start_time": [zero + 1.0], "well": [2]}),
         arms=behavior.arms,
+        decode=behavior.decode,
     )
     fig = _draw(stretch, behavior)
     ax = _axes(fig, "ports")
@@ -277,17 +280,30 @@ def test_the_position_is_the_animals_on_the_numbered_wells():
     behavior = session_behavior()
     fig = _draw(stretch, behavior)
     zero = stretch.visits["start_s"].iloc[0]
+    lo, hi = diagram.time_window(stretch)
+    shown = behavior.position.loc[lo:hi]
     (line,) = _track_data(fig, "position")["position|animal"]
-    np.testing.assert_allclose(line[:, 0], behavior.position.index - zero)
-    np.testing.assert_allclose(line[:, 1], behavior.position["linear_position"])
+    np.testing.assert_allclose(line[:, 0], shown.index - zero)
+    np.testing.assert_allclose(line[:, 1], shown["linear_position"])
     ax = _axes(fig, "position")
     assert (
         next(t for t in ax.texts if t.get_gid() == "position|well|0").get_text() == "0"
     )
-    wells = {t.get_gid().split("|")[2]: t.xy[1] for t in ax.texts
-             if (t.get_gid() or "").startswith("position|well|")}  # fmt: skip
-    assert wells == {str(w): behavior.arms.set_index("well").loc[w, "well_cm"]
-                     for w in range(6)}  # fmt: skip
+    # each well's leader starts at the well's place; the numbers keep the
+    # wells' order, evenly spaced over the wells' range
+    well_cm = behavior.arms.set_index("well")["well_cm"]
+    leaders = {gid.split("|")[2]: drawn[0]
+               for gid, drawn in _track_data(fig, "position").items()
+               if gid.startswith("position|leader|")}  # fmt: skip
+    assert {w: points[0, 1] for w, points in leaders.items()} == {
+        str(w): well_cm.loc[w] for w in range(6)
+    }
+    labels = {t.get_gid().split("|")[2]: t.xy[1] for t in ax.texts
+              if (t.get_gid() or "").startswith("position|well|")}  # fmt: skip
+    by_place = sorted(labels, key=lambda w: well_cm.loc[int(w)])
+    heights = np.array([labels[w] for w in by_place])
+    np.testing.assert_allclose(heights, np.linspace(well_cm.min(), well_cm.max(), 6))
+    assert all(leaders[w][-1, 1] == labels[w] for w in labels)
     (speed,) = _track_data(fig, "speed")["speed"]
     assert speed.size
     plt.close(fig)
@@ -332,3 +348,154 @@ def test_the_stretch_record_names_the_session_and_visits():
         "02_r1",
     )
     assert record["visit_indices"] == list(range(30, 42))
+
+
+DECODE_TRACKS = [
+    ("nonlocal", "Non-Local_Continuous_prob"),
+    ("nonlocal", "Non-Local_Fragmented_prob"),
+    ("ripple", "SWR_zscore"),
+    ("ripple", "SWR_event"),
+]
+
+
+@pytest.mark.parametrize(("track", "column"), DECODE_TRACKS)
+def test_each_decode_track_draws_the_column_it_names(track, column):
+    """A change of one decode column over one visit changes that track's
+    drawing and no other track's."""
+    stretch = _stretch(*session_rows())
+    behavior = session_behavior()
+    assert diagram.DECODE_COLUMNS[track] == (
+        ("Non-Local_Continuous_prob", "Non-Local_Fragmented_prob")
+        if track == "nonlocal"
+        else ("SWR_zscore", "SWR_event")
+    )
+    before = _draw(stretch, behavior)
+    visit = stretch.visits.iloc[6]
+    decode = behavior.decode.copy()
+    inside = (decode.index >= visit["start_s"]) & (decode.index < visit["end_s"])
+    decode.loc[inside, column] += 0.01
+    after = _draw(stretch, replace(behavior, decode=decode))
+    for name in ALL_TRACKS:
+        same = _same(_track_data(before, name), _track_data(after, name))
+        assert same == (name != track), name
+    plt.close("all")
+
+
+def test_the_decode_tracks_draw_the_summed_probability_and_the_ripple_power():
+    """The non-local track fills Continuous plus Fragmented with the event
+    rule's 0.8 line, the ripple track draws the z-score with the SWR
+    detector's threshold, both rasterized."""
+    stretch = _stretch(*session_rows())
+    behavior = session_behavior()
+    fig = _draw(stretch, behavior)
+    zero = stretch.visits["start_s"].iloc[0]
+    lo, hi = diagram.time_window(stretch)
+    shown = behavior.decode.loc[lo:hi]
+    t, p = diagram.max_in_windows(
+        shown.index.to_numpy(),
+        (
+            shown["Non-Local_Continuous_prob"] + shown["Non-Local_Fragmented_prob"]
+        ).to_numpy(),
+        diagram.WINDOW_S,
+    )
+    (fill,) = [c for c in _axes(fig, "nonlocal").collections
+               if c.get_gid() == "nonlocal"]  # fmt: skip
+    assert fill.get_rasterized()
+    top = fill.get_paths()[0].vertices
+    assert top[:, 1].max() == pytest.approx(p.max())
+    assert top[:, 0].min() == pytest.approx(t[0] - zero)
+    (rule,) = _track_data(fig, "nonlocal")["nonlocal|threshold"]
+    np.testing.assert_allclose(rule[:, 1], 0.8)
+    data = _track_data(fig, "ripple")
+    (trace,) = data["ripple"]
+    t, z = diagram.max_in_windows(
+        shown.index.to_numpy(), shown["SWR_zscore"].to_numpy(), diagram.WINDOW_S
+    )
+    np.testing.assert_allclose(trace[:, 0], t - zero)
+    np.testing.assert_allclose(trace[:, 1], z)
+    _, detected = diagram.max_in_windows(
+        shown.index.to_numpy(),
+        (shown["SWR_event"] > 0).to_numpy(dtype=float),
+        diagram.WINDOW_S,
+    )
+    (bars,) = data["ripple|swr"]
+    np.testing.assert_allclose(np.unique(bars[:, 0]), t[detected > 0] - zero)
+    (threshold,) = data["ripple|threshold"]
+    np.testing.assert_allclose(threshold[:, 1], 2.0)
+    assert next(
+        line for line in _axes(fig, "ripple").lines if line.get_gid() == "ripple"
+    ).get_rasterized()
+    labels = {name: _axes(fig, name).get_ylabel() for name in ("nonlocal", "ripple")}
+    assert labels == {
+        "nonlocal": "Non-local probability",
+        "ripple": "Ripple power (z)",
+    }
+    plt.close(fig)
+
+
+def test_the_max_in_a_window_keeps_a_one_sample_event():
+    time = np.arange(100) * 0.002
+    values = np.zeros(100)
+    values[37] = 1.0
+    values[90] = np.nan
+    t, peak = diagram.max_in_windows(time, values, 0.02)
+    np.testing.assert_allclose(t, time[::10])
+    np.testing.assert_allclose(peak, [0, 0, 0, 1, 0, 0, 0, 0, 0, 0])
+    t, peak = diagram.max_in_windows(time[:95], values[:95], 0.02)
+    assert t.size == peak.size == 10  # the last, shorter window is kept
+
+
+def test_every_track_is_clipped_to_the_stretch():
+    """The made-up behavior runs 5 s before the first visit and after the
+    last; every track draws only from the first poke-in less the margin to
+    the final poke-out plus the margin, the same window on every track."""
+    stretch = _stretch(*session_rows())
+    behavior = session_behavior()
+    early = behavior.pokes.iloc[[0]].assign(
+        start_time=stretch.visits["start_s"].iloc[0] - 3.0,
+        end_time=stretch.visits["start_s"].iloc[0] - 2.5,
+    )
+    behavior = replace(behavior, pokes=pd.concat([early, behavior.pokes]))
+    fig = _draw(stretch, behavior)
+    zero = stretch.visits["start_s"].iloc[0]
+    lo, hi = (t - zero for t in diagram.time_window(stretch))
+    assert lo == pytest.approx(-diagram.MARGIN_S)
+    assert hi == pytest.approx(
+        stretch.visits["end_s"].iloc[-1] - zero + diagram.MARGIN_S
+    )
+    for name in ALL_TRACKS:
+        ax = _axes(fig, name)
+        assert ax.get_xlim() == pytest.approx((lo, hi)), name
+        for line in ax.lines:
+            x = np.asarray(line.get_xdata(), dtype=float)
+            if line.get_transform() is ax.transData and x.size:
+                assert lo - 1e-9 <= x.min() and x.max() <= hi + 1e-9, (name, line)
+        for collection in ax.collections:
+            for path in collection.get_paths():
+                x = path.vertices[:, 0]
+                assert lo - 1e-9 <= x.min() and x.max() <= hi + 1e-9, name
+    (bars,) = [c for c in _axes(fig, "ports").collections
+               if c.get_gid() == "ports|poke"]  # fmt: skip
+    assert min(p.vertices[:, 0].min() for p in bars.get_paths()) >= 0.0
+    plt.close(fig)
+
+
+def test_the_visit_shading_runs_from_the_well_visit_row_down():
+    """One light column per visit, from the top of the well-visit row (its
+    key) to the bottom of the last track, behind the tracks."""
+    stretch = _stretch(*session_rows())
+    fig = _draw(stretch, session_behavior())
+    shades = [p for p in fig.artists if (p.get_gid() or "").startswith("shade|")]
+    assert len(shades) == len(stretch.visits)
+    fig.canvas.draw()
+    top = _axes(fig, "visits").get_window_extent().y1
+    bottom = _axes(fig, "earlier").get_window_extent().y0
+    for shade in shades:
+        extent = shade.get_window_extent()
+        assert extent.y1 == pytest.approx(top, abs=0.5)
+        assert extent.y0 == pytest.approx(bottom, abs=0.5)
+    names = [name for name, _, _ in diagram.TRACKS]
+    assert names.index("visits") == names.index("position") + 1
+    assert names.index("nonlocal") < names.index("ripple") < names.index("events")
+    assert names.index("events") - names.index("ripple") == 1
+    plt.close(fig)

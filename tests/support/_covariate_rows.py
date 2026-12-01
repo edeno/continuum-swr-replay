@@ -111,12 +111,26 @@ def track_graph():
     return graph
 
 
-def session_behavior(swr: pd.DataFrame | None = None, rewarded_pokes: int = 2):
+def session_behavior(
+    swr: pd.DataFrame | None = None,
+    rewarded_pokes: int = 2,
+    nonlocal_probability: np.ndarray | None = None,
+    ripple_z: np.ndarray | None = None,
+):
     """The animal's made-up behavior over :func:`session_rows`' session
     (``rate_covariate_diagram.Behavior``): at each visit's well (the end of its
     arm) and still through the visit, running between visits; a visit's
     nose in the port as ``rewarded_pokes`` beam breaks (one for an unrewarded
-    visit), the pump at 1 s after the poke-in of a rewarded visit."""
+    visit), the pump at 1 s after the poke-in of a rewarded visit.
+
+    The decode's signals on the same 0.01 s grid, from 5 s before the first
+    visit to 5 s after the last: ``nonlocal_probability`` (split 0.7 and 0.3
+    between the Continuous and the Fragmented state) and ``ripple_z``
+    (``SWR_zscore``). By default the non-local probability is 0.95 for
+    :data:`EVENT_S` from each event start of a rewarded visit and 0.05
+    elsewhere, and the ripple power 4 over the SWR starts' events and 0
+    elsewhere; the SWR label (``SWR_event``) is 1 over the SWR starts' events.
+    """
     from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 
     if swr is None:
@@ -143,13 +157,37 @@ def session_behavior(swr: pd.DataFrame | None = None, rewarded_pokes: int = 2):
         ]
         if visit.rewarded:
             pumps.append({"start_time": visit.start + 1.0, "well": visit.well})
+    index = pd.Index(time, name="time")
     position = pd.DataFrame(
         {"linear_position": linear, "head_speed": np.where(inside, 0.5, RUN_SPEED)},
-        index=pd.Index(time, name="time"),
+        index=index,
+    )
+    swr_starts = [v.start + s for v in visits.itertuples() if v.rewarded
+                  for s in SWR_STARTS_S]  # fmt: skip
+    no_swr_starts = [v.start + s for v in visits.itertuples() if v.rewarded
+                     for s in NO_SWR_STARTS_S]  # fmt: skip
+
+    def during(starts: list[float]) -> np.ndarray:
+        return np.logical_or.reduce(
+            [(time >= s) & (time < s + EVENT_S) for s in starts]
+        )
+
+    if nonlocal_probability is None:
+        nonlocal_probability = np.where(during(swr_starts + no_swr_starts), 0.95, 0.05)
+    if ripple_z is None:
+        ripple_z = np.where(during(swr_starts), 4.0, 0.0)
+    decode = pd.DataFrame(
+        {
+            "Non-Local_Continuous_prob": 0.7 * np.asarray(nonlocal_probability),
+            "Non-Local_Fragmented_prob": 0.3 * np.asarray(nonlocal_probability),
+            "SWR_zscore": np.asarray(ripple_z, dtype=float),
+            "SWR_event": np.where(during(swr_starts), 1.0, 0.0),
+        },
+        index=index,
     )
     return diagram.Behavior(
         position=position, pokes=pd.DataFrame(pokes), pumps=pd.DataFrame(pumps),
-        arms=arms,
+        arms=arms, decode=decode,
     )  # fmt: skip
 
 

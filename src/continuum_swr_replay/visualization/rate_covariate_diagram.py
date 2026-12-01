@@ -12,8 +12,11 @@ draw it. The event starts are the bins of each kind's rows that hold a start
 
 Above the covariates, the animal's behavior over the same time
 (:class:`Behavior`): its linearized position on the track, its speed, the
-beam breaks at the wells and the reward pump's onsets. All tracks share one
-real time axis, in seconds from the stretch's first poke-in; the time between
+beam breaks at the wells and the reward pump's onsets; then what the
+hippocampus did, from the epoch's decode frame: the decoder's non-local
+probability and the ripple power, which the event starts below come from.
+All tracks share one real time axis, in seconds from the stretch's first
+poke-in, and show the same window (:func:`time_window`); the time between
 visits is drawn as it was.
 """
 
@@ -30,6 +33,10 @@ from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 from matplotlib.transforms import blended_transform_factory
 
+from continuum_swr_replay.analysis.detection.swr_detectors import DETECTOR_SETTINGS
+from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
+    nonlocal_probability,
+)
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
     AFTER_PATCH_SWITCH,
@@ -45,22 +52,29 @@ from continuum_swr_replay.data_loaders.constants import (
     TRACK_SEGMENT_TO_PATCH,
     WELL_PATCH_MAPPING,
 )
-from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+from continuum_swr_replay.parameters import (
+    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+    DEFAULT_NON_LOCAL_THRESHOLD,
+)
 from continuum_swr_replay.visualization.palettes import COLORS
 
 __all__ = [
     "Behavior",
+    "DECODE_COLUMNS",
+    "MARGIN_S",
     "N_VISITS",
     "PATCH_COLORS",
     "SESSION_KEY",
     "Stretch",
     "TRACKS",
     "TRACK_COLUMNS",
+    "WINDOW_S",
     "arm_ranges",
     "choose_stretch",
     "draw_stretch",
     "figure_axes",
     "lag_cells",
+    "max_in_windows",
     "one_rule_change",
     "stretch_of",
     "time_window",
@@ -81,22 +95,26 @@ MIN_VISITS_EACH_SIDE = 3
 PATCH_COLORS: dict[int, str] = {1: "#9db4cf", 2: "#a9c7a0", 3: "#d8cc96"}
 
 #: The tracks of the panel, top to bottom: name, label at the left (None: the
-#: track names its rows by its tick labels) and height (in).
+#: track names its rows by its tick labels) and height (in). Where the animal
+#: is (its position and the well it visits), what it does, what the
+#: hippocampus does, the event starts that come from it, then the covariates.
 TRACKS: tuple[tuple[str, str | None, float], ...] = (
     ("position", "Position on the track", 0.5),
-    ("speed", "Speed (cm/s)", 0.18),
-    ("ports", None, 0.18),
     ("visits", "Well visit (well)", 0.12),
+    ("speed", "Speed (cm/s)", 0.16),
+    ("ports", None, 0.18),
+    ("nonlocal", "Non-local probability", 0.155),
+    ("ripple", "Ripple power (z)", 0.14),
     ("events", None, 0.18),
-    ("reward", "Reward on this visit", 0.16),
-    ("arrival", "Time since arrival (s)", 0.16),
-    ("leaving", "Time until leaving (s)", 0.16),
-    ("value", "Value of the well", 0.16),
-    ("uncertainty", "Uncertainty of the well", 0.16),
-    ("visit_number", "Visit number in the session", 0.11),
-    ("patch_switch", "Visits since a patch switch", 0.11),
-    ("rule_change", "Trials since a rule change", 0.11),
-    ("earlier", "Reward on earlier visits\n(filled: rewarded)", 0.48),
+    ("reward", "Reward on this visit", 0.155),
+    ("arrival", "Time since arrival (s)", 0.155),
+    ("leaving", "Time until leaving (s)", 0.155),
+    ("value", "Value of the well", 0.155),
+    ("uncertainty", "Uncertainty of the well", 0.155),
+    ("visit_number", "Visit number in the session", 0.095),
+    ("patch_switch", "Visits since a patch switch", 0.095),
+    ("rule_change", "Trials since a rule change", 0.095),
+    ("earlier", "Reward on earlier visits\n(filled: rewarded)", 0.37),
 )
 
 #: The cohort column each covariate track draws. The event starts are the
@@ -117,6 +135,23 @@ TRACK_COLUMNS: dict[str, str] = {
     "earlier": "past_visit_reward_lag_<k>",
 }
 
+#: The decode frame's columns each decode track draws: the non-local
+#: probability (Continuous plus Fragmented, ``nonlocal_probability``, the sum
+#: the event rule thresholds) and the ripple power the SWR detector
+#: thresholds (the Kay consensus z-score), with the detected SWRs (the
+#: samples' SWR label, ``SWR_event`` > 0).
+DECODE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "nonlocal": ("Non-Local_Continuous_prob", "Non-Local_Fragmented_prob"),
+    "ripple": ("SWR_zscore", "SWR_event"),
+}
+#: The window (s) over which the decode's 2 ms samples are reduced to their
+#: maximum before drawing, so that a brief event stays visible.
+WINDOW_S = 0.02
+#: The SWR detector's threshold on the ripple power (z).
+SWR_THRESHOLD_Z = float(DETECTOR_SETTINGS["kay"]["zscore_threshold"])
+#: The ripple track's range (z), as Figure 2 draws it; higher peaks are cut.
+RIPPLE_RANGE_Z = (-2.0, 8.0)
+
 #: The counts written as a number at each visit, and where a count applies:
 #: the rows after the session's first real change (``visit_rate.APPLIES``).
 #: Before it nothing is written, and the words say why, once.
@@ -127,8 +162,8 @@ _NOT_YET = {"patch_switch": "no patch switch yet", "rule_change": "no rule chang
 #: The no-SWR rows' response, joined to the SWR rows.
 NO_SWR_COUNT = "no_swr_count"
 #: The time drawn before the stretch's first poke-in and after its final
-#: poke-out (s), so that the runs to and from it are seen.
-PAD_S = 3.0
+#: poke-out (s), the same on every track.
+MARGIN_S = 1.0
 #: The width of a column of the earlier-visit cells (s of the time axis).
 CELL_S = 1.4
 #: Thin lines (pt), the light gray of the visits' shading, the text size.
@@ -378,12 +413,46 @@ def stretch_of(
 
 
 def time_window(stretch: Stretch) -> tuple[float, float]:
-    """The times the panel draws (s): the stretch's first poke-in less
-    :data:`PAD_S` to its final poke-out plus :data:`PAD_S`."""
+    """The times every track draws (s): the stretch's first poke-in less
+    :data:`MARGIN_S` to its final poke-out plus :data:`MARGIN_S`."""
     return (
-        float(stretch.visits["start_s"].iloc[0]) - PAD_S,
-        float(stretch.visits["end_s"].iloc[-1]) + PAD_S,
+        float(stretch.visits["start_s"].iloc[0]) - MARGIN_S,
+        float(stretch.visits["end_s"].iloc[-1]) + MARGIN_S,
     )
+
+
+def max_in_windows(
+    time: np.ndarray, values: np.ndarray, window_s: float
+) -> tuple[np.ndarray, np.ndarray]:
+    """A trace reduced to its maximum in consecutive windows.
+
+    Each window holds the number of samples nearest to ``window_s`` at the
+    trace's median sampling step (at least one); the last window may be
+    shorter. A NaN is ignored unless the whole window is NaN.
+
+    Parameters
+    ----------
+    time : np.ndarray, shape (n_samples,)
+        Increasing times (s).
+    values : np.ndarray, shape (n_samples,)
+    window_s : float
+        The window's length (s).
+
+    Returns
+    -------
+    window_time : np.ndarray, shape (n_windows,)
+        Each window's first time.
+    peak : np.ndarray, shape (n_windows,)
+        Each window's maximum.
+    """
+    time = np.asarray(time, dtype=float)
+    values = np.asarray(values, dtype=float)
+    step = float(np.median(np.diff(time))) if time.size > 1 else window_s
+    n = max(1, int(round(window_s / step)))
+    starts = np.arange(0, time.size, n)
+    with np.errstate(invalid="ignore"):
+        peak = np.fmax.reduceat(values, starts) if starts.size else values[:0]
+    return time[starts], peak
 
 
 # --- The animal's behavior ---------------------------------------------------
@@ -391,7 +460,8 @@ def time_window(stretch: Stretch) -> tuple[float, float]:
 
 @dataclass(frozen=True)
 class Behavior:
-    """What the animal did over the stretch's :func:`time_window`.
+    """What the animal and its hippocampus did over the stretch's
+    :func:`time_window`.
 
     Attributes
     ----------
@@ -405,12 +475,16 @@ class Behavior:
         One row per reward pump onset: ``start_time`` (s) and ``well``.
     arms : pd.DataFrame
         :func:`arm_ranges` of the decode's track.
+    decode : pd.DataFrame
+        Indexed by time (s), the decode frame's columns of
+        :data:`DECODE_COLUMNS`.
     """
 
     position: pd.DataFrame
     pokes: pd.DataFrame
     pumps: pd.DataFrame
     arms: pd.DataFrame
+    decode: pd.DataFrame
 
 
 def arm_ranges(
@@ -537,28 +611,46 @@ def _right_note(ax: Axes, y: float, text: str, **style) -> None:
     )  # fmt: skip
 
 
-def _draw_position(ax: Axes, behavior: Behavior, zero: float) -> None:
+#: The well numbers' leaders (axes fraction): straight out from the well to
+#: the first place, then to its number, at the second place for every other
+#: well and the third for the rest, so the numbers stand in two columns.
+_LEADER = (-0.004, -0.012, -0.03)
+
+
+def _within(frame: pd.DataFrame, window: tuple[float, float]) -> pd.DataFrame:
+    """The rows of a time-indexed frame inside ``window`` (s)."""
+    return frame.loc[window[0] : window[1]]
+
+
+def _draw_position(
+    ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float]
+) -> None:
     """The animal's linearized position in magenta over the arms, each a
-    light band in its patch's color; each well numbered at its place left of
-    the track, each patch named at the right."""
+    light band in its patch's color; each patch named at the right, each well
+    numbered at the left: the numbers in the wells' order, evenly spaced over
+    the wells' range in two columns, each joined to its well's place by a
+    short leader."""
     arms = behavior.arms
     for arm in arms.itertuples():
         ax.axhspan(arm.start_cm, arm.end_cm, color=PATCH_COLORS[arm.patch],
                    alpha=0.35, lw=0, zorder=0, gid=f"position|arm|{arm.arm}")  # fmt: skip
     transform = blended_transform_factory(ax.transAxes, ax.transData)
     wells = arms[arms["well"] >= 0].sort_values("well_cm")
-    for k, arm in enumerate(wells.itertuples()):
-        ax.plot([-0.004, 0.0], [arm.well_cm] * 2, color="black", lw=THIN,
-                transform=transform, clip_on=False)  # fmt: skip
+    heights = np.linspace(wells["well_cm"].min(), wells["well_cm"].max(), len(wells))
+    for k, (arm, height) in enumerate(zip(wells.itertuples(), heights, strict=True)):
+        end = _LEADER[1 + k % 2]
+        ax.plot([0.0, _LEADER[0], end], [arm.well_cm, arm.well_cm, height],
+                color="black", lw=THIN, transform=transform, clip_on=False,
+                gid=f"position|leader|{arm.well}")  # fmt: skip
         ax.annotate(
-            f"{arm.well}", (0.0, arm.well_cm), xycoords=transform,
-            xytext=(-3 - 6 * (k % 2), 0), textcoords="offset points",
+            f"{arm.well}", (end, height), xycoords=transform,
+            xytext=(-1, 0), textcoords="offset points",
             ha="right", va="center", fontsize=SMALL, gid=f"position|well|{arm.well}",
         )  # fmt: skip
     for patch, group in arms.groupby("patch"):
         middle = (group["start_cm"].min() + group["end_cm"].max()) / 2
         _right_note(ax, middle, f"patch {patch}")
-    position = behavior.position
+    position = _within(behavior.position, window)
     ax.plot(position.index.to_numpy() - zero, position["linear_position"].to_numpy(),
             color=ANIMAL_COLOR, lw=THIN, gid="position|animal")  # fmt: skip
     _frame(ax, None, arms["start_cm"].min(), arms["end_cm"].max(), [])
@@ -566,11 +658,14 @@ def _draw_position(ax: Axes, behavior: Behavior, zero: float) -> None:
                   va="center", fontsize=SMALL, labelpad=16)  # fmt: skip
 
 
-def _draw_speed(ax: Axes, behavior: Behavior, zero: float, label: str) -> None:
+def _draw_speed(
+    ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float], label: str
+) -> None:
     """The speed as a filled gray trace, with the line the event rule uses."""
-    speed = behavior.position["head_speed"].to_numpy(dtype=float)
+    position = _within(behavior.position, window)
+    speed = position["head_speed"].to_numpy(dtype=float)
     top = _round_top(float(np.nanmax(speed)))
-    ax.fill_between(behavior.position.index.to_numpy() - zero, speed, color="0.7",
+    ax.fill_between(position.index.to_numpy() - zero, speed, color="0.7",
                     lw=0, gid="speed")  # fmt: skip
     threshold = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
     ax.axhline(threshold, color="black", lw=0.5, ls=(0, (1, 1)), gid="speed|threshold")
@@ -578,15 +673,22 @@ def _draw_speed(ax: Axes, behavior: Behavior, zero: float, label: str) -> None:
     _frame(ax, label, 0, top, [0, top])
 
 
-def _draw_ports(ax: Axes, behavior: Behavior, zero: float) -> None:
-    """Each beam break at a well as a bar, each pump onset as a tick."""
+def _draw_ports(
+    ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float]
+) -> None:
+    """Each beam break at a well as a bar, each pump onset as a tick, cut to
+    the window."""
+    lo, hi = window
     pokes = behavior.pokes
+    pokes = pokes[(pokes["end_time"] > lo) & (pokes["start_time"] < hi)]
+    starts = pokes["start_time"].clip(lower=lo)
+    ends = pokes["end_time"].clip(upper=hi)
     ax.broken_barh(
-        list(zip(pokes["start_time"] - zero, pokes["end_time"] - pokes["start_time"],
-                 strict=True)),
+        list(zip(starts - zero, ends - starts, strict=True)),
         (-0.3, 0.6), facecolors="0.3", lw=0, gid="ports|poke",
     )  # fmt: skip
-    pumps = behavior.pumps["start_time"].to_numpy(dtype=float) - zero
+    pumps = behavior.pumps["start_time"].to_numpy(dtype=float)
+    pumps = pumps[(pumps >= lo) & (pumps <= hi)] - zero
     ax.plot(pumps, np.ones(pumps.size), "|", ms=5, mew=THIN, color="black",
             gid="ports|pump")  # fmt: skip
     _frame(ax, None, -0.6, 1.6, [0, 1], names=["Nose in port", "Reward pump"])
@@ -610,6 +712,54 @@ def _draw_visit_boxes(
         ax.text(left + visit.duration_s / 2, 0.5, f"{well}", ha="center",
                 va="center", fontsize=SMALL, gid="visits|well")  # fmt: skip
     _frame(ax, label, 0, 1, [])
+
+
+def _draw_nonlocal(
+    ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float], label: str
+) -> None:
+    """The decoder's non-local probability (Continuous plus Fragmented), its
+    maximum in each :data:`WINDOW_S`, filled in the non-local states' color,
+    with the line the event rule uses."""
+    decode = _within(behavior.decode, window)
+    time, peak = max_in_windows(
+        decode.index.to_numpy(), nonlocal_probability(decode).to_numpy(), WINDOW_S
+    )
+    ax.fill_between(time - zero, peak, step="post", color=COLORS["Non-Local"], lw=0,
+                    rasterized=True, gid="nonlocal")  # fmt: skip
+    ax.axhline(DEFAULT_NON_LOCAL_THRESHOLD, color="black", lw=0.5, ls=(0, (1, 1)),
+               gid="nonlocal|threshold")  # fmt: skip
+    _right_note(ax, DEFAULT_NON_LOCAL_THRESHOLD, f"{DEFAULT_NON_LOCAL_THRESHOLD:g}")
+    _frame(ax, label, 0, 1, [0, 1])
+
+
+def _draw_ripple(
+    ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float], label: str
+) -> None:
+    """The ripple power (z), its maximum in each :data:`WINDOW_S`, as a thin
+    dark trace, the windows that hold a detected SWR drawn over it as bars in
+    the SWR color, with the SWR detector's threshold as Figure 2 draws it."""
+    decode = _within(behavior.decode, window)
+    power, swr_label = DECODE_COLUMNS["ripple"]
+    time, peak = max_in_windows(
+        decode.index.to_numpy(), decode[power].to_numpy(), WINDOW_S
+    )
+    _, detected = max_in_windows(
+        decode.index.to_numpy(),
+        (decode[swr_label].to_numpy() > 0).astype(float),
+        WINDOW_S,
+    )
+    ax.plot(time - zero, peak, color="black", lw=0.5, drawstyle="steps-post",
+            rasterized=True, gid="ripple")  # fmt: skip
+    swr = detected > 0
+    ax.vlines(time[swr] - zero, RIPPLE_RANGE_Z[0], peak[swr], color=COLORS["SWR"],
+              lw=0.5, rasterized=True, gid="ripple|swr")  # fmt: skip
+    ax.axhline(SWR_THRESHOLD_Z, color=COLORS["SWR"], lw=0.5, ls="--",
+               gid="ripple|threshold")  # fmt: skip
+    _right_note(ax, SWR_THRESHOLD_Z, "threshold", color=COLORS["SWR"])
+    _frame(ax, label, *RIPPLE_RANGE_Z, [0, 5])
+    # a thin track names one tick, as Figure 2's ripple strip does
+    ax.set_yticklabels(["", "5"])
+    ax.get_yticklabels()[1].set_va("center")
 
 
 def _draw_events(ax: Axes, x: np.ndarray, rows: pd.DataFrame) -> None:
@@ -709,7 +859,7 @@ def draw_stretch(
 ) -> None:
     """The panel: every track of :data:`TRACKS` over the stretch, on one real
     time axis in seconds from the stretch's first poke-in, each visit shaded
-    on the tracks below the position.
+    in one light column from the well-visit row (its key) down.
 
     Parameters
     ----------
@@ -723,11 +873,14 @@ def draw_stretch(
     zero = float(visits["start_s"].iloc[0])
     x = rows["mid_s"].to_numpy() - zero
     labels = {name: label for name, label, _ in TRACKS}
+    window = time_window(stretch)
 
-    _draw_position(axes["position"], behavior, zero)
-    _draw_speed(axes["speed"], behavior, zero, labels["speed"])
-    _draw_ports(axes["ports"], behavior, zero)
+    _draw_position(axes["position"], behavior, zero, window)
     _draw_visit_boxes(axes["visits"], rows, visits, zero, labels["visits"])
+    _draw_speed(axes["speed"], behavior, zero, window, labels["speed"])
+    _draw_ports(axes["ports"], behavior, zero, window)
+    _draw_nonlocal(axes["nonlocal"], behavior, zero, window, labels["nonlocal"])
+    _draw_ripple(axes["ripple"], behavior, zero, window, labels["ripple"])
     _draw_events(axes["events"], x, rows)
     _draw_reward(axes["reward"], rows, zero, labels["reward"])
 
@@ -744,22 +897,37 @@ def draw_stretch(
         _draw_count(axes[track], rows, visits, track, zero, labels[track])
     _draw_earlier(axes["earlier"], stretch, zero, labels["earlier"])
 
-    lo, hi = time_window(stretch)
-    for name, ax in axes.items():
+    lo, hi = window
+    for ax in axes.values():
         ax.set_xlim(lo - zero, hi - zero)
-        if name not in ("position", "visits"):
-            for visit in visits.itertuples():
-                ax.axvspan(visit.start_s - zero, visit.end_s - zero, color=VISIT_SHADE,
-                           lw=0, zorder=0)  # fmt: skip
     bottom = axes["earlier"]
+    _shade_visits(axes, visits, zero)
     bottom.spines["bottom"].set_visible(True)
     bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL)
     bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
     bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
 
 
+def _shade_visits(axes: Mapping[str, Axes], visits: pd.DataFrame, zero: float) -> None:
+    """One light column per visit behind the tracks, from the top of the
+    well-visit row to the bottom of the last track, gaps between the tracks
+    included; the tracks' backgrounds are left out so that it shows."""
+    top, bottom = axes["visits"], axes[TRACKS[-1][0]]
+    fig = bottom.figure
+    transform = blended_transform_factory(bottom.transData, fig.transFigure)
+    y0, y1 = bottom.get_position().y0, top.get_position().y1
+    for ax in axes.values():
+        ax.patch.set_visible(False)
+    for visit in visits.itertuples():
+        fig.add_artist(
+            Rectangle((visit.start_s - zero, y0), visit.duration_s, y1 - y0,
+                      transform=transform, facecolor=VISIT_SHADE, edgecolor="none",
+                      zorder=-1, gid=f"shade|{int(getattr(visit, vr.UNIT))}")
+        )  # fmt: skip
+
+
 def figure_axes(
-    fig: Figure, top_in: float, left_in: float, width_in: float, gap_in: float = 0.035
+    fig: Figure, top_in: float, left_in: float, width_in: float, gap_in: float = 0.025
 ) -> dict[str, Axes]:
     """One axes per row of :data:`TRACKS`, top to bottom from ``top_in`` (in)
     below the figure's top, ``left_in`` (in) from its left and ``width_in``

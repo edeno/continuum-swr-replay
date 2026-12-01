@@ -23,12 +23,16 @@ the first that holds the preferred kind of stretch.
 
     a — on one real time axis, from top to bottom: the animal's linearized
         position on the track (magenta; the arms as bands in their patch's
-        color, the wells numbered) and its speed (from the epoch's decode
-        frame, ``<epoch>_80_data_over_time.pkl``, and the track from its
-        decode environment); the beam breaks at the wells and the reward pump
-        onsets (the lab's DIO events, read from Spyglass); then the model's
-        covariates: the well visits, the event starts of both kinds, the
-        reward on this visit, the two clocks, value, uncertainty, the visit
+        color, the wells numbered) and the well visits (the model's wells,
+        each visit shaded below as a light column), its speed (from the
+        epoch's decode frame, ``<epoch>_80_data_over_time.pkl``, and the track
+        from its decode environment); the beam breaks at the wells and the
+        reward pump onsets (the lab's DIO events, read from Spyglass); the
+        decoder's non-local probability (Continuous plus Fragmented, with the
+        event rule's 0.8) and the ripple power (z, with the SWR detector's
+        threshold), both from the decode frame, each 2 ms trace reduced to its
+        maximum in 20 ms windows; then the model's covariates: the event
+        starts of both kinds, the reward on this visit, the two clocks, value, uncertainty, the visit
         number, the visits since a patch switch and the trials since a rule
         change (written at each visit; nothing before the session's first
         change, where the count does not apply), and the reward on the ten
@@ -155,7 +159,7 @@ COHORTS = "cohorts"
 #: Panel a's place (in): the room above the summary rows that it takes, its
 #: top below the figure's top, the left edge of its tracks (the labels left of
 #: it) and their width (the margin right of it holds the tracks' notes).
-DIAGRAM_ABOVE = 3.85
+DIAGRAM_ABOVE = 3.865
 DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
 #: The summary rows' axes height (in), below the rate series' default so the
 #: figure stays within the page height with panel a above it.
@@ -227,8 +231,9 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     """The animal's behavior over the stretch's time window, and a record of
     what was read.
 
-    The position (``linear_position``, cm) and speed (``head_speed``, cm/s)
-    are the epoch's decode frame's, the arms' places on the linearized track
+    The position (``linear_position``, cm), speed (``head_speed``, cm/s),
+    the non-local states' probabilities and the ripple power
+    (``rate_covariate_diagram.DECODE_COLUMNS``) are the epoch's decode frame's, the arms' places on the linearized track
     its decode environment's (``decode_paths``, under
     ``paths.processed_data_dir()``); the beam breaks and the pump onsets are
     the session's DIO events (``data_loaders.events.load_dios``, which only
@@ -256,6 +261,8 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     lo, hi = diagram.time_window(stretch)
     frame = pd.read_pickle(files.data_over_time)
     position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
+    decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
+    decode = frame.loc[lo:hi, decode_columns]
     environment = pd.read_pickle(files.environment)
     arms = diagram.arm_ranges(
         environment.track_graph, environment.edge_order, environment.edge_spacing
@@ -270,6 +277,7 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
         pokes=pokes[["start_time", "end_time", "well"]].reset_index(drop=True),
         pumps=pumps[["start_time", "well"]].reset_index(drop=True),
         arms=arms,
+        decode=decode,
     )
     record = {
         "window_s": [lo, hi],
