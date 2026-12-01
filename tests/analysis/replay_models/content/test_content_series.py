@@ -385,3 +385,66 @@ def test_the_length_variant_is_read_at_len_zero():
     sd = fit.design_of(record).column_sd(column)  # the column enters per its SD
     estimate, se = record.coef[j] / sd, np.sqrt(record.vcov[j][j]) / sd
     assert abs(estimate - length_slope) <= Z * se
+
+
+# --- The readings over units --------------------------------------------------------
+
+
+def _two_animals(model: str, fit_by: str) -> dict:
+    """Each kind's fit of ``model`` on two synthetic animals of two days."""
+    keys = tuple(
+        (animal, day, "02_r1")
+        for animal in ("a1", "a2")
+        for day in ("20200101", "20200102")
+    )
+    table, pe, visits = synthetic_sessions(keys, n_visits=60, seed=21)
+    cohort = cs.content_rows(table, pe, visits)
+    settings = vr.VisitRateSettings(fit_by=fit_by)
+    fits = {}
+    for kind in ("SWR", "No SWR"):
+        rows = pd.concat(list(cohort.kind_rows(kind).values()), ignore_index=True)
+        eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + 0.8 * rows[cs.CUR].to_numpy()
+        sessions = cs.rc.session_rows(draw_shares(rows, eta, 20, seed=0))
+        fits[kind] = cs.fit_content_series(
+            sessions, model=model, kind=kind, settings=settings
+        )
+    return fits
+
+
+def test_the_values_are_summarized_over_animals_for_each_kind_and_the_difference():
+    fits = _two_animals("C1", "animal")
+    values = pd.concat(
+        [css.unit_estimands(fit, "role_current") for fit in fits.values()]
+    )
+    summary = css.summarize_estimands(values, n_draws=200, seed=0)
+    assert summary["tested"].tolist() == ["SWR", "No SWR", "SWR minus No SWR"]
+    assert (summary["n_units"] == 2).all()
+    assert (summary["n_units_without_value"] == 0).all()
+
+
+def test_the_curves_are_read_over_animals_and_over_days():
+    fits = _two_animals("C2", "day")
+    curves = css.clock_curves(fits["No SWR"], seed=0)
+    over = css.curve_over_animals(curves, n_draws=200, seed=0)
+    assert len(over) == len(curves) // 4  # two animals of two days
+    spread = css.spread_over_days(curves)
+    assert set(spread["animal"]) == {"a1", "a2"}
+
+
+def test_a_curve_with_no_row_where_it_applies_has_its_reason():
+    sessions = _unit(n_visits=40)
+    sessions = {
+        key: rows.assign(**{cs.PATCH_SWITCH_APPLIES: 0.0})
+        for key, rows in sessions.items()
+    }
+    fit = cs.fit_content_series(
+        sessions,
+        model="Q-patch-switch",
+        kind="No SWR",
+        settings=vr.VisitRateSettings(fit_by="animal"),
+    )
+    curves = css.count_effect_curves(fit, cs.SINCE_PATCH_SWITCH, seed=0)
+    assert curves["estimate"].isna().all()
+    assert curves["why_no_value"].str.startswith("term left out").all()
+    level = css.unit_estimands(fit, "after_patch_switch")
+    assert level["why_no_value"].str.startswith("term left out").all()
