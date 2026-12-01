@@ -327,10 +327,23 @@ def _grouped(curves: pd.DataFrame, extra: dict) -> pd.DataFrame:
     return counts.join(measured).reset_index()
 
 
+def _null_groups(curves: pd.DataFrame, known: str) -> np.ndarray:
+    """The rows of the groups (:data:`GROUP`) with a known truth whose known
+    truths are all zero: a reading of such a group without a truth is kept,
+    to be counted (``n_no_truth``)."""
+    frame = curves.assign(
+        _zero=curves["truth_zero"] | ~curves[known], _known=curves[known]
+    )
+    groups = frame.groupby(GROUP, dropna=False)
+    all_zero = groups["_zero"].transform("min").astype(bool)
+    any_known = groups["_known"].transform("max").astype(bool)
+    return (all_zero & any_known).to_numpy()
+
+
 def exclusion(curves: pd.DataFrame) -> pd.DataFrame:
     """How often a band or an interval excludes zero, for the terms whose
     truth is zero (module docstring); every reading counted (:func:`_counts`)."""
-    null = curves[curves["truth_zero"] & curves["truth_known"]]
+    null = curves[_null_groups(curves, "truth_known")]
     out = _grouped(
         null,
         {
@@ -561,6 +574,7 @@ def over_animals_measures(s: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
         has_data=("usable", "any"),
         units_without_value=("n_units_without_value", "max"),
         truth_zero=("truth", lambda t: bool(np.all(np.abs(t) < _ZERO))),
+        truth_known=("truth", lambda t: bool(t.notna().all())),
     )
     u = s[s["usable"]]
     measured = u.groupby(keys, dropna=False).agg(
@@ -574,6 +588,7 @@ def over_animals_measures(s: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     curve["cover"] = curve["cover"].astype(float)
 
     def counted(part: pd.DataFrame) -> pd.Series:
+        no_truth = part["has_estimate"] & ~part["truth_known"]
         no_estimate = ~part["has_estimate"]
         no_interval = part["has_estimate"] & ~part["has_interval"]
         n = int(part["excl"].notna().sum())
@@ -582,6 +597,7 @@ def over_animals_measures(s: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
                 "n_readings": len(part),
                 "n_no_estimate": int(no_estimate.sum()),
                 "n_no_interval": int(no_interval.sum()),
+                "n_no_truth": int(no_truth.sum()),
                 "n_no_points_with_data": int(
                     (part["has_interval"] & part["excl"].isna()).sum()
                 ),
@@ -601,7 +617,9 @@ def over_animals_measures(s: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
             .reset_index()
         )
 
-    null = grouped(curve[curve["truth_zero"]], {"n_excl": ("excl", "sum")})
+    null = grouped(
+        curve[_null_groups(curve, "truth_known")], {"n_excl": ("excl", "sum")}
+    )
     _shares(null, "n_excl", "n", "share_excl")
     rec = grouped(
         curve,

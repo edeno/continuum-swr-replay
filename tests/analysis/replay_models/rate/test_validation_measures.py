@@ -321,3 +321,45 @@ def test_the_difference_of_the_kinds_truth_is_over_the_units_with_both():
     truth = vm._summary_truth(pd.DataFrame(rows))
     diff = truth[truth["kind"] == vm.DIFFERENCE]["truth"]
     assert list(diff) == [pytest.approx(1.0)]
+
+
+def _joined_level(truths: dict) -> pd.DataFrame:
+    """Hand joined readings of the level after a rule change, one unit per
+    animal: animal -> its truth (NaN: no bin where the level applies)."""
+    return pd.DataFrame(
+        [
+            {
+                "response": "simulated:nothing_planted:1",
+                "run_id": "r",
+                "seed": 1,
+                "scenario": "nothing_planted",
+                "model": "M1",
+                "kind": "SWR",
+                **_unit(animal),
+                "reading": "values",
+                "name": "rule_change_curve_applies",
+                "past_kind": "",
+                "point": np.nan,
+                "estimate": 0.5,
+                "low": 0.1,
+                "high": 0.9,
+                "pointwise_low": 0.1,
+                "pointwise_high": 0.9,
+                "why_no_value": "",
+                "has_data": True,
+                "truth": truth,
+            }
+            for animal, truth in truths.items()
+        ]
+    )
+
+
+def test_a_null_term_reading_without_a_truth_is_counted():
+    joined = _joined_level({"a1": 0.0, "a2": np.nan})
+    null = vm.exclusion(vm.per_curve(joined)).iloc[0]
+    assert (null["n_readings"], null["n_no_truth"], null["n"], null["n_excl_sim"]) == (
+        2,
+        1,
+        1,
+        1,
+    )

@@ -43,12 +43,14 @@ def main() -> None:
             gaps = np.concatenate(gaps)
             prov = json.loads((run / "truth" / f"{animal}.provenance.json").read_text())
             dropped = sum(prov["n_dropped_by_event_rule"].values())
+            on_end = sum(prov.get("n_starts_on_piece_end_not_kept", {}).values())
             print(f"== {run.name} {animal}")
             print(
                 f"sessions {len(events)}, events drawn "
                 f"{sum(map(len, events.values()))}, in the tables "
                 f"{sum(int(t['in_tables'].sum()) for t in events.values())}, "
-                f"dropped by the event rule {dropped}, shortest gap {gaps.min():.4f} s, "
+                f"dropped by the event rule {dropped}, starts on a piece end not kept "
+                f"{on_end}, shortest gap {gaps.min():.4f} s, "
                 f"gaps < 0.1 s {np.mean(gaps < 0.1):.3f}"
             )
             for kind, name in (("swr", "SWR"), ("no_swr", "No SWR")):

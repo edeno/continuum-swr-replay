@@ -671,3 +671,129 @@ def test_an_event_that_starts_on_its_piece_end_is_not_kept(monkeypatch):
                 excluded_intervals=s.excluded_intervals,
             )
     assert n_on_end[0] == n_on_end[1] > 0
+
+
+def test_the_two_counts_of_events_not_kept_have_true_names():
+    """``n_dropped_by_event_rule`` counts the events the rule drops (none
+    with the rule off); ``n_starts_on_piece_end_not_kept`` counts the starts
+    on a piece's end that the rule did not drop (none with the rule on,
+    where such an event crosses the end)."""
+    for name in ("nothing_planted", "nothing_planted_no_event_rule"):
+        drawn, _ = _drawn(sr.SCENARIOS[name], seed=6, stop_at_poke_out=True)
+        rule = sr.SCENARIOS[name].event_rule
+        for _, events, _ in drawn.values():
+            crosses = events["crosses_piece_end"].to_numpy()
+            on_end = events["starts_on_piece_end"].to_numpy()
+            dropped = events.attrs["n_dropped_by_event_rule"]
+            assert dropped == (int(crosses.sum()) if rule else 0)
+            assert events.attrs["n_starts_on_piece_end_not_kept"] == (
+                0 if rule else int(on_end.sum())
+            )
+            assert dropped + events.attrs["n_starts_on_piece_end_not_kept"] == int(
+                (~events["in_tables"]).sum()
+            )
+
+
+def _split_session(key, n_visits=80, seed=0):
+    """A simulated session whose visits of more than 1 s have two stops, the
+    first ending half way through the visit and the second starting 0.3 s
+    later and ending at the final poke-out: an event that runs past the
+    first stop's end is dropped by the event rule, and the second stop's
+    bins are within 5 s of it."""
+    s = simulate_session(key, n_visits=n_visits, seed=seed)
+    rows = []
+    for stop in s.stop_table.itertuples(index=False):
+        first, last = stop.visit_first_poke_in_s, stop.visit_last_poke_out_s
+        if last - first > 1.0:
+            mid = first + (last - first) / 2
+            rows += [
+                (stop, first, mid, "in_visit", 0),
+                (stop, mid + 0.3, last, "spans_visit_end", 1),
+            ]
+        else:
+            rows.append((stop, first, last, "spans_visit_end", 0))
+    stops = pd.DataFrame(
+        [
+            {
+                **stop._asdict(),
+                "stop_start": a,
+                "stop_end": b,
+                "visit_context": label,
+                "visit_stretch_index": index,
+            }
+            for stop, a, b, label, index in rows
+        ]
+    )
+    stops["stop_id"] = np.arange(len(stops))
+    for column in ("overlapping_visit_id", "visit_stretch_index"):
+        stops[column] = pd.array(stops[column], dtype="Int64")
+    s = type(s)(s.key, stops, s.events, s.port_experiences, s.excluded_intervals)
+    free = vr.cohort_rows(
+        stops,
+        s.events.iloc[:0],
+        s.port_experiences,
+        kind="SWR",
+        excluded_intervals=s.excluded_intervals,
+    ).rows
+    return s, with_visit_covariates(free, 50)
+
+
+def _lags_from(rows, events, kind):
+    """Each bin's lags, rebuilt by hand: the events of its visit of the kind
+    that ended at or before the bin's first at-risk instant, within 5 s."""
+    out = []
+    flag = kind == "SWR"
+    mine = events[events["is_swr"] == flag]
+    for row in rows.itertuples(index=False):
+        same = mine[mine["well_visit_id"] == row.well_visit_id]
+        lag = row.risk_start_s - same["event_end_s"].to_numpy()
+        out.append(np.sort(lag[(lag >= -1e-5) & (lag <= 5.0 + 1e-5)]))
+    return out
+
+
+def test_dropped_events_act_in_the_draw_but_not_in_the_designs_history():
+    """Exact: with the event rule on, every bin's same-kind and other-kind
+    lags (the design's history columns) are those rebuilt from the events
+    in the tables only, and differ from those rebuilt from every drawn event
+    in some bins after a dropped event; with the rule off they are those of
+    every kept event."""
+    s, free = _split_session(KEYS[0])
+    scales = sr.scales_of({KEYS[0]: free})
+    for name in ("nothing_planted", "nothing_planted_no_event_rule"):
+        events = sr.draw_session(
+            free,
+            s.stop_table,
+            s.port_experiences,
+            s.excluded_intervals,
+            animal="j16",
+            scenario=sr.SCENARIOS[name],
+            scales=scales,
+            seed=3,
+            key=KEYS[0],
+        )
+        kept = sr.table_events(events)
+        if name == "nothing_planted":
+            assert (events["crosses_piece_end"] & ~events["in_tables"]).sum() > 0
+        differs = 0
+        for kind in KINDS:
+            rows = vr.cohort_rows(
+                s.stop_table,
+                kept,
+                s.port_experiences,
+                kind=kind,
+                excluded_intervals=s.excluded_intervals,
+            ).rows
+            other = "No SWR" if kind == "SWR" else "SWR"
+            for column, of in ((SAME_KIND_LAGS, kind), (OTHER_KIND_LAGS, other)):
+                design = [np.sort(np.asarray(v, dtype=float)) for v in rows[column]]
+                from_kept = _lags_from(rows, kept, of)
+                for a, b in zip(design, from_kept, strict=True):
+                    np.testing.assert_allclose(a, b, atol=1e-5)
+                from_all = _lags_from(rows, events, of)
+                differs += sum(
+                    len(a) != len(b) for a, b in zip(design, from_all, strict=True)
+                )
+        if name == "nothing_planted":
+            assert differs > 0
+        else:
+            assert differs == 0

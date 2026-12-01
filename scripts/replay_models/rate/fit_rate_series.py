@@ -314,10 +314,11 @@ def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> lis
     rs.write_parquet(
         path, truth.assign(scenario=response.scenario, seed=response.seed), plan=plan
     )
-    dropped = {
-        "/".join(k): e.attrs["n_dropped_by_event_rule"] for k, e in events.items()
+    counts = {
+        name: {"/".join(k): e.attrs[name] for k, e in events.items()}
+        for name in ("n_dropped_by_event_rule", "n_starts_on_piece_end_not_kept")
     }
-    rs.provenance(plan, piece, path, {"n_dropped_by_event_rule": dropped})
+    rs.provenance(plan, piece, path, counts)
     outputs = [events_path, path]
     by_kind = {
         "swr": rate["SWR"],

@@ -691,8 +691,12 @@ def draw_session(
     out["rew_at_start"] = ordered[vr.REWARD].to_numpy(dtype=float)[in_bin]
     out["visit_rewarded"] = ordered[vr.VISIT_REWARDED].to_numpy(dtype=float)[in_bin]
     out["time_to_piece_end_s"] = pieces[piece, 1] - start
-    out.attrs["n_dropped_by_event_rule"] = int((~out["in_tables"]).sum())
-    out.attrs["n_starts_on_piece_end"] = int(on_end.sum())
+    # the two reasons an event is not kept, each counted once: the rule drops
+    # every crossing event (a start on the end crosses it); without the rule
+    # only a start on the end is not kept
+    dropped = crosses & scenario.event_rule
+    out.attrs["n_dropped_by_event_rule"] = int(dropped.sum())
+    out.attrs["n_starts_on_piece_end_not_kept"] = int((on_end & ~dropped).sum())
     return out
 
 
