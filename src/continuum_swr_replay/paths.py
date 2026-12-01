@@ -61,6 +61,7 @@ __all__ = [
     "model_dir",
     "processed_data_dir",
     "rate_series_root",
+    "content_series_root",
     "replay_content_dir",
     "swr_inventory_root",
     "table_path",
@@ -101,6 +102,12 @@ def rate_series_root() -> Path:
     """Where the rate series runner writes its run folders, one per run id and
     response (``scripts/replay_models/rate/fit_rate_series.py``)."""
     return replay_content_dir() / "models_rate_series"
+
+
+def content_series_root() -> Path:
+    """Where the content series runner writes its run folders, one per run id
+    and response (``scripts/replay_models/content/fit_content_series.py``)."""
+    return replay_content_dir() / "models_content_series"
 
 
 def contfrag_replay_content_dir() -> Path:

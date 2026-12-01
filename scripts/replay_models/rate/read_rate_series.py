@@ -55,7 +55,6 @@ Usage::
 
 from __future__ import annotations
 
-import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -76,7 +75,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate_statistics as vst,
 )
-from continuum_swr_replay.runs.io import json_ready, write_json  # noqa: E402
+from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.tables.session_keys import (  # noqa: E402
     unit_fields,
     unit_key,
@@ -108,31 +107,7 @@ CURVE_TABLES = {
 }
 
 
-def units_table(fit: vr.VisitRateFit) -> pd.DataFrame:
-    """One row per unit of a fit: its key, the fit's status and counts, and
-    its penalties and edf (JSON)."""
-    rows = []
-    for record in fit.records:
-        rows.append(
-            {
-                **vr.unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": vst.settings_id(fit.settings),
-                "status": record.status,
-                "no_fit": record.no_fit,
-                "n_rows": record.n_rows,
-                "n_units": record.n_units,
-                "n_events": float(record.n_events),
-                "n_sessions": len(record.sessions),
-                "newton_decrement": float(record.newton_decrement),
-                "n_iter": record.n_iter,
-                "left_out": json.dumps(json_ready(record.left_out)),
-                "log_penalty": json.dumps(json_ready(record.log_penalty)),
-                "edf": json.dumps(json_ready(record.edf)),
-            }
-        )
-    return pd.DataFrame(rows)
+units_table = rs.units_table
 
 
 def reading_tables(fit: vr.VisitRateFit, seed: int) -> dict[str, pd.DataFrame]:
@@ -230,75 +205,29 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
     return outputs
 
 
-def gathered(run_dir: Path, sources: list[rs.Piece]) -> dict[str, pd.DataFrame]:
-    """Every table of the given pieces' readings (the outputs their status
-    records), concatenated by name, without the label columns."""
-    tables: dict[str, list] = {}
-    for source in sources:
-        status = rs.require_source(run_dir, source)
-        for entry in status["outputs"]:
-            path = Path(entry["path"])
-            if path.suffix == ".parquet":
-                table = rs.without_labels(pd.read_parquet(path))
-                tables.setdefault(path.stem, []).append(table)
-    return {
-        name: pd.concat([p for p in parts if len(p)], ignore_index=True)
-        if any(len(p) for p in parts)
-        else parts[0]
-        for name, parts in tables.items()
-    }
-
-
 def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dict]:
-    """The readings over units (module docstring), and the errors by name."""
-    out, errors = {}, {}
+    """The readings over units (module docstring), and the errors by name
+    (``_rate_series_run.summaries`` with the rate series' curve tables and
+    its plain rates)."""
     draws = {"n_draws": plan.n_draws, "seed": plan.seed}
 
-    def attempt(name, make):
-        try:
-            out[name] = make()
-        except Exception as error:  # listed; the other summaries are made
-            errors[name] = f"{type(error).__name__}: {error}"
+    def plain_rates(name, fit_by, part, table):
+        if name != "plain_rates":
+            return {}
+        return {
+            f"plain_rates__over_animals__{fit_by}": lambda: pr.summarize_plain_rates(
+                table, fit_by=fit_by, **draws
+            )
+        }
 
-    for name, table in tables.items():
-        out[name] = table
-        if not len(table) or "fit_by" not in table:
-            continue
-        for fit_by, part in table.groupby("fit_by"):
-            if name in CURVE_TABLES:
-                attempt(
-                    f"{name}__over_animals__{fit_by}",
-                    lambda p=part: vst.curve_over_animals(p, **draws),
-                )
-            elif name == "values":
-                rate = part[part["kind"].isin([rs.KINDS[k] for k in rs.RATE_KINDS])]
-                for model, values in rate.groupby("model"):
-                    if set(values["kind"]) != {"SWR", "No SWR"}:
-                        continue  # the summary is of both kinds and their difference
-                    attempt(
-                        f"values__over_animals__{fit_by}__{model}",
-                        lambda v=values: vst.summarize_estimands(v, **draws),
-                    )
-            elif name == "plain_rates":
-                attempt(
-                    f"plain_rates__over_animals__{fit_by}",
-                    lambda f=fit_by, t=table: pr.summarize_plain_rates(
-                        t, fit_by=f, **draws
-                    ),
-                )
-            if fit_by == "day" and (name in CURVE_TABLES or name == "values"):
-                attempt(
-                    f"{name}__spread_over_days",
-                    lambda p=part: vst.spread_over_days(p),
-                )
-    return out, errors
+    return rs.summaries(tables, plan, CURVE_TABLES, plain_rates)
 
 
 def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     read, complete = rs.completeness(
         run_dir, plan, ("read", "rates"), args.allow_partial
     )
-    made, errors = summaries(gathered(run_dir, read), plan)
+    made, errors = summaries(rs.gathered(run_dir, read), plan)
     folder = Path(run_dir) / "summaries"
     outputs = []
     for name, table in made.items():

@@ -1,6 +1,9 @@
 """Not a script: the run folder, the pieces and the response switch that the
 rate series runner's scripts share (``fit_rate_series.py``,
-``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``).
+``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``),
+and the content series runner's (``scripts/replay_models/content/``) with
+them: a plan names its family (:data:`FAMILIES`), which sets its stages, its
+models, its simulated scenarios and its root; everything else is the same code.
 
 A run is one folder under ``paths.rate_series_root()``, named
 ``<run id>__response-<response>``: ``response-real`` for the real event
@@ -46,6 +49,7 @@ import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -58,6 +62,9 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     simulated_response as sr,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (
+    spread_sessions,
+)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     settings_id,
 )
@@ -67,9 +74,11 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     register_entry,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
-from continuum_swr_replay.paths import rate_series_root
+from continuum_swr_replay.paths import content_series_root, rate_series_root
+from continuum_swr_replay.runs.cli import parse_run_id
 from continuum_swr_replay.runs.fit_provenance import (
     fit_provenance_path,
+    record_inputs,
     write_fit_provenance,
 )
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
@@ -102,23 +111,30 @@ class Response:
     scenario: str | None = None
 
     @classmethod
-    def parse(cls, text: str) -> Response:
+    def parse(cls, text: str, scenarios: Mapping | None = None) -> Response:
         """``"real"`` or ``"simulated:<scenario>:<seed>"`` (an argparse type).
+
+        Parameters
+        ----------
+        text : str
+        scenarios : mapping, optional
+            The family's scenarios (:attr:`Family.scenarios`); default the
+            rate series' (``simulated_response.SCENARIOS``).
 
         Raises
         ------
         argparse.ArgumentTypeError
-            For any other text, or a scenario not in
-            ``simulated_response.SCENARIOS``.
+            For any other text, or a scenario not in ``scenarios``.
         """
+        scenarios = sr.SCENARIOS if scenarios is None else scenarios
         if text == "real":
             return cls(True)
         match = re.fullmatch(r"simulated:([a-z_]+):(\d+)", text)
-        if match is not None and match.group(1) in sr.SCENARIOS:
+        if match is not None and match.group(1) in scenarios:
             return cls(False, int(match.group(2)), match.group(1))
         raise argparse.ArgumentTypeError(
             "--response must be 'real' or 'simulated:<scenario>:<seed>' (a "
-            f"scenario of {list(sr.SCENARIOS)}): "
+            f"scenario of {list(scenarios)}): "
             f"{text!r}"
         )
 
@@ -259,10 +275,100 @@ RATE_KINDS: tuple[str, ...] = ("swr", "no_swr")
 FIT_BYS: tuple[str, ...] = ("animal", "day")
 
 
-def models_of(kind: str) -> Mapping[str, vr.SeriesModel]:
-    """The table of models of a kind: ``visit_rate.MODELS`` for a rate,
-    ``event_kind_model.KIND_MODELS`` for the kind given an event."""
+def models_of(kind: str, family: str = "rate") -> Mapping[str, vr.SeriesModel]:
+    """The table of models of a kind of a family: for the rate series,
+    ``visit_rate.MODELS`` for a rate and ``event_kind_model.KIND_MODELS`` for
+    the kind given an event; for another family, its own
+    (:attr:`Family.models`)."""
+    if family != "rate":
+        return FAMILIES[family].models()
     return ekm.KIND_MODELS if kind == "kind" else vr.MODELS
+
+
+@dataclass(frozen=True)
+class Family:
+    """What sets one series' runs apart; every other part of the runner is
+    shared.
+
+    Attributes
+    ----------
+    name : str
+        The plan's ``family``.
+    stages : tuple of str
+        Its stages, of :data:`STAGES`, in order.
+    kinds : tuple of str
+        Its kinds, of :data:`KINDS`.
+    models : callable
+        () -> its table of models, by name (every kind's).
+    scenarios : callable
+        () -> its simulated scenarios, by name (dataclasses).
+    root : callable
+        () -> the folder of its runs.
+    provenance_name : str
+        The ``analysis`` of its outputs' provenance.
+    drawn_by : str
+        The function that draws a simulated response, for the provenance.
+    """
+
+    name: str
+    stages: tuple[str, ...]
+    kinds: tuple[str, ...]
+    models: Callable[[], Mapping]
+    scenarios: Callable[[], Mapping]
+    root: Callable[[], Path]
+    provenance_name: str
+    drawn_by: str
+
+
+def _content_models() -> Mapping:
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series as cs,
+    )
+
+    return {**cs.MODELS, **{m.name: m for m in cs.LENGTH_ADJUSTED.values()}}
+
+
+def _content_scenarios() -> Mapping:
+    from continuum_swr_replay.analysis.replay_models.content import (
+        simulated_shares,
+    )
+
+    return simulated_shares.SCENARIOS
+
+
+#: The families a run can be of, by the plan's ``family``.
+FAMILIES: dict[str, Family] = {
+    "rate": Family(
+        "rate",
+        (
+            "cohort",
+            "fit",
+            "read",
+            "rates",
+            "summarize",
+            "heldout",
+            "heldout_summary",
+            "checks",
+            "checks_summary",
+        ),
+        tuple(KINDS),
+        lambda: {**vr.MODELS, **ekm.KIND_MODELS},
+        lambda: sr.SCENARIOS,
+        lambda: rate_series_root(),
+        "visit_rate_series",
+        "simulated_response.draw_session",
+    ),
+    "content": Family(
+        "content",
+        ("cohort", "fit", "read", "summarize"),
+        RATE_KINDS,
+        _content_models,
+        _content_scenarios,
+        lambda: content_series_root(),
+        "content_series",
+        "simulated_shares.draw_shares",
+    ),
+}
 
 
 def _safe(text: str) -> str:
@@ -309,6 +415,8 @@ class Plan:
         The tables' sessions the epoch register does not analyze (tables built
         before an exclusion), left out of the run: reason -> sessions
         (:func:`analyzed_sessions`).
+    family : str
+        The series (:data:`FAMILIES`): its stages, models and scenarios.
     """
 
     run_id: str
@@ -326,6 +434,7 @@ class Plan:
     code: dict = field(default_factory=dict)
     created_at: str = ""
     not_analyzed: dict = field(default_factory=dict)
+    family: str = "rate"
 
     @property
     def animals(self) -> list[str]:
@@ -333,7 +442,7 @@ class Plan:
 
     @property
     def parsed_response(self) -> Response:
-        return Response.parse(self.response)
+        return Response.parse(self.response, FAMILIES[self.family].scenarios())
 
     def visit_settings(self, fit_by: str) -> vr.VisitRateSettings:
         """The series' settings of this run at a unit of the fit."""
@@ -379,9 +488,12 @@ def analyzed_sessions(
     return analyzed, not_analyzed
 
 
-def run_folder(run_id: str, response: Response, root: Path | None = None) -> Path:
-    """A run's folder: ``<root>/<run id>__response-<response label>``."""
-    root = rate_series_root() if root is None else Path(root)
+def run_folder(
+    run_id: str, response: Response, root: Path | None = None, family: str = "rate"
+) -> Path:
+    """A run's folder: ``<root>/<run id>__response-<response label>``; the
+    family's root (:attr:`Family.root`) by default."""
+    root = FAMILIES[family].root() if root is None else Path(root)
     return root / f"{run_id}__response-{response.label}"
 
 
@@ -407,7 +519,8 @@ def write_plan(run_dir: Path, plan: Plan) -> None:
     path = plan_path(run_dir)
     record = json_ready(dataclasses.asdict(plan))
     if path.exists():
-        if _without_times(json.loads(path.read_text())) != _without_times(record):
+        old = json_ready(dataclasses.asdict(Plan(**json.loads(path.read_text()))))
+        if _without_times(old) != _without_times(record):
             raise SystemExit(
                 f"{path} holds another plan; a new plan is a new run (another --run-id)"
             )
@@ -523,6 +636,8 @@ def pieces(plan: Plan, stage: str) -> list[Piece]:
     and kind's pieces together, so a worker can keep their cohort rows)."""
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {list(STAGES)}: {stage!r}")
+    if stage not in FAMILIES[plan.family].stages:
+        return []
     rate = [k for k in plan.kinds if k in RATE_KINDS]
     if stage == "cohort":
         return [Piece(stage, a) for a in plan.animals]
@@ -542,7 +657,7 @@ def pieces(plan: Plan, stage: str) -> list[Piece]:
     for animal in plan.animals:
         for kind in kinds:
             for model in plan.models:
-                if model not in models_of(kind):
+                if model not in models_of(kind, plan.family):
                     continue
                 if stage == "fit":
                     out.append(Piece(stage, animal, kind, model))
@@ -671,6 +786,11 @@ class Tables:
     experiences_of: Callable
     inputs: dict
     source: dict = field(default_factory=dict)
+
+    def session_keys(self) -> list[tuple]:
+        """The sessions the tables hold (a plan's sessions are those the epoch
+        register analyzes of these)."""
+        return list(self.stops)
 
     def session(self, key: tuple) -> tuple:
         """A session's stops, events, port experiences and excluded time (no
@@ -883,10 +1003,11 @@ def provenance(
     the command line, the run, the response, the settings and the device; and
     the output is recorded in the piece's status (:func:`record_output`)."""
     response = plan.parsed_response
+    family = FAMILIES[plan.family]
     write_fit_provenance(
         output,
         plan.inputs,
-        "visit_rate_series",
+        family.provenance_name,
         list(sys.argv),
         extra=json_ready(
             {
@@ -898,9 +1019,9 @@ def provenance(
                 else {
                     "scenario": response.scenario,
                     "seed": response.seed,
-                    **dataclasses.asdict(sr.SCENARIOS[response.scenario]),
+                    **dataclasses.asdict(family.scenarios()[response.scenario]),
                     "truth": "truth/<animal>.parquet",
-                    "drawn_by": "simulated_response.draw_session",
+                    "drawn_by": family.drawn_by,
                 },
                 "piece": dataclasses.asdict(piece),
                 "settings": plan.settings,
@@ -1078,6 +1199,113 @@ def completeness(
     return read, {"columns": columns, "pieces_not_read": not_read}
 
 
+def units_table(fit: object) -> pd.DataFrame:
+    """One row per unit of a fit of any family (with ``records``, ``kind``,
+    ``model`` and ``settings``): its key, the fit's status and counts, and its
+    penalties and edf (JSON)."""
+    rows = []
+    for record in fit.records:
+        rows.append(
+            {
+                **vr.unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": settings_id(fit.settings),
+                "status": record.status,
+                "no_fit": record.no_fit,
+                "n_rows": record.n_rows,
+                "n_units": record.n_units,
+                "n_events": float(record.n_events),
+                "n_sessions": len(record.sessions),
+                "newton_decrement": float(record.newton_decrement),
+                "n_iter": record.n_iter,
+                "left_out": json.dumps(json_ready(record.left_out)),
+                "log_penalty": json.dumps(json_ready(record.log_penalty)),
+                "edf": json.dumps(json_ready(record.edf)),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def gathered(run_dir: Path, sources: list[Piece]) -> dict[str, pd.DataFrame]:
+    """Every table of the given pieces' readings (the outputs their status
+    records), concatenated by name, without the label columns."""
+    tables: dict[str, list] = {}
+    for source in sources:
+        status = require_source(run_dir, source)
+        for entry in status["outputs"]:
+            path = Path(entry["path"])
+            if path.suffix == ".parquet":
+                table = without_labels(pd.read_parquet(path))
+                tables.setdefault(path.stem, []).append(table)
+    return {
+        name: pd.concat([p for p in parts if len(p)], ignore_index=True)
+        if any(len(p) for p in parts)
+        else parts[0]
+        for name, parts in tables.items()
+    }
+
+
+def summaries(
+    tables: dict[str, pd.DataFrame],
+    plan: Plan,
+    curve_tables: Iterable[str],
+    more: Callable[[str, str, pd.DataFrame, pd.DataFrame], Mapping] | None = None,
+) -> tuple[dict, dict]:
+    """The readings over units of a run's gathered tables, and the errors by
+    name: every table as it is; each curve table (``curve_tables``) over the
+    animals at each unit (``<name>__over_animals__<unit>``); the values over
+    the animals for each kind and their difference, per model, where a model
+    has both event kinds (``values__over_animals__<unit>__<model>``); at the
+    day, each curve table's and the values' spread over days; and what
+    ``more(name, fit_by, part, table)`` adds (summary name -> a function that
+    makes it). A summary that fails is listed in the errors; the others are
+    made."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+
+    curve_tables = set(curve_tables)
+    out, errors = {}, {}
+    draws = {"n_draws": plan.n_draws, "seed": plan.seed}
+
+    def attempt(name, make):
+        try:
+            out[name] = make()
+        except Exception as error:  # listed; the other summaries are made
+            errors[name] = f"{type(error).__name__}: {error}"
+
+    for name, table in tables.items():
+        out[name] = table
+        if not len(table) or "fit_by" not in table:
+            continue
+        for fit_by, part in table.groupby("fit_by"):
+            if name in curve_tables:
+                attempt(
+                    f"{name}__over_animals__{fit_by}",
+                    lambda p=part: vst.curve_over_animals(p, **draws),
+                )
+            elif name == "values":
+                rate = part[part["kind"].isin([KINDS[k] for k in RATE_KINDS])]
+                for model, values in rate.groupby("model"):
+                    if set(values["kind"]) != {"SWR", "No SWR"}:
+                        continue  # the summary is of both kinds and their difference
+                    attempt(
+                        f"values__over_animals__{fit_by}__{model}",
+                        lambda v=values: vst.summarize_estimands(v, **draws),
+                    )
+            for summary, make in (
+                more(name, fit_by, part, table) if more else {}
+            ).items():
+                attempt(summary, make)
+            if fit_by == "day" and (name in curve_tables or name == "values"):
+                attempt(
+                    f"{name}__spread_over_days",
+                    lambda p=part: vst.spread_over_days(p),
+                )
+    return out, errors
+
+
 def _claim(run_dir: Path, piece: Piece, tag: str) -> bool:
     path = claim_path(run_dir, piece, tag)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1219,7 +1447,7 @@ def manifest(run_dir: Path) -> dict:
     seconds of the pieces run; the distinct code states of the pieces
     (``code``: the plan's first); written to ``manifest.json``."""
     plan = read_plan(run_dir)
-    folders = {stage: (stage, "") for stage in STAGES}
+    folders = {stage: (stage, "") for stage in FAMILIES[plan.family].stages}
     for folder in sorted((Path(run_dir) / "pieces").glob("*__*")):
         stage, tag = folder.name.split("__", 1)
         folders[folder.name] = (stage, tag)
@@ -1269,6 +1497,184 @@ def heldout_tag(
     block = "part" if block_visits is None else block_visits
     digest = hashlib.sha256(" ".join(names).encode()).hexdigest()[:8]
     return f"folds{n_folds}_block{block}_{penalties}_models{digest}"
+
+
+# --- The plan command and the run's administration -------------------------------
+
+
+def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
+    """The options of ``plan`` for a family's run (:data:`FAMILIES`)."""
+    spec = FAMILIES[family]
+    parser = argparse.ArgumentParser(description=f"Plan a run of the {family} series.")
+    parser.add_argument("command", choices=["plan"])
+    parser.add_argument("--run-id", type=parse_run_id, required=True)
+    parser.add_argument(
+        "--response",
+        type=partial(Response.parse, scenarios=spec.scenarios()),
+        required=True,
+        help="'simulated:<scenario>:<seed>' (events drawn forward on the real visits "
+        "from a planted truth) or 'real'.",
+    )
+    parser.add_argument(ALLOW_REAL, action="store_true")
+    parser.add_argument("--animals", nargs="*", default=None, help="Default: all.")
+    parser.add_argument(
+        "--max-sessions-per-animal",
+        type=int,
+        default=None,
+        help="Smoke runs: this many sessions of each animal, spread over its days.",
+    )
+    parser.add_argument(
+        "--kinds", nargs="+", choices=list(spec.kinds), default=list(spec.kinds)
+    )
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=list(vr.MODELS if family == "rate" else spec.models()),
+        help="Models of the family's table (default: all; for the rate series "
+        "visit_rate.MODELS).",
+    )
+    parser.add_argument(
+        "--fit-by", nargs="+", choices=list(FIT_BYS), default=list(FIT_BYS)
+    )
+    parser.add_argument("--weak-prior-sd", type=float, default=vr.WEAK_PRIOR_SD)
+    parser.add_argument("--axis-constant-s", type=float, default=vr.AXIS_CONSTANT_S)
+    parser.add_argument(
+        "--history-axis-constant-s",
+        type=float,
+        default=vr.VisitRateSettings().history_axis_constant_s,
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Bands and bootstrap (default: a simulated response's seed, so that "
+        "each data set's bands have their own draws; else 0).",
+    )
+    parser.add_argument("--n-draws", type=int, default=2000, help="Bootstrap draws.")
+    parser.add_argument(
+        "--output-root",
+        type=Path,
+        default=None,
+        help="Default: the family's root under the data root "
+        "(paths.rate_series_root() for the rate series).",
+    )
+    return parser
+
+
+def make_plan(
+    argv: Sequence[str],
+    family: str = "rate",
+    load: Callable[[], object] | None = None,
+) -> Path:
+    """Write a run's plan; returns the run folder.
+
+    Parameters
+    ----------
+    argv : sequence of str
+    family : str
+        The series (``_rate_series_run.FAMILIES``).
+    load : callable, optional
+        () -> the family's input tables (with ``session_keys()``, ``inputs``
+        and ``source``); default ``_rate_series_run.load_tables``.
+    """
+    args = plan_parser(family).parse_args(argv)
+    require_response_allowed(args.response, args.allow_real_response)
+    table = vr.MODELS if family == "rate" else FAMILIES[family].models()
+    unknown = sorted(set(args.models) - set(table))
+    if unknown:
+        raise SystemExit(f"models not in the {family} series' table: {unknown}")
+    code = code_state()
+    if code["dirty"]:
+        if args.response.real:
+            raise SystemExit(
+                "a plan of the real response needs a clean tree: the tree is dirty "
+                "(changed files, or untracked files under src/ or scripts/)"
+            )
+        print("warning: the tree is dirty; the plan records it", file=sys.stderr)
+    tables = (load or load_tables)()
+    keys, not_analyzed = analyzed_sessions(tables.session_keys())
+    if args.max_sessions_per_animal is not None:
+        keys = spread_sessions(keys, args.max_sessions_per_animal)
+    animals = sorted({k[0] for k in keys})
+    if args.animals is not None:
+        missing = sorted(set(args.animals) - set(animals))
+        if missing:
+            raise SystemExit(f"animals with no session in the tables: {missing}")
+        animals = sorted(args.animals)
+    plan = Plan(
+        run_id=args.run_id,
+        response=args.response.text,
+        sessions={a: [list(k) for k in keys if k[0] == a] for a in animals},
+        not_analyzed={
+            reason: [k for k in left if k[0] in animals]
+            for reason, left in not_analyzed.items()
+            if any(k[0] in animals for k in left)
+        },
+        kinds=list(args.kinds),
+        models=list(args.models),
+        fit_bys=[f for f in FIT_BYS if f in args.fit_by],
+        settings={
+            "weak_prior_sd": args.weak_prior_sd,
+            "axis_constant_s": args.axis_constant_s,
+            "history_axis_constant_s": args.history_axis_constant_s,
+        },
+        seed=args.seed
+        if args.seed is not None
+        else (args.response.seed if args.response.simulated else 0),
+        n_draws=args.n_draws,
+        inputs=record_inputs(tables.inputs),
+        source=tables.source,
+        commit=code["commit"],
+        code=code,
+        created_at=datetime.now(UTC).isoformat(),
+        family=family,
+    )
+    run_dir = run_folder(args.run_id, args.response, args.output_root, family)
+    write_plan(run_dir, plan)
+    n_pieces = {stage: len(pieces(plan, stage)) for stage in FAMILIES[family].stages}
+    n_left = {reason: len(left) for reason, left in plan.not_analyzed.items()}
+    print(
+        f"run folder: {run_dir}\nsessions: "
+        f"{sum(len(k) for k in plan.sessions.values())} planned, "
+        f"{sum(n_left.values())} left out ("
+        + ", ".join(f"{reason}: {n}" for reason, n in sorted(n_left.items()))
+        + ") as the epoch register does not analyze them"
+        f"\npieces per stage: {n_pieces}",
+        flush=True,
+    )
+    return run_dir
+
+
+def run_admin(argv: Sequence[str]) -> bool:
+    """Run ``manifest`` or ``clear-claims`` (of a run of any family); False
+    for any other command."""
+    if argv and argv[0] in ("manifest", "clear-claims"):
+        parser = argparse.ArgumentParser()
+        parser.add_argument("command")
+        parser.add_argument("--run-dir", type=Path, required=True)
+        parser.add_argument("--stage", choices=list(STAGES))
+        parser.add_argument("--tag", default="", help="A held-out stage's settings.")
+        parser.add_argument(
+            "--stale-only",
+            action="store_true",
+            help="clear-claims: remove only claims of this host whose process is gone.",
+        )
+        args = parser.parse_args(argv)
+        if args.command == "manifest":
+            record = manifest(args.run_dir)
+            print(f"code of the pieces: {record['code']} (plan: {record['plan_code']})")
+            for stage, counts in record["stages"].items():
+                print(
+                    f"{stage}: {counts['ok']} ok, {counts['failed']} failed, "
+                    f"{counts['not_run']} not run of {counts['planned']}"
+                )
+        else:
+            removed = clear_claims(
+                args.run_dir, args.stage, args.tag, stale_only=args.stale_only
+            )
+            print(f"claims removed: {removed}")
+        return True
+    return False
 
 
 # --- The command line every stage shares ----------------------------------------------
@@ -1366,7 +1772,9 @@ def exit_on_failure(counts: Mapping[str, int]) -> None:
 
 __all__ = [
     "ALLOW_REAL",
+    "FAMILIES",
     "FIT_BYS",
+    "Family",
     "KINDS",
     "Piece",
     "Plan",
@@ -1387,17 +1795,21 @@ __all__ = [
     "remove_outputs",
     "require_code",
     "require_source",
+    "run_admin",
     "without_labels",
     "clear_claims",
     "cohort_path",
     "finished",
     "fit_path",
+    "gathered",
     "heldout_tag",
     "input_hashes",
     "load_tables",
+    "make_plan",
     "manifest",
     "models_of",
     "pieces",
+    "plan_parser",
     "provenance",
     "read_plan",
     "require_response_allowed",
@@ -1408,7 +1820,9 @@ __all__ = [
     "stage_parser",
     "start_stage",
     "status_path",
+    "summaries",
     "truth_path",
+    "units_table",
     "write_parquet",
     "write_pickle",
     "write_plan",

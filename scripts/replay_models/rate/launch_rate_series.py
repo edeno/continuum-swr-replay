@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 """Run the stages of a rate series run in tmux, with many workers.
 
+A run of another family (the plan's ``family``: the content series) is
+launched the same way; its stages run its own scripts (:data:`SCRIPTS`).
+
 Reads the run's plan (``fit_rate_series.py plan``), prints what it will run
 (each stage's pieces, the workers, their cores or cards, the tmux session),
 and starts it only with ``--go``. It writes a driver script
@@ -68,7 +71,7 @@ from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 REPO = Path(__file__).resolve().parents[3]
 HERE = Path(__file__).resolve().parent
 
-#: The script of each stage.
+#: The script of each stage of the rate series.
 SCRIPT = {
     "cohort": "fit_rate_series.py",
     "fit": "fit_rate_series.py",
@@ -79,6 +82,17 @@ SCRIPT = {
     "heldout_summary": "assess_rate_series.py",
     "checks": "assess_rate_series.py",
     "checks_summary": "assess_rate_series.py",
+}
+#: The script of each stage of each family (``_rate_series_run.FAMILIES``);
+#: a family's ``fit`` script also writes the manifest and clears claims.
+SCRIPTS: dict[str, dict[str, Path]] = {
+    "rate": {stage: HERE / name for stage, name in SCRIPT.items()},
+    "content": {
+        "cohort": HERE.parent / "content" / "fit_content_series.py",
+        "fit": HERE.parent / "content" / "fit_content_series.py",
+        "read": HERE.parent / "content" / "read_content_series.py",
+        "summarize": HERE.parent / "content" / "read_content_series.py",
+    },
 }
 #: The stages of one piece, run by one worker.
 SINGLE = ("summarize", "heldout_summary", "checks_summary")
@@ -209,7 +223,7 @@ def _gpu_check(gpus: Sequence[int], need_gib: float, n: int = 1) -> list[str]:
 
 def worker_commands(args, stage: str, tag: str) -> list[str]:
     """The shell commands of a stage's workers (each in the background)."""
-    script = HERE / SCRIPT[stage]
+    script = SCRIPTS[rs.read_plan(args.run_dir).family][stage]
     python = shlex.quote(sys.executable)
     common = [stage, "--run-dir", str(args.run_dir)]
     if args.overwrite:
@@ -260,7 +274,7 @@ def driver(args, plan: rs.Plan) -> str:
     it stops (exit status 1, after the manifest) when a worker of a stage ends
     with an error, so that no later stage reads a failed piece."""
     python = shlex.quote(sys.executable)
-    fit = shlex.quote(str(HERE / "fit_rate_series.py"))
+    fit = shlex.quote(str(SCRIPTS[plan.family]["fit"]))
     run = shlex.quote(str(args.run_dir))
     lines = [
         "#!/bin/bash",
@@ -300,6 +314,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.started = datetime.now(UTC).isoformat()
     plan = rs.read_plan(args.run_dir)
     rs.require_response_allowed(plan.parsed_response, args.allow_real_response)
+    other = [s for s in args.stages if s not in SCRIPTS[plan.family]]
+    if other:
+        raise SystemExit(f"stages the {plan.family} series does not have: {other}")
     gpus = args.gpus or []
     if len(set(gpus)) != len(gpus):
         raise SystemExit(
@@ -339,7 +356,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
         where = "gpu " + str(args.gpus) if args.gpus and stage not in SINGLE else "cpu"
         print(f"  {stage}: {n} pieces ({done} finished), {workers} workers on {where}")
-    session = args.session or f"rate_series_{plan.run_id}"
+    session = args.session or f"{plan.family}_series_{plan.run_id}"
     script = driver(args, plan)
     if not args.go:
         print(f"tmux session {session} (not started: give --go)\n---\n{script}")

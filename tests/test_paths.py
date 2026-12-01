@@ -36,6 +36,7 @@ ROOT_LITERALS = {
     "event_spike_evidence_dir": "event_spike_evidence",
     "content_occupancy_dir": "content_occupancy",
     "rate_series_root": "replay_content/models_rate_series",
+    "content_series_root": "replay_content/models_content_series",
 }
 """Each root's accessor -> its spelling under the data root."""
 

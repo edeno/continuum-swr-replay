@@ -74,7 +74,6 @@ import argparse
 import sys
 import time
 from collections.abc import Sequence
-from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 
@@ -94,13 +93,6 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (  # noqa: E402
-    spread_sessions,
-)
-from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
-from continuum_swr_replay.runs.fit_provenance import (  # noqa: E402
-    record_inputs,
-)
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 #: The stages this script runs.
@@ -114,127 +106,15 @@ _COHORT: dict = {}
 _DESIGNS: dict = {}
 
 
-def plan_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Plan a run of the rate series.")
-    parser.add_argument("command", choices=["plan"])
-    parser.add_argument("--run-id", type=parse_run_id, required=True)
-    parser.add_argument(
-        "--response",
-        type=rs.Response.parse,
-        required=True,
-        help="'simulated:<scenario>:<seed>' (events drawn forward on the real visits "
-        "from a planted truth) or 'real'.",
-    )
-    parser.add_argument(rs.ALLOW_REAL, action="store_true")
-    parser.add_argument("--animals", nargs="*", default=None, help="Default: all.")
-    parser.add_argument(
-        "--max-sessions-per-animal",
-        type=int,
-        default=None,
-        help="Smoke runs: this many sessions of each animal, spread over its days.",
-    )
-    parser.add_argument(
-        "--kinds", nargs="+", choices=list(rs.KINDS), default=list(rs.KINDS)
-    )
-    parser.add_argument(
-        "--models",
-        nargs="+",
-        default=list(vr.MODELS),
-        help="Models of visit_rate.MODELS (default: all).",
-    )
-    parser.add_argument(
-        "--fit-by", nargs="+", choices=list(rs.FIT_BYS), default=list(rs.FIT_BYS)
-    )
-    parser.add_argument("--weak-prior-sd", type=float, default=vr.WEAK_PRIOR_SD)
-    parser.add_argument("--axis-constant-s", type=float, default=vr.AXIS_CONSTANT_S)
-    parser.add_argument(
-        "--history-axis-constant-s",
-        type=float,
-        default=vr.VisitRateSettings().history_axis_constant_s,
-    )
-    parser.add_argument(
-        "--seed",
-        type=int,
-        default=None,
-        help="Bands and bootstrap (default: a simulated response's seed, so that "
-        "each data set's bands have their own draws; else 0).",
-    )
-    parser.add_argument("--n-draws", type=int, default=2000, help="Bootstrap draws.")
-    parser.add_argument(
-        "--output-root",
-        type=Path,
-        default=None,
-        help="Default: paths.rate_series_root() under the data root.",
-    )
-    return parser
+def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
+    """The options of ``plan`` (``_rate_series_run.plan_parser``)."""
+    return rs.plan_parser(family)
 
 
 def make_plan(argv: Sequence[str]) -> Path:
-    """Write a run's plan; returns the run folder."""
-    args = plan_parser().parse_args(argv)
-    rs.require_response_allowed(args.response, args.allow_real_response)
-    unknown = sorted(set(args.models) - set(vr.MODELS))
-    if unknown:
-        raise SystemExit(f"models not in visit_rate.MODELS: {unknown}")
-    code = rs.code_state()
-    if code["dirty"]:
-        if args.response.real:
-            raise SystemExit(
-                "a plan of the real response needs a clean tree: the tree is dirty "
-                "(changed files, or untracked files under src/ or scripts/)"
-            )
-        print("warning: the tree is dirty; the plan records it", file=sys.stderr)
-    tables = rs.load_tables()
-    keys, not_analyzed = rs.analyzed_sessions(tables.stops)
-    if args.max_sessions_per_animal is not None:
-        keys = spread_sessions(keys, args.max_sessions_per_animal)
-    animals = sorted({k[0] for k in keys})
-    if args.animals is not None:
-        missing = sorted(set(args.animals) - set(animals))
-        if missing:
-            raise SystemExit(f"animals with no session in the tables: {missing}")
-        animals = sorted(args.animals)
-    plan = rs.Plan(
-        run_id=args.run_id,
-        response=args.response.text,
-        sessions={a: [list(k) for k in keys if k[0] == a] for a in animals},
-        not_analyzed={
-            reason: [k for k in left if k[0] in animals]
-            for reason, left in not_analyzed.items()
-            if any(k[0] in animals for k in left)
-        },
-        kinds=list(args.kinds),
-        models=list(args.models),
-        fit_bys=[f for f in rs.FIT_BYS if f in args.fit_by],
-        settings={
-            "weak_prior_sd": args.weak_prior_sd,
-            "axis_constant_s": args.axis_constant_s,
-            "history_axis_constant_s": args.history_axis_constant_s,
-        },
-        seed=args.seed
-        if args.seed is not None
-        else (args.response.seed if args.response.simulated else 0),
-        n_draws=args.n_draws,
-        inputs=record_inputs(tables.inputs),
-        source=tables.source,
-        commit=code["commit"],
-        code=code,
-        created_at=datetime.now(UTC).isoformat(),
-    )
-    run_dir = rs.run_folder(args.run_id, args.response, args.output_root)
-    rs.write_plan(run_dir, plan)
-    n_pieces = {stage: len(rs.pieces(plan, stage)) for stage in rs.STAGES}
-    n_left = {reason: len(left) for reason, left in plan.not_analyzed.items()}
-    print(
-        f"run folder: {run_dir}\nsessions: "
-        f"{sum(len(k) for k in plan.sessions.values())} planned, "
-        f"{sum(n_left.values())} left out ("
-        + ", ".join(f"{reason}: {n}" for reason, n in sorted(n_left.items()))
-        + ") as the epoch register does not analyze them"
-        f"\npieces per stage: {n_pieces}",
-        flush=True,
-    )
-    return run_dir
+    """Write a rate series run's plan (``_rate_series_run.make_plan``);
+    returns the run folder."""
+    return rs.make_plan(argv)
 
 
 # --- The stages -------------------------------------------------------------------
@@ -510,31 +390,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if argv and argv[0] == "plan":
         make_plan(argv)
         return
-    if argv and argv[0] in ("manifest", "clear-claims"):
-        parser = argparse.ArgumentParser()
-        parser.add_argument("command")
-        parser.add_argument("--run-dir", type=Path, required=True)
-        parser.add_argument("--stage", choices=list(rs.STAGES))
-        parser.add_argument("--tag", default="", help="A held-out stage's settings.")
-        parser.add_argument(
-            "--stale-only",
-            action="store_true",
-            help="clear-claims: remove only claims of this host whose process is gone.",
-        )
-        args = parser.parse_args(argv)
-        if args.command == "manifest":
-            record = rs.manifest(args.run_dir)
-            print(f"code of the pieces: {record['code']} (plan: {record['plan_code']})")
-            for stage, counts in record["stages"].items():
-                print(
-                    f"{stage}: {counts['ok']} ok, {counts['failed']} failed, "
-                    f"{counts['not_run']} not run of {counts['planned']}"
-                )
-        else:
-            removed = rs.clear_claims(
-                args.run_dir, args.stage, args.tag, stale_only=args.stale_only
-            )
-            print(f"claims removed: {removed}")
+    if rs.run_admin(argv):
         return
     parser = rs.stage_parser(__doc__.splitlines()[0], STAGES)
     parser.add_argument(

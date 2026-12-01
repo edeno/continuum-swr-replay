@@ -1,0 +1,179 @@
+"""The content series runner: the rate series runner's plan, pieces and run
+folder serving a second family, on simulated sessions."""
+
+from __future__ import annotations
+
+import json
+
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.data_loaders import epoch_register
+from scripts.replay_models.content import fit_content_series as fit_script
+from scripts.replay_models.content import read_content_series as read_script
+from scripts.replay_models.rate import _rate_series_run as rs
+from tests.analysis.replay_models.content.content_tables import synthetic_sessions
+from tests.scripts.replay_models.rate.conftest import COMMIT, KEYS, write_register
+
+
+@pytest.fixture(scope="module")
+def tables() -> fit_script.ContentTables:
+    table, experiences, visits = synthetic_sessions(tuple(KEYS), n_visits=50, seed=8)
+    event_arms = {
+        tuple(str(v) for v in key): part
+        for key, part in table.groupby(["animal", "session_date", "epoch"])
+    }
+    by_session = {
+        tuple(key): part
+        for key, part in visits.groupby(["animal", "session_date", "epoch"])
+    }
+    return fit_script.ContentTables(
+        event_arms=event_arms,
+        experiences_of=lambda key: experiences[key],
+        visits_of=lambda key: by_session[key],
+        inputs={},
+    )
+
+
+@pytest.fixture
+def simulated(tables, monkeypatch, tmp_path_factory):
+    register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
+    monkeypatch.setattr(fit_script, "load_tables", lambda: tables)
+    monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
+    fit_script._TABLES.clear()
+    return tables
+
+
+def _plan(tmp_path, *extra, response="simulated:role_planted:3", models=("C1",)):
+    return fit_script.make_plan(
+        [
+            "plan",
+            "--run-id",
+            "t",
+            "--response",
+            response,
+            "--output-root",
+            str(tmp_path),
+            "--models",
+            *models,
+            "--n-draws",
+            "50",
+            *extra,
+        ]
+    )
+
+
+def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_path):
+    run_dir = _plan(tmp_path, models=("C1", "C1:len"))
+    plan = rs.read_plan(run_dir)
+    assert plan.family == "content"
+    assert run_dir.name == "t__response-simulated-role_planted-3"
+    assert [p.name for p in rs.pieces(plan, "cohort")] == ["chimi", "j16"]
+    fits = [p.name for p in rs.pieces(plan, "fit")]
+    assert fits == [
+        f"{a}__{k}__{m}"
+        for a in ("chimi", "j16")
+        for k in ("swr", "no_swr")
+        for m in ("C1", "C1_len")
+    ]
+    reads = rs.pieces(plan, "read")
+    assert len(reads) == len(fits) * 2  # the animal and the day
+    assert [p.name for p in rs.pieces(plan, "summarize")] == ["all"]
+    for stage in ("rates", "heldout", "checks"):
+        assert rs.pieces(plan, stage) == []
+    with pytest.raises(SystemExit, match="models not in the content"):
+        _plan(tmp_path, models=("B0",))
+
+
+def test_the_real_response_is_refused_without_the_flag(simulated, tmp_path):
+    with pytest.raises(SystemExit, match="allow-real-response"):
+        _plan(tmp_path, response="real")
+    with pytest.raises(SystemExit):
+        _plan(tmp_path, response="simulated:nothing_planted_rate:1")
+
+
+def _run(run_dir, script, *stages):
+    for stage in stages:
+        script.main([stage, "--run-dir", str(run_dir)])
+
+
+def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
+    run_dir = _plan(tmp_path, "--kinds", "no_swr")
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read", "summarize")
+    status = json.loads(
+        (run_dir / "pieces" / "fit" / "chimi__no_swr__C1.json").read_text()
+    )
+    assert status["status"] == "ok"
+    stored = pd.read_pickle(rs.cohort_path(run_dir, "chimi", "no_swr"))
+    rows = pd.concat(stored["cohort"].values())
+    assert set(rows["animal"]) == {"chimi"}
+    sums = rows.groupby(["session_date", cs.UNIT])[cs.RESPONSE].sum()
+    assert (sums.round(9) == 1).all()
+    # the reference duration is the whole cohort's, the same for each animal
+    other = pd.read_pickle(rs.cohort_path(run_dir, "j16", "no_swr"))
+    assert other["reference_log_duration"] == stored["reference_log_duration"]
+    # the day fits are of one day each and hold the animal fit's penalties
+    day = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "day"))
+    assert [r.fit_by for r in day.records] == ["day", "day"]
+    animal = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "animal"))
+    assert any(n.startswith("role[current]@") for n in animal.records[0].coef_names)
+    values = pd.read_parquet(
+        run_dir / "readings" / "chimi__no_swr__C1__animal" / "values.parquet"
+    )
+    current = values[
+        (values["estimand_id"] == "role_current") & (values["scale"] == "per_row_sd")
+    ]
+    (row,) = current.itertuples()
+    assert abs(row.estimate - 0.8) < 4 * row.se
+    assert row.copies_left_out == 0 and row.response == "simulated:role_planted:3"
+    days = pd.read_parquet(
+        run_dir / "readings" / "chimi__no_swr__C1__animal" / "day_levels.parquet"
+    )
+    assert len(days) == 4  # two levels on each of two days
+    summary = pd.read_parquet(run_dir / "summaries" / "values.parquet")
+    assert set(summary["animal"]) == {"chimi", "j16"}
+    assert not summary["partial"].any()
+    truth = pd.read_parquet(rs.truth_path(run_dir, "chimi"))
+    assert set(truth["estimand_id"]) == {"role_current", "role_previous"}
+    manifest = rs.manifest(run_dir)
+    assert set(manifest["stages"]) == {"cohort", "fit", "read", "summarize"}
+    assert all(s["failed"] == 0 for s in manifest["stages"].values())
+
+
+def test_a_rate_run_folder_is_refused_by_the_content_stages(tmp_path, monkeypatch):
+    run_dir = rs.run_folder("t", rs.Response(False, 1, "nothing_planted"), tmp_path)
+    plan = rs.Plan(
+        run_id="t",
+        response="simulated:nothing_planted:1",
+        sessions={},
+        kinds=["swr"],
+        models=["B0"],
+        fit_bys=["animal"],
+        settings={},
+    )
+    rs.write_plan(run_dir, plan)
+    monkeypatch.setattr(rs, "setup_device", lambda *a, **k: {})
+    monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
+    with pytest.raises(SystemExit, match="rate series"):
+        fit_script.main(["fit", "--run-dir", str(run_dir)])
+
+
+def test_the_launcher_runs_the_content_scripts(simulated, tmp_path, monkeypatch):
+    from scripts.replay_models.rate import launch_rate_series as launch
+
+    run_dir = _plan(tmp_path)
+    args = launch.parser().parse_args(
+        ["--run-dir", str(run_dir), "--stages", "cohort", "fit", "read", "summarize"]
+    )
+    args.started = "2026-01-01T00:00:00+00:00"
+    script = launch.driver(args, rs.read_plan(run_dir))
+    assert "content/fit_content_series.py fit" in script
+    assert "content/read_content_series.py summarize" in script
+    assert "fit_rate_series" not in script and "read_rate_series" not in script
+    assert "content/fit_content_series.py manifest" in script
+    monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(64)))
+    with pytest.raises(SystemExit, match="does not have"):
+        launch.main(["--run-dir", str(run_dir), "--stages", "rates"])
