@@ -1124,6 +1124,64 @@ def test_a_unit_gain_is_over_the_session_folds_where_the_own_term_is_fitted():
     assert row.n_events == float(events.sum())
 
 
+def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
+    """Two sessions with events drawn forward, three folds, penalties held.
+    Well 5 keeps seven visits in the animal (its other visits are moved to
+    well 4): three in fold 0, two in each other fold. Fold 0's training rows
+    have four visits at well 5, fewer than five, so its fits of B7 and of
+    Q-value leave that level out (the well term is not whole); the other
+    folds' training rows have five and keep it. ``B7 against B6`` has no
+    gain in fold 0's session-folds, with the reason, and a gain over the
+    others; ``Q-value against B7`` has a gain in every session-fold, the
+    level left out of both of fold 0's fits alike."""
+    heldout = {"n_folds": 3, "block_visits": None}
+    cohort = _history_cohort()
+    folds = _folds(cohort, rc.HeldoutSettings(**heldout))
+    keep = {0: 3, 1: 2, 2: 2}
+    kept = {key: [] for key in cohort}
+    for fold, n in keep.items():
+        at_fold = [
+            (key, v)
+            for key in sorted(cohort)
+            for v in np.unique(
+                cohort[key]
+                .rows[vr.UNIT]
+                .to_numpy()[
+                    (cohort[key].rows[vr.WELL] == 5).to_numpy() & (folds[key] == fold)
+                ]
+            )
+        ]
+        assert len(at_fold) >= n
+        for key, v in at_fold[:n]:
+            kept[key].append(v)
+    for key, c in cohort.items():
+        moved = (c.rows[vr.WELL] == 5) & ~c.rows[vr.UNIT].isin(kept[key])
+        c.rows.loc[moved, vr.WELL] = 4
+    scores = _scores(cohort, ["B6", "B7", "Q-value"], **heldout)
+    assert scores["scored"].all()
+    left = scores.set_index(["model", "epoch", "fold"])["terms_left_out"].map(
+        json.loads
+    )
+    for model in ("B7", "Q-value"):
+        for (epoch, fold), terms in left[model].items():
+            assert (vr.WELL_KEY in terms) == (fold == 0), (model, epoch, fold)
+    assert (left["B6"].map(len) == 0).all()
+    names = {c.name: c for c in rc.COMPARISONS}
+    step, question = rc.heldout_gains(
+        scores, [names["B7 against B6"], names["Q-value against B7"]]
+    ).itertuples()
+    assert step.n_session_folds == 6 and step.n_session_folds_with_gain == 4
+    assert step.why_no_gain == "" and np.isfinite(step.gain_nats)
+    ((reason, n),) = json.loads(step.why_no_gain_by_session_fold).items()
+    assert n == 2
+    assert reason == (
+        f"{rc.TERM_NOT_FITTED}: {vr.WELL_KEY}: coefficient "
+        f"{vr.WELL_COLUMNS[5]} left out: support"
+    )
+    assert question.n_session_folds_with_gain == 6
+    assert question.why_no_gain == "" and np.isfinite(question.gain_nats)
+
+
 def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
     """The curve applies to three visits: the design has it, but the support
     rule leaves its level out, so the fit does not have the whole term."""

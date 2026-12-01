@@ -520,6 +520,32 @@ def test_the_joint_kind_model_fits_and_its_readings_run() -> None:
     assert np.isfinite(unit_estimands(fit)["estimate"]).all()
 
 
+def test_the_kind_model_with_the_well_fits_and_reads_each_wells_level() -> None:
+    """B7 of the kind (the well on B6) converges at the animal on two drawn
+    sessions; every coefficient has a finite SE, and each well's level, the
+    SD of the levels and its noise floor are read (simulation; nothing
+    planted)."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+
+    sessions, _ = _covariate_cohort()
+    fit = _converged(
+        ek.fit_event_kind(_kind_cohort(sessions), model="B7", settings=ANIMAL_FIT)
+    )
+    (record,) = fit.records
+    assert record.likelihood == "bernoulli" and not record.left_out
+    assert set(vr.WELL_COLUMNS.values()) <= set(record.coef_names)
+    assert np.isfinite(np.sqrt(np.diag(np.asarray(record.vcov)))).all()
+    for w, estimand in vst.WELL_LEVEL_ESTIMANDS.items():
+        (level,) = unit_estimands(fit, estimand, scale="per_raw_unit").itertuples()
+        assert level.why_no_value == "", w
+        assert np.isfinite(level.estimate) and np.isfinite(level.se) and level.se > 0
+    for estimand in (vst.WELL_SD, vst.WELL_SD_NOISE_FLOOR):
+        (spread,) = unit_estimands(fit, estimand, scale="per_raw_unit").itertuples()
+        assert spread.why_no_value == "" and spread.estimate > 0, estimand
+
+
 def test_the_kind_model_reads_the_value_slope_in_rewarded_time() -> None:
     """In the kind model the value slope in rewarded time (the SWR slope less
     the No SWR slope there) is, per raw unit of value, its value reading plus

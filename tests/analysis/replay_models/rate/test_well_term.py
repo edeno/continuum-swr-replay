@@ -282,6 +282,39 @@ def test_a_well_with_too_few_visits_is_left_out_with_its_reason() -> None:
     )
 
 
+def test_a_left_out_well_leaves_the_others_read_against_their_own_mean() -> None:
+    """Three sessions of one unit, levels planted with the left-out well far
+    from the others: well 5 has one visit per session (three in the unit,
+    fewer than five), so the support rule leaves it out and it becomes the
+    reference of the raw coefficients (each about its level less well 5's).
+    Each other well's reading is its planted level less the mean planted
+    level of the five wells with a level, within 4 SE and 0.1 (simulation:
+    the SEs about 0.045, the errors at most 0.06). Read without the
+    re-centering (the raw coefficients) they are 0.62 to 0.74 off (measured
+    with the re-centering removed), which this test fails."""
+    planted = np.array([0.3, -0.3, 0.2, -0.2, 0.0, 0.8])
+    cohort = {}
+    for i, key in enumerate(KEYS):
+        rows = synthetic_visit_rows(key, n_visits=60, seed=20 + i)
+        visit = rows[vr.UNIT].to_numpy(dtype=int)
+        rare = np.unique(visit[(rows[vr.WELL] == 5).to_numpy()])
+        rows = rows.loc[~np.isin(visit, rare[1:])].reset_index(drop=True)
+        rng = np.random.default_rng(20 + i)
+        rate = 3.0 * np.exp(planted[rows[vr.WELL].to_numpy(dtype=int)])
+        rows[vr.RESPONSE] = rng.poisson(rate * rows[vr.EXPOSURE]).astype(float)
+        cohort[key] = synthetic_cohort_rows(rows, "SWR")
+    fit = vr.fit_visit_rate(cohort, model=WELL_ON_B0, kind="SWR", settings=ANIMAL)
+    (record,) = fit.records
+    assert record.status == CONVERGED and record.n_units > 1
+    assert record.left_out == {vr.WELL_COLUMNS[5]: "support"}
+    readings = _levels(fit).drop(index=5)
+    assert (readings["why_no_value"] == "").all()
+    truth = planted[:5] - planted[:5].mean()
+    error = readings["estimate"].to_numpy() - truth
+    assert (np.abs(error) < 4 * readings["se"].to_numpy()).all(), error
+    assert np.abs(error).max() < 0.1, error
+
+
 # --- The table ----------------------------------------------------------------------
 
 
