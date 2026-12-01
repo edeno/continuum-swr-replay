@@ -14,7 +14,10 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from tests.support._continuous_time_simulation import simulate_continuous_session
+from tests.support._continuous_time_simulation import (
+    continuous_cohort,
+    simulate_continuous_session,
+)
 from tests.support._event_history_simulation import (
     Planted,
     simulate_session,
@@ -30,6 +33,12 @@ N_SD = 4.0
 
 def _rows(session, kind: str = "SWR"):
     return simulated_cohort([session], kind)[session.key]
+
+
+def _ct_rows(session, kind: str = "SWR"):
+    """The rows of a continuous-time session, with its own 2 ms dead time and
+    minimum gap (``continuous_cohort``)."""
+    return continuous_cohort([session], kind)[session.key]
 
 
 def _starts_and_at_risk(rows, where=None) -> tuple[float, float]:
@@ -74,7 +83,7 @@ def test_the_continuous_time_simulator_gives_its_base_rate(kind):
     session = simulate_continuous_session(
         KEY, n_visits=400, seed=2, rate=0.5, a=0.0, b=0.0
     )
-    cohort = _rows(session, kind)
+    cohort = _ct_rows(session, kind)
     n, at_risk = _starts_and_at_risk(cohort.rows)
     assert cohort.counts["starts_not_at_risk"] == 0
     _assert_poisson(n, 0.5, at_risk)
@@ -106,12 +115,12 @@ def test_a_planted_cross_kind_excitation_raises_the_rate_after_the_other_kind():
     session = simulate_continuous_session(
         KEY, n_visits=600, seed=4, rate=0.3, a=0.0, b=1.5
     )
-    rows = _rows(session).rows
+    rows = _ct_rows(session).rows
     same = _most_recent(rows, eh.SAME_KIND_LAGS)
     other = _most_recent(rows, eh.OTHER_KIND_LAGS)
     n, at_risk = _starts_and_at_risk(rows, (other < 0.3) & np.isinf(same))
     assert n - N_SD * np.sqrt(n) > 0.3 * at_risk
-    no_swr = _rows(session, "No SWR").rows
+    no_swr = _ct_rows(session, "No SWR").rows
     own = _most_recent(no_swr, eh.SAME_KIND_LAGS)
     swr = _most_recent(no_swr, eh.OTHER_KIND_LAGS)
     n, at_risk = _starts_and_at_risk(no_swr, (own < 0.3) & np.isinf(swr))
