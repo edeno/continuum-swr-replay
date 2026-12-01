@@ -34,8 +34,8 @@ doc drifts from the register.
 
 <!-- BEGIN GENERATED: rule -->
 > An epoch is analyzed if and only if it is a run epoch (`^[0-9]+_r[0-9]+$`) of a
-> regular spatial-bandit session in Spyglass (or of a listed first-exposure
-> session), with parsed trials (`noPrePostTrialTimes`), and every decode input
+> regular spatial-bandit session in Spyglass that is not the animal's first-exposure
+> session, with parsed trials (`noPrePostTrialTimes`), and every decode input
 > resolves to exactly one row: position map, position info and linearization, ripple
 > band, CA1 ripple times, HPC marks; and the artifact run finds no S block in the
 > epoch. Every other run epoch of a project session is excluded with exactly one
@@ -44,13 +44,15 @@ doc drifts from the register.
 <!-- END GENERATED: rule -->
 
 When several reasons hold for one epoch, the register records the first in the
-rule's order: no data (`NO_NWB`, `NO_RUN_EPOCH`), then the task (`DEPLETION_TASK`),
-then Spyglass (`NOT_INGESTED`, `NO_TRIAL_INTERVALS`), then the decode inputs
+rule's order: no data (`NO_NWB`, `NO_RUN_EPOCH`), then the task (`DEPLETION_TASK`,
+`FIRST_EXPOSURE`), then Spyglass (`NOT_INGESTED`, `NO_TRIAL_INTERVALS`), then the decode inputs
 (`PENDING_POPULATE`, `MISSING_INPUT`), then the artifact run (`SUSTAINED_NOISE`).
 The evidence names the others. For example,
 chimi20200303, chimi20200307, peanut20201207 and senor20201119 are depletion
 sessions whose trial parsing is also incomplete: they are `DEPLETION_TASK`, so
 `NO_TRIAL_INTERVALS` holds for 8 of the 12 sessions with incomplete trial parsing.
+peanut20201124 02_r1, peanut's first-exposure epoch, has no parsed trials either: it
+is `FIRST_EXPOSURE`, and the session's other epochs are `NO_TRIAL_INTERVALS`.
 An epoch the artifact run has read is populated, so `PENDING_POPULATE` no longer
 holds for it.
 
@@ -62,12 +64,15 @@ only in part, and its re-ingestion is blocked.
 An animal's first-exposure session is its first spatial-bandit run session: p(R) of
 1 at all six ports for 100 trials, then 0.5 at all six for the next 100 (Comrie et
 al. 2024, bioRxiv, doi:10.1101/2024.09.23.613567, Methods). The register's
-`first_exposure` column marks it, one epoch per animal, whatever the epoch's status
+`first_exposure` column marks it, one epoch per animal
 (`epoch_register.first_exposure_epochs()` reads it); each marked row's evidence says
-what showed it. The listed first-exposure session of the rule is wilbur20210326,
-admitted by `FIRST_EXPOSURE_DESCRIPTIONS` in `data_loaders/constants.py`: only its
-session description, "Spatial bandit task (regular) - exploration session", needs
-the allowlist.
+what showed it. Every marked epoch is excluded for `FIRST_EXPOSURE`, and only a
+marked epoch has that reason: the task has no bandit structure there, and the paper
+analyzes one cohort throughout (project lead, 2026-12-01). The epochs of the same
+day after it (j16's 20210706 04_r2 to 12_r6) are analyzed. wilbur20210326 is still
+listed by `get_epoch_info` through `FIRST_EXPOSURE_DESCRIPTIONS` in
+`data_loaders/constants.py` (its session description, "Spatial bandit task (regular)
+- exploration session", needs the allowlist); the register excludes its one epoch.
 
 ## Statuses
 
@@ -85,6 +90,7 @@ the allowlist.
 | `NO_NWB` | excluded | No NWB file in either raw store and no Spyglass entry: there are no data. |
 | `NO_RUN_EPOCH` | excluded | The session's NWB file holds no run epoch. |
 | `DEPLETION_TASK` | excluded | A depletion session: a decaying reward schedule, a task variant, not the regular spatial bandit. |
+| `FIRST_EXPOSURE` | excluded | The animal's first-exposure session: every port pays with certainty for 100 trials, then with probability 0.5 for 100, so the task has no bandit structure; left out of the paper's cohort (project lead, 2026-12-01). |
 | `NOT_INGESTED` | excluded | The session is not (fully) ingested in Spyglass. |
 | `NO_TRIAL_INTERVALS` | excluded | Trial parsing failed: the epoch has no `noPrePostTrialTimes` interval. |
 | `PENDING_POPULATE` | pending | A decode input is missing from Spyglass and a planned populate adds it; analyzed once its decodes exist and its entry is updated. |
@@ -97,12 +103,13 @@ the allowlist.
 <!-- BEGIN GENERATED: counts -->
 | status | reason | entries |
 |---|---|---|
-| analyzed | — | 242 |
+| analyzed | — | 238 |
 | excluded | `NO_NWB` | 3 |
 | excluded | `NO_RUN_EPOCH` | 1 |
 | excluded | `DEPLETION_TASK` | 238 |
+| excluded | `FIRST_EXPOSURE` | 5 |
 | excluded | `NOT_INGESTED` | 15 |
-| excluded | `NO_TRIAL_INTERVALS` | 42 |
+| excluded | `NO_TRIAL_INTERVALS` | 41 |
 | excluded | `MISSING_INPUT` | 3 |
 | excluded | `SUSTAINED_NOISE` | 13 |
 | **total** | | **557** |
@@ -111,12 +118,12 @@ An entry is one run epoch, except the 4 session-wide `*` entries of sessions wit
 
 | animal | analyzed | pending |
 |---|---|---|
-| chimi | 46 | 0 |
-| j16 | 58 | 0 |
+| chimi | 45 | 0 |
+| j16 | 57 | 0 |
 | peanut | 44 | 0 |
-| senor | 49 | 0 |
-| wilbur | 45 | 0 |
-| **all** | **242** | **0** |
+| senor | 48 | 0 |
+| wilbur | 44 | 0 |
+| **all** | **238** | **0** |
 <!-- END GENERATED: counts -->
 
 Of the 91 `NWB_FILES`, 46 are depletion sessions. The other 45 hold every analyzed
@@ -356,12 +363,16 @@ entry. A literal `|` inside a cell is written `\|`.
 | wilbur20210413_.nwb | 02_r1, 04_r2, 06_r3, 08_r4, 10_r5 | excluded | `DEPLETION_TASK` | Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80. |
 | wilbur20210414_.nwb | 02_r1, 04_r2, 06_r3, 08_r4, 10_r5 | excluded | `DEPLETION_TASK` | Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80. |
 | wilbur20210415_.nwb | 02_r1, 04_r2, 06_r3, 08_r4, 10_r5 | excluded | `DEPLETION_TASK` | Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80. |
+| chimi20200212_.nwb | 02_r1 | excluded | `FIRST_EXPOSURE` | First-exposure session (200 trials, p(R) 100% then 50%): the StateScript log switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100); qvals_table task_reward_probability_port_0-5 is 1.0 at all six ports for trials 0-99 and 0.5 for trials 100-199; rig file chimi_20200212_beh1_100all50all.py. |
+| j1620210706_.nwb | 02_r1 | excluded | `FIRST_EXPOSURE` | First-exposure session (200 trials, p(R) 100% then 50%). |
+| peanut20201124_.nwb | 02_r1 | excluded | `FIRST_EXPOSURE` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. First-exposure session (p(R) 100% then 50%): the trials were not parsed, so the schedule comes from the StateScript log, which switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100, totalRewards 100), and the rig file peanut_20201124_beh1_100all50all.py. |
+| senor20201027_.nwb | 02_r1 | excluded | `FIRST_EXPOSURE` | First-exposure session (200 trials, p(R) 100% then 50%). |
+| wilbur20210326_.nwb | 03_r1 | excluded | `FIRST_EXPOSURE` | First-exposure session (200 trials, p(R) 100% then 50%): the StateScript log switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100); qvals_table task_reward_probability_port_0-5 is 1.0 at all six ports for trials 0-99 and 0.5 for trials 100-199; rig file wilbur_20210326_beh1_100all_50all.py. |
 | wilbur20210401_.nwb | 02_r1, 04_r2, 06_r3, 08_r4, 10_r5, 12_r6, 14_r7, 16_r8 | excluded | `NOT_INGESTED` | Partly ingested, and re-ingestion is blocked. The raw NWB (/nimbus/nwb/raw2/wilbur20210401.nwb) is a regular session with 8 run epochs, but Spyglass holds only its Nwbfile row (no Session, IntervalList or trials) and its tracked copy /stelmo/nwb/raw/wilbur20210401_.nwb is missing. Blocked: re-ingestion needs a destructive reinsert (or a hash-identical regenerated copy), Comrie's alison_behav trial parsing, and a refit of Comrie's RL model, without which wilbur's q-value coverage falls below the 90 % gate (populate_report.md B1-B3). |
 | wilbur20210416_.nwb | 02_r1, 04_r2, 06_r3, 08_r4, 10_r5, 12_r6, 14_r7 | excluded | `NOT_INGESTED` | Never ingested (Spyglass Session: 0 rows). Its raw NWB (/stelmo/nwb/raw/wilbur20210416.nwb) session_description is 'Spatial bandit task (regular) - after depletion', the session run after the depletion block, which get_epoch_info would not admit by its description even if it were ingested. |
 | chimi20200215_.nwb | 02_r1, 04_r2, 06_r3, 07_r3 | excluded | `NO_TRIAL_INTERVALS` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. |
 | chimi20200219_.nwb | 02_r1, 04_r2, 06_r3 | excluded | `NO_TRIAL_INTERVALS` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. |
 | chimi20200226_.nwb | 02_r1, 04_r2, 06_r3 | excluded | `NO_TRIAL_INTERVALS` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. |
-| peanut20201124_.nwb | 02_r1 | excluded | `NO_TRIAL_INTERVALS` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. First-exposure session (p(R) 100% then 50%): the trials were not parsed, so the schedule comes from the StateScript log, which switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100, totalRewards 100), and the rig file peanut_20201124_beh1_100all50all.py. |
 | peanut20201124_.nwb | 04_r2, 06_r3, 07_r4, 09_r5 | excluded | `NO_TRIAL_INTERVALS` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. |
 | peanut20201130_.nwb | 02_r1, 04_r2, 06_r3, 08_r4, 10_r5, 12_r6, 14_r7, 16_r8 | excluded | `NO_TRIAL_INTERVALS` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. |
 | senor20201029_.nwb | 02_r1, 04_r2, 06_r3, 08_r4, 10_r5 | excluded | `NO_TRIAL_INTERVALS` | Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. |
