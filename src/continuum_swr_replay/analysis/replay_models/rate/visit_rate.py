@@ -111,10 +111,12 @@ predict.
 
 The event history (B5 and B6, :mod:`.event_history`): a bin's past events
 are the analyzed events of its visit that ended at or before its first
-at-risk instant (``risk_start_s``: its left edge, or the end of an event
-ongoing there), within 5 s, each lag from the event's end to that instant;
-B5 adds a curve over ``log(lag + c)`` (``c`` the setting
-``history_axis_constant_s``) from each past event of the same kind's end,
+at-risk instant (``risk_start_s``: its left edge, or the end of the dead time
+after an event ongoing there), within 5 s, each lag from the event's end to
+that instant (so at least the dead time, ``event_history.MIN_LAG_S``); B5
+adds a curve over ``log(lag + c)`` (``c`` the setting
+``history_axis_constant_s``) from ``MIN_LAG_S`` to 5 s, from each past event
+of the same kind's end,
 summed over those events and held at zero at 5 s, and B6 the same for the
 other kind. The cohort step joins each bin's lags
 (:func:`.event_history.history_columns`).

@@ -30,6 +30,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     reward_effect_curves,
     unit_estimands,
 )
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
 from tests.support._event_history_simulation import (
     DIP,
     EXCITATION,
@@ -184,7 +185,8 @@ def test_the_rows_are_the_two_kinds_counted_starts() -> None:
 
 def test_a_bin_with_two_starts_gives_two_rows() -> None:
     """Hand case, bins of 15 ms from 10 s: two SWR starts in the bin 10.300
-    to 10.315 s, an SWR and a No SWR start in the bin 10.600 to 10.615 s, and
+    to 10.315 s, an SWR and a No SWR start in the bin 10.600 to 10.615 s
+    (each second start 5 ms after the first event's end, past its dead time), and
     one No SWR start alone at 11.001 s (in the bin from 10.990 s). Each start is a row, of its kind,
     with its bin's columns."""
     session = session_tables(
@@ -194,9 +196,9 @@ def test_a_bin_with_two_starts_gives_two_rows() -> None:
         [False],
         [
             (10.301, 10.303, True, 0),
-            (10.305, 10.312, True, 0),
+            (10.308, 10.312, True, 0),
             (10.601, 10.603, False, 0),
-            (10.605, 10.610, True, 0),
+            (10.608, 10.610, True, 0),
             (11.001, 11.05, False, 0),
         ],
     )
@@ -247,19 +249,21 @@ def test_an_event_in_the_bin_where_rew_becomes_1_has_rew_0() -> None:
     assert len(rows[eh.OTHER_KIND_LAGS].iloc[1]) == 0
 
 
-def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_lag_0() -> None:
+def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_the_dead_time() -> (
+    None
+):
     """The history is read at the start bin's first at-risk instant. An SWR
     event from 10.290 to 10.305 s is ongoing at the left edge of the bin
-    10.300 to 10.315 s and ends inside it; a No SWR event starts at 10.308 s
+    10.300 to 10.315 s and ends inside it; a No SWR event starts at 10.311 s
     in that bin. The No SWR event's row has the SWR event as a past event at
-    lag 0 (its bin's first at-risk instant is 10.305 s); ``rew`` and the
-    clocks stay the bin's."""
+    the lag of the dead time (its bin's first at-risk instant is 10.307 s,
+    the end of the dead time); ``rew`` and the clocks stay the bin's."""
     session = session_tables(
         KEY,
         [10.0],
         [14.0],
         [False],
-        [(10.29, 10.305, True, 0), (10.308, 10.35, False, 0)],
+        [(10.29, 10.305, True, 0), (10.311, 10.35, False, 0)],
     )
     cohort = ek.kind_cohort_rows(
         session.stop_table,
@@ -271,11 +275,62 @@ def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_lag_0() -> None
     assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
     np.testing.assert_allclose(rows["bin_start_s"], [10.285, 10.3], atol=1e-9)
     second = rows.iloc[1]
-    np.testing.assert_allclose(second["risk_start_s"], 10.305, atol=1e-9)
-    np.testing.assert_allclose(second[eh.SAME_KIND_LAGS], [0.0], atol=1e-9)
+    np.testing.assert_allclose(second["risk_start_s"], 10.307, atol=1e-9)
+    np.testing.assert_allclose(second[eh.SAME_KIND_LAGS], [eh.MIN_LAG_S], atol=1e-9)
+    assert eh.MIN_LAG_S == NON_LOCAL_DEAD_TIME_S
     assert len(second[eh.OTHER_KIND_LAGS]) == 0
     bin_of = cohort.design_rows.set_index("bin_start_s")
     assert second[vr.ARRIVAL] == bin_of.loc[second["bin_start_s"], vr.ARRIVAL]
+
+
+def test_the_lags_start_at_the_dead_time_and_every_row_has_the_blocked_exposure() -> (
+    None
+):
+    """On a drawn session with an excitation (many short gaps): every lag of
+    every bin, of either kind, is at least the dead time (the lower end of the
+    history curves' axis, ``event_history.MIN_LAG_S``) and the dead time is
+    reached (the bins where an event's dead time ends). The exposure of every
+    bin is its length less the time of the events and of the dead time after
+    each, ``[start, end + dead time)``, computed here bin by bin from the
+    events; the SWR rate, the No SWR rate and the kind model (each of its
+    event rows by its bin) read that same exposure."""
+    planted = Planted(self_kernel={"SWR": EXCITATION, "No SWR": EXCITATION})
+    session = simulate_session(KEY, n_visits=40, seed=11, planted=planted)
+    swr = vr.cohort_rows(
+        session.stop_table,
+        session.events,
+        session.port_experiences,
+        kind="SWR",
+        excluded_intervals=session.excluded_intervals,
+    ).rows
+    no_swr = vr.cohort_rows(
+        session.stop_table,
+        session.events,
+        session.port_experiences,
+        kind="No SWR",
+        excluded_intervals=session.excluded_intervals,
+    ).rows
+    kind = _kind_cohort([session])[KEY].rows
+    lags = np.concatenate(
+        [eh.flat(rows[c])[0] for rows in (swr, no_swr) for c in eh.LOG_COLUMNS]
+    )
+    assert lags.size > 1000
+    assert lags.min() == pytest.approx(NON_LOCAL_DEAD_TIME_S, abs=1e-9)
+    assert (lags >= eh.MIN_LAG_S).all()
+    # the exposure by hand: each bin less the overlap of every blocked time
+    start = session.events["event_start_s"].to_numpy()
+    end = session.events["event_end_s"].to_numpy() + NON_LOCAL_DEAD_TIME_S
+    left = swr["bin_start_s"].to_numpy()[:, None]
+    right = swr["bin_end_s"].to_numpy()[:, None]
+    blocked = np.clip(np.minimum(right, end) - np.maximum(left, start), 0, None)
+    by_hand = (right - left)[:, 0] - blocked.sum(axis=1)
+    np.testing.assert_allclose(swr[vr.EXPOSURE], by_hand, rtol=0, atol=1e-9)
+    np.testing.assert_array_equal(swr[vr.EXPOSURE], no_swr[vr.EXPOSURE])
+    of_bin = swr.set_index("bin_start_s")[vr.EXPOSURE]
+    np.testing.assert_array_equal(
+        kind[vr.EXPOSURE], of_bin.loc[kind["bin_start_s"]].to_numpy()
+    )
+    assert len(kind) == swr[vr.RESPONSE].sum() + no_swr[vr.RESPONSE].sum()
 
 
 def test_a_kind_other_than_the_kind_models_is_refused() -> None:
@@ -975,8 +1030,8 @@ def test_the_records_hold_the_row_count_identity_and_the_readings_count_events()
 
 #: mgcv's fit of :func:`mgcv_unit` (``gam(is_swr ~ ..., family = binomial,
 #: method = "REML")``, R 4.5.3, mgcv 1.9-4, the ``csr-mgcv`` environment),
-#: written by ``.claude/research/2026-11-20-regression-prototypes/rate_event_kind/
-#: compare_kind_to_mgcv.py``.
+#: written by ``data/make_mgcv_fixtures.py kind`` (the command is in the
+#: fixture's ``made_by``).
 MGCV = Path(__file__).parent / "data" / "mgcv_event_kind.json"
 
 #: The model of the comparison: B6 without the reward-effect curve, whose
@@ -1003,33 +1058,44 @@ MGCV_MODEL = vr.SeriesModel(
 )
 
 
-def mgcv_unit() -> dict[tuple, vr.CohortRows]:
-    """One synthetic unit (one animal, two days) for the mgcv comparison."""
+def mgcv_unit(seed: int) -> dict[tuple, vr.CohortRows]:
+    """One synthetic unit (one animal, two days) for the mgcv comparison; the
+    seed is the fixture's (``seed`` in :data:`MGCV`)."""
     planted = Planted(
         log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.6)},
         self_kernel={"SWR": DIP},
         cross_kernel={"SWR": EXCITATION},
     )
     sessions = _sessions(
-        planted, {"SWR": 0.7, "No SWR": -0.3}, seed=9, n_visits=100, gap_s=(5.0, 15.0)
+        planted,
+        {"SWR": 0.7, "No SWR": -0.3},
+        seed=seed,
+        n_visits=100,
+        gap_s=(5.0, 15.0),
     )
     return _kind_cohort(sessions)
 
 
 @pytest.mark.slow
 def test_the_kind_model_matches_mgcv() -> None:
-    """Outside check, on one synthetic unit (1,014 events): the shared
-    fitter's REML fit of the kind model and mgcv's give the same edf of each
-    curve (to 1e-3), the same ``rew`` coefficient and standard error (to
-    1e-5), and the same history curves and standard errors on their grid (to
-    1e-5 and 1e-4 relative). When the fixture was made the differences were
-    at most 3e-5 (an edf), 7e-7 (``rew``) and 3e-7
-    (a curve). REML makes the arrival curve a straight line on the log axis
-    there (edf 1; mgcv warns that its outer iteration did not converge as its
-    penalty grows without bound, and records ``converged`` false)."""
+    """Outside check, on one synthetic unit (1,030 event rows, the seed in
+    the fixture): the shared fitter's REML fit of the kind model and mgcv's
+    give the same edf of each curve (to 1e-3), the same ``rew`` coefficient
+    and standard error (to 1e-5), and the same history curves and standard
+    errors on their grid (to 1e-5 and 1e-4 relative). The fixture's script
+    tries seeds from 9 until the two agree and records, for each seed tried,
+    mgcv's REML score where its search stopped and at our penalties; when the
+    fixture was made again on the decode-grid draws the first seed, 9,
+    agreed (mgcv's score 598.87738 at its stop and at our penalties; the edf
+    differed by at most 2e-5). REML makes the leaving curve a straight line
+    on the log axis there (edf 1; mgcv warns that its outer iteration did not
+    converge as its penalty grows without bound, and records ``converged``
+    false)."""
     reference = json.loads(MGCV.read_text())
     fit = _converged(
-        ek.fit_event_kind(mgcv_unit(), model=MGCV_MODEL, settings=ANIMAL_FIT)
+        ek.fit_event_kind(
+            mgcv_unit(reference["seed"]), model=MGCV_MODEL, settings=ANIMAL_FIT
+        )
     )
     (record,) = fit.records
     assert record.n_rows == reference["n_rows"]
