@@ -51,6 +51,18 @@ tested together in one model with the trial number
 well's arm), ASK-1 (lead: "Move them": the ContFrag SWR- and MUA-sourced events are two more event sources of
 this runner), C14.
 
+**Decided at this phase** (design, twenty-eighth round): the lead's words, 2026-11-23, 18:17: "do option
+B". The rest of this paragraph is the author's reading and text, not the lead's words. The recency curve
+and the never-visited indicator cover the other leaf arms only; the role terms carry everything for the
+current and previous arms (every current-arm row has recency 1 trial and every previous-arm row 2); Q5a
+reads the curve at its two points among other leaf arms. The author proposes that the paper says that Q3a
+and Q3b compare with an average other leaf arm, and that in this task "current arm" cannot be separated
+from "most recently visited arm". What was shown before the decision includes two limits (simulation,
+`content_decisions/recency_options/REPORT.md`): with recency alone planted the current-arm term comes
+back +1.12 to +1.17, as a true role effect would, so neither option tells the two apart; and Q5a (planted
++0.50) is +0.50 to +0.51 at prior SD 8 with a flexible curve, +0.64 to +0.67 at SD 2 and +0.33 to +0.40 at
+the stiff penalty. The setting `recency_rows`, built to inform the decision, is removed.
+
 **Questions for the lead at this phase** (calls of the plan's author, not decided; ask before the first
 real fit and state the answers in `docs/regression_models.md`):
 
@@ -63,6 +75,19 @@ real fit and state the answers in `docs/regression_models.md`):
 - The declared penalty of each per-session smooth term (gate item 2 below): the rule is decided (design,
   seventeenth round); the values found on this model's rows, with the targets, go to the lead with the
   gate's results.
+- (**call**, 2026-11-23; the author's call, under review: it departs from section 4.7 of the design, and
+  the lead has not approved it. Nothing reads its result yet, and its measure uses weights at the fitted
+  values, so dropping sessions by it would select on the response.) The collinearity rule of a tested
+  coefficient is measured on the penalized problem:
+  the information at the fit plus the smooths' declared penalties, the weak penalties left out
+  (`role_content.tested_coefficient_collinearity`). On the likelihood's information alone `role[current]`
+  failed in 87 % of the recency simulation's session fits (R^2 0.9999994; `content_decisions/
+  recency_options/REPORT.md`, 40 sessions under option B) while the fits recovered it (the content
+  validation's part 2, a different run on 40 sessions, found 90 %):
+  each by-role smooth's sum-to-zero constraint is computed on the scale rows, so in a session that does
+  not see one of its basis functions the curve's columns hold the role's indicator, and only the curve's
+  penalty fixes that direction (the weak penalties do not). Evidence and the remaining failures (arm
+  effects concentrated on few arms): `content_validation/REPORT.md` in the scratch folder, part 2.
 
 **Gate before any real fit: the uncertainty simulations.** Two semi-synthetic studies on the real data
 structure, in scratch (`/cumulus/edeno/continuum-swr-replay/.claude/research/2026-11-20-regression-prototypes/proto_uncertainty_measures/`):
@@ -115,7 +140,8 @@ identifiability test" below), since scratch is not kept.
   other_leaf, trunk; exclusive; the previous role only when it differs from the current) -> drop rows with a
   missing covariate in the cohort step (counted per kind) -> terms:
   `Category(arm)` (arm fixed effects) + `Category(role)` + `Smooth(reward_fraction, 0, 1, 6, by=role)` +
-  `Slope(value, by=role)` + `Smooth(log_recency, log 1, log 200)` on leaf rows + never-visited indicator +
+  `Slope(value, by=role)` + `Smooth(log_recency, log 1, log 200)` and the never-visited indicator on the
+  other-leaf rows only (design, twenty-eighth round: the lead, 2026-11-23, 18:17, "do option B") +
   `Smooth(u, 0, 3)` for the current role (Q7b). The three `Smooth` terms are P-splines at declared
   fixed log penalties (gate item 2); their ranges stay. Two variants per model: length-unadjusted, and
   length-adjusted (every role term and role slope interacting with `log(duration) - L0`, `L0` the pooled

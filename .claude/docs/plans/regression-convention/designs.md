@@ -327,16 +327,23 @@ Per session and kind, one row per (event, candidate arm), all nine arms (lead's 
 - Leaf-arm covariates by role (current, previous, other_leaf): the reward fraction over the last ten visits
   enters as a **penalized smooth per role** (lead, 2026-11-20: a curved reward effect belongs to Q4, not to an
   uncertainty test), over `[0, 1]` with 6 basis functions (call; the fraction takes the values k/10, so a
-  small basis); value (beta-belief mean) as one slope per role. Trunk rows carry none (set to 0, with the
-  trunk role absorbing the level). Q4a, the "slope" of the current arm's share on its reward fraction, is
+  small basis); value (beta-belief mean) as one slope per role. Trunk rows carry none (set to 0). The trunk
+  role has no column of its own: it holds exactly on the trunk arms, whose arm effects carry its level. Q4a, the "slope" of the current arm's share on its reward fraction, is
   then a linear functional of the smooth: `f(m + sd/2) - f(m - sd/2)`, `m` and `sd` the pooled mean and SD
   of the fraction on current-arm rows (call), so it stays a change per pooled SD with an exact variance.
   That reading of Q4a is a call to confirm with the lead at [Phase 6a](phase-6a-content-models.md).
 - The reward-fraction smooth per role, the recency smooth and the current role's smooth of `u` are
   per-session smooth terms: P-splines at declared fixed log penalties, each set on the content model's own
   rows by a target median edf and a simulation (above, "Smooth terms and bases").
-- Recency: a smooth of `log(trials since last visit)` on leaf rows, not centered within the event (lead:
-  absolute recency), with the never-visited indicator; recency is clamped at 200 trials. The shipped
+- Recency: a smooth of `log(trials since last visit)` on the other-leaf rows only, not centered within the
+  event (lead: absolute recency), with the never-visited indicator on the same rows; recency is clamped at
+  200 trials. The rows are decided (design, twenty-eighth round; the lead's words, 2026-11-23, 18:17: "do
+  option B"). The author's reading, not the lead's words: the current arm is always 1 trial since its last
+  visit and the previous arm 2, so the role terms carry everything for them, and Q3a and Q3b compare with
+  an average other leaf arm; "current arm" cannot be separated from "most recently visited arm" in this
+  task, and the author proposes that the paper says so. Under this option the current-arm term cannot tell
+  recency alone from a role effect, and the recency test Q5a moves with the settings (design,
+  twenty-eighth round). The shipped
   within-event centering (`behavior/covariates/history/visit_recency.py:23`) is not used.
 - Q7b: a smooth of time until leaving (`u` at the event start) for the current role, per kind.
 - Length-adjusted comparison of kinds: every role slope and role category also interacts with

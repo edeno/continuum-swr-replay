@@ -32,7 +32,9 @@ level is ``other_leaf``, so a role's contrast against another leaf arm is its
 own coefficient (``role[current]``); a smooth or a slope fitted for one role
 carries ``:role=<level>``. The clock of the content models' leaving curve is
 ``time_until_visit_end_s`` (until the final poke-out); recency is
-``log_trials_since_last_visit``.
+``log_trials_since_last_visit``, a smooth on the other-leaf rows only (the
+current arm is always 1 trial since its last visit and the previous arm 2, so
+on their rows a recency curve is their role level).
 
 Models: ``role_content`` (content on nine arms by arm role:
 role category, reward-fraction smooth per role, value slope per role, recency
@@ -170,7 +172,7 @@ category. No declared contrast reads one. The rate series has no declared
 test; its baseline is ``rate.visit_rate.BASELINE``."""
 
 _LEAVING = "s(time_until_visit_end_s)"
-_RECENCY = "s(log_trials_since_last_visit)"
+_RECENCY = "s(log_trials_since_last_visit):role=other_leaf"
 
 ESTIMANDS: tuple[Estimand, ...] = (
     Estimand(
