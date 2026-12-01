@@ -375,3 +375,21 @@ def test_the_variance_inflation_factor_of_an_r2() -> None:
     assert vif(0.0) == 1.0
     assert vif(1.0 - RANK_TOL / 2) == np.inf
     assert np.isnan(vif(np.nan))
+
+
+def test_range_of_a_matrix_the_divide_and_conquer_svd_refuses():
+    """A finite, rank-deficient reduced design of a real kind-model fit (161 by
+    160, rank 115, entries down to 1e-28): LAPACK's divide-and-conquer SVD
+    with vectors does not converge on it on some machines, the plain driver
+    does. The range must come back either way, orthonormal and of that rank."""
+    from pathlib import Path
+
+    from continuum_swr_replay.analysis.regression.collinearity import _range
+
+    M = np.load(Path(__file__).parent / "data" / "range_svd_not_converged.npy")
+    assert np.isfinite(M).all()
+    basis = _range(M)
+    assert basis.shape == (161, 115)
+    np.testing.assert_allclose(basis.T @ basis, np.eye(115), atol=1e-10)
+    # the basis spans the columns of M: projecting M on it loses nothing
+    np.testing.assert_allclose(basis @ (basis.T @ M), M, atol=1e-8)

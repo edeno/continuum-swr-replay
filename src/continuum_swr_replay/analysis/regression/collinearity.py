@@ -41,6 +41,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 import numpy as np
+import scipy.linalg
 
 from .likelihoods import GroupedSoftmax, Likelihood
 from .reml import _positions
@@ -187,10 +188,18 @@ def _range(M: np.ndarray) -> np.ndarray:
     """An orthonormal basis of the range of ``M``, its singular values above
     ``RANK_TOL`` times the largest: the other terms of a session can hold
     columns that are zero there (a smooth's basis functions beyond the
-    session's values), which add no direction."""
+    session's values), which add no direction.
+
+    NumPy's SVD is LAPACK's divide-and-conquer driver, which does not converge
+    on some finite, rank-deficient matrices (two reduced designs of the real
+    kind-model fits, 2026-12-01); the plain driver does, so it is used when
+    the first one refuses."""
     if M.shape[1] == 0:
         return M[:, :0]
-    U, singular, _ = np.linalg.svd(M, full_matrices=False)
+    try:
+        U, singular, _ = np.linalg.svd(M, full_matrices=False)
+    except np.linalg.LinAlgError:
+        U, singular, _ = scipy.linalg.svd(M, full_matrices=False, lapack_driver="gesvd")
     return U[:, singular > np.sqrt(RANK_TOL) * max(singular[0], 0.0)]
 
 
