@@ -68,6 +68,8 @@ FRAME_COUNTS = {"swr": 3, "non_swr": 5, "total": 8}
 """The decode frames' event counts by SWR overlap that agree with
 ``figure02_events``'s overlap classes."""
 
+pytestmark = pytest.mark.usefixtures("paper_figure_style")
+
 
 @pytest.fixture
 def figure02(offline):

@@ -31,6 +31,8 @@ from tests.support._figure02_tables import (  # noqa: E402
 )
 from tests.support._tetrode_holdout_tables import run_table  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("paper_figure_style")
+
 TRIAL_FOLD_SETTINGS = {"n_folds": 5, "fold_design": "trials"}
 MARGINS = {0.1: [0.022, 0.019, 0.026, 0.030, 0.021]}
 MARGINS[0.25] = list(np.asarray(MARGINS[0.1]) - 0.001)
@@ -251,7 +253,7 @@ def test_the_layout_settles_in_the_font_of_a_machine_without_arial():
 
 
 @pytest.fixture(scope="module")
-def drawn():
+def drawn(paper_figure_style):
     """The figure drawn once from :func:`_statistics`, for the tests that only
     read it."""
     fig = figure.generate_figure(_statistics())

@@ -16,6 +16,8 @@ from continuum_swr_replay.analysis.detection.simulated_run import (  # noqa: E40
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from scripts.figures import generate_figure01 as figure  # noqa: E402
 
+pytestmark = pytest.mark.usefixtures("paper_figure_style")
+
 
 @pytest.fixture(scope="module")
 def sim() -> DecodedSimulation:
@@ -24,7 +26,6 @@ def sim() -> DecodedSimulation:
 
 
 @pytest.mark.slow
-@pytest.mark.usefixtures("paper_figure_style")
 class TestFigure:
     def test_the_figure_draws_its_panels_inside_the_journals_limits(self, sim):
         """The lettered panels of the question list's Figure 1, with no text or

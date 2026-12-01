@@ -35,6 +35,8 @@ _SPEC = importlib.util.spec_from_file_location(
 figure05 = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(figure05)
 
+pytestmark = pytest.mark.usefixtures("paper_figure_style")
+
 
 def _one_session(frame):
     """``frame``'s units, all in one session of one animal."""
@@ -195,15 +197,16 @@ def _synthetic_inputs(non_swr_peak=1.6, n_units=150):
 
 
 @pytest.fixture
-def paper_style(paper_figure_style):
-    """The style the figure is saved in, in a font every host has.
+def paper_style():
+    """The paper style in a font every host has.
 
     The style asks for Arial first and falls back to DejaVu Sans, so the drawn
     text depends on the host's fonts. DejaVu Sans ships with matplotlib and is
     the wider of the two: a layout that clears it clears Arial, and the test no
     longer depends on what is installed.
     """
-    matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+    with matplotlib.rc_context({"font.sans-serif": ["DejaVu Sans"]}):
+        yield
 
 
 @pytest.fixture

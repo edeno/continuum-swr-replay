@@ -80,6 +80,7 @@ NO_PROCESSED_DATA_ROOT.write_text(
 )
 os.environ[PROCESSED_DATA_DIR_ENV] = str(NO_PROCESSED_DATA_ROOT)
 
+import matplotlib  # noqa: E402
 import networkx as nx  # noqa: E402
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
@@ -221,6 +222,33 @@ def real_data_sees_the_configured_artifact_run(
     from continuum_swr_replay import paths
 
     monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", no_configured_artifact_run)
+
+
+# ============================================================================
+# The matplotlib style
+# ============================================================================
+
+
+@pytest.fixture(scope="session", autouse=True)
+def matplotlib_defaults_after_collection():
+    """The tests start in matplotlib's default style, whatever was imported.
+
+    A figure script sets its style when it is imported, for the rest of the
+    process, and collecting the suite imports many of them: without this, a
+    test draws in the style of whichever script was collected last, so it can
+    pass alone and fail in the whole suite, or the reverse. Session scope, so
+    the module-scoped fixtures that draw a figure start from the defaults too.
+    A test of a paper figure asks for the paper style
+    (``paper_figure_style``, ``tests/scripts/figures/conftest.py``).
+    """
+    matplotlib.rcdefaults()
+
+
+@pytest.fixture(autouse=True)
+def matplotlib_style_restored():
+    """A style a test sets, or sets by importing a script, ends with the test."""
+    with matplotlib.rc_context():
+        yield
 
 
 # ============================================================================

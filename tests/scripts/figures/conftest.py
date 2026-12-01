@@ -44,17 +44,19 @@ def offline(monkeypatch):
         vars(data_loaders).pop("load_data", None)
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def paper_figure_style():
-    """The style a paper figure's script sets when it is imported, for one test.
+    """The style the paper figures are saved in, for a module's tests.
 
-    Each script sets its style at import, for the rest of the process, so a
-    figure a test draws is otherwise in the style of whichever script the suite
-    imported last: its sizes, line widths and layout engine are not the ones
-    the figure is saved in, and a layout check passes or fails for that reason.
+    A paper figure's script sets this style when it is imported, but the suite
+    starts every test in matplotlib's defaults (``tests/conftest.py``), so that
+    no test draws in a style another module's import left. A module that tests
+    a paper figure asks for the style by name
+    (``pytestmark = pytest.mark.usefixtures("paper_figure_style")``):
     ``set_figure_defaults("paper")`` resets rcParams and
     ``set_publication_style`` sets the paper figures' sizes and turns the
-    layout engine off; inside ``rc_context`` both are undone on exit.
+    layout engine off; inside ``rc_context`` both are undone when the module's
+    tests end.
     """
     with matplotlib.rc_context():
         set_figure_defaults(context="paper")
