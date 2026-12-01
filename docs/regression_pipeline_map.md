@@ -1494,7 +1494,7 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``).
 
-`Response`, `require_response_allowed`, `simulated_cohort`, `truth_path`, `models_of`, `Plan`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `run_stage`, `manifest`, `heldout_tag`, `stage_parser`, `add_heldout_arguments`, `start_stage`, `exit_on_failure`
+`Response`, `require_response_allowed`, `simulated_cohort`, `truth_path`, `models_of`, `Plan`, `analyzed_sessions`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `run_stage`, `manifest`, `heldout_tag`, `stage_parser`, `add_heldout_arguments`, `start_stage`, `exit_on_failure`
 
 ### `scripts/replay_models/rate/assess_rate_series.py`
 
