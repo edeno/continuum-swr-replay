@@ -10,7 +10,9 @@ THE DRAW (:func:`draw_response`). Each row's linear predictor is::
 
     baseline[session, arm]
       + ROLE_LEVELS[role] + u[day, role]                (current, previous)
+      + LENGTH_SLOPES[kind][role] * len                 (current, previous, trunk)
       + arrival_curve(t_arr) + leaving_curve(t_leave)   (current row)
+      + v[visit, arm]                                   (every row)
       + the scenario's planted question terms (:data:`EFFECTS`)
 
 and each event's expected shares are its softmax over the nine arms. The
@@ -24,6 +26,15 @@ shares are drawn about them by the calibrated noise
   ``1 / 9``). The real shares give nothing else.
 - ``u[day, role]`` is the day-level deviation of the role levels: one Normal
   draw per recording day, kind and role, of SD :data:`ROLE_DAY_SD`.
+- The role levels change with the event's ``len`` (the same products the
+  length-adjusted variant fits), by :data:`LENGTH_SLOPES`, always planted.
+- ``v[visit, arm]`` is the visit's deviation of the arm preferences: one
+  Normal draw per visit and arm, of SD :data:`VISIT_SD` of the kind, shared
+  by the visit's events (77 to 81 % of the real events share their visit with
+  another), always planted. It is not in the model, and its mean is zero:
+  it is part of the noise the validation's coverage measures (it also
+  shrinks the fitted values a little toward zero, as an unmodeled random
+  effect does in a logit).
 - Each curve is planted on the series' axis with its value held flat
   beyond the basis range (as the model's basis is), and centered over the
   animal's rows where it applies (so that at the animal unit a role level's
@@ -35,7 +46,8 @@ shares are drawn about them by the calibrated noise
   ``size / SD * deviation``, as the model reads it.
 
 THE RANDOM STREAMS: the day deviations from the seed, the animal, the day and
-the kind; each session's draws from the seed, the session and the kind. None
+the kind; each session's visit deviations and its draws from the seed, the
+session and the kind (two streams). None
 depends on the scenario, so two scenarios' data sets share their day
 deviations and their random numbers (common random numbers).
 
@@ -54,6 +66,13 @@ Where each value comes from:
   the current (previous) arm to its mean share on another leaf arm, less the
   mean bootstrap sampling variance of a day's ratio; the mean over the five
   animals; its root.
+- :data:`LENGTH_SLOPES` and :data:`VISIT_SD`: measured model-free on the same
+  table by the same command (``length_slopes.json``: per kind, in ten length
+  deciles, the log of the mean share of the current arm, of the previous arm
+  and of a trunk arm over that of another leaf arm, its slope over ``len``,
+  weighted by the bins' events; ``visit_sd.json``: the SD whose draw gives
+  the real share of successive events of one visit with their largest share
+  on the same arm, pooled over the animals).
 - :data:`ROLE_LEVELS`, the clock curves and the sizes of :data:`EFFECTS`:
   stated by the author, of plausible size (a log share ratio of 0.3 for each
   question term); none is an estimate of the real data.
@@ -78,7 +97,12 @@ from . import content_series_noise as cn
 from . import content_series_statistics as css
 
 __all__ = [
+    "ANY_VARIANT",
     "BASELINE_FLOOR",
+    "LENGTH_SLOPES",
+    "VARIANTS",
+    "VISIT_SD",
+    "visit_deviation",
     "EFFECTS",
     "MODERATE",
     "ROLE_DAY_SD",
@@ -108,6 +132,31 @@ ROLE_DAY_SD: dict[str, dict[str, float]] = {
     "SWR": {"current": 0.335, "previous": 0.192},
     "No SWR": {"current": 0.282, "previous": 0.291},
 }
+
+#: The change of each role level with ``len`` (log share ratio per unit of
+#: log duration), per kind: the role's level on a row is ``ROLE_LEVELS[role]
+#: + LENGTH_SLOPES[kind][role] * len`` (the trunk's, against another leaf
+#: arm, has no level of its own). Measured model-free on the real table
+#: (module docstring).
+LENGTH_SLOPES: dict[str, dict[str, float]] = {
+    "SWR": {"current": -0.858, "previous": -0.328, "trunk": -0.174},
+    "No SWR": {"current": -0.351, "previous": -0.238, "trunk": -0.657},
+}
+
+#: The SD of the visit's deviation of the arm preferences (log share ratio),
+#: per kind: ``u[visit, arm] ~ Normal(0, VISIT_SD**2)``, one per visit and
+#: arm, added to every event of the visit (module docstring). For SWR events
+#: it is 0: successive SWR events of one visit put their largest share on the
+#: same arm LESS often than independent draws do (0.141 real against 0.167
+#: drawn with no deviation), which no deviation shared by the visit gives.
+VISIT_SD: dict[str, float] = {"SWR": 0.0, "No SWR": 0.582}
+
+#: The two variants a truth is of: the models without the length terms
+#: (their role levels are averaged over the events' own lengths) and the
+#: length-adjusted ones (read at ``len = 0``); ``ANY_VARIANT`` for a reading
+#: the length terms do not change.
+VARIANTS: tuple[str, str] = ("unadjusted", "length_adjusted")
+ANY_VARIANT = "any"
 
 #: The floor of a baseline's mean share.
 BASELINE_FLOOR = 1e-3
@@ -427,14 +476,20 @@ def term_values(
     rows: pd.DataFrame, scenario: Scenario, context: AnimalContext
 ) -> dict[str, np.ndarray]:
     """Each part of the linear predictor on one session's rows (module
-    docstring), by name: ``baseline``, ``role``, ``day``, ``arrival``,
-    ``leaving`` and each planted key, shape ``(n_rows,)`` each."""
+    docstring), by name: ``baseline``, ``role``, ``length``, ``day``,
+    ``arrival``, ``leaving`` and each planted key (the visit's deviation is
+    drawn in :func:`draw_response`), shape ``(n_rows,)`` each."""
     key = tuple(str(rows[c].iloc[0]) for c in SESSION_COLUMNS)
     role = rows[cs.ROLE].to_numpy()
     deviation = context.day_deviation[key[1]]
     out = {
         "baseline": context.baselines[key][rows[cs.ARM].to_numpy(dtype=int)],
         "role": sum(ROLE_LEVELS[r] * (role == r) for r in ROLE_LEVELS),
+        "length": rows[cs.LEN].to_numpy(dtype=float)
+        * sum(
+            LENGTH_SLOPES[context.kind][r] * (role == r)
+            for r in LENGTH_SLOPES[context.kind]
+        ),
         "day": sum(deviation[r] * (role == r) for r in ROLE_LEVELS),
         "arrival": _centered("arrival", rows, context),
         "leaving": _centered("leaving", rows, context),
@@ -512,6 +567,17 @@ def expected_shares(
     return out
 
 
+def visit_deviation(rows: pd.DataFrame, *, seed: int, kind: str) -> np.ndarray:
+    """The visit's deviation of the arm preferences on one session's rows
+    (module docstring): ``v[visit, arm]``, shape ``(n_rows,)``, from the
+    session's own stream (the same in every scenario)."""
+    key = tuple(str(rows[c].iloc[0]) for c in SESSION_COLUMNS)
+    rng = np.random.default_rng([int(seed), _hash(*key), _hash(kind), 2])
+    visits, visit = np.unique(rows[cs.VISIT].to_numpy(dtype=float), return_inverse=True)
+    v = rng.normal(0.0, VISIT_SD[kind], (visits.size, len(ALL_ARMS)))
+    return v[visit, rows[cs.ARM].to_numpy(dtype=int)]
+
+
 def draw_response(
     sessions: Mapping[SessionKey, pd.DataFrame],
     scenario: Scenario | str,
@@ -550,6 +616,10 @@ def draw_response(
     for key in sorted(sessions):
         rows = sessions[key]
         p = expected[key].reshape(-1, len(ALL_ARMS))
+        if VISIT_SD[context.kind] > 0:
+            deviation = visit_deviation(rows, seed=seed, kind=context.kind)
+            eta = linear_predictor(rows, scenario, context) + deviation
+            p = _softmax(eta)
         log_length = rows[cs.LEN].to_numpy(dtype=float)[:: len(ALL_ARMS)]
         duration = np.exp(log_length + reference_log_duration)
         shares = cn.draw_shares(
@@ -579,7 +649,7 @@ def _unit_truth(
     planted = set(scenario.planted)
     out: list[dict] = []
 
-    def add(reading, name, values, points=(np.nan,), scale=""):
+    def add(reading, name, values, points=(np.nan,), scale="", **extra):
         for point, value in zip(np.ravel(points), np.ravel(values), strict=True):
             out.append(
                 {
@@ -588,6 +658,8 @@ def _unit_truth(
                     "scale": scale,
                     "point": float(point),
                     "truth": float(value),
+                    "variant": ANY_VARIANT,
+                    **extra,
                 }
             )
 
@@ -601,12 +673,31 @@ def _unit_truth(
     on_cur = sum(remainder(n) for n in ("arrival", "leaving", cs.DRIFT_KEY))
     on_oth = remainder(cs.RECENCY_KEY)
     values: dict[str, dict[str, float]] = {}
-    for role in ROLE_LEVELS:
-        level = ROLE_LEVELS[role] + np.mean(
-            [context.day_deviation[d][role] for d in days]
-        )
-        level += (on_cur if role == "current" else 0.0) - on_oth
-        values[f"role_{role}"] = dict.fromkeys(css.SCALES, level)
+    role = rows[cs.ROLE].to_numpy()
+    day_of = rows["session_date"].astype(str).to_numpy()
+    length = rows[cs.LEN].to_numpy(dtype=float)
+    for name in ROLE_LEVELS:
+        remainder_of_role = (on_cur if name == "current" else 0.0) - on_oth
+        slope = LENGTH_SLOPES[context.kind][name]
+        for variant in VARIANTS:
+            by_day = {}
+            for d in days:
+                level = ROLE_LEVELS[name] + context.day_deviation[d][name]
+                on = (role == name) & (day_of == d)
+                if variant == VARIANTS[0] and on.any():
+                    level += slope * float(length[on].mean())
+                by_day[d] = level + remainder_of_role
+            for scale in css.SCALES:
+                add(
+                    "values",
+                    f"role_{name}",
+                    np.mean(list(by_day.values())),
+                    scale=scale,
+                    variant=variant,
+                )
+            if len(days) > 1:
+                for d, level in by_day.items():
+                    add("day_levels", f"role_{name}", level, variant=variant, day=d)
     for estimand, key in (("rew:cur", cs.REW_X_CUR_KEY),):
         values[estimand] = dict.fromkeys(
             css.SCALES, EFFECTS[key] if key in planted else 0.0
@@ -630,6 +721,8 @@ def _unit_truth(
             level = float(_curve_of(key)(n).mean()) if key in planted else 0.0
         values[estimand] = dict.fromkeys(css.SCALES, level)
     for estimand in css.ESTIMANDS:
+        if estimand in ("role_current", "role_previous"):
+            continue
         for scale in css.SCALES:
             add("values", estimand, values[estimand][scale], scale=scale)
 
@@ -679,8 +772,9 @@ def _unit_truth(
 #: What every truth is the truth of (a column of :func:`truth_table`).
 TRUTH_OF = (
     "the planted linear predictor of the model with every planted term, read "
-    "at the unit; a role level is its planted level plus the mean of the "
-    "unit's recording days' deviations"
+    "at the unit; a role level is the unweighted mean over the unit's days "
+    "of the planted level plus the day's deviation (unadjusted models: plus "
+    "the length slope times the day's mean len of the role)"
 )
 
 
@@ -696,15 +790,22 @@ def truth_table(
     reading of ``content_series_statistics``, per unit of the fit.
 
     - ``values``: each estimand of ``content_series_statistics.ESTIMANDS``
-      on each scale of ``SCALES``. A role level is its planted level plus the
-      mean over the unit's recording days of their deviations (the lead's
-      R1: an animal's value is the mean of its day values), plus the unit's
-      mean of the centered curves on the current row (for ``role_current``)
-      less the unit's mean of the recency curve on the other-leaf rows (the
-      parts of the level that the model's curves, centered over the unit, do
-      not hold; zero at the animal unit). A slope is the planted slope per
-      raw unit, and that times the SD of its column over the unit's leaf
-      rows (a missing value at the unit's mean) per SD. A level after a
+      on each scale of ``SCALES``. A role level is the UNWEIGHTED mean over
+      the unit's recording days of the day's value (the lead's R1: an
+      animal's value is the mean of its day values, whatever their sizes).
+      A day's value is the planted level plus the day's deviation, plus the
+      unit's mean of the centered curves on the current row (for
+      ``role_current``) less the unit's mean of the recency curve on the
+      other-leaf rows (the parts of the level that the model's curves,
+      centered over the unit, do not hold; zero at the animal unit); and,
+      for the models without the length terms (``variant`` "unadjusted"),
+      plus the role's length slope times the mean ``len`` of the day's rows
+      of that role (to first order, what a level fitted without ``len``
+      takes of the planted length term at the events' own lengths). For the
+      length-adjusted variant (``variant`` "length_adjusted") the day's
+      value has no length part: it is read at ``len = 0``. A slope is the
+      planted slope per raw unit, and that times the SD over the unit's
+      leaf rows of its deviation within the event per SD. A level after a
       change is the mean of its planted curve over the unit's rows where it
       applies (NaN for a unit with none).
     - ``clock_curves`` (name the clock column, point s), ``drift_curves``
@@ -718,6 +819,12 @@ def truth_table(
       (not centered, as the model's lag curve is not).
     - ``count_effect_curves`` (name the count column): the level plus the
       curve, the planted curve itself, at each count.
+    - ``day_levels`` (name the role estimand; ``session_date`` the day), for
+      a unit of several days: each day's value above, of each variant, the
+      truth of ``content_series_statistics.day_levels``.
+
+    Every reading but the role levels and the day levels has ``variant``
+    "any" (the length terms do not change it, to first order).
 
     Parameters
     ----------
@@ -734,8 +841,10 @@ def truth_table(
     -------
     pd.DataFrame
         ``animal``, ``session_date``, ``epoch`` (``""`` for a part the unit
-        lacks), ``fit_by``, ``kind``, ``reading``, ``name``, ``scale`` (empty
-        for a curve), ``point`` (NaN for a value), ``truth``, ``truth_of``.
+        lacks; for a day level the day), ``fit_by``, ``kind``, ``variant``
+        (:data:`VARIANTS` or :data:`ANY_VARIANT`), ``reading``, ``name``,
+        ``scale`` (empty for a curve), ``point`` (NaN for a value),
+        ``truth``, ``truth_of``.
     """
     if isinstance(scenario, str):
         scenario = SCENARIOS[scenario]
@@ -750,7 +859,11 @@ def truth_table(
             days = sorted({k[1] for k in keys})
             fields = dict(zip(SESSION_COLUMNS, (*unit, "", "")[:3], strict=True))
             table = pd.DataFrame(_unit_truth(pooled, days, scenario, context, settings))
-            parts.append(table.assign(**fields, fit_by=fit_by, kind=context.kind))
-    columns = [*SESSION_COLUMNS, "fit_by", "kind", "reading", "name", "scale"]
-    out = pd.concat(parts, ignore_index=True)[[*columns, "point", "truth"]]
+            table = table.assign(**fields, fit_by=fit_by, kind=context.kind)
+            if "day" in table:
+                of_day = table["day"].notna().to_numpy()
+                table.loc[of_day, "session_date"] = table.loc[of_day, "day"]
+            parts.append(table)
+    columns = [*SESSION_COLUMNS, "fit_by", "kind", "variant", "reading", "name"]
+    out = pd.concat(parts, ignore_index=True)[[*columns, "scale", "point", "truth"]]
     return out.assign(truth_of=TRUTH_OF)

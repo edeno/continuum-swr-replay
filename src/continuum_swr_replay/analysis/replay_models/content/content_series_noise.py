@@ -119,15 +119,21 @@ class NoiseParameters:
 #: ``select_visit_context`` keeps by default in the 238 sessions the epoch
 #: register analyzes (36,738 No SWR, 29,787 SWR), about fit-free expected
 #: shares (each arm's mean share over the session's events of the kind in the
-#: role it has in the event, renormalized); 15,000 events per kind on the grid
-#: (seed 20261201). Command:
+#: role it has in the event, tilted by the role's length slope
+#: ``content_series_simulation.LENGTH_SLOPES`` and by one draw of the visit's
+#: deviation ``content_series_simulation.VISIT_SD``, renormalized); 15,000
+#: events per kind on the grid (seed 20261201). Command:
 #: ``.claude/research/2026-12-01-content-series-validation/calibrate_content_noise.py``
 #: (its ``calibration_outputs/calibration_<kind>.csv`` holds the table, real
 #: against one full draw). It reproduces every bin's three statistics within
-#: 0.03 but the sum of squares of SWR events of 0.1 s and longer (0.61 drawn,
-#: 0.57 real; 0.48 against 0.42 at 0.2 s and longer) and their share with three
-#: or more arms (0.51 against 0.45): the real long SWR events spread over more
-#: arms than any noise about length-free expected shares gives.
+#: 0.03 but those of SWR events of 0.1 s and longer: the sum of squares (0.61
+#: drawn, 0.57 real at 0.1 to 0.2 s; 0.49 against 0.42 at 0.2 s and longer)
+#: and the share with three or more arms at 0.1 to 0.2 s (0.50 against 0.45).
+#: Expected shares made from each session's, arm's, role's and length bin's
+#: own mean share leave the same gap (0.49 against 0.42), so no role level
+#: or length term closes it: the real long SWR events split their content
+#: more evenly over a few arms than a draw about any expected shares of this
+#: noise's form gives.
 CALIBRATED_NOISE: dict[str, NoiseParameters] = {
     "SWR": NoiseParameters(
         log_duration_knots=(
@@ -139,20 +145,20 @@ CALIBRATED_NOISE: dict[str, NoiseParameters] = {
             -1.3943,
         ),
         logit_pi=(
-            0.2773,
-            0.4623,
-            0.1705,
-            -0.4278,
-            -1.6553,
-            -3.2855,
+            0.1951,
+            0.4341,
+            0.1466,
+            -0.4484,
+            -1.7199,
+            -3.3843,
         ),
         log_concentration=(
-            -0.0406,
-            0.1090,
-            0.1902,
-            0.0250,
-            0.1891,
-            0.6253,
+            0.3367,
+            0.3592,
+            0.2955,
+            0.0245,
+            0.1167,
+            0.5673,
         ),
     ),
     "No SWR": NoiseParameters(
@@ -165,20 +171,20 @@ CALIBRATED_NOISE: dict[str, NoiseParameters] = {
             -1.3168,
         ),
         logit_pi=(
-            0.8910,
-            0.8500,
-            0.9012,
-            0.6748,
-            0.3835,
-            1.0076,
+            0.8717,
+            0.8477,
+            0.9025,
+            0.7045,
+            0.3712,
+            1.0376,
         ),
         log_concentration=(
-            -0.1645,
-            -0.3027,
-            -0.3220,
-            -0.4563,
-            -0.5339,
-            -0.4053,
+            -0.0886,
+            -0.2208,
+            -0.2339,
+            -0.3409,
+            -0.4784,
+            -0.3165,
         ),
     ),
 }

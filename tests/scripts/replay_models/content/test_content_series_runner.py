@@ -139,7 +139,8 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         (truth["fit_by"] == "animal")
         & (truth["reading"] == "values")
         & (truth["name"] == "role_current")
-        & (truth["scale"] == "per_row_sd"),
+        & (truth["scale"] == "per_row_sd")
+        & (truth["variant"] == "unadjusted"),
         "truth",
     ]
     assert abs(row.estimate - planted) < 4 * row.se

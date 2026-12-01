@@ -111,12 +111,15 @@ def test_the_mean_of_many_draws_of_one_event_is_its_expected_share(cohort):
     assert expected.max() > 2 * expected.min()
 
 
-def _value(table, estimand, scale="per_row_sd", fit_by="animal"):
+def _value(table, estimand, scale="per_row_sd", fit_by="animal", variant=None):
+    """A value's truth; for a role level, of ``variant`` (default: the
+    length-adjusted one, which has no length part)."""
     row = table[
         (table["reading"] == "values")
         & (table["name"] == estimand)
         & (table["scale"] == scale)
         & (table["fit_by"] == fit_by)
+        & table["variant"].isin([variant or "length_adjusted", sim.ANY_VARIANT])
     ]
     return row["truth"].to_numpy()
 
@@ -254,7 +257,59 @@ def test_the_planted_role_levels_are_on_the_role_rows_only(cohort):
         )
     other = ~np.isin(role, list(sim.ROLE_LEVELS))
     assert not parts["role"][other].any() and not parts["day"][other].any()
-    assert set(parts) == {"baseline", "role", "day", "arrival", "leaving"}
+    assert set(parts) == {"baseline", "role", "length", "day", "arrival", "leaving"}
+
+
+def test_a_role_level_is_the_unweighted_mean_of_its_day_values(cohort):
+    sessions = cohort.kind_rows("SWR")
+    context = sim.animal_context(sessions, seed=0)
+    truth = sim.truth_table(sessions, "nothing", seed=0, settings=SETTINGS)
+    animal = truth[truth["fit_by"] == "animal"]
+    rows = pd.concat(list(sessions.values()), ignore_index=True)
+    slope = sim.LENGTH_SLOPES["SWR"]["current"]
+    for variant in sim.VARIANTS:
+        days = animal[
+            (animal["reading"] == "day_levels")
+            & (animal["name"] == "role_current")
+            & (animal["variant"] == variant)
+        ].set_index("session_date")["truth"]
+        assert sorted(days.index) == ["20200101", "20200102"]
+        for day, value in days.items():
+            planted = sim.ROLE_LEVELS["current"] + context.day_deviation[day]["current"]
+            if variant == "unadjusted":
+                on = (rows["session_date"] == day) & (rows[cs.ROLE] == "current")
+                planted += slope * rows.loc[on, cs.LEN].mean()
+            np.testing.assert_allclose(value, planted)
+        # the animal's value is the plain mean of the days (not weighted by
+        # their events: the first day has twice the sessions)
+        np.testing.assert_allclose(
+            _value(truth, "role_current", variant=variant), days.mean()
+        )
+    # a day fit has no day levels
+    assert not (truth.loc[truth["fit_by"] == "day", "reading"] == "day_levels").any()
+
+
+def test_the_length_term_is_planted_on_the_role_rows(cohort):
+    sessions = cohort.kind_rows("SWR")
+    context = sim.animal_context(sessions, seed=0)
+    rows = next(iter(sessions.values()))
+    part = sim.term_values(rows, sim.SCENARIOS["nothing"], context)["length"]
+    role = rows[cs.ROLE].to_numpy()
+    length = rows[cs.LEN].to_numpy()
+    for name, slope in sim.LENGTH_SLOPES["SWR"].items():
+        np.testing.assert_allclose(part[role == name], slope * length[role == name])
+    assert not part[role == "other_leaf"].any()
+
+
+def test_the_visit_deviation_is_shared_by_a_visits_events(cohort):
+    rows = next(iter(cohort.kind_rows("No SWR").values()))
+    v = sim.visit_deviation(rows, seed=0, kind="No SWR")
+    keyed = pd.DataFrame(
+        {"visit": rows[cs.VISIT], "arm": rows[cs.ARM], "v": v}
+    ).groupby(["visit", "arm"])["v"]
+    assert (keyed.nunique() == 1).all()
+    assert 0.3 < keyed.first().std() < 0.9  # VISIT_SD of No SWR
+    assert not sim.visit_deviation(rows, seed=0, kind="SWR").any()
 
 
 def test_the_truth_has_every_unit_of_each_fit_by(cohort):
@@ -262,8 +317,10 @@ def test_the_truth_has_every_unit_of_each_fit_by(cohort):
     truth = sim.truth_table(
         sessions, "nothing", seed=0, settings=SETTINGS, fit_bys=("animal", "day")
     )
-    units = truth.groupby("fit_by")[["animal", "session_date", "epoch"]].apply(
-        lambda t: set(map(tuple, t.drop_duplicates().to_numpy()))
+    units = (
+        truth[truth["reading"] != "day_levels"]
+        .groupby("fit_by")[["animal", "session_date", "epoch"]]
+        .apply(lambda t: set(map(tuple, t.drop_duplicates().to_numpy())))
     )
     assert units["animal"] == {("a1", "", "")}
     assert units["day"] == {("a1", d, "") for d in ("20200101", "20200102")}
@@ -368,6 +425,7 @@ def _recovered(recovery_rows, key, model, monkeypatch):
     sessions, reference = recovery_rows
     effect = sim.EFFECTS[key]
     monkeypatch.setitem(sim.EFFECTS, key, lambda x: SCALE * effect(x))
+    monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)  # recovery, not coverage
     scenario = sim.Scenario((key,), key)
     drawn = sim.draw_response(
         sessions, scenario, seed=2, reference_log_duration=reference, noise=GENTLE
