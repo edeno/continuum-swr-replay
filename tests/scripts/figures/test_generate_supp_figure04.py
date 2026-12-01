@@ -11,6 +11,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
 from continuum_swr_replay import paths  # noqa: E402
@@ -24,6 +25,8 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     set_publication_style,
 )
 from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
+from tests.support._covariate_rows import session_rows  # noqa: E402
+from tests.support._covariate_rows import stretch as made_up_stretch  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
     assert_curve,
     assert_support,
@@ -40,14 +43,19 @@ def tables():
 
 
 @pytest.fixture(scope="module")
-def drawn(tables):
+def stretch():
+    return made_up_stretch()
+
+
+@pytest.fixture(scope="module")
+def drawn(tables, stretch):
     """The figure drawn once in the paper style with DejaVu Sans;
     ``generate_figure`` runs ``check_placement``."""
     with matplotlib.rc_context():
         figure_utilities.set_figure_defaults(context="paper")
         set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(tables)
+        fig = figure.generate_figure(tables, stretch)
         yield fig
     plt.close(fig)
 
@@ -55,18 +63,22 @@ def drawn(tables):
 def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     drawn,
 ):
-    """A row of four panels and a row of three, left-aligned: the letters of a
-    row at one height, of a column at one left edge."""
+    """The diagram's two panels on top, then a row of four panels and a row of
+    three, left-aligned: the letters of a row at one height, of a column at
+    one left edge."""
     letters = {
-        t.get_text(): t.get_position() for t in drawn.texts if len(t.get_text()) == 1
+        t.get_text(): t.get_position()
+        for t in drawn.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("abcdefg")
-    for row in ("abcd", "efg"):
+    assert sorted(letters) == list("abcdefghi")
+    for row in ("ab", "cdef", "ghi"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["a"][1] > letters["e"][1]
-    for column in ("ae", "bf", "cg"):
+    assert letters["a"][1] > letters["c"][1] > letters["g"][1]
+    for column in ("cg", "dh", "ei"):
         assert len({letters[k][0] for k in column}) == 1, column
-    assert letters["a"][0] < letters["b"][0] < letters["c"][0] < letters["d"][0]
+    assert letters["c"][0] < letters["d"][0] < letters["e"][0] < letters["f"][0]
+    assert letters["a"][0] < letters["b"][0]
     assert drawn.get_figwidth() == 6.5
     (legend,) = drawn.legends
     assert [t.get_text() for t in legend.get_texts()] == [
@@ -177,11 +189,56 @@ def test_a_missing_table_is_refused_by_name(tmp_path, tables):
         figure.read_inputs(run)
 
 
+def write_cohorts(run, animals=("aa",)) -> None:
+    """Made-up cohort rows of each animal, as the run's cohort step stores
+    them, with their provenance sidecars."""
+    (run / "cohorts").mkdir(parents=True, exist_ok=True)
+    for animal in animals:
+        swr, no_swr = session_rows(animal=animal)
+        for kind, rows in (("swr", swr), ("no_swr", no_swr)):
+            key = (animal, "20200101", "02_r1")
+            cohort = vr.CohortRows(
+                kind={"swr": "SWR", "no_swr": "No SWR"}[kind], rows=rows, counts={}
+            )
+            path = run / "cohorts" / f"{animal}__{kind}.pkl"
+            pd.to_pickle({"cohort": {key: cohort}}, path)
+            path.with_suffix(".provenance.json").write_text(
+                json.dumps({"git_hash": "x"})
+            )
+
+
+def test_the_diagram_draws_the_stretch_beside_the_summaries(drawn, stretch):
+    """Panels a and b are drawn from the stretch: panel a's visits are the
+    stretch's, and panel b enlarges the visit ``choose_visit`` names."""
+    well = figure.diagram_axes(drawn, "a|well")
+    boxes = [p for p in well.patches if (p.get_gid() or "").startswith("well|")]
+    assert len(
+        [b for b in boxes if b.get_gid() not in ("well|highlighted", "well|enlarged")]
+    ) == len(stretch.visits)
+    assert figure.diagram_axes(drawn, "b|history").get_xlabel() == (
+        "Time since the poke-in (s)"
+    )
+
+
+def test_the_stretch_is_read_from_the_runs_cohorts_in_animal_order(tmp_path):
+    run = tmp_path / "run"
+    write_cohorts(run, animals=("bb", "aa"))
+    stretch, read = figure.read_stretch(run)
+    assert stretch.visits["animal"].iloc[0] == "aa"
+    assert [p.name for p in read] == ["aa__swr.pkl", "aa__no_swr.pkl"]
+
+
+def test_a_run_without_cohorts_is_refused(tmp_path):
+    with pytest.raises(FileNotFoundError, match="no cohort rows"):
+        figure.read_stretch(tmp_path)
+
+
 def test_main_reads_the_pinned_run_and_records_what_it_read(
     processed_data_root, monkeypatch, tmp_path, tables
 ):
     run = paths.rate_series_root() / "trial__response-real"
     write_run(run, tables)
+    write_cohorts(run)
     monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
@@ -192,3 +249,5 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     )
     assert record["produced_by"] == "scripts/figures/generate_supp_figure04.py"
     assert set(record["tables"]) == set(figure.TABLES)
+    assert record["stretch"]["visit_indices"] == list(range(30, 42))
+    assert set(record["cohorts"]) == {"aa__swr.pkl", "aa__no_swr.pkl"}

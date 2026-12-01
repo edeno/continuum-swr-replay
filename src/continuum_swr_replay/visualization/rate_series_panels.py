@@ -819,7 +819,7 @@ def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> None:
 
 
 def grid_figure(
-    layout: Sequence[Sequence[str | None]],
+    layout: Sequence[Sequence[str | None]], above: float = 0.0
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -829,6 +829,8 @@ def grid_figure(
     layout : sequence of sequence of str or None
         Each row's panels left to right, by name; None is an empty cell, so
         that a row of fewer panels keeps the other rows' panel width.
+    above : float, optional
+        Room (in) added above the rows, for panels a figure places itself.
 
     Returns
     -------
@@ -837,14 +839,14 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    height = TOP + n_rows * AXES_HEIGHT + (n_rows - 1) * ROW_GAP + BOTTOM
+    height = above + TOP + n_rows * AXES_HEIGHT + (n_rows - 1) * ROW_GAP + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     grid = fig.add_gridspec(
         n_rows,
         1,
         left=LEFT,
         right=RIGHT,
-        top=1 - TOP / height,
+        top=1 - (above + TOP) / height,
         bottom=BOTTOM / height,
         hspace=ROW_GAP / AXES_HEIGHT,
     )
@@ -863,12 +865,16 @@ def _panels(layout: Sequence[Sequence[str | None]]) -> list[str]:
 
 
 def letter_panels(
-    fig: Figure, axes: Mapping[str, Axes], layout: Sequence[Sequence[str | None]]
+    fig: Figure,
+    axes: Mapping[str, Axes],
+    layout: Sequence[Sequence[str | None]],
+    first: Sequence[Sequence[Axes]] = (),
 ) -> dict[str, list[Axes]]:
     """Letter the panels of ``layout`` in reading order, the letters of a row
     at one height and of the panels that share a left edge at one left edge
     (``place_letters``), and check that no text or panel runs into another
-    (``check_placement``).
+    (``check_placement``). The panels ``first`` (each its axes), placed by the
+    figure above the layout's rows, take the first letters, in one row.
 
     Returns
     -------
@@ -876,13 +882,17 @@ def letter_panels(
         Each letter's axes.
     """
     order = _panels(layout)
-    letters = {panel: chr(ord("a") + k) for k, panel in enumerate(order)}
+    n_first = len(first)
+    letters = {panel: chr(ord("a") + n_first + k) for k, panel in enumerate(order)}
     rows = ["".join(letters[panel] for panel in row if panel) for row in layout]
     columns: dict[float, str] = {}
     for panel in order:
         left = round(axes[panel].get_position().x0, 6)
         columns[left] = columns.get(left, "") + letters[panel]
-    panels = {letters[panel]: [axes[panel]] for panel in order}
+    panels = {chr(ord("a") + k): list(group) for k, group in enumerate(first)}
+    if n_first:
+        rows.insert(0, "".join(panels))
+    panels |= {letters[panel]: [axes[panel]] for panel in order}
     fig.draw_without_rendering()
     place_letters(fig, panels, rows, list(columns.values()))
     check_placement(fig, panels)
