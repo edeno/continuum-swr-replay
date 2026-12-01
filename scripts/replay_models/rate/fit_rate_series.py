@@ -88,6 +88,9 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 )
 from continuum_swr_replay.analysis.replay_models.rate import series_io  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    simulated_response as sr,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (  # noqa: E402
@@ -148,7 +151,13 @@ def plan_parser() -> argparse.ArgumentParser:
         type=float,
         default=vr.VisitRateSettings().history_axis_constant_s,
     )
-    parser.add_argument("--seed", type=int, default=0, help="Bands and bootstrap.")
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Bands and bootstrap (default: a simulated response's seed, so that "
+        "each data set's bands have their own draws; else 0).",
+    )
     parser.add_argument("--n-draws", type=int, default=2000, help="Bootstrap draws.")
     parser.add_argument(
         "--output-root",
@@ -196,7 +205,9 @@ def make_plan(argv: Sequence[str]) -> Path:
             "axis_constant_s": args.axis_constant_s,
             "history_axis_constant_s": args.history_axis_constant_s,
         },
-        seed=args.seed,
+        seed=args.seed
+        if args.seed is not None
+        else (args.response.seed if args.response.simulated else 0),
         n_draws=args.n_draws,
         inputs=record_inputs(tables.inputs),
         source=tables.source,
@@ -326,7 +337,9 @@ def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> lis
                     for key, s in sessions.items()
                 },
                 "durations": {
-                    key: erd.event_durations(events[key], rs.KINDS[kind])
+                    key: erd.event_durations(
+                        sr.table_events(events[key]), rs.KINDS[kind]
+                    )
                     for key in keys
                 },
             }

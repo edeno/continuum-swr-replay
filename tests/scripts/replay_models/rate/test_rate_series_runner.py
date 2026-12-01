@@ -14,6 +14,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import series_io
+from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from scripts.replay_models.rate import _rate_series_run as rs
 from scripts.replay_models.rate import assess_rate_series as assess
@@ -207,7 +208,8 @@ def test_every_count_of_a_simulated_run_is_of_the_drawn_events(simulated, tmp_pa
     for kind, flag in (("swr", True), ("no_swr", False)):
         stored = pd.read_pickle(rs.cohort_path(run_dir, "j16", kind))
         for key, rows in stored["cohort"].items():
-            drawn = events[key][events[key]["is_swr"] == flag]
+            table = sr.table_events(events[key])
+            drawn = table[table["is_swr"] == flag]
             real = simulated.events[key]
             real = real[real["is_swr"] == flag]
             counts = rows.counts
@@ -262,6 +264,42 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
         for r in runs.values()
     ]
     assert counts[0] != counts[1]
+    # the truth is built on the at-risk bins rebuilt from the draw, not on the
+    # bins before any event: the drift is centered on the stored rows
+    run_dir = runs["alone_drift"]
+    truth = pd.read_parquet(rs.truth_path(run_dir, "j16"))
+    drift = truth[
+        (truth["reading"] == "drift_curves")
+        & (truth["kind"] == "SWR")
+        & (truth["fit_by"] == "animal")
+    ]
+    stored = pd.read_pickle(rs.cohort_path(run_dir, "j16", "swr"))["cohort"]
+    effect = sr.EFFECTS[vr.DRIFT_KEY]
+
+    def centered(trials):
+        return effect(drift["point"].to_numpy()) - effect(trials).mean()
+
+    drawn_trials = np.concatenate(
+        [c.rows[vr.TRIAL].to_numpy() for c in stored.values()]
+    )
+    np.testing.assert_allclose(
+        drift["truth"], centered(drawn_trials), rtol=0, atol=1e-13
+    )
+    free_trials = np.concatenate(
+        [
+            vr.cohort_rows(
+                *(simulated.stops[k], simulated.events[k].iloc[:0]),
+                simulated.experiences_of(k),
+                kind="SWR",
+                excluded_intervals=simulated.excluded.get(k),
+            )
+            .rows[vr.TRIAL]
+            .to_numpy()
+            for k in stored
+        ]
+    )
+    assert len(free_trials) > len(drawn_trials)
+    assert np.abs(drift["truth"].to_numpy() - centered(free_trials)).max() > 1e-12
 
 
 def test_the_day_fits_hold_the_penalties_of_the_animal_fit_of_the_run(

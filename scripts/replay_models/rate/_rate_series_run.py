@@ -184,8 +184,8 @@ def simulated_cohort(
     rate : dict
         ``"SWR"`` and ``"No SWR"`` -> session key -> CohortRows.
     events : dict
-        Session key -> the drawn events kept (an event table); its
-        ``attrs["n_dropped_by_event_rule"]`` counts the others.
+        Session key -> every drawn event (``simulated_response.draw_session``:
+        with ``in_tables``, the events the rows are made from).
     truth : pd.DataFrame
         ``simulated_response.truth_table``.
     """
@@ -213,12 +213,13 @@ def simulated_cohort(
             animal=animal,
             scenario=scenario,
             scales=scales,
-            rng=sr.session_rng(response.seed, response.scenario, key),
+            seed=response.seed,
+            key=key,
         )
         for kind in rate:
             rate[kind][key] = vr.cohort_rows(
                 stops,
-                events[key],
+                sr.table_events(events[key]),
                 experiences,
                 kind=kind,
                 excluded_intervals=excluded,

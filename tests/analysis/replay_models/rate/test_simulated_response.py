@@ -15,9 +15,12 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import (
     SAME_KIND_LAGS,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import VALUE
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
-    unit_estimands,
+from continuum_swr_replay.analysis.replay_models.rate.forward_draw import KINDS
+from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
+    AFTER_RULE_CHANGE,
+    SINCE_RULE_CHANGE,
+    UNCERTAINTY,
+    VALUE,
 )
 from continuum_swr_replay.intervals import intersect
 from continuum_swr_replay.parameters import (
@@ -29,16 +32,21 @@ from tests.support._event_history_simulation import simulate_session
 from tests.support._visit_rate_cohorts import with_visit_covariates
 
 KEYS = [("j16", f"2021070{d}", "02_r1") for d in (1, 2)]
+SETTINGS = vr.VisitRateSettings()
 
 
-def _session(key, i, n_visits):
+def _session(key, i, n_visits, stop_at_poke_out=False):
     """A simulated session with no event: its tables, and its in-visit bins
-    with synthetic covariates (the same per visit whatever the events)."""
+    with synthetic covariates (the same per visit whatever the events). With
+    ``stop_at_poke_out`` each stop ends at its visit's final poke-out, so
+    that an event running past the poke-out leaves its stop."""
     s = simulate_session(key, n_visits=n_visits, seed=i)
-    no_events = s.events.iloc[:0]
+    if stop_at_poke_out:
+        stops = s.stop_table.assign(stop_end=s.stop_table["visit_last_poke_out_s"])
+        s = type(s)(s.key, stops, s.events, s.port_experiences, s.excluded_intervals)
     free = vr.cohort_rows(
         s.stop_table,
-        no_events,
+        s.events.iloc[:0],
         s.port_experiences,
         kind="SWR",
         excluded_intervals=s.excluded_intervals,
@@ -46,10 +54,12 @@ def _session(key, i, n_visits):
     return s, with_visit_covariates(free, 50 + i)
 
 
-def _drawn(scenario, seed, n_visits=60, keys=KEYS):
+def _drawn(scenario, seed, n_visits=60, keys=KEYS, stop_at_poke_out=False):
     """Each session's drawn events and its cohort rows of both kinds rebuilt
-    from them (with the same covariates)."""
-    sessions = {k: _session(k, i, n_visits) for i, k in enumerate(keys)}
+    from the events that enter the tables (with the same covariates)."""
+    sessions = {
+        k: _session(k, i, n_visits, stop_at_poke_out) for i, k in enumerate(keys)
+    }
     scales = sr.scales_of({k: free for k, (_, free) in sessions.items()})
     out = {}
     for i, (key, (s, free)) in enumerate(sessions.items()):
@@ -61,13 +71,14 @@ def _drawn(scenario, seed, n_visits=60, keys=KEYS):
             animal="j16",
             scenario=scenario,
             scales=scales,
-            rng=sr.session_rng(seed, "test", key),
+            seed=seed,
+            key=key,
         )
         rows = {}
-        for kind in ("SWR", "No SWR"):
+        for kind in KINDS:
             cohort = vr.cohort_rows(
                 s.stop_table,
-                events,
+                sr.table_events(events),
                 s.port_experiences,
                 kind=kind,
                 excluded_intervals=s.excluded_intervals,
@@ -78,129 +89,350 @@ def _drawn(scenario, seed, n_visits=60, keys=KEYS):
     return out, scales
 
 
+# --- The draw ------------------------------------------------------------------
+
+
 def test_same_seed_same_data_set_bit_for_bit():
     first, _ = _drawn(sr.SCENARIOS["all_planted"], seed=3)
     again, _ = _drawn(sr.SCENARIOS["all_planted"], seed=3)
     other, _ = _drawn(sr.SCENARIOS["all_planted"], seed=4)
     for key in KEYS:
         pd.testing.assert_frame_equal(first[key][1], again[key][1])
-        for kind in ("SWR", "No SWR"):
+        for kind in KINDS:
             pd.testing.assert_frame_equal(
                 first[key][2][kind].rows, again[key][2][kind].rows
             )
     assert not first[KEYS[0]][1].equals(other[KEYS[0]][1])
 
 
+def test_each_session_and_visit_has_its_own_stream_and_scenarios_share_them():
+    a, b = sr.visit_term_rng(1, KEYS[0]), sr.visit_term_rng(1, KEYS[1])
+    assert a.random() != b.random()
+    assert sr.visit_rng(1, KEYS[0], 3).random() != sr.visit_rng(1, KEYS[0], 4).random()
+    # the event rule's switch changes no draw, only what enters the tables
+    on, _ = _drawn(sr.SCENARIOS["nothing_planted"], seed=5, stop_at_poke_out=True)
+    off, _ = _drawn(
+        sr.SCENARIOS["nothing_planted_no_event_rule"], seed=5, stop_at_poke_out=True
+    )
+    for key in KEYS:
+        drawn = ["event_start_s", "event_end_s", "is_swr"]
+        pd.testing.assert_frame_equal(on[key][1][drawn], off[key][1][drawn])
+
+
+def test_the_visit_term_is_one_draw_per_visit_and_the_effects_are_per_kind():
+    _, free = _session(KEYS[0], 0, 40)
+    scales = sr.scales_of({KEYS[0]: free})
+    known = (
+        sr.arrival_curve(free[vr.ARRIVAL]) + sr.REWARD_LOG_RATIO * free[vr.REWARD]
+    ).to_numpy()
+    nothing = sr.step_log_ratio(
+        free,
+        sr.SCENARIOS["nothing_planted"],
+        scales,
+        "j16",
+        sr.visit_term_rng(2, KEYS[0]),
+    )
+    for k, kind in enumerate(KINDS):
+        term = pd.Series(nothing[:, k] - known - sr.BASE_LOG_RATE[kind])
+        per_visit = term.groupby(free[vr.UNIT].to_numpy())
+        assert (per_visit.max() - per_visit.min()).max() < 1e-12
+        assert per_visit.first().std() == pytest.approx(
+            sr.VISIT_SD["j16"][kind], rel=0.4
+        )
+    planted = sr.planted_log_ratio(free, sr.SCENARIOS["all_planted"], scales)
+    assert np.abs(planted).max() > 0.1
+    for name, kinds in (("all_planted", KINDS), ("kind_difference", ("SWR",))):
+        with_effects = sr.step_log_ratio(
+            free, sr.SCENARIOS[name], scales, "j16", sr.visit_term_rng(2, KEYS[0])
+        )
+        for k, kind in enumerate(KINDS):
+            expected = planted if kind in kinds else 0.0
+            np.testing.assert_allclose(
+                with_effects[:, k] - nothing[:, k], expected, atol=1e-12
+            )
+
+
+def test_the_draw_plants_each_kinds_own_kernels():
+    planted = sr._planted_history("j16", "nuisance")
+    lag = np.array([0.003, 0.05, 0.12, 0.3, 1.0, 3.0])
+    for kind in KINDS:
+        other = KINDS[1] if kind == KINDS[0] else KINDS[0]
+        np.testing.assert_array_equal(
+            planted.kernel(kind, kind)(lag), sr.history_kernel("j16", kind, "self")(lag)
+        )
+        np.testing.assert_array_equal(
+            planted.kernel(kind, other)(lag),
+            sr.history_kernel("j16", kind, "other")(lag),
+        )
+    assert not np.allclose(
+        sr.history_kernel("j16", "SWR", "self")(lag),
+        sr.history_kernel("j16", "SWR", "other")(lag),
+    )
+
+
+def test_the_history_kernel_is_smooth_through_the_band_values():
+    edges = np.asarray(sr.HISTORY_BAND_EDGES_S)
+    middle = np.r_[edges[1] / 2, np.sqrt(edges[1:-1] * edges[2:])]
+    kernel = sr.history_kernel("j16", "SWR", "self")
+    np.testing.assert_allclose(kernel(middle), sr.HISTORY_BANDS["j16"]["SWR"]["self"])
+    assert kernel(np.array([5.0, 6.0])) == pytest.approx([0.0, 0.0], abs=1e-12)
+    # no corner: the second difference on a fine axis is small everywhere
+    assert sr.history_kernel_roughness(400) < 0.01
+
+
 def test_the_at_risk_rows_are_rebuilt_from_the_drawn_events():
     drawn, _ = _drawn(sr.SCENARIOS["nothing_planted"], seed=1)
     for free, events, rows in drawn.values():
-        assert len(events) > 50
+        kept = sr.table_events(events)
+        assert len(kept) > 50
         swr, no_swr = rows["SWR"].rows, rows["No SWR"].rows
         # one risk set: the same bins and exposure for both kinds
         np.testing.assert_array_equal(swr["exposure"], no_swr["exposure"])
         # events and their durations are on the 2 ms decode grid
-        span = (events["event_end_s"] - events["event_start_s"]) / DECODE_SAMPLE_S
+        span = (kept["event_end_s"] - kept["event_start_s"]) / DECODE_SAMPLE_S
         np.testing.assert_allclose(span, np.round(span), atol=1e-6)
         # the time an event of either kind covers, and its dead time, is not
         # at risk: the free bins' seconds less those seconds inside them
         bins = free[["bin_start_s", "bin_end_s"]].to_numpy()
-        spans = events[["event_start_s", "event_end_s"]].to_numpy()
+        spans = kept[["event_start_s", "event_end_s"]].to_numpy()
         spans[:, 1] += NON_LOCAL_DEAD_TIME_S
         inside = np.diff(intersect(bins, spans), axis=1).sum()
         assert swr["exposure"].sum() == pytest.approx(
             np.diff(bins, axis=1).sum() - inside, abs=1e-6
         )
-        # every drawn start is counted once, in its kind's rows
+        # every start that enters the tables is counted once, in its kind's rows
         for kind, flag in (("SWR", True), ("No SWR", False)):
-            n_kind = int((events["is_swr"] == flag).sum())
+            n_kind = int((kept["is_swr"] == flag).sum())
             counts = rows[kind].counts
             assert counts["events_selected"] + counts["starts_not_at_risk"] == n_kind
+            assert counts["starts_not_at_risk"] == 0
         # no start lies within the minimum gap after an end
-        ordered = events.sort_values("event_start_s")
+        ordered = kept.sort_values("event_start_s")
         gap = (
             ordered["event_start_s"].to_numpy()[1:]
             - ordered["event_end_s"].to_numpy()[:-1]
         )
         assert gap.min() >= NON_LOCAL_MIN_GAP_S - 1e-9
-        # the past events' lags come from the drawn events: a bin after a
-        # drawn event of its visit has that event in its history
+        # the past events' lags come from the drawn events
         assert swr[SAME_KIND_LAGS].map(len).sum() > 0
 
 
-def test_a_large_draw_recovers_the_stored_truth_of_a_slope():
-    scenario = sr.Scenario((vr.VALUE_KEY,), "independent")
-    keys = [("j16", f"2021070{d}", "02_r1") for d in range(1, 5)]
-    drawn, scales = _drawn(scenario, seed=7, n_visits=200, keys=keys)
-    cohort = {key: rows["SWR"] for key, (_, _, rows) in drawn.items()}
-    settings = vr.VisitRateSettings(fit_by="animal")
-    truth = sr.truth_table(
-        {key: c.rows for key, c in cohort.items()},
-        scenario,
-        scales,
-        animal="j16",
-        fit_bys=["animal"],
-        settings=settings,
+def test_the_event_rule_drops_the_events_that_leave_their_stop_and_can_be_off():
+    on, _ = _drawn(sr.SCENARIOS["nothing_planted"], seed=6, stop_at_poke_out=True)
+    off, _ = _drawn(
+        sr.SCENARIOS["nothing_planted_no_event_rule"], seed=6, stop_at_poke_out=True
     )
-    planted = truth.query("kind == 'SWR' and reading == 'values' and name == @VALUE")
-    assert planted["truth"].item() == pytest.approx(
-        sr.MODERATE_LOG_RATIO / scales.sd[VALUE]
-    )
-    fit = vr.fit_visit_rate(cohort, model="Q-value", kind="SWR", settings=settings)
-    (estimate,) = unit_estimands(fit, VALUE, scale="per_raw_unit").itertuples()
-    assert abs(estimate.estimate - planted["truth"].item()) < 3 * estimate.se
-    # nothing else planted: the other slopes' truths are zero
-    others = truth.query("reading == 'values' and name not in [@VALUE, 'rew']")
-    assert (others["truth"].fillna(0.0) == 0).all()
+    n_crossing = 0
+    for key in KEYS:
+        events = on[key][1]
+        crosses = events["crosses_piece_end"].to_numpy()
+        departure = events["event_start_s"] + events["time_until_visit_end_s"]
+        np.testing.assert_array_equal(crosses, events["event_end_s"] > departure)
+        n_crossing += int(crosses.sum())
+        assert len(sr.table_events(events)) == int((~crosses).sum())
+        assert len(sr.table_events(off[key][1])) == len(off[key][1])
+        # a dropped event's start is in no row; without the rule it is
+        n_on = sum(on[key][2][k].counts["events_selected"] for k in KINDS)
+        n_off = sum(off[key][2][k].counts["events_selected"] for k in KINDS)
+        assert n_off - n_on == int(crosses.sum())
+    assert n_crossing > 0
 
 
-def test_the_truth_of_each_curve_is_the_curve_the_draw_used():
-    drawn, scales = _drawn(sr.SCENARIOS["all_planted"], seed=2)
+# --- The truth ---------------------------------------------------------------------
+
+
+def _truth(scenario_name, seed=2, fit_bys=("animal", "day")):
+    drawn, scales = _drawn(sr.SCENARIOS[scenario_name], seed=seed)
     rows = {key: r["SWR"].rows for key, (_, _, r) in drawn.items()}
-    settings = vr.VisitRateSettings()
     truth = sr.truth_table(
         rows,
-        sr.SCENARIOS["all_planted"],
+        sr.SCENARIOS[scenario_name],
         scales,
         animal="j16",
-        fit_bys=["animal", "day"],
-        settings=settings,
+        fit_bys=list(fit_bys),
+        settings=SETTINGS,
     )
-    animal = truth[(truth["fit_by"] == "animal") & (truth["kind"] == "SWR")]
+    return truth, rows, scales
 
-    def curve(reading, past_kind=""):
-        part = animal[
-            (animal["reading"] == reading) & (animal["past_kind"] == past_kind)
-        ]
-        return part["point"].to_numpy(), part["truth"].to_numpy()
 
-    lag, value = curve("lag_curves")
+def _curve(truth, reading, kind="SWR", fit_by="animal", past_kind="", unit=None):
+    part = truth[
+        (truth["reading"] == reading)
+        & (truth["kind"] == kind)
+        & (truth["fit_by"] == fit_by)
+        & (truth["past_kind"] == past_kind)
+    ]
+    if unit is not None:
+        part = part[part["session_date"] == unit]
+    return part["point"].to_numpy(), part["truth"].to_numpy()
+
+
+def _value(truth, name, kind="SWR", fit_by="animal", unit=None):
+    part = truth[truth["name"] == name]
+    return _curve(part, "values", kind, fit_by, unit=unit)[1][0]
+
+
+def test_the_truth_of_each_term_is_the_term_the_draw_used():
+    truth, rows, scales = _truth("all_planted")
+    pooled = pd.concat(rows.values(), ignore_index=True)
+    lag, value = _curve(truth, "lag_curves")
     np.testing.assert_allclose(value, sr.EFFECTS[vr.REWARD_HISTORY_KEY](lag))
-    n, value = curve("count_effect_curves_trials_since_block_change")
-    np.testing.assert_allclose(value, sr.EFFECTS[vr.RULE_CHANGE_KEY](n))
-    lag_s, value = curve("history_curves", "same")
-    np.testing.assert_allclose(value, sr.history_kernel("j16", "SWR", "self")(lag_s))
-    # the drift sums to zero over the unit's bins, as the fitted curve does
-    pooled = pd.concat(rows.values())
-    trial, value = curve("drift_curves")
+    for key, count in vr.COUNT_TERMS.items():
+        n, value = _curve(truth, f"count_effect_curves_{count}")
+        np.testing.assert_allclose(value, sr.EFFECTS[key](n))
+        # the level after the change: the curve's mean over the applied bins
+        applies = sr._applies(pooled, count)
+        level = sr.EFFECTS[key](pooled.loc[applies, count].to_numpy()).mean()
+        assert _value(truth, vr.APPLIES[count]) == pytest.approx(level)
+        assert level > 0.01
+    for past_kind, which in (("same", "self"), ("other", "other")):
+        lag_s, value = _curve(truth, "history_curves", past_kind=past_kind)
+        np.testing.assert_allclose(value, sr.history_kernel("j16", "SWR", which)(lag_s))
+    trial, value = _curve(truth, "drift_curves")
     drift = sr.EFFECTS[vr.DRIFT_KEY]
-    shift = value - drift(trial)
-    np.testing.assert_allclose(shift, -drift(pooled[vr.TRIAL]).mean())
-    # the planted log ratio of a bin is the sum of the truths of its terms
-    bins = pooled.iloc[[10, 500, 900]]
-    expected = (
-        bins[list(vr.PAST_OUTCOME_COLUMNS)].to_numpy()
-        @ sr.EFFECTS[vr.REWARD_HISTORY_KEY](np.arange(1.0, 11.0))
-        + drift(bins[vr.TRIAL])
-        + sr.MODERATE_LOG_RATIO
-        / scales.sd[VALUE]
-        * (bins[VALUE] - scales.center[VALUE])
-        * (1 + bins[vr.REWARD])
-    )
-    for key in (vr.UNCERTAINTY_KEY, vr.RULE_CHANGE_KEY, vr.PATCH_SWITCH_KEY):
-        expected = expected + sr.planted_log_ratio(bins, sr.Scenario((key,)), scales)
     np.testing.assert_allclose(
-        sr.planted_log_ratio(bins, sr.SCENARIOS["all_planted"], scales), expected
+        value - drift(trial), -drift(pooled[vr.TRIAL].to_numpy()).mean()
     )
+    for name, column in (
+        (VALUE, VALUE),
+        (UNCERTAINTY, UNCERTAINTY),
+        (vr.REW_X_VALUE, VALUE),
+    ):
+        expected = sr.MODERATE_LOG_RATIO / scales.sd[column]
+        assert _value(truth, name) == pytest.approx(expected)
+    # rew is the reward effect at the unit's mean value: at a day unit the
+    # mean differs from the animal's center the draw used
+    for day in sorted(set(truth["session_date"]) - {""}):
+        day_rows = pooled[pooled["session_date"] == day]
+        mean = day_rows.drop_duplicates(["epoch", vr.UNIT])[VALUE].mean()
+        expected = sr.REWARD_LOG_RATIO + sr.MODERATE_LOG_RATIO / scales.sd[VALUE] * (
+            mean - scales.center[VALUE]
+        )
+        rew = _value(truth, "rew", fit_by="day", unit=day)
+        assert rew == pytest.approx(expected)
+        assert rew != pytest.approx(sr.REWARD_LOG_RATIO, abs=1e-6)
+        _, curve = _curve(truth, "reward_effect_curves", fit_by="day", unit=day)
+        np.testing.assert_allclose(curve, rew)
+    assert set(truth["truth_of"]) == {sr.TRUTH_OF}
+
+
+def test_the_planted_count_curve_applies_only_after_the_first_change():
+    _, free = _session(KEYS[0], 0, 120)
+    scales = sr.scales_of({KEYS[0]: free})
+    effect = sr.planted_log_ratio(free, sr.Scenario((vr.RULE_CHANGE_KEY,)), scales)
+    before = free[AFTER_RULE_CHANGE].to_numpy() == 0
+    assert before.any() and free.loc[before, SINCE_RULE_CHANGE].notna().all()
+    assert (effect[before] == 0).all()
+    np.testing.assert_allclose(
+        effect[~before],
+        sr.EFFECTS[vr.RULE_CHANGE_KEY](free.loc[~before, SINCE_RULE_CHANGE]),
+    )
+
+
+def test_the_kind_difference_and_the_kind_model_have_their_truth():
+    truth, _, scales = _truth("kind_difference", fit_bys=("animal",))
+    slope = sr.MODERATE_LOG_RATIO / scales.sd[VALUE]
+    assert _value(truth, VALUE, "SWR") == pytest.approx(slope)
+    assert _value(truth, VALUE, "No SWR") == 0.0
+    assert _value(truth, VALUE, vr.KIND_GIVEN_AN_EVENT) == pytest.approx(slope)
+    _, swr_self = _curve(truth, "history_curves", "SWR", past_kind="same")
+    _, no_other = _curve(truth, "history_curves", "No SWR", past_kind="other")
+    _, kind_past_swr = _curve(
+        truth, "history_curves", vr.KIND_GIVEN_AN_EVENT, past_kind="SWR"
+    )
+    np.testing.assert_allclose(kind_past_swr, swr_self - no_other)
+    # with every effect planted for both kinds the kind model's terms are 0
+    both, _, _ = _truth("all_planted", fit_bys=("animal",))
+    kind = both[
+        (both["kind"] == vr.KIND_GIVEN_AN_EVENT) & (both["reading"] != "history_curves")
+    ]
+    assert np.allclose(kind["truth"].fillna(0.0), 0.0)
+
+
+# --- A large draw against the stored truth ------------------------------------------
+
+
+def _predictor(term, rows, truth, scales):
+    """The planted term's log rate at each bin, built from the STORED truth
+    (so that the draw is checked against the truth, not against itself)."""
+    if term == vr.REWARD_HISTORY_KEY:
+        lag, value = _curve(truth, "lag_curves")
+        columns = [f"past_visit_reward_lag_{int(j)}" for j in lag]
+        return rows[columns].to_numpy(dtype=float) @ value
+    if term == vr.DRIFT_KEY:
+        trial, value = _curve(truth, "drift_curves")
+        return np.interp(rows[vr.TRIAL].to_numpy(dtype=float), trial, value)
+    if term in vr.COUNT_TERMS:
+        count = vr.COUNT_TERMS[term]
+        n, value = _curve(truth, f"count_effect_curves_{count}")
+        x = np.interp(rows[count].fillna(0.0).to_numpy(dtype=float), n, value)
+        return np.where(sr._applies(rows, count), x, 0.0)
+    name, column = {
+        vr.VALUE_KEY: (VALUE, VALUE),
+        vr.UNCERTAINTY_KEY: (UNCERTAINTY, UNCERTAINTY),
+        vr.REW_X_VALUE_KEY: (vr.REW_X_VALUE, VALUE),
+    }[term]
+    x = np.nan_to_num(rows[column].to_numpy(dtype=float) - scales.center[column])
+    out = _value(truth, name) * x
+    if term == vr.REW_X_VALUE_KEY:
+        out = out * rows[vr.REWARD].to_numpy(dtype=float)
+    return out
+
+
+def _poisson_gain(count, offset, predictor):
+    """The Poisson fit of ``log mu = offset + a + g * predictor``: ``g`` and
+    its standard error (Newton's method)."""
+    X = np.column_stack([np.ones_like(predictor), predictor])
+    beta = np.array([np.log(count.sum() / np.exp(offset).sum()), 0.0])
+    for _ in range(50):
+        mu = np.exp(offset + X @ beta)
+        step = np.linalg.solve(X.T @ (X * mu[:, None]), X.T @ (count - mu))
+        beta = beta + step
+        if np.max(np.abs(step)) < 1e-10:
+            break
+    mu = np.exp(offset + X @ beta)
+    cov = np.linalg.inv(X.T @ (X * mu[:, None]))
+    return float(beta[1]), float(np.sqrt(cov[1, 1]))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("term", ["rew", *sr.EFFECTS])
+def test_a_large_draw_recovers_the_stored_truth_of_each_term(term, monkeypatch):
+    """Nuisance off (no history, no visit term), one effect planted alone at
+    three times its size (for power); the at-risk bins rebuilt from the draw;
+    a Poisson fit of the gain of the term's log rate built from the stored
+    truth, with the known arrival curve (and reward) in the offset: the gain
+    is 1 for both kinds."""
+    planted = () if term == "rew" else (term,)
+    if term != "rew":
+        effect = sr.EFFECTS[term]
+        larger = 3.0 * effect if np.isscalar(effect) else (lambda x: 3.0 * effect(x))
+        monkeypatch.setitem(sr.EFFECTS, term, larger)
+    scenario = sr.Scenario(planted, "independent")
+    keys = [("j16", f"202107{d:02d}", "02_r1") for d in range(1, 7)]
+    drawn, scales = _drawn(scenario, seed=11, n_visits=300, keys=keys)
+    rows_swr = {key: r["SWR"].rows for key, (_, _, r) in drawn.items()}
+    truth = sr.truth_table(
+        rows_swr, scenario, scales, animal="j16", fit_bys=["animal"], settings=SETTINGS
+    )
+    for kind in KINDS:
+        rows = pd.concat(
+            [r[kind].rows for _, _, r in drawn.values()], ignore_index=True
+        )
+        offset = np.log(rows[vr.EXPOSURE].to_numpy()) + sr.arrival_curve(
+            rows[vr.ARRIVAL].to_numpy()
+        )
+        kind_truth = truth[truth["kind"] == kind].assign(kind="SWR")
+        if term == "rew":
+            predictor = rows[vr.REWARD].to_numpy(dtype=float) * _value(
+                kind_truth, "rew"
+            )
+        else:
+            offset = offset + sr.REWARD_LOG_RATIO * rows[vr.REWARD].to_numpy()
+            predictor = _predictor(term, rows, kind_truth, scales)
+        gain, se = _poisson_gain(rows[vr.RESPONSE].to_numpy(), offset, predictor)
+        assert se < 0.2, (term, kind, se)
+        assert abs(gain - 1.0) < 3.5 * se, (term, kind, gain, se)
 
 
 def test_an_unknown_animal_or_scenario_is_refused():
@@ -208,6 +440,8 @@ def test_an_unknown_animal_or_scenario_is_refused():
         sr.Scenario(("not a term",))
     with pytest.raises(ValueError, match="noise"):
         sr.Scenario((), "loud")
+    with pytest.raises(ValueError, match="kinds"):
+        sr.Scenario((), kinds=("MUA",))
     s, free = _session(("ann", "20200101", "02_r1"), 0, 10)
     with pytest.raises(ValueError, match="no nuisance values"):
         sr.draw_session(
@@ -218,5 +452,6 @@ def test_an_unknown_animal_or_scenario_is_refused():
             animal="ann",
             scenario=sr.SCENARIOS["nothing_planted"],
             scales=sr.scales_of({"k": free}),
-            rng=np.random.default_rng(0),
+            seed=0,
+            key=s.key,
         )
