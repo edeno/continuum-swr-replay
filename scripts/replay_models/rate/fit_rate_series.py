@@ -33,7 +33,9 @@ Commands:
   animal shares the most. Stored as
   ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (``series_io.save_fit``:
   the ``VisitRateFit`` whole, with its designs) and its records as JSON lines
-  beside it.
+  beside it. ``--collinearity skip`` (synthetic responses only) leaves the
+  records' collinearity out (each term's entry says it was not computed); the
+  piece status (``options``) and the provenance say so.
 - ``manifest``: what ran (``manifest.json``).
 - ``clear-claims``: remove a stage's claims (only when none of its workers
   runs).
@@ -67,6 +69,7 @@ import sys
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -302,9 +305,11 @@ def fit_one(
     settings: vr.VisitRateSettings,
     table_sha256: dict,
     animal_fit: vr.VisitRateFit | None,
+    collinearity: bool = True,
 ) -> vr.VisitRateFit:
     """One model's fit of one kind at one unit (the runner calls no other
-    model code)."""
+    model code); ``collinearity`` False: the records' collinearity is not
+    measured (each term says so)."""
     if kind == "kind":
         return ekm.fit_event_kind(
             cohort,
@@ -312,6 +317,7 @@ def fit_one(
             settings=settings,
             table_sha256=table_sha256,
             animal_fit=animal_fit,
+            collinearity=collinearity,
         )
     return vr.fit_visit_rate(
         cohort,
@@ -320,12 +326,21 @@ def fit_one(
         settings=settings,
         table_sha256=table_sha256,
         animal_fit=animal_fit,
+        collinearity=collinearity,
     )
 
 
-def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
+#: The fit stage's ``--collinearity`` choices.
+COLLINEARITY = ("measure", "skip")
+
+
+def fit_piece(
+    plan: rs.Plan, piece: rs.Piece, run_dir: Path, collinearity: str = "measure"
+) -> list[Path]:
     """One animal's, kind's and model's fits at each unit of the run, the
-    animal's first."""
+    animal's first; with ``collinearity`` "skip", the records' collinearity
+    is not measured (refused for the real response)."""
+    require_collinearity_allowed(plan, collinearity)
     rs.require_source(
         run_dir,
         rs.Piece("cohort", piece.animal),
@@ -346,6 +361,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
             plan.visit_settings(fit_by),
             rs.input_hashes(plan),
             animal_fit if fit_by != "animal" else None,
+            collinearity == "measure",
         )
         seconds = time.perf_counter() - clock
         path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
@@ -359,6 +375,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 "fit_by": fit_by,
                 "fit_seconds": seconds,
                 "statuses": [r.status for r in fit.records],
+                "collinearity": collinearity,
                 "cohort": str(rs.cohort_path(run_dir, piece.animal, piece.kind)),
             },
         )
@@ -366,6 +383,23 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         if fit_by == "animal":
             animal_fit = fit
     return outputs
+
+
+def require_collinearity_allowed(plan: rs.Plan, collinearity: str) -> None:
+    """Refuse an unknown ``--collinearity``, and ``skip`` for the real
+    response: the paper's fits keep the collinearity record.
+
+    Raises
+    ------
+    SystemExit
+    """
+    if collinearity not in COLLINEARITY:
+        raise SystemExit(f"--collinearity must be one of {COLLINEARITY}")
+    if collinearity == "skip" and plan.parsed_response.real:
+        raise SystemExit(
+            "--collinearity skip is for synthetic responses: the fits of the real "
+            "response keep the collinearity record"
+        )
 
 
 WORK = {"cohort": cohort_piece, "fit": fit_piece}
@@ -402,15 +436,30 @@ def main(argv: Sequence[str] | None = None) -> None:
             )
             print(f"claims removed: {removed}")
         return
-    args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
-    rs.start_stage(args)
+    parser = rs.stage_parser(__doc__.splitlines()[0], STAGES)
+    parser.add_argument(
+        "--collinearity",
+        choices=COLLINEARITY,
+        default="measure",
+        help="fit: 'skip' leaves the records' collinearity out (synthetic "
+        "responses only; each term's entry says it was not computed).",
+    )
+    args = parser.parse_args(argv)
+    plan = rs.start_stage(args)
+    options = {}
+    work = partial(WORK[args.stage], run_dir=args.run_dir)
+    if args.stage == "fit":
+        require_collinearity_allowed(plan, args.collinearity)
+        options = {"collinearity": args.collinearity}
+        work = partial(work, collinearity=args.collinearity)
     counts = rs.run_stage(
         args.run_dir,
         args.stage,
-        lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir),
+        work,
         only=args.piece,
         overwrite=args.overwrite,
         overwrite_before=args.overwrite_before,
+        options=options,
     )
     rs.exit_on_failure(counts)
 

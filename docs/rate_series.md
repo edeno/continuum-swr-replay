@@ -768,6 +768,26 @@ per worker. On a GPU (`--device gpu --gpu <index>`; the launcher's `--gpus`), ea
 refuses a card in use or with less than `--min-free-gib` free. On a synthetic cohort the GPU fit gives
 the CPU fit's coefficients to 5e-12 relative (simulation, B6 at the animal and the day).
 
+Workers per card. A fit keeps a card busy for a small part of its time (7 % to 36 % utilization
+measured), so the launcher's `--workers-per-gpu N` (1 to 4, default 1) starts N workers on each listed
+card, each on its own cores and claiming one slot of the card (`configure_jax_gpu(..., slots=N)`: a
+card a whole-card worker such as a decoder holds is refused, and the reverse). The numbers are the same:
+each concurrent fit's coefficients equal the single fit's to the bit. Measured on one A100 (synthetic
+animal, 2.05 million bins; timings of a simulation): B6 at the animal, 1.14 fits per minute alone, 3.59
+with four at once; the joint model, 0.69 alone, 1.35 with two. Above two workers a card the launcher
+sets `XLA_PYTHON_CLIENT_ALLOCATOR=platform`: the default allocator keeps about 34 GiB per joint-model fit
+(three did not fit on an 80 GB card), the platform allocator holds what is in use (four joint fits in
+44 GiB, 2.08 fits per minute) at about 20 % more time per fit. Before it starts, the launcher refuses a
+card without room for its N workers (`--gib-per-worker`; by default 34 GiB with the default allocator,
+11 GiB with the platform one), naming what uses the card. Each piece status records `workers_per_card`
+and `allocator` under `device`.
+
+The collinearity record. `fit_rate_series.py fit --collinearity skip` fits without the records'
+collinearity (each term's entry is NaN with `not_measured` saying it was not computed; the piece status
+`options` and the provenance say `skip`); every other field of a stored fit is the same, to the bit. No
+reading, summary, check or held-out score of the series reads it. A run of the real response refuses
+`skip`: the paper's fits keep the diagnostic. The default is `measure`.
+
 What is built once, and what at each fit. A fit's design is built on each unit's own rows (the
 standardizations, the sum-to-zero constraints and the knots are the unit's), so a day's or a fold's
 design is not rows of the animal's. Within one set of rows, a design column depends only on its term

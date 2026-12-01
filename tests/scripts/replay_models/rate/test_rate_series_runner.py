@@ -301,3 +301,136 @@ def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(
     assert "--gpu 2" in commands[0] and "--gpu 5" in commands[1]
     assert all("XLA_PYTHON_CLIENT_PREALLOCATE=false" in c for c in commands)
     assert all("env -u JAX_PLATFORMS" in c for c in commands)
+    assert all("--workers-per-gpu" not in c and "ALLOCATOR" not in c for c in commands)
+
+
+def _launch(run_dir, *extra):
+    return [
+        "--run-dir",
+        str(run_dir),
+        "--stages",
+        "fit",
+        "--cores-per-worker",
+        "4",
+        "--first-core",
+        "8",
+        *extra,
+    ]
+
+
+def _cards(monkeypatch, used_mib: dict[int, int]):
+    from continuum_swr_replay.runs import device
+
+    lines = "\n".join(
+        f"{i}, {used}, 81920, 0, GPU-{i}, A100" for i, used in used_mib.items()
+    )
+    monkeypatch.setattr(device, "query_gpus", lambda: device.parse_gpu_query(lines))
+    monkeypatch.setattr(launch, "_card_users", lambda uuid: f"the users of {uuid}")
+
+
+def test_the_launcher_shares_a_card_among_its_workers(
+    simulated, tmp_path, capsys, monkeypatch
+):
+    """With --workers-per-gpu N each card gets N workers, each on its own
+    cores and claiming one slot of the card; above two the workers use the
+    platform allocator; the card must have room for N workers; more than 4,
+    or a card listed twice, are refused. Nothing is started without --go."""
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
+    monkeypatch.setattr(launch.subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(64)))
+    _cards(monkeypatch, {2: 1300, 5: 1300})
+    args = launch.parser().parse_args(_launch(run_dir, "--gpus", "2", "5"))
+    args.workers_per_gpu = 4
+    commands = launch.worker_commands(args, "fit", "")
+    assert len(commands) == 8
+    assert [c.count("--gpu 2 ") for c in commands] == [1] * 4 + [0] * 4
+    assert all("--gpu 5 " in c for c in commands[4:])
+    cores = [c.split()[2] for c in commands]
+    assert cores == [f"{8 + 4 * k}-{11 + 4 * k}" for k in range(8)]
+    assert all("--workers-per-gpu 4" in c for c in commands)
+    assert all("XLA_PYTHON_CLIENT_ALLOCATOR=platform" in c for c in commands)
+    args.workers_per_gpu = 2
+    two = launch.worker_commands(args, "fit", "")
+    assert len(two) == 4 and all("--workers-per-gpu 2" in c for c in two)
+    assert all("ALLOCATOR" not in c for c in two)
+    assert launch.room_needed(args) == 2 * launch.GIB_PER_WORKER["default"]
+    args.workers_per_gpu = 3
+    assert launch.room_needed(args) == 3 * launch.GIB_PER_WORKER["platform"]
+    args.gib_per_worker = 20.0
+    assert launch.room_needed(args) == 60.0
+    # the dry run prints the plan: 8 workers on 2 cards
+    launch.main(_launch(run_dir, "--gpus", "2", "5", "--workers-per-gpu", "4"))
+    out = capsys.readouterr().out
+    assert "8 workers on gpu [2, 5]" in out and "not started" in out
+    assert out.count("XLA_PYTHON_CLIENT_ALLOCATOR=platform") == 8
+    for bad, message in (
+        (["--gpus", "2", "--workers-per-gpu", "5"], "must be 1 to 4"),
+        (["--gpus", "2", "--workers-per-gpu", "0"], "must be 1 to 4"),
+        (["--gpus", "2", "2", "--workers-per-gpu", "2"], "listed twice"),
+        (["--workers-per-gpu", "2"], "is for --gpus"),
+    ):
+        with pytest.raises(SystemExit, match=message):
+            launch.main(_launch(run_dir, *bad))
+
+
+def test_the_launcher_refuses_a_card_without_room_for_its_workers(
+    simulated, tmp_path, monkeypatch
+):
+    """A card is refused when it lacks room for N workers by the budget of
+    their allocator, naming the card and what uses it; one worker needs
+    --min-free-gib, as before."""
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
+    monkeypatch.setattr(launch.subprocess, "run", lambda *a, **k: None)
+    monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(64)))
+    _cards(monkeypatch, {3: 20000})  # about 60 GiB free
+    launch.main(_launch(run_dir, "--gpus", "3"))  # one worker: room
+    launch.main(_launch(run_dir, "--gpus", "3", "--workers-per-gpu", "4"))  # 44 GiB
+    with pytest.raises(SystemExit, match=r"GPU 3 has 60\.5 GiB free .*for 2 workers"):
+        launch.main(_launch(run_dir, "--gpus", "3", "--workers-per-gpu", "2"))
+    with pytest.raises(SystemExit, match="On it: the users of GPU-3"):
+        launch.main(
+            _launch(run_dir, "--gpus", "3", "--workers-per-gpu", "4")
+            + ["--gib-per-worker", "20"]
+        )
+
+
+def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
+    """``fit --collinearity skip``: each record's collinearity says it was not
+    computed, the status (``options``) and the provenance say so, and every
+    other field of the stored fit equals the fit with the record, to the bit.
+    A run of the real response refuses it."""
+    import dataclasses
+    import pickle
+
+    from continuum_swr_replay.analysis.regression.collinearity import NOT_ASKED
+
+    stored = {}
+    for choice in ("measure", "skip"):
+        root = tmp_path / choice
+        run_dir = _plan(root, "--kinds", "swr", "--models", "B2")
+        fit_script.main(["cohort", "--run-dir", str(run_dir)])
+        fit_script._COHORT.clear()
+        fit_script._DESIGNS.clear()
+        fit_script.main(["fit", "--run-dir", str(run_dir), "--collinearity", choice])
+        status = _status(run_dir, "fit")
+        assert all(s["options"] == {"collinearity": choice} for s in status.values())
+        for fit_by in ("animal", "day"):
+            path = rs.fit_path(run_dir, "ann", "swr", "B2", fit_by)
+            sidecar = json.loads(path.with_suffix(".provenance.json").read_text())
+            assert sidecar["collinearity"] == choice
+            stored[choice, fit_by] = series_io.load_fit(path)
+    for fit_by in ("animal", "day"):
+        full, bare = stored["measure", fit_by], stored["skip", fit_by]
+        for a, b in zip(full.records, bare.records, strict=True):
+            assert a.collinearity
+            assert all(e["not_measured"] == NOT_ASKED for e in b.collinearity.values())
+            assert set(b.collinearity) == set(a.collinearity)
+            rest = [f.name for f in dataclasses.fields(a) if f.name != "collinearity"]
+            assert pickle.dumps([getattr(a, f) for f in rest]) == pickle.dumps(
+                [getattr(b, f) for f in rest]
+            )
+    real = _plan(tmp_path / "real", rs.ALLOW_REAL, response="real", models=("B0",))
+    with pytest.raises(SystemExit, match="collinearity skip is for synthetic"):
+        fit_script.main(
+            ["fit", "--run-dir", str(real), rs.ALLOW_REAL, "--collinearity", "skip"]
+        )

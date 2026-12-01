@@ -22,13 +22,23 @@ Workers:
   threads from the cores it is allowed; 2 to 4 cores per process is the
   efficient size (a fit gains little from more), so run more workers rather
   than more cores per worker.
-- GPU (``--gpus 2 3``): one worker per listed card, each on that card only
-  (``--device gpu --gpu <index>``: ``runs.device.configure_jax_gpu``, which
-  sets ``CUDA_VISIBLE_DEVICES`` to the card's uuid,
-  ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and ``--mem-fraction`` of the
-  card), and ``--cores-per-worker`` cores. A card with less than
-  ``--min-free-gib`` free, or in use, is refused. One fit of the base model
-  takes about 14 GB of a card.
+- GPU (``--gpus 2 3``): ``--workers-per-gpu`` workers per listed card
+  (default 1), each on that card only (``--device gpu --gpu <index>``:
+  ``runs.device.configure_jax_gpu``, which sets ``CUDA_VISIBLE_DEVICES`` to
+  the card's uuid, ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and
+  ``--mem-fraction`` of the card; with more than one worker a card, each takes
+  one claim slot of the card), each with its own ``--cores-per-worker`` cores.
+  A fit uses a card for a small part of its time, so several workers per card
+  raise throughput with the same numbers (measured on one A100, synthetic
+  animal: four B6 fits at once 3.15 times the fits per minute of one). More
+  than 2 workers a card run with ``XLA_PYTHON_CLIENT_ALLOCATOR=platform``
+  (the default allocator keeps about 34 GiB per joint-model fit, so only two
+  fit; the platform allocator holds what is in use, at about 20 % more time
+  per fit); more than 4 are refused. A card listed twice is refused (the
+  option is the way to share a card). A card in use, or without room
+  (``--min-free-gib`` for one worker; for N workers, N times
+  ``--gib-per-worker``, by default :data:`GIB_PER_WORKER` of the allocator),
+  is refused, naming what uses it.
 
 The real response is refused unless ``--allow-real-response`` is given (it
 is passed on to every worker).
@@ -73,6 +83,16 @@ SCRIPT = {
 #: The stages of one piece, run by one worker.
 SINGLE = ("summarize", "heldout_summary", "checks_summary")
 
+#: The most workers that share one card.
+MAX_WORKERS_PER_GPU = 4
+#: Above this many workers a card, the workers use the platform allocator.
+PLATFORM_ALLOCATOR_ABOVE = 2
+#: The room one worker needs on a card, GiB, by allocator: the largest
+#: measured on one A100 (synthetic animal, 2.05 million bins), the joint
+#: model's (the default allocator holds 33.7 GiB for it, 17.7 GiB for B6;
+#: the platform allocator 11 GiB for the joint model, 8.4 GiB for B6).
+GIB_PER_WORKER: dict[str, float] = {"default": 34.0, "platform": 11.0}
+
 
 def parser() -> argparse.ArgumentParser:
     out = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -88,7 +108,22 @@ def parser() -> argparse.ArgumentParser:
     out.add_argument("--cores-per-worker", type=int, default=4)
     out.add_argument("--first-core", type=int, default=0)
     out.add_argument("--gpus", type=int, nargs="*", default=None, help="Card indices.")
+    out.add_argument(
+        "--workers-per-gpu",
+        type=int,
+        default=1,
+        help=f"Workers per card (1 to {MAX_WORKERS_PER_GPU}); above "
+        f"{PLATFORM_ALLOCATOR_ABOVE} they use XLA_PYTHON_CLIENT_ALLOCATOR=platform "
+        "(about 20 %% more time per fit, a third of the memory).",
+    )
     out.add_argument("--min-free-gib", type=float, default=20.0)
+    out.add_argument(
+        "--gib-per-worker",
+        type=float,
+        default=None,
+        help="With --workers-per-gpu above 1: the room each worker needs "
+        f"(default by allocator: {GIB_PER_WORKER}).",
+    )
     out.add_argument("--mem-fraction", type=float, default=0.5)
     out.add_argument("--session", default=None, help="tmux session name.")
     out.add_argument("--overwrite", action="store_true")
@@ -98,8 +133,55 @@ def parser() -> argparse.ArgumentParser:
     return out
 
 
-def _gpu_check(gpus: Sequence[int], min_free_gib: float) -> list[str]:
-    """The listed cards' occupancy; refuse a card in use or without room."""
+def allocator(workers_per_gpu: int) -> str:
+    """The allocator of a card's workers: ``"platform"`` above
+    :data:`PLATFORM_ALLOCATOR_ABOVE` workers a card, else ``"default"``."""
+    return "platform" if workers_per_gpu > PLATFORM_ALLOCATOR_ABOVE else "default"
+
+
+def room_needed(args) -> float:
+    """The free GiB a card needs: ``--min-free-gib`` for one worker; for N,
+    N times ``--gib-per-worker`` (or :data:`GIB_PER_WORKER` of the
+    allocator)."""
+    n = args.workers_per_gpu
+    if n == 1:
+        return args.min_free_gib
+    per = args.gib_per_worker
+    return n * (GIB_PER_WORKER[allocator(n)] if per is None else per)
+
+
+def _card_users(uuid: str) -> str:
+    """The processes on a card (pid, user, MiB), for a refusal's message."""
+    try:
+        out = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-compute-apps=gpu_uuid,pid,used_memory",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return "(its processes could not be read)"
+    users = []
+    for line in out.splitlines():
+        fields = [f.strip() for f in line.split(",")]
+        if len(fields) != 3 or fields[0] != uuid:
+            continue
+        who = subprocess.run(
+            ["ps", "-o", "user=,comm=", "-p", fields[1]],
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        users.append(f"pid {fields[1]} ({who or 'gone'}) {fields[2]} MiB")
+    return "; ".join(users) or "no process listed"
+
+
+def _gpu_check(gpus: Sequence[int], need_gib: float, n: int = 1) -> list[str]:
+    """The listed cards' occupancy; refuse a card in use, or without
+    ``need_gib`` free for its ``n`` workers, naming what uses it."""
     from continuum_swr_replay.runs.device import occupancy_table, query_gpus
 
     cards = {c.index: c for c in query_gpus()}
@@ -109,10 +191,12 @@ def _gpu_check(gpus: Sequence[int], min_free_gib: float) -> list[str]:
         if card is None:
             raise SystemExit(f"GPU {g} is not on this host")
         free = (card.total_mib - card.used_mib) / 1024
-        if free < min_free_gib or card.utilization_pct > 0:
+        if free < need_gib or card.utilization_pct > 0:
             raise SystemExit(
                 f"GPU {g} has {free:.1f} GiB free and {card.utilization_pct} % in use: "
-                f"need {min_free_gib} GiB free and none in use"
+                f"need {need_gib} GiB free"
+                + (f" for {n} workers" if n > 1 else "")
+                + f" and none in use. On it: {_card_users(card.uuid)}"
             )
     return lines
 
@@ -133,7 +217,8 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
         if args.models:
             common += ["--models", *args.models]
     gpus = args.gpus or []
-    n = 1 if stage in SINGLE else (len(gpus) or args.workers)
+    per_card = args.workers_per_gpu
+    n = 1 if stage in SINGLE else (len(gpus) * per_card or args.workers)
     out = []
     for k in range(n):
         first = args.first_core + k * args.cores_per_worker
@@ -143,9 +228,13 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
             for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
         )
         if gpus and stage not in SINGLE:
-            device = ["--device", "gpu", "--gpu", str(gpus[k])]
+            device = ["--device", "gpu", "--gpu", str(gpus[k // per_card])]
             device += ["--mem-fraction", str(args.mem_fraction)]
             env = f"env -u JAX_PLATFORMS XLA_PYTHON_CLIENT_PREALLOCATE=false {threads}"
+            if per_card > 1:
+                device += ["--workers-per-gpu", str(per_card)]
+            if allocator(per_card) == "platform":
+                env += " XLA_PYTHON_CLIENT_ALLOCATOR=platform"
         else:
             device = ["--device", "cpu"]
             env = f"env JAX_PLATFORMS=cpu {threads}"
@@ -205,9 +294,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     rs.require_response_allowed(plan.parsed_response, args.allow_real_response)
     gpus = args.gpus or []
     if len(set(gpus)) != len(gpus):
-        raise SystemExit(f"a card is listed twice: {gpus}")
+        raise SystemExit(
+            f"a card is listed twice: {gpus} (to share a card, give --workers-per-gpu)"
+        )
+    if not 1 <= args.workers_per_gpu <= MAX_WORKERS_PER_GPU:
+        raise SystemExit(
+            f"--workers-per-gpu must be 1 to {MAX_WORKERS_PER_GPU}: "
+            f"{args.workers_per_gpu}"
+        )
+    if args.workers_per_gpu > 1 and not gpus:
+        raise SystemExit("--workers-per-gpu is for --gpus")
     n_workers = max(
-        1 if stage in SINGLE else (len(gpus) or args.workers) for stage in args.stages
+        1 if stage in SINGLE else (len(gpus) * args.workers_per_gpu or args.workers)
+        for stage in args.stages
     )
     wanted = set(
         range(args.first_core, args.first_core + n_workers * args.cores_per_worker)
@@ -221,11 +320,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
     print(f"run {plan.run_id}, response {plan.response}, folder {args.run_dir}")
     if args.gpus:
-        print("\n".join(_gpu_check(args.gpus, args.min_free_gib)))
+        print("\n".join(_gpu_check(args.gpus, room_needed(args), args.workers_per_gpu)))
     for stage in args.stages:
         n = len(rs.pieces(plan, stage))
         done = sum(rs.finished(args.run_dir, p) for p in rs.pieces(plan, stage))
-        workers = 1 if stage in SINGLE else len(args.gpus or []) or args.workers
+        workers = (
+            1
+            if stage in SINGLE
+            else len(args.gpus or []) * args.workers_per_gpu or args.workers
+        )
         where = "gpu " + str(args.gpus) if args.gpus and stage not in SINGLE else "cpu"
         print(f"  {stage}: {n} pieces ({done} finished), {workers} workers on {where}")
     session = args.session or f"rate_series_{plan.run_id}"

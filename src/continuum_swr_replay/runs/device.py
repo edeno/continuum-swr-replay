@@ -281,15 +281,57 @@ def occupancy_table(cards: list[GPUStatus]) -> str:
     )
 
 
-def _claim(index: int) -> bool:
-    """Take the claim file for ``index``, or report that someone else holds it.
+def _claim(index: int, slots: int = 1) -> bool:
+    """Take a claim on card ``index``, or report that someone else holds it.
 
-    A claim this process already holds is still this process's claim, so
-    re-taking it succeeds; a claim whose process is no longer alive is stale
-    and is taken over. The claim is released when this process exits.
+    With ``slots`` 1 (every caller but a runner that shares a card) the claim
+    is the card's one claim file, ``gpu<index>.claim``. With ``slots`` N > 1
+    it is one of N slot files, ``gpu<index>.slot<j>.claim``, so N workers
+    share the card. The two kinds exclude each other: a card whose whole-card
+    claim is held refuses a slotted worker, and a card with a slot held
+    refuses a whole-card worker. A claim this process already holds is still
+    this process's claim, so re-taking it succeeds; a claim whose process is
+    no longer alive is stale and is taken over. The claim is released when
+    this process exits.
     """
     CLAIM_DIRECTORY.mkdir(parents=True, exist_ok=True)
-    path = CLAIM_DIRECTORY / f"gpu{index}.claim"
+    whole = CLAIM_DIRECTORY / f"gpu{index}.claim"
+    slot_files = sorted(CLAIM_DIRECTORY.glob(f"gpu{index}.slot*.claim"))
+    if slots == 1:
+        if any(_held_by_another(path) for path in slot_files):
+            return False
+        if not _take(whole):
+            return False
+        if any(
+            _held_by_another(path)
+            for path in CLAIM_DIRECTORY.glob(f"gpu{index}.slot*.claim")
+        ):
+            _release(whole)  # a slotted worker came in meanwhile
+            return False
+        return True
+    if _held_by_another(whole):
+        return False
+    for j in range(slots):
+        path = CLAIM_DIRECTORY / f"gpu{index}.slot{j}.claim"
+        if _take(path):
+            if _held_by_another(whole):  # a whole-card worker came in meanwhile
+                _release(path)
+                return False
+            return True
+    return False
+
+
+def _held_by_another(path: Path) -> bool:
+    """Whether a live process other than this one holds the claim ``path``."""
+    try:
+        holder = int(path.read_text().strip() or "0")
+    except (OSError, ValueError):
+        return False
+    return holder != os.getpid() and holder > 0 and _process_is_alive(holder)
+
+
+def _take(path: Path) -> bool:
+    """Take the claim file ``path`` (see :func:`_claim`)."""
     try:
         handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except OSError as error:
@@ -308,7 +350,7 @@ def _claim(index: int) -> bool:
             path.unlink()
         except OSError:
             return False
-        return _claim(index)
+        return _take(path)
     with os.fdopen(handle, "w") as claim_file:
         claim_file.write(str(os.getpid()))
     atexit.register(_release, path)
@@ -336,6 +378,7 @@ def _process_is_alive(pid: int) -> bool:
 def select_free_gpu(
     max_used_mib: int = DEFAULT_MAX_USED_MIB,
     max_util_pct: int = 0,
+    slots: int = 1,
 ) -> GPUStatus:
     """The emptiest card that nobody -- person or sibling worker -- is using.
 
@@ -345,6 +388,9 @@ def select_free_gpu(
         A card with more than this in use is somebody's job.
     max_util_pct : int
         A card busier than this is somebody's job.
+    slots : int
+        The claim to take: the whole card (1) or one of ``slots`` slots
+        (:func:`_claim`).
 
     Returns
     -------
@@ -364,7 +410,7 @@ def select_free_gpu(
         if card.used_mib <= max_used_mib and card.utilization_pct <= max_util_pct
     ]
     for card in sorted(free, key=lambda card: (card.used_mib, card.index)):
-        if _claim(card.index):
+        if _claim(card.index, slots):
             return card
     raise NoFreeGPUError(
         "No GPU is free (needs <= "
@@ -537,6 +583,7 @@ def configure_jax_gpu(
     allow_cpu: bool = False,
     mem_fraction: float = DEFAULT_MEM_FRACTION,
     max_used_mib: int = DEFAULT_MAX_USED_MIB,
+    slots: int = 1,
 ) -> dict[str, object]:
     """Point JAX at one card, before JAX initializes a backend.
 
@@ -565,6 +612,11 @@ def configure_jax_gpu(
         Fraction of the card JAX may take, in (0, 1].
     max_used_mib : int
         Passed to :func:`select_free_gpu`.
+    slots : int
+        The workers that share the card, each with its own claim (one slot
+        of ``slots``); 1, the default, claims the whole card, as every caller
+        but a runner that shares a card does. Slotted and whole-card claims
+        exclude each other (:func:`_claim`).
 
     Returns
     -------
@@ -576,7 +628,8 @@ def configure_jax_gpu(
     Raises
     ------
     ValueError
-        When ``mem_fraction`` is not a fraction of a card.
+        When ``mem_fraction`` is not a fraction of a card, or ``slots`` is
+        not a positive int.
     NoFreeGPUError
         When no card is free and ``allow_cpu`` is False.
     WrongJAXDeviceError
@@ -587,6 +640,9 @@ def configure_jax_gpu(
             f"mem_fraction must be in (0, 1]; got {mem_fraction!r}. It is a "
             "fraction of one card, not a number of gigabytes."
         )
+
+    if isinstance(slots, bool) or not isinstance(slots, int) or slots < 1:
+        raise ValueError(f"slots must be a positive int; got {slots!r}")
 
     global _CONFIGURED
     if _CONFIGURED is not None:
@@ -616,14 +672,20 @@ def configure_jax_gpu(
                 f"GPU {gpu} was requested but is not visible:\n"
                 + occupancy_table(list(cards.values()))
             )
-        if not _claim(gpu):
+        if not _claim(gpu, slots):
+            if slots == 1:
+                raise NoFreeGPUError(
+                    f"GPU {gpu} was requested but is claimed by another worker. "
+                    "Choose a different card or wait for that worker to exit."
+                )
             raise NoFreeGPUError(
-                f"GPU {gpu} was requested but is claimed by another worker. "
-                "Choose a different card or wait for that worker to exit."
+                f"GPU {gpu} was requested with {slots} workers to a card, but "
+                f"its {slots} slots are claimed by other workers, or a worker "
+                "holds the whole card. Choose a different card or wait."
             )
     else:
         try:
-            chosen = select_free_gpu(max_used_mib=max_used_mib)
+            chosen = select_free_gpu(max_used_mib=max_used_mib, slots=slots)
         except NoFreeGPUError:
             if not allow_cpu:
                 raise

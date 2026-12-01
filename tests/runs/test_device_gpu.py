@@ -361,3 +361,72 @@ class TestFittingRequiresAConfiguredDevice:
         monkeypatch.setenv("JAX_PLATFORMS", "cpu")
 
         require_configured_device()
+
+
+class TestSlots:
+    """Several workers of one runner on one card, each with one slot of N.
+
+    With ``slots`` 1 (the default) the claim is the card's one claim file, as
+    before; slotted claims and the whole-card claim exclude each other, so a
+    worker that claimed the whole card (a decoder) never gets a neighbor.
+    """
+
+    @staticmethod
+    def _held(claims, name: str, pid: int) -> None:
+        claims.mkdir(parents=True, exist_ok=True)
+        (claims / name).write_text(str(pid))
+
+    def test_the_default_claims_the_whole_card_as_before(self, occupied, claims):
+        record = configure_jax_gpu(gpu=0)
+
+        assert record["gpu_index"] == 0
+        assert sorted(p.name for p in claims.iterdir()) == ["gpu0.claim"]
+        assert (claims / "gpu0.claim").read_text() == str(os.getpid())
+
+    def test_n_slots_are_taken_then_the_card_is_refused(self, occupied, claims):
+        for j in range(3):  # three siblings hold three slots of four
+            self._held(claims, f"gpu0.slot{j}.claim", os.getppid())
+
+        record = configure_jax_gpu(gpu=0, slots=4)
+
+        assert record["gpu_index"] == 0
+        assert (claims / "gpu0.slot3.claim").read_text() == str(os.getpid())
+        assert not (claims / "gpu0.claim").exists()
+        self._held(claims, "gpu0.slot3.claim", os.getppid())  # the fourth sibling
+        assert not gpu_module._claim(0, 4)
+        gpu_module._CONFIGURED = None
+        with pytest.raises(NoFreeGPUError, match="its 4 slots are claimed"):
+            configure_jax_gpu(gpu=0, slots=4)
+
+    def test_a_whole_card_claim_refuses_slotted_workers(self, occupied, claims):
+        self._held(claims, "gpu0.claim", os.getppid())
+
+        assert not gpu_module._claim(0, 2)
+        with pytest.raises(NoFreeGPUError, match="holds the whole card"):
+            configure_jax_gpu(gpu=0, slots=2)
+        assert not (claims / "gpu0.slot0.claim").exists()
+
+    def test_a_slotted_worker_refuses_a_whole_card_claim(self, occupied, claims):
+        self._held(claims, "gpu0.slot1.claim", os.getppid())
+
+        assert not gpu_module._claim(0)
+        with pytest.raises(NoFreeGPUError, match="claimed by another worker"):
+            configure_jax_gpu(gpu=0)
+        assert not (claims / "gpu0.claim").exists()
+
+    def test_a_stale_slot_is_taken_over(self, occupied, claims):
+        for j in range(2):  # both slots held by processes that are gone
+            self._held(claims, f"gpu0.slot{j}.claim", 999999999)
+
+        assert gpu_module._claim(0, 2)
+        assert (claims / "gpu0.slot0.claim").read_text() == str(os.getpid())
+
+    def test_a_stale_slot_does_not_refuse_a_whole_card_claim(self, occupied, claims):
+        self._held(claims, "gpu0.slot0.claim", 999999999)
+
+        assert gpu_module._claim(0)
+
+    def test_slots_must_be_a_positive_int(self, occupied, claims):
+        for bad in (0, -1, 1.5, True):
+            with pytest.raises(ValueError, match="slots must be a positive int"):
+                configure_jax_gpu(gpu=0, slots=bad)

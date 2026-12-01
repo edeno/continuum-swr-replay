@@ -485,6 +485,7 @@ def fit_event_kind(
     settings: vr.VisitRateSettings,
     table_sha256: Mapping[str, str] | None = None,
     animal_fit: vr.VisitRateFit | None = None,
+    collinearity: bool = True,
 ) -> vr.VisitRateFit:
     """Fit one model of the series to the kind given an event, in every unit.
 
@@ -508,6 +509,9 @@ def fit_event_kind(
     animal_fit : VisitRateFit, optional
         At ``fit_by`` day or session: the kind model's animal fit to hold
         the penalties from.
+    collinearity : bool
+        Measure the terms' collinearity in each record
+        (``visit_rate.fit_visit_rate``).
 
     Returns
     -------
@@ -522,4 +526,5 @@ def fit_event_kind(
         table_sha256=table_sha256,
         animal_fit=animal_fit,
         family=KIND_FAMILY,
+        collinearity=collinearity,
     )
