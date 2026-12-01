@@ -1,0 +1,51 @@
+{
+  "produced_by": "scripts/figures/generate_figure04.py",
+  "git_commit": "6f544b9d0158",
+  "rate_series_run": "real-draft1__response-real",
+  "tables": {
+    "values": {
+      "sha256": "fed860d9f49e71475035992722a3d0c6a21efde22fbdd9c462ef9cce7d198005",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "values__over_animals__animal__joint": {
+      "sha256": "c2ccc6a224ec4ab3f2e64a80c38134cdd8f5625301a1e580275d1eaca34c0c14",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "clock_curves": {
+      "sha256": "b0f61ea151bd77b5298f0aa706833164ab016ad7773cb24532647f868c75fbef",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "clock_curves__over_animals__animal": {
+      "sha256": "28ead6b57e485e79f7597183a36da727d1cb87ad5ea1a35a0be3acd056a4617f",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "event_rule_drop": {
+      "sha256": "f627b84911c5b07d51f31dbdcb89a3eaaa4cfe8c89cf18a06fe83fb30884a75f",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "lag_curves": {
+      "sha256": "84351646271e2fbd4b84dc757ba71608b2a9d9ce2b4d0729a930639c23d7b986",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "lag_curves__over_animals__animal": {
+      "sha256": "424de7cd3e194d976f83ae7bbe883031aa5bfb99124e1d1593276a085a611aee",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "drift_curves": {
+      "sha256": "32fd43c568765ddd77e27e490cf6e601cb783c1900eebfc9bc338b2e1e0d896b",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "drift_curves__over_animals__animal": {
+      "sha256": "03d5391228e66ac793e8b023484ff985bb331422d083f5ac12d5e728134f55ac",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "history_curves": {
+      "sha256": "42b7f2c57da2e9cb6196f9248157bc387700ac5b797f44fbbc2120bd87bbd14e",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
+    "history_curves__over_animals__animal": {
+      "sha256": "0c6d553d0c133e67e9dfa331b67631cdb64f75b9cd610b98f68884ef5027a2ea",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    }
+  }
+}
