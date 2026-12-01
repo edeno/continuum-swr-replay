@@ -13,6 +13,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import (
+    OTHER_KIND_LAGS,
     SAME_KIND_LAGS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import KINDS
@@ -341,6 +342,13 @@ def test_the_kind_difference_and_the_kind_model_have_their_truth():
         truth, "history_curves", vr.KIND_GIVEN_AN_EVENT, past_kind="SWR"
     )
     np.testing.assert_allclose(kind_past_swr, swr_self - no_other)
+    _, swr_other = _curve(truth, "history_curves", "SWR", past_kind="other")
+    _, no_self = _curve(truth, "history_curves", "No SWR", past_kind="same")
+    _, kind_past_no = _curve(
+        truth, "history_curves", vr.KIND_GIVEN_AN_EVENT, past_kind="No SWR"
+    )
+    np.testing.assert_allclose(kind_past_no, swr_other - no_self)
+    assert not np.allclose(kind_past_no, kind_past_swr)
     # with every effect planted for both kinds the kind model's terms are 0
     both, _, _ = _truth("all_planted", fit_bys=("animal",))
     kind = both[
@@ -455,3 +463,139 @@ def test_an_unknown_animal_or_scenario_is_refused():
             seed=0,
             key=s.key,
         )
+
+
+# --- The history and the visit term against drawn events ---------------------------
+
+#: The data sets of the checks below, fixed before they were run.
+CHECK_SEEDS = tuple(range(101, 109))
+CHECK_KEYS = [("j16", f"202108{d:02d}", "02_r1") for d in (1, 2)]
+
+
+def _pooled(scenario, n_visits=150):
+    """The 8 data sets of :data:`CHECK_SEEDS`, drawn on the same sessions,
+    each kind's at-risk rows pooled (a data set's sessions renamed by its
+    seed), with the truth of the first."""
+    rows = {kind: [] for kind in KINDS}
+    truth = None
+    for seed in CHECK_SEEDS:
+        drawn, scales = _drawn(scenario, seed=seed, n_visits=n_visits, keys=CHECK_KEYS)
+        if truth is None:
+            truth = sr.truth_table(
+                {key: r["SWR"].rows for key, (_, _, r) in drawn.items()},
+                scenario,
+                scales,
+                animal="j16",
+                fit_bys=["animal"],
+                settings=SETTINGS,
+            )
+        for _, _, r in drawn.values():
+            for kind in KINDS:
+                rows[kind].append(r[kind].rows.assign(data_set=seed))
+    return {k: pd.concat(v, ignore_index=True) for k, v in rows.items()}, truth
+
+
+def _poisson(count, offset, X):
+    """The Poisson fit of ``log mu = offset + a + X b``: ``b`` and its
+    standard errors."""
+    X = np.column_stack([np.ones(len(count)), X])
+    beta = np.zeros(X.shape[1])
+    beta[0] = np.log(count.sum() / np.exp(offset).sum())
+    for _ in range(100):
+        mu = np.exp(offset + X @ beta)
+        step = np.linalg.solve(X.T @ (X * mu[:, None]), X.T @ (count - mu))
+        beta = beta + step
+        if np.max(np.abs(step)) < 1e-10:
+            break
+    mu = np.exp(offset + X @ beta)
+    cov = np.linalg.inv(X.T @ (X * mu[:, None]))
+    return beta[1:], np.sqrt(np.diag(cov))[1:]
+
+
+def _summed_kernel(lag_lists, lag_s, values):
+    """Each bin's history term: the stored truth curve (linear on the history
+    axis between its grid points) summed over the bin's past events' lags."""
+    c = SETTINGS.history_axis_constant_s
+    lags = lag_lists.explode().dropna().astype(float)
+    at = np.interp(np.log(lags.to_numpy() + c), np.log(lag_s + c), values)
+    return (
+        (
+            pd.Series(at, index=lags.index)
+            .groupby(level=0)
+            .sum()
+            .reindex(lag_lists.index)
+        )
+        .fillna(0.0)
+        .to_numpy()
+    )
+
+
+@pytest.mark.slow
+def test_the_history_truth_is_the_history_of_the_drawn_events(monkeypatch):
+    """The visit term off (its SD set to 0) so that the history alone is
+    the noise; 8 data sets (seeds fixed in advance) pooled; for each kind a
+    Poisson fit of the gains of the same-kind and the other-kind history
+    terms, each built from the STORED truth curve summed over the bin's past
+    events (their lags from the end to the first at-risk instant, as the row
+    builders give them). Pass rule, stated before the run: each gain within
+    3.5 standard errors of 1, each standard error below 0.15. A draw that
+    measured the lag from the start, read it at the bin's left edge, or
+    swapped the two kernels would fail it."""
+    monkeypatch.setitem(sr.VISIT_SD, "j16", {"SWR": 0.0, "No SWR": 0.0})
+    rows, truth = _pooled(sr.SCENARIOS["nothing_planted"], n_visits=300)
+    for kind in KINDS:
+        r = rows[kind]
+        kind_truth = truth[truth["kind"] == kind].assign(kind="SWR")
+        offset = (
+            np.log(r[vr.EXPOSURE].to_numpy())
+            + sr.arrival_curve(r[vr.ARRIVAL].to_numpy())
+            + sr.REWARD_LOG_RATIO * r[vr.REWARD].to_numpy()
+        )
+        terms = []
+        for column, past_kind in (
+            (SAME_KIND_LAGS, "same"),
+            (OTHER_KIND_LAGS, "other"),
+        ):
+            lag_s, values = _curve(kind_truth, "history_curves", past_kind=past_kind)
+            terms.append(_summed_kernel(r[column], lag_s, values))
+        gain, se = _poisson(r[vr.RESPONSE].to_numpy(), offset, np.column_stack(terms))
+        print(kind, "gains", gain, "se", se)
+        assert (se < 0.15).all(), (kind, se)
+        assert (np.abs(gain - 1.0) < 3.5 * se).all(), (kind, gain, se)
+
+
+@pytest.mark.slow
+def test_the_visit_term_sd_is_recovered_from_the_drawn_counts(monkeypatch):
+    """No history (its bands set to 0) and a visit SD of 0.6 for both kinds;
+    the 8 data sets pooled; the expected count of each visit from a Poisson
+    fit without the visit term; the moment estimate ``log(1 + sum((y - m)^2
+    - y) / sum(m^2))`` of the visit term's variance. Pass rule, stated
+    before the run: the estimated SD within 0.15 of 0.6 for each kind, and
+    below 0.2 when the planted SD is 0."""
+    bands = sr.HISTORY_BANDS["j16"]
+    zero = {
+        k: {w: tuple(0.0 for _ in v) for w, v in b.items()} for k, b in bands.items()
+    }
+    monkeypatch.setitem(sr.HISTORY_BANDS, "j16", zero)
+    for planted_sd, check in (
+        (0.6, lambda sd: abs(sd - 0.6) < 0.15),
+        (0.0, lambda sd: sd < 0.2),
+    ):
+        monkeypatch.setitem(
+            sr.VISIT_SD, "j16", {"SWR": planted_sd, "No SWR": planted_sd}
+        )
+        rows, _ = _pooled(sr.SCENARIOS["nothing_planted"], n_visits=100)
+        for kind in KINDS:
+            r = rows[kind]
+            offset = (
+                np.log(r[vr.EXPOSURE].to_numpy())
+                + sr.arrival_curve(r[vr.ARRIVAL].to_numpy())
+                + sr.REWARD_LOG_RATIO * r[vr.REWARD].to_numpy()
+            )
+            count = r[vr.RESPONSE].to_numpy()
+            mu = np.exp(offset) * count.sum() / np.exp(offset).sum()
+            visit = r.groupby(["data_set", "session_date", vr.UNIT]).ngroup().to_numpy()
+            y = np.bincount(visit, count)
+            m = np.bincount(visit, mu)
+            variance = np.log1p(max(np.sum((y - m) ** 2 - y) / np.sum(m**2), 0.0))
+            assert check(np.sqrt(variance)), (kind, planted_sd, np.sqrt(variance))
