@@ -165,6 +165,46 @@ def _drops(points: np.ndarray) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
+#: The arrival grid's points (by index) where each kind's reward effect has
+#: events of that kind in both reward states in every animal, by the event
+#: counts :func:`_reward_event_counts` makes.
+SUPPORTED_POINTS = {"SWR": (3, 4, 6, 7), "No SWR": (1, 2, 3, 4, 5, 6)}
+
+_COUNT_PREFIXES = {"SWR": "swr_events", "No SWR": "no_swr_events"}
+_STATES = ("omission", "rewarded_before_pump", "rewarded_after_pump")
+
+
+def _reward_event_counts(table: pd.DataFrame, point: str) -> pd.DataFrame:
+    """Add the event counts of each reward state to the kind model's rows of
+    the reward effect curves, NaN on the other rows (as the real table).
+
+    Every cell holds 2 events, but: a1 has no rewarded SWR event at points 0
+    to 2; a2 has no unrewarded SWR event at point 5; a3 has no omission SWR
+    event at point 6 but one before the pump, which counts as unrewarded (the
+    model's ``rew`` 0); no animal has an unrewarded No SWR event at point 0;
+    a3 has no rewarded No SWR event at point 7. So SWR is supported at
+    points 3, 4, 6 and 7 and No SWR at 1 to 6 (:data:`SUPPORTED_POINTS`).
+    """
+    points = np.sort(table[point].unique())
+    index = np.searchsorted(points, table[point])
+    rows = table["kind"] == "SWR given an event"
+    for prefix in _COUNT_PREFIXES.values():
+        for state in _STATES:
+            table[f"{prefix}_{state}"] = np.where(rows, 2.0, np.nan)
+    for animal, at, column, value in [
+        *[("a1", j, "swr_events_rewarded_after_pump", 0.0) for j in (0, 1, 2)],
+        ("a2", 5, "swr_events_omission", 0.0),
+        ("a2", 5, "swr_events_rewarded_before_pump", 0.0),
+        ("a3", 6, "swr_events_omission", 0.0),
+        ("a3", 6, "swr_events_rewarded_before_pump", 1.0),
+        *[(a, 0, "no_swr_events_omission", 0.0) for a in ANIMALS],
+        *[(a, 0, "no_swr_events_rewarded_before_pump", 0.0) for a in ANIMALS],
+        ("a3", 7, "no_swr_events_rewarded_after_pump", 0.0),
+    ]:
+        table.loc[rows & (table["animal"] == animal) & (index == at), column] = value
+    return table
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table that Figure 4 and its supplement read."""
     from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
@@ -199,7 +239,10 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             ],
         ),
         **_curve_tables(
-            "reward_effect_curves", "time_since_arrival_s", arrival, kinds()
+            "reward_effect_curves",
+            "time_since_arrival_s",
+            arrival,
+            kinds() + [{"kind": "SWR given an event", "model": "joint"}],
         ),
         **_curve_tables(
             "count_effect_curves_trials_since_block_change",
@@ -218,11 +261,13 @@ def summary_tables() -> dict[str, pd.DataFrame]:
                 (vr.REWARD_KEY, "per_raw_unit", "joint"),
                 (vr.VALUE, "per_visit_sd", "Q-value"),
                 (vr.UNCERTAINTY, "per_visit_sd", "joint"),
+                *[(f"well_level_{w}", "per_raw_unit", "joint") for w in range(6)],
             ]
         ),
         "event_rule_drop": _drops(leaving),
         "plain_rates": _plain_rates(),
     }
+    _reward_event_counts(tables["reward_effect_curves"], "time_since_arrival_s")
     # The leaving clock's curves, in the same table as the arrival clock's.
     leaving_tables = _curve_tables(
         "clock_curves", "point", leaving, kinds(term=vr.LEAVING_TERM)
@@ -348,3 +393,50 @@ def assert_values(ax, tables, estimand, scale, model) -> None:
             [y, low, high], np.exp([row.estimate, row.low, row.high])
         )
         np.testing.assert_allclose(np.log(drawn).mean(), np.log(y), atol=1e-12)
+
+
+def assert_support(ax, tables, point: str = "time_since_arrival_s") -> None:
+    """``ax`` marks, for each kind, the points of :data:`SUPPORTED_POINTS`
+    and no other: each grid point lies inside a mark of the kind (a line with
+    ``gid`` ``"<kind>|support"``, from its first x to its last) exactly when
+    it is supported."""
+    points = np.sort(tables["reward_effect_curves"][point].unique())
+    for kind, supported in SUPPORTED_POINTS.items():
+        spans = [
+            (min(line.get_xdata()), max(line.get_xdata()))
+            for line in ax.lines
+            if line.get_gid() == f"{kind}|support"
+        ]
+        assert spans, kind
+        marked = [
+            j
+            for j, x in enumerate(points)
+            if any(low <= x <= high for low, high in spans)
+        ]
+        assert marked == list(supported), (kind, marked)
+
+
+def assert_wells(ax, tables, model: str = "joint") -> None:
+    """``ax`` draws one line per animal and kind (``"<kind>|<animal>"``)
+    with a point per well at ``exp`` of its level, in well order."""
+    values = tables["values"]
+    for kind in ("No SWR", "SWR"):
+        for animal in ANIMALS:
+            rows = values[
+                (values["kind"] == kind)
+                & (values["model"] == model)
+                & (values["fit_by"] == "animal")
+                & (values["animal"] == animal)
+                & (values["scale"] == "per_raw_unit")
+                & values["estimand_id"].str.startswith("well_level_")
+            ]
+            levels = rows.set_index("estimand_id")["estimate"]
+            expected = [levels[f"well_level_{w}"] for w in range(6)]
+            line = artist(ax, f"{kind}|{animal}")
+            np.testing.assert_allclose(line.get_ydata(), np.exp(expected))
+            x = np.asarray(line.get_xdata())
+            np.testing.assert_allclose(x - x[0], np.arange(6))
+    assert {line.get_gid().split("|")[0] for line in ax.lines if line.get_gid()} == {
+        "No SWR",
+        "SWR",
+    }

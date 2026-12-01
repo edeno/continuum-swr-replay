@@ -14,18 +14,24 @@ color marks it (``rate_series_panels.mark_off_axis``); a band or an animal's
 line may run past the axis unmarked. The kinds are named once, above the panels,
 with each kind's number of events in the series' rows (``plain_rates``).
 
-    a — reward on this visit (rewarded over unrewarded): for No SWR, SWR, and
-        SWR over No SWR (each animal's SWR value less its No SWR value), a dot
-        per animal and the summary over the animals with its 95 % interval.
+    a — reward on this visit (rewarded over unrewarded), by the time since
+        arrival: the reward effect curve (``reward_effect_curves``; the lead's
+        decision D50). Under the x axis, a bar in each kind's color marks
+        where the curve rests on events of that kind with and without reward
+        in every animal (``rate_series_panels.mark_support``); outside it the
+        curve rests on the other animals, the time course and the penalty
+        (the SWR curve before about 1.4 s). The single reward level, an
+        average of the log ratio over the unit's bins, is the supplement's
+        panel a; no claim rests on it.
     b — the time course of a visit, by the time since arrival (the axis from
         the mean curves' decades, not below 0.001).
     c — before leaving, by the time until leaving, with the drop that the event
         rule alone gives (dashed; the mean over the animals of the centered
         drop, ``event_rule_drop.drop_over_animals``).
     d — reward on earlier visits, by visits back.
-    e — over the session, by the visit number, to visit 200
-        (:data:`DRIFT_LAST_VISIT`): the curves run to 300, but beyond 200
-        they rest on 20 or fewer visits of one animal.
+    e — over the session, by the visit number, to visit 180
+        (:data:`DRIFT_LAST_VISIT`): the curves run to 300, but from visit 190
+        on four of the five animals have 10 or fewer visits per point.
     f — after a SWR event, by the time since its end: the SWR rate (the SWR
         model's same-kind history curve) and the No SWR rate (the No SWR
         model's other-kind curve).
@@ -40,7 +46,8 @@ with each kind's number of events in the series' rows (``plain_rates``).
 The run is :data:`paths.RATE_SERIES_RUN`; the figure saves beside itself what
 it read (``figure04.provenance.json``). The change of the time course with
 reward, value, uncertainty, the rule change and the stay in a patch are the
-supplement's (``generate_supp_figure04.py``).
+supplement's (``generate_supp_figure04.py``), as are the single reward level
+and the wells.
 
 Usage
 -----
@@ -74,7 +81,6 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
-    JOINT,
     KIND_MODEL,
     KINDS,
     cell_axes,
@@ -82,19 +88,18 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_both_kinds,
     draw_curve,
     draw_kind_legend,
-    draw_values,
     events_by_kind,
     figure_record,
     grid_figure,
     letter_panels,
     log_time_axis,
+    mark_support,
     name_kinds,
     over_animals,
     rate_ratio,
     ratio_axis,
     read_summaries,
     set_title,
-    values_over_animals,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -109,8 +114,8 @@ in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
 
 TABLES = (
     "plain_rates",
-    "values",
-    values_over_animals(JOINT),
+    "reward_effect_curves",
+    over_animals("reward_effect_curves"),
     "clock_curves",
     over_animals("clock_curves"),
     "event_rule_drop",
@@ -142,15 +147,23 @@ def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
     return read_summaries(run_dir, TABLES)
 
 
-def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    draw_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", JOINT)
-    ratio_axis(ax, 0.6, 3.2, [0.75, 1, 1.5, 2, 3])
-    set_title(ax, "Reward on this visit\n(rewarded over unrewarded)")
-
-
-#: The lowest ratio of panel b's axis: the SWR curve falls far below it in the
-#: first moments of a visit, where it is marked at the axis' edge.
+#: The lowest ratio of panels a and b's axes: the SWR curve of b falls far
+#: below it in the first moments of a visit, where it is marked at the axis'
+#: edge.
 ARRIVAL_FLOOR = 1e-3
+
+
+def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The reward effect curve of each kind on panel b's time axis, a decade
+    axis from the mean curves, and under the x axis where each kind's curve
+    rests on events of that kind with and without reward in every animal
+    (``mark_support``: at least one event in each reward state, ``rew`` 1 and
+    ``rew`` 0, in each animal at the point's cell)."""
+    draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
+    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
+    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
+    mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
+    set_title(ax, "Reward on this visit\n(rewarded over unrewarded)")
 
 
 def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -203,17 +216,18 @@ def draw_reward_history(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 #: The last visit number panel e shows. The curves run to visit 300 (the
-#: drift's range), but beyond 200 they rest on few visits: from visit 210 on,
-#: each point's cell holds 20 or fewer visits of one animal and none of the
-#: others (``drift_curves``' ``visits_<state>`` counts of the run read), and
-#: from 190 on four of the five animals have 20 or fewer.
-DRIFT_LAST_VISIT = 200
+#: drift's range), but beyond 180 they rest on few visits (``drift_curves``'
+#: ``visits_<state>`` counts of real-draft3, each point's cell from it to the
+#: next point): from visit 190 on, four of the five animals have 10 or fewer
+#: visits per point, and from 210 on only one animal has any (20 or fewer).
+DRIFT_LAST_VISIT = 180
 
 
 def draw_drift(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The drift curve of each kind, to visit :data:`DRIFT_LAST_VISIT`."""
     draw_both_kinds(ax, tables, "drift_curves", "point")
     ax.set_xlim(0, DRIFT_LAST_VISIT)
+    ax.set_xticks([0, 60, 120, 180])
     ax.set_xlabel("Visit number in the session")
     ratio_axis(ax, 0.45, 2.2, [0.5, 0.75, 1, 1.5, 2])
     set_title(ax, "Over the session")

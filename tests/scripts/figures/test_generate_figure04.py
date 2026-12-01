@@ -28,7 +28,7 @@ from scripts.figures import generate_figure04 as figure  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
     artist,
     assert_curve,
-    assert_values,
+    assert_support,
     summary_tables,
     write_run,
 )
@@ -95,8 +95,28 @@ def test_labels_start_with_a_capital(drawn):
             assert not text or text[0].isupper() or text[0].isdigit(), text
 
 
-def test_the_reward_panel_draws_each_animal_and_the_summary(drawn, tables):
-    assert_values(_ax(drawn, "reward"), tables, vr.REWARD_KEY, "per_raw_unit", "joint")
+def test_the_reward_panel_draws_the_reward_effect_curve_of_both_kinds(drawn, tables):
+    """Panel a: rewarded over unrewarded by the time since arrival (the
+    decision D50), each animal, the mean over the animals and its band."""
+    ax = _ax(drawn, "reward")
+    for kind in ("SWR", "No SWR"):
+        assert_curve(ax, tables, "reward_effect_curves", "time_since_arrival_s", kind)
+    assert ax.get_title() == "Reward on this visit\n(rewarded over unrewarded)"
+    assert ax.get_xlabel() == "Time since arrival (s)"
+    assert ax.get_ylabel() == "Rate ratio"
+    assert ax.get_xscale() == ax.get_yscale() == "log"
+
+
+def test_the_reward_panel_marks_where_both_reward_states_have_events(drawn, tables):
+    """Under the axis, each kind's mark covers the points where every animal
+    has events of that kind with and without reward, and no other point."""
+    ax = _ax(drawn, "reward")
+    assert_support(ax, tables)
+    for kind in ("SWR", "No SWR"):
+        for line in ax.lines:
+            if line.get_gid() == f"{kind}|support":
+                assert line.get_color() == COLORS[kind]
+                assert not line.get_clip_on()
 
 
 @pytest.mark.parametrize(

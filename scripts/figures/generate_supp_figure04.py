@@ -13,8 +13,12 @@ marked by a triangle on the axis' edge in the kind's color; a band or an
 animal's line may run past the axis unmarked. The kinds are named above the
 panels with their numbers of events. Nothing is fitted here.
 
-    a — the change of the time course of a visit with reward (the model with
-        every term; the axis from the mean curves' decades).
+    a — the reward level (rewarded over unrewarded, the model with every
+        term): the reward effect at the center of the reward-by-time curve,
+        an average of the log ratio over the unit's bins. It averages over the
+        whole visit, including its first second, where there are almost no
+        SWR events, so no claim rests on it: Figure 4a draws the curve (the
+        lead's decision D50).
     b — value, per SD of value over the visits (the value-only model,
         ``Q-value``).
     c — uncertainty, per SD of uncertainty over the visits (the model with
@@ -23,6 +27,12 @@ panels with their numbers of events. Nothing is fitted here.
         term).
     e — during a stay in a patch, by the visits since the patch switch (the
         model with every term).
+    f — the wells (the model with every term): each animal's level of each
+        well, as the rate ratio against the mean of its wells (``exp`` of
+        ``well_level_<well>``), a thin line with a marker per well, No SWR's
+        wells then SWR's side by side. No summary over the animals: the docs do not establish that a
+        well number is the same place in every animal's rig
+        (``docs/rate_series.md``, "The well").
 
 The figure saves beside itself what it read
 (``supp_figure04.provenance.json``).
@@ -55,15 +65,14 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.rate_series_panels import (
     JOINT,
     cell_axes,
-    decade_ratio_axis,
     draw_both_kinds,
     draw_kind_legend,
     draw_values,
+    draw_wells,
     events_by_kind,
     figure_record,
     grid_figure,
     letter_panels,
-    log_time_axis,
     over_animals,
     ratio_axis,
     read_summaries,
@@ -81,21 +90,17 @@ RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
 
 LAYOUT = (
-    ("reward_time_course", "value", "uncertainty"),
-    ("rule_change", "patch_stay", None),
+    ("reward_level", "value", "uncertainty"),
+    ("rule_change", "patch_stay", "wells"),
 )
 """The figure's rows, each its panels left to right; the panels are lettered
-in reading order. A panel is added by naming it in a row and in :data:`DRAW`.
-The second row's last cell is empty, so that its panels are as wide as the
-first row's and sit under a and b."""
+in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
 
 TABLES = (
     "plain_rates",
     "values",
     values_over_animals(VALUE_ONLY),
     values_over_animals(JOINT),
-    "reward_effect_curves",
-    over_animals("reward_effect_curves"),
     RULE_CHANGE,
     over_animals(RULE_CHANGE),
     PATCH_STAY,
@@ -112,11 +117,10 @@ def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
     return read_summaries(run_dir, TABLES)
 
 
-def draw_reward_time_course(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
-    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
-    decade_ratio_axis(ax)
-    set_title(ax, "Change of the time course\nwith reward")
+def draw_reward_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    draw_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", JOINT)
+    ratio_axis(ax, 0.6, 3.2, [0.75, 1, 1.5, 2, 3])
+    set_title(ax, "Reward level\n(averaged over the visit)")
 
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -145,12 +149,19 @@ def draw_patch_stay(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "During a stay in a patch")
 
 
+def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    draw_wells(ax, tables, JOINT)
+    ratio_axis(ax, 0.7, 1.5, [0.75, 1, 1.25], "Rate ratio\nvs mean of the wells")
+    set_title(ax, "Wells")
+
+
 DRAW = {
-    "reward_time_course": draw_reward_time_course,
+    "reward_level": draw_reward_level,
     "value": draw_value,
     "uncertainty": draw_uncertainty,
     "rule_change": draw_rule_change,
     "patch_stay": draw_patch_stay,
+    "wells": draw_well_levels,
 }
 """Each panel's drawing."""
 

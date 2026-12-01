@@ -21,7 +21,10 @@ partial or missing a planned animal (:func:`check_complete`), and a panel
 refuses a summary with units without a value, over another number of animals
 than it draws beside it, or with a value that is not finite
 (:func:`check_drawn_summary`). A mean curve that leaves its axis is marked at
-the axis' edge (:func:`mark_off_axis`).
+the axis' edge (:func:`mark_off_axis`). Under the reward effect curve, a bar in
+each kind's color marks where the curve rests on events of that kind with and
+without reward in every animal (:func:`mark_support`, a display of the stored
+counts). The well levels are drawn per animal only (:func:`draw_wells`).
 
 The figures share one layout (:func:`grid_figure`): rows of panels, each row's
 panels of one width, at one row height, so that a panel added to a figure is a
@@ -36,6 +39,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
+import matplotlib.transforms as mtransforms
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -43,6 +47,9 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
+from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    WELL_LEVEL_ESTIMANDS,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
@@ -74,6 +81,7 @@ __all__ = [
     "draw_curve",
     "draw_kind_legend",
     "draw_values",
+    "draw_wells",
     "decade_ratio_axis",
     "events_by_kind",
     "figure_record",
@@ -81,6 +89,7 @@ __all__ = [
     "letter_panels",
     "log_time_axis",
     "mark_off_axis",
+    "mark_support",
     "name_kinds",
     "over_animals",
     "rate_ratio",
@@ -89,6 +98,7 @@ __all__ = [
     "select",
     "set_title",
     "summary_value",
+    "supported_points",
     "values_over_animals",
 ]
 
@@ -799,3 +809,217 @@ def letter_panels(
 def cell_axes(fig: Figure, layout: Sequence[Sequence[str | None]], panel: str) -> Axes:
     """The axes of a panel of a figure :func:`grid_figure` made of ``layout``."""
     return fig.axes[_panels(layout).index(panel)]
+
+
+#: The event counts' column prefix of each kind on the kind model's rows of
+#: the reward effect curves (``event_kind_model``: a row there is an event).
+EVENT_COUNTS = {"No SWR": "no_swr_events", "SWR": "swr_events"}
+
+#: The reward states of the counts on each side of the reward effect: the
+#: rows with ``rew`` 1 (a rewarded visit from its pump onset on) and those with
+#: ``rew`` 0 (a visit with no reward, and a rewarded visit before its pump
+#: onset) (``visit_rate.STATES``).
+REWARDED_STATES = ("rewarded_after_pump",)
+UNREWARDED_STATES = ("omission", "rewarded_before_pump")
+
+#: Where the support bars sit: each kind's distance below the x axis (pt), No
+#: SWR nearer the axis, and their width (pt); the x tick labels' pad (pt) that
+#: clears them.
+SUPPORT_OFFSET_PT = {"No SWR": 4.0, "SWR": 6.0}
+SUPPORT_LW = 1.5
+SUPPORT_TICK_PAD = 7.5
+
+
+def supported_points(
+    table: pd.DataFrame,
+    point: str,
+    kind: str,
+    animals: Iterable[str],
+    model: str = JOINT,
+) -> np.ndarray:
+    """The points of a reward effect curve where every animal has at least one
+    event of ``kind`` with reward and one without.
+
+    The counts are those of the point's cell in the kind model's animal fits
+    (``KIND_MODEL``: only its rows count events), ``<prefix>_<state>`` with
+    the prefix of :data:`EVENT_COUNTS`: with reward, the rows of
+    :data:`REWARDED_STATES`; without, the sum over :data:`UNREWARDED_STATES`.
+    A display of stored counts, not a statistic.
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        The reward effect curves (``reward_effect_curves``).
+    point : str
+        Its point column.
+    kind : str
+        ``"SWR"`` or ``"No SWR"``.
+    animals : iterable of str
+        The animals whose curves are drawn.
+    model : str, optional
+
+    Returns
+    -------
+    np.ndarray
+        The supported points, sorted.
+
+    Raises
+    ------
+    ValueError
+        If the counts are not of exactly the animals drawn, or a count is not
+        finite.
+    """
+    rows = select(table, KIND_MODEL, model, fit_by=BY_ANIMAL)
+    drawn, counted = set(animals), set(rows["animal"])
+    if drawn != counted:
+        raise ValueError(
+            f"The event counts of the reward effect are of the animals "
+            f"{sorted(counted)}, the curves of {sorted(drawn)}: the counts lack "
+            f"{sorted(drawn - counted)}."
+        )
+    prefix = EVENT_COUNTS[kind]
+    columns = [f"{prefix}_{s}" for s in REWARDED_STATES + UNREWARDED_STATES]
+    require_columns(rows, columns, "The reward effect curves")
+    check_finite(rows, columns, "reward_effect_curves counts")
+    with_reward = rows[[f"{prefix}_{s}" for s in REWARDED_STATES]].sum(axis=1)
+    without = rows[[f"{prefix}_{s}" for s in UNREWARDED_STATES]].sum(axis=1)
+    both = (with_reward > 0) & (without > 0)
+    every_animal = both.groupby(rows[point]).all()
+    return np.sort(every_animal.index[every_animal.to_numpy()].to_numpy(dtype=float))
+
+
+def _runs(points: np.ndarray, grid: np.ndarray, ax: Axes) -> list[tuple[float, float]]:
+    """The stretches of the x axis that the supported ``points`` of ``grid``
+    cover: each point reaches halfway to its neighbors on the axis' scale (the
+    grid's ends half a step out), and neighbors that are both supported join."""
+    scale = ax.xaxis.get_transform()
+    u = scale.transform(grid.reshape(-1, 1)).ravel()
+    mid = (u[1:] + u[:-1]) / 2
+    edges = np.r_[u[0] - (mid[0] - u[0]), mid, u[-1] + (u[-1] - mid[-1])]
+    edges = scale.inverted().transform(edges.reshape(-1, 1)).ravel()
+    on = np.isin(grid, points)
+    starts = np.flatnonzero(np.diff(np.r_[0, on.astype(int)]) == 1)
+    ends = np.flatnonzero(np.diff(np.r_[on.astype(int), 0]) == -1) + 1
+    return [(edges[a], edges[b]) for a, b in zip(starts, ends, strict=True)]
+
+
+def mark_support(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    name: str,
+    point: str,
+    model: str = JOINT,
+) -> list[Line2D]:
+    """Mark under the x axis, for each kind, where its reward effect curve
+    rests on events of that kind with and without reward in every animal
+    (:func:`supported_points`): a thin bar in the kind's color, No SWR nearer
+    the axis, along the stretches those points cover (:func:`_runs`). Outside
+    the bars the curve is drawn all the same: there it rests on the other
+    animals, on the rows' time course and on the penalty. Call it after the
+    curves are drawn and the x axis is set.
+
+    Returns
+    -------
+    list[Line2D]
+        The bars, ``gid`` ``"<kind>|support"``, not clipped.
+    """
+    table = tables[name]
+    bars = []
+    for kind, color in KINDS.items():
+        animals = select(table, kind, model, fit_by=BY_ANIMAL)["animal"].unique()
+        grid = np.sort(
+            select(table, KIND_MODEL, model, fit_by=BY_ANIMAL)[point].unique()
+        )
+        points = supported_points(table, point, kind, animals, model)
+        below = mtransforms.ScaledTranslation(
+            0, -SUPPORT_OFFSET_PT[kind] / 72, ax.figure.dpi_scale_trans
+        )
+        where = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+        for low, high in _runs(points, grid, ax):
+            (bar,) = ax.plot(
+                [low, high],
+                [0, 0],
+                color=color,
+                lw=SUPPORT_LW,
+                solid_capstyle="butt",
+                transform=where + below,
+                clip_on=False,
+                gid=f"{kind}|support",
+            )
+            bars.append(bar)
+    ax.tick_params(axis="x", pad=SUPPORT_TICK_PAD)
+    return bars
+
+
+#: Where each kind's wells start on the x axis: the kinds side by side, No
+#: SWR's wells at 0 to 5 and SWR's at 6.5 to 11.5.
+WELL_GROUP_X = {"No SWR": 0.0, "SWR": 6.5}
+WELL_MARKER_SIZE = 2.0
+
+
+def draw_wells(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], model: str = JOINT
+) -> None:
+    """Each animal's well levels as rate ratios against the mean of its wells
+    (``exp`` of ``well_level_<well>``, per raw unit, ``WELL_LEVEL_ESTIMANDS``):
+    a thin line with a marker per well, for each kind in its color, the kinds
+    side by side (:data:`WELL_GROUP_X`) and named above their wells. No
+    summary over the animals: the docs do not establish that a well number is
+    the same place in every animal's rig (``docs/rate_series.md``, "The
+    well").
+
+    ``tables`` holds ``"values"``. The lines carry ``gid`` ``"<kind>|<animal>"``.
+
+    Raises
+    ------
+    ValueError
+        If an animal planned has no level, or a level is missing or not finite.
+    """
+    values = tables["values"]
+    planned = set(",".join(values["animals_planned"].unique()).split(","))
+    wells = np.array(sorted(WELL_LEVEL_ESTIMANDS), dtype=float)
+    ticks, labels = [], []
+    for kind, color in KINDS.items():
+        rows = values[
+            (values["kind"] == kind)
+            & (values["model"] == model)
+            & (values["fit_by"] == BY_ANIMAL)
+            & (values["scale"] == "per_raw_unit")
+            & values["estimand_id"].isin(list(WELL_LEVEL_ESTIMANDS.values()))
+        ]
+        levels = rows.pivot(index="animal", columns="estimand_id", values="estimate")
+        levels = levels.reindex(columns=list(WELL_LEVEL_ESTIMANDS.values()))
+        missing = sorted(planned - set(levels.index))
+        if missing:
+            raise ValueError(
+                f"The {kind} well levels of model {model!r} lack the animals {missing}."
+            )
+        check_finite(levels, list(levels.columns), "values")
+        x = wells + WELL_GROUP_X[kind]
+        for animal, level in levels.iterrows():
+            ax.plot(
+                x,
+                rate_ratio(level),
+                color=color,
+                lw=ANIMAL_LW,
+                alpha=ANIMAL_ALPHA,
+                marker="o",
+                ms=WELL_MARKER_SIZE,
+                mew=0,
+                gid=f"{kind}|{animal}",
+            )
+        ax.text(
+            x.mean(),
+            0.98,
+            kind,
+            transform=mtransforms.blended_transform_factory(ax.transData, ax.transAxes),
+            ha="center",
+            va="top",
+            fontsize=SMALL_SIZE,
+            color=readable_text_color(color),
+        )
+        ticks += list(x)
+        labels += [f"{w:g}" for w in wells]
+    ax.set_xticks(ticks, labels)
+    ax.set_xlim(-0.6, WELL_GROUP_X["SWR"] + wells[-1] + 0.6)
+    ax.set_xlabel("Well")

@@ -26,6 +26,7 @@ from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
     assert_curve,
     assert_values,
+    assert_wells,
     summary_tables,
     write_run,
 )
@@ -55,11 +56,11 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     letters = {
         t.get_text(): t.get_position() for t in drawn.texts if len(t.get_text()) == 1
     }
-    assert sorted(letters) == list("abcde")
+    assert sorted(letters) == list("abcdef")
     assert letters["a"][1] == letters["b"][1] == letters["c"][1] > letters["d"][1]
-    assert letters["d"][1] == letters["e"][1]
+    assert letters["d"][1] == letters["e"][1] == letters["f"][1]
     assert letters["a"][0] == letters["d"][0] < letters["b"][0] < letters["c"][0]
-    assert letters["d"][0] < letters["e"][0]
+    assert letters["b"][0] == letters["e"][0] and letters["c"][0] == letters["f"][0]
     assert drawn.get_figwidth() == 6.5
     (legend,) = drawn.legends
     assert [t.get_text() for t in legend.get_texts()] == [
@@ -69,25 +70,20 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     check_journal_limits(drawn)
 
 
-def test_every_panel_is_as_wide_as_the_first_rows_and_d_e_sit_under_a_b(drawn):
-    """The second row's two panels keep the first row's panel width (its last
-    cell empty), d under a and e under b."""
-    boxes = {
-        panel: figure.panel_axes(drawn, panel).get_position()
+def test_two_rows_of_three_panels_of_one_width(drawn):
+    assert [len(row) for row in figure.LAYOUT] == [3, 3]
+    assert all(panel for row in figure.LAYOUT for panel in row)
+    widths = {
+        round(figure.panel_axes(drawn, panel).get_position().width, 6)
         for row in figure.LAYOUT
         for panel in row
-        if panel
     }
-    widths = {panel: round(box.width, 6) for panel, box in boxes.items()}
-    assert len(set(widths.values())) == 1, widths
-    assert boxes["rule_change"].x0 == pytest.approx(boxes["reward_time_course"].x0)
-    assert boxes["patch_stay"].x0 == pytest.approx(boxes["value"].x0)
+    assert len(widths) == 1, widths
 
 
 @pytest.mark.parametrize(
     ("panel", "name", "point"),
     [
-        ("reward_time_course", "reward_effect_curves", "time_since_arrival_s"),
         (
             "rule_change",
             "count_effect_curves_trials_since_block_change",
@@ -105,6 +101,25 @@ def test_a_curve_panel_draws_both_kinds_of_the_model_with_every_term(
 ):
     for kind in ("SWR", "No SWR"):
         assert_curve(figure.panel_axes(drawn, panel), tables, name, point, kind)
+
+
+def test_the_reward_level_panel_draws_each_animal_and_the_summary(drawn, tables):
+    """Panel a: the single reward level, which was Figure 4a."""
+    ax = figure.panel_axes(drawn, "reward_level")
+    assert_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", "joint")
+    assert ax.get_title() == "Reward level\n(averaged over the visit)"
+
+
+def test_the_wells_panel_draws_each_animals_well_levels(drawn, tables):
+    """Panel f: one line per animal and kind at exp of each well's level, and
+    no summary over the animals."""
+    ax = figure.panel_axes(drawn, "wells")
+    assert_wells(ax, tables)
+    assert not [
+        line for line in ax.lines if (line.get_gid() or "").endswith("over animals")
+    ]
+    assert ax.get_title() == "Wells"
+    assert ax.get_xlabel() == "Well"
 
 
 def test_the_value_panel_draws_the_value_only_model(drawn, tables):
