@@ -2,7 +2,7 @@
 
 The series has three layers (:data:`MODELS`, the one table of its models):
 
-- the base, a short chain ``B0`` to ``B6`` (the structure of a visit), each
+- the base, a short chain ``B0`` to ``B7`` (the structure of a visit), each
   step its parent's terms and one term more;
 - one model for each question (``Q-...``): the base and that question's term;
 - the joint model: the base and every question's term.
@@ -94,8 +94,21 @@ columns on the unit's rows):
   where the count is missing) and summing to zero over the rows where it
   does, as ``rew`` and the reward-effect curve.
 
+The well (B7, the last step of the base; lead, 2026-12-01, D46): one level
+for each well (:data:`WELLS`), the visit's well (:data:`WELL`, the port of
+its port experience), as one 0/1 column per well (:data:`WELL_COLUMNS`), each
+with the weak penalty and no reference well. With each session's own
+baseline the six columns sum to the baselines' columns, so the likelihood
+does not see the levels' mean: the weak penalty, the same on every level,
+sets it to zero (exactly, when every well has its level in the unit). A level
+is read as the well's deviation from the mean of the unit's wells with a
+level, each well once (``visit_rate_statistics.WELL_LEVEL_ESTIMANDS``): the
+log rate ratio of a bin at that well against the mean over the wells, the
+other terms equal. A well with too few visits in a unit is left out by the
+support rule (its rows stay, at level 0).
+
 Every model of :data:`MODELS` builds; the question models and the joint model
-have the base B6. :func:`on_b4` gives a question's model on B4, a lighter test
+have the base B7. :func:`on_b4` gives a question's model on B4, a lighter test
 path for a question's own terms on bins without event times (the simulation
 engine's), which cannot carry the history terms. Every term's predictors pass
 the timing check when it is built (:func:`terms_of`).
@@ -174,6 +187,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     term_reads,
     with_penalty,
 )
+from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
@@ -278,6 +292,10 @@ __all__ = [
     "VisitRateSettings",
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
+    "WELL",
+    "WELLS",
+    "WELL_COLUMNS",
+    "WELL_KEY",
     "axis_counts",
     "build_visit_rate_design",
     "cell_index",
@@ -346,6 +364,14 @@ NEUTRAL_FILLED: tuple[str, ...] = (
     SINCE_RULE_CHANGE,
     AFTER_RULE_CHANGE,
 )
+#: The visit's well (the port of its port experience, 0 to 5), the same in
+#: every bin of the visit (:func:`outcome_columns`).
+WELL = "visit_well"
+#: The wells, in order (``data_loaders.constants.WELL_ARMS``).
+WELLS: tuple[int, ...] = tuple(WELL_ARMS)
+#: Each well's 0/1 column: 1 on the bins of a visit at that well
+#: (:func:`model_rows` makes them); each is a level of the well term.
+WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 #: The bin's at-risk seconds, the Poisson offset's column.
 EXPOSURE = "exposure"
 #: The bin's event starts of the kind, the response.
@@ -380,6 +406,7 @@ DRIFT_KEY = "s(trial)"
 UNCERTAINTY_KEY = "uncert"
 RULE_CHANGE_KEY = "s(since_rule_change)"
 PATCH_SWITCH_KEY = "s(since_patch_switch)"
+WELL_KEY = "well"
 
 # --- The bases -------------------------------------------------------------
 
@@ -709,6 +736,17 @@ TERMS: dict[str, TermDefinition] = {
             ],
         ),
         TermDefinition(
+            WELL_KEY,
+            "one level for each well (the visit's well): a 0/1 column per well, "
+            "each with the weak penalty and no reference well, so the penalty "
+            "sets the levels' mean, which the session baselines leave unseen, "
+            "to zero",
+            reads=(WELL,),
+            build=lambda settings: [
+                Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS
+            ],
+        ),
+        TermDefinition(
             REWARD_HISTORY_KEY,
             "a curve over the outcomes of the last ten visits, lag 1 the visit before",
             reads=PAST_OUTCOME_COLUMNS,
@@ -859,10 +897,11 @@ _BASE_STEPS = (
     ),
     ("B5", HISTORY_SELF_KEY, "Do events of a kind come in clusters?"),
     ("B6", HISTORY_OTHER_KEY, "Does one kind follow the other?"),
+    ("B7", WELL_KEY, "Does the rate differ between the wells?"),
 )
 
 #: The base model: the last step of the base.
-BASE = "B6"
+BASE = "B7"
 
 _QUESTIONS = (
     (
@@ -969,9 +1008,10 @@ def _model(
 def on_b4(question: str) -> SeriesModel:
     """A question's model with B4 in place of the base: a test path.
 
-    The base B6 has the history terms of B5 and B6, which read each bin's
-    past events; the simulation engine's bins have no event times, so a
-    question's own terms are fitted and tested on them on B4 through this
+    The base B7 has the history terms of B5 and B6, which read each bin's
+    past events, and the well's levels; the simulation engine's bins have no
+    event times, so a question's own terms are fitted and tested on them on
+    B4 through this
     model (named ``"<question> on B4"``), which every function that takes a
     model accepts in place of a name. It is not a model of the series: no
     record of a real fit is made of it.
@@ -1054,6 +1094,7 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
     eh.LOG_SAME_KIND: (eh.SAME_KIND_LAGS,),
     eh.LOG_OTHER_KIND: (eh.OTHER_KIND_LAGS,),
+    **dict.fromkeys(WELL_COLUMNS.values(), (WELL,)),
 }
 
 
@@ -1172,6 +1213,7 @@ READ_SLOPES: tuple[str, ...] = (
     UNCERTAINTY,
     REW_X_VALUE,
     *APPLIES.values(),
+    *WELL_COLUMNS.values(),
 )
 
 
@@ -1651,7 +1693,8 @@ def axis_counts(
     :data:`COUNT_GRID`, the same over the rows where the curve applies, and
     ``bins_not_applied``. For the reward history, at each lag
     of :data:`LAGS`, the same measures for each state of the past outcome
-    (:data:`PAST_STATES`: an omission, a reward, or unknown).
+    (:data:`PAST_STATES`: an omission, a reward, or unknown). For the well
+    term, at each well of :data:`WELLS`, the same measures by state.
 
     Parameters
     ----------
@@ -1665,8 +1708,8 @@ def axis_counts(
     Returns
     -------
     dict
-        Axis (a clock column, :data:`TRIAL`, :data:`LAG_TERM`, or a history
-        curve's term) ->
+        Axis (a clock column, :data:`TRIAL`, :data:`LAG_TERM`, :data:`WELL`,
+        or a history curve's term) ->
         ``{"grid": [...], "edges": [...] (not for the lags), "visits": {state:
         [...]}, "bins": {...}, "at_risk_s": {...}}``, one entry per grid
         point, JSON-ready.
@@ -1685,6 +1728,8 @@ def axis_counts(
             out[count] = _count_curve_counts(sessions, count)
     if REWARD_HISTORY_KEY in terms:
         out[LAG_TERM] = _lag_counts(sessions)
+    if WELL_KEY in terms:
+        out[WELL] = _well_counts(sessions)
     for key, column, term in (
         (HISTORY_SELF_KEY, eh.SAME_KIND_LAGS, HISTORY_SELF_TERM),
         (HISTORY_OTHER_KEY, eh.OTHER_KIND_LAGS, HISTORY_OTHER_TERM),
@@ -1735,6 +1780,21 @@ def _count_curve_counts(sessions: Sequence[pd.DataFrame], count: str) -> dict:
         **_counts_on(
             applied, _cell_of(count, edges), state_index, STATES, edges.size - 1
         ),
+    }
+
+
+def _well_counts(sessions: Sequence[pd.DataFrame]) -> dict:
+    """The counts at each well (:data:`WELLS`), by state."""
+
+    def cell(rows: pd.DataFrame) -> np.ndarray:
+        index = pd.Index(WELLS).get_indexer(rows[WELL].to_numpy(dtype=np.int64))
+        if np.any(index < 0):
+            raise ValueError(f"a value of {WELL} is not a well of {WELLS}")
+        return index
+
+    return {
+        "grid": list(WELLS),
+        **_counts_on(sessions, cell, state_index, STATES, len(WELLS)),
     }
 
 
@@ -1834,7 +1894,8 @@ RATE_FAMILY = SeriesFamily(
 
 def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.DataFrame:
     """Each in-visit bin's outcome columns: :data:`REWARD`,
-    :data:`VISIT_REWARDED`, :data:`PAST_OUTCOME_COLUMNS` and :data:`TRIAL`.
+    :data:`VISIT_REWARDED`, :data:`PAST_OUTCOME_COLUMNS`, :data:`TRIAL` and
+    :data:`WELL`.
 
     ``rew`` is 1 when the bin's visit is rewarded and its outcome is known at
     the bin's left edge, else 0. An outcome is known at a time ``t`` when its
@@ -1848,7 +1909,9 @@ def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.Da
     bin's visit (lag 1 the visit before), the same in every bin of the visit
     (each earlier outcome is known before the visit starts): +1/2 a reward,
     -1/2 an omission, 0 where the session has no such visit. The trial is
-    the visit's ``experience_id``.
+    the visit's ``experience_id``, the well its ``port`` (a well visit is at
+    one well; the port experiences' checks refuse a port that is not a
+    well, so every in-visit bin has its well).
 
     Parameters
     ----------
@@ -1889,6 +1952,7 @@ def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.Da
         values[before >= 0] = coded[before[before >= 0]]
         out[column] = values
     out[TRIAL] = visit.astype(float)
+    out[WELL] = experiences["port"].to_numpy(dtype=np.int64)[visit]
     return out
 
 
@@ -2098,7 +2162,8 @@ def model_rows(
     rows : pd.DataFrame
         The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING` for
         the clocks the model reads (and, for a model with a history curve,
-        its lags on the log axis, ``event_history.LOG_COLUMNS``).
+        its lags on the log axis, ``event_history.LOG_COLUMNS``; for a model
+        with the well term, each well's 0/1 column, :data:`WELL_COLUMNS`).
     counts : dict
         ``bins_missing`` (each column's missing values), the bins and their
         event starts ``missing_any`` (dropped: a missing column other than
@@ -2127,6 +2192,10 @@ def model_rows(
     for lags, column in eh.LOG_COLUMNS.items():
         if lags in read:
             kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
+    if WELL in read:
+        well = kept[WELL].to_numpy(dtype=float)
+        for w, column in WELL_COLUMNS.items():
+            kept[column] = (well == w).astype(float)
     counts |= _counted(kept, "model", family.event_count)
     visits = kept.groupby(UNIT)[VISIT_REWARDED].first()
     counts["visits_rewarded"] = int((visits == 1).sum())

@@ -677,3 +677,50 @@ def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
     summary = made[name]
     rows = summary[summary["estimand_id"].isin(ON_VALUE_SCALES)]
     assert len(rows) == len(ON_VALUE_SCALES) * len(vst.SCALES) * 3
+
+
+# --- The well readings (D46) ---------------------------------------------------------
+
+
+def test_the_well_readings_are_stored_and_summarized():
+    """A model with the well term stores each well's level and the SD of the
+    levels on every scale (no visit SD: a 0/1 column, as rew), and the
+    summary over the animals reads them for each kind and their difference
+    (simulation: the well on B4 at the animal)."""
+    from types import SimpleNamespace
+
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+    from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
+
+    cohort = planted_cohort(KEYS, n_visits=60, total=1500.0, seed=9, bin_s=0.1)
+    spec = vr.SeriesModel(
+        "well on B4",
+        "base",
+        "Does the rate differ between the wells?",
+        (*vr.MODELS["B4"].terms, vr.WELL_KEY),
+        "B4",
+    )
+    fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
+    values = read_script.reading_tables(fit, 0)["values"]
+    ids = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD]
+    wells = values[values["estimand_id"].isin(ids)]
+    assert list(zip(wells["estimand_id"], wells["scale"], strict=True)) == [
+        (e, s) for e in ids for s in vst.SCALES
+    ]
+    on_bins = wells[wells["scale"] != "per_visit_sd"]
+    assert (
+        np.isfinite(on_bins["estimate"]).all() and (on_bins["why_no_value"] == "").all()
+    )
+    per_visit = wells[wells["scale"] == "per_visit_sd"]
+    assert per_visit["why_no_value"].str.startswith(vr.NO_VISIT_SD).all()
+    both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
+    made, errors = read_script.summaries(
+        {"values": both}, SimpleNamespace(n_draws=20, seed=0)
+    )
+    assert not errors
+    (name,) = [n for n in made if n.startswith("values__over_animals__")]
+    summary = made[name]
+    rows = summary[summary["estimand_id"].isin(ids)]
+    assert len(rows) == len(ids) * len(vst.SCALES) * 3

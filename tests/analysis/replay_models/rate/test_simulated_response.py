@@ -880,3 +880,22 @@ def test_dropped_events_act_in_the_draw_but_not_in_the_designs_history():
             assert differs > 0
         else:
             assert differs == 0
+
+
+def test_the_well_readings_have_a_truth_of_zero():
+    """No scenario plants a well effect: each well's level and the SD of the
+    levels have the truth 0 in every unit and kind, the kind model's
+    included, so that the measures count how often a level looks real with
+    nothing planted."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+    truth, _, _ = _truth("all_planted")
+    names = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD]
+    rows = truth[(truth["reading"] == "values") & truth["name"].isin(names)]
+    units = truth[[*SESSION_COLUMNS, "fit_by"]].drop_duplicates()
+    kinds = (*KINDS, vr.KIND_GIVEN_AN_EVENT)
+    assert len(rows) == len(units) * len(kinds) * len(names)
+    assert (rows["truth"] == 0.0).all() and rows["point"].isna().all()

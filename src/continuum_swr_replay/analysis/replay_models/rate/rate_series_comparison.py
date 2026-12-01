@@ -10,8 +10,8 @@ the larger model predicts the held-out bins better. Each gain is the gain of
 ONE question's own term:
 
 - ``step``: each step of the base against the step before (B1 against B0, ...,
-  B6 against B5);
-- ``alone``: each question's model against its parent (the base B6; the
+  B7 against B6);
+- ``alone``: each question's model against its parent (the base B7; the
   uncertainty beside the drift, Q-uncertainty-drift, against the drift's
   model Q-drift);
 - ``adjusted``: the joint model with the question's own terms against the

@@ -41,9 +41,11 @@ Every curve is read in the same four ways, in the same columns:
   number of days with a value, their mean, SD, smallest and largest.
 
 The simple coefficients that are read (``rew``, value, ``rew:value``,
-uncertainty and the levels after a change; ``visit_rate.READ_SLOPES``), and
-the value slope in rewarded time, the sum of the value's and ``rew:value``'s
-(:data:`VALUE_IN_REWARDED_TIME`), are read the same way: each unit's value
+uncertainty and the levels after a change; ``visit_rate.READ_SLOPES``), the
+value slope in rewarded time, the sum of the value's and ``rew:value``'s
+(:data:`VALUE_IN_REWARDED_TIME`), each well's level (its deviation from the
+mean of the unit's wells, :data:`WELL_LEVEL_ESTIMANDS`) and the SD of the
+levels (:data:`WELL_SD`, no variance), are read the same way: each unit's value
 with its variance (:func:`unit_estimands`, on the scale asked for), the
 value over the animals for each kind and for the difference between the
 kinds (:func:`summarize_estimands`, ``units.unit_summary``), and the spread
@@ -151,6 +153,10 @@ from .visit_rate import (
     VALUE,
     VALUE_KEY,
     VALUE_NOT_FINITE,
+    WELL,
+    WELL_COLUMNS,
+    WELL_KEY,
+    WELLS,
     VisitRateFit,
     VisitRateSettings,
     clock_grid,
@@ -184,6 +190,8 @@ __all__ = [
     "VALUE_IN_REWARDED_TIME",
     "VALUE_IN_UNREWARDED_TIME",
     "VALUE_REWARDED_LESS_UNREWARDED",
+    "WELL_LEVEL_ESTIMANDS",
+    "WELL_SD",
     "axis_count_table",
     "clock_curves",
     "count_effect_curves",
@@ -217,6 +225,21 @@ VALUE_IN_UNREWARDED_TIME = "value_in_unrewarded_time"
 #: ``rew:value`` rows are per unit of the product).
 VALUE_REWARDED_LESS_UNREWARDED = "value_rewarded_less_unrewarded"
 
+#: The estimand id of each well's level (D46), by well: the well's
+#: coefficient less the mean of the coefficients of the unit's wells with a
+#: level (each well once), the log rate ratio of a bin at the well against the
+#: mean over those wells, the other terms equal. When every well has its level
+#: the fitted levels already sum to zero (the weak penalty sets their mean,
+#: which the session baselines leave unseen), so a reading is its coefficient.
+WELL_LEVEL_ESTIMANDS: dict[int, str] = {w: f"well_level_{w}" for w in WELLS}
+#: The estimand id of how much the wells differ in a unit: the SD of its well
+#: levels (:data:`WELL_LEVEL_ESTIMANDS`) over its wells with a level, each well
+#: once (population SD, the root mean square of the readings, which average
+#: zero). It has no variance (NaN): an SD near zero has no useful normal
+#: interval; it is read over the animals. Its noise floor is above zero: with
+#: no well effect it is about the levels' typical SE.
+WELL_SD = "well_sd"
+
 #: Each simple coefficient that is read (``visit_rate.READ_SLOPES``): its
 #: estimand id -> its column and the key of its term in the series. The three
 #: numbers of the value part (D43: the value slope in rewarded time, in
@@ -236,6 +259,8 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     VALUE_IN_REWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
     VALUE_IN_UNREWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
     VALUE_REWARDED_LESS_UNREWARDED: (VALUE, REW_X_VALUE_KEY),
+    **{e: (WELL_COLUMNS[w], WELL_KEY) for w, e in WELL_LEVEL_ESTIMANDS.items()},
+    WELL_SD: (WELL, WELL_KEY),
 }
 
 #: The readings of coefficients on another column's scale: estimand id ->
@@ -550,7 +575,9 @@ def unit_estimands(
         ``b`` the product's); :data:`VALUE_IN_UNREWARDED_TIME`, ``a`` (the
         ``value`` rows' numbers); :data:`VALUE_REWARDED_LESS_UNREWARDED`,
         ``b`` per unit of value. On every scale the first is the second plus
-        the third.
+        the third. A well's level (:data:`WELL_LEVEL_ESTIMANDS`) or the SD
+        of the levels (:data:`WELL_SD`), in a model with the well term
+        (:func:`_well_estimands`).
     scale : str
         One of :data:`SCALES` (default: the fitted coefficient). For ``rew``
         and the levels (0/1 columns) the first two are the same, and there
@@ -591,6 +618,8 @@ def unit_estimands(
     summed = _SUMMED.get(estimand, ((column, ESTIMANDS[estimand][1]),))
     if scale not in SCALES:
         raise ValueError(f"scale must be one of {SCALES}: {scale!r}")
+    if ESTIMANDS[estimand][1] == WELL_KEY:
+        return _well_estimands(fit, estimand, scale)
     rows = []
     for record in _records(fit):
         design = fit.design_of(record)
@@ -623,6 +652,83 @@ def unit_estimands(
                 why = no_value(VALUE_NOT_FINITE)
             else:
                 why = ""
+        rows.append(
+            {
+                **unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": settings_id(fit.settings),
+                "estimand_id": estimand,
+                "scale": scale,
+                "estimate": estimate,
+                "variance": variance,
+                "se": float(np.sqrt(variance)),
+                "why_no_value": why,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _well_estimands(fit: VisitRateFit, estimand: str, scale: str) -> pd.DataFrame:
+    """:func:`unit_estimands` of a well's level or of the SD of the levels.
+
+    In each unit, the wells with a level are those whose coefficient is
+    finite (the support rule leaves out a well with too few visits, its rows
+    kept at level 0). A well's reading is its coefficient less the mean of
+    those wells' coefficients, with the variance of that contrast; the SD is
+    the population SD of the readings over those wells, with no variance.
+    A unit with fewer than two wells with a level has no value (the fitter's
+    reasons for the wells left out). The scales are those of a 0/1 column:
+    per SD over the bins and per raw unit the same, no visit SD.
+    """
+    target = next((w for w, e in WELL_LEVEL_ESTIMANDS.items() if e == estimand), None)
+    named = WELL if target is None else WELL_COLUMNS[target]
+    rows = []
+    for record in _records(fit):
+        design = fit.design_of(record)
+        estimate = variance = np.nan
+        if design is None or not record.kept:
+            why = fit_not_kept(record)
+        elif WELL_COLUMNS[WELLS[0]] not in design.coef_names:
+            why = term_left_out(record, WELL_KEY, named)
+        else:
+            coef = np.asarray(record.coef, dtype=float)
+            at = {name: j for j, name in enumerate(record.coef_names)}
+            active = [w for w, c in WELL_COLUMNS.items() if np.isfinite(coef[at[c]])]
+            left = [c for w, c in WELL_COLUMNS.items() if w not in active]
+            if target is not None and target not in active:
+                why = coefficient_left_out(record, [named])
+            elif len(active) < 2:
+                why = coefficient_left_out(record, left)
+            else:
+                readings = []
+                for w in active if target is None else [target]:
+                    contrast = np.zeros(len(design.coef_names))
+                    for k in active:
+                        contrast[design.coef_names.index(WELL_COLUMNS[k])] -= 1 / len(
+                            active
+                        )
+                    contrast[design.coef_names.index(WELL_COLUMNS[w])] += 1.0
+                    readings.append(
+                        evaluate_contrast(
+                            design.contrast_on(contrast, record.coef_names),
+                            coef,
+                            np.asarray(record.vcov, dtype=float),
+                        )
+                    )
+                factor = _scale_factor(design, record, WELL_COLUMNS[active[0]], scale)
+                if target is None:
+                    d = np.array([r.estimate for r in readings])
+                    estimate = float(np.sqrt(np.mean(d**2))) * factor
+                else:
+                    estimate = readings[0].estimate * factor
+                    variance = readings[0].variance * factor**2
+                if scale == "per_visit_sd" and not np.isfinite(factor):
+                    why = no_value(NO_VISIT_SD, named)
+                elif not np.isfinite(estimate):
+                    why = no_value(VALUE_NOT_FINITE)
+                else:
+                    why = ""
         rows.append(
             {
                 **unit_columns(record),

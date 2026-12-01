@@ -98,11 +98,11 @@ def _rows_of(model: str, n_visits: int = 30, seed: int = 1) -> pd.DataFrame:
 
 
 def test_the_table_has_the_three_layers() -> None:
-    """The base is a chain B0 to B6, each step its parent's terms and one
+    """The base is a chain B0 to B7, each step its parent's terms and one
     more; each question's model is the base and its terms; the joint model is
     the base and every question's term, once each."""
-    base = [f"B{k}" for k in range(7)]
-    assert list(vr.MODELS)[:7] == base and vr.BASE == "B6"
+    base = [f"B{k}" for k in range(8)]
+    assert list(vr.MODELS)[:8] == base and vr.BASE == "B7"
     assert vr.MODELS["B0"].terms == ("session",) and vr.MODELS["B0"].parent is None
     for before, name in zip(base, base[1:], strict=False):
         spec = vr.MODELS[name]
