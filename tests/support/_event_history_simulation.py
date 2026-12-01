@@ -9,8 +9,8 @@ pipeline's.
 
 In each visit the bins are laid from the first poke-in, as ``visit_timebins``
 lays them. By default the draw goes bin by bin: in a bin whose first at-risk
-instant is ``L`` (its left edge, or the end of the dead time after an event
-ongoing there) the rate of kind ``k`` per at-risk
+instant is ``L`` (its left edge, or the end of an event ongoing there) the
+rate of kind ``k`` per at-risk
 second is
 
     exp(log_rate[k] + sum_e self_k(L - end_e) + sum_e cross_k(L - end_e))
@@ -20,10 +20,8 @@ over the past events ``e`` of the visit that ended at or before ``L`` within
 of the other kind): the model's form, constant over the bin's at-risk time.
 A finer step (``step_s``, 1 ms) is the nearly continuous reference: the rate
 follows the lag within a bin, which the model resolves only to the bin. While an event
-of either kind is ongoing, and in the dead time after its end
-(``parameters.NON_LOCAL_DEAD_TIME_S`` by default, ``min_gap_s``), no event
-starts (the shared risk set); in the rest of the bin the starts are a Poisson
-process at the two rates, and a started
+of either kind is ongoing no event starts (the shared risk set); in the rest
+of the bin the starts are a Poisson process at the two rates, and a started
 event takes a duration drawn from a log-normal law. Events of one visit do
 not act on the next. The visit lengths are log-normal with medians near 0.9 s
 after an omission and 5.4 s after a reward, the shape of the real visits.
@@ -35,16 +33,22 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
+from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
+    KINDS,
+    REAL_MIN_GAP_S,
+    Kernel,
+    Planted,
+    draw_events,
+    lognormal_duration,
+)
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
-from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
 
 from ._visit_rate_cohorts import with_visit_covariates
 
@@ -55,6 +59,7 @@ __all__ = [
     "KINDS",
     "Planted",
     "SimulatedSession",
+    "REAL_MIN_GAP_S",
     "drawn_cohort",
     "exp_kernel",
     "session_tables",
@@ -63,8 +68,6 @@ __all__ = [
     "starts_not_at_risk",
 ]
 
-KINDS = ("SWR", "No SWR")
-Kernel = Callable[[np.ndarray], np.ndarray]
 #: (visit index, time since arrival at a step's left edge (s), rew 0/1 there)
 #: -> the log rate ratio of each kind (in the order of :data:`KINDS`).
 Effect = Callable[[int, float, float], np.ndarray]
@@ -82,34 +85,6 @@ def exp_kernel(weight: float, tau: float) -> Kernel:
 #: A refractory dip and an excitation, the history the tests plant.
 DIP = exp_kernel(-1.5, 0.3)
 EXCITATION = exp_kernel(1.0, 0.15)
-
-
-def _zero(lag: np.ndarray) -> np.ndarray:
-    return np.zeros_like(np.asarray(lag, dtype=float))
-
-
-@dataclass(frozen=True)
-class Planted:
-    """What is planted, for each kind (``"SWR"``, ``"No SWR"``).
-
-    Attributes
-    ----------
-    log_rate : dict of str to float
-        The log rate per at-risk second with no past event.
-    self_kernel, cross_kernel : dict of str to callable
-        Lag (s from a past event's end) -> the log rate ratio of one past
-        event of the same kind, of the other kind; zero when not given.
-    """
-
-    log_rate: dict = field(
-        default_factory=lambda: {"SWR": np.log(0.6), "No SWR": np.log(0.6)}
-    )
-    self_kernel: dict = field(default_factory=dict)
-    cross_kernel: dict = field(default_factory=dict)
-
-    def kernel(self, kind: str, past_kind: str) -> Kernel:
-        kernels = self.self_kernel if kind == past_kind else self.cross_kernel
-        return kernels.get(kind, _zero)
 
 
 @dataclass(frozen=True)
@@ -132,31 +107,6 @@ def _visits(rng, n_visits: int, p_reward: float, sigma: float, gap_s):
     return rewarded, arrival, arrival + length, gap
 
 
-def _rates(planted: Planted, ends: dict, t: float) -> np.ndarray:
-    """Each kind's rate at ``t`` from the past events that ended by ``t``.
-
-    ``ends`` holds each kind's past ends as an array; the ends more than
-    ``MAX_LAG_S`` before ``t`` are dropped from it (``t`` does not decrease
-    in a visit, so they cannot act again). A kernel that is not given is
-    zero and is not evaluated: the sums are those of every kernel."""
-    lags = {}
-    for past in KINDS:
-        lag = t - ends[past]
-        ends[past] = ends[past][lag <= MAX_LAG_S]
-        lag = lag[(lag >= 0.0) & (lag <= MAX_LAG_S)]
-        if lag.size:
-            lags[past] = lag
-    rate = np.empty(2)
-    for i, kind in enumerate(KINDS):
-        eta = planted.log_rate[kind]
-        for past, lag in lags.items():
-            kernel = planted.kernel(kind, past)
-            if kernel is not _zero:
-                eta += float(np.sum(kernel(lag)))
-        rate[i] = np.exp(eta)
-    return rate
-
-
 def _forward(
     rng,
     arrival: float,
@@ -164,44 +114,30 @@ def _forward(
     planted: Planted,
     step_s: float,
     duration: tuple[float, float],
-    min_gap_s: float,
+    min_gap_s: float = 0.0,
     modulation: Callable[[float], np.ndarray] | None = None,
 ) -> list[tuple[float, float, bool]]:
-    """The events of one visit, drawn forward in time step by step: in each
-    step the rates are those of its first at-risk instant (its left edge, or
-    ``min_gap_s`` after the end of an event ongoing there, the instant
-    ``visit_timebins`` gives with that dead time), and starts are a Poisson
-    process at those rates in the step's time after any ongoing event and
-    ``min_gap_s`` after its end. ``modulation``, if given, maps a step's left edge to a log
-    rate ratio for each kind (in the order of :data:`KINDS`) added to the
-    rates in the step: a covariate effect, read at the left edge as the model
-    reads its covariates."""
-    events: list[tuple[float, float, bool]] = []
-    ends = {k: np.empty(0) for k in KINDS}  # each kind's past ends in the visit
-    ongoing = -np.inf
+    """The events of one visit, drawn forward in steps of ``step_s`` from the
+    first poke-in (``forward_draw.draw_events``), with log-normal durations.
+    ``modulation``, if given, maps a step's left edge to a log rate ratio
+    for each kind (in the order of :data:`KINDS`) added to the rates in the
+    step: a covariate effect, read at the left edge as the model reads its
+    covariates."""
     n_steps = max(int(np.ceil((departure - arrival - 1e-5) / step_s)), 1)
-    for j in range(n_steps):
-        left = arrival + j * step_s
-        right = departure if j == n_steps - 1 else left + step_s
-        t = max(left, ongoing + min_gap_s)  # the step's first at-risk instant
-        if t >= right:
-            continue
-        rate = _rates(planted, ends, t)
-        if modulation is not None:
-            rate = rate * np.exp(modulation(left))
-        total = rate.sum()
-        while t < right:
-            t += rng.exponential(1.0 / total)
-            if t >= right:
-                break
-            kind = KINDS[0] if rng.random() < rate[0] / total else KINDS[1]
-            length = max(
-                duration[0] * np.exp(duration[1] * rng.standard_normal()), 0.012
-            )
-            events.append((t, t + length, kind == "SWR"))
-            ends[kind] = np.append(ends[kind], t + length)
-            ongoing = t + length
-            t = ongoing + min_gap_s
+    left = arrival + np.arange(n_steps) * step_s
+    right = np.append(left[:-1] + step_s, departure)
+    log_ratio = None
+    if modulation is not None:
+        log_ratio = np.array([modulation(edge) for edge in left], dtype=float)
+    events, _ = draw_events(
+        rng,
+        left,
+        right,
+        planted,
+        lognormal_duration(*duration),
+        min_gap_s=min_gap_s,
+        log_ratio=log_ratio,
+    )
     return events
 
 
@@ -299,7 +235,7 @@ def simulate_session(
     sigma: float = 0.6,
     duration: tuple[float, float] = (0.06, 0.5),
     gap_s: tuple[float, float] = (5.0, 15.0),
-    min_gap_s: float = NON_LOCAL_DEAD_TIME_S,
+    min_gap_s: float = 0.0,
     effect: Effect | None = None,
 ) -> SimulatedSession:
     """One session of ``n_visits`` visits with events drawn forward.
@@ -333,12 +269,11 @@ def simulate_session(
         if history crossed visits.
     min_gap_s : float
         The shortest time from an event's end to the next start (s): no start
-        in it. By default the dead time of the event rule
-        (``parameters.NON_LOCAL_DEAD_TIME_S``, 4 ms, the real tables' shortest
-        gap), the time the design does not count as at risk, so the draws and
-        the at-risk rows agree. ``visit_timebins`` refuses events closer than
-        the dead time, so a smaller value is only for a design with a smaller
-        ``dead_time_s``.
+        in it. 0 by default (the model's form); the real tables' shortest gap
+        is 4 ms (:data:`REAL_MIN_GAP_S`). A start within 1e-5 s of an end has
+        no at-risk time before it and is not counted
+        (:func:`starts_not_at_risk`): with an excitation whose rate runs away
+        (thousands of starts per second in bursts) such starts are many.
     effect : callable, optional
         ``effect(visit, time since arrival (s), rew)`` -> the log rate ratio
         of each kind (in the order of :data:`KINDS`), added at each step's
@@ -396,9 +331,8 @@ def _modulation(
 
 def starts_not_at_risk(cohort: dict) -> int:
     """The event starts of the cohort's kind that the cohort step did not
-    count, having no at-risk time before them (at the start of a piece of
-    analyzed time, or exactly where the dead time after an event ends): with
-    events drawn in continuous time they are none or a few."""
+    count, having no at-risk time before them: with nothing planted or a
+    bounded rate they are none or a few; many mean a runaway setting."""
     return int(sum(rows.counts["starts_not_at_risk"] for rows in cohort.values()))
 
 
