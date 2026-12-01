@@ -365,6 +365,122 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
     }
 
 
+#: The comparisons of the step, alone and adjusted readings as they were before
+#: the rival and group readings (2026-12-01): name, reading, question's model,
+#: model, against.
+PINNED_COMPARISONS = (
+    ("B1 against B0", "step", "B1", "B1", "B0"),
+    ("B2 against B1", "step", "B2", "B2", "B1"),
+    ("B3 against B2", "step", "B3", "B3", "B2"),
+    ("B4 against B3", "step", "B4", "B4", "B3"),
+    ("B5 against B4", "step", "B5", "B5", "B4"),
+    ("B6 against B5", "step", "B6", "B6", "B5"),
+    ("Q-history against B6", "alone", "Q-history", "Q-history", "B6"),
+    ("Q-value against B6", "alone", "Q-value", "Q-value", "B6"),
+    ("Q-surprise against B6", "alone", "Q-surprise", "Q-surprise", "B6"),
+    ("Q-drift against B6", "alone", "Q-drift", "Q-drift", "B6"),
+    ("Q-uncertainty against B6", "alone", "Q-uncertainty", "Q-uncertainty", "B6"),
+    (
+        "Q-uncertainty-drift against Q-drift",
+        "alone",
+        "Q-uncertainty-drift",
+        "Q-uncertainty-drift",
+        "Q-drift",
+    ),
+    ("Q-rule-change against B6", "alone", "Q-rule-change", "Q-rule-change", "B6"),
+    ("Q-patch-switch against B6", "alone", "Q-patch-switch", "Q-patch-switch", "B6"),
+    (
+        "joint against joint without Q-history",
+        "adjusted",
+        "Q-history",
+        "joint",
+        "joint without Q-history",
+    ),
+    (
+        "joint without Q-surprise against joint without Q-value",
+        "adjusted",
+        "Q-value",
+        "joint without Q-surprise",
+        "joint without Q-value",
+    ),
+    (
+        "joint against joint without Q-surprise",
+        "adjusted",
+        "Q-surprise",
+        "joint",
+        "joint without Q-surprise",
+    ),
+    (
+        "joint against joint without Q-drift",
+        "adjusted",
+        "Q-drift",
+        "joint",
+        "joint without Q-drift",
+    ),
+    (
+        "joint against joint without Q-uncertainty",
+        "adjusted",
+        "Q-uncertainty",
+        "joint",
+        "joint without Q-uncertainty",
+    ),
+    (
+        "joint against joint without Q-rule-change",
+        "adjusted",
+        "Q-rule-change",
+        "joint",
+        "joint without Q-rule-change",
+    ),
+    (
+        "joint against joint without Q-patch-switch",
+        "adjusted",
+        "Q-patch-switch",
+        "joint",
+        "joint without Q-patch-switch",
+    ),
+)
+
+#: Each drop-one model -> the terms of the joint model it does not have.
+PINNED_DROPPED = {
+    "joint without Q-history": ("s(log(lag), by = R_past)",),
+    "joint without Q-value": ("value", "rew:value"),
+    "joint without Q-surprise": ("rew:value",),
+    "joint without Q-drift": ("s(trial)",),
+    "joint without Q-uncertainty": ("uncert",),
+    "joint without Q-rule-change": ("s(since_rule_change)",),
+    "joint without Q-patch-switch": ("s(since_patch_switch)",),
+}
+
+
+def test_the_comparisons_of_the_step_alone_and_adjusted_readings_are_unchanged():
+    """The comparisons that were there before the rival and group readings
+    keep their place, names, models and the models' terms."""
+    old = rc.COMPARISONS[: len(PINNED_COMPARISONS)]
+    assert [
+        (c.name, c.reading, c.question_model, c.model, c.against) for c in old
+    ] == list(PINNED_COMPARISONS)
+    assert all(c.question == vr.MODELS[c.question_model].question for c in old)
+    assert [
+        c for c in rc.COMPARISONS if c.reading in ("step", "alone", "adjusted")
+    ] == list(old)
+    joint = vr.MODELS["joint"].terms
+    assert {s.name for s in rc.DROP_ONE.values()} == set(PINNED_DROPPED)
+    for spec in rc.DROP_ONE.values():
+        assert spec.terms == tuple(
+            t for t in joint if t not in PINNED_DROPPED[spec.name]
+        )
+    assert joint == (
+        *vr.MODELS["B6"].terms,
+        "s(log(lag), by = R_past)",
+        "value",
+        "rew:value",
+        "s(trial)",
+        "uncert",
+        "s(since_rule_change)",
+        "s(since_patch_switch)",
+    )
+
+
 # --- The gains -------------------------------------------------------------------
 
 
