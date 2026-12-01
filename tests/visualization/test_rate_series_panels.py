@@ -122,7 +122,7 @@ def test_a_curve_with_units_without_a_value_is_refused(ax, tables):
 
 
 def test_the_complete_made_up_values_are_drawn(ax, tables):
-    rsp.draw_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", "joint")
+    rsp.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 def test_values_with_an_animal_dropped_are_refused(ax, tables):
@@ -131,27 +131,27 @@ def test_values_with_an_animal_dropped_are_refused(ax, tables):
         ~((values["animal"] == "a3") & (values["kind"] == "No SWR"))
     ]
     with pytest.raises(ValueError, match="2 animals.*3"):
-        rsp.draw_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", "joint")
+        rsp.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 def test_values_with_a_nan_in_an_animal_value_are_refused(ax, tables):
     values = tables["values"]
     row = values.index[
-        (values["estimand_id"] == vr.REWARD_KEY)
+        (values["estimand_id"] == vr.UNCERTAINTY)
         & (values["kind"] == "SWR")
         & (values["fit_by"] == "animal")
     ][0]
     values.loc[row, "estimate"] = np.nan
     with pytest.raises(ValueError, match="'values'.*not finite"):
-        rsp.draw_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", "joint")
+        rsp.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 def test_values_with_a_nan_in_the_summary_interval_are_refused(ax, tables):
     name = "values__over_animals__animal__joint"
     over = tables[name]
-    over.loc[over["estimand_id"] == vr.REWARD_KEY, "low"] = np.nan
+    over.loc[over["estimand_id"] == vr.UNCERTAINTY, "low"] = np.nan
     with pytest.raises(ValueError, match=f"'{name}'.*not finite"):
-        rsp.draw_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", "joint")
+        rsp.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 # --- A mean curve that leaves its axis is marked at the edge --------------------

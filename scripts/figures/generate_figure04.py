@@ -2,29 +2,34 @@
 """Generate Figure 4: what the rate of SWR and No SWR events follows at the
 wells, from the stored summaries of a rate series run (``docs/rate_series.md``).
 
-Every panel is read from the model with every term (``joint``), fit per animal,
-and drawn as a rate ratio on a log axis: No SWR and SWR events overlaid, a thin
-line for each animal, the mean over the animals and its simultaneous 95 % band
-over the animals (``low`` to ``high`` of the summary, simultaneous over the
-curve's points, not pointwise). Nothing is fitted here. The figure refuses a
-run that was not read whole, or a summary that is not over every animal drawn
-beside it (``rate_series_panels.check_complete``, ``check_drawn_summary``).
-Where a mean curve leaves its axis, a triangle on the axis' edge in the kind's
-color marks it (``rate_series_panels.mark_off_axis``); a band or an animal's
-line may run past the axis unmarked. The kinds are named once, above the panels,
-with each kind's number of events in the series' rows (``plain_rates``).
+Panels a and b are observed rates, with nothing adjusted: each animal's
+events of a kind over its at-risk seconds in each cell of the time since
+arrival, by reward state, from the counts the run stores beside its reward
+effect curves (``plain_rates.observed_rates``; the lead's decision D51). The
+claim that the reward effect holds with the other terms in the model rests on
+the supplement's panel a, the model's reward effect curve.
 
-    a — reward on this visit (rewarded over unrewarded), by the time since
-        arrival: the reward effect curve (``reward_effect_curves``; the lead's
-        decision D50). Under the x axis, a bar in each kind's color marks
-        where the curve rests on events of that kind with and without reward
-        in every animal (``rate_series_panels.mark_support``); outside it the
-        curve rests on the other animals, the time course and the penalty
-        (the SWR curve before about 1.4 s). The single reward level, an
-        average of the log ratio over the unit's bins, is the supplement's
-        panel a; no claim rests on it.
-    b — the time course of a visit, by the time since arrival (the axis from
-        the mean curves' decades, not below 0.001).
+The other panels are read from the model with every term (``joint``), fit per
+animal, and drawn as a rate ratio on a log axis: No SWR and SWR events
+overlaid, a thin line for each animal, the mean over the animals and its
+simultaneous 95 % band over the animals (``low`` to ``high`` of the summary,
+simultaneous over the curve's points, not pointwise). Nothing is fitted here.
+The figure refuses a run that was not read whole, or a summary that is not
+over every animal drawn beside it (``rate_series_panels.check_complete``,
+``check_drawn_summary``). Where a mean curve leaves its axis, a triangle on the
+axis' edge in the kind's color marks it (``rate_series_panels.mark_off_axis``);
+a band or an animal's line may run past the axis unmarked. The kinds are named
+once, above the panels, with each kind's number of events in the series' rows
+(``plain_rates``).
+
+    a — No SWR events, b — SWR events: events per second by the time since
+        arrival, rewarded (a rewarded visit from its pump onset on) solid and
+        unrewarded (an omission) dashed, in the kind's color; a thin line for
+        each animal and the mean over the animals, thick, at the cells where
+        every animal has at least ``plain_rates.MIN_AT_RISK_S`` at-risk
+        seconds of the state (``summarize_observed_rates``). The last cell,
+        open-ended, is left out; the time of a rewarded visit before its pump
+        onset is not drawn. The two panels share their y axis, from 0.
     c — before leaving, by the time until leaving, with the drop that the event
         rule alone gives (dashed; the mean over the animals of the centered
         drop, ``event_rule_drop.drop_over_animals``).
@@ -44,10 +49,10 @@ with each kind's number of events in the series' rows (``plain_rates``).
         agree with it within their bands, not exactly.
 
 The run is :data:`paths.RATE_SERIES_RUN`; the figure saves beside itself what
-it read (``figure04.provenance.json``). The change of the time course with
-reward, value, uncertainty, the rule change and the stay in a patch are the
-supplement's (``generate_supp_figure04.py``), as are the single reward level
-and the wells.
+it read (``figure04.provenance.json``). The model's reward effect curve and
+time course of a visit, and the change of the rate with value, uncertainty,
+the rule change, the stay in a patch and the well, are the supplement's
+(``generate_supp_figure04.py``).
 
 Usage
 -----
@@ -61,15 +66,21 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
+)
+from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+    observed_rates,
+    summarize_observed_rates,
 )
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
@@ -81,9 +92,13 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
+    ANIMAL_ALPHA,
+    ANIMAL_LW,
     KIND_MODEL,
     KINDS,
+    MEAN_LW,
     cell_axes,
+    check_finite,
     decade_ratio_axis,
     draw_both_kinds,
     draw_curve,
@@ -93,7 +108,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     grid_figure,
     letter_panels,
     log_time_axis,
-    mark_support,
     name_kinds,
     over_animals,
     rate_ratio,
@@ -106,7 +120,7 @@ figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
 
 LAYOUT = (
-    ("reward", "arrival", "leaving", "reward_history"),
+    ("no_swr_rates", "swr_rates", "leaving", "reward_history"),
     ("drift", "after_swr", "after_no_swr", "next_kind"),
 )
 """The figure's rows, each its panels left to right; the panels are lettered
@@ -115,7 +129,6 @@ in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
 TABLES = (
     "plain_rates",
     "reward_effect_curves",
-    over_animals("reward_effect_curves"),
     "clock_curves",
     over_animals("clock_curves"),
     "event_rule_drop",
@@ -127,7 +140,8 @@ TABLES = (
     over_animals("history_curves"),
 )
 """The summary tables of the run that the figure reads (``plain_rates`` for
-each kind's number of events in the legend)."""
+each kind's number of events in the legend, ``reward_effect_curves`` for the
+counts of the observed rates)."""
 
 #: The dash and width of the drop that the event rule alone gives, as Figure
 #: 3f's line of even content.
@@ -147,32 +161,106 @@ def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
     return read_summaries(run_dir, TABLES)
 
 
-#: The lowest ratio of panels a and b's axes: the SWR curve of b falls far
-#: below it in the first moments of a visit, where it is marked at the axis'
-#: edge.
-ARRIVAL_FLOOR = 1e-3
+#: The reward states panels a and b draw and their line styles: rewarded
+#: solid, unrewarded dashed (``plain_rates.OBSERVED_STATES``).
+STATE_STYLES = {"rewarded": "-", "unrewarded": "--"}
+
+#: The room above the highest drawn rate, as a share of it.
+RATE_HEADROOM = 1.08
 
 
-def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """The reward effect curve of each kind on panel b's time axis, a decade
-    axis from the mean curves, and under the x axis where each kind's curve
-    rests on events of that kind with and without reward in every animal
-    (``mark_support``: at least one event in each reward state, ``rew`` 1 and
-    ``rew`` 0, in each animal at the point's cell)."""
-    draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
+def draw_observed_rates(
+    ax: Axes, rates: pd.DataFrame, summary: pd.DataFrame, kind: str
+) -> None:
+    """One kind's observed events per second by the time since arrival, each
+    state of :data:`STATE_STYLES` in its style and the kind's color: each
+    animal's rate thin and the mean over the animals thick, at the cells where
+    the mean is given (every animal has a rate).
+
+    Parameters
+    ----------
+    ax : Axes
+    rates, summary : pd.DataFrame
+        ``plain_rates.observed_rates`` and ``summarize_observed_rates``.
+    kind : str
+        ``"No SWR"`` or ``"SWR"``.
+
+    Raises
+    ------
+    ValueError
+        If a state has no cell with a mean, or a drawn rate is not finite.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<state>|<animal>"`` and
+    ``"<kind>|<state>|mean"``.
+    """
+    color = KINDS[kind]
+    for state, style in STATE_STYLES.items():
+        over = summary[(summary["kind"] == kind) & (summary["state"] == state)]
+        over = over[np.isfinite(over["estimate"].to_numpy(dtype=float))]
+        if over.empty:
+            raise ValueError(f"No cell has a mean {state} {kind} rate to draw.")
+        over = over.sort_values("cell")
+        drawn = rates[
+            (rates["kind"] == kind)
+            & (rates["state"] == state)
+            & rates["cell"].isin(over["cell"])
+        ]
+        check_finite(drawn, ["rate"], "observed rates")
+        for animal, rows in drawn.groupby("animal"):
+            rows = rows.sort_values("cell")
+            ax.plot(
+                rows["time_since_arrival_s"],
+                rows["rate"],
+                ls=style,
+                color=color,
+                lw=ANIMAL_LW,
+                alpha=ANIMAL_ALPHA,
+                gid=f"{kind}|{state}|{animal}",
+            )
+        ax.plot(
+            over["time_since_arrival_s"],
+            over["estimate"],
+            ls=style,
+            color=color,
+            lw=MEAN_LW,
+            gid=f"{kind}|{state}|mean",
+        )
     log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
-    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
-    mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
-    set_title(ax, "Reward on this visit\n(rewarded over unrewarded)")
+    ax.set_ylabel("Events per second")
+    set_title(ax, f"{kind} events")
 
 
-def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """The arrival curve of each kind, on a decade axis from the mean curves
-    (not below :data:`ARRIVAL_FLOOR`)."""
-    draw_both_kinds(ax, tables, "clock_curves", "point", term=vr.ARRIVAL_TERM)
-    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
-    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
-    set_title(ax, "Time course of a visit")
+def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panels a and b (:data:`RATE_PANELS`) from the observed rates of the
+    run's counts, on one y axis from 0, the reward states named in panel b,
+    in its empty upper left."""
+    rates = observed_rates(tables["reward_effect_curves"])
+    summary = summarize_observed_rates(rates)
+    for panel, kind in RATE_PANELS.items():
+        draw_observed_rates(axes[panel], rates, summary, kind)
+    top = RATE_HEADROOM * max(
+        max(line.get_ydata()) for panel in RATE_PANELS for line in axes[panel].lines
+    )
+    for panel in RATE_PANELS:
+        axes[panel].set_ylim(0, top)
+    handles = [
+        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
+        for style in STATE_STYLES.values()
+    ]
+    axes["swr_rates"].legend(
+        handles,
+        [state.capitalize() for state in STATE_STYLES],
+        loc="upper left",
+        frameon=False,
+        fontsize=SMALL_SIZE,
+        handlelength=2.0,
+    )
+
+
+#: Panels a and b and the kind each draws.
+RATE_PANELS = {"no_swr_rates": "No SWR", "swr_rates": "SWR"}
 
 
 def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -289,8 +377,6 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 DRAW = {
-    "reward": draw_reward,
-    "arrival": draw_arrival,
     "leaving": draw_leaving,
     "reward_history": draw_reward_history,
     "drift": draw_drift,
@@ -298,7 +384,7 @@ DRAW = {
     "after_no_swr": lambda ax, tables: draw_after(ax, tables, "No SWR"),
     "next_kind": draw_next_kind,
 }
-"""Each panel's drawing."""
+"""Each panel's drawing but a and b's (:func:`draw_rates`)."""
 
 
 def panel_axes(fig: Figure, panel: str) -> Axes:
@@ -318,6 +404,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         (``check_placement``), or a table lacks a curve a panel draws.
     """
     fig, axes = grid_figure(LAYOUT)
+    draw_rates(axes, tables)
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
     draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))

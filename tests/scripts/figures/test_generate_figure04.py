@@ -18,6 +18,10 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
+from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (  # noqa: E402
+    observed_rates,
+    summarize_observed_rates,
+)
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
@@ -28,7 +32,6 @@ from scripts.figures import generate_figure04 as figure  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
     artist,
     assert_curve,
-    assert_support,
     summary_tables,
     write_run,
 )
@@ -86,7 +89,6 @@ def test_the_kinds_are_named_above_the_panels_with_their_events(drawn):
         "No SWR (n = 60 events)",
         "SWR (n = 600 events)",
     ]
-    assert not [ax for ax in drawn.axes if ax.get_legend()]
 
 
 def test_labels_start_with_a_capital(drawn):
@@ -95,34 +97,88 @@ def test_labels_start_with_a_capital(drawn):
             assert not text or text[0].isupper() or text[0].isdigit(), text
 
 
-def test_the_reward_panel_draws_the_reward_effect_curve_of_both_kinds(drawn, tables):
-    """Panel a: rewarded over unrewarded by the time since arrival (the
-    decision D50), each animal, the mean over the animals and its band."""
-    ax = _ax(drawn, "reward")
-    for kind in ("SWR", "No SWR"):
-        assert_curve(ax, tables, "reward_effect_curves", "time_since_arrival_s", kind)
-    assert ax.get_title() == "Reward on this visit\n(rewarded over unrewarded)"
+RATE_PANELS = {"no_swr_rates": "No SWR", "swr_rates": "SWR"}
+
+
+def _observed(tables):
+    rates = observed_rates(tables["reward_effect_curves"])
+    return rates, summarize_observed_rates(rates)
+
+
+@pytest.mark.parametrize(("panel", "kind"), RATE_PANELS.items())
+def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
+    """Panels a and b: the observed events per second of one kind, rewarded
+    solid and unrewarded dashed in the kind's color, the mean over the
+    animals thick and each animal thin, at the cells where every animal has
+    a rate (``plain_rates.summarize_observed_rates``); the time before the
+    pump is not drawn."""
+    rates, summary = _observed(tables)
+    ax = _ax(drawn, panel)
+    for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+        over = summary[(summary["kind"] == kind) & (summary["state"] == state)]
+        over = over[np.isfinite(over["estimate"])].sort_values("cell")
+        assert len(over) > 0
+        line = artist(ax, f"{kind}|{state}|mean")
+        np.testing.assert_allclose(line.get_xdata(), over["time_since_arrival_s"])
+        np.testing.assert_allclose(line.get_ydata(), over["estimate"])
+        assert line.get_linestyle() == style and line.get_color() == COLORS[kind]
+        for animal in ("a1", "a2", "a3"):
+            mine = rates[
+                (rates["kind"] == kind)
+                & (rates["state"] == state)
+                & (rates["animal"] == animal)
+                & rates["cell"].isin(over["cell"])
+            ].sort_values("cell")
+            thin = artist(ax, f"{kind}|{state}|{animal}")
+            np.testing.assert_allclose(thin.get_ydata(), mine["rate"])
+            assert thin.get_linestyle() == style
+            assert thin.get_linewidth() < line.get_linewidth()
+    # a1 has 10 s of omission at the first two cells: no unrewarded mean there
+    unrewarded = artist(ax, f"{kind}|unrewarded|mean").get_xdata()
+    assert min(unrewarded) > min(artist(ax, f"{kind}|rewarded|mean").get_xdata())
+    assert not [a for a in ax.lines if "before the pump" in (a.get_gid() or "")]
+    assert ax.get_title() == f"{kind} events"
+    assert ax.get_ylabel() == "Events per second"
     assert ax.get_xlabel() == "Time since arrival (s)"
-    assert ax.get_ylabel() == "Rate ratio"
-    assert ax.get_xscale() == ax.get_yscale() == "log"
+    assert ax.get_xscale() == "log" and ax.get_yscale() == "linear"
 
 
-def test_the_reward_panel_marks_where_both_reward_states_have_events(drawn, tables):
-    """Under the axis, each kind's mark covers the points where every animal
-    has events of that kind with and without reward, and no other point."""
-    ax = _ax(drawn, "reward")
-    assert_support(ax, tables)
-    for kind in ("SWR", "No SWR"):
-        for line in ax.lines:
-            if line.get_gid() == f"{kind}|support":
-                assert line.get_color() == COLORS[kind]
-                assert not line.get_clip_on()
+def test_the_rate_panels_share_their_y_limits_from_zero(drawn):
+    limits = {_ax(drawn, panel).get_ylim() for panel in RATE_PANELS}
+    assert len(limits) == 1
+    ((low, high),) = limits
+    assert low == 0 and high > 0
+    for panel in RATE_PANELS:
+        for line in _ax(drawn, panel).lines:
+            assert max(line.get_ydata()) <= high
+
+
+def test_the_reward_states_are_named_once_off_the_data(drawn):
+    """One legend, in panel b (its upper left is empty): rewarded solid,
+    unrewarded dashed."""
+    legends = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
+    assert len(legends) == 1
+    (legend,) = legends
+    assert legend.axes is _ax(drawn, "swr_rates")
+    assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
+    assert [h.get_linestyle() for h in legend.legend_handles] == ["-", "--"]
+
+
+def test_a_missing_animal_in_the_counts_is_refused(tables):
+    curves = tables["reward_effect_curves"]
+    short = {
+        **tables,
+        "reward_effect_curves": curves[
+            ~((curves["animal"] == "a3") & (curves["kind"] == "SWR given an event"))
+        ],
+    }
+    with pytest.raises(ValueError, match="a3"):
+        figure.generate_figure(short)
 
 
 @pytest.mark.parametrize(
     ("panel", "name", "point", "where"),
     [
-        ("arrival", "clock_curves", "point", {"term": vr.ARRIVAL_TERM}),
         ("leaving", "clock_curves", "point", {"term": vr.LEAVING_TERM}),
         ("reward_history", "lag_curves", "lag", {}),
         ("drift", "drift_curves", "point", {}),

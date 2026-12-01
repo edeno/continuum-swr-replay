@@ -165,10 +165,22 @@ def _drops(points: np.ndarray) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
+#: The reward effect's grid: the arrival clock's 40 points, so that the
+#: observed rates read its counts on their cells (``plain_rates.arrival_cells``).
+N_ARRIVAL_POINTS = 40
+
 #: The arrival grid's points (by index) where each kind's reward effect has
 #: events of that kind in both reward states in every animal, by the event
 #: counts :func:`_reward_event_counts` makes.
-SUPPORTED_POINTS = {"SWR": (3, 4, 6, 7), "No SWR": (1, 2, 3, 4, 5, 6)}
+SUPPORTED_POINTS = {
+    "SWR": (3, 4, 6, 7, *range(8, N_ARRIVAL_POINTS)),
+    "No SWR": (1, 2, 3, 4, 5, 6, *range(8, N_ARRIVAL_POINTS)),
+}
+
+#: Animal ``i``'s at-risk seconds of every state at every point, but
+#: :data:`SHORT_OMISSION_S` for a1's omissions at points 0 and 1.
+AT_RISK_S = (100.0, 110.0, 120.0)
+SHORT_OMISSION_S = 10.0
 
 _COUNT_PREFIXES = {"SWR": "swr_events", "No SWR": "no_swr_events"}
 _STATES = ("omission", "rewarded_before_pump", "rewarded_after_pump")
@@ -183,11 +195,23 @@ def _reward_event_counts(table: pd.DataFrame, point: str) -> pd.DataFrame:
     event at point 6 but one before the pump, which counts as unrewarded (the
     model's ``rew`` 0); no animal has an unrewarded No SWR event at point 0;
     a3 has no rewarded No SWR event at point 7. So SWR is supported at
-    points 3, 4, 6 and 7 and No SWR at 1 to 6 (:data:`SUPPORTED_POINTS`).
+    points 3, 4, 6 and 7 and No SWR at 1 to 6, and both from point 8 on
+    (:data:`SUPPORTED_POINTS`).
+
+    The at-risk seconds of each state are on the SWR and No SWR rows, the
+    same on both, NaN on the kind model's: animal ``i`` has
+    ``AT_RISK_S[i]`` at every point and state, but a1 has
+    :data:`SHORT_OMISSION_S` of omission at points 0 and 1.
     """
     points = np.sort(table[point].unique())
     index = np.searchsorted(points, table[point])
     rows = table["kind"] == "SWR given an event"
+    seconds = table["animal"].map(dict(zip(ANIMALS, AT_RISK_S, strict=True)))
+    for state in _STATES:
+        table[f"at_risk_s_{state}"] = np.where(rows, np.nan, seconds)
+    table.loc[~rows & (table["animal"] == "a1") & (index < 2), "at_risk_s_omission"] = (
+        SHORT_OMISSION_S
+    )
     for prefix in _COUNT_PREFIXES.values():
         for state in _STATES:
             table[f"{prefix}_{state}"] = np.where(rows, 2.0, np.nan)
@@ -208,6 +232,9 @@ def _reward_event_counts(table: pd.DataFrame, point: str) -> pd.DataFrame:
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table that Figure 4 and its supplement read."""
     from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        arrival_cells,
+    )
 
     def kinds(model: str = "joint", **identity) -> list[dict]:
         groups = [
@@ -241,7 +268,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         **_curve_tables(
             "reward_effect_curves",
             "time_since_arrival_s",
-            arrival,
+            arrival_cells()[0],
             kinds() + [{"kind": "SWR given an event", "model": "joint"}],
         ),
         **_curve_tables(
@@ -258,7 +285,6 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         ),
         **_values(
             [
-                (vr.REWARD_KEY, "per_raw_unit", "joint"),
                 (vr.VALUE, "per_visit_sd", "Q-value"),
                 (vr.UNCERTAINTY, "per_visit_sd", "joint"),
                 *[(f"well_level_{w}", "per_raw_unit", "joint") for w in range(6)],
