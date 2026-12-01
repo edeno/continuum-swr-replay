@@ -12,8 +12,9 @@ with many workers.
 Commands:
 
 - ``plan``: write the run's ``run.json`` (the response, the animals and their
-  sessions, the kinds, the models, the units, the settings, the input tables'
-  hashes, the code: its commit and whether the tree is dirty; a plan of the
+  sessions: the tables' sessions that the epoch register analyzes, the others
+  listed by their register reason in ``not_analyzed``; the kinds, the models,
+  the units, the settings, the input tables' hashes, the code: its commit and whether the tree is dirty; a plan of the
   real response refuses a dirty tree). The run folder is ``<data root>/replay_content/models_rate_series/
   <run id>__response-<real | simulated-<scenario>-<seed>>``
   (``paths.rate_series_root``).
@@ -184,7 +185,7 @@ def make_plan(argv: Sequence[str]) -> Path:
             )
         print("warning: the tree is dirty; the plan records it", file=sys.stderr)
     tables = rs.load_tables()
-    keys = sorted(tables.stops)
+    keys, not_analyzed = rs.analyzed_sessions(tables.stops)
     if args.max_sessions_per_animal is not None:
         keys = spread_sessions(keys, args.max_sessions_per_animal)
     animals = sorted({k[0] for k in keys})
@@ -197,6 +198,11 @@ def make_plan(argv: Sequence[str]) -> Path:
         run_id=args.run_id,
         response=args.response.text,
         sessions={a: [list(k) for k in keys if k[0] == a] for a in animals},
+        not_analyzed={
+            reason: [k for k in left if k[0] in animals]
+            for reason, left in not_analyzed.items()
+            if any(k[0] in animals for k in left)
+        },
         kinds=list(args.kinds),
         models=list(args.models),
         fit_bys=[f for f in rs.FIT_BYS if f in args.fit_by],
@@ -218,7 +224,16 @@ def make_plan(argv: Sequence[str]) -> Path:
     run_dir = rs.run_folder(args.run_id, args.response, args.output_root)
     rs.write_plan(run_dir, plan)
     n_pieces = {stage: len(rs.pieces(plan, stage)) for stage in rs.STAGES}
-    print(f"run folder: {run_dir}\npieces per stage: {n_pieces}", flush=True)
+    n_left = {reason: len(left) for reason, left in plan.not_analyzed.items()}
+    print(
+        f"run folder: {run_dir}\nsessions: "
+        f"{sum(len(k) for k in plan.sessions.values())} planned, "
+        f"{sum(n_left.values())} left out ("
+        + ", ".join(f"{reason}: {n}" for reason, n in sorted(n_left.items()))
+        + ") as the epoch register does not analyze them"
+        f"\npieces per stage: {n_pieces}",
+        flush=True,
+    )
     return run_dir
 
 

@@ -43,7 +43,7 @@ import resource
 import sys
 import time
 import traceback
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -61,6 +61,12 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     settings_id,
 )
+from continuum_swr_replay.data_loaders.epoch_register import (
+    Status,
+    read_register,
+    register_entry,
+)
+from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from continuum_swr_replay.paths import rate_series_root
 from continuum_swr_replay.runs.fit_provenance import (
     fit_provenance_path,
@@ -276,7 +282,8 @@ class Plan:
     response : str
         :attr:`Response.text`.
     sessions : dict of str to list of list of str
-        Animal -> its sessions, each ``[animal, session_date, epoch]``.
+        Animal -> its sessions, each ``[animal, session_date, epoch]``: the
+        tables' sessions that the epoch register analyzes.
     kinds, models, fit_bys : list of str
         The kinds (:data:`KINDS`), the models (of ``visit_rate.MODELS``; a
         kind's pieces are those of its table, :func:`models_of`) and the units
@@ -298,6 +305,10 @@ class Plan:
         The code the plan was written with (:func:`code_state`: the commit
         and whether the tree was dirty).
     created_at : str
+    not_analyzed : dict of str to list of list of str
+        The tables' sessions the epoch register does not analyze (tables built
+        before an exclusion), left out of the run: reason -> sessions
+        (:func:`analyzed_sessions`).
     """
 
     run_id: str
@@ -314,6 +325,7 @@ class Plan:
     commit: str = ""
     code: dict = field(default_factory=dict)
     created_at: str = ""
+    not_analyzed: dict = field(default_factory=dict)
 
     @property
     def animals(self) -> list[str]:
@@ -329,6 +341,42 @@ class Plan:
 
     def session_keys(self, animal: str) -> list[tuple[str, str, str]]:
         return [tuple(key) for key in self.sessions[animal]]
+
+
+def analyzed_sessions(
+    keys: Iterable[tuple[str, str, str]],
+) -> tuple[list[tuple[str, str, str]], dict[str, list[list[str]]]]:
+    """The sessions of `keys` that the epoch register analyzes, and the others
+    by their register reason.
+
+    The tables may hold a session the register has since excluded (they are
+    rebuilt as one set later); a run never fits it, and its plan says so.
+
+    Parameters
+    ----------
+    keys : iterable of (animal, session_date, epoch)
+
+    Returns
+    -------
+    analyzed : list of (animal, session_date, epoch)
+        Sorted.
+    not_analyzed : dict of str to list of list of str
+        Reason -> the sessions left out for it, sorted.
+
+    Raises
+    ------
+    EpochRegisterError
+        If the register has no entry for a session.
+    """
+    register = read_register()
+    analyzed, not_analyzed = [], {}
+    for key in sorted(keys):
+        entry = register_entry(nwb_file_name(key[0], key[1]), key[2], register)
+        if entry.status is Status.ANALYZED:
+            analyzed.append(tuple(key))
+        else:
+            not_analyzed.setdefault(entry.reason.value, []).append(list(key))
+    return analyzed, not_analyzed
 
 
 def run_folder(run_id: str, response: Response, root: Path | None = None) -> Path:
@@ -1200,6 +1248,10 @@ def manifest(run_dir: Path) -> dict:
         "plan_code": plan.code,
         "code": codes,
         "written_at": datetime.now(UTC).isoformat(),
+        "sessions": {
+            "planned": sum(len(keys) for keys in plan.sessions.values()),
+            "not_analyzed": {r: len(k) for r, k in plan.not_analyzed.items()},
+        },
         "stages": stages,
     }
     write_json(Path(run_dir) / "manifest.json", json_ready(record), indent=2)
@@ -1327,6 +1379,7 @@ __all__ = [
     "Tables",
     "check_inputs",
     "code_state",
+    "analyzed_sessions",
     "completeness",
     "exit_on_failure",
     "planned_sources",

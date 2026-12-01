@@ -1,14 +1,16 @@
 """Shared pieces of the rate series runner's tests: simulated sessions as
-the runner's tables, a plan on them, and the pieces' status. The code state
-is fixed (a clean tree at one commit), so that a test does not depend on the
-checkout it runs in."""
+the runner's tables, an epoch register that analyzes them, a plan on them, and
+the pieces' status. The code state is fixed (a clean tree at one commit), so
+that a test does not depend on the checkout it runs in."""
 
 from __future__ import annotations
 
+import csv
 import json
 
 import pytest
 
+from continuum_swr_replay.data_loaders import epoch_register
 from scripts.replay_models.rate import _rate_series_run as rs
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from tests.support._event_history_simulation import simulate_session
@@ -42,8 +44,24 @@ def tables() -> rs.Tables:
     )
 
 
+def write_register(path, first_exposure=None):
+    """An epoch register that analyzes every session of :data:`KEYS`, or
+    excludes `first_exposure` (a key of KEYS) for ``FIRST_EXPOSURE``."""
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(epoch_register.COLUMNS)
+        for key in KEYS:
+            row = [f"{key[0]}{key[1]}_.nwb", key[2], "analyzed", "", "", "False"]
+            if key == first_exposure:
+                row[2:] = ["excluded", "FIRST_EXPOSURE", "p(R) 1 then 0.5", "True"]
+            writer.writerow(row)
+    return path
+
+
 @pytest.fixture
-def simulated(tables, monkeypatch):
+def simulated(tables, monkeypatch, tmp_path_factory):
+    register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
     monkeypatch.setattr(rs, "load_tables", lambda: tables)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     fit_script._TABLES.clear()
