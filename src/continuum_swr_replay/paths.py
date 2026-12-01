@@ -240,11 +240,11 @@ running-only encoding model. The detection summary (``reported/detection.py``)
 reads it. The note first read the October pilot,
 ``0c2548cacf2d-seed20260922``."""
 
-RATE_SERIES_RUN = "real-draft1__response-real"
+RATE_SERIES_RUN = "real-draft3__response-real"
 """The rate series run, under :func:`rate_series_root`, that Figure 4 and its
 supplement draw (``scripts/figures/generate_figure04.py``,
 ``scripts/figures/generate_supp_figure04.py``): the folder of the run
-``real-draft1`` of ``scripts/replay_models/rate/fit_rate_series.py`` on the
+``real-draft3`` of ``scripts/replay_models/rate/fit_rate_series.py`` on the
 real event starts (``<run id>__response-<response>``). The figures read only
 its ``summaries/`` tables (``read_rate_series.py summarize``). A draft run:
 its results are not reported."""
