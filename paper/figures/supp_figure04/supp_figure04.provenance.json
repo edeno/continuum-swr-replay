@@ -1,8 +1,12 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure04.py",
-  "git_commit": "6f544b9d0158",
+  "git_commit": "daa56f267463-dirty",
   "rate_series_run": "real-draft1__response-real",
   "tables": {
+    "plain_rates": {
+      "sha256": "391132ed8598f0128e46d86d6547d0c891c0224add2e9ee189981e4252065e14",
+      "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
+    },
     "values": {
       "sha256": "fed860d9f49e71475035992722a3d0c6a21efde22fbdd9c462ef9cce7d198005",
       "git_hash": "69f6bd15a8bac68c10b8c7e7dbaec2d118d4ef61"
