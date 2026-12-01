@@ -16,6 +16,7 @@ every term. The cohort step, the roles, the grouped softmax and the simulation t
 | C2 | The set of questions: reward on this visit, an arm's reward history, an arm's value as the rival description of the history (compared on held-out events), time since the arm was last visited, an arm's uncertainty (read only from the model with every term); time since arrival and time until leaving for the current arm in the base; event length reported both ways; the next choice and the previous-goal term later, separately | 09:25: "I agree with your set." |
 | C3 | The models of the table below, as written (reward on this visit as a step of the base; the reward history as a curve over the arm's own past visits; the drift term) | 09:40: "For content those models are good." |
 | C4 | The patch switch and the rule change are added, each as its own question model and in the model with every term | 09:40: "I think we should account for patch switch or rule switch. But give me pros and cons"; 09:52, after the pros and cons and the two forms: "Okay add both" |
+| C5 | A validation pass comes before a real content fit is read, and its simulated data match the real data's event lengths and variability | 09:59: "Validation pass would be good. Let's match some of the event length distributions and variability of the real data" |
 
 Earlier decisions that stay: the recency curve and the never-visited indicator are on the other leaf arms only
 (Phase 6a, option B, 2026-11-23); one fit per animal and per day, each session with its own baseline, the
@@ -32,6 +33,13 @@ and the day fits; Benjamini-Hochberg over the question terms at the over-animals
   table, which has `uncert_arm` only. The number of samples is a later check in both families.
 - The forms of C4 (given to the lead at 09:42 before "Okay add both"): the patch switch acts on the arms of
   the patch just left; the rule change acts on the current arm.
+- How C5's match is made (told to the lead at 10:05): the simulation uses the real rows, so the events'
+  durations are the real ones; the outcome's noise within an event (how concentrated its content is) is
+  measured again on the current tables by kind and by event length; the variability of the levels between
+  days is estimated from the real data as background structure, without reading a tested effect. Scope
+  proposed and not objected to: about 10 data sets with nothing planted and about 10 with every effect
+  planted, both kinds, 5 animals, fits per animal and per day; the first data set is timed and the cost
+  reported before the rest.
 - The reward history as a curve over the arm's own past visits replaces Phase 6a's reward fraction over the
   arm's last ten visits (a fixed window). It has not been simulated.
 
