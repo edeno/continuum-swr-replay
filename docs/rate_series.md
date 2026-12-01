@@ -435,6 +435,14 @@ bins, visits), where a value can exist.
   event", else "value not finite"), the units whose value comes from only a part of their
   session-folds, and the session-folds and rows not used.
 
+- The fold fits: every model of a fold is fitted on one design cache (`visit_rate.prepare_cohort`;
+  each design column of the fold's training rows is computed once, for all the models that have its
+  term, with the same numbers), dropped with the fold. A fold fit is made without the record's
+  collinearity (`fit_visit_rate(..., collinearity=False)`): the score reads a fit's coefficients,
+  status, penalties and terms left out, never its collinearity, and the fold fits are not stored. Each
+  active term's collinearity entry in a fold fit's record is NaN with `not_measured` saying it was not
+  computed (`collinearity.NOT_ASKED`).
+
 - The folds (`visit_folds`, `session_folds`), in plain words: in each session the visits, in their
   order in time, are cut into blocks of `block_visits` consecutive visits (the last block may be
   shorter), and the blocks go to the 5 folds in turn, each session starting the rotation at its place
@@ -650,7 +658,7 @@ The stages, in order (each piece is one process step; many workers can run one s
 | --- | --- | --- | --- |
 | `plan` | `fit_rate_series.py` | the run | `run.json`: the response, the animals and their sessions, the kinds, the models, the units, the settings, the input tables' hashes |
 | `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.pkl`: each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `series_io.kind_cohort_from`), each bin's room to its limit and the events' durations |
-| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit`) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties |
+| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit`) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
 | `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `event_rule_drop` (plain and centered, at the animal and the day) |
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
@@ -722,6 +730,20 @@ per worker. On a GPU (`--device gpu --gpu <index>`; the launcher's `--gpus`), ea
 `XLA_PYTHON_CLIENT_PREALLOCATE=false`, `--mem-fraction` of the card, 0.5 by default); the launcher
 refuses a card in use or with less than `--min-free-gib` free. On a synthetic cohort the GPU fit gives
 the CPU fit's coefficients to 5e-12 relative (simulation, B6 at the animal and the day).
+
+What is built once, and what at each fit. A fit's design is built on each unit's own rows (the
+standardizations, the sum-to-zero constraints and the knots are the unit's), so a day's or a fold's
+design is not rows of the animal's. Within one set of rows, a design column depends only on its term
+and on the values of the columns it reads: `visit_rate.PreparedCohort` (`prepare_cohort`) carries a
+design cache (`terms.DesignCache`) that keeps each smooth's constraint and each term's columns, keyed
+by the term and a digest of those values, so a column is computed once for all the models that have
+its term, for both kinds where it does not read the kind (the two kinds' rows are the same bins; the
+history terms and the response read the kind), and for a unit's design rows and fit rows; a model
+whose rows differ (a column it reads is missing on some bins) computes its own. The numbers are those
+of the plain cohort, to the bit. A fit given the plain cohort makes a cache for itself, so its pooled
+design check and its units' fits read each column once. What each fit still pays: the model rows, the unit step, assembling
+its design from the cached columns, the support rule, the fit, the padding and transfer of its design
+to the device, and the record (its collinearity reads the fitted weights).
 
 The cost, measured on 2026-11-30 on the real rows of the largest animal (j16, 58 sessions, 2.14 million
 SWR bins) with a synthetic response, on a host shared with other jobs: the cohort piece (all kinds)

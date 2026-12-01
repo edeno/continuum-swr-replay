@@ -620,10 +620,16 @@ def fold_fit(
     at ``full_fit``'s values; at a day, the animal is fitted so on the
     training rows and its days hold its values.
 
+    The score reads a fold fit's coefficients, status, penalties and terms
+    left out, never its collinearity: the fit is made without it
+    (``collinearity=False``; each term's entry says it was not computed).
+
     Parameters
     ----------
     train : mapping of (animal, session_date, epoch) to CohortRows
-        The training rows of one animal's sessions (each with rows).
+        The training rows of one animal's sessions (each with rows); a
+        ``visit_rate.PreparedCohort`` shares its design cache with the fold's
+        other fits.
     spec : SeriesModel
     kind : str
     settings : VisitRateSettings
@@ -652,13 +658,20 @@ def fold_fit(
         and PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL
     ):
         return vr.fit_visit_rate(
-            train, model=spec, kind=kind, settings=settings, animal_fit=full_fit
+            train,
+            model=spec,
+            kind=kind,
+            settings=settings,
+            animal_fit=full_fit,
+            collinearity=False,
         )
     if penalties == "held":
         fold_settings = replace(settings, held_log_penalties={**chosen, **user})
     else:
         fold_settings = replace(settings, start_log_penalties=chosen)
-    return vr.fit_visit_rate(train, model=spec, kind=kind, settings=fold_settings)
+    return vr.fit_visit_rate(
+        train, model=spec, kind=kind, settings=fold_settings, collinearity=False
+    )
 
 
 def fold_rows(
@@ -744,7 +757,8 @@ def heldout_scores(
     training rows are each of the animal's sessions' rows not in fold ``k``,
     the held-out rows those in it, both restricted to the rows every model of
     ``models`` reads (:func:`_common`); each model is fitted on the training
-    rows at ``settings.fit_by`` (:func:`fold_fit`) and each unit's fit scores
+    rows at ``settings.fit_by`` (:func:`fold_fit`, every model of a fold on one
+    design cache, ``visit_rate.prepare_cohort``) and each unit's fit scores
     its sessions' held-out rows (:func:`heldout_rows`, :func:`score_rows`). A
     session with no training row in the fold is left out of the fold's fit;
     its held-out rows are not scored, with the reason.
@@ -806,6 +820,8 @@ def heldout_scores(
     for keys in animals.values():
         for k in range(heldout.n_folds):
             train, held, dropped = fold_rows(cohort, folds, common, k, keys)
+            # one design cache for the fold's models, dropped with the fold
+            train = vr.prepare_cohort(train)
             for spec in specs:
                 fit = (
                     fold_fit(

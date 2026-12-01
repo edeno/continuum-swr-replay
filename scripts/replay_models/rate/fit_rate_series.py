@@ -26,7 +26,11 @@ Commands:
   ``CohortRows``), ``rooms`` and ``durations``.
 - ``fit``: per animal, kind and model, the fit at each unit of the run, the
   animal first: a day's fit holds the penalties of the animal fit of the same
-  run (``visit_rate.fit_visit_rate`` with ``animal_fit``). Stored as
+  run (``visit_rate.fit_visit_rate`` with ``animal_fit``). A worker keeps one
+  design cache for the animal it fits (``visit_rate.PreparedCohort``, both
+  rate kinds): the pieces of one animal that it takes one after another
+  compute each design column once, with the same numbers. One worker per
+  animal shares the most. Stored as
   ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (``series_io.save_fit``:
   the ``VisitRateFit`` whole, with its designs) and its records as JSON lines
   beside it.
@@ -92,6 +96,10 @@ STAGES = ("cohort", "fit")
 
 #: The cohort rows of the last animal and kind read, kept for the next piece.
 _COHORT: dict = {}
+
+#: The design cache of the last animal fitted (both kinds share it: their
+#: rows are the same bins), kept for the animal's next pieces.
+_DESIGNS: dict = {}
 
 
 def plan_parser() -> argparse.ArgumentParser:
@@ -272,6 +280,21 @@ def load_cohort(run_dir: Path, animal: str, kind: str) -> dict:
     return _COHORT["value"]
 
 
+def prepared_cohort(run_dir: Path, animal: str, kind: str) -> vr.PreparedCohort:
+    """An animal's cohort rows of a kind with the animal's design cache: the
+    pieces of one animal that a worker takes one after another (``pieces``
+    orders them so) compute each design column once. The cache is dropped
+    when the worker moves to another animal. The fits are those of the
+    plain cohort, to the bit (``visit_rate.PreparedCohort``); a cohort file
+    written again is read again (:func:`load_cohort`), and its columns are
+    keyed by their values, so nothing of the old file is read for it."""
+    if _DESIGNS.get("animal") != animal:
+        _DESIGNS.clear()
+        _DESIGNS.update(animal=animal, cache=vr.DesignCache())
+    cohort = load_cohort(run_dir, animal, kind)["cohort"]
+    return vr.prepare_cohort(cohort, cache=_DESIGNS["cache"])
+
+
 def fit_one(
     cohort: dict,
     kind: str,
@@ -308,7 +331,11 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         rs.Piece("cohort", piece.animal),
         rs.cohort_path(run_dir, piece.animal, piece.kind),
     )
-    cohort = load_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    cohort = (
+        load_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+        if piece.kind == "kind"
+        else prepared_cohort(run_dir, piece.animal, piece.kind)
+    )
     animal_fit, outputs = None, []
     for fit_by in plan.fit_bys:
         clock = time.perf_counter()

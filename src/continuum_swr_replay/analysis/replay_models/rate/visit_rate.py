@@ -160,6 +160,7 @@ from continuum_swr_replay.analysis.regression.support import require_tested_pena
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
     Design,
+    DesignCache,
     LinearFunctional,
     Offset,
     Slope,
@@ -170,6 +171,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     design_names,
     log_penalty_from_prior_sd,
     term_name,
+    term_reads,
     with_penalty,
 )
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
@@ -198,6 +200,9 @@ from .visit_covariates import TRIAL as _VISIT_INDEX
 
 __all__ = [
     "APPLIES",
+    "DesignCache",
+    "PreparedCohort",
+    "prepare_cohort",
     "ARRIVAL",
     "ARRIVAL_KEY",
     "ARRIVAL_TERM",
@@ -2253,15 +2258,26 @@ def unit_rows(
         with ``covariate_scale``).
     """
     terms = _model(model).terms
-    out = {key: rows.copy() for key, rows in sessions.items()}
     record: dict = {"covariate_scale": {}, "neutral_filled": {}}
+    reads = {c for key in terms for c in TERMS[key].reads}
+    # The columns the unit step reads over the unit's rows (none for a model
+    # without a visit covariate or a count curve: its rows are given back).
+    pooled_reads = [c for c in (VALUE, UNCERTAINTY) if c in reads]
+    for key, count in COUNT_TERMS.items():
+        if key in terms:
+            pooled_reads += [count, _AFTER[count]]
+    if not pooled_reads:
+        return dict(sessions), record
+    out = {key: rows.copy() for key, rows in sessions.items()}
+    pooled_reads += [UNIT, EXPOSURE, "qvals_missing_reason"]
     parts = [
-        rows.assign(_session=i) for i, rows in enumerate(out.values()) if len(rows)
+        rows[[c for c in pooled_reads if c in rows]].assign(_session=i)
+        for i, rows in enumerate(out.values())
+        if len(rows)
     ]
     if not parts:
         return out, record
     pooled = pd.concat(parts, ignore_index=True)
-    reads = {c for key in terms for c in TERMS[key].reads}
     for column in (VALUE, UNCERTAINTY):
         if column in reads:
             scale, filled = _fill_neutral(
@@ -2457,6 +2473,53 @@ def unit_columns(record: FitRecord) -> dict[str, str]:
     }
 
 
+class PreparedCohort(Mapping):
+    """A cohort (session key -> :class:`CohortRows`) with the design cache
+    its fits share (:func:`prepare_cohort`).
+
+    It reads as the cohort itself. Given to :func:`fit_visit_rate` in place
+    of the cohort, each fit reads from the cache the design columns that a
+    fit before it computed at rows of the same values (another model with the
+    term, the other kind's fit for a term that does not read the kind, a
+    day's fit of another model), and keeps there those it computes: the
+    numbers are those of the cohort alone, to the bit (``terms.DesignCache``).
+
+    Attributes
+    ----------
+    rows : mapping of (animal, session_date, epoch) to CohortRows
+    cache : DesignCache
+    """
+
+    def __init__(
+        self, rows: Mapping[SessionKey, CohortRows], cache: DesignCache
+    ) -> None:
+        self.rows, self.cache = rows, cache
+
+    def __getitem__(self, key: SessionKey) -> CohortRows:
+        return self.rows[key]
+
+    def __iter__(self):
+        return iter(self.rows)
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+
+def prepare_cohort(
+    cohort: Mapping[SessionKey, CohortRows], cache: DesignCache | None = None
+) -> PreparedCohort:
+    """The cohort with a design cache for its fits (:class:`PreparedCohort`).
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+    cache : DesignCache, optional
+        A cache to share with another cohort of the same bins (the other
+        kind's); a new one when None.
+    """
+    return PreparedCohort(cohort, DesignCache() if cache is None else cache)
+
+
 class VisitRateFit(NamedTuple):
     """One model's fit of one kind over a set of sessions.
 
@@ -2533,17 +2596,24 @@ def _fitted_rows(
     return out
 
 
-def _unit_keys(spec: SeriesModel, rows: pd.DataFrame) -> tuple[tuple[str, ...], dict]:
+def _unit_keys(
+    spec: SeriesModel, sessions: Sequence[pd.DataFrame]
+) -> tuple[tuple[str, ...], dict]:
     """The term keys of a unit's design and the terms it leaves out, with
     why: the reward-effect curve leaves a unit with no row of ``rew`` 1, a
     count curve a unit with no row where it applies (neither can be
-    centered on the unit's rows, and neither has data there)."""
+    centered on the unit's rows, and neither has data there). ``sessions``:
+    the rows of the unit's sessions the design is built on."""
+
+    def none_is_one(column: str) -> bool:
+        return not any((rows[column] == 1).any() for rows in sessions)
+
     keys = spec.terms
     left = {}
-    if REWARD_EFFECT_KEY in keys and not (rows[REWARD] == 1).any():
+    if REWARD_EFFECT_KEY in keys and none_is_one(REWARD):
         left[REWARD_EFFECT_KEY] = "the unit has no row with rew 1"
     for key, count in COUNT_TERMS.items():
-        if key in keys and not (rows[APPLIES[count]] == 1).any():
+        if key in keys and none_is_one(APPLIES[count]):
             left[key] = "the unit has no row where the curve applies"
     return tuple(k for k in keys if k not in left), left
 
@@ -2722,6 +2792,7 @@ def fit_visit_rate(
     table_sha256: Mapping[str, str] | None = None,
     animal_fit: VisitRateFit | None = None,
     family: SeriesFamily = RATE_FAMILY,
+    collinearity: bool = True,
 ) -> VisitRateFit:
     """Fit one model of one kind in every unit of the sessions given.
 
@@ -2746,7 +2817,9 @@ def fit_visit_rate(
     Parameters
     ----------
     cohort : mapping of (animal, session_date, epoch) to CohortRows
-        Each session's rows of the kind (:func:`cohort_rows`).
+        Each session's rows of the kind (:func:`cohort_rows`); a
+        :class:`PreparedCohort` shares its design cache with the other fits
+        given it (the same numbers, each design column computed once).
     model : str or SeriesModel
         A model of ``family.models`` by name, or a model given whole (a
         model given whole may not take the name of another model of that
@@ -2764,6 +2837,10 @@ def fit_visit_rate(
         kind given an event (``event_kind_model.fit_event_kind``). A unit
         that ``family.check_unit`` refuses gets a record with the reason in
         ``no_fit``.
+    collinearity : bool
+        Measure the terms' collinearity in each unit's record
+        (``sessions.fit_units``); False for a fit no reader of the
+        collinearity reads (a held-out fold fit).
 
     Returns
     -------
@@ -2787,6 +2864,9 @@ def fit_visit_rate(
         if PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL
         else None
     )
+    # The prepared cohort's cache; else one for this call: the pooled design
+    # check and each unit's fit read each design column once.
+    cache = cohort.cache if isinstance(cohort, PreparedCohort) else DesignCache()
     sessions, design_sessions, counts = _session_rows(
         cohort, spec, kind, settings, family
     )
@@ -2813,15 +2893,13 @@ def fit_visit_rate(
             family,
             unit_counts,
         )
-        on = pd.concat(list(design_own.values()), ignore_index=True)
-        keys_of_unit, left = _unit_keys(spec, on)
+        keys_of_unit, left = _unit_keys(spec, list(design_own.values()))
         built[unit] = (unit_counts, prepared, left)
-        design = build_design(
-            terms_of(keys_of_unit, plain, offset=family.offset),
-            on,
-            intercept=True,
-            baseline=BASELINE,
-        )
+        terms = terms_of(keys_of_unit, plain, offset=family.offset)
+        # the columns the design reads, of every session of the unit
+        reads = list(term_reads(terms))
+        on = pd.concat([rows[reads] for rows in design_own.values()], ignore_index=True)
+        design = build_design(terms, on, intercept=True, baseline=BASELINE, cache=cache)
         _require_weak_penalty(design)
         return UnitDesign(design, own)
 
@@ -2839,6 +2917,8 @@ def fit_visit_rate(
         held_log_penalties=settings.held_log_penalties,
         start_log_penalties=settings.start_log_penalties,
         penalties_from=None if animal_fit is None else animal_fit.records,
+        cache=cache,
+        collinearity=collinearity,
     )
     designs, records = {}, []
     for fit in fits:

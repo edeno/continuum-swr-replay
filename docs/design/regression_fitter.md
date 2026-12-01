@@ -1106,6 +1106,26 @@ row count. It is not a proof: XLA can write the same copy as a `copy` to another
 see if the `transpose` went away, and a form whose copy appears only in some programs is
 caught only in those it compiles.
 
+**A design built once for many fits.** `terms.build_design` and `Design.build` take a
+`terms.DesignCache`: each smooth's sum-to-zero constraint on the pooled rows, and each term's columns
+at the rows they are computed on, are kept, keyed by the term without its penalty (which neither
+reads), its level, constraint and scale, and a digest of the values of the columns the term reads at
+those rows (`terms._column_digest`: the bytes of a numeric column, the lengths, missing lists and
+values of a column of lists). A piece is read again only for the same term at rows of the same values
+in the same order, so a design built with the cache is the design built without it, to the bit; the
+pieces kept are read-only arrays, and a design does not keep the cache. Within one fit the cache makes
+the pooled design check and the fit's design read each column once (they were computed twice); across
+fits it shares each column among the models of a unit, the two event kinds and a unit's design and fit
+rows. A design with baseline copies is written in place from the terms' columns (the base design is no
+longer built whole and copied). `sessions.fit_units` takes the cache (`cache`) and, with
+`collinearity=False`, records every active term's collinearity as not measured (NaN, `not_measured`
+`collinearity.NOT_ASKED`) without computing it: for a fit whose readers do not read it (a held-out
+fold fit). The design check over a session's rows reads the design in chunks of rows (no temporary of
+the design's size) once, and the support rule reads from that pass whether a smooth's or a lag
+functional's columns are zero; a level's support is counted on its rows (`level_rows`; its design
+column is 1 there and 0 elsewhere, a baseline copy's on its session's rows), without reading the
+design: the same counts.
+
 **A session made ready once.** A session's fits at any log penalties (the REML scores
 of a search, its screen, the refits) share one `reml._PreparedSession`, made at the
 session's first fit (`reml._prepared`) and kept on its `SessionData` for the next fits
@@ -1116,19 +1136,28 @@ penalties' eigenbasis (`X Q`, one NumPy product), checked for the coefficients t
 penalties leave free that it does not identify (`newton._unidentified`), and its rows
 padded and moved to the device (`newton._Problem.of`), with the blocks' masks, ranks and
 null dimension. The largest `|X_ij|` of each column of the design the likelihood
-identifies is kept too: the columns running away along a step are those where it times
+identifies is kept too, with whether each column holds a zero (both read in chunks of
+rows, `newton._reach`): the columns running away along a step are those where it times
 `|step_j|` is above `NO_MAXIMUM_ETA_STEP` (equal to `max_i |X_ij step_j|`, since rounding
-is monotone). Each score then makes the penalty at its `rho`, checks the penalty and the
+is monotone; for an infinite `step_j` on a column with a zero the part is NaN, as
+`0 * inf` makes it, and the column is not running away). A design without rows is
+refused. Each score then makes the penalty at its `rho`, checks the penalty and the
 start, fits on the rows already on the device and runs one kernel for the score. The
 rotated design stays on the device for the session's fits (one padded copy of the design;
 on the CPU, a copy in host memory) until `SessionData.release` or until the `SessionData`
-is dropped; a unit's fit (`sessions`) releases it when its fits on the rows are done,
-before the record; its arrays must not change after the first fit. A `SessionData` made by `dataclasses.replace` (a
-refit with columns made inactive) is made ready again.
+is dropped: the session made ready holds the arrays it reads, not the `SessionData`, so
+no reference cycle keeps it. A unit's fit (`sessions`) releases it when its fits on the
+rows are done, before the record, and when one of them raises. The arrays (`X`, `y`,
+`aux`, `active`) are made read-only when the session is made ready: a caller that changes
+the data makes a new `SessionData` with new arrays. A `SessionData` made by
+`dataclasses.replace` (a refit with columns made inactive) is made ready again, and
+`reml.refit_session` releases each such copy when it returns.
 
 The session made ready keeps its last fit from zero coefficients, with its log
-penalties: a second score from zero at the same log penalties reads that fit, not a new
-one (the fit is deterministic, so it is the fit a new one would make). A unit's fit with
+penalties and the Newton rules it was made under (`NEWTON_DECREMENT_TOL`,
+`NEWTON_MAX_STEPS`): a second score from zero at the same log penalties and rules reads
+that fit, not a new one (the fit is deterministic, so it is the fit a new one would
+make). The kept fit's arrays are read-only. A unit's fit with
 `reml_terms` (`sessions`) asks for it three times, at its start penalties: the refit at
 the design's penalties, the screen of the search (`refine_penalties` screens at its
 start) and the search's first score, which adds the derivatives to that fit. It fits
@@ -1140,7 +1169,11 @@ the information, `dH(X b_j)` (one product of the size of a Gram each), for the f
 blocks only, and zeros for the held ones. Every other array keeps its `m` blocks, so the
 gradient and Hessian entries of the free blocks are computed by the same operations as
 with every block free, to the bit; the entries of the held blocks are not derivatives and
-are dropped. (Giving the kernel the free blocks' stack alone, `(k, p, p)`, changed the
+are dropped. This holds on the CPU for every family, and on a GPU for the Poisson, the
+Bernoulli and the Gaussian; on a GPU the grouped softmax's free-block derivatives (and the
+fit beside them) agree with those of every block to rounding (a different compiled graph; up
+to 4.4e-16 in the unit test), and the rate series' fits on a GPU are bit-identical
+(simulation). (Giving the kernel the free blocks' stack alone, `(k, p, p)`, changed the
 order of sums in the products over the blocks: the derivatives moved by rounding, and the
 chosen log penalties by up to 6e-6 where the score is flat.) A session's
 `RemlScore.gradient` and `hessian` in such a search are over the free blocks. The

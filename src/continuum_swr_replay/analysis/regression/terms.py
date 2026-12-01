@@ -121,6 +121,7 @@ copied.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -144,6 +145,7 @@ __all__ = [
     "SessionKey",
     "Category",
     "Design",
+    "DesignCache",
     "DesignTerm",
     "LinearPredictor",
     "LinearFunctional",
@@ -160,6 +162,7 @@ __all__ = [
     "smooth_basis",
     "standardization",
     "term_name",
+    "term_reads",
     "with_penalty",
 ]
 
@@ -579,14 +582,46 @@ class _Built:
         """The fixed log penalty; None without one."""
         return None if self.penalty is None else float(self.term.penalty)
 
-    def values(self, rows: pd.DataFrame, levels: _Levels) -> np.ndarray:
+    def values(
+        self, rows: pd.DataFrame, levels: _Levels, cache: DesignCache | None = None
+    ) -> np.ndarray:
         """The term's columns at ``rows``, shape ``(n_rows, k)``; NaN where a
         value it reads is missing (a missing level of the category it codes
-        or is fitted by, among them)."""
+        or is fitted by, among them). With ``cache``, columns computed before
+        for this piece at rows of the same values are read again (read-only)."""
+        key = None
+        if cache is not None:
+            key = ("values", self.identity, levels.digest(self.reads))
+            if key in cache._values:
+                return cache._values[key]
         out = self._values(rows, levels)
         if self.category is not None:
             out[levels.index(self.category) < 0] = np.nan
+        if key is not None:
+            out.setflags(write=False)
+            cache._values[key] = out
         return out
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        """The columns of the rows the term's columns are computed from."""
+        return _reads(self.term)
+
+    @cached_property
+    def identity(self) -> tuple:
+        """What the term's columns depend on besides the rows: the term
+        without its penalty (which they do not read), its level, its
+        constraint and its scale."""
+        constraint = None
+        if self.constraint is not None:
+            constraint = (
+                self.constraint.shape,
+                hashlib.blake2b(np.ascontiguousarray(self.constraint)).digest(),
+            )
+        term = self.term
+        if not isinstance(term, Offset):
+            term = with_penalty(term, "none")
+        return (term, self.level, constraint, self.scale)
 
     def _values(self, rows: pd.DataFrame, levels: _Levels) -> np.ndarray:
         """:meth:`values` before the rows of a missing level are set to NaN."""
@@ -663,6 +698,95 @@ class _Built:
         }
 
 
+def _reads(term: Term) -> tuple[str, ...]:
+    """The columns of the rows a term reads: its column (its lag columns for
+    a :class:`LinearFunctional`) and its ``by`` category's column."""
+    out = (
+        list(term.lag_columns) if isinstance(term, LinearFunctional) else [term.column]
+    )
+    if getattr(term, "by", None) is not None:
+        out.append(term.by.column)
+    return tuple(dict.fromkeys(out))
+
+
+def term_reads(terms: Sequence[Term]) -> tuple[str, ...]:
+    """The columns of the rows that the design of ``terms`` reads, each once,
+    in the order of the terms (an offset's exposure among them): the columns
+    :func:`build_design` and :meth:`Design.build` read."""
+    out = [
+        c for t in terms for c in ((t.column,) if isinstance(t, Offset) else _reads(t))
+    ]
+    return tuple(dict.fromkeys(out))
+
+
+def _column_digest(column: pd.Series) -> bytes:
+    """A digest of one column's values (with its dtype and length): equal
+    digests mean equal values, so a piece computed from one column is the
+    piece of the other. A column of lists is digested by what a smooth sum
+    reads: each row's list length, missing lists and the values."""
+    h = hashlib.blake2b(digest_size=20)
+    dtype = column.dtype
+    h.update(f"{dtype}|{len(column)}".encode())
+    if isinstance(dtype, pd.ArrowDtype) and pa.types.is_list(dtype.pyarrow_dtype):
+        lists = pa.array(column.array)
+        if isinstance(lists, pa.ChunkedArray):
+            lists = lists.combine_chunks()
+        for part in (
+            lists.value_lengths().fill_null(0).to_numpy(zero_copy_only=False),
+            lists.is_null().to_numpy(zero_copy_only=False),
+            lists.flatten().to_numpy(zero_copy_only=False),
+        ):
+            part = np.ascontiguousarray(part)
+            h.update(f"{part.dtype}|{part.size}".encode())
+            h.update(part)
+        return h.digest()
+    values = column.to_numpy()
+    if values.dtype == object:
+        values = pd.util.hash_pandas_object(column, index=False).to_numpy()
+    h.update(np.ascontiguousarray(values))
+    return h.digest()
+
+
+class DesignCache:
+    """Pieces of designs built once and read again, by every design build
+    given this cache (:func:`build_design`, :meth:`Design.build`).
+
+    Two kinds of piece are kept: a smooth's sum-to-zero constraint on the
+    pooled rows it was built on, and a term's columns at the rows they were
+    computed on. Each is keyed by the term without its penalty (which neither
+    reads), its level, its constraint and scale, and a digest of the values of
+    the columns it reads at those rows (:func:`_column_digest`). So a piece is
+    read again only for the same term at rows of the same values, in the
+    same order: a design built with the cache is the design built without it,
+    to the bit. The pieces are read-only arrays, kept until the cache is
+    dropped or cleared; a design built with it does not keep it.
+
+    One cache serves the fits of one set of rows: the models of a unit (each
+    piece computed once for all the models that have the term), the two event
+    kinds (their rows are the same bins: the terms that do not read the kind
+    are shared) and a unit's design rows and fit rows.
+    """
+
+    def __init__(self) -> None:
+        self._constraints: dict[tuple, np.ndarray] = {}
+        self._values: dict[tuple, np.ndarray] = {}
+
+    def clear(self) -> None:
+        """Drop every piece."""
+        self._constraints.clear()
+        self._values.clear()
+
+    @property
+    def nbytes(self) -> int:
+        """The bytes of the pieces kept."""
+        return sum(
+            a.nbytes for d in (self._constraints, self._values) for a in d.values()
+        )
+
+    def __len__(self) -> int:
+        return len(self._constraints) + len(self._values)
+
+
 def _summed_basis(column: pd.Series, basis: PSplineBasis, name: str) -> np.ndarray:
     """``sum_x B_b(x)`` over each row's values of a column of lists, shape
     ``(n_rows, n_basis)``; NaN for a missing list or a value not finite.
@@ -716,6 +840,15 @@ class _Levels:
     def __init__(self, rows: pd.DataFrame) -> None:
         self._frame = rows
         self._index: dict[Category, np.ndarray] = {}
+        self._digests: dict[str, bytes] = {}
+
+    def digest(self, columns: Sequence[str]) -> tuple[bytes, ...]:
+        """The digests of the rows' ``columns`` (:func:`_column_digest`),
+        each computed once."""
+        for column in columns:
+            if column not in self._digests:
+                self._digests[column] = _column_digest(self._frame[column])
+        return tuple(self._digests[column] for column in columns)
 
     def index(self, category: Category) -> np.ndarray:
         """Each row's place in ``category.levels``; -1 for a missing value."""
@@ -825,6 +958,7 @@ def _build_term(
     pooled: pd.DataFrame,
     scales: dict[str, Standardization | None],
     levels: _Levels,
+    cache: DesignCache | None = None,
 ) -> list[_Built]:
     """The built pieces of one term (one per level of a ``by``), their design
     terms' columns numbered from 0 within the piece."""
@@ -834,7 +968,9 @@ def _build_term(
         return [_build_lag(term)]
     by_levels = term.levels if term.by is not None else (None,)
     if isinstance(term, Smooth):
-        return [_build_smooth(term, level, pooled, levels) for level in by_levels]
+        return [
+            _build_smooth(term, level, pooled, levels, cache) for level in by_levels
+        ]
     return [_build_slope(term, level, scales) for level in by_levels]
 
 
@@ -871,17 +1007,36 @@ def _build_lag(term: LinearFunctional | SmoothSum) -> _Built:
 
 
 def _build_smooth(
-    term: Smooth, level: object, pooled: pd.DataFrame, levels: _Levels
+    term: Smooth,
+    level: object,
+    pooled: pd.DataFrame,
+    levels: _Levels,
+    cache: DesignCache | None = None,
 ) -> _Built:
     """A smooth, or its piece on one level of its ``by``: the sum-to-zero
-    constraint on the pooled rows (of the level), and the penalty ``Z' P Z``."""
+    constraint on the pooled rows (of the level; with ``cache``, read again
+    when made before on rows of the same values), and the penalty ``Z' P Z``."""
     name = term_name(term, level)
-    x = pooled[term.column].to_numpy(dtype=float)
-    if level is not None:
-        x = x[levels.rows(term.by, level)]
-    x = _finite(x, name)
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
-    Z = sum_to_zero_constraint(basis.design(x))
+    key = None
+    if cache is not None:
+        key = (
+            "constraint",
+            with_penalty(term, "none"),
+            level,
+            levels.digest(_reads(term)),
+        )
+    if key is not None and key in cache._constraints:
+        Z = cache._constraints[key]
+    else:
+        x = pooled[term.column].to_numpy(dtype=float)
+        if level is not None:
+            x = x[levels.rows(term.by, level)]
+        x = _finite(x, name)
+        Z = sum_to_zero_constraint(basis.design(x))
+        if key is not None:
+            Z.setflags(write=False)
+            cache._constraints[key] = Z
     level_key = None if level is None else (term.by.column, level)
     kind = DesignTerm(
         name,
@@ -956,12 +1111,30 @@ def _finite(x: np.ndarray, name: str) -> np.ndarray:
     return x
 
 
-def _small_terms(X: np.ndarray, terms: Sequence[DesignTerm]) -> dict[str, float]:
+#: The rows of a design read at once by the design check (a maximum is exact
+#: in any order).
+_CHUNK_ROWS = 65536
+
+
+def _column_sizes(X: np.ndarray) -> np.ndarray:
+    """Each column's largest absolute value over the rows of ``X``, shape
+    ``(p,)`` (0 with no rows), read in chunks of rows: no temporary of the
+    design's size."""
+    size = np.zeros(X.shape[1])
+    for start in range(0, X.shape[0], _CHUNK_ROWS):
+        np.maximum(size, np.abs(X[start : start + _CHUNK_ROWS]).max(axis=0), out=size)
+    return size
+
+
+def _small_terms(
+    X: np.ndarray, terms: Sequence[DesignTerm], size: np.ndarray | None = None
+) -> dict[str, float]:
     """The design check on the rows of ``X``: each term of a measured kind
     whose largest absolute value is above zero and below
     ``SMALLEST_COLUMN_SIZE``, with that value (a smooth's columns measured
-    together, as one term)."""
-    size = np.max(np.abs(X), axis=0, initial=0.0)
+    together, as one term). ``size``: :func:`_column_sizes` of ``X``, when
+    the caller has it."""
+    size = _column_sizes(X) if size is None else size
     return _below_smallest(
         lambda term: float(np.max(size[term.columns], initial=0.0)), terms
     )
@@ -1404,7 +1577,10 @@ class Design:
         return out
 
     def build(
-        self, rows: pd.DataFrame, session: np.ndarray | None = None
+        self,
+        rows: pd.DataFrame,
+        session: np.ndarray | None = None,
+        cache: DesignCache | None = None,
     ) -> SessionDesign:
         """The design at ``rows``, missing values included (as NaN).
 
@@ -1415,6 +1591,9 @@ class Design:
             Each row's place in :attr:`sessions`, each session's rows
             together and in that order; required for a design with copies
             (:meth:`for_sessions`), not read otherwise.
+        cache : DesignCache, optional
+            Each term's columns are read from it when computed before at rows
+            of the same values (and kept there when not): the same numbers.
 
         Raises
         ------
@@ -1422,54 +1601,88 @@ class Design:
             If a category holds a value outside its levels, or a design with
             copies is built without ``session``.
         """
-        if self._base is not None:
-            return self._build_copies(rows, session)
+        base = self if self._base is None else self._base
+        if self._base is not None and (session is None or len(session) != len(rows)):
+            raise ValueError("a design with baseline copies needs each row's session")
         levels = _Levels(rows)
-        X = np.empty((len(rows), len(self.coef_names)))
-        if self.intercept_column is not None:
-            X[:, self.intercept_column] = 1.0
-        for b in self._built:
-            X[:, b.columns] = b.values(rows, levels)
+        n = len(rows)
+        missing = np.zeros(n, dtype=bool)
+        # Each base column's term values and its place among them.
+        source: dict[int, tuple[np.ndarray | None, int]] = {}
+        if base.intercept_column is not None:
+            source[base.intercept_column] = (None, 0)
+        for b in base._built:
+            values = b.values(rows, levels, cache)
+            missing |= ~np.isfinite(values).all(axis=1)
+            for j in range(b.columns.start, b.columns.stop):
+                source[j] = (values, j - b.columns.start)
         level_rows = {
             t.level: levels.rows(b.category, t.level[1])
-            for b in self._built
+            for b in base._built
             for t in b.design_terms
             if t.level is not None
         }
-        missing = ~np.isfinite(X).all(axis=1)
+        if self._base is None:
+            X = np.empty((n, len(self.coef_names)))
+            if self.intercept_column is not None:
+                X[:, self.intercept_column] = 1.0
+            for b in self._built:
+                X[:, b.columns] = source[b.columns.start][0]
+        else:
+            X = self._place_copies(source, n, session, level_rows)
         offset = self._offset(rows)
         if offset is not None:
             missing |= ~np.isfinite(offset)
         return SessionDesign(X, offset, missing, level_rows)
 
-    def _build_copies(
-        self, rows: pd.DataFrame, session: np.ndarray | None
-    ) -> SessionDesign:
-        """:meth:`build` of a design with copies: the base design's columns,
-        each copy zero outside its session's rows (which lie together)."""
-        if session is None or len(session) != len(rows):
-            raise ValueError("a design with baseline copies needs each row's session")
-        base = self._base.build(rows)
-        X = np.zeros((len(rows), len(self.coef_names)))
+    def _place_copies(
+        self,
+        source: Mapping[int, tuple[np.ndarray | None, int]],
+        n: int,
+        session: np.ndarray,
+        level_rows: dict[tuple, np.ndarray],
+    ) -> np.ndarray:
+        """The columns of a design with copies, shape ``(n, p)``: each base
+        column's values (``source``: base column -> its term's values, None
+        for the intercept's ones, and its place), each copy zero outside its
+        session's rows (which lie together); each copy's rows are added to
+        ``level_rows``."""
+        X = np.zeros((n, len(self.coef_names)))
         place = {key: s for s, key in enumerate(self.sessions)}
         bounds = np.searchsorted(session, np.arange(len(self.sessions) + 1))
-        level_rows = dict(base.level_rows)
         for term in self.terms:
-            source = self._source[term.columns]
-            if not term.is_copy:
-                X[:, term.columns] = base.X[:, source]
-                continue
-            s = place[term.session]
-            own = slice(bounds[s], bounds[s + 1])
-            X[own, term.columns] = base.X[own, source]
-            rows_of = np.zeros(len(rows), dtype=bool)
-            rows_of[own] = True
-            level_rows[term.level] = (
-                rows_of
-                if term.level[0] == INTERCEPT
-                else rows_of & level_rows[term.level[:2]]
+            own = slice(None)
+            if term.is_copy:
+                s = place[term.session]
+                own = slice(bounds[s], bounds[s + 1])
+                rows_of = np.zeros(n, dtype=bool)
+                rows_of[own] = True
+                level_rows[term.level] = (
+                    rows_of
+                    if term.level[0] == INTERCEPT
+                    else rows_of & level_rows[term.level[:2]]
+                )
+            columns, origin = term.columns, self._source[term.columns]
+            values, first = source[int(origin[0])]
+            block = np.array_equal(columns, columns[0] + np.arange(columns.size))
+            block &= (
+                all(
+                    source[int(j)][0] is values and source[int(j)][1] == first + k
+                    for k, j in enumerate(origin)
+                )
+                if values is not None
+                else columns.size == 1
             )
-        return SessionDesign(X, base.offset, base.missing, level_rows)
+            if block:  # one term's columns, together in both designs
+                to = slice(int(columns[0]), int(columns[-1]) + 1)
+                X[own, to] = (
+                    1.0 if values is None else values[own, first : first + columns.size]
+                )
+                continue
+            for column, j in zip(columns, origin, strict=True):
+                values, at = source[int(j)]
+                X[own, column] = 1.0 if values is None else values[own, at]
+        return X
 
     def _offset(self, rows: pd.DataFrame) -> np.ndarray | None:
         """``log`` of the exposure, NaN where it is not positive; None without
@@ -1480,7 +1693,9 @@ class Design:
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.where(exposure > 0, np.log(exposure), np.nan)
 
-    def _check_pooled(self, rows: pd.DataFrame, levels: _Levels) -> None:
+    def _check_pooled(
+        self, rows: pd.DataFrame, levels: _Levels, cache: DesignCache | None = None
+    ) -> None:
         """The design check on the pooled rows that are not missing (one
         missing value would make a column's largest value NaN and hide it),
         one built term at a time: no pooled matrix is formed.
@@ -1494,7 +1709,7 @@ class Design:
         missing = np.zeros(len(rows), bool) if offset is None else ~np.isfinite(offset)
         largest: dict[str, np.ndarray] = {}  # term -> its largest value per row
         for b in self._built:
-            values = b.values(rows, levels)
+            values = b.values(rows, levels, cache)
             missing |= ~np.isfinite(values).all(axis=1)
             start = b.columns.start
             for t in b.design_terms:
@@ -1543,12 +1758,21 @@ class Design:
             )
         return built.X, built.offset
 
-    def small_terms(self, X: np.ndarray) -> dict[str, float]:
+    def small_terms(
+        self, X: np.ndarray, size: np.ndarray | None = None
+    ) -> dict[str, float]:
         """The design check in one session: each term (named as
         :class:`DesignTerm` names it; a smooth's columns measured together)
         whose largest absolute value over the rows of ``X`` is above zero and
-        below ``SMALLEST_COLUMN_SIZE``, with that value."""
-        return _small_terms(X, self.terms)
+        below ``SMALLEST_COLUMN_SIZE``, with that value. ``size``:
+        :meth:`column_sizes` of ``X``, when the caller has it."""
+        return _small_terms(X, self.terms, size)
+
+    @staticmethod
+    def column_sizes(X: np.ndarray) -> np.ndarray:
+        """Each column's largest absolute value over the rows of ``X``, shape
+        ``(p,)`` (read in chunks of rows)."""
+        return _column_sizes(X)
 
 
 def _refuse_small(small: dict[str, float]) -> None:
@@ -1568,6 +1792,7 @@ def build_design(
     *,
     intercept: bool,
     baseline: Sequence[str] = (),
+    cache: DesignCache | None = None,
 ) -> Design:
     """Build a model's terms on its pooled rows.
 
@@ -1586,6 +1811,10 @@ def build_design(
         The model's baseline terms, copied for each session in a fit of
         several sessions (module docstring): ``(Intercept)`` (with
         ``intercept``) or the column of a :class:`Category` term.
+    cache : DesignCache, optional
+        The smooths' constraints and the terms' columns on the pooled rows
+        are read from it when made before on rows of the same values (and
+        kept there when not): the same design.
 
     Returns
     -------
@@ -1607,7 +1836,7 @@ def build_design(
         piece
         for term in terms
         if not isinstance(term, Offset)
-        for piece in _build_term(term, pooled_rows, scales, levels)
+        for piece in _build_term(term, pooled_rows, scales, levels, cache)
     ]
     names = [b.name for b in built]
     if len(set(names)) != len(names):
@@ -1683,5 +1912,5 @@ def build_design(
             f"terms by the baseline category cannot leave one session: {by_baseline}"
         )
     design = replace(design, baseline=tuple(baseline))
-    design._check_pooled(pooled_rows, levels)
+    design._check_pooled(pooled_rows, levels, cache)
     return design

@@ -73,6 +73,22 @@ def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
     assert record["stages"]["fit"]["ok"] == record["stages"]["fit"]["planned"] == 12
 
 
+def test_a_worker_keeps_one_design_cache_for_the_animal_it_fits(
+    simulated, tmp_path
+) -> None:
+    """The fit pieces of one animal that a worker takes one after another
+    share one design cache (both rate kinds); the next animal gets a new one.
+    The fits are those of the plain cohort (the chain test above)."""
+    run_dir = _plan(tmp_path)
+    fit_script.main(["cohort", "--run-dir", str(run_dir)])
+    swr = fit_script.prepared_cohort(run_dir, "ann", "swr")
+    no_swr = fit_script.prepared_cohort(run_dir, "ann", "no_swr")
+    assert isinstance(swr, vr.PreparedCohort) and swr.cache is no_swr.cache
+    stored = pd.read_pickle(rs.cohort_path(run_dir, "ann", "no_swr"))["cohort"]
+    assert list(no_swr) == list(stored)
+    assert fit_script.prepared_cohort(run_dir, "bob", "swr").cache is not swr.cache
+
+
 def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp_path):
     # Q-value reads the value of each visit, which these sessions lack (no
     # qvals): its pieces fail, the others run.
