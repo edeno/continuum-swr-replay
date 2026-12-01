@@ -1,0 +1,167 @@
+"""Figure 4 draws what the rate series run's summary tables hold, on made-up
+tables (``tests/support/_rate_series_summaries.py``), in the paper style and
+the font of a machine without Arial."""
+
+from __future__ import annotations
+
+import json
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+
+from continuum_swr_replay import paths  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    visit_rate as vr,
+)
+from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
+from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_journal_limits,
+    set_publication_style,
+)
+from scripts.figures import generate_figure04 as figure  # noqa: E402
+from tests.support._rate_series_summaries import (  # noqa: E402
+    ANIMALS,
+    artist,
+    assert_curve,
+    assert_values,
+    summary_tables,
+    write_run,
+)
+
+
+@pytest.fixture(scope="module")
+def tables():
+    return summary_tables()
+
+
+@pytest.fixture(scope="module")
+def drawn(tables):
+    """The figure drawn once, in the paper style with DejaVu Sans (wider than
+    Arial: a layout that clears it clears Arial). ``generate_figure`` refuses
+    a figure whose texts or panels run into each other (``check_placement``),
+    so the figure existing is that check passing."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_figure(tables)
+        yield fig
+    plt.close(fig)
+
+
+def _ax(fig, panel):
+    return figure.panel_axes(fig, panel)
+
+
+def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
+    drawn,
+):
+    letters = {
+        t.get_text(): t.get_position() for t in drawn.texts if len(t.get_text()) == 1
+    }
+    assert sorted(letters) == list("abcdefgh")
+    for row in ("abc", "de", "fgh"):
+        assert len({letters[k][1] for k in row}) == 1, row
+    assert letters["a"][1] > letters["d"][1] > letters["f"][1]
+    for column in ("adf", "beg", "ch"):
+        assert len({letters[k][0] for k in column}) == 1, column
+    assert letters["a"][0] < letters["b"][0] < letters["c"][0]
+    check_journal_limits(drawn)
+
+
+def test_the_reward_panel_draws_each_animal_and_the_summary(drawn, tables):
+    assert_values(_ax(drawn, "reward"), tables, vr.REWARD_KEY, "per_raw_unit", "joint")
+
+
+@pytest.mark.parametrize(
+    ("panel", "name", "point", "where"),
+    [
+        ("arrival", "clock_curves", "point", {"term": vr.ARRIVAL_TERM}),
+        ("leaving", "clock_curves", "point", {"term": vr.LEAVING_TERM}),
+        ("reward_history", "lag_curves", "lag", {}),
+        ("drift", "drift_curves", "point", {}),
+        ("same_kind", "history_curves", "lag_s", {"past_kind": "same"}),
+        ("other_kind", "history_curves", "lag_s", {"past_kind": "other"}),
+    ],
+)
+def test_a_curve_panel_draws_both_kinds_of_the_model_with_every_term(
+    drawn, tables, panel, name, point, where
+):
+    for kind in ("SWR", "No SWR"):
+        assert_curve(_ax(drawn, panel), tables, name, point, kind, **where)
+        assert (
+            artist(_ax(drawn, panel), f"{kind}|over animals").get_color()
+            == (COLORS[kind])
+        )
+
+
+def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
+    """The dashed line of each kind is ``exp`` of the mean over the animals of
+    their centered drops (made up as ``-(i + 1)(k + 1) x``: the mean over
+    three animals is ``-2 (k + 1) x``)."""
+    ax = _ax(drawn, "leaving")
+    for k, kind in enumerate(("SWR", "No SWR")):
+        line = artist(ax, f"{kind}|event rule")
+        assert line.get_linestyle() == "--"
+        x = np.asarray(line.get_xdata())
+        np.testing.assert_allclose(line.get_ydata(), np.exp(-2 * (k + 1) * x))
+        assert len(x) == 8
+
+
+def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
+    """Panel h: the odds of a SWR event after a SWR event and after a No SWR
+    event, each in the color of the past event's kind."""
+    ax = _ax(drawn, "next_kind")
+    for past in ("SWR", "No SWR"):
+        rows = tables["history_curves__over_animals__animal"]
+        rows = rows[
+            (rows["kind"] == "SWR given an event") & (rows["past_kind"] == past)
+        ].sort_values("lag_s")
+        (line,) = [
+            a
+            for a in ax.lines
+            if a.get_gid() == "SWR given an event|over animals"
+            and a.get_color() == COLORS[past]
+        ]
+        np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
+    assert ax.get_ylabel() == "odds ratio of a SWR event"
+
+
+def test_the_key_names_the_animals(drawn):
+    (legend,) = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
+    labels = [t.get_text() for t in legend.get_texts()]
+    assert f"95 % band over\nthe {len(ANIMALS)} animals" in labels
+    assert "drop expected from the\nevent rule alone (c)" in labels
+
+
+def test_a_missing_table_is_refused_by_name(tmp_path, tables):
+    run = write_run(
+        tmp_path / "run", {k: v for k, v in tables.items() if k != "lag_curves"}
+    )
+    with pytest.raises(FileNotFoundError, match="'lag_curves'"):
+        figure.read_inputs(run)
+    with pytest.raises(FileNotFoundError, match="no summaries"):
+        figure.read_inputs(tmp_path / "no_run")
+
+
+def test_main_reads_the_pinned_run_and_records_what_it_read(
+    processed_data_root, monkeypatch, tmp_path, tables
+):
+    run = paths.rate_series_root() / "trial__response-real"
+    write_run(run, tables)
+    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    with matplotlib.rc_context():
+        figure.main(["--output-dir", str(tmp_path / "out")])
+    assert (tmp_path / "out" / "figure04.pdf").is_file()
+    assert (tmp_path / "out" / "figure04.png").is_file()
+    record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
+    assert record["produced_by"] == "scripts/figures/generate_figure04.py"
+    assert record["rate_series_run"] == run.name
+    assert set(record["tables"]) == set(figure.TABLES)
+    assert record["tables"]["lag_curves"]["git_hash"] == "commit-of-lag_curves"
