@@ -22,7 +22,9 @@ unit and the history curves per lag), ``history_gap.csv`` and
 
 The report, in ``<out>/report/``, as CSV and as aligned text:
 ``false_positives``, ``planted_effects``, ``history``, ``event_rule``,
-``kind_difference`` and ``counts`` (:func:`report_tables`).
+``kind_difference``, ``counts``, ``calibration`` (z of the scalar readings,
+over all and within a unit), ``reward_bias_by_animal`` and
+``slope_bias_by_animal`` (:func:`report_tables`).
 
 The runs: folders (``--runs``), or run lists and status folders
 (``--run-list`` and ``--status``, each one or more; a line ``<scenario>
@@ -860,6 +862,196 @@ def counts(out: Path, scenarios: dict, refused: list[dict]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+#: The unit of a fit at each level: the animal, or the day.
+UNIT_KEYS = {"animal": ["animal"], "day": ["animal", "session_date", "epoch"]}
+MODEL_NAMES = {"B6": "base model", "joint": "every term"}
+CALIBRATION_NOTE = (
+    "Scalar readings only (a value with its standard error). Curves are left out: "
+    "the tables hold a curve's pointwise SE but not the SE of its mean over the "
+    "points, so its z cannot be formed.\n"
+    "z = (estimate - truth) / SE. sd_z: over every reading. sd_z_within_unit: the "
+    "SD over data sets within one unit (an animal, or a day), averaged over units. "
+    "mean_abs_mean_z: |mean z over data sets| of a unit, averaged over units (a "
+    "unit's fixed error, in SE). Coverage: the 95 % interval holds the truth."
+)
+
+
+def _scalar_readings(out: Path, scenario: str) -> pd.DataFrame:
+    """The scalar readings (``values``) of a scenario that have a value, a
+    known truth and a standard error, with their z."""
+    r = _scenario_table(out, scenario, "readings.parquet")
+    if r.empty:
+        return r
+    r = r[
+        (r["reading"] == "values")
+        & r["has_value"].astype(bool)
+        & r["truth_known"].astype(bool)
+        & r["n_points"].notna()
+        & r["se_mean"].notna()
+    ]
+    terms = [term_name(a, b) for a, b in zip(r["reading"], r["name"], strict=True)]
+    return r.assign(z=r["bias"] / r["se_mean"], term=terms)
+
+
+def calibration(out: Path, scenarios: list[str]) -> pd.DataFrame:
+    """Per scenario, level of fit, kind, term and model: the bias, SE and z of
+    the scalar readings (:data:`CALIBRATION_NOTE`)."""
+    rows = []
+    for scenario in scenarios:
+        r = _scalar_readings(out, scenario)
+        if r.empty:
+            continue
+        for (fit_by, kind, term, model), part in r.groupby(
+            ["fit_by", "kind", "term", "model"]
+        ):
+            per_unit = part.groupby(UNIT_KEYS[fit_by])["z"].agg(["std", "mean"])
+            rows.append(
+                {
+                    "scenario": scenario,
+                    "fit level": fit_by,
+                    "kind": kind,
+                    "term": term,
+                    "model": MODEL_NAMES.get(model, model),
+                    "n readings": len(part),
+                    "n units": len(per_unit),
+                    "data sets": part["seed"].nunique(),
+                    "mean bias": round(part["bias"].mean(), 4),
+                    "mean SE": round(part["se_mean"].mean(), 4),
+                    "sd_z": round(part["z"].std(ddof=1), 3),
+                    "sd_z_within_unit": round(per_unit["std"].mean(), 3),
+                    "mean_abs_mean_z": round(per_unit["mean"].abs().mean(), 3),
+                    "coverage": _k_of_n(part["cover_whole"].sum(), len(part)),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def _per_animal(r: pd.DataFrame) -> pd.DataFrame:
+    """Per model, kind and animal: the mean bias over data sets, its SD and SE
+    over data sets, and the mean SE of one fit."""
+    out = (
+        r.groupby(["model", "kind", "animal"])
+        .agg(
+            mean=("bias", "mean"),
+            sd=("bias", "std"),
+            n=("bias", "size"),
+            se_one_fit=("se_mean", "mean"),
+        )
+        .reset_index()
+    )
+    out["se_of_mean"] = out["sd"] / np.sqrt(out["n"])
+    return out
+
+
+def reward_bias_by_animal(out: Path) -> pd.DataFrame:
+    """The reward's bias per animal, kind and model (base, every term) at the
+    animal fits: nothing planted over every data set (rule on), and, where the
+    drop-off runs exist, the paired seeds with the rule on, off, and on less
+    off."""
+    on = _scalar_readings(out, RULE_ON)
+    if on.empty:
+        return pd.DataFrame({"note": ["no nothing-planted run yet"]})
+
+    def keep(r):
+        return r[
+            (r["fit_by"] == "animal")
+            & (r["name"] == "rew")
+            & r["model"].isin(["B6", "joint"])
+        ]
+
+    on = keep(on)
+    parts = [_per_animal(on).assign(design="rule on, every data set")]
+    off = _scalar_readings(out, RULE_OFF)
+    if not off.empty:
+        off = keep(off)
+        seeds = sorted(set(off["seed"]) & set(on["seed"]))
+        on_p, off_p = on[on["seed"].isin(seeds)], off[off["seed"].isin(seeds)]
+        unit = ["model", "kind", "animal", "seed"]
+        diff = (on_p.set_index(unit)["bias"] - off_p.set_index(unit)["bias"]).dropna()
+        d = diff.rename("bias").reset_index().assign(se_mean=np.nan)
+        parts += [
+            _per_animal(on_p).assign(design="rule on, paired seeds"),
+            _per_animal(off_p).assign(design="rule off, paired seeds"),
+            _per_animal(d).assign(design="rule on less off, paired seeds"),
+        ]
+    table = pd.concat(parts, ignore_index=True)
+    table["model"] = table["model"].map(MODEL_NAMES)
+    table = table.rename(
+        columns={
+            "mean": "mean bias",
+            "sd": "SD over data sets",
+            "n": "data sets",
+            "se_of_mean": "SE of the mean",
+            "se_one_fit": "mean SE of one fit",
+        }
+    )
+    columns = [
+        "design",
+        "kind",
+        "model",
+        "animal",
+        "data sets",
+        "mean bias",
+        "SE of the mean",
+        "SD over data sets",
+        "mean SE of one fit",
+    ]
+    return table[columns].round(4)
+
+
+def slope_bias_by_animal(out: Path) -> pd.DataFrame:
+    """Nothing planted, animal fits: per question slope (the model that adds
+    only it, and the model with every term), kind and animal, the mean z over
+    data sets, its SE, and whether it is more than 2 SE from zero."""
+    r = _scalar_readings(out, RULE_ON)
+    if r.empty:
+        return pd.DataFrame({"note": ["no nothing-planted run yet"]})
+    r = r[
+        (r["fit_by"] == "animal") & (r["name"] != "rew") & r["truth_zero"].astype(bool)
+    ]
+    wanted = [
+        m in (ONLY_MODEL.get((a, b)), "joint")
+        for m, a, b in zip(r["model"], r["reading"], r["name"], strict=True)
+    ]
+    t = (
+        r[wanted]
+        .groupby(["term", "kind", "model", "animal"])["z"]
+        .agg(mean="mean", sd="std", n="size")
+        .reset_index()
+    )
+    t["se"] = t["sd"] / np.sqrt(t["n"])
+    t["beyond 2 SE"] = np.where(t["mean"].abs() > 2 * t["se"], "yes", "")
+    t["model"] = np.where(t["model"] == "joint", "every term", "adds only it")
+    t = t.rename(
+        columns={"mean": "mean bias in SE", "se": "SE of the mean", "n": "data sets"}
+    )
+    columns = [
+        "term",
+        "kind",
+        "model",
+        "animal",
+        "data sets",
+        "mean bias in SE",
+        "SE of the mean",
+        "beyond 2 SE",
+    ]
+    return t[columns].round(3)
+
+
+def _write_table(folder: Path, name: str, table: pd.DataFrame, note: str) -> None:
+    table.to_csv(folder / f"{name}.csv", index=False)
+    with pd.option_context(
+        "display.max_colwidth", 90, "display.width", 1000, "display.max_rows", 100000
+    ):
+        text = table.to_string(index=False)
+    (folder / f"{name}.txt").write_text(
+        f"{name} (SIMULATION; 'k of n (share)': n = animal or day fits pooled over "
+        "data sets, or data sets for 'over animals')\n"
+        + (f"{note}\n" if note else "")
+        + f"\n{text}\n"
+    )
+
+
 def report_tables(
     out: Path, scenarios: dict, refused: list[dict], paired, drop, gap_at
 ) -> None:
@@ -874,15 +1066,25 @@ def report_tables(
         "kind_difference": kind_difference(out),
         "counts": counts(out, scenarios, refused),
     }
+    tables |= {
+        "calibration": calibration(out, sorted(scenarios)),
+        "reward_bias_by_animal": reward_bias_by_animal(out),
+        "slope_bias_by_animal": slope_bias_by_animal(out),
+    }
+    notes = {
+        "calibration": CALIBRATION_NOTE,
+        "reward_bias_by_animal": (
+            "The reward (rew) at the animal fits, estimate less truth (log rate ratio; "
+            "the kind model: log odds), mean over data sets."
+        ),
+        "slope_bias_by_animal": (
+            "Nothing planted, animal fits: each question slope's mean z = (estimate - "
+            "truth) / SE over data sets, per animal; 'yes' when it is more than 2 SE of "
+            "that mean from zero."
+        ),
+    }
     for name, table in tables.items():
-        table.to_csv(folder / f"{name}.csv", index=False)
-        with pd.option_context("display.max_colwidth", 90, "display.width", 1000):
-            text = table.to_string(index=False)
-        (folder / f"{name}.txt").write_text(
-            f"{name} (SIMULATION; 'k of n (share)': n = animal or day fits pooled over "
-            "data sets, or data sets for 'over animals')\n\n"
-            f"{text}\n"
-        )
+        _write_table(folder, name, table, notes.get(name, ""))
     print(f"report tables {sorted(tables)} in {folder}", flush=True)
 
 

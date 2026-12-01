@@ -34,6 +34,10 @@ legend below the panels. Every bias point carries +/- 2 SE over data sets
    the animals.
 7. ``history_gap.png``: nothing planted, animal fits: the fitted history
    curve over the truth, as a rate ratio.
+8. ``reward_bias_by_animal.png``: nothing planted, animal fits: the reward's
+   bias per animal, kind and model, +/- 2 SE over data sets, the mean SE of
+   one fit shaded; with the drop-off runs, the paired seeds with the event
+   rule on, off, and on less off.
 
 Usage::
 
@@ -906,6 +910,96 @@ def history_gap(tables: Path, out: Path) -> None:
     _save(fig, path)
 
 
+# --- 8. The reward's bias per animal --------------------------------------------------------
+
+DESIGN_COLORS = {
+    "rule on, every data set": "black",
+    "rule on, paired seeds": "#0072B2",
+    "rule off, paired seeds": "#E69F00",
+    "rule on less off, paired seeds": "#009E73",
+}
+
+
+def reward_bias_by_animal(tables: Path, out: Path) -> None:
+    path = out / "reward_bias_by_animal.png"
+    title = "Each animal has its own fixed error in the reward effect"
+    t = _read(tables, "report", "reward_bias_by_animal.csv")
+    if t.empty or "design" not in t:
+        _empty(path, title, "no nothing-planted run yet")
+        return
+    kinds = [k for k in KIND_COLORS if k in set(t["kind"])]
+    designs = [d for d in DESIGN_COLORS if d in set(t["design"])]
+    off = _offsets(designs)
+    animals = sorted(set(t["animal"]))
+    groups = [
+        (m, animals) for m in ("base model", "every term") if (t["model"] == m).any()
+    ]
+    n_rows = sum(len(g[1]) + 1.4 for g in groups)
+    fig, axes = plt.subplots(
+        1,
+        len(kinds),
+        figsize=(3.6 * len(kinds) + 1, ROW_IN * n_rows * 1.6 + 1.6),
+        layout="constrained",
+        sharex=False,
+    )
+    axes = np.atleast_1d(axes)
+    for ax, kind in zip(axes, kinds, strict=True):
+        where = _grouped_axis([ax], groups)
+        if ax is not axes[0]:
+            ax.set_yticklabels([])
+        part = t[t["kind"] == kind]
+        for _, x in part.iterrows():
+            y = where[(x["model"], x["animal"])]
+            one_fit = x["mean SE of one fit"]
+            if x["design"] == "rule on, every data set" and np.isfinite(one_fit):
+                ax.add_patch(
+                    plt.Rectangle(
+                        (-one_fit, y - 0.4),
+                        2 * one_fit,
+                        0.8,
+                        color="0.88",
+                        lw=0,
+                        zorder=0,
+                    )
+                )
+            se = x["SE of the mean"]
+            ax.errorbar(
+                [x["mean bias"]],
+                [y + off[x["design"]]],
+                xerr=None if not np.isfinite(se) else [[2 * se], [2 * se]],
+                fmt="o",
+                ms=2.5,
+                lw=0.8,
+                color=DESIGN_COLORS[x["design"]],
+            )
+        ax.axvline(0, color="gray", lw=0.8)
+        ax.set_title(KIND_LABELS[kind])
+        ax.set_xlabel(
+            "estimate less truth\n("
+            + ("log odds" if kind == KIND_MODEL else "log rate ratio")
+            + ")"
+        )
+    handles = [
+        Line2D([], [], marker="o", ls="", color=c, label=d)
+        for d, c in DESIGN_COLORS.items()
+        if d in designs
+    ]
+    handles.append(
+        plt.Rectangle((0, 0), 1, 1, color="0.88", label="+/- mean SE of one fit")
+    )
+    fig.suptitle(
+        f"{title}\nNothing planted, animal fits; +/- 2 SE over data sets (SIMULATION)",
+        fontweight="bold",
+    )
+    fig.legend(
+        handles=handles,
+        loc="outside lower center",
+        ncols=min(len(handles), 3),
+        frameon=False,
+    )
+    _save(fig, path)
+
+
 def draw_all(tables: Path, out: Path, fit_bys=("animal", "day")) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for fit_by in fit_bys:
@@ -918,6 +1012,7 @@ def draw_all(tables: Path, out: Path, fit_bys=("animal", "day")) -> None:
         ):
             draw(tables, out, fit_by)
     history_gap(tables, out)
+    reward_bias_by_animal(tables, out)
     (out / "missing.txt").write_text("\n".join(MISSING) + "\n")
     print(sorted(p.name for p in out.glob("*.png")), flush=True)
 
