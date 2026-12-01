@@ -17,6 +17,7 @@ every term. The cohort step, the roles, the grouped softmax and the simulation t
 | C3 | The models of the table below, as written (reward on this visit as a step of the base; the reward history as a curve over the arm's own past visits; the drift term) | 09:40: "For content those models are good." |
 | C4 | The patch switch and the rule change are added, each as its own question model and in the model with every term | 09:40: "I think we should account for patch switch or rule switch. But give me pros and cons"; 09:52, after the pros and cons and the two forms: "Okay add both" |
 | C5 | A validation pass comes before a real content fit is read, and its simulated data match the real data's event lengths and variability | 09:59: "Validation pass would be good. Let's match some of the event length distributions and variability of the real data" |
+| C6 | A familiarity curve goes into the base, on the other leaf arms only: a curve over "how many visits back" on whether that earlier visit to the arm exists. The reward-history curve then compares rewarded with unrewarded visits among visits that happened; the never-visited term is folded into the familiarity curve; the validation must be able to test it | 11:17: "curve makes sense I think - explain what you mean more"; 11:22: "how would this interact with other covariates? any concerns?"; 11:29, to "Do you agree with the familiarity curve in the base, on the other arms only?": "lets try that and make sure the validation can test it" |
 
 Earlier decisions that stay: the recency curve and the never-visited indicator are on the other leaf arms only
 (Phase 6a, option B, 2026-11-23); one fit per animal and per day, each session with its own baseline, the
@@ -40,6 +41,14 @@ and the day fits; Benjamini-Hochberg over the question terms at the over-animals
   proposed and not objected to: about 10 data sets with nothing planted and about 10 with every effect
   planted, both kinds, 5 animals, fits per animal and per day; the first data set is timed and the cost
   reported before the rest.
+- Why C6 (the independent review of the model code, 2026-12-01, real rows, no fit): `R_arm` codes an arm
+  with no visit k back as 0, between +1/2 (reward) and -1/2 (omission); 9 % of leaf rows have no visit 1
+  back, 34 % none 3 back, 67 % none 10 back, so "visited or not" leaked into the history curve. Told to the
+  lead with the overlaps: the familiarity curve is close to the number of samples of an arm (so the
+  uncertainty in the model with every term reads as "mixed outcomes"), and it overlaps with the recency curve
+  and the patch switch on the arms of the patch just left (read as a group). On the current and previous arm
+  nearly every earlier visit exists, so the curve is on the other leaf arms only, as the recency curve is.
+  It is the base's LAST step (C5), as the well step is the rate base's last, so the earlier names stay.
 - The reward history as a curve over the arm's own past visits replaces Phase 6a's reward fraction over the
   arm's last ten visits (a fixed window). It has not been simulated.
 
@@ -59,7 +68,8 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | `rew`, `t_arr`, `t_leave`, `trial`, `since_patch_switch`, `since_rule_change` | the visit's covariates, as in the rate series (`rate/visit_covariates.py`) |
 | `R_arm` at `k` | 1 when the k-th most recent earlier visit to this arm's well was rewarded (the current visit is not counted) |
 | `value_arm`, `uncert_arm` | the behavior model's belief about this arm's well before the outcome: its mean and its variance |
-| `since_visit`, `never` | trials since this arm's well was last visited; never visited so far in the session |
+| `V_arm` at `k` | 1 when a k-th most recent earlier visit to this arm's well exists (the current visit is not counted) |
+| `since_visit` | trials since this arm's well was last visited (an arm never visited has no `V_arm` at any `k`; the familiarity curve carries it) |
 | `len` | log event duration less the median log duration over the cohort's events of both kinds |
 
 ## The models
@@ -71,16 +81,17 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | C2 | base | C1 | `s(t_arr, by = cur)` | Does the current arm's share change over the visit? |
 | C3 | base | C2 | `rew:cur` | Does a reward on this visit change the current arm's share? |
 | C4 | base | C3 | `s(t_leave, by = cur)` | Does the current arm's share change before leaving? |
-| Q-history | question | C4 | `s(log(k), by = R_arm)` | Is an arm represented less after it paid on its recent visits? |
-| Q-value | question | C4 | `value_arm` | Is an arm the animal expects to pay represented more or less? |
-| Q-recency | question | C4 | `s(log(since_visit), by = oth) + never:oth` | Is an arm represented more when it has not been visited for long? |
-| Q-drift | question | C4 | `s(trial, by = cur)` | Does the current arm's share change slowly over the session? |
+| C5 | base | C4 | `s(log(k), by = V_arm:oth)` | Is another arm represented more when the animal has visited it recently and often? |
+| Q-history | question | C5 | `s(log(k), by = R_arm)` | Is an arm represented less after it paid on its recent visits? |
+| Q-value | question | C5 | `value_arm` | Is an arm the animal expects to pay represented more or less? |
+| Q-recency | question | C5 | `s(log(since_visit), by = oth)` | Is an arm represented more when it has not been visited for long? |
+| Q-drift | question | C5 | `s(trial, by = cur)` | Does the current arm's share change slowly over the session? |
 | Q-uncertainty | question | Q-drift | `uncert_arm` | Is an arm the animal is unsure about represented more? |
-| Q-patch-switch | question | C4 | `s(since_patch_switch, by = left_patch)` | After a move to a new patch, are the arms of the patch just left represented more, and for how long? |
-| Q-rule-change | question | C4 | `s(since_rule_change, by = cur)` | After the reward rule changes, does content move away from the current arm? |
-| joint | joint | C4 | every question's term | What is each effect with every other term in the model? |
+| Q-patch-switch | question | C5 | `s(since_patch_switch, by = left_patch)` | After a move to a new patch, are the arms of the patch just left represented more, and for how long? |
+| Q-rule-change | question | C5 | `s(since_rule_change, by = cur)` | After the reward rule changes, does content move away from the current arm? |
+| joint | joint | C5 | every question's term | What is each effect with every other term in the model? |
 
-The base model is C4. Comparisons on held-out events, as in the rate series: each step of the base, each
+The base model is C5. Comparisons on held-out events, as in the rate series: each step of the base, each
 question alone (against its parent), each question adjusted (the joint model with and without its terms), the
 rival reading Q-value against Q-history, and the slow terms (drift, patch switch, rule change) as a group.
 Every model is fitted a second time with `:len` on each role level and each slope (the length-adjusted
