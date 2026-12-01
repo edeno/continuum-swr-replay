@@ -105,7 +105,10 @@ is read as the well's deviation from the mean of the unit's wells with a
 level, each well once (``visit_rate_statistics.WELL_LEVEL_ESTIMANDS``): the
 log rate ratio of a bin at that well against the mean over the wells, the
 other terms equal. A well with too few visits in a unit is left out by the
-support rule (its rows stay, at level 0).
+support rule: its rows stay in the fit with no column of their own, so that
+well becomes the reference of the raw well coefficients and the session
+baselines fit its rows; the readings stay right, because they are re-centered
+on the unit's wells with a level (nothing reads the baselines).
 
 Every model of :data:`MODELS` builds; the question models and the joint model
 have the base B7. :func:`on_b4` gives a question's model on B4, a lighter test
@@ -740,7 +743,8 @@ TERMS: dict[str, TermDefinition] = {
             "one level for each well (the visit's well): a 0/1 column per well, "
             "each with the weak penalty and no reference well, so the penalty "
             "sets the levels' mean, which the session baselines leave unseen, "
-            "to zero",
+            "to zero (a well left out by the support rule becomes the "
+            "reference)",
             reads=(WELL,),
             build=lambda settings: [
                 Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS
