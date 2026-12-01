@@ -1616,6 +1616,12 @@ The drop of the rate before leaving that the event rule alone gives.
 
 `bin_rooms`, `event_durations`, `lost_share`, `expected_drop`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
+
+Non-local events of the two kinds drawn forward in time, on the decode's 2 ms grid, with history and a shared risk set.
+
+`Planted`, `band_kernel`, `lognormal_duration`, `quantile_duration`, `draw_events`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/model_checks.py`
 
 Point-process checks of a fitted event-rate model, on a generic bin frame.

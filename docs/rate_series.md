@@ -19,14 +19,17 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
 
 - `exposure`: a bin's at-risk seconds, the time in which an event start can be recorded: the bin's length
   less the time inside an event of either kind and the dead time after each event's end, `[start, end +
-  4 ms)` (`visit_design.visit_timebins`; the lead, 2026-11-30, D35 of the plan: "ok take 4 ms out"). An
-  event ends at its last sample above the threshold, `t`; the sample at `t + 2 ms` is below it, so the
-  earliest sample that can start the next event is `t + 4 ms` (`parameters.NON_LOCAL_DEAD_TIME_S`, two
-  decode samples). The dead time follows an event of either kind (the risk set is shared). So a rate is
-  the starts per second of time in which a start can be recorded. Events closer than the dead time cannot
-  come from the event rule and are refused. A start exactly at `t + 4 ms` has no at-risk time before it
-  and is not counted (with 15 ms bins and events of at least 12 ms its bin has no at-risk time at all); it
-  is counted in `starts_not_at_risk`.
+  2 ms)` (`visit_design.visit_timebins`; the lead, 2026-11-30, D35 of the plan: "ok take 4 ms out" at
+  14:17, then "Okay 2 ms" at 15:57). An event ends at its last sample above the threshold, `t`; the sample
+  at `t + 2 ms` is below it, so the earliest sample that can start the next event is `t + 4 ms`
+  (`parameters.NON_LOCAL_MIN_GAP_S`, the minimum gap). A start recorded at a sample stands for a crossing
+  of the threshold in the sample interval before it, so a start recorded at `t + 4 ms` stands for a
+  crossing in `(t + 2, t + 4]` ms: that interval is at-risk time, and only `(t, t + 2]` ms cannot give a
+  recorded start (`parameters.NON_LOCAL_DEAD_TIME_S`, one decode sample, the dead time). The 4 ms is the
+  minimum gap, not the dead time. The dead time follows an event of either kind (the risk set is shared).
+  So a rate is the starts per second of time in which a start can be recorded. Events closer than the
+  minimum gap cannot come from the event rule and are refused; a start at exactly the minimum gap is
+  counted, with 2 ms of at-risk time before it.
 
 - `t_arr`: the time since the first poke-in; `t_leave`: the time until the final poke-out. Both curves
   are on the log axis `log(t + 0.1 s)`, knots even on that axis (log time is the lead's decision, D21 of
@@ -101,8 +104,8 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   event of either kind or the dead time after it is ongoing at the left edge, the end of the dead time
   after the chain of events from the edge (an event that starts within 1e-5 s of the end of the dead
   time of the one before continues the chain): the bin's exposure is the time after it. So the event
-  whose dead time ends inside a bin is a past event of that bin at the lag of the dead time, 4 ms, and a
-  start in that bin after it sees it; no lag is shorter than 4 ms. A start is counted only with at-risk
+  whose dead time ends inside a bin is a past event of that bin at the lag of the dead time, 2 ms, and a
+  start in that bin after it sees it; no lag is shorter than 2 ms. A start is counted only with at-risk
   time just before it (it lies more than 1e-5 s after its bin's first at-risk instant and after the end
   of the dead time of the event before it), so no event in a counted start's history ends after the
   start. The rule uses only the past: at that instant the event
@@ -115,12 +118,13 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
 - The axis (the author's reading, R16): a curve over `log(lag + c)`, `c` = one bin, 0.015 s
   (`VisitRateSettings.history_axis_constant_s`; 0.0075 and 0.03 s are the sensitivity pair), a cubic
   P-spline with 20 basis functions (19 coefficients after the zero at 5 s) and knots even on that axis
-  from the dead time, 4 ms (`event_history.MIN_LAG_S`), to 5 s, the stiffness chosen by REML in an
+  from the dead time, 2 ms (`event_history.MIN_LAG_S`), to 5 s, the stiffness chosen by REML in an
   animal's fit and held at a day's. The number of basis functions is the author's. Before the dead time
-  was taken out (D35) the axis started at lag 0; it now covers no lag that cannot occur, with the same
-  number of basis functions and knots even on the shorter axis (from `log(0.019)` in place of
-  `log(0.015)`). With the dead time counted as at risk, a constant rate gave a false dip of the curve at
-  the shortest lags (simulation: -0.29 and -0.36 at 1.5 ms, both bands excluding zero;
+  was taken out (D35) the axis started at lag 0 (`log(0.015)`); it now starts at 2 ms (`log(0.017)`), with
+  the same number of basis functions and knots even on the shorter axis, and covers no lag that cannot
+  occur. With the dead time counted as at risk, the bins that hold an event's end had a rate low by the
+  dead sample's share (simulation, decode-grid draws at a constant rate: 2.91 against 3.94 per s, a log
+  ratio of -0.30; with one sample of dead time 3.93 against 3.95;
   `test_event_history.py::test_a_constant_rate_with_the_dead_time_gives_no_dip_at_short_lags`).
 - The term (`terms.SmoothSum`): a bin's history term is the SUM of the curve over its past events of the
   kind within 5 s; B5 for the past events of the kind modeled (`H_self`), B6 for those of the other kind
@@ -507,7 +511,7 @@ gam(is_swr ~ <terms>, family = binomial)
   start bin's columns (the same cohort step and the same bins). So `rew` and the clocks are those of the
   start bin (`rew` at its left edge: an event that starts in the bin that holds the pump onset has `rew`
   0), and its history is read at the bin's first at-risk instant (an event whose dead time ended inside
-  the start bin is a past event at the lag of the dead time, 4 ms), as for the rate models. The rows
+  the start bin is a past event at the lag of the dead time, 2 ms), as for the rate models. The rows
   of a session are the two kinds' counted starts; the cohort step checks it and each record holds
   `rows`, `starts_swr` and `starts_no_swr` (`rows` their sum). A record's `n_rows` is the event rows
   fitted, its `n_events` the response's sum (the SWR events); in its cohort counts `bins_<step>` and
@@ -575,7 +579,7 @@ gam(is_swr ~ <terms>, family = binomial)
   family = binomial, method = "REML")`, the weak penalty by `paraPen`) gives the same edf, `rew` and
   history curves to 1e-5 on one synthetic unit
   (`test_event_kind_model.py::test_the_kind_model_matches_mgcv`; the fixture is made by
-  `.claude/research/2026-11-20-regression-prototypes/rate_event_kind/compare_kind_to_mgcv.py`). The
+  `tests/analysis/replay_models/rate/data/make_mgcv_fixtures.py kind`, the command in its `made_by`). The
   clock curves are centered over the bins here and over the events in mgcv, which moves only a constant
   between a curve and the baselines. The reward-effect curve is not in that check: mgcv has no plain form
   of its constraint.
@@ -584,7 +588,7 @@ gam(is_swr ~ <terms>, family = binomial)
   the same-kind history sum held at zero at 5 s) fitted by mgcv (`gam(..., family = poisson, method =
   "REML")`) gives the same edf, `rew` and curves to 1e-5
   (`test_visit_rate.py::test_the_rate_model_matches_mgcv`; the fixture is made by
-  `.claude/research/2026-11-20-regression-prototypes/rate_b5_mgcv/compare_b5_to_mgcv.py`).
+  `tests/analysis/replay_models/rate/data/make_mgcv_fixtures.py b5`, the command in its `made_by`).
 - Not built here: the held-out score of the kind model.
 
 ### The models of the kind

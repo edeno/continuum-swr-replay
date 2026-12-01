@@ -256,7 +256,7 @@ def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_the_dead_time()
     event from 10.290 to 10.305 s is ongoing at the left edge of the bin
     10.300 to 10.315 s and ends inside it; a No SWR event starts at 10.311 s
     in that bin. The No SWR event's row has the SWR event as a past event at
-    the lag of the dead time (its bin's first at-risk instant is 10.309 s,
+    the lag of the dead time (its bin's first at-risk instant is 10.307 s,
     the end of the dead time); ``rew`` and the clocks stay the bin's."""
     session = session_tables(
         KEY,
@@ -275,7 +275,7 @@ def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_the_dead_time()
     assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
     np.testing.assert_allclose(rows["bin_start_s"], [10.285, 10.3], atol=1e-9)
     second = rows.iloc[1]
-    np.testing.assert_allclose(second["risk_start_s"], 10.309, atol=1e-9)
+    np.testing.assert_allclose(second["risk_start_s"], 10.307, atol=1e-9)
     np.testing.assert_allclose(second[eh.SAME_KIND_LAGS], [eh.MIN_LAG_S], atol=1e-9)
     assert eh.MIN_LAG_S == NON_LOCAL_DEAD_TIME_S
     assert len(second[eh.OTHER_KIND_LAGS]) == 0
@@ -1030,8 +1030,8 @@ def test_the_records_hold_the_row_count_identity_and_the_readings_count_events()
 
 #: mgcv's fit of :func:`mgcv_unit` (``gam(is_swr ~ ..., family = binomial,
 #: method = "REML")``, R 4.5.3, mgcv 1.9-4, the ``csr-mgcv`` environment),
-#: written by ``.claude/research/2026-11-20-regression-prototypes/rate_event_kind/
-#: compare_kind_to_mgcv.py``.
+#: written by ``data/make_mgcv_fixtures.py kind`` (the command is in the
+#: fixture's ``made_by``).
 MGCV = Path(__file__).parent / "data" / "mgcv_event_kind.json"
 
 #: The model of the comparison: B6 without the reward-effect curve, whose
@@ -1058,33 +1058,44 @@ MGCV_MODEL = vr.SeriesModel(
 )
 
 
-def mgcv_unit() -> dict[tuple, vr.CohortRows]:
-    """One synthetic unit (one animal, two days) for the mgcv comparison."""
+def mgcv_unit(seed: int) -> dict[tuple, vr.CohortRows]:
+    """One synthetic unit (one animal, two days) for the mgcv comparison; the
+    seed is the fixture's (``seed`` in :data:`MGCV`)."""
     planted = Planted(
         log_rate={"SWR": np.log(0.8), "No SWR": np.log(0.6)},
         self_kernel={"SWR": DIP},
         cross_kernel={"SWR": EXCITATION},
     )
     sessions = _sessions(
-        planted, {"SWR": 0.7, "No SWR": -0.3}, seed=9, n_visits=100, gap_s=(5.0, 15.0)
+        planted,
+        {"SWR": 0.7, "No SWR": -0.3},
+        seed=seed,
+        n_visits=100,
+        gap_s=(5.0, 15.0),
     )
     return _kind_cohort(sessions)
 
 
 @pytest.mark.slow
 def test_the_kind_model_matches_mgcv() -> None:
-    """Outside check, on one synthetic unit (1,014 events): the shared
-    fitter's REML fit of the kind model and mgcv's give the same edf of each
-    curve (to 1e-3), the same ``rew`` coefficient and standard error (to
-    1e-5), and the same history curves and standard errors on their grid (to
-    1e-5 and 1e-4 relative). When the fixture was made the differences were
-    at most 3e-5 (an edf), 7e-7 (``rew``) and 3e-7
-    (a curve). REML makes the arrival curve a straight line on the log axis
-    there (edf 1; mgcv warns that its outer iteration did not converge as its
-    penalty grows without bound, and records ``converged`` false)."""
+    """Outside check, on one synthetic unit (1,030 event rows, the seed in
+    the fixture): the shared fitter's REML fit of the kind model and mgcv's
+    give the same edf of each curve (to 1e-3), the same ``rew`` coefficient
+    and standard error (to 1e-5), and the same history curves and standard
+    errors on their grid (to 1e-5 and 1e-4 relative). The fixture's script
+    tries seeds from 9 until the two agree and records, for each seed tried,
+    mgcv's REML score where its search stopped and at our penalties; when the
+    fixture was made again on the decode-grid draws the first seed, 9,
+    agreed (mgcv's score 598.87738 at its stop and at our penalties; the edf
+    differed by at most 2e-5). REML makes the leaving curve a straight line
+    on the log axis there (edf 1; mgcv warns that its outer iteration did not
+    converge as its penalty grows without bound, and records ``converged``
+    false)."""
     reference = json.loads(MGCV.read_text())
     fit = _converged(
-        ek.fit_event_kind(mgcv_unit(), model=MGCV_MODEL, settings=ANIMAL_FIT)
+        ek.fit_event_kind(
+            mgcv_unit(reference["seed"]), model=MGCV_MODEL, settings=ANIMAL_FIT
+        )
     )
     (record,) = fit.records
     assert record.n_rows == reference["n_rows"]

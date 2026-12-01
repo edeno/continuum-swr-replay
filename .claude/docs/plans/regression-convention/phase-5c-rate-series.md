@@ -67,7 +67,7 @@ The quoted words are the lead's. Do not paraphrase them in a decision record; co
 | D32 | For the rule-change and patch-switch terms, the visits before the first real change of a session are neutral | 18:14: "neutral - the curve applies only after a real change." (after the author had described neutral as two parts: a level after a real change, and the curve) |
 | D33 | The event-history curves cover lags up to 5 s; an event that ended more than 5 s before has no effect in the model | 18:14: "2. would 10 s be longer than most stops?"; 18:39: "ok" (to the author's counts, 31 % of visits longer than 5 s and 1.4 % longer than 10 s, and "Do you agree with 5 s?") |
 | D34 | The held-out comparison holds out short blocks of 5 consecutive visits, spread over each session | 2026-11-30 03:39: "Short blocks of 5 is fine" (to the author's table of the gain with nothing planted for single visits, blocks of 5, 10 and 20 and one long piece, and the recommendation of blocks of 5) |
-| D35 | The 4 ms after an event's end (two decode samples: the sample after the last one above the threshold is below it, so the next start is 4 ms after the end at the earliest) are not at-risk time, after an event of either kind; the history curves start at 4 ms | 2026-11-30 14:17: "ok take 4 ms out" (to the question of 07:10 on the 4 ms after an event's end in which no start can be recorded) |
+| D35 | After an event's end, the first decode sample (2 ms) is not at-risk time, after an event of either kind: only it cannot give a recorded start, since a start recorded at the next possible sample (4 ms after the end) stands for a crossing of the threshold in the 2 ms before it. The 4 ms is the minimum gap between events (a closer start is refused), not the dead time. The history curves start at 2 ms | 2026-11-30 14:17: "ok take 4 ms out" (to the question of 07:10 on the 4 ms after an event's end in which no start can be recorded); 15:57: "Okay 2 ms" (to the author's finding that with 4 ms taken out a start exactly 4 ms after an end has no at-risk time before it and is not counted, and that one sample is the time the decode grid cannot start an event) |
 
 **The author's readings (NOT the lead's words; state them as such wherever they are written):**
 
@@ -364,15 +364,13 @@ visits (`rate_series_comparison.py`, D34), the kind model (`event_kind_model.py`
 started. For the validation step, collected from the reviews: the reward-effect curve against the arrival
 curve (a planted arrival effect with no reward effect); the fold table on real covariates; one animal at 5 ms
 bins; the kind model's bands under visit-level noise; the support rule's actions (`support_actions`); the
-D28 rule and forward-in-time history inside the simulation engine. The 4 ms after an event's end in which
-no start can be recorded: decided (D35, 2026-11-30 14:17), built on the branch `rate-dead-time`
-(`parameters.NON_LOCAL_DEAD_TIME_S`; `visit_design.visit_timebins` takes `[start, end + 4 ms)` out of the
-at-risk time; `event_history.MIN_LAG_S` is the lower end of the history axis). A point for the lead from that
-work (the author's reading, not decided): a start exactly 4 ms after an end has no at-risk time before it
-(with 15 ms bins and events of at least 12 ms its bin has none at all), so it is not counted. On the 2 ms
-sample grid the samples that cannot start an event are only the one right after the end, so taking out 2 ms
-counts every start, and taking out 4 ms leaves out the sample at 4 ms with its starts; both give an unbiased
-constant rate in simulation, counting 0 ms does not.
+D28 rule and forward-in-time history inside the simulation engine. The time after an event's end in which no
+start can be recorded: decided (D35, 2026-11-30 14:17 and 15:57) and built on the branch `rate-dead-time`:
+one decode sample of dead time (`parameters.NON_LOCAL_DEAD_TIME_S`, 2 ms; `visit_design.visit_timebins`
+takes `[start, end + 2 ms)` out of the at-risk time), the minimum gap of two samples
+(`parameters.NON_LOCAL_MIN_GAP_S`, 4 ms; a closer start is refused, one at exactly 4 ms is counted),
+`event_history.MIN_LAG_S` (2 ms) the lower end of the history axis, and the forward draw on the 2 ms decode
+grid (`forward_draw.draw_events`). Closed.
 
 Task 0 comes first (with task 12's inventory). Tasks 1 and 2 are independent of each other and of the OPEN
 points. Task 3 needs 0 and 2. Tasks 4, 5 need 1 and 3.

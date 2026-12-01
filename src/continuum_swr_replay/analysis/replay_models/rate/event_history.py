@@ -24,8 +24,8 @@ log rate ratio of a bin with one past event of the kind at that lag against a
 bin with no past event of the kind within :data:`MAX_LAG_S` (the other terms
 equal), and two past events add their two values. No lag is shorter than
 :data:`MIN_LAG_S`, the dead time after an event's end
-(``parameters.NON_LOCAL_DEAD_TIME_S``, two decode samples) in which no start
-can be recorded: the at-risk time after an event starts there, so the curve
+(``parameters.NON_LOCAL_DEAD_TIME_S``, one decode sample, 2 ms) that cannot
+give a recorded start: the at-risk time after an event starts there, so the curve
 covers no lag that cannot occur. The bin in which the dead time after an
 event ends has that event at :data:`MIN_LAG_S`. What
 remains of the bin grid: the history is fixed over a bin's at-risk time, so a
@@ -98,8 +98,8 @@ __all__ = [
 MAX_LAG_S = 5.0
 
 #: The shortest lag from a past event's end (s): the dead time after an
-#: event's end, in which no start can be recorded, so that the at-risk time
-#: after an event starts there (``parameters.NON_LOCAL_DEAD_TIME_S``). The
+#: event's end (2 ms), which cannot give a recorded start, so that the at-risk
+#: time after an event starts there (``parameters.NON_LOCAL_DEAD_TIME_S``). The
 #: lower end of the history curves' lag axis.
 MIN_LAG_S = NON_LOCAL_DEAD_TIME_S
 

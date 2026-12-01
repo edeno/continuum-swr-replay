@@ -170,46 +170,63 @@ def test_rows_that_are_not_bins_of_an_event_kind_are_refused() -> None:
         plain_rates({("rat0", "20200101", "02_r1"): events})
 
 
-@pytest.mark.parametrize("kind", ["SWR", "No SWR"])
-def test_the_plain_rate_of_a_constant_rate_with_the_dead_time_is_unbiased(
-    kind: str,
-) -> None:
-    """Events drawn in continuous time at a constant rate of 10 per at-risk
-    second of each kind, no start in the dead time after each end (4 ms,
-    ``parameters.NON_LOCAL_DEAD_TIME_S``): the dead time is about 8 % of the
-    at-risk time (20 ends per at-risk second). The plain rate (starts per
-    second of time in which a start can be recorded) is within 3 standard
-    errors of 10 (simulation, seed 21: SWR 9.81 and No SWR 10.21 per s, SE
-    0.13 and 0.14, over 542.8 at-risk s). With the dead time counted as at
-    risk (the rule before it was taken out) the same draws gave 9.09 and 9.47
-    per s over 585.3 at-risk s: low by the dead time's share, 7.3 % (4 to 7
-    SE)."""
+def test_the_plain_rate_on_the_decode_grid_is_unbiased_with_one_sample_of_dead_time() -> (
+    None
+):
+    """Events drawn on the decode grid (``forward_draw.draw_events``) at a
+    constant 10 per s of each kind: each sample that can start an event does
+    so with the probability ``1 - exp(-20 dt)``, so the starts of a kind per
+    at-risk second are ``(1 - exp(-20 dt)) / (2 dt)``, 9.80 per s. With one
+    sample of dead time (the design's), every start is counted and the plain
+    rate of each kind is within 3 standard errors of 9.80 (simulation, seed
+    21: SWR 9.69 and No SWR 9.57 per s, SE 0.11; over eight other seeds the
+    total rate was 19.54 +/- 0.06 against 19.61). With no
+    dead time the at-risk time holds the sample after each end, which cannot
+    start an event, and the rate is low by about ``20 dt``, 4 % (9.34 and
+    9.22).
+    With two samples of dead time the starts at exactly two samples after an
+    end are not counted, nor is their sample's time: the rate is unbiased but
+    loses those starts (9.70 and 9.56, with 273 and 282 starts not
+    counted)."""
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
         select_visit_context,
     )
-    from tests.support._continuous_time_simulation import (
-        simulate_continuous_session,
+    from continuum_swr_replay.analysis.replay_models.visit_design import (
+        visit_timebins,
+    )
+    from continuum_swr_replay.parameters import DECODE_SAMPLE_S
+    from tests.support._event_history_simulation import Planted, simulate_session
+
+    dt = DECODE_SAMPLE_S
+    target = -np.expm1(-20.0 * dt) / (2 * dt)
+    s = simulate_session(
+        ("rat", "20200101", "02_r1"),
+        n_visits=300,
+        seed=21,
+        planted=Planted(log_rate={"SWR": np.log(10.0), "No SWR": np.log(10.0)}),
+        duration=(0.03, 0.3),
     )
 
-    session = simulate_continuous_session(
-        ("rat", "20200101", "02_r1"), n_visits=400, seed=21, rate=10.0, a=0.0
-    )
-    cohort = {
-        session.key: vr.cohort_rows(
-            session.stop_table,
-            session.events,
-            session.port_experiences,
+    def _rate(kind: str, dead: float):
+        bins = visit_timebins(
+            s.stop_table,
+            s.events,
+            s.port_experiences,
             kind=kind,
-            excluded_intervals=session.excluded_intervals,
+            excluded_intervals=s.excluded_intervals,
+            dead_time_s=dead,
         )
-    }
-    (rate,) = plain_rates(cohort).query("fit_by == 'session'").itertuples()
-    se = np.sqrt(rate.events) / rate.at_risk_s
-    assert rate.events > 4000
-    # only starts within 1e-5 s of the end of a dead time (the time
-    # tolerance) are not counted: about 20 per s x 1e-5 s of the starts
-    assert cohort[session.key].counts["starts_not_at_risk"] < 1e-3 * rate.events
-    in_visit = select_visit_context(session.events)
-    ends_per_s = len(in_visit) / rate.at_risk_s
-    assert ends_per_s * 0.004 > 0.07  # the dead time's share of at-risk time
-    assert abs(rate.rate - 10.0) < 3 * se, (rate.rate, se)
+        rows = select_visit_context(bins)
+        n, at_risk = rows["count"].sum(), rows["exposure"].sum()
+        return n / at_risk, np.sqrt(n) / at_risk, bins.attrs["n_starts_not_at_risk"]
+
+    for kind in ("SWR", "No SWR"):
+        rates = {dead: _rate(kind, dead) for dead in (0.0, dt, 2 * dt)}
+        rate, se, lost = rates[dt]
+        assert lost == 0
+        assert abs(rate - target) < 3 * se, (rate, se)
+        # with the sample after each end counted as at risk: low
+        assert rates[0.0][0] < target - 3 * rates[0.0][1]
+        # with two samples: the starts at the minimum gap are lost
+        assert rates[2 * dt][2] > 0
+        assert abs(rates[2 * dt][0] - target) < 3 * rates[2 * dt][1]

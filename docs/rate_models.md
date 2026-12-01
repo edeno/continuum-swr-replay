@@ -24,10 +24,13 @@ each unit of the fit (a recording day or an animal) and each kind (SWR, No SWR),
 each session with its own intercept, by the shared fitter (`analysis/regression/`).
 A bin's exposure is the time in which an event start can be recorded: its
 length less the time inside an event of either kind and the dead time after
-each event's end, 4 ms (two decode samples: the sample after an event's last
-sample is below the threshold; `parameters.NON_LOCAL_DEAD_TIME_S`; the lead,
-2026-11-30: "ok take 4 ms out"). So a rate is the starts per second of time in
-which a start can be recorded.
+each event's end, 2 ms (one decode sample: the sample after an event's last
+sample is below the threshold, and a start recorded at a sample stands for a
+crossing in the sample interval before it, so a start recorded 4 ms after the
+end, the minimum gap, has the second 2 ms as its at-risk time;
+`parameters.NON_LOCAL_DEAD_TIME_S`, `parameters.NON_LOCAL_MIN_GAP_S`; the
+lead, 2026-11-30: "ok take 4 ms out", then "Okay 2 ms"). So a rate is the
+starts per second of time in which a start can be recorded.
 The module docstring gives the terms, the settings and the cohort step. Its
 statistics are in `rate/visit_rate_statistics.py`, its simulation in
 `rate/visit_rate_simulation.py` and `rate/visit_rate_scenarios.py`.
@@ -205,9 +208,11 @@ How to read it:
   of the decision record) was a refractory period the model did not have:
   the true model's form was then beyond the band in 0.125, and the fitted
   models showed it in the end-bin cell (mean z -1.29), not in the KS
-  statistic. Since 2026-11-30 (the lead: "ok take 4 ms out") the design
-  takes the dead time out of the at-risk time and the history axis starts at
-  it, so the model has it; the simulators draw it by default. The rows of
+  statistic. Since 2026-11-30 (the lead: "ok take 4 ms out", then "Okay 2
+  ms") the design takes one sample of dead time (2 ms) out of the at-risk
+  time and the history axis starts at it, and the simulators draw on the
+  2 ms decode grid with the first start two samples after an end, so the
+  truth and the model agree. The rows of
   this table were run before that change and are to be measured again in
   the validation study.
 - The rule before 2026-11-30 (history at the bins' left edges) fails clearly
@@ -259,7 +264,7 @@ of one fit.
 
 The history terms of the series (B5, B6) are in `rate/event_history.py`: a
 P-spline over `log(lag + c)` from each past event's end to the bin's first
-at-risk instant (from the dead time, 4 ms, the shortest lag that can occur, to
+at-risk instant (from the dead time, 2 ms, the shortest lag that can occur, to
 5 s), summed over the past events of the bin's visit within 5 s, held at zero
 at 5 s ([rate_series.md](rate_series.md), "The event history").
 

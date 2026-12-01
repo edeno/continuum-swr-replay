@@ -13,8 +13,11 @@ SAMPLING_FREQUENCY : int
 DECODE_SAMPLE_S : float
     The decode's time step, ``1 / SAMPLING_FREQUENCY`` (0.002 s).
 NON_LOCAL_DEAD_TIME_SAMPLES, NON_LOCAL_DEAD_TIME_S : int, float
-    The time after a non-local event's end in which no event start can be
-    recorded: two decode samples (0.004 s).
+    The time after a non-local event's end that cannot give a recorded start,
+    the dead time of the rate models' exposure: one decode sample (0.002 s).
+NON_LOCAL_MIN_GAP_SAMPLES, NON_LOCAL_MIN_GAP_S : int, float
+    The shortest end-to-start gap of the non-local events: two decode samples
+    (0.004 s).
 DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC : float
     Whole-event speed threshold (4.0 cm/s) shared by Non-Local, SWR, and MUA
     analysis cohorts. Every event sample must be finite and strictly below it.
@@ -82,18 +85,34 @@ SAMPLING_FREQUENCY = 500
 DECODE_SAMPLE_S: Final[float] = 1 / SAMPLING_FREQUENCY
 """The decode's time step (s): 2 ms at ``SAMPLING_FREQUENCY`` = 500 Hz."""
 
-NON_LOCAL_DEAD_TIME_SAMPLES: Final[int] = 2
-"""The decode samples after a non-local event's end in which no event start
-can be recorded. An event is a run of samples above the threshold, and its end
-is its last sample above it, at time ``t``. The sample at ``t + 2 ms`` is below
-the threshold (else the event would not have ended), so the earliest sample
-that can start the next event is ``t + 4 ms``. In the open interval ``(t, t +
-4 ms)`` no start can be recorded. DECIDED (lead, 2026-11-30: "ok take 4 ms
-out"): the rate models do not count this time as at risk."""
+NON_LOCAL_DEAD_TIME_SAMPLES: Final[int] = 1
+"""The decode samples after a non-local event's end that cannot give a
+recorded start: the dead time of the rate models' exposure. An event is a run
+of samples above the threshold, and its end is its last sample above it, at
+time ``t``. The sample at ``t + 2 ms`` is below the threshold (else the event
+would not have ended), so the earliest sample that can start the next event
+is ``t + 4 ms`` (``NON_LOCAL_MIN_GAP_SAMPLES``). A start recorded at a sample
+stands for a crossing of the threshold in the sample interval before it, so
+a start recorded at ``t + 4 ms`` stands for a crossing in ``(t + 2, t + 4]``
+ms: that interval is at-risk time, and only ``(t, t + 2]`` ms cannot give a
+recorded start. DECIDED (lead, 2026-11-30 14:17: "ok take 4 ms out"; 15:57:
+"Okay 2 ms"): the dead time is one sample, 2 ms; the 4 ms is the minimum
+gap, not the dead time."""
 
 NON_LOCAL_DEAD_TIME_S: Final[float] = NON_LOCAL_DEAD_TIME_SAMPLES * DECODE_SAMPLE_S
-"""The dead time after a non-local event's end (s): 0.004 s, see
-``NON_LOCAL_DEAD_TIME_SAMPLES``."""
+"""The dead time after a non-local event's end (s): 0.002 s, see
+``NON_LOCAL_DEAD_TIME_SAMPLES``. The rate models leave ``[event start, event
+end + NON_LOCAL_DEAD_TIME_S)`` out of the at-risk time."""
+
+NON_LOCAL_MIN_GAP_SAMPLES: Final[int] = 2
+"""The fewest decode samples from a non-local event's end to the next start:
+the sample right after the end is below the threshold, so the next start is
+two samples after the end at the earliest. A start closer to the end before
+it cannot come from the event rule."""
+
+NON_LOCAL_MIN_GAP_S: Final[float] = NON_LOCAL_MIN_GAP_SAMPLES * DECODE_SAMPLE_S
+"""The shortest end-to-start gap of the non-local events (s): 0.004 s, see
+``NON_LOCAL_MIN_GAP_SAMPLES``."""
 
 EXAMPLE_NWB_FILE: Final[str] = "wilbur20210329_.nwb"
 EXAMPLE_EPOCH: Final[str] = "02_r1"
@@ -154,6 +173,8 @@ __all__ = [
     "DECODE_SAMPLE_S",
     "NON_LOCAL_DEAD_TIME_SAMPLES",
     "NON_LOCAL_DEAD_TIME_S",
+    "NON_LOCAL_MIN_GAP_SAMPLES",
+    "NON_LOCAL_MIN_GAP_S",
     "DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC",
     "PROBABILITY_THRESHOLDS",
     "DEFAULT_NON_LOCAL_THRESHOLD",

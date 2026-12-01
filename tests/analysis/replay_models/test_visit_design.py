@@ -27,7 +27,11 @@ from continuum_swr_replay.analysis.replay_models.visit_design import (
     visit_timebins,
 )
 from continuum_swr_replay.intervals import intersect, subtract, total_duration
-from continuum_swr_replay.parameters import DECODE_SAMPLE_S, NON_LOCAL_DEAD_TIME_S
+from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
+    NON_LOCAL_DEAD_TIME_S,
+    NON_LOCAL_MIN_GAP_S,
+)
 from continuum_swr_replay.paths import table_path
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from scripts.replay_models.rate.describe_visit_clocks import session_port_experiences
@@ -43,8 +47,10 @@ from tests.support._visit_design_session import (
 
 LAGS = [f"known_reward_outcome_lag_{j}" for j in range(1, 11)]
 
-#: The dead time after an event's end (s): two decode samples, 4 ms.
+#: The dead time after an event's end (s): one decode sample, 2 ms.
 DEAD = NON_LOCAL_DEAD_TIME_S
+#: The shortest end-to-start gap (s): two decode samples, 4 ms.
+MIN_GAP = NON_LOCAL_MIN_GAP_S
 
 
 def _bins(kind: str | None, events: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -451,7 +457,7 @@ def _rate_bins(events: pd.DataFrame) -> pd.DataFrame:
 def test_history_is_read_at_the_bins_first_at_risk_instant() -> None:
     """15 ms bins from 11.0 s. A No SWR event from 11.65 s ends 5 ms into the
     bin 11.705 - 11.72: that bin's at-risk time starts after the dead time,
-    at 11.714 (its exposure is the 6 ms after it), and it has the event at
+    at 11.712 (its exposure is the 4 ms from it to the start), and it has the event at
     the lag of the dead time; the next bin has it at 10 ms; the bins the event
     covers are absent; an SWR start in the end bin after the dead time
     (11.716 s) is counted there, with the event in its history. A short event
@@ -471,7 +477,7 @@ def test_history_is_read_at_the_bins_first_at_risk_instant() -> None:
 
     end_bin = _bin_at(bins, 11.705)
     assert end_bin["risk_start_s"] == pytest.approx(11.71 + DEAD)
-    assert end_bin["exposure"] == pytest.approx(11.716 - 11.714)  # then the start
+    assert end_bin["exposure"] == pytest.approx(11.716 - (11.71 + DEAD))
     assert end_bin["count"] == 1
     np.testing.assert_allclose(_past(11.705, 11.71)["lag_from_end_s"], [DEAD])
     # the bins the No SWR event covers (11.66 - 11.705) are absent
@@ -510,30 +516,32 @@ def _past_of(bins, events, start: float, end: float) -> np.ndarray:
     return mine["lag_from_end_s"].to_numpy()
 
 
-def test_a_chained_start_is_not_counted_and_never_sees_its_own_event() -> None:
-    """A No SWR event 11.72 - 11.752 s and an SWR event that starts where the
-    dead time after it ends (11.756 - 11.758 s), in the 15 ms bin 11.75 -
-    11.765: the bin's first at-risk instant is the end of the chain's dead
-    time, 11.762 s, its exposure 3 ms. The SWR start has no at-risk time
-    before it in its bin, so it is not counted (``after_event``); the bin's
-    history holds the SWR event at the lag of the dead time with no start of
-    the bin after which it ended. The same within the 1e-5 s tolerance, on
+def test_a_start_at_the_minimum_gap_is_counted_and_never_sees_its_own_event() -> None:
+    """A No SWR event 11.72 - 11.752 s and an SWR event that starts two
+    samples after its end (11.756 - 11.758 s), in the 15 ms bin 11.75 -
+    11.765: the bin's first at-risk instant is the end of the No SWR event's
+    dead time, 11.754 s; the SWR start has the 2 ms from there as its at-risk
+    time and is counted in the bin (not in ``starts_not_at_risk``); the bin's
+    at-risk time is in two pieces (11.754 - 11.756 and 11.760 - 11.765, 7 ms);
+    its history holds the No SWR event at the lag of the dead time and not
+    the SWR event counted in it. The same within the 1e-5 s tolerance, on
     either side."""
+    base = _rate_bins(hand_events())
     for gap in (0.0, 5e-6, -5e-6):
-        events = _with_visit0_events(
-            (11.72, 11.752, False), (11.752 + DEAD + gap, 11.758, True)
-        )
+        start = 11.752 + MIN_GAP + gap
+        events = _with_visit0_events((11.72, 11.752, False), (start, 11.758, True))
         bins = _rate_bins(events)
         row = _bin_at(bins, 11.75)
-        assert row["risk_start_s"] == pytest.approx(11.758 + DEAD)
-        assert row["exposure"] == pytest.approx(0.003, abs=1e-5)
-        assert row["count"] == 0 and not row["split_at_risk"]
-        np.testing.assert_allclose(
-            bins.attrs["starts_not_at_risk_s"][-1:], [11.752 + DEAD + gap]
+        assert row["risk_start_s"] == pytest.approx(11.752 + DEAD)
+        assert row["exposure"] == pytest.approx(
+            (start - 11.754) + (11.765 - 11.758 - DEAD), abs=1e-9
         )
-        assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 1
-        assert bins["count"].sum() == _rate_bins(hand_events())["count"].sum()
-        np.testing.assert_allclose(_past_of(bins, events, 11.75, 11.758), [DEAD])
+        assert row["count"] == 1 and row["split_at_risk"]
+        assert bins.attrs["n_starts_not_at_risk"] == base.attrs["n_starts_not_at_risk"]
+        assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 0
+        assert bins["count"].sum() == base["count"].sum() + 1
+        np.testing.assert_allclose(_past_of(bins, events, 11.75, 11.752), [DEAD])
+        assert _past_of(bins, events, 11.75, 11.758).size == 0
 
 
 def test_an_event_that_starts_on_a_left_edge_moves_the_first_at_risk_instant() -> None:
@@ -554,16 +562,16 @@ def test_an_event_that_starts_on_a_left_edge_moves_the_first_at_risk_instant() -
 
 def test_a_bin_is_split_only_when_at_risk_time_follows_the_event() -> None:
     """In the bin 11.75 - 11.765 s: an event 11.752 - 11.756 s leaves at-risk
-    time after it and its dead time (two pieces); one 11.752 - 11.756 s
-    followed by a chained one from the end of its dead time to 11.78 s does
-    not (one piece); one 11.752 - 11.78 s that runs past the bin's end does
-    not; one 11.752 - 11.762 s whose dead time runs past the bin's end does
-    not."""
+    time after it and its dead time (two pieces); so does one followed by
+    another at the minimum gap that runs past the bin's end (the 2 ms before
+    that start are at risk); one 11.752 - 11.78 s that runs past the bin's end
+    does not (one piece); one 11.752 - 11.7635 s whose dead time runs past
+    the bin's end does not."""
     cases = (
         ([(11.752, 11.756, False)], True),
-        ([(11.752, 11.756, False), (11.756 + DEAD, 11.78, True)], False),
+        ([(11.752, 11.756, False), (11.756 + MIN_GAP, 11.78, True)], True),
         ([(11.752, 11.78, False)], False),
-        ([(11.752, 11.762, False)], False),
+        ([(11.752, 11.7635, False)], False),
     )
     for rows, split in cases:
         bins = _rate_bins(_with_visit0_events(*rows))
@@ -573,14 +581,14 @@ def test_a_bin_is_split_only_when_at_risk_time_follows_the_event() -> None:
 
 
 def test_no_counted_start_has_an_event_of_its_bin_history_after_it() -> None:
-    """On a session with many chained events (each next event starts 0, 5e-6
-    or 2e-5 s after the end of the dead time after the one before, or later):
-    for every counted start, it lies after its bin's first at-risk instant,
-    and every past event of its bin ended at or before it."""
+    """On a session with many close events (each next event starts at the
+    minimum gap after the end of the one before, 5e-6 or 2e-5 s later, or
+    later still): every start is counted, it lies after its bin's first
+    at-risk instant, and every past event of its bin ended at or before it."""
     rng = np.random.default_rng(3)
     rows, t = [], 11.0
     while True:
-        gap = DEAD + rng.choice([0.0, 5e-6, 2e-5, 0.004, 0.03])
+        gap = MIN_GAP + rng.choice([0.0, 5e-6, 2e-5, 0.002, 0.03])
         start = t + gap
         end = start + rng.uniform(0.002, 0.03)
         if end > 11.95:
@@ -610,15 +618,14 @@ def test_no_counted_start_has_an_event_of_its_bin_history_after_it() -> None:
         assert np.all(mine["event_end_s"].to_numpy() <= start + 1e-12)
         checked += 1
     assert checked > 5
-    # every SWR start chained on the end of the dead time before it (within
-    # 1e-5 s) is lost
-    ends = np.array([r[1] for r in rows])
-    chained = [
+    # no start at the minimum gap is lost
+    assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 0
+    at_gap = [
         r[0]
         for i, r in enumerate(rows)
-        if i and r[2] and r[0] - ends[i - 1] - DEAD < 1e-5
+        if i and r[2] and r[0] - rows[i - 1][1] - MIN_GAP < 1e-5
     ]
-    assert chained and np.isin(np.round(chained, 9), np.round(lost, 9)).all()
+    assert at_gap and not np.isin(np.round(at_gap, 9), np.round(lost, 9)).any()
 
 
 def test_an_event_that_ends_after_the_first_at_risk_instant_is_not_history() -> None:
@@ -658,47 +665,48 @@ def _with_visit0_events(*rows: tuple[float, float, bool]) -> pd.DataFrame:
 
 
 @pytest.mark.parametrize(
-    ("other", "start_bin"),
-    [((11.7, 11.8), 11.8), ((11.65, 11.75), 11.7)],
+    "other",
+    [(11.7, 11.8), (11.65, 11.75)],
     ids=["ends_on_a_bin_edge", "ends_inside_a_bin"],
 )
-def test_a_start_where_the_other_kinds_dead_time_ends_is_not_counted(
-    other: tuple[float, float], start_bin: float
+def test_a_start_at_the_minimum_gap_after_the_other_kind_is_counted(
+    other: tuple[float, float],
 ) -> None:
-    """An SWR start exactly the dead time after a No SWR event's end has no
-    at-risk time before it in its bin: the bin is dropped, the start is not
-    counted and ``attrs`` reports it with the reason ``after_event`` (the rule
-    for a start right after an event of its own kind)."""
-    start = other[1] + DEAD
+    """An SWR start exactly two samples after a No SWR event's end is counted
+    in its bin, with the 2 ms from the end of the dead time to the start as
+    the bin's at-risk time (the SWR event fills the rest), and is not put in
+    ``starts_not_at_risk``."""
+    start = other[1] + MIN_GAP
     events = _with_visit0_events((*other, False), (start, start + 0.1, True))
     base = _bins("SWR")
     bins = _bins("SWR", events)
-    assert bins["count"].sum() == base["count"].sum()
-    assert bins.attrs["n_starts_not_at_risk"] == 1
-    np.testing.assert_allclose(bins.attrs["starts_not_at_risk_s"], [start])
-    assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 1
-    assert not np.isclose(bins["bin_start_s"], start_bin).any()
+    assert bins["count"].sum() == base["count"].sum() + 1
+    assert bins.attrs["n_starts_not_at_risk"] == base.attrs["n_starts_not_at_risk"] == 0
+    left = BIN_S * np.floor((start - 1e-9) / BIN_S)
+    row = _bin_at(bins, left)
+    assert row["count"] == 1
+    assert row["exposure"] == pytest.approx(MIN_GAP - DEAD)
 
 
-@pytest.mark.parametrize("gap", [0.0, 0.002, DEAD - 2e-5])
-def test_a_start_closer_than_the_dead_time_is_refused(gap: float) -> None:
-    """An event that starts less than the dead time (two decode samples)
+@pytest.mark.parametrize("gap", [0.0, 0.002, MIN_GAP - 2e-5])
+def test_a_start_closer_than_the_minimum_gap_is_refused(gap: float) -> None:
+    """An event that starts less than the minimum gap (two decode samples)
     after the end of the event before it, by more than 1e-5 s, cannot come
     from the event rule (the sample after an event's last sample is below
     the threshold): the design refuses it, of either kind, at the end
     itself too."""
     for is_swr in (True, False):
         events = _with_visit0_events((11.7, 11.75, False), (11.75 + gap, 11.79, is_swr))
-        with pytest.raises(ValueError, match="dead time"):
+        with pytest.raises(ValueError, match="minimum gap"):
             _bins("SWR", events)
 
 
 def test_a_bin_wholly_inside_the_dead_time_has_no_at_risk_time() -> None:
     """In bins of one decode sample (2 ms) from 11.0 s, the SWR event 11.25 -
-    11.45 s ends on a bin edge: the two bins of its dead time (11.45 - 11.452
-    and 11.452 - 11.454) have no at-risk time and are dropped, and the next
-    bin is at risk over its whole length from its left edge, with the event
-    at the lag of the dead time."""
+    11.45 s ends on a bin edge: the bin of its dead time (11.45 - 11.452) has
+    no at-risk time and is dropped, and the next bin (the interval of the
+    first sample that can start an event) is at risk over its whole length
+    from its left edge, with the event at the lag of the dead time."""
     bins = visit_timebins(
         hand_stop_table(),
         hand_events(),
@@ -707,13 +715,12 @@ def test_a_bin_wholly_inside_the_dead_time_has_no_at_risk_time() -> None:
         bin_s=DECODE_SAMPLE_S,
         excluded_intervals=EXCLUDED,
     )
-    for start in (11.45, 11.452):
-        assert not np.isclose(bins["bin_start_s"], start, rtol=0, atol=1e-9).any()
-    after = _bin_at(bins, 11.454)
+    assert not np.isclose(bins["bin_start_s"], 11.45, rtol=0, atol=1e-9).any()
+    after = _bin_at(bins, 11.452)
     assert after["exposure"] == pytest.approx(DECODE_SAMPLE_S)
-    assert after["risk_start_s"] == pytest.approx(11.454)
+    assert after["risk_start_s"] == pytest.approx(11.452)
     np.testing.assert_allclose(
-        _past_of(bins, hand_events(), 11.454, 11.45), [DEAD], atol=1e-9
+        _past_of(bins, hand_events(), 11.452, 11.45), [DEAD], atol=1e-9
     )
 
 
@@ -721,7 +728,7 @@ def test_a_start_after_a_short_gap_is_counted_with_the_reduced_exposure() -> Non
     """A No SWR event ends 6 ms (three decode samples) before an SWR start,
     in one 15 ms bin: the start is counted in that bin, whose exposure is its
     length less both events' time in it and the No SWR event's dead time:
-    the 2 ms from the end of the dead time to the start."""
+    the 4 ms from the end of the dead time to the start."""
     events = _with_visit0_events((11.75, 11.756, False), (11.762, 11.8, True))
 
     def _swr(frame: pd.DataFrame) -> pd.DataFrame:
@@ -738,7 +745,7 @@ def test_a_start_after_a_short_gap_is_counted_with_the_reduced_exposure() -> Non
     row = _bin_at(bins, 11.75)
     assert row["count"] == 1
     assert row["exposure"] == pytest.approx(RATE_BIN_S - 0.006 - DEAD - 0.003)
-    assert row["exposure"] == pytest.approx(0.002)
+    assert row["exposure"] == pytest.approx(0.004)
     assert bins["count"].sum() == base["count"].sum() + 1
     assert bins.attrs["n_starts_not_at_risk"] == base.attrs["n_starts_not_at_risk"]
 
@@ -946,13 +953,13 @@ def test_the_dead_time_on_the_clock_and_the_decode_grid(n_samples: int) -> None:
     decode grid (2.0000935 ms per sample): a No SWR event of 20 samples ends
     at a sample ``g`` just after the bin edge 11.75 s, and an SWR event of 15
     samples starts ``n_samples`` samples after ``g``. One sample after: the
-    event rule cannot give it, refused. Two samples after (the dead time, up
-    to 1.9e-7 s of grid and float error): not refused and not counted, since
-    no at-risk time lies before it; its bin (11.75 - 11.765 s) is wholly
-    inside the two events and the dead time between them and is dropped.
-    Three samples after: counted in that bin, whose at-risk time is the 2 ms
-    from ``g`` plus the dead time to the start, read at ``g`` plus the dead
-    time with the No SWR event at the lag of the dead time."""
+    event rule cannot give it, refused. Two samples after (the minimum gap,
+    up to 1.9e-7 s of grid and float error): counted in the bin 11.75 -
+    11.765 s, whose at-risk time is the one sample from ``g`` plus the dead
+    time (one sample) to the start, about 2 ms, and not put in
+    ``starts_not_at_risk``. Three samples after: counted, with about 4 ms.
+    Either way the bin is read at ``g`` plus the dead time, with the No SWR
+    event at the lag of the dead time."""
     t0 = CLOCK_ORIGIN_S
     g = t0 + 11.7 + 25 * REAL_STEP_S  # 11.7500023 s after the origin
     start = g + n_samples * REAL_STEP_S
@@ -961,28 +968,23 @@ def test_the_dead_time_on_the_clock_and_the_decode_grid(n_samples: int) -> None:
         (start - t0, start + 15 * REAL_STEP_S - t0, True),
     )
     if n_samples == 1:
-        with pytest.raises(ValueError, match="dead time"):
+        with pytest.raises(ValueError, match="minimum gap"):
             _on_the_clock(events)
         return
     bins = _on_the_clock(events)
     base = _on_the_clock(hand_events())
     edge = t0 + 11.75
     near = np.isclose(bins["bin_start_s"], edge, rtol=0, atol=1e-6)
-    if n_samples == 2:
-        assert not near.any()
-        assert bins["count"].sum() == base["count"].sum()
-        assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 1
-        np.testing.assert_allclose(
-            bins.attrs["starts_not_at_risk_s"], [start], rtol=0, atol=1e-6
-        )
-        return
+    assert bins.attrs["n_starts_not_at_risk_by_reason"]["after_event"] == 0
     (row,) = bins[near].itertuples()
     assert row.count == 1
     assert bins["count"].sum() == base["count"].sum() + 1
     assert bins.attrs["n_starts_not_at_risk"] == base.attrs["n_starts_not_at_risk"]
     assert row.risk_start_s == pytest.approx(g + DEAD, rel=0, abs=1e-6)
     assert row.exposure == pytest.approx(start - (g + DEAD), rel=0, abs=1e-6)
-    assert row.exposure == pytest.approx(DECODE_SAMPLE_S, rel=0, abs=1e-6)
+    assert row.exposure == pytest.approx(
+        (n_samples - 1) * DECODE_SAMPLE_S, rel=0, abs=1e-6
+    )
     past = past_events_in_visit(
         bins,
         events.assign(

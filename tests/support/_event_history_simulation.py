@@ -9,8 +9,8 @@ pipeline's.
 
 In each visit the bins are laid from the first poke-in, as ``visit_timebins``
 lays them. By default the draw goes bin by bin: in a bin whose first at-risk
-instant is ``L`` (its left edge, or the end of an event ongoing there) the
-rate of kind ``k`` per at-risk
+instant is ``L`` (its left edge, or the end of the dead time after an event
+ongoing there) the rate of kind ``k`` per at-risk
 second is
 
     exp(log_rate[k] + sum_e self_k(L - end_e) + sum_e cross_k(L - end_e))
@@ -19,10 +19,13 @@ over the past events ``e`` of the visit that ended at or before ``L`` within
 ``MAX_LAG_S`` (the first sum over those of kind ``k``, the second over those
 of the other kind): the model's form, constant over the bin's at-risk time.
 A finer step (``step_s``, 1 ms) is the nearly continuous reference: the rate
-follows the lag within a bin, which the model resolves only to the bin. While an event
-of either kind is ongoing no event starts (the shared risk set); in the rest
-of the bin the starts are a Poisson process at the two rates, and a started
-event takes a duration drawn from a log-normal law. Events of one visit do
+follows the lag within a bin, which the model resolves only to the bin. The
+starts are on the decode's 2 ms grid (``forward_draw.draw_events``): while an
+event of either kind is ongoing no event starts (the shared risk set), the
+first sample that can start the next event is two samples after an end, and
+a started event takes a duration drawn from a log-normal law, in whole
+samples. The truth and the design's exposure (one sample of dead time) agree
+sample by sample. Events of one visit do
 not act on the next. The visit lengths are log-normal with medians near 0.9 s
 after an omission and 5.4 s after a reward, the shape of the real visits.
 An ``effect`` of the visit, the time since arrival and the outcome can be
@@ -42,7 +45,6 @@ from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
     KINDS,
-    REAL_MIN_GAP_S,
     Kernel,
     Planted,
     draw_events,
@@ -59,7 +61,6 @@ __all__ = [
     "KINDS",
     "Planted",
     "SimulatedSession",
-    "REAL_MIN_GAP_S",
     "drawn_cohort",
     "exp_kernel",
     "session_tables",
@@ -114,7 +115,6 @@ def _forward(
     planted: Planted,
     step_s: float,
     duration: tuple[float, float],
-    min_gap_s: float = 0.0,
     modulation: Callable[[float], np.ndarray] | None = None,
 ) -> list[tuple[float, float, bool]]:
     """The events of one visit, drawn forward in steps of ``step_s`` from the
@@ -135,7 +135,6 @@ def _forward(
         right,
         planted,
         lognormal_duration(*duration),
-        min_gap_s=min_gap_s,
         log_ratio=log_ratio,
     )
     return events
@@ -235,7 +234,6 @@ def simulate_session(
     sigma: float = 0.6,
     duration: tuple[float, float] = (0.06, 0.5),
     gap_s: tuple[float, float] = (5.0, 15.0),
-    min_gap_s: float = 0.0,
     effect: Effect | None = None,
 ) -> SimulatedSession:
     """One session of ``n_visits`` visits with events drawn forward.
@@ -267,13 +265,6 @@ def simulate_session(
         The time from a visit's final poke-out to the next first poke-in
         (uniform, s); under 5 s an event of a visit could reach the next one
         if history crossed visits.
-    min_gap_s : float
-        The shortest time from an event's end to the next start (s): no start
-        in it. 0 by default (the model's form); the real tables' shortest gap
-        is 4 ms (:data:`REAL_MIN_GAP_S`). A start within 1e-5 s of an end has
-        no at-risk time before it and is not counted
-        (:func:`starts_not_at_risk`): with an excitation whose rate runs away
-        (thousands of starts per second in bursts) such starts are many.
     effect : callable, optional
         ``effect(visit, time since arrival (s), rew)`` -> the log rate ratio
         of each kind (in the order of :data:`KINDS`), added at each step's
@@ -308,7 +299,6 @@ def simulate_session(
             planted,
             bin_s if step_s is None else step_s,
             duration,
-            min_gap_s,
             modulation=modulations[visit],
         )
     ]
@@ -331,8 +321,9 @@ def _modulation(
 
 def starts_not_at_risk(cohort: dict) -> int:
     """The event starts of the cohort's kind that the cohort step did not
-    count, having no at-risk time before them: with nothing planted or a
-    bounded rate they are none or a few; many mean a runaway setting."""
+    count, having no at-risk time before them (at the start of a piece of
+    analyzed time): with the grid draw, which starts no event on a visit's
+    first poke-in nor closer than two samples to an end, none."""
     return int(sum(rows.counts["starts_not_at_risk"] for rows in cohort.values()))
 
 

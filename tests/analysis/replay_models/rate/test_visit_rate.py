@@ -954,10 +954,8 @@ def test_a_sharp_rise_and_drop_need_the_log_axis_and_reml() -> None:
 #: mgcv's fit of :func:`mgcv_rate_unit` (``gam(count ~ ... +
 #: offset(log(exposure)), family = poisson, method = "REML")``, R 4.5.3, mgcv
 #: 1.9-4, the ``csr-mgcv`` environment), written by
-#: ``.claude/research/2026-11-20-regression-prototypes/rate_b5_mgcv/
-#: compare_b5_to_mgcv.py`` (with ``compare_b5_to_mgcv.R``). The research
-#: folder is not tracked by git: the script is kept in the project's working
-#: copy only.
+#: ``data/make_mgcv_fixtures.py b5`` (with ``data/mgcv_rate_b5.R``; the command
+#: is in the fixture's ``made_by``).
 MGCV_B5 = Path(__file__).parent / "data" / "mgcv_rate_b5.json"
 
 #: The model of the comparison: B5 without the reward-effect curve, whose
@@ -1008,12 +1006,10 @@ def test_the_rate_model_matches_mgcv() -> None:
     same edf of each curve (to 1e-3), the same ``rew`` coefficient and
     standard error (to 1e-5), the same arrival and leaving curves on their
     grids (to 1e-5) and the same history curve and standard errors on its
-    grid (to 1e-5 and 1e-4 relative). When the fixture was made (48,531
-    bins, 1,013 events; made again when the dead time after each event's
-    end was taken out of the at-risk time) the differences were at most
-    7e-7 (an edf), below 1e-7 (``rew`` and its standard error) and 7.9e-8 (a
-    curve); the edf were 2.48 (arrival), 1.54 (leaving) and 4.39
-    (history)."""
+    grid (to 1e-5 and 1e-4 relative). When the fixture was made on the
+    decode-grid draws (48,606 bins, 1,006 events) the edf differed by less
+    than 1e-7 and the clock curves by at most 1.4e-11; the edf were 2.61
+    (arrival), 1.98 (leaving) and 4.34 (history)."""
     reference = json.loads(MGCV_B5.read_text())
     fit = vr.fit_visit_rate(
         mgcv_rate_unit(), model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT

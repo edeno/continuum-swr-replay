@@ -69,8 +69,8 @@ time (simulation; ``docs/rate_models.md``, "Calibration of the history
 models"), fitted B5 and B6 are within the KS band (0.000 to 0.005 of 200 data
 sets) and the cell of the bins that hold the end of an event of the kind
 modeled is centered (mean z -0.08 to -0.09); a dead time after each event's
-end that the model lacks (4 ms in the project's simulator) shows in that cell
-(mean z -1.29). A term the model lacks is seen on
+end that the model lacks (4 ms in the project's simulator, before the design
+took the dead time out) showed in that cell (mean z -1.29). A term the model lacks is seen on
 its own axis and also on the axes of covariates that go with it (for
 example, with self-excitation planted and fitted with B4, on the visit index
 and the past outcomes as well as on the history axes, because visits with

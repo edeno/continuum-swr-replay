@@ -28,27 +28,32 @@ exactly the events of the default event set
 when it starts, and an event starts inside a visit exactly when its start lies
 in an in-visit bin. The rate and the content models analyze the same events.
 
-**At-risk time.** A bin's ``exposure`` is its length less the time in which
-no event start can be recorded: the time inside an event of either kind and
-the dead time after its end, ``[event start, event end + dead time)`` (the
-dead time is ``parameters.NON_LOCAL_DEAD_TIME_S``, two decode samples: the
-sample after an event's last sample is below the threshold, so the next start
-is two samples after the end at the earliest). A bin with no at-risk time left
-is dropped. The two kinds share one risk set: an event of a kind can start
-only while no event is ongoing and no dead time runs, so the bins of the SWR
-and the No SWR designs are the same bins with the same exposure. Events must
-be at least the dead time apart (a start less than the dead time after the
-end of the event before it, by more than 1e-5 s, is refused: the event rule
-cannot give it). An event start of the modeled kind is counted in the bin
-that holds the at-risk time just before it (a bin is ``(left, right]`` for
-counting), so an event that starts on a bin edge is counted in the bin that
-ends there. A start with no at-risk time just before it (it starts, within
-1e-5 s, where a piece of analyzed time begins or where the dead time after an
-event of either kind ends, or at or before its bin's first at-risk instant)
-is not counted and is reported in the bins' ``attrs``
-(``n_starts_not_at_risk``, by reason): a start exactly the dead time after
-the end of the event before it is one. So a counted start lies after its
-bin's ``risk_start_s``, and no event in its bin's history ends after it.
+**At-risk time.** A bin's ``exposure`` is its length less the time in which no
+event start can be recorded: the time inside an event of either kind and the
+dead time after its end, ``[event start, event end + dead time)`` (the dead
+time is ``parameters.NON_LOCAL_DEAD_TIME_S``, one decode sample, 2 ms: the
+sample after an event's last sample is below the threshold, and a start
+recorded at a sample stands for a crossing in the sample interval before it,
+so only the first 2 ms after the end cannot give a recorded start). A bin with
+no at-risk time left is dropped. The two kinds share one risk set: an event of
+a kind can start only while no event is ongoing and no dead time runs, so the
+bins of the SWR and the No SWR designs are the same bins with the same
+exposure. Events must be at least the minimum gap apart
+(``parameters.NON_LOCAL_MIN_GAP_S``, two decode samples, 4 ms: the earliest
+sample that can start the next event); a start closer to the end of the event
+before it, by more than 1e-5 s, is refused: the event rule cannot give it. A
+start exactly at the minimum gap is counted, with the 2 ms between the end of
+the dead time and it as its at-risk time. An event start of the modeled kind
+is counted in the bin that holds the at-risk time just before it (a bin is
+``(left, right]`` for counting), so an event that starts on a bin edge is
+counted in the bin that ends there. A start with no at-risk time just before
+it (it starts, within 1e-5 s, where a piece of analyzed time begins or where
+the dead time after an event of either kind ends, or at or before its bin's
+first at-risk instant) is not counted and is reported in the bins' ``attrs``
+(``n_starts_not_at_risk``, by reason; ``after_event`` is empty when the events
+are at least the minimum gap apart and the minimum gap is longer than the dead
+time). So a counted start lies after its bin's ``risk_start_s``, and no event
+in its bin's history ends after it.
 
 **Event history.** :func:`past_events_in_visit` gives, for each in-visit
 bin, the past events of the bin's visit: the analyzed events of either kind
@@ -94,7 +99,7 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
 from continuum_swr_replay.intervals import intersect, subtract
-from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -246,6 +251,7 @@ def visit_timebins(
     bin_s: float = RATE_BIN_S,
     excluded_intervals: pd.DataFrame | None = None,
     dead_time_s: float = NON_LOCAL_DEAD_TIME_S,
+    min_gap_s: float = NON_LOCAL_MIN_GAP_S,
 ) -> pd.DataFrame:
     """The time bins of one session's stops, for the rate of one event kind.
 
@@ -284,10 +290,14 @@ def visit_timebins(
         excluded time passes an empty frame). None reads it from the SWR
         source (``analyzed_time.excluded_intervals_by_session``).
     dead_time_s : float
-        The time after an event's end in which the event rule cannot record
-        a start (s, finite, >= 0): ``parameters.NON_LOCAL_DEAD_TIME_S`` for
-        the non-local events (default); an event source with another rule
-        gives its own.
+        The time after an event's end that cannot give a recorded start (s,
+        finite, >= 0), left out of the at-risk time:
+        ``parameters.NON_LOCAL_DEAD_TIME_S`` for the non-local events
+        (default); an event source with another rule gives its own.
+    min_gap_s : float
+        The shortest gap from an event's end to the next start that the event
+        rule can give (s, finite, >= 0): ``parameters.NON_LOCAL_MIN_GAP_S``
+        for the non-local events (default). A closer start is refused.
 
     Returns
     -------
@@ -347,8 +357,9 @@ def visit_timebins(
     ValueError
         If ``stop_table`` holds no stop or more than one session, ``events``
         or ``excluded_intervals`` lacks the session columns or holds rows of
-        other sessions only, ``kind`` is unknown, ``dead_time_s`` is not
-        finite and >= 0, an event starts less than ``dead_time_s`` after the
+        other sessions only, ``kind`` is unknown, ``dead_time_s`` or
+        ``min_gap_s`` is not finite and >= 0, an event starts less than
+        ``min_gap_s`` after the
         end of the event before it (of one kind or of the two; also two events
         that overlap), an event of the kind starts
         outside every
@@ -367,8 +378,9 @@ def visit_timebins(
     """
     if kind is not None and kind not in EVENT_KINDS:
         raise ValueError(f"kind must be one of {sorted(EVENT_KINDS)} or None: {kind!r}")
-    if not (np.isfinite(dead_time_s) and dead_time_s >= 0):
-        raise ValueError(f"dead_time_s must be finite and >= 0: {dead_time_s!r}")
+    for name, value in (("dead_time_s", dead_time_s), ("min_gap_s", min_gap_s)):
+        if not (np.isfinite(value) and value >= 0):
+            raise ValueError(f"{name} must be finite and >= 0: {value!r}")
     require_columns(stop_table, list(_STOP_COLUMNS), "stop_table (visit bins)")
     require_columns(
         events,
@@ -422,21 +434,20 @@ def visit_timebins(
     every_start = every["event_start_s"].to_numpy(dtype=float)
     every_end = every["event_end_s"].to_numpy(dtype=float)
     gap = every_start[1:] - every_end[:-1]
-    close = gap < dead_time_s - _TIME_TOLERANCE_S
+    close = gap < min_gap_s - _TIME_TOLERANCE_S
     if close.any():
         first = int(np.flatnonzero(close)[0]) + 1
         raise ValueError(
-            f"{int(close.sum())} event(s) start less than the dead time "
-            f"({dead_time_s} s) after the end of the event before them, or "
+            f"{int(close.sum())} event(s) start less than the minimum gap "
+            f"({min_gap_s} s) after the end of the event before them, or "
             "overlap it (of one kind or of the two; the first at "
             f"{every_start[first]:.6f} s, {gap[first - 1]:.6f} s after the end "
-            "before it); the event rule cannot record such a start, and the "
-            "shared at-risk time needs events at least the dead time apart"
+            "before it); the event rule cannot record such a start"
         )
     # Each event's blocked time, [start, end + dead time). Where the next
-    # event starts at the end of the dead time (within 1e-5 s, the time
-    # rounding), the blocked time ends at that start, so the blocked times
-    # are disjoint.
+    # event starts before the end of the dead time (a minimum gap shorter
+    # than the dead time), the blocked time ends at that start, so the
+    # blocked times are disjoint.
     blocked_end = every_end + dead_time_s
     blocked_end[:-1] = np.minimum(blocked_end[:-1], every_start[1:])
     covered = _covered_by_bin(

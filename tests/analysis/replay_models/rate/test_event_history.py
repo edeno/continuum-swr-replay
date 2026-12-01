@@ -24,7 +24,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     curve_over_animals,
     history_curves,
 )
-from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from tests.support._event_history_simulation import (
     DIP,
     EXCITATION,
@@ -154,7 +154,7 @@ def test_a_bin_with_two_past_events_gets_the_sum_of_the_two_curve_values() -> No
 
 
 def test_the_history_curve_is_on_the_log_lag_axis_to_5_s() -> None:
-    """Knots even on ``log(lag + c)`` from the dead time (4 ms, the shortest
+    """Knots even on ``log(lag + c)`` from the dead time (2 ms, the shortest
     lag that can occur) to 5 s, held at zero at 5 s, the REML start penalty;
     the constant is the setting."""
     for c in (eh.HISTORY_AXIS_CONSTANT_S, *eh.HISTORY_AXIS_CONSTANT_SENSITIVITY_S):
@@ -179,16 +179,17 @@ def test_counts_along_the_lag_axis_by_hand() -> None:
     """Two past events in visit 0 of one session (ends 0.9 and 1.2 s) and a
     bin of another session with three: the pairs, bins, at-risk seconds,
     visits and past events of each cell, and the bins by their number of
-    past events. A lag's cell is ``floor(30 (log(lag + c) - log(0.004 + c))
-    / (log(5 + c) - log(0.004 + c)))``, ``c`` 0.015 s: 9.69, 10.35, 13.05,
-    15.11, 16.59 and 16.78 for the six lags."""
+    past events. A lag's cell is ``floor(30 (log(lag + c) - log(0.002 + c))
+    / (log(5 + c) - log(0.002 + c)))``, ``c`` 0.015 s: 10.08, 10.73, 13.39,
+    15.40, 16.85 and 17.04 for the six lags, so 0.1 and 0.115 s share cell 10
+    and 0.4 and 0.415 s fall in cells 16 and 17."""
     c = eh.HISTORY_AXIS_CONSTANT_S
     _, edges = eh.history_cells(c)
     cell = {
         lag: int(np.searchsorted(edges, lag, side="right") - 1)
         for lag in (0.1, 0.115, 0.2, 0.3, 0.4, 0.415)
     }
-    assert cell == {0.1: 9, 0.115: 10, 0.2: 13, 0.3: 15, 0.4: 16, 0.415: 16}
+    assert cell == {0.1: 10, 0.115: 10, 0.2: 13, 0.3: 15, 0.4: 16, 0.415: 17}
 
     def _frame(starts, exposure, visits, lags):
         return pd.DataFrame(
@@ -212,11 +213,11 @@ def test_counts_along_the_lag_axis_by_hand() -> None:
     second = _frame([2.0], [0.012], [0], [[0.3, 0.2, 0.1]])
     counted = eh.history_counts([first, second], eh.SAME_KIND_LAGS, c)
     expected = {
-        "pairs": {9: 3, 10: 1, 13: 1, 15: 1, 16: 2},
-        "bins": {9: 3, 10: 1, 13: 1, 15: 1, 16: 2},
-        "at_risk_s": {9: 0.037, 10: 0.015, 13: 0.012, 15: 0.012, 16: 0.025},
-        "visits": {9: 2, 10: 1, 13: 1, 15: 1, 16: 1},
-        "past_events": {9: 3, 10: 1, 13: 1, 15: 1, 16: 1},
+        "pairs": {10: 4, 13: 1, 15: 1, 16: 1, 17: 1},
+        "bins": {10: 4, 13: 1, 15: 1, 16: 1, 17: 1},
+        "at_risk_s": {10: 0.052, 13: 0.012, 15: 0.012, 16: 0.01, 17: 0.015},
+        "visits": {10: 2, 13: 1, 15: 1, 16: 1, 17: 1},
+        "past_events": {10: 3, 13: 1, 15: 1, 16: 1, 17: 1},
     }
     for measure, by_cell in expected.items():
         values = np.zeros(eh.HISTORY_GRID_POINTS)
@@ -333,7 +334,12 @@ def test_a_planted_dip_and_excitation_are_recovered(kind) -> None:
     every point of the grid, in the rate model of each kind, and the bands
     exclude zero at the short lags where the planted effects are large. The
     visits are 0.5 to 3 s apart, so history that crossed visits would reach
-    the next visit."""
+    the next visit. Over 8 seeds fixed in advance (1 to 8; simulation, draws
+    on the decode grid): SWR passed every assertion on 8 of 8; No SWR's
+    same-kind band held the planted dip on 6 of 8 (seeds 1 and 4 miss at
+    0.67 to 1.2 s, by at most 0.027), every other assertion on 8 of 8. That
+    is below 7 of 8: a possible calibration finding of the band there, for
+    the validation study; the test is unchanged."""
     planted = Planted(
         log_rate={"SWR": np.log(1.0), "No SWR": np.log(1.0)},
         self_kernel={"SWR": DIP, "No SWR": DIP},
@@ -465,35 +471,28 @@ _excite = exp_kernel(1.0, 0.3)
 MAX_LOST_STARTS = 2
 
 
-def test_a_runaway_setting_loses_no_start_with_the_dead_time() -> None:
+def test_a_runaway_setting_loses_no_start_on_the_decode_grid() -> None:
     """``1.5 exp(-lag / 0.3)`` on a base of 0.6 per s runs away in bursts
-    (tens of past events in one bin). Drawn with no gap after each end, the
-    events are closer than the dead time (``parameters.NON_LOCAL_DEAD_TIME_S``,
-    4 ms) and the design refuses them: the event rule cannot give them. Drawn
-    with the dead time (the default), a start is lost only within the time
-    tolerance (1e-5 s) after the end of a dead time, where it has no at-risk
-    time before it: at these rates (thousands per s in bursts) a few at most
-    (simulation, seed 100: 1)."""
+    (tens of past events in one bin). Drawn on the decode grid, every start
+    is at least two samples after the end before it and has the sample
+    interval before it as at-risk time, so the design counts every start,
+    however close the events (none lost)."""
     planted = Planted(
         log_rate={"SWR": np.log(0.6), "No SWR": np.log(0.6)},
         self_kernel={"SWR": _runaway, "No SWR": _runaway},
     )
-
-    def _draw(**gap):
-        return simulate_session(
-            ("rat", "20200101", "02_r1"),
-            n_visits=150,
-            seed=100,
-            planted=planted,
-            **gap,
-        )
-
-    with pytest.raises(ValueError, match="dead time"):
-        simulated_cohort([_draw(min_gap_s=0.0)], "SWR")
-    cohort = simulated_cohort([_draw()], "SWR")
-    assert starts_not_at_risk(cohort) <= MAX_LOST_STARTS
+    session = simulate_session(
+        ("rat", "20200101", "02_r1"), n_visits=150, seed=100, planted=planted
+    )
+    cohort = simulated_cohort([session], "SWR")
+    assert starts_not_at_risk(cohort) == 0
     (rows,) = cohort.values()
     assert rows.rows[vr.RESPONSE].sum() > 500
+    ordered = session.events.sort_values("event_start_s")
+    gaps = (
+        ordered["event_start_s"].to_numpy()[1:] - ordered["event_end_s"].to_numpy()[:-1]
+    )
+    assert gaps.min() == pytest.approx(NON_LOCAL_MIN_GAP_S, abs=1e-9)
 
 
 _runaway = exp_kernel(1.5, 0.3)
@@ -529,8 +528,8 @@ def _fine_curve(kernel, n_sessions: int, rate: float):
 @pytest.mark.slow
 def test_an_excitation_is_recovered_with_fine_draws() -> None:
     """The history is read at each bin's first at-risk instant, so the event
-    that ends inside a bin acts on that bin's at-risk tail at lag 0, as it
-    does in continuous time. With events drawn in 1 ms steps and an
+    that ends inside a bin acts on that bin's at-risk tail from the lag of the
+    dead time, as it does on the decode grid. With events drawn in 1 ms steps and an
     excitation large at lag 0 (``1.0 exp(-lag / 0.3)`` on a base of 0.5 per
     s, a bounded rate: at most about 10 past events in a bin, no start lost)
     the curve is recovered at the shortest lags: mean error under 15 ms
@@ -540,7 +539,11 @@ def test_an_excitation_is_recovered_with_fine_draws() -> None:
     the rule is the calibration with the true coefficients); the earlier
     contrast (-0.62 against -0.04) came from a setting whose rate ran away.
     The test asks for the mean error under 15 ms within 2.5 standard errors,
-    and the planted curve inside the simultaneous band from 0.1 s on."""
+    and the planted curve inside the simultaneous band from 0.1 s on. Over 8
+    seed sets fixed in advance (100, 200, ..., 800; simulation, draws on the
+    decode grid) both assertions held on 8 of 8 (mean error under 15 ms
+    -0.23 to +0.06 against limits 0.23 to 0.28); the test keeps seed set
+    100."""
     lag, curve, error = _fine_curve(_excite, 6, 0.5)
     shortest = lag < 0.015
     se = curve["se"].to_numpy()
@@ -587,32 +590,38 @@ def test_a_sharp_kernel_is_resolved_to_the_bin_with_fine_draws() -> None:
 
 @pytest.mark.slow
 def test_a_constant_rate_with_the_dead_time_gives_no_dip_at_short_lags() -> None:
-    """Events drawn in continuous time at a constant 4 per s of each kind,
-    with no start in the dead time after each end (4 ms,
-    ``parameters.NON_LOCAL_DEAD_TIME_S``) and nothing else: two days of 400
-    visits, B6 at the animal. The at-risk time starts at the end of the dead
-    time and the lag axis at the dead time, so both curves' simultaneous
-    bands hold zero at the short lags (simulation, seed 5: the first grid
-    point, 5.9 ms, at +0.03 [-0.04, 0.09] for the same kind and -0.01 [-0.05,
-    0.03] for the other kind). With the dead time counted as at risk and the
-    axis from lag 0 (the rule before it was taken out), the same draws gave a
-    dip that both bands exclude: -0.29 [-0.45, -0.13] and -0.36 [-0.54, -0.18]
-    at 1.5 ms."""
-    from tests.support._continuous_time_simulation import (
-        simulate_continuous_session,
-    )
-
+    """Events drawn on the decode grid (``forward_draw.draw_events``) at a
+    constant 4 per s of each kind and nothing else: two days of 400 visits.
+    The at-risk time starts at the end of the dead time (one sample after an
+    end), so the bins that hold an event's end (their first at-risk instant
+    after their left edge) have the rate of the other bins (simulation, seed
+    5, the first day, SWR: 3.93 against 3.95 per s); with the dead time
+    counted as at risk (the rule before it was taken out) the same draws gave
+    2.91 against 3.94 per s, log ratio -0.30, about 4 SE. B6 at the animal on
+    both days: both curves' simultaneous bands hold zero at the short lags
+    (the first grid point, 4 ms: +0.05 [-0.03, 0.12] for the same kind, +0.03
+    [-0.01, 0.07] for the other kind). With the rule before, REML smoothed
+    the end bins' drop out of the curve at this size (-0.00 [-0.03, 0.03] at
+    2 ms): the end-bin rates are the check that tells the two rules apart."""
     sessions = [
-        simulate_continuous_session(
+        simulate_session(
             ("rat", f"2020010{day}", "02_r1"),
             n_visits=400,
             seed=5 + day,
-            rate=4.0,
-            a=0.0,
+            planted=Planted(log_rate={"SWR": np.log(4.0), "No SWR": np.log(4.0)}),
         )
         for day in range(2)
     ]
-    curves = history_curves(_fit(simulated_cohort(sessions, "SWR")), seed=0)
+    cohort = simulated_cohort(sessions, "SWR")
+    rows = cohort[sessions[0].key].rows
+    end = (rows["risk_start_s"] > rows["bin_start_s"] + 1e-9).to_numpy()
+    n_end, n_other = rows[vr.RESPONSE][end].sum(), rows[vr.RESPONSE][~end].sum()
+    log_ratio = np.log(n_end / rows[vr.EXPOSURE][end].sum()) - np.log(
+        n_other / rows[vr.EXPOSURE][~end].sum()
+    )
+    assert n_end > 100
+    assert abs(log_ratio) < 3 * np.sqrt(1 / n_end + 1 / n_other)
+    curves = history_curves(_fit(cohort), seed=0)
     for term in TERMS:
         curve = curves[curves["term"] == term]
         lag = curve["lag_s"].to_numpy()

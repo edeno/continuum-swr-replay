@@ -4,10 +4,13 @@ the history models.
 Events are drawn by thinning in continuous time (no grid), so a past event
 acts from its end at every instant; they then go through the project's tables
 (``_event_history_simulation.session_tables``) and the real cohort step. Two
-kinds (SWR, No SWR) with a shared risk set (no start while an event is
-ongoing, nor in the dead time after its end, ``min_gap_s``: the event rule's,
-``parameters.NON_LOCAL_DEAD_TIME_S``, by default), each with base rate
-``rate`` (per s). The log rate of a kind adds
+kinds (SWR, No SWR) with a shared risk set, each with base rate ``rate``
+(per s). After an event's end the hazard runs again from the end of the dead
+time (``parameters.NON_LOCAL_DEAD_TIME_S``, 2 ms), and a crossing before the
+minimum gap (``parameters.NON_LOCAL_MIN_GAP_S``, 4 ms) is recorded at the
+minimum gap, as the decode grid records a crossing at the next sample: so the
+truth has the design's dead time and the design's exposure agrees with it
+(up to where a crossing falls inside those 2 ms). The log rate of a kind adds
 ``a exp(-lag / tau)`` for each past event of its own kind and
 ``b exp(-lag / tau_cross)`` for each past event of the other kind, ``lag``
 from the past event's END, over the past events of the same visit within
@@ -21,11 +24,8 @@ and ``tau`` = 0.3 s give about 1 event per s; larger kernels run away. The
 cross-kind settings of ``docs/rate_models.md`` ("Calibration of the history
 models"), ``rate`` 0.3 with ``(a, b)`` = (0.0, 2.0), (0.5, 1.5) or (1.0, 1.5)
 and ``tau = tau_cross`` 0.3 s, are bounded in the same sense (0.8 to 1.1
-events per s; simulation, before the dead time was drawn). In continuous time
-no start falls exactly where a dead time or a visit begins; the cohort step
-does not count only the starts within its time tolerance (1e-5 s) after the
-end of a dead time, about the total rate times 1e-5 s of the starts
-(``starts_not_at_risk``).
+events per s; simulation, before the dead time was drawn). Every start has at-risk time before it, so the cohort step counts every
+start (``starts_not_at_risk`` is 0).
 
 The thinning bound is the intensity at the end of the last event's dead time
 (or at the visit's start): it holds only when every kernel falls with the lag, so
@@ -37,7 +37,7 @@ from __future__ import annotations
 import numpy as np
 
 from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
-from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 
 from ._event_history_simulation import SimulatedSession, session_tables
 
@@ -65,7 +65,7 @@ def _rates(t: float, ends, rate: float, a: float, tau: float, b: float, tau_cros
 
 
 def _visit(
-    rng, arrival, departure, rate, a, tau, b, tau_cross, min_gap_s
+    rng, arrival, departure, rate, a, tau, b, tau_cross
 ) -> list[tuple[float, float, bool]]:
     """One visit's events by thinning: between events every intensity only
     falls (``a, b >= 0``), so the value at the end of the last event's dead
@@ -83,10 +83,14 @@ def _visit(
         t = t_next
         if u < now[0] + now[1]:
             k = 0 if u < now[0] else 1
+            if events:  # a crossing before the minimum gap is recorded there
+                t = max(t, events[-1][1] + NON_LOCAL_MIN_GAP_S)
+                if t >= departure:
+                    break
             length = max(0.06 * np.exp(0.5 * rng.standard_normal()), 0.012)
             events.append((t, t + length, k == 0))
             ends[k].append(t + length)
-            t = t + length + min_gap_s
+            t = t + length + NON_LOCAL_DEAD_TIME_S
             if t >= departure:
                 break
     return events
@@ -102,7 +106,6 @@ def simulate_continuous_session(
     tau: float = 0.3,
     b: float = 0.0,
     tau_cross: float = 0.3,
-    min_gap_s: float = NON_LOCAL_DEAD_TIME_S,
 ) -> SimulatedSession:
     """One session of ``n_visits`` visits with events drawn in continuous time.
 
@@ -119,10 +122,6 @@ def simulate_continuous_session(
         The weight (0 or more) and time constant (s) of the kernel of a past
         event of the other kind (from its end). 0 by default: no cross-kind
         effect, and then the draws are those without ``b``.
-    min_gap_s : float
-        The dead time after an event's end (s): no start in it. The event
-        rule's (``parameters.NON_LOCAL_DEAD_TIME_S``) by default, the time
-        the design does not count as at risk.
 
     Returns
     -------
@@ -161,7 +160,6 @@ def simulate_continuous_session(
             tau,
             b,
             tau_cross,
-            min_gap_s,
         )
     ]
     rewarded = np.zeros(n_visits, dtype=bool)
