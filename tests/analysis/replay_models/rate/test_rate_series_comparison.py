@@ -337,7 +337,7 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
     by = {c.name: c for c in rc.COMPARISONS}
     steps = [c for c in rc.COMPARISONS if c.reading == "step"]
     assert [(c.model, c.against) for c in steps] == [
-        (f"B{i}", f"B{i - 1}") for i in range(1, 7)
+        (f"B{i}", f"B{i - 1}") for i in range(1, 8)
     ]
     alone = {c.model: c.against for c in rc.COMPARISONS if c.reading == "alone"}
     assert alone == {

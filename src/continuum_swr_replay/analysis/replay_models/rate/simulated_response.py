@@ -115,6 +115,8 @@ from .visit_rate_statistics import (
     VALUE_IN_REWARDED_TIME,
     VALUE_IN_UNREWARDED_TIME,
     VALUE_REWARDED_LESS_UNREWARDED,
+    WELL_LEVEL_ESTIMANDS,
+    WELL_SD,
 )
 
 __all__ = [
@@ -842,6 +844,9 @@ def _truth_rows(
         [np.nan],
         [slope(vr.REW_X_VALUE_KEY)],
     )
+    # no scenario plants a well effect
+    for name in (*WELL_LEVEL_ESTIMANDS.values(), WELL_SD):
+        add("values", name, [np.nan], [0.0])
     grid = vr.clock_grid(vr.ARRIVAL, settings)
     add("reward_effect_curves", vr.REWARD_EFFECT_TERM, grid, np.full(grid.size, rew))
     lags = np.asarray(vr.LAGS, dtype=float)
@@ -942,7 +947,10 @@ def truth_table(
       ``rew`` is the reward effect at the unit's mean value; a level after a
       change is the mean of its planted curve over the unit's
       bins where the curve applies (each bin once, as the curve is
-      centered).
+      centered); each well's level and the SD of the levels
+      (``visit_rate_statistics.WELL_LEVEL_ESTIMANDS``, ``WELL_SD``) are 0:
+      no scenario plants a well effect (the SD's estimate is above 0 by its
+      noise, so its truth measures that floor).
     - ``reward_effect_curves``: the reward effect at each time since arrival
       (constant: no timing of the reward effect is planted).
     - ``lag_curves``: the reward-history coefficient at each lag.

@@ -100,10 +100,10 @@ Each is the difference of two rate curves:
 
 Each of them needs both rate models' B6, so the kind model's chain is B0 to
 B4, then one history step with both curves together, named B6 (its terms are
-those of the rate series' B6); the kind model has no B5, whose one curve
-would be an arbitrary one of the two. Every question's model and the joint
-model have the base B6 and keep the rate series' names; each model of the
-kind has its own question (:data:`KIND_MODELS`).
+those of the rate series' B6), then the well, B7; the kind model has no B5,
+whose one curve would be an arbitrary one of the two. Every question's model
+and the joint model have the base B7 and keep the rate series' names; each
+model of the kind has its own question (:data:`KIND_MODELS`).
 
 **The weak prior.** The kind model's simple coefficients have the series'
 weak prior, SD 2 on the log-odds scale (the author's choice). It is not the
@@ -358,6 +358,7 @@ _KIND_QUESTIONS = {
     "B3": "Does the reward's effect on the share change with time since arrival?",
     "B4": "Does the share change before leaving, beyond what the event rule gives?",
     "B6": "Does a past event of either kind change which kind the next event is?",
+    "B7": "Does the share of SWR events differ between the wells?",
     "Q-history": "Does reward history beyond this visit's outcome change the "
     "share of SWR events?",
     "Q-value": "Is the share of SWR events different at a well the animal "
@@ -392,7 +393,8 @@ def _kind_models() -> dict[str, vr.SeriesModel]:
 
 #: The kind model's models, by name: the rate series' models but B5, each
 #: with the terms of the rate model of the same name and its own question;
-#: B6, the history step, has parent B4 and adds both history curves.
+#: B6, the history step, has parent B4 and adds both history curves; B7 adds
+#: the well.
 KIND_MODELS: dict[str, vr.SeriesModel] = _kind_models()
 
 

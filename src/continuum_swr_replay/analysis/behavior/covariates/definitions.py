@@ -671,6 +671,19 @@ _DEFINITIONS.extend(
             missingness="none",
         ),
         _definition(
+            "visit_well",
+            "The well of the visit: the port of its port experience (0 to 5). "
+            "Which well it is reads the realized destination, so it is known "
+            "after the choice: on a bin inside the visit.",
+            grain=_VISIT,
+            units="well (0 to 5)",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.POST_CHOICE,
+            support="every well visit",
+            producer="replay_models.rate.visit_rate.outcome_columns",
+            missingness="none",
+        ),
+        _definition(
             "reward_this_visit",
             "This visit's outcome from the moment it is known: 1 from the pump "
             "onset of a rewarded visit on, 0 before it (a bin that holds the "

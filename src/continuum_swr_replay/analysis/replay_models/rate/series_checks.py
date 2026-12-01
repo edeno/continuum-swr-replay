@@ -11,8 +11,9 @@ expects of a point-process model (the point-process math is in
   (``model_checks.binned_residuals``): the observed minus the expected event
   starts in each cell, the expected count and the standardized residual.
   The covariates are those of the series' terms whether the model has the
-  term or not (``in_model``), so that a term the model lacks is seen; and
-  the visit index, the axis of time in the session (the drift's axis).
+  term or not (``in_model``), so that a term the model lacks is seen; the
+  visit index, the axis of time in the session (the drift's axis); and the
+  visit's well (``visit_rate.WELL``, a category, one cell per well).
 
 The fitted expected count of a bin is ``exp(linear predictor) * exposure``,
 the exposure the shared risk set's at-risk seconds (:func:`fitted_bins`): the
@@ -469,6 +470,14 @@ def residual_axes(
             *_grid_cells(x, np.append(grid, np.inf), grid, {}),
         )
     )
+    if vr.WELL in rows:
+        out.append(
+            ResidualAxis(
+                vr.WELL,
+                vr.WELL_KEY in terms,
+                *_categories(rows[vr.WELL].to_numpy(), vr.WELLS),
+            )
+        )
     lag_term = vr.REWARD_HISTORY_KEY in terms
     past = [vr.PAST_STATES[c] for c in sorted(vr.PAST_STATES)]
     for column in vr.PAST_OUTCOME_COLUMNS:

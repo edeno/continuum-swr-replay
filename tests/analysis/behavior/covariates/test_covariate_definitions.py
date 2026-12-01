@@ -60,6 +60,7 @@ def test_timing_class_membership_is_pinned() -> None:
             "reward_this_visit",
             "rpe_postoutcome",
             "task_reward_probability_chosen_arm",
+            "visit_well",
             "visits_since_patch_entry",
         }
     )
