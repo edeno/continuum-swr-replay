@@ -178,6 +178,31 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   columns are in the covariate catalog as known before the outcome on the clock of the bin's first at-risk
   instant (`history_lags_same_kind_s`, `history_lags_other_kind_s`), and the design builder checks them.
 
+### How the same-kind curve is read
+
+The models have no term for a visit's own rate level (the lead's decision, 2026-12-01: "Okay option A"). A
+visit with a high level has more events, and the model can only say that the rate of a kind is higher after
+an event of that kind. So the same-kind curve is described as **events of a kind cluster within a visit**. It
+is not described as one event raising the rate of the next: the fitted curve holds both, and these models
+cannot tell them apart. The other-kind curves do not have this error.
+
+What the validation on simulated events measured (simulation numbers; the real visits and covariates, the
+events drawn with a visit level of the size the nuisance-structure study fitted; the tables are in
+`.claude/research/2026-11-30-rate-series-validation/core_outputs/`, `core/REPORT.md` and
+`control/report/alone_value/`), each with the visit level drawn and, on paired data sets, not drawn:
+
+- the same-kind curve over its truth: 1.15 to 1.17 (SWR) and 1.03 to 1.05 (No SWR) with it, 1.00 to 1.03 and
+  0.98 to 1.00 without;
+- a planted value slope over its truth, in the model that adds only value: 0.90 (SWR) and 0.92 (No SWR) with
+  it, 0.98 and 0.98 without;
+- a term that is not there, model with every term, 95 % band or interval excluding zero: 9 % of the animal
+  fits and 6 % of the day fits with it, 5 % and 5 % without; over the animals 4 to 5 % with it.
+
+Two cautions follow for every reading of these models: a slope is likely to come out about 8 % too small,
+and one animal's interval alone is too narrow. Claims rest on the summary over the animals and on the day
+fits. The study that gave the visit level's size states that it is too small by about 35 to 40 %, so the
+real errors can be larger than these.
+
 ## The readings of every curve and coefficient
 
 `analysis/replay_models/rate/visit_rate_statistics.py`. Every curve of the series is read in the same four

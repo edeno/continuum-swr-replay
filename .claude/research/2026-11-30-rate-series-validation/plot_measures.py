@@ -14,7 +14,7 @@ legend below the panels. Every bias point carries +/- 2 SE over data sets
    term, the share of fits whose band (a curve: the simultaneous band
    anywhere) or 95 % interval excludes zero, nominal 5 % dashed. Right: the
    base model and the model with every term, the bias in standard errors
-   (mean bias over the mean SE of the readings; grey ticks at +/- 2/sqrt(n),
+   (mean bias over the mean SE of the readings; gray ticks at +/- 2/sqrt(n),
    n readings). The raw bias is in the report's tables.
 2. ``bias_coverage__<unit>.png``: each planted effect: alone (the model that
    adds only it, and the model with every term) and all planted (every
