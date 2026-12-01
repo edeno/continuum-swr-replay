@@ -32,6 +32,7 @@ from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.tables.io import read_table, write_table
 from tests.support._swr_inventory_fixtures import (
     RUN_ID,
+    stamp_event_rules,
     use_swr_source,
     write_swr_inventory,
 )
@@ -61,7 +62,7 @@ def event_table_path(tmp_path):
 def _synthetic_dot(labels, speed, *, animal="j16", day=20210706, epoch="02_r1"):
     """A minimal data_over_time frame: one SWR label column and a speed."""
     time = np.arange(len(labels), dtype=float) / 500.0
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "SWR_event": np.asarray(labels, dtype=int),
             "head_speed": np.asarray(speed, dtype=float),
@@ -71,6 +72,7 @@ def _synthetic_dot(labels, speed, *, animal="j16", day=20210706, epoch="02_r1"):
         },
         index=time,
     )
+    return stamp_event_rules(frame)
 
 
 class TestLoadSessionCanonicalEvents:
