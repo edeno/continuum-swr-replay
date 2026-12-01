@@ -241,6 +241,18 @@ over the unit's visits, where recorded; which one is reported is the lead's choi
 `summarize_estimands` the value over the animals for each kind and for the difference between the kinds,
 and `spread_over_days` the spread over days.
 
+In a model with both `value` and `rew:value` (Q-surprise, the joint model), the log rate changes with value
+by a, the value's coefficient, while no reward has been delivered, and by a + b after it, b the product's
+coefficient (the lead, 2026-12-01, D43). The value part is reported as three numbers, each with its interval
+and each on the value's scales (per raw unit of value, per SD of the value over the unit's bins, per SD over
+its visits): the value slope in rewarded time, a + b (`value_in_rewarded_time`), the value slope in
+unrewarded time, a (`value_in_unrewarded_time`), and their difference, b (`value_rewarded_less_unrewarded`).
+On every scale the first is the second plus the third. Nearly all events start in rewarded time, so a and b
+are each poorly measured and their errors nearly cancel, while a + b is well measured. Its variance is
+var(a) + var(b) + 2 cov(a, b) from the fit's covariance. The older `rew:value` rows stay and are per SD of
+the product, not of the value. In the kind model each number is the SWR slope less the No SWR slope. A model
+with `value` but no `rew:value` (Q-value) has none of the three: its value slope is one slope for all time.
+
 A value that cannot exist has a recorded reason, and no unit is left out silently. Every unit table
 (`unit_estimands` and every curve table) has the column `why_no_value`: empty where the unit has a value,
 else `"<reason>: <detail>"` with one reason of `visit_rate.NO_VALUE_REASONS`, the same vocabulary as
@@ -448,6 +460,27 @@ question's own term:
   `value` and `rew:value` (no product without its main effect); surprise adjusted is the joint model
   against the joint model without `rew:value`; the uncertainty is read adjusted in the joint model,
   where the drift is. The drop-one models are not models of the table above.
+- `rival`: Q-value against Q-history (the lead, 2026-12-01, D39: the arm's value and the reward history
+  are two descriptions of the same rewards, compared as models on held-out data). The two models are not
+  nested, so the gain is the first model's held-out log likelihood less the second's: a positive gain
+  means the value describes the held-out visits better than the reward history, a negative gain the
+  reverse, and a gain near zero that the two predict equally well. It is not the gain of a term.
+- `group`: the three slow curves together (`SLOW_CURVES`: the drift over the session, the curve after a
+  rule change and the curve over a stay in a patch; D41), in two forms: the base with the three curves
+  against the base, and the joint model against the joint model without them. Each curve's own gain can
+  be small while the three together predict better, because each can stand in for the others.
+
+How to read the two (the independent review of 2026-12-01):
+
+- The rival is not a fair race in flexibility: the reward history is a curve over lags with several
+  effective coefficients, the value one slope. Under `--penalties held` the curve's stiffness comes from
+  the fit that saw the held-out rows, which favors Q-history, so the rival is read under `reml` or
+  under both.
+- The value comes from a behavior model fitted to each whole session, so it has seen the choices and
+  rewards of the held-out visits. That favors Q-value by an amount not measured here.
+- The slow curves change over tens of visits and a fold holds out blocks of 5 visits in a row, so the
+  training rows on each side of a block carry most of a slow curve across it. The group's gain depends
+  on the block length; it is not the gain a curve would have in predicting a new session.
 
 No threshold is applied: every unit gets its value with its counts (held-out events, at-risk seconds,
 bins, visits), where a value can exist.
