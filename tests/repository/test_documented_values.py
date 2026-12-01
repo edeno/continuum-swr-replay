@@ -149,3 +149,17 @@ def test_cohort_table_per_animal():
         a: (len(f), n, _months(d)) for a, (f, n, d) in _analyzed_by_animal().items()
     }
     assert stated == actual
+
+
+def test_first_exposure_epochs_left_out_per_animal():
+    """The epochs the register excludes for ``FIRST_EXPOSURE``, by animal (the
+    project lead, 2026-12-01: out of the paper's cohort). peanut's is among
+    them, though its trials were not parsed either."""
+    flagged = defaultdict(int)
+    with REGISTER.open(newline="") as f:
+        for row in csv.DictReader(f):
+            if row["reason"] == "FIRST_EXPOSURE":
+                assert row["status"] == "excluded"
+                assert row["first_exposure"] == "True"
+                flagged[re.match(r"[a-z]+\d*?(?=\d{8}_)", row["nwb_file_name"])[0]] += 1
+    assert dict(flagged) == {"chimi": 1, "j16": 1, "peanut": 1, "senor": 1, "wilbur": 1}

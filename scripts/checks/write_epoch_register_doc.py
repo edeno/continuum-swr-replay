@@ -47,6 +47,7 @@ REASON_ORDER: tuple[Reason, ...] = (
     Reason.NO_NWB,
     Reason.NO_RUN_EPOCH,
     Reason.DEPLETION_TASK,
+    Reason.FIRST_EXPOSURE,
     Reason.NOT_INGESTED,
     Reason.NO_TRIAL_INTERVALS,
     Reason.PENDING_POPULATE,
