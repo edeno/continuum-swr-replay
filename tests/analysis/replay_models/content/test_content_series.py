@@ -1,0 +1,387 @@
+"""The content series: its rows, its table of models, its design and its fit."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.regression.terms import (
+    Category,
+    Slope,
+    build_design,
+)
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_statistics as css,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+
+from .content_tables import (
+    draw_shares,
+    event_arm_rows,
+    port_experiences,
+    synthetic_sessions,
+    visit_table,
+)
+
+KEY = ("a1", "20200101", "02_r1")
+
+
+# --- The covariates, by hand ------------------------------------------------------
+
+
+def test_an_arms_reward_history_does_not_count_the_current_visit():
+    port = np.array([0, 1, 0, 2, 0])
+    rewarded = np.array([True, False, False, True, True])
+    # an event in visit 4 (well 0, rewarded): its own visit is not counted
+    arms = np.array([0, 1, 2, 3, 6])
+    lags = cs.arm_reward_lags(np.full(5, 4), arms, port, rewarded)
+    assert lags.shape == (5, 10)
+    np.testing.assert_array_equal(lags[0, :3], [-0.5, 0.5, 0.0])  # visits 2, 0
+    np.testing.assert_array_equal(lags[1, :2], [-0.5, 0.0])  # visit 1
+    np.testing.assert_array_equal(lags[2, :2], [0.5, 0.0])  # visit 3
+    np.testing.assert_array_equal(lags[3], 0.0)  # never visited
+    np.testing.assert_array_equal(lags[4], 0.0)  # a trunk arm
+    # in visit 2 (well 0) only visit 0 is before it
+    np.testing.assert_array_equal(
+        cs.arm_reward_lags(np.array([2]), np.array([0]), port, rewarded)[0, :2],
+        [0.5, 0.0],
+    )
+
+
+def test_the_patch_left_is_that_before_the_last_switch():
+    left = cs.left_patch_of(np.array([1, 1, 2, 2, 3, 1]))
+    np.testing.assert_array_equal(left, [np.nan, np.nan, 1, 1, 2, 3])
+
+
+def _hand_session(events, *, since_rule=(0.0, 5.0, 9.0)):
+    """Three visits (wells 0, 2, 3; the second rewarded) and the events."""
+    wells, rewarded = [0, 2, 3], np.array([False, True, False])
+    pe = port_experiences(wells, rewarded)
+    visits = visit_table(KEY, pe)
+    visits[cs.SINCE_RULE_CHANGE] = list(since_rule)
+    visits[cs.AFTER_RULE_CHANGE] = [0.0, 1.0, 1.0]
+    table = event_arm_rows(KEY, wells, rewarded, pe, events)
+    return table, {KEY: pe}, visits
+
+
+def test_an_event_that_crosses_its_final_poke_out_takes_its_visits_values():
+    # visit 1 runs 11 to 17 s, its pump at 11.5 s; the event starts at 16.9 s
+    # and ends after the final poke-out
+    table, pe, visits = _hand_session([(1, 16.9, 0.5, False)])
+    rows = cs.content_rows(table, pe, visits).rows
+    assert (rows["visit_context"] == "spans_visit_end").all()
+    assert (rows[cs.REWARD] == 1.0).all()
+    assert (rows[cs.TRIAL] == 1.0).all()
+    assert (rows[cs.SINCE_RULE_CHANGE] == 5.0).all()
+    np.testing.assert_allclose(rows[cs.LEAVING], 0.1)
+    current = rows[cs.CUR] == 1
+    assert rows.loc[current, cs.ARM].tolist() == [2]
+    assert rows.loc[current, cs.RULE_CHANGE_APPLIES].tolist() == [1.0]
+    assert (rows.loc[~current, cs.RULE_CHANGE_APPLIES] == 0).all()
+
+
+def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
+    # the pump of visit 1 is at 11.5 s
+    table, pe, visits = _hand_session([(1, 11.2, 0.05, False), (1, 12.0, 0.05, True)])
+    rows = cs.content_rows(table, pe, visits).rows
+    first = rows[rows[cs.UNIT] == 1]
+    second = rows[rows[cs.UNIT] == 2]
+    assert (first[cs.REWARD] == 0).all() and (second[cs.REWARD] == 1).all()
+    assert second[cs.REW_X_CUR].tolist() == [0, 0, 1, 0, 0, 0, 0, 0, 0]
+
+
+def test_recency_and_never_visited_are_on_the_other_leaf_rows_only():
+    table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
+    rows = cs.content_rows(table, pe, visits).rows
+    other = rows[cs.ROLE] == "other_leaf"
+    assert (rows.loc[~other, [cs.SINCE_VISIT, cs.NEVER_X_OTH]] == 0).all().all()
+    assert (rows.loc[other, cs.SINCE_VISIT] >= np.log(2)).all()
+    assert rows.loc[other, cs.NEVER_X_OTH].sum() > 0
+    assert (rows.groupby(cs.UNIT).size() == 9).all()
+
+
+def test_left_patch_marks_the_leaf_arms_of_the_patch_left():
+    # wells 0 (patch 1), 2 (patch 2), 3 (patch 2): visits 1 and 2 left patch 1
+    table, pe, visits = _hand_session([(0, 2.0, 0.05, False), (2, 22.0, 0.05, False)])
+    rows = cs.content_rows(table, pe, visits).rows
+    assert rows.loc[rows[cs.UNIT] == 1, cs.LEFT_PATCH].sum() == 0
+    later = rows[rows[cs.UNIT] == 2]
+    assert later.loc[later[cs.LEFT_PATCH] == 1, cs.ARM].tolist() == [0, 1]
+    # the previous well (2) is in the current patch, not the one left
+    assert later.loc[later[cs.ARM] == 2, cs.ROLE].tolist() == ["previous"]
+
+
+def test_an_arms_reward_history_on_the_rows_is_that_of_the_port_experiences():
+    table, pe, visits = synthetic_sessions(n_visits=40, seed=3)
+    rows = cs.content_rows(table, pe, visits).rows
+    experiences = pe[KEY]
+    for _, row in rows.sample(30, random_state=0).iterrows():
+        v, arm = int(row[cs.VISIT]), int(row[cs.ARM])
+        earlier = experiences[
+            (experiences["port"] == arm) & (experiences["experience_id"] < v)
+        ]
+        coded = np.where(earlier["is_reward"], 0.5, -0.5)[::-1]
+        expected = np.zeros(10)
+        expected[: min(10, coded.size)] = coded[:10]
+        np.testing.assert_array_equal(row[list(cs.ARM_REWARD_LAGS)], expected)
+
+
+def test_clocks_that_disagree_with_the_visit_are_refused():
+    table, pe, visits = _hand_session([(1, 12.0, 0.05, False)])
+    table[cs.ARRIVAL] = table[cs.ARRIVAL] + 0.01
+    with pytest.raises(ValueError, match="clocks disagree"):
+        cs.content_rows(table, pe, visits)
+
+
+def test_an_event_whose_visit_has_no_row_in_the_visit_table_is_refused():
+    table, pe, visits = _hand_session([(1, 12.0, 0.05, False)])
+    with pytest.raises(ValueError, match="no covariate row"):
+        cs.content_rows(table, pe, visits[visits["well_visit_id"] != 1])
+
+
+# --- The design --------------------------------------------------------------------
+
+
+def _unit(seed=4, n_visits=60, swr_share=0.0, keys=(KEY,)):
+    """The No SWR rows of synthetic sessions, by session."""
+    table, pe, visits = synthetic_sessions(
+        keys, n_visits=n_visits, swr_share=swr_share, seed=seed
+    )
+    cohort = cs.content_rows(table, pe, visits)
+    return cohort.kind_rows("No SWR")
+
+
+def test_an_event_level_covariate_without_an_arm_indicator_is_refused():
+    (rows,) = _unit().values()
+    rows = rows.assign(log_time_since_visit_start=0.0, log_time_until_visit_end=0.0)
+    terms = [Category(cs.ARM, tuple(range(9)), 0, "none"), Slope(cs.REWARD, -1.0)]
+    design = build_design(terms, rows, intercept=False, baseline=cs.BASELINE)
+    with pytest.raises(ValueError, match="reward_this_visit"):
+        cs.refuse_event_level_columns(design, rows)
+    # on the current arm's row it is a column of the model
+    terms[1] = Slope(cs.REW_X_CUR, -1.0)
+    design = build_design(terms, rows, intercept=False, baseline=cs.BASELINE)
+    cs.refuse_event_level_columns(design, rows)
+
+
+@pytest.mark.parametrize(
+    "model", [*cs.MODELS, *(m.name for m in cs.LENGTH_ADJUSTED.values())]
+)
+def test_every_model_builds_on_a_synthetic_unit(model):
+    sessions = _unit(n_visits=80)
+    settings = vr.VisitRateSettings()
+    own, _ = cs.unit_rows(sessions, model, settings)
+    rows = pd.concat(list(own.values()), ignore_index=True)
+    design = cs.build_content_design(model, rows, settings)
+    assert design.intercept_column is None
+    assert not any(n.startswith("role[trunk]") for n in design.coef_names)
+
+
+def test_the_length_variant_adds_len_on_each_role_level_and_each_read_slope():
+    names = {
+        t.column
+        for t in cs.model_terms("joint:len", vr.VisitRateSettings())
+        if isinstance(t, Slope)
+    }
+    assert {*cs.LEN_X_ROLE.values()} <= names
+    for column in cs.READ_SLOPES:
+        assert f"{column}_x_len" in names
+    c3 = {
+        t.column
+        for t in cs.model_terms("C3:len", vr.VisitRateSettings())
+        if isinstance(t, Slope)
+    }
+    assert c3 == {cs.REW_X_CUR, *cs.LEN_X_ROLE.values(), f"{cs.REW_X_CUR}_x_len"}
+
+
+# --- The table of models ------------------------------------------------------------
+
+
+def test_the_table_is_the_plans():
+    assert list(cs.MODELS) == [
+        "C0",
+        "C1",
+        "C2",
+        "C3",
+        "C4",
+        "Q-history",
+        "Q-value",
+        "Q-recency",
+        "Q-drift",
+        "Q-uncertainty",
+        "Q-patch-switch",
+        "Q-rule-change",
+        "joint",
+    ]
+    assert cs.BASE == "C4"
+    added = {name: spec.added(cs.MODELS) for name, spec in cs.MODELS.items()}
+    assert added == {
+        "C0": ("arm:session",),
+        "C1": ("role",),
+        "C2": ("s(t_arr, by = cur)",),
+        "C3": ("rew:cur",),
+        "C4": ("s(t_leave, by = cur)",),
+        "Q-history": ("s(log(k), by = R_arm)",),
+        "Q-value": ("value_arm",),
+        "Q-recency": ("s(log(since_visit), by = oth)", "never:oth"),
+        "Q-drift": ("s(trial, by = cur)",),
+        "Q-uncertainty": ("uncert_arm",),
+        "Q-patch-switch": ("s(since_patch_switch, by = left_patch)",),
+        "Q-rule-change": ("s(since_rule_change, by = cur)",),
+        "joint": (
+            "s(log(k), by = R_arm)",
+            "value_arm",
+            "s(log(since_visit), by = oth)",
+            "never:oth",
+            "s(trial, by = cur)",
+            "uncert_arm",
+            "s(since_patch_switch, by = left_patch)",
+            "s(since_rule_change, by = cur)",
+        ),
+    }
+    parents = {name: spec.parent for name, spec in cs.MODELS.items()}
+    assert parents["C0"] is None and parents["Q-uncertainty"] == "Q-drift"
+    assert all(parents[f"C{i}"] == f"C{i - 1}" for i in range(1, 5))
+    for name, spec in cs.MODELS.items():
+        if spec.layer != "base":
+            assert set(cs.MODELS[cs.BASE].terms) <= set(spec.terms), name
+    assert {s.layer for s in cs.MODELS.values()} == {"base", "question", "joint"}
+
+
+def test_every_model_but_c0_has_its_length_variant():
+    assert set(cs.LENGTH_ADJUSTED) == set(cs.MODELS) - {"C0"}
+    for name, variant in cs.LENGTH_ADJUSTED.items():
+        assert variant.name == f"{name}:len" and variant.parent == name
+        assert variant.terms == (*cs.MODELS[name].terms, cs.LEN_KEY)
+    with pytest.raises(ValueError, match="no role level"):
+        cs.length_adjusted("C0")
+
+
+def test_the_role_levels_are_one_per_unit_until_the_fitter_copies_them_per_day():
+    assert cs.ROLE_LEVELS_PER_DAY is False
+
+
+# --- A simulated unit ----------------------------------------------------------------
+
+#: The planted levels, slope and arm effects of the simulated units.
+LEVELS = {"current": 0.8, "previous": 0.4}
+REW_SLOPE = 0.5
+ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
+#: Tolerance in standard errors (99 %).
+Z = 2.576
+
+
+def _planted(rows: pd.DataFrame, settings: vr.VisitRateSettings) -> dict:
+    """The base's planted linear predictor and its arrival curve, centered
+    over the current rows (as the model's curve is)."""
+    role = rows[cs.ROLE].to_numpy()
+    cur = rows[cs.CUR].to_numpy()
+    x = settings.axis(rows[cs.ARRIVAL].to_numpy())
+    raw = 1.5 * np.tanh(x)
+    curve_mean = raw[cur == 1].mean()
+    eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()]
+    eta = eta + LEVELS["current"] * (role == "current")
+    eta = eta + LEVELS["previous"] * (role == "previous")
+    eta = eta + REW_SLOPE * rows[cs.REW_X_CUR].to_numpy()
+    eta = eta + cur * (raw - curve_mean)
+    return {"eta": eta, "curve": lambda t: 1.5 * np.tanh(settings.axis(t)) - curve_mean}
+
+
+def _simulated(eta_of, *, seed=11, n_visits=150, keys=None):
+    """Synthetic sessions with shares drawn under ``eta_of(rows)``."""
+    keys = keys or (KEY, ("a1", "20200101", "04_r2"))
+    sessions = _unit(seed=seed, n_visits=n_visits, keys=keys)
+    rows = pd.concat(list(sessions.values()), ignore_index=True)
+    drawn = draw_shares(rows, eta_of(rows), n_bins=20, seed=seed)
+    return cs.rc.session_rows(drawn)
+
+
+def _within(table: pd.DataFrame, truth: float) -> bool:
+    (row,) = table.itertuples()
+    return abs(row.estimate - truth) <= Z * row.se
+
+
+def test_the_base_recovers_its_planted_levels_slope_and_curve():
+    settings = vr.VisitRateSettings(fit_by="animal")
+    planted = {}
+
+    def eta_of(rows):
+        planted.update(_planted(rows, settings))
+        return planted["eta"]
+
+    sessions = _simulated(eta_of)
+    fit = cs.fit_content_series(sessions, model="C4", kind="No SWR", settings=settings)
+    assert fit.records[0].status == "converged"
+    assert _within(css.unit_estimands(fit, "role_current"), LEVELS["current"])
+    assert _within(css.unit_estimands(fit, "role_previous"), LEVELS["previous"])
+    assert _within(css.unit_estimands(fit, "rew:cur"), REW_SLOPE)
+    curves = css.clock_curves(fit, seed=0)
+    # on the grid where the visits have data (they last 3 to 8 s)
+    arrival = curves[(curves["axis"] == cs.ARRIVAL) & (curves["point"] <= 7.0)]
+    truth = planted["curve"](arrival["point"].to_numpy())
+    inside = (arrival["low"] <= truth) & (truth <= arrival["high"])
+    assert inside.all()
+    # the planted curve is not flat: the band excludes zero somewhere
+    assert ((arrival["low"] > 0) | (arrival["high"] < 0)).any()
+
+
+def test_a_question_model_recovers_its_planted_slope():
+    settings = vr.VisitRateSettings(fit_by="animal")
+    slope = -2.0  # per unit of value, on the leaf rows
+
+    def eta_of(rows):
+        eta = _planted(rows, settings)["eta"]
+        return eta + slope * rows[cs.VALUE_ARM].to_numpy() * rows[cs.LEAF].to_numpy()
+
+    sessions = _simulated(eta_of)
+    fit = cs.fit_content_series(
+        sessions, model="Q-value", kind="No SWR", settings=settings
+    )
+    value = css.unit_estimands(fit, "value_arm", scale="per_raw_unit")
+    assert _within(value, slope)
+    assert _within(css.unit_estimands(fit, "role_current"), LEVELS["current"])
+
+
+@pytest.mark.slow
+def test_the_joint_model_recovers_its_planted_slope_and_levels():
+    settings = vr.VisitRateSettings(fit_by="animal")
+    slope = -2.0
+
+    def eta_of(rows):
+        eta = _planted(rows, settings)["eta"]
+        return eta + slope * rows[cs.VALUE_ARM].to_numpy() * rows[cs.LEAF].to_numpy()
+
+    sessions = _simulated(eta_of)
+    fit = cs.fit_content_series(
+        sessions, model="joint", kind="No SWR", settings=settings
+    )
+    assert fit.records[0].status == "converged"
+    assert _within(css.unit_estimands(fit, "value_arm", scale="per_raw_unit"), slope)
+    assert _within(css.unit_estimands(fit, "role_current"), LEVELS["current"])
+    assert _within(css.unit_estimands(fit, "rew:cur"), REW_SLOPE)
+    # a term with nothing planted: its interval holds zero
+    assert _within(css.unit_estimands(fit, "uncert_arm"), 0.0)
+
+
+def test_the_length_variant_is_read_at_len_zero():
+    settings = vr.VisitRateSettings(fit_by="animal")
+    length_slope = 0.6  # the current level grows with the event's length
+
+    def eta_of(rows):
+        eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()]
+        current = rows[cs.CUR].to_numpy()
+        return eta + current * (LEVELS["current"] + length_slope * rows[cs.LEN])
+
+    sessions = _simulated(eta_of)
+    fit = cs.fit_content_series(
+        sessions, model="C1:len", kind="No SWR", settings=settings
+    )
+    assert _within(css.unit_estimands(fit, "role_current"), LEVELS["current"])
+    record = fit.records[0]
+    column = cs.LEN_X_ROLE["current"]
+    j = record.coef_names.index(column)
+    sd = fit.design_of(record).column_sd(column)  # the column enters per its SD
+    estimate, se = record.coef[j] / sd, np.sqrt(record.vcov[j][j]) / sd
+    assert abs(estimate - length_slope) <= Z * se
