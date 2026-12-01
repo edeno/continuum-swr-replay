@@ -43,12 +43,12 @@ the bound read on the observed path is too small.
 
 **The bins are short against an event, and the bin of a start is cut at it.**
 The design's exposure is the bin's length less the time inside an event of
-either kind, so the at-risk time of the bin that holds a start ends at the
-start (``visit_design.visit_timebins``). Its expected count is then the
+either kind and the dead time after it, so the at-risk time of the bin that
+holds a start ends at the start (``visit_design.visit_timebins``). Its expected count is then the
 integral of the intensity up to the start, and the running sum through that
 bin is the continuous-time rescaled time of the start. Where a bin's at-risk
-time starts after its left edge (``risk_start_s``, the end of an event
-ongoing there), nothing changes: the model's intensity is constant over the
+time starts after its left edge (``risk_start_s``, the end of the dead time
+after an event ongoing there), nothing changes: the model's intensity is constant over the
 bin's at-risk time, so its integral is that intensity times the at-risk
 seconds (the exposure), wherever in the bin they lie. The discrete-time
 correction of Haslinger, Pipa and Brown (2010, Neural Computation
@@ -71,8 +71,8 @@ an event that ends inside the bin of its own start (its at-risk time after
 the end is counted in that start's interval) and a second start in one bin
 (``n_bins_with_two_or_more_starts``), is negligible in these runs: no bin with
 two starts occurred, at 4 per s either. A start with no at-risk time before
-it in its bin (it starts where an event ends, within 1e-5 s) is not counted
-by the design (``visit_design.visit_timebins``): the at-risk time is counted
+it in its bin (it starts where an event's dead time ends, within 1e-5 s) is
+not counted by the design (``visit_design.visit_timebins``): the at-risk time is counted
 but the start is not, so a process with many starts back to back fails the
 check for that reason, not for its intensity. The cohort step counts them
 (``cohort_rows(...).counts["starts_not_at_risk"]``; ``series_checks`` gives

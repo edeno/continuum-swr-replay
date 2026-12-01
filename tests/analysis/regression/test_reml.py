@@ -467,8 +467,12 @@ def test_derivatives_of_the_free_blocks_are_those_of_every_block(
 ) -> None:
     """The derivatives in the log penalties of some blocks only (a search with
     the others held) are the rows and columns of those blocks of the
-    derivatives in every block, to the bit; the Laplace kernel makes the
-    derivative of the information for those blocks only."""
+    derivatives in every block; the Laplace kernel makes the derivative of
+    the information for those blocks only. To the bit on the CPU for every
+    family, and on a GPU for the Poisson, the Bernoulli and the Gaussian; on
+    a GPU the grouped softmax's derivatives, score and fit agree to rounding
+    (a different compiled graph: entries moved by up to 4.4e-16 when
+    measured)."""
     lik, data, blocks = _session(family, 3, seed=11)
     rho = np.array([0.5, 2.0, -1.0])
     every = _score(lik, data, blocks, rho)
@@ -484,10 +488,17 @@ def test_derivatives_of_the_free_blocks_are_those_of_every_block(
     with jax.enable_x64(True):
         some = reml._session_score(lik, data, blocks, rho, None, True, free)
     assert made == ([] if family == "gaussian" else [[0, 2]])
-    np.testing.assert_array_equal(some.gradient, every.gradient[free])
-    np.testing.assert_array_equal(some.hessian, every.hessian[np.ix_(free, free)])
-    assert some.score == every.score
-    np.testing.assert_array_equal(some.fit.beta, every.fit.beta)
+    pairs = [
+        (some.gradient, every.gradient[free]),
+        (some.hessian, every.hessian[np.ix_(free, free)]),
+        (np.array(some.score), np.array(every.score)),
+        (some.fit.beta, every.fit.beta),
+    ]
+    for got, want in pairs:
+        if family == "grouped_softmax" and jax.default_backend() == "gpu":
+            np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
+        else:
+            np.testing.assert_array_equal(got, want)
 
 
 @pytest.mark.parametrize("family", ["poisson", "bernoulli", "grouped_softmax"])

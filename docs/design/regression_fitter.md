@@ -1169,7 +1169,11 @@ the information, `dH(X b_j)` (one product of the size of a Gram each), for the f
 blocks only, and zeros for the held ones. Every other array keeps its `m` blocks, so the
 gradient and Hessian entries of the free blocks are computed by the same operations as
 with every block free, to the bit; the entries of the held blocks are not derivatives and
-are dropped. (Giving the kernel the free blocks' stack alone, `(k, p, p)`, changed the
+are dropped. This holds on the CPU for every family, and on a GPU for the Poisson, the
+Bernoulli and the Gaussian; on a GPU the grouped softmax's free-block derivatives (and the
+fit beside them) agree with those of every block to rounding (a different compiled graph; up
+to 4.4e-16 in the unit test), and the rate series' fits on a GPU are bit-identical
+(simulation). (Giving the kernel the free blocks' stack alone, `(k, p, p)`, changed the
 order of sums in the products over the blocks: the derivatives moved by rounding, and the
 chosen log penalties by up to 6e-6 where the score is flat.) A session's
 `RemlScore.gradient` and `hessian` in such a search are over the free blocks. The

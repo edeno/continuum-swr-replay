@@ -13,7 +13,8 @@ Commands:
 
 - ``plan``: write the run's ``run.json`` (the response, the animals and their
   sessions, the kinds, the models, the units, the settings, the input tables'
-  hashes). The run folder is ``<data root>/replay_content/models_rate_series/
+  hashes, the code: its commit and whether the tree is dirty; a plan of the
+  real response refuses a dirty tree). The run folder is ``<data root>/replay_content/models_rate_series/
   <run id>__response-<real | synthetic-<seed>>`` (``paths.rate_series_root``).
 - ``cohort``: per animal, each session's cohort rows of SWR and of No SWR
   (``visit_rate.cohort_rows`` with ``qvals_table``) and the kind model's rows
@@ -86,7 +87,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation impo
 )
 from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
 from continuum_swr_replay.runs.fit_provenance import (  # noqa: E402
-    git_hash,
     record_inputs,
 )
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
@@ -157,6 +157,14 @@ def make_plan(argv: Sequence[str]) -> Path:
     unknown = sorted(set(args.models) - set(vr.MODELS))
     if unknown:
         raise SystemExit(f"models not in visit_rate.MODELS: {unknown}")
+    code = rs.code_state()
+    if code["dirty"]:
+        if args.response.real:
+            raise SystemExit(
+                "a plan of the real response needs a clean tree: the tree is dirty "
+                "(changed files, or untracked files under src/ or scripts/)"
+            )
+        print("warning: the tree is dirty; the plan records it", file=sys.stderr)
     tables = rs.load_tables()
     keys = sorted(tables.stops)
     if args.max_sessions_per_animal is not None:
@@ -183,7 +191,8 @@ def make_plan(argv: Sequence[str]) -> Path:
         n_draws=args.n_draws,
         inputs=record_inputs(tables.inputs),
         source=tables.source,
-        commit=git_hash(),
+        commit=code["commit"],
+        code=code,
         created_at=datetime.now(UTC).isoformat(),
     )
     run_dir = rs.run_folder(args.run_id, args.response, args.output_root)
@@ -264,9 +273,10 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
 def load_cohort(run_dir: Path, animal: str, kind: str) -> dict:
     """An animal's stored cohort rows of a kind, kept for the next piece."""
     path = rs.cohort_path(run_dir, animal, kind)
-    if _COHORT.get("path") != path:
+    key = (path, path.stat().st_mtime_ns)
+    if _COHORT.get("key") != key:
         _COHORT.clear()
-        _COHORT.update(path=path, value=pd.read_pickle(path))
+        _COHORT.update(key=key, value=pd.read_pickle(path))
     return _COHORT["value"]
 
 
@@ -275,7 +285,9 @@ def prepared_cohort(run_dir: Path, animal: str, kind: str) -> vr.PreparedCohort:
     pieces of one animal that a worker takes one after another (``pieces``
     orders them so) compute each design column once. The cache is dropped
     when the worker moves to another animal. The fits are those of the
-    plain cohort, to the bit (``visit_rate.PreparedCohort``)."""
+    plain cohort, to the bit (``visit_rate.PreparedCohort``); a cohort file
+    written again is read again (:func:`load_cohort`), and its columns are
+    keyed by their values, so nothing of the old file is read for it."""
     if _DESIGNS.get("animal") != animal:
         _DESIGNS.clear()
         _DESIGNS.update(animal=animal, cache=vr.DesignCache())
@@ -314,6 +326,11 @@ def fit_one(
 def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     """One animal's, kind's and model's fits at each unit of the run, the
     animal's first."""
+    rs.require_source(
+        run_dir,
+        rs.Piece("cohort", piece.animal),
+        rs.cohort_path(run_dir, piece.animal, piece.kind),
+    )
     cohort = (
         load_cohort(run_dir, piece.animal, piece.kind)["cohort"]
         if piece.kind == "kind"
@@ -365,20 +382,29 @@ def main(argv: Sequence[str] | None = None) -> None:
         parser.add_argument("--run-dir", type=Path, required=True)
         parser.add_argument("--stage", choices=list(rs.STAGES))
         parser.add_argument("--tag", default="", help="A held-out stage's settings.")
+        parser.add_argument(
+            "--stale-only",
+            action="store_true",
+            help="clear-claims: remove only claims of this host whose process is gone.",
+        )
         args = parser.parse_args(argv)
         if args.command == "manifest":
             record = rs.manifest(args.run_dir)
+            print(f"code of the pieces: {record['code']} (plan: {record['plan_code']})")
             for stage, counts in record["stages"].items():
                 print(
                     f"{stage}: {counts['ok']} ok, {counts['failed']} failed, "
                     f"{counts['not_run']} not run of {counts['planned']}"
                 )
         else:
-            rs.clear_claims(args.run_dir, args.stage, args.tag)
+            removed = rs.clear_claims(
+                args.run_dir, args.stage, args.tag, stale_only=args.stale_only
+            )
+            print(f"claims removed: {removed}")
         return
     args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
     rs.start_stage(args)
-    rs.run_stage(
+    counts = rs.run_stage(
         args.run_dir,
         args.stage,
         lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir),
@@ -386,6 +412,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         overwrite=args.overwrite,
         overwrite_before=args.overwrite_before,
     )
+    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":

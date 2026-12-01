@@ -1494,7 +1494,7 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``).
 
-`Response`, `require_response_allowed`, `synthetic_cohort_rows`, `models_of`, `Plan`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `Piece`, `pieces`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `provenance`, `finished`, `run_stage`, `manifest`, `heldout_tag`, `stage_parser`, `add_heldout_arguments`, `start_stage`
+`Response`, `require_response_allowed`, `synthetic_cohort_rows`, `models_of`, `Plan`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `run_stage`, `manifest`, `heldout_tag`, `stage_parser`, `add_heldout_arguments`, `start_stage`, `exit_on_failure`
 
 ### `scripts/replay_models/rate/assess_rate_series.py`
 
@@ -1616,6 +1616,12 @@ The drop of the rate before leaving that the event rule alone gives.
 
 `bin_rooms`, `event_durations`, `lost_share`, `expected_drop`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
+
+Non-local events of the two kinds drawn forward in time, on the decode's 2 ms grid, with history and a shared risk set.
+
+`Planted`, `band_kernel`, `lognormal_duration`, `quantile_duration`, `draw_events`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/model_checks.py`
 
 Point-process checks of a fitted event-rate model, on a generic bin frame.
@@ -1644,7 +1650,7 @@ The goodness-of-fit checks of a fitted model of the visit rate series.
 
 What a runner of the visit rate series needs beside the models: a fit on disk, and the rows of the kind model from the two kinds' cohort rows.
 
-`save_fit`, `load_fit`, `kind_cohort_from`
+`family_digest`, `save_fit`, `load_fit`, `kind_cohort_from`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 

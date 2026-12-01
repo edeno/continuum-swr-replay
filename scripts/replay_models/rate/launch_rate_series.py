@@ -44,6 +44,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import os
 import shlex
 import subprocess
 import sys
@@ -158,13 +159,15 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
 
 
 def driver(args, plan: rs.Plan) -> str:
-    """The driver script: the stages in order, each stage's workers at once."""
+    """The driver script: the stages in order, each stage's workers at once;
+    it stops (exit status 1, after the manifest) when a worker of a stage ends
+    with an error, so that no later stage reads a failed piece."""
     python = shlex.quote(sys.executable)
     fit = shlex.quote(str(HERE / "fit_rate_series.py"))
     run = shlex.quote(str(args.run_dir))
     lines = [
         "#!/bin/bash",
-        "set -u",
+        "set -eu",
         f"cd {shlex.quote(str(REPO))}",
         f"export PYTHONPATH={shlex.quote(str(REPO / 'src'))}",
     ]
@@ -176,9 +179,20 @@ def driver(args, plan: rs.Plan) -> str:
         )
         lines += [
             f'echo "$(date -Is) stage {stage}"',
-            f"{python} {fit} clear-claims --run-dir {run} --stage {stage} --tag '{tag}'",
-            *worker_commands(args, stage, tag),
-            "wait",
+            f"{python} {fit} clear-claims --run-dir {run} --stage {stage} "
+            f"--tag '{tag}' --stale-only",
+            "pids=()",
+        ]
+        for command in worker_commands(args, stage, tag):
+            lines += [command, "pids+=($!)"]
+        lines += [
+            "failed=0",
+            'for pid in "${pids[@]}"; do wait "$pid" || failed=1; done',
+            'if [ "$failed" = 1 ]; then',
+            f"  {python} {fit} manifest --run-dir {run} || true",
+            f'  echo "$(date -Is) stage {stage} has failed pieces: stopped"',
+            "  exit 1",
+            "fi",
         ]
     lines += [f"{python} {fit} manifest --run-dir {run}", 'echo "$(date -Is) done"']
     return "\n".join(lines) + "\n"
@@ -189,6 +203,22 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.started = datetime.now(UTC).isoformat()
     plan = rs.read_plan(args.run_dir)
     rs.require_response_allowed(plan.parsed_response, args.allow_real_response)
+    gpus = args.gpus or []
+    if len(set(gpus)) != len(gpus):
+        raise SystemExit(f"a card is listed twice: {gpus}")
+    n_workers = max(
+        1 if stage in SINGLE else (len(gpus) or args.workers) for stage in args.stages
+    )
+    wanted = set(
+        range(args.first_core, args.first_core + n_workers * args.cores_per_worker)
+    )
+    missing = sorted(wanted - os.sched_getaffinity(0))
+    if missing:
+        raise SystemExit(
+            f"{n_workers} workers of {args.cores_per_worker} cores from core "
+            f"{args.first_core} need cores this machine does not give this process: "
+            f"{missing[:8]}{' ...' if len(missing) > 8 else ''}"
+        )
     print(f"run {plan.run_id}, response {plan.response}, folder {args.run_dir}")
     if args.gpus:
         print("\n".join(_gpu_check(args.gpus, args.min_free_gib)))

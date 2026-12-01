@@ -6,12 +6,16 @@ unit's design and record, and at a day the animal fit whose penalties it
 holds) is stored whole, so that every reading of
 ``visit_rate_statistics`` runs on a stored fit without a new fit
 (:func:`save_fit`, :func:`load_fit`). The file is a pickle: it holds the
-designs, whose bases and constants the readings need. A pickle names the
-classes by their modules, so a file written before a class moves to another
-module cannot be read after the move; the records are also written as JSON
-lines (:func:`save_fit`), which any later code can read. The family of a
-fit (``visit_rate.RATE_FAMILY``, ``event_kind_model.KIND_FAMILY``) is read
-back as the module's own object, since readers test it by identity.
+designs, whose bases and constants the readings need. The file is a header
+(plain types: the format, the family's name and a digest of its definition)
+and then the fit. A pickle names the classes by their modules, so a file
+written before a class moves to another module cannot be read after the
+move: :func:`load_fit` then refuses it with a message (it does not half-load
+it); the records are also written as JSON lines (:func:`save_fit`), which any
+later code can read. The family of a fit (``visit_rate.RATE_FAMILY``,
+``event_kind_model.KIND_FAMILY``) is read back as the module's own object,
+since readers test it by identity, and only when the code's definition of
+that family has the digest the header recorded (:func:`family_digest`).
 
 The kind model's rows (``event_kind_model.kind_cohort_rows``) are built from
 the stop, event and port tables, by the cohort step of each kind.
@@ -24,6 +28,7 @@ rows of the cohort step it gives exactly what ``kind_cohort_rows`` gives.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import pickle
 from pathlib import Path
@@ -36,10 +41,40 @@ from continuum_swr_replay.tables.io import write_atomically
 from . import event_kind_model as ekm
 from . import visit_rate as vr
 
-__all__ = ["FIT_FORMAT", "kind_cohort_from", "load_fit", "save_fit"]
+__all__ = ["FIT_FORMAT", "family_digest", "kind_cohort_from", "load_fit", "save_fit"]
 
 #: The format of a stored fit; :func:`load_fit` refuses another.
-FIT_FORMAT = 1
+FIT_FORMAT = 2
+
+
+def _qualified(value: object) -> str | None:
+    if value is None:
+        return None
+    return f"{getattr(value, '__module__', '')}.{getattr(value, '__qualname__', '')}"
+
+
+def family_digest(family: vr.SeriesFamily) -> str:
+    """A digest of what defines a family of the series: its name, likelihood,
+    response, offset, kinds, the functions that count and check its rows, its
+    measures and the terms and parent of each of its models."""
+    defined = (
+        family.name,
+        _qualified(type(family.likelihood)),
+        family.response,
+        family.offset,
+        tuple(family.kinds),
+        _qualified(family.axis_counts),
+        tuple(family.axis_measures),
+        tuple(family.history_measures),
+        tuple(sorted(family.past_kind.items())),
+        family.event_count,
+        _qualified(family.check_unit),
+        tuple(
+            (name, tuple(spec.terms), spec.parent)
+            for name, spec in sorted(family.models.items())
+        ),
+    )
+    return hashlib.sha256(repr(defined).encode()).hexdigest()
 
 
 def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
@@ -58,13 +93,15 @@ def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
         record (``FitRecord``'s fields, NaN as null), in the fit's order.
     """
     path = Path(path)
-    payload = {"format": FIT_FORMAT, "fit": fit}
-    write_atomically(
-        path,
-        lambda temporary: temporary.write_bytes(
-            pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL)
-        ),
+    header = {
+        "format": FIT_FORMAT,
+        "family": fit.family.name,
+        "family_digest": family_digest(fit.family),
+    }
+    body = pickle.dumps(header, protocol=pickle.HIGHEST_PROTOCOL) + pickle.dumps(
+        fit, protocol=pickle.HIGHEST_PROTOCOL
     )
+    write_atomically(path, lambda temporary: temporary.write_bytes(body))
     records = path.with_name(f"{path.stem}.records.jsonl")
     text = "".join(
         json.dumps(json_ready(dataclasses.asdict(record)), allow_nan=False) + "\n"
@@ -80,17 +117,35 @@ def load_fit(path: Path) -> vr.VisitRateFit:
     Raises
     ------
     ValueError
-        If the file is not a stored fit of :data:`FIT_FORMAT`.
+        If the file is not a stored fit of :data:`FIT_FORMAT`, its family is
+        unknown or defined otherwise than in the code now
+        (:func:`family_digest`), or a class it names has moved or is gone.
     """
     with open(path, "rb") as handle:
-        payload = pickle.load(handle)
-    if not (
-        isinstance(payload, dict)
-        and payload.get("format") == FIT_FORMAT
-        and isinstance(payload.get("fit"), vr.VisitRateFit)
-    ):
+        header = pickle.load(handle)
+        if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
+            raise ValueError(f"{path} is not a stored fit of format {FIT_FORMAT}")
+        family = _FAMILIES.get(header.get("family"))
+        if family is None:
+            raise ValueError(
+                f"{path}: a fit of an unknown family {header.get('family')!r}"
+            )
+        if header.get("family_digest") != family_digest(family):
+            raise ValueError(
+                f"{path}: the fit's family {family.name!r} is defined otherwise in "
+                "the code now (its digest differs); read it with the code of its "
+                "commit (its provenance), or fit it again"
+            )
+        try:
+            fit = pickle.load(handle)
+        except (ImportError, AttributeError) as error:
+            raise ValueError(
+                f"{path}: a class the fit names has moved or is gone ({error}); read "
+                "it with the code of its commit (its provenance), or fit it again"
+            ) from error
+    if not isinstance(fit, vr.VisitRateFit):
         raise ValueError(f"{path} is not a stored fit of format {FIT_FORMAT}")
-    return _with_module_family(payload["fit"])
+    return _with_module_family(fit)
 
 
 #: The families of the series, by name: a fit read back takes these objects.
