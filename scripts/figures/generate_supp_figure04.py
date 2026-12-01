@@ -13,21 +13,27 @@ marked by a triangle on the axis' edge in the kind's color; a band or an
 animal's line may run past the axis unmarked. The kinds are named above the
 panels with their numbers of events. Nothing is fitted here.
 
-    a — the reward level (rewarded over unrewarded, the model with every
-        term): the reward effect at the center of the reward-by-time curve,
-        an average of the log ratio over the unit's bins. It averages over the
-        whole visit, including its first second, where there are almost no
-        SWR events, so no claim rests on it: Figure 4a draws the curve (the
-        lead's decision D50).
-    b — value, per SD of value over the visits (the value-only model,
+    a — reward on this visit, from the model (rewarded over unrewarded, the
+        model with every term), by the time since arrival: the reward effect
+        curve that was Figure 4a before the lead's decision D51. Figure 4a and
+        b draw the observed rates, with nothing adjusted; the claim that the
+        reward effect holds with the other terms in the model rests on this
+        panel. Under the x axis, a bar in each kind's color marks where the
+        curve rests on events of that kind with and without reward in every
+        animal (``rate_series_panels.mark_support``); outside it the curve
+        rests on the other animals, the time course and the penalty.
+    b — the time course of a visit, from the model, by the time since arrival
+        (the axis from the mean curves' decades, not below 0.001), which was
+        Figure 4b.
+    c — value, per SD of value over the visits (the value-only model,
         ``Q-value``).
-    c — uncertainty, per SD of uncertainty over the visits (the model with
+    d — uncertainty, per SD of uncertainty over the visits (the model with
         every term).
-    d — after a rule change, by the trials since it (the model with every
+    e — after a rule change, by the trials since it (the model with every
         term).
-    e — during a stay in a patch, by the visits since the patch switch (the
+    f — during a stay in a patch, by the visits since the patch switch (the
         model with every term).
-    f — the wells (the model with every term): each animal's level of each
+    g — the wells (the model with every term): each animal's level of each
         well, as the rate ratio against the mean of its wells (``exp`` of
         ``well_level_<well>``), a thin line with a marker per well, No SWR's
         wells then SWR's side by side. No summary over the animals: the docs do not establish that a
@@ -65,6 +71,7 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.rate_series_panels import (
     JOINT,
     cell_axes,
+    decade_ratio_axis,
     draw_both_kinds,
     draw_kind_legend,
     draw_values,
@@ -73,6 +80,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     figure_record,
     grid_figure,
     letter_panels,
+    log_time_axis,
+    mark_support,
     over_animals,
     ratio_axis,
     read_summaries,
@@ -90,14 +99,20 @@ RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
 
 LAYOUT = (
-    ("reward_level", "value", "uncertainty"),
-    ("rule_change", "patch_stay", "wells"),
+    ("reward", "arrival", "value", "uncertainty"),
+    ("rule_change", "patch_stay", "wells", None),
 )
-"""The figure's rows, each its panels left to right; the panels are lettered
-in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
+"""The figure's rows, each its panels left to right, a row of four and a row
+of three, left-aligned (None is an empty cell, so every panel has one
+width); the panels are lettered in reading order. A panel is added by naming
+it in a row and in :data:`DRAW`."""
 
 TABLES = (
     "plain_rates",
+    "reward_effect_curves",
+    over_animals("reward_effect_curves"),
+    "clock_curves",
+    over_animals("clock_curves"),
     "values",
     values_over_animals(VALUE_ONLY),
     values_over_animals(JOINT),
@@ -117,10 +132,32 @@ def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
     return read_summaries(run_dir, TABLES)
 
 
-def draw_reward_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    draw_values(ax, tables, vr.REWARD_KEY, "per_raw_unit", JOINT)
-    ratio_axis(ax, 0.6, 3.2, [0.75, 1, 1.5, 2, 3])
-    set_title(ax, "Reward level\n(averaged over the visit)")
+#: The lowest ratio of panels a and b's axes: the SWR curve of b falls far
+#: below it in the first moments of a visit, where it is marked at the axis'
+#: edge.
+ARRIVAL_FLOOR = 1e-3
+
+
+def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The reward effect curve of each kind on panel b's time axis, a decade
+    axis from the mean curves, and under the x axis where each kind's curve
+    rests on events of that kind with and without reward in every animal
+    (``mark_support``: at least one event in each reward state, ``rew`` 1 and
+    ``rew`` 0, in each animal at the point's cell)."""
+    draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
+    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
+    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
+    mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
+    set_title(ax, "Reward on this visit, model\n(rewarded over unrewarded)")
+
+
+def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The arrival curve of each kind, on a decade axis from the mean curves
+    (not below :data:`ARRIVAL_FLOOR`)."""
+    draw_both_kinds(ax, tables, "clock_curves", "point", term=vr.ARRIVAL_TERM)
+    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
+    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
+    set_title(ax, "Time course of a visit\n(model)")
 
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -156,7 +193,8 @@ def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 DRAW = {
-    "reward_level": draw_reward_level,
+    "reward": draw_reward,
+    "arrival": draw_arrival,
     "value": draw_value,
     "uncertainty": draw_uncertainty,
     "rule_change": draw_rule_change,
