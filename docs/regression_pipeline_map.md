@@ -1518,13 +1518,13 @@ Model-free event-start rates on the three visit clocks, per kind and animal.
 
 Fit the models of the visit rate series, and store the fits.
 
-`plan_parser`, `make_plan`, `cohort_piece`, `simulated_cohort_piece`, `load_cohort`, `prepared_cohort`, `fit_one`, `fit_piece`, `main`
+`plan_parser`, `make_plan`, `cohort_piece`, `simulated_cohort_piece`, `load_cohort`, `prepared_cohort`, `fit_one`, `fit_piece`, `require_collinearity_allowed`, `main`
 
 ### `scripts/replay_models/rate/launch_rate_series.py`
 
 Run the stages of a rate series run in tmux, with many workers.
 
-`parser`, `worker_commands`, `driver`, `main`
+`parser`, `allocator`, `room_needed`, `worker_commands`, `driver`, `main`
 
 ### `scripts/replay_models/rate/read_rate_series.py`
 

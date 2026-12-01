@@ -725,7 +725,9 @@ _DEVICE: dict = {}
 _CURRENT: dict = {}
 
 
-def setup_device(device: str, gpu: int | None, mem_fraction: float) -> dict:
+def setup_device(
+    device: str, gpu: int | None, mem_fraction: float, workers_per_gpu: int = 1
+) -> dict:
     """Put this process's JAX on the CPU or on one GPU, before any fit, and
     check that it is there.
 
@@ -734,7 +736,11 @@ def setup_device(device: str, gpu: int | None, mem_fraction: float) -> dict:
     allowed (pin it with ``taskset`` and set ``OMP_NUM_THREADS`` and the others
     to the same count before it starts: ``launch_rate_series.py`` does). On a
     GPU: one card, ``runs.device.configure_jax_gpu`` (the card ``gpu``, or a
-    free one; ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and a memory fraction).
+    free one; ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and a memory fraction),
+    as one of ``workers_per_gpu`` workers that share the card (one claim slot
+    each; 1 claims the whole card). The record holds ``workers_per_card`` (1
+    on the CPU) and ``allocator`` (``XLA_PYTHON_CLIENT_ALLOCATOR``, or
+    ``"default"``).
 
     Returns
     -------
@@ -759,7 +765,9 @@ def setup_device(device: str, gpu: int | None, mem_fraction: float) -> dict:
     else:
         os.environ["JAX_PLATFORMS"] = "cuda"
         jax.config.update("jax_platforms", "cuda")
-        record = configure_jax_gpu(gpu=gpu, mem_fraction=mem_fraction)
+        record = configure_jax_gpu(
+            gpu=gpu, mem_fraction=mem_fraction, slots=workers_per_gpu
+        )
     backend = jax.default_backend()
     if backend != device:
         raise SystemExit(
@@ -775,6 +783,8 @@ def setup_device(device: str, gpu: int | None, mem_fraction: float) -> dict:
             for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
         },
         "host": os.uname().nodename,
+        "workers_per_card": workers_per_gpu if device == "gpu" else 1,
+        "allocator": os.environ.get("XLA_PYTHON_CLIENT_ALLOCATOR", "default"),
     }
     _DEVICE.clear()
     _DEVICE.update(record)
@@ -1040,6 +1050,7 @@ def run_stage(
     overwrite: bool = False,
     overwrite_before: str | None = None,
     tag: str = "",
+    options: Mapping | None = None,
 ) -> dict[str, int]:
     """Run each piece of a stage that is not finished and that no other
     worker holds; record each piece's status.
@@ -1068,6 +1079,9 @@ def run_stage(
     tag : str
         The settings of a stage that can run with several (its status and
         claims are kept apart by it).
+    options : mapping, optional
+        The stage's options that change what a piece stores (the fit stage's
+        ``collinearity``), recorded in each piece's status (``options``).
 
     Returns
     -------
@@ -1108,6 +1122,7 @@ def run_stage(
             "code": code,
             "commit": code["commit"],
             "response": plan.response,
+            "options": dict(options or {}),
         }
         _CURRENT.clear()
         _CURRENT.update(
@@ -1237,6 +1252,13 @@ def stage_parser(description: str, stages: Sequence[str]) -> argparse.ArgumentPa
         help="With --device gpu: the share of the card JAX may take.",
     )
     parser.add_argument(
+        "--workers-per-gpu",
+        type=int,
+        default=1,
+        help="With --device gpu: the workers that share the card (one claim slot "
+        "each; launch_rate_series.py sets it).",
+    )
+    parser.add_argument(
         ALLOW_REAL,
         action="store_true",
         help="Allow a run whose response is the real event starts.",
@@ -1278,7 +1300,7 @@ def start_stage(args: argparse.Namespace) -> Plan:
     plan = read_plan(args.run_dir)
     require_response_allowed(plan.parsed_response, args.allow_real_response)
     require_code(plan, code_state())
-    setup_device(args.device, args.gpu, args.mem_fraction)
+    setup_device(args.device, args.gpu, args.mem_fraction, args.workers_per_gpu)
     return plan
 
 
