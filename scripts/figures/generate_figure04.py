@@ -17,10 +17,14 @@ with each kind's number of events in the series' rows (``plain_rates``).
         drop, ``event_rule_drop.drop_over_animals``).
     d — reward on earlier visits, by visits back.
     e — over the session, by the visit number.
-    f — after an event of the same kind, by the time since it.
-    g — after an event of the other kind, by the time since it.
+    f — after a SWR event, by the time since its end: the SWR rate (the SWR
+        model's same-kind history curve) and the No SWR rate (the No SWR
+        model's other-kind curve).
+    g — after a No SWR event: the No SWR rate (same kind) and the SWR rate
+        (other kind).
     h — the kind of the next event: the odds that an event is a SWR event (the
-        kind model) after a No SWR event and after a SWR event.
+        kind model) after a SWR event and after a No SWR event, the ratio of
+        the two curves of f and of g.
 
 The run is :data:`paths.RATE_SERIES_RUN`; the figure saves beside itself what
 it read (``figure04.provenance.json``). The change of the time course with
@@ -86,7 +90,7 @@ set_publication_style()
 
 LAYOUT = (
     ("reward", "arrival", "leaving", "reward_history"),
-    ("drift", "same_kind", "other_kind", "next_kind"),
+    ("drift", "after_swr", "after_no_swr", "next_kind"),
 )
 """The figure's rows, each its panels left to right; the panels are lettered
 in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
@@ -153,21 +157,21 @@ def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
             ls=DROP_DASH,
             gid=f"{kind}|event rule",
         )
-    # named in the panel's empty lower left corner, as Figure 3f names its
-    # line of even content in the panel
+    # named in the room above the curves, as Figure 3f names its line of even
+    # content in the panel
     ax.text(
-        0.03,
-        0.04,
-        "Dashed: event rule alone",
+        0.98,
+        0.98,
+        "Dashed: event\nrule alone",
         transform=ax.transAxes,
-        ha="left",
-        va="bottom",
+        ha="right",
+        va="top",
         color=REFERENCE_COLOR,
         fontsize=SMALL_SIZE,
     )
     log_time_axis(ax, 0.01, 3, [0.01, 0.1, 1], "Time until leaving (s)")
     ax.invert_xaxis()
-    ratio_axis(ax, 0.03, 3, [0.03, 0.1, 0.3, 1, 3])
+    ratio_axis(ax, 0.03, 8, [0.03, 0.1, 0.3, 1, 3])
     set_title(ax, "Before leaving")
 
 
@@ -187,25 +191,53 @@ def draw_drift(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Over the session")
 
 
-def draw_history(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
-    """After an event of the ``past`` kind (``"same"`` or ``"other"``)."""
-    draw_both_kinds(ax, tables, "history_curves", "lag_s", past_kind=past)
-    log_time_axis(ax, *HISTORY_TIME, f"Time since a past event\nof the {past} kind (s)")
+HISTORY_XLABEL = "Time since the past\nevent's end (s)"
+"""The x label of the event history panels: the lag runs from a past event's
+end to the bin's first at-risk instant (``docs/rate_series.md``, "The event
+history")."""
+
+KIND_ORDER = ("SWR", "No SWR")
+"""The past kinds in panel order: f after a SWR event, g after a No SWR event,
+and h's curves in the same order."""
+
+
+def draw_after(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
+    """After a past event of the kind ``past``: the rate of each kind, its own
+    model's history curve of the past kind (the same-kind curve of ``past``'s
+    model, the other-kind curve of the other model), No SWR then SWR."""
+    for kind, color in KINDS.items():
+        draw_curve(
+            ax,
+            tables,
+            "history_curves",
+            "lag_s",
+            kind,
+            color,
+            past_kind="same" if kind == past else "other",
+        )
+    log_time_axis(ax, *HISTORY_TIME, HISTORY_XLABEL)
     ratio_axis(ax, *HISTORY_RATIO)
-    set_title(ax, f"After an event of the {past} kind")
+    set_title(ax, f"After a {past} event")
 
 
 def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """The kind model's odds of a SWR event after an event of each kind, in
-    the past event's color."""
-    for past, color in KINDS.items():
+    """The kind model's odds of a SWR event after a SWR event and after a No
+    SWR event (the ratio of the two curves of f and of g), in the past event's
+    color, named in the panel in that order."""
+    for past in KIND_ORDER:
         draw_curve(
-            ax, tables, "history_curves", "lag_s", KIND_MODEL, color, past_kind=past
+            ax,
+            tables,
+            "history_curves",
+            "lag_s",
+            KIND_MODEL,
+            KINDS[past],
+            past_kind=past,
         )
-    log_time_axis(ax, *HISTORY_TIME, "Time since a past event (s)")
+    log_time_axis(ax, *HISTORY_TIME, HISTORY_XLABEL)
     ratio_axis(ax, *HISTORY_RATIO, "Odds ratio of\na SWR event")
     set_title(ax, "Kind of the next event")
-    name_kinds(ax, {kind: f"After {kind}" for kind in KINDS}, 0.5, 0.22)
+    name_kinds(ax, {past: f"After {past}" for past in KIND_ORDER}, 0.42, 0.98)
 
 
 DRAW = {
@@ -214,8 +246,8 @@ DRAW = {
     "leaving": draw_leaving,
     "reward_history": draw_reward_history,
     "drift": draw_drift,
-    "same_kind": lambda ax, tables: draw_history(ax, tables, "same"),
-    "other_kind": lambda ax, tables: draw_history(ax, tables, "other"),
+    "after_swr": lambda ax, tables: draw_after(ax, tables, "SWR"),
+    "after_no_swr": lambda ax, tables: draw_after(ax, tables, "No SWR"),
     "next_kind": draw_next_kind,
 }
 """Each panel's drawing."""

@@ -106,8 +106,6 @@ def test_the_reward_panel_draws_each_animal_and_the_summary(drawn, tables):
         ("leaving", "clock_curves", "point", {"term": vr.LEAVING_TERM}),
         ("reward_history", "lag_curves", "lag", {}),
         ("drift", "drift_curves", "point", {}),
-        ("same_kind", "history_curves", "lag_s", {"past_kind": "same"}),
-        ("other_kind", "history_curves", "lag_s", {"past_kind": "other"}),
     ],
 )
 def test_a_curve_panel_draws_both_kinds_of_the_model_with_every_term(
@@ -121,6 +119,31 @@ def test_a_curve_panel_draws_both_kinds_of_the_model_with_every_term(
         )
 
 
+@pytest.mark.parametrize(
+    ("panel", "past", "curves"),
+    [
+        ("after_swr", "SWR", {"SWR": "same", "No SWR": "other"}),
+        ("after_no_swr", "No SWR", {"No SWR": "same", "SWR": "other"}),
+    ],
+)
+def test_the_history_panels_are_grouped_by_the_past_event(
+    drawn, tables, panel, past, curves
+):
+    """f, after a SWR event: the SWR model's same-kind curve and the No SWR
+    model's other-kind curve; g, after a No SWR event: the No SWR model's
+    same-kind curve and the SWR model's other-kind curve. Each kind's lines
+    are those rows exactly (``assert_curve``), and no other curve is drawn."""
+    ax = _ax(drawn, panel)
+    for kind, past_kind in curves.items():
+        assert_curve(ax, tables, "history_curves", "lag_s", kind, past_kind=past_kind)
+    assert {line.get_gid().split("|")[0] for line in ax.lines if line.get_gid()} == {
+        "SWR",
+        "No SWR",
+    }
+    assert ax.get_title() == f"After a {past} event"
+    assert ax.get_xlabel() == "Time since the past\nevent's end (s)"
+
+
 def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
     """The dashed line of each kind is ``exp`` of the mean over the animals of
     their centered drops (made up as ``-(i + 1)(k + 1) x``: the mean over
@@ -132,7 +155,7 @@ def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
         x = np.asarray(line.get_xdata())
         np.testing.assert_allclose(line.get_ydata(), np.exp(-2 * (k + 1) * x))
         assert len(x) == 8
-    assert "Dashed: event rule alone" in [t.get_text() for t in ax.texts]
+    assert "Dashed: event\nrule alone" in [t.get_text() for t in ax.texts]
 
 
 def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
@@ -153,8 +176,8 @@ def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
         np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
     assert ax.get_ylabel() == "Odds ratio of\na SWR event"
     assert [t.get_text() for t in ax.texts] == [
-        "After No SWR",
         "After SWR",
+        "After No SWR",
     ]
 
 

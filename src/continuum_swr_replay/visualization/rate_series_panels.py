@@ -433,19 +433,19 @@ def set_title(ax: Axes, title: str) -> None:
 
 
 def name_kinds(ax: Axes, names: Mapping[str, str], x: float, top: float) -> None:
-    """Each kind's ``names[kind]`` in its color, No SWR then SWR, one under
-    the other from ``top`` down, at ``x`` (axes fractions, left aligned), as
+    """Each kind's ``names[kind]`` in its color, in ``names``' order, one
+    under the other from ``top`` down, at ``x`` (axes fractions, left aligned), as
     ``heldout_gain_panels.name_groups`` names the groups."""
-    for k, (kind, color) in enumerate(KINDS.items()):
+    for k, (kind, name) in enumerate(names.items()):
         ax.text(
             x,
             top - 0.1 * k,
-            names[kind],
+            name,
             transform=ax.transAxes,
             ha="left",
             va="top",
             fontsize=SMALL_SIZE,
-            color=readable_text_color(color),
+            color=readable_text_color(KINDS[kind]),
         )
 
 
