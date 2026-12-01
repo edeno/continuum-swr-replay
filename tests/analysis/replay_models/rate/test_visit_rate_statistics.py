@@ -1445,3 +1445,101 @@ def test_a_planted_value_slope_in_rewarded_time_is_recovered() -> None:
     assert abs(z.mean()) < 3 / np.sqrt(len(z)), z.mean()
     for name in (vr.VALUE, vr.REW_X_VALUE):
         assert (rewarded_slope["se"] < read[name]["se"]).all(), name
+
+
+#: The three numbers of the value part (D43), each on the value's scales.
+THREE = ("value_in_rewarded_time", "value_in_unrewarded_time")
+DIFFERENCE_ID = "value_rewarded_less_unrewarded"
+
+
+def test_the_three_value_numbers_are_one_set_on_every_scale() -> None:
+    """With the coefficients of the hand case (a = 0.4, b = -0.3 per SD of
+    their own columns, var 0.04 and 0.09, cov -0.05): on every scale the
+    slope in rewarded time is the slope in unrewarded time plus their
+    difference; per raw unit of value the slope in unrewarded time is
+    ``a / sd_v`` (variance ``0.04 / sd_v^2``) and the difference ``b / sd_p``
+    (variance ``0.09 / sd_p^2``), each times ``sd_v`` per SD over the bins
+    and times the visits' SD per SD over the visits; the slope in unrewarded
+    time is the value's own reading (simulation rows)."""
+    cohort = _value_cohort(seed=91)
+    fit = vr.fit_visit_rate(
+        cohort, model=vr.on_b4("Q-surprise"), kind="SWR", settings=VALUE_SETTINGS
+    )
+    a, b = 0.4, -0.3
+    fit = _with_coefficients(
+        fit,
+        {vr.VALUE: a, vr.REW_X_VALUE: b},
+        {
+            (vr.VALUE, vr.VALUE): 0.04,
+            (vr.REW_X_VALUE, vr.REW_X_VALUE): 0.09,
+            (vr.VALUE, vr.REW_X_VALUE): -0.05,
+        },
+    )
+    rows = pd.concat([c.rows for c in cohort.values()], ignore_index=True)
+    visits = rows.drop_duplicates(["epoch", "well_visit_id"])[vr.VALUE]
+    product = rows[vr.REWARD] * (rows[vr.VALUE] - visits.mean())
+    sd_v, sd_p = rows[vr.VALUE].std(ddof=0), product.std(ddof=0)
+    for scale, factor in (
+        ("per_raw_unit", 1.0),
+        ("per_bin_sd", sd_v),
+        ("per_visit_sd", visits.std(ddof=0)),
+    ):
+        read = {
+            name: unit_estimands(fit, name, scale=scale).iloc[0]
+            for name in (*THREE, DIFFERENCE_ID, vr.VALUE)
+        }
+        rewarded, unrewarded, difference = (read[n] for n in (*THREE, DIFFERENCE_ID))
+        assert rewarded["estimate"] == pytest.approx(
+            unrewarded["estimate"] + difference["estimate"], rel=1e-12
+        ), scale
+        assert unrewarded["estimate"] == pytest.approx(a / sd_v * factor, rel=1e-10)
+        assert unrewarded["variance"] == pytest.approx(
+            0.04 / sd_v**2 * factor**2, rel=1e-10
+        )
+        assert difference["estimate"] == pytest.approx(b / sd_p * factor, rel=1e-10)
+        assert difference["variance"] == pytest.approx(
+            0.09 / sd_p**2 * factor**2, rel=1e-10
+        )
+        for column in ("estimate", "variance", "se", "why_no_value"):
+            assert unrewarded[column] == read[vr.VALUE][column], (scale, column)
+        assert (difference["why_no_value"], unrewarded["why_no_value"]) == ("", "")
+    other = vr.fit_visit_rate(
+        _value_cohort(seed=92),
+        model=vr.on_b4("Q-value"),
+        kind="SWR",
+        settings=VALUE_SETTINGS,
+    )
+    for name in (THREE[1], DIFFERENCE_ID):
+        with pytest.raises(ValueError, match="one slope for all time"):
+            unit_estimands(other, name)
+
+
+def test_a_planted_value_slope_in_rewarded_time_where_the_sds_differ() -> None:
+    """A reward share near one half (each visit rewarded with chance 0.5), so
+    that the product's SD over the bins is clearly not the value's; planted
+    ``a`` = 1 and ``b`` = -3 per raw unit of value. The three numbers recover
+    ``a + b``, ``a`` and ``b`` within 3 SE per raw unit of value; a sum that
+    added the fitted per-SD coefficients without taking the product to the
+    value's SD would miss ``a + b`` by ``b (1 - sd_p / sd_v)``, more than 4
+    SE here (simulation)."""
+    a, b = 1.0, -3.0
+    cohort = _value_cohort(
+        seed=96,
+        effect=lambda r: (a + b * r[vr.REWARD]) * (r[vr.VALUE] - 0.5),
+        p_reward=0.5,
+    )
+    fit = vr.fit_visit_rate(
+        cohort, model=vr.on_b4("Q-surprise"), kind="SWR", settings=VALUE_SETTINGS
+    )
+    (record,) = fit.records
+    assert record.status == CONVERGED
+    design = fit.design_of(record)
+    ratio = design.column_sd(vr.REW_X_VALUE) / design.column_sd(vr.VALUE)
+    assert abs(1.0 - ratio) > 0.2, ratio
+    read = {
+        name: unit_estimands(fit, name, scale="per_raw_unit").iloc[0]
+        for name in (*THREE, DIFFERENCE_ID)
+    }
+    for name, truth in zip((*THREE, DIFFERENCE_ID), (a + b, a, b), strict=True):
+        assert abs(read[name]["estimate"] - truth) < 3 * read[name]["se"], name
+    assert abs(b * (1.0 - ratio)) > 4 * read[THREE[0]]["se"]

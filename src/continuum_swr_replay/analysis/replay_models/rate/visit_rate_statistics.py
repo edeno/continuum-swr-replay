@@ -182,6 +182,8 @@ __all__ = [
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
     "VALUE_IN_REWARDED_TIME",
+    "VALUE_IN_UNREWARDED_TIME",
+    "VALUE_REWARDED_LESS_UNREWARDED",
     "axis_count_table",
     "clock_curves",
     "count_effect_curves",
@@ -206,15 +208,25 @@ REWARD_ESTIMAND = "rew"
 #: unit of value. The value's reading is ``a`` (the slope in unrewarded
 #: time), the product's ``b`` (their difference).
 VALUE_IN_REWARDED_TIME = "value_in_rewarded_time"
+#: The estimand id of the value slope in unrewarded time, ``a``, on the
+#: value's scales: in a model with both terms, the same numbers as its
+#: ``value`` rows.
+VALUE_IN_UNREWARDED_TIME = "value_in_unrewarded_time"
+#: The estimand id of the value slope in rewarded time less that in
+#: unrewarded time, ``b``, on the value's scales (per unit of value; the
+#: ``rew:value`` rows are per unit of the product).
+VALUE_REWARDED_LESS_UNREWARDED = "value_rewarded_less_unrewarded"
 
 #: Each simple coefficient that is read (``visit_rate.READ_SLOPES``): its
-#: estimand id -> its column and the key of its term in the series. The value
-#: slope in rewarded time (:data:`VALUE_IN_REWARDED_TIME`) is the sum of the
-#: coefficients of :data:`_SUMMED` on the value's scale: its column is the
-#: value (the column whose unit and SD it is read in) and its term
-#: ``rew:value``, which every model that has it builds beside ``value``. A
-#: model with ``value`` but without ``rew:value`` (``Q-value``) has no such
-#: reading: its value slope is one slope for all time, read as ``value``.
+#: estimand id -> its column and the key of its term in the series. The three
+#: numbers of the value part (D43: the value slope in rewarded time, in
+#: unrewarded time and their difference) are read on the value's scales from
+#: the coefficients of :data:`_SUMMED`: their column is the value (the column
+#: whose unit and SD they are read in) and their term ``rew:value``, which
+#: every model that has it builds beside ``value``; on every scale the first
+#: is the second plus the third. A model with ``value`` but without
+#: ``rew:value`` (``Q-value``) has none of them: its value slope is one slope
+#: for all time, read as ``value``.
 ESTIMANDS: dict[str, tuple[str, str]] = {
     REWARD_ESTIMAND: (REWARD, REWARD_KEY),
     VALUE: (VALUE, VALUE_KEY),
@@ -222,13 +234,18 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
     **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
     VALUE_IN_REWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
+    VALUE_IN_UNREWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
+    VALUE_REWARDED_LESS_UNREWARDED: (VALUE, REW_X_VALUE_KEY),
 }
 
-#: The readings that are a sum of coefficients: estimand id -> each summed
-#: coefficient's column and the key of its term. Each coefficient is taken to
-#: the unit of the estimand's column (:data:`ESTIMANDS`) before the sum.
+#: The readings of coefficients on another column's scale: estimand id ->
+#: each coefficient's column and the key of its term. Each coefficient is
+#: taken to the unit of the estimand's column (:data:`ESTIMANDS`), and the
+#: reading is their sum.
 _SUMMED: dict[str, tuple[tuple[str, str], ...]] = {
     VALUE_IN_REWARDED_TIME: ((VALUE, VALUE_KEY), (REW_X_VALUE, REW_X_VALUE_KEY)),
+    VALUE_IN_UNREWARDED_TIME: ((VALUE, VALUE_KEY),),
+    VALUE_REWARDED_LESS_UNREWARDED: ((REW_X_VALUE, REW_X_VALUE_KEY),),
 }
 
 #: The scales a simple coefficient is read on (``visit_rate.slope_readings``):
@@ -455,7 +472,7 @@ def _estimand(fit: VisitRateFit, estimand: str) -> str:
             why = (
                 f": without {REW_X_VALUE_KEY} its value slope is one slope for all "
                 f"time, read as {VALUE}"
-                if estimand == VALUE_IN_REWARDED_TIME
+                if estimand in _SUMMED
                 else ""
             )
             raise ValueError(f"model {fit.model} has no coefficient of {key}{why}")
@@ -526,10 +543,14 @@ def unit_estimands(
         effect over the unit's rewarded rows), value (in a model with
         ``rew:value``, the value slope in unrewarded time), uncertainty,
         ``rew:value`` (the value slope in rewarded time less that in
-        unrewarded time), a level after a change, or
-        :data:`VALUE_IN_REWARDED_TIME`, the value slope in rewarded time
-        ``a + b`` (``a`` the value's coefficient, ``b`` the product's; only
-        in a model with both).
+        unrewarded time), a level after a change, or one of the three
+        numbers of the value part, only in a model with both terms and each
+        on the value's scales: :data:`VALUE_IN_REWARDED_TIME`, the value
+        slope in rewarded time ``a + b`` (``a`` the value's coefficient,
+        ``b`` the product's); :data:`VALUE_IN_UNREWARDED_TIME`, ``a`` (the
+        ``value`` rows' numbers); :data:`VALUE_REWARDED_LESS_UNREWARDED`,
+        ``b`` per unit of value. On every scale the first is the second plus
+        the third.
     scale : str
         One of :data:`SCALES` (default: the fitted coefficient). For ``rew``
         and the levels (0/1 columns) the first two are the same, and there
@@ -542,9 +563,11 @@ def unit_estimands(
         value ``a / sd_v + b / sd_p``, and
         per SD of the value over the unit's visits (the raw slope times that
         SD). Its variance is ``w' V w`` over the two coefficients, the
-        covariance of ``a`` and ``b`` included. Per SD it is not the sum of
-        the value's and the product's readings per SD: the product's is per
-        SD of the product.
+        covariance of ``a`` and ``b`` included. The difference is read the
+        same way with ``a`` left out: ``b sd_v / sd_p`` per SD of the value
+        over the bins, ``b / sd_p`` per raw unit, the raw slope times the
+        value's visit SD per SD over the visits. Per SD the ``rew:value``
+        reading is per SD of the product, so it is not this difference.
 
     Returns
     -------

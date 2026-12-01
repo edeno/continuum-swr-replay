@@ -555,6 +555,22 @@ def test_the_kind_model_reads_the_value_slope_in_rewarded_time() -> None:
     ):
         assert read[scale]["estimate"] == pytest.approx(raw["estimate"] * factor)
         assert read[scale]["se"] == pytest.approx(raw["se"] * factor)
+    # the variance by hand: w' V w over the two coefficients, per raw unit
+    names = [vr.VALUE, vr.REW_X_VALUE]
+    j = [record.coef_names.index(n) for n in names]
+    w = np.array([1.0 / design.column_sd(n) for n in names])
+    V = np.asarray(record.vcov, dtype=float)[np.ix_(j, j)]
+    assert V[0, 1] != 0.0
+    assert raw["variance"] == pytest.approx(w @ V @ w, rel=1e-10)
+    # the three numbers of the value part are one set on every scale
+    for scale in vst.SCALES:
+        unrewarded, difference = (
+            unit_estimands(fit, n, scale=scale).iloc[0]
+            for n in ("value_in_unrewarded_time", "value_rewarded_less_unrewarded")
+        )
+        assert read[scale]["estimate"] == pytest.approx(
+            unrewarded["estimate"] + difference["estimate"], rel=1e-12
+        )
 
 
 @pytest.mark.slow

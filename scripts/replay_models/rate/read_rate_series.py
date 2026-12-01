@@ -10,7 +10,9 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   status, ``no_fit``, rows, events, penalties, edf), ``axis_counts``
   (``axis_count_table``), ``values`` (``unit_estimands`` of every simple
   coefficient the model has, on every scale of ``SCALES``; with ``rew:value``
-  also the value slope in rewarded time, ``VALUE_IN_REWARDED_TIME``), and each curve
+  also the value slope in rewarded time, in unrewarded time and their
+  difference on the value's scales, ``VALUE_IN_REWARDED_TIME``,
+  ``VALUE_IN_UNREWARDED_TIME``, ``VALUE_REWARDED_LESS_UNREWARDED``), and each curve
   table the model has: ``clock_curves``, ``reward_effect_curves``,
   ``lag_curves``, ``history_curves``, ``drift_curves``,
   ``count_effect_curves_<count>``. Every table has ``why_no_value``; the kind

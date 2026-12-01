@@ -111,7 +111,11 @@ from .visit_covariates import (
     UNCERTAINTY,
     VALUE,
 )
-from .visit_rate_statistics import VALUE_IN_REWARDED_TIME
+from .visit_rate_statistics import (
+    VALUE_IN_REWARDED_TIME,
+    VALUE_IN_UNREWARDED_TIME,
+    VALUE_REWARDED_LESS_UNREWARDED,
+)
 
 __all__ = [
     "BASE_LOG_RATE",
@@ -831,6 +835,13 @@ def _truth_rows(
         [np.nan],
         [slope(vr.VALUE_KEY) + slope(vr.REW_X_VALUE_KEY)],
     )
+    add("values", VALUE_IN_UNREWARDED_TIME, [np.nan], [slope(vr.VALUE_KEY)])
+    add(
+        "values",
+        VALUE_REWARDED_LESS_UNREWARDED,
+        [np.nan],
+        [slope(vr.REW_X_VALUE_KEY)],
+    )
     grid = vr.clock_grid(vr.ARRIVAL, settings)
     add("reward_effect_curves", vr.REWARD_EFFECT_TERM, grid, np.full(grid.size, rew))
     lags = np.asarray(vr.LAGS, dtype=float)
@@ -925,8 +936,11 @@ def truth_table(
       and the value slope in rewarded time (``visit_rate_statistics.
       VALUE_IN_REWARDED_TIME``: the planted value slope plus the planted
       ``rew:value`` slope, per raw unit of value; 0 where neither is
-      planted); ``rew`` is the reward effect at the unit's mean value; a
-      level after a change is the mean of its planted curve over the unit's
+      planted), with the value slope in unrewarded time (the planted value
+      slope, ``VALUE_IN_UNREWARDED_TIME``) and their difference (the
+      planted ``rew:value`` slope, ``VALUE_REWARDED_LESS_UNREWARDED``);
+      ``rew`` is the reward effect at the unit's mean value; a level after a
+      change is the mean of its planted curve over the unit's
       bins where the curve applies (each bin once, as the curve is
       centered).
     - ``reward_effect_curves``: the reward effect at each time since arrival

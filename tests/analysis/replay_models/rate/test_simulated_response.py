@@ -428,6 +428,13 @@ def test_the_value_slope_in_rewarded_time_has_its_truth():
             assert got == pytest.approx(
                 _value(truth, VALUE, kind) + _value(truth, vr.REW_X_VALUE, kind)
             )
+        for kind in (*KINDS, vr.KIND_GIVEN_AN_EVENT):
+            assert _value(truth, "value_in_unrewarded_time", kind) == _value(
+                truth, VALUE, kind
+            )
+            assert _value(truth, "value_rewarded_less_unrewarded", kind) == _value(
+                truth, vr.REW_X_VALUE, kind
+            )
         swr, no_swr = (_value(truth, VALUE_IN_REWARDED_TIME, k) for k in KINDS)
         kind_model = _value(truth, VALUE_IN_REWARDED_TIME, vr.KIND_GIVEN_AN_EVENT)
         assert kind_model == pytest.approx(swr - no_swr), name

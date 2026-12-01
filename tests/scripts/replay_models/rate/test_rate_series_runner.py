@@ -549,6 +549,12 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
 
 #: The estimand id of the value slope in rewarded time.
 VALUE_IN_REWARDED_TIME = "value_in_rewarded_time"
+#: The three numbers of the value part on the value's scales (D43).
+ON_VALUE_SCALES = (
+    VALUE_IN_REWARDED_TIME,
+    "value_in_unrewarded_time",
+    "value_rewarded_less_unrewarded",
+)
 
 
 @pytest.fixture(scope="module")
@@ -583,7 +589,7 @@ def test_the_stored_value_readings_keep_their_names_and_numbers(value_fits):
     ):
         fit = value_fits[model]
         values = read_script.reading_tables(fit, 0)["values"]
-        old = values[values["estimand_id"] != VALUE_IN_REWARDED_TIME]
+        old = values[~values["estimand_id"].isin(ON_VALUE_SCALES)]
         ids = {vst.REWARD_ESTIMAND if c == vr.REWARD else c for c in columns}
         assert list(old["estimand_id"].drop_duplicates()) == [
             e for e in vst.ESTIMANDS if e in ids
@@ -606,10 +612,11 @@ def test_the_stored_value_readings_keep_their_names_and_numbers(value_fits):
 
 
 def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
-    """Q-surprise stores the value slope in rewarded time on every scale and
-    the summary over the animals reads it for each kind and their difference;
-    Q-value, whose value slope is one slope for all time, stores none
-    (simulation)."""
+    """Q-surprise stores the three numbers of the value part (the value slope
+    in rewarded time, in unrewarded time, their difference) on every scale
+    and the summary over the animals reads them for each kind and their
+    difference; Q-value, whose value slope is one slope for all time, stores
+    none (simulation)."""
     from types import SimpleNamespace
 
     from continuum_swr_replay.analysis.replay_models.rate import (
@@ -620,11 +627,13 @@ def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
         model: read_script.reading_tables(fit, 0)["values"]
         for model, fit in value_fits.items()
     }
-    assert VALUE_IN_REWARDED_TIME not in set(stored["Q-value"]["estimand_id"])
+    assert not set(ON_VALUE_SCALES) & set(stored["Q-value"]["estimand_id"])
     new = stored["Q-surprise"][
-        stored["Q-surprise"]["estimand_id"] == VALUE_IN_REWARDED_TIME
+        stored["Q-surprise"]["estimand_id"].isin(ON_VALUE_SCALES)
     ]
-    assert list(new["scale"]) == list(vst.SCALES)
+    assert list(zip(new["estimand_id"], new["scale"], strict=True)) == [
+        (e, s) for e in ON_VALUE_SCALES for s in vst.SCALES
+    ]
     assert np.isfinite(new["estimate"]).all() and (new["why_no_value"] == "").all()
     values = stored["Q-surprise"]
     both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
@@ -634,5 +643,5 @@ def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
     assert not errors
     (name,) = [n for n in made if n.startswith("values__over_animals__")]
     summary = made[name]
-    rows = summary[summary["estimand_id"] == VALUE_IN_REWARDED_TIME]
-    assert len(rows) == len(vst.SCALES) * 3
+    rows = summary[summary["estimand_id"].isin(ON_VALUE_SCALES)]
+    assert len(rows) == len(ON_VALUE_SCALES) * len(vst.SCALES) * 3
