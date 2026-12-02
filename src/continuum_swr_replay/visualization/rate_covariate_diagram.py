@@ -20,6 +20,13 @@ probability and the ripple power, which the event starts below come from.
 All tracks share one real time axis, in seconds from the stretch's first
 poke-in, and show the same window (:func:`time_window`); the time between
 visits is drawn as it was.
+
+The event history (the times since the ends of a bin's past events, up to
+5 s back) is too short to see on that axis: an inset right of the event rows
+enlarges a window of a second or two of them (:func:`choose_history_window`),
+linked to its place on the rows by a box and two leader lines, with an arrow
+from each past event's end to one moment, the lags that moment's bin stores
+(:func:`draw_history_inset`).
 """
 
 from __future__ import annotations
@@ -32,7 +39,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.patches import Rectangle
+from matplotlib.patches import ConnectionPatch, Rectangle
 from matplotlib.transforms import blended_transform_factory
 
 from continuum_swr_replay.analysis.detection.swr_detectors import DETECTOR_SETTINGS
@@ -40,6 +47,7 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_probability,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -68,6 +76,8 @@ from continuum_swr_replay.visualization.publication_style import LINE_WIDTH_LIMI
 __all__ = [
     "Behavior",
     "DECODE_COLUMNS",
+    "HISTORY_PAD_S",
+    "HistoryWindow",
     "MARGIN_S",
     "N_VISITS",
     "PATCH_COLORS",
@@ -79,8 +89,11 @@ __all__ = [
     "VISIT_BOX",
     "WINDOW_S",
     "arm_ranges",
+    "choose_history_window",
     "choose_stretch",
+    "draw_history_inset",
     "draw_stretch",
+    "event_intervals",
     "figure_axes",
     "lag_cells",
     "max_in_windows",
@@ -197,11 +210,39 @@ STRIP_IN, STRIP_GAP_IN = 0.07, 0.01
 MAP_LEFT_IN, MAP_WIDTH_IN, MAP_HEIGHT_IN = 0.02, 0.5, 0.5
 WELL_NUMBER_PT = 5.0
 
+#: The event history inset: the longest window it enlarges, from its first
+#: event's start to its last event's end (s), the time drawn on each side of
+#: them (s), the tolerance within which a lag gives a known event's end (s,
+#: the history rule's), its gap right of the event rows, its width and its
+#: height from the top of the event rows (in), and its grays.
+HISTORY_WINDOW_MAX_S = 3.0
+HISTORY_PAD_S = 0.1
+END_TOLERANCE_S = 1e-5
+INSET_GAP_IN, INSET_WIDTH_IN, INSET_HEIGHT_IN = 0.04, 0.55, 1.05
+ZOOM_GRAY, ARROW_GRAY = "0.65", "0.45"
+#: The words under each kind's arrows, in the words of Figure 4's history
+#: panels ("After a SWR event", "Time since the past event's end"), broken to
+#: the inset's width.
+HISTORY_LABELS = {
+    "SWR": "since a past\nSWR event",
+    "No SWR": "since a past\nNo SWR\nevent",
+}
+#: Each kind of event: its response column in the stretch's rows, the column
+#: of the SWR rows that holds the lags of its past events, and its level on
+#: the event rows.
+_KINDS: tuple[tuple[str, str, str, float], ...] = (
+    ("SWR", vr.RESPONSE, "history_lags_same_kind_s", 1.0),
+    ("No SWR", "no_swr_count", "history_lags_other_kind_s", 0.0),
+)
+
 _ROW_COLUMNS = (
     *SESSION_KEY,
     vr.UNIT,
     "bin_start_s",
     "bin_end_s",
+    "risk_start_s",
+    "history_lags_same_kind_s",
+    "history_lags_other_kind_s",
     vr.RESPONSE,
     vr.REWARD,
     vr.VISIT_REWARDED,
@@ -578,6 +619,147 @@ def arm_ranges(
         if k < n - 1:
             start = end + gaps[k]
     return pd.DataFrame(rows)
+
+
+# --- The event history -------------------------------------------------------
+
+
+def _distinct(values: np.ndarray) -> np.ndarray:
+    """The sorted values, one of each group within :data:`END_TOLERANCE_S`."""
+    values = np.sort(values)
+    if values.size == 0:
+        return values
+    return values[np.concatenate([[True], np.diff(values) > END_TOLERANCE_S])]
+
+
+def event_intervals(rows: pd.DataFrame) -> pd.DataFrame:
+    """Each event start of the rows with its end, from the rows' lags.
+
+    A start is a bin of a kind's response; it is placed at that bin's first
+    at-risk instant (``risk_start_s``), the model's 15 ms grid. The ends of a
+    kind are the times that the lags of every bin of the visit give
+    (``risk_start_s`` less each lag of the kind's column of :data:`_KINDS`);
+    an event's end is the first of its kind after its start, if it comes
+    before the next start of either kind. Otherwise (no later bin of the
+    visit within 5 s of it) the end is not known.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        A stretch's rows (:class:`Stretch`), the SWR rows' lags with the No
+        SWR rows' response (``no_swr_count``).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per event in time order: ``well_visit_id``, ``kind``,
+        ``start_s``, ``end_s`` (NaN if not known) and ``row`` (the label of
+        its start bin in ``rows``).
+    """
+    events = []
+    for visit, part in rows.sort_values("bin_start_s").groupby(vr.UNIT, sort=False):
+        risk = part["risk_start_s"].to_numpy(dtype=float)
+        starts = []
+        for kind, column, lags, _ in _KINDS:
+            ends = _distinct(
+                np.concatenate(
+                    [r - np.asarray(lag, dtype=float)
+                     for r, lag in zip(risk, part[lags], strict=True)]
+                )
+            )  # fmt: skip
+            for label in part.index[part[column].to_numpy(dtype=float) > 0]:
+                starts.append(
+                    (float(part.at[label, "risk_start_s"]), kind, ends, label)
+                )
+        starts.sort(key=lambda start: start[0])
+        for i, (start, kind, ends, label) in enumerate(starts):
+            after = ends[ends > start + END_TOLERANCE_S]
+            limit = starts[i + 1][0] if i + 1 < len(starts) else np.inf
+            end = float(after[0]) if after.size and after[0] <= limit else np.nan
+            events.append({vr.UNIT: visit, "kind": kind, "start_s": start,
+                           "end_s": end, "row": label})  # fmt: skip
+    return pd.DataFrame(events, columns=[vr.UNIT, "kind", "start_s", "end_s", "row"])
+
+
+@dataclass(frozen=True)
+class HistoryWindow:
+    """The window the event history inset enlarges.
+
+    Attributes
+    ----------
+    events : pd.DataFrame
+        Its events (:func:`event_intervals`), the last the one whose start
+        bin is the moment.
+    now : pd.Series
+        The moment: the bin of the last event's start, whose lags the arrows
+        draw; it is read at its first at-risk instant (``risk_start_s``).
+    start_s, end_s : float
+        The window's time (s): its first event's start less
+        :data:`HISTORY_PAD_S` to its last event's end plus it.
+    """
+
+    events: pd.DataFrame
+    now: pd.Series
+    start_s: float
+    end_s: float
+
+
+def choose_history_window(rows: pd.DataFrame) -> HistoryWindow:
+    """The window of the event history inset.
+
+    The moments are the starts of the events of the rewarded visits whose bin
+    holds a past event of each kind. A moment's window holds its past events
+    (each lag of its bin is a known event's end) and its own event; it is
+    taken only if every event of the visit between them is one of these and
+    every end is known, so that the arrows are all the lags the bin stores,
+    and if it spans at most :data:`HISTORY_WINDOW_MAX_S`. Of these, the
+    window with the fewest events, so that it stays readable; the first in
+    time on ties.
+
+    Raises
+    ------
+    ValueError
+        If no moment has such a window.
+    """
+    events = event_intervals(rows)
+    best = None
+    for _, part in events.groupby(vr.UNIT, sort=False):
+        part = part.reset_index(drop=True)
+        for i, event in part.iterrows():
+            now = rows.loc[event["row"]]
+            if now[vr.VISIT_REWARDED] != 1 or not np.isfinite(event["end_s"]):
+                continue
+            lags = {kind: np.asarray(now[column], dtype=float)
+                    for kind, _, column, _ in _KINDS}  # fmt: skip
+            if any(lag.size == 0 for lag in lags.values()):
+                continue
+            past = []
+            for kind, lag in lags.items():
+                mine = part.iloc[:i][part["kind"].iloc[:i] == kind]
+                for end in float(now["risk_start_s"]) - lag:
+                    match = mine.index[np.abs(mine["end_s"] - end) <= END_TOLERANCE_S]
+                    past += list(match)
+            if len(past) != sum(lag.size for lag in lags.values()) or not past:
+                continue
+            window = part.iloc[min(past) : i + 1]
+            if len(window) != len(past) + 1 or window["end_s"].isna().any():
+                continue
+            if event["end_s"] - window["start_s"].iloc[0] > HISTORY_WINDOW_MAX_S:
+                continue
+            if best is None or len(window) < len(best[0]):
+                best = (window, now)
+    if best is None:
+        raise ValueError(
+            "no moment of a rewarded visit has a past event of each kind within "
+            f"{HISTORY_WINDOW_MAX_S:g} s and every end known"
+        )
+    window, now = best
+    return HistoryWindow(
+        events=window.reset_index(drop=True),
+        now=now,
+        start_s=float(window["start_s"].iloc[0]) - HISTORY_PAD_S,
+        end_s=float(window["end_s"].iloc[-1]) + HISTORY_PAD_S,
+    )
 
 
 # --- Drawing -----------------------------------------------------------------
@@ -960,6 +1142,107 @@ def _draw_earlier(
     )  # fmt: skip
 
 
+def draw_history_inset(
+    events_ax: Axes, window: HistoryWindow, zero: float
+) -> Axes:  # fmt: skip
+    """The event history inset, right of the event rows.
+
+    A light box marks the window on the event rows (time on their axis, from
+    ``zero``); the same box holds the inset's events, and two dotted leader
+    lines join the boxes. The inset's time is from the moment
+    (``window.now``); its two levels sit at the heights of the rows' two
+    levels. Each event is a bar in its kind's color from its start to its
+    end. A gray line marks the moment, and a gray arrow on each past event's
+    level runs from its end to the moment (an older one of the same kind a
+    little lower). Each kind's words are written below in its color, then a
+    scale bar and the history's reach.
+
+    Raises
+    ------
+    ValueError
+        If an arrow's length is not the lag the moment's bin stores.
+
+    Returns
+    -------
+    Axes
+        The inset, labeled ``a|history``.
+    """
+    fig = events_ax.figure
+    fig_w, fig_h = fig.get_size_inches()
+    rows_box = events_ax.get_position()
+    lo, hi = events_ax.get_ylim()
+    per_in = (hi - lo) / (rows_box.height * fig_h)
+    left_in = rows_box.x1 * fig_w + INSET_GAP_IN
+    top_in = rows_box.y1 * fig_h
+    ax = fig.add_axes(
+        (left_in / fig_w, (top_in - INSET_HEIGHT_IN) / fig_h,
+         INSET_WIDTH_IN / fig_w, INSET_HEIGHT_IN / fig_h),
+        label="a|history",
+    )  # fmt: skip
+    ax.axis("off")
+    now = float(window.now["risk_start_s"])
+    x0, x1 = window.start_s - now, window.end_s - now
+    ax.set_xlim(x0, x1)
+    ax.set_ylim(hi - INSET_HEIGHT_IN * per_in, hi)
+    line = 1.15 * SMALL / 72 * per_in  # one line of text, in the rows' units
+
+    box = {"facecolor": "none", "edgecolor": ZOOM_GRAY, "lw": 0.5, "clip_on": False}
+    ax.add_patch(Rectangle((x0, lo), x1 - x0, hi - lo, gid="history|box", **box))
+    events_ax.add_patch(
+        Rectangle((window.start_s - zero, lo), window.end_s - window.start_s, hi - lo,
+                  gid="history|window", **box)
+    )  # fmt: skip
+    for y in (lo, hi):
+        fig.add_artist(
+            ConnectionPatch((window.end_s - zero, y), (x0, y), coordsA=events_ax.transData,
+                            coordsB=ax.transData, color=ZOOM_GRAY, lw=0.5, ls=(0, (1, 2)),
+                            gid="history|leader")
+        )  # fmt: skip
+
+    levels = {kind: level for kind, _, _, level in _KINDS}
+    for event in window.events.itertuples():
+        ax.add_patch(
+            Rectangle((event.start_s - now, levels[event.kind] - 0.3),
+                      event.end_s - event.start_s, 0.6, facecolor=COLORS[event.kind],
+                      edgecolor="none", gid=f"history|bar|{event.kind}")
+        )  # fmt: skip
+
+    arrow = {"arrowstyle": "-|>", "color": ARROW_GRAY, "lw": 0.5, "shrinkA": 0,
+             "shrinkB": 0, "mutation_scale": 4}  # fmt: skip
+    past = window.events.iloc[:-1]
+    for kind, _, column, level in _KINDS:
+        mine = past[past["kind"] == kind].sort_values("end_s", ascending=False)
+        lengths = now - mine["end_s"].to_numpy()
+        stored = np.sort(np.asarray(window.now[column], dtype=float))
+        if not np.allclose(np.sort(lengths), stored, atol=END_TOLERANCE_S, rtol=0):
+            raise ValueError(
+                f"the {kind} arrows {lengths} are not the stored lags {stored}"
+            )
+        # on the kind's level from each end to the moment; an older one lower
+        for k, end in enumerate(mine["end_s"] - now):
+            y = level - 0.2 * k
+            ax.annotate("", xy=(0.0, y), xytext=(end, y), arrowprops=arrow,
+                        gid=f"history|arrow|{kind}", annotation_clip=False)  # fmt: skip
+    ax.plot([0.0, 0.0], [hi, lo - 0.2 * line], color=ARROW_GRAY, lw=0.5,
+            gid="history|now")  # fmt: skip
+    ax.text(-0.02 * (x1 - x0), lo - 0.1 * line, "now", fontsize=SMALL,
+            color=ARROW_GRAY, ha="right", va="top", gid="history|moment")  # fmt: skip
+    y = lo - 1.2 * line
+    for kind, _, _, _ in _KINDS:
+        label = HISTORY_LABELS[kind]
+        ax.text(x0, y, label, fontsize=SMALL, color=COLORS[kind], ha="left",
+                va="top", gid=f"history|label|{kind}")  # fmt: skip
+        y -= (label.count("\n") + 1.3) * line
+    scale = 0.5 if x1 - x0 >= 1.0 else 0.1
+    y -= 0.3 * line
+    ax.plot([x0, x0 + scale], [y, y], color="black", lw=0.5, gid="history|scale")
+    ax.text(x0 + scale + 0.04 * (x1 - x0), y, f"{scale:g} s", fontsize=SMALL,
+            ha="left", va="center")  # fmt: skip
+    ax.text(x0, y - 0.6 * line, f"counted up\nto {MAX_LAG_S:g} s back",
+            fontsize=SMALL, ha="left", va="top", gid="history|reach")  # fmt: skip
+    return ax
+
+
 def draw_stretch(
     axes: Mapping[str, Axes], stretch: Stretch, behavior: Behavior
 ) -> None:
@@ -1012,6 +1295,7 @@ def draw_stretch(
     bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL)
     bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
     bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
+    draw_history_inset(axes["events"], choose_history_window(rows), zero)
 
 
 def _shade_visits(axes: Mapping[str, Axes], visits: pd.DataFrame, zero: float) -> None:

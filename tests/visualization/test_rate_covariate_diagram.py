@@ -605,3 +605,142 @@ def test_the_visit_shading_runs_from_the_well_visit_row_down():
     assert names.index("nonlocal") < names.index("ripple") < names.index("events")
     assert names.index("events") - names.index("ripple") == 1
     plt.close(fig)
+
+
+# --- The event history inset -------------------------------------------------
+
+
+def hand_rows(
+    visits: list[tuple[bool, list[tuple[str, float, float]]]],
+) -> pd.DataFrame:
+    """Rows of 0.05 s bins over made-up visits of 10 s, 20 s apart: for each
+    visit whether it is rewarded and its events (kind, start and end in s
+    from its poke-in); each bin's lags read at its left edge from the events
+    of its visit that ended by it, up to 5 s back."""
+    rows = []
+    for visit, (rewarded, events) in enumerate(visits):
+        t0 = 100.0 + 20.0 * visit
+        for left in np.round(np.arange(0.0, 10.0, 0.05), 6):
+            row = {
+                vr.UNIT: visit,
+                vr.VISIT_REWARDED: float(rewarded),
+                "bin_start_s": t0 + left,
+                "bin_end_s": t0 + left + 0.05,
+                "risk_start_s": t0 + left,
+            }
+            for kind, column, lags in (
+                ("SWR", vr.RESPONSE, "history_lags_same_kind_s"),
+                ("No SWR", "no_swr_count", "history_lags_other_kind_s"),
+            ):
+                mine = [(s, e) for k, s, e in events if k == kind]
+                row[column] = float(any(left <= s < left + 0.05 for s, _ in mine))
+                row[lags] = [left - e for _, e in mine if 0 < left - e <= 5.0]
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def test_the_events_run_from_their_start_bin_to_the_end_their_lags_give():
+    rows = hand_rows([(True, [("SWR", 1.0, 1.1), ("No SWR", 2.0, 2.06)])])
+    events = diagram.event_intervals(rows)
+    assert list(events["kind"]) == ["SWR", "No SWR"]
+    assert events["start_s"].to_numpy() == pytest.approx([101.0, 102.0])
+    assert events["end_s"].to_numpy() == pytest.approx([101.1, 102.06])
+
+
+def test_the_history_window_is_the_fewest_events_with_a_past_event_of_each_kind():
+    """Of the moments whose history holds a past event of each kind, the
+    window with the fewest events; the first in time on ties; an unrewarded
+    visit, and a window over the 3 s limit, are not taken."""
+    three = [("SWR", 1.0, 1.1), ("No SWR", 1.5, 1.6), ("SWR", 2.0, 2.1)]
+    four = [("No SWR", 0.5, 0.6), ("No SWR", 1.0, 1.1), ("SWR", 1.5, 1.6),
+            ("No SWR", 2.0, 2.1)]  # fmt: skip
+    long = [("SWR", 1.0, 1.1), ("No SWR", 2.5, 2.6), ("SWR", 4.5, 4.6)]
+    rows = hand_rows([(True, long), (True, four), (False, three), (True, three),
+                      (True, three)])  # fmt: skip
+    window = diagram.choose_history_window(rows)
+    assert int(window.now[vr.UNIT]) == 3
+    assert window.now["risk_start_s"] == pytest.approx(100.0 + 60.0 + 2.0)
+    assert list(window.events["kind"]) == ["SWR", "No SWR", "SWR"]
+    assert window.start_s == pytest.approx(161.0 - diagram.HISTORY_PAD_S)
+    assert window.end_s == pytest.approx(162.1 + diagram.HISTORY_PAD_S)
+    with pytest.raises(ValueError, match="no moment"):
+        diagram.choose_history_window(hand_rows([(True, long), (False, three)]))
+
+
+def _inset(fig: plt.Figure):
+    (ax,) = [ax for ax in fig.axes if ax.get_label() == "a|history"]
+    return ax
+
+
+def _gid(ax, prefix: str) -> list:
+    artists = [*ax.patches, *ax.lines, *ax.texts, *ax.collections]
+    return [a for a in artists if (a.get_gid() or "").startswith(prefix)]
+
+
+def test_the_inset_draws_each_event_from_its_start_to_its_end():
+    stretch = _stretch(*session_rows())
+    fig = _draw(stretch, session_behavior())
+    window = diagram.choose_history_window(stretch.rows)
+    zero = float(window.now["risk_start_s"])
+    bars = sorted((b.get_x() + zero, b.get_x() + b.get_width() + zero,
+                   b.get_gid()) for b in _gid(_inset(fig), "history|bar|"))  # fmt: skip
+    expected = window.events.sort_values("start_s")
+    assert [b[2] for b in bars] == [f"history|bar|{k}" for k in expected["kind"]]
+    assert [b[0] for b in bars] == pytest.approx(list(expected["start_s"]))
+    assert [b[1] for b in bars] == pytest.approx(list(expected["end_s"]))
+    # the made-up session: SWR at 2 and 4 s, No SWR at 3 s, events of 0.1 s
+    first = float(stretch.rows.loc[stretch.rows[vr.UNIT] == window.now[vr.UNIT],
+                                   "bin_start_s"].min())  # fmt: skip
+    assert expected["start_s"].to_numpy() - first == pytest.approx([2.0, 3.0, 4.0])
+    assert expected["end_s"].to_numpy() - first == pytest.approx([2.1, 3.1, 4.1])
+    plt.close(fig)
+
+
+def test_the_arrows_are_the_stored_lags_at_the_now_bin():
+    """Each arrow runs from a past event's end to the now line; their lengths
+    are the lags the now bin stores, the SWR rows' same-kind lags for the
+    past SWR events and their other-kind lags for the past No SWR events."""
+    stretch = _stretch(*session_rows())
+    fig = _draw(stretch, session_behavior())
+    window = diagram.choose_history_window(stretch.rows)
+    ax = _inset(fig)
+    (now,) = _gid(ax, "history|now")
+    assert set(now.get_xdata()) == {0.0}
+    for kind, column in (("SWR", "history_lags_same_kind_s"),
+                         ("No SWR", "history_lags_other_kind_s")):  # fmt: skip
+        arrows = _gid(ax, f"history|arrow|{kind}")
+        assert all(a.xy[0] == 0.0 for a in arrows)
+        lengths = sorted(a.xy[0] - a.xyann[0] for a in arrows)
+        assert lengths == pytest.approx(sorted(window.now[column]), abs=1e-9)
+        assert len(lengths) == 1
+    texts = " ".join(t.get_text().replace("\n", " ") for t in ax.texts)
+    assert "since a past SWR event" in texts
+    assert "since a past No SWR event" in texts
+    assert "counted up to 5 s back" in texts
+    plt.close(fig)
+
+
+def test_the_inset_is_linked_to_its_window_on_the_event_rows():
+    """A box on the event rows over the window's time, the same box around
+    the inset's bars, and two leader lines from one to the other; the
+    inset's two levels at the heights of the rows' two levels."""
+    stretch = _stretch(*session_rows())
+    fig = _draw(stretch, session_behavior())
+    window = diagram.choose_history_window(stretch.rows)
+    events, inset = _axes(fig, "events"), _inset(fig)
+    zero = float(stretch.visits["start_s"].iloc[0])
+    (box,) = _gid(events, "history|window")
+    assert box.get_x() == pytest.approx(window.start_s - zero)
+    assert box.get_x() + box.get_width() == pytest.approx(window.end_s - zero)
+    assert (box.get_y(), box.get_y() + box.get_height()) == pytest.approx(
+        events.get_ylim()
+    )
+    leaders = [a for a in fig.artists if a.get_gid() == "history|leader"]
+    assert len(leaders) == 2
+    fig.canvas.draw()
+    for y in (0.0, 1.0):
+        at_rows = events.transData.transform((0.0, y))[1]
+        at_inset = inset.transData.transform((0.0, y))[1]
+        assert at_inset == pytest.approx(at_rows, abs=0.01)
+    assert inset.get_window_extent().x0 > events.get_window_extent().x1
+    plt.close(fig)
