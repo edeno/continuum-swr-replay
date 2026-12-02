@@ -66,7 +66,7 @@ from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.checks.compare_regression_to_mgcv import (  # noqa: E402
+from scripts.checks._mgcv_data_sets import (  # noqa: E402
     FIXTURE_DIR,
     GRID,
     HI,

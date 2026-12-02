@@ -27,13 +27,13 @@ from continuum_swr_replay.analysis.regression.responses import (
     select_response_penalties,
 )
 from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG
+from scripts.checks._mgcv_data_sets import make_data
 from scripts.checks.compare_interleaved_to_bam import (
     VARIANTS,
     agreement,
     fit_interleaved,
     fixture_path,
 )
-from scripts.checks.compare_regression_to_mgcv import make_data
 from tests.analysis.regression.test_responses import (
     N_OWN,
     _day,
