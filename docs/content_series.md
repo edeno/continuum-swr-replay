@@ -27,6 +27,18 @@ the code runs. No real content fit has been read yet: the validation on simulate
   dropped current-arm copy they also leave the terms that act on the current arm), and is counted.
 - The value and the uncertainty of an arm's well are slopes within the event's leaf arms: each leaf row is
   centered on its event's leaf mean, and the trunk rows carry none.
+- Reward on this visit enters as `rew:cur` and as a curve over the time since arrival on the same rows
+  (`s(t_arr, by = rew:cur)`, the rate series' step B3; decision C7), centered on those rows, so that `rew:cur`
+  is the mean reward effect. As in the rate series, the number for the text is the effect averaged over the
+  times at which the unit's events start (`rew_at_event_times`), the curve is shown, and no claim rests on the
+  level alone: in the validation the level read 0.04 to 0.09 too high with nothing planted.
+- One alternative full model, `joint:prev` (decision C8), adds the share that the previous event of the same
+  kind, and of the other kind, in the same well visit put on the arm (lagged outcomes: in a simulated run they
+  are made from the drawn shares). It is not in the base or in `joint`; the summarize stage puts every reading
+  of `joint` beside the same reading of `joint:prev`.
+- The content models analyze the events the rate models count (decision C9): an event that starts with no
+  at-risk time before it is left out through the rate design's own list and counted per session and kind
+  (`events_not_at_risk_left_out`); it stays available as a previous event.
 - The base's last step is the familiarity curve (decision C6): a curve over "visits back" on whether that
   earlier visit to the arm exists, on the other leaf arms only. The reward-history curve then compares
   rewarded with unrewarded visits among visits that happened; an arm never visited has no earlier visit at
@@ -45,6 +57,7 @@ the code runs. No real content fit has been read yet: the validation on simulate
 | The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/content_series_noise.py` |
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/content_series_simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
+| Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
 
 A run is a folder `models_content_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. A run of
@@ -60,7 +73,7 @@ squared shares (long SWR events are not fully reproduced: real ones split conten
 arms); the role levels differ by day by the measured amount and depend on the event's length; No SWR events of
 one visit share a visit-level deviation. Scenarios: `nothing`, `every_effect`, and one member of the
 overlapping group planted alone (`familiarity_only`, `recency_only`, `patch_switch_only`, `history_only`,
-`value_only`). The measuring command is `.claude/research/2026-12-01-content-series-validation/measures.py`:
+`value_only`, `reward_curve_only`). The measuring command is `.claude/research/2026-12-01-content-series-validation/measures.py`:
 estimate less truth, coverage of intervals and of whole curves, how often a term with nothing planted is
 called an effect, and how often one member of the group is taken for another.
 
