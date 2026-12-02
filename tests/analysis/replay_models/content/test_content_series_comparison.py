@@ -1,0 +1,281 @@
+"""The held-out comparison of the content series' models.
+
+Every fitted number here is a simulation number: the shares are drawn by
+the series' own simulator (``content_series_simulation.draw_response``) with
+the noise of one draw per event (each event's content on one arm, drawn from
+its expected shares) on synthetic sessions
+(``content_tables.synthetic_sessions``), and fitted by the series' fitter.
+"""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as csc,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_noise as cn,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+
+from .content_tables import synthetic_sessions
+
+KEYS = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
+ANIMAL = vr.VisitRateSettings(fit_by="animal")
+#: The noise of one draw per event: every event's content on one arm.
+ONE_DRAW = cn.NoiseParameters((0.0,), (50.0,), (0.0,))
+
+
+def _rows(n_visits=40, seed=3, keys=KEYS) -> tuple[dict, float]:
+    """One animal's No SWR rows, by session, and the cohort's ``L0``."""
+    table, pe, visits = synthetic_sessions(
+        keys, n_visits=n_visits, seed=seed, swr_share=0.0, no_overlap=True
+    )
+    cohort = cs.content_rows(table, pe, visits)
+    return cohort.kind_rows("No SWR"), cohort.reference_log_duration
+
+
+def _drawn(scenario="nothing", seed=0, **kwargs) -> dict:
+    rows, reference = _rows(**kwargs)
+    return sim.draw_response(
+        rows, scenario, seed=seed, reference_log_duration=reference, noise=ONE_DRAW
+    )
+
+
+@pytest.fixture(scope="module")
+def drawn() -> dict:
+    return _drawn()
+
+
+# --- The comparisons -----------------------------------------------------------------
+
+
+def test_the_comparisons_mirror_the_rate_series_readings():
+    by_reading: dict[str, list[str]] = {}
+    for c in csc.COMPARISONS:
+        by_reading.setdefault(c.reading, []).append(c.name)
+    assert by_reading["step"] == [f"C{i} against C{i - 1}" for i in range(1, 7)]
+    assert by_reading["alone"] == [
+        "Q-history against C6",
+        "Q-value against C6",
+        "Q-recency against C6",
+        "Q-drift against C6",
+        "Q-uncertainty against Q-drift",
+        "Q-patch-switch against C6",
+        "Q-rule-change against C6",
+    ]
+    assert by_reading["adjusted"] == [
+        f"joint against joint without {q}"
+        for q in (
+            "Q-history",
+            "Q-value",
+            "Q-recency",
+            "Q-drift",
+            "Q-uncertainty",
+            "Q-patch-switch",
+            "Q-rule-change",
+        )
+    ]
+    assert by_reading["rival"] == ["Q-value against Q-history"]
+    assert by_reading["group"] == [
+        "C6 with the slow curves against C6",
+        "joint against joint without the slow curves",
+        "C4 against C2",
+        "joint:prev against joint",
+        "joint:len against joint",
+    ]
+    # each drop-one model is the joint model less its question's own term
+    for question, left in csc.LEFT_OUT.items():
+        assert left == cs.MODELS[question].added(cs.MODELS)[-1:]
+        assert set(csc.DROP_ONE[question].terms) == set(cs.MODELS["joint"].terms) - {
+            *left
+        }
+    assert csc.REWARD_ON_VISIT == (cs.REW_X_CUR_KEY, cs.REWARD_EFFECT_KEY)
+    assert set(csc.GROUP["alone"].terms) == {*cs.MODELS["C6"].terms, *csc.SLOW_CURVES}
+    names = {m.name for m in csc.compared_models()}
+    assert {n for c in csc.COMPARISONS for n in (c.model, c.against)} <= names
+
+
+# --- The folds -----------------------------------------------------------------------
+
+
+def test_every_row_of_an_event_and_every_event_of_a_visit_is_in_one_fold(drawn):
+    folds = sc.session_folds(drawn, sc.HeldoutSettings(), csc.CONTENT)
+    for key, rows in drawn.items():
+        fold = pd.Series(folds[key])
+        assert (fold.groupby(rows[cs.UNIT].to_numpy()).nunique() == 1).all()
+        per_visit = fold.groupby(rows[cs.VISIT].to_numpy())
+        assert (per_visit.nunique() == 1).all()
+        assert set(fold) == set(range(sc.N_FOLDS))
+        # blocks of 5 consecutive visits with events, in rotation
+        visits = rows.groupby(cs.VISIT)[cs.EVENT_START].min().sort_values().index
+        order = per_visit.first().loc[visits].to_numpy()
+        runs = np.diff(np.flatnonzero(np.r_[True, order[1:] != order[:-1], True]))
+        assert runs.max() <= sc.BLOCK_VISITS
+
+
+# --- The score -----------------------------------------------------------------------
+
+
+def test_an_events_score_is_its_shares_log_likelihood_under_the_fitted_shares(drawn):
+    """By hand: p = softmax of the fit's linear predictor over the event's
+    nine rows, l = sum y log p."""
+    key = KEYS[0]
+    folds = sc.session_folds(drawn, sc.HeldoutSettings(), csc.CONTENT)
+    train = {k: r.loc[folds[k] != 0].reset_index(drop=True) for k, r in drawn.items()}
+    held = drawn[key].loc[folds[key] == 0].reset_index(drop=True)
+    fit = cs.fit_content_series(
+        train, model="C2", kind="No SWR", settings=ANIMAL, collinearity=False
+    )
+    (record,) = fit.records
+    scores, reasons, reason = csc.score_events(fit, record, held, key)
+    assert reason == "" and (reasons == "").all()
+    prepared = cs.event_columns(held, fit.spec, fit.settings)
+    eta = fit.design_of(record).linear_predictor(record, prepared, key).eta
+    for event, rows in held.groupby(cs.UNIT):
+        at = rows.index.to_numpy()
+        p = np.exp(eta[at]) / np.exp(eta[at]).sum()
+        expected = float(np.sum(rows[cs.RESPONSE].to_numpy() * np.log(p)))
+        assert scores[event] == pytest.approx(expected, rel=1e-10)
+    # the family's log likelihood, the same number
+    np.testing.assert_allclose(
+        scores.sum(),
+        GroupedSoftmax()
+        .log_likelihood(held[cs.RESPONSE].to_numpy(), eta, held[cs.UNIT].to_numpy())
+        .sum(),
+        rtol=1e-10,
+    )
+
+
+def test_an_event_reading_a_level_the_fit_left_out_is_not_scored_and_counted():
+    """No training event of the first session has content on arm 8, so its
+    arm level has no finite maximum there and the fitter leaves it out: every
+    held-out event of that session reads that level, and none is scored; the
+    other session's events are."""
+    drawn = _drawn()
+    folds = sc.session_folds(drawn, sc.HeldoutSettings(), csc.CONTENT)
+    key, other = KEYS
+    rows = drawn[key].copy()
+    training = folds[key] != 0
+    on_8 = rows[cs.UNIT].isin(
+        rows.loc[training & (rows[cs.ARM] == 8) & (rows[cs.RESPONSE] == 1), cs.UNIT]
+    )
+    # move those training events' content to arm 7
+    moved = on_8.to_numpy() & np.isin(rows[cs.ARM], (7, 8))
+    rows.loc[moved, cs.RESPONSE] = 1.0 - rows.loc[moved, cs.RESPONSE]
+    drawn = {**drawn, key: rows}
+    scores = csc.heldout_scores(
+        drawn, models=["C0", "C1"], kind="No SWR", settings=ANIMAL
+    )
+    fold0 = scores[scores["fold"] == 0].set_index(["model", "epoch", "session_date"])
+    for model in ("C0", "C1"):
+        mine = fold0.loc[(model, key[2], key[1])]
+        assert not mine["scored"] and mine["reason"] == "no event scored"
+        assert mine["n_events"] == 0
+        n_held = mine["n_events_held_out"]
+        assert n_held == drawn[key].loc[folds[key] == 0, cs.UNIT].nunique() > 0
+        assert json.loads(mine["why_not_scored"]) == {
+            "level not in the fit: candidate_arm": n_held
+        }
+        left = json.loads(mine["terms_left_out"])
+        assert list(left) == ["arm:session"]
+        assert left["arm:session"].startswith("coefficient candidate_arm[8]@")
+        theirs = fold0.loc[(model, other[2], other[1])]
+        assert theirs["scored"] and theirs["n_events_not_scored"] == 0
+        assert json.loads(theirs["terms_left_out"]) == {}
+    # the session-fold has no gain, with the reason; the other one has one
+    (gain,) = csc.heldout_gains(
+        scores[scores["fold"] == 0],
+        [c for c in csc.COMPARISONS if c.reading == "step"][:1],
+    ).itertuples()
+    assert gain.n_session_folds_with_gain == 1
+    assert json.loads(gain.why_no_gain_by_session_fold) == {
+        "not scored: C1: no event scored": 1
+    }
+
+
+def test_the_scored_and_the_not_scored_events_are_the_held_out_events(drawn):
+    scores = csc.heldout_scores(
+        drawn, models=["C0", "C1"], kind="No SWR", settings=ANIMAL
+    )
+    assert (
+        scores["n_events"] + scores["n_events_not_scored"]
+        == scores["n_events_held_out"]
+    ).all()
+    total = sum(r[cs.UNIT].nunique() for r in drawn.values())
+    per_model = scores.groupby("model")["n_events_held_out"].sum()
+    assert (per_model == total).all()
+    assert (scores["n_events_not_common"] == 0).all()
+
+
+def test_two_models_that_scored_different_events_have_no_gain():
+    scores = pd.DataFrame(
+        {
+            "fit_by": "animal",
+            "kind": "No SWR",
+            "unit": "a",
+            "n_folds": 5,
+            "block_visits": 5,
+            "penalties": "held",
+            "animal": "a",
+            "session_date": "d",
+            "epoch": "e",
+            "fold": [0, 0, 1, 1],
+            "model": ["big", "small", "big", "small"],
+            "model_terms": [
+                json.dumps(["arm:session", "role"]),
+                json.dumps(["arm:session"]),
+            ]
+            * 2,
+            "terms_left_out": "{}",
+            "scored": True,
+            "reason": "",
+            "log_likelihood": [-10.0, -12.0, -9.0, -9.5],
+            "n_events": [5.0, 5.0, 4.0, 5.0],
+            "n_rows": [45, 45, 36, 45],
+            "n_visits": 2,
+            "n_events_held_out": 5,
+            "n_events_not_scored": [0, 0, 1, 0],
+            "events_scored": ["x", "x", "y", "x"],
+            "n_events_not_common": 0,
+            "n_train_events_not_common": 0,
+        }
+    )
+    comparison = sc.Comparison("c", "step", "big", "q", "big", "small")
+    (row,) = csc.heldout_gains(scores, [comparison]).itertuples()
+    assert row.gain_nats == pytest.approx(2.0)
+    assert row.gain_per_event == pytest.approx(0.4)
+    assert row.n_session_folds_with_gain == 1
+    assert json.loads(row.why_no_gain_by_session_fold) == {
+        "rows scored differ: big and small": 1
+    }
+    (summary,) = csc.gain_summary(
+        csc.heldout_gains(scores, [comparison]), n_draws=0, seed=0
+    ).itertuples()
+    assert summary.n_events == 5.0 and summary.n_units_part_of_session_folds == 1
+
+
+def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
+    """``joint:prev``'s columns are in the rows; every event of a visit is
+    in one fold, so the previous event of a held-out event is held out."""
+    table, pe, visits = synthetic_sessions(
+        KEYS[:1], n_visits=30, seed=5, swr_share=0.5, no_overlap=True
+    )
+    cohort = cs.content_rows(table, pe, visits)
+    both = cs.with_previous_events({k: cohort.kind_rows(k) for k in ("SWR", "No SWR")})
+    rows = both["No SWR"][KEYS[0]]
+    fold = csc.event_folds(rows, 5, 5, 0)
+    has = rows[cs.PREV_SELF_LAG].notna().to_numpy()
+    assert has.any()
+    assert (pd.Series(fold).groupby(rows[cs.VISIT].to_numpy()).nunique() == 1).all()

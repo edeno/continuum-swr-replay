@@ -242,6 +242,7 @@ __all__ = [
     "previous_event_shares",
     "leave_out_not_at_risk",
     "NOT_AT_RISK_LEFT_OUT",
+    "event_columns",
     "unit_rows",
     "with_previous_events",
     "within_event_deviation",
@@ -1567,6 +1568,37 @@ def within_event_deviation(rows: pd.DataFrame, column: str) -> np.ndarray:
     return np.where(leaf & np.isfinite(deviation), deviation, 0.0)
 
 
+def event_columns(
+    rows: pd.DataFrame,
+    model: str | ContentModel,
+    settings: sf.VisitRateSettings,
+) -> pd.DataFrame:
+    """One session's rows with the columns of the unit step that depend on a
+    row and its event only, for a model (a copy): the clocks on the series'
+    log axis; for :data:`PREV_KEY`, whether the row's event has an earlier
+    event of each kind (:data:`PREV_HAS`); for a model that reads the value
+    or the uncertainty, the column replaced by its deviation within the event
+    (:func:`within_event_deviation`); for the length-adjusted variant, each
+    read slope's column times ``len``. They use no constant of the unit, so
+    held-out rows get them as the training rows do (the design's own
+    constants, its centering and scales, come from the training rows)."""
+    spec = _model(model)
+    out = rows.copy()
+    out[LOG_ARRIVAL] = settings.axis(out[ARRIVAL].to_numpy(dtype=float))
+    if PREV_KEY in spec.terms:
+        for column, has in PREV_HAS.items():
+            out[has] = out[_PREV_LAG[column]].notna().to_numpy(dtype=float)
+    out[LOG_LEAVING] = settings.axis(out[LEAVING].to_numpy(dtype=float))
+    for key, column in ((VALUE_KEY, VALUE_ARM), (UNCERTAINTY_KEY, UNCERT_ARM)):
+        if key in spec.terms:
+            out[column] = within_event_deviation(rows, column)
+    if LEN_KEY in spec.terms:
+        for column in READ_SLOPES:
+            if column in out:
+                out[_length_product(column)] = out[column] * out[LEN]
+    return out
+
+
 def unit_rows(
     sessions: Mapping[SessionKey, pd.DataFrame],
     model: str | ContentModel,
@@ -1574,14 +1606,14 @@ def unit_rows(
 ) -> tuple[dict[SessionKey, pd.DataFrame], dict]:
     """One unit's rows ready for its design (module docstring).
 
-    The clocks on the series' log axis; for a model that reads the value or
-    the uncertainty, the column replaced by its deviation within the event
-    (:func:`within_event_deviation`: each leaf row less the mean of its
-    event's leaf rows with a value; 0 on a trunk row and on a leaf row
-    without a value, counted), so that the slope, per SD of that deviation
-    over the unit's leaf rows, compares an event's leaf arms with each
-    other only; for the length-adjusted variant, each read slope's column
-    times ``len``.
+    Each session's rows with :func:`event_columns`: the clocks on the
+    series' log axis; for a model that reads the value or the uncertainty,
+    the column replaced by its deviation within the event (each leaf row
+    less the mean of its event's leaf rows with a value; 0 on a trunk row
+    and on a leaf row without a value, counted), so that the slope, per SD
+    of that deviation over the unit's leaf rows, compares an event's leaf
+    arms with each other only; for the length-adjusted variant, each read
+    slope's column times ``len``.
 
     Returns
     -------
@@ -1609,16 +1641,10 @@ def unit_rows(
                     f"session {'/'.join(key)} has no previous event's columns: "
                     "make them from both kinds' shares (with_previous_events)"
                 )
-    out = {key: rows.copy() for key, rows in sessions.items()}
-    for rows in out.values():
-        rows[LOG_ARRIVAL] = settings.axis(rows[ARRIVAL].to_numpy(dtype=float))
-        if PREV_KEY in spec.terms:
-            for column, has in PREV_HAS.items():
-                rows[has] = rows[_PREV_LAG[column]].notna().to_numpy(dtype=float)
-        rows[LOG_LEAVING] = settings.axis(rows[LEAVING].to_numpy(dtype=float))
+    out = {key: event_columns(rows, spec, settings) for key, rows in sessions.items()}
     reads = set(spec.terms)
     scale, filled = {}, {}
-    pooled = pd.concat(list(out.values()), ignore_index=True)
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
     leaf = pooled[LEAF].to_numpy() == 1
     for key, column in ((VALUE_KEY, VALUE_ARM), (UNCERTAINTY_KEY, UNCERT_ARM)):
         if key not in reads:
@@ -1626,12 +1652,8 @@ def unit_rows(
         values = pooled.loc[leaf, column].dropna()
         if values.empty:
             raise UnitNotFitted(f"no_known_value: no leaf row of the unit has {column}")
-        deviation = {k: within_event_deviation(r, column) for k, r in out.items()}
         on_leaf = np.concatenate(
-            [
-                d[r[LEAF].to_numpy() == 1]
-                for d, r in zip(deviation.values(), out.values(), strict=True)
-            ]
+            [r[column].to_numpy()[r[LEAF].to_numpy() == 1] for r in out.values()]
         )
         if not np.any(on_leaf != 0):
             raise UnitNotFitted(
@@ -1648,13 +1670,6 @@ def unit_rows(
             "rows": int(missing.sum()),
             "events": int(pooled.loc[missing, UNIT].nunique()),
         }
-        for k, rows in out.items():
-            rows[column] = deviation[k]
-    if LEN_KEY in spec.terms:
-        for rows in out.values():
-            for column in READ_SLOPES:
-                if column in rows:
-                    rows[_length_product(column)] = rows[column] * rows[LEN]
     return out, {"covariate_scale": scale, "neutral_filled": filled}
 
 
