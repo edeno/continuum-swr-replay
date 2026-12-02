@@ -1,0 +1,488 @@
+"""The mPFC series: its table of models, the design of a day, the fit over a
+day's cells and the readings of one fit, on synthetic days."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.regression import newton
+from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
+from continuum_swr_replay.analysis.regression.runtime import in_float64
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from tests.analysis.replay_models.mpfc import mpfc_days as md
+
+BASELINE = float(np.log(20.0 * md.STEP))
+
+
+# --- The table of models ---------------------------------------------------------
+
+
+def _table() -> dict[str, ms.MpfcModel]:
+    return {**ms.MODELS, **ms.VARIANTS}
+
+
+@pytest.mark.parametrize("name", list(_table()))
+def test_each_model_is_its_parents_terms_and_its_own(name):
+    table = _table()
+    model = table[name]
+    if model.parent is None:
+        assert model.terms == (ms.SESSION_KEY,)
+        return
+    parent = table[model.parent]
+    added = model.added(table)
+    assert model.terms == (*parent.terms, *added)
+    assert added
+
+
+def test_the_table_has_the_plans_models():
+    assert list(ms.MODELS) == [
+        *(f"B{i}" for i in range(7)),
+        "Q-event",
+        "Q-kinds",
+        "Q-lfp",
+        "Q-control",
+        "Q-lfp-only",
+        "Q-lfp-start",
+        "Q-content",
+        "Q-length",
+        "Q-reward",
+        "joint",
+    ]
+    assert ms.MODELS["Q-control"].added(ms.MODELS) == (ms.kernel_key("E_noswr"),)
+    assert set(ms.MODELS["joint"].terms) - set(ms.MODELS["Q-kinds"].terms) == {
+        ms.kernel_key("E_lfp_only"),
+        *(ms.kernel_key(s, w) for s in ("E_swr", "E_noswr") for w in ms.WEIGHTS),
+    }
+    # every question and the joint model on the session base; Q-kinds on B5
+    questions = [n for n, m in ms.MODELS.items() if m.layer != "base"]
+    assert set(ms.VARIANTS) == {f"{n} on B0" for n in questions} | {"Q-kinds on B5"}
+
+
+@pytest.mark.parametrize("name", list(ms.VARIANTS))
+def test_a_variant_differs_from_its_model_only_in_the_base(name):
+    model_name, base = name.split(" on ")
+    variant, model = ms.VARIANTS[name], ms.MODELS[model_name]
+    full = set(ms.MODELS[ms.BASE].terms)
+    assert set(variant.terms) - set(ms.MODELS[base].terms) == set(model.terms) - full
+    assert set(variant.terms) & full == set(ms.MODELS[base].terms)
+
+
+# --- The design of a day -------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def prepared() -> ms.PreparedDay:
+    day = md.with_counts(md.day_rows(0), lambda b: BASELINE, 3, seed=4)
+    return ms.prepare_day(day)
+
+
+@pytest.mark.parametrize("name", list(_table()))
+def test_each_models_design_has_exactly_its_terms_columns(prepared, name):
+    design = ms.build_day_design(name, prepared)
+    model = _table()[name]
+    assert design.left_out == {}
+    assert set(design.term_columns) == set(model.terms)
+    every = np.sort(np.concatenate(list(design.term_columns.values())))
+    np.testing.assert_array_equal(every, np.arange(design.n_columns))
+    assert len(design.coef_names) == design.n_columns
+    # the own history is each cell's own block, after the shared columns
+    assert (design.n_own > 0) == (ms.OWN_KEY in model.terms)
+    if design.n_own:
+        np.testing.assert_array_equal(
+            design.term_columns[ms.OWN_KEY],
+            np.arange(design.n_shared, design.n_columns),
+        )
+    # every block is one term's; the weak penalties are held, curves free
+    for block, key in zip(design.blocks, design.block_terms, strict=True):
+        assert set(block.columns) <= set(design.term_columns[key])
+    for name_, held in zip(design.block_names, design.held, strict=True):
+        assert held == (not name_.startswith(("s(", "k(", "h(")))
+
+
+def test_the_two_bases_share_the_kernels_columns(prepared):
+    full = ms.build_day_design("Q-kinds", prepared)
+    session = ms.build_day_design("Q-kinds on B0", prepared)
+    for key in (ms.kernel_key("E_swr"), ms.kernel_key("E_noswr")):
+        np.testing.assert_array_equal(
+            full.X[:, full.term_columns[key]], session.X[:, session.term_columns[key]]
+        )
+    np.testing.assert_array_equal(
+        full.X[:, full.term_columns[ms.SESSION_KEY]],
+        session.X[:, session.term_columns[ms.SESSION_KEY]],
+    )
+    assert set(full.term_columns) - set(session.term_columns) == set(
+        ms.MODELS[ms.BASE].terms
+    ) - {ms.SESSION_KEY}
+
+
+# --- The kernel's columns ---------------------------------------------------------------
+
+
+def _rows(bins: np.ndarray, epoch: str = "02_r1") -> pd.DataFrame:
+    start = bins * md.STEP
+    return pd.DataFrame(
+        {
+            "animal": md.DAY[0],
+            "session_date": md.DAY[1],
+            "epoch": epoch,
+            "bin": bins,
+            "bin_start_s": start,
+            "bin_end_s": start + md.STEP,
+            sf.UNIT: 0,
+        }
+    )
+
+
+def _events(starts, **columns) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "animal": md.DAY[0],
+            "session_date": md.DAY[1],
+            "epoch": "02_r1",
+            "event_start_s": np.asarray(starts, dtype=float),
+            **columns,
+        }
+    )
+
+
+def _basis_at(lag: np.ndarray) -> np.ndarray:
+    basis, Z, _ = ms.kernel_basis()
+    return basis.design(lag) @ Z
+
+
+def test_one_event_gives_the_basis_at_its_rows():
+    rows = _rows(np.arange(400))
+    kc = ms.kernel_columns(rows, _events([0.4]), ms.KernelTerm("E_swr"))
+    center = rows["bin_start_s"].to_numpy() + md.STEP / 2
+    near = np.abs(center - 0.4) < 0.25
+    np.testing.assert_allclose(
+        kc.values[near], _basis_at(center[near] - 0.4), atol=1e-12
+    )
+    assert not kc.values[~near].any()
+    np.testing.assert_array_equal(kc.reach, near.astype(float))
+    assert kc.counts["n_pairs"] == near.sum() == 250
+
+
+def test_two_overlapping_events_add():
+    rows = _rows(np.arange(500))
+    term = ms.KernelTerm("E_swr")
+    one = ms.kernel_columns(rows, _events([0.40]), term).values
+    two = ms.kernel_columns(rows, _events([0.47]), term).values
+    both = ms.kernel_columns(rows, _events([0.40, 0.47]), term)
+    np.testing.assert_allclose(both.values, one + two, atol=1e-12)
+    assert both.reach.max() == 2
+
+
+def test_an_event_near_a_gap_reaches_only_the_rows_that_exist():
+    # rows to 0.2 s, then none until 0.5 s: an event at 0.3 s
+    bins = np.r_[np.arange(100), np.arange(250, 400)]
+    rows = _rows(bins)
+    kc = ms.kernel_columns(rows, _events([0.3]), ms.KernelTerm("E_swr"))
+    center = rows["bin_start_s"].to_numpy() + md.STEP / 2
+    near = np.abs(center - 0.3) < 0.25
+    assert kc.values.shape == (rows.shape[0], 11)
+    np.testing.assert_allclose(
+        kc.values[near], _basis_at(center[near] - 0.3), atol=1e-12
+    )
+    assert not kc.values[~near].any()
+    # the rows on both sides of the gap that the event reaches
+    assert near[:100].sum() == 75 and near[100:].sum() == 25
+
+
+def test_the_kernel_is_zero_at_both_ends():
+    np.testing.assert_allclose(_basis_at(np.array([-0.25, 0.25])), 0.0, atol=1e-13)
+    # and no shape of it is left unpenalized
+    _, _, S = ms.kernel_basis()
+    assert np.linalg.matrix_rank(S) == S.shape[0]
+
+
+def test_an_event_of_another_epoch_or_without_a_start_reaches_no_row():
+    rows = _rows(np.arange(400))
+    events = _events([0.4, 0.4, np.nan])
+    events.loc[1, "epoch"] = "04_r2"
+    kc = ms.kernel_columns(rows, events, ms.KernelTerm("E_swr"))
+    alone = ms.kernel_columns(rows, _events([0.4]), ms.KernelTerm("E_swr"))
+    np.testing.assert_array_equal(kc.values, alone.values)
+    assert kc.counts["n_without_start"] == 1
+    assert kc.counts["n_reaching_a_row"] == 1
+
+
+def test_a_weighted_kernel_is_centered_and_an_event_without_a_weight_is_left_out():
+    rows = _rows(np.arange(1000))
+    events = _events([0.4, 1.2, 1.6], cur=[0.2, 0.6, np.nan])
+    kc = ms.kernel_columns(rows, events, ms.KernelTerm("E_swr", "cur"))
+    plain = ms.kernel_columns(rows, events.iloc[[0]], ms.KernelTerm("E_swr")).values
+    later = ms.kernel_columns(rows, events.iloc[[1]], ms.KernelTerm("E_swr")).values
+    # centered on the mean 0.4 of the events with a weight
+    np.testing.assert_allclose(kc.values, -0.2 * plain + 0.2 * later, atol=1e-12)
+    assert kc.counts["n_without_weight"] == 1
+    assert kc.counts["weight_mean"] == pytest.approx(0.4)
+
+
+def test_a_weighted_kernel_with_equal_weights_is_left_out_not_fitted():
+    day = md.day_rows(0)
+    for name in ("E_swr", "E_noswr", "E_nonlocal"):
+        day.events[name]["cur"] = 0.5
+    prepared = ms.prepare_day(day)
+    kc = prepared.kernel(ms.KernelTerm("E_swr", "cur"))
+    assert not kc.values.any()
+    design = ms.build_day_design("Q-content on B0", prepared)
+    assert design.left_out == {"k(E_swr:cur)": "support", "k(E_noswr:cur)": "support"}
+    assert ms.kernel_key("E_swr", "cur") not in design.term_columns
+    assert "k(E_swr:cur)" not in design.block_names
+    assert design.support["k(E_swr:cur)"]["n_low"] == 0
+
+
+# --- The own history --------------------------------------------------------------------
+
+
+def _own_rows() -> tuple[pd.DataFrame, np.ndarray]:
+    """Three pieces: bins 0-199 of visit 0, bins 210-329 of visit 0 (after a
+    gap), bins 330-429 of visit 1 (no gap in time, another visit)."""
+    bins = np.r_[np.arange(200), np.arange(210, 330), np.arange(330, 430)]
+    rows = _rows(bins)
+    rows[sf.UNIT] = np.r_[np.zeros(320, int), np.ones(100, int)]
+    rng = np.random.default_rng(7)
+    counts = rng.poisson(0.15, size=(len(rows), 3))
+    return rows, counts
+
+
+def test_the_own_block_is_a_convolution_of_the_cells_counts_within_its_piece():
+    rows, counts = _own_rows()
+    own = ms.OwnHistory(rows, counts)
+    basis, Z, _ = ms.own_basis()
+    piece = np.r_[np.zeros(200, int), np.ones(120, int), np.full(100, 2)]
+    expected = np.zeros((len(rows), Z.shape[1]))
+    for j in range(len(rows)):
+        for i in range(max(0, j - 75), j):
+            if piece[i] == piece[j]:
+                lag = (j - i) * md.STEP
+                g = basis.design(np.log([lag + ms.OWN_AXIS_CONSTANT_S])) @ Z
+                expected[j] += counts[i, 1] * g[0]
+    np.testing.assert_allclose(own.columns(1), expected, atol=1e-12)
+    # no history across the gap or into the next visit
+    assert not own.columns(1)[[200, 320]].any()
+
+
+def test_the_own_block_by_chunks_is_the_block_of_each_cell():
+    rows, counts = _own_rows()
+    own = ms.OwnHistory(rows, counts)
+    together = own(np.array([2, 0, 1]))
+    for k, b in enumerate([2, 0, 1]):
+        np.testing.assert_array_equal(together[k], own(np.array([b]))[0])
+
+
+def test_the_own_curve_is_zero_at_its_far_end():
+    basis, Z, S = ms.own_basis()
+    at_end = basis.design(np.log([ms.OWN_MAX_LAG_S + ms.OWN_AXIS_CONSTANT_S])) @ Z
+    np.testing.assert_allclose(at_end, 0.0, atol=1e-13)
+    assert np.linalg.matrix_rank(S) == S.shape[0] - 1
+
+
+# --- The fit ------------------------------------------------------------------------------
+
+
+def _planted_day(seed: int, eta_of_kernels, n_cells: int = 30, **kwargs) -> mr.DayRows:
+    """A day of two epochs of 20 visits of 1 s with four events each (by
+    default), whose cells have a baseline between 10 and 30 Hz and the log
+    mean ``eta_of_kernels(day)`` added on every row."""
+    kwargs = {"n_visits": 20, "visit_s": 1.0, "events_per_visit": 4} | kwargs
+    day = md.day_rows(seed, **kwargs)
+    term = eta_of_kernels(day)
+    rng = np.random.default_rng(seed + 100)
+    rates = rng.uniform(10.0, 30.0, n_cells)
+    return md.with_counts(
+        day, lambda b: np.log(rates[b] * md.STEP) + term, n_cells, seed + 200
+    )
+
+
+def _share_within_band(table: pd.DataFrame, truth) -> float:
+    inside = (table["low"] <= truth(table["lag_s"])) & (
+        truth(table["lag_s"]) <= table["high"]
+    )
+    return float(inside.groupby(table[mr.CELL]).all().mean())
+
+
+def test_a_planted_kernel_is_recovered_within_the_band_for_most_cells():
+    f = md.bump(0.05, 0.04, 1.0)
+    day = _planted_day(11, lambda d: md.summed_kernel(d, "E_nonlocal", f))
+    fit = ms.fit_day("Q-event on B0", ms.prepare_day(day))
+    assert fit.kept.all()
+    curves = ms.kernel_curves(fit)
+    assert set(curves["why_no_value"]) == {""}
+    assert _share_within_band(curves, f) >= 0.85
+    # the band is not so wide that it holds zero
+    assert _share_within_band(curves, lambda lag: 0.0 * lag) <= 0.1
+
+
+def test_with_nothing_planted_the_band_holds_zero_for_most_cells():
+    day = _planted_day(12, lambda d: 0.0)
+    fit = ms.fit_day("Q-event on B0", ms.prepare_day(day))
+    curves = ms.kernel_curves(fit)
+    assert _share_within_band(curves, lambda lag: 0.0 * lag) >= 0.85
+
+
+def test_q_kinds_recovers_two_kernels_and_their_difference():
+    f_swr = md.bump(0.03, 0.04, 0.9)
+    f_noswr = md.bump(0.10, 0.05, -0.6)
+    day = _planted_day(
+        13,
+        lambda d: md.summed_kernel(d, "E_swr", f_swr)
+        + md.summed_kernel(d, "E_noswr", f_noswr),
+    )
+    fit = ms.fit_day("Q-kinds on B0", ms.prepare_day(day))
+    curves = ms.kernel_curves(fit)
+    swr = curves[curves["term"] == "k(E_swr)"]
+    noswr = curves[curves["term"] == "k(E_noswr)"]
+    # a narrow kernel's peak is shrunk a little by the penalty: the whole-curve
+    # coverage of the simultaneous band is below its nominal 0.95 here
+    assert _share_within_band(swr, f_swr) >= 0.75
+    assert _share_within_band(noswr, f_noswr) >= 0.75
+    difference = ms.kernel_difference_curves(fit)
+    assert _share_within_band(difference, lambda x: f_swr(x) - f_noswr(x)) >= 0.85
+    assert _share_within_band(difference, lambda x: 0.0 * x) <= 0.1
+    # the difference's estimate is the difference of the two curves
+    np.testing.assert_allclose(
+        difference["estimate"].to_numpy(),
+        swr["estimate"].to_numpy() - noswr["estimate"].to_numpy(),
+        atol=1e-10,
+    )
+
+
+#: A small model with a kernel and the own history on the session baselines.
+_SMALL = ms.MpfcModel(
+    "small",
+    "question",
+    "a kernel and the own history",
+    (ms.SESSION_KEY, ms.kernel_key("E_nonlocal"), ms.OWN_KEY),
+    None,
+)
+
+
+def _small_day(seed: int = 21, n_cells: int = 3) -> ms.PreparedDay:
+    f = md.bump(0.05, 0.04, 0.8)
+    day = _planted_day(
+        seed,
+        lambda d: md.summed_kernel(d, "E_nonlocal", f),
+        n_cells=n_cells,
+        n_visits=12,
+        epochs=("02_r1",),
+    )
+    return ms.prepare_day(day)
+
+
+def test_the_days_penalties_are_select_penalties_over_its_cells():
+    prepared = _small_day()
+    fit = ms.fit_day(_SMALL, prepared, response_chunk=2)
+    design = fit.design
+    own = prepared.own_history()
+    sessions = [
+        SessionData(
+            np.column_stack([design.X, own.columns(b)]),
+            prepared.counts[:, b].astype(float),
+            prepared.offset,
+        )
+        for b in range(prepared.counts.shape[1])
+    ]
+    theirs = in_float64(select_penalties)(Poisson(), sessions, list(design.blocks))
+    np.testing.assert_allclose(fit.rho, theirs.rho, rtol=0, atol=1e-5)
+    for b, session in enumerate(theirs.sessions):
+        np.testing.assert_allclose(
+            fit.beta[b], session.fit.beta, atol=1e-5 * np.abs(session.fit.beta).max()
+        )
+    # held at the chosen penalties, the cells' coefficients are the same
+    held = ms.fit_day(
+        _SMALL,
+        prepared,
+        log_penalties=dict(zip(design.block_names, fit.rho, strict=True)),
+    )
+    assert held.search == "none"
+    assert set(held.penalty_set) == {"held_log_penalties"}
+    np.testing.assert_allclose(held.beta, fit.beta, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(held.covariance, fit.covariance, rtol=1e-6, atol=1e-10)
+    # the own history's curve is read per cell
+    own_curves = ms.own_history_curves(fit)
+    assert own_curves.shape[0] == 3 * ms.OWN_GRID_S.size
+    assert set(own_curves["why_no_value"]) == {""}
+
+
+def test_a_silent_cell_is_kept_with_its_status_and_does_not_break_the_day():
+    prepared = _small_day(seed=22, n_cells=4)
+    prepared.counts[:, 2] = 0
+    # without the own history: its baseline has no finite maximum
+    fit = ms.fit_day("Q-event on B0", prepared)
+    assert fit.status[2] == newton.NO_FINITE_MAXIMUM
+    assert np.isnan(fit.beta[2]).all()
+    assert [fit.status[b] for b in (0, 1, 3)] == [newton.CONVERGED] * 3
+    curves = ms.kernel_curves(fit)
+    silent = curves[curves[mr.CELL] == 2]
+    assert silent["estimate"].isna().all()
+    assert silent["why_no_value"].str.startswith(sf.FIT_NOT_KEPT).all()
+    assert "running away" in silent["why_no_value"].iloc[0]
+    assert len(fit.records()) == 4
+    assert fit.records()[2].kept is False
+    # with the own history: its own columns are zero, it is not fitted
+    prepared.own = None
+    fit = ms.fit_day(_SMALL, prepared)
+    assert fit.status[2] == newton.NOT_IDENTIFIED
+    assert fit.why_not_fitted == {2: ms.OWN_ZERO}
+    assert [fit.status[b] for b in (0, 1, 3)] == [newton.CONVERGED] * 3
+    assert ms.OWN_ZERO in fit.why_no_value(2)
+
+
+def test_an_epoch_with_too_few_visits_leaves_every_model_of_the_day():
+    day = md.day_rows(0, n_visits=8)
+    rows = day.rows
+    # the second epoch keeps four visits
+    keep = (rows["epoch"] == md.EPOCHS[0]) | (rows[sf.UNIT] < 4)
+    day = mr.DayRows(
+        cells=day.cells,
+        rows=rows.loc[keep].reset_index(drop=True),
+        counts=day.counts[keep.to_numpy()],
+        events=day.events,
+    )
+    prepared = ms.prepare_day(day)
+    name = f"(Intercept)@{'/'.join((*md.DAY, md.EPOCHS[1]))}"
+    assert prepared.rows_dropped == {name: 4 * 600}
+    assert prepared.sessions == [(*md.DAY, md.EPOCHS[0])]
+    assert set(prepared.rows["epoch"]) == {md.EPOCHS[0]}
+
+
+def test_the_simple_values_read_rew_and_the_well_levels():
+    day = _planted_day(
+        31,
+        lambda d: 0.4 * d.rows[sf.REWARD].to_numpy()
+        + np.array([0.3, -0.3, 0.2, -0.2, 0.1, -0.1])[d.rows[sf.WELL].to_numpy()],
+        n_cells=6,
+    )
+    prepared = ms.prepare_day(day)
+    # the curves held (REML over three clock curves is slow here; the
+    # readings, not the choice, are tested)
+    design = ms.build_day_design("Q-kinds on B5", prepared)
+    held = {
+        n: 4.0 for n, h in zip(design.block_names, design.held, strict=True) if not h
+    }
+    fit = ms.fit_day("Q-kinds on B5", prepared, log_penalties=held)
+    assert fit.kept.all()
+    values = ms.simple_values(fit)
+    assert set(values["estimand_id"]) == {sf.REWARD, *ms.WELL_LEVEL_ESTIMANDS.values()}
+    wells = values[values["estimand_id"].str.startswith("well_level")]
+    # the levels of a cell sum to zero over its wells
+    np.testing.assert_allclose(wells.groupby(mr.CELL)["estimate"].sum(), 0.0, atol=1e-8)
+    truth = {
+        f"well_level_{w}": v for w, v in enumerate([0.3, -0.3, 0.2, -0.2, 0.1, -0.1])
+    }
+    z = (wells["estimate"] - wells["estimand_id"].map(truth)) / wells["se"]
+    assert (np.abs(z) < 3.5).mean() >= 0.9
+    clocks = ms.clock_curves(fit)
+    assert set(clocks["term"]) == {
+        "s(log_time_since_visit_start)",
+        "reward_effect",
+        "s(log_time_until_visit_end)",
+    }
+    assert set(clocks["why_no_value"]) == {""}

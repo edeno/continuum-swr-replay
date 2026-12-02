@@ -10,6 +10,7 @@ it stops drifting; add new docs to the matching home.
 | catalog | `docs/models_table.md` | every regression model in R notation (mirrors `model_specs.py`) |
 | catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `visit_rate.MODELS`) |
 | catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content_series.MODELS`) |
+| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc_series.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
 | methods | `docs/rate_models.md` | the event-rate model, its point-process checks, and the dwell statistics |
@@ -38,6 +39,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
 - [models_table.md](models_table.md) — *catalog*: every model in R formula notation.
 - [rate_series.md](rate_series.md) — *catalog*: the rate series' table of models, in three layers.
 - [content_series.md](content_series.md) — *catalog*: the content series, in the rate series' form.
+- [mpfc_series.md](mpfc_series.md) — *catalog*: the mPFC series, one model per cell and recording day.
 - [covariate_dictionary.md](covariate_dictionary.md) — *definitions*: covariate semantics across families.
 - [behavior_model_covariates.md](behavior_model_covariates.md) — *definitions*: the `qvals_table.parquet` data dictionary.
 - [behavior_models.md](behavior_models.md) — *reference*: the generative behavioral models behind those columns.

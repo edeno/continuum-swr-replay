@@ -622,6 +622,12 @@ Penalty strengths by restricted maximum likelihood (REML), with exact derivative
 
 `PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `assemble_penalty`, `free_basis`, `reml_and_derivatives`, `pooled_reml`, `RefitEnd`, `SessionRefit`, `refit_session`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
 
+### `src/continuum_swr_replay/analysis/regression/responses.py`
+
+Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
+
+`ResponseFits`, `PooledResponseFit`, `fit_responses`, `select_response_penalties`
+
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
 How the fitter's JAX code runs: float64 for each call, one device, float64 kernels, and a log of the programs traced.
@@ -1693,6 +1699,12 @@ Which sessions of a rung pair can be compared by an information criterion.
 The rows, the cells and the event sets of the mPFC series, for one recording day.
 
 `day_cells`, `spike_counts`, `epoch_rows`, `nonlocal_event_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `day_rows`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series.py`
+
+The mPFC series: one Poisson model per cell and recording day, one model for each question.
+
+`kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 
