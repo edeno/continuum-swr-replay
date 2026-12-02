@@ -129,6 +129,19 @@ The choices that set what a number means are listed in the module docstring of `
 with a value; the three disjoint response classes; the SD's ddof 1; the peak's rule on a tie and its
 interval).
 
+## The check against mgcv
+
+The same models by mgcv, on one synthetic day (`scripts/checks/compare_mpfc_series_to_mgcv.py` and `.R`;
+the fixture is compared by `tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py`): a kernel is
+`s(L, by = W, bs = "ps", k = 13, m = c(2, 2), pc = list(L = c(-0.25, 0.25)))` (both ends held by the two point
+constraints), the own history `s(Lo, by = Wo, bs = "ps", k = 10, m = c(2, 2), pc = log(0.150 + c))`, the
+reward-effect curve `s(la, by = rew)` with `pc`'s general linear constraint (its mean over the rows with `rew`
+1 is zero), `rew` and the wells by `paraPen`. At the same penalties the curves, standard errors, linear
+predictor, deviance, edf and REML score agree to rounding; each cell's REML choice alone agrees to the
+searches' tolerance; mgcv's fit of the cells stacked, each with its own copy of every term and the copies'
+smoothing parameters tied by `id`, makes the same pooled choice with the same curves and bands; and mgcv's
+REML scores summed over the cells are smallest at the pooled choice.
+
 ## Not built yet
 
 The run stages (plan, cohort, fit, read, summarize), the simulated spikes and the validation, the held-out
