@@ -17,6 +17,9 @@ the code runs. No real content fit has been read yet: the validation on simulate
   calibrated by construction: events whose content is on one arm and events whose content is spread err in
   opposite directions, and the events of one visit are treated as independent. The validation measures their
   coverage; the intervals over the animals rest on the spread between the animals.
+- A session's reference arm for its arm levels is the arm with the most content in it, so an arm without
+  content in a session loses only its own rows (the events become eight-arm events); the fitted shares do not
+  depend on which arm is the reference.
 - A term that is the same on an event's nine rows cancels, so an event-level covariate (reward on this visit,
   the clocks, the visit number, the two counters) enters only as a product with an arm indicator; the series
   refuses a column that is constant within every event.

@@ -1578,7 +1578,7 @@ The events a content ladder is fit on, and where the others went.
 
 The content series: which arms a non-local event represents, one model for each question.
 
-`ContentModel`, `length_adjusted`, `previous_event_adjusted`, `model_terms`, `refuse_event_level_columns`, `build_content_design`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `reference_log_duration`, `within_event_deviation`, `event_columns`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
+`ContentModel`, `length_adjusted`, `previous_event_adjusted`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `reference_log_duration`, `within_event_deviation`, `event_columns`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_checks.py`
 
