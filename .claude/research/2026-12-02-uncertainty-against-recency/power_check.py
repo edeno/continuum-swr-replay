@@ -223,6 +223,9 @@ def launch_script(
             args.started = pd.Timestamp.now(tz="UTC").isoformat()
             script = out / f"{Path(run).name}.sh"
             script.write_text(launcher.driver(args, rs.read_plan(Path(run))))
+            # the driver writes each worker's log under the run's ``logs``
+            # (the launcher makes the folder when it starts a run itself)
+            (Path(run) / "logs").mkdir(parents=True, exist_ok=True)
             log = out / f"{Path(run).name}.log"
             steps.append(
                 f"bash {shlex.quote(str(script))} > {shlex.quote(str(log))} 2>&1 "
