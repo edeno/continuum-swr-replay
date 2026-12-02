@@ -68,3 +68,21 @@ def test_the_content_counts_are_summed_over_the_units():
     np.testing.assert_array_equal(over["events"], [7, 11])
     np.testing.assert_array_equal(over["rows"], [63, 99])
     np.testing.assert_allclose(over["estimate"], [0.2, 0.3])
+
+
+def test_grid_cells_put_each_value_in_its_cell_and_extra_cells_after():
+    x = np.array([0.0, 1.5, 9.0, np.nan, np.nan])
+    edges = np.array([0.0, 1.0, 2.0])
+    missing = np.array([False, False, False, True, False])
+    codes, labels = sf.grid_cells(x, edges, np.array([0.5, 1.5]), {"missing": missing})
+    assert codes.tolist() == [0, 1, 1, 2, -1]  # beyond: the last cell
+    assert labels[0] == (0, 0.0, 1.0, 0.5)
+    assert labels[2][0] == "missing"
+    with pytest.raises(ValueError, match="below its first cell"):
+        sf.grid_cells(np.array([-1.0]), edges, None, {})
+
+
+def test_category_cells_code_values_and_mark_others_as_none():
+    codes, labels = sf.category_cells(np.array(["b", "a", "z"]), ["a", "b"])
+    assert codes.tolist() == [1, 0, -1]
+    assert [label[0] for label in labels] == ["a", "b"]

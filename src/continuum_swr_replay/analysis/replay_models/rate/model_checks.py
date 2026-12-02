@@ -106,6 +106,8 @@ from scipy.stats import norm
 
 from continuum_swr_replay.tables.columns import require_columns
 
+from ..series_form import RESIDUAL_BAND
+
 __all__ = [
     "AUTOCORRELATION_BAND_COEFFICIENT",
     "GRID_HAZARD_KEYS",
@@ -146,8 +148,6 @@ MAX_AUTOCORRELATION_BAND_COEFFICIENT = float(
     norm.ppf(1 - (1 - 0.95 ** (1 / ISI_LAG_MAX)) / 2)
 )
 
-#: The 95 % band of a standardized residual of one cell.
-RESIDUAL_BAND = 1.96
 
 #: The keys of :func:`time_rescaling_check`, in its order: a table of units
 #: gives a unit with no check these keys as NaN.

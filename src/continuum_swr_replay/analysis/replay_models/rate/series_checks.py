@@ -96,6 +96,7 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from ..series_form import category_cells, grid_cells
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -343,37 +344,6 @@ class ResidualAxis(NamedTuple):
     by_state: bool = False
 
 
-def _grid_cells(
-    x: np.ndarray, edges: np.ndarray, points: np.ndarray | None, extra: dict
-) -> tuple[np.ndarray, list]:
-    """Codes of ``x`` in the cells of ``edges`` (``visit_rate.cell_index``:
-    the last cell also holds the values beyond; a value below the first edge
-    is refused); NaN has no cell (-1) unless an ``extra`` cell takes it.
-
-    Raises
-    ------
-    ValueError
-        If a finite value is below the first edge.
-    """
-    n = edges.size - 1
-    finite = np.isfinite(x)
-    codes = np.full(x.shape, -1)
-    codes[finite] = vr.cell_index(x[finite], edges, name="the axis")
-    labels = [
-        (j, edges[j], edges[j + 1], np.nan if points is None else points[j])
-        for j in range(n)
-    ]
-    for name, where in extra.items():
-        codes = np.where(where, len(labels), codes)
-        labels.append((name, np.nan, np.nan, np.nan))
-    return codes.astype(int), labels
-
-
-def _categories(values: np.ndarray, names: Sequence) -> tuple[np.ndarray, list]:
-    codes = pd.Categorical(values, categories=list(names)).codes.astype(int)
-    return codes, [(name, np.nan, np.nan, np.nan) for name in names]
-
-
 def _states(rows: pd.DataFrame) -> np.ndarray:
     """Each row's state name (``visit_rate.state_index``, checked)."""
     return np.asarray(vr.STATES, dtype=object)[vr.state_index(rows)]
@@ -391,7 +361,7 @@ def _quantile_cells(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, list]:
         edges = np.array([edges[0], edges[0]])
     points = (edges[:-1] + edges[1:]) / 2
     filled = np.where(missing, edges[0], x)
-    codes, labels = _grid_cells(filled, edges, points, {"missing": missing})
+    codes, labels = grid_cells(filled, edges, points, {"missing": missing})
     return codes, labels
 
 
@@ -454,11 +424,13 @@ def residual_axes(
     for column, key in ((vr.ARRIVAL, vr.ARRIVAL_KEY), (vr.LEAVING, vr.LEAVING_KEY)):
         points, edges = vr.clock_cells(column, settings)
         x = rows[column].to_numpy(dtype=float)
-        codes, labels = _grid_cells(x, edges, points, {})
+        codes, labels = grid_cells(x, edges, points, {})
         out.append(ResidualAxis(column, key in terms, codes, labels, by_state=True))
     out.append(
         ResidualAxis(
-            REWARD_STATE, vr.REWARD_KEY in terms, *_categories(_states(rows), vr.STATES)
+            REWARD_STATE,
+            vr.REWARD_KEY in terms,
+            *category_cells(_states(rows), vr.STATES),
         )
     )
     grid = vr.drift_grid()
@@ -467,7 +439,7 @@ def residual_axes(
         ResidualAxis(
             vr.TRIAL,
             vr.DRIFT_KEY in terms,
-            *_grid_cells(x, np.append(grid, np.inf), grid, {}),
+            *grid_cells(x, np.append(grid, np.inf), grid, {}),
         )
     )
     if vr.WELL in rows:
@@ -475,7 +447,7 @@ def residual_axes(
             ResidualAxis(
                 vr.WELL,
                 vr.WELL_KEY in terms,
-                *_categories(rows[vr.WELL].to_numpy(), vr.WELLS),
+                *category_cells(rows[vr.WELL].to_numpy(), vr.WELLS),
             )
         )
     lag_term = vr.REWARD_HISTORY_KEY in terms
@@ -483,7 +455,7 @@ def residual_axes(
     for column in vr.PAST_OUTCOME_COLUMNS:
         if column in rows:
             values = rows[column].map(vr.PAST_STATES).to_numpy(dtype=object)
-            out.append(ResidualAxis(column, lag_term, *_categories(values, past)))
+            out.append(ResidualAxis(column, lag_term, *category_cells(values, past)))
     for column, key in ((VALUE, vr.VALUE_KEY), (UNCERTAINTY, vr.UNCERTAINTY_KEY)):
         source = BEFORE_FILL[column] if BEFORE_FILL[column] in rows else column
         if source in rows:
@@ -496,7 +468,7 @@ def residual_axes(
             known = np.isfinite(x)
             after = rows[_AFTER[count]].to_numpy(dtype=float) == 1
             edges = np.asarray(vr.COUNT_GRID, dtype=float)
-            codes, labels = _grid_cells(
+            codes, labels = grid_cells(
                 np.where(known & after, x, np.nan),
                 edges,
                 edges[:-1],
@@ -511,7 +483,7 @@ def residual_axes(
         if column not in rows:
             continue
         last, n = _last_lag(rows, column)
-        codes, labels = _grid_cells(last, edges, points, {"none": np.isnan(last)})
+        codes, labels = grid_cells(last, edges, points, {"none": np.isnan(last)})
         out.append(ResidualAxis(f"last_{column}", key in terms, codes, labels))
         classes = np.minimum(n, len(eh.PAST_EVENT_CLASSES) - 1)
         out.append(

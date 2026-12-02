@@ -50,6 +50,7 @@ __all__ = [
     "AXIS_CONSTANT_S",
     "AXIS_CONSTANT_SENSITIVITY_S",
     "BaseSeriesModel",
+    "category_cells",
     "cell_index",
     "CLOCK_BASES",
     "clock_cells",
@@ -65,6 +66,7 @@ __all__ = [
     "DRIFT_GRID_STEP",
     "FIT_NOT_KEPT",
     "fit_not_kept",
+    "grid_cells",
     "HISTORY_AXIS_CONSTANT_S",
     "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
     "LAG_N_BASIS",
@@ -83,6 +85,7 @@ __all__ = [
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
+    "RESIDUAL_BAND",
     "REWARD",
     "STATES",
     "term_curve_names",
@@ -532,6 +535,63 @@ def cell_index(
     if beyond == "refuse" and np.any(index > edges.size - 2):
         raise ValueError(f"a value of {name} at or beyond its last edge")
     return np.minimum(index, edges.size - 2)
+
+
+#: The 95 % band of a standardized residual of one cell (the checks of
+#: every family).
+RESIDUAL_BAND = 1.96
+
+
+def grid_cells(
+    x: np.ndarray, edges: np.ndarray, points: np.ndarray | None, extra: dict
+) -> tuple[np.ndarray, list]:
+    """Codes of ``x`` in the cells of ``edges`` (:func:`cell_index`: the last
+    cell also holds the values beyond; a value below the first edge is
+    refused); NaN has no cell (-1) unless an ``extra`` cell takes it.
+
+    Parameters
+    ----------
+    x : np.ndarray, shape (n_rows,)
+    edges : np.ndarray, shape (n_cells + 1,)
+    points : np.ndarray or None, shape (n_cells,)
+        Each cell's grid point (NaN labels when None).
+    extra : dict of str to np.ndarray of bool, shape (n_rows,)
+        Cells after the grid's, in order: a row where the mask is True takes
+        that cell (a later mask wins).
+
+    Returns
+    -------
+    codes : np.ndarray of int, shape (n_rows,)
+        Each row's cell, -1 for none.
+    labels : list of tuple
+        Cell code -> ``(label, lo, hi, point)``.
+
+    Raises
+    ------
+    ValueError
+        If a finite value is below the first edge.
+    """
+    x = np.asarray(x, dtype=float)
+    n = edges.size - 1
+    finite = np.isfinite(x)
+    codes = np.full(x.shape, -1)
+    codes[finite] = cell_index(x[finite], edges, name="the axis")
+    labels = [
+        (j, edges[j], edges[j + 1], np.nan if points is None else points[j])
+        for j in range(n)
+    ]
+    for name, where in extra.items():
+        codes = np.where(where, len(labels), codes)
+        labels.append((name, np.nan, np.nan, np.nan))
+    return codes.astype(int), labels
+
+
+def category_cells(values: np.ndarray, names: Sequence) -> tuple[np.ndarray, list]:
+    """Codes of ``values`` among the categories ``names`` (-1 for a value not
+    among them) and the labels ``(name, nan, nan, nan)``, as :func:`grid_cells`
+    gives them."""
+    codes = pd.Categorical(values, categories=list(names)).codes.astype(int)
+    return codes, [(name, np.nan, np.nan, np.nan) for name in names]
 
 
 def outcome_columns(bins: pd.DataFrame, port_experiences: pd.DataFrame) -> pd.DataFrame:
