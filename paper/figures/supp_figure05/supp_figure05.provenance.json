@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "6b18b9b07d6d",
+  "git_commit": "444ed66dcee1-dirty",
   "rate_series_run": "real-draft4__response-real",
   "stretch": {
     "animal": "chimi",
@@ -237,6 +237,10 @@
     "rates": {
       "folder": "/tmp/claude-39494/-cumulus-edeno-continuum-swr-replay/5357d840-0ffe-4014-ab01-48d9a0ab9495/scratchpad/figure05/rates",
       "tables": {
+        "content_weighted_rates": {
+          "sha256": "52beee80e5a627ce920b8bc20a4c148a47558d37870db72da9cc91e4ec82d7fa",
+          "git_hash": null
+        },
         "content_weighted_rates__over_animals__animal": {
           "sha256": "16d1f798042cc04ce914c3dc59e3f88c75f45dda5e40bff3c4106a316e1d82b3",
           "git_hash": null
