@@ -632,7 +632,7 @@ How the fitter's JAX code runs: float64 for each call, one device, float64 kerne
 
 The fitting loop: one design, one fit for each unit of the fit.
 
-`UnitNotFitted`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
+`UnitNotFitted`, `NumericalFitFailure`, `DesignNotIdentified`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
 
 ### `src/continuum_swr_replay/analysis/regression/simulation.py`
 
@@ -650,7 +650,7 @@ The support rule: whether a session's design can estimate a simple term.
 
 Model terms and the design they build, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `build_design`
+`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 
@@ -1687,6 +1687,12 @@ _No module-level public symbols._
 Which sessions of a rung pair can be compared by an information criterion.
 
 `why_not_comparable`, `pair_rung_fits`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
+
+Content-weighted rates: the observed event rate split by what the events represent.
+
+`axis_cells`, `match_events_to_bins`, `content_weighted_rates`, `summarize_content_weighted_rates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 

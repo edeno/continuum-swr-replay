@@ -105,6 +105,12 @@ reference; in short:
   every other term in the model; value against reward history (the rival reading); and groups: the reward
   level and curve together, the slow curves, the alternative model `joint:prev` against `joint`, and the
   length terms `joint:len` against `joint`.
+- A unit whose training fit in a fold fails numerically, is not identified, or has a column with too little
+  data is not scored in that fold (reason "training fit failed", the fitter's message kept); the other units
+  are fitted and scored. A full fit still stops on each of these. In the real data this happens for per-day
+  SWR fits on days with very few current-arm events on unrewarded visits (2 of 42 animal-days have fewer than
+  5, 12 fewer than 10): there the reward level and the reward curve of a day rest on a handful of events (the
+  lead, 2026-12-02: the support check stays as it is for now; a per-day reward reading is stated with this).
 - As the rate series' check on simulated data showed, a question tested alone can show a small gain when it
   resembles a term that is really there; claims rest on the readings with every other term in the model and
   on the rival reading.
