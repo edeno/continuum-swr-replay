@@ -359,9 +359,36 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
     both = cs.with_previous_events({k: cohort.kind_rows(k) for k in ("SWR", "No SWR")})
     rows = both["No SWR"][KEYS[0]]
     fold = csc.event_folds(rows, 5, 5, 0)
-    has = rows[cs.PREV_SELF_LAG].notna().to_numpy()
-    assert has.any()
     assert (pd.Series(fold).groupby(rows[cs.VISIT].to_numpy()).nunique() == 1).all()
+    # each event with an earlier No SWR event in its visit: its columns are
+    # that event's shares (found by hand: the latest one ended by its start),
+    # and that event is in its fold
+    events = rows.groupby(cs.UNIT, sort=False).first()
+    fold_of = pd.Series(fold, index=rows[cs.UNIT].to_numpy()).groupby(level=0).first()
+    shares = rows.pivot(index=cs.UNIT, columns=cs.ARM, values=cs.RESPONSE)
+    checked = 0
+    for event, row in events.iterrows():
+        earlier = events[
+            (events[cs.VISIT] == row[cs.VISIT])
+            & (events[cs.EVENT_END] <= row[cs.EVENT_START])
+        ]
+        mine = rows[rows[cs.UNIT] == event]
+        if earlier.empty:
+            assert mine[cs.PREV_SELF_LAG].isna().all()
+            assert (mine[cs.PREV_SELF] == 0).all()
+            continue
+        previous = earlier[cs.EVENT_END].idxmax()
+        np.testing.assert_allclose(
+            mine[cs.PREV_SELF].to_numpy(),
+            shares.loc[previous, mine[cs.ARM]].to_numpy(),
+        )
+        np.testing.assert_allclose(
+            mine[cs.PREV_SELF_LAG],
+            row[cs.EVENT_START] - earlier.loc[previous, cs.EVENT_END],
+        )
+        assert fold_of[previous] == fold_of[event]
+        checked += 1
+    assert checked > 10
 
 
 # --- The gains on planted data -------------------------------------------------------
@@ -371,6 +398,8 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
 #: one data set of about 500 one-draw events shows it.
 SCALE = 3.0
 _GAINS = ("Q-value against C6", "Q-history against C6", "Q-value against Q-history")
+#: The seeds each planted gain is read on (every one must hold).
+GAIN_SEEDS = (1, 2, 3)
 
 
 def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Series:
@@ -402,32 +431,34 @@ def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Serie
 
 
 @pytest.mark.slow
-def test_a_planted_value_slope_gains_and_the_rival_favors_the_value(monkeypatch):
+@pytest.mark.parametrize("seed", GAIN_SEEDS)
+def test_a_planted_value_slope_gains_and_the_rival_favors_the_value(monkeypatch, seed):
     """Seeds 1 to 3 (simulation, 2026-12-02): the value's gain 0.055, 0.071,
-    0.039 nats per event; the rival +0.021, +0.008, +0.015. The test reads
-    seed 1."""
-    gains = _planted_gains(monkeypatch, (cs.VALUE_KEY,), seed=1)
-    assert gains["Q-value against C6"] > 0.02
-    assert gains["Q-value against Q-history"] > 0
+    0.039 nats per event; the rival +0.021, +0.008, +0.015."""
+    gains = _planted_gains(monkeypatch, (cs.VALUE_KEY,), seed=seed)
+    assert 0.02 < gains["Q-value against C6"] < 0.12
+    assert 0.0 < gains["Q-value against Q-history"] < 0.05
 
 
 @pytest.mark.slow
-def test_a_planted_reward_history_makes_the_rival_favor_the_history(monkeypatch):
+@pytest.mark.parametrize("seed", GAIN_SEEDS)
+def test_a_planted_reward_history_makes_the_rival_favor_the_history(monkeypatch, seed):
     """Seeds 1 to 3: the rival -0.027, -0.028, -0.028 nats per event (the
-    history's gain 0.051, 0.066, 0.074). The test reads seed 1."""
-    gains = _planted_gains(monkeypatch, (cs.HISTORY_KEY,), seed=1)
-    assert gains["Q-history against C6"] > 0.02
-    assert gains["Q-value against Q-history"] < -0.01
+    history's gain 0.051, 0.066, 0.074)."""
+    gains = _planted_gains(monkeypatch, (cs.HISTORY_KEY,), seed=seed)
+    assert 0.02 < gains["Q-history against C6"] < 0.12
+    assert -0.06 < gains["Q-value against Q-history"] < -0.01
 
 
 @pytest.mark.slow
-def test_with_nothing_planted_the_question_gains_are_about_zero(monkeypatch):
+@pytest.mark.parametrize("seed", GAIN_SEEDS)
+def test_with_nothing_planted_the_question_gains_are_about_zero(monkeypatch, seed):
     """Seeds 1 to 4: the value's gain -0.003, +0.000, -0.003, -0.006, the
     history's +0.006, -0.005, -0.000, -0.000 nats per event, against 0.04 to
-    0.07 when planted; the test reads seed 1 and allows below 0.01."""
-    gains = _planted_gains(monkeypatch, (), seed=1)
-    assert gains["Q-value against C6"] < 0.01
-    assert gains["Q-history against C6"] < 0.01
+    0.07 when planted; the test allows within 0.01 of zero."""
+    gains = _planted_gains(monkeypatch, (), seed=seed)
+    assert abs(gains["Q-value against C6"]) < 0.01
+    assert abs(gains["Q-history against C6"]) < 0.01
 
 
 def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):

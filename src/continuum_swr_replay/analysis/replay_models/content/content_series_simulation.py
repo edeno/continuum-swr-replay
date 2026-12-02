@@ -55,7 +55,9 @@ THE TRUTH (:func:`truth_table`): one row for every reading of
 ``content_series_statistics`` (each estimand on each scale; each curve at
 each point of its grid), per unit of the fit, in the reading's units. It is
 the truth of the model with every planted term (in a model without one of
-them, another term may take a part of its effect).
+them, another term may take a part of its effect). A reading of a term over
+an event-level covariate on the rows where the length term is planted has a
+truth for the length-adjusted variant only (:data:`ON_THE_LENGTH_ROWS`).
 
 Where each value comes from:
 
@@ -88,6 +90,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
+from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
 
@@ -100,6 +103,7 @@ __all__ = [
     "ANY_VARIANT",
     "BASELINE_FLOOR",
     "LENGTH_SLOPES",
+    "ON_THE_LENGTH_ROWS",
     "VARIANTS",
     "VISIT_SD",
     "REWARD_CURVE_TAU_S",
@@ -158,6 +162,34 @@ VISIT_SD: dict[str, float] = {"SWR": 0.0, "No SWR": 0.582}
 #: the length terms do not change.
 VARIANTS: tuple[str, str] = ("unadjusted", "length_adjusted")
 ANY_VARIANT = "any"
+
+#: The readings of a term over an event-level covariate on the rows where
+#: the length term is planted (the current, previous or trunk arm's), by
+#: reading (``values``: the estimands; None: every name of the reading).
+#: Wherever ``len`` differs along that covariate (with the reward, along the
+#: clocks, over the session), a model without the length terms gives such a
+#: term a part of the planted length term, and that part has no closed form:
+#: the softmax is not linear, and the length terms of the other roles move
+#: the event's normalization too. In a data set with ``len`` 0.6 longer after
+#: the pump and a current slope of -0.86, C3's ``rew:cur`` is -0.02 for a
+#: planted 0.3 (the expected shares as the response), where the role's slope
+#: times the difference of the mean ``len`` predicts -0.21. Their planted
+#: value is the truth of the length-adjusted variant; the unadjusted
+#: variant's is not known (NaN).
+ON_THE_LENGTH_ROWS: dict[str, frozenset[str] | None] = {
+    "values": frozenset(
+        {
+            "rew:cur",
+            css.REWARD_AT_EVENT_TIMES,
+            "after_patch_switch",
+            "after_rule_change",
+        }
+    ),
+    "clock_curves": None,
+    "reward_effect_curves": None,
+    "drift_curves": None,
+    "count_effect_curves": None,
+}
 
 #: The floor of a baseline's mean share.
 BASELINE_FLOOR = 1e-3
@@ -693,6 +725,21 @@ def _unit_truth(
                 }
             )
 
+    def add_on_length_rows(reading, name, values, points=(np.nan,), scale=""):
+        """A reading of a term on the length rows over an event-level
+        covariate (:data:`ON_THE_LENGTH_ROWS`): its planted value is the
+        truth of the length-adjusted variant; the unadjusted variant's is
+        not known (NaN)."""
+        add(reading, name, values, points, scale, variant=VARIANTS[1])
+        add(
+            reading,
+            name,
+            np.full(np.size(values), np.nan),
+            points,
+            scale,
+            variant=VARIANTS[0],
+        )
+
     def remainder(name: str) -> float:
         """The mean over the unit's rows of a centered curve (a part of the
         level the model's curve, centered over the unit, does not hold)."""
@@ -706,9 +753,17 @@ def _unit_truth(
     role = rows[cs.ROLE].to_numpy()
     day_of = rows["session_date"].astype(str).to_numpy()
     length = rows[cs.LEN].to_numpy(dtype=float)
+    unit_of = rows[cs.UNIT].to_numpy()
     for name in ROLE_LEVELS:
         remainder_of_role = (on_cur if name == "current" else 0.0) - on_oth
         slope = LENGTH_SLOPES[context.kind][name]
+        # the days whose copy of the level the fit keeps (the support rule:
+        # MIN_UNITS events with a row of the role; all days when none is)
+        kept = [
+            d
+            for d in days
+            if np.unique(unit_of[(role == name) & (day_of == d)]).size >= MIN_UNITS
+        ] or list(days)
         for variant in VARIANTS:
             by_day = {}
             for d in days:
@@ -721,7 +776,7 @@ def _unit_truth(
                 add(
                     "values",
                     f"role_{name}",
-                    np.mean(list(by_day.values())),
+                    np.mean([by_day[d] for d in kept]),
                     scale=scale,
                     variant=variant,
                 )
@@ -778,8 +833,11 @@ def _unit_truth(
     for estimand in css.ESTIMANDS:
         if estimand in ("role_current", "role_previous"):
             continue
+        on_length_rows = estimand in ON_THE_LENGTH_ROWS["values"]
         for scale in css.SCALES:
-            add("values", estimand, values[estimand][scale], scale=scale)
+            (add_on_length_rows if on_length_rows else add)(
+                "values", estimand, values[estimand][scale], scale=scale
+            )
 
     for clock, name, curve in (
         (cs.ARRIVAL, "arrival", _arrival),
@@ -787,13 +845,13 @@ def _unit_truth(
     ):
         grid = sf.clock_grid(clock, settings)
         mean = _mean_where(rows, cs.CUR, curve(_CENTERED[name][1](rows)))
-        add("clock_curves", clock, curve(grid) - mean, grid)
+        add_on_length_rows("clock_curves", clock, curve(grid) - mean, grid)
     grid = sf.clock_grid(cs.ARRIVAL, settings)
     effect = np.full(grid.size, reward_level)
     if cs.REWARD_EFFECT_KEY in planted:
         curve = _CENTERED[cs.REWARD_EFFECT_KEY][2]
         effect += curve(grid) - context.curve_center[cs.REWARD_EFFECT_KEY]
-    add("reward_effect_curves", cs.ARRIVAL, effect, grid)
+    add_on_length_rows("reward_effect_curves", cs.ARRIVAL, effect, grid)
     trials = sf.drift_grid()
     drift = np.zeros(trials.size)
     if cs.DRIFT_KEY in planted:
@@ -801,7 +859,7 @@ def _unit_truth(
         drift = curve(trials) - _mean_where(
             rows, cs.CUR, curve(rows[cs.TRIAL].to_numpy(dtype=float))
         )
-    add("drift_curves", cs.TRIAL, drift, trials)
+    add_on_length_rows("drift_curves", cs.TRIAL, drift, trials)
     lags = np.asarray(sf.LAGS, dtype=float)
     history = (
         EFFECTS[cs.HISTORY_KEY](lags)
@@ -826,16 +884,19 @@ def _unit_truth(
     counts = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
     for key, (count, _) in _COUNTS.items():
         total = _curve_of(key)(counts) if key in planted else np.zeros(counts.size)
-        add("count_effect_curves", count, total, counts)
+        add_on_length_rows("count_effect_curves", count, total, counts)
     return out
 
 
 #: What every truth is the truth of (a column of :func:`truth_table`).
 TRUTH_OF = (
     "the planted linear predictor of the model with every planted term, read "
-    "at the unit; a role level is the unweighted mean over the unit's days "
-    "of the planted level plus the day's deviation (unadjusted models: plus "
-    "the length slope times the day's mean len of the role)"
+    "at the unit; a role level is the unweighted mean of the planted level "
+    "plus the day's deviation (unadjusted models: plus the length slope times "
+    "the day's mean len of the role) over the unit's days whose copy of the "
+    "level has the fit's support; a reading of a term over an event-level "
+    "covariate on the rows of the length term has none for the unadjusted "
+    "models (NaN)"
 )
 
 
@@ -854,7 +915,10 @@ def truth_table(
     - ``values``: each estimand of ``content_series_statistics.ESTIMANDS``
       on each scale of ``SCALES``. A role level is the UNWEIGHTED mean over
       the unit's recording days of the day's value (the lead's R1: an
-      animal's value is the mean of its day values, whatever their sizes).
+      animal's value is the mean of its day values, whatever their sizes),
+      over the days whose copy of the level the fit keeps, as the estimate
+      is: those with at least ``regression.support.MIN_UNITS`` events with a
+      row of the role (every day when no day has them).
       A day's value is the planted level plus the day's deviation, plus the
       unit's mean of the centered curves on the current row (for
       ``role_current``) less the unit's mean of the recency curve on the
@@ -905,8 +969,12 @@ def truth_table(
       of a size with no closed form. Every other reading of ``joint:prev``
       has the truth of ``joint`` (the ``unadjusted`` variant).
 
-    Every reading but the role levels and the day levels has ``variant``
-    "any" (the length terms do not change it, to first order).
+    The readings of :data:`ON_THE_LENGTH_ROWS` (``rew:cur``, the reward
+    effect at the events' times, the levels after a change, the clock,
+    reward-effect, drift and count curves) have two rows: the value above,
+    of ``variant`` "length_adjusted", and NaN (not known), of ``variant``
+    "unadjusted". Every other reading but the role levels and the day
+    levels has ``variant`` "any".
 
     Parameters
     ----------
