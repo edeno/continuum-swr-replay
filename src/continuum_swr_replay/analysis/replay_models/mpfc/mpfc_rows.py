@@ -52,6 +52,12 @@ end and id:
   series' ``rew`` at the event's start, ``series_form.outcome_columns``), as
   the content rows hold them (:func:`nonlocal_event_sets`). The caller builds
   the content rows with those functions; this package imports neither family.
+- ``E_swr@lfp``: the events of ``E_swr`` (the same ids and rows), each with
+  a second start, ``lfp_start_s``: the start of the SWR the classified table
+  matched to it (``matched_swr_start``,
+  ``event_definition.classified_table``: the containing SWR, or the earliest
+  overlapping one). An event whose matched start is missing keeps NaN there,
+  counted (:func:`swr_at_lfp_start`).
 - ``E_lfp``: every SWR of the SWR source (the frame's speed- and
   artifact-gated ``SWR_event`` labels, ``analyzed_time.swr_intervals``) whose
   first sample is inside a well visit; ``E_lfp_only``: those that overlap no
@@ -97,6 +103,7 @@ __all__ = [
     "lfp_event_sets",
     "nonlocal_event_sets",
     "spike_counts",
+    "swr_at_lfp_start",
 ]
 
 #: A cell's id: its place in the day's list of units.
@@ -120,7 +127,14 @@ LEFT_OUT_REASONS: tuple[str, ...] = (
 )
 
 #: The event sets, by name.
-EVENT_SETS: tuple[str, ...] = ("E_swr", "E_noswr", "E_nonlocal", "E_lfp", "E_lfp_only")
+EVENT_SETS: tuple[str, ...] = (
+    "E_swr",
+    "E_swr@lfp",
+    "E_noswr",
+    "E_nonlocal",
+    "E_lfp",
+    "E_lfp_only",
+)
 
 #: The non-local sets of each kind (``declared_tests.KINDS``).
 _KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
@@ -517,6 +531,66 @@ def lfp_event_sets(
     return {"E_lfp": named(lfp), "E_lfp_only": named(only)}, counts
 
 
+def swr_at_lfp_start(
+    e_swr: pd.DataFrame, matched_swrs: pd.DataFrame
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """``E_swr@lfp``: the events of ``E_swr``, each with the start of its
+    matched SWR.
+
+    Parameters
+    ----------
+    e_swr : pd.DataFrame
+        ``E_swr`` of one epoch (:func:`nonlocal_event_sets`).
+    matched_swrs : pd.DataFrame
+        The event table's rows of the epoch: ``event_id``,
+        ``matched_swr_event``, ``matched_swr_start`` (s) and
+        ``n_swrs_overlapping`` (the classified table's columns).
+
+    Returns
+    -------
+    at_lfp : pd.DataFrame
+        ``e_swr``'s rows, in its order, with ``lfp_start_s`` (NaN where the
+        matched start is missing), ``matched_swr_event`` and
+        ``n_swrs_overlapping``.
+    counts : dict
+        ``n_events``, ``n_more_than_one_swr`` (events that overlap more than
+        one SWR; the matched one is used) and ``n_matched_start_missing``.
+
+    Raises
+    ------
+    ValueError
+        If an event of ``e_swr`` has no row in ``matched_swrs``, or two.
+    """
+    require_columns(
+        matched_swrs,
+        ["event_id", "matched_swr_event", "matched_swr_start", "n_swrs_overlapping"],
+        "the matched SWRs",
+    )
+    table = matched_swrs[
+        ["event_id", "matched_swr_event", "matched_swr_start", "n_swrs_overlapping"]
+    ].astype({"event_id": np.uint64})
+    if table["event_id"].duplicated().any():
+        raise ValueError("an event has two rows in the matched SWRs")
+    joined = e_swr.astype({"event_id": np.uint64}).merge(
+        table, on="event_id", how="left", validate="one_to_one", indicator=True
+    )
+    if (joined["_merge"] != "both").any():
+        raise ValueError(
+            f"{int((joined['_merge'] != 'both').sum())} E_swr event(s) have no row "
+            "in the matched SWRs"
+        )
+    out = joined.drop(columns="_merge").rename(
+        columns={"matched_swr_start": "lfp_start_s"}
+    )
+    missing = out["lfp_start_s"].isna()
+    counts = {
+        "n_events": int(len(out)),
+        "n_more_than_one_swr": int((out["n_swrs_overlapping"] > 1).sum()),
+        "n_matched_start_missing": int(missing.sum()),
+    }
+    return out, counts
+
+
 # --- The day ------------------------------------------------------------------------
 
 
@@ -538,6 +612,8 @@ class EpochInputs:
         takes them.
     swr_intervals, non_local_events, dropped_windows : pd.DataFrame
         As :func:`lfp_event_sets` takes them.
+    matched_swrs : pd.DataFrame
+        As :func:`swr_at_lfp_start` takes them.
     """
 
     session: tuple[str, str, str]
@@ -550,6 +626,7 @@ class EpochInputs:
     swr_intervals: pd.DataFrame
     non_local_events: pd.DataFrame
     dropped_windows: pd.DataFrame
+    matched_swrs: pd.DataFrame
 
 
 @dataclass(frozen=True)
@@ -638,6 +715,9 @@ def day_rows(
                 f"the content rows of {'/'.join(key)} hold another session"
             )
         nonlocal_sets = nonlocal_event_sets(content)
+        nonlocal_sets["E_swr@lfp"], at_lfp_counts = swr_at_lfp_start(
+            nonlocal_sets["E_swr"], epoch.matched_swrs
+        )
         lfp_sets, counts = lfp_event_sets(
             epoch.swr_intervals,
             epoch.non_local_events,
@@ -654,6 +734,7 @@ def day_rows(
         event_counts[key] = {
             **{f"n_{name}": int(len(frame)) for name, frame in nonlocal_sets.items()},
             **counts,
+            **{f"E_swr@lfp_{k}": v for k, v in at_lfp_counts.items()},
             "n_E_lfp_only": int(len(lfp_sets["E_lfp_only"])),
         }
     return DayRows(

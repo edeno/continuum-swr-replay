@@ -304,7 +304,16 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
 
 
 def _epoch(key, pe, time, speed, excluded, content, swrs):
+    events = mr.nonlocal_event_sets(content)["E_swr"]
     return mr.EpochInputs(
+        matched_swrs=pd.DataFrame(
+            {
+                "event_id": events["event_id"],
+                "matched_swr_event": pd.array([1] * len(events), dtype="Int64"),
+                "matched_swr_start": events["event_start_s"] - 0.02,
+                "n_swrs_overlapping": 1,
+            }
+        ),
         session=key,
         time=time,
         head_speed=speed,
@@ -365,4 +374,50 @@ def test_the_day_stacks_its_epochs_and_keeps_a_cell_silent_in_one():
     assert day.left_out[KEY]["n_rows"] == 3
     assert day.events["E_lfp"]["epoch"].tolist() == ["02_r1", "04_r2"]
     assert len(day.events["E_swr"]) == 6
+    assert (
+        day.events["E_swr@lfp"]["event_id"].tolist()
+        == day.events["E_swr"]["event_id"].tolist()
+    )
     assert set(day.events) == set(mr.EVENT_SETS)
+
+
+# --- E_swr at its ripple's start -------------------------------------------------------
+
+
+def _matched(swr) -> pd.DataFrame:
+    # event 2's ripple starts 20 ms before it; event 4 overlaps two SWRs;
+    # event 6 has no matched start recorded
+    return pd.DataFrame(
+        {
+            "event_id": swr["event_id"].to_numpy(),
+            "matched_swr_event": pd.array([11, 12, pd.NA], dtype="Int64"),
+            "matched_swr_start": [10.48, 11.9, np.nan],
+            "n_swrs_overlapping": [1, 2, 1],
+        }
+    )
+
+
+def test_e_swr_at_lfp_is_e_swr_with_its_matched_ripples_start():
+    _, _, content = _nonlocal_session()
+    swr = mr.nonlocal_event_sets(content)["E_swr"]
+    at_lfp, counts = mr.swr_at_lfp_start(swr, _matched(swr))
+    assert at_lfp["event_id"].tolist() == swr["event_id"].tolist()
+    np.testing.assert_allclose(at_lfp["event_start_s"], swr["event_start_s"])
+    np.testing.assert_allclose(at_lfp["lfp_start_s"][:2], [10.48, 11.9])
+    assert np.isnan(at_lfp["lfp_start_s"].iloc[2])
+    np.testing.assert_allclose(
+        (at_lfp["event_start_s"] - at_lfp["lfp_start_s"]).iloc[0], 0.02, atol=1e-9
+    )
+    assert at_lfp["matched_swr_event"].tolist()[:2] == [11, 12]
+    assert counts == {
+        "n_events": 3,
+        "n_more_than_one_swr": 1,
+        "n_matched_start_missing": 1,
+    }
+
+
+def test_an_e_swr_event_missing_from_the_matched_table_is_refused():
+    _, _, content = _nonlocal_session()
+    swr = mr.nonlocal_event_sets(content)["E_swr"]
+    with pytest.raises(ValueError, match="matched"):
+        mr.swr_at_lfp_start(swr, _matched(swr).iloc[:2])
