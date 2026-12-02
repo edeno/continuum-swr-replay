@@ -1321,11 +1321,11 @@ def _two_lines(label: str) -> str:
     return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
 
 
-#: A counts strip's place under its panel's cell, in that cell's axes
-#: fractions (left, bottom, width, height): under the cell's tick labels.
-#: The room (in) a figure adds below the row (``grid_figure``'s
-#: ``extra_gaps``), and the pad (pt) of an x label that sits below a strip.
-STRIP = (0.0, -0.62, 1.0, 0.28)
+#: A counts strip's place under its panel's cell (in): its top below the
+#: cell's bottom (room for the cell's tick labels) and its height. The room
+#: (in) a figure adds below the row (``grid_figure``'s ``extra_gaps``), and
+#: the pad (pt) of an x label that sits below a strip.
+STRIP_BELOW_IN, STRIP_HEIGHT_IN = 0.23, 0.19
 STRIP_ROOM = 0.26
 STRIP_LABEL_PAD = 27
 
@@ -1335,7 +1335,8 @@ def count_strip(
     lines: Sequence[tuple[np.ndarray, np.ndarray, str, str, str]],
     label: str,
 ) -> Axes:
-    """A thin strip under ``ax`` (:data:`STRIP`), on its x axis, of the
+    """A thin strip under ``ax`` (:data:`STRIP_BELOW_IN`,
+    :data:`STRIP_HEIGHT_IN`), on its x axis, of the
     stored counts a panel's lines rest on: the events, at-risk seconds,
     visits or rows of each cell, summed over the animals, as step lines on
     a log y axis. It shows why a line ends where a count rule hides a cell,
@@ -1360,7 +1361,9 @@ def count_strip(
     Axes
         The strip.
     """
-    strip = ax.inset_axes(list(STRIP), sharex=ax)
+    height = ax.get_position().height * ax.figure.get_figheight()
+    below, tall = STRIP_BELOW_IN / height, STRIP_HEIGHT_IN / height
+    strip = ax.inset_axes([0.0, -below - tall, 1.0, tall], sharex=ax)
     drawn = []
     for x, counts, color, style, gid in lines:
         x = np.asarray(x, dtype=float)
