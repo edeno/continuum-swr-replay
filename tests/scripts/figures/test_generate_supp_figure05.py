@@ -77,6 +77,92 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
     ]  # fmt: skip
 
 
-def test_the_figure_list_names_the_supplement_with_its_one_panel():
-    assert FIGURES["S5"].panels == "a"
+def test_the_figure_list_names_the_supplement_and_its_panels():
+    assert FIGURES["S5"].panels == "abcdefg"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
+
+
+@pytest.fixture(scope="module")
+def summary_tables():
+    from tests.support._content_series_summaries import (
+        calibration,
+        heldout_tables,
+    )
+    from tests.support._content_series_summaries import (
+        summary_tables as tables,
+    )
+
+    return (
+        tables()
+        | heldout_tables(figure.HELDOUT_TERMS)
+        | {figure.CALIBRATION: calibration()}
+    )
+
+
+@pytest.fixture(scope="module")
+def second_page(summary_tables):
+    """The second page drawn once, as the first; ``generate_summary_figure``
+    runs ``check_placement``."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_summary_figure(summary_tables)
+        yield fig
+    plt.close(fig)
+
+
+def _cell(fig, name):
+    from continuum_swr_replay.visualization.rate_series_panels import cell_axes
+
+    return cell_axes(fig, figure.SUMMARY_LAYOUT, name)
+
+
+def test_the_second_page_is_lettered_b_to_g_by_row_inside_the_limits(second_page):
+    letters = {
+        t.get_text(): t.get_position()
+        for t in second_page.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+    }
+    assert sorted(letters) == list("bcdefg")
+    for row in ("bc", "de"):
+        assert len({letters[k][1] for k in row}) == 1, row
+    assert letters["b"][1] > letters["d"][1] > letters["f"][1] > letters["g"][1]
+    check_journal_limits(second_page)
+
+
+def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
+    from tests.support._rate_series_summaries import (
+        assert_curve,
+        assert_values,
+        dots,
+    )
+
+    assert_values(
+        _cell(second_page, "reward_level"),
+        summary_tables,
+        "rew_at_event_times",
+        "per_raw_unit",
+        "joint",
+    )
+    for kind in ("No SWR", "SWR"):
+        assert_curve(
+            _cell(second_page, "familiarity"),
+            summary_tables,
+            "familiarity_curves",
+            "lag",
+            kind,
+        )
+    # b: the six classes stacked, the top the kind's whole rewarded rate
+    ax = _cell(second_page, "rates_swr")
+    assert len(ax.collections) == 6
+    # f: one line per animal of the joint model, the cells with a value only
+    ax = _cell(second_page, "calibration_no_swr")
+    animal_lines = [line for line in ax.lines if line.get_gid()]
+    assert len(animal_lines) == 3
+    assert all(len(line.get_xdata()) == 4 for line in animal_lines)
+    # g: a dot per animal for each term and kind, the stage named partial
+    ax = _cell(second_page, "heldout")
+    label = figure.HELDOUT_TERMS[0][0]
+    assert len(dots(ax, f"{label}|SWR|animals")) == 3
+    assert "partial" in ax.get_title()
