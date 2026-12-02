@@ -42,10 +42,24 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   each cell's own, made for a chunk of cells when the fitter asks for them.
 - The support rule reads the design, with the visits as the units (`support.MIN_UNITS`): an epoch with too
   few visits loses its rows in every model of the day; a term or kernel that fails is left out of the day's
-  design and recorded. No cell is left out for few spikes. A cell with no spike in an epoch has no finite
-  maximum (that epoch's baseline runs away) and its fit is not kept; a cell whose own-history columns are
-  zero on every row is not fitted in a model with the own history. Both stay in every table with the
-  reason.
+  design and recorded. No cell is left out for few spikes.
+- A cell with no spike in one epoch of the day (the project lead's decision): that epoch's baseline would
+  run to minus infinity, and in that limit the epoch's rows add nothing to the cell's other coefficients,
+  so the cell is fitted without that epoch's rows and baseline, for that cell only
+  (`regression.responses.Inactive`; the design stays shared). Its rate in that epoch is recorded as zero
+  with the epoch's rows (`DayFit.silent_epochs`, and `silent_epochs` in the record's `model_settings`),
+  and that baseline is NaN (`mpfc_series.SILENT_EPOCH`). A cell with no spike on any row is not fitted
+  (status "no finite maximum", reason `mpfc_series.NO_SPIKE`); a cell whose own-history columns are zero
+  on every row is not fitted in a model with the own history. Both stay in every table with the reason.
+- Where the penalty search starts (`fit_day`): from the parent model's fit of the same day (`parent`; the
+  table's parent order is the order of a day's fits) for the curves the two share, a new curve at the
+  design's start; without a parent, from the best point of the grid evaluated on 16 cells spread over
+  their spike counts (`GRID_SUBSET`, `responses.grid_responses`), then the search over every cell. Both
+  end at the pooled optimum over the day's cells; a curve whose score is flat toward the upper bound
+  (shrunk to a straight line, its edf that of the penalty's null space) stops where the gain left is below
+  the tolerance, so its log penalty can differ between starts while its fit does not; `DayFit.in_null_space`
+  (and `in_null_space` in the record's `log_penalty` entry) marks such a curve the same way for both
+  ([regression_fitter.md](design/regression_fitter.md), "Many responses on one design").
 
 The author's choices that change what a model is (each listed in the module docstring of
 `mpfc_series`): the lag is measured to the row's center; an event's kernel reaches every row of its epoch

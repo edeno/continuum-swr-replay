@@ -861,9 +861,12 @@ its first response so that a call compiles one shape. With `n` the padded rows, 
 responses of a chunk, `r` the rows of a row chunk, `P = p + q` and `m` the blocks, the
 device holds at most about
 
-    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] bytes:
+    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] + K bytes:
 
-the shared design; a chunk's own blocks; eight arrays of one value per row and response
+`K` the chunks kept on the device (`8 n (q + 1)` bytes per response kept, at most
+`KeptChunks.device_bytes`; the chunk being fitted is in the bracket, so with one chunk of
+every response `K` adds nothing); `8 c n` more for a chunk with an inactive row or
+column (each response's row weights); the shared design; a chunk's own blocks; eight arrays of one value per row and response
 (the response, the linear predictor, the step's movement of it, the line search's trial
 and accepted values, and temporaries); four copies of a row chunk's design for the chunk
 (`[X | Z_b]`, its weighted copy in the Gram, the design times the covariance in the
@@ -895,10 +898,54 @@ second size, one pooled score of a day of mPFC cells (3,000,000 rows, `P = 110`,
 cells) would take about 450 times as long on these four CPU threads (about two hours);
 it has not been run on a GPU.
 
-`own_block` is called once for each chunk of responses at every fit: at every pooled
-score of the search, so its own cost is paid at each evaluation; the design check of
-each response (`newton._unidentified` on the Gram of its free columns, computed on the
-device, and each column's reach for the columns running away) is made once in a call.
+**Kept chunks.** A chunk of responses (its responses and own blocks, padded and, for
+REML, rotated) does not depend on the log penalties. It is made once per call and kept
+for every fit of the call (the screen, each grid point, each step of the search): on the
+device while the kept chunks fit `KeptChunks.device_bytes` (by default a quarter of the
+device's memory limit), else on the host while they fit `KeptChunks.host_bytes` (16 GB
+by default; a next use only uploads it), else made again at each use (`keep`). So
+`own_block` is called once per chunk in a call when the chunks are kept, and at every fit
+otherwise. It may return a JAX array: one made on the device stays there; its finite
+check, rotation, repetition and padding are done on the device, and each response is
+checked on the host once. The design check of each response (`newton._unidentified` on
+the Gram of its free columns, computed on the device, and each column's reach for the
+columns running away) is made once in a call. A kept chunk gives the numbers of a chunk
+made again (`test_kept_chunks_give_the_numbers_of_chunks_made_again`); a call's chunks of
+fewer responses than `response_chunk` (a subset, the responses set aside) are batched at
+their own number, not filled with copies.
+
+**The grid on a subset** (`select_response_penalties(..., grid_subset=g)`). Without a
+start, the grid is evaluated on `g` of the responses in the choice, spread over their
+totals (`grid_responses`: the responses at `g` evenly spaced ranks of `Y[b].sum()`,
+recorded in `PooledResponseFit.grid_responses`), and the Newton search then runs over
+every response in the choice from the grid's best point. The penalties found are the
+pooled optimum over all of them by the same stopping rule; only where the search starts
+differs. A grid point costs `g / B` of a full one. On the reference cases (synthetic,
+CPU) the penalties chosen from a subset equal those of the full grid within `1e-11`;
+a curve whose score is flat toward the upper bound (its edf that of the penalty's null
+space) stops where the gain left is below the tolerance, at another value from another
+start (18.7 against 20.0 for one curve of one case), with the same fit (coefficients
+within `1.3e-6` of the largest). `PooledResponseFit.in_null_space` reports that state
+whatever log penalty the search stopped at: True for a block whose edf is within
+`NULL_SPACE_EDF_TOL` of its null space's dimension in every response of the choice
+(`reml.in_null_space`'s rule), as `at_boundary` reports a bound.
+
+**Inactive rows and columns** (`inactive=Inactive(row_group, rows, columns)`, None by
+default). Some responses may leave out groups of rows (`rows[b, g]`: response `b`'s rows of
+group `g`) and shared columns (`columns[b, j]`): an inactive row has weight zero in
+every sum of that response's fit and REML score; an inactive column is held at zero (its
+coefficient's gradient and information are zero, and the identity takes its place in
+`A`), and is left out of the response's penalty, score (`M_p` less one), edf and
+covariance, its coefficient, `A` and covariance rows and columns NaN
+(`ResponseFits.inactive`). A column of a penalty block may not be inactive (the penalty
+identifies it), as for `reml.SessionData.active`. The response's fit is then its fit on
+its active rows and columns: equal to `penalized_newton` on the reduced data
+(coefficients within `1e-9` of the largest, same status), and the pooled choice equals
+`select_penalties` with that response's reduced rows and `active` columns. With no
+inactive part nothing changes (bitwise, `test_no_inactive_part_changes_no_number`). It
+is how a cell with no spike in one epoch is fitted: that epoch's baseline would run to
+minus infinity, and in that limit the epoch's rows carry nothing for the cell's other
+coefficients.
 
 ## What is exact and what is not
 

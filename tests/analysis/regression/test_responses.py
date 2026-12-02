@@ -202,6 +202,71 @@ def test_the_own_block_is_asked_for_one_chunk_of_responses_at_a_time():
     assert {i for a in asked for i in a} == set(range(Y.shape[0]))
 
 
+@pytest.mark.parametrize(
+    "keep",
+    [
+        responses.KeptChunks(device_bytes=0.0, host_bytes=0.0),
+        responses.KeptChunks(device_bytes=0.0),
+        responses.KeptChunks(),
+    ],
+    ids=["made-again", "kept-on-host", "kept-on-device"],
+)
+def test_kept_chunks_give_the_numbers_of_chunks_made_again(keep):
+    X, Y, offset, blocks, Z = _day(16, n_rows=1100, n_responses=5)
+    whole = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
+    )
+    asked = []
+
+    def own_block(indices):
+        asked.append(np.asarray(indices).tolist())
+        return Z[np.asarray(indices)]
+
+    chunked = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=own_block,
+        n_own=N_OWN,
+        response_chunk=2,
+        row_chunk=256,
+        keep=keep,
+    )
+    np.testing.assert_allclose(chunked.rho, whole.rho, rtol=0, atol=1e-8)
+    scale = np.abs(whole.responses.beta).max()
+    np.testing.assert_allclose(
+        chunked.responses.beta, whole.responses.beta, rtol=0, atol=1e-9 * scale
+    )
+    # a search evaluates the pooled score many times: a chunk kept is made once
+    n_made = len(asked)
+    n_chunks = 3
+    n_evaluations = chunked.n_grid_points + chunked.n_outer_steps + 2
+    if keep.host_bytes or keep.device_bytes is None:
+        assert n_made == n_chunks
+    else:
+        assert n_made >= n_chunks * n_evaluations
+
+
+def test_an_own_block_on_the_device_is_taken_as_it_is():
+    X, Y, offset, blocks, Z = _day(17, n_responses=3)
+    rho = np.array([2.0, 3.0, 1.0])
+    on_host = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=_own(Z), n_own=N_OWN
+    )
+
+    def on_device(indices):
+        # called inside the fitter's float64 context: a float64 device array
+        return jax.numpy.asarray(Z[np.asarray(indices)])
+
+    fits = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=on_device, n_own=N_OWN
+    )
+    for ours, theirs in zip(fits.fits, on_host.fits, strict=True):
+        _assert_same_fit(ours, theirs, rtol=1e-12)
+
+
 def _sessions(X, Y, offset, Z, own):
     return [SessionData(_full(X, Z, b, own), Y[b], offset) for b in range(Y.shape[0])]
 
@@ -321,6 +386,9 @@ def test_duplicating_every_response_leaves_the_penalties_unchanged():
         for fits in (once.responses, twice.responses)
     ]
     assert straight[0].tolist() == straight[1].tolist() == [False, True, False]
+    # both are reported in the same state, whatever log penalty they stopped at
+    assert once.in_null_space.tolist() == twice.in_null_space.tolist()
+    assert once.in_null_space.tolist() == [False, True, False]
     np.testing.assert_allclose(twice.rho[[0, 2]], once.rho[[0, 2]], atol=1e-4)
     assert twice.score == pytest.approx(2.0 * once.score, rel=1e-8)
 
@@ -484,3 +552,253 @@ def test_the_newton_rules_are_read_at_the_call(monkeypatch):
         n_own=N_OWN,
     )
     assert all(f.n_iter <= 2 for f in fits.fits)
+
+
+def test_a_grid_on_a_subset_ends_at_the_pooled_optimum():
+    X, Y, offset, blocks, Z = _day(22, n_responses=8)
+    kw = {"own_block": _own(Z), "n_own": N_OWN, "response_chunk": 3}
+    full = select_response_penalties(Poisson(), X, Y, offset, blocks, **kw)
+    subset = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, **kw, grid_subset=3
+    )
+    totals = Y.sum(axis=1)
+    # the lowest, a middle and the highest total
+    assert subset.grid_responses.size == 3
+    assert totals[subset.grid_responses].min() == totals.min()
+    assert totals[subset.grid_responses].max() == totals.max()
+    np.testing.assert_array_equal(full.grid_responses, np.arange(8))
+    np.testing.assert_allclose(subset.rho, full.rho, rtol=0, atol=1e-6)
+    np.testing.assert_array_equal(subset.in_choice, full.in_choice)
+    scale = np.abs(full.responses.beta).max()
+    np.testing.assert_allclose(
+        subset.responses.beta, full.responses.beta, rtol=0, atol=1e-7 * scale
+    )
+    assert subset.score == pytest.approx(full.score, rel=1e-10)
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_the_initial_start_ends_at_the_grids_optimum(own):
+    X, Y, offset, blocks, Z = _day(23, n_responses=6, own=own)
+    kw = {"own_block": _own(Z), "n_own": N_OWN} if own else {}
+    grid = select_response_penalties(Poisson(), X, Y, offset, blocks, **kw)
+    initial = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, **kw, start=responses.INITIAL_START
+    )
+    assert initial.n_grid_points == 0
+    np.testing.assert_allclose(initial.rho, grid.rho, rtol=0, atol=1e-6)
+    np.testing.assert_array_equal(initial.in_null_space, grid.in_null_space)
+    assert initial.score == pytest.approx(grid.score, rel=1e-10)
+
+
+def test_the_initial_start_is_where_the_mean_share_crosses_its_target():
+    X, Y, offset, blocks, Z = _day(24, n_responses=4)
+    P = X.shape[1] + N_OWN
+
+    @in_float64
+    def start():
+        prepared = responses._Responses(
+            Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, None, True
+        )
+        return responses._initial_penalties(prepared, {})
+
+    rho = start()
+    # the pooled diagonal of D_b' W_b D_b at each response's intercept-only fit
+    xx = np.zeros(P)
+    for b in range(Y.shape[0]):
+        mu = np.exp(offset) * Y[b].sum() / np.exp(offset).sum()
+        D = np.hstack([X, Z[b]])
+        xx += (D**2).T @ mu / Y.shape[0]
+    columns = np.concatenate([block.columns for block in blocks])
+
+    def share(shift):
+        s = np.zeros(P)
+        for block, r in zip(blocks, rho + shift, strict=True):
+            s[block.columns] += np.exp(r) * np.diag(block.S)
+        use = columns[s[columns] > 0]
+        return np.mean(xx[use] / (xx[use] + s[use]))
+
+    # mgcv's rule: the last scaling by 10 leaves the share just above 0.4
+    assert share(0.0) >= responses.INITIAL_SHARE > share(np.log(10.0))
+
+
+# --- Inactive rows and columns of one response ---------------------------------
+
+
+def _two_epochs(seed: int, n_responses: int = 5):
+    """A day of two epochs (rows 0-599 and 600-1199), each with its own
+    baseline column (no intercept), a smooth of ``x`` and the own block;
+    response 2 has no event in the second epoch.
+
+    Returns
+    -------
+    X, Y, offset, blocks, Z, epoch : the design, counts, offset, blocks, own
+        blocks and each row's epoch (0 or 1, shape ``(n_rows,)``)
+    """
+    X, Y, offset, blocks, Z = _day(seed, n_responses=n_responses)
+    n = X.shape[0]
+    epoch = (np.arange(n) >= n // 2).astype(int)
+    X = np.column_stack([epoch == 0, epoch == 1, X[:, 1:8]]).astype(float)
+    p = X.shape[1]
+    blocks = [
+        PenaltyBlock(np.arange(2, p), blocks[0].S),
+        PenaltyBlock(np.arange(p, p + N_OWN), blocks[2].S),
+    ]
+    Y = Y.copy()
+    Y[2, epoch == 1] = 0.0
+    return X, Y, offset, blocks, Z, epoch
+
+
+def _silent_in_epoch_1(n_responses: int, epoch: np.ndarray, p: int):
+    """Response 2's rows of epoch 1 and that epoch's baseline (column 1)
+    inactive."""
+    rows = np.zeros((n_responses, 2), dtype=bool)
+    rows[2, 1] = True
+    columns = np.zeros((n_responses, p), dtype=bool)
+    columns[2, 1] = True
+    return responses.Inactive(row_group=epoch, rows=rows, columns=columns)
+
+
+def _reduced(X, Z, b, blocks, rows, active):
+    """Response ``b``'s design on ``rows`` and its active columns, and the
+    blocks on those columns."""
+    D = np.hstack([X, Z[b]])[rows][:, active]
+    position = np.cumsum(active) - 1
+    return D, [block.at_columns(position[block.columns]) for block in blocks]
+
+
+def test_a_response_with_inactive_rows_and_columns_is_its_fit_without_them():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(18)
+    B, p = Y.shape[0], X.shape[1]
+    P = p + N_OWN
+    rho = np.array([3.0, 1.0])
+    inactive = _silent_in_epoch_1(B, epoch, p)
+    unmasked = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=_own(Z), n_own=N_OWN
+    )
+    assert unmasked.fits[2].status == NO_FINITE_MAXIMUM
+    fits = fit_responses(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        rho,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        response_chunk=2,
+        inactive=inactive,
+    )
+    rows = epoch == 0
+    active = np.ones(P, dtype=bool)
+    active[1] = False
+    D, reduced = _reduced(X, Z, 2, blocks, rows, active)
+    S = assemble_penalty(reduced, rho, P - 1)
+    alone = penalized_newton(
+        Poisson(),
+        D,
+        Y[2, rows],
+        offset[rows],
+        S,
+        np.zeros(P - 1),
+        free_basis=free_basis(reduced, P - 1),
+    )
+    ours = fits.fits[2]
+    assert ours.status == alone.status == CONVERGED
+    assert np.isnan(ours.beta[1]) and np.isnan(fits.covariance[2][1]).all()
+    assert fits.inactive[2].tolist() == (~active).tolist()
+    scale = np.abs(alone.beta).max()
+    np.testing.assert_allclose(ours.beta[active], alone.beta, rtol=0, atol=1e-9 * scale)
+    assert ours.loglik == pytest.approx(alone.loglik, rel=1e-12)
+    covariance = np.linalg.inv(alone.A)
+    np.testing.assert_allclose(
+        fits.covariance[2][np.ix_(active, active)], covariance, rtol=1e-7, atol=1e-12
+    )
+    diagonal = np.diag(covariance @ (alone.A - S))
+    np.testing.assert_allclose(
+        fits.edf[2], [diagonal[b.columns].sum() for b in reduced], rtol=1e-8
+    )
+    assert fits.edf_total[2] == pytest.approx(diagonal.sum(), rel=1e-8)
+    # the other responses are the fits without any mask
+    for b in (0, 1, 3, 4):
+        _assert_same_fit(fits.fits[b], unmasked.fits[b], rtol=1e-12)
+        np.testing.assert_allclose(fits.covariance[b], unmasked.covariance[b])
+
+
+def test_pooled_reml_with_an_inactive_part_is_select_penalties_on_the_reduced_data():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(19)
+    B, p = Y.shape[0], X.shape[1]
+    P = p + N_OWN
+    inactive = _silent_in_epoch_1(B, epoch, p)
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        response_chunk=2,
+        inactive=inactive,
+    )
+    sessions = _sessions(X, Y, offset, Z, True)
+    rows = epoch == 0
+    active = np.ones(P, dtype=bool)
+    active[1] = False
+    sessions[2] = SessionData(
+        np.hstack([X, Z[2]])[rows], Y[2, rows], offset[rows], active=active
+    )
+    theirs = select_penalties(Poisson(), sessions, blocks)
+    _assert_same_choice(ours, theirs)
+    assert ours.set_aside.size == 0
+    for b, session in enumerate(theirs.sessions):
+        fit = ours.responses.fits[b]
+        assert fit.status == session.fit.status == CONVERGED
+        scale = np.nanmax(np.abs(session.fit.beta))
+        np.testing.assert_allclose(
+            fit.beta, session.fit.beta, rtol=0, atol=1e-6 * scale
+        )
+        assert ours.responses.score[b] == pytest.approx(session.score, rel=1e-9)
+        np.testing.assert_allclose(ours.responses.edf[b], session.edf, atol=1e-6)
+
+
+def test_no_inactive_part_changes_no_number():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(20)
+    Y = _day(20)[1]  # every response has events in both epochs
+    B, p = Y.shape[0], X.shape[1]
+    nothing = responses.Inactive(
+        row_group=epoch,
+        rows=np.zeros((B, 2), dtype=bool),
+        columns=np.zeros((B, p), dtype=bool),
+    )
+    args = (Poisson(), X, Y, offset, blocks)
+    kw = {"own_block": _own(Z), "n_own": N_OWN, "response_chunk": 2}
+    without = select_response_penalties(*args, **kw)
+    with_it = select_response_penalties(*args, **kw, inactive=nothing)
+    np.testing.assert_array_equal(with_it.rho, without.rho)
+    np.testing.assert_array_equal(with_it.responses.beta, without.responses.beta)
+    np.testing.assert_array_equal(
+        with_it.responses.covariance, without.responses.covariance
+    )
+    assert not with_it.responses.inactive.any()
+
+
+def test_an_inactive_column_in_a_penalty_block_is_refused():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(21)
+    B, p = Y.shape[0], X.shape[1]
+    columns = np.zeros((B, p), dtype=bool)
+    columns[0, 3] = True  # a column of the smooth
+    inactive = responses.Inactive(
+        row_group=epoch, rows=np.zeros((B, 2), dtype=bool), columns=columns
+    )
+    with pytest.raises(ValueError, match="penalty block"):
+        fit_responses(
+            Poisson(),
+            X,
+            Y,
+            offset,
+            blocks,
+            [1.0, 1.0],
+            own_block=_own(Z),
+            n_own=N_OWN,
+            inactive=inactive,
+        )

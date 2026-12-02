@@ -81,12 +81,20 @@ lead; each is a setting a later decision can change):
   per epoch), and its weight is not divided by an SD;
 - an event of ``E_swr@lfp`` with no matched ripple start is left out of that
   kernel (counted), not placed at its own start;
-- a cell whose own-history columns are zero on every row (no spike with a
-  later row in its piece; a cell silent on the rows among them) is not
-  fitted in a model with the own history, and is kept with the status
-  ``"design not identified"``; a cell silent in one epoch has no finite
-  maximum (its epoch's baseline runs away), and its fit is not kept: the
-  design is shared, so no row is dropped for one cell.
+- a cell with no spike on the rows is not fitted, and is kept with the
+  status ``"no finite maximum"`` and the reason :data:`NO_SPIKE`; a cell
+  whose own-history columns are zero on every row (no spike with a later row
+  in its piece) is not fitted in a model with the own history, and is kept
+  with the status ``"design not identified"``.
+
+A cell silent in one epoch of the day (the project lead's decision): its
+epoch's baseline would run to minus infinity, and in that limit the epoch's
+rows add nothing to its other coefficients, so the cell's fit is the fit
+without that epoch's rows and baseline (``responses.Inactive``), for that
+cell only; its rate there is recorded as zero with the epoch's rows
+(:attr:`DayFit.silent_epochs`), and the baseline is NaN
+(:data:`SILENT_EPOCH`). The design is shared: no row is dropped for the
+other cells.
 """
 
 from __future__ import annotations
@@ -114,6 +122,9 @@ from continuum_swr_replay.analysis.regression.pspline import (
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.responses import (
+    INITIAL_START,
+    Inactive,
+    KeptChunks,
     fit_responses,
     select_response_penalties,
 )
@@ -146,6 +157,7 @@ __all__ = [
     "BASE",
     "DayDesign",
     "DayFit",
+    "GRID_SUBSET",
     "KERNEL_GRID_S",
     "KERNEL_HALF_WIDTH_S",
     "KERNEL_KNOT_SPACING_S",
@@ -155,6 +167,7 @@ __all__ = [
     "MODELS",
     "MpfcModel",
     "OWN_AXIS_CONSTANT_S",
+    "NO_SPIKE",
     "OWN_GRID_S",
     "OWN_KEY",
     "OWN_MAX_LAG_S",
@@ -162,6 +175,7 @@ __all__ = [
     "OwnHistory",
     "OwnHistoryTerm",
     "PreparedDay",
+    "SILENT_EPOCH",
     "TERMS",
     "VARIANTS",
     "WELL_COLUMNS",
@@ -325,6 +339,8 @@ def kernel_key(event_set: str, weight: str | None = None) -> str:
     return f"s(lag, by = {event_set}{'' if weight is None else ':' + weight})"
 
 
+# A copy of the rate series' well coding: it is to come from the shared
+# definitions, ``series_form.well_columns`` and ``series_form.well_terms``.
 #: Each well's 0/1 column (1 on the rows of a visit at that well); each is a
 #: level of the well term: the rate series' coding (``rate.visit_rate``'s
 #: ``WELL_COLUMNS``) of the shared covariate ``series_form.WELL``.
@@ -337,6 +353,8 @@ _REW = Category(sf.REWARD, (0, 1), 0, "none")
 _START_LOG_PENALTY = REML_GRID_CENTER
 
 
+# A copy of the rate series' clock curve: it is to come from the shared
+# definition, ``series_form.clock_smooth``.
 def _clock_smooth(clock: str, settings: sf.VisitRateSettings, **by) -> Smooth:
     """A clock's curve on the log axis over the clock's shared basis
     (``series_form.CLOCK_BASES``), at the REML start penalty."""
@@ -1271,9 +1289,53 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
 # --- The fit of a day and model --------------------------------------------------------
 
 
+#: The cells a day's grid of log penalties is evaluated on, spread over their
+#: spike counts, before the search over every cell (``fit_day``).
+GRID_SUBSET = 16
+
 #: The status of a cell not given to the fitter: its own columns are zero on
 #: every row (``newton.NOT_IDENTIFIED``).
 OWN_ZERO = "own-history columns zero on every row"
+#: Why a cell with no spike on any row of the day is not given to the fitter
+#: (status ``newton.NO_FINITE_MAXIMUM``: every baseline would run away).
+NO_SPIKE = "no spike on the rows"
+#: Why a cell's baseline of an epoch is NaN: the cell has no spike on the
+#: epoch's rows, which are left out of its fit with that baseline (the exact
+#: limit of its fit as that baseline runs to minus infinity).
+SILENT_EPOCH = "no spike in the epoch: its rows and baseline left out of the fit"
+
+
+def _silent_epochs(prepared: PreparedDay) -> np.ndarray:
+    """True where a cell has no spike on an epoch's rows, shape
+    ``(n_cells, n_epochs)``."""
+    n_epochs = len(prepared.sessions)
+    spikes = np.zeros((prepared.counts.shape[1], n_epochs))
+    for e in range(n_epochs):
+        rows = prepared.session_index == e
+        spikes[:, e] = prepared.counts[rows].sum(axis=0, dtype=np.int64)
+    return spikes == 0
+
+
+def _inactive_epochs(
+    design: DayDesign, prepared: PreparedDay, silent: np.ndarray
+) -> Inactive | None:
+    """The rows and baseline of each epoch in which a cell is silent, left out
+    of that cell's fit (``responses.Inactive``); None when no cell is silent
+    in an epoch. ``silent`` has shape ``(n_fitted, n_epochs)``."""
+    if not silent.any():
+        return None
+    baseline_of = {}
+    for j in design.term_columns[SESSION_KEY].tolist():
+        epochs = np.unique(prepared.session_index[design.X[:, j] != 0.0])
+        if epochs.size != 1:
+            raise ValueError(f"baseline column {j} is not one epoch's")
+        baseline_of[int(epochs[0])] = j
+    columns = np.zeros((silent.shape[0], design.n_shared), dtype=bool)
+    for e, j in baseline_of.items():
+        columns[:, j] = silent[:, e]
+    return Inactive(
+        row_group=prepared.session_index.astype(np.int64), rows=silent, columns=columns
+    )
 
 
 @dataclass(frozen=True)
@@ -1303,18 +1365,33 @@ class DayFit:
     rho : np.ndarray, shape (n_blocks,)
         The log penalties (by block, :attr:`DayDesign.block_names`).
     at_boundary : np.ndarray of bool, shape (n_blocks,)
+    in_null_space : np.ndarray of bool, shape (n_blocks,)
+        A curve chosen by REML that is a straight line in every cell of the
+        choice (``responses.PooledResponseFit.in_null_space``): its score is
+        flat toward the upper bound, and two searches that stop at different
+        log penalties of that plateau have this same state.
     penalty_set : tuple of str, length n_blocks
         How each was set (``record.PenaltySet``): ``"reml"`` (chosen by REML
         pooled over the day's cells), ``"fixed"`` (a weak penalty),
         ``"held_log_penalties"`` (given).
     search : str
-        ``"grid"``, ``"warm start"`` or ``"none"`` (every free block given).
+        Where the search started (:func:`fit_day`): ``"grid"``, ``"grid on a
+        subset"``, ``"parent start"``, ``"warm start"``, or ``"none"`` (every
+        free block given).
     in_choice : np.ndarray of int
         The cells (positions) whose REML scores chose the penalties.
+    grid_cells : np.ndarray of int
+        The cells (positions) the grid was evaluated on; empty without a
+        grid.
     set_aside : dict of int to str
         Cell id -> why it was not in the choice or not fitted.
     why_not_fitted : dict of int to str
         Cell id -> why it was not given to the fitter.
+    silent_epochs : dict of int to dict of str to int
+        Cell id -> each epoch (``animal/date/epoch``) in which the cell has
+        no spike on the rows -> the epoch's rows: the cell's rate there is
+        zero, and the epoch's rows and baseline are left out of its fit
+        (its baseline coefficient is NaN, :data:`SILENT_EPOCH`).
     settings : VisitRateSettings
     rows_dropped : dict of str to int
         The day's rows left out (:attr:`PreparedDay.rows_dropped`).
@@ -1337,11 +1414,14 @@ class DayFit:
     newton_decrement: np.ndarray
     rho: np.ndarray
     at_boundary: np.ndarray
+    in_null_space: np.ndarray
     penalty_set: tuple[str, ...]
     search: str
     in_choice: np.ndarray
+    grid_cells: np.ndarray
     set_aside: dict[int, str]
     why_not_fitted: dict[int, str]
+    silent_epochs: dict[int, dict[str, int]]
     settings: sf.VisitRateSettings
     rows_dropped: dict[str, int]
     sessions: list[tuple]
@@ -1378,6 +1458,7 @@ class DayFit:
             if self.penalty_set[j] == PenaltySet.REML:
                 entry |= {
                     "at_boundary": bool(self.at_boundary[j]),
+                    "in_null_space": bool(self.in_null_space[j]),
                     "search": self.search,
                     "chosen_by": "REML pooled over the day's cells",
                 }
@@ -1424,6 +1505,7 @@ class DayFit:
                         "terms": list(self.model.terms),
                         "terms_left_out": dict(d.left_out),
                         "why_not_fitted": self.why_not_fitted.get(cell, ""),
+                        "silent_epochs": dict(self.silent_epochs.get(cell, {})),
                     },
                 )
             )
@@ -1435,8 +1517,12 @@ def fit_day(
     prepared: PreparedDay,
     *,
     log_penalties: Mapping[str, float] | None = None,
+    parent: DayFit | None = None,
+    grid_subset: int | None = GRID_SUBSET,
+    first_start: str = INITIAL_START,
     response_chunk: int | None = None,
     row_chunk: int | None = None,
+    keep: KeptChunks | None = None,
 ) -> DayFit:
     """Fit one model to every cell of a day.
 
@@ -1445,7 +1531,17 @@ def fit_day(
     (``responses.select_response_penalties``; the weak penalties held); with
     every free block given (``log_penalties``, or the settings'
     ``held_log_penalties``), the cells are fitted there
-    (``responses.fit_responses``), for a fold or a rerun. A cell whose own
+    (``responses.fit_responses``), for a fold or a rerun.
+
+    Where the search starts: from the settings' ``start_log_penalties``
+    (``"warm start"``); else from ``parent``, the parent model's fit of the
+    same day, for the free blocks the two share (by block name), the other
+    free blocks at their design start (``"parent start"``); else from the
+    best point of the grid, evaluated on ``grid_subset`` cells spread over
+    their spike counts (``responses.grid_responses``) and followed by the
+    search over every cell (``"grid on a subset"``), or on every cell
+    (``"grid"``). Every start ends at the pooled optimum over the cells by
+    the same Newton search; a score with two optima can end at either. A cell whose own
     columns are zero on every row is not given to the fitter (a model with
     the own history): it is kept with the status ``"design not
     identified"`` and its reason.
@@ -1457,7 +1553,20 @@ def fit_day(
     log_penalties : mapping of str to float, optional
         Block name (:attr:`DayDesign.block_names`) -> a log penalty held
         there; merged over the settings' ``held_log_penalties``.
+    parent : DayFit, optional
+        The fit of this model's parent on the same day (the table's parent
+        order is the order of a day's fits).
+    grid_subset : int or None
+        The cells the grid is evaluated on; None: every cell.
+    first_start : {"grid", "initial"}
+        Without a parent or a warm start: mgcv's starting values pooled
+        over the cells (``responses.INITIAL_START``, ``"initial start"``;
+        the default: on the synthetic reference cases it reaches the grid
+        search's optimum with 5 to 23 fits against 30 to 330), or the grid
+        (``grid_subset``).
     response_chunk, row_chunk : int, optional
+        As ``responses.fit_responses``.
+    keep : KeptChunks, optional
         As ``responses.fit_responses``.
 
     Returns
@@ -1471,28 +1580,54 @@ def fit_day(
     if unknown:
         raise ValueError(f"log penalties of blocks not in the design: {unknown}")
     start_given = dict(settings.start_log_penalties or {})
+    search_start = "warm start" if start_given else "grid"
+    if not start_given and parent is not None:
+        if parent.day != prepared.day:
+            raise ValueError(f"the parent's fit is of {parent.day}, not {prepared.day}")
+        start_given = {
+            name: float(parent.rho[j])
+            for j, name in enumerate(parent.design.block_names)
+            if parent.penalty_set[j] == PenaltySet.REML
+        }
+        search_start = "parent start"
     rho0 = design.log_penalties.copy()
     held = design.held.copy()
     penalty_set = [PenaltySet.FIXED if h else PenaltySet.REML for h in held]
+    started = search_start == "warm start"
     for j, name in enumerate(design.block_names):
         if name in given:
             rho0[j], held[j] = float(given[name]), True
             penalty_set[j] = PenaltySet.HELD
         elif name in start_given and not held[j]:
             rho0[j] = float(start_given[name])
+            started = True
     cell_ids = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
     B, P = len(cell_ids), design.n_columns
     why_not_fitted: dict[int, str] = {}
-    fitted = np.arange(B)
+    status = [newton.NOT_IDENTIFIED] * B
+    silent = _silent_epochs(prepared)
+    no_spike = silent.all(axis=1)
+    for b in np.flatnonzero(no_spike):
+        why_not_fitted[int(cell_ids[b])] = NO_SPIKE
+        status[b] = newton.NO_FINITE_MAXIMUM
+    fitted = np.flatnonzero(~no_spike)
     own = prepared.own_history() if design.n_own else None
     if own is not None:
-        zero = own.zero_on_every_row()
+        zero = own.zero_on_every_row() & ~no_spike
         for b in np.flatnonzero(zero):
             why_not_fitted[int(cell_ids[b])] = OWN_ZERO
-        fitted = np.flatnonzero(~zero)
+        fitted = np.flatnonzero(~zero & ~no_spike)
+    silent_epochs = {
+        int(cell_ids[b]): {
+            "/".join(prepared.sessions[e]): int(np.sum(prepared.session_index == e))
+            for e in np.flatnonzero(silent[b])
+        }
+        for b in fitted.tolist()
+        if silent[b].any()
+    }
+    inactive = _inactive_epochs(design, prepared, silent[fitted])
     beta = np.full((B, P), np.nan)
     covariance = np.full((B, P, P), np.nan)
-    status = [newton.NOT_IDENTIFIED] * B
     n_iter = np.zeros(B, dtype=int)
     decrement = np.full(B, np.nan)
     edf_blocks = np.full((B, len(design.blocks)), np.nan)
@@ -1504,8 +1639,10 @@ def fit_day(
             return own(fitted[indices])
 
     at_boundary = np.zeros(len(design.blocks), dtype=bool)
+    in_null_space = np.zeros(len(design.blocks), dtype=bool)
     search = "none"
     in_choice = np.zeros(0, dtype=int)
+    grid_cells = np.zeros(0, dtype=int)
     set_aside: dict[int, str] = {}
     rho = rho0
     if fitted.size:
@@ -1523,11 +1660,17 @@ def fit_day(
                 n_own=design.n_own,
                 response_chunk=response_chunk,
                 row_chunk=row_chunk,
+                keep=keep,
+                inactive=inactive,
             )
             in_choice = fitted.copy()
         else:
             held_map = {j: float(rho0[j]) for j in np.flatnonzero(held)}
-            start = rho0 if start_given else None
+            start = rho0 if started else None
+            if start is None and first_start == INITIAL_START:
+                start, search_start = INITIAL_START, "initial start"
+            elif first_start not in ("grid", INITIAL_START):
+                raise ValueError(f"first_start must be 'grid' or {INITIAL_START!r}")
             pooled = select_response_penalties(
                 lik,
                 design.X,
@@ -1540,11 +1683,18 @@ def fit_day(
                 start=start,
                 response_chunk=response_chunk,
                 row_chunk=row_chunk,
+                keep=keep,
+                grid_subset=grid_subset,
+                inactive=inactive,
             )
             fits = pooled.responses
             rho = pooled.rho
             at_boundary = np.asarray(pooled.at_boundary, dtype=bool) & ~held
-            search = "warm start" if start is not None else "grid"
+            in_null_space = pooled.in_null_space & ~held
+            search = search_start if start is not None else "grid"
+            if start is None and pooled.grid_responses.size < pooled.in_choice.size:
+                search = "grid on a subset"
+            grid_cells = fitted[pooled.grid_responses]
             in_choice = fitted[pooled.in_choice]
             for i in pooled.set_aside.tolist():
                 set_aside[int(cell_ids[fitted[i]])] = (
@@ -1586,11 +1736,14 @@ def fit_day(
         newton_decrement=decrement,
         rho=np.asarray(rho, dtype=float),
         at_boundary=at_boundary,
+        in_null_space=in_null_space,
         penalty_set=tuple(str(s) for s in penalty_set),
         search=search,
         in_choice=in_choice,
+        grid_cells=grid_cells,
         set_aside=set_aside,
         why_not_fitted=why_not_fitted,
+        silent_epochs=silent_epochs,
         settings=settings,
         rows_dropped=dict(prepared.rows_dropped),
         sessions=list(prepared.sessions),
