@@ -16,6 +16,7 @@ from continuum_swr_replay.analysis.regression.support import (
     design_support,
     require_tested_penalized,
     slope_support,
+    zero_split_support,
 )
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
@@ -204,3 +205,43 @@ def test_a_tested_coefficient_without_a_penalty_is_refused(rate_sessions) -> Non
         require_tested_penalized(design, ["(Intercept)"])
     with pytest.raises(ValueError, match="not a coefficient or term"):
         require_tested_penalized(design, ["reward"])
+
+
+def _zero_inflated(n_events: int = 12) -> pd.DataFrame:
+    """Nine rows per event; the even events have an earlier event and put a
+    share on two of their arms; the column is 0 on most rows."""
+    event = np.repeat(np.arange(n_events), 9)
+    arm = np.tile(np.arange(9), n_events)
+    has = (event % 2 == 0).astype(float)
+    share = np.where((has == 1) & (arm < 2), np.where(arm == 0, 0.7, 0.3), 0.0)
+    return pd.DataFrame({"event_id": event, "share": share, "has": has})
+
+
+def test_a_stated_support_counts_zero_and_nonzero_rows_on_its_rows() -> None:
+    """A column that is 0 on most rows never passes the median split; with
+    its rows stated (``Slope.support``) it is counted on them: the units with
+    a row at 0 and those with a row not at 0. The design column is the
+    same."""
+    rows = _zero_inflated()
+    plain = build_design([Slope("share", -1.0)], rows, intercept=False)
+    stated = build_design([Slope("share", -1.0, support="has")], rows, intercept=False)
+    np.testing.assert_array_equal(plain.build(rows).X, stated.build(rows).X)
+    assert plain.coef_names == stated.coef_names == ("share",)
+    unit = rows["event_id"].to_numpy()
+    median = design_support(
+        plain, plain.build(rows).X, plain.build(rows).level_rows, unit
+    )
+    assert median["share"] == Support(0, 6, FEW)  # the median is 0
+    built = stated.build(rows)
+    counted = design_support(stated, built.X, built.level_rows, unit)
+    # six events with an earlier one: each has a row at 0 and one above it
+    assert counted["share"] == Support(6, 6)
+    assert counted["share"] == zero_split_support(
+        rows.loc[rows["has"] == 1, "share"].to_numpy(), unit[rows["has"] == 1]
+    )
+    few = _zero_inflated(8)
+    built = stated.build(few)
+    counted = design_support(
+        stated, built.X, built.level_rows, few["event_id"].to_numpy()
+    )
+    assert counted["share"] == Support(4, 4, FEW)

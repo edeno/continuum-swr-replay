@@ -481,12 +481,21 @@ class Slope:
     levels : tuple or None
         The levels of ``by`` that get a slope (the rows of the others are zero
         and their values are not read); all when None.
+    support : str or None
+        How the support rule counts the slope (``support.design_support``).
+        None (the default): split at the median of its rows. A column name: a
+        0/1 column of the rows that count, and the slope passes when enough
+        units have such a row where its column is 0 and enough have one
+        where it is not (``support.zero_split_support``): the rule for a
+        column that is 0 on most rows, whose median split never passes. The
+        design column is the same either way.
     """
 
     column: str
     penalty: Penalty
     by: Category | None = None
     levels: tuple | None = None
+    support: str | None = None
 
     def __post_init__(self) -> None:
         _check_penalty(self.penalty)
@@ -592,6 +601,10 @@ class DesignTerm:
         For a copy (module docstring), the key of the rows it is the term of:
         a session's key for a baseline copy, a day's key for a day copy;
         None otherwise.
+    support : tuple or None
+        For a slope with a stated support (``Slope.support``), ``(column,
+        1)``: the key of the rows its support is counted on (in
+        ``SessionDesign.level_rows``); None otherwise.
     """
 
     name: str
@@ -603,6 +616,7 @@ class DesignTerm:
     block: int | None = None
     dependents: tuple[str, ...] = ()
     group: tuple | None = None
+    support: tuple | None = None
 
     @property
     def is_copy(self) -> bool:
@@ -772,6 +786,8 @@ def _reads(term: Term) -> tuple[str, ...]:
     )
     if getattr(term, "by", None) is not None:
         out.append(term.by.column)
+    if getattr(term, "support", None) is not None:
+        out.append(term.support)
     return tuple(dict.fromkeys(out))
 
 
@@ -1138,6 +1154,7 @@ def _build_slope(
         np.arange(1),
         level=level_key,
         covariate=term.column,
+        support=None if term.support is None else (term.support, 1),
     )
     return _Built(name, term, (kind,), level_key, scale=scale, penalty=_identity(term))
 
@@ -1707,8 +1724,8 @@ class Design:
     def columns(self) -> tuple[str, ...]:
         """The columns of the rows that :meth:`build` reads, each once, in
         the order of the terms: a term's column (its lag columns for a
-        :class:`LinearFunctional`), its ``by`` category's column, and the
-        offset's exposure last."""
+        :class:`LinearFunctional`), its ``by`` category's column, a slope's
+        stated support column, and the offset's exposure last."""
         out: list[str] = []
         for b in self._built:
             term = b.term
@@ -1718,6 +1735,8 @@ class Design:
                 out.append(term.column)
             if getattr(term, "by", None) is not None:
                 out.append(term.by.column)
+            if getattr(term, "support", None) is not None:
+                out.append(term.support)
         if self.offset is not None:
             out.append(self.offset.column)
         return tuple(dict.fromkeys(out))
@@ -1808,6 +1827,12 @@ class Design:
         for category in self.categories:
             for level in category.uncoded:
                 level_rows[category.column, level] = levels.rows(category, level)
+        for b in base._built:  # the rows a stated support is counted on
+            for t in b.design_terms:
+                if t.support is not None:
+                    level_rows[t.support] = levels.rows(
+                        Category(t.support[0], (0, 1), 0, "none"), 1
+                    )
         if self._base is None:
             X = np.empty((n, len(self.coef_names)))
             if self.intercept_column is not None:

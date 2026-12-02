@@ -16,7 +16,12 @@ model, an event for a content model).
 - A continuous slope (over the rows of its level, for a slope by a category):
   ``n_high`` counts the units with a row above the median of those rows and
   ``n_low`` those with a row below it (ties to neither), so a column constant
-  there fails (:func:`slope_support`).
+  there fails (:func:`slope_support`). A slope that states its support
+  (``terms.Slope.support``, a 0/1 column of the rows that count) is counted
+  on those rows: ``n_low`` the units with a row where the column is 0,
+  ``n_high`` those with a row where it is not (:func:`zero_split_support`),
+  for a column that is 0 on most rows. No term states one unless its
+  ``Slope`` says so.
 
 A slope passes when both counts are at least ``MIN_UNITS``, a level when its
 own count is. The rule holds for every simple term, penalized or not. A
@@ -69,6 +74,7 @@ from .terms import Design
 
 __all__ = [
     "MIN_UNITS",
+    "zero_split_support",
     "Removed",
     "Support",
     "binary_support",
@@ -198,6 +204,23 @@ def slope_support(values: np.ndarray, unit: np.ndarray) -> Support:
     return _two_sided(unit, x < median, x > median)
 
 
+def zero_split_support(values: np.ndarray, unit: np.ndarray) -> Support:
+    """The support of a slope that states its rows (``terms.Slope.support``):
+    the units with a row where the column is 0 and those with one where it
+    is not, on those rows.
+
+    Parameters
+    ----------
+    values : np.ndarray, shape (n_rows,)
+        The slope's design column on its stated rows (0 stays 0 under the
+        standardization of a plain slope).
+    unit : np.ndarray of int, shape (n_rows,)
+        Each row's unit, as integer codes from 0 (``pd.factorize``).
+    """
+    x = np.asarray(values, dtype=float)
+    return _two_sided(unit, x == 0.0, x != 0.0)
+
+
 _RULES = {"level": level_support, "binary": binary_support, "slope": slope_support}
 
 
@@ -243,6 +266,11 @@ def design_support(
             # A level's column is 1 on its rows and 0 on the others (a copy's
             # on its session's rows): its rows, without reading the design.
             counted = level_support(level_rows[term.level], unit)
+        elif term.support is not None:
+            rows = level_rows[term.support]
+            if term.reads is not None:
+                rows = rows & level_rows[term.reads]
+            counted = zero_split_support(X[rows, j], unit[rows])
         elif term.reads is None:
             counted = _RULES[term.kind](X[:, j], unit)
         else:

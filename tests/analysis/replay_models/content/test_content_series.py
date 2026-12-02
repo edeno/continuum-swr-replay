@@ -999,3 +999,78 @@ def test_the_comparison_of_joint_with_joint_prev_by_hand():
     np.testing.assert_allclose(row["difference"], -0.05)
     with pytest.raises(ValueError, match="twice"):
         css.compare_models(pd.concat([table, table.iloc[[0]]]))
+
+
+def _prev_unit(seed: int = 4, n_visits: int = 60):
+    """One kind's rows (all No SWR) with the previous event's columns, from
+    shares that put 0.05 to 0.6 on a few arms."""
+    table, pe, visits = synthetic_sessions(
+        (KEY,), n_visits=n_visits, swr_share=0.0, seed=seed, no_overlap=True
+    )
+    cohort = cs.content_rows(table, pe, visits)
+    rows = cohort.kind_rows("No SWR")[KEY]
+    rng = np.random.default_rng(seed)
+    n = len(rows) // 9
+    shares = rng.dirichlet(np.full(9, 0.3), n)
+    shares = np.where(shares < 0.02, 0.0, shares)
+    shares = shares / shares.sum(axis=1, keepdims=True)
+    rows = rows.assign(**{cs.RESPONSE: shares.ravel()})
+    return cs.with_previous_events({"No SWR": {KEY: rows}})["No SWR"]
+
+
+def test_joint_prevs_columns_are_the_plain_shares_over_one_scale():
+    """The previous event's design columns are each share divided by one SD:
+    a row with no share stays exactly 0, a small share stays positive (no
+    centering on the rows that held a share)."""
+    settings = vr.VisitRateSettings(fit_by="animal")
+    sessions = _prev_unit()
+    prepared, _ = cs.unit_rows(sessions, "joint:prev", settings)
+    rows = pd.concat(list(prepared.values()), ignore_index=True)
+    design = cs.build_content_design("joint:prev", rows, settings)
+    X = design.build(rows).X
+    for column in (cs.PREV_SELF, cs.PREV_OTHER):
+        assert column in design.coef_names
+        x = X[:, list(design.coef_names).index(column)]
+        share = rows[column].to_numpy()
+        held = share > 0
+        np.testing.assert_array_equal(x[~held], 0.0)
+        if held.any():
+            assert (x[held] > 0).all()
+            np.testing.assert_allclose(
+                x[held] / share[held], 1 / design.column_sd(column)
+            )
+    small = (rows[cs.PREV_SELF] > 0) & (rows[cs.PREV_SELF] < 0.1)
+    assert small.any()
+
+
+def test_joint_prev_recovers_a_planted_plain_slope_on_the_previous_share():
+    """Each event's shares drawn in time order from a softmax with ``beta``
+    times the share the visit's previous event put on the arm: the slope per
+    raw unit is ``beta`` within its interval (99 %), with its support met."""
+    settings = vr.VisitRateSettings(fit_by="animal")
+    beta = 2.0
+    table, pe, visits = synthetic_sessions(
+        (KEY,), n_visits=150, swr_share=0.0, seed=31, no_overlap=True
+    )
+    rows = cs.content_rows(table, pe, visits).kind_rows("No SWR")[KEY]
+    rng = np.random.default_rng(5)
+    eta0 = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + LEVELS["current"] * rows[cs.CUR]
+    eta0 = eta0.to_numpy().reshape(-1, 9)
+    events = rows.groupby(cs.UNIT, sort=False).first()
+    shares, last = np.zeros_like(eta0), {}
+    for e in np.argsort(events[cs.EVENT_START].to_numpy(), kind="stable"):
+        visit = events[cs.VISIT].iloc[e]
+        previous = last.get(visit, np.zeros(9))
+        p = np.exp(eta0[e] + beta * previous)
+        shares[e] = rng.multinomial(20, p / p.sum()) / 20
+        last[visit] = shares[e]
+    drawn = rows.assign(**{cs.RESPONSE: shares.ravel()})
+    sessions = cs.with_previous_events({"No SWR": {KEY: drawn}})["No SWR"]
+    fit = cs.fit_content_series(
+        sessions, model="joint:prev", kind="No SWR", settings=settings
+    )
+    assert fit.records[0].status == "converged"
+    (row,) = css.unit_estimands(fit, cs.PREV_SELF, scale="per_raw_unit").itertuples()
+    assert row.why_no_value == ""
+    assert abs(row.estimate - beta) <= Z * row.se, (row.estimate, row.se)
+    assert row.estimate - Z * row.se > 0

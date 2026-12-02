@@ -307,14 +307,14 @@ PREV_OTHER = "prev_other_arm"
 #: none; recorded, not modeled.
 PREV_SELF_LAG = "prev_self_lag_s"
 PREV_OTHER_LAG = "prev_other_lag_s"
-#: 1 where the previous event's share on the row's arm is above zero (the
-#: unit step makes them): the ``by`` of each previous-event slope, so that the
-#: support rule counts the slope over the rows that hold a share. The design
-#: column is the share itself either way (it is zero where the ``by`` is 0).
-PREV_HELD: dict[str, str] = {
-    PREV_SELF: "prev_self_arm_held",
-    PREV_OTHER: "prev_other_arm_held",
+#: 1 on the rows of an event whose visit has an earlier event of the kind
+#: (the same kind, the other kind; the unit step makes them): the rows each
+#: previous-event slope's support is counted on (``terms.Slope.support``).
+PREV_HAS: dict[str, str] = {
+    PREV_SELF: "prev_self_exists",
+    PREV_OTHER: "prev_other_exists",
 }
+_PREV_LAG = {PREV_SELF: PREV_SELF_LAG, PREV_OTHER: PREV_OTHER_LAG}
 #: The by of each count curve: 1 where it applies. The rule-change curve
 #: applies on the current arm's row after the session's first real rule change
 #: (and where the count is known); the patch-switch curve on the
@@ -773,15 +773,15 @@ def previous_event_adjusted(model: str | ContentModel) -> ContentModel:
     an arm that held all of the previous event's content against one that
     held none (positive: events repeat an arm; negative: they avoid it).
 
-    Each slope is written ``by`` its column being above zero
-    (:data:`PREV_HELD`): the design column is the same (the share, zero where
-    the arm held none), so the likelihood and the coefficient are those of a
-    plain slope; only the support rule's counts change. A plain slope's
-    support is split at the median of its rows, which is 0 here (most arms
-    held nothing of the previous event), so it could never pass; by the
-    held rows, the rule asks for events on both sides of the median of the
-    shares the arms held. Its fitted coefficient is per SD of the share over
-    the rows that hold one; per raw unit it is the reading above.
+    Each is a plain slope: its design column is the share divided by its SD
+    over the unit's rows (a row with no share stays 0), and per raw unit
+    (the coefficient over that SD) it is the reading above. Only its support
+    is stated (``terms.Slope.support``, :data:`PREV_HAS`): the median split
+    of the default rule is 0 here (most arms held nothing of the previous
+    event) and never passes, so the rule counts the events that have an
+    earlier event of the kind, and among their rows those of arms that held
+    none of it and those of arms that held a share; both must reach the
+    rule's minimum.
 
     Raises
     ------
@@ -847,12 +847,7 @@ def model_terms(
             out += TERMS[key].build(settings)
     if PREV_KEY in spec.terms:
         out += [
-            Slope(
-                c,
-                settings.weak_log_penalty,
-                by=_indicator(PREV_HELD[c]),
-                levels=(1,),
-            )
+            Slope(c, settings.weak_log_penalty, support=PREV_HAS[c])
             for c in (PREV_SELF, PREV_OTHER)
         ]
     if LEN_KEY in spec.terms:
@@ -1591,8 +1586,8 @@ def unit_rows(
     for rows in out.values():
         rows[LOG_ARRIVAL] = settings.axis(rows[ARRIVAL].to_numpy(dtype=float))
         if PREV_KEY in spec.terms:
-            for column, held in PREV_HELD.items():
-                rows[held] = (rows[column].to_numpy(dtype=float) > 0).astype(float)
+            for column, has in PREV_HAS.items():
+                rows[has] = rows[_PREV_LAG[column]].notna().to_numpy(dtype=float)
         rows[LOG_LEAVING] = settings.axis(rows[LEAVING].to_numpy(dtype=float))
     reads = set(spec.terms)
     scale, filled = {}, {}
