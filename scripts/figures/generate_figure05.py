@@ -34,7 +34,10 @@ panel order"):
         :data:`RATE_FLOOR`; a cell whose mean is zero has no point on it,
         and each kind's x axis starts at the first cell where one of its
         means reaches the floor. In each cell of the clock a kind's two
-        contents add up to Figure 4a, b's observed rate.
+        contents add up to Figure 4a, b's observed rate. Under each kind's
+        first cell, a strip of its at-risk seconds in each cell and reward
+        state, summed over the animals (the summary's stored ``at_risk_s``;
+        ``rate_series_panels.count_strip``).
     b — the observed share of an event's content by the time since arrival,
         one cell per class: the current arm, the previous arm (the well of
         the trial before) and the well arms of the other two patches

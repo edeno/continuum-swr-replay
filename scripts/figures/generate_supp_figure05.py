@@ -83,6 +83,10 @@ coefficient), a thin line or a dot per animal.
         draft), model free: the length-adjusted model's length terms have
         no stored reading.
 
+    Under b (each kind's at-risk seconds on rewarded visits), c, g (the
+    events of each time cell, the cells the curves are drawn over) and h
+    (the events of each length cell): a strip of the stored counts, summed
+    over the animals (``rate_series_panels.count_strip``).
     i — the held-out gain of every term (the full split Figure 5g does not
         show): the base steps against their parents (open) and each
         question alone, against its parent (open; ``reading`` "alone"), and
@@ -144,6 +148,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     cell_time_axis,
+    count_lines,
     draw_observed_shares,
     draw_stacked_rates,
     events_in_fits,
@@ -174,8 +179,10 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     BY_ANIMAL,
     JOINT,
     KINDS,
+    STRIP_ROOM,
     check_complete,
     check_finite,
+    count_strip,
     draw_both_kinds,
     draw_kind_legend,
     draw_term_gains,
@@ -471,7 +478,9 @@ DRIFT_LAST_VISIT = 180
 #: Panel f's axes (share).
 CALIBRATION_AXIS = (0.004, 1.0, [0.01, 0.1, 1])
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 0.76
+SUMMARY_AXES_HEIGHT = 0.66
+#: The gap (in) between the summary rows.
+SUMMARY_ROW_GAP = 0.68
 
 
 def read_summary_inputs(
@@ -522,6 +531,15 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     )  # fmt: skip
     cells[0].set_ylabel("Events per second")
     cells[1].tick_params(labelleft=False)
+    # each kind's at-risk seconds on rewarded visits, summed over the animals
+    lines = count_lines(
+        tables[over_animals(CONTENT_RATES)], "at_risk_s", axis="arrival",
+        grouping="two_way", content="current", state="rewarded",
+    )  # fmt: skip
+    for ax, kind in zip(cells, KINDS, strict=True):
+        mine = [line for line in lines if line[4].startswith(f"{kind}|")]
+        count_strip(ax, mine, "At-risk\ntime (s)")
+    cells[1].set_xlabel("")  # the clock named once, under the first cell
 
 
 def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -542,6 +560,7 @@ def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         ax, 0.25, 4, [0.25, 0.5, 1, 2, 4], "Odds ratio, current arm\n(rewarded vs not)"
     )
     set_title(ax, "Reward on this visit")
+    count_strip(ax, shares_counts(tables, "arrival"), "Events")
     ax = axes["reward_level"]
     draw_values(ax, tables, "rew_at_event_times", "per_raw_unit", JOINT)
     two_line_groups(ax)
@@ -642,6 +661,7 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         cell_time_axis(ax, (low, high), label, invert=clock == cs.LEAVING)
         ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
         set_title(ax, "Current arm, model")
+        count_strip(ax, shares_counts(tables, axis), "Events")
     axes["clock_leaving"].set_ylabel("")
 
 
@@ -654,6 +674,16 @@ def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     top = 1.05 * max(max(line.get_ydata()) for line in ax.lines)
     ax.set_ylim(0, top)
     ax.set_ylabel("Share on the\ncurrent arm")
+    count_strip(ax, shares_counts(tables, "length"), "Events")
+
+
+def shares_counts(tables: Mapping[str, pd.DataFrame], axis: str) -> list[tuple]:
+    """Each kind's events in each cell of ``axis``, summed over the animals
+    (the observed shares' stored counts, every event): the strip of a panel
+    drawn over Figure 5b's or c's cells, or over the length's."""
+    return count_lines(
+        tables[over_animals(OBSERVED_SHARES)], "events", axis=axis, state="all"
+    )
 
 
 def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -774,7 +804,9 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         SUMMARY_LAYOUT,
         above=KEY_ROOM,
         axes_height=SUMMARY_AXES_HEIGHT,
+        row_gap=SUMMARY_ROW_GAP,
         column_gaps={3: WIDE_GAP},
+        extra_gaps={0: STRIP_ROOM, 1: STRIP_ROOM, 3: STRIP_ROOM},
     )
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
