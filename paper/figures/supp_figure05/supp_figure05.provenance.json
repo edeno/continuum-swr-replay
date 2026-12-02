@@ -1,46 +1,47 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "f1c1e4abd981",
+  "git_commit": "664bc59b347f",
   "rate_series_run": "real-draft4__response-real",
   "stretch": {
     "animal": "chimi",
-    "session_date": "20200216",
+    "session_date": "20200222",
     "epoch": "02_r1",
     "well_visit_ids": [
-      95,
-      96,
-      97,
-      98,
-      99,
-      100,
-      101,
-      102,
-      103,
-      104,
-      105,
-      106
+      1,
+      2,
+      3,
+      4,
+      5
     ],
     "visit_indices": [
-      95,
-      96,
-      97,
-      98,
-      99,
-      100,
-      101,
-      102,
-      103,
-      104,
-      105,
-      106
+      1,
+      2,
+      3,
+      4,
+      5
     ],
-    "start_s": 1581887600.1211843,
-    "end_s": 1581887668.4458337,
+    "start_s": 1582408898.439836,
+    "end_s": 1582408937.7129662,
     "criteria": {
-      "n_visits": 12,
-      "max_visit_s": 20.0,
-      "min_visits_each_side": 3
-    }
+      "n_visits": [
+        5,
+        7
+      ],
+      "required": [
+        "every visit has an event of the content cohort",
+        "30 to 40 s from the first poke-in to the last poke-out",
+        "at least 3 events of each kind",
+        "at least two wells and a change of patch",
+        "a rewarded and an unrewarded visit",
+        "at least 2 events with content on two or more arms (largest share below 0.9)",
+        "the events' columns fit in the drawn window after spreading"
+      ],
+      "relaxed": [],
+      "choice": "the most events with spread content, ties to the earliest"
+    },
+    "searched": "animal",
+    "n_candidates": 3,
+    "near": "Figure S4a's session, chimi/20200216/02_r1"
   },
   "rate_series_cohorts": {
     "chimi__swr.pkl": {
@@ -78,50 +79,52 @@
     },
     "events": {
       "SWR": [
-        6699938889243380104,
-        2087247553563891413,
-        1137629659967971308,
-        9212652282465081124,
-        1164614649693881067,
-        4680897910949424669,
-        5740890513027245060,
-        771431861965469277,
-        561479046100723540
+        5456791741870637231,
+        6047147544284755657,
+        8193428471996740523
       ],
       "No SWR": [
-        3735244459469649254,
-        325092859914367238,
-        7420185385052309001,
-        1850332803937693809,
-        7824768558398134700,
-        8085456043517430007,
-        3623521870544662276,
-        880105800214509662,
-        764984758414139362,
-        778736558845055387,
-        8568896758573202630,
-        5377808179246429585,
-        2444533695191238688,
-        8627609742365514728
+        8276940650589172865,
+        933611812882091053,
+        4276735406097842053,
+        6048185698001759701,
+        949656933890461229,
+        5763798607477886992,
+        3492399668145358966,
+        4999381522515730226,
+        291594602152088677,
+        7837483505137904958,
+        251244832174703846,
+        649471490120429494,
+        8744123636839752898,
+        5570629818445892702,
+        2068387504632731792
       ]
     },
-    "n_rows": 207
+    "spread_events": [
+      949656933890461229,
+      5456791741870637231,
+      6047147544284755657,
+      7837483505137904958,
+      8193428471996740523
+    ],
+    "n_rows": 162
   },
   "decode": {
     "window_s": [
-      1581887599.1211843,
-      1581887669.4458337
+      1582408897.439836,
+      1582408938.7129662
     ],
     "decode_frame": {
-      "path": "chimi20200216_02_r1_HPC_80_data_over_time.pkl",
-      "sha256": "7aa08267573da5d512676c7a147c36cf347b609e54e071de22f9fda932bfbdd6"
+      "path": "chimi20200222_02_r1_HPC_80_data_over_time.pkl",
+      "sha256": "96863d7454154c531b69cac28eb78a874046757640b7892e8c9d202328853b71"
     },
     "decode_environment": {
-      "path": "chimi20200216_02_r1_HPC_environment.pkl",
+      "path": "chimi20200222_02_r1_HPC_environment.pkl",
       "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
     },
     "decode_results": {
-      "path": "chimi20200216_02_r1_HPC_results.nc"
+      "path": "chimi20200222_02_r1_HPC_results.nc"
     },
     "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
   }
