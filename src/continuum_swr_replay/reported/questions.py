@@ -151,6 +151,11 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_supp_figure04.py",
         "abcdefgh",
     ),
+    "S5": Figure(
+        "The content models' outcome and covariates over a stretch of one session",
+        "scripts/figures/generate_supp_figure05.py",
+        "a",
+    ),
     "content_estimators": Figure(
         "Content models under three estimators",
         "scripts/replay_models/content/compare_content_estimators.py",
