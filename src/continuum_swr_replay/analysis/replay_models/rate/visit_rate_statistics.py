@@ -103,10 +103,12 @@ from ..series_readings import (
     NO_ROW_OF_A_KIND,
     NO_VALUE_COUNT_COLUMNS,
     POINT_COLUMNS,
+    REWARD_AT_EVENT_TIMES,
     UNIT_KEY_COLUMNS,
     VALUE_COLUMNS,
     VALUE_IDENTITY_COLUMNS,
     curve_over_animals,
+    event_averaged_value,
     fit_records,
     settings_id,
     spread_over_days,
@@ -208,7 +210,8 @@ __all__ = [
 #: The estimand id of the coefficient of ``rew``.
 REWARD_ESTIMAND = "rew"
 
-#: The estimand id of the reward effect at the times events start (D51): in a
+#: The reward effect at the times events start (D51;
+#: ``series_readings.REWARD_AT_EVENT_TIMES``): in a
 #: model with ``rew`` and the reward-effect curve ``f``, the log rate ratio of
 #: rewarded to unrewarded time at time ``t`` since arrival is ``rew + f(t)``;
 #: this reading is its mean over the unit's events of the fitted kind (every
@@ -218,7 +221,6 @@ REWARD_ESTIMAND = "rew"
 #: included, where events are rare and the curve is set by the penalty. In the
 #: kind model the events are every row, and the reading is the log odds ratio
 #: averaged the same way.
-REWARD_AT_EVENT_TIMES = "rew_at_event_times"
 
 #: The estimand id of the value slope in rewarded time: in a model with
 #: ``value`` and ``rew:value``, the log rate changes with the value by ``a``
@@ -704,33 +706,21 @@ def _event_time_estimands(
             why = term_left_out(record, REWARD_EFFECT_KEY, REWARD_EFFECT_TERM)
         else:
             x, n = _unit_events(fit, record, cohort)
-            if n.sum() == 0:
-                why = no_value(VALUE_NOT_FINITE, "the unit has no event of the kind")
-            else:
-                contrast = coefficient_contrast(design.coef_names, (REWARD,))
-                curve = curve_rows(design, REWARD_EFFECT_TERM)(x)
-                contrast = contrast + n @ curve / n.sum()
-                on_fit = design.contrast_on(contrast, record.coef_names)
-                beta = np.asarray(record.coef, dtype=float)
-                used = on_fit != 0.0
-                lost = np.flatnonzero(used & ~np.isfinite(beta))
+            estimate, variance, why = event_averaged_value(
+                record,
+                design,
+                coefficient_contrast(design.coef_names, (REWARD,)),
+                curve_rows(design, REWARD_EFFECT_TERM)(x),
+                n,
+            )
+            if not why:
                 factor = _scale_factor(design, record, REWARD, scale)
-                if lost.size:
-                    why = coefficient_left_out(
-                        record, [record.coef_names[j] for j in lost]
-                    )
-                else:
-                    value = evaluate_contrast(
-                        on_fit, beta, np.asarray(record.vcov, dtype=float)
-                    )
-                    estimate = value.estimate * factor
-                    variance = value.variance * factor**2
-                    if scale == "per_visit_sd" and not np.isfinite(factor):
-                        why = no_value(NO_VISIT_SD, REWARD)
-                    elif not np.isfinite(estimate):
-                        why = no_value(VALUE_NOT_FINITE)
-                    else:
-                        why = ""
+                estimate = estimate * factor
+                variance = variance * factor**2
+                if scale == "per_visit_sd" and not np.isfinite(factor):
+                    why = no_value(NO_VISIT_SD, REWARD)
+                elif not np.isfinite(estimate):
+                    why = no_value(VALUE_NOT_FINITE)
         rows.append(
             {
                 **unit_columns(record),

@@ -89,6 +89,7 @@ __all__ = [
     "RESIDUAL_BAND",
     "REWARD",
     "STATES",
+    "state_index",
     "term_curve_names",
     "TERM_LEFT_OUT",
     "term_left_out",
@@ -456,6 +457,27 @@ STATES: tuple[str, ...] = ("omission", "rewarded_before_pump", "rewarded_after_p
 
 #: The states of a past outcome on the reward history's axis.
 PAST_STATES: dict[float, str] = {-0.5: "omission", 0.5: "rewarded", 0.0: "unknown"}
+
+
+def state_index(rows: pd.DataFrame) -> np.ndarray:
+    """Each row's place in :data:`STATES` (0 a visit with no reward, 1 a
+    rewarded visit before its pump onset, 2 after it), shape ``(n_rows,)``.
+
+    Raises
+    ------
+    ValueError
+        If ``rew`` or the visit's outcome is not 0 or 1, or ``rew`` is 1 on
+        a visit with no reward.
+    """
+    rew = rows[REWARD].to_numpy(dtype=float)
+    rewarded = rows[VISIT_REWARDED].to_numpy(dtype=float)
+    ok = np.isin(rew, (0.0, 1.0)) & np.isin(rewarded, (0.0, 1.0)) & (rew <= rewarded)
+    if not ok.all():
+        raise ValueError(
+            f"{REWARD} and {VISIT_REWARDED} must be 0 or 1, and {REWARD} 1 only on "
+            "a rewarded visit"
+        )
+    return (rewarded + rew).astype(int)
 
 
 def clock_cells(

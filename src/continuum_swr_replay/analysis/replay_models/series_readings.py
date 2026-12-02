@@ -41,6 +41,7 @@ from continuum_swr_replay.analysis.regression.bands import (
     across_session_band,
     simultaneous_band,
 )
+from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import (
@@ -71,14 +72,17 @@ __all__ = [
     "COUNT_COLUMNS",
     "CURVE_IDENTITY_COLUMNS",
     "CURVE_LABEL_COLUMNS",
+    "NO_EVENT_OF_THE_KIND",
     "NO_ROW_OF_A_KIND",
     "NO_VALUE_COUNT_COLUMNS",
+    "REWARD_AT_EVENT_TIMES",
     "POINT_COLUMNS",
     "UNIT_KEY_COLUMNS",
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
     "FitOfASeries",
     "curve_over_animals",
+    "event_averaged_value",
     "fit_records",
     "settings_id",
     "spread_over_days",
@@ -143,8 +147,17 @@ VALUE_COLUMNS: tuple[str, ...] = ("estimate", "why_no_value")
 
 #: The measures of the counts along a time, visit, count or lag axis, of
 #: every family (``SeriesFamily.axis_measures``: the rate's, and the kind
-#: given an event's), each joined to a point once per state.
-_AXIS_MEASURES = ("visits", "bins", "at_risk_s", "swr_events", "no_swr_events")
+#: given an event's; the content series' events and rows on the reward
+#: effect curve's axis), each joined to a point once per state.
+_AXIS_MEASURES = (
+    "visits",
+    "bins",
+    "at_risk_s",
+    "swr_events",
+    "no_swr_events",
+    "events",
+    "rows",
+)
 
 #: The measures of the counts along the history's lag axis, of every family
 #: (``SeriesFamily.history_measures``).
@@ -192,6 +205,75 @@ NO_VALUE_COUNT_COLUMNS: dict[str, str] = {
     reason: without_value_column(reason)
     for reason in (*NO_VALUE_REASONS, NO_ROW_OF_A_KIND)
 }
+
+
+#: The estimand id of the reward effect at the times events start (D51 of
+#: the rate plan; C7 of the content plan), in both series: the reward level
+#: plus the reward-by-time curve, averaged over the times since arrival at
+#: which the unit's events of the fitted kind start (every event, rewarded or
+#: not, each once), with the events' times held fixed
+#: (:func:`event_averaged_value`).
+REWARD_AT_EVENT_TIMES = "rew_at_event_times"
+
+#: The detail of a unit with no event to average over.
+NO_EVENT_OF_THE_KIND = "the unit has no event of the kind"
+
+
+def event_averaged_value(
+    record: FitRecord,
+    design: Design,
+    level: np.ndarray,
+    curve: np.ndarray,
+    weights: np.ndarray,
+) -> tuple[float, float, str]:
+    """A level plus a curve averaged over a unit's events, with its
+    delta-method variance, the events' times held fixed.
+
+    The contrast over the design's coefficients is ``c = level + sum_e w_e
+    curve_e / sum_e w_e`` (``curve_e`` the row of the curve's basis at event
+    ``e``'s time), mapped onto the record's coefficients by name
+    (``Design.contrast_on``); the value is ``c' beta`` and its variance
+    ``c' V c`` from the fit's covariance. Nothing is scaled and the value's
+    finiteness is not judged here (the caller's reading does).
+
+    Parameters
+    ----------
+    record : FitRecord
+        A kept fit of one unit.
+    design : Design
+        The unit's design.
+    level : np.ndarray, shape (n_coef,)
+        The level's contrast over the design's coefficients.
+    curve : np.ndarray, shape (n_events, n_coef)
+        The curve's rows at each event's time (zero outside its columns).
+    weights : np.ndarray, shape (n_events,)
+        Each row's events (1 for a row that is one event).
+
+    Returns
+    -------
+    estimate, variance : float
+        NaN when there is no event, or a coefficient the contrast reads is
+        left out.
+    why : str
+        Empty, or why there is no value: ``VALUE_NOT_FINITE`` with
+        :data:`NO_EVENT_OF_THE_KIND`, or the coefficients left out
+        (``series_form.coefficient_left_out``).
+    """
+    weights = np.asarray(weights, dtype=float)
+    if weights.sum() == 0:
+        return np.nan, np.nan, no_value(VALUE_NOT_FINITE, NO_EVENT_OF_THE_KIND)
+    contrast = level + weights @ curve / weights.sum()
+    on_fit = design.contrast_on(contrast, record.coef_names)
+    beta = np.asarray(record.coef, dtype=float)
+    lost = np.flatnonzero((on_fit != 0.0) & ~np.isfinite(beta))
+    if lost.size:
+        return (
+            np.nan,
+            np.nan,
+            coefficient_left_out(record, [record.coef_names[j] for j in lost]),
+        )
+    value = evaluate_contrast(on_fit, beta, np.asarray(record.vcov, dtype=float))
+    return float(value.estimate), float(value.variance), ""
 
 
 def fit_records(fit: FitOfASeries) -> list[FitRecord]:

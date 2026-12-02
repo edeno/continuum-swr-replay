@@ -237,6 +237,7 @@ from ..series_form import (
     no_value,
     no_value_reason,
     outcome_columns,
+    state_index,
     term_curve_names,
     term_left_out,
     unit_columns,
@@ -1240,27 +1241,6 @@ def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarra
 
 #: The key of a record's ``cohort_counts`` that holds :func:`axis_counts`.
 AXIS_COUNTS = "axis_counts"
-
-
-def state_index(rows: pd.DataFrame) -> np.ndarray:
-    """Each row's place in :data:`STATES` (0 a visit with no reward, 1 a
-    rewarded visit before its pump onset, 2 after it), shape ``(n_rows,)``.
-
-    Raises
-    ------
-    ValueError
-        If ``rew`` or the visit's outcome is not 0 or 1, or ``rew`` is 1 on
-        a visit with no reward.
-    """
-    rew = rows[REWARD].to_numpy(dtype=float)
-    rewarded = rows[VISIT_REWARDED].to_numpy(dtype=float)
-    ok = np.isin(rew, (0.0, 1.0)) & np.isin(rewarded, (0.0, 1.0)) & (rew <= rewarded)
-    if not ok.all():
-        raise ValueError(
-            f"{REWARD} and {VISIT_REWARDED} must be 0 or 1, and {REWARD} 1 only on "
-            "a rewarded visit"
-        )
-    return (rewarded + rew).astype(int)
 
 
 def _counts_on(
