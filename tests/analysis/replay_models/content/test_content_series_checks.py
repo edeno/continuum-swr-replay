@@ -16,8 +16,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-
-from .content_tables import softmax_shares, synthetic_sessions
+from tests.support._content_series_tables import softmax_shares, synthetic_sessions
 
 N_ARMS = 9
 
