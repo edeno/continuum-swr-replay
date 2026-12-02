@@ -27,7 +27,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   reference well. Each curve sums to zero over the day's rows.
 - A kernel `s(lag, by = E_x)`: a row's term is the sum of a curve over the events of the set whose start is
   within 250 ms of the row's center, at the lag from the event's start. The curve is a cubic P-spline with
-  knots every 50 ms over -250 to 250 ms, held at zero at both ends, with a second-difference penalty, one
+  knots every 25 ms over -250 to 250 ms, held at zero at both ends, with a second-difference penalty, one
   penalty block per kernel; with both ends held, every shape of a kernel is penalized. The curve at a lag
   is the log rate ratio of a row with one event of the set at that lag against a row with none within
   250 ms; two events add. `E_swr@lfp` places each `E_swr` event at its matched ripple's start.
@@ -147,7 +147,7 @@ interval).
 
 The same models by mgcv, on one synthetic day (`scripts/checks/compare_mpfc_series_to_mgcv.py` and `.R`;
 the fixture is compared by `tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py`): a kernel is
-`s(L, by = W, bs = "ps", k = 13, m = c(2, 2), pc = list(L = c(-0.25, 0.25)))` (both ends held by the two point
+`s(L, by = W, bs = "ps", k = 23, m = c(2, 2), pc = list(L = c(-0.25, 0.25)))` (both ends held by the two point
 constraints), the own history `s(Lo, by = Wo, bs = "ps", k = 10, m = c(2, 2), pc = log(0.150 + c))`, the
 reward-effect curve `s(la, by = rew)` with `pc`'s general linear constraint (its mean over the rows with `rew`
 1 is zero), `rew` and the wells by `paraPen`. At the same penalties the curves, standard errors, linear

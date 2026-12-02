@@ -38,6 +38,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M14 | The mPFC fits can also be compared against mgcv (the environment `csr-mgcv` the other session installed) | 2026-12-02 11:35: "remember that we can also compare against mgcv (the other session had installed it)" |
 
+| M15 | The kernel's knots are every 25 ms (21 coefficients for a kernel, from 11), the smoothness still by REML | 2026-12-02 13:51: "25 ms knows are fine" (to: 25 ms knots, or both spacings shown in the validation first; after the simulation's recovery check, where with 50 ms knots a planted response 15 to 40 ms wide was read about 40 % too small at its peak and its band held the whole curve for 10 of 20 cells, a simulation number) |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -158,7 +160,7 @@ fit is per cell and day, with no animal fit (a cell exists on one day); a kernel
 event's start, so it describes activity around an event (the status of the time-until-leaving curve).
 
 **The author's choices (NOT the lead's words):** 2 ms bins (the present analysis's); the kernel's range of
-250 ms each side and its basis; the own-history range of about 150 ms on a log-lag axis held at zero at its far
+250 ms each side; the own-history range of about 150 ms on a log-lag axis held at zero at its far
 end (the rate history's form); the weak penalty's width; the names of the two sets.
 
 ## Open
@@ -170,14 +172,14 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 
 ## Rules that came from the other families and hold here
 
-- Figure 6 and its supplement (relayed by the session `continuum-swr-regression` on 2026-12-02 13:03 as the
-  lead's rule of that day for Figures 4 and 5; the lead's words as relayed: "I'm a little uncomfortable with
-  this as there may truly be zero events there", then "the same rule for the lines that stop should be applied
-  in the rate figure and other figures"): where a line or curve is drawn only where there are enough data, the
-  panel shows the counts on the same axis (a thin strip under the panel sharing its x axis: events, rows,
-  cells or visits per point), read from stored counts, so that a line that ends is seen as "few events there".
-  The strip is drawn with the shared panel helper the other session adds (its commit to come); no second
-  helper is written.
+- Figure 6 and its supplement (relayed by the session `continuum-swr-regression`, 2026-12-02 13:55, as the
+  lead's rule for Figures 4 and 5; it corrects that session's relay of 13:03, which had the rule wrong and
+  which this file recorded for an hour): an observed line is NOT cut by a minimum-count display rule; it is
+  drawn over every point that has a value, and where the data are thin that is said in the text. No strip of
+  counts under a panel. The lead's words as relayed: "I don't really like these strips. It's not clear what
+  they are, they go on longer than the lines displayed and I still think we should show the lines up until
+  the arrival or leaving point like I asked before. We can just note in the text that it might be related to
+  theta sequences starting and the cutoff."
 
 ## Order of work
 

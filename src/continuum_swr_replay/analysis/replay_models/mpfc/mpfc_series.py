@@ -205,10 +205,12 @@ KIND = "mPFC cell"
 #: The kernel's half-width (s): its lags run over ``[-0.25, 0.25]``
 #: (``mpfc_rows.KERNEL_HALF_WIDTH_S``, the rows' margin from excluded time).
 KERNEL_HALF_WIDTH_S = mr.KERNEL_HALF_WIDTH_S
-#: The kernel's knot spacing (s): 10 intervals over the lags, 13 cubic basis
-#: functions, 11 coefficients after the two ends are held at zero (the
-#: author's number, that of the earlier peri-event design).
-KERNEL_KNOT_SPACING_S = 0.05
+#: The kernel's knot spacing (s): 20 intervals over the lags, 23 cubic basis
+#: functions, 21 coefficients after the two ends are held at zero. With the
+#: 50 ms spacing of the earlier peri-event design a simulated response 15 to
+#: 40 ms wide was read about 40 % too small at its peak; the penalty, chosen
+#: by REML, does the smoothing.
+KERNEL_KNOT_SPACING_S = 0.025
 #: The kernel's grid (s): every 10 ms from -240 to 240 ms. The ends, where
 #: every kernel is zero by construction (no standard error), are not on it.
 KERNEL_GRID_S: np.ndarray = np.round(np.arange(-24, 25) * 0.01, 10)

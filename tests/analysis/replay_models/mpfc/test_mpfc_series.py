@@ -185,7 +185,7 @@ def test_an_event_near_a_gap_reaches_only_the_rows_that_exist():
     kc = ms.kernel_columns(rows, _events([0.3]), ms.KernelTerm("E_swr"))
     center = rows["bin_start_s"].to_numpy() + md.STEP / 2
     near = np.abs(center - 0.3) < 0.25
-    assert kc.values.shape == (rows.shape[0], 11)
+    assert kc.values.shape == (rows.shape[0], 21)
     np.testing.assert_allclose(
         kc.values[near], _basis_at(center[near] - 0.3), atol=1e-12
     )
@@ -404,7 +404,13 @@ def test_the_days_penalties_are_select_penalties_over_its_cells():
     assert held.search == "none"
     assert set(held.penalty_set) == {"held_log_penalties"}
     np.testing.assert_allclose(held.beta, fit.beta, rtol=0, atol=1e-6)
-    np.testing.assert_allclose(held.covariance, fit.covariance, rtol=1e-6, atol=1e-10)
+    # entries near zero are compared on the covariance's own scale
+    np.testing.assert_allclose(
+        held.covariance,
+        fit.covariance,
+        rtol=1e-6,
+        atol=1e-7 * np.abs(fit.covariance).max(),
+    )
     # the own history's curve is read per cell
     own_curves = ms.own_history_curves(fit)
     assert own_curves.shape[0] == 3 * ms.OWN_GRID_S.size

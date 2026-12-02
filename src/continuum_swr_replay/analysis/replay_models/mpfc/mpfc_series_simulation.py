@@ -429,7 +429,7 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "outside_basis": Scenario(
         "a response to SWR events 3 to 8 ms wide, sharper than the kernel's "
-        "knots (every 50 ms) can follow: the bias of the kernel's peak and of "
+        "knots (every 25 ms) can follow: the bias of the kernel's peak and of "
         "its time",
         "a peak of the wrong sign, or a peak time off by more than a knot spacing",
         (PlantedResponse("E_swr", width_range_s=(0.003, 0.008)),),

@@ -14,7 +14,7 @@
 # is read:
 #
 # - session: one baseline per epoch (`session - 1`, unpenalized);
-# - a kernel on an event set: a summation term s(L, by = W, bs = "ps", k = 13,
+# - a kernel on an event set: a summation term s(L, by = W, bs = "ps", k = 23,
 #   m = c(2, 2), pc = list(L = c(-0.25, 0.25))), whose L (n_rows by the most
 #   events near a row) holds the lag from each event's start to the row's
 #   center for the events of the row's epoch within 250 ms (W 1) and 0
