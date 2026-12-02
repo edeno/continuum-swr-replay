@@ -162,11 +162,13 @@ from .reml import (
     select_penalties,
 )
 from .support import Removed, Support, design_support
-from .terms import Design, DesignCache, DesignTerm, SessionKey
+from .terms import ColumnsTooSmall, Design, DesignCache, DesignTerm, SessionKey
 
 __all__ = [
     "NOT_FITTED",
     "PENALTY_RULES",
+    "DesignNotIdentified",
+    "NumericalFitFailure",
     "SessionKey",
     "UnitDesign",
     "UnitFit",
@@ -195,6 +197,38 @@ class UnitNotFitted(ValueError):
     """A unit's rows cannot give its design (a builder of :func:`fit_units`
     raises it): the unit gets a record with the message in ``no_fit``, and
     the other units are fitted."""
+
+
+class NumericalFitFailure(ValueError):
+    """A unit's first fit ended in a numerical failure (a status other than
+    converged, no finite maximum or not identified; :meth:`_Session.fit`).
+
+    Attributes
+    ----------
+    unit : tuple of str
+        The unit's key (``FitRecord.unit_key``: the animal, the day or the
+        session); empty until :func:`_fit_unit` names it.
+    """
+
+    def __init__(self, message: str, unit: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.unit = tuple(unit)
+
+
+class DesignNotIdentified(ValueError):
+    """A unit's design is not identified at its first fit
+    (:meth:`_Session.fit`).
+
+    Attributes
+    ----------
+    unit : tuple of str
+        The unit's key (``FitRecord.unit_key``); empty until
+        :func:`_fit_unit` names it.
+    """
+
+    def __init__(self, message: str, unit: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.unit = tuple(unit)
 
 
 class UnitDesign(NamedTuple):
@@ -611,23 +645,29 @@ class _Session:
 
         Raises
         ------
+        DesignNotIdentified
+            At the session's first fit, if its design is not identified,
+            naming the session.
         ValueError
-            At the session's first fit, if its design is not identified or
-            the fit fails for a numerical reason, naming the session; if the
-            penalty search fails, naming the session.
+            If the penalty search fails, naming the session.
+        NumericalFitFailure
+            At the session's first fit, if the fit fails for a numerical
+            reason, naming the session.
         """
         data, blocks, rho, names = self.data()
         try:
             refit = refit_session(self.lik, data, blocks, rho)
             start = refit.refits[0].fit.status
-            if first and start not in (CONVERGED, NO_FINITE_MAXIMUM):
-                what = (
-                    "its design is not identified, in the coefficients "
-                    + _named(self.design, names, refit.refits[0])
-                    if start == NOT_IDENTIFIED
-                    else f"its fit ended as {start}, a numerical failure"
+            if first and start == NOT_IDENTIFIED:
+                raise DesignNotIdentified(
+                    f"{self.name}: at its first fit its design is not identified, "
+                    "in the coefficients " + _named(self.design, names, refit.refits[0])
                 )
-                raise ValueError(f"{self.name}: at its first fit {what}")
+            if first and start not in (CONVERGED, NO_FINITE_MAXIMUM):
+                raise NumericalFitFailure(
+                    f"{self.name}: at its first fit its fit ended as {start}, "
+                    "a numerical failure"
+                )
             chosen = [j for j, name in enumerate(names) if name in self.reml_terms]
             self.search, self.search_path, self.search_score = None, "", np.nan
             self.warm_start = ""
@@ -891,7 +931,11 @@ def _fit_unit(
         why = session.judge()
         if why:
             return _record(session, identity, why)
-        refit = session.fit(first)
+        try:
+            refit = session.fit(first)
+        except (NumericalFitFailure, DesignNotIdentified) as error:
+            error.unit = tuple(identity.key)
+            raise
         first = False
         if not session.apply(refit):
             return _record(session, identity, session.no_fit, refit)
@@ -1312,6 +1356,9 @@ def fit_units(
                 record = _not_fitted(own, lik, identity, response, unit, error)
                 out.append(UnitFit(record, None, own, {}, {}, None))
                 continue
+            except ColumnsTooSmall as error:
+                error.unit = tuple(key)
+                raise
             unit_design, own = (
                 (given.design, dict(given.sessions))
                 if isinstance(given, UnitDesign)

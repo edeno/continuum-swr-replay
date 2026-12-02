@@ -638,7 +638,7 @@ How the fitter's JAX code runs: float64 for each call, one device, float64 kerne
 
 The fitting loop: one design, one fit for each unit of the fit.
 
-`UnitNotFitted`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
+`UnitNotFitted`, `NumericalFitFailure`, `DesignNotIdentified`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
 
 ### `src/continuum_swr_replay/analysis/regression/simulation.py`
 
@@ -656,7 +656,7 @@ The support rule: whether a session's design can estimate a simple term.
 
 Model terms and the design they build, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `build_design`
+`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 
@@ -1705,6 +1705,12 @@ The rows, the cells and the event sets of the mPFC series, for one recording day
 The mPFC series: one Poisson model per cell and recording day, one model for each question.
 
 `kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
+
+Content-weighted rates: the observed event rate split by what the events represent.
+
+`axis_cells`, `match_events_to_bins`, `content_weighted_rates`, `summarize_content_weighted_rates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 

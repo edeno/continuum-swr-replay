@@ -369,6 +369,17 @@ at-risk second has no rate and is counted (`n_units_without_value`, `n_without_v
 kind with no unit has a row with every entry and no value. The real rates are
 not computed yet.
 
+### Content-weighted rates
+
+`rate/content_weighted_rates.py`: in each cell of time since arrival (or time until leaving) and each reward
+state, the events' summed share on a class of arm per at-risk second: the empirical mark-specific intensity,
+with nothing fitted. Each event is matched to the bin of the rate design that counts its start, so the
+classes' rates add up exactly to the observed rate of [Plain rates](#plain-rates) (the function raises when
+an event is matched to no bin or twice, or when a cell's content differs from its event count). Two
+groupings: the current arm against everything else, and the six classes of
+`content/plain_shares.arm_classes`. The shares are the content series' (the two families analyze the same
+events).
+
 ## The drop before leaving that the event rule gives
 
 `analysis/replay_models/rate/event_rule_drop.py`. An analyzed event is immobile as a whole and outside
