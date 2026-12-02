@@ -1013,3 +1013,19 @@ kind is, or not (the rate kinds' difference already answers the same question by
 What the runner does not do: a held-out score of the kind model (not built) and the checks of the kind
 model (not built). The held-out comparison of a piece reads one animal's sessions: the folds' rotation
 starts at each session's place among the animal's sessions.
+
+## Reported values
+
+`reported/behavior/rate.py` adds the rate series' results to the behavior summary
+(`paper/reported/behavior.json`, keys `rate_*`). It reads the stored summaries of the pinned run
+(`paths.RATE_SERIES_RUN`, `summaries/`) and the held-out stage's `gain_summary`
+(`paths.RATE_SERIES_HELDOUT`); it picks rows and counts its inputs, and computes nothing. Every value is
+pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the held-out comparison has been
+checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
+on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
+(`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
+those of the simultaneous band. The held-out terms of Figure 4's panel i are declared once
+(`rate_series_comparison.HELDOUT_TERMS`), for the figure and the summary. Two numbers the text will need are
+not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
+written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the
+stored one predates that comparison; `rate_heldout_terms_not_stored` names it).
