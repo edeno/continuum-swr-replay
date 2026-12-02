@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "444ed66dcee1-dirty",
+  "git_commit": "755fa9a5cb64-dirty",
   "rate_series_run": "real-draft4__response-real",
   "stretch": {
     "animal": "chimi",
@@ -238,19 +238,19 @@
       "folder": "/tmp/claude-39494/-cumulus-edeno-continuum-swr-replay/5357d840-0ffe-4014-ab01-48d9a0ab9495/scratchpad/figure05/rates",
       "tables": {
         "content_weighted_rates": {
-          "sha256": "52beee80e5a627ce920b8bc20a4c148a47558d37870db72da9cc91e4ec82d7fa",
+          "sha256": "ea455ea2d2fe3eee4a0f6323712a2c51812f71264ff807ac94e647c53554cbcb",
           "git_hash": null
         },
         "content_weighted_rates__over_animals__animal": {
-          "sha256": "16d1f798042cc04ce914c3dc59e3f88c75f45dda5e40bff3c4106a316e1d82b3",
+          "sha256": "bfc24b5d960ef7a3cf0f032f7179c2bf54321ee5158b2a9ed43c9faa3889b15b",
           "git_hash": null
         },
         "observed_shares": {
-          "sha256": "9660152a88974053ff9ac8eaa109de0cb32a0e5f4bf6febb6ee97b49546fdcdc",
+          "sha256": "b436522da927efee0850294aafabc1ce4b1c47c76580373233352353f7af66d2",
           "git_hash": null
         },
         "observed_shares__over_animals__animal": {
-          "sha256": "3b75f13aa448f27e32e529d357acca804453619380ac4bfbba6c47ba6245cbf0",
+          "sha256": "301c15691164c2348abc20fac2d99032990c955a59896d8884374736f9ebfbd1",
           "git_hash": null
         }
       }
