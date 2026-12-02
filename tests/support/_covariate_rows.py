@@ -93,9 +93,14 @@ def session_rows(
 
 
 #: A made-up track in the decode's edge order: every arm 50 cm long, 15 cm
-#: between arms.
+#: between arms; each node's place in the room (cm).
 EDGE_ORDER = [(9, 6), (6, 0), (6, 1), (9, 7), (7, 2), (7, 3), (9, 8), (8, 4), (8, 5)]
 ARM_CM, SPACING_CM = 50.0, 15.0
+NODE_POS = {
+    9: (100.0, 100.0), 6: (150.0, 80.0), 7: (100.0, 150.0), 8: (50.0, 80.0),
+    0: (150.0, 30.0), 1: (200.0, 100.0), 2: (150.0, 190.0), 3: (50.0, 190.0),
+    4: (0.0, 100.0), 5: (50.0, 30.0),
+}  # fmt: skip
 RUN_SPEED = 30.0
 
 
@@ -108,6 +113,7 @@ def track_graph():
     graph = nx.Graph()
     for u, v in EDGE_ORDER:
         graph.add_edge(u, v, distance=ARM_CM, edge_id=v)
+    nx.set_node_attributes(graph, NODE_POS, "pos")
     return graph
 
 
@@ -135,7 +141,8 @@ def session_behavior(
 
     if swr is None:
         swr, _ = session_rows()
-    arms = diagram.arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM)
+    graph = track_graph()
+    arms = diagram.arm_ranges(graph, EDGE_ORDER, SPACING_CM)
     well_cm = arms.set_index("well")["well_cm"]
     visits = swr.groupby(vr.UNIT).agg(
         start=("bin_start_s", "min"), end=("bin_end_s", "max"),
@@ -185,9 +192,15 @@ def session_behavior(
         },
         index=index,
     )
+    # the session's head in the room: out along each arm and back
+    head = np.array(
+        [NODE_POS[node] for edge in EDGE_ORDER for node in (*edge, edge[0])]
+    )
+    head_position = pd.DataFrame(head, columns=["head_position_x", "head_position_y"])
     return diagram.Behavior(
         position=position, pokes=pd.DataFrame(pokes), pumps=pd.DataFrame(pumps),
-        arms=arms, decode=decode,
+        track_graph=graph, edge_order=EDGE_ORDER, edge_spacing=SPACING_CM,
+        head_position=head_position, decode=decode,
     )  # fmt: skip
 
 

@@ -22,11 +22,15 @@ behavior over the same time. The stretch is chosen by stated criteria
 the first that holds the preferred kind of stretch.
 
     a — on one real time axis, from top to bottom: the animal's linearized
-        position on the track (magenta; the arms as bands in their patch's
-        color, the wells numbered) and the well visits (the model's wells,
-        each visit shaded below as a light column), its speed (from the
-        epoch's decode frame, ``<epoch>_80_data_over_time.pkl``, and the track
-        from its decode environment); the beam breaks at the wells and the
+        position on the track (magenta), keyed by the linearized track as a
+        strip at its left (each arm a segment in its color, the wells and
+        junctions circles) and by the 2D track over the session's head
+        positions at the panel's left (the arms in the strip's colors, the
+        wells numbered), and the well visits (the model's wells, each a gray
+        box with its well's number, each visit shaded below as a light
+        column), its speed (from the epoch's decode frame,
+        ``<epoch>_80_data_over_time.pkl``, and the track from its decode
+        environment); the beam breaks at the wells and the
         reward pump onsets (the lab's DIO events, read from Spyglass); the
         decoder's non-local probability (Continuous plus Fragmented, with the
         event rule's 0.8) and the ripple power (z, with the SWR detector's
@@ -232,6 +236,7 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     what was read.
 
     The position (``linear_position``, cm), speed (``head_speed``, cm/s),
+    the session's head in the room (``head_position_x``, ``head_position_y``),
     the non-local states' probabilities and the ripple power
     (``rate_covariate_diagram.DECODE_COLUMNS``) are the epoch's decode frame's, the arms' places on the linearized track
     its decode environment's (``decode_paths``, under
@@ -263,10 +268,8 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
     decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
     decode = frame.loc[lo:hi, decode_columns]
+    head_position = frame[["head_position_x", "head_position_y"]]
     environment = pd.read_pickle(files.environment)
-    arms = diagram.arm_ranges(
-        environment.track_graph, environment.edge_order, environment.edge_spacing
-    )
     dios = load_dios(nwb_file_name, (lo, hi))
     pokes = get_poke_in_poke_out_times(dios["beam_breaks"].reset_index())
     pokes = pokes.assign(well=pokes["event_name"].map(POKE_EVENT_TO_WELL))
@@ -276,7 +279,10 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
         position=position,
         pokes=pokes[["start_time", "end_time", "well"]].reset_index(drop=True),
         pumps=pumps[["start_time", "well"]].reset_index(drop=True),
-        arms=arms,
+        track_graph=environment.track_graph,
+        edge_order=environment.edge_order,
+        edge_spacing=environment.edge_spacing,
+        head_position=head_position,
         decode=decode,
     )
     record = {

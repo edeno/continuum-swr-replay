@@ -256,7 +256,10 @@ def test_the_pokes_and_pump_onsets_are_drawn_from_the_dio_table():
             }
         ),
         pumps=pd.DataFrame({"start_time": [zero + 1.0], "well": [2]}),
-        arms=behavior.arms,
+        track_graph=behavior.track_graph,
+        edge_order=behavior.edge_order,
+        edge_spacing=behavior.edge_spacing,
+        head_position=behavior.head_position,
         decode=behavior.decode,
     )
     fig = _draw(stretch, behavior)
@@ -275,37 +278,82 @@ def test_the_pokes_and_pump_onsets_are_drawn_from_the_dio_table():
     plt.close(fig)
 
 
-def test_the_position_is_the_animals_on_the_numbered_wells():
+def test_the_position_is_the_animals_with_the_track_strip_as_its_key():
+    """The animal's position in magenta, keyed by the linearized track at its
+    left: one segment per arm in the position row's edge order and spacing,
+    on the position row's y limits. No hand-made well numbers, leaders or
+    patch bands remain."""
     stretch = _stretch(*session_rows())
     behavior = session_behavior()
     fig = _draw(stretch, behavior)
     zero = stretch.visits["start_s"].iloc[0]
     lo, hi = diagram.time_window(stretch)
     shown = behavior.position.loc[lo:hi]
-    (line,) = _track_data(fig, "position")["position|animal"]
+    data = _track_data(fig, "position")
+    (line,) = data["position|animal"]
     np.testing.assert_allclose(line[:, 0], shown.index - zero)
     np.testing.assert_allclose(line[:, 1], shown["linear_position"])
+    assert line_color(fig) == diagram.ANIMAL_COLOR
+    assert set(data) == {"position|animal"}
     ax = _axes(fig, "position")
-    assert (
-        next(t for t in ax.texts if t.get_gid() == "position|well|0").get_text() == "0"
+    assert ax.get_ylabel() == ""
+    (strip,) = [c for c in ax.child_axes if c.get_label() == "a|position|strip"]
+    assert strip.get_ylim() == pytest.approx(ax.get_ylim())
+    arms = diagram.arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM)
+    segments = sorted(
+        tuple(line.get_ydata()) for line in strip.lines if len(line.get_ydata()) == 2
     )
-    # each well's leader starts at the well's place; the numbers keep the
-    # wells' order, evenly spaced over the wells' range
-    well_cm = behavior.arms.set_index("well")["well_cm"]
-    leaders = {gid.split("|")[2]: drawn[0]
-               for gid, drawn in _track_data(fig, "position").items()
-               if gid.startswith("position|leader|")}  # fmt: skip
-    assert {w: points[0, 1] for w, points in leaders.items()} == {
-        str(w): well_cm.loc[w] for w in range(6)
-    }
-    labels = {t.get_gid().split("|")[2]: t.xy[1] for t in ax.texts
-              if (t.get_gid() or "").startswith("position|well|")}  # fmt: skip
-    by_place = sorted(labels, key=lambda w: well_cm.loc[int(w)])
-    heights = np.array([labels[w] for w in by_place])
-    np.testing.assert_allclose(heights, np.linspace(well_cm.min(), well_cm.max(), 6))
-    assert all(leaders[w][-1, 1] == labels[w] for w in labels)
+    np.testing.assert_allclose(segments, arms[["start_cm", "end_cm"]].to_numpy())
+    assert ax.get_ylim() == pytest.approx((0.0, arms["end_cm"].max()))
+    assert strip.get_ylabel() == "Position on\nthe track"
+    assert list(strip.get_yticks()) == []
+    strip_left = strip.get_position().x0
+    assert strip.get_position().x1 <= ax.get_position().x0 + 1e-9
+    assert ax.get_position().x0 - strip_left < 0.03
     (speed,) = _track_data(fig, "speed")["speed"]
     assert speed.size
+    plt.close(fig)
+
+
+def line_color(fig: plt.Figure) -> str:
+    (line,) = [ln for ln in _axes(fig, "position").lines
+               if ln.get_gid() == "position|animal"]  # fmt: skip
+    return line.get_color()
+
+
+def test_the_track_map_numbers_each_well_beside_its_node():
+    """The 2D track over the session's head positions, each well's number
+    placed just outside its node, pointing away from its junction."""
+    graph = track_graph()
+    fig = _draw(_stretch(*session_rows()), session_behavior())
+    (track_map,) = [c for c in _axes(fig, "position").child_axes
+                    if c.get_label() == "a|position|map"]  # fmt: skip
+    numbers = {t.get_gid(): t for t in track_map.texts}
+    assert sorted(numbers) == [f"map|well|{w}" for w in range(6)]
+    for well in range(6):
+        text = numbers[f"map|well|{well}"]
+        assert text.get_text() == str(well)
+        np.testing.assert_allclose(text.xy, graph.nodes[well]["pos"])
+        (junction,) = graph.neighbors(well)
+        away = np.subtract(graph.nodes[well]["pos"], graph.nodes[junction]["pos"])
+        offset = np.asarray(text.xyann)
+        assert np.dot(offset, away) > 0
+        assert 3.0 <= np.hypot(*offset) <= 8.0  # points
+    plt.close(fig)
+
+
+def test_the_visit_boxes_are_one_neutral_color():
+    """The arm colors are the track keys' alone: every visit box, at any
+    well, is the one neutral color, and carries its well's number."""
+    swr, no_swr = session_rows()
+    fig = _draw(_stretch(swr, no_swr), session_behavior())
+    ax = _axes(fig, "visits")
+    boxes = [p for p in ax.patches if (p.get_gid() or "").startswith("visits|")]
+    assert len(boxes) == 12
+    expected = matplotlib.colors.to_rgba(diagram.VISIT_BOX)
+    assert {tuple(b.get_facecolor()) for b in boxes} == {expected}
+    wells = [t.get_text() for t in ax.texts if t.get_gid() == "visits|well"]
+    assert set(wells) == {"2", "3", "4", "5"}
     plt.close(fig)
 
 

@@ -11,7 +11,9 @@ draw it. The event starts are the bins of each kind's rows that hold a start
 (the response, ``count``), so they are placed on the model's bins.
 
 Above the covariates, the animal's behavior over the same time
-(:class:`Behavior`): its linearized position on the track, its speed, the
+(:class:`Behavior`): its linearized position on the track, keyed by the
+project's two track keys (the linearized track as a strip at its left, the
+2D track with the wells numbered at the panel's left), its speed, the
 beam breaks at the wells and the reward pump's onsets; then what the
 hippocampus did, from the epoch's decode frame: the decoder's non-local
 probability and the ripple power, which the event starts below come from.
@@ -57,17 +59,22 @@ from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
 )
 from continuum_swr_replay.visualization.palettes import COLORS
+from continuum_swr_replay.visualization.plots import (
+    plot_linear_track_graph_strip,
+    plot_track_graph_2d,
+)
+from continuum_swr_replay.visualization.publication_style import LINE_WIDTH_LIMITS_PT
 
 __all__ = [
     "Behavior",
     "DECODE_COLUMNS",
     "MARGIN_S",
     "N_VISITS",
-    "PATCH_COLORS",
     "SESSION_KEY",
     "Stretch",
     "TRACKS",
     "TRACK_COLUMNS",
+    "VISIT_BOX",
     "WINDOW_S",
     "arm_ranges",
     "choose_stretch",
@@ -91,15 +98,12 @@ N_VISITS = 12
 MAX_VISIT_S = 20.0
 MIN_VISITS_EACH_SIDE = 3
 
-#: Each patch's color: three muted colors that are not the two event colors.
-PATCH_COLORS: dict[int, str] = {1: "#9db4cf", 2: "#a9c7a0", 3: "#d8cc96"}
-
 #: The tracks of the panel, top to bottom: name, label at the left (None: the
 #: track names its rows by its tick labels) and height (in). Where the animal
 #: is (its position and the well it visits), what it does, what the
 #: hippocampus does, the event starts that come from it, then the covariates.
 TRACKS: tuple[tuple[str, str | None, float], ...] = (
-    ("position", "Position on the track", 0.5),
+    ("position", "Position on\nthe track", 0.5),
     ("visits", "Well visit (well)", 0.12),
     ("speed", "Speed (cm/s)", 0.16),
     ("ports", None, 0.18),
@@ -169,9 +173,19 @@ CELL_S = 1.4
 #: Thin lines (pt), the light gray of the visits' shading, the text size.
 THIN = 0.6
 VISIT_SHADE = "#f0f0f0"
+#: Every well visit's box: one neutral color, so that the arms' colors are
+#: the track keys' alone (the keys' tab10 colors hold an orange near the SWR
+#: color and a gray near the plain marks).
+VISIT_BOX = "0.82"
 SMALL = 6
 #: The animal's position: magenta, the project's convention.
 ANIMAL_COLOR = "magenta"
+#: The track keys' size (in): the strip's width and its gap to the position
+#: row; the 2D map's box, from the figure's left at the position row's top,
+#: and how far each well's number stands from its node (pt).
+STRIP_IN, STRIP_GAP_IN = 0.07, 0.01
+MAP_LEFT_IN, MAP_WIDTH_IN, MAP_HEIGHT_IN = 0.02, 0.5, 0.5
+WELL_NUMBER_PT = 5.0
 
 _ROW_COLUMNS = (
     *SESSION_KEY,
@@ -473,8 +487,16 @@ class Behavior:
         ``end_time`` (s) and ``well``.
     pumps : pd.DataFrame
         One row per reward pump onset: ``start_time`` (s) and ``well``.
-    arms : pd.DataFrame
-        :func:`arm_ranges` of the decode's track.
+    track_graph : nx.Graph
+        The decode's track, with ``distance``, ``edge_id`` on each edge and
+        ``pos`` (cm, in the room) on each node.
+    edge_order : list of 2-tuples
+        The decode's linearization edge order.
+    edge_spacing : float or list of float
+        The decode's linearization edge spacing (cm).
+    head_position : pd.DataFrame
+        The session's head in the room, ``head_position_x`` and
+        ``head_position_y`` (cm), drawn faintly under the 2D track.
     decode : pd.DataFrame
         Indexed by time (s), the decode frame's columns of
         :data:`DECODE_COLUMNS`.
@@ -483,8 +505,16 @@ class Behavior:
     position: pd.DataFrame
     pokes: pd.DataFrame
     pumps: pd.DataFrame
-    arms: pd.DataFrame
+    track_graph: nx.Graph
+    edge_order: list
+    edge_spacing: float | list[float]
+    head_position: pd.DataFrame
     decode: pd.DataFrame
+
+    @property
+    def arms(self) -> pd.DataFrame:
+        """:func:`arm_ranges` of the decode's track."""
+        return arm_ranges(self.track_graph, self.edge_order, self.edge_spacing)
 
 
 def arm_ranges(
@@ -611,51 +641,84 @@ def _right_note(ax: Axes, y: float, text: str, **style) -> None:
     )  # fmt: skip
 
 
-#: The well numbers' leaders (axes fraction): straight out from the well to
-#: the first place, then to its number, at the second place for every other
-#: well and the third for the rest, so the numbers stand in two columns.
-_LEADER = (-0.004, -0.012, -0.03)
-
-
 def _within(frame: pd.DataFrame, window: tuple[float, float]) -> pd.DataFrame:
     """The rows of a time-indexed frame inside ``window`` (s)."""
     return frame.loc[window[0] : window[1]]
 
 
-def _draw_position(
-    ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float]
-) -> None:
-    """The animal's linearized position in magenta over the arms, each a
-    light band in its patch's color; each patch named at the right, each well
-    numbered at the left: the numbers in the wells' order, evenly spaced over
-    the wells' range in two columns, each joined to its well's place by a
-    short leader."""
-    arms = behavior.arms
-    for arm in arms.itertuples():
-        ax.axhspan(arm.start_cm, arm.end_cm, color=PATCH_COLORS[arm.patch],
-                   alpha=0.35, lw=0, zorder=0, gid=f"position|arm|{arm.arm}")  # fmt: skip
-    transform = blended_transform_factory(ax.transAxes, ax.transData)
-    wells = arms[arms["well"] >= 0].sort_values("well_cm")
-    heights = np.linspace(wells["well_cm"].min(), wells["well_cm"].max(), len(wells))
-    for k, (arm, height) in enumerate(zip(wells.itertuples(), heights, strict=True)):
-        end = _LEADER[1 + k % 2]
-        ax.plot([0.0, _LEADER[0], end], [arm.well_cm, arm.well_cm, height],
-                color="black", lw=THIN, transform=transform, clip_on=False,
-                gid=f"position|leader|{arm.well}")  # fmt: skip
-        ax.annotate(
-            f"{arm.well}", (end, height), xycoords=transform,
-            xytext=(-1, 0), textcoords="offset points",
-            ha="right", va="center", fontsize=SMALL, gid=f"position|well|{arm.well}",
+def _inch_box(ax: Axes, left: float, bottom: float, width: float, height: float):
+    """A box in inches from the figure's lower left, as an inset's bounds in
+    ``ax``'s axes fraction."""
+    fig = ax.figure
+    to_axes = fig.dpi_scale_trans + ax.transAxes.inverted()
+    (x0, y0), (x1, y1) = to_axes.transform(
+        [(left, bottom), (left + width, bottom + height)]
+    )
+    return [x0, y0, x1 - x0, y1 - y0]
+
+
+def _draw_track_map(ax: Axes, behavior: Behavior) -> Axes:
+    """The 2D track over the session's faint head positions, each arm in its
+    strip color (``plot_track_graph_2d``), in a box at the figure's left from
+    the position row's top; each well's number just outside its node, away
+    from its junction."""
+    fig = ax.figure
+    top_in = ax.get_position().y1 * fig.get_figheight()
+    track_map = ax.inset_axes(
+        _inch_box(ax, MAP_LEFT_IN, top_in - MAP_HEIGHT_IN, MAP_WIDTH_IN, MAP_HEIGHT_IN),
+        label="a|position|map",
+    )
+    graph = behavior.track_graph
+    plot_track_graph_2d(graph, behavior.head_position, track_map,
+                        edge_order=behavior.edge_order, reward_well_size=6,
+                        occupancy_linewidth=LINE_WIDTH_LIMITS_PT[0])  # fmt: skip
+    for line in track_map.lines[1:]:
+        line.set_linewidth(1.0)
+    track_map.set_anchor("NW")
+    for well in (n for n in graph.nodes if graph.degree(n) == 1):
+        (junction,) = graph.neighbors(well)
+        away = np.subtract(graph.nodes[well]["pos"], graph.nodes[junction]["pos"])
+        offset = WELL_NUMBER_PT * away / np.hypot(*away)
+        track_map.annotate(
+            f"{well}", graph.nodes[well]["pos"], xytext=tuple(offset),
+            textcoords="offset points", ha="center", va="center", fontsize=SMALL,
+            annotation_clip=False, gid=f"map|well|{well}",
         )  # fmt: skip
-    for patch, group in arms.groupby("patch"):
-        middle = (group["start_cm"].min() + group["end_cm"].max()) / 2
-        _right_note(ax, middle, f"patch {patch}")
+    return track_map
+
+
+def _draw_position(
+    ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float], label: str
+) -> None:
+    """The animal's linearized position in magenta, keyed by the linearized
+    track as a strip flush to its left (the same edge order, spacing and y
+    limits, no ticks), and by the 2D track with the wells numbered at the
+    panel's left."""
+    arms = behavior.arms
+    top = float(arms["end_cm"].max())
     position = _within(behavior.position, window)
     ax.plot(position.index.to_numpy() - zero, position["linear_position"].to_numpy(),
             color=ANIMAL_COLOR, lw=THIN, gid="position|animal")  # fmt: skip
-    _frame(ax, None, arms["start_cm"].min(), arms["end_cm"].max(), [])
-    ax.set_ylabel("Position on the track\n(wells numbered)", rotation=0, ha="right",
-                  va="center", fontsize=SMALL, labelpad=16)  # fmt: skip
+    _frame(ax, None, 0.0, top, [])
+    fig = ax.figure
+    box = ax.get_position()
+    left_in = box.x0 * fig.get_figwidth()
+    strip = ax.inset_axes(
+        _inch_box(ax, left_in - STRIP_GAP_IN - STRIP_IN, box.y0 * fig.get_figheight(),
+                  STRIP_IN, box.height * fig.get_figheight()),
+        label="a|position|strip",
+    )  # fmt: skip
+    plot_linear_track_graph_strip(
+        behavior.track_graph, behavior.edge_order, behavior.edge_spacing, ax=strip,
+        max_position=top, node_size=4, edge_linewidth=1.5,
+    )  # fmt: skip
+    # the strip is the key: no ticks, which would crowd the 2D map
+    strip.set_yticks([])
+    strip.spines["left"].set_visible(False)
+    strip.patch.set_visible(False)
+    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL,
+                     labelpad=2)  # fmt: skip
+    _draw_track_map(ax, behavior)
 
 
 def _draw_speed(
@@ -697,8 +760,9 @@ def _draw_ports(
 def _draw_visit_boxes(
     ax: Axes, rows: pd.DataFrame, visits: pd.DataFrame, zero: float, label: str
 ) -> None:
-    """A box per well visit, first poke-in to final poke-out, in its patch's
-    color with its well's number (the visit's rows' ``visit_well``)."""
+    """A box per well visit, first poke-in to final poke-out, in the one
+    neutral :data:`VISIT_BOX` with its well's number (the visit's rows'
+    ``visit_well``)."""
     wells = rows.groupby(vr.UNIT, sort=False)[vr.WELL].first()
     for visit in visits.itertuples():
         unit = int(getattr(visit, vr.UNIT))
@@ -706,7 +770,7 @@ def _draw_visit_boxes(
         left = visit.start_s - zero
         ax.add_patch(
             Rectangle((left, 0.0), visit.duration_s, 1.0,
-                      facecolor=PATCH_COLORS[WELL_PATCH_MAPPING[well]],
+                      facecolor=VISIT_BOX,
                       edgecolor="none", gid=f"visits|{unit}")
         )  # fmt: skip
         ax.text(left + visit.duration_s / 2, 0.5, f"{well}", ha="center",
@@ -875,7 +939,7 @@ def draw_stretch(
     labels = {name: label for name, label, _ in TRACKS}
     window = time_window(stretch)
 
-    _draw_position(axes["position"], behavior, zero, window)
+    _draw_position(axes["position"], behavior, zero, window, labels["position"])
     _draw_visit_boxes(axes["visits"], rows, visits, zero, labels["visits"])
     _draw_speed(axes["speed"], behavior, zero, window, labels["speed"])
     _draw_ports(axes["ports"], behavior, zero, window)
