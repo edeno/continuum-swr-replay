@@ -386,6 +386,9 @@ def test_duplicating_every_response_leaves_the_penalties_unchanged():
         for fits in (once.responses, twice.responses)
     ]
     assert straight[0].tolist() == straight[1].tolist() == [False, True, False]
+    # both are reported in the same state, whatever log penalty they stopped at
+    assert once.in_null_space.tolist() == twice.in_null_space.tolist()
+    assert once.in_null_space.tolist() == [False, True, False]
     np.testing.assert_allclose(twice.rho[[0, 2]], once.rho[[0, 2]], atol=1e-4)
     assert twice.score == pytest.approx(2.0 * once.score, rel=1e-8)
 

@@ -57,7 +57,8 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   their spike counts (`GRID_SUBSET`, `responses.grid_responses`), then the search over every cell. Both
   end at the pooled optimum over the day's cells; a curve whose score is flat toward the upper bound
   (shrunk to a straight line, its edf that of the penalty's null space) stops where the gain left is below
-  the tolerance, so its log penalty can differ between starts while its fit does not
+  the tolerance, so its log penalty can differ between starts while its fit does not; `DayFit.in_null_space`
+  (and `in_null_space` in the record's `log_penalty` entry) marks such a curve the same way for both
   ([regression_fitter.md](design/regression_fitter.md), "Many responses on one design").
 
 The author's choices that change what a model is (each listed in the module docstring of

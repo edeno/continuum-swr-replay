@@ -925,7 +925,10 @@ CPU) the penalties chosen from a subset equal those of the full grid within `1e-
 a curve whose score is flat toward the upper bound (its edf that of the penalty's null
 space) stops where the gain left is below the tolerance, at another value from another
 start (18.7 against 20.0 for one curve of one case), with the same fit (coefficients
-within `1.3e-6` of the largest).
+within `1.3e-6` of the largest). `PooledResponseFit.in_null_space` reports that state
+whatever log penalty the search stopped at: True for a block whose edf is within
+`NULL_SPACE_EDF_TOL` of its null space's dimension in every response of the choice
+(`reml.in_null_space`'s rule), as `at_boundary` reports a bound.
 
 **Inactive rows and columns** (`inactive=Inactive(row_group, rows, columns)`, None by
 default). Some responses may leave out groups of rows (`rows[b, g]`: response `b`'s rows of

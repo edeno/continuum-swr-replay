@@ -74,6 +74,7 @@ from . import newton
 from .constants import (
     IDENTIFIABILITY_TOL,
     MAX_STEP_LENGTH,
+    NULL_SPACE_EDF_TOL,
     REML_GRID_CENTER,
     check_log_penalty,
 )
@@ -243,6 +244,14 @@ class PooledResponseFit:
         ``reml.PenaltySearch.at_boundary``); a held one too.
     held : np.ndarray of bool, shape (m,)
         The blocks whose log penalty was given, not chosen.
+    in_null_space : np.ndarray of bool, shape (m,)
+        A block shrunk to its penalty's null space (a P-spline drawn as a
+        straight line) in every response of the choice: its edf within
+        ``NULL_SPACE_EDF_TOL`` of the null space's dimension
+        (``reml.in_null_space``). The score is flat toward the upper bound
+        there, and the search stops where the gain left is below its
+        tolerance: two starts can stop at different log penalties of the
+        plateau with the same fit; this flag is the same for both.
     responses : ResponseFits
         Every response's fit at ``rho``, its covariance, edf and score; the
         fits in the penalties' eigenbasis rotated back, as
@@ -275,6 +284,7 @@ class PooledResponseFit:
     gradient: np.ndarray
     at_boundary: np.ndarray
     held: np.ndarray
+    in_null_space: np.ndarray
     responses: ResponseFits
     in_choice: np.ndarray
     set_aside: np.ndarray
@@ -1499,6 +1509,13 @@ def grid_responses(Y: Any, indices: np.ndarray, n: int) -> np.ndarray:
     return np.sort(order[ranks])
 
 
+def _in_null_space(blocks: Sequence[PenaltyBlock], edf: np.ndarray) -> np.ndarray:
+    """Per block, True when every row of ``edf`` (shape ``(k, m)``) is within
+    ``NULL_SPACE_EDF_TOL`` of the block's null-space dimension."""
+    null_dim = np.array([b.columns.size - b.rank for b in blocks])
+    return np.all(edf - null_dim <= NULL_SPACE_EDF_TOL, axis=0)
+
+
 def _screen(
     responses: _Responses, reference: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -1666,6 +1683,7 @@ def select_response_penalties(
         scores = responses.fit(set_aside, S, None, then)
         by_response.update(zip(set_aside.tolist(), scores, strict=True))
     ordered = [by_response[b] for b in range(responses.n_responses)]
+    final = _response_fits(responses, ordered, rotate_back=True)
     held_mask = np.ones(m, dtype=bool)
     held_mask[free] = False
     return PooledResponseFit(
@@ -1674,7 +1692,8 @@ def select_response_penalties(
         gradient=gradient,
         at_boundary=_at_boundary(rho),
         held=held_mask,
-        responses=_response_fits(responses, ordered, rotate_back=True),
+        in_null_space=_in_null_space(blocks, final.edf[kept]),
+        responses=final,
         in_choice=kept,
         set_aside=set_aside,
         reference_rho=reference,

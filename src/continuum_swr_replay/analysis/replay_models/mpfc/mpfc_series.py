@@ -1364,6 +1364,11 @@ class DayFit:
     rho : np.ndarray, shape (n_blocks,)
         The log penalties (by block, :attr:`DayDesign.block_names`).
     at_boundary : np.ndarray of bool, shape (n_blocks,)
+    in_null_space : np.ndarray of bool, shape (n_blocks,)
+        A curve chosen by REML that is a straight line in every cell of the
+        choice (``responses.PooledResponseFit.in_null_space``): its score is
+        flat toward the upper bound, and two searches that stop at different
+        log penalties of that plateau have this same state.
     penalty_set : tuple of str, length n_blocks
         How each was set (``record.PenaltySet``): ``"reml"`` (chosen by REML
         pooled over the day's cells), ``"fixed"`` (a weak penalty),
@@ -1408,6 +1413,7 @@ class DayFit:
     newton_decrement: np.ndarray
     rho: np.ndarray
     at_boundary: np.ndarray
+    in_null_space: np.ndarray
     penalty_set: tuple[str, ...]
     search: str
     in_choice: np.ndarray
@@ -1451,6 +1457,7 @@ class DayFit:
             if self.penalty_set[j] == PenaltySet.REML:
                 entry |= {
                     "at_boundary": bool(self.at_boundary[j]),
+                    "in_null_space": bool(self.in_null_space[j]),
                     "search": self.search,
                     "chosen_by": "REML pooled over the day's cells",
                 }
@@ -1624,6 +1631,7 @@ def fit_day(
             return own(fitted[indices])
 
     at_boundary = np.zeros(len(design.blocks), dtype=bool)
+    in_null_space = np.zeros(len(design.blocks), dtype=bool)
     search = "none"
     in_choice = np.zeros(0, dtype=int)
     grid_cells = np.zeros(0, dtype=int)
@@ -1670,6 +1678,7 @@ def fit_day(
             fits = pooled.responses
             rho = pooled.rho
             at_boundary = np.asarray(pooled.at_boundary, dtype=bool) & ~held
+            in_null_space = pooled.in_null_space & ~held
             search = search_start if start is not None else "grid"
             if start is None and pooled.grid_responses.size < pooled.in_choice.size:
                 search = "grid on a subset"
@@ -1715,6 +1724,7 @@ def fit_day(
         newton_decrement=decrement,
         rho=np.asarray(rho, dtype=float),
         at_boundary=at_boundary,
+        in_null_space=in_null_space,
         penalty_set=tuple(str(s) for s in penalty_set),
         search=search,
         in_choice=in_choice,
