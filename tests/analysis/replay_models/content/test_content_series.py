@@ -959,11 +959,17 @@ def test_only_joint_has_the_previous_events_variant():
     assert list(cs.PREVIOUS_EVENT_ADJUSTED) == ["joint"]
     variant = cs.PREVIOUS_EVENT_ADJUSTED["joint"]
     assert variant.name == "joint:prev" and variant.parent == "joint"
-    assert variant.terms == (*cs.MODELS["joint"].terms, cs.PREV_KEY)
+    assert variant.terms == (
+        *cs.MODELS["joint"].terms,
+        cs.PREV_TERM_KEYS[cs.PREV_SELF],
+        cs.PREV_TERM_KEYS[cs.PREV_OTHER],
+    )
     for name in ("C6", "Q-value", "joint:len"):
         with pytest.raises(ValueError, match="only"):
             cs.previous_event_adjusted(name)
-    assert not any(cs.PREV_KEY in m.terms for m in cs.MODELS.values())
+    assert not any(
+        k in m.terms for m in cs.MODELS.values() for k in cs.PREV_TERM_KEYS.values()
+    )
     slopes = {
         t.column
         for t in cs.model_terms("joint:prev", vr.VisitRateSettings())

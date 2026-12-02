@@ -29,7 +29,11 @@ terms (the larger model's held-out log likelihood less the smaller's):
   without them); the reward on this visit (C4 against C2: ``rew:cur`` and
   its curve over the time since arrival together); the previous event
   (``joint:prev`` against ``joint``); the length terms (``joint:len``
-  against ``joint``).
+  against ``joint``);
+- ``adjusted``, the previous event of each kind (:data:`PREVIOUS_EVENT_DROP`):
+  ``joint:prev`` against ``joint:prev`` without ``prev_other_arm``, the gain
+  of the other kind's term with the same kind's in the model, and against
+  ``joint:prev`` without ``prev_self_arm``, the reverse.
 
 The folds (:func:`event_folds`): the harness's blocks of visits
 (``series_comparison.visit_folds``) on the visits of the kind's events, in
@@ -104,6 +108,7 @@ __all__ = [
     "LEFT_OUT",
     "LENGTH_GROUP",
     "PREVIOUS_EVENT",
+    "PREVIOUS_EVENT_DROP",
     "REWARD_ON_VISIT",
     "SLOW_CURVES",
     "compared_models",
@@ -153,6 +158,26 @@ _REWARD_QUESTION = "Does a reward on this visit change the current arm's share?"
 #: length-adjusted joint model (``joint:len``), each read as a group against
 #: ``joint``.
 PREVIOUS_EVENT: ContentModel = cs.PREVIOUS_EVENT_ADJUSTED["joint"]
+
+#: ``joint:prev`` without one previous event's term (by its column), the
+#: other kept: each term's adjusted reading (the lead's decision, 2026-12-02).
+#: These models exist for the held-out comparison only.
+PREVIOUS_EVENT_DROP: dict[str, ContentModel] = {
+    column: ContentModel(
+        f"{PREVIOUS_EVENT.name} without {column}",
+        PREVIOUS_EVENT.layer,
+        f"{PREVIOUS_EVENT.name} without the term on {column}",
+        tuple(t for t in PREVIOUS_EVENT.terms if t != cs.PREV_TERM_KEYS[column]),
+        PREVIOUS_EVENT.name,
+    )
+    for column in (cs.PREV_OTHER, cs.PREV_SELF)
+}
+_PREVIOUS_EVENT_QUESTIONS = {
+    cs.PREV_OTHER: "Does the previous event of the other kind add to the "
+    "prediction, with the previous event of the same kind in the model?",
+    cs.PREV_SELF: "Does the previous event of the same kind add to the "
+    "prediction, with the previous event of the other kind in the model?",
+}
 LENGTH_GROUP: ContentModel = cs.LENGTH_ADJUSTED["joint"]
 
 #: The rival reading (decision C2): the arm's value against the reward
@@ -183,6 +208,17 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
             LENGTH_GROUP.name,
             "Does the event's length change the readings of the joint model?",
         ),
+        *(
+            sc.Comparison(
+                f"{PREVIOUS_EVENT.name} against {smaller.name}",
+                "adjusted",
+                PREVIOUS_EVENT.name,
+                _PREVIOUS_EVENT_QUESTIONS[column],
+                PREVIOUS_EVENT.name,
+                smaller.name,
+            )
+            for column, smaller in PREVIOUS_EVENT_DROP.items()
+        ),
     )
     return sc.series_comparisons(
         MODELS, LEFT_OUT, DROP_ONE, _RIVAL, _RIVAL_QUESTION, groups
@@ -202,6 +238,7 @@ def compared_models() -> tuple[ContentModel, ...]:
         *DROP_ONE.values(),
         *GROUP.values(),
         PREVIOUS_EVENT,
+        *PREVIOUS_EVENT_DROP.values(),
         LENGTH_GROUP,
     )
 

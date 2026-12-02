@@ -396,3 +396,87 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
     common = csc._common(one, [cs.MODELS["C2"]], settings)
     assert common.all()
     assert seen == [0.7]
+
+
+# --- The previous event of each kind, adjusted ---------------------------------------
+
+
+def test_each_previous_event_term_is_read_adjusted_for_the_other():
+    """Two adjusted gains of ``joint:prev``: each against ``joint:prev``
+    without one previous-event term, the other term kept; the group of both
+    stays."""
+    by_name = {c.name: c for c in csc.COMPARISONS}
+    larger = csc.PREVIOUS_EVENT
+    assert f"{larger.name} against joint" in by_name
+    for column in (cs.PREV_OTHER, cs.PREV_SELF):
+        smaller = csc.PREVIOUS_EVENT_DROP[column]
+        comparison = by_name[f"{larger.name} against {smaller.name}"]
+        assert comparison.reading == "adjusted"
+        assert (comparison.model, comparison.against) == (larger.name, smaller.name)
+        assert set(larger.terms) - set(smaller.terms) == {cs.PREV_TERM_KEYS[column]}
+        assert set(smaller.terms) < set(larger.terms)
+        assert smaller.name not in cs.MODELS
+        assert smaller in csc.compared_models()
+        assert column in {
+            t.column for t in cs.model_terms(larger, ANIMAL) if hasattr(t, "column")
+        } - {t.column for t in cs.model_terms(smaller, ANIMAL) if hasattr(t, "column")}
+    other = by_name[
+        f"{larger.name} against {csc.PREVIOUS_EVENT_DROP[cs.PREV_OTHER].name}"
+    ]
+    assert "other kind" in other.question and "same kind" in other.question
+
+
+def _same_kind_dependence(beta: float, seed: int = 5) -> dict:
+    """No SWR shares drawn in time order with ``beta`` times the share the
+    visit's previous No SWR event put on the arm; SWR shares drawn without
+    any dependence. Each event's shares: 20 multinomial bins."""
+    table, pe, visits = synthetic_sessions(
+        KEYS, n_visits=120, swr_share=0.4, seed=seed, no_overlap=True
+    )
+    cohort = cs.content_rows(table, pe, visits)
+    rng = np.random.default_rng(seed)
+    arm_effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
+    by_kind = {}
+    for kind in ("SWR", "No SWR"):
+        drawn = {}
+        for key, rows in cohort.kind_rows(kind).items():
+            eta0 = arm_effects[rows[cs.ARM].to_numpy()] + 0.8 * rows[cs.CUR].to_numpy()
+            eta0 = eta0.reshape(-1, 9)
+            events = rows.groupby(cs.UNIT, sort=False).first()
+            shares, last = np.zeros_like(eta0), {}
+            for e in np.argsort(events[cs.EVENT_START].to_numpy(), kind="stable"):
+                visit = events[cs.VISIT].iloc[e]
+                weight = beta if kind == "No SWR" else 0.0
+                p = np.exp(eta0[e] + weight * last.get(visit, np.zeros(9)))
+                shares[e] = rng.multinomial(20, p / p.sum()) / 20
+                last[visit] = shares[e]
+            drawn[key] = rows.assign(**{cs.RESPONSE: shares.ravel()})
+        by_kind[kind] = drawn
+    return cs.with_previous_events(by_kind)["No SWR"]
+
+
+@pytest.mark.slow
+def test_a_same_kind_dependence_gains_held_out_and_the_other_kind_does_not():
+    """Only a same-kind dependence is planted: the same-kind term's adjusted
+    gain is positive in the animal and larger than the other-kind term's,
+    which is below 0.01 nats per held-out event (about zero, or negative)."""
+    sessions = _same_kind_dependence(beta=2.0)
+    larger = csc.PREVIOUS_EVENT
+    drops = csc.PREVIOUS_EVENT_DROP
+    scores = csc.heldout_scores(
+        sessions,
+        models=[larger.name, *(m.name for m in drops.values())],
+        kind="No SWR",
+        settings=ANIMAL,
+    )
+    comparisons = [
+        c for c in csc.COMPARISONS if c.against in {m.name for m in drops.values()}
+    ]
+    gains = csc.heldout_gains(scores, comparisons).set_index("against")
+    same = gains.loc[drops[cs.PREV_SELF].name]
+    other = gains.loc[drops[cs.PREV_OTHER].name]
+    assert same["why_no_gain"] == "" and other["why_no_gain"] == ""
+    values = (same["gain_per_event"], other["gain_per_event"])
+    assert same["gain_per_event"] > 0, values
+    assert other["gain_per_event"] < 0.01, values
+    assert same["gain_per_event"] > other["gain_per_event"], values

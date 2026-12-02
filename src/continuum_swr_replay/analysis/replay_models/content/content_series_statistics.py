@@ -123,7 +123,7 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     # joint:prev only: per raw unit, the log share ratio of an arm that held
     # all of the visit's previous event (of the kind; of the other kind)
     # against one that held none; positive, events repeat an arm
-    **{column: (column, column, cs.PREV_KEY) for column in cs.PREV_HAS},
+    **{column: (column, column, cs.PREV_TERM_KEYS[column]) for column in cs.PREV_HAS},
 }
 
 #: The scales a coefficient is read on: per SD of its column over the unit's

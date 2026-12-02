@@ -29,7 +29,7 @@ The series has three layers (:data:`MODELS`, the one table of its models):
 
 One alternative full model, ``joint:prev`` (:data:`PREVIOUS_EVENT_ADJUSTED`;
 the lead's decision C8, 2026-12-02): ``joint`` and two simple coefficients
-(:data:`PREV_KEY`, the weak penalty), each on an arm's share in an earlier
+(:data:`PREV_TERM_KEYS`, the weak penalty), each on an arm's share in an earlier
 event of the same visit (:func:`previous_event_shares`): ``prev_self_arm``,
 the share the visit's most recent earlier event of the SAME kind put on the
 row's arm, and ``prev_other_arm``, that of the most recent earlier event of
@@ -223,6 +223,7 @@ __all__ = [
     "LEN_KEY",
     "LENGTH_ADJUSTED",
     "PREV_KEY",
+    "PREV_TERM_KEYS",
     "PREV_OTHER",
     "PREV_OTHER_LAG",
     "PREV_SELF",
@@ -370,8 +371,12 @@ PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
 RULE_CHANGE_KEY = "s(since_rule_change, by = cur)"
 #: The length terms of the length-adjusted variant (:func:`length_adjusted`).
 LEN_KEY = ":len"
-#: The previous event's terms of ``joint:prev`` (:func:`previous_event_adjusted`).
+#: The suffix of the name of ``joint:prev`` (:func:`previous_event_adjusted`).
 PREV_KEY = ":prev"
+#: The previous event's terms of ``joint:prev``, one key for each slope: the
+#: same kind's and the other kind's (the held-out comparison reads each
+#: adjusted for the other).
+PREV_TERM_KEYS: dict[str, str] = {PREV_SELF: ":prev_self", PREV_OTHER: ":prev_other"}
 
 _START = REML_GRID_CENTER
 
@@ -604,7 +609,7 @@ class ContentModel(sf.BaseSeriesModel):
     (and :data:`LEN_KEY`), ``arm:session`` first."""
 
     def known_terms(self) -> set[str]:
-        return {*TERMS, LEN_KEY, PREV_KEY}
+        return {*TERMS, LEN_KEY, *PREV_TERM_KEYS.values()}
 
     def first_term(self) -> str:
         return ARM_SESSION_KEY
@@ -776,8 +781,9 @@ _PREVIOUS_EVENT_MODELS = ("joint",)
 
 
 def previous_event_adjusted(model: str | ContentModel) -> ContentModel:
-    """``joint:prev``: ``joint``'s terms and :data:`PREV_KEY` (the slopes
-    on :data:`PREV_SELF` and :data:`PREV_OTHER`, each with the weak penalty),
+    """``joint:prev``: ``joint``'s terms and :data:`PREV_TERM_KEYS` (the
+    slopes on :data:`PREV_SELF` and :data:`PREV_OTHER`, each with the weak
+    penalty),
     its parent ``joint``. Each slope, per raw unit, is the log share ratio of
     an arm that held all of the previous event's content against one that
     held none (positive: events repeat an arm; negative: they avoid it).
@@ -808,9 +814,14 @@ def previous_event_adjusted(model: str | ContentModel) -> ContentModel:
         spec.layer,
         "Does an event repeat the arms of the visit's earlier events, and does "
         "a main reading move when they are in the model?",
-        (*spec.terms, PREV_KEY),
+        (*spec.terms, *PREV_TERM_KEYS.values()),
         spec.name,
     )
+
+
+def _previous_event_columns(spec: ContentModel) -> list[str]:
+    """The previous event's slopes a model has (:data:`PREV_TERM_KEYS`)."""
+    return [c for c, key in PREV_TERM_KEYS.items() if key in spec.terms]
 
 
 #: The alternative full model with the previous event's terms, by its
@@ -852,13 +863,12 @@ def model_terms(
     spec = _model(model)
     out: list[Term] = []
     for key in spec.terms:
-        if key not in (LEN_KEY, PREV_KEY):
+        if key not in (LEN_KEY, *PREV_TERM_KEYS.values()):
             out += TERMS[key].build(settings)
-    if PREV_KEY in spec.terms:
-        out += [
-            Slope(c, settings.weak_log_penalty, support=PREV_HAS[c])
-            for c in (PREV_SELF, PREV_OTHER)
-        ]
+    out += [
+        Slope(c, settings.weak_log_penalty, support=PREV_HAS[c])
+        for c in _previous_event_columns(spec)
+    ]
     if LEN_KEY in spec.terms:
         out += _length_terms(out, settings)
     names = sf.term_curve_names(out)
@@ -1626,7 +1636,7 @@ def event_columns(
 ) -> pd.DataFrame:
     """One session's rows with the columns of the unit step that depend on a
     row and its event only, for a model (a copy): the clocks on the series'
-    log axis; for :data:`PREV_KEY`, whether the row's event has an earlier
+    log axis; for a previous event's term, whether the row's event has an earlier
     event of each kind (:data:`PREV_HAS`); for a model that reads the value
     or the uncertainty, the column replaced by its deviation within the event
     (:func:`within_event_deviation`); for the length-adjusted variant, each
@@ -1636,7 +1646,7 @@ def event_columns(
     spec = _model(model)
     out = rows.copy()
     out[LOG_ARRIVAL] = settings.axis(out[ARRIVAL].to_numpy(dtype=float))
-    if PREV_KEY in spec.terms:
+    if _previous_event_columns(spec):
         for column, has in PREV_HAS.items():
             out[has] = out[_PREV_LAG[column]].notna().to_numpy(dtype=float)
     out[LOG_LEAVING] = settings.axis(out[LEAVING].to_numpy(dtype=float))
@@ -1685,7 +1695,7 @@ def unit_rows(
         row.
     """
     spec = _model(model)
-    if PREV_KEY in spec.terms:
+    if _previous_event_columns(spec):
         for key, rows in sessions.items():
             if not {PREV_SELF, PREV_OTHER} <= set(rows.columns):
                 raise ValueError(
