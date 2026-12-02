@@ -101,6 +101,7 @@ __all__ = [
     "draw",
     "group_starts",
     "mean",
+    "softmax_by_group",
 ]
 
 
@@ -487,6 +488,35 @@ class Gaussian(_DiagonalFamily):
         return X * weight[:, None]
 
 
+def softmax_by_group(
+    eta: np.ndarray, groups: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The softmax of ``eta`` over each group's rows.
+
+    Parameters
+    ----------
+    eta : np.ndarray, shape (n_rows,)
+    groups : np.ndarray, shape (n_rows,)
+        The group id of each row, in any order.
+
+    Returns
+    -------
+    shares : np.ndarray, shape (n_rows,)
+        ``exp(eta)`` over its sum in the row's group.
+    log_shares : np.ndarray, shape (n_rows,)
+        Their logarithm, computed from ``eta`` less its group's largest
+        (:meth:`GroupedSoftmax.log_likelihood` reads it).
+    """
+    eta = np.asarray(eta, dtype=float)
+    group = np.unique(np.asarray(groups), return_inverse=True)[1]
+    top = np.full(group.max(initial=-1) + 1, -np.inf)
+    np.maximum.at(top, group, eta)
+    shifted = eta - top[group]
+    weight = np.exp(shifted)
+    norm = np.bincount(group, weights=weight)
+    return weight / norm[group], shifted - np.log(norm)[group]
+
+
 class GroupedSoftmax(_Family):
     """A softmax over each group's rows; ``aux`` is the sorted group id per row.
 
@@ -576,14 +606,10 @@ class GroupedSoftmax(_Family):
         self, y: np.ndarray, eta: np.ndarray, aux: np.ndarray
     ) -> np.ndarray:
         """``y log p`` of each row, ``p`` the softmax of ``eta`` over its
-        group's rows (``aux`` the group id of each row, in any order)."""
-        eta = np.asarray(eta, dtype=float)
-        group = np.unique(np.asarray(aux), return_inverse=True)[1]
-        top = np.full(group.max(initial=-1) + 1, -np.inf)
-        np.maximum.at(top, group, eta)
-        shifted = eta - top[group]
-        norm = np.bincount(group, weights=np.exp(shifted))
-        return np.asarray(y, dtype=float) * (shifted - np.log(norm)[group])
+        group's rows (``aux`` the group id of each row, in any order;
+        :func:`softmax_by_group`)."""
+        _, log_shares = softmax_by_group(eta, aux)
+        return np.asarray(y, dtype=float) * log_shares
 
     def _jax_loglik(self, eta, y, aux, weight):
         shifted, norm, _, _ = self._jax_parts(eta, y, aux, weight)

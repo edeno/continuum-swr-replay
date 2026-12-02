@@ -58,6 +58,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.likelihoods import softmax_by_group
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.data_loaders.constants import (
@@ -74,7 +75,6 @@ from . import content_series as cs
 from . import role_content as rc
 
 __all__ = [
-    "AXIS_ROWS",
     "CALIBRATION_EDGES",
     "DEPENDENCE_LAGS",
     "EVENT",
@@ -133,20 +133,6 @@ LENGTH_EDGES: tuple[float, ...] = (-np.inf, -1.0, -0.5, 0.0, 0.5, 1.0, np.inf)
 #: The lags of :func:`event_dependence` (1: the next event of the visit).
 DEPENDENCE_LAGS: tuple[int, ...] = (1, 2, 3)
 
-#: The row sets an axis applies to, by name.
-AXIS_ROWS: dict[str, str] = {
-    "all": "every row",
-    "current": "the current arm's row",
-    "previous": "the previous arm's row",
-    "other_leaf": "the other-leaf rows",
-    "trunk": "the trunk rows",
-    "leaf": "the six leaf rows",
-    "patch_switch_applies": "the leaf rows of the patch just left, after the "
-    "session's first patch switch",
-    "current_rewarded": "the current arm's row of an event at or after its "
-    "rewarded visit's pump onset (rew:cur 1)",
-}
-
 #: The relations of two arms on the track (:func:`pair_class`).
 PAIR_CLASSES: tuple[str, ...] = (
     "same_patch_leaves",
@@ -160,14 +146,6 @@ _ONE_VISIT = "fewer than two visits"
 
 
 # --- The rows ------------------------------------------------------------------------
-
-
-def _softmax_by(eta: np.ndarray, group: np.ndarray) -> np.ndarray:
-    """``exp(eta)`` over its sum in each group, shape ``(n_rows,)``."""
-    top = np.full(group.max() + 1, -np.inf)
-    np.maximum.at(top, group, eta)
-    weight = np.exp(eta - top[group])
-    return weight / np.bincount(group, weights=weight)[group]
 
 
 def _dropped_levels(design, record: FitRecord) -> list:
@@ -214,14 +192,33 @@ def _unit_frame(
     prepared, _ = cs.unit_rows(raw, fit.spec, fit.settings)
     design = fit.design_of(record)
     full = design.for_sessions(keys)
+    if tuple(full.coef_names) != tuple(record.coef_names):
+        raise ValueError("the design's coefficients are not the record's")
+    beta = np.asarray(record.coef, dtype=float)
     dropped = _dropped_levels(full, record)
     parts = []
     skipped = {"n_sessions_without_fitted_rows": 0, "n_events_without_fitted_rows": 0}
     for s, (key, entry) in enumerate(zip(keys, record.sessions, strict=True)):
         rows = prepared[key]
-        predicted = design.linear_predictor(record, rows, key)
-        levels = full.build(rows, np.full(len(rows), s)).level_rows
-        kept = ~predicted.missing
+        # the rows built once, read as ``Design.linear_predictor`` reads them
+        built = full.build(rows, np.full(len(rows), s))
+        not_left_out = [
+            name
+            for name, value, t in zip(
+                full.coef_names, beta, full.column_terms, strict=True
+            )
+            if (not t.is_copy or t.group == key[: len(t.group)])
+            and not np.isfinite(value)
+            and name not in record.left_out
+        ]
+        if not_left_out:
+            raise ValueError(
+                f"session {'/'.join(key)}: the coefficients {not_left_out} are "
+                "not finite and not left out by the fit"
+            )
+        eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
+        levels = built.level_rows
+        kept = ~built.missing
         for term in dropped:
             kept &= ~levels[term.level]
         source = raw[key].reset_index(drop=True)
@@ -243,7 +240,7 @@ def _unit_frame(
         well[event[current]] = source[cs.ARM].to_numpy()[current]
         frame = source.assign(**{WELL: well[event]})[kept].reset_index(drop=True)
         group = pd.factorize(frame[cs.UNIT].to_numpy())[0]
-        p = _softmax_by(predicted.eta[kept], group)
+        p, _ = softmax_by_group(eta[kept], group)
         parts.append(frame.assign(**{PREDICTED: p, RESIDUAL: frame[cs.RESPONSE] - p}))
     if not parts:
         columns = [*raw[keys[0]].columns, *_ADDED]
@@ -343,7 +340,7 @@ class CellAxis(NamedTuple):
     ----------
     name : str
     rows : str
-        The row set it applies to (a key of :data:`AXIS_ROWS`).
+        The row set it applies to (a key of ``_row_sets``).
     in_model : bool
         Whether the model has a term on this covariate.
     applies : np.ndarray of bool, shape (n_rows,)
@@ -375,7 +372,9 @@ def _row_sets(rows: pd.DataFrame) -> dict[str, np.ndarray]:
     }
 
 
-def _axis(name, where, in_model, applies, codes_labels) -> CellAxis:
+def _axis(on, name, where, in_model, codes_labels) -> CellAxis:
+    """The axis ``name`` on the row set ``on[where]``."""
+    applies = on[where]
     codes, labels = codes_labels
     return CellAxis(
         name, where, bool(in_model), applies, np.where(applies, codes, -1), labels
@@ -444,24 +443,24 @@ def residual_axes(
     on = _row_sets(rows)
     out = [
         _axis(
+            on,
             "role",
             "all",
             cs.ROLE_KEY in terms,
-            on["all"],
             sf.category_cells(rows[cs.ROLE].to_numpy(), rc.ROLES),
         ),
         _axis(
+            on,
             "arm",
             "all",
             cs.ARM_SESSION_KEY in terms,
-            on["all"],
             sf.category_cells(rows[cs.ARM].to_numpy(), ALL_ARMS),
         ),
         _axis(
+            on,
             "well",
             "current",
             False,
-            on["current"],
             sf.category_cells(rows[cs.ARM].to_numpy(), WELL_ARMS),
         ),
     ]
@@ -470,39 +469,39 @@ def residual_axes(
         x = rows[column].to_numpy(dtype=float)
         out.append(
             _axis(
+                on,
                 column,
                 "current",
                 key in terms,
-                on["current"],
                 sf.grid_cells(x, edges, points, {}),
             )
         )
     out.append(
         _axis(
+            on,
             cs.REWARD,
             "current",
             cs.REW_X_CUR_KEY in terms,
-            on["current"],
             sf.category_cells(rows[cs.REWARD].to_numpy(dtype=float), (0.0, 1.0)),
         )
     )
     points, edges = sf.clock_cells(cs.ARRIVAL, settings)
     out.append(
         _axis(
+            on,
             cs.REWARD_AXIS,
             "current_rewarded",
             cs.REWARD_EFFECT_KEY in terms,
-            on["current_rewarded"],
             sf.grid_cells(rows[cs.ARRIVAL].to_numpy(dtype=float), edges, points, {}),
         )
     )
     grid = sf.drift_grid()
     out.append(
         _axis(
+            on,
             cs.TRIAL,
             "current",
             cs.DRIFT_KEY in terms,
-            on["current"],
             sf.grid_cells(
                 rows[cs.TRIAL].to_numpy(dtype=float), np.append(grid, np.inf), grid, {}
             ),
@@ -514,10 +513,10 @@ def residual_axes(
     edges = np.asarray(sf.COUNT_GRID, dtype=float)
     out.append(
         _axis(
+            on,
             cs.SINCE_RULE_CHANGE,
             "current",
             cs.RULE_CHANGE_KEY in terms,
-            on["current"],
             sf.grid_cells(
                 np.where(known & after, count, np.nan),
                 edges,
@@ -530,10 +529,10 @@ def residual_axes(
     names = np.select([last > 0, last < 0], ["reward", "omission"], "none")
     out.append(
         _axis(
+            on,
             "last_outcome",
             "leaf",
             cs.HISTORY_KEY in terms,
-            on["leaf"],
             sf.category_cells(names, ("omission", "none", "reward")),
         )
     )
@@ -545,10 +544,10 @@ def residual_axes(
         missing = on["leaf"] & rows[column].isna().to_numpy()
         out.append(
             _axis(
+                on,
                 f"{column}_within_event",
                 "leaf",
                 key in terms,
-                on["leaf"],
                 _quantile_cells(deviation, on["leaf"], missing),
             )
         )
@@ -558,10 +557,10 @@ def residual_axes(
     trials = np.where(never, np.nan, np.exp(rows[cs.SINCE_VISIT].to_numpy(dtype=float)))
     out.append(
         _axis(
+            on,
             "trials_since_last_visit",
             "other_leaf",
             cs.RECENCY_KEY in terms,
-            on["other_leaf"],
             sf.grid_cells(
                 np.where(on["other_leaf"], trials, np.nan),
                 np.r_[1.0, middle, np.inf],
@@ -573,10 +572,10 @@ def residual_axes(
     visits = rows[list(cs.ARM_VISIT_LAGS)].to_numpy(dtype=float).sum(axis=1)
     out.append(
         _axis(
+            on,
             "earlier_visits",
             "other_leaf",
             cs.FAMILIARITY_KEY in terms,
-            on["other_leaf"],
             sf.category_cells(visits, np.arange(len(cs.ARM_VISIT_LAGS) + 1.0)),
         )
     )
@@ -584,10 +583,10 @@ def residual_axes(
     applies = on["patch_switch_applies"]
     out.append(
         _axis(
+            on,
             cs.SINCE_PATCH_SWITCH,
             "patch_switch_applies",
             cs.PATCH_SWITCH_KEY in terms,
-            applies,
             sf.grid_cells(
                 np.where(applies, since, np.nan),
                 edges,
@@ -601,10 +600,10 @@ def residual_axes(
     for role in rc.ROLES:
         out.append(
             _axis(
+                on,
                 cs.LEN,
                 role,
                 cs.LEN_KEY in terms,
-                on[role],
                 sf.grid_cells(length, length_edges, None, {}),
             )
         )
@@ -612,10 +611,10 @@ def residual_axes(
     for role in ("current", "previous"):
         out.append(
             _axis(
+                on,
                 "day",
                 role,
                 cs.ROLE_KEY in terms,
-                on[role],
                 sf.category_cells(rows["session_date"].astype(str).to_numpy(), days),
             )
         )
@@ -726,12 +725,11 @@ def calibration(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     """
     edges = np.asarray(CALIBRATION_EDGES)
     p = rows[PREDICTED].to_numpy(dtype=float)
-    applies = np.ones(len(rows), dtype=bool)
     axis = _axis(
+        {"all": np.ones(len(rows), dtype=bool)},
         "predicted_share",
         "all",
         True,
-        applies,
         sf.grid_cells(p, edges, (edges[:-1] + edges[1:]) / 2, {}),
     )
     table = cell_differences(rows, [axis])
