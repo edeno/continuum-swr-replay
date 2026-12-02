@@ -505,7 +505,7 @@ def _simulated(eta_of, *, seed=11, n_visits=150, keys=None, n_bins=20):
     sessions = _unit(seed=seed, n_visits=n_visits, keys=keys)
     rows = pd.concat(list(sessions.values()), ignore_index=True)
     drawn = draw_shares(rows, eta_of(rows), n_bins=n_bins, seed=seed)
-    return cs.rc.session_rows(drawn)
+    return cs.session_rows(drawn)
 
 
 def _within(table: pd.DataFrame, truth: float) -> bool:
@@ -632,7 +632,7 @@ def _two_animals(model: str, fit_by: str) -> dict:
     for kind in ("SWR", "No SWR"):
         rows = pd.concat(list(cohort.kind_rows(kind).values()), ignore_index=True)
         eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + 0.8 * rows[cs.CUR].to_numpy()
-        sessions = cs.rc.session_rows(draw_shares(rows, eta, 20, seed=0))
+        sessions = cs.session_rows(draw_shares(rows, eta, 20, seed=0))
         fits[kind] = cs.fit_content_series(
             sessions, model=model, kind=kind, settings=settings
         )

@@ -352,7 +352,7 @@ def _probe(design: Design, n: int) -> pd.DataFrame:
     the role the reference (another leaf arm)."""
     frame = pd.DataFrame(0.0, index=np.arange(n), columns=list(design.columns))
     if cs.ROLE in frame:
-        frame[cs.ROLE] = cs.rc.REFERENCE_ROLE
+        frame[cs.ROLE] = cs.REFERENCE_ROLE
     return frame
 
 

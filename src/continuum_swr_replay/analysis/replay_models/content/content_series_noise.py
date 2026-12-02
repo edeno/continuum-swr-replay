@@ -2,9 +2,7 @@
 events' concentration.
 
 An event's nine shares are drawn about their expected shares ``p`` (the
-softmax of the series' linear predictor) by a mixture, as the earlier content
-simulation's calibrated noise (``role_content_simulation.
-CALIBRATED_CLUSTERING``):
+softmax of the series' linear predictor) by a mixture:
 
 - with probability ``pi`` the event is ONE draw: one arm, chosen with
   probability ``p``, takes the whole event;

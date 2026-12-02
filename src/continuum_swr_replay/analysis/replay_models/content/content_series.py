@@ -76,8 +76,8 @@ the day's.
 Rows (:func:`content_rows`): one per (event, arm) for the events
 ``cohort_selection.select_visit_context`` selects (its default, the events
 that start inside a well visit). The checks of the nine rows of each event
-and the roles are those of ``role_content`` (``check_candidates``,
-``assign_roles``). The event-level covariates are the rate series' values
+and the roles are checked and assigned here (:func:`check_candidates`,
+:func:`assign_roles`). The event-level covariates are the rate series' values
 for the event's visit (the visit that holds the event's start, so an event
 that crosses its visit's final poke-out takes that visit's values):
 
@@ -120,7 +120,7 @@ The arm-level covariates:
   arm never visited has 0 at every lag, so the curve carries it (there is no
   never-visited term);
 - ``since_visit``, ``never``: the trials since the arm's well was last visited
-  (``log``, clipped to 1 to 200 trials, as ``role_content``) and whether it
+  (``log``, clipped to 1 to 200 trials) and whether it
   was never visited in the session, on the other-leaf rows only (decided:
   Phase 6a, option B); ``never`` is read by no model term. An arm never
   visited so far still has a ``since_visit``: the log of the censored count
@@ -193,6 +193,7 @@ from continuum_swr_replay.analysis.regression.terms import (
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     LEAF_ARMS,
+    TRUNK_ARMS,
     WELL_ARMS,
     WELL_PATCH_MAPPING,
 )
@@ -210,9 +211,13 @@ from ..visit_covariates import (
     attach_visit_covariates,
 )
 from ..visit_design import TIME_TOLERANCE_S
-from . import role_content as rc
 
 __all__ = [
+    "ROLES",
+    "REFERENCE_ROLE",
+    "assign_roles",
+    "check_candidates",
+    "session_rows",
     "ARM_REWARD_LAGS",
     "ARM_VISIT_LAGS",
     "arm_visit_lags",
@@ -266,11 +271,14 @@ ROLE_LEVELS_PER_DAY = True
 
 # --- The columns ------------------------------------------------------------
 
-RESPONSE = rc.RESPONSE
-UNIT = rc.UNIT
-ARM = rc.ARM
-ROLE = rc.ROLE
-KIND = rc.KIND
+RESPONSE = "arm_fraction"
+UNIT = "event_id"
+ARM = "candidate_arm"
+ROLE = "role"
+KIND = "kind"
+#: The arm roles, the reference first (module docstring).
+ROLES: tuple[str, ...] = ("other_leaf", "current", "previous", "trunk")
+REFERENCE_ROLE = "other_leaf"
 VISIT = sf.UNIT
 
 #: The event-level covariates of the rate series (their columns there).
@@ -304,7 +312,7 @@ UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
 #: (other-leaf rows; 0 elsewhere). An arm never visited so far carries the
 #: log of the censored count (the port experiences so far plus one), and the
 #: recency curve is fitted on its rows as on the others.
-SINCE_VISIT = rc.RECENCY
+SINCE_VISIT = "log_trials_since_last_visit"
 #: Never visited so far in the session, on the other-leaf rows (no model
 #: term reads it: the familiarity curve carries an arm never visited; the
 #: recency curve's counts read it, to count the visited arms only).
@@ -348,7 +356,7 @@ LEN_X_ROLE: dict[str, str] = {
     role: f"len_x_{role}" for role in ("current", "previous", "trunk")
 }
 
-#: The recency's range in trials (``role_content``'s).
+#: The recency's range in trials.
 RECENCY_TRIALS = (1.0, 200.0)
 _RECENCY_BASIS = (0.0, float(np.log(RECENCY_TRIALS[1])), 10)
 
@@ -458,8 +466,8 @@ TERMS: dict[str, sf.TermDefinition] = {
             build=lambda settings: [
                 Category(
                     ROLE,
-                    rc.ROLES,
-                    rc.REFERENCE_ROLE,
+                    ROLES,
+                    REFERENCE_ROLE,
                     settings.weak_log_penalty,
                     uncoded=("trunk",),
                 )
@@ -1034,6 +1042,67 @@ def build_content_design(
 # --- The rows ------------------------------------------------------------------
 
 
+def assign_roles(
+    candidate_arm: np.ndarray, current_arm: np.ndarray, previous_arm: np.ndarray
+) -> np.ndarray:
+    """Each candidate row's role (module docstring).
+
+    Parameters
+    ----------
+    candidate_arm, current_arm, previous_arm : np.ndarray, shape (n_rows,)
+        The row's arm, the current well's arm and the previous trial's well's
+        arm (NaN when there is none).
+
+    Returns
+    -------
+    np.ndarray of str, shape (n_rows,)
+        One of :data:`ROLES`.
+    """
+    arm = np.asarray(candidate_arm, dtype=float)
+    current = np.asarray(current_arm, dtype=float)
+    previous = np.asarray(previous_arm, dtype=float)
+    role = np.full(arm.shape, REFERENCE_ROLE, dtype=object)
+    role[(arm == previous) & (previous != current)] = "previous"
+    role[arm == current] = "current"
+    role[np.isin(arm, TRUNK_ARMS)] = "trunk"  # a trunk arm is no well's arm
+    return role
+
+
+def check_candidates(table: pd.DataFrame) -> None:
+    """Nine rows per event, each arm of the track once; one current leaf arm;
+    shares summing to one. A junction place bin is not an arm: a candidate
+    arm outside the nine is refused."""
+    arms = table[ARM].to_numpy(dtype=float)
+    if not np.isin(arms, ALL_ARMS).all():
+        bad = sorted(set(arms[~np.isin(arms, ALL_ARMS)].tolist()))
+        raise ValueError(f"candidate arms outside the nine arms {ALL_ARMS}: {bad}")
+    sizes = table.groupby(UNIT, sort=False)[ARM].agg(["size", "nunique"])
+    if not (
+        (sizes["size"] == len(ALL_ARMS)) & (sizes["nunique"] == len(ALL_ARMS))
+    ).all():
+        raise ValueError(
+            "every event must have exactly one row for each of the nine arms"
+        )
+    current = table["occupancy_well_arm"].to_numpy(dtype=float)
+    if not np.isin(current, LEAF_ARMS).all():
+        raise ValueError(
+            "the current arm must be the leaf arm of the visited well "
+            f"(one of {LEAF_ARMS}) for every selected event"
+        )
+    total = table.groupby(UNIT, sort=False)[RESPONSE].sum()
+    if not np.allclose(total.to_numpy(dtype=float), 1.0, atol=1e-6):
+        raise ValueError("an event's shares over its nine arms must sum to one")
+
+
+def session_rows(rows: pd.DataFrame) -> dict[SessionKey, pd.DataFrame]:
+    """The rows split by session, ``(animal, session_date, epoch)`` -> rows,
+    in sorted order."""
+    return {
+        tuple(str(v) for v in key): part.reset_index(drop=True)
+        for key, part in rows.groupby(list(SESSION_COLUMNS), sort=True)
+    }
+
+
 class ContentCohort(NamedTuple):
     """The cohort rows and their counts (:func:`content_rows`).
 
@@ -1061,10 +1130,10 @@ class ContentCohort(NamedTuple):
     reference_log_duration: float
 
     def kind_rows(self, kind: str) -> dict[SessionKey, pd.DataFrame]:
-        """The rows of one kind, by session (``role_content.session_rows``)."""
+        """The rows of one kind, by session (:func:`session_rows`)."""
         if kind not in dt.KINDS:
             raise ValueError(f"kind must be one of {dt.KINDS}: {kind!r}")
-        return rc.session_rows(self.rows.loc[self.rows[KIND] == kind])
+        return session_rows(self.rows.loc[self.rows[KIND] == kind])
 
 
 _TABLE_COLUMNS = (
@@ -1278,19 +1347,19 @@ def content_rows(
     ------
     ValueError
         If a column is missing; the nine rows of an event are not as
-        ``role_content.check_candidates`` asks; an event's visit has no port
+        ``check_candidates`` asks; an event's visit has no port
         experience or no row in ``visits``; its well, or its clocks, disagree
         with the port experiences; a session has no port experiences.
     """
     require_columns(event_arm_table, list(_TABLE_COLUMNS), "the event-arm table")
     visit_counts = count_visit_context(event_arm_table, contexts, unit_col=UNIT)
     table = select_visit_context(event_arm_table, contexts)
-    rc.check_candidates(table)
+    check_candidates(table)
     table = table.assign(
         **{c: table[c].astype(str) for c in SESSION_COLUMNS}
     ).sort_values([*SESSION_COLUMNS, UNIT, ARM], kind="stable")
     table = table.reset_index(drop=True)
-    role = rc.assign_roles(
+    role = assign_roles(
         table[ARM].to_numpy(),
         table["occupancy_well_arm"].to_numpy(),
         table["prev_arm"].to_numpy(),
@@ -1329,10 +1398,10 @@ def content_rows(
         rows[column] = joined[column].to_numpy(dtype=float)
     rows[AFTER_PATCH_SWITCH] = joined[AFTER_PATCH_SWITCH].to_numpy(dtype=float)
 
-    is_role = {r: (rows[ROLE] == r).to_numpy() for r in rc.ROLES}
+    is_role = {r: (rows[ROLE] == r).to_numpy() for r in ROLES}
     leaf = rows[ARM].isin(LEAF_ARMS).to_numpy()
     rows[CUR] = is_role["current"].astype(float)
-    rows[OTH] = is_role[rc.REFERENCE_ROLE].astype(float)
+    rows[OTH] = is_role[REFERENCE_ROLE].astype(float)
     rows[LEAF] = leaf.astype(float)
     rows[REW_X_CUR] = rows[REWARD] * rows[CUR]
     for column in (VALUE_ARM, UNCERT_ARM):
@@ -1340,11 +1409,11 @@ def content_rows(
     recency = np.clip(
         table["visit_recency_trials"].to_numpy(dtype=float), *RECENCY_TRIALS
     )
-    rows[SINCE_VISIT] = np.where(is_role[rc.REFERENCE_ROLE], np.log(recency), 0.0)
+    rows[SINCE_VISIT] = np.where(is_role[REFERENCE_ROLE], np.log(recency), 0.0)
     never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
-    rows[NEVER_X_OTH] = np.where(is_role[rc.REFERENCE_ROLE], never, 0.0)
+    rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
     for column in ARM_VISIT_LAGS:
-        rows[column] = np.where(is_role[rc.REFERENCE_ROLE], rows[column], 0.0)
+        rows[column] = np.where(is_role[REFERENCE_ROLE], rows[column], 0.0)
 
     known = rows[SINCE_RULE_CHANGE].notna().to_numpy()
     rows[RULE_CHANGE_APPLIES] = (
@@ -2172,3 +2241,7 @@ def fit_content_series(
         designs[record.unit_key] = fit.design
         records.append(record)
     return ContentSeriesFit(spec, kind, settings, designs, records, animal_fit)
+
+
+# Removed at the merge: content_series_simulation reads ``cs.rc.REFERENCE_ROLE``.
+from . import role_content as rc  # noqa: E402, F401
