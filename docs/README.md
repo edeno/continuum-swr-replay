@@ -159,7 +159,7 @@ builds Part 2's summary from three packages, and `reported/detection.py` Part 1'
 two.
 
 Inside `behavior/`, the top-level modules do not import `covariates/`; inside
-`replay_models/`, `rate/`, `content/`, `coupling/` and `choice/` do not import each
+`replay_models/`, `rate/`, `content/`, `coupling/`, `choice/` and `mpfc/` do not import each
 other, and the top-level machinery (`model_specs.py`, `visit_design.py`, the
 fitters, the cohort, timing and contrast modules) imports none of them. The layering
 test checks these too.

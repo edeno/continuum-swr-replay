@@ -1,0 +1,668 @@
+"""The rows, the cells and the event sets of the mPFC series, for one recording day.
+
+The mPFC series fits one Poisson model per medial-prefrontal cell per
+recording day (one NWB file) to the cell's spike counts in the bins of the
+day's epochs. This module gives what such a fit reads, and no model: the
+cells, the rows with their covariates, the spike counts on the rows, and the
+event sets the kernels are built on.
+
+**Cells.** The cortical units of a day come from one spike sorting over the
+whole day (``data_loaders.spikes.PFC_SORTING_RESTRICTION``), so a unit is one
+cluster in every epoch of the day. A cell's id (:data:`CELL`) is its place in
+the day's list of units (``data_loaders.spikes.get_pfc_units``), with the
+unit's sort group and its unit id within the sort group beside it
+(:func:`day_cells`). A cell with no spike in an epoch keeps its column there,
+with zero counts.
+
+**Rows.** One row per bin of an epoch's time axis (the decode's 2 ms axis; a
+bin is ``[time[i], time[i + 1])``, the last one a step long) that is
+
+- inside a well visit (``event_definition.well_visits``: from the first
+  poke-in, included, to the final poke-out, not included), read at the bin's
+  left edge;
+- immobile: head speed below the immobility threshold
+  (``parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC``; a bin without a
+  speed is not immobile), the rule the mPFC fit masks have used;
+- outside the reach of excluded time: no bin whose kernel window, its left
+  edge plus or minus ``half_width_s``, touches excluded time (the
+  analyzed-time rule's intervals, closed).
+
+Each row carries its epoch (the ``session`` of the models), its bin, the
+visit's id and the rate series' visit covariates: the two clocks at the
+bin's center (``time_since_visit_start_s``, ``time_until_visit_end_s``, as
+``visit_design.visit_timebins`` makes them for its bins), the outcome columns
+of ``series_form.outcome_columns`` (``rew``, the visit's outcome, the reward
+history, the visit index and the well), and the rate series' visit table
+(``visit_covariates.visit_covariates`` of the rate series' bins of the
+epoch), joined on the visit by ``visit_covariates.attach_visit_covariates``.
+A visit with no row in that table (no in-visit bin in the rate series' stops)
+keeps its rows with those columns missing, counted. Every bin left out is
+counted by its first reason (:data:`LEFT_OUT_REASONS`).
+
+**Event sets** (:data:`EVENT_SETS`), each one row per event with its start,
+end and id:
+
+- ``E_swr``, ``E_noswr`` and their union ``E_nonlocal``: the events of the
+  content series' cohort (``content_series.content_rows``, whose selection is
+  ``cohort_selection.select_visit_context``, after
+  ``content_series.leave_out_not_at_risk`` with the rate design's own list,
+  ``visit_rate.not_at_risk_starts``), which are the rate series' events.
+  Each carries the weights ``cur`` (the event's share on the row whose role
+  is ``current``), ``len`` (the content series' ``len``) and ``rew`` (the rate
+  series' ``rew`` at the event's start, ``series_form.outcome_columns``), as
+  the content rows hold them (:func:`nonlocal_event_sets`). The caller builds
+  the content rows with those functions; this package imports neither family.
+- ``E_lfp``: every SWR of the SWR source (the frame's speed- and
+  artifact-gated ``SWR_event`` labels, ``analyzed_time.swr_intervals``) whose
+  first sample is inside a well visit; ``E_lfp_only``: those that overlap no
+  non-local event of the epoch and no window the analyzed-time rule dropped
+  (``pfc.event_sets.swr_without_non_local``) (:func:`lfp_event_sets`).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+from numpy.typing import NDArray
+
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
+)
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    well_visit_index,
+)
+from continuum_swr_replay.analysis.pfc.event_sets import swr_without_non_local
+from continuum_swr_replay.intervals import interval_mask, pad_intervals
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+from .. import declared_tests as dt
+from .. import series_form as sf
+from .. import visit_covariates as vc
+
+__all__ = [
+    "CELL",
+    "DayRows",
+    "EVENT_SETS",
+    "EpochInputs",
+    "KERNEL_HALF_WIDTH_S",
+    "LEFT_OUT_REASONS",
+    "day_cells",
+    "day_rows",
+    "epoch_rows",
+    "lfp_event_sets",
+    "nonlocal_event_sets",
+    "spike_counts",
+]
+
+#: A cell's id: its place in the day's list of units.
+CELL = "cell_id"
+
+#: The kernel's half-width (s): a row's kernel window is its left edge plus
+#: or minus this, and no row's window touches excluded time.
+KERNEL_HALF_WIDTH_S = 0.25
+
+#: Why a bin of an epoch is not a row, in the order the rules are applied: a
+#: bin outside every visit (before the first poke-in, between two visits, at
+#: or after the last final poke-out), then an in-visit bin that is not
+#: immobile, then an immobile in-visit bin whose kernel window touches
+#: excluded time.
+LEFT_OUT_REASONS: tuple[str, ...] = (
+    "before_first_visit",
+    "between_visits",
+    "after_last_visit",
+    "not_immobile",
+    "kernel_reaches_excluded",
+)
+
+#: The event sets, by name.
+EVENT_SETS: tuple[str, ...] = ("E_swr", "E_noswr", "E_nonlocal", "E_lfp", "E_lfp_only")
+
+#: The non-local sets of each kind (``declared_tests.KINDS``).
+_KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
+
+#: The content rows' columns read (``content_series.content_rows``): the
+#: event, its kind, the arm's role and share, the event's times, its visit and
+#: label, ``len`` and ``rew``.
+_CONTENT_COLUMNS = (
+    *SESSION_COLUMNS,
+    "event_id",
+    "kind",
+    "role",
+    "arm_fraction",
+    "event_start_s",
+    "event_end_s",
+    sf.UNIT,
+    "visit_context",
+    "len",
+    sf.REWARD,
+)
+
+#: The event-level columns of a non-local event set.
+_EVENT_COLUMNS = (
+    *SESSION_COLUMNS,
+    "event_id",
+    "kind",
+    "event_start_s",
+    "event_end_s",
+    sf.UNIT,
+    "visit_context",
+)
+
+
+# --- Cells ------------------------------------------------------------------------
+
+
+def day_cells(units: pd.DataFrame) -> pd.DataFrame:
+    """The day's cells, one per unit of the day's sorting, in its order.
+
+    Parameters
+    ----------
+    units : pd.DataFrame
+        One row per unit of the day, in the day's order
+        (``data_loaders.spikes.get_pfc_units``): ``sort_group_id``,
+        ``unit_id`` (within the sort group) and ``spike_times`` (an array of
+        s per unit).
+
+    Returns
+    -------
+    pd.DataFrame
+        :data:`CELL` (0, 1, ...: the unit's place in the day's list),
+        ``sort_group_id``, ``unit_id`` and ``n_spikes_day`` (the unit's spikes
+        over the day).
+
+    Raises
+    ------
+    ValueError
+        If a column is missing or a (sort group, unit) pair is listed twice.
+    """
+    require_columns(units, ["sort_group_id", "unit_id", "spike_times"], "the units")
+    if units.duplicated(["sort_group_id", "unit_id"]).any():
+        raise ValueError("a (sort_group_id, unit_id) pair is listed twice")
+    return pd.DataFrame(
+        {
+            CELL: np.arange(len(units), dtype=np.int64),
+            "sort_group_id": units["sort_group_id"].to_numpy(),
+            "unit_id": units["unit_id"].to_numpy(),
+            "n_spikes_day": np.array(
+                [np.size(s) for s in units["spike_times"]], dtype=np.int64
+            ),
+        }
+    )
+
+
+# --- The bins ---------------------------------------------------------------------
+
+
+def _bin_edges(time: NDArray) -> NDArray:
+    """The ``n_time + 1`` edges of the bins ``[time[i], time[i + 1])``, the last
+    bin one median step long.
+
+    Raises
+    ------
+    ValueError
+        If the axis has fewer than two times or does not strictly increase.
+    """
+    time = np.asarray(time, dtype=float)
+    if time.ndim != 1 or time.size < 2:
+        raise ValueError("the time axis needs at least two times")
+    step = np.diff(time)
+    if not (step > 0).all():
+        raise ValueError("the time axis must strictly increase")
+    return np.append(time, time[-1] + np.median(step))
+
+
+def spike_counts(
+    spike_times: Sequence[NDArray], time: NDArray, bins: NDArray
+) -> NDArray[np.unsignedinteger]:
+    """Each cell's spikes in the given bins of an epoch's time axis.
+
+    Parameters
+    ----------
+    spike_times : sequence of NDArray
+        Each cell's spike times (s), in the day's order of the cells.
+    time : NDArray, shape (n_time,)
+        The epoch's bins' left edges (s), strictly increasing; a bin is
+        ``[time[i], time[i + 1])``, the last one a median step long.
+    bins : NDArray of int, shape (n_rows,)
+        The bins wanted (positions in ``time``).
+
+    Returns
+    -------
+    NDArray, shape (n_rows, n_cells)
+        The counts, in the smallest unsigned dtype of 8, 16 or 32 bits that
+        holds the largest one.
+    """
+    edges = _bin_edges(time)
+    bins = np.asarray(bins, dtype=np.int64)
+    n_time = edges.size - 1
+    columns = []
+    for spikes in spike_times:
+        index = (
+            np.searchsorted(edges, np.asarray(spikes, dtype=float), side="right") - 1
+        )
+        index = index[(index >= 0) & (index < n_time)]
+        columns.append(np.bincount(index, minlength=n_time)[bins])
+    counts = (
+        np.column_stack(columns)
+        if columns
+        else np.zeros((bins.size, 0), dtype=np.int64)
+    )
+    largest = int(counts.max()) if counts.size else 0
+    for dtype in (np.uint8, np.uint16, np.uint32):
+        if largest <= np.iinfo(dtype).max:
+            return counts.astype(dtype)
+    raise ValueError(f"a bin holds {largest} spikes")
+
+
+def epoch_rows(
+    session: tuple[str, str, str],
+    time: NDArray,
+    head_speed: NDArray,
+    port_experiences: pd.DataFrame,
+    excluded_intervals: pd.DataFrame,
+    visits: pd.DataFrame,
+    *,
+    half_width_s: float = KERNEL_HALF_WIDTH_S,
+    immobility_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """One epoch's rows (module docstring) and the counts of the bins left out.
+
+    Parameters
+    ----------
+    session : (animal, session_date, epoch)
+    time : NDArray, shape (n_time,)
+        The epoch's bins' left edges (s), strictly increasing.
+    head_speed : NDArray, shape (n_time,)
+        Head speed at each bin (cm/s).
+    port_experiences : pd.DataFrame
+        The epoch's port experiences (the session cache's): the visits and
+        their outcomes.
+    excluded_intervals : pd.DataFrame
+        The epoch's excluded time: ``start_time``, ``end_time`` (s, closed).
+    visits : pd.DataFrame
+        The rate series' visit table of the epoch
+        (``visit_covariates.visit_covariates``); rows of other sessions are
+        not read.
+    half_width_s : float
+        The kernel's half-width (s).
+    immobility_threshold : float
+        Speed (cm/s) below which a bin is immobile.
+
+    Returns
+    -------
+    rows : pd.DataFrame
+        One row per kept bin, in time order: the session columns, ``bin``
+        (its position in ``time``), ``bin_start_s``, ``bin_end_s``,
+        ``well_visit_id``, the two clocks, the columns of
+        ``series_form.outcome_columns`` and ``visit_covariates.VISIT_COLUMNS``.
+    left_out : dict
+        ``n_bins``, ``n_rows``, each of :data:`LEFT_OUT_REASONS` (bins), and
+        ``rows_without_visit_covariates`` and
+        ``visits_without_visit_covariates`` (kept rows, and their visits, with
+        no row in ``visits``).
+
+    Raises
+    ------
+    ValueError
+        If ``head_speed`` is not one value per bin, or the time axis is not
+        strictly increasing.
+    """
+    time = np.asarray(time, dtype=float)
+    speed = np.asarray(head_speed, dtype=float)
+    if speed.shape != time.shape:
+        raise ValueError(
+            f"head_speed must be one value per bin: {speed.shape} for {time.shape}"
+        )
+    edges = _bin_edges(time)
+    experiences = prepare_port_experiences(port_experiences)
+    arrival = experiences["arrival_time"].to_numpy(dtype=float)
+    departure = experiences["departure_time"].to_numpy(dtype=float)
+
+    visit = well_visit_index(time, arrival, departure)
+    inside = visit >= 0
+    first = arrival[0] if arrival.size else np.inf
+    last = departure[-1] if departure.size else -np.inf
+    before = ~inside & (time < first)
+    after = ~inside & ~before & (time >= last)
+    between = ~inside & ~before & ~after
+    immobile = speed < immobility_threshold
+    reached = (
+        interval_mask(time, pad_intervals(excluded_intervals, half_width_s))
+        if len(excluded_intervals)
+        else np.zeros(time.size, dtype=bool)
+    )
+    keep = inside & immobile & ~reached
+    bins = np.flatnonzero(keep)
+
+    v = visit[bins]
+    start, end = time[bins], edges[bins + 1]
+    half = (end - start) / 2
+    rows = pd.DataFrame(
+        {
+            **{
+                c: np.full(bins.size, s, dtype=object)
+                for c, s in zip(SESSION_COLUMNS, session, strict=True)
+            },
+            "bin": bins.astype(np.int64),
+            "bin_start_s": start,
+            "bin_end_s": end,
+            sf.UNIT: v.astype(np.int64),
+            # the clocks at the bin's center, from differences of nearby times
+            sf.ARRIVAL: (start - arrival[v]) + half,
+            sf.LEAVING: (departure[v] - start) - half,
+        }
+    )
+    rows = pd.concat([rows, sf.outcome_columns(rows, port_experiences)], axis=1)
+
+    # the rate series' visit table, joined on the visit; a visit without a row
+    # keeps its rows with the columns missing
+    of_session = visits
+    for column, value in zip(SESSION_COLUMNS, session, strict=True):
+        of_session = of_session[of_session[column].astype(str) == str(value)]
+    has = rows[sf.UNIT].isin(of_session[sf.UNIT].astype(np.int64)).to_numpy()
+    for column in vc.VISIT_COLUMNS:
+        rows[column] = None if column == "qvals_missing_reason" else np.nan
+    if has.any():
+        joined = vc.attach_visit_covariates(rows.loc[has], of_session)
+        for column in vc.VISIT_COLUMNS:
+            rows.loc[has, column] = joined[column].to_numpy()
+
+    left_out = {
+        "n_bins": int(time.size),
+        "n_rows": int(bins.size),
+        "before_first_visit": int(before.sum()),
+        "between_visits": int(between.sum()),
+        "after_last_visit": int(after.sum()),
+        "not_immobile": int((inside & ~immobile).sum()),
+        "kernel_reaches_excluded": int((inside & immobile & reached).sum()),
+        "rows_without_visit_covariates": int((~has).sum()),
+        "visits_without_visit_covariates": int(rows.loc[~has, sf.UNIT].nunique()),
+    }
+    return rows, left_out
+
+
+# --- Event sets ---------------------------------------------------------------------
+
+
+def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """``E_swr``, ``E_noswr`` and ``E_nonlocal`` with their weights, from the
+    content series' rows.
+
+    Parameters
+    ----------
+    content_rows : pd.DataFrame
+        The content series' rows of both kinds (``content_series.content_rows``
+        after ``content_series.leave_out_not_at_risk``, each kind's sessions
+        concatenated): nine rows per event.
+
+    Returns
+    -------
+    dict of str to pd.DataFrame
+        Each set one row per event, in session and start order: the session
+        columns, ``event_id``, ``kind``, ``event_start_s``, ``event_end_s``,
+        ``well_visit_id``, ``visit_context``, ``cur`` (the share on the
+        event's ``current`` row), ``len`` and ``rew``.
+
+    Raises
+    ------
+    ValueError
+        If a column is missing, a kind is not one of ``declared_tests.KINDS``,
+        or an event has no ``current`` row or more than one.
+    """
+    require_columns(content_rows, list(_CONTENT_COLUMNS), "the content rows")
+    unknown = set(content_rows["kind"]) - set(_KIND_SETS)
+    if unknown:
+        raise ValueError(f"unknown kinds in the content rows: {sorted(unknown)}")
+    keys = [*SESSION_COLUMNS, "event_id"]
+    events = content_rows.groupby(keys, sort=False)[
+        [c for c in _EVENT_COLUMNS if c not in keys] + ["len", sf.REWARD]
+    ].first()
+    current = content_rows[content_rows["role"] == "current"]
+    n_current = current.groupby(keys, sort=False).size().reindex(events.index)
+    if not (n_current == 1).all():
+        raise ValueError(
+            f"{int((n_current.fillna(0) != 1).sum())} event(s) have no current "
+            "row or more than one"
+        )
+    events["cur"] = current.set_index(keys)["arm_fraction"].reindex(events.index)
+    events = (
+        events.reset_index()
+        .rename(columns={sf.REWARD: "rew"})
+        .sort_values([*SESSION_COLUMNS, "event_start_s"], kind="stable")
+        .reset_index(drop=True)
+    )
+    columns = [*_EVENT_COLUMNS, "cur", "len", "rew"]
+    events = events[columns]
+    out = {
+        name: events[events["kind"] == kind].reset_index(drop=True)
+        for kind, name in _KIND_SETS.items()
+    }
+    out["E_nonlocal"] = events
+    return out
+
+
+def lfp_event_sets(
+    swr_intervals: pd.DataFrame,
+    non_local_events: pd.DataFrame,
+    dropped_windows: pd.DataFrame,
+    port_experiences: pd.DataFrame,
+) -> tuple[dict[str, pd.DataFrame], dict[str, int]]:
+    """``E_lfp`` and ``E_lfp_only`` of one epoch.
+
+    Parameters
+    ----------
+    swr_intervals : pd.DataFrame
+        The epoch's SWRs of the SWR source, kept by the analyzed-time and the
+        whole-event immobility rules (``analyzed_time.swr_intervals`` of the
+        frame read through the source): ``SWR_event`` (the label),
+        ``start_time``, ``end_time`` (s).
+    non_local_events : pd.DataFrame
+        Every non-local event of the epoch (the event table's, in a cohort or
+        not): ``start_time``, ``end_time``.
+    dropped_windows : pd.DataFrame
+        The windows the analyzed-time rule dropped (``start_time``,
+        ``end_time``; ``pfc.matched_control.artifact_dropped_events``).
+    port_experiences : pd.DataFrame
+        The epoch's port experiences.
+
+    Returns
+    -------
+    sets : dict of str to pd.DataFrame
+        ``E_lfp`` (the SWRs whose first sample is inside a visit) and
+        ``E_lfp_only`` (those of ``E_lfp`` that overlap no non-local event and
+        no dropped window), each with ``event_id`` (the label),
+        ``event_start_s``, ``event_end_s`` and ``well_visit_id``, in start
+        order.
+    counts : dict
+        ``n_swr``, ``n_swr_start_outside_visit``, ``n_lfp`` and
+        ``swr_without_non_local``'s ``n_swr_with_non_local``,
+        ``n_swr_no_non_local`` and ``n_swr_no_non_local_unknown`` (of
+        ``E_lfp``; an SWR that overlaps a dropped window and no non-local
+        event is ``unknown``).
+    """
+    require_columns(
+        swr_intervals, ["SWR_event", "start_time", "end_time"], "the SWR intervals"
+    )
+    experiences = prepare_port_experiences(port_experiences)
+    swrs = swr_intervals.sort_values("start_time", kind="stable").reset_index(drop=True)
+    visit = well_visit_index(
+        swrs["start_time"].to_numpy(dtype=float),
+        experiences["arrival_time"].to_numpy(dtype=float),
+        experiences["departure_time"].to_numpy(dtype=float),
+    )
+    lfp = swrs.loc[visit >= 0].assign(**{sf.UNIT: visit[visit >= 0]})
+    lfp = lfp.reset_index(drop=True)
+    only, only_counts = swr_without_non_local(lfp, non_local_events, dropped_windows)
+
+    def named(frame: pd.DataFrame) -> pd.DataFrame:
+        return frame.rename(
+            columns={
+                "SWR_event": "event_id",
+                "start_time": "event_start_s",
+                "end_time": "event_end_s",
+            }
+        )[["event_id", "event_start_s", "event_end_s", sf.UNIT]]
+
+    counts = {
+        "n_swr": int(len(swrs)),
+        "n_swr_start_outside_visit": int((visit < 0).sum()),
+        "n_lfp": int(len(lfp)),
+        **only_counts,
+    }
+    return {"E_lfp": named(lfp), "E_lfp_only": named(only)}, counts
+
+
+# --- The day ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EpochInputs:
+    """What the rows and event sets of one epoch are made from.
+
+    Attributes
+    ----------
+    session : (animal, session_date, epoch)
+    time, head_speed : NDArray, shape (n_time,)
+        The epoch's time axis (s) and head speed (cm/s).
+    port_experiences : pd.DataFrame
+    excluded_intervals : pd.DataFrame
+    visits : pd.DataFrame
+        As :func:`epoch_rows` takes them.
+    content_rows : pd.DataFrame
+        The epoch's content rows of both kinds, as :func:`nonlocal_event_sets`
+        takes them.
+    swr_intervals, non_local_events, dropped_windows : pd.DataFrame
+        As :func:`lfp_event_sets` takes them.
+    """
+
+    session: tuple[str, str, str]
+    time: NDArray
+    head_speed: NDArray
+    port_experiences: pd.DataFrame
+    excluded_intervals: pd.DataFrame
+    visits: pd.DataFrame
+    content_rows: pd.DataFrame
+    swr_intervals: pd.DataFrame
+    non_local_events: pd.DataFrame
+    dropped_windows: pd.DataFrame
+
+
+@dataclass(frozen=True)
+class DayRows:
+    """One recording day's rows, counts, cells and event sets.
+
+    Attributes
+    ----------
+    cells : pd.DataFrame
+        :func:`day_cells`; row ``j`` is column ``j`` of ``counts``.
+    rows : pd.DataFrame
+        Every epoch's rows (:func:`epoch_rows`), stacked in the order given.
+    counts : NDArray, shape (n_rows, n_cells)
+        Each cell's spikes on each row (:func:`spike_counts`).
+    events : dict of str to pd.DataFrame
+        Each of :data:`EVENT_SETS` over the day's epochs, with the session
+        columns.
+    left_out : dict
+        Session key -> :func:`epoch_rows`' counts.
+    event_counts : dict
+        Session key -> the events of each set and :func:`lfp_event_sets`'
+        counts.
+    """
+
+    cells: pd.DataFrame
+    rows: pd.DataFrame
+    counts: NDArray
+    events: dict[str, pd.DataFrame]
+    left_out: dict = field(default_factory=dict)
+    event_counts: dict = field(default_factory=dict)
+
+
+def day_rows(
+    units: pd.DataFrame,
+    epochs: Sequence[EpochInputs],
+    *,
+    half_width_s: float = KERNEL_HALF_WIDTH_S,
+    immobility_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+) -> DayRows:
+    """A recording day's rows, spike counts and event sets.
+
+    Parameters
+    ----------
+    units : pd.DataFrame
+        The day's units, as :func:`day_cells` takes them.
+    epochs : sequence of EpochInputs
+        The day's analyzed epochs, in time order.
+    half_width_s, immobility_threshold : float
+        As :func:`epoch_rows` takes them.
+
+    Returns
+    -------
+    DayRows
+
+    Raises
+    ------
+    ValueError
+        If an epoch is given twice or its content rows hold another session.
+    """
+    cells = day_cells(units)
+    spikes = list(units["spike_times"])
+    sessions = [tuple(e.session) for e in epochs]
+    if len(set(sessions)) != len(sessions):
+        raise ValueError("an epoch is given twice")
+    all_rows, all_counts, left_out, event_counts = [], [], {}, {}
+    sets: dict[str, list[pd.DataFrame]] = {name: [] for name in EVENT_SETS}
+    for epoch in epochs:
+        key = tuple(epoch.session)
+        rows, left_out[key] = epoch_rows(
+            key,
+            epoch.time,
+            epoch.head_speed,
+            epoch.port_experiences,
+            epoch.excluded_intervals,
+            epoch.visits,
+            half_width_s=half_width_s,
+            immobility_threshold=immobility_threshold,
+        )
+        all_rows.append(rows)
+        all_counts.append(spike_counts(spikes, epoch.time, rows["bin"].to_numpy()))
+
+        content = epoch.content_rows
+        other = content[list(SESSION_COLUMNS)].astype(str).drop_duplicates()
+        if len(other) and set(other.itertuples(index=False)) != {key}:
+            raise ValueError(
+                f"the content rows of {'/'.join(key)} hold another session"
+            )
+        nonlocal_sets = nonlocal_event_sets(content)
+        lfp_sets, counts = lfp_event_sets(
+            epoch.swr_intervals,
+            epoch.non_local_events,
+            epoch.dropped_windows,
+            epoch.port_experiences,
+        )
+        session = dict(zip(SESSION_COLUMNS, key, strict=True))
+        lfp_sets = {
+            name: frame.assign(**session)[[*SESSION_COLUMNS, *frame.columns]]
+            for name, frame in lfp_sets.items()
+        }
+        for name, frame in {**nonlocal_sets, **lfp_sets}.items():
+            sets[name].append(frame)
+        event_counts[key] = {
+            **{f"n_{name}": int(len(frame)) for name, frame in nonlocal_sets.items()},
+            **counts,
+            "n_E_lfp_only": int(len(lfp_sets["E_lfp_only"])),
+        }
+    return DayRows(
+        cells=cells,
+        rows=pd.concat(all_rows, ignore_index=True),
+        counts=np.vstack(all_counts),
+        events={
+            name: pd.concat(frames, ignore_index=True) for name, frames in sets.items()
+        },
+        left_out=left_out,
+        event_counts=event_counts,
+    )

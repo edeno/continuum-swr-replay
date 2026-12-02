@@ -57,7 +57,7 @@ reported as a plain edge rather than as an ``ImportError`` from a cycle:
   reads them.
 - ``replay_models_subpackages_import_no_other``: inside
   ``analysis.replay_models`` the subpackages ``rate``, ``content``,
-  ``coupling`` and ``choice`` (:data:`REPLAY_MODELS_SUBPACKAGES`) do not
+  ``coupling``, ``choice`` and ``mpfc`` (:data:`REPLAY_MODELS_SUBPACKAGES`) do not
   import one another.
 - ``replay_models_top_level_imports_no_subpackage``: a module at the top level
   of ``analysis.replay_models`` (the ladders, the per-bin design, the fitters,
@@ -122,7 +122,7 @@ DATA_FLOW_RANK = {
 }
 
 #: The ``analysis.replay_models`` subpackages; none imports another.
-REPLAY_MODELS_SUBPACKAGES = frozenset({"rate", "content", "coupling", "choice"})
+REPLAY_MODELS_SUBPACKAGES = frozenset({"rate", "content", "coupling", "choice", "mpfc"})
 
 
 def package_graph(root: Path = SRC) -> dict[str, set[str]]:

@@ -1,0 +1,368 @@
+"""The rows, cells and event sets of the mPFC series, on hand-made tables."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from tests.analysis.replay_models.content.content_tables import (
+    event_arm_rows,
+    port_experiences,
+    visit_table,
+)
+from tests.support._event_history_simulation import session_tables
+
+KEY = ("a1", "20200101", "02_r1")
+KEY2 = ("a1", "20200101", "04_r2")
+
+
+# --- cells -------------------------------------------------------------------------
+
+
+def _units() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "sort_group_id": [3, 3, 7],
+            "unit_id": [0, 2, 1],
+            "spike_times": [
+                np.array([0.1, 0.2, 1.2]),
+                np.array([], dtype=float),
+                np.array([1.6, 1.7, 1.8]),
+            ],
+        }
+    )
+
+
+def test_a_cells_id_is_its_place_in_the_days_list():
+    cells = mr.day_cells(_units())
+    assert cells[mr.CELL].tolist() == [0, 1, 2]
+    assert cells["sort_group_id"].tolist() == [3, 3, 7]
+    assert cells["unit_id"].tolist() == [0, 2, 1]
+    # a cell with no spike in the day keeps its place
+    assert cells["n_spikes_day"].tolist() == [3, 0, 3]
+
+
+def test_a_unit_listed_twice_is_refused():
+    units = _units()
+    units.loc[2, ["sort_group_id", "unit_id"]] = [3, 0]
+    with pytest.raises(ValueError, match="twice"):
+        mr.day_cells(units)
+
+
+# --- spike counts --------------------------------------------------------------------
+
+
+def test_spike_counts_per_row_with_a_silent_cell():
+    time = np.array([0.0, 0.5, 1.0, 1.5])
+    counts = mr.spike_counts(list(_units()["spike_times"]), time, np.array([0, 2, 3]))
+    # bin 3 is [1.5, 2.0): the last bin ends one step after its left edge
+    np.testing.assert_array_equal(counts, [[2, 0, 0], [1, 0, 0], [0, 0, 3]])
+    assert counts.dtype == np.uint8
+
+
+def test_spike_counts_take_a_wider_dtype_when_a_bin_holds_many_spikes():
+    time = np.array([0.0, 1.0])
+    counts = mr.spike_counts([np.linspace(0.0, 0.9, 300)], time, np.array([0]))
+    assert counts.dtype == np.uint16
+    assert int(counts[0, 0]) == 300
+
+
+# --- rows ----------------------------------------------------------------------------
+
+
+def _experiences() -> pd.DataFrame:
+    # visit 0 at well 2 from 1.0 to 2.0, rewarded, pump at 1.5; visit 1 at well
+    # 4 from 3.0 to 4.5, an omission (known at 3.5)
+    return port_experiences(
+        [2, 4], np.array([True, False]), gap_s=2.0, dwell_s=[1.0, 1.5]
+    )
+
+
+def _axis():
+    time = np.arange(0.0, 6.0, 0.5)  # 12 bins of 0.5 s
+    speed = np.full(time.size, 1.0)
+    speed[time == 3.5] = 10.0  # moving
+    excluded = pd.DataFrame({"start_time": [1.7], "end_time": [1.8]})
+    return time, speed, excluded
+
+
+def test_rows_are_the_immobile_in_visit_bins_whose_kernel_avoids_excluded_time():
+    time, speed, excluded = _axis()
+    pe = _experiences()
+    rows, left_out = mr.epoch_rows(
+        KEY, time, speed, pe, excluded, visit_table(KEY, pe), half_width_s=0.25
+    )
+    # 1.0 in visit 0; 1.5 reaches [1.7, 1.8] within 0.25 s; 2.0 is the final
+    # poke-out (outside); 3.5 moves
+    assert rows["bin_start_s"].tolist() == [1.0, 3.0, 4.0]
+    assert rows["bin"].tolist() == [2, 6, 8]
+    assert rows[sf.UNIT].tolist() == [0, 1, 1]
+    assert left_out == {
+        "n_bins": 12,
+        "n_rows": 3,
+        "before_first_visit": 2,
+        "between_visits": 2,
+        "after_last_visit": 3,
+        "not_immobile": 1,
+        "kernel_reaches_excluded": 1,
+        "rows_without_visit_covariates": 0,
+        "visits_without_visit_covariates": 0,
+    }
+    assert set(rows[["animal", "session_date", "epoch"]].itertuples(index=False)) == {
+        KEY
+    }
+
+
+def test_the_kernel_half_width_is_a_parameter():
+    time, speed, excluded = _axis()
+    pe = _experiences()
+    rows, left_out = mr.epoch_rows(
+        KEY, time, speed, pe, excluded, visit_table(KEY, pe), half_width_s=0.1
+    )
+    assert rows["bin_start_s"].tolist() == [1.0, 1.5, 3.0, 4.0]
+    assert left_out["kernel_reaches_excluded"] == 0
+
+
+def test_rows_carry_the_rate_series_visit_covariates():
+    time, speed, excluded = _axis()
+    pe = _experiences()
+    rows, _ = mr.epoch_rows(
+        KEY, time, speed, pe, excluded, visit_table(KEY, pe), half_width_s=0.1
+    )
+    # the clocks at the bin center, as the rate series' bins
+    np.testing.assert_allclose(rows[sf.ARRIVAL], [0.25, 0.75, 0.25, 1.25])
+    np.testing.assert_allclose(rows[sf.LEAVING], [0.75, 0.25, 1.25, 0.25])
+    # rew from the pump onset at 1.5 (the bin's left edge at or after it)
+    assert rows[sf.REWARD].tolist() == [0.0, 1.0, 0.0, 0.0]
+    assert rows[sf.VISIT_REWARDED].tolist() == [1.0, 1.0, 0.0, 0.0]
+    assert rows[sf.WELL].tolist() == [2, 2, 4, 4]
+    assert rows[sf.TRIAL].tolist() == [0.0, 0.0, 1.0, 1.0]
+    assert rows[sf.PAST_OUTCOME_COLUMNS[0]].tolist() == [0.0, 0.0, 0.5, 0.5]
+    # the visit table's columns, joined on the visit
+    assert rows[vc.SINCE_PATCH_SWITCH].tolist() == [0, 0, 0, 0]
+    assert rows[vc.VALUE].tolist() == [0.5] * 4
+    np.testing.assert_allclose(rows["bin_end_s"] - rows["bin_start_s"], 0.5)
+
+
+def test_a_visit_without_a_visit_table_row_keeps_its_rows_with_missing_covariates():
+    time, speed, excluded = _axis()
+    pe = _experiences()
+    visits = visit_table(KEY, pe).iloc[[0]]
+    rows, left_out = mr.epoch_rows(KEY, time, speed, pe, excluded, visits)
+    assert rows[sf.UNIT].tolist() == [0, 1, 1]
+    assert rows[vc.VALUE].isna().tolist() == [False, True, True]
+    assert left_out["rows_without_visit_covariates"] == 2
+    assert left_out["visits_without_visit_covariates"] == 1
+
+
+def test_a_bin_without_a_speed_is_not_immobile():
+    time, speed, excluded = _axis()
+    speed[time == 4.0] = np.nan
+    pe = _experiences()
+    rows, left_out = mr.epoch_rows(KEY, time, speed, pe, excluded, visit_table(KEY, pe))
+    assert rows["bin_start_s"].tolist() == [1.0, 3.0]
+    assert left_out["not_immobile"] == 2
+
+
+# --- the non-local event sets ----------------------------------------------------------
+
+
+def _nonlocal_session():
+    """Three visits, six events: one on the first poke-in of visit 0 (the rate
+    design does not count it), one across visit 0's final poke-out."""
+    events = [
+        (10.0, 10.05, False, 0),  # on the stop's first sample: left out
+        (10.5, 10.6, True, 0),
+        (11.0, 11.1, False, 0),
+        (11.95, 12.1, True, 0),  # across the final poke-out at 12.0
+        (21.0, 21.2, False, 1),
+        (30.5, 30.55, True, 2),
+    ]
+    s = session_tables(
+        KEY, [10.0, 20.0, 30.0], [12.0, 22.0, 31.0], [True, False, True], events
+    )
+    pe = s.port_experiences.copy()
+    pe.loc[0, ["reward_on_time", "outcome_known_time"]] = 10.3
+    pe.loc[2, ["reward_on_time", "outcome_known_time"]] = 30.7
+    listed = [(v, start, end - start, swr) for start, end, swr, v in events]
+    wells = pe["port"].astype(int).tolist()
+    table = event_arm_rows(KEY, wells, pe["is_reward"].to_numpy(bool), pe, listed)
+    # the current arm (the visit's well's arm) holds 0.6 of each event, the
+    # other eight arms 0.05 each
+    current = table["candidate_arm"] == table["occupancy_well_arm"]
+    table["arm_fraction"] = np.where(current, 0.6, 0.05)
+    cohort = cs.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
+    kept = []
+    for kind in ("SWR", "No SWR"):
+        starts = vr.not_at_risk_starts(
+            s.stop_table,
+            s.events,
+            pe,
+            kind=kind,
+            excluded_intervals=s.excluded_intervals,
+        )
+        rows, _ = cs.leave_out_not_at_risk(cohort.kind_rows(kind), {KEY: starts})
+        kept.append(rows[KEY])
+    return s, pe, pd.concat(kept, ignore_index=True)
+
+
+def test_the_nonlocal_sets_are_the_rate_series_events():
+    s, pe, content = _nonlocal_session()
+    sets = mr.nonlocal_event_sets(content)
+    assert sets["E_swr"]["event_id"].tolist() == [2, 4, 6]
+    assert sets["E_noswr"]["event_id"].tolist() == [3, 5]
+    assert sets["E_nonlocal"]["event_id"].tolist() == [2, 3, 4, 5, 6]
+    np.testing.assert_allclose(sets["E_swr"]["event_start_s"], [10.5, 11.95, 30.5])
+    np.testing.assert_allclose(sets["E_swr"]["event_end_s"], [10.6, 12.1, 30.55])
+    assert sets["E_swr"]["visit_context"].tolist() == [
+        "in_visit",
+        "spans_visit_end",
+        "in_visit",
+    ]
+    for set_name, kind in (("E_swr", "SWR"), ("E_noswr", "No SWR")):
+        rate = vr.cohort_rows(
+            s.stop_table,
+            s.events,
+            pe,
+            kind=kind,
+            excluded_intervals=s.excluded_intervals,
+        )
+        bins = rate.rows
+        # each event of the set is a start the rate series counts, in its bin
+        start = sets[set_name]["event_start_s"].to_numpy()
+        at = np.searchsorted(bins["bin_end_s"].to_numpy(), start, side="left")
+        assert (bins["bin_start_s"].to_numpy()[at] < start).all()
+        counted = np.bincount(at, minlength=len(bins))
+        np.testing.assert_array_equal(counted, bins["count"].to_numpy())
+        assert len(start) == rate.counts["events_selected"]
+
+
+def test_the_event_weights_are_the_content_and_rate_series_values():
+    _, _, content = _nonlocal_session()
+    sets = mr.nonlocal_event_sets(content)
+    swr, noswr = sets["E_swr"], sets["E_noswr"]
+    np.testing.assert_allclose(swr["cur"], 0.6)
+    np.testing.assert_allclose(noswr["cur"], 0.6)
+    # rew at the start: pump of visit 0 at 10.3, of visit 2 at 30.7
+    assert swr["rew"].tolist() == [1.0, 1.0, 0.0]
+    assert noswr["rew"].tolist() == [1.0, 0.0]
+    # len: log duration less the median log duration of all six events (0.1 s)
+    np.testing.assert_allclose(
+        swr["len"], np.log(np.array([0.1, 0.15, 0.05]) / 0.1), atol=1e-6
+    )
+    np.testing.assert_allclose(
+        noswr["len"], np.log(np.array([0.1, 0.2]) / 0.1), atol=1e-6
+    )
+
+
+def test_an_event_without_its_current_arm_row_is_refused():
+    _, _, content = _nonlocal_session()
+    content = content[~((content["event_id"] == 3) & (content["role"] == "current"))]
+    with pytest.raises(ValueError, match="current"):
+        mr.nonlocal_event_sets(content)
+
+
+# --- the LFP event sets ------------------------------------------------------------------
+
+
+def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event():
+    pe = _experiences()  # visits [1.0, 2.0) and [3.0, 4.5)
+    swrs = pd.DataFrame(
+        {
+            "SWR_event": [1, 2, 3, 4, 5, 6],
+            "start_time": [0.9, 1.2, 1.6, 1.95, 2.5, 3.2],
+            "end_time": [1.05, 1.3, 1.7, 2.05, 2.6, 3.3],
+        }
+    )
+    non_local = pd.DataFrame({"start_time": [1.25, 2.55], "end_time": [1.4, 2.7]})
+    dropped = pd.DataFrame({"start_time": [3.25], "end_time": [3.35]})
+    sets, counts = mr.lfp_event_sets(swrs, non_local, dropped, pe)
+    # 1 starts before the first poke-in, 5 between the visits; 4 starts
+    # before the final poke-out at 2.0
+    assert sets["E_lfp"]["event_id"].tolist() == [2, 3, 4, 6]
+    np.testing.assert_allclose(sets["E_lfp"]["event_start_s"], [1.2, 1.6, 1.95, 3.2])
+    # 2 overlaps a non-local event; 6 overlaps a dropped window (unknown)
+    assert sets["E_lfp_only"]["event_id"].tolist() == [3, 4]
+    assert sets["E_lfp"][sf.UNIT].tolist() == [0, 0, 0, 1]
+    assert counts == {
+        "n_swr": 6,
+        "n_swr_start_outside_visit": 2,
+        "n_lfp": 4,
+        "n_swr_with_non_local": 1,
+        "n_swr_no_non_local": 2,
+        "n_swr_no_non_local_unknown": 1,
+    }
+
+
+# --- the day -------------------------------------------------------------------------------
+
+
+def _epoch(key, pe, time, speed, excluded, content, swrs):
+    return mr.EpochInputs(
+        session=key,
+        time=time,
+        head_speed=speed,
+        port_experiences=pe,
+        excluded_intervals=excluded,
+        visits=visit_table(key, pe),
+        content_rows=content,
+        swr_intervals=swrs,
+        non_local_events=pd.DataFrame(
+            {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
+        ),
+        dropped_windows=pd.DataFrame(
+            {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
+        ),
+    )
+
+
+def test_the_day_stacks_its_epochs_and_keeps_a_cell_silent_in_one():
+    time, speed, excluded = _axis()
+    pe = _experiences()
+    _, _, content = _nonlocal_session()
+    # the second epoch: the same layout 100 s later
+    pe2 = pe.copy()
+    for column in (
+        "arrival_time",
+        "departure_time",
+        "reward_on_time",
+        "outcome_known_time",
+    ):
+        pe2[column] = pe2[column] + 100.0
+    swrs = pd.DataFrame({"SWR_event": [1], "start_time": [1.2], "end_time": [1.3]})
+    swrs2 = swrs.assign(start_time=101.2, end_time=101.3)
+    content2 = content.assign(
+        epoch=KEY2[2],
+        event_start_s=content["event_start_s"] + 100.0,
+        event_end_s=content["event_end_s"] + 100.0,
+    )
+    units = pd.DataFrame(
+        {
+            "sort_group_id": [1, 1],
+            "unit_id": [0, 1],
+            # cell 1 fires only in the first epoch
+            "spike_times": [np.array([1.1, 101.1, 101.2]), np.array([1.2, 3.1, 3.2])],
+        }
+    )
+    day = mr.day_rows(
+        units,
+        [
+            _epoch(KEY, pe, time, speed, excluded, content, swrs),
+            _epoch(KEY2, pe2, time + 100.0, speed, excluded + 100.0, content2, swrs2),
+        ],
+    )
+    assert day.counts.shape == (len(day.rows), 2)
+    assert day.rows["epoch"].tolist() == ["02_r1"] * 3 + ["04_r2"] * 3
+    assert day.cells[mr.CELL].tolist() == [0, 1]
+    np.testing.assert_array_equal(day.counts[:, 0], [1, 0, 0, 2, 0, 0])
+    np.testing.assert_array_equal(day.counts[:, 1], [1, 2, 0, 0, 0, 0])
+    assert day.left_out[KEY]["n_rows"] == 3
+    assert day.events["E_lfp"]["epoch"].tolist() == ["02_r1", "04_r2"]
+    assert len(day.events["E_swr"]) == 6
+    assert set(day.events) == set(mr.EVENT_SETS)
