@@ -576,6 +576,51 @@ def test_a_grid_on_a_subset_ends_at_the_pooled_optimum():
     assert subset.score == pytest.approx(full.score, rel=1e-10)
 
 
+@pytest.mark.parametrize("own", [False, True])
+def test_the_initial_start_ends_at_the_grids_optimum(own):
+    X, Y, offset, blocks, Z = _day(23, n_responses=6, own=own)
+    kw = {"own_block": _own(Z), "n_own": N_OWN} if own else {}
+    grid = select_response_penalties(Poisson(), X, Y, offset, blocks, **kw)
+    initial = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, **kw, start=responses.INITIAL_START
+    )
+    assert initial.n_grid_points == 0
+    np.testing.assert_allclose(initial.rho, grid.rho, rtol=0, atol=1e-6)
+    np.testing.assert_array_equal(initial.in_null_space, grid.in_null_space)
+    assert initial.score == pytest.approx(grid.score, rel=1e-10)
+
+
+def test_the_initial_start_is_where_the_mean_share_crosses_its_target():
+    X, Y, offset, blocks, Z = _day(24, n_responses=4)
+    P = X.shape[1] + N_OWN
+
+    @in_float64
+    def start():
+        prepared = responses._Responses(
+            Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, None, True
+        )
+        return responses._initial_penalties(prepared, {})
+
+    rho = start()
+    # the pooled diagonal of D_b' W_b D_b at each response's intercept-only fit
+    xx = np.zeros(P)
+    for b in range(Y.shape[0]):
+        mu = np.exp(offset) * Y[b].sum() / np.exp(offset).sum()
+        D = np.hstack([X, Z[b]])
+        xx += (D**2).T @ mu / Y.shape[0]
+    columns = np.concatenate([block.columns for block in blocks])
+
+    def share(shift):
+        s = np.zeros(P)
+        for block, r in zip(blocks, rho + shift, strict=True):
+            s[block.columns] += np.exp(r) * np.diag(block.S)
+        use = columns[s[columns] > 0]
+        return np.mean(xx[use] / (xx[use] + s[use]))
+
+    # mgcv's rule: the last scaling by 10 leaves the share just above 0.4
+    assert share(0.0) >= responses.INITIAL_SHARE > share(np.log(10.0))
+
+
 # --- Inactive rows and columns of one response ---------------------------------
 
 

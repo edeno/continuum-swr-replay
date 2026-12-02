@@ -122,6 +122,7 @@ from continuum_swr_replay.analysis.regression.pspline import (
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.responses import (
+    INITIAL_START,
     Inactive,
     KeptChunks,
     fit_responses,
@@ -1518,6 +1519,7 @@ def fit_day(
     log_penalties: Mapping[str, float] | None = None,
     parent: DayFit | None = None,
     grid_subset: int | None = GRID_SUBSET,
+    first_start: str = INITIAL_START,
     response_chunk: int | None = None,
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
@@ -1556,6 +1558,12 @@ def fit_day(
         order is the order of a day's fits).
     grid_subset : int or None
         The cells the grid is evaluated on; None: every cell.
+    first_start : {"grid", "initial"}
+        Without a parent or a warm start: mgcv's starting values pooled
+        over the cells (``responses.INITIAL_START``, ``"initial start"``;
+        the default: on the synthetic reference cases it reaches the grid
+        search's optimum with 5 to 23 fits against 30 to 330), or the grid
+        (``grid_subset``).
     response_chunk, row_chunk : int, optional
         As ``responses.fit_responses``.
     keep : KeptChunks, optional
@@ -1659,6 +1667,10 @@ def fit_day(
         else:
             held_map = {j: float(rho0[j]) for j in np.flatnonzero(held)}
             start = rho0 if started else None
+            if start is None and first_start == INITIAL_START:
+                start, search_start = INITIAL_START, "initial start"
+            elif first_start not in ("grid", INITIAL_START):
+                raise ValueError(f"first_start must be 'grid' or {INITIAL_START!r}")
             pooled = select_response_penalties(
                 lik,
                 design.X,

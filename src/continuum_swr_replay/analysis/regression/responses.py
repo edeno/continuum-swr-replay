@@ -73,6 +73,7 @@ import numpy as np
 from . import newton
 from .constants import (
     IDENTIFIABILITY_TOL,
+    LOG_PENALTY_BOUNDS,
     MAX_STEP_LENGTH,
     NULL_SPACE_EDF_TOL,
     REML_GRID_CENTER,
@@ -121,6 +122,7 @@ __all__ = [
     "PooledResponseFit",
     "ResponseFits",
     "fit_responses",
+    "INITIAL_START",
     "grid_responses",
     "select_response_penalties",
 ]
@@ -1481,6 +1483,117 @@ class _ResponseEvaluator:
         return f"response {index}"
 
 
+#: ``select_response_penalties(start=INITIAL_START)``: start the search at
+#: :func:`_initial_penalties`, without a grid.
+INITIAL_START = "initial"
+#: mgcv's target of the mean ``xx / (xx + s)`` over the penalized columns
+#: (``initial.sp``).
+INITIAL_SHARE = 0.4
+
+
+def _own_grams(o: _Responses) -> tuple[np.ndarray, np.ndarray]:
+    """Each response's ``Z_b' W_b Z_b`` of its own block as given (not
+    rotated), ``W_b`` its weights at its intercept-only fit
+    (:func:`_intercept_weights`), shape ``(B, q, q)``; also returns the mean
+    of the weights over the responses, shape ``(n_rows,)``."""
+    B, q, n = o.n_responses, o.q, o.n_rows
+    grams = np.zeros((B, q, q))
+    total = np.zeros(o.n_pad)
+    indices_all, size = o.chunks(np.arange(B))
+    for indices in indices_all:
+        chunk = o.chunk_of(indices, size)
+        w = _intercept_weights(o.lik, chunk.Y, o.aux_device, chunk.row_weight)
+        k = indices.size
+        total += np.asarray(jnp.sum(w[:k], axis=0))
+        if q:
+            gram = np.asarray(
+                jax.lax.map(lambda zw: (zw[0] * zw[1][:, None]).T @ zw[0], (chunk.Z, w))
+            )[:k]
+            if o.Q_own is not None:  # back from the eigenbasis: Q G Q'
+                gram = o.Q_own @ gram @ o.Q_own.T
+            grams[indices] = gram
+    return grams, total[:n] / B
+
+
+def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
+    """Each response's working weights at its intercept-only fit on its rows
+    of weight above zero, 0 elsewhere, shape ``(c, n_pad)``: the Poisson's
+    mean ``exp(aux) sum(y) / sum(exp(aux))``, the Bernoulli's ``p (1 - p)``
+    with ``p`` the mean of ``y``."""
+    W = jnp.broadcast_to(weight, Y.shape)
+    if isinstance(lik, Poisson):
+        exposure = W * jnp.exp(aux)[None, :]
+        rate = jnp.sum(W * Y, axis=1) / jnp.sum(exposure, axis=1)
+        return rate[:, None] * exposure
+    p = jnp.sum(W * Y, axis=1) / jnp.sum(W, axis=1)
+    return (p * (1.0 - p))[:, None] * W
+
+
+def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
+    """mgcv's starting log penalties (``initial.sp``, as ``initial.spg``
+    calls it on the weighted design), pooled over the responses.
+
+    With ``xx_j`` the mean over the responses of the diagonal of
+    ``D_b' W_b D_b`` (``D_b = [X | Z_b]`` as given, ``W_b`` the working
+    weights of response ``b``'s intercept-only fit), block ``i``'s penalty is
+    ``mean(xx_j) / mean(S_i,jj)`` over its penalized columns (those whose row,
+    column and diagonal of ``|S_i|`` exceed ``eps^0.8 max|S_i|``); then every
+    free block's penalty is multiplied by 10 while the mean over the
+    penalized columns of ``xx_j / (xx_j + s_j)`` (``s_j`` the summed
+    ``penalty S_i,jj``) is above :data:`INITIAL_SHARE`, and divided by 10
+    while it is below. A held block keeps its penalty ``exp(held)``. Our
+    penalty ``exp(rho) S`` and mgcv's ``sp S`` enter the Hessian alike
+    (``X'WX + exp(rho) S`` against ``2 (X'WX + sp S)``), so ``rho = log(sp)``,
+    clipped to ``LOG_PENALTY_BOUNDS``.
+
+    Returns
+    -------
+    np.ndarray, shape (m,)
+    """
+    grams, w_mean = _own_grams(o)
+    xx_shared = (o.X_given**2).T @ w_mean
+    xx_own = np.einsum("bjj->j", grams) / o.n_responses
+    xx = np.r_[xx_shared, xx_own]
+    m, P = len(o.blocks), o.n_columns
+    sp = np.zeros(m)
+    s_fixed, s_free = np.zeros(P), np.zeros(P)
+    penalized = np.zeros(P, dtype=bool)
+    for i, block in enumerate(o.blocks):
+        S = np.abs(block.S)
+        threshold = np.finfo(float).eps ** 0.8 * S.max()
+        ind = (S.mean(axis=1) > threshold) & (S.mean(axis=0) > threshold)
+        ind &= np.diag(S) > threshold
+        diagonal = np.diag(block.S)
+        columns = block.columns
+        penalized[columns] |= ind
+        if i in held:
+            sp[i] = np.exp(held[i])
+            s_fixed[columns] += sp[i] * diagonal
+            continue
+        size_s = np.mean(diagonal[ind])
+        if not size_s > 0:
+            raise ValueError(f"block {i}: its penalty's diagonal is not positive")
+        sp[i] = np.mean(xx[columns][ind]) / size_s
+        s_free[columns] += sp[i] * diagonal
+    use = (s_fixed + s_free > 0) & penalized & (xx > 0)
+    free = np.array([i not in held for i in range(m)])
+    scale = 1.0
+
+    def share(scale: float) -> float:
+        ss = s_fixed[use] + scale * s_free[use]
+        return float(np.mean(xx[use] / (xx[use] + ss)))
+
+    if use.any() and free.any():
+        while share(scale) > INITIAL_SHARE:
+            scale *= 10.0
+        while share(scale) < INITIAL_SHARE:
+            scale /= 10.0
+    sp[free] *= scale
+    lo, hi = LOG_PENALTY_BOUNDS
+    with np.errstate(divide="ignore"):
+        return np.clip(np.log(sp), lo, hi)
+
+
 def grid_responses(Y: Any, indices: np.ndarray, n: int) -> np.ndarray:
     """``n`` of the responses ``indices`` spread over their totals: the
     positions (in ``indices``) of the responses at ``n`` evenly spaced ranks
@@ -1570,7 +1683,7 @@ def select_response_penalties(
     own_block: OwnBlock | None = None,
     n_own: int = 0,
     held: dict[int, float] | None = None,
-    start: Sequence[float] | None = None,
+    start: Sequence[float] | str | None = None,
     response_chunk: int | None = None,
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
@@ -1604,8 +1717,11 @@ def select_response_penalties(
         once for the screen, the grid and the search (``keep``).
     held : mapping of int to float, optional
         Block index -> its fixed log penalty; at least one block stays free.
-    start : sequence of float, length m, optional
-        Where the screen and Newton start, without the grid.
+    start : sequence of float, length m, or ``"initial"``, optional
+        Where the screen and Newton start, without the grid;
+        ``"initial"`` (:data:`INITIAL_START`): at
+        :func:`_initial_penalties`, mgcv's starting values pooled over the
+        responses.
     grid_subset : int, optional
         Without a start, evaluate the grid on at most this many of the
         responses in the choice (:func:`grid_responses`: spread over their
@@ -1646,8 +1762,13 @@ def select_response_penalties(
     )
     m = len(blocks)
     free = _held_blocks(held, m)
+    initial = isinstance(start, str)
+    if initial and start != INITIAL_START:
+        raise ValueError(f"start must be log penalties or {INITIAL_START!r}")
     if start is None:
         reference = np.full(m, REML_GRID_CENTER)
+    elif initial:
+        reference = _initial_penalties(responses, held or {})
     else:
         reference = _check_rho(start, m, "start log penalties")
     for j, value in (held or {}).items():

@@ -488,21 +488,24 @@ def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
     )
 
 
-def test_a_parent_start_and_a_grid_on_a_subset_end_at_the_grids_optimum():
+def test_every_start_of_the_search_ends_at_the_grids_optimum():
     f = md.bump(0.05, 0.04, 0.8)
     day = _planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=8)
     prepared = ms.prepare_day(day)
-    parent = ms.fit_day("Q-lfp on B0", prepared, grid_subset=None)
-    grid = ms.fit_day("Q-control on B0", prepared, grid_subset=None)
+    parent = ms.fit_day("Q-lfp on B0", prepared, grid_subset=None, first_start="grid")
+    grid = ms.fit_day("Q-control on B0", prepared, grid_subset=None, first_start="grid")
     started = ms.fit_day("Q-control on B0", prepared, parent=parent)
-    subset = ms.fit_day("Q-control on B0", prepared, grid_subset=3)
-    assert (grid.search, started.search, subset.search) == (
+    subset = ms.fit_day("Q-control on B0", prepared, grid_subset=3, first_start="grid")
+    # the default without a parent: the starting values of mgcv's rule
+    initial = ms.fit_day("Q-control on B0", prepared)
+    assert (grid.search, started.search, subset.search, initial.search) == (
         "grid",
         "parent start",
         "grid on a subset",
+        "initial start",
     )
     assert subset.grid_cells.size == 3 and grid.grid_cells.size == 8
-    for other in (started, subset):
+    for other in (started, subset, initial):
         np.testing.assert_allclose(other.rho, grid.rho, rtol=0, atol=1e-5)
         np.testing.assert_allclose(
             other.beta, grid.beta, rtol=0, atol=1e-6 * np.abs(grid.beta).max()
