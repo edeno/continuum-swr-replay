@@ -948,6 +948,156 @@ is how a cell with no spike in one epoch is fitted: that epoch's baseline would 
 minus infinity, and in that limit the epoch's rows carry nothing for the cell's other
 coefficients.
 
+### The interleaved search
+
+`select_response_penalties(..., search="interleaved")` (and `fit_day(...,
+search="interleaved")`; the default of both stays the nested search) reaches the nested
+search's optimum with fewer passes over the rows. It is mgcv's `bam` iteration
+(`bgam.fitd` with `Sl.fitChol`, `discrete = TRUE`) summed over the responses
+(`interleaved.py`), then the nested search from its answer:
+
+1. The screen at the reference point (mgcv's starting values when no start is given) as
+   for the nested search: the same responses are set aside, and each kept response's fit
+   there is its first coefficients.
+2. Each iteration moves every response to the coefficients the last iteration proposed,
+   halved until its penalized objective at the current log penalties does not rise
+   (`bgam.fitd`'s step control), and makes ONE pass over the rows: each response's
+   `H_b = D_b' W_b D_b` and score `g_b` at its coefficients (the pass of a Newton
+   iteration), and its penalized deviance.
+3. Converged when, after the second iteration, every response's penalized deviance
+   changed by less than `epsilon (0.1 + |dev|)` (`epsilon = 1e-7`, `gam.control`'s).
+4. From the small matrices only (each response's `A = H_b + S`, factored by Cholesky,
+   `vmap`-ed over a chunk's responses in one compiled kernel), the step proposed by the
+   last iteration is applied to the log penalties and halved while `grad . step` exceeds
+   `1e-7` of the summed deviance; there each response's working solution
+   `A^-1 (H_b beta_b + g_b)` is the next proposal, and the gradient and Hessian of the
+   working model's REML score summed over the responses (`-f' b + log|A| - log|S|_+`,
+   halved, the dispersion 1; the weights held fixed) give the next step: eigenvalues made
+   positive and floored at `sqrt(eps)` of the largest, the largest element capped at 4,
+   the directions already converged left out (`|g_j|` and `|H_jj|` at most
+   `sqrt(eps) |crit|`), and also the held blocks, a block held at a bound by a gradient
+   pointing out of it, and a block whose edf is that of its penalty's null space in every
+   kept response (as a converged direction).
+5. Unless `finish=False`: the nested search (`reml._search`) from the iteration's log
+   penalties, each response warm-started from its coefficients, to the nested search's
+   own stopping rule.
+
+What each phase optimizes: the iteration finds the fixed point at which each response's
+coefficients maximize its penalized likelihood and the log penalties make the working
+model's pooled REML score stationary. That is not the Laplace REML optimum: the Laplace
+score also counts how the weights move with the penalties. The finish maximizes the
+pooled Laplace score, so the answer with the finish is the nested search's optimum, to
+its tolerance. What departs from `bgam.fitd`: the log penalties are bounded
+(`LOG_PENALTY_BOUNDS`) and the step is clipped to them; `Sl.fitChol`'s pivoted Cholesky
+(which drops rank-deficient columns) is a plain Cholesky, as in every fit of this fitter
+(the screen refuses a design that is not identified, and a response whose `A` cannot be
+factored stops the iteration); the convergence test is every response's relative change,
+not one deviance's (the same for one response); the first coefficients are the screen's
+fits, not `mustart`.
+
+**When the iteration stops without converging** (`max_iterations = 200`; ten iterations
+in a row without a new smallest relative change, `"no progress"`; a deviance or working
+score that is not finite, or an `A` that cannot be factored, `"failed"`), the nested
+search starts from the reference point with no warm start, exactly where it starts
+without the iteration, and `PooledResponseFit.interleaved.fallback` says why. With
+`finish=False` such a stop raises `PenaltySearchNotConverged`. No such stop was seen on
+the cases below. The record (`InterleavedSearch`) keeps the iterations, the passes, the
+summed deviance, the largest relative change and the log penalties at each iteration,
+the halvings, and the evaluations of the nested search after it.
+
+**Checks** (`tests/analysis/regression/test_interleaved.py`). For one response with no
+own block the answer alone equals `bam(method = "fREML")`'s on the fixtures of
+`scripts/checks/compare_interleaved_to_bam.py`: with `discrete = TRUE` (the same
+iteration; the covariate has 604 values, so the data are not rounded) at
+`epsilon = 1e-10`, log penalty and edf within 5e-9, the linear predictor and its
+standard error within 3e-10; with `discrete = FALSE` `bam` fits by `bgam.fit`, whose
+`fast.REML.fit` stops each working-model search at a gradient of `sqrt(eps)` of the
+score's size, and the two agree within 1e-6 in the log penalty (3e-6 at the default
+`epsilon`). The pooled working gradient and Hessian equal finite differences of the
+working score within 1e-8 (a 1 % error in either trace term fails the test).
+Duplicating every response changes no log penalty beyond 1e-9. With the finish the
+answer equals the nested search from mgcv's start, with and without an own block, with a
+held block and a start, with a response set aside and with a response with inactive rows
+and columns, and on a curve shrunk to its null space (log penalties within 1e-6 off the
+null space, the same null-space state, coefficients within 1e-6 of the largest, the same
+statuses). The iteration's two kernels compile once per chunk shape, not per iteration.
+
+**The answer alone against the exact optimum** (synthetic data; differences, not
+results; `.claude/research/2026-12-02-mpfc-series/interleaved/`, scratch scripts not in
+the repository). The interleaved answer alone against the nested search from mgcv's
+start: the largest difference in the log penalties of the blocks not in the null space,
+in the coefficients (relative to the largest), in the edf of a block, and in the
+readings (each block's part of the linear predictor at 200 rows, or the day's kernel,
+own-history and clock curves at their grid points; the estimate's difference in units of
+the nested fit's standard error, and the standard error's relative difference), over the
+readings of blocks not in the null space; then the null-space blocks.
+
+| case | log penalty | coefficients | edf | reading / SE | SE | null-space blocks |
+|---|---|---|---|---|---|---|
+| two smooths, own block, 7 responses | 4.6e-3 | 6.0e-4 | 2.7e-3 | 4.4e-3 | 8.4e-4 | none |
+| two smooths, 7 responses | 7.8e-3 | 6.0e-4 | 4.5e-3 | 6.5e-3 | 1.4e-3 | none |
+| four blocks, 20 responses | 4.9e-3 | 1.2e-3 | 2.9e-3 | 4.6e-3 | 9.1e-4 | none |
+| one held, from a start | 2.3e-3 | 7.3e-4 | 1.4e-3 | 1.5e-3 | 3.6e-4 | none |
+| a response set aside | 3.3e-3 | 5.9e-5 | 1.9e-3 | 3.0e-3 | 5.4e-4 | none |
+| inactive rows and columns | 1.4e-3 | 3.0e-4 | 5.3e-4 | 9.0e-4 | 1.6e-4 | none |
+| mPFC Q-kinds on B0, 10 cells | 7.6e-3 | 2.5e-4 | 1.2e-2 | 7.5e-3 | 2.4e-3 | none |
+| mPFC Q-content on B0, 10 cells | 7.6e-3 | 3.7e-4 | 1.2e-2 | 7.6e-3 | 2.4e-3 | 2, both found; at 14.2, 14.5 (nested 20) |
+| mPFC B6, 4 cells | 5.2e-2 | 1.6e-2 | 2.6e-2 | 2.6e-2 | 3.7e-2 | 1, not found: at 10.5 (nested 18.8) |
+| mPFC Q-event, 4 cells | 6.6e-2 | 9.9e-3 | 2.2e-2 | 3.0e-2 | 1.3e-1 | 2, both found; at 12.4, 8.7 (nested 20, 16.0) |
+| mPFC Q-kinds on B5, 6 cells | 3.1e-2 | 8.8e-3 | 1.9e-2 | 3.3e-2 | 1.3e-2 | 2, both found; at 14.0, 16.2 (nested 20) |
+| size (b), one A100 | 2.8e-3 | 1.2e-4 | 1.7e-3 | 9.1e-3 (coefficients) | 9.5e-4 (coefficients) | own block, not found: at 13.9, edf 2.18 (nested 20, 2.00) |
+
+The coefficients' difference in the table is over all of them; the coefficients and
+coefficient standard errors at size (b) are over the shared columns (the own block's
+coefficients differ by up to 0.33 of their standard error there, its curve not yet shrunk
+to its null space). On a curve in its null space the readings differ by at most 0.023 on
+the log scale (the mPFC cases). The working-model fixed point sits within about 0.01 (the
+first six cases) to 0.07 of the Laplace optimum in a log penalty, and every reading not
+in a null space within 0.034 of its standard error. A block whose score is flat toward
+the upper bound stops earlier: the deviance stops changing on that plateau before the log
+penalty reaches the bound, and twice (B6, size (b)) before the block's edf is within
+0.01 of its null space.
+
+With the finish the answer equals the nested search's on every case: log penalties off
+the null space within 2e-7, coefficients within 2.3e-7 of the largest (1e-11 on the first
+seven cases), the same null-space state and statuses.
+
+**Cost** (timings, not results; synthetic data; CPU: four threads pinned to four CPUs of
+a loaded machine, warm runs; for the last three mPFC cases the GPU benchmark's host
+process shared those CPUs). Passes over the rows count a Newton iteration, an
+interleaved iteration and a design check once and an exact evaluation's derivatives
+twice (the information's derivatives and the traces), per chunk of responses, the
+screen included; evaluations are the pooled Laplace evaluations of the nested search
+(a day's fit does not keep the iteration count: `-`).
+
+| case | nested: passes, evaluations, s | alone: passes, iterations, s | with finish: passes, evaluations, s |
+|---|---|---|---|
+| two smooths, own block | 144, 23, 1.2 | 18, 9, 0.65 | 31, 3, 0.67 |
+| two smooths | 44, 6, 0.46 | 16, 8, 0.17 | 29, 3, 0.36 |
+| four blocks | 84, 11, 1.8 | 18, 9, 0.89 | 31, 3, 1.3 |
+| one held, from a start | 51, 7, 0.47 | 17, 9, 0.54 | 30, 3, 0.41 |
+| a response set aside | 59, 8, 0.92 | 29, 9, 1.3 | 38, 3, 1.1 |
+| inactive rows and columns | 114, 17, 0.62 | 18, 9, 0.22 | 31, 3, 0.38 |
+| mPFC Q-kinds on B0 | 44, 5, 9.1 | 20, -, 4.9 | 33, 3, 9.7 |
+| mPFC Q-content on B0 | 110, 17, 49 | 23, -, 8.4 | 61, 8, 27 |
+| mPFC B6 | 155, 23, 13 | 29, -, 2.3 | 98, 14, 11 |
+| mPFC Q-event | 149, 22, 17 | 25, -, 2.7 | 92, 13, 9.5 |
+| mPFC Q-kinds on B5 | 116, 17, 52 | 25, -, 11 | 63, 8, 28 |
+| size (b), one A100 | 117, 15, 234 | 28, 10, 29 | 72, 9, 143 |
+
+Size (b) is 1,100,000 rows, 166 responses in one chunk, 110 shared and 8 own columns, 12
+blocks, row chunks of 16,384, on zephyr's card 2: the nested search from mgcv's start
+took 234 s (76 s in Newton iterations, 152 s in 15 derivative evaluations), the answer
+alone 29 s (15 s in the screen's 17 Newton iterations from zero, 9 s in 10 interleaved
+passes, under 0.1 s in the small-matrix kernel once compiled), the answer with the finish
+143 s (91 s in 9 derivative evaluations: the own block's log penalty walks from 13.9 to
+the bound); compilation added 6 s (nested), 10 s (alone) and 13 s (with the finish) to
+the first call. The device's peak was 32.4 GB for all three (the nested search's
+derivatives and the shared design set it). The kernels were traced once per chunk shape:
+seven programs for a search with the interleaved iteration, four for the nested search
+(each a new process), and no more for a longer iteration
+(`test_the_kernels_compile_once_whatever_the_iterations`).
+
 ## What is exact and what is not
 
 A session's design equals the pooled design on its rows bitwise, and so does the design
