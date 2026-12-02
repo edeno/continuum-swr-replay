@@ -158,7 +158,9 @@ def test_the_leaving_axis_has_its_own_cells():
         ps.observed_shares({key: _hand_session()}, "drift")
 
 
-def test_the_summary_over_animals_is_given_only_where_every_animal_has_a_value():
+def test_the_summary_over_animals_is_the_mean_of_the_animals_with_a_value():
+    """No animal's missing cell hides the mean (the lead, 2026-12-02): the
+    mean is over the animals with a value, their number kept."""
     rows = []
     for animal, share, n in (("a", 0.2, 30), ("b", 0.4, 30), ("c", 0.9, 5)):
         for cell, events in (("0", n), ("1", 30)):
@@ -182,9 +184,14 @@ def test_the_summary_over_animals_is_given_only_where_every_animal_has_a_value()
                 }
             )
     shares = pd.DataFrame(rows)
-    shares.loc[shares["why_no_value"] != "", "share_current"] = np.nan
+    shares.loc[shares["why_no_value"] != "", [f"share_{c}" for c in ps.ARM_CLASSES]] = (
+        np.nan
+    )
     summary = ps.summarize_observed_shares(shares).set_index("cell")
-    assert np.isnan(summary.loc["0", "share_current"])
+    # cell 0: c has too few events; the mean is a's and b's
+    np.testing.assert_allclose(summary.loc["0", "share_current"], (0.2 + 0.4) / 2)
+    assert summary.loc["0", "n_animals_with_value"] == 2
+    assert summary.loc["0", "n_animals_with_value_current"] == 2
     assert summary.loc["0", "animals_without_value"] == "c"
     assert summary.loc["0", "events"] == 65
     np.testing.assert_allclose(summary.loc["1", "share_current"], 0.5)
@@ -192,13 +199,19 @@ def test_the_summary_over_animals_is_given_only_where_every_animal_has_a_value()
     assert summary.loc["1", "share_current_low"] < 0.5
     assert summary.loc["1", "events_with_current"] == 90
     assert summary.loc["1", "events_without_clock"] == 3
-    # a class one animal lacks has no summary value there
+    # a class one animal lacks: the mean of the other two, counted per class
     shares.loc[
         (shares["cell"] == "1") & (shares["animal"] == "a"), "share_previous"
     ] = np.nan
     summary = ps.summarize_observed_shares(shares).set_index("cell")
-    assert np.isnan(summary.loc["1", "share_previous"])
+    np.testing.assert_allclose(summary.loc["1", "share_previous"], (0.4 + 0.9) / 2)
+    assert summary.loc["1", "n_animals_with_value_previous"] == 2
     np.testing.assert_allclose(summary.loc["1", "share_current"], 0.5)
+    # one animal alone gives a mean and no interval
+    alone = shares[shares["animal"] == "a"]
+    summary = ps.summarize_observed_shares(alone).set_index("cell")
+    np.testing.assert_allclose(summary.loc["1", "share_current"], 0.2)
+    assert np.isnan(summary.loc["1", "share_current_low"])
 
 
 def test_an_event_with_no_clock_value_enters_no_cell_and_is_counted():

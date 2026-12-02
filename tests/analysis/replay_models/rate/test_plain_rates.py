@@ -302,26 +302,34 @@ def _observed(table=None, **kwargs):
 def test_observed_rates_by_hand() -> None:
     """A rate is the events of a kind over the at-risk seconds of its state
     in the cell: rewarded is after the pump, unrewarded an omission, and the
-    time before the pump is its own state. Below 30 at-risk seconds (a2's
-    unrewarded cell 1, 20 s) there is no rate and the reason is kept; the
-    last, open-ended cell has no rate."""
+    time before the pump is its own state. No threshold by default: any
+    at-risk time gives a rate (a2's unrewarded cell 1, 20 s; a1's 10 s before
+    the pump); a cell with no at-risk time has none, and the reason is kept;
+    the last, open-ended cell has no rate."""
     rates = _observed().set_index(["animal", "kind", "state", "cell"])
     expected = {
         ("a1", "SWR", "rewarded", 0): (10, 100, 0.1),
         ("a2", "SWR", "rewarded", 0): (6, 30, 0.2),
         ("a1", "SWR", "rewarded", 1): (20, 100, 0.2),
         ("a1", "SWR", "unrewarded", 0): (4, 40, 0.1),
-        ("a2", "SWR", "unrewarded", 1): (2, 20, np.nan),
+        ("a2", "SWR", "unrewarded", 1): (2, 20, 0.1),
         ("a1", "No SWR", "unrewarded", 0): (8, 40, 0.2),
         ("a2", "No SWR", "unrewarded", 0): (3, 60, 0.05),
-        ("a1", "SWR", "rewarded before the pump", 0): (1, 10, np.nan),
+        ("a1", "SWR", "rewarded before the pump", 0): (1, 10, 0.1),
+        ("a1", "SWR", "rewarded before the pump", 1): (0, 0, np.nan),
         ("a1", "SWR", "rewarded", 2): (5, 500, np.nan),
     }
     for key, (events, at_risk, rate) in expected.items():
         row = rates.loc[key]
         assert row["events"] == events and row["at_risk_s"] == at_risk, key
         np.testing.assert_allclose(row["rate"], rate, err_msg=str(key))
-    assert rates.loc[("a2", "SWR", "unrewarded", 1), "why_no_rate"] == (
+    assert rates.loc[("a2", "SWR", "unrewarded", 1), "why_no_rate"] == ""
+    assert rates.loc[("a1", "SWR", "rewarded before the pump", 1), "why_no_rate"] == (
+        "no at-risk time"
+    )
+    # with a threshold of 30 s, a2's 20 s cell has none, and says why
+    high = _observed(min_at_risk_s=30).set_index(["animal", "kind", "state", "cell"])
+    assert high.loc[("a2", "SWR", "unrewarded", 1), "why_no_rate"] == (
         "fewer than 30 at-risk seconds"
     )
     assert rates.loc[("a1", "SWR", "rewarded", 2), "why_no_rate"] == ("open-ended cell")
@@ -345,10 +353,10 @@ def test_the_threshold_is_the_one_setting() -> None:
     )
 
 
-def test_the_mean_over_animals_is_given_only_where_every_animal_has_a_rate() -> None:
-    """The mean of the animals' rates with the t interval over the animals;
-    where an animal has no rate the cell has no mean, and the animal is
-    counted and named."""
+def test_the_mean_over_animals_is_over_the_animals_with_a_rate() -> None:
+    """The mean of the rates of the animals that have one, with the t
+    interval over them (none with one animal); the animals without a rate
+    counted and named; no mean where no animal has a rate."""
     from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
         summarize_observed_rates,
     )
@@ -361,9 +369,17 @@ def test_the_mean_over_animals_is_given_only_where_every_animal_has_a_rate() -> 
     assert row["high"] == pytest.approx(0.15 + half)
     assert row["n_animals"] == 2 and row["n_animals_without_rate"] == 0
     assert row["events"] == 16 and row["at_risk_s"] == 130
-    gap = summary.loc[("SWR", "unrewarded", 1)]
-    assert np.isnan(gap["estimate"]) and np.isnan(gap["low"])
-    assert gap["n_animals_without_rate"] == 1
+    both = summary.loc[("SWR", "unrewarded", 1)]  # a1 5/50, a2 2/20
+    assert both["estimate"] == pytest.approx(0.1) and both["n_animals_with_value"] == 2
+    none = summary.loc[("SWR", "rewarded before the pump", 1)]
+    assert np.isnan(none["estimate"]) and none["animals_without_rate"] == "a1,a2"
+    # at 30 s a2's 20 s cell has no rate: the mean is a1's alone
+    high = summarize_observed_rates(_observed(min_at_risk_s=30)).set_index(
+        ["kind", "state", "cell"]
+    )
+    gap = high.loc[("SWR", "unrewarded", 1)]
+    assert gap["estimate"] == pytest.approx(0.1) and np.isnan(gap["low"])
+    assert gap["n_animals_with_value"] == 1 and gap["n_animals_without_rate"] == 1
     assert gap["animals_without_rate"] == "a2"
     open_ended = summary.loc[("No SWR", "rewarded", 2)]
     assert np.isnan(open_ended["estimate"])

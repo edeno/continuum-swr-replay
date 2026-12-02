@@ -188,9 +188,10 @@ def test_the_inputs_must_be_one_event_kind_and_the_same_sessions() -> None:
         _weighted(mixed, {**shares, ("rat1", "x", "y"): shares[KEY]})
 
 
-def test_the_mean_over_animals_is_given_only_where_every_animal_has_a_rate() -> None:
-    """Two animals: the mean of their rates where both have one; NaN, with
-    the animal named, where one has too little time."""
+def test_the_mean_over_animals_is_over_the_animals_with_a_rate() -> None:
+    """Two animals: the mean of their rates where both have one; where one
+    has too little time (below the 0.5 s set here), the other's rate alone,
+    the animal without one named."""
     cohort, shares = _hand()
     other = ("rat1", "20200101", "02_r1")
     bins = cohort[KEY].rows.assign(**{vr.EXPOSURE: [4.0, 0.1]})
@@ -205,7 +206,8 @@ def test_the_mean_over_animals_is_given_only_where_every_animal_has_a_rate() -> 
     assert row["estimate"] == pytest.approx((1.5 / 2 + 1.5 / 4) / 2)
     assert row["n_animals"] == 2 and row["content_events"] == 3.0
     row = pick[(pick["cell"] == second) & (pick["content"] == REMOTE)].iloc[0]
-    assert np.isnan(row["estimate"]) and row["animals_without_rate"] == "rat1"
+    assert row["estimate"] == pytest.approx(1.0 / 4.0)
+    assert row["n_animals_with_value"] == 1 and row["animals_without_rate"] == "rat1"
 
 
 def test_events_without_bins_are_refused_with_a_value_error() -> None:

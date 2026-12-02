@@ -51,8 +51,7 @@ from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 from .plain_rates import (
     MIN_AT_RISK_S,
     OBSERVED_STATES,
-    OPEN_ENDED_CELL,
-    _too_little_time,
+    no_rate_reasons,
 )
 from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
 
@@ -229,10 +228,11 @@ def content_weighted_rates(
 
     The at-risk seconds, events and visits of a cell are those that
     ``plain_rates.observed_rates`` reads (``visit_rate.axis_counts`` of the
-    same rows). An animal's rate is given only with at least
-    ``min_at_risk_s`` at-risk seconds in the cell, and not in the last,
-    open-ended cell; the reasons are those of ``observed_rates``. No row is
-    left out.
+    same rows). An animal's rate is given wherever it has at-risk time in
+    the cell (no threshold by default: the lines run to the arrival and the
+    leaving point, the lead, 2026-12-02; ``min_at_risk_s`` sets one), and not
+    in the last, open-ended cell; the reasons are those of
+    ``observed_rates``. No row is left out.
 
     Parameters
     ----------
@@ -352,11 +352,7 @@ def content_weighted_rates(
     table = pd.concat(out, ignore_index=True)
     at_risk = table["at_risk_s"].to_numpy(dtype=float)
     open_ended = ~np.isfinite(table["cell_end_s"].to_numpy(dtype=float))
-    table["why_no_rate"] = np.where(
-        open_ended,
-        OPEN_ENDED_CELL,
-        np.where(~(at_risk >= min_at_risk_s), _too_little_time(min_at_risk_s), ""),
-    )
+    table["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
     has = table["why_no_rate"].to_numpy() == ""
     for column, numerator in (("event_rate", "events"), ("rate", "content_events")):
         table[column] = np.divide(
@@ -392,10 +388,10 @@ def content_weighted_rates(
 
 def summarize_content_weighted_rates(rates: pd.DataFrame) -> pd.DataFrame:
     """The content-weighted rate over the animals, by the rule of
-    ``plain_rates.summarize_observed_rates``: the mean of the animals' rates
-    with the t interval over the animals
-    (``shared_statistics.animal_mean_interval``), given only where every
-    animal of ``rates`` has a rate.
+    ``plain_rates.summarize_observed_rates``: the mean of the rates of the
+    animals that have one, with the t interval over them
+    (``shared_statistics.animal_mean_interval``; NaN with fewer than two),
+    and their number (``n_animals_with_value``).
 
     Parameters
     ----------
@@ -407,8 +403,9 @@ def summarize_content_weighted_rates(rates: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         One row per kind, axis, state, cell, grouping and content: those
         columns, ``point``, ``cell_start_s``, ``cell_end_s``, ``estimate``,
-        ``low``, ``high`` (NaN where an animal has no rate), ``n_animals``
-        (with a rate), ``n_animals_without_rate``, ``animals_without_rate``
+        ``low``, ``high`` (NaN where no animal has a rate), ``n_animals`` and
+        ``n_animals_with_value`` (with a rate), ``n_animals_without_rate``,
+        ``animals_without_rate``
         (comma-separated), and ``at_risk_s``, ``events`` and
         ``content_events`` summed over the animals.
     """
@@ -420,15 +417,14 @@ def summarize_content_weighted_rates(rates: pd.DataFrame) -> pd.DataFrame:
         rate = rows.set_index("animal")["rate"]
         has = rate.index[np.isfinite(rate.to_numpy(dtype=float))]
         without = sorted(set(animals) - set(has))
-        summary = dict.fromkeys(("estimate", "low", "high"), np.nan)
-        if not without:
-            summary = animal_mean_interval(rate)
+        summary = animal_mean_interval(rate)
         out.append(
             {
                 **dict(zip(keys, key, strict=True)),
                 **{c: rows[c].iloc[0] for c in first},
                 **{c: summary[c] for c in ("estimate", "low", "high")},
                 "n_animals": len(animals) - len(without),
+                "n_animals_with_value": len(animals) - len(without),
                 "n_animals_without_rate": len(without),
                 "animals_without_rate": ",".join(without),
                 "at_risk_s": rows["at_risk_s"].sum(),

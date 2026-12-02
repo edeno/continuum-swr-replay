@@ -60,6 +60,7 @@ from .visit_rate import (
 __all__ = [
     "COUNT_COLUMNS",
     "MIN_AT_RISK_S",
+    "NO_AT_RISK_TIME_IN_CELL",
     "NO_AT_RISK_TIME",
     "OBSERVED_STATES",
     "OPEN_ENDED_CELL",
@@ -201,8 +202,11 @@ def summarize_plain_rates(
 
 
 #: The fewest at-risk seconds of a reward state in a cell for an animal's
-#: observed rate there (the one setting of :func:`observed_rates`).
-MIN_AT_RISK_S = 30.0
+#: observed rate there (the one setting of :func:`observed_rates`). By default
+#: none: any positive at-risk time gives a rate (0 with no event), so the
+#: lines run to the arrival and the leaving point (the lead, 2026-12-02); a
+#: caller that wants a threshold passes one.
+MIN_AT_RISK_S = 0.0
 
 #: The reward states of the observed rates and their columns' state
 #: (``visit_rate.STATES``): rewarded is a rewarded visit from its pump onset
@@ -225,8 +229,26 @@ OPEN_ENDED_CELL = "open-ended cell"
 _POINT = "time_since_arrival_s"
 
 
+#: Why an animal has no observed rate in a cell with no at-risk time.
+NO_AT_RISK_TIME_IN_CELL = "no at-risk time"
+
+
 def _too_little_time(min_at_risk_s: float) -> str:
     return f"fewer than {min_at_risk_s:g} at-risk seconds"
+
+
+def no_rate_reasons(at_risk: np.ndarray, open_ended: np.ndarray, min_at_risk_s: float):
+    """Each cell's reason for no rate (``""`` with a rate): open-ended, no
+    at-risk time, or fewer than ``min_at_risk_s`` at-risk seconds."""
+    return np.where(
+        open_ended,
+        OPEN_ENDED_CELL,
+        np.where(
+            ~(at_risk > 0),
+            NO_AT_RISK_TIME_IN_CELL,
+            np.where(~(at_risk >= min_at_risk_s), _too_little_time(min_at_risk_s), ""),
+        ),
+    )
 
 
 def arrival_cells(
@@ -270,8 +292,10 @@ def observed_rates(
     the events (``swr_events_<state>``, ``no_swr_events_<state>``) on the rows
     of the kind given an event; a point's counts are those of its cell.
 
-    An animal's rate is given only with at least ``min_at_risk_s`` at-risk
-    seconds in the cell; no other row is left out. The last cell is
+    An animal's rate is given wherever it has at-risk time in the cell (0
+    when it has no event there): no threshold by default, so the lines run to
+    the arrival point (the lead, 2026-12-02); with ``min_at_risk_s`` only
+    with at least that many at-risk seconds. No other row is left out. The last cell is
     open-ended: it holds every at-risk second from its start on, past the
     arrival clock's range (20 s), so its width and place on the axis are not defined
     and it has no rate (:data:`OPEN_ENDED_CELL`). Its counts are kept.
@@ -374,12 +398,7 @@ def observed_rates(
     out = pd.concat(out, ignore_index=True)
     at_risk = out["at_risk_s"].to_numpy(dtype=float)
     open_ended = ~np.isfinite(out["cell_end_s"].to_numpy(dtype=float))
-    too_little = ~(at_risk >= min_at_risk_s)
-    out["why_no_rate"] = np.where(
-        open_ended,
-        OPEN_ENDED_CELL,
-        np.where(too_little, _too_little_time(min_at_risk_s), ""),
-    )
+    out["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
     out["rate"] = np.divide(
         out["events"].to_numpy(dtype=float),
         at_risk,
@@ -391,9 +410,10 @@ def observed_rates(
 
 def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
     """The observed rate over the animals at each kind, state and cell: the
-    mean of the animals' rates with the t interval over the animals
-    (``shared_statistics.animal_mean_interval``), given only where every
-    animal of ``rates`` has a rate.
+    mean of the rates of the animals that have one, with the t interval over
+    them (``shared_statistics.animal_mean_interval``; NaN with fewer than
+    two), and their number (``n_animals_with_value``): no animal's missing
+    cell hides the mean (the lead, 2026-12-02).
 
     Parameters
     ----------
@@ -405,8 +425,9 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
     pd.DataFrame
         One row per kind, state and cell: ``kind``, ``state``, ``cell``,
         ``time_since_arrival_s``, ``cell_start_s``, ``cell_end_s``,
-        ``estimate``, ``low``, ``high`` (NaN where an animal has no rate),
-        ``n_animals`` (the animals with a rate), ``n_animals_without_rate``,
+        ``estimate``, ``low``, ``high`` (NaN where no animal has a rate),
+        ``n_animals`` and ``n_animals_with_value`` (the animals with a rate),
+        ``n_animals_without_rate``,
         ``animals_without_rate`` (their names, comma-separated), and
         ``events`` and ``at_risk_s`` summed over the animals.
     """
@@ -416,8 +437,6 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
         rate = rows.set_index("animal")["rate"]
         without = sorted(rate.index[~np.isfinite(rate.to_numpy(dtype=float))])
         summary = animal_mean_interval(rate)
-        if without:
-            summary = dict.fromkeys(("estimate", "low", "high"), np.nan)
         out.append(
             {
                 **dict(zip(keys, key, strict=True)),
@@ -425,6 +444,7 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
                 "low": summary["low"],
                 "high": summary["high"],
                 "n_animals": len(rate) - len(without),
+                "n_animals_with_value": len(rate) - len(without),
                 "n_animals_without_rate": len(without),
                 "animals_without_rate": ",".join(without),
                 "events": rows["events"].sum(),
