@@ -42,6 +42,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M16 | The interleaved smoothness search of mgcv's `bam` is implemented (as proposed: the interleaved iteration to convergence, then the exact Laplace REML search from its answer, so that the final optimum is today's; how far the interleaved answer alone is from the exact one, and the time of each, are reported; dropping the exact finish later would be the lead's decision) | 2026-12-02 14:24: "tell me the details first"; 14:33: "lets wait" (for the measured cost of the nested search); 14:53, after the numbers at the smaller real-day size (a search step 13.8 s of which the derivatives 9.1 s; a search 173 to 242 s; simulation timings): "bam's interleaved search - actually start an agent implementing it" |
 
+| M17 | Each cell chooses its own smoothness by REML, for every curve of its model (this replaces M3, the choice pooled over the day's cells). The pooled choice stays in the code as an option, with its tests | 2026-12-02 15:51: "Do A" (to: A, each cell its own smoothness, recommended; B, a fixed declared smoothness for the kernels; C, keep pooling and state the caution; after a simulated day of 10 cells with 3 weak responders, on which the pooled score's best log penalty was 10 from every start (the author's own rerun of the scan) and the responders' kernels read 0.04 to 0.21 of their planted peaks against 0.21 to 0.57 under each cell's own REML (the worker's table, one seed): a kernel is held at zero at both ends, so its penalty pulls the whole kernel to zero, and the cells with no response set the pooled value) |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -102,8 +104,8 @@ The lead did not object to a row of the table; "accepted" for the rows M7 does n
 ## Notation
 
 One fit per cell and recording day (M2), Poisson with a log link, on the in-visit immobile bins of the day's
-epochs. `n_spikes`: the cell's spikes in a bin. Smoothness of every curve by REML pooled over the cells of the
-day (M3); each cell keeps its own coefficients. A simple coefficient that is read has the weak penalty.
+epochs. `n_spikes`: the cell's spikes in a bin. Smoothness of every curve by REML, chosen by each cell for
+itself (M17, which replaced the pooled choice of M3); each cell has its own coefficients. A simple coefficient that is read has the weak penalty.
 
 | Name | Meaning |
 | --- | --- |
