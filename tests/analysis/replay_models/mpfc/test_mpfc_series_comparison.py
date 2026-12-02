@@ -1,0 +1,449 @@
+"""The mPFC series' held-out comparison: the folds, the score, the gains and
+their reduction, on synthetic days."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+from scipy.special import gammaln
+
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series as ms,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_comparison as mc,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_simulation as sim,
+)
+from tests.analysis.replay_models.mpfc import mpfc_days as md
+
+# --- The comparisons ------------------------------------------------------------------
+
+
+def test_the_comparisons_are_the_plans_on_both_bases():
+    table = mc.comparison_table()
+    for base in mc.BASES:
+        names = set(table.loc[table["base"] == base, "name"])
+
+        def on(x, base=base):
+            return x if base == "B6" or x == base else f"{x} on {base}"
+
+        expected = {
+            f"{on('Q-event')} against {on(base)}",
+            f"{on('Q-event')} against {on('Q-lfp')}",
+            f"{on('Q-control')} against {on('Q-lfp')}",
+            f"{on('Q-lfp-only')} against {on('Q-kinds')}",
+            f"{on('Q-kinds')} against {on('Q-lfp-start')}",
+            f"{on('Q-kinds')} against {on('Q-event')}",
+            f"{on('Q-kinds')} against {on('Q-lfp')}",
+            *(
+                f"{on(q)} against {on('Q-kinds')}"
+                for q in ("Q-content", "Q-length", "Q-reward")
+            ),
+            *(f"{on('joint')} against {on('joint without ' + q)}" for q in mc.ADJUSTED),
+        }
+        assert expected <= names
+    steps = table[table["reading"] == "step"]
+    assert list(steps["name"]) == [f"B{i} against B{i - 1}" for i in range(1, 7)]
+    headline = table[table["role"] == "headline rival"]
+    assert set(headline["reading"]) == {"rival"} and len(headline) == 2
+
+
+def test_a_comparison_that_is_not_a_rival_is_nested_and_each_rival_is_not():
+    for c in mc.COMPARISONS:
+        a = set(mc.model_named(c.model).terms)
+        b = set(mc.model_named(c.against).terms)
+        if c.reading == "rival":
+            assert not b <= a and not a <= b, c.name
+        else:
+            assert b < a, c.name
+
+
+def test_a_drop_one_model_is_the_joint_model_without_its_questions_own_terms():
+    joint = ms.MODELS["joint"]
+    for q, model in mc.DROP_ONE.items():
+        own = set(ms.MODELS[q].terms) - set(ms.MODELS[ms.MODELS[q].parent].terms)
+        assert set(model.terms) == set(joint.terms) - own
+        assert ms.OWN_KEY in model.terms
+
+
+# --- The folds -------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def small_day() -> mr.DayRows:
+    return md.with_counts(
+        md.day_rows(3, n_visits=26, visit_s=0.6, events_per_visit=2),
+        lambda b: np.full(1, np.log(20.0 * md.STEP)),
+        3,
+        seed=3,
+    )
+
+
+def test_every_row_of_a_visit_is_in_one_fold_and_every_fold_has_every_epoch(small_day):
+    rows = small_day.rows
+    folds = mc.day_folds(rows)
+    per_visit = pd.DataFrame(
+        {"epoch": rows["epoch"], "visit": rows[sf.UNIT], "fold": folds}
+    ).groupby(["epoch", "visit"])["fold"]
+    assert (per_visit.nunique() == 1).all()
+    for epoch, part in pd.DataFrame({"epoch": rows["epoch"], "fold": folds}).groupby(
+        "epoch"
+    ):
+        assert set(part["fold"]) == set(range(sc.N_FOLDS)), epoch
+    # blocks of 5 consecutive visits
+    first = rows.groupby(["epoch", sf.UNIT], sort=False).head(1).index
+    by_visit = pd.Series(
+        folds[first],
+        index=pd.MultiIndex.from_frame(rows.loc[first, ["epoch", sf.UNIT]]),
+    )
+    for _, f in by_visit.groupby(level=0):
+        f = f.to_numpy()
+        assert (f[:25].reshape(5, 5) == f[:25].reshape(5, 5)[:, :1]).all()
+
+
+def test_no_training_rows_own_history_reads_a_held_out_row(small_day):
+    rows, counts = small_day.rows, small_day.counts
+    folds = mc.day_folds(rows)
+    every = ms.OwnHistory(rows, counts)
+    for k in range(sc.N_FOLDS):
+        train = folds != k
+        alone = ms.OwnHistory(rows.loc[train].reset_index(drop=True), counts[train])
+        held = ms.OwnHistory(rows.loc[~train].reset_index(drop=True), counts[~train])
+        for b in range(counts.shape[1]):
+            # to rounding: the row length (the lags' step) is the median of
+            # the rows given
+            np.testing.assert_allclose(
+                alone.columns(b), every.columns(b)[train], rtol=0, atol=1e-9
+            )
+            np.testing.assert_allclose(
+                held.columns(b), every.columns(b)[~train], rtol=0, atol=1e-9
+            )
+        assert np.abs(every.columns(0)).max() > 0.1
+
+
+def _brute_force_crossings(rows, events, folds, start_column):
+    center = ((rows["bin_start_s"] + rows["bin_end_s"]) / 2).to_numpy()
+    visit_fold = {
+        (e, v): f for e, v, f in zip(rows["epoch"], rows[sf.UNIT], folds, strict=True)
+    }
+    out = np.zeros((sc.N_FOLDS, 2), dtype=int)
+    for ev in events.itertuples(index=False):
+        t = getattr(ev, start_column)
+        if not np.isfinite(t):
+            continue
+        near = np.flatnonzero(
+            (rows["epoch"].to_numpy() == ev.epoch) & (np.abs(center - t) < 0.25)
+        )
+        fe = visit_fold[(ev.epoch, getattr(ev, sf.UNIT))]
+        for k in range(sc.N_FOLDS):
+            out[k, 0] += int(np.sum((folds[near] != k) & (fe == k)))
+            out[k, 1] += int(np.sum((folds[near] == k) & (fe != k)))
+    return out
+
+
+def test_the_kernel_pairs_that_cross_a_fold_boundary_are_counted():
+    # visits 0.1 s apart, so an event near a visit's edge reaches the next visit
+    day = md.day_rows(5, n_visits=12, visit_s=0.4, events_per_visit=2)
+    rows = day.rows.copy()
+    shift = rows[sf.UNIT].to_numpy() * (3.0 - 0.1)
+    rows["bin_start_s"] -= shift
+    rows["bin_end_s"] -= shift
+    rows["bin"] = np.round(rows["bin_start_s"] / md.STEP).astype(int)
+    events = {}
+    for name, ev in day.events.items():
+        ev = ev.copy()
+        for c in ("event_start_s", "event_end_s", "lfp_start_s"):
+            if c in ev:
+                ev[c] = ev[c] - ev[sf.UNIT].to_numpy() * (3.0 - 0.1)
+        events[name] = ev
+    folds = mc.day_folds(rows)
+    counts = mc.fold_boundary_counts(rows, events, folds)
+    for name, ev in events.items():
+        expected = _brute_force_crossings(
+            rows, ev, folds, ms.KernelTerm(name).start_column
+        )
+        found = counts[counts["event_set"] == name].sort_values("fold")
+        np.testing.assert_array_equal(
+            found["n_training_row_heldout_event"], expected[:, 0]
+        )
+        np.testing.assert_array_equal(
+            found["n_heldout_row_training_event"], expected[:, 1]
+        )
+    assert counts["n_training_row_heldout_event"].sum() > 0
+    # the synthetic days of the other tests are 3 s apart: no pair crosses
+    far = mc.fold_boundary_counts(day.rows, day.events, mc.day_folds(day.rows))
+    assert far["n_training_row_heldout_event"].sum() == 0
+    assert far["n_heldout_row_training_event"].sum() == 0
+
+
+# --- The training design at the held-out rows -------------------------------------------
+
+
+def test_the_held_out_design_has_the_training_rows_constants():
+    day = md.with_counts(
+        md.day_rows(7, n_visits=20, visit_s=1.0, events_per_visit=3),
+        lambda b: np.full(1, np.log(20.0 * md.STEP)),
+        2,
+        seed=7,
+    )
+    prepared = ms.prepare_day(day)
+    folds = mc.day_folds(prepared.rows)
+    train = mc._training_day(prepared, folds != 0, [ms.MODELS["joint"]])
+    design = ms.build_day_design("joint", train)
+    # at the training rows themselves: the design itself
+    np.testing.assert_allclose(
+        ms.design_at(design, train, train.rows), design.X, rtol=0, atol=1e-12
+    )
+    held_rows = prepared.rows.loc[folds == 0].reset_index(drop=True)
+    X = ms.design_at(design, train, held_rows)
+    # a weighted kernel is centered at the training events' mean, not the
+    # held-out rows' or the day's
+    key = ms.kernel_key("E_swr", "len")
+    events = day.events["E_swr"]
+    in_train = set(zip(train.rows["epoch"], train.rows[sf.UNIT], strict=True))
+    mask = np.array(
+        [
+            (e, v) in in_train
+            for e, v in zip(events["epoch"], events[sf.UNIT], strict=True)
+        ]
+    )
+    mean = float(events.loc[mask, "len"].mean())
+    assert design.kernel_counts["k(E_swr:len)"]["weight_mean"] == pytest.approx(mean)
+    assert mean != pytest.approx(float(events["len"].mean()))
+    by_hand = ms.kernel_columns(held_rows, events, ms.KernelTerm("E_swr", "len"), mean)
+    np.testing.assert_allclose(
+        X[:, design.term_columns[key]], by_hand.values, atol=1e-12
+    )
+    # a curve keeps the training rows' centering: at the early rows of the
+    # held-out visits its columns are those rows' columns at all the held-out
+    # rows, and do not sum to zero as they do over the training rows
+    arrival = f"s({sf.LOG_CLOCK[sf.ARRIVAL]})."
+    curve = [j for j, n in enumerate(design.coef_names) if n.startswith(arrival)]
+    assert curve
+    assert np.abs(design.X[:, curve].sum(axis=0)).max() < 1e-8
+    early = (held_rows[sf.ARRIVAL] < 0.3).to_numpy()
+    X_early = ms.design_at(design, train, held_rows.loc[early].reset_index(drop=True))
+    np.testing.assert_allclose(X_early, X[early], rtol=0, atol=1e-12)
+    assert np.abs(X_early[:, curve].sum(axis=0)).max() > 1.0
+
+
+# --- The score -----------------------------------------------------------------------------
+
+
+def test_the_score_is_the_poisson_log_likelihood_at_the_training_baselines(small_day):
+    """B0 has a free baseline per epoch and nothing else: its training fit is
+    log(spikes / seconds) of each epoch's training rows, and the held-out score
+    is sum(y (b + log dt) - exp(b) dt - log y!) over the held-out rows."""
+    scores = mc.heldout_scores(small_day, ["B0"])
+    rows, counts = small_day.rows, small_day.counts
+    folds = mc.day_folds(rows)
+    dt = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy()
+    for (epoch, cell, fold), ll in scores.set_index(["epoch", mr.CELL, "fold"])[
+        "log_likelihood"
+    ].items():
+        in_epoch = rows["epoch"].to_numpy() == epoch
+        train, held = in_epoch & (folds != fold), in_epoch & (folds == fold)
+        b = np.log(counts[train, cell].sum() / dt[train].sum())
+        y = counts[held, cell].astype(float)
+        expected = np.sum(
+            y * (b + np.log(dt[held])) - np.exp(b) * dt[held] - gammaln(y + 1)
+        )
+        assert ll == pytest.approx(expected, rel=1e-6, abs=1e-6)
+    assert scores["scored"].all()
+
+
+def _cell_in_one_fold(day: mr.DayRows, fold: int, epoch_only: str | None) -> mr.DayRows:
+    """The day with a 4th cell that fires only in the visits of one fold
+    (of one epoch when ``epoch_only``)."""
+    folds = mc.day_folds(day.rows)
+    rng = np.random.default_rng(11)
+    where = folds == fold
+    if epoch_only is not None:
+        where &= day.rows["epoch"].to_numpy() == epoch_only
+    extra = np.where(where, rng.poisson(0.05, len(day.rows)), 0)
+    counts = np.column_stack([day.counts, extra]).astype(np.uint16)
+    cells = pd.DataFrame(
+        {
+            mr.CELL: np.arange(counts.shape[1]),
+            "sort_group_id": 0,
+            "unit_id": np.arange(counts.shape[1]),
+            "n_spikes_day": counts.sum(axis=0),
+        }
+    )
+    return mr.DayRows(cells=cells, rows=day.rows, counts=counts, events=day.events)
+
+
+def test_a_cell_whose_training_fit_fails_in_a_fold_is_recorded_and_the_rest_scored(
+    small_day,
+):
+    day = _cell_in_one_fold(small_day, fold=2, epoch_only=None)
+    scores = mc.heldout_scores(day, ["B0", "Q-event on B0"])
+    failed = scores[(scores[mr.CELL] == 3) & (scores["fold"] == 2)]
+    assert not failed["scored"].any()
+    assert failed["reason"].str.startswith(f"{sc.TRAINING_FIT_FAILED}: ").all()
+    assert failed["reason"].str.contains(ms.NO_SPIKE).all()
+    others = scores[~((scores[mr.CELL] == 3) & (scores["fold"] == 2))]
+    assert others["scored"].all()
+    refused = mc.refused_cells(scores)
+    assert set(
+        zip(refused["model"], refused["fold"], refused["n_cells"], strict=True)
+    ) == {
+        ("B0", 2, 1),
+        ("Q-event on B0", 2, 1),
+    }
+    gains = mc.heldout_gains(
+        scores, [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
+    )
+    cell = gains.set_index(mr.CELL).loc[3]
+    assert cell["n_session_folds_without_gain"] == 2  # two epochs of fold 2
+    assert json.loads(cell["why_no_gain_by_session_fold"])
+    assert np.isfinite(cell["gain_nats"])  # from its other folds
+    assert (
+        gains.set_index(mr.CELL)
+        .loc[[0, 1, 2], "n_session_folds_without_gain"]
+        .eq(0)
+        .all()
+    )
+
+
+def test_a_cell_silent_in_an_epochs_training_rows_is_not_scored_there(small_day):
+    day = _cell_in_one_fold(small_day, fold=1, epoch_only=md.EPOCHS[0])
+    scores = mc.heldout_scores(day, ["B0"])
+    cell = scores[scores[mr.CELL] == 3]
+    # its spikes are in fold 1's visits of epoch 0: fold 1's training rows
+    # hold none (its fit is not kept); in the other folds it is silent in
+    # epoch 1's training rows (no baseline there) and scored in epoch 0
+    in_fold = cell[cell["fold"] == 1]
+    assert in_fold["reason"].str.startswith(sc.TRAINING_FIT_FAILED).all()
+    other = cell[(cell["fold"] != 1)]
+    epoch1 = other[other["epoch"] == md.EPOCHS[1]]
+    assert epoch1["reason"].str.contains(ms.SILENT_EPOCH, regex=False).all()
+    epoch0 = other[other["epoch"] == md.EPOCHS[0]]
+    assert epoch0["scored"].all()
+
+
+# --- Settings ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("penalties", ["held", "reml"])
+def test_held_and_reml_penalties_run_and_every_table_records_the_settings(penalties):
+    day = sim.draw_response(
+        md.day_rows(2, n_visits=20, visit_s=1.0, events_per_visit=3, n_cells=4),
+        "nonlocal_truth",
+        seed=2,
+    ).day
+    comparison = [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
+    heldout = sc.HeldoutSettings(penalties=penalties)
+    scores = mc.heldout_scores(day, mc.models_of(comparison), heldout=heldout)
+    gains = mc.heldout_gains(scores, comparison)
+    days = mc.day_gains(gains)
+    summary = mc.gain_summary(gains, n_draws=50, seed=0)
+    for table in (scores, gains, days, summary):
+        assert set(table["penalties"]) == {penalties}
+        assert set(table["n_folds"]) == {sc.N_FOLDS}
+        assert set(table["block_visits"]) == {sc.BLOCK_VISITS}
+    for table in (scores, gains, days):
+        assert table["settings"].nunique() == 1
+    fitted = scores[scores["model"] == "Q-event on B0"]
+    expected = 1 if penalties == "reml" else 0
+    assert set(fitted["n_blocks_reml_in_fold_fit"]) == {expected}
+    assert summary.loc[0, "role"] == "alone" and summary.loc[0, "base"] == "B0"
+    assert summary.loc[0, "n_units"] == 1
+
+
+# --- Simulated directions (slow) ---------------------------------------------------------------
+
+#: The simulated day of the direction tests: 2 epochs of 40 visits of 1.5 s,
+#: 4 events per visit (alternately SWR and No SWR; each SWR event's ripple
+#: 20 ms before it; one LFP-only ripple per visit), 6 cells, every cell
+#: responding to the planted response (median size 1, log rate ratio). With
+#: a minority of cells responding (3 of 10, each with probability 1/2, seed 1) the
+#: smoothness chosen by REML pooled over the day's cells was large and the
+#: kernels nearly flat (Q-lfp's at a log penalty of 15 under
+#: ``nonlocal_truth``, seed 1), so the held-out gains of the responding
+#: cells were near zero; that is a property of the pooled choice, read in the
+#: validation, not of the comparison.
+_NUISANCE = sim.Nuisance(response_median=1.0, share_responding=1.0)
+
+
+def _simulated(scenario: str, seed: int) -> sim.SimulatedDay:
+    day = md.day_rows(seed, n_visits=40, visit_s=1.5, events_per_visit=4, n_cells=6)
+    return sim.draw_response(day, scenario, seed=seed, nuisance=_NUISANCE)
+
+
+def _gains(
+    scenario: str, seed: int, names: list[str]
+) -> tuple[pd.DataFrame, sim.SimulatedDay]:
+    drawn = _simulated(scenario, seed)
+    comparisons = [c for c in mc.COMPARISONS if c.name in names]
+    scores = mc.heldout_scores(drawn.day, mc.models_of(comparisons))
+    return mc.heldout_gains(scores, comparisons), drawn
+
+
+def _pivot(gains: pd.DataFrame) -> pd.DataFrame:
+    return gains.pivot(index=mr.CELL, columns="comparison", values="gain_per_spike")
+
+
+_ALONE = "Q-event on B0 against B0"
+_RIVAL = "Q-event on B0 against Q-lfp on B0"
+_CONTROL = "Q-control on B0 against Q-lfp on B0"
+
+
+@pytest.mark.slow
+def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
+    """Simulation numbers (``nothing``, the session base, 6 cells, held
+    penalties; mean over cells of Q-event's gain over B0 in nats per held-out
+    spike, its SE over cells): seed 21 +0.0025 (SE 0.0037, one cell +0.020),
+    seed 22 0.0000 (0.0000), seed 23 -0.0001 (0.0001); seeds 24 and 25 (not
+    run here) 0.0000. The kernel is mostly shrunk to zero by its pooled
+    penalty; the session base lacks the planted visit terms, which a kernel
+    can partly take."""
+    for seed in (21, 22, 23):
+        gains, _ = _gains("nothing", seed, [_ALONE])
+        x = _pivot(gains)[_ALONE].dropna()
+        assert x.size == 6
+        assert x.mean() < 2 * x.std(ddof=1) / np.sqrt(x.size), (
+            seed,
+            x.round(4).tolist(),
+        )
+
+
+@pytest.mark.slow
+def test_a_response_on_the_nonlocal_events_favors_q_event_over_the_base_and_q_lfp():
+    gains, drawn = _gains("nonlocal_truth", 31, [_ALONE, _RIVAL])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert (table.loc[responding, _ALONE] > 0).mean() > 0.5
+    assert table.loc[responding, _RIVAL].mean() > 0
+    assert mc.day_gains(gains).set_index("comparison").loc[_RIVAL, "gain_per_spike"] > 0
+
+
+@pytest.mark.slow
+def test_a_response_on_the_lfps_swrs_favors_q_lfp_in_the_rival():
+    gains, drawn = _gains("lfp_truth", 31, [_RIVAL])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert table.loc[responding, _RIVAL].mean() < 0
+    assert mc.day_gains(gains).set_index("comparison").loc[_RIVAL, "gain_per_spike"] < 0
+
+
+@pytest.mark.slow
+def test_a_response_on_the_no_swr_events_alone_gives_q_control_a_gain_over_q_lfp():
+    gains, drawn = _gains("noswr_only", 31, [_CONTROL])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert (table.loc[responding, _CONTROL] > 0).mean() > 0.5
+    assert (
+        mc.day_gains(gains).set_index("comparison").loc[_CONTROL, "gain_per_spike"] > 0
+    )

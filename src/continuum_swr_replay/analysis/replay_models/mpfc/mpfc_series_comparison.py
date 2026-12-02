@@ -1,0 +1,1292 @@
+"""The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
+
+Each compared model (``mpfc_series.MODELS``, its variants on the session
+base, and the drop-one models of the joint model, :data:`DROP_ONE`) is fitted
+again on the training folds of a recording day, for all the day's cells at
+once (``mpfc_series.fit_day`` on the training rows), and each cell's fit
+scores the cell's held-out rows. From the scores come the gains of
+:data:`COMPARISONS`, on the full base (``B6``) and on the session base
+(``B0``).
+
+**The folds** (:func:`day_folds`): in each epoch of the day the visits, in
+their order in time, are cut into blocks of ``HeldoutSettings.block_visits``
+consecutive visits and the blocks are dealt to the folds in turn (the shared
+``series_comparison.visit_folds``; an epoch's rotation starts at its place
+among the day's epochs plus the day's ``offset``). Every row of a visit is in
+one fold, and an epoch of ``n_folds`` visits or more has rows in every fold.
+
+**What a training row reads of a held-out visit** (the rules at the fold
+boundary, :func:`fold_boundary_counts` counts them):
+
+- The own history is counted within a piece of rows (consecutive bins of one
+  epoch and visit, ``mpfc_series.OwnHistory``), so a row's own-history
+  columns read only the rows of its own visit: those of a training row never
+  read a held-out row, and a held-out row's own history is the same whether
+  it is built on all the day's rows or on the held-out rows alone.
+- A kernel's columns read the events of the row's epoch within 250 ms of the
+  row, whatever their visit (``mpfc_series.kernel_columns``): a training row
+  near the edge of a visit can read an event that starts in a held-out visit,
+  and a held-out row one of a training visit. These events are observed
+  covariates and are used as they are (the rate series' rule for the outcomes
+  of earlier visits); only the outcome (the cell's spikes) is held out. The
+  pairs are counted (:func:`fold_boundary_counts`).
+
+**The training fits** (:func:`heldout_scores`): the training rows of a fold
+are made ready as a day of their own (``mpfc_series.prepare_day``: the
+support rule of the epochs' baselines on the training rows), and each model
+is fitted there (``fit_day``). The design's constants come from the training
+rows and are applied unchanged to the held-out rows
+(``mpfc_series.design_at``): each curve's centering and constraints and a
+slope's scale (the base's ``Design``), and a weighted kernel's centering
+constant, the mean of the weight over the set's events that start in a
+training visit. The curves' log penalties are held at the values the full-day
+fit chose (``penalties="held"``, the default: one fit at fixed penalties per
+fold and model; the full fit has seen the held-out rows, so the stiffness is
+not held out, and the leak favors the curve terms), or chosen again by REML
+pooled over the cells on the training rows, the search started at the full
+fit's values (``"reml"``).
+
+**The score**: per cell, epoch and fold, the Poisson log likelihood of the
+cell's held-out rows with the offset (``log`` of the row's length; the full
+probability, with ``-log y!``), summed, at the training fit's linear
+predictor. The predictor includes the cell's own-history columns computed
+from its OBSERVED spikes: each held-out row is predicted given the cell's real
+spikes in the earlier rows of its piece, a one-step-ahead prediction, not a
+prediction of a whole held-out visit drawn from the model. A cell is not
+scored, with the reason, where its training fit is not kept (``"training fit
+failed"``, the fitter's status), where it had no spike in an epoch's training
+rows (no baseline of that epoch in its fit), or where the epoch is not in the
+training fit (its baseline failed the support rule on the training rows); a
+whole day's training fit that the fitter refuses
+(``series_comparison.FOLD_FIT_REFUSALS``) leaves every cell of that model and
+fold unscored with the message, and the other models and folds go on.
+
+**The gain** (:func:`heldout_gains`): the larger (or, for a rival, the first)
+model's held-out log likelihood less the other's, per cell, summed over the
+cell's session-folds (one epoch, one fold) that have a gain. A session-fold
+has a gain under the shared rule (``series_comparison``): both models scored
+there, the larger model's training fit has each own term (for a rival, each
+model has each of its own terms), and each term of both models is in both
+fits or in neither; else no gain, not a gain of 0, with the reason. The gain
+is given in nats, in nats per held-out spike (``gain_per_spike``, the
+default) and in nats per held-out second (``gain_per_second``). Per spike is
+the default because it is the rate and content series' scale (nats per
+held-out event, the event being one count of the outcome) and because it does
+not weigh a high-rate cell more than a low-rate one in a mean over cells;
+per second is the information a cell's model gains per unit of time, which
+grows with the cell's rate.
+
+**The reduction** (:func:`day_gains`, :func:`gain_summary`): a day's value is
+the mean of its cells' gains over the cells with a finite value (each cell
+once), beside the share of those cells with a positive gain and the cells
+without a value, counted by reason; then over the days and the animals by the
+shared summary (``series_comparison.gain_summary``, at the day: each animal
+weighs once, the project's interval, the number of animals with a positive
+mean gain) and the spread over the days of each animal
+(``series_comparison.day_spread``).
+
+**Choices that set what a gain means** (each the simplest reading consistent
+with the rate series; the alternative named):
+
+- Events of other visits within 250 ms are kept in a row's kernel columns
+  (alternative: drop the (row, event) pairs that cross a fold boundary).
+- A weighted kernel's centering constant in a fold is the mean over the
+  set's events that start in a training visit (alternative: the full day's
+  mean, which has seen the held-out events' weights).
+- The own history of a held-out row reads the cell's observed spikes (a
+  one-step-ahead score; alternative: spikes drawn forward from the model).
+- Under ``"reml"`` the pooled choice of a model can rest on other cells than
+  its partner's (a cell set aside from the choice in one model only); the
+  gain is kept, and each score carries the number of cells in its model's
+  choice (``n_cells_in_choice``). The rate series refuses a gain whose
+  penalties were chosen on other rows (``PENALTY_ROWS_DIFFER``), which here
+  would drop every cell of the day-fold for one cell set aside; the reason is
+  in the vocabulary of the tables and never given.
+- The day's value is the plain mean over its cells (not the ratio of the
+  summed gain to the summed spikes, which would weigh cells by their spikes).
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+
+from continuum_swr_replay.analysis.regression import newton
+from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.record import PenaltySet
+from continuum_swr_replay.analysis.regression.units import without_value_column
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+from .. import series_comparison as sc
+from .. import series_form as sf
+from ..series_comparison import (
+    FOLD_FIT_REFUSALS,
+    GAIN_NOT_FINITE,
+    NO_HELD_OUT_EVENT,
+    NOT_SCORED,
+    PENALTY_ROWS_DIFFER,
+    SHARED_TERM_DIFFERS,
+    TERM_NOT_FITTED,
+    TRAINING_FIT_FAILED,
+    Comparison,
+    HeldoutSettings,
+    visit_folds,
+)
+from ..series_readings import settings_id
+from . import mpfc_rows as mr
+from . import mpfc_series as ms
+
+__all__ = [
+    "ADJUSTED",
+    "BASES",
+    "COMPARISONS",
+    "DAY_COLUMNS",
+    "DROP_ONE",
+    "NO_GAIN_KINDS",
+    "NO_GAIN_REASONS",
+    "ROLES",
+    "VALUES",
+    "comparison_table",
+    "compared_models",
+    "day_folds",
+    "day_gains",
+    "fold_boundary_counts",
+    "gain_summary",
+    "heldout_gains",
+    "heldout_scores",
+    "model_named",
+    "models_of",
+    "refused_cells",
+]
+
+# --- The models compared -------------------------------------------------------------
+
+#: The two bases every event model is compared on: the full base and the
+#: session base.
+BASES: tuple[str, ...] = (ms.BASE, "B0")
+
+#: The questions read with every other term in the model: the terms the joint
+#: model adds to Q-kinds.
+ADJUSTED: tuple[str, ...] = ("Q-lfp-only", "Q-content", "Q-length", "Q-reward")
+
+#: Each question of :data:`ADJUSTED` -> its own terms, which the joint model
+#: leaves out for its reading with every other term. Not
+#: ``series_comparison.left_out``: its rule (a term that reads every column
+#: of an own term needs it) takes the own history, which reads the rows'
+#: times as the kernels do, for a term that needs every kernel. No term of
+#: the joint model is a product that needs one of these.
+_LEFT_OUT: dict[str, tuple[str, ...]] = {
+    q: sc.own_terms(ms.MODELS, q) for q in ADJUSTED
+}
+
+#: Each question of :data:`ADJUSTED` -> the joint model without its terms
+#: (``series_comparison.drop_one``), on the full base. Not models of the
+#: table: they exist for the reading with every other term.
+DROP_ONE: dict[str, ms.MpfcModel] = sc.drop_one(ms.MODELS, _LEFT_OUT)
+
+
+def _named(name: str, base: str) -> str:
+    """A model of the full base's table by name, on ``base``."""
+    return name if base == ms.BASE or name == base else f"{name} on {base}"
+
+
+def model_named(name: str) -> ms.MpfcModel:
+    """A compared model by name: of ``mpfc_series.MODELS`` or ``VARIANTS``,
+    a drop-one model, or a drop-one model on B0 (``"<drop-one> on B0"``).
+
+    Raises
+    ------
+    ValueError
+        If no compared model has the name.
+    """
+    drop = {m.name: m for m in DROP_ONE.values()}
+    if name in drop:
+        return drop[name]
+    for m in drop.values():
+        if name == f"{m.name} on B0":
+            return ms.on_base(m, "B0")
+    return ms.model_of(name)
+
+
+_SOURCES = {
+    "Q-control": "source: events the LFP misses",
+    "Q-lfp-only": "source: events only the LFP has",
+}
+
+
+def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
+    out: list[tuple[Comparison, str, str]] = []
+    steps = [m for m in ms.MODELS.values() if m.layer == "base" and m.parent]
+    for m in steps:
+        out.append(
+            (
+                Comparison(
+                    f"{m.name} against {m.parent}",
+                    "step",
+                    m.name,
+                    m.question,
+                    m.name,
+                    m.parent,
+                ),
+                "base step",
+                ms.BASE,
+            )
+        )
+    for base in BASES:
+
+        def add(
+            first,
+            second,
+            reading,
+            role,
+            question=None,
+            question_model=None,
+            base=base,
+        ):
+            a, b = _named(first, base), _named(second, base)
+            q = question_model or first
+            out.append(
+                (
+                    Comparison(
+                        f"{a} against {b}",
+                        reading,
+                        _named(q, base),
+                        question or ms.MODELS[q].question,
+                        a,
+                        b,
+                    ),
+                    role,
+                    base,
+                )
+            )
+
+        add("Q-event", base, "alone", "alone")
+        add(
+            "Q-event",
+            "Q-lfp",
+            "rival",
+            "headline rival",
+            "Which predicts the cell better: a kernel on the non-local events or "
+            "a kernel on the LFP's SWRs?",
+        )
+        add("Q-control", "Q-lfp", "alone", _SOURCES["Q-control"])
+        add("Q-lfp-only", "Q-kinds", "alone", _SOURCES["Q-lfp-only"])
+        add(
+            "Q-kinds",
+            "Q-lfp-start",
+            "rival",
+            "source: timing on the shared events",
+            "Which predicts the cell better: the SWR events at their own start or "
+            "at their ripple's start?",
+        )
+        add(
+            "Q-kinds",
+            "Q-event",
+            "rival",
+            "two kinds against one kernel",
+            "Do two kernels, one per kind, predict the cell better than one "
+            "kernel on every non-local event?",
+        )
+        add(
+            "Q-kinds",
+            "Q-lfp",
+            "rival",
+            "second rival",
+            "Which predicts the cell better: the two kinds' kernels or a kernel on "
+            "the LFP's SWRs?",
+        )
+        for q in ("Q-content", "Q-length", "Q-reward"):
+            add(q, "Q-kinds", "alone", "depends on, alone")
+        for q in ADJUSTED:
+            larger, smaller = sc.adjusted_pair(ms.MODELS, _LEFT_OUT, DROP_ONE, q)
+            add(
+                larger,
+                smaller,
+                "adjusted",
+                "with every other term",
+                ms.MODELS[q].question,
+                q,
+            )
+    return tuple(out)
+
+
+_TABLE = _comparisons()
+
+#: Every gain the series reports: the steps of the base, then on each base
+#: (:data:`BASES`) Q-event alone, the headline rival (Q-event against
+#: Q-lfp), its three sources (Q-control against Q-lfp, Q-lfp-only against
+#: Q-kinds, Q-kinds against Q-lfp-start), Q-kinds against Q-event, Q-kinds
+#: against Q-lfp, each "depends on" term alone and each question of
+#: :data:`ADJUSTED` with every other term. A comparison of two models that
+#: are not nested in their terms is a ``rival`` (the first model's held-out
+#: log likelihood less the second's).
+COMPARISONS: tuple[Comparison, ...] = tuple(c for c, _, _ in _TABLE)
+
+#: Each comparison's name -> its role in the reading (``"base step"``,
+#: ``"alone"``, ``"headline rival"``, ``"source: ..."``, ``"two kinds against
+#: one kernel"``, ``"second rival"``, ``"depends on, alone"``, ``"with every
+#: other term"``).
+ROLES: dict[str, str] = {c.name: role for c, role, _ in _TABLE}
+
+_BASE_OF: dict[str, str] = {c.name: base for c, _, base in _TABLE}
+
+
+def comparison_table() -> pd.DataFrame:
+    """:data:`COMPARISONS` as a table: one row per comparison with its
+    fields, ``role`` and ``base``."""
+    return pd.DataFrame(
+        [
+            {**c._asdict(), "role": ROLES[c.name], "base": _BASE_OF[c.name]}
+            for c in COMPARISONS
+        ]
+    )
+
+
+def models_of(comparisons: Sequence[Comparison]) -> list[ms.MpfcModel]:
+    """The models the comparisons read, each once, parents before the models
+    that build on them where both are read (the order of a day's fits)."""
+    names = list(dict.fromkeys(n for c in comparisons for n in (c.model, c.against)))
+    specs = {n: model_named(n) for n in names}
+    order: list[str] = []
+
+    def visit(name: str) -> None:
+        if name in order:
+            return
+        parent = specs[name].parent
+        if parent in specs:
+            visit(parent)
+        order.append(name)
+
+    for n in names:
+        visit(n)
+    return [specs[n] for n in order]
+
+
+def compared_models() -> list[ms.MpfcModel]:
+    """Every model a gain of :data:`COMPARISONS` reads."""
+    return models_of(COMPARISONS)
+
+
+# --- The folds ------------------------------------------------------------------------
+
+
+def day_folds(
+    rows: pd.DataFrame, heldout: HeldoutSettings | None = None, offset: int = 0
+) -> np.ndarray:
+    """Each row's fold: ``series_comparison.visit_folds`` on each epoch's rows
+    (the visits ``well_visit_id``, the time ``bin_start_s``), the rotation of
+    the epoch at place ``i`` among the day's epochs (in the order of their
+    rows) starting at ``(offset + i) mod n_folds``.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        A day's rows (``mpfc_rows.DayRows.rows``).
+    heldout : HeldoutSettings, optional
+    offset : int
+        The day's start of the rotation.
+
+    Returns
+    -------
+    np.ndarray of int, shape (n_rows,)
+    """
+    heldout = heldout or HeldoutSettings()
+    epoch = pd.factorize(
+        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
+    )[0]
+    out = np.empty(len(rows), dtype=np.int64)
+    for i in range(int(epoch.max()) + 1 if len(rows) else 0):
+        where = np.flatnonzero(epoch == i)
+        out[where] = visit_folds(
+            rows.iloc[where],
+            n_folds=heldout.n_folds,
+            block_visits=heldout.block_visits,
+            offset=(offset + i) % heldout.n_folds,
+            visit=sf.UNIT,
+        )
+    return out
+
+
+def _visit_folds_of(rows: pd.DataFrame, folds: np.ndarray) -> dict[tuple, int]:
+    """(animal, session_date, epoch, visit) -> the visit's fold."""
+    frame = rows[[*SESSION_COLUMNS, sf.UNIT]].astype(str).assign(fold=folds)
+    first = frame.drop_duplicates([*SESSION_COLUMNS, sf.UNIT])
+    return {tuple(r[:-1]): int(r[-1]) for r in first.itertuples(index=False, name=None)}
+
+
+def fold_boundary_counts(
+    rows: pd.DataFrame, events: Mapping[str, pd.DataFrame], folds: np.ndarray
+) -> pd.DataFrame:
+    """How often a kernel's (row, event) pair crosses a fold boundary.
+
+    A pair is a row and an event of the row's epoch whose start (the set's
+    start column, ``mpfc_series.KernelTerm.start_column``) lies strictly
+    within 250 ms of the row's center (the reach of ``kernel_columns``).
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The day's rows.
+    events : mapping of str to pd.DataFrame
+        The day's event sets (``mpfc_rows.DayRows.events``), with the visit
+        each event starts in (``well_visit_id``).
+    folds : np.ndarray of int, shape (n_rows,)
+        :func:`day_folds`.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per event set and fold: ``event_set``, ``fold``, ``n_pairs``
+        (every pair), ``n_training_row_heldout_event`` (a training row reads
+        an event that starts in a held-out visit), ``n_heldout_row_training_event``
+        (a held-out row reads an event of a training visit),
+        ``n_pairs_event_visit_without_rows`` (the event's visit has no row).
+    """
+    of_visit = _visit_folds_of(rows, folds)
+    center = (
+        rows["bin_start_s"].to_numpy(float) + rows["bin_end_s"].to_numpy(float)
+    ) / 2
+    keys = rows[list(SESSION_COLUMNS)].astype(str)
+    epoch_codes, epochs = pd.factorize(pd.MultiIndex.from_frame(keys))
+    epochs = [tuple(e) for e in epochs]
+    h = ms.KERNEL_HALF_WIDTH_S
+    n_folds = int(folds.max()) + 1 if folds.size else 0
+    out = []
+    for name, ev in events.items():
+        start = ev[ms.KernelTerm(name).start_column].to_numpy(dtype=float)
+        ev_keys = (
+            ev[[*SESSION_COLUMNS, sf.UNIT]]
+            .astype(str)
+            .itertuples(index=False, name=None)
+        )
+        ev_fold = np.array(
+            [of_visit.get(tuple(k), -1) for k in ev_keys], dtype=np.int64
+        )
+        ev_epoch = [
+            tuple(k)
+            for k in ev[list(SESSION_COLUMNS)]
+            .astype(str)
+            .itertuples(index=False, name=None)
+        ]
+        row_fold_parts, event_fold_parts = [], []
+        for i, key in enumerate(epochs):
+            where = np.flatnonzero(epoch_codes == i)
+            t = center[where]
+            mine = np.flatnonzero(
+                np.array([k == key for k in ev_epoch], dtype=bool) & np.isfinite(start)
+            )
+            lo = np.searchsorted(t, start[mine] - h, side="right")
+            hi = np.searchsorted(t, start[mine] + h, side="left")
+            width = hi - lo
+            k = np.arange(width.sum()) - np.repeat(np.cumsum(width) - width, width)
+            row_fold_parts.append(folds[where[np.repeat(lo, width) + k]])
+            event_fold_parts.append(np.repeat(ev_fold[mine], width))
+        row_fold = (
+            np.concatenate(row_fold_parts) if row_fold_parts else np.zeros(0, int)
+        )
+        event_fold = (
+            np.concatenate(event_fold_parts) if event_fold_parts else np.zeros(0, int)
+        )
+        for k in range(n_folds):
+            known = event_fold >= 0
+            out.append(
+                {
+                    "event_set": name,
+                    "fold": k,
+                    "n_pairs": int(row_fold.size),
+                    "n_training_row_heldout_event": int(
+                        np.sum((row_fold != k) & (event_fold == k))
+                    ),
+                    "n_heldout_row_training_event": int(
+                        np.sum((row_fold == k) & known & (event_fold != k))
+                    ),
+                    "n_pairs_event_visit_without_rows": int(np.sum(~known)),
+                }
+            )
+    return pd.DataFrame(out)
+
+
+# --- The training fits and the scores ------------------------------------------------
+
+
+def _training_weight_means(
+    prepared: ms.PreparedDay, train: np.ndarray, specs: Sequence[ms.MpfcModel]
+) -> dict[ms.KernelTerm, float]:
+    """Each weighted kernel's centering constant on the training rows: the
+    mean of its weight over the set's events with a start and a weight that
+    start in a training visit (NaN with none)."""
+    visits = set(
+        prepared.rows.loc[train, [*SESSION_COLUMNS, sf.UNIT]]
+        .astype(str)
+        .itertuples(index=False, name=None)
+    )
+    out: dict[ms.KernelTerm, float] = {}
+    for spec in specs:
+        for key in spec.terms:
+            for piece in ms.TERMS[key].build(prepared.settings):
+                if not isinstance(piece, ms.KernelTerm) or piece.weight is None:
+                    continue
+                ev = prepared.events[piece.event_set]
+                in_training = np.array(
+                    [
+                        tuple(k) in visits
+                        for k in ev[[*SESSION_COLUMNS, sf.UNIT]]
+                        .astype(str)
+                        .itertuples(index=False, name=None)
+                    ],
+                    dtype=bool,
+                )
+                m = pd.to_numeric(ev[piece.weight], errors="coerce").to_numpy(float)
+                start = ev[piece.start_column].to_numpy(float)
+                use = in_training & np.isfinite(m) & np.isfinite(start)
+                out[piece] = float(np.mean(m[use])) if use.any() else float("nan")
+    return out
+
+
+def _training_day(
+    prepared: ms.PreparedDay, train: np.ndarray, specs: Sequence[ms.MpfcModel]
+) -> ms.PreparedDay:
+    """The training rows of a fold made ready as a day (the support rule of
+    the epochs' baselines on them; the day's events; the weighted kernels
+    centered at the training constants)."""
+    day = mr.DayRows(
+        cells=prepared.cells,
+        rows=prepared.rows.loc[train].reset_index(drop=True),
+        counts=prepared.counts[train],
+        events=prepared.events,
+    )
+    return ms.prepare_day(
+        day,
+        prepared.settings,
+        weight_means=_training_weight_means(prepared, train, specs),
+    )
+
+
+def _chosen(fit: ms.DayFit) -> dict[str, float]:
+    """The log penalties a fit chose by REML, by block name."""
+    return {
+        name: float(fit.rho[j])
+        for j, name in enumerate(fit.design.block_names)
+        if fit.penalty_set[j] == PenaltySet.REML
+    }
+
+
+def _fold_fit(
+    spec: ms.MpfcModel,
+    train: ms.PreparedDay,
+    full_fit: ms.DayFit,
+    penalties: str,
+) -> ms.DayFit:
+    """One model's fit of a fold's training rows: the curves held at the full
+    fit's REML choice (``"held"``), or chosen again by REML pooled over the
+    cells, started there (``"reml"``). A block the training design does not
+    have is not given; a free block the full fit did not choose is chosen by
+    REML on the training rows."""
+    chosen = _chosen(full_fit)
+    if penalties == "held":
+        names = set(ms.build_day_design(spec, train).block_names)
+        return ms.fit_day(
+            spec, train, log_penalties={n: v for n, v in chosen.items() if n in names}
+        )
+    started = replace(
+        train,
+        settings=replace(
+            train.settings,
+            start_log_penalties={
+                **chosen,
+                **dict(train.settings.start_log_penalties or {}),
+            },
+        ),
+    )
+    return ms.fit_day(spec, started)
+
+
+def _baseline_column_of(
+    design: ms.DayDesign, prepared: ms.PreparedDay
+) -> dict[int, int]:
+    """Each epoch's place in ``prepared.sessions`` -> its baseline column."""
+    out = {}
+    for j in design.term_columns[ms.SESSION_KEY].tolist():
+        epochs = np.unique(prepared.session_index[design.X[:, j] != 0.0])
+        if epochs.size != 1:
+            raise ValueError(f"baseline column {j} is not one epoch's")
+        out[int(epochs[0])] = j
+    return out
+
+
+_LIK = Poisson()
+
+
+def _cell_reason(fit: ms.DayFit, b: int) -> str:
+    cell = int(fit.cell_ids[b])
+    cause = fit.why_not_fitted.get(cell) or fit.set_aside.get(cell) or ""
+    return f"{TRAINING_FIT_FAILED}: {fit.status[b]}" + (f"; {cause}" if cause else "")
+
+
+def _score_fold(
+    fit: ms.DayFit | None,
+    refused: str,
+    train: ms.PreparedDay,
+    prepared: ms.PreparedDay,
+    held: np.ndarray,
+) -> list[dict]:
+    """The score rows of one model and fold: one per cell and epoch of the
+    held-out rows (module docstring)."""
+    rows = prepared.rows.loc[held].reset_index(drop=True)
+    counts = prepared.counts[held]
+    epoch_of = prepared.session_index[held]
+    length = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
+    offset = np.log(length)
+    cells = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
+    in_training = {key: i for i, key in enumerate(train.sessions)}
+    out = []
+    epochs = [e for e in range(len(prepared.sessions)) if np.any(epoch_of == e)]
+    scored_rows = np.array(
+        [prepared.sessions[e] in in_training for e in epoch_of], dtype=bool
+    )
+    eta = own = baseline_of = None
+    if fit is not None and scored_rows.any():
+        sub = rows.loc[scored_rows].reset_index(drop=True)
+        X = ms.design_at(fit.design, train, sub)
+        p = fit.design.n_shared
+        beta = np.where(np.isfinite(fit.beta), fit.beta, 0.0)
+        eta = np.full((len(rows), cells.size), np.nan)
+        eta[scored_rows] = X @ beta[:, :p].T
+        if fit.design.n_own:
+            own = ms.OwnHistory(sub, counts[scored_rows])
+        baseline_of = _baseline_column_of(fit.design, train)
+    for e in epochs:
+        where = epoch_of == e
+        key = prepared.sessions[e]
+        n_rows = int(where.sum())
+        for b, cell in enumerate(cells.tolist()):
+            y = counts[where, b].astype(float)
+            entry = {
+                "animal": key[0],
+                "session_date": key[1],
+                "epoch": key[2],
+                mr.CELL: cell,
+                "n_rows": n_rows,
+                "n_spikes": float(y.sum()),
+                "held_out_s": float(length[where].sum()),
+                "n_visits": int(rows.loc[where, sf.UNIT].nunique()),
+            }
+            reason, ll = "", np.nan
+            if fit is None:
+                reason = f"{TRAINING_FIT_FAILED}: {refused}"
+            elif key not in in_training:
+                reason = (
+                    f"{NOT_SCORED}: the epoch is not in the training fit (its "
+                    "baseline fails the support rule on the training rows)"
+                )
+            elif fit.status[b] != newton.CONVERGED:
+                reason = _cell_reason(fit, b)
+            elif not np.isfinite(fit.beta[b, baseline_of[in_training[key]]]):
+                reason = f"{NOT_SCORED}: {ms.SILENT_EPOCH} (the training rows)"
+            else:
+                values = eta[where, b]
+                if own is not None:
+                    local = np.flatnonzero(where[scored_rows])
+                    values = (
+                        values
+                        + own.columns(b)[local] @ fit.beta[b, fit.design.n_shared :]
+                    )
+                ll = float(_LIK.log_likelihood(y, values, offset[where]).sum())
+            out.append(
+                entry | {"scored": not reason, "reason": reason, "log_likelihood": ll}
+            )
+    return out
+
+
+def heldout_scores(
+    day: mr.DayRows,
+    models: Sequence[str | ms.MpfcModel],
+    *,
+    settings: sf.VisitRateSettings | None = None,
+    heldout: HeldoutSettings | None = None,
+    full_fits: Mapping[str, ms.DayFit] | None = None,
+    offset: int = 0,
+) -> pd.DataFrame:
+    """The held-out log likelihood of each model, cell, epoch and fold of one
+    recording day (module docstring).
+
+    Parameters
+    ----------
+    day : mpfc_rows.DayRows
+    models : sequence of str or MpfcModel
+        The models compared (:func:`models_of` of the comparisons read).
+    settings : VisitRateSettings, optional
+        The fit's settings (the defaults when None).
+    heldout : HeldoutSettings, optional
+        ``HeldoutSettings()`` when None.
+    full_fits : mapping of str to DayFit, optional
+        Each model's fit of the whole day (``mpfc_series.fit_day``, REML), by
+        model name: the penalties a fold holds or starts from. None fits them
+        here (each started from its parent's fit when that is among them).
+    offset : int
+        The day's start of the folds' rotation (:func:`day_folds`).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (model, cell, epoch, fold): ``fit_by`` (``"day"``),
+        ``kind``, ``settings`` (``series_readings.settings_id``), ``animal``,
+        ``session_date``, ``epoch``, ``cell_id``, ``fold``, ``model``,
+        ``model_terms`` (a JSON list), ``n_folds``, ``block_visits``,
+        ``penalties``, ``fold_status`` (the cell's status in the training
+        fit, ``""`` without one), ``terms_left_out`` (a JSON object: each
+        term of the model the day's training design leaves out -> why),
+        ``n_blocks_reml_in_fold_fit``, ``n_cells_in_choice``, ``fold_search``,
+        ``n_rows``, ``n_spikes``, ``held_out_s``, ``n_visits`` (of the
+        cell's held-out rows of the epoch), ``n_rows_not_common`` and
+        ``n_train_rows_not_common`` (the epoch's rows in and out of the fold
+        when the day's support rule leaves the epoch out of every model),
+        ``scored``, ``reason`` (empty when scored) and ``log_likelihood``
+        (nats; NaN when not scored).
+    """
+    heldout = heldout or HeldoutSettings()
+    settings = settings or sf.VisitRateSettings()
+    specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
+    prepared = ms.prepare_day(day, settings)
+    if full_fits is None:
+        full_fits = {}
+        for spec in specs:
+            full_fits[spec.name] = ms.fit_day(
+                spec, prepared, parent=full_fits.get(spec.parent)
+            )
+    raw_folds = day_folds(day.rows, heldout, offset)
+    kept_epochs = set(prepared.sessions)
+    raw_keys = [
+        tuple(k)
+        for k in day.rows[list(SESSION_COLUMNS)]
+        .astype(str)
+        .itertuples(index=False, name=None)
+    ]
+    kept = np.array([k in kept_epochs for k in raw_keys], dtype=bool)
+    folds = raw_folds[kept]
+    common = {
+        "fit_by": "day",
+        "kind": ms.KIND,
+        "settings": settings_id(settings),
+        **heldout.record(),
+    }
+    cells = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
+    out = []
+    for k in range(heldout.n_folds):
+        held = folds == k
+        train = ~held
+        if not held.any():
+            continue
+        train_day = _training_day(prepared, train, specs)
+        for spec in specs:
+            fit, refused = None, ""
+            try:
+                fit = _fold_fit(
+                    spec, train_day, full_fits[spec.name], heldout.penalties
+                )
+            except FOLD_FIT_REFUSALS as error:
+                refused = str(error)
+            fold_fields = {
+                "fold": k,
+                "model": spec.name,
+                "model_terms": json.dumps(list(spec.terms)),
+                "terms_left_out": json.dumps(
+                    {} if fit is None else fit.design.terms_left_out
+                ),
+                "n_blocks_reml_in_fold_fit": 0
+                if fit is None
+                else int(sum(s == PenaltySet.REML for s in fit.penalty_set)),
+                "n_cells_in_choice": 0 if fit is None else int(fit.in_choice.size),
+                "fold_search": "" if fit is None else fit.search,
+                "n_rows_not_common": 0,
+                "n_train_rows_not_common": 0,
+            }
+            status = (
+                {}
+                if fit is None
+                else dict(zip(fit.cell_ids.tolist(), fit.status, strict=True))
+            )
+            for row in _score_fold(fit, refused, train_day, prepared, held):
+                out.append(
+                    common
+                    | fold_fields
+                    | row
+                    | {"fold_status": status.get(row[mr.CELL], "")}
+                )
+            # epochs the day's support rule leaves out of every model
+            for key in sorted(set(raw_keys) - kept_epochs):
+                in_epoch = np.array([r == key for r in raw_keys], dtype=bool)
+                for cell in cells.tolist():
+                    out.append(
+                        common
+                        | fold_fields
+                        | {
+                            "animal": key[0],
+                            "session_date": key[1],
+                            "epoch": key[2],
+                            mr.CELL: cell,
+                            "n_rows": 0,
+                            "n_spikes": 0.0,
+                            "held_out_s": 0.0,
+                            "n_visits": 0,
+                            "n_rows_not_common": int(
+                                (in_epoch & (raw_folds == k)).sum()
+                            ),
+                            "n_train_rows_not_common": int(
+                                (in_epoch & (raw_folds != k)).sum()
+                            ),
+                            "scored": False,
+                            "reason": f"{NOT_SCORED}: the epoch is left out of the day "
+                            "(its baseline fails the support rule)",
+                            "log_likelihood": np.nan,
+                            "fold_status": "",
+                        }
+                    )
+    return pd.DataFrame(out)
+
+
+def refused_cells(scores: pd.DataFrame) -> pd.DataFrame:
+    """The cells whose training fit failed (reason ``"training fit failed"``)
+    by model and fold: ``model``, ``fold``, ``n_cells``."""
+    failed = scores[scores["reason"].str.startswith(f"{TRAINING_FIT_FAILED}: ")]
+    return (
+        failed.groupby(["model", "fold"], sort=False)[mr.CELL]
+        .nunique()
+        .rename("n_cells")
+        .reset_index()
+    )
+
+
+# --- The gains --------------------------------------------------------------------------
+
+#: Why a session-fold (one epoch, one fold) of a cell has no gain, by kind,
+#: in the order a cell's reasons are listed: the shared kinds with the
+#: training fit's failure apart (``series_comparison``).
+#: ``PENALTY_ROWS_DIFFER`` is in the vocabulary of the tables and never
+#: given (module docstring).
+NO_GAIN_KINDS: tuple[str, ...] = (
+    NOT_SCORED,
+    TRAINING_FIT_FAILED,
+    TERM_NOT_FITTED,
+    SHARED_TERM_DIFFERS,
+    PENALTY_ROWS_DIFFER,
+)
+#: Why a cell or a day has no value: a kind of :data:`NO_GAIN_KINDS`; no
+#: held-out spike (for the gain per spike); the value not finite otherwise.
+NO_GAIN_REASONS: tuple[str, ...] = (*NO_GAIN_KINDS, NO_HELD_OUT_EVENT, GAIN_NOT_FINITE)
+
+#: The scales of a gain: column -> the count it is divided by.
+VALUES: dict[str, str] = {
+    "gain_nats": "",
+    "gain_per_spike": "n_events",
+    "gain_per_second": "held_out_s",
+}
+
+_SETTINGS = ["fit_by", "kind", "settings", "n_folds", "block_visits", "penalties"]
+_SESSION_FOLD = [*_SETTINGS, "animal", "session_date", "epoch", mr.CELL, "fold"]
+_CELL = [*_SETTINGS, "animal", "session_date", mr.CELL]
+
+
+def _why(
+    scored: bool,
+    reason: str,
+    left: str,
+    scored_b: bool,
+    reason_b: str,
+    left_b: str,
+    model: str,
+    against: str,
+    own: Sequence[str],
+    own_against: Sequence[str],
+    shared: Sequence[str],
+    rival: bool,
+) -> tuple[str, str]:
+    """One session-fold's kind and reason of no gain (both empty with a
+    gain): the shared rule (``series_comparison``) with the training fit's
+    failure apart."""
+    failed = f"{TRAINING_FIT_FAILED}: "
+    for side, ok, why in ((model, scored, reason), (against, scored_b, reason_b)):
+        if not ok:
+            if why.startswith(failed):
+                return (
+                    TRAINING_FIT_FAILED,
+                    f"{failed}{side}: {why.removeprefix(failed)}",
+                )
+            return (
+                NOT_SCORED,
+                f"{NOT_SCORED}: {side}: {why.removeprefix(NOT_SCORED + ': ')}",
+            )
+    lo, lo_b = json.loads(left), json.loads(left_b)
+    for side, keys, side_left in ((model, own, lo), (against, own_against, lo_b)):
+        for key in keys:
+            if key in side_left:
+                where = f" not in the fit of {side}" if rival else ""
+                return (
+                    TERM_NOT_FITTED,
+                    f"{TERM_NOT_FITTED}: {key}{where}: {side_left[key]}",
+                )
+    for key in shared:
+        if (key in lo) != (key in lo_b):
+            side, why = (model, lo[key]) if key in lo else (against, lo_b[key])
+            return SHARED_TERM_DIFFERS, (
+                f"{SHARED_TERM_DIFFERS}: {key} not in the fit of {side}: {why}"
+            )
+    return "", ""
+
+
+def heldout_gains(
+    scores: pd.DataFrame, comparisons: Sequence[Comparison] = COMPARISONS
+) -> pd.DataFrame:
+    """Each comparison's held-out gain in each cell.
+
+    Parameters
+    ----------
+    scores : pd.DataFrame
+        :func:`heldout_scores`, with both models of each comparison.
+    comparisons : sequence of Comparison
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (comparison, settings, cell): the comparison's fields,
+        ``role``, ``base``, the settings columns, ``animal``,
+        ``session_date``, ``epoch`` (``""``), ``cell_id``, ``gain_nats``
+        (summed over the cell's session-folds with a gain; NaN without
+        one), ``gain_per_spike`` (``gain_nats / n_events``, NaN without a
+        held-out spike), ``gain_per_second`` (``gain_nats / held_out_s``),
+        ``n_events`` (held-out spikes), ``held_out_s``, ``n_rows``,
+        ``n_visits`` (of those session-folds), ``log_likelihood``,
+        ``log_likelihood_against``, ``n_session_folds``,
+        ``n_session_folds_scored``, ``n_session_folds_with_gain``,
+        ``n_session_folds_without_gain``, ``why_no_gain_by_session_fold`` (a
+        JSON object: reason -> session-folds), ``why_no_gain`` (empty with a
+        gain; else the kinds of the reasons, :data:`NO_GAIN_KINDS` order,
+        joined by ``"; "``), and the not-common counts.
+
+    Raises
+    ------
+    ValueError
+        If a comparison's model is not in ``scores``, the terms of
+        ``against`` are not all terms of ``model`` (except for a rival), or
+        the two models' held-out rows differ in a session-fold.
+    """
+    out = []
+    for comparison in comparisons:
+        parts, terms = {}, {}
+        for side in (comparison.model, comparison.against):
+            part = scores[scores["model"] == side]
+            if part.empty:
+                raise ValueError(f"no scores of the model {side!r}")
+            values = part["model_terms"].unique()
+            if len(values) != 1:
+                raise ValueError(
+                    f"the scores of {side!r} have {len(values)} term lists"
+                )
+            parts[side], terms[side] = part, tuple(json.loads(values[0]))
+        rival = comparison.reading == "rival"
+        if rival:
+            shared = [
+                t for t in terms[comparison.against] if t in terms[comparison.model]
+            ]
+        else:
+            shared = list(terms[comparison.against])
+            if not set(shared) <= set(terms[comparison.model]):
+                raise ValueError(
+                    f"{comparison.name}: the terms of {comparison.against} are not "
+                    f"all terms of {comparison.model}"
+                )
+        own = [t for t in terms[comparison.model] if t not in shared]
+        own_against = [t for t in terms[comparison.against] if t not in shared]
+        joined = parts[comparison.model].merge(
+            parts[comparison.against],
+            on=_SESSION_FOLD,
+            suffixes=("", "_against"),
+            validate="one_to_one",
+        )
+        for column in ("n_rows", "n_spikes", "held_out_s"):
+            if not np.allclose(joined[column], joined[f"{column}_against"]):
+                raise ValueError(
+                    f"{comparison.name}: the models' held-out rows differ ({column})"
+                )
+        cache: dict[tuple, tuple[str, str]] = {}
+        kinds, reasons = [], []
+        for args in zip(
+            joined["scored"],
+            joined["reason"],
+            joined["terms_left_out"],
+            joined["scored_against"],
+            joined["reason_against"],
+            joined["terms_left_out_against"],
+            strict=True,
+        ):
+            if args not in cache:
+                cache[args] = _why(
+                    *args,
+                    comparison.model,
+                    comparison.against,
+                    own,
+                    own_against,
+                    shared,
+                    rival,
+                )
+            kinds.append(cache[args][0])
+            reasons.append(cache[args][1])
+        joined["no_gain_kind"] = kinds
+        joined["why_no_gain"] = reasons
+        has = joined["why_no_gain"] == ""
+        for c in ("log_likelihood", "log_likelihood_against", "n_spikes", "held_out_s"):
+            joined[f"_{c}"] = np.where(has, joined[c], 0.0)
+        joined["_n_rows"] = np.where(has, joined["n_rows"], 0)
+        joined["_n_visits"] = np.where(has, joined["n_visits"], 0)
+        joined["_has"] = has.astype(int)
+        joined["_both"] = (joined["scored"] & joined["scored_against"]).astype(int)
+        grouped = joined.groupby(_CELL, sort=False)
+        sums = grouped[
+            [
+                "_log_likelihood",
+                "_log_likelihood_against",
+                "_n_spikes",
+                "_held_out_s",
+                "_n_rows",
+                "_n_visits",
+                "_has",
+                "_both",
+                "n_rows_not_common",
+                "n_train_rows_not_common",
+            ]
+        ].sum()
+        sums["n_session_folds"] = grouped.size()
+        why = {
+            key: (
+                json.dumps(
+                    {
+                        k: int(n)
+                        for k, n in g.loc[g != ""].value_counts(sort=False).items()
+                    }
+                ),
+                [k for k in NO_GAIN_KINDS if k in set(kg)],
+            )
+            for (key, g), (_, kg) in zip(
+                grouped["why_no_gain"], grouped["no_gain_kind"], strict=True
+            )
+        }
+        for key, row in sums.iterrows():
+            fields = dict(zip(_CELL, key, strict=True))
+            with_gain = int(row["_has"])
+            gain = (
+                float(row["_log_likelihood"] - row["_log_likelihood_against"])
+                if with_gain
+                else np.nan
+            )
+            spikes, seconds = float(row["_n_spikes"]), float(row["_held_out_s"])
+            by_reason, kinds_of = why[key]
+            out.append(
+                {
+                    **comparison._asdict(),
+                    "comparison": comparison.name,
+                    "role": ROLES.get(comparison.name, ""),
+                    "base": _BASE_OF.get(comparison.name, ""),
+                    **fields,
+                    "epoch": "",
+                    "gain_nats": gain,
+                    "gain_per_spike": gain / spikes if spikes > 0 else np.nan,
+                    "gain_per_second": gain / seconds if seconds > 0 else np.nan,
+                    "n_events": spikes,
+                    "held_out_s": seconds,
+                    "n_rows": int(row["_n_rows"]),
+                    "n_visits": int(row["_n_visits"]),
+                    "log_likelihood": float(row["_log_likelihood"]),
+                    "log_likelihood_against": float(row["_log_likelihood_against"]),
+                    "n_session_folds": int(row["n_session_folds"]),
+                    "n_session_folds_scored": int(row["_both"]),
+                    "n_session_folds_with_gain": with_gain,
+                    "n_session_folds_without_gain": int(row["n_session_folds"])
+                    - with_gain,
+                    "why_no_gain_by_session_fold": by_reason,
+                    "why_no_gain": "" if with_gain else "; ".join(kinds_of),
+                    "n_rows_not_common": int(row["n_rows_not_common"]),
+                    "n_train_rows_not_common": int(row["n_train_rows_not_common"]),
+                }
+            )
+    frame = pd.DataFrame(out)
+    return frame.drop(columns="name") if "name" in frame else frame
+
+
+# --- From the cells to the days and the animals ------------------------------------------
+
+#: The day table's columns for the shared summary
+#: (``series_comparison.GainColumns``): ``n_events`` are the held-out spikes
+#: of the cells with a value.
+DAY_COLUMNS = sc.GainColumns(
+    same=("n_rows", "n_spikes", "held_out_s"),
+    gain=(
+        ("n_events", float),
+        ("held_out_s", float),
+        ("n_rows", int),
+        ("n_cells", int),
+    ),
+    summary=(("n_events", float), ("held_out_s", float), ("n_cells", int)),
+    not_common=("n_rows_not_common", "n_train_rows_not_common"),
+    no_gain_kinds=NO_GAIN_KINDS,
+    counted=(
+        ("n_cells_without_value", int),
+        *(
+            (f"n_cells_{without_value_column(r).removeprefix('n_')}", int)
+            for r in NO_GAIN_REASONS
+        ),
+    ),
+)
+
+_GROUP = [
+    *_SETTINGS,
+    "comparison",
+    "reading",
+    "question_model",
+    "question",
+    "model",
+    "against",
+    "role",
+    "base",
+]
+
+
+def _cell_reasons(cells: pd.DataFrame, value: str) -> list[str]:
+    """Each cell's reason for no value of ``value`` (``""`` with one)."""
+    out = []
+    for why, n_events, x in zip(
+        cells["why_no_gain"], cells["n_events"], cells[value], strict=True
+    ):
+        if np.isfinite(x):
+            out.append("")
+        elif why:
+            out.append(why.split("; ")[0])
+        elif value == "gain_per_spike" and n_events == 0:
+            out.append(NO_HELD_OUT_EVENT)
+        else:
+            out.append(GAIN_NOT_FINITE)
+    return out
+
+
+def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFrame:
+    """Each comparison's gain over the cells of each day.
+
+    Parameters
+    ----------
+    gains : pd.DataFrame
+        :func:`heldout_gains`.
+    value : {"gain_per_spike", "gain_per_second", "gain_nats"}
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (comparison, settings, day), shaped as the shared gains
+        table at the day (``unit`` ``"<animal>/<session_date>"``): the
+        comparison's fields, ``role``, ``base``, ``value`` (the scale),
+        ``value`` itself (the mean over the day's cells with a finite value,
+        each cell once; NaN with none), ``share_positive`` (the share of those
+        cells with a gain above zero), ``n_cells`` (with a value),
+        ``n_cells_without_value`` and per reason of :data:`NO_GAIN_REASONS`,
+        ``n_events``, ``held_out_s``, ``n_rows`` (of the cells with a value),
+        the session-fold counts (summed over the cells), the not-common
+        counts (the day's: those of one cell) and ``why_no_gain`` (empty
+        with a value; else the cells' reason when they share one, else
+        ``value not finite``).
+    """
+    if value not in VALUES:
+        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
+    gains = gains.assign(_reason=_cell_reasons(gains, value))
+    out = []
+    for key, day in gains.groupby([*_GROUP, "animal", "session_date"], sort=False):
+        fields = dict(zip([*_GROUP, "animal", "session_date"], key, strict=True))
+        has = day["_reason"] == ""
+        reasons = day.loc[~has, "_reason"].tolist()
+        x = day.loc[has, value].to_numpy(dtype=float)
+        found = sorted(set(reasons))
+        out.append(
+            {
+                **fields,
+                "unit": f"{fields['animal']}/{fields['session_date']}",
+                "epoch": "",
+                "value": value,
+                value: float(x.mean()) if x.size else np.nan,
+                "share_positive": float(np.mean(x > 0)) if x.size else np.nan,
+                "n_cells": int(has.sum()),
+                "n_cells_without_value": len(reasons),
+                **{
+                    f"n_cells_{without_value_column(r).removeprefix('n_')}": reasons.count(
+                        r
+                    )
+                    for r in NO_GAIN_REASONS
+                },
+                "n_events": float(day.loc[has, "n_events"].sum()),
+                "held_out_s": float(day.loc[has, "held_out_s"].sum()),
+                "n_rows": int(day.loc[has, "n_rows"].sum()),
+                **{
+                    c: int(day[c].sum())
+                    for c in (
+                        "n_session_folds",
+                        "n_session_folds_with_gain",
+                        "n_session_folds_without_gain",
+                    )
+                },
+                "n_rows_not_common": int(day["n_rows_not_common"].max()),
+                "n_train_rows_not_common": int(day["n_train_rows_not_common"].max()),
+                "why_no_gain": ""
+                if x.size
+                else (found[0] if len(found) == 1 else GAIN_NOT_FINITE),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def gain_summary(
+    gains: pd.DataFrame,
+    *,
+    value: str = "gain_per_spike",
+    n_draws: int,
+    seed: int,
+) -> pd.DataFrame:
+    """Each comparison's gain over the days and the animals.
+
+    The days (:func:`day_gains`) are reduced by the shared summary
+    (``series_comparison.gain_summary`` at the day: the mean over the
+    animals with the project's interval, ``n_animals_positive`` the animals
+    whose mean of their days' values is above zero, the days without a value
+    counted by reason), and the share of positive cells the same way
+    (``share_positive_estimate``, ``share_positive_low``,
+    ``share_positive_high``).
+
+    Parameters
+    ----------
+    gains : pd.DataFrame
+        :func:`heldout_gains`.
+    value : {"gain_per_spike", "gain_per_second", "gain_nats"}
+    n_draws, seed : int
+        The bootstrap's (``regression.units.unit_summary``).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (comparison, settings): the shared summary's columns
+        (its ``n_units`` count days), ``role``, ``base``, ``value``, the
+        cells' counts summed over the days, and the share's summary.
+    """
+    days = day_gains(gains, value)
+    found = sc.gain_summary(days, DAY_COLUMNS, value=value, n_draws=n_draws, seed=seed)
+    share = sc.gain_summary(
+        days, DAY_COLUMNS, value="share_positive", n_draws=n_draws, seed=seed
+    )
+    keys = [c for c in _GROUP if c in found and c in share]
+    share = share[[*keys, "estimate", "low", "high"]].rename(
+        columns={c: f"share_positive_{c}" for c in ("estimate", "low", "high")}
+    )
+    found = found.merge(share, on=keys, how="left", validate="one_to_one")
+    labels = days[[*keys, "role", "base"]].drop_duplicates()
+    missing = [c for c in ("role", "base") if c not in found]
+    if missing:
+        found = found.merge(labels[[*keys, *missing]], on=keys, how="left")
+    return found.assign(value=value)
