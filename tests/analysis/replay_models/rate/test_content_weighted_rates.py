@@ -15,6 +15,7 @@ from continuum_swr_replay.analysis.replay_models.rate.content_weighted_rates imp
     REMOTE,
     axis_cells,
     content_weighted_rates,
+    match_events_to_bins,
     summarize_content_weighted_rates,
 )
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
@@ -205,3 +206,10 @@ def test_the_mean_over_animals_is_given_only_where_every_animal_has_a_rate() -> 
     assert row["n_animals"] == 2 and row["content_events"] == 3.0
     row = pick[(pick["cell"] == second) & (pick["content"] == REMOTE)].iloc[0]
     assert np.isnan(row["estimate"]) and row["animals_without_rate"] == "rat1"
+
+
+def test_events_without_bins_are_refused_with_a_value_error() -> None:
+    bins = pd.DataFrame({"bin_start_s": [], "bin_end_s": [], "count": []})
+    events = pd.DataFrame({"event_id": ["e1"], "event_start_s": [1.0]})
+    with pytest.raises(ValueError, match="match no bin that counts a start"):
+        match_events_to_bins(bins, events, where="s")

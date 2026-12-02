@@ -301,6 +301,54 @@ def test_two_models_that_scored_different_events_have_no_gain():
     assert summary.n_events == 5.0 and summary.n_units_part_of_session_folds == 1
 
 
+def test_the_held_out_event_counts_are_over_every_session_fold():
+    """A unit with five session-folds, four of them without a gain (no event
+    scored in either model): its held-out events and those not scored are
+    counted over all five, as the not-common counts are; the gain and its
+    events are those of the one session-fold with a gain."""
+    failed = np.arange(5) >= 1
+    scores = pd.DataFrame(
+        {
+            "fit_by": "day",
+            "kind": "SWR",
+            "unit": "a/d1",
+            "n_folds": 5,
+            "block_visits": 5,
+            "penalties": "held",
+            "animal": "a",
+            "session_date": "d1",
+            "epoch": "e",
+            "fold": np.tile(np.arange(5), 2),
+            "model": np.repeat(["C1", "C0"], 5),
+            "model_terms": np.repeat(
+                [json.dumps(["arm", "role"]), json.dumps(["arm"])], 5
+            ),
+            "terms_left_out": "{}",
+            "scored": np.tile(~failed, 2),
+            "reason": np.tile(np.where(failed, "no event scored", ""), 2),
+            "log_likelihood": np.r_[
+                np.where(failed, np.nan, -10.0), np.where(failed, np.nan, -11.0)
+            ],
+            "n_events": np.tile(np.where(failed, 0.0, 20.0), 2),
+            "n_rows": np.tile(np.where(failed, 0, 180), 2),
+            "n_visits": np.tile(np.where(failed, 0, 5), 2),
+            "n_events_held_out": 20,
+            "n_events_not_scored": np.tile(np.where(failed, 20, 0), 2),
+            "events_scored": np.tile(np.where(failed, "", "x"), 2),
+            "n_events_not_common": 0,
+            "n_train_events_not_common": 0,
+        }
+    )
+    comparison = sc.Comparison("c", "step", "C1", "q", "C1", "C0")
+    gains = csc.heldout_gains(scores, [comparison])
+    (row,) = gains.itertuples()
+    assert row.gain_nats == pytest.approx(1.0) and row.n_events == 20.0
+    assert row.n_events_held_out == 100 and row.n_events_not_scored == 80
+    (summary,) = csc.gain_summary(gains, n_draws=0, seed=0).itertuples()
+    assert summary.n_events == 20.0
+    assert summary.n_events_held_out == 100 and summary.n_events_not_scored == 80
+
+
 def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
     """``joint:prev``'s columns are in the rows; every event of a visit is
     in one fold, so the previous event of a held-out event is held out."""

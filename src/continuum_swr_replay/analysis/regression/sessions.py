@@ -162,7 +162,14 @@ from .reml import (
     select_penalties,
 )
 from .support import Removed, Support, design_support
-from .terms import ColumnsTooSmall, Design, DesignCache, DesignTerm, SessionKey
+from .terms import (
+    ColumnsTooSmall,
+    Design,
+    DesignCache,
+    DesignTerm,
+    SessionKey,
+    UnitFitRefused,
+)
 
 __all__ = [
     "NOT_FITTED",
@@ -172,6 +179,7 @@ __all__ = [
     "SessionKey",
     "UnitDesign",
     "UnitFit",
+    "UnitFitRefused",
     "UnitNotFitted",
     "fit_sessions",
     "fit_units",
@@ -199,36 +207,14 @@ class UnitNotFitted(ValueError):
     the other units are fitted."""
 
 
-class NumericalFitFailure(ValueError):
+class NumericalFitFailure(UnitFitRefused):
     """A unit's first fit ended in a numerical failure (a status other than
-    converged, no finite maximum or not identified; :meth:`_Session.fit`).
-
-    Attributes
-    ----------
-    unit : tuple of str
-        The unit's key (``FitRecord.unit_key``: the animal, the day or the
-        session); empty until :func:`_fit_unit` names it.
-    """
-
-    def __init__(self, message: str, unit: tuple[str, ...] = ()) -> None:
-        super().__init__(message)
-        self.unit = tuple(unit)
+    converged, no finite maximum or not identified; :meth:`_Session.fit`)."""
 
 
-class DesignNotIdentified(ValueError):
+class DesignNotIdentified(UnitFitRefused):
     """A unit's design is not identified at its first fit
-    (:meth:`_Session.fit`).
-
-    Attributes
-    ----------
-    unit : tuple of str
-        The unit's key (``FitRecord.unit_key``); empty until
-        :func:`_fit_unit` names it.
-    """
-
-    def __init__(self, message: str, unit: tuple[str, ...] = ()) -> None:
-        super().__init__(message)
-        self.unit = tuple(unit)
+    (:meth:`_Session.fit`)."""
 
 
 class UnitDesign(NamedTuple):
@@ -459,11 +445,15 @@ class _Session:
 
         Raises
         ------
-        ValueError
-            Naming the fit, the category, its reference level (and the
-            session or the day, for a copy) and its levels' active
-            coefficients.
+        UnitFitRefused
+            Naming the fit, the category, its reference level (a session's
+            stated one, ``Design.with_baseline_references``; and the session
+            or the day, for a copy) and its levels' active coefficients.
         """
+        stated = {
+            (column, key): level
+            for column, key, level in self.design.baseline_references
+        }
         kept_session = self.session[self.kept]
         for category in self.design.categories:
             levels = [
@@ -494,9 +484,10 @@ class _Session:
                     f"{'/'.join(group)}"
                 )
                 active = ", ".join(t.name for t in own if t.name not in self.removed)
-                raise ValueError(
+                reference = stated.get((category.column, group), category.reference)
+                raise UnitFitRefused(
                     f"{self.name}: the category {category.column!r} has no rows of "
-                    f"its reference level {category.reference!r}{where} on the rows "
+                    f"its reference level {reference!r}{where} on the rows "
                     f"kept, so its levels {active} are not identified (a category's "
                     "reference level must have rows in every fit, a baseline "
                     "category's in every session of the fit and a per-day "
@@ -648,7 +639,7 @@ class _Session:
         DesignNotIdentified
             At the session's first fit, if its design is not identified,
             naming the session.
-        ValueError
+        UnitFitRefused
             If the penalty search fails, naming the session.
         NumericalFitFailure
             At the session's first fit, if the fit fails for a numerical
@@ -830,8 +821,9 @@ def _choose_penalties(
     Raises
     ------
     ValueError
-        If the warm start fails other than by not converging, or the grid
-        search fails too, naming the session.
+        If the warm start fails other than by not converging.
+    UnitFitRefused
+        If the grid search fails, naming the session.
     """
     try:
         found = refine_penalties(lik, [data], blocks, rho, held=held)
@@ -845,7 +837,7 @@ def _choose_penalties(
     try:
         return select_penalties(lik, [data], blocks, held=held), "grid", warm_start
     except ValueError as error:
-        raise ValueError(f"{name}: the penalty search failed: {error}") from error
+        raise UnitFitRefused(f"{name}: the penalty search failed: {error}") from error
 
 
 def _holds_event(lik: Likelihood, y: np.ndarray) -> np.ndarray:
@@ -928,12 +920,12 @@ def _fit_unit(
     )
     first = True
     while True:
-        why = session.judge()
-        if why:
-            return _record(session, identity, why)
         try:
+            why = session.judge()
+            if why:
+                return _record(session, identity, why)
             refit = session.fit(first)
-        except (NumericalFitFailure, DesignNotIdentified) as error:
+        except UnitFitRefused as error:
             error.unit = tuple(identity.key)
             raise
         first = False
