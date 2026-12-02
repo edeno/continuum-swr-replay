@@ -20,7 +20,9 @@ from tests.scripts.replay_models.rate.conftest import COMMIT, KEYS, write_regist
 
 @pytest.fixture(scope="module")
 def tables() -> fit_script.ContentTables:
-    table, experiences, visits = synthetic_sessions(tuple(KEYS), n_visits=50, seed=8)
+    table, experiences, visits = synthetic_sessions(
+        tuple(KEYS), n_visits=50, seed=8, no_overlap=True
+    )
     event_arms = {
         tuple(str(v) for v in key): part
         for key, part in table.groupby(["animal", "session_date", "epoch"])
@@ -390,3 +392,50 @@ def test_a_content_plan_without_its_models_terms_is_refused(simulated, tmp_path)
     with pytest.raises(SystemExit, match="no longer has"):
         assess_script.main(["checks", "--run-dir", str(run_dir)])
     assert not (run_dir / "pieces").exists()
+
+
+def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path):
+    """The alternative full model (C8): its covariates made at the cohort
+    stage from both kinds' drawn shares, its values read, and every reading
+    of joint beside joint:prev at the summarize stage."""
+    with pytest.raises(SystemExit, match="models not in the content"):
+        _plan(tmp_path, models=("C6:prev",))
+    run_dir = _plan(
+        tmp_path,
+        "--kinds",
+        "no_swr",
+        "swr",
+        "--animals",
+        "chimi",
+        response="simulated:every_effect:5",
+        models=("joint", "joint:prev"),
+    )
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read", "summarize")
+    _run(run_dir, assess_script, "checks", "checks_summary")
+    stored = pd.read_pickle(rs.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
+    rows = pd.concat(stored.values(), ignore_index=True)
+    assert {cs.PREV_SELF, cs.PREV_OTHER, cs.PREV_SELF_LAG} <= set(rows.columns)
+    assert (rows[cs.PREV_SELF] > 0).any() and (rows[cs.PREV_OTHER] > 0).any()
+    values = pd.read_parquet(
+        run_dir / "readings" / "chimi__no_swr__joint_prev__animal" / "values.parquet"
+    )
+    prev = values[values["estimand_id"].isin([cs.PREV_SELF, cs.PREV_OTHER])]
+    assert len(prev) == 4 and (prev["why_no_value"] == "").all()
+    summaries = run_dir / "summaries"
+    compared = pd.read_parquet(summaries / "values__joint_vs_joint_prev.parquet")
+    assert {"estimate_joint", "se_joint", "estimate_joint_prev", "difference"} <= set(
+        compared.columns
+    )
+    assert "rew:cur" in set(compared["estimand_id"])
+    assert cs.PREV_SELF not in set(compared["estimand_id"])
+    assert (
+        summaries / "values__over_animals__animal__joint_vs_joint_prev.parquet"
+    ).exists()
+    assert (
+        summaries / "clock_curves__over_animals__animal__joint_vs_joint_prev.parquet"
+    ).exists()
+    truth = pd.read_parquet(rs.truth_path(run_dir, "chimi"))
+    of = truth[(truth["name"] == cs.PREV_SELF) & (truth["fit_by"] == "animal")]
+    assert set(of.loc[of["kind"] == "SWR", "truth"]) == {0.0}
+    assert of.loc[of["kind"] == "No SWR", "truth"].isna().all()

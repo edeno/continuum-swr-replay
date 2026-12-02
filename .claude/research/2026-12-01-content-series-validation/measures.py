@@ -7,7 +7,9 @@ stored beside the run (``truth/<animal>.parquet``) and summarized.
 Per scenario, model, kind, unit of the fit and reading (in ``--out``):
 
 - ``values.csv``: each value (estimand and scale, ``rew_at_event_times``
-  among them) and each day level:
+  among them, and ``joint:prev``'s ``prev_self_arm`` and ``prev_other_arm``,
+  read like every model's; a value whose truth is unknown, ``truth_unknown``,
+  has its mean estimate and ``excludes_zero`` only) and each day level:
   ``n_units``, ``n_data_sets``, the mean of estimate less truth over the
   data sets (each data set's mean over its units) and its SE over the data
   sets, the mean estimate and the mean truth, ``coverage`` (how often the
@@ -153,16 +155,27 @@ def _over_data_sets(per_set: pd.Series) -> tuple[float, float]:
     return float(per_set.mean()), float(sd / np.sqrt(n)) if n > 1 else np.nan
 
 
+#: The values whose truth may be unknown (NaN in the truth table): reported
+#: with their mean estimate and how often they exclude zero, no bias or
+#: coverage (``joint:prev``'s ``prev_self_arm`` of a kind drawn with a visit
+#: deviation, where a positive value is expected).
+UNKNOWN_TRUTH = ("prev_self_arm", "prev_other_arm")
+
+
 def value_table(values: pd.DataFrame) -> pd.DataFrame:
-    v = values[np.isfinite(values["estimate"]) & values["truth"].notna()].copy()
+    known = values["truth"].notna() | values["estimand_id"].isin(UNKNOWN_TRUTH)
+    v = values[np.isfinite(values["estimate"]) & known].copy()
     v["error"] = v["estimate"] - v["truth"]
     low, high = v["estimate"] - Z * v["se"], v["estimate"] + Z * v["se"]
-    v["covered"] = (low <= v["truth"]) & (v["truth"] <= high)
+    v["covered"] = ((low <= v["truth"]) & (v["truth"] <= high)).where(
+        v["truth"].notna()
+    )
     v["excludes"] = (low > 0) | (high < 0)
     out = []
     for key, g in v.groupby([*KEY, "reading", "estimand_id", "scale"], sort=True):
         bias, se = _over_data_sets(g.groupby("seed")["error"].mean())
-        zero = bool(np.allclose(g["truth"], 0.0))
+        unknown = bool(g["truth"].isna().any())
+        zero = unknown or bool(np.allclose(g["truth"], 0.0))
         out.append(
             dict(zip([*KEY, "reading", "estimand_id", "scale"], key, strict=True))
             | {
@@ -172,7 +185,8 @@ def value_table(values: pd.DataFrame) -> pd.DataFrame:
                 "bias_se": se,
                 "mean_estimate": g["estimate"].mean(),
                 "mean_truth": g["truth"].mean(),
-                "coverage": g["covered"].mean(),
+                "coverage": np.nan if unknown else g["covered"].astype(float).mean(),
+                "truth_unknown": unknown,
                 "excludes_zero": g["excludes"].mean() if zero else np.nan,
             }
         )

@@ -26,7 +26,10 @@ Commands:
   (``content_series_simulation.draw_response``, the scenario and seed of the
   response) and the planted truth of every reading, at each unit of the run,
   stored for both kinds in one table (``truth/<animal>.parquet``,
-  ``content_series_simulation.truth_table``). Stored as
+  ``content_series_simulation.truth_table``). Then, from both kinds' shares
+  of each session (drawn ones in a simulated run: every kind is drawn, the
+  planned or not), the previous event's columns of ``joint:prev``
+  (``content_series.with_previous_events``). Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
   rows), ``counts`` and ``reference_log_duration``.
 - ``fit``: per animal, kind and model, the fit at each unit of the run, the
@@ -179,24 +182,34 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     )
     response = plan.parsed_response
     outputs, truths = [], []
-    for kind in plan.kinds:
-        rows = cohort.kind_rows(rs.KINDS[kind])
+    planned_kinds = [rs.KINDS[kind] for kind in plan.kinds]
+    by_kind = {}
+    # every kind is drawn (each from its own random streams, so a kind's
+    # draw does not depend on which kinds are planned): the previous event's
+    # columns read both kinds' fitted shares
+    for kind in cs.dt.KINDS:
+        rows = cohort.kind_rows(kind)
         if response.simulated and rows:
-            truths.append(
-                sim.truth_table(
-                    rows,
-                    response.scenario,
-                    seed=response.seed,
-                    settings=plan.visit_settings(plan.fit_bys[0]),
-                    fit_bys=plan.fit_bys,
+            if kind in planned_kinds:
+                truths.append(
+                    sim.truth_table(
+                        rows,
+                        response.scenario,
+                        seed=response.seed,
+                        settings=plan.visit_settings(plan.fit_bys[0]),
+                        fit_bys=plan.fit_bys,
+                    )
                 )
-            )
             rows = sim.draw_response(
                 rows,
                 response.scenario,
                 seed=response.seed,
                 reference_log_duration=reference,
             )
+        by_kind[kind] = rows
+    by_kind = cs.with_previous_events(by_kind)
+    for kind in plan.kinds:
+        rows = by_kind[rs.KINDS[kind]]
         path = rs.cohort_path(run_dir, piece.animal, kind)
         rs.write_pickle(
             path,

@@ -22,7 +22,9 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``_rate_series_run.summaries``): every unit table of every piece in one
   table; each curve over the animals and its spread over days; the values
-  over the animals for each kind and their difference, per model. It reads
+  over the animals for each kind and their difference, per model; and, when
+  the run has ``joint`` and ``joint:prev``, every reading of the one beside
+  the other (``<table>__joint_vs_joint_prev``, :func:`model_comparisons`). It reads
   every planned ``read`` piece and refuses when one is not ok, unless
   ``--allow-partial``.
 
@@ -127,6 +129,7 @@ def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path
 def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
     made, errors = rs.summaries(rs.gathered(run_dir, read), plan, CURVE_TABLES)
+    made.update(model_comparisons(made, errors))
     folder = Path(run_dir) / "summaries"
     outputs = []
     for name, table in made.items():
@@ -147,6 +150,42 @@ def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list
     if errors:
         raise RuntimeError(f"{len(errors)} summaries failed: {sorted(errors)}")
     return outputs
+
+
+#: The alternative full model compared with its parent at the summarize stage.
+COMPARED = ("joint", "joint:prev")
+
+
+def model_comparisons(made: dict, errors: dict) -> dict[str, pd.DataFrame]:
+    """Every reading of ``joint`` beside the same reading of ``joint:prev``
+    (:data:`COMPARED`; ``content_series_statistics.compare_models``): each
+    summary table that holds both models (a values or curve table per unit,
+    a curve table over the animals), and each pair of values tables over the
+    animals (one per model, ``values__over_animals__<unit>__<model>``), as
+    ``<name>__joint_vs_joint_prev``. A table with no estimate or no
+    uncertainty (``se``, ``sd``) is not compared; a comparison that fails is
+    listed in ``errors``."""
+    base, variant = COMPARED
+    tables = {}
+    for name, table in made.items():
+        if name.endswith(f"__{base}") and f"{name}{variant[len(base) :]}" in made:
+            pair = [
+                table.assign(model=base),
+                made[f"{name}{variant[len(base) :]}"].assign(model=variant),
+            ]
+            tables[name.removesuffix(f"__{base}")] = pd.concat(pair, ignore_index=True)
+        elif "model" in table and set(COMPARED) <= set(table["model"]):
+            tables[name] = table
+    out = {}
+    for name, table in tables.items():
+        if "estimate" not in table or not {"se", "sd"} & set(table.columns):
+            continue
+        compared = f"{name}__joint_vs_joint_prev"
+        try:
+            out[compared] = css.compare_models(table, *COMPARED)
+        except Exception as error:  # listed; the other summaries are made
+            errors[compared] = f"{type(error).__name__}: {error}"
+    return out
 
 
 WORK = {"read": read_piece, "summarize": summarize_piece}
