@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
@@ -78,7 +79,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdef"
+    assert FIGURES["S5"].panels == "abcdefgh"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -117,10 +118,10 @@ def test_the_second_page_is_lettered_b_to_g_by_row_inside_the_limits(second_page
         for t in second_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("bcdef")
-    for row in ("cd", "ef"):
+    assert sorted(letters) == list("bcdefgh")
+    for row in ("cd", "ef", "gh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["b"][1] > letters["c"][1] > letters["e"][1]
+    assert letters["b"][1] > letters["c"][1] > letters["e"][1] > letters["g"][1]
     check_journal_limits(second_page)
 
 
@@ -153,3 +154,31 @@ def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
     animal_lines = [line for line in ax.lines if line.get_gid()]
     assert len(animal_lines) == 3
     assert all(len(line.get_xdata()) == 4 for line in animal_lines)
+
+
+def test_the_moved_clock_curves_are_drawn_over_their_events(
+    second_page, summary_tables
+):
+    """g: each kind's leaving curve only over its cells of Figure 5c."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series as cs,
+    )
+    from continuum_swr_replay.visualization.content_series_panels import (
+        shares_span,
+    )
+    from tests.support._rate_series_summaries import artist
+
+    tables = summary_tables
+    over = tables["clock_curves__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        low, high = shares_span(tables, kind, "leaving")
+        rows = over[
+            (over["kind"] == kind)
+            & (over["model"] == "joint")
+            & (over["axis"] == cs.LEAVING)
+            & over["point"].between(low, high)
+        ].sort_values("point")
+        line = artist(_cell(second_page, "clock_leaving"), f"{kind}|over animals")
+        np.testing.assert_allclose(line.get_xdata(), rows["point"])
+        np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
+        assert 0 < len(rows) < (over["axis"] == cs.LEAVING).sum()

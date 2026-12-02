@@ -2,7 +2,7 @@
 """Generate Supplementary Figure S5, the supplement to Figure 5 (the content
 models), on two pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
-(``supp_figure05``); panels b to f, read from the stored summaries of the
+(``supp_figure05``); panels b to h, read from the stored summaries of the
 content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5h since the lead's decision),
 because panel a leaves no room for them within the page height. A draft: the
 run is a draft run and none of its values is reported. Nothing is fitted
@@ -74,6 +74,15 @@ coefficient), a thin line or a dot per animal.
         checks_summary``; ``joint``, animal fits, every row), a thin line per
         animal, the line of equality dashed. No summary over the animals.
 
+    g — the model's clocks on the current arm (``clock_curves``, ``joint``;
+        Figure 5e of the second draft): the time since arrival (left) and
+        until leaving (right), each kind's curve only over the span of its
+        cells in Figure 5b or c (``content_series_panels.shares_span``).
+    h — the observed share on the current arm by the event's length
+        (``observed_shares`` on the length axis; Figure 5f of the second
+        draft), model free: the length-adjusted model's length terms have
+        no stored reading.
+
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
 
@@ -119,6 +128,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     CONTENT_RATES,
     OBSERVED_SHARES,
     cell_time_axis,
+    draw_observed_shares,
     draw_stacked_rates,
     events_in_fits,
     label_points,
@@ -152,6 +162,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     draw_values,
     grid_figure,
     letter_panels,
+    log_time_axis,
     ratio_axis,
     read_summaries,
     set_title,
@@ -359,7 +370,7 @@ def generate_figure(
     return fig
 
 
-# --- The second page: panels b to f ------------------------------------------
+# --- The second page: panels b to h ------------------------------------------
 
 PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
@@ -374,6 +385,7 @@ SUMMARY_LAYOUT = (
         "calibration_no_swr",
         "calibration_swr",
     ),
+    ("clock_arrival", "clock_leaving", "length"),
 )
 """The second page's rows, each its cells left to right, lettered from b in
 reading order, the cells of :data:`SUMMARY_JOINED` one panel."""
@@ -384,6 +396,7 @@ SUMMARY_JOINED = (
     ("reward_history", "familiarity"),
     ("drift", "patch_switch", "rule_change"),
     ("calibration_no_swr", "calibration_swr"),
+    ("clock_arrival", "clock_leaving"),
 )
 """The cells that make one lettered panel."""
 
@@ -400,14 +413,24 @@ TABLES = (
             "drift_curves",
             PATCH_SWITCH,
             RULE_CHANGE,
+            "clock_curves",
         )
         for name in (curve, curve_over_animals(curve))
     ),
 )
 """The summary tables of the run the second page reads."""
 
-RATE_TABLES = (over_animals(CONTENT_RATES), over_animals(OBSERVED_SHARES))
-"""The ``rates`` stage's table panel b reads (``--rates-dir``)."""
+RATE_TABLES = (
+    over_animals(CONTENT_RATES),
+    OBSERVED_SHARES,
+    over_animals(OBSERVED_SHARES),
+)
+"""The ``rates`` stage's tables panels b, c, g and h read (``--rates-dir``)."""
+
+#: Panel h's length axis (s).
+LENGTH_AXIS = (0.01, 0.5, [0.01, 0.03, 0.1, 0.3])
+#: Panel g's odds ratio axis (limits and ticks), as Figure 5d's.
+CLOCK_RATIO = (0.4, 4, [0.5, 1, 2, 4])
 
 #: Panel b's classes, in the order stacked from the bottom.
 STACKED_CLASSES = (
@@ -427,7 +450,7 @@ DRIFT_LAST_VISIT = 180
 #: Panel f's axes (share).
 CALIBRATION_AXIS = (0.004, 1.0, [0.01, 0.1, 1])
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 1.05
+SUMMARY_AXES_HEIGHT = 0.85
 
 
 def read_summary_inputs(
@@ -581,12 +604,55 @@ def draw_calibration(
     axes["calibration_no_swr"].set_ylabel("Observed share")
 
 
-SUMMARY_DRAW = (draw_stacked, draw_reward, draw_history, draw_slow, draw_calibration)
+def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel g: the current arm's arrival and leaving curves (Figure 5e of
+    the second draft), each kind's drawn only over the span of its kind's
+    cells in Figure 5b or c (``content_series_panels.shares_span``)."""
+    for name, clock, axis, label in (
+        ("clock_arrival", cs.ARRIVAL, "arrival", "Time since arrival (s)"),
+        ("clock_leaving", cs.LEAVING, "leaving", "Time until leaving (s)"),
+    ):  # fmt: skip
+        ax = axes[name]
+        spans = {kind: shares_span(tables, kind, axis) for kind in KINDS}
+        draw_both_kinds(ax, tables, "clock_curves", "point", x_ranges=spans, axis=clock)
+        low = min(span[0] for span in spans.values())
+        high = max(span[1] for span in spans.values())
+        cell_time_axis(ax, (low, high), label, invert=clock == cs.LEAVING)
+        ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
+        set_title(ax, "Current arm, model")
+    axes["clock_leaving"].set_ylabel("")
+
+
+def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel h: the observed share on the current arm by the event's length,
+    each kind, model-free (Figure 5f of the second draft)."""
+    for kind in KINDS:
+        draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
+    log_time_axis(ax, *LENGTH_AXIS, "Event length (s)")
+    top = 1.05 * max(max(line.get_ydata()) for line in ax.lines)
+    ax.set_ylim(0, top)
+    ax.set_ylabel("Share of content\non the current arm")
+
+
+def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panels g and h."""
+    draw_clocks(axes, tables)
+    draw_length(axes["length"], tables)
+
+
+SUMMARY_DRAW = (
+    draw_stacked,
+    draw_reward,
+    draw_history,
+    draw_slow,
+    draw_calibration,
+    draw_moved,
+)
 """The drawings of the second page's panels."""
 
 
 def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to f) from
+    """Draw the second page (panels b to h) from
     :func:`read_summary_inputs`'s tables, the kinds and the classes named
     above the panels, its letters placed from b and its placement checked.
 
@@ -619,7 +685,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--run-dir",
         type=Path,
         default=None,
-        help="The content series run of panels b to f "
+        help="The content series run of panels b to h "
         "(default: paths.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(

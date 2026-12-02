@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure05.py",
-  "git_commit": "5f7d414e7fbd-dirty",
+  "git_commit": "0bbd4b678890-dirty",
   "tables": {
     "units": {
       "sha256": "6492298632c1c0e6d85d23cb06167c381ed3a5f14c8deb813f0d74dae09939b6",
@@ -16,14 +16,6 @@
     },
     "values__over_animals__animal__joint:prev": {
       "sha256": "cda5b0dfbfb00ddaf6929c16b2e06c12c797558bf3a632df8086f44536c5f77f",
-      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
-    },
-    "clock_curves": {
-      "sha256": "9648b809d4b11817b1bcbd20d4fddaba13236d8603f83aa9ee0cbe5bd49cedc9",
-      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
-    },
-    "clock_curves__over_animals__animal": {
-      "sha256": "3bd223bcab5b79a2a92fe3ba60cf6d0521723d2392dcee802cce6729ed67bd0d",
       "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
     }
   },
@@ -45,6 +37,14 @@
       },
       "content_weighted_rates__over_animals__animal": {
         "sha256": "16d1f798042cc04ce914c3dc59e3f88c75f45dda5e40bff3c4106a316e1d82b3",
+        "git_hash": null
+      },
+      "observed_recency_shares": {
+        "sha256": "4ba1e77873d1cb15c580869829257efa7b3fa37dccfd9f3c53ec9744a367b299",
+        "git_hash": null
+      },
+      "observed_recency_shares__over_animals__animal": {
+        "sha256": "1061691ae874153e770d4e630b6ef86486ae965069b380c4953b5d90dc53631e",
         "git_hash": null
       }
     }

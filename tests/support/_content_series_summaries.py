@@ -127,6 +127,31 @@ def _content_rates() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 
+def _recency() -> pd.DataFrame:
+    """Each animal's share on a visited other well arm by the trials since
+    its last visit: animal ``i`` has ``0.05 + 0.01 (i + j)`` in cell ``j``,
+    with 30 rows, but 5 in the first cell (no value)."""
+    points, edges = ps.recency_cells()
+    rows = []
+    for kind in KINDS:
+        for i, animal in enumerate(ANIMALS):
+            for j, point in enumerate(points):
+                n = 5 if j == 0 else 30
+                rows.append(
+                    {
+                        "animal": animal, "kind": kind,
+                        "axis": "trials_since_last_visit", "cell": j,
+                        "point": point, "cell_start": edges[j],
+                        "cell_end": edges[j + 1], "rows": n, "events": n,
+                        "visits": n,
+                        "share": 0.05 + 0.01 * (i + j) if n >= 20 else np.nan,
+                        "why_no_value": "" if n >= 20 else "few",
+                        "rows_never_visited": 0,
+                    }
+                )  # fmt: skip
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table Figure 5 and the second page of S5 read (the
     ``rates`` stage's among them), each of a run read whole."""
@@ -142,7 +167,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         "clock_curves", "point", leaving, kinds(axis=cs.LEAVING)
     ).items():
         clocks[name] = pd.concat([clocks[name], table], ignore_index=True)
-    shares, rates = _observed_shares(), _content_rates()
+    shares, rates, recency = _observed_shares(), _content_rates(), _recency()
     tables = {
         "units": _units(),
         **clocks,
@@ -171,6 +196,10 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         "observed_shares": shares,
         "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
         "content_weighted_rates": rates,
+        "observed_recency_shares": recency,
+        "observed_recency_shares__over_animals__animal": (
+            ps.summarize_observed_recency_shares(recency)
+        ),
         "content_weighted_rates__over_animals__animal": (
             cwr.summarize_content_weighted_rates(rates)
         ),

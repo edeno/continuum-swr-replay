@@ -16,9 +16,6 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
-    shares_span,
-)
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
@@ -62,16 +59,20 @@ def _letters(fig):
     }
 
 
-def test_eight_letters_one_per_panel_by_row_inside_the_limits(drawn):
-    """a to h, the cells of a joined panel under one letter, h the held-out
-    gains across the width; the letters of a row at one height."""
+def test_seven_letters_one_per_panel_by_row_inside_the_limits(drawn):
+    """a to g in the lead's order, the cells of a joined panel under one
+    letter, g the held-out gains across the width; the letters of a row at
+    one height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefgh")
-    for row in ("ab", "de", "fg"):
+    assert sorted(letters) == list("abcdefg")
+    from continuum_swr_replay.reported.questions import FIGURES
+
+    assert FIGURES["5"].panels == "abcdefg"
+    for row in ("bc", "de"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "acdfh"]
+    tops = [letters[k][1] for k in "abdfg"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "acdfh"}) == 1
+    assert len({letters[k][0] for k in "abdfg"}) == 1
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
     assert heldout.x0 == pytest.approx(first.x0)
@@ -148,20 +149,13 @@ def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
         "per_raw_unit",
         "joint:prev",
     )
-    # e: each kind's curve only over its cells of panel b
-    over = tables["clock_curves__over_animals__animal"]
+    # e: each kind's observed recency share, the mean where every animal has one
+    over = tables["observed_recency_shares__over_animals__animal"]
     for kind in ("No SWR", "SWR"):
-        low, high = shares_span(tables, kind, "leaving")
-        rows = over[
-            (over["kind"] == kind)
-            & (over["model"] == "joint")
-            & (over["axis"] == cs.LEAVING)
-            & over["point"].between(low, high)
-        ].sort_values("point")
-        line = artist(figure.panel_axes(drawn, "clock_leaving"), f"{kind}|over animals")
-        np.testing.assert_allclose(line.get_xdata(), rows["point"])
-        np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
-        assert 0 < len(rows) < (over["axis"] == cs.LEAVING).sum()
+        rows = over[(over["kind"] == kind) & np.isfinite(over["share"])]
+        line = artist(figure.panel_axes(drawn, "recency"), f"{kind}|mean")
+        np.testing.assert_allclose(line.get_xdata(), rows.sort_values("point")["point"])
+        np.testing.assert_allclose(line.get_ydata(), rows.sort_values("point")["share"])
 
 
 def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
@@ -216,3 +210,18 @@ def test_panel_h_draws_both_readings_of_a_term_by_marker(drawn, tables):
     assert ax.get_yscale() == "symlog"
     assert {-figure.GAIN_LINEAR, 0, figure.GAIN_LINEAR} <= set(ax.get_yticks())
     assert "partial" in ax.get_title(loc="left")
+
+
+def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
+    """Decision C12's group: after "Rule change" when the summary has its
+    comparison, and no failure without it."""
+    import pandas as pd
+
+    without = pd.DataFrame({"comparison": ["C1 against C0"]})
+    assert figure.heldout_terms(without) == figure.HELDOUT_TERMS
+    name = "joint against joint without the arms not visited recently"
+    terms = figure.heldout_terms(pd.DataFrame({"comparison": [name]}))
+    labels = [label for label, _ in terms]
+    at = labels.index("Rule change") + 1
+    assert labels[at] == "Arms not visited recently"
+    assert terms[at][1] == ((name, False),)

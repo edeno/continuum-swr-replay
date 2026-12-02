@@ -655,6 +655,11 @@ def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
     assert set(shares["kind"]) == {"SWR", "No SWR"}
     assert set(shares["axis"]) == {*ps.AXES, ps.LENGTH}
     assert not shares["partial"].any()
+    recency = pd.read_parquet(
+        summaries / "observed_recency_shares__over_animals__animal.parquet"
+    )
+    assert set(recency["kind"]) == {"SWR", "No SWR"}
+    np.testing.assert_allclose(recency["point"].unique(), cs.RECENCY_GRID)
     rates = pd.read_parquet(
         summaries / "content_weighted_rates__over_animals__animal.parquet"
     )
