@@ -377,3 +377,22 @@ def test_with_nothing_planted_the_question_gains_are_about_zero(monkeypatch):
     gains = _planted_gains(monkeypatch, (), seed=1)
     assert gains["Q-value against C6"] < 0.01
     assert gains["Q-history against C6"] < 0.01
+
+
+def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
+    """``_common`` makes the columns with the run's settings: a non-default
+    clock constant reaches ``event_columns``."""
+    rows, _ = _rows(n_visits=10)
+    (one,) = list(rows.values())[:1]
+    seen = []
+    real = cs.event_columns
+
+    def spy(rows, spec, settings):
+        seen.append(settings.axis_constant_s)
+        return real(rows, spec, settings)
+
+    monkeypatch.setattr(cs, "event_columns", spy)
+    settings = vr.VisitRateSettings(fit_by="animal", axis_constant_s=0.7)
+    common = csc._common(one, [cs.MODELS["C2"]], settings)
+    assert common.all()
+    assert seen == [0.7]

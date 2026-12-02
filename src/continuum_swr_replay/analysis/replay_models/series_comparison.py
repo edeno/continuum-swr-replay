@@ -554,7 +554,8 @@ class HeldoutFamily:
         ``(rows, n_folds, block_visits, offset) -> fold of each row``
         (:func:`visit_folds` on the family's visits).
     common : callable
-        ``(rows, models) -> bool of each row``: the rows every model reads.
+        ``(rows, models, settings) -> bool of each row``: the rows every
+        model reads, under the run's settings.
     training : callable
         ``(entry, training rows) -> entry``: the training part of a session.
     size : callable
@@ -590,7 +591,7 @@ class HeldoutFamily:
     resolve: Callable[[Any], Model]
     rows_of: Callable[[SessionKey, Any], pd.DataFrame]
     folds: Callable[[pd.DataFrame, int, int | None, int], np.ndarray]
-    common: Callable[[pd.DataFrame, Sequence[Model]], np.ndarray]
+    common: Callable[[pd.DataFrame, Sequence[Model], Any], np.ndarray]
     training: Callable[[Any, pd.DataFrame], Any]
     size: Callable[[pd.DataFrame], int]
     prepare: Callable[[dict], Mapping]
@@ -730,7 +731,8 @@ def heldout_scores(
     specs = [family.resolve(m) for m in models]
     folds = session_folds(cohort, heldout, family)
     common = {
-        key: family.common(family.rows_of(key, c), specs) for key, c in cohort.items()
+        key: family.common(family.rows_of(key, c), specs, settings)
+        for key, c in cohort.items()
     }
     if full_fits is None:
         animal_settings = replace(settings, fit_by="animal")

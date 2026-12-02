@@ -425,9 +425,14 @@ def heldout_rows(
     return out[key]
 
 
-def _common(rows: pd.DataFrame, specs: Sequence[SeriesModel]) -> np.ndarray:
+def _common(
+    rows: pd.DataFrame,
+    specs: Sequence[SeriesModel],
+    settings: vr.VisitRateSettings,
+) -> np.ndarray:
     """True for a row with every column any of the models reads (less those
-    the unit step sets to a neutral value)."""
+    the unit step sets to a neutral value); the columns read do not depend on
+    ``settings``."""
     reads = {c for spec in specs for c in vr.model_reads(spec)}
     required = [c for c in reads if c not in vr.NEUTRAL_FILLED]
     absent = [c for c in required if c not in rows.columns]

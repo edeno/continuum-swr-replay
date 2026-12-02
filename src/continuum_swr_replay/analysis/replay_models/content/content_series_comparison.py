@@ -20,7 +20,9 @@ terms (the larger model's held-out log likelihood less the smaller's):
   rule);
 - ``rival``: Q-value against Q-history (decision C2: the arm's value as the
   rival description of the reward history). Not nested: positive when the
-  value predicts the held-out events better;
+  value predicts the held-out events better. Under ``"held"`` penalties it
+  leans toward Q-history (:data:`_RIVAL`), so it is read under ``"reml"`` as
+  well;
 - ``group``: the slow curves (:data:`SLOW_CURVES`: the drift, the curve
   after a rule change, the curve after a patch switch) alone (C6 with the
   three against C6) and adjusted (the joint model against the joint model
@@ -154,7 +156,11 @@ PREVIOUS_EVENT: ContentModel = cs.PREVIOUS_EVENT_ADJUSTED["joint"]
 LENGTH_GROUP: ContentModel = cs.LENGTH_ADJUSTED["joint"]
 
 #: The rival reading (decision C2): the arm's value against the reward
-#: history, two models that are not nested.
+#: history, two models that are not nested. Under ``"held"`` penalties the
+#: rival leans toward Q-history, whose curve's penalty is held from the
+#: animal fit that saw the held-out events, while Q-value is a plain slope
+#: with the fixed weak penalty; so a claim that rests on the rival reads it
+#: under ``"reml"`` as well.
 _RIVAL = ("Q-value", "Q-history")
 _RIVAL_QUESTION = (
     "Which predicts content better: the value of an arm's well or its reward history?"
@@ -253,12 +259,16 @@ def event_folds(
     return out
 
 
-def _common(rows: pd.DataFrame, specs: Sequence[ContentModel]) -> np.ndarray:
+def _common(
+    rows: pd.DataFrame,
+    specs: Sequence[ContentModel],
+    settings: sf.VisitRateSettings,
+) -> np.ndarray:
     """True on every row of an event whose rows have every column any of the
-    models' designs reads (after ``content_series.event_columns``: a value
-    missing on a leaf row is filled, the previous event's lag is read only
-    through whether it exists) and a share."""
-    plain = sf.VisitRateSettings()
+    models' designs reads (after ``content_series.event_columns`` under the
+    run's ``settings``: a value missing on a leaf row is filled, the previous
+    event's lag is read only through whether it exists) and a share."""
+    plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
     ok = rows[cs.RESPONSE].notna().to_numpy()
     for spec in specs:
         prepared = cs.event_columns(rows, spec, plain)
