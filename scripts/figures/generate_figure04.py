@@ -29,14 +29,22 @@ once, above the panels, with each kind's number of events in the series' rows
         every animal has at least ``plain_rates.MIN_AT_RISK_S`` at-risk
         seconds of the state (``summarize_observed_rates``). The last cell,
         open-ended, is left out; the time of a rewarded visit before its pump
-        onset is not drawn. The two panels share their y axis, from 0.
+        onset is not drawn. The two panels share their y axis, from 0. Under
+        each, a strip of the at-risk seconds of each state in each cell,
+        summed over the animals (``summarize_observed_rates``' stored
+        ``at_risk_s``; ``rate_series_panels.count_strip``): it shows why a
+        line ends where some animal has too little time.
     c — before leaving, by the time until leaving, with the drop that the event
         rule alone gives (dashed; the mean over the animals of the centered
         drop, ``event_rule_drop.drop_over_animals``).
     d — reward on earlier visits, by visits back.
     e — over the session, by the visit number, to visit 180
         (:data:`DRIFT_LAST_VISIT`): the curves run to 300, but from visit 190
-        on four of the five animals have 10 or fewer visits per point.
+        on four of the five animals have 10 or fewer visits per point. Under
+        it, a strip of the visits of each point's cell, summed over the
+        animals (the curve summary's stored ``visits_rewarded_after_pump``
+        plus ``visits_omission``: a rewarded visit's time before its pump is
+        the same visit).
     f — after a SWR event, by the time since its end: the SWR rate (the SWR
         model's same-kind history curve) and the No SWR rate (the No SWR
         model's other-kind curve).
@@ -119,12 +127,15 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
     BY_ANIMAL,
+    JOINT,
     KIND_MODEL,
     KINDS,
     MEAN_LW,
+    STRIP_ROOM,
     cell_axes,
     check_finite,
     check_same_fits,
+    count_strip,
     decade_ratio_axis,
     draw_both_kinds,
     draw_curve,
@@ -141,6 +152,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ratio_axis,
     read_heldout_scores,
     read_summaries,
+    select,
     set_title,
 )
 
@@ -329,6 +341,20 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     summary = summarize_observed_rates(rates)
     for panel, kind in RATE_PANELS.items():
         draw_observed_rates(axes[panel], rates, summary, kind)
+        # the at-risk seconds the rates rest on, by cell and state, summed
+        # over the animals (the stored counts: ``summarize_observed_rates``)
+        rows = summary[summary["kind"] == kind]
+        count_strip(
+            axes[panel],
+            [
+                (part["time_since_arrival_s"], part["at_risk_s"], KINDS[kind], style,
+                 f"{kind}|{state}|counts")
+                for state, style in STATE_STYLES.items()
+                for part in [rows[(rows["state"] == state)
+                                  & np.isfinite(rows["cell_end_s"])]]
+            ],
+            "At-risk\ntime (s)",
+        )  # fmt: skip
     top = RATE_HEADROOM * max(
         max(line.get_ydata()) for panel in RATE_PANELS for line in axes[panel].lines
     )
@@ -408,6 +434,17 @@ def draw_drift(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     ax.set_xlabel("Visit number in the session")
     ratio_axis(ax, 0.45, 2.2, [0.5, 0.75, 1, 1.5, 2])
     set_title(ax, "Over the session")
+    # the visits of each point's cell, summed over the animals: the curve
+    # summary's stored counts, the rewarded visits' (after the pump) and the
+    # unrewarded ones' (a rewarded visit's time before its pump is the same
+    # visit, so it is not added)
+    over = tables[over_animals("drift_curves")]
+    lines = []
+    for kind, color in KINDS.items():
+        rows = select(over, kind, JOINT).sort_values("point")
+        visits = rows["visits_rewarded_after_pump"] + rows["visits_omission"]
+        lines.append((rows["point"], visits, color, "-", f"{kind}|counts"))
+    count_strip(ax, lines, "Visits")
 
 
 HISTORY_XLABEL = "Time since the past\nevent's end (s)"
@@ -531,7 +568,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         If a text runs into another or a panel into another
         (``check_placement``), or a table lacks a curve a panel draws.
     """
-    fig, axes = grid_figure(LAYOUT)
+    fig, axes = grid_figure(LAYOUT, extra_gaps={0: STRIP_ROOM, 1: STRIP_ROOM})
     draw_rates(axes, tables)
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)

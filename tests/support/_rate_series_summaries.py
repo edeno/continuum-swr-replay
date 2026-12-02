@@ -300,6 +300,15 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     )
     for name, table in leaving_tables.items():
         tables[name] = pd.concat([tables[name], table], ignore_index=True)
+    # The counts the curve summaries store along their axes (summed over the
+    # units), which the figures' count strips draw: made up, decreasing
+    # along the axis.
+    for name in ("drift_curves", "reward_effect_curves"):
+        over = tables[f"{name}__over_animals__animal"]
+        n = np.arange(len(over), 0, -1, dtype=float)
+        for state in ("omission", "rewarded_before_pump", "rewarded_after_pump"):
+            over[f"visits_{state}"] = 10 * n
+            over[f"at_risk_s_{state}"] = 100 * n
     # Every table of a run read whole: not partial, every planned animal read;
     # every summary over the animals with a value from each unit.
     for name, table in tables.items():

@@ -495,3 +495,21 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path, tables):
     folder = write_heldout(other, heldout_scores())
     with pytest.raises(ValueError, match="differ in models"):
         figure.read_inputs(run, folder)
+
+
+def test_a_b_and_e_show_the_stored_counts_their_lines_rest_on(drawn, tables):
+    """The shared counts strip: under a and b the at-risk seconds of each
+    reward state, under e the visits of each point's cell (rewarded after
+    the pump plus unrewarded), each summed over the animals as stored."""
+    (strip,) = _ax(drawn, "drift").child_axes
+    over = tables["drift_curves__over_animals__animal"]
+    rows = over[(over["kind"] == "SWR") & (over["model"] == "joint")]
+    rows = rows.sort_values("point")
+    (line,) = [ln for ln in strip.lines if ln.get_gid() == "SWR|counts"]
+    np.testing.assert_allclose(
+        line.get_ydata(), rows["visits_rewarded_after_pump"] + rows["visits_omission"]
+    )
+    for panel in ("no_swr_rates", "swr_rates"):
+        (strip,) = _ax(drawn, panel).child_axes
+        assert strip.get_ylabel() == "At-risk\ntime (s)"
+        assert len(strip.lines) == 2  # rewarded and unrewarded
