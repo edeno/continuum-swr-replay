@@ -30,6 +30,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M10 | In `E_swr@lfp`, two non-local events that share one ripple are both kept (each at that ripple's start), for now; the affected events are counted | 2026-12-02 08:54: "I think we can keep both for now" (to: count each ripple once, recommended, or keep both; on chimi 2020-02-23, 18 of 533 `E_swr` events share 9 ripples, a design count) |
 
+| M11 | A cell that is silent in one epoch is still fitted | 2026-12-02 10:03: "1. I agree that a cell silent in one epoch should still be fitted." (and "2. ok", "3. ok" to: the well term and clock curves stay a marked copy until the regression session moves them into the shared module; the lowered recovery threshold of one test is unverified until the validation measures coverage) |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -59,6 +61,12 @@ by epoch.
   rule. `E_swr@lfp` keeps every event of `E_swr`, also one whose ripple starts before the first poke-in or
   outside a row (counted). `E_lfp` has no "not at risk" leave-out: that rule belongs to the exposure of the
   non-local event rate.
+- R3 (of M11; told to the lead 2026-12-02 10:05). How a cell silent in an epoch is fitted: on the epochs
+  where it fires. With a free baseline per epoch, an epoch with no spike of the cell has its baseline at minus
+  infinity and its rows add nothing to the likelihood of any other coefficient, so the exact limit of the fit
+  is the fit without that epoch's rows and baseline for that cell. The cell's rate in that epoch is recorded
+  as zero, with the epoch's row count. The alternative not taken: a weak penalty on the epoch baselines
+  (it changes the baselines of every cell, and the rate and content series have free baselines).
 - The long-stay treatment (a limit at 20 s after arrival or not) follows the decision the lead makes for the
   rate and content models.
 
