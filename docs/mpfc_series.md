@@ -87,6 +87,7 @@ to B6), and `Q-kinds on B5` (the visit terms without the own history).
 | --- | --- |
 | The rows, the cells and the event sets of a day | `analysis/replay_models/mpfc/mpfc_rows.py` |
 | The model table, the design of a day and model, the fit over the day's cells, the readings of one fit | `analysis/replay_models/mpfc/mpfc_series.py` |
+| The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
 
@@ -97,8 +98,39 @@ estimate, its standard error, the pointwise band and the simultaneous band (`reg
 `simple_values` (`rew`, each well's level less the mean of the day's wells with a level). A value that
 cannot exist has `why_no_value`, with a reason of `series_form.NO_VALUE_REASONS`.
 
+## The readings
+
+Every population number is reduced cell -> day -> animal (`mpfc_series_statistics`): a day's value is
+computed from its cells, and from there on a day plays the part of a day fit of the rate and content
+series, so the shared readings take it to the animals (`series_readings.curve_over_animals` and
+`spread_over_days` for a curve, `regression.units.summarize_units` for a value). Each day weighs once in its
+animal and each animal once; the interval is the project's over the animals (the t interval of
+`regression.units`, [development.md](development.md), "Reported numbers"), and the spread over the days
+inside an animal is read beside it. An animal with one recording day needs nothing more. A cell without
+a value stays in every table with its `why_no_value`; each day row counts its cells with a value
+(`n_cells`) and without one, in all and per reason (`n_cells_without_value`,
+`n_cells_without_value_<reason>`), and each summary over the animals sums those counts beside its own
+counts of days (`n_units`, `n_units_without_value`). No cell is left out for few spikes or a wide band.
+
+| Reading | Per day | What it cannot say |
+| --- | --- | --- |
+| The mean curve (`cell_curves_by_day`) of each kernel, the kernel difference SWR less No SWR, the own history and the clock curves | the plain mean over the day's cells with a value at every grid point, each cell once (no weighting by rate or precision) | cells respond with either sign, so the mean cancels responses of opposite sign: a flat mean is not "no response". It is read with the two readings below. An absolute curve is not built: noise alone makes it positive |
+| The share of responding cells (`responding_cells`, `responding_share_by_day`), per kernel and for the kernel difference | a cell responds when its simultaneous band excludes zero somewhere on the grid; it is `above` (above zero somewhere, never below), `below` or `both`; the shares of the cells with a value, with the band's nominal level (`band_level`) | the share of cells called with nothing planted is not the band's nominal 5 %: it is measured in the simulation, and the share is read against it |
+| The SD over cells (`cell_sd_by_day`), per kernel | the sample SD (ddof 1) over the day's cells at each lag, with its noise floor `sqrt(mean(se^2))` beside it, not subtracted (the rate series' SD over the wells and its floor, [rate_series.md](rate_series.md), "The well") | the SD is biased upward by estimation noise: E[SD^2] is the true curves' variance plus the floor squared, so an SD near its floor says the cells' responses do not differ more than their noise; NaN with fewer than two cells |
+| Peak time and sign (`peak_of_curve`, `peak_times`, `peak_times_by_day`), per kernel | each cell's lag of the largest absolute value of its curve on the grid, its sign and value, and an interval for the lag (2.5 and 97.5 % of the peak lag over 2,000 seeded draws of the curve from the fit's covariance); per day the median and quartiles of the peak lags and the share of positive peaks, over every cell and over the responding cells, both with counts | a cell with no response still has a peak (its interval is wide); on a 10 ms grid |
+| The simple values (`cell_values_by_day`): `rew` and the well levels | the mean over the day's cells with a value | as the mean curve, the mean of signed values cancels |
+
+A model fitted on two bases is read with `beside_variants`: each reading of a model beside the same reading
+of its variants (`Q-kinds` beside `Q-kinds on B0` and `Q-kinds on B5`), with the difference of each
+variant from the model; a reading only one of them has is kept, NaN for the other.
+
+The choices that set what a number means are listed in the module docstring of `mpfc_series_statistics`
+(the plain mean over cells; a day with one cell enters its animal's mean; the reason of a day with no cell
+with a value; the three disjoint response classes; the SD's ddof 1; the peak's rule on a tie and its
+interval).
+
 ## Not built yet
 
 The run stages (plan, cohort, fit, read, summarize), the simulated spikes and the validation, the held-out
-comparison on blocks of visits, the reductions over cells, days and animals, the goodness of fit, the
-model-free peri-event quantities and the theta-phase modulation.
+comparison on blocks of visits, the goodness of fit, the model-free peri-event quantities and the
+theta-phase modulation.
