@@ -67,7 +67,14 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
     for _, label, _ in ccd.TRACKS:
         if label is not None:
             assert label in texts
-    assert ccd.NOTE in texts
+    assert not [t for t in texts if "Figure S4a" in t or "no rows" in t]
+    bottom = drawn.axes[[ax.get_label() for ax in drawn.axes].index("a|left_patch")]
+    label_bottom = bottom.xaxis.label.get_window_extent().y0
+    assert not [
+        t for t in drawn.findobj(matplotlib.text.Text)
+        if t.get_text().strip() and t.get_visible()
+        and t.get_window_extent().y1 < label_bottom
+    ]  # fmt: skip
 
 
 def test_the_figure_list_names_the_supplement_with_its_one_panel():
