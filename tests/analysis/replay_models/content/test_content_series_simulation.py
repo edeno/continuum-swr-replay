@@ -625,3 +625,113 @@ def test_with_nothing_planted_the_reward_effects_band_holds_zero(
     assert ((curves["low"] <= 0) & (curves["high"] >= 0)).all()
     effect = truth[truth["reading"] == "reward_effect_curves"]
     np.testing.assert_array_equal(effect["truth"], 0.0)
+
+
+# --- joint:prev, the simple validation (decision C8) ----------------------------------
+
+
+@pytest.fixture(scope="module")
+def both_kinds():
+    """Both kinds' rows of two sessions whose events do not overlap."""
+    keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
+    table, pe, visits = synthetic_sessions(
+        keys, n_visits=160, swr_share=0.5, seed=23, no_overlap=True
+    )
+    cohort = cs.content_rows(table, pe, visits)
+    return {k: cohort.kind_rows(k) for k in ("SWR", "No SWR")}, cohort
+
+
+def _drawn_with_previous(both_kinds, scenario, seed):
+    by_kind, cohort = both_kinds
+    drawn = {
+        kind: sim.draw_response(
+            rows,
+            scenario,
+            seed=seed,
+            reference_log_duration=cohort.reference_log_duration,
+            noise=GENTLE,
+        )
+        for kind, rows in by_kind.items()
+    }
+    return cs.with_previous_events(drawn)
+
+
+def test_the_previous_events_columns_come_from_the_drawn_shares(both_kinds):
+    by_kind, cohort = both_kinds
+    one = _drawn_with_previous(both_kinds, "nothing", 1)
+    two = _drawn_with_previous(both_kinds, "nothing", 2)
+    key = sorted(one["SWR"])[0]
+    columns = [cs.PREV_SELF, cs.PREV_OTHER]
+    assert not np.allclose(one["SWR"][key][columns], two["SWR"][key][columns])
+    # the real shares do not enter: change them, the columns stay
+    changed = {
+        kind: {k: r.assign(**{cs.RESPONSE: 1.0 / 9}) for k, r in sessions.items()}
+        for kind, sessions in by_kind.items()
+    }
+    again = _drawn_with_previous(((changed, cohort)), "nothing", 1)
+    pd.testing.assert_frame_equal(one["SWR"][key][columns], again["SWR"][key][columns])
+    # and they are the drawn shares of the visit's earlier events
+    rows = one["SWR"][key]
+    has = rows.groupby(cs.UNIT)[cs.PREV_SELF].transform("sum") > 0
+    np.testing.assert_allclose(rows.loc[has].groupby(cs.UNIT)[cs.PREV_SELF].sum(), 1.0)
+
+
+#: The seeds of the simple validation of joint:prev.
+PREV_SEEDS = (1, 2, 3)
+
+
+def _joint_fits(drawn, kind):
+    fits = {}
+    for model in ("joint", "joint:prev"):
+        fits[model] = cs.fit_content_series(
+            drawn[kind], model=model, kind=kind, settings=SETTINGS, collinearity=False
+        )
+        assert fits[model].records[0].status == "converged"
+    return fits
+
+
+@pytest.mark.slow  # about 6 minutes: six fits of the joint model
+def test_with_independent_draws_the_previous_events_coefficients_hold_zero(
+    both_kinds, monkeypatch
+):
+    """With no visit deviation, events are independent given the model: the
+    two coefficients' 99 % intervals hold zero in at least 5 of the 6
+    (seed, coefficient) cases, and joint's readings do not move."""
+    monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)
+    held, moved = 0, []
+    for seed in PREV_SEEDS:
+        drawn = _drawn_with_previous(both_kinds, "every_effect", seed)
+        fits = _joint_fits(drawn, "No SWR")
+        for estimand in (cs.PREV_SELF, cs.PREV_OTHER):
+            (row,) = css.unit_estimands(
+                fits["joint:prev"], estimand, scale="per_raw_unit"
+            ).itertuples()
+            assert row.why_no_value == ""
+            held += abs(row.estimate) <= 2.576 * row.se
+        for estimand in ("role_current", "rew:cur", "value_arm"):
+            base, variant = (
+                css.unit_estimands(fits[m], estimand).iloc[0]
+                for m in ("joint", "joint:prev")
+            )
+            moved.append(abs(variant.estimate - base.estimate) / base.se)
+    assert held >= 5
+    assert max(moved) < 0.5, moved
+
+
+def test_a_visit_deviation_makes_the_previous_same_kind_coefficient_positive(
+    both_kinds, monkeypatch
+):
+    monkeypatch.setitem(sim.VISIT_SD, "No SWR", 2 * sim.VISIT_SD["No SWR"])
+    drawn = _drawn_with_previous(both_kinds, "nothing", 1)
+    fit = cs.fit_content_series(
+        drawn["No SWR"],
+        model="joint:prev",
+        kind="No SWR",
+        settings=SETTINGS,
+        collinearity=False,
+    )
+    (row,) = css.unit_estimands(fit, cs.PREV_SELF, scale="per_raw_unit").itertuples()
+    assert row.estimate - 2.576 * row.se > 0
+    truth = sim.truth_table(dict(drawn["No SWR"]), "nothing", seed=1, settings=SETTINGS)
+    assert np.isnan(_value(truth, cs.PREV_SELF)).all()  # unknown, not zero
+    assert (_value(truth, cs.PREV_OTHER) == 0).all()

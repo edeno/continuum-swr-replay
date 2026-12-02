@@ -766,6 +766,15 @@ def _unit_truth(
         if on.any():
             level = float(_curve_of(key)(n).mean()) if key in planted else 0.0
         values[estimand] = dict.fromkeys(css.SCALES, level)
+    # joint:prev's coefficients (no previous-event effect is planted): the
+    # kinds' draws are independent given the model (each kind's own streams,
+    # and the visit deviation drawn per kind), so the other kind's previous
+    # event carries nothing; within a kind, events of a visit are
+    # independent given the model only without a visit deviation
+    values[cs.PREV_OTHER] = dict.fromkeys(css.SCALES, 0.0)
+    values[cs.PREV_SELF] = dict.fromkeys(
+        css.SCALES, 0.0 if VISIT_SD[context.kind] == 0 else np.nan
+    )
     for estimand in css.ESTIMANDS:
         if estimand in ("role_current", "role_previous"):
             continue
@@ -883,6 +892,17 @@ def truth_table(
     - ``day_levels`` (name the role estimand; ``session_date`` the day), for
       a unit of several days: each day's value above, of each variant, the
       truth of ``content_series_statistics.day_levels``.
+
+    - ``prev_self_arm``, ``prev_other_arm`` (``joint:prev``; no effect of
+      the previous event is planted, the covariates are made from the drawn
+      shares): ``prev_other_arm`` is 0 for both kinds (the kinds are drawn
+      from their own random streams, the visit deviation per kind, so given
+      the model they are independent). ``prev_self_arm`` is 0 for a kind
+      drawn with no visit deviation (``VISIT_SD`` 0: SWR); for a kind with
+      one (No SWR) it is NaN, unknown: the shared deviation makes the events
+      of a visit alike, so a POSITIVE ``prev_self_arm`` is expected there,
+      of a size with no closed form. Every other reading of ``joint:prev``
+      has the truth of ``joint`` (the ``unadjusted`` variant).
 
     Every reading but the role levels and the day levels has ``variant``
     "any" (the length terms do not change it, to first order).

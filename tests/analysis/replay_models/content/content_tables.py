@@ -155,10 +155,13 @@ def synthetic_sessions(
     events_per_visit: float = 3.0,
     swr_share: float = 0.5,
     seed: int = 0,
+    no_overlap: bool = False,
 ) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
     """The event-arm table, the port experiences and the visit table of
     synthetic sessions (module docstring). The events start at random inside
-    their visit (some cross its final poke-out)."""
+    their visit (some cross its final poke-out). With ``no_overlap`` an
+    event's duration is cut to end at the next event's start in its visit,
+    as real non-local events do not overlap (the same draws otherwise)."""
     rng = np.random.default_rng(seed)
     tables, experiences, visits = [], {}, []
     first = 1
@@ -175,6 +178,13 @@ def synthetic_sessions(
                 start = float(arrival[v] + rng.uniform(0.02, dwell[v] - 0.01))
                 duration = float(np.exp(rng.normal(np.log(0.08), 0.5)))
                 events.append((v, start, duration, bool(rng.random() < swr_share)))
+        if no_overlap:
+            order = sorted(range(len(events)), key=lambda j: events[j][:2])
+            for j, k in zip(order[:-1], order[1:], strict=True):
+                v, start, duration, is_swr = events[j]
+                if events[k][0] == v:
+                    duration = min(duration, events[k][1] - start)
+                events[j] = (v, start, duration, is_swr)
         tables.append(event_arm_rows(key, wells, rewarded, pe, events, first))
         first += len(events)
         experiences[key] = pe
