@@ -165,9 +165,10 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
+    STATE_STYLES,
     cell_time_axis,
+    count_lines,
     draw_content_rates,
-    draw_counts,
     draw_observed_shares,
     draw_recency_shares,
     events_in_fits,
@@ -193,7 +194,10 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     JOINT,
     KINDS,
     MEAN_LW,
+    STRIP_LABEL_PAD,
+    STRIP_ROOM,
     cell_axes,
+    count_strip,
     draw_kind_legend,
     draw_term_gains,
     draw_values,
@@ -303,18 +307,6 @@ def share_axis(cells: Sequence[Axes]) -> None:
         ax.set_ylim(0, top)
 
 
-#: The counts strip under a panel's first cell: its place in that cell's
-#: axes fractions (left, bottom, width, height), under the cell's tick labels;
-#: and the room (in) it takes below its row.
-STRIP = (0.0, -0.66, 1.0, 0.34)
-STRIP_ROOM = 0.32
-
-
-def strip_under(ax: Axes) -> Axes:
-    """A counts strip under ``ax`` (:data:`STRIP`), on its x axis."""
-    return ax.inset_axes(list(STRIP), sharex=ax)
-
-
 def draw_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame], axis: str
 ) -> Axes:
@@ -322,7 +314,8 @@ def draw_shares(
     class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, the
     cells on one x axis over the drawn cells of every class and kind, and
     under the first cell the events of each kind in each time cell, summed
-    over the animals under the middle cell (:func:`strip_under`; returned)."""
+    over the animals under the middle cell (``rate_series_panels.count_strip``;
+    returned)."""
     label = "Time since arrival (s)" if axis == "arrival" else "Time until leaving (s)"
     cells, spans = [], []
     for klass, title in SHARE_CLASSES.items():
@@ -343,12 +336,13 @@ def draw_shares(
     # the clock named once, under the panel's middle cell and below the strip
     for ax in (cells[0], cells[2]):
         ax.set_xlabel("")
-    cells[1].xaxis.labelpad = STRIP_LABEL_PAD
-    strip = strip_under(cells[1])
-    draw_counts(
-        strip, tables[over_animals(OBSERVED_SHARES)], "events", "Events",
-        axis=axis, state="all",
-    )  # fmt: skip
+    strip = count_strip(
+        cells[1],
+        count_lines(
+            tables[over_animals(OBSERVED_SHARES)], "events", axis=axis, state="all"
+        ),
+        "Events",
+    )
     if axis == "leaving":
         # the reversed axis: the poke-out is at the right
         cells[2].annotate(
@@ -357,11 +351,6 @@ def draw_shares(
             ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
         )  # fmt: skip
     return strip
-
-
-#: The x label's pad (pt) under a cell with a counts strip beside it: below
-#: the strip.
-STRIP_LABEL_PAD = 30
 
 
 #: Panel a's log y axis: its lower limit (events per second). A cell whose
@@ -408,6 +397,20 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         ax.yaxis.set_minor_locator(mticker.NullLocator())
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
+    # under each kind's first cell, its at-risk seconds in each cell and
+    # reward state (the same in its two cells), summed over the animals
+    lines = count_lines(
+        summary, "at_risk_s", STATE_STYLES, axis="arrival", grouping="two_way",
+        content="current",
+    )  # fmt: skip
+    for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
+        count_strip(
+            axes[f"rates_{stem}_current"],
+            [line for line in lines if line[4].startswith(f"{kind}|")],
+            "At-risk\ntime (s)",
+        )
+    for ax in cells:
+        ax.xaxis.labelpad = STRIP_LABEL_PAD
     axes["rates_no_swr_current"].set_ylabel(
         "Events per second,\nweighted by content share", fontsize=SMALL_SIZE
     )
@@ -449,8 +452,8 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     span = (min(s[0] for s in spans), max(s[1] for s in spans))
     cell_time_axis(ax, span, "Trials since the\narm's last visit")
     share_axis([ax])
+    count_strip(ax, count_lines(tables[over_animals(RECENCY_SHARES)], "rows"), "Rows")
     ax.xaxis.labelpad = STRIP_LABEL_PAD + 2
-    draw_counts(strip_under(ax), tables[over_animals(RECENCY_SHARES)], "rows", "Rows")
     ax.set_ylabel("Share of content\non the arm")
     set_title(ax, "Another well arm")
 
@@ -554,7 +557,7 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 #: Each row's axes height and the gap between rows (in): four rows fill the
 #: page, the gaps room for a two-line tick label, an x label and a title.
-AXES_HEIGHT, ROW_GAP = 0.75, 0.6
+AXES_HEIGHT, ROW_GAP = 0.68, 0.6
 #: The second row's gap between its cells (a share of a cell's width): its six
 #: cells share one y axis, labeled at the first only.
 SHARES_GAP = 0.3
@@ -576,7 +579,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
         column_gaps={1: SHARES_GAP},
-        extra_gaps={1: STRIP_ROOM, 2: STRIP_ROOM},
+        extra_gaps={0: STRIP_ROOM, 1: STRIP_ROOM, 2: STRIP_ROOM},
     )
     draw_panels(axes, tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))

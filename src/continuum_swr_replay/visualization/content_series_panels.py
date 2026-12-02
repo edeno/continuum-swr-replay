@@ -20,7 +20,6 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-import matplotlib.ticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -50,7 +49,7 @@ __all__ = [
     "HELDOUT_GAINS",
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
-    "draw_counts",
+    "count_lines",
     "draw_content_rates",
     "heldout_dir",
     "not_visited_recently",
@@ -523,34 +522,25 @@ def draw_recency_shares(
     return float(over["cell_start"].iloc[0]), float(end)
 
 
-def draw_counts(
-    strip: Axes, summary: pd.DataFrame, count: str, label: str, **where: object
-) -> None:
-    """Each kind's number of events (or rows) in each cell, summed over the
-    animals (the summary's ``count`` column), as a step line in the kind's
-    color on a log y axis: what a share line rests on, and why it ends where
-    a cell has too few in some animal. ``where`` selects the summary's rows
-    (``axis``, ``state``); cells with no point (the open cells) are left out.
-
-    The lines carry ``gid`` ``"<kind>|counts"``.
-    """
+def count_lines(
+    summary: pd.DataFrame,
+    count: str,
+    styles: Mapping[str, str] | None = None,
+    **where: object,
+) -> list[tuple]:
+    """Each kind's stored counts by cell, as ``rate_series_panels.count_strip``
+    lines: the summary's rows of ``where`` (``axis``, ``state``, ...), its
+    ``count`` column against ``point`` (the open cells, with no point, left
+    out); with ``styles`` (a state -> line style), one line per kind and
+    state, else one per kind."""
+    lines = []
     for kind, color in KINDS.items():
-        rows = summary[summary["kind"] == kind]
-        for column, value in where.items():
-            rows = rows[rows[column] == value]
-        rows = rows[np.isfinite(rows["point"].to_numpy(dtype=float))]
-        rows = rows[rows[count] > 0].sort_values("point")
-        strip.step(
-            rows["point"], rows[count], where="mid", color=color, lw=ANIMAL_LW * 1.6,
-            gid=f"{kind}|counts",
-        )  # fmt: skip
-    strip.set_yscale("log")
-    strip.yaxis.set_major_locator(matplotlib.ticker.LogLocator(base=100.0))
-    strip.yaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
-    strip.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
-    strip.set_ylabel(label, fontsize=SMALL_SIZE)
-    strip.tick_params(axis="both", labelsize=SMALL_SIZE)
-    strip.tick_params(axis="x", labelbottom=False)
+        rows = _rows(summary[summary["kind"] == kind], where)
+        for state, style in (styles or {None: "-"}).items():
+            part = rows if state is None else rows[rows["state"] == state]
+            gid = f"{kind}|counts" if state is None else f"{kind}|{state}|counts"
+            lines.append((part["point"], part[count], color, style, gid))
+    return lines
 
 
 #: The tables of the held-out gains (:func:`read_heldout`).
