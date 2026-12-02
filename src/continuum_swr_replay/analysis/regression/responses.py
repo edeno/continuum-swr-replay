@@ -35,26 +35,33 @@ refused.
 **Peak memory on the device** (float64, 8 bytes; ``n`` the padded rows, ``c``
 the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks):
 
-    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] + K bytes
+    8 [n p + c n (2 q + 9) + 4 c r P + c m^2 P^2] + K bytes
 
-``K`` the chunks kept on the device, ``8 n (q + 1)`` bytes per response kept,
-at most ``KeptChunks.device_bytes`` (the chunk being fitted is counted in the
-bracket: with one chunk of every response ``K`` adds nothing), and ``8 c n``
-more for a chunk with an inactive row or column (:class:`Inactive`: each
-response's row weights);
-``n p`` the shared design; ``c n q`` a chunk's own blocks; ``c n`` each of the
+(``_Responses.working_bytes`` and ``K``): ``n p`` the shared design;
+``c n (q + 1)`` the chunk fitted (its responses and own blocks, padded and
+rotated); ``c n q`` the own blocks as ``own_block`` gives them, held while the
+chunk is made (it is made one response at a time into one output, so no
+padded, repeated or rotated copy of the whole chunk is made; ``own_block``'s
+own temporaries are the caller's and are not counted); ``c n`` each of the
 eight per-row arrays of a chunk (the response, its linear predictor, the
 step's movement of it, the line search's trial and its accepted value, and
 the kernels' temporaries); ``c r P`` each copy of a row chunk's design
 (``[X | Z_b]`` for the ``c`` responses, the weighted copy of the Gram, the
 design times the covariance in the REML traces); ``c m^2 P^2`` the REML
-derivatives' ``m`` matrices of size ``P^2`` and their products. The host holds
-``Y`` as the caller gives it, ``X`` (and, for REML, ``X`` in the penalties'
-eigenbasis), the chunks kept on the host (at most ``KeptChunks.host_bytes``),
-one chunk's responses as given while it is made, and per response ``P^2`` for
-``A`` and the covariance. While a chunk is made, the device holds its own
-blocks twice (as given and padded, then padded and rotated), three times for
-a chunk filled with copies of its first response.
+derivatives' ``m`` matrices of size ``P^2`` and their products; ``8 c n``
+more for a chunk with an inactive row or column (:class:`Inactive`: each
+response's row weights). ``K`` is the chunks kept on the device beside the
+one fitted, ``8 n (q + 1)`` bytes per response, at most
+``KeptChunks.device_bytes``: by default a quarter of the device's limit, and
+no more than the limit leaves beside the bracket less a tenth of it. A call
+whose bracket alone exceeds nine tenths of the device's limit is refused
+before its first allocation, naming the largest ``response_chunk`` that fits.
+The bracket is a bound: the measured peaks are in
+``docs/design/regression_fitter.md``. The host holds ``Y`` as the caller
+gives it, ``X`` (and, for REML, ``X`` in the penalties' eigenbasis), the
+chunks kept on the host (at most ``KeptChunks.host_bytes``), one chunk's
+responses as given while it is made, and per response ``P^2`` for ``A`` and
+the covariance.
 """
 
 from __future__ import annotations
@@ -63,6 +70,7 @@ import weakref
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import Any
 
 import jax
@@ -118,6 +126,7 @@ from .runtime import float64_kernel, in_float64
 __all__ = [
     "Inactive",
     "KeptChunks",
+    "device_limit",
     "OwnBlock",
     "PooledResponseFit",
     "ResponseFits",
@@ -138,6 +147,10 @@ KEEP_DEVICE_SHARE = 0.25
 #: The bytes the kept chunks may take by default on a device that reports no
 #: memory limit (a CPU device: its arrays are in the host's memory).
 KEEP_DEVICE_BYTES_UNREPORTED = 4e9
+#: The share of the device's memory limit left free beside the working peak
+#: and the kept chunks (the allocator's fragmentation, a caller's own
+#: temporaries).
+KEEP_DEVICE_MARGIN = 0.1
 #: The bytes of chunks kept on the host by default, beyond the device's share.
 KEEP_HOST_BYTES = 16e9
 
@@ -155,9 +168,11 @@ class KeptChunks:
     Attributes
     ----------
     device_bytes : float or None
-        None: ``KEEP_DEVICE_SHARE`` of the device's memory limit, or
-        ``KEEP_DEVICE_BYTES_UNREPORTED`` on a device that reports none. 0
-        keeps nothing on the device.
+        None: ``KEEP_DEVICE_SHARE`` of the device's memory limit, at most
+        what the limit leaves beside the working peak (:func:`device_limit`,
+        ``_Responses.working_bytes``) less ``KEEP_DEVICE_MARGIN`` of the
+        limit; ``KEEP_DEVICE_BYTES_UNREPORTED`` on a device that reports no
+        limit. 0 keeps nothing on the device.
     host_bytes : float
         0 keeps nothing on the host.
     """
@@ -165,16 +180,26 @@ class KeptChunks:
     device_bytes: float | None = None
     host_bytes: float = KEEP_HOST_BYTES
 
-    def resolved(self) -> KeptChunks:
-        """These budgets with the device's default filled in."""
+    def resolved(self, working: float, limit: float | None) -> KeptChunks:
+        """These budgets with the device's default filled in, beside a
+        working peak of ``working`` bytes on a device of ``limit`` bytes
+        (None: not reported)."""
         if self.device_bytes is not None:
             return self
-        stats = jax.devices()[0].memory_stats() or {}
-        limit = stats.get("bytes_limit")
-        device = (
-            KEEP_DEVICE_SHARE * float(limit) if limit else KEEP_DEVICE_BYTES_UNREPORTED
+        if not limit:
+            return replace(self, device_bytes=KEEP_DEVICE_BYTES_UNREPORTED)
+        room = (1.0 - KEEP_DEVICE_MARGIN) * limit - working
+        return replace(
+            self, device_bytes=max(0.0, min(KEEP_DEVICE_SHARE * limit, room))
         )
-        return replace(self, device_bytes=device)
+
+
+def device_limit() -> float | None:
+    """The bytes the device's allocator may take (``memory_stats``'s
+    ``bytes_limit``); None on a device that reports none (a CPU)."""
+    stats = jax.devices()[0].memory_stats() or {}
+    limit = stats.get("bytes_limit")
+    return float(limit) if limit else None
 
 
 @dataclass(frozen=True)
@@ -755,6 +780,29 @@ def _padded(array: Any, repeat: np.ndarray | None, n_pad: int) -> Any:
     return jnp.pad(array, widths)
 
 
+@partial(jax.jit, static_argnames=("n_pad",))
+def _own_chunk(Z: Any, order: Any, Q: Any, n_pad: int) -> Any:
+    """A chunk's own blocks: response ``order[i]`` of ``Z`` (shape
+    ``(k, n, q)``) rotated by ``Q`` (None: not rotated) in place ``i``, its
+    rows padded with zeros to ``n_pad``, shape ``(len(order), n_pad, q)``.
+
+    Made one response at a time into one output, so the device holds ``Z``,
+    the output and one response's rows: no padded or repeated copy of the
+    whole chunk. (One product of all of a chunk's rows by ``Q``, 64
+    responses of 3,000,000 rows, also found no GPU matrix-product
+    configuration.)"""
+    _, n, q = Z.shape
+    out = jnp.zeros((order.shape[0], n_pad, q), dtype=Z.dtype)
+
+    def place(i, out):
+        z = Z[order[i]]
+        if Q is not None:
+            z = z @ Q
+        return jax.lax.dynamic_update_slice(out, z[None], (i, 0, 0))
+
+    return jax.lax.fori_loop(0, order.shape[0], place, out)
+
+
 class _Chunk:
     """A chunk of responses on the device, ready for ``newton._fit``: it
     answers ``evaluate`` and ``iterate`` as ``newton._Problem`` does, for the
@@ -803,13 +851,11 @@ class _Chunk:
         owner.check_responses(indices, Y)
         self.Y = _padded(jax.device_put(Y).astype(jnp.float64), repeat, n_pad)
         del Y
-        self.Z = _padded(owner.own(indices), repeat, n_pad)
-        if owner.Q_own is not None:
-            # one response at a time: one product of all of a chunk's rows by
-            # Q (64 responses of 3,000,000 rows) found no GPU matrix-product
-            # configuration ("No valid config found")
-            Q = jnp.asarray(owner.Q_own)
-            self.Z = jax.lax.map(lambda z: z @ Q, self.Z)
+        Z = owner.own(indices)
+        order = np.arange(k) if repeat is None else repeat
+        Q = None if owner.Q_own is None else jnp.asarray(owner.Q_own)
+        self.Z = _own_chunk(Z, jnp.asarray(order), Q, n_pad=n_pad)
+        del Z
 
     @property
     def nbytes(self) -> int:
@@ -962,7 +1008,23 @@ class _Responses:
         self.n_null = _null_dimension(self.basis, P)
         self.checks: dict[int, _Check] = {}
         self.responses_checked: set[int] = set()
-        self.keep = (keep or KeptChunks()).resolved()
+        limit = device_limit()
+        working = self.working_bytes()
+        if limit is not None and working > (1.0 - KEEP_DEVICE_MARGIN) * limit:
+            raise ValueError(
+                f"the fit of {self.chunk} responses at a time needs about "
+                f"{working / 1e9:.1f} GB on the device ({n} rows, {P} columns, "
+                f"row_chunk {self.rows}; the module docstring's formula), more "
+                f"than {1.0 - KEEP_DEVICE_MARGIN:.0%} of its {limit / 1e9:.1f} GB: "
+                f"response_chunk {self.largest_chunk(limit)} fits"
+            )
+        self.keep = (keep or KeptChunks()).resolved(working, limit)
+        if limit is not None and working + self.keep.device_bytes > limit:
+            raise ValueError(
+                f"kept chunks of {self.keep.device_bytes / 1e9:.1f} GB beside a "
+                f"working peak of {working / 1e9:.1f} GB exceed the device's "
+                f"{limit / 1e9:.1f} GB"
+            )
         self.kept: dict[tuple[int, ...], _Chunk | tuple[np.ndarray, np.ndarray]] = {}
         self.kept_bytes = (0, 0)
         self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
@@ -971,6 +1033,28 @@ class _Responses:
             group = np.zeros(self.n_pad, dtype=np.int64)
             group[:n] = self.inactive.row_group
             self.row_group = jax.device_put(group)
+
+    def working_bytes(self, chunk: int | None = None) -> float:
+        """The device's peak for fits ``chunk`` responses at a time (this
+        call's ``response_chunk`` when None), without the chunks kept beside
+        the one fitted (the module docstring's formula, ``K`` aside)."""
+        c = self.chunk if chunk is None else chunk
+        n, n_pad, p, q, P = self.n_rows, self.n_pad, self.p, self.q, self.n_columns
+        m, r = len(self.blocks), self.rows
+        return 8.0 * (
+            n_pad * p
+            + c * n_pad * (q + 9)
+            + c * n * q
+            + 4 * c * r * P
+            + c * m * m * P * P
+        )
+
+    def largest_chunk(self, limit: float) -> int:
+        """The most responses at a time whose working peak fits
+        ``1 - KEEP_DEVICE_MARGIN`` of ``limit`` bytes (0 if none does)."""
+        room = (1.0 - KEEP_DEVICE_MARGIN) * limit
+        per_response = self.working_bytes(1) - self.working_bytes(0)
+        return max(0, int((room - self.working_bytes(0)) // per_response))
 
     def inactive_columns(self, indices: Sequence[int]) -> np.ndarray:
         """The inactive columns of the responses ``indices``, shape
