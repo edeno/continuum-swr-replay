@@ -31,7 +31,8 @@ What is shared:
   are trained and scored on the rows every compared model reads (the
   others are counted);
 - the gains (:func:`heldout_gains`): a session-fold has a gain when both
-  models are scored there, the larger model's fit has each own term, and
+  models are scored there, their penalties were chosen on the same rows,
+  the larger model's fit has each own term, and
   each term of the smaller model is in both fits or in neither (else no
   gain, with the reason, :data:`NO_GAIN_KINDS`); a unit's gain is summed
   over its session-folds with a gain; the summary over animals
@@ -78,6 +79,7 @@ __all__ = [
     "NO_GAIN_REASONS",
     "NO_HELD_OUT_EVENT",
     "PENALTIES",
+    "PENALTY_ROWS_DIFFER",
     "SHARED_TERM_DIFFERS",
     "TERM_NOT_FITTED",
     "TRAINING_FIT_FAILED",
@@ -98,6 +100,7 @@ __all__ = [
     "heldout_scores",
     "left_out",
     "own_terms",
+    "refused_fold_fits",
     "series_comparisons",
     "session_folds",
     "visit_folds",
@@ -518,6 +521,10 @@ class GainColumns:
     summary : tuple of (str, type)
         The gain columns summed over the units with a finite value in
         :func:`gain_summary`, in order.
+    counted : tuple of (str, type)
+        Score columns of the held-out rows, scored or not, summed over all
+        the session-folds of a unit (with a gain or not) and, in
+        :func:`gain_summary`, over all the units, in order, with their type.
     not_common : tuple of str
         The score columns of the rows no compared model can read (held out,
         training), summed over all session-folds.
@@ -535,6 +542,38 @@ class GainColumns:
     not_common: tuple[str, ...]
     scored_set: str | None = None
     no_gain_kinds: tuple[str, ...] = ()
+    counted: tuple[tuple[str, type], ...] = ()
+
+    def __post_init__(self) -> None:
+        """Refuse columns that cannot give the tables: ``no_gain_kinds``
+        without a kind the gains can give (:data:`NO_GAIN_KINDS`;
+        :data:`SCORED_ROWS_DIFFER` with ``scored_set``;
+        :data:`TRAINING_FIT_FAILED` and :data:`PENALTY_ROWS_DIFFER`
+        together) or with another; ``not_common`` not two names; no
+        ``n_events`` in ``gain``; ``summary`` not within ``gain``."""
+        kinds = set(self.no_gain_kinds)
+        needed = set(NO_GAIN_KINDS) | (
+            {SCORED_ROWS_DIFFER} if self.scored_set is not None else set()
+        )
+        known = needed | {TRAINING_FIT_FAILED, PENALTY_ROWS_DIFFER}
+        if not needed <= kinds <= known or len(kinds) != len(self.no_gain_kinds):
+            raise ValueError(
+                f"no-gain kinds {list(self.no_gain_kinds)}: the gains can give "
+                f"{sorted(needed)}, and may give {sorted(known - needed)}"
+            )
+        if (TRAINING_FIT_FAILED in kinds) != (PENALTY_ROWS_DIFFER in kinds):
+            raise ValueError(
+                f"no-gain kinds: {TRAINING_FIT_FAILED!r} and "
+                f"{PENALTY_ROWS_DIFFER!r} are listed together or not at all"
+            )
+        if len(self.not_common) != 2:
+            raise ValueError(
+                f"not_common names two columns (held out, training): {self.not_common}"
+            )
+        if "n_events" not in dict(self.gain):
+            raise ValueError("gain must hold n_events, the gain per event's divisor")
+        if not set(self.summary) <= set(self.gain):
+            raise ValueError(f"summary {self.summary} is not within gain {self.gain}")
 
     @property
     def no_gain_reasons(self) -> tuple[str, ...]:
@@ -611,6 +650,18 @@ class HeldoutFamily:
     score: Callable[[Any, FitRecord, Model, pd.DataFrame, SessionKey], Scored]
     counts: Callable[[pd.DataFrame], dict]
     terms_left_out: Callable[[Any, FitRecord, SessionKey], dict[str, str]]
+
+    def __post_init__(self) -> None:
+        """Refuse a comparison of a model not in ``compared_models()``."""
+        fitted = {m.name for m in self.compared_models()}
+        missing = sorted(
+            {m for c in self.comparisons for m in (c.model, c.against)} - fitted
+        )
+        if missing:
+            raise ValueError(
+                f"{self.name}: comparisons read models not in compared_models(): "
+                f"{missing}"
+            )
 
 
 # --- The loop ----------------------------------------------------------------------
@@ -734,7 +785,15 @@ def heldout_scores(
         (a JSON object, ``family.terms_left_out``),
         ``n_curves_reml_in_unit_fit``, the not-common counts, ``scored``,
         ``reason``, ``log_likelihood`` (NaN when not scored) and the
-        family's counts.
+        family's counts. Every session of a unit whose training fit was
+        refused in a fold has the refusal as its reason in that fold
+        (:func:`refused_fold_fits` counts them).
+
+    Raises
+    ------
+    ValueError
+        If every training fit of a model was refused: no unit of it was
+        fitted in any fold.
     """
     heldout = heldout or HeldoutSettings()
     specs = [family.resolve(m) for m in models]
@@ -753,6 +812,8 @@ def heldout_scores(
     for key in cohort:
         animals.setdefault(key[0], []).append(key)
     out = []
+    n_fitted = dict.fromkeys((spec.name for spec in specs), 0)
+    n_refused = dict.fromkeys((spec.name for spec in specs), 0)
     for keys in animals.values():
         for k in range(heldout.n_folds):
             train, held, dropped = fold_rows(cohort, folds, common, k, keys, family)
@@ -768,10 +829,35 @@ def heldout_scores(
                     full_fits[spec.name],
                     family,
                 )
+                n_refused[spec.name] += len(failed)
+                if fit is not None:
+                    n_fitted[spec.name] += sum(
+                        fit.design_of(r) is not None for r in fit.records
+                    )
                 out += _scores_of_fit(
                     fit, spec, kind, settings, held, dropped, k, heldout, family, failed
                 )
+    every = {m: n for m, n in n_refused.items() if n and not n_fitted[m]}
+    if every:
+        raise ValueError(
+            "every training fit of a model was refused in every fold (model -> "
+            f"unit fits refused): {every}"
+        )
     return pd.DataFrame(out)
+
+
+def refused_fold_fits(scores: pd.DataFrame) -> dict[str, dict[int, int]]:
+    """The units whose training fit was refused, by model and fold
+    (:data:`TRAINING_FIT_FAILED`), from :func:`heldout_scores`: model ->
+    fold -> number of units; a model without a refusal is not listed."""
+    refused = scores[scores["reason"].str.startswith(f"{TRAINING_FIT_FAILED}: ")]
+    return {
+        str(model): {
+            int(fold): int(n)
+            for fold, n in part.groupby("fold")["unit"].nunique().items()
+        }
+        for model, part in refused.groupby("model", sort=False)
+    }
 
 
 #: How the fitter refuses one unit's fit, naming the unit
@@ -871,12 +957,14 @@ def _scores_of_fit(
             **dropped[key],
         }
         why_failed = [m for u, m in failed.items() if key[: len(u)] == u]
-        if not len(rows):
-            scored = Scored(None, "no held-out rows", family.counts(rows))
-        elif why_failed:
+        # a failed unit's every session carries the failure, so the gains
+        # know every unit left out of the fold's training fits
+        if why_failed:
             scored = Scored(
                 None, f"{TRAINING_FIT_FAILED}: {why_failed[0]}", family.counts(rows)
             )
+        elif not len(rows):
+            scored = Scored(None, "no held-out rows", family.counts(rows))
         elif record is None:
             scored = Scored(
                 None, "the unit has no training rows in the fold", family.counts(rows)
@@ -902,6 +990,35 @@ def _scores_of_fit(
 _SETTINGS = ["n_folds", "block_visits", "penalties"]
 _UNIT = ["fit_by", "kind", "unit", *_SETTINGS]
 _SESSION_FOLD = [*_UNIT, "animal", "session_date", "epoch", "fold"]
+_ANIMAL_FOLD = ["fit_by", "kind", *_SETTINGS, "animal", "fold"]
+
+
+def _training_without(part: pd.DataFrame) -> pd.Series:
+    """Each score row of one model: the units of its animal whose training
+    fit of the model was refused in its fold, joined by ``"; "``, when the
+    unit's penalties come from an animal training fit made again without
+    them (``"reml"`` penalties at a unit that holds its animal's,
+    :func:`fold_fit`); else ``""``. Every session of a refused unit carries
+    the refusal (:func:`heldout_scores`)."""
+    refused = part["reason"].str.startswith(f"{TRAINING_FIT_FAILED}: ")
+    units = (
+        part.loc[refused]
+        .groupby(_ANIMAL_FOLD, sort=False)["unit"]
+        .agg(lambda u: "; ".join(sorted(set(u))))
+        .rename("training_without")
+    )
+    without = (
+        part[_ANIMAL_FOLD]
+        .merge(units, left_on=_ANIMAL_FOLD, right_index=True, how="left")[
+            "training_without"
+        ]
+        .fillna("")
+        .to_numpy()
+    )
+    redone = (part["penalties"] == "reml") & part["fit_by"].map(
+        lambda f: PENALTY_RULES[f] == PenaltySet.HELD_FROM_ANIMAL
+    )
+    return pd.Series(np.where(redone, without, ""), index=part.index)
 
 
 def _unit_parts(unit: str) -> dict[str, str]:
@@ -926,6 +1043,15 @@ TRAINING_FIT_FAILED = "training fit failed"
 #: The rows scored differ between the two models (a family whose score
 #: leaves out some rows, :attr:`GainColumns.scored_set`).
 SCORED_ROWS_DIFFER = "rows scored differ"
+#: Under ``"reml"`` penalties at a unit that holds its animal's penalties (a
+#: day, a session), the two models' animal training fits, which chose those
+#: penalties, read other rows: one model's fit of a unit of the animal was
+#: refused in the fold and its animal fit was made again without that unit
+#: (:func:`fold_fit`), the other's was not. A family that lists
+#: :data:`TRAINING_FIT_FAILED` in :attr:`GainColumns.no_gain_kinds` lists it
+#: too and counts such a session-fold under it; another counts it under
+#: :data:`NOT_SCORED`, the message kept.
+PENALTY_ROWS_DIFFER = "penalties chosen on other rows"
 NO_GAIN_KINDS: tuple[str, ...] = (NOT_SCORED, TERM_NOT_FITTED, SHARED_TERM_DIFFERS)
 #: Why a unit has a gain without a finite value per event although it has
 #: one in nats: no held-out event; or why the value is not finite otherwise.
@@ -956,12 +1082,15 @@ def _why_no_gain(
     failed_apart: bool = False,
 ) -> str:
     """Why one session-fold has no gain (empty when it has one): one of the
-    models not scored there; an own term of the comparison not in the larger
-    model's fit (for a rival, an own term of either model not in its fit,
-    ``own_against`` the second model's, the reason naming the model); a term
-    of both models in one model's fit only; the rows scored differ. With
-    ``failed_apart``, a model not scored because its training fit failed
-    gives :data:`TRAINING_FIT_FAILED`, not :data:`NOT_SCORED`."""
+    models not scored there; the models' penalties chosen on other rows
+    (:data:`PENALTY_ROWS_DIFFER`, from ``training_without``); an own term of
+    the comparison not in the larger model's fit (for a rival, an own term
+    of either model not in its fit, ``own_against`` the second model's, the
+    reason naming the model); a term of both models in one model's fit
+    only; the rows scored differ. With ``failed_apart``, a model not scored
+    because its training fit failed gives :data:`TRAINING_FIT_FAILED`, and
+    penalties on other rows :data:`PENALTY_ROWS_DIFFER`, not
+    :data:`NOT_SCORED`."""
     failed = f"{TRAINING_FIT_FAILED}: "
     for side, suffix in ((model, ""), (against, "_against")):
         if not row[f"scored{suffix}"]:
@@ -969,6 +1098,14 @@ def _why_no_gain(
             if failed_apart and reason.startswith(failed):
                 return f"{failed}{side}: {reason.removeprefix(failed)}"
             return f"{NOT_SCORED}: {side}: {reason}"
+    mine, theirs = row["training_without"], row["training_without_against"]
+    if mine != theirs:
+        why = (
+            f"{PENALTY_ROWS_DIFFER}: the animal training fit of {model} is without "
+            f"{mine or 'no unit'}, that of {against} without {theirs or 'no unit'}"
+        )
+        side = model if mine else against
+        return why if failed_apart else f"{NOT_SCORED}: {side}: {why}"
     left = json.loads(row["terms_left_out"])
     left_against = json.loads(row["terms_left_out_against"])
     for side, keys, side_left in (
@@ -1004,8 +1141,9 @@ def heldout_gains(
 
     A gain is the gain of the comparison's own terms (the terms of ``model``
     that ``against`` does not have). A session-fold has a gain when both
-    models are scored there, the larger model's training fit has every own
-    term, each term of the smaller model is in both fits or in neither, and
+    models are scored there, their penalties were chosen on the same rows
+    (:data:`PENALTY_ROWS_DIFFER`), the larger model's training fit has every
+    own term, each term of the smaller model is in both fits or in neither, and
     (``columns.scored_set``) the two models scored the same rows. For a
     rival (two models not nested) each model's own terms are those the
     other does not have: a session-fold has a value when both models are
@@ -1033,7 +1171,9 @@ def heldout_gains(
         log likelihood less ``against``'s, summed over the session-folds
         with a gain; NaN without one), ``gain_per_event`` (``gain_nats /
         n_events``, NaN without an event), the family's gain counts
-        (``columns.gain``, of those session-folds), ``log_likelihood`` and
+        (``columns.gain``, of those session-folds), its counts
+        ``columns.counted`` (of all the unit's session-folds),
+        ``log_likelihood`` and
         ``log_likelihood_against``, ``n_session_folds``,
         ``n_session_folds_scored`` (scored in both models),
         ``n_session_folds_with_gain``, ``n_session_folds_without_gain``,
@@ -1058,6 +1198,7 @@ def heldout_gains(
             part = scores[scores["model"] == side]
             if part.empty:
                 raise ValueError(f"no scores of the model {side!r}")
+            part = part.assign(training_without=_training_without(part))
             parts[side], terms[side] = part, _model_terms(part, side)
         if comparison.reading == "rival":
             shared = [
@@ -1121,6 +1262,7 @@ def heldout_gains(
                     "gain_nats": gain,
                     "gain_per_event": gain / n_events if n_events > 0 else np.nan,
                     **{c: kind(both[c].sum()) for c, kind in columns.gain},
+                    **{c: kind(group[c].sum()) for c, kind in columns.counted},
                     "log_likelihood": ll,
                     "log_likelihood_against": ll_against,
                     "n_session_folds": len(group),
@@ -1184,8 +1326,9 @@ def gain_summary(
         the counts ``columns.summary`` summed over the units with a finite
         value, ``n_units_part_of_session_folds`` (the units with a finite
         value from only a part of their session-folds), and summed over all
-        the units: ``n_session_folds``, ``n_session_folds_with_gain``,
-        ``n_session_folds_without_gain`` and the not-common counts. Every
+        the units: the counts ``columns.counted``, ``n_session_folds``,
+        ``n_session_folds_with_gain``, ``n_session_folds_without_gain`` and
+        the not-common counts. Every
         unit with a finite value enters; no threshold is applied.
     """
     out = []
@@ -1202,6 +1345,7 @@ def gain_summary(
         entry = {
             **fields,
             **{c: kind(finite[c].sum()) for c, kind in columns.summary},
+            **{c: kind(group[c].sum()) for c, kind in columns.counted},
             "n_units_part_of_session_folds": int(
                 (finite["n_session_folds_without_gain"] > 0).sum()
             ),
