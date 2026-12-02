@@ -117,9 +117,15 @@ reference; in short:
   every other term in the model; value against reward history (the rival reading); and groups: the reward
   level and curve together, the slow curves, the alternative model `joint:prev` against `joint`, and the
   length terms `joint:len` against `joint`.
-- A unit whose training fit in a fold fails numerically, is not identified, or has a column with too little
-  data is not scored in that fold (reason "training fit failed", the fitter's message kept); the other units
-  are fitted and scored. A full fit still stops on each of these. In the real data this happens for per-day
+- A unit whose training fit in a fold the fitter refuses (`UnitFitRefused`: a numerical failure, a design
+  that is not identified, a column with too little data, no row of a reference level, a failed penalty
+  search) is not scored in that fold (reason "training fit failed", the fitter's message kept); the other
+  units are fitted and scored, and the refused fits are counted by model and fold (`fold_fits_refused` in the
+  stage's provenance). A piece stops when every training fit of a model is refused. A full fit still stops on
+  each refusal. With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
+  whose day fit was refused chooses its penalties without that day while its partner keeps it: those gains
+  are not given (reason "penalties chosen on other rows"). The summary's counts of held-out and unscored
+  events are over every session-fold, with or without a gain. In the real data this happens for per-day
   SWR fits on days with very few current-arm events on unrewarded visits (2 of 42 animal-days have fewer than
   5, 12 fewer than 10): there the reward level and the reward curve of a day rest on a handful of events (the
   lead, 2026-12-02: the support check stays as it is for now; a per-day reward reading is stated with this).
