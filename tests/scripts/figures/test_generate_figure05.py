@@ -210,3 +210,18 @@ def test_panel_h_draws_both_readings_of_a_term_by_marker(drawn, tables):
     assert ax.get_yscale() == "symlog"
     assert {-figure.GAIN_LINEAR, 0, figure.GAIN_LINEAR} <= set(ax.get_yticks())
     assert "partial" in ax.get_title(loc="left")
+
+
+def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
+    """Decision C12's group: after "Rule change" when the summary has its
+    comparison, and no failure without it."""
+    import pandas as pd
+
+    without = pd.DataFrame({"comparison": ["C1 against C0"]})
+    assert figure.heldout_terms(without) == figure.HELDOUT_TERMS
+    name = "joint against joint without the arms not visited recently"
+    terms = figure.heldout_terms(pd.DataFrame({"comparison": [name]}))
+    labels = [label for label, _ in terms]
+    at = labels.index("Rule change") + 1
+    assert labels[at] == "Arms not visited recently"
+    assert terms[at][1] == ((name, False),)
