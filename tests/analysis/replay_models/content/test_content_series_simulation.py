@@ -462,7 +462,7 @@ def test_the_reward_history_curve_is_recovered(recovery_rows, monkeypatch):
 
 
 def test_the_familiarity_curve_is_recovered(recovery_rows, monkeypatch):
-    fit, truth = _recovered(recovery_rows, cs.FAMILIARITY_KEY, "C5", monkeypatch)
+    fit, truth = _recovered(recovery_rows, cs.FAMILIARITY_KEY, "C6", monkeypatch)
     curves = css.familiarity_curves(fit, seed=0)
     _curve_recovered(curves, truth, "familiarity_curves", "lag", point="lag")
 
@@ -504,3 +504,124 @@ def test_a_count_curve_is_recovered(
     (row,) = css.unit_estimands(fit, level).itertuples()
     (planted,) = _value(truth, level)
     assert abs(row.estimate - planted) <= 3.5 * row.se
+
+
+# --- The reward-effect curve (C4) ----------------------------------------------------
+
+
+def test_the_reward_curve_is_planted_centered_on_the_rewarded_current_rows(cohort):
+    sessions = cohort.kind_rows("No SWR")
+    context = sim.animal_context(sessions, seed=0)
+    scenario = sim.SCENARIOS["reward_curve_only"]
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
+    values = np.concatenate(
+        [
+            sim.term_values(r, scenario, context)[cs.REWARD_EFFECT_KEY]
+            for r in sessions.values()
+        ]
+    )
+    rewarded = pooled[cs.REW_X_CUR].to_numpy() == 1
+    assert rewarded.any()
+    np.testing.assert_array_equal(values[~rewarded], 0.0)
+    np.testing.assert_allclose(values[rewarded].mean(), 0.0, atol=1e-12)
+    # a fall: early rewarded events are above the late ones
+    t = pooled.loc[rewarded, cs.ARRIVAL].to_numpy()
+    assert values[rewarded][t < 1.0].mean() > values[rewarded][t > 6.0].mean()
+    assert sim.EFFECTS[cs.REWARD_EFFECT_KEY](0.0) == pytest.approx(sim.MODERATE)
+    for name in ("nothing", "familiarity_only", "history_only", "value_only"):
+        assert cs.REWARD_EFFECT_KEY not in sim.SCENARIOS[name].planted
+    assert cs.REWARD_EFFECT_KEY in sim.SCENARIOS["every_effect"].planted
+
+
+def test_the_truth_of_the_reward_effect_and_its_value_at_the_events_times(cohort):
+    sessions = cohort.kind_rows("No SWR")
+    context = sim.animal_context(sessions, seed=0)
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
+    curve = sim.EFFECTS[cs.REWARD_EFFECT_KEY]
+    center = context.curve_center[cs.REWARD_EFFECT_KEY]
+    for scenario, level in (("every_effect", sim.MODERATE), ("nothing", 0.0)):
+        truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
+        truth = truth[truth["fit_by"] == "animal"]
+        planted = scenario != "nothing"
+        effect = truth[truth["reading"] == "reward_effect_curves"]
+        expected = level + (curve(effect["point"].to_numpy()) - center) * planted
+        np.testing.assert_allclose(effect["truth"], expected)
+        # at the animal rew:cur is the planted level (the curve is centered)
+        np.testing.assert_allclose(_value(truth, "rew:cur"), level, atol=1e-12)
+        times = pooled.loc[pooled[cs.CUR] == 1, cs.ARRIVAL].to_numpy()
+        at_events = level + (curve(np.clip(times, 0.0, 20.0)) - center) * planted
+        np.testing.assert_allclose(
+            _value(truth, css.REWARD_AT_EVENT_TIMES), at_events.mean()
+        )
+
+
+#: The seeds of the reward curve's recovery, and how many must recover.
+REWARD_SEEDS = (1, 2, 3)
+REWARD_RECOVERED = 3
+
+
+def _reward_fit(recovery_rows, monkeypatch, seed, planted):
+    """A C4 fit of one draw with ``planted`` (keys of ``EFFECTS``, each scaled
+    by :data:`SCALE`; none: the scenario ``nothing``) and its truth."""
+    sessions, reference = recovery_rows
+    monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)
+    for key in planted:
+        effect = sim.EFFECTS[key]
+        scaled = (
+            (lambda x, e=effect: SCALE * e(x)) if callable(effect) else SCALE * effect
+        )
+        monkeypatch.setitem(sim.EFFECTS, key, scaled)
+    scenario = sim.Scenario(tuple(planted), "the reward level and curve")
+    drawn = sim.draw_response(
+        sessions, scenario, seed=seed, reference_log_duration=reference, noise=GENTLE
+    )
+    fit = cs.fit_content_series(
+        drawn, model="C4", kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    assert fit.records[0].status == "converged"
+    truth = sim.truth_table(sessions, scenario, seed=seed, settings=SETTINGS)
+    return fit, drawn, truth[truth["fit_by"] == "animal"]
+
+
+def test_the_reward_curve_and_its_value_at_the_events_times_are_recovered(
+    recovery_rows, monkeypatch
+):
+    recovered = 0
+    for seed in REWARD_SEEDS:
+        with monkeypatch.context() as m:
+            fit, drawn, truth = _reward_fit(
+                recovery_rows, m, seed, (cs.REW_X_CUR_KEY, cs.REWARD_EFFECT_KEY)
+            )
+        curves = css.reward_effect_curves(fit, seed=0)
+        planted = truth[truth["reading"] == "reward_effect_curves"]
+        joined = curves.merge(
+            planted[["point", "truth"]].rename(
+                columns={"point": "time_since_arrival_s"}
+            ),
+            on="time_since_arrival_s",
+        )
+        joined = joined[joined["events_rewarded_after_pump"] > 0]
+        assert len(joined) >= 5
+        inside = (joined["low"] - BIAS <= joined["truth"]) & (
+            joined["truth"] <= joined["high"] + BIAS
+        )
+        (row,) = css.unit_estimands(
+            fit, css.REWARD_AT_EVENT_TIMES, cohort=drawn
+        ).itertuples()
+        (value,) = _value(truth, css.REWARD_AT_EVENT_TIMES)
+        # the planted effect is seen: the band excludes zero
+        assert ((joined["low"] > 0) | (joined["high"] < 0)).any()
+        recovered += bool(inside.all() and abs(row.estimate - value) <= 2.576 * row.se)
+    assert recovered >= REWARD_RECOVERED
+
+
+def test_with_nothing_planted_the_reward_effects_band_holds_zero(
+    recovery_rows, monkeypatch
+):
+    fit, _, truth = _reward_fit(recovery_rows, monkeypatch, 2, ())
+    curves = css.reward_effect_curves(fit, seed=0)
+    curves = curves[curves["events_rewarded_after_pump"] > 0]
+    assert len(curves) >= 5
+    assert ((curves["low"] <= 0) & (curves["high"] >= 0)).all()
+    effect = truth[truth["reading"] == "reward_effect_curves"]
+    np.testing.assert_array_equal(effect["truth"], 0.0)

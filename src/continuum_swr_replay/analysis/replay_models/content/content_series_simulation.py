@@ -102,6 +102,7 @@ __all__ = [
     "LENGTH_SLOPES",
     "VARIANTS",
     "VISIT_SD",
+    "REWARD_CURVE_TAU_S",
     "visit_deviation",
     "EFFECTS",
     "MODERATE",
@@ -200,6 +201,20 @@ def _recency(trials: np.ndarray) -> np.ndarray:
     return MODERATE * (1.0 - np.exp(-(np.asarray(trials, dtype=float) - 1.0) / 10.0))
 
 
+#: The time constant (s) of the planted reward-effect curve's fall.
+REWARD_CURVE_TAU_S = 3.0
+
+
+def _reward_curve(t: np.ndarray) -> np.ndarray:
+    """Over the time since arrival (s), on the current arm's rows with
+    ``rew:cur`` 1: the reward effect is larger early in the visit, 0.3 above
+    its late value at the poke-in, fading with a time constant of
+    :data:`REWARD_CURVE_TAU_S`. Planted centered over the animal's rows with
+    ``rew:cur`` 1 (as the model's curve), so the planted ``rew:cur`` level
+    stays the mean reward effect over those rows."""
+    return MODERATE * np.exp(-np.asarray(t, dtype=float) / REWARD_CURVE_TAU_S)
+
+
 def _drift(trial: np.ndarray) -> np.ndarray:
     """Over the visit's place in the session: the current arm's share falls
     by 0.3."""
@@ -219,10 +234,12 @@ def _rule_change(n: np.ndarray) -> np.ndarray:
 
 
 #: Each planted question term, by its key in ``content_series.TERMS``: a
-#: level (``rew:cur``), a slope per SD of the animal's leaf
+#: level (``rew:cur``; the reward-effect curve over time since arrival is
+#: added to it), a slope per SD of the animal's leaf
 #: rows (value, uncertainty) or a curve.
 EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
     cs.REW_X_CUR_KEY: MODERATE,
+    cs.REWARD_EFFECT_KEY: _reward_curve,
     cs.FAMILIARITY_KEY: _familiarity,
     cs.HISTORY_KEY: _history,
     cs.VALUE_KEY: -MODERATE,
@@ -296,6 +313,12 @@ SCENARIOS: dict[str, Scenario] = {
         (cs.VALUE_KEY,),
         "the value slope alone: which of history and value does each model credit?",
     ),
+    "reward_curve_only": Scenario(
+        (cs.REWARD_EFFECT_KEY,),
+        "the reward-effect curve alone, centered (the reward level zero): does "
+        "the curve show its fall, the reward level stay at zero, and the "
+        "arrival curve take none of it?",
+    ),
 }
 
 # --- The animal's context ------------------------------------------------------------
@@ -317,6 +340,8 @@ def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
     """A planted curve on its raw axis, flat beyond the basis range."""
     if key == cs.DRIFT_KEY:
         return lambda x: EFFECTS[key](_clip(x, *sf.DRIFT_BASIS[:2]))
+    if key == cs.REWARD_EFFECT_KEY:
+        return lambda x: EFFECTS[key](_clip(x, *sf.CLOCK_BASES[cs.ARRIVAL][:2]))
     if key == cs.RECENCY_KEY:
         return lambda x: EFFECTS[key](_clip(x, *cs.RECENCY_TRIALS))
     if key in _COUNTS:
@@ -331,6 +356,11 @@ def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
 _CENTERED: dict[str, tuple[str, Callable[[pd.DataFrame], np.ndarray], Callable]] = {
     "arrival": (cs.CUR, lambda r: r[cs.ARRIVAL].to_numpy(dtype=float), _arrival),
     "leaving": (cs.CUR, lambda r: r[cs.LEAVING].to_numpy(dtype=float), _leaving),
+    cs.REWARD_EFFECT_KEY: (
+        cs.REW_X_CUR,
+        lambda r: r[cs.ARRIVAL].to_numpy(dtype=float),
+        _curve_of(cs.REWARD_EFFECT_KEY),
+    ),
     cs.DRIFT_KEY: (
         cs.CUR,
         lambda r: r[cs.TRIAL].to_numpy(dtype=float),
@@ -698,10 +728,26 @@ def _unit_truth(
             if len(days) > 1:
                 for d, level in by_day.items():
                     add("day_levels", f"role_{name}", level, variant=variant, day=d)
-    for estimand, key in (("rew:cur", cs.REW_X_CUR_KEY),):
-        values[estimand] = dict.fromkeys(
-            css.SCALES, EFFECTS[key] if key in planted else 0.0
-        )
+    reward_level = (
+        float(EFFECTS[cs.REW_X_CUR_KEY]) if cs.REW_X_CUR_KEY in planted else 0.0
+    )
+    # rew:cur is the mean reward effect over the unit's rows with rew:cur 1:
+    # the planted level plus the unit's mean of the curve centered over the
+    # animal's rows (zero at the animal)
+    values["rew:cur"] = dict.fromkeys(
+        css.SCALES, reward_level + remainder(cs.REWARD_EFFECT_KEY)
+    )
+    # the reward effect at each event's time since arrival, averaged over the
+    # unit's events (each event's current-arm row once)
+    current_rows = rows[cs.CUR].to_numpy() == 1
+    at_events = np.full(int(current_rows.sum()), reward_level)
+    if cs.REWARD_EFFECT_KEY in planted:
+        curve = _CENTERED[cs.REWARD_EFFECT_KEY][2]
+        at_events += curve(rows.loc[current_rows, cs.ARRIVAL].to_numpy(dtype=float))
+        at_events -= context.curve_center[cs.REWARD_EFFECT_KEY]
+    values[css.REWARD_AT_EVENT_TIMES] = dict.fromkeys(
+        css.SCALES, float(at_events.mean()) if at_events.size else np.nan
+    )
     for estimand, key in (
         ("value_arm", cs.VALUE_KEY),
         ("uncert_arm", cs.UNCERTAINTY_KEY),
@@ -733,6 +779,12 @@ def _unit_truth(
         grid = sf.clock_grid(clock, settings)
         mean = _mean_where(rows, cs.CUR, curve(_CENTERED[name][1](rows)))
         add("clock_curves", clock, curve(grid) - mean, grid)
+    grid = sf.clock_grid(cs.ARRIVAL, settings)
+    effect = np.full(grid.size, reward_level)
+    if cs.REWARD_EFFECT_KEY in planted:
+        curve = _CENTERED[cs.REWARD_EFFECT_KEY][2]
+        effect += curve(grid) - context.curve_center[cs.REWARD_EFFECT_KEY]
+    add("reward_effect_curves", cs.ARRIVAL, effect, grid)
     trials = sf.drift_grid()
     drift = np.zeros(trials.size)
     if cs.DRIFT_KEY in planted:
@@ -803,7 +855,12 @@ def truth_table(
       of that role (to first order, what a level fitted without ``len``
       takes of the planted length term at the events' own lengths). For the
       length-adjusted variant (``variant`` "length_adjusted") the day's
-      value has no length part: it is read at ``len = 0``. A slope is the
+      value has no length part: it is read at ``len = 0``. ``rew:cur`` is
+      the planted level plus the unit's mean of the reward-effect curve
+      (planted centered over the animal's rows with ``rew:cur`` 1) over its
+      rows with ``rew:cur`` 1; ``rew_at_event_times`` the planted level plus
+      that centered curve, averaged over the unit's events at their own
+      times since arrival (each event's current-arm row once). A slope is the
       planted slope per raw unit, and that times the SD over the unit's
       leaf rows of its deviation within the event per SD. A level after a
       change is the mean of its planted curve over the unit's rows where it
@@ -812,6 +869,10 @@ def truth_table(
       (name ``TRIAL``), ``recency_curves`` (name
       ``trials_since_last_visit``, point trials): the planted curve less its
       mean over the unit's rows where it applies (each sums to zero there).
+    - ``reward_effect_curves`` (name ``ARRIVAL``, point s): the planted
+      ``rew:cur`` level plus the reward-effect curve centered over the
+      animal's rows with ``rew:cur`` 1, on the arrival clock's grid (the
+      level plus the curve does not depend on the centering).
     - ``lag_curves`` (name ``lag``): the planted reward-history curve at
       each lag, the step from an omission to a reward ``k`` visits back.
     - ``familiarity_curves`` (name ``lag``): the planted familiarity curve at
