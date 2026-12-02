@@ -277,7 +277,7 @@ def _checks(rows, how="one", *, seed=1, model="C6", value_slope=0.0):
         y[np.arange(len(y)), ADJACENT[top]] += 0.4
     else:
         y = _one_hot(p, rng)
-    sessions = cs.rc.session_rows(rows.assign(**{cs.RESPONSE: y.ravel()}))
+    sessions = cs.session_rows(rows.assign(**{cs.RESPONSE: y.ravel()}))
     fit = cs.fit_content_series(
         sessions, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
     )
@@ -308,7 +308,7 @@ def test_the_fitted_rows_are_the_fits_rows_and_p_sums_to_one(unit_rows):
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
     rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
-    sessions = cs.rc.session_rows(rows)
+    sessions = cs.session_rows(rows)
     fit = cs.fit_content_series(
         sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
     )
@@ -332,7 +332,7 @@ def test_a_session_of_a_kept_unit_without_fitted_rows_is_skipped_and_counted(
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
     rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
-    sessions = cs.rc.session_rows(rows)
+    sessions = cs.session_rows(rows)
     empty, other = sessions
     sessions[empty] = sessions[empty].assign(**{cs.RESPONSE: 0.0})
     fit = cs.fit_content_series(

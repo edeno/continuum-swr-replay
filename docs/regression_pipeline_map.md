@@ -650,7 +650,7 @@ The support rule: whether a session's design can estimate a simple term.
 
 Model terms and the design they build, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `ColumnsTooSmall`, `build_design`
+`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 
@@ -1470,7 +1470,7 @@ Run the replay-content analysis suite on one event source and save fits.
 
 Fit the models of the content series, and store the fits.
 
-`ContentTables`, `session_visits`, `session_not_at_risk`, `load_tables`, `make_plan`, `cohort_piece`, `save_fit`, `fit_piece`, `main`
+`register_analyzed_keys`, `ContentTables`, `session_visits`, `session_not_at_risk`, `load_tables`, `make_plan`, `cohort_piece`, `save_fit`, `fit_piece`, `main`
 
 ### `scripts/replay_models/content/fit_replay_content_models.py`
 
@@ -1578,7 +1578,7 @@ The events a content ladder is fit on, and where the others went.
 
 The content series: which arms a non-local event represents, one model for each question.
 
-`ContentModel`, `length_adjusted`, `previous_event_adjusted`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `reference_log_duration`, `within_event_deviation`, `event_columns`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
+`ContentModel`, `length_adjusted`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `assign_roles`, `check_candidates`, `session_rows`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `reference_log_duration`, `within_event_deviation`, `event_columns`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_checks.py`
 
@@ -1630,39 +1630,15 @@ Observed content shares over a visit's clocks: the model-free companion of the r
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/role_content.py`
 
-Content on the nine arms by arm role: the cohort, the design and the fit.
+Removed at the merge: ``content_series_checks`` imports this module.
 
-`RoleContentSettings`, `assign_roles`, `RoleContentCohort`, `check_candidates`, `role_content_cohort`, `session_rows`, `ContrastReference`, `design_rows`, `role_terms`, `role_design`, `model_estimands`, `estimand_contrasts`, `tested_coefficients`, `RoleContentFit`, `fit_role_content`, `fit_role_content_session`, `tested_coefficient_collinearity`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/role_content_scenarios.py`
-
-Planted truths for the role content models, as functions of a session's rows.
-
-`ShareNoise`, `Truth`, `ScenarioReference`, `expected_shares`, `planted_values`, `planted_target`, `arm_effects`, `recency_curve`, `reward_curve`, `leaving_curve`, `Scenario`, `role_content_scenarios`, `truth_from_data`, `spread_truths`, `thin_events`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/role_content_simulation.py`
-
-The role content models in simulation: their scenario list for the engine.
-
-`load_table`, `SimulationCohort`, `cohort_from_table`, `clustering_columns`, `model_settings`, `model_name`, `engine_model`, `scenario_list`, `build_simulation`, `calibrate_smooth_penalties`, `simulation`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/role_content_statistics.py`
-
-The declared content estimands of the role models, per unit of the fit and summarized.
-
-`unit_estimands`, `penalized_edf`, `penalized_edf_summary`, `estimand_summaries`, `role_shares`, `within_arm_slopes`, `current_share_by_time_until_leaving`
+_No module-level public symbols._
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/session_fits.py`
 
 Fit the content rungs on every session of a cohort.
 
 `fit_model_per_session`, `fit_conditional_logit_robustness`, `resolve_concentration_cols`, `fit_contrast_session`, `fit_contrast_ladder`, `fit_n_categories`, `fit_content_ladder`, `patch_models_for_source`, `patch_switch_models_for_source`, `fit_patch_hierarchy`, `fit_patch_switch`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/uncertainty_scenarios.py`
-
-Planted truths for the uncertainty model: can the measures be told from recency?
-
-`uncertainty_scenarios`
 
 ### `src/continuum_swr_replay/analysis/replay_models/coupling/swr_power.py`
 
@@ -1672,9 +1648,9 @@ The per-event SWR-power model: an event's ripple power against the behavioral co
 
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 
-The declared family of tests: one list, written before any fit.
+The two kinds of non-local event and their difference.
 
-`CurveContrast`, `SDChangeContrast`, `CoefficientContrast`, `Estimand`, `estimand`
+_No module-level public symbols._
 
 ### `src/continuum_swr_replay/analysis/replay_models/fit_by.py`
 
@@ -1806,7 +1782,7 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`, `day_spread`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 

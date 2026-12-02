@@ -431,7 +431,7 @@ def test_every_model_but_c0_has_its_length_variant():
 def test_the_role_levels_are_per_day_in_an_animals_fit():
     """An animal's fit of two days has one copy of each role level per day
     (and no role level of the animal); a day's fit has the levels alone."""
-    assert cs.ROLE_LEVELS_PER_DAY is True
+    assert cs.PER_DAY == (cs.ROLE,)
     keys = (KEY, ("a1", "20200102", "02_r1"))
     sessions = _unit(n_visits=30, keys=keys)
     for fit_by, names in (
@@ -505,7 +505,7 @@ def _simulated(eta_of, *, seed=11, n_visits=150, keys=None, n_bins=20):
     sessions = _unit(seed=seed, n_visits=n_visits, keys=keys)
     rows = pd.concat(list(sessions.values()), ignore_index=True)
     drawn = draw_shares(rows, eta_of(rows), n_bins=n_bins, seed=seed)
-    return cs.rc.session_rows(drawn)
+    return cs.session_rows(drawn)
 
 
 def _within(table: pd.DataFrame, truth: float) -> bool:
@@ -632,7 +632,7 @@ def _two_animals(model: str, fit_by: str) -> dict:
     for kind in ("SWR", "No SWR"):
         rows = pd.concat(list(cohort.kind_rows(kind).values()), ignore_index=True)
         eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + 0.8 * rows[cs.CUR].to_numpy()
-        sessions = cs.rc.session_rows(draw_shares(rows, eta, 20, seed=0))
+        sessions = cs.session_rows(draw_shares(rows, eta, 20, seed=0))
         fits[kind] = cs.fit_content_series(
             sessions, model=model, kind=kind, settings=settings
         )
@@ -1132,9 +1132,6 @@ def test_only_joint_has_the_previous_events_variant():
         cs.PREV_TERM_KEYS[cs.PREV_SELF],
         cs.PREV_TERM_KEYS[cs.PREV_OTHER],
     )
-    for name in ("C6", "Q-value", "joint:len"):
-        with pytest.raises(ValueError, match="only"):
-            cs.previous_event_adjusted(name)
     assert not any(
         k in m.terms for m in cs.MODELS.values() for k in cs.PREV_TERM_KEYS.values()
     )
@@ -1510,3 +1507,21 @@ def test_the_value_and_the_uncertainty_slopes_are_recovered_in_one_fit():
         swapped = "per_raw_unit" if scale == "per_row_sd" else "per_row_sd"
         assert not _within(table, planted[(other, scale)])
         assert not _within(table, planted[(estimand, swapped)])
+
+
+def test_a_fit_without_the_axis_counts_is_the_same_fit():
+    """``count_axes=False`` leaves the counts out of the records and changes
+    nothing else."""
+    sessions = _unit(n_visits=30)
+    settings = vr.VisitRateSettings(fit_by="session")
+    with_counts, without = (
+        cs.fit_content_series(
+            sessions, model="C2", kind="No SWR", settings=settings, count_axes=c
+        )
+        for c in (True, False)
+    )
+    for a, b in zip(with_counts.records, without.records, strict=True):
+        assert a.cohort_counts[cs.AXIS_COUNTS]
+        assert b.cohort_counts[cs.AXIS_COUNTS] == {}
+        np.testing.assert_array_equal(a.coef, b.coef)
+        assert a.model_settings == b.model_settings
