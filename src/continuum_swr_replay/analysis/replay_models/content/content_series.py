@@ -38,6 +38,14 @@ constant within an event cancels). They are lagged outcomes, so they are
 made from the response that is fitted (the drawn shares of both kinds in a
 simulated run; :func:`with_previous_events`). No other model has them.
 
+A second alternative full model, ``joint:unc-visited``
+(:data:`UNCERTAINTY_VISITED`): ``joint`` with its uncertainty slope, which
+acts on every leaf row, replaced by one on the visited other leaf arms only
+(:data:`UNCERTAINTY_VISITED_KEY`, read as ``uncert_visited_arm``): the test of
+whether the uncertainty adds anything beyond the trials since an arm's last
+visit and its earlier visits, which the recency and familiarity curves hold
+on the same rows.
+
 Every model is fitted a second time with the length terms (:data:`LEN_KEY`,
 :func:`length_adjusted`), the length-adjusted variant. Its readings are
 conditional: each is read at ``len = 0``, the event of the cohort's median
@@ -123,10 +131,16 @@ The arm-level covariates:
   (``log``, clipped to 1 to 200 trials) and whether it
   was never visited in the session, on the other-leaf rows only (decided:
   Phase 6a, option B); ``never`` is read by no model term. An arm never
-  visited so far still has a ``since_visit``: the log of the censored count
-  (the port experiences so far plus one, as the event-arm table sets it), and
-  the recency curve is fitted on those rows too; the recency counts
-  (:func:`axis_counts`) count the visited arms only;
+  visited so far still has a ``since_visit`` on its row: the log of the
+  censored count (the port experiences so far plus one, as the event-arm
+  table sets it), a stand-in that no model reads;
+- ``oth_visited``: 1 on the other-leaf rows of an arm visited before in the
+  session (``oth`` times ``1 - never``; the same rows as ``V_arm`` at lag 1),
+  the ``by`` of the recency curve: the lead's decision C11 (2026-12-02), the
+  recency curve acts on the visited other leaf arms only. On every other row
+  the curve is zero, whatever ``since_visit`` holds there; a never-visited
+  arm's level is the familiarity curve's (C6, every ``V_arm`` 0), and the
+  recency counts (:func:`axis_counts`) count the visited arms only;
 - ``len``: the log event duration less the median log duration over the
   cohort's events of both kinds (``L0``).
 
@@ -241,6 +255,11 @@ __all__ = [
     "PREV_SELF",
     "PREV_SELF_LAG",
     "PREVIOUS_EVENT_ADJUSTED",
+    "UNCERT_VISITED",
+    "UNCERT_VISITED_SUFFIX",
+    "UNCERTAINTY_VISITED",
+    "UNCERTAINTY_VISITED_KEY",
+    "WITHIN_EVENT_SLOPES",
     "EVENT_END",
     "EVENT_START",
     "MODELS",
@@ -261,6 +280,7 @@ __all__ = [
     "previous_event_shares",
     "leave_out_not_at_risk",
     "NOT_AT_RISK_LEFT_OUT",
+    "OTH_VISITED",
     "event_columns",
     "unit_rows",
     "with_previous_events",
@@ -306,15 +326,24 @@ ARM_VISIT_LAGS: tuple[str, ...] = tuple(f"arm_visited_lag_{k}_x_oth" for k in sf
 #: The belief about the arm's well before the outcome (leaf rows).
 VALUE_ARM = "reward_belief_mean_candidate_arm_preoutcome"
 UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
+#: The uncertainty's deviation within the event over its visited other-leaf
+#: rows (:data:`OTH_VISITED`; 0 on every other row), made by the unit step
+#: for ``joint:unc-visited`` (:data:`UNCERTAINTY_VISITED`).
+UNCERT_VISITED = "uncert_visited_arm"
 #: The trials since the arm's well was last visited, on ``log``, clipped
 #: (other-leaf rows; 0 elsewhere). An arm never visited so far carries the
-#: log of the censored count (the port experiences so far plus one), and the
-#: recency curve is fitted on its rows as on the others.
+#: log of the censored count (the port experiences so far plus one), a
+#: stand-in the recency curve does not read (its ``by``, :data:`OTH_VISITED`,
+#: is 0 there).
 SINCE_VISIT = "log_trials_since_last_visit"
 #: Never visited so far in the session, on the other-leaf rows (no model
-#: term reads it: the familiarity curve carries an arm never visited; the
-#: recency curve's counts read it, to count the visited arms only).
+#: term reads it: the familiarity curve carries an arm never visited;
+#: :data:`OTH_VISITED` is made from it).
 NEVER_X_OTH = "never_visited_x_oth"
+#: 1 on the other-leaf rows of an arm visited before in the session
+#: (:data:`OTH` times ``1 -`` :data:`NEVER_X_OTH`): the rows the recency curve
+#: acts on (decision C11).
+OTH_VISITED = "oth_visited"
 #: ``log(duration) - L0``.
 LEN = "len"
 #: The event's start and end (s, the session's clock).
@@ -374,9 +403,12 @@ LEAVING_KEY = "s(t_leave, by = cur)"
 FAMILIARITY_KEY = "s(log(k), by = V_arm:oth)"
 HISTORY_KEY = "s(log(k), by = R_arm)"
 VALUE_KEY = "value_arm"
-RECENCY_KEY = "s(log(since_visit), by = oth)"
+RECENCY_KEY = "s(log(since_visit), by = visited:oth)"
 DRIFT_KEY = "s(trial, by = cur)"
 UNCERTAINTY_KEY = "uncert_arm"
+#: The uncertainty slope on the visited other leaf arms only
+#: (``joint:unc-visited``).
+UNCERTAINTY_VISITED_KEY = "uncert_visited_arm"
 PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
 RULE_CHANGE_KEY = "s(since_rule_change, by = cur)"
 
@@ -389,6 +421,15 @@ CLOCK_CURVES: tuple[tuple[str, str], ...] = (
 BELIEF_SLOPES: tuple[tuple[str, str], ...] = (
     (VALUE_KEY, VALUE_ARM),
     (UNCERTAINTY_KEY, UNCERT_ARM),
+)
+#: The slopes read as each row's deviation within its event (the unit step,
+#: :func:`event_columns`): each term's key, its source column, its design
+#: column, and the 0/1 column of the rows the deviation is taken over and the
+#: slope acts on (the leaf rows, or the visited other-leaf rows).
+WITHIN_EVENT_SLOPES: tuple[tuple[str, str, str, str], ...] = (
+    (VALUE_KEY, VALUE_ARM, VALUE_ARM, LEAF),
+    (UNCERTAINTY_KEY, UNCERT_ARM, UNCERT_ARM, LEAF),
+    (UNCERTAINTY_VISITED_KEY, UNCERT_ARM, UNCERT_VISITED, OTH_VISITED),
 )
 #: The count curves: each term's key, its count column, and the column that
 #: is 1 where it applies.
@@ -554,14 +595,14 @@ TERMS: dict[str, sf.TermDefinition] = {
         sf.TermDefinition(
             RECENCY_KEY,
             "a curve over log trials since the arm's well was last visited, on "
-            "the other-leaf rows",
-            reads=(SINCE_VISIT, OTH),
+            "the other-leaf rows of the arms visited before (decision C11)",
+            reads=(SINCE_VISIT, OTH_VISITED),
             build=lambda settings: [
                 Smooth(
                     SINCE_VISIT,
                     *_RECENCY_BASIS,
                     _START,
-                    by=_indicator(OTH),
+                    by=_indicator(OTH_VISITED),
                     levels=(1,),
                 )
             ],
@@ -590,6 +631,22 @@ TERMS: dict[str, sf.TermDefinition] = {
             build=lambda settings: [_leaf_slope(UNCERT_ARM, settings)],
         ),
         sf.TermDefinition(
+            UNCERTAINTY_VISITED_KEY,
+            "the belief variance of the arm's well before the outcome, on the "
+            "other-leaf rows of the arms visited before only, as its deviation "
+            "within the event over those rows (the weak penalty; "
+            "joint:unc-visited)",
+            reads=(UNCERT_ARM, OTH_VISITED),
+            build=lambda settings: [
+                Slope(
+                    UNCERT_VISITED,
+                    settings.weak_log_penalty,
+                    by=_indicator(OTH_VISITED),
+                    levels=(1,),
+                )
+            ],
+        ),
+        sf.TermDefinition(
             PATCH_SWITCH_KEY,
             "a level and a curve over the visits since the patch switch, on the "
             "leaf arms of the patch just left",
@@ -616,6 +673,7 @@ READ_SLOPES: tuple[str, ...] = (
     REW_X_CUR,
     VALUE_ARM,
     UNCERT_ARM,
+    UNCERT_VISITED,
     *(applies for _, _, applies in COUNT_CURVES),
     PREV_SELF,
     PREV_OTHER,
@@ -841,12 +899,50 @@ PREVIOUS_EVENT_ADJUSTED: dict[str, ContentModel] = {
     )
 }
 
+#: The suffix of the name of ``joint:unc-visited`` (:data:`UNCERTAINTY_VISITED`).
+UNCERT_VISITED_SUFFIX = ":unc-visited"
+
+#: The alternative full model for the test of "uncertainty beyond recency",
+#: by its parent's name: ``joint:unc-visited``, every term of ``joint`` with
+#: the uncertainty slope (:data:`UNCERTAINTY_KEY`, on every leaf row) replaced
+#: in its place by :data:`UNCERTAINTY_VISITED_KEY`: a slope on the visited
+#: other leaf arms only (:data:`OTH_VISITED`, the rows the recency curve acts
+#: on, decision C11), on the uncertainty's deviation within the event over
+#: those rows, per SD of that deviation over the unit's visited other-leaf
+#: rows; nothing on the current, previous, never-visited or trunk rows. Read
+#: as ``uncert_visited_arm``. Like ``joint:prev`` it is an alternative model,
+#: not a change of ``joint``.
+#:
+#: Why no residual covariate: on a visited other arm the uncertainty is close
+#: to a function of the trials since its last visit and of its number of
+#: earlier visits. The model holds a flexible recency curve and the
+#: familiarity curve on the same rows, so the slope of the uncertainty there
+#: is already the effect of the part of the uncertainty that recency and the
+#: visit count do not carry (as a coefficient in a regression is the effect of
+#: its covariate's part not explained by the others): a covariate made of the
+#: uncertainty's residual on the two would give the same test.
+UNCERTAINTY_VISITED: dict[str, ContentModel] = {
+    "joint": ContentModel(
+        f"joint{UNCERT_VISITED_SUFFIX}",
+        MODELS["joint"].layer,
+        "Is an arm the animal is unsure about represented more, beyond the "
+        "trials since its last visit and its earlier visits, among the visited "
+        "other arms?",
+        tuple(
+            UNCERTAINTY_VISITED_KEY if t == UNCERTAINTY_KEY else t
+            for t in MODELS["joint"].terms
+        ),
+        "joint",
+    )
+}
+
 #: Every model by name: :data:`MODELS`, :data:`LENGTH_ADJUSTED`,
-#: :data:`PREVIOUS_EVENT_ADJUSTED`.
+#: :data:`PREVIOUS_EVENT_ADJUSTED`, :data:`UNCERTAINTY_VISITED`.
 ALL_MODELS: dict[str, ContentModel] = {
     **MODELS,
     **{m.name: m for m in LENGTH_ADJUSTED.values()},
     **{m.name: m for m in PREVIOUS_EVENT_ADJUSTED.values()},
+    **{m.name: m for m in UNCERTAINTY_VISITED.values()},
 }
 
 
@@ -1410,6 +1506,7 @@ def content_rows(
     rows[SINCE_VISIT] = np.where(is_role[REFERENCE_ROLE], np.log(recency), 0.0)
     never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
     rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
+    rows[OTH_VISITED] = rows[OTH] * (1.0 - rows[NEVER_X_OTH])
     for column in ARM_VISIT_LAGS:
         rows[column] = np.where(is_role[REFERENCE_ROLE], rows[column], 0.0)
 
@@ -1715,18 +1812,21 @@ def _missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
 # --- The unit step -------------------------------------------------------------
 
 
-def within_event_deviation(rows: pd.DataFrame, column: str) -> np.ndarray:
-    """Each leaf row's ``column`` less the mean of its event's leaf rows with
-    a value; 0 on a trunk row and on a leaf row without a value (the event's
-    mean, the neutral value), shape ``(n_rows,)``.
+def within_event_deviation(
+    rows: pd.DataFrame, column: str, where: str = LEAF
+) -> np.ndarray:
+    """Each row of ``where`` (default the leaf rows): its ``column`` less the
+    mean of its event's rows of ``where`` with a value; 0 on every other row
+    and on a row without a value (the event's mean, the neutral value), shape
+    ``(n_rows,)``.
 
-    A slope on this deviation is purely within the event's six leaf arms: a
-    constant added to every leaf arm's value in one event changes nothing, so
-    an event's mean leaf value cannot act as a contrast of the leaf arms
-    against the trunk arms (under the grouped softmax only differences
-    between an event's arms are fitted).
+    A slope on this deviation is purely within the event's rows of ``where``:
+    a constant added to every such row's value in one event changes nothing,
+    so an event's mean value cannot act as a contrast of those rows against
+    the others (under the grouped softmax only differences between an
+    event's arms are fitted).
     """
-    leaf = rows[LEAF].to_numpy() == 1
+    leaf = rows[where].to_numpy() == 1
     values = rows[column].where(leaf)
     mean = values.groupby(rows[UNIT].to_numpy(), sort=False).transform("mean")
     deviation = (values - mean).to_numpy(dtype=float)
@@ -1743,7 +1843,9 @@ def event_columns(
     log axis; for a previous event's term, whether the row's event has an earlier
     event of each kind (:data:`PREV_HAS`); for a model that reads the value
     or the uncertainty, the column replaced by its deviation within the event
-    (:func:`within_event_deviation`); for the length-adjusted variant, each
+    (:func:`within_event_deviation`), and for ``joint:unc-visited``
+    :data:`UNCERT_VISITED`, the uncertainty's deviation over the visited
+    other-leaf rows (:data:`WITHIN_EVENT_SLOPES`); for the length-adjusted variant, each
     read slope's column times ``len``. They use no constant of the unit, so
     held-out rows get them as the training rows do (the design's own
     constants, its centering and scales, come from the training rows)."""
@@ -1754,9 +1856,9 @@ def event_columns(
         for column, has in PREV_HAS.items():
             out[has] = out[_PREV_LAG[column]].notna().to_numpy(dtype=float)
     out[LOG_LEAVING] = settings.axis(out[LEAVING].to_numpy(dtype=float))
-    for key, column in BELIEF_SLOPES:
+    for key, source, column, where in WITHIN_EVENT_SLOPES:
         if key in spec.terms:
-            out[column] = within_event_deviation(rows, column)
+            out[column] = within_event_deviation(rows, source, where)
     if LEN_KEY in spec.terms:
         for column in READ_SLOPES:
             if column in out:
@@ -1777,26 +1879,28 @@ def unit_rows(
     less the mean of its event's leaf rows with a value; 0 on a trunk row
     and on a leaf row without a value, counted), so that the slope, per SD
     of that deviation over the unit's leaf rows, compares an event's leaf
-    arms with each other only; for the length-adjusted variant, each read
-    slope's column times ``len``.
+    arms with each other only; for ``joint:unc-visited`` the same over the
+    visited other-leaf rows (:data:`WITHIN_EVENT_SLOPES`); for the
+    length-adjusted variant, each read slope's column times ``len``.
 
     Returns
     -------
     rows : dict
         The unit's rows, by session (copies).
     prepared : dict
-        ``covariate_scale`` (column -> ``leaf_mean`` and ``leaf_sd`` of the
-        raw values over the unit's leaf rows with a value,
-        ``within_event_sd``, the SD of the deviation over the unit's leaf
-        rows, and ``n_leaf_rows_known``) and ``neutral_filled`` (column ->
-        ``rows``, ``events``: the leaf rows without a value).
+        ``covariate_scale`` (design column -> ``rows``, the 0/1 column of the
+        rows its deviation is over; ``mean`` and ``sd`` of the raw values over
+        the unit's such rows with a value; ``within_event_sd``, the SD of the
+        deviation over the unit's such rows; and ``n_rows_known``) and
+        ``neutral_filled`` (design column -> ``rows``, ``events``: the such
+        rows without a value).
 
     Raises
     ------
     UnitNotFitted
-        If a model reads the value or the uncertainty and no leaf row of the
-        unit has one, or its deviation within the event is zero on every leaf
-        row.
+        If a model reads the value or the uncertainty and no row of the unit
+        it acts on has one, or its deviation within the event is zero on
+        every such row.
     """
     spec = _model(model)
     if _previous_event_columns(spec):
@@ -1810,27 +1914,31 @@ def unit_rows(
     reads = set(spec.terms)
     scale, filled = {}, {}
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    leaf = pooled[LEAF].to_numpy() == 1
-    for key, column in BELIEF_SLOPES:
+    for key, source, column, where in WITHIN_EVENT_SLOPES:
         if key not in reads:
             continue
-        values = pooled.loc[leaf, column].dropna()
+        on = pooled[where].to_numpy() == 1
+        values = pooled.loc[on, source].dropna()
         if values.empty:
-            raise UnitNotFitted(f"no_known_value: no leaf row of the unit has {column}")
-        on_leaf = np.concatenate(
-            [r[column].to_numpy()[r[LEAF].to_numpy() == 1] for r in out.values()]
-        )
-        if not np.any(on_leaf != 0):
             raise UnitNotFitted(
-                f"constant_covariate: {column} is constant within every event"
+                f"no_known_value: no row of {where} in the unit has {source}"
+            )
+        deviation = np.concatenate(
+            [r[column].to_numpy()[r[where].to_numpy() == 1] for r in out.values()]
+        )
+        if not np.any(deviation != 0):
+            raise UnitNotFitted(
+                f"constant_covariate: {source} is constant within every event "
+                f"on the rows of {where}"
             )
         scale[column] = {
-            "leaf_mean": float(values.mean()),
-            "leaf_sd": float(values.std(ddof=0)),
-            "within_event_sd": float(on_leaf.std()),
-            "n_leaf_rows_known": int(values.size),
+            "rows": where,
+            "mean": float(values.mean()),
+            "sd": float(values.std(ddof=0)),
+            "within_event_sd": float(deviation.std()),
+            "n_rows_known": int(values.size),
         }
-        filled[column] = _missing_counts(pooled, leaf, column)
+        filled[column] = _missing_counts(pooled, on, source)
     return out, {"covariate_scale": scale, "neutral_filled": filled}
 
 
@@ -1857,8 +1965,8 @@ def _unit_keys(
 
 #: The points of the recency curve (trials since the arm's last visit): a
 #: visited other-leaf arm is at least 3 trials since its last visit (the
-#: current arm is 1, the previous arm 2); only a never-visited arm's censored
-#: count can be 2.
+#: current arm is 1, the previous arm 2), so the cell of 2 holds no row the
+#: curve acts on (only a never-visited arm's stand-in can be 2; decision C11).
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
 
 #: The key of the counts along the curves' axes in a record's
@@ -1955,8 +2063,8 @@ def axis_counts(
     familiarity curve (axis ``"familiarity_lag"``) the other-leaf rows whose
     arm has a visit ``k`` back (``V_arm`` at ``k`` 1); the recency
     grid's (:data:`RECENCY_GRID`, edges half way between points on the log
-    axis) on the other-leaf rows of an arm visited before (a never-visited
-    arm's rows, which the recency curve is fitted on too, are not counted);
+    axis) on the other-leaf rows of an arm visited before (:data:`OTH_VISITED`,
+    the rows the recency curve acts on);
     a count's
     (``series_form.COUNT_GRID``) on the rows where its curve applies.
 
@@ -2010,12 +2118,9 @@ def axis_counts(
         points = np.asarray(RECENCY_GRID, dtype=float)
         middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
         edges = np.r_[1.0, middle, np.inf]
-        visited = [
-            part[(part[OTH] == 1) & (part[NEVER_X_OTH] == 0)] for part in sessions
-        ]
         out["trials_since_last_visit"] = _cells(
-            visited,
-            None,
+            sessions,
+            OTH_VISITED,
             lambda r: np.exp(r[SINCE_VISIT].to_numpy(dtype=float)),
             points,
             edges,

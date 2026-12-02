@@ -217,7 +217,11 @@ def _run(run_dir, script, *stages):
 
 
 def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
-    run_dir = _plan(tmp_path, "--kinds", "no_swr")
+    # no length term planted, so that the unadjusted C1's role level has a
+    # known truth (content_series_simulation's truth rule)
+    run_dir = _plan(
+        tmp_path, "--kinds", "no_swr", response="simulated:nothing_no_length:3"
+    )
     _run(run_dir, fit_script, "cohort", "fit")
     _run(run_dir, read_script, "read", "rates", "summarize")
     status = json.loads(
@@ -250,7 +254,8 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         "animal",
         "day",
     }
-    assert set(truth["scenario"]) == {"nothing"} and set(truth["seed"]) == {3}
+    assert set(truth["scenario"]) == {"nothing_no_length"}
+    assert set(truth["seed"]) == {3}
     (planted,) = truth.loc[
         (truth["fit_by"] == "animal")
         & (truth["reading"] == "values")
@@ -260,7 +265,8 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         "truth",
     ]
     assert abs(row.estimate - planted) < 4 * row.se
-    assert row.copies_left_out == 0 and row.response == "simulated:nothing:3"
+    assert row.copies_left_out == 0
+    assert row.response == "simulated:nothing_no_length:3"
     days = pd.read_parquet(
         run_dir / "readings" / "chimi__no_swr__C1__animal" / "day_levels.parquet"
     )

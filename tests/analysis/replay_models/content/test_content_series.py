@@ -133,6 +133,33 @@ def test_recency_and_never_visited_are_on_the_other_leaf_rows_only():
     assert (rows.groupby(cs.UNIT).size() == 9).all()
 
 
+def test_the_recency_curve_acts_on_the_visited_other_leaf_rows_only():
+    """Decision C11: an arm never visited has no trials since its last visit
+    (its row holds a stand-in); its level is the familiarity curve's (C6), and
+    the recency curve is zero there and on every row that is not another leaf
+    arm."""
+    sessions = _unit(n_visits=80)
+    (rows,) = sessions.values()
+    other = (rows[cs.OTH] == 1).to_numpy()
+    never = (rows[cs.NEVER_X_OTH] == 1).to_numpy()
+    assert never.any()
+    np.testing.assert_array_equal(rows[cs.OTH_VISITED], (other & ~never).astype(float))
+    # a visited other arm is one with a visit 1 back: the familiarity curve's
+    # lag 1 holds the recency curve's level
+    np.testing.assert_array_equal(rows[cs.OTH_VISITED], rows[cs.ARM_VISIT_LAGS[0]])
+    settings = vr.VisitRateSettings()
+    own, _ = cs.unit_rows(sessions, "Q-recency", settings)
+    pooled = pd.concat(list(own.values()), ignore_index=True)
+    design = cs.build_content_design("Q-recency", pooled, settings)
+    (term,) = [
+        t for t in design.terms if t.kind == "smooth" and t.covariate == cs.SINCE_VISIT
+    ]
+    X = design.build(pooled).X[:, term.columns]
+    visited = pooled[cs.OTH_VISITED].to_numpy() == 1
+    assert not X[~visited].any()
+    assert np.abs(X[visited]).max() > 0
+
+
 def test_left_patch_marks_the_leaf_arms_of_the_patch_left():
     # wells 0 (patch 1), 2 (patch 2), 3 (patch 2): visits 1 and 2 left patch 1
     table, pe, visits = _hand_session([(0, 2.0, 0.05, False), (2, 22.0, 0.05, False)])
@@ -262,8 +289,9 @@ def test_the_unit_step_fills_a_missing_value_with_the_neutral_one_and_counts_it(
     scale = record["covariate_scale"][column]
     leaf = given[cs.LEAF] == 1
     known = given.loc[leaf, column].dropna()
-    assert scale["n_leaf_rows_known"] == len(known) == 18 - filled["rows"]
-    np.testing.assert_allclose(scale["leaf_mean"], known.mean())
+    assert scale["rows"] == cs.LEAF
+    assert scale["n_rows_known"] == len(known) == 18 - filled["rows"]
+    np.testing.assert_allclose(scale["mean"], known.mean())
     np.testing.assert_allclose(
         scale["within_event_sd"], rows.loc[leaf, column].std(ddof=0)
     )
@@ -343,10 +371,11 @@ def test_the_length_variant_adds_len_on_each_role_level_and_each_read_slope():
         if isinstance(t, Slope)
     }
     assert {*cs.LEN_X_ROLE.values()} <= names
-    # joint's read slopes (the previous event's are joint:prev's, which has
-    # no length variant)
+    # joint's read slopes (the previous event's are joint:prev's and the
+    # restricted uncertainty joint:unc-visited's, which have no length
+    # variant)
     for column in cs.READ_SLOPES:
-        if column not in (cs.PREV_SELF, cs.PREV_OTHER):
+        if column not in (cs.PREV_SELF, cs.PREV_OTHER, cs.UNCERT_VISITED):
             assert f"{column}_x_len" in names
     c3 = {
         t.column
@@ -389,7 +418,7 @@ def test_the_table_is_the_plans():
         "C6": ("s(log(k), by = V_arm:oth)",),
         "Q-history": ("s(log(k), by = R_arm)",),
         "Q-value": ("value_arm",),
-        "Q-recency": ("s(log(since_visit), by = oth)",),
+        "Q-recency": ("s(log(since_visit), by = visited:oth)",),
         "Q-drift": ("s(trial, by = cur)",),
         "Q-uncertainty": ("uncert_arm",),
         "Q-patch-switch": ("s(since_patch_switch, by = left_patch)",),
@@ -397,7 +426,7 @@ def test_the_table_is_the_plans():
         "joint": (
             "s(log(k), by = R_arm)",
             "value_arm",
-            "s(log(since_visit), by = oth)",
+            "s(log(since_visit), by = visited:oth)",
             "s(trial, by = cur)",
             "uncert_arm",
             "s(since_patch_switch, by = left_patch)",
@@ -839,7 +868,7 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
         )
     assert familiar["rows"].is_monotonic_decreasing
     recency = css.recency_curves(fit, seed=0)
-    visited = rows[(rows[cs.OTH] == 1) & (rows[cs.NEVER_X_OTH] == 0)]
+    visited = rows[rows[cs.OTH_VISITED] == 1]
     assert recency["rows"].sum() == len(visited)
     switch = css.count_effect_curves(fit, cs.SINCE_PATCH_SWITCH, seed=0)
     applies = rows[rows[cs.PATCH_SWITCH_APPLIES] == 1]
@@ -1524,3 +1553,109 @@ def test_a_fit_without_the_axis_counts_is_the_same_fit():
         assert b.cohort_counts[cs.AXIS_COUNTS] == {}
         np.testing.assert_array_equal(a.coef, b.coef)
         assert a.model_settings == b.model_settings
+
+
+# --- The uncertainty on the visited other arms (joint:unc-visited) -------------------
+
+
+def test_joint_unc_visited_is_joint_with_the_uncertainty_slope_restricted():
+    """An alternative full model, not a change of joint: every term of joint,
+    the uncertainty slope replaced by its restriction to the visited other
+    leaf arms, in its place."""
+    (variant,) = cs.UNCERTAINTY_VISITED.values()
+    assert list(cs.UNCERTAINTY_VISITED) == ["joint"]
+    assert variant.name == "joint:unc-visited" and variant.parent == "joint"
+    assert cs.ALL_MODELS["joint:unc-visited"] is variant
+    joint = cs.MODELS["joint"].terms
+    assert variant.terms == tuple(
+        cs.UNCERTAINTY_VISITED_KEY if t == cs.UNCERTAINTY_KEY else t for t in joint
+    )
+    assert "joint:unc-visited" not in cs.MODELS
+    assert "joint:unc-visited" not in cs.LENGTH_ADJUSTED
+    assert not any(cs.UNCERTAINTY_VISITED_KEY in m.terms for m in cs.MODELS.values())
+    (slope,) = [
+        t
+        for t in cs.model_terms(variant, vr.VisitRateSettings())
+        if isinstance(t, Slope) and t.column == cs.UNCERT_VISITED
+    ]
+    assert slope.by.column == cs.OTH_VISITED and slope.levels == (1,)
+
+
+def test_the_restricted_uncertainty_is_its_deviation_over_the_visited_other_arms():
+    """The design column: each visited other-leaf row's uncertainty less the
+    mean over its event's visited other-leaf rows; 0 on every other row
+    (current, previous, never-visited, trunk), by hand."""
+    sessions = _unit(n_visits=80)
+    (rows,) = sessions.values()
+    prepared = cs.event_columns(rows, "joint:unc-visited", vr.VisitRateSettings())
+    visited = rows[cs.OTH_VISITED].to_numpy() == 1
+    raw = rows[cs.UNCERT_ARM].to_numpy(dtype=float)
+    frame = pd.DataFrame(
+        {"event": rows[cs.UNIT].to_numpy()[visited], "v": raw[visited]}
+    )
+    expected = np.zeros(len(rows))
+    expected[visited] = raw[visited] - frame.groupby("event")["v"].transform("mean")
+    np.testing.assert_allclose(prepared[cs.UNCERT_VISITED], expected, atol=1e-15)
+    assert np.abs(expected[visited]).max() > 0
+    # the uncertainty column itself is not replaced (no leaf slope reads it)
+    np.testing.assert_array_equal(prepared[cs.UNCERT_ARM], rows[cs.UNCERT_ARM])
+    # joint's own uncertainty column is the leaf deviation, as before
+    own = cs.event_columns(rows, "joint", vr.VisitRateSettings())
+    assert cs.UNCERT_VISITED not in own
+    np.testing.assert_allclose(
+        own[cs.UNCERT_ARM], cs.within_event_deviation(rows, cs.UNCERT_ARM)
+    )
+
+
+def test_a_constant_added_to_an_events_visited_other_uncertainty_changes_nothing():
+    sessions = _unit(n_visits=80)
+    (rows,) = sessions.values()
+    settings = vr.VisitRateSettings()
+    visited = rows[cs.OTH_VISITED].to_numpy() == 1
+    shift = rows[cs.UNIT].map(lambda e: 0.01 * (e % 7)).to_numpy()
+    moved = rows.assign(
+        **{cs.UNCERT_ARM: rows[cs.UNCERT_ARM] + np.where(visited, shift, 0.0)}
+    )
+    a = cs.event_columns(rows, "joint:unc-visited", settings)[cs.UNCERT_VISITED]
+    b = cs.event_columns(moved, "joint:unc-visited", settings)[cs.UNCERT_VISITED]
+    np.testing.assert_allclose(a, b, atol=1e-12)
+
+
+def test_the_restricted_uncertainty_slope_is_read_on_both_scales():
+    """``uncert_visited_arm``, per SD of its deviation over the unit's visited
+    other-leaf rows and per raw unit, from a plain model with the slope (the
+    joint model's recovery is the simulation's test)."""
+    settings = vr.VisitRateSettings(fit_by="animal")
+    model = cs.ContentModel(
+        "restricted",
+        "question",
+        "",
+        (
+            cs.ARM_SESSION_KEY,
+            cs.ROLE_KEY,
+            cs.FAMILIARITY_KEY,
+            cs.UNCERTAINTY_VISITED_KEY,
+        ),
+        None,
+    )
+    size = 0.5
+    sd = {}
+
+    def eta_of(rows):
+        eta = _strong(rows, settings)["eta"]
+        prepared = cs.event_columns(rows, model, settings)
+        deviation = prepared[cs.UNCERT_VISITED].to_numpy()
+        on = rows[cs.OTH_VISITED].to_numpy() == 1
+        sd["visited"] = deviation[on].std()
+        return eta + size / sd["visited"] * deviation
+
+    sessions = _simulated(eta_of, n_bins=ONE_DRAW)
+    fit = cs.fit_content_series(sessions, model=model, kind="No SWR", settings=settings)
+    assert fit.records[0].status == "converged"
+    scale = fit.records[0].model_settings["covariate_scale"][cs.UNCERT_VISITED]
+    np.testing.assert_allclose(scale["within_event_sd"], sd["visited"])
+    _recovered(css.unit_estimands(fit, "uncert_visited_arm"), size)
+    _recovered(
+        css.unit_estimands(fit, "uncert_visited_arm", scale="per_raw_unit"),
+        size / sd["visited"],
+    )

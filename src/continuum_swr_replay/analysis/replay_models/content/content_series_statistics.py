@@ -5,7 +5,9 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
 (``series_readings``) read these tables as they are:
 
 - each simple coefficient of a unit (:func:`unit_estimands`): a role level
-  against another leaf arm, ``rew:cur``, the value and uncertainty slopes,
+  against another leaf arm, ``rew:cur``, the value and uncertainty slopes
+  (and ``joint:unc-visited``'s uncertainty slope on the visited other leaf
+  arms, ``uncert_visited_arm``),
   the levels after a patch switch and after a rule change; with its
   variance, on one of :data:`SCALES`. And the reward effect at the times the
   unit's events start (:data:`REWARD_AT_EVENT_TIMES`, read with the cohort
@@ -22,7 +24,7 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
   arrival), :func:`drift_curves`, :func:`lag_curves` (the arm's
   reward history over lags 1 to 10), :func:`familiarity_curves` (whether the
   arm's visit k back exists, other-leaf rows), :func:`recency_curves` (trials since the
-  arm's last visit, other-leaf rows) and :func:`count_effect_curves` (the level
+  arm's last visit, visited other-leaf rows) and :func:`count_effect_curves` (the level
   after the change plus the curve).
 - over the animals for each kind and for SWR less No SWR, and the spread over
   days: ``series_readings.summarize_estimands``,
@@ -110,6 +112,14 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     REWARD_AT_EVENT_TIMES: (cs.REW_X_CUR, cs.REW_X_CUR, cs.REWARD_EFFECT_KEY),
     "value_arm": (_slope_name(cs.VALUE_ARM), cs.VALUE_ARM, cs.VALUE_KEY),
     "uncert_arm": (_slope_name(cs.UNCERT_ARM), cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
+    # joint:unc-visited only: the uncertainty slope on the visited other leaf
+    # arms, per SD of its deviation within the event over the unit's visited
+    # other-leaf rows (or per raw unit)
+    "uncert_visited_arm": (
+        f"{cs.UNCERT_VISITED}:{cs.OTH_VISITED}=1",
+        cs.UNCERT_VISITED,
+        cs.UNCERTAINTY_VISITED_KEY,
+    ),
     "after_patch_switch": (
         cs.PATCH_SWITCH_APPLIES,
         cs.PATCH_SWITCH_APPLIES,
@@ -689,9 +699,10 @@ def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
 
 
 def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
-    """The other-leaf rows' curve over the trials since the arm's last visit
-    in each unit, at :data:`RECENCY_GRID` (trials; the curve is over their
-    log), summing to zero over the unit's other-leaf rows."""
+    """The curve over the trials since the arm's last visit in each unit, on
+    the other-leaf rows of the arms visited before (decision C11), at
+    :data:`RECENCY_GRID` (trials; the curve is over their log), summing to
+    zero over the unit's visited other-leaf rows."""
     grid = np.asarray(RECENCY_GRID, dtype=float)
     axis = "trials_since_last_visit"
     return _curve_table(

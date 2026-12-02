@@ -88,14 +88,19 @@ def test_the_comparisons_mirror_the_rate_series_readings():
     ] + [
         "joint:prev against joint:prev without prev_other_arm",
         "joint:prev against joint:prev without prev_self_arm",
+        "joint:unc-visited against joint without Q-uncertainty",
     ]
-    assert by_reading["rival"] == ["Q-value against Q-history"]
+    assert by_reading["rival"] == [
+        "Q-value against Q-history",
+        "joint without Q-recency against joint without Q-uncertainty",
+    ]
     assert by_reading["group"] == [
         "C6 with the slow curves against C6",
         "joint against joint without the slow curves",
         "C4 against C2",
         "joint:prev against joint",
         "joint:len against joint",
+        "joint against joint without arms not visited recently",
     ]
     # each drop-one model is the joint model less its question's own term
     for question, left in csc.LEFT_OUT.items():
@@ -477,6 +482,62 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
     common = csc._common(one, [cs.MODELS["C2"]], settings)
     assert common.all()
     assert seen == [0.7]
+
+
+# --- Uncertainty against recency -----------------------------------------------------
+
+
+def test_the_comparisons_of_uncertainty_against_recency():
+    """Decision C12's group, the rival reading of the uncertainty slope
+    against the recency curve, and joint:unc-visited's own gain; two models
+    more to fit than before (the group's smaller model and joint:unc-visited:
+    the rival reads two drop-one models already fitted)."""
+    by_name = {c.name: c for c in csc.COMPARISONS}
+    joint = cs.MODELS["joint"].terms
+
+    group = by_name[csc.NOT_VISITED_RECENTLY]
+    assert group.reading == "group" and group.model == "joint"
+    assert csc.NOT_VISITED_RECENTLY_TERMS == (
+        cs.RECENCY_KEY,
+        cs.UNCERTAINTY_KEY,
+        cs.PATCH_SWITCH_KEY,
+    )
+    smaller = csc.NOT_VISITED_RECENTLY_MODEL
+    assert group.against == smaller.name
+    assert smaller.terms == tuple(
+        t for t in joint if t not in csc.NOT_VISITED_RECENTLY_TERMS
+    )
+    # the three separate adjusted readings stay
+    for question in ("Q-recency", "Q-uncertainty", "Q-patch-switch"):
+        assert f"joint against joint without {question}" in by_name
+
+    rival = by_name[csc.UNCERTAINTY_AGAINST_RECENCY]
+    assert rival.reading == "rival"
+    assert (rival.model, rival.against) == (
+        csc.DROP_ONE["Q-recency"].name,
+        csc.DROP_ONE["Q-uncertainty"].name,
+    )
+    # positive when the uncertainty slope predicts better than the recency
+    # curve, each with every other term in the model
+    assert set(cs.ALL_MODELS["joint"].terms) - set(csc.DROP_ONE["Q-recency"].terms) == {
+        cs.RECENCY_KEY
+    }
+    assert set(joint) - set(csc.DROP_ONE["Q-uncertainty"].terms) == {cs.UNCERTAINTY_KEY}
+
+    beyond = by_name[csc.UNCERTAINTY_BEYOND_RECENCY]
+    restricted = cs.UNCERTAINTY_VISITED["joint"]
+    assert beyond.reading == "adjusted"
+    assert (beyond.model, beyond.against) == (
+        restricted.name,
+        csc.DROP_ONE["Q-uncertainty"].name,
+    )
+    assert set(restricted.terms) - set(csc.DROP_ONE["Q-uncertainty"].terms) == {
+        cs.UNCERTAINTY_VISITED_KEY
+    }
+
+    names = [m.name for m in csc.compared_models()]
+    assert len(names) == len(set(names)) == 30  # 28 before
+    assert {smaller.name, restricted.name} <= set(names)
 
 
 # --- The previous event of each kind, adjusted ---------------------------------------
