@@ -23,33 +23,45 @@ panel order"):
 
     a — more SWR events after reward: about what? Content-weighted rates
         (``content_weighted_rates``, ``summarize_content_weighted_rates``):
-        events per at-risk second, by the time since arrival, in four cells:
-        No SWR about the current arm, No SWR about the remote arms (every
-        other arm), SWR about the current arm, SWR about the remote arms;
-        rewarded (from the pump onset) solid and unrewarded dashed, a thin
-        line per animal and the mean thick; the y axis from 0, one within a
-        kind. In each cell of the clock a kind's two contents add up to
-        Figure 4a, b's observed rate.
+        events per at-risk second weighted by each event's share of content,
+        by the time since arrival, in four cells: No SWR about the current
+        arm, No SWR about the remote arms (every other arm), SWR about the
+        current arm, SWR about the remote arms; rewarded (from the pump
+        onset) solid and unrewarded dashed, a thin line per animal and the
+        mean thick. One log y axis for the four cells (equal ratios are equal
+        heights: reward raising SWR content about the current arm and about
+        the remote arms by a similar factor reads as a similar gap) from
+        :data:`RATE_FLOOR`; a cell whose mean is zero has no point on it,
+        and each kind's x axis starts at the first cell where one of its
+        means reaches the floor. In each cell of the clock a kind's two
+        contents add up to Figure 4a, b's observed rate.
     b — the observed share of an event's content by the time since arrival,
         one cell per class: the current arm, the previous arm (the well of
         the trial before) and the well arms of the other two patches
-        (summed: three or four arms, so not per arm); No SWR and SWR in each,
-        each animal's mean over its events in a cell thin and the mean over
-        the animals thick, at the cells where every animal has at least
-        ``plain_shares.MIN_EVENTS`` events with the class
-        (``observed_shares``, ``summarize_observed_shares``; the run's
-        ``rates`` stage); b and c share one y axis. Every event, rewarded or
-        not: on unrewarded visits few cells have that many events in every
-        animal (at most three on either clock in the draft run), so the
-        reward split is a's. The other well arm of the current patch is not
-        drawn: it is the previous arm on most visits, so few cells have it in
-        every animal.
-    c — the same by the time until leaving. The SWR lines stop farther from
-        the poke-out than the No SWR lines: few SWR events start in the last
-        half second, so the every-animal rule leaves those cells without a
-        SWR mean (the counts are the table's ``events_with_<class>``). The
-        rule is kept; each cell's x axis spans the kind with the longer
-        support (``draw_shares``: the union of the kinds' drawn cells).
+        (summed: three or four arms, so not per arm); the three do not sum
+        to one (the trunks and the same patch's other well arm are not
+        shown). No SWR and SWR in each, each animal's mean over its events in
+        a cell thin and the mean over the animals thick, at the cells where
+        every animal has at least ``plain_shares.MIN_EVENTS`` events with the
+        class (``observed_shares``, ``summarize_observed_shares``; the run's
+        ``rates`` stage; the rule of Figure 4a, b); b and c share one y axis
+        and each panel's cells one x axis. Under the middle cell, a strip of
+        the events of each kind in each time cell, summed over the animals
+        (the summary's ``events``, every event; log axis): it shows why a
+        line ends, where some animal has too few events for a share. The
+        per-class counts (``events_with_<class>``) differ little in the draft
+        run: few events have no previous arm (a visit to the well of the trial
+        before). Every
+        event, rewarded or not: on unrewarded visits few cells have enough
+        events in every animal, so the reward split is a's. The other well
+        arm of the current patch is not drawn: it is the previous arm on most
+        visits, so few cells have it in every animal.
+    c — the same by the time until leaving, the poke-out at the right
+        ("leaves"). The SWR lines stop farther from the poke-out than the No
+        SWR lines: few SWR events start in the last half second (the strip),
+        so the every-animal rule leaves those cells without a SWR share. The
+        rule is kept; the panel's x axis spans the kind with the longer
+        support.
     d — the model's levels (``joint``, animal fits): the odds that an
         event's content is on the current arm (left) and on the previous arm
         (right), against another well arm (``role_current``,
@@ -64,35 +76,49 @@ panel order"):
         (``plain_shares.observed_recency_shares``,
         ``summarize_observed_recency_shares``: at least
         ``plain_shares.MIN_EVENTS`` rows per animal in a cell), both kinds
-        overlaid, a thin line per animal and the mean thick, on a log axis.
-    f — the previous event of the visit (``joint:prev``): the odds of an arm
-        that held all of the visit's previous event of the same kind (left)
-        and of the other kind (right) against an arm that held none
-        (``prev_self_arm``, ``prev_other_arm``, per raw unit;
+        overlaid, a thin line per animal and the mean thick, on a log axis;
+        under it a strip of the rows (an event and an arm) of each kind in
+        each cell, summed over the animals.
+    f — the previous event of the visit (``joint:prev``): the odds ratio
+        for an arm that held all of the visit's previous event's content
+        against an arm that held none of it, for the previous event of the
+        same kind (left) and of the other kind (right) (``prev_self_arm``,
+        ``prev_other_arm``, per raw unit;
         ``values__over_animals__animal__joint:prev``).
     g — prediction of held-out events, across the figure's width (the lead,
         2026-12-02: the cross validation lives in the main figure): each
-        term's gain in nats per held-out event (5 folds of blocks of 5
-        visits), No SWR then SWR, a dot per animal (the animal fit's gain,
+        entry's gain in nats per held-out event (5 folds of blocks of 5
+        visits), No SWR then SWR, one dot per animal (the animal fit's gain,
         ``heldout/<settings>/summary/gains.parquet``) and the mean over the
         animals with its interval (``gain_summary.parquet``;
-        ``rate_series_panels.draw_term_gains``). Open dots: the term alone,
-        against its parent (the summary's rows of ``reading`` "step" for the
-        base steps, "group" for the reward level and curve together, C4
-        against C2, and "alone" for each question); filled dots: the term
-        with every other term in the model (``reading`` "adjusted", joint
-        against joint without the question; "group" for the previous event
-        and the length, ``joint:prev`` and ``joint:len`` against
-        ``joint``). After "Rule change", "Arms not visited recently" (the
-        recency curve, the uncertainty slope and the patch switch together,
-        decision C12; filled) is drawn when the summary has that comparison,
-        and left out without failing when it has not (the draft run has
-        not). The y axis is a symmetric log axis, linear within 0.001 nats
-        per event of zero (:data:`GAIN_LINEAR`; its tick labels at -0.001, 0
-        and 0.001, the linear range's edges), so a gain inside that range is
-        drawn to scale and one beyond it compressed. The title says "partial
-        held-out stage" when the summary is marked partial (a day unit not
-        scored); the animal units drawn are every animal's.
+        ``rate_series_panels.draw_term_gains``), in three groups
+        (:data:`HELDOUT_ENTRIES`), each entry one stored comparison:
+
+        - Arm role: ``C1 against C0`` (``step``);
+        - Since arrival: ``C2 against C1`` (``step``);
+        - Until leaving: ``C5 against C4`` (``step``);
+        - Reward on this visit: ``C4 against C2`` (``group``: the level and
+          the curve);
+        - Arms not visited recently: the ``group`` comparison of decision
+          C12 (the recency curve, the uncertainty slope and the patch switch
+          together, ``joint`` against it without the three) when the summary
+          has it; drawn empty, with its label, until then (the draft run has
+          none); the three apart are in the supplement (S5i);
+        - Value: ``joint against joint without Q-value`` (``adjusted``);
+        - Reward history: ``joint against joint without Q-history``
+          (``adjusted``);
+        - Slow changes: ``joint against joint without the slow curves``
+          (``group``);
+        - Previous event: ``joint:prev against joint`` (``group``);
+        - Event length: ``joint:len against joint`` (``group``).
+
+        The y axis is a symmetric log axis, linear within 0.001 nats per
+        event of zero (:data:`GAIN_LINEAR`; its tick labels at -0.001, 0 and
+        0.001, the linear range's edges), so a gain inside that range is
+        drawn to scale and one beyond it compressed; the zero line dashed.
+        The title says "partial held-out stage" when the summary is marked
+        partial (a day unit not scored); the animal units drawn are every
+        animal's.
 
 The model's clocks on the current arm and the share by event length (the
 second draft's e and f) are the supplement's g and h.
@@ -118,6 +144,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -133,14 +160,20 @@ from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
     CONTENT_RATES,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
     cell_time_axis,
     draw_content_rates,
+    draw_counts,
     draw_observed_shares,
     draw_recency_shares,
     events_in_fits,
+    not_visited_recently,
     over_animals,
+    read_heldout,
     summaries_record,
     two_line_groups,
 )
@@ -248,17 +281,14 @@ def read_inputs(
     the pinned run, ``paths.content_series_root() / paths.CONTENT_SERIES_RUN``),
     :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
     same run) and the run's held-out gains and their summary
-    (:func:`heldout_dir`; a partial stage is drawn and named so)."""
+    (``content_series_panels.read_heldout``; a partial stage is drawn and
+    named so)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    folder = heldout_dir(run_dir) / "summary"
     return (
         read_summaries(run_dir, TABLES)
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
-        | {
-            HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
-            HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
-        }
+        | read_heldout(run_dir)
     )
 
 
@@ -273,53 +303,114 @@ def share_axis(cells: Sequence[Axes]) -> None:
         ax.set_ylim(0, top)
 
 
+#: The counts strip under a panel's first cell: its place in that cell's
+#: axes fractions (left, bottom, width, height), under the cell's tick labels;
+#: and the room (in) it takes below its row.
+STRIP = (0.0, -0.66, 1.0, 0.34)
+STRIP_ROOM = 0.32
+
+
+def strip_under(ax: Axes) -> Axes:
+    """A counts strip under ``ax`` (:data:`STRIP`), on its x axis."""
+    return ax.inset_axes(list(STRIP), sharex=ax)
+
+
 def draw_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame], axis: str
-) -> None:
-    """Panel a (``axis`` ``"arrival"``) or b (``"leaving"``): one cell per
-    class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors,
-    each cell's x axis over its drawn cells, one y axis from 0 for the
-    panel."""
+) -> Axes:
+    """Panel b (``axis`` ``"arrival"``) or c (``"leaving"``): one cell per
+    class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, the
+    cells on one x axis over the drawn cells of every class and kind, and
+    under the first cell the events of each kind in each time cell, summed
+    over the animals under the middle cell (:func:`strip_under`; returned)."""
     label = "Time since arrival (s)" if axis == "arrival" else "Time until leaving (s)"
-    cells = []
+    cells, spans = [], []
     for klass, title in SHARE_CLASSES.items():
         ax = axes[f"{axis}_{klass}"]
-        spans = [
+        spans += [
             draw_observed_shares(ax, tables, kind, axis, [(klass, "all")], tinted=False)
             for kind in KINDS
         ]
-        span = (min(s[0] for s in spans), max(s[1] for s in spans))
-        cell_time_axis(ax, span, label, invert=axis == "leaving")
         set_title(ax, title)
         cells.append(ax)
+    span = (min(s[0] for s in spans), max(s[1] for s in spans))
+    for ax in cells:
+        cell_time_axis(ax, span, label, invert=axis == "leaving")
     share_axis(cells)
     cells[0].set_ylabel("Share of content")
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
-    # the clock named once, under the panel's middle cell
+    # the clock named once, under the panel's middle cell and below the strip
     for ax in (cells[0], cells[2]):
         ax.set_xlabel("")
+    cells[1].xaxis.labelpad = STRIP_LABEL_PAD
+    strip = strip_under(cells[1])
+    draw_counts(
+        strip, tables[over_animals(OBSERVED_SHARES)], "events", "Events",
+        axis=axis, state="all",
+    )  # fmt: skip
+    if axis == "leaving":
+        # the reversed axis: the poke-out is at the right
+        cells[2].annotate(
+            "leaves \u2192", (1.0, 0.0), xycoords="axes fraction",
+            xytext=(0, -STRIP_LABEL_PAD - 9), textcoords="offset points",
+            ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        )  # fmt: skip
+    return strip
+
+
+#: The x label's pad (pt) under a cell with a counts strip beside it: below
+#: the strip.
+STRIP_LABEL_PAD = 30
+
+
+#: Panel a's log y axis: its lower limit (events per second). A cell whose
+#: mean rate is below it before the rise after arrival is left off the x
+#: axis.
+RATE_FLOOR = 0.01
+#: Panel a's room above its highest line (a factor on the log axis), for the
+#: key.
+RATE_HEADROOM = 2.0
 
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel c: four cells, each kind's content-weighted rate about the
+    """Panel a: four cells, each kind's content-weighted rate about the
     current arm and about the remote arms, rewarded and unrewarded, by the
-    time since arrival over the drawn cells; one y axis from 0 within a kind;
-    the states named in the first cell."""
+    time since arrival, on one log y axis for the four cells (equal ratios
+    are equal heights) from :data:`RATE_FLOOR`; each kind's x axis from the
+    first cell where one of its means reaches the floor; the states named in
+    the first cell."""
+    summary = tables[over_animals(CONTENT_RATES)]
+    cells, tops = [], []
     for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
-        cells = []
+        rows = summary[
+            (summary["kind"] == kind)
+            & (summary["axis"] == "arrival")
+            & (summary["grouping"] == "two_way")
+            & summary["state"].isin(RATE_STATES)
+            & (summary["estimate"] >= RATE_FLOOR)
+        ]
+        start = float(rows["cell_start_s"].min())
         for content, name in (("current", "current arm"), ("remote", "remote arms")):
             ax = axes[f"rates_{stem}_{content}"]
             span = draw_content_rates(
                 ax, tables, kind, "arrival", "two_way",
                 [(content, state) for state in RATE_STATES], tinted=False,
             )  # fmt: skip
-            cell_time_axis(ax, span, "Time since arrival (s)")
+            cell_time_axis(ax, (max(start, span[0]), span[1]), "Time since arrival (s)")
             set_title(ax, f"{kind}, {name}")
             cells.append(ax)
-        share_axis(cells)
-        cells[1].tick_params(labelleft=False)
-    axes["rates_no_swr_current"].set_ylabel("Events per second")
+            tops += [max(line.get_ydata()) for line in ax.lines]
+    for ax in cells:
+        ax.set_yscale("log")
+        ax.set_ylim(RATE_FLOOR, RATE_HEADROOM * max(tops))
+        ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+        ax.yaxis.set_minor_locator(mticker.NullLocator())
+    for ax in cells[1:]:
+        ax.tick_params(labelleft=False)
+    axes["rates_no_swr_current"].set_ylabel(
+        "Events per second,\nweighted by content share"
+    )
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in ("-", "--")
@@ -358,6 +449,8 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     span = (min(s[0] for s in spans), max(s[1] for s in spans))
     cell_time_axis(ax, span, "Trials since the\narm's last visit")
     share_axis([ax])
+    ax.xaxis.labelpad = STRIP_LABEL_PAD + 2
+    draw_counts(strip_under(ax), tables[over_animals(RECENCY_SHARES)], "rows", "Rows")
     ax.set_ylabel("Share of content\non the arm")
     set_title(ax, "Another well arm")
 
@@ -368,101 +461,61 @@ def draw_previous_event(
     """Panel g: an arm that held the visit's previous event, of the same
     kind and of the other kind (``joint:prev``)."""
     for name, estimand, title in (
-        ("previous_same", cs.PREV_SELF, "After the same kind"),
-        ("previous_other", cs.PREV_OTHER, "After the other kind"),
+        ("previous_same", cs.PREV_SELF, "Previous event of the same kind"),
+        ("previous_other", cs.PREV_OTHER, "Previous event of the other kind"),
     ):
         ax = axes[name]
         draw_values(ax, tables, estimand, "per_raw_unit", PREVIOUS_EVENT)
         two_line_groups(ax)
-        ratio_axis(ax, 0.4, 2.5, [0.5, 1, 2], "Odds ratio, arm with\nall vs none of it")
+        ratio_axis(
+            ax, 0.4, 2.5, [0.5, 1, 2],
+            "Odds ratio for the arm that held\nthe previous event's content",
+        )  # fmt: skip
         set_title(ax, title)
     axes["previous_other"].set_ylabel("")
 
 
-#: Panel h's terms: each label and its comparisons, each with whether its
-#: dots are open: open, the term alone against its parent (the gain
-#: summary's ``reading`` "step", "alone" or "group" against a smaller model);
-#: filled, the term with every other term of the model (``reading``
-#: "adjusted", or "group" against ``joint``).
-HELDOUT_TERMS = (
-    ("Arm role", (("C1 against C0", True),)),
-    ("Since arrival", (("C2 against C1", True),)),
-    ("Reward, this visit", (("C4 against C2", True),)),
-    ("Until leaving", (("C5 against C4", True),)),
-    ("Familiarity", (("C6 against C5", True),)),
-    *(
-        (
-            label,
-            (
-                (f"{q} against {parent}", True),
-                (f"joint against joint without {q}", False),
-            ),
-        )
-        for label, q, parent in (
-            ("Reward history", "Q-history", "C6"),
-            ("Value", "Q-value", "C6"),
-            ("Recency", "Q-recency", "C6"),
-            ("Drift", "Q-drift", "C6"),
-            ("Uncertainty", "Q-uncertainty", "Q-drift"),
-            ("Patch switch", "Q-patch-switch", "C6"),
-            ("Rule change", "Q-rule-change", "C6"),
-        )
-    ),
-    ("Previous event", (("joint:prev against joint", False),)),
-    ("Event length", (("joint:len against joint", False),)),
+#: Panel g's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): each
+#: label and the stored comparison it reads, one marker per animal and kind.
+#: "Arms not visited recently" (decision C12) reads the group comparison
+#: ``content_series_panels.not_visited_recently`` finds; without it the
+#: entry is drawn empty, with its label.
+HELDOUT_ENTRIES = (
+    ("Arm role", "C1 against C0"),
+    ("Since arrival", "C2 against C1"),
+    ("Until leaving", "C5 against C4"),
+    ("Reward on this visit", "C4 against C2"),
+    (NOT_VISITED_RECENTLY[0], None),
+    ("Value", "joint against joint without Q-value"),
+    ("Reward history", "joint against joint without Q-history"),
+    ("Slow changes", "joint against joint without the slow curves"),
+    ("Previous event", "joint:prev against joint"),
+    ("Event length", "joint:len against joint"),
 )
-#: Panel h's axis: linear within 0.001 nats per event of zero (its tick
+#: The entries after which a group ends.
+HELDOUT_GROUP_ENDS = (3, 7)
+#: Panel g's axis: linear within 0.001 nats per event of zero (its tick
 #: labels at the linear range's edges, -0.001 and 0.001, and at 0), log
 #: beyond; its limits and ticks.
 GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
 GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
-#: Panel h's tables.
-HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
-
-
-def heldout_dir(run_dir: Path) -> Path:
-    """The run's one held-out settings folder (``heldout/<settings>``).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the run has no held-out stage, or more than one setting.
-    """
-    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
-    if len(folders) != 1:
-        raise FileNotFoundError(
-            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
-            f"({[p.name for p in folders]}); panel h reads one."
-        )
-    return folders[0]
-
-
-#: The group comparison of the three overlapping terms (recency, uncertainty,
-#: patch switch) that the next run adds (decision C12): drawn after them, at
-#: the end of the overlapping group, only when the summary has its row
-#: (``joint`` against it without the three; found by this part of its name).
-NOT_VISITED_RECENTLY = ("Arms not visited recently", "not visited recently")
 
 
 def heldout_terms(summary: pd.DataFrame) -> tuple:
-    """:data:`HELDOUT_TERMS`, with :data:`NOT_VISITED_RECENTLY` after "Rule
-    change" when ``summary`` has its comparison (filled: with every other
-    term)."""
-    label, part = NOT_VISITED_RECENTLY
-    found = sorted(
-        c for c in summary["comparison"].unique() if part in c and c.startswith("joint")
+    """:data:`HELDOUT_ENTRIES` as ``draw_term_gains`` reads them: each
+    comparison filled; "Arms not visited recently" the C12 group when the
+    summary has it, else no comparison (an empty entry)."""
+    group = not_visited_recently(summary)
+    return tuple(
+        (label, ((comparison or group, False),) if (comparison or group) else ())
+        for label, comparison in HELDOUT_ENTRIES
     )
-    if not found:
-        return HELDOUT_TERMS
-    at = [t[0] for t in HELDOUT_TERMS].index("Rule change") + 1
-    return (*HELDOUT_TERMS[:at], (label, ((found[0], False),)), *HELDOUT_TERMS[at:])
 
 
 def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel h: each term's held-out gain, alone (open) and with every other
-    term (filled), No SWR then SWR, a dot per animal and the mean over the
-    animals with its interval (``rate_series_panels.draw_term_gains``), the
-    two readings named in a key."""
+    """Panel g: each entry's held-out gain, No SWR then SWR, a dot per
+    animal and the mean over the animals with its interval
+    (``rate_series_panels.draw_term_gains``), in its groups."""
     gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
     gains = gains[gains["fit_by"] == BY_ANIMAL]
     summary = summary[summary["fit_by"] == BY_ANIMAL]
@@ -470,25 +523,11 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_term_gains(
         ax, gains, summary, heldout_terms(summary), planned.split(","),
         linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
+        group_ends=HELDOUT_GROUP_ENDS,
     )  # fmt: skip
     ax.set_ylabel("Held-out gain\n(nats per event)")
-    handles = [
-        Line2D([], [], ls="none", marker="o", ms=3, mfc="none", mec=REFERENCE_COLOR),
-        Line2D([], [], ls="none", marker="o", ms=3, mfc=REFERENCE_COLOR, mew=0),
-    ]
-    # the key above the axes at the right, the title at the left: neither
-    # over the dots
-    ax.legend(
-        handles, ["Alone (against its parent)", "With every other term"],
-        loc="lower right", bbox_to_anchor=(1.0, 1.0), frameon=False,
-        fontsize=SMALL_SIZE, ncol=2, handletextpad=0.2, columnspacing=1.0,
-        borderaxespad=0.1,
-    )  # fmt: skip
     partial = " (partial held-out stage)" if summary["partial"].any() else ""
-    ax.set_title(
-        "Prediction of held-out events" + partial, fontsize=SMALL_SIZE, pad=3,
-        loc="left",
-    )  # fmt: skip
+    set_title(ax, "Prediction of held-out events" + partial)
 
 
 def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -515,7 +554,7 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 #: Each row's axes height and the gap between rows (in): four rows fill the
 #: page, the gaps room for a two-line tick label, an x label and a title.
-AXES_HEIGHT, ROW_GAP = 0.85, 0.6
+AXES_HEIGHT, ROW_GAP = 0.75, 0.6
 #: The second row's gap between its cells (a share of a cell's width): its six
 #: cells share one y axis, labeled at the first only.
 SHARES_GAP = 0.3
@@ -533,7 +572,11 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         (``check_placement``), or a table lacks a line a panel draws.
     """
     fig, axes = grid_figure(
-        LAYOUT, axes_height=AXES_HEIGHT, row_gap=ROW_GAP, column_gaps={1: SHARES_GAP}
+        LAYOUT,
+        axes_height=AXES_HEIGHT,
+        row_gap=ROW_GAP,
+        column_gaps={1: SHARES_GAP},
+        extra_gaps={1: STRIP_ROOM, 2: STRIP_ROOM},
     )
     draw_panels(axes, tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))

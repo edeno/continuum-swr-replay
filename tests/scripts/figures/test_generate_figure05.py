@@ -35,7 +35,10 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 
 @pytest.fixture(scope="module")
 def tables():
-    return summary_tables() | heldout_tables(figure.HELDOUT_TERMS)
+    import pandas as pd
+
+    none = pd.DataFrame({"comparison": []})
+    return summary_tables() | heldout_tables(figure.heldout_terms(none))
 
 
 @pytest.fixture(scope="module")
@@ -191,37 +194,47 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
         figure.read_inputs(run_dir)  # the run has no rates stage
 
 
-def test_panel_h_draws_both_readings_of_a_term_by_marker(drawn, tables):
-    """A question's gain alone (open dots) and with every other term (filled),
-    No SWR and SWR; a base step has the one reading; the y axis linear
-    within 0.001 of zero with ticks at its edges; partial named."""
+def test_panel_g_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, tables):
+    """One filled dot per animal and kind for each stored entry; the C12
+    entry empty but labeled when the summary has no row of it; the y axis
+    linear within 0.001 of zero with ticks at its edges; partial named."""
+    import pandas as pd
+
     ax = figure.panel_axes(drawn, "heldout")
-    label, readings = figure.HELDOUT_TERMS[5]
-    assert len(readings) == 2
-    for kind in ("No SWR", "SWR"):
-        for comparison, hollow in readings:
+    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+    assert labels == [label for label, _ in figure.HELDOUT_ENTRIES]
+    for label, comparison in figure.HELDOUT_ENTRIES:
+        gids = [c.get_gid() or "" for c in ax.collections]
+        found = [g for g in gids if g.startswith(f"{label}|")]
+        if comparison is None:
+            assert found == []  # not stored: the entry is empty
+            continue
+        for kind in ("No SWR", "SWR"):
             (dots,) = [
                 c for c in ax.collections
                 if c.get_gid() == f"{label}|{kind}|{comparison}|animals"
             ]  # fmt: skip
-            faces = dots.get_facecolors()
-            assert (len(faces) == 0 or faces[:, 3].max() == 0) == hollow
+            assert dots.get_facecolors()[:, 3].min() > 0  # filled
             assert len(dots.get_offsets()) == len(ANIMALS)
+    centers = ax.get_xticks()
+    steps = np.diff(centers)
+    ends = list(figure.HELDOUT_GROUP_ENDS)
+    assert (steps[ends] > np.delete(steps, ends).max()).all()  # group gaps
     assert ax.get_yscale() == "symlog"
     assert {-figure.GAIN_LINEAR, 0, figure.GAIN_LINEAR} <= set(ax.get_yticks())
-    assert "partial" in ax.get_title(loc="left")
+    assert "partial" in ax.get_title()
+    del pd
 
 
 def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
-    """Decision C12's group: after "Rule change" when the summary has its
-    comparison, and no failure without it."""
+    """Decision C12's group: read when the summary has its comparison, an
+    empty entry without it."""
     import pandas as pd
 
-    without = pd.DataFrame({"comparison": ["C1 against C0"]})
-    assert figure.heldout_terms(without) == figure.HELDOUT_TERMS
+    without = dict(
+        figure.heldout_terms(pd.DataFrame({"comparison": ["C1 against C0"]}))
+    )
+    assert without["Arms not visited recently"] == ()
     name = "joint against joint without the arms not visited recently"
-    terms = figure.heldout_terms(pd.DataFrame({"comparison": [name]}))
-    labels = [label for label, _ in terms]
-    at = labels.index("Rule change") + 1
-    assert labels[at] == "Arms not visited recently"
-    assert terms[at][1] == ((name, False),)
+    terms = dict(figure.heldout_terms(pd.DataFrame({"comparison": [name]})))
+    assert terms["Arms not visited recently"] == ((name, False),)

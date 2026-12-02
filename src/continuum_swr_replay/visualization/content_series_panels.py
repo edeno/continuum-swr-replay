@@ -20,6 +20,7 @@ import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import matplotlib.ticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -46,7 +47,14 @@ __all__ = [
     "OBSERVED_SHARES",
     "RECENCY_SHARES",
     "STATE_STYLES",
+    "HELDOUT_GAINS",
+    "HELDOUT_SUMMARY",
+    "NOT_VISITED_RECENTLY",
+    "draw_counts",
     "draw_content_rates",
+    "heldout_dir",
+    "not_visited_recently",
+    "read_heldout",
     "draw_recency_shares",
     "cell_time_axis",
     "draw_stacked_rates",
@@ -513,3 +521,81 @@ def draw_recency_shares(
     last = over.iloc[-1]
     end = last["cell_end"] if np.isfinite(last["cell_end"]) else last["point"]
     return float(over["cell_start"].iloc[0]), float(end)
+
+
+def draw_counts(
+    strip: Axes, summary: pd.DataFrame, count: str, label: str, **where: object
+) -> None:
+    """Each kind's number of events (or rows) in each cell, summed over the
+    animals (the summary's ``count`` column), as a step line in the kind's
+    color on a log y axis: what a share line rests on, and why it ends where
+    a cell has too few in some animal. ``where`` selects the summary's rows
+    (``axis``, ``state``); cells with no point (the open cells) are left out.
+
+    The lines carry ``gid`` ``"<kind>|counts"``.
+    """
+    for kind, color in KINDS.items():
+        rows = summary[summary["kind"] == kind]
+        for column, value in where.items():
+            rows = rows[rows[column] == value]
+        rows = rows[np.isfinite(rows["point"].to_numpy(dtype=float))]
+        rows = rows[rows[count] > 0].sort_values("point")
+        strip.step(
+            rows["point"], rows[count], where="mid", color=color, lw=ANIMAL_LW * 1.6,
+            gid=f"{kind}|counts",
+        )  # fmt: skip
+    strip.set_yscale("log")
+    strip.yaxis.set_major_locator(matplotlib.ticker.LogLocator(base=100.0))
+    strip.yaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
+    strip.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    strip.set_ylabel(label, fontsize=SMALL_SIZE)
+    strip.tick_params(axis="both", labelsize=SMALL_SIZE)
+    strip.tick_params(axis="x", labelbottom=False)
+
+
+#: The tables of the held-out gains (:func:`read_heldout`).
+HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
+
+
+def heldout_dir(run_dir: Path) -> Path:
+    """The run's one held-out settings folder (``heldout/<settings>``).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the run has no held-out stage, or more than one setting.
+    """
+    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
+    if len(folders) != 1:
+        raise FileNotFoundError(
+            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
+            f"({[p.name for p in folders]}); the figure reads one."
+        )
+    return folders[0]
+
+
+def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
+    """The run's held-out gains and their summary (:func:`heldout_dir`), as
+    stored; a partial stage is read, and its figures say so."""
+    folder = heldout_dir(run_dir) / "summary"
+    return {
+        HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
+        HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
+    }
+
+
+#: The group comparison of the three overlapping terms (the recency curve,
+#: the uncertainty slope and the patch switch together; decision C12): its
+#: label, and the part of its name it is found by (``joint`` against it
+#: without the three), when the summary has it.
+NOT_VISITED_RECENTLY = ("Arms not visited recently", "not visited recently")
+
+
+def not_visited_recently(summary: pd.DataFrame) -> str | None:
+    """The comparison of :data:`NOT_VISITED_RECENTLY` in ``summary``, or None
+    when the summary has none (the draft run)."""
+    part = NOT_VISITED_RECENTLY[1]
+    found = sorted(
+        c for c in summary["comparison"].unique() if part in c and c.startswith("joint")
+    )
+    return found[0] if found else None
