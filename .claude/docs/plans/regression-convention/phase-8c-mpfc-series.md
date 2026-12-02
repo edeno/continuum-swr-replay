@@ -40,6 +40,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M15 | The kernel's knots are every 25 ms (21 coefficients for a kernel, from 11), the smoothness still by REML | 2026-12-02 13:51: "25 ms knows are fine" (to: 25 ms knots, or both spacings shown in the validation first; after the simulation's recovery check, where with 50 ms knots a planted response 15 to 40 ms wide was read about 40 % too small at its peak and its band held the whole curve for 10 of 20 cells, a simulation number) |
 
+| M16 | The interleaved smoothness search of mgcv's `bam` is implemented (as proposed: the interleaved iteration to convergence, then the exact Laplace REML search from its answer, so that the final optimum is today's; how far the interleaved answer alone is from the exact one, and the time of each, are reported; dropping the exact finish later would be the lead's decision) | 2026-12-02 14:24: "tell me the details first"; 14:33: "lets wait" (for the measured cost of the nested search); 14:53, after the numbers at the smaller real-day size (a search step 13.8 s of which the derivatives 9.1 s; a search 173 to 242 s; simulation timings): "bam's interleaved search - actually start an agent implementing it" |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
