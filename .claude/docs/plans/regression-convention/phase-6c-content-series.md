@@ -21,6 +21,8 @@ every term. The cohort step, the roles, the grouped softmax and the simulation t
 | C7 | Reward on this visit gets a curve over time since arrival on the current arm, `s(t_arr, by = rew:cur)`, as a step of the base after `rew:cur`: the rate series' step B3 in the content series. It is read as the rate's reward effect is (D50, D51 of the rate plan): the curve is shown, the number for the text is the reward effect averaged over the times at which the unit's events start, and the figure shows observed shares on the current arm, rewarded against unrewarded. A term for the content of the previous event of the visit (the counterpart of the rate's event-history steps) is NOT added: the lead is hesitant; it stays a candidate | 2026-12-02 03:04, after the validation (the reward number reads +0.04 to +0.09 with nothing planted; the unrewarded side is thin and late) and my comparison with the rate series: "Term 2 definitely yes / I'm still more hesitant about term 1" |
 | C8 | One alternative full model, `joint:prev`: the model with every term plus two numbers, the share that the previous event of the same kind in the same well visit put on the arm, and the same for the previous event of the other kind. It is not in the base and not in `joint`; every main reading is put beside the same reading of `joint:prev`. Validation: the simple one only (nothing planted about previous events: the two numbers read zero for SWR events, the same-kind number positive for No SWR events, whose simulated visits vary together); no draw of a visit's events in order | 2026-12-02 03:30: "For adding dependence on past events, maybe this should be a term for an alternative full model? I'm interested, just worried about the complexity"; 03:33, on that proposal: "Yes, just simple validation." (and, in the same message, that the work can now move to the real fits) |
 | C9 | The content models analyze the events the rate models count: an event that starts with no at-risk time before it (in the real cohort: on the first sample of a stop; 28 No SWR events and no SWR event inside the well visits) is left out of the content rows through the rate design's own list and counted per session and kind; it stays available as a "previous event" | 2026-12-02 03:56: "Find the cause of the 28 events" (the rate fits hold 66,497 events, the content rows held 66,525); my application of the stated rule "the rate and the content models analyze the same events" (`docs/development.md`), told to the lead 04:05 with the offer to reverse it |
+| C10 | The main readings come from the full model (`joint`): the total effect of each term, including any part that passes through the event's length. The length-adjusted model (`joint:len`) is shown beside it in the supplement, and a claim is made only where both agree. The event's length is decided together with its content, so fixing it conditions on part of the outcome. | The lead, 2026-12-02 (on my recommendation) |
+| C11 | The recency curve acts on the visited other leaf arms only. An arm never visited in the session has no "trials since its last visit" (the covariate holds a stand-in, the experiences so far plus one, on 4 to 9 % of the other-arm rows); its level is the familiarity curve's (C6), and the recency curve is zero there. The comparison of uncertainty with recency is on the visited other arms. | The lead, 2026-12-02 11:22: "recency curve on visited arms only yes" |
 | - | NOT built, by the lead's decision of 2026-12-02 03:44: a rewrite of the per-day role levels as deviations from the animal's level, standard errors clustered by visit, bands that include the uncertainty of the smoothness, a split-sample bias correction ("I don't want the small rewrite (unless there's a good reason), standard errors clustered by visit, bands with smoothness uncertainty, and the split-sample correction"). Long stays (the 20 s limit, extending the clocks, or leaving long waits out): decided after the real content fits, one treatment for the rate and the content models ("we should be consistent with the rate and content models") | |
 
 Earlier decisions that stay: the recency curve and the never-visited indicator are on the other leaf arms only
@@ -52,7 +54,8 @@ and the day fits; Benjamini-Hochberg over the question terms at the over-animals
   uncertainty in the model with every term reads as "mixed outcomes"), and it overlaps with the recency curve
   and the patch switch on the arms of the patch just left (read as a group). On the current and previous arm
   nearly every earlier visit exists, so the curve is on the other leaf arms only, as the recency curve is.
-  It is the base's LAST step (C5), as the well step is the rate base's last, so the earlier names stay.
+  It is the base's LAST step (C6 since the reward curve became C4 and the leaving curve C5), as the well step
+  is the rate base's last.
 - The reward history as a curve over the arm's own past visits replaces Phase 6a's reward fraction over the
   arm's last ten visits (a fixed window). It has not been simulated.
 
@@ -70,7 +73,7 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | `cur`, `oth` | 1 on the current arm's row; 1 on the other-leaf rows |
 | `left_patch` | 1 on the leaf arms of the patch the animal was in before its last patch switch, when that is not the current patch |
 | `rew`, `t_arr`, `t_leave`, `trial`, `since_patch_switch`, `since_rule_change` | the visit's covariates, as in the rate series (`rate/visit_covariates.py`) |
-| `R_arm` at `k` | 1 when the k-th most recent earlier visit to this arm's well was rewarded (the current visit is not counted) |
+| `R_arm` at `k` | +1/2 when the k-th most recent earlier visit to this arm's well was rewarded, -1/2 when it was not, 0 when there is no such visit (the current visit is not counted) |
 | `value_arm`, `uncert_arm` | the behavior model's belief about this arm's well before the outcome: its mean and its variance |
 | `V_arm` at `k` | 1 when a k-th most recent earlier visit to this arm's well exists (the current visit is not counted) |
 | `since_visit` | trials since this arm's well was last visited (an arm never visited has no `V_arm` at any `k`; the familiarity curve carries it) |
@@ -95,9 +98,9 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | Q-patch-switch | question | C6 | `s(since_patch_switch, by = left_patch)` | After a move to a new patch, are the arms of the patch just left represented more, and for how long? |
 | Q-rule-change | question | C6 | `s(since_rule_change, by = cur)` | After the reward rule changes, does content move away from the current arm? |
 | joint | joint | C6 | every question's term | What is each effect with every other term in the model? |
-| joint:prev | alternative | joint | `prev_self_arm + prev_other_arm` | Do events repeat or avoid the content of the visit's previous event, and does a main reading move when that is in the model? |
+| joint:prev | joint (an alternative full model; the code's layer is `joint`) | joint | `prev_self_arm + prev_other_arm` | Do events repeat or avoid the content of the visit's previous event, and does a main reading move when that is in the model? |
 
-The base model is C5. Comparisons on held-out events, as in the rate series: each step of the base, each
+The base model is C6. Comparisons on held-out events, as in the rate series: each step of the base, each
 question alone (against its parent), each question adjusted (the joint model with and without its terms), the
 rival reading Q-value against Q-history, and the slow terms (drift, patch switch, rule change) as a group.
 Every model is fitted a second time with `:len` on each role level and each slope (the length-adjusted

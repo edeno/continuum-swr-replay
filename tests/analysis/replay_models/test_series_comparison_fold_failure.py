@@ -1,5 +1,7 @@
-"""A training fold's fit that the fitter refuses for one unit (a numerical
-failure, a design not identified, a column too small) is recorded, not fatal:
+"""A training fold's fit that the fitter refuses for one unit
+(``sessions.UnitFitRefused``: a numerical failure, a design not identified, a
+column too small, a category without its reference level's rows, a failed
+penalty search) is recorded, not fatal:
 that unit, model and fold is not scored, with the reason, and the other units,
 models and folds are scored as without the failure. A full-data fit still
 raises.
@@ -19,6 +21,7 @@ import pytest
 from continuum_swr_replay.analysis.regression.sessions import (
     DesignNotIdentified,
     NumericalFitFailure,
+    UnitFitRefused,
 )
 from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import without_value_column
@@ -107,12 +110,15 @@ def rate_plain(rate_cohort) -> pd.DataFrame:
 
 
 @pytest.mark.parametrize(
-    "refusal", [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall]
+    # UnitFitRefused itself: a category without its reference level's rows, a
+    # failed penalty search
+    "refusal",
+    [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall, UnitFitRefused],
 )
 def test_a_refused_training_fit_is_not_scored_and_the_rest_is_unchanged(
     rate_cohort, rate_plain, refusal
 ):
-    assert refusal in sc.FOLD_FIT_REFUSALS
+    assert issubclass(refusal, sc.FOLD_FIT_REFUSALS)
     plain = rate_plain
     failing = _rate_scores(
         rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}, refusal)
@@ -212,7 +218,8 @@ def test_a_refusal_naming_no_unit_still_raises(rate_cohort):
 
 
 @pytest.mark.parametrize(
-    "refusal", [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall]
+    "refusal",
+    [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall, UnitFitRefused],
 )
 def test_a_full_data_fit_that_is_refused_still_raises(rate_cohort, refusal):
     def fit_full(cohort, spec, kind, settings, table_sha256=None):
@@ -227,3 +234,89 @@ def test_a_full_data_fit_that_is_refused_still_raises(rate_cohort, refusal):
             kind="SWR",
             settings=DAY,
         )
+
+
+def _reml_day_scores(cohort: dict, family: sc.HeldoutFamily) -> pd.DataFrame:
+    models = [vr.MODELS["B0"], vr.MODELS["B1"]]
+    full_fits = {
+        m.name: rc.RATE.fit_full(
+            cohort, m, "SWR", dataclasses.replace(DAY, fit_by="animal")
+        )
+        for m in models
+    }
+    return sc.heldout_scores(
+        cohort,
+        family=family,
+        models=models,
+        kind="SWR",
+        settings=DAY,
+        heldout=sc.HeldoutSettings(penalties="reml"),
+        full_fits=full_fits,
+    )
+
+
+@pytest.fixture(scope="module")
+def reml_day_failing(rate_cohort) -> pd.DataFrame:
+    return _reml_day_scores(rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}))
+
+
+def test_under_reml_at_a_day_a_failed_day_leaves_its_animals_other_days_without_gain(
+    reml_day_failing,
+):
+    """REML penalties at a day: B1's day fails in fold 2, so B1's animal
+    training fit (which chooses the penalties of its days) is made without
+    that day while B0's keeps it; the animal's other day in fold 2 has no
+    gain, with its own reason. The other folds keep theirs."""
+    step = rc.Comparison("B1 against B0", "step", "B1", "q", "B1", "B0")
+    gains = rc.heldout_gains(reml_day_failing, [step]).set_index("session_date")
+    other = gains.loc["20200102"]
+    why = json.loads(other.why_no_gain_by_session_fold)
+    assert sum(why.values()) == 2  # the other day's two sessions, fold 2
+    # the rate family counts it under "not scored", the message kept
+    ((reason, n),) = why.items()
+    assert reason.startswith(f"{sc.NOT_SCORED}: B1: {sc.PENALTY_ROWS_DIFFER}: ")
+    assert other.n_session_folds_with_gain == other.n_session_folds - 2
+    assert pd.notna(other.gain_nats)
+
+
+def test_a_family_that_counts_failed_fits_apart_counts_the_penalty_rows_apart(
+    reml_day_failing,
+):
+    columns = dataclasses.replace(
+        rc.COLUMNS,
+        no_gain_kinds=(
+            sc.TRAINING_FIT_FAILED,
+            sc.PENALTY_ROWS_DIFFER,
+            *sc.NO_GAIN_KINDS,
+        ),
+    )
+    step = rc.Comparison("B1 against B0", "step", "B1", "q", "B1", "B0")
+    gains = sc.heldout_gains(reml_day_failing, [step], columns)
+    other = gains.set_index("session_date").loc["20200102"]
+    ((reason, n),) = json.loads(other.why_no_gain_by_session_fold).items()
+    assert reason.startswith(f"{sc.PENALTY_ROWS_DIFFER}: ") and n == 2
+
+
+def test_under_held_penalties_a_failed_day_leaves_the_other_days_their_gain(
+    rate_cohort,
+):
+    failing = _rate_scores(rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}))
+    step = rc.Comparison("B1 against B0", "step", "B1", "q", "B1", "B0")
+    gains = rc.heldout_gains(failing, [step]).set_index("session_date")
+    assert gains.loc["20200102"].n_session_folds_without_gain == 0
+
+
+def test_the_refused_training_fits_are_counted_by_model_and_fold(rate_cohort):
+    failing = _rate_scores(rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2, 3}))
+    assert sc.refused_fold_fits(failing) == {"B1": {2: 1, 3: 1}}
+
+
+def test_a_model_whose_every_training_fit_is_refused_raises(rate_cohort):
+    def fit(train, spec, kind, settings, animal_fit):
+        if spec.name == "B1":
+            unit = next(iter(train))[:2]
+            raise NumericalFitFailure(_message(unit), unit=unit)
+        return rc.RATE.fit(train, spec, kind, settings, animal_fit)
+
+    with pytest.raises(ValueError, match=r"every training fit .*'B1'"):
+        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit=fit))

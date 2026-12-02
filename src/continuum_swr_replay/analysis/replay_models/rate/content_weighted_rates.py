@@ -151,6 +151,11 @@ def match_events_to_bins(
     if np.any(start[order][1:] < end[order][:-1] - TIME_TOLERANCE_S):
         raise ValueError(f"{where}: the bins overlap")
     t = events[EVENT_START].to_numpy(dtype=float)
+    if not len(bins) and len(events):
+        raise ValueError(
+            f"{where}: {len(events)} event(s) match no bin that counts a start "
+            "(the session has no bins); the rate side does not count them"
+        )
     # the last bin whose start is before the event's by more than the tolerance
     k = np.searchsorted(start[order] + TIME_TOLERANCE_S, t, side="left") - 1
     found = k >= 0

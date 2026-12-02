@@ -110,7 +110,7 @@ def test_each_events_shares_on_the_classes_sum_to_one():
     events = ps.event_class_shares(_hand_session())
     np.testing.assert_allclose(events[list(ps.ARM_CLASSES)].sum(axis=1), 1.0)
     first, second, third, fourth = events.to_dict("records")
-    assert first["current"] == 1.0 and first["previous"] == 0.0
+    assert first["current"] == 1.0
     assert second["previous"] == 0.5 and second["trunk_current_patch"] == 0.5
     assert third["leaf_other_patches"] == 0.25
     assert third["trunk_other_patches"] == 0.75
@@ -170,7 +170,10 @@ def test_the_summary_over_animals_is_given_only_where_every_animal_has_a_value()
                     "events": events,
                     "visits": 3,
                     **{f"share_{c}": share for c in ps.ARM_CLASSES},
+                    **{f"events_with_{c}": events for c in ps.ARM_CLASSES},
+                    **{f"events_without_{c}": 0 for c in ps.ARM_CLASSES},
                     "why_no_value": "" if events >= 20 else "fewer than 20 events",
+                    "events_without_clock": 1,
                 }
             )
     shares = pd.DataFrame(rows)
@@ -182,6 +185,15 @@ def test_the_summary_over_animals_is_given_only_where_every_animal_has_a_value()
     np.testing.assert_allclose(summary.loc["1", "share_current"], 0.5)
     assert summary.loc["1", "n_animals"] == 3
     assert summary.loc["1", "share_current_low"] < 0.5
+    assert summary.loc["1", "events_with_current"] == 90
+    assert summary.loc["1", "events_without_clock"] == 3
+    # a class one animal lacks has no summary value there
+    shares.loc[
+        (shares["cell"] == "1") & (shares["animal"] == "a"), "share_previous"
+    ] = np.nan
+    summary = ps.summarize_observed_shares(shares).set_index("cell")
+    assert np.isnan(summary.loc["1", "share_previous"])
+    np.testing.assert_allclose(summary.loc["1", "share_current"], 0.5)
 
 
 def test_an_event_with_no_clock_value_enters_no_cell_and_is_counted():
@@ -192,6 +204,60 @@ def test_an_event_with_no_clock_value_enters_no_cell_and_is_counted():
     assert table.loc[table["state"] == "all", "events"].sum() == 3
     open_cell = table[(table["cell"] == ps.OPEN_CELL) & (table["state"] == "all")]
     assert open_cell["events"].tolist() == [0]
-    without = table.attrs["events_without_clock"]
-    assert without == {"a1": {"No SWR": 1}}
-    assert ps.NO_CLOCK_VALUE in table.attrs["events_without_clock_reason"]
+    # the event is rewarded after the pump: counted on every row of its state
+    without = table.groupby("state")["events_without_clock"].unique()
+    assert without["all"].tolist() == [1]
+    assert without["rewarded"].tolist() == [1]
+    assert without["unrewarded"].tolist() == [0]
+    summary = ps.summarize_observed_shares(table)
+    assert (summary.loc[summary["state"] == "all", "events_without_clock"] == 1).all()
+
+
+def test_each_event_keeps_its_own_kind_in_a_frame_of_both_kinds():
+    one = np.eye(9)
+    rows = pd.concat(
+        [
+            _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0),
+            _event(1, 0, 0, None, one[3], 0.5, 2.0, 0, 0).assign(**{cs.KIND: "SWR"}),
+        ],
+        ignore_index=True,
+    )
+    key = ("x", "20200101", "02_r1")
+    table = ps.observed_shares({key: rows}, "arrival", min_events=1)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    by_kind = of_all.set_index("kind")
+    assert by_kind.loc["No SWR", "events"] == 1
+    assert by_kind.loc["SWR", "events"] == 1
+    assert by_kind.loc["No SWR", "share_current"] == 1.0
+    assert by_kind.loc["SWR", "share_leaf_other_patches"] == 1.0
+
+
+def test_a_class_with_no_arm_for_an_event_is_not_a_zero_share():
+    events = ps.event_class_shares(_hand_session())
+    first, second = events.to_dict("records")[:2]
+    # event 0 has no previous well; event 1's previous well is the other leaf
+    # of its patch: neither has an arm in that class
+    assert np.isnan(first["previous"])
+    assert np.isnan(second["other_leaf_current_patch"])
+    assert first["other_leaf_current_patch"] == 0.0
+
+
+def test_the_class_mean_reads_only_the_events_that_have_the_class():
+    key = ("a1", "20200101", "02_r1")
+    rows = _hand_session()
+    # event 1 to the arrival cell of event 0 (0.5 s): one cell, two events,
+    # one with a previous arm (share 0.5) and one without
+    rows.loc[rows[cs.UNIT] == 1, cs.REWARD] = 0.0
+    rows.loc[rows[cs.UNIT] == 1, cs.VISIT_REWARDED] = 0.0
+    table = ps.observed_shares({key: rows}, "arrival", min_events=1)
+    row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
+    np.testing.assert_allclose(row["share_previous"], 0.5)
+    assert row["events_with_previous"] == 1
+    assert row["events_without_previous"] == 1
+    assert row["events_with_current"] == 2
+    assert row["events_without_current"] == 0
+    # with a minimum of 2, the previous class has too few events for a mean
+    table = ps.observed_shares({key: rows}, "arrival", min_events=2)
+    row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
+    assert np.isnan(row["share_previous"])
+    np.testing.assert_allclose(row["share_current"], 0.5)

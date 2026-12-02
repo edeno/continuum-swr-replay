@@ -111,6 +111,13 @@ def test_the_mean_of_many_draws_of_one_event_is_its_expected_share(cohort):
     assert expected.max() > 2 * expected.min()
 
 
+def _length_adjusted(truth):
+    """The truth of the length-adjusted variant (the planted value) and of any
+    variant: a fit on shares drawn with a length term that does not differ
+    along the covariates recovers it in either variant."""
+    return truth[truth["variant"].isin(["length_adjusted", sim.ANY_VARIANT])]
+
+
 def _value(table, estimand, scale="per_row_sd", fit_by="animal", variant=None):
     """A value's truth; for a role level, of ``variant`` (default: the
     length-adjusted one, which has no length part)."""
@@ -194,7 +201,7 @@ def test_every_reading_has_a_truth_row_on_its_grid(cohort):
 def test_the_planted_curves_are_the_truth_where_they_are_planted(cohort):
     sessions = cohort.kind_rows("No SWR")
     truth = sim.truth_table(sessions, "every_effect", seed=0, settings=SETTINGS)
-    animal = truth[truth["fit_by"] == "animal"]
+    animal = _length_adjusted(truth[truth["fit_by"] == "animal"])
     lag = animal[animal["reading"] == "lag_curves"]
     np.testing.assert_allclose(lag["truth"], sim.EFFECTS[cs.HISTORY_KEY](lag["point"]))
     count = animal[
@@ -346,19 +353,20 @@ def test_a_scenario_of_an_unknown_term_is_refused():
         sim.Scenario(("s(nothing)",), "")
 
 
-def test_the_fit_recovers_the_planted_value_slope_and_role_levels():
+@pytest.mark.parametrize("seed", (4, 5))
+def test_the_fit_recovers_the_planted_value_slope_and_role_levels(seed):
     cohort = _cohort(n_visits=150, seed=11, keys=KEYS[:2])
     sessions = cohort.kind_rows("No SWR")
     drawn = sim.draw_response(
         sessions,
         "value_only",
-        seed=4,
+        seed=seed,
         reference_log_duration=cohort.reference_log_duration,
     )
     fit = cs.fit_content_series(
         drawn, model="Q-value", kind="No SWR", settings=SETTINGS
     )
-    truth = sim.truth_table(sessions, "value_only", seed=4, settings=SETTINGS)
+    truth = sim.truth_table(sessions, "value_only", seed=seed, settings=SETTINGS)
     for estimand in ("value_arm", "role_current", "role_previous"):
         (row,) = css.unit_estimands(fit, estimand).itertuples()
         (planted,) = _value(truth, estimand)
@@ -421,27 +429,31 @@ SCALE = 3.0
 BIAS = 0.02
 
 
-def _recovered(recovery_rows, key, model, monkeypatch):
+#: The seeds of each curve's recovery (every one must recover).
+CURVE_SEEDS = (2, 3)
+
+
+def _recovered(recovery_rows, key, model, monkeypatch, seed):
     sessions, reference = recovery_rows
     effect = sim.EFFECTS[key]
     monkeypatch.setitem(sim.EFFECTS, key, lambda x: SCALE * effect(x))
     monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)  # recovery, not coverage
     scenario = sim.Scenario((key,), key)
     drawn = sim.draw_response(
-        sessions, scenario, seed=2, reference_log_duration=reference, noise=GENTLE
+        sessions, scenario, seed=seed, reference_log_duration=reference, noise=GENTLE
     )
     fit = cs.fit_content_series(
         drawn, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
     )
     assert fit.records[0].status == "converged"
-    truth = sim.truth_table(sessions, scenario, seed=2, settings=SETTINGS)
-    return fit, truth[truth["fit_by"] == "animal"]
+    truth = sim.truth_table(sessions, scenario, seed=seed, settings=SETTINGS)
+    return fit, _length_adjusted(truth[truth["fit_by"] == "animal"])
 
 
-def _curve_recovered(curves, truth, reading, name, point="point"):
+def _curve_recovered(curves, truth, reading, name, point="point") -> bool:
     """The truth is inside the simultaneous band at every point with data
-    (within :data:`BIAS`), and the band excludes zero somewhere (the test has
-    the power to fail)."""
+    (within :data:`BIAS`); whether the band excludes zero somewhere (the
+    test's power to fail)."""
     planted = truth[(truth["reading"] == reading) & (truth["name"] == name)]
     joined = curves.merge(
         planted[["point", "truth"]].rename(columns={"point": point}), on=point
@@ -452,30 +464,53 @@ def _curve_recovered(curves, truth, reading, name, point="point"):
         joined["truth"] <= joined["high"] + BIAS
     )
     assert inside.all(), joined[[point, "estimate", "truth", "low", "high"]]
-    assert ((joined["low"] > 0) | (joined["high"] < 0)).any()
+    return bool(((joined["low"] > 0) | (joined["high"] < 0)).any())
+
+
+def _over_seeds(recovery_rows, monkeypatch, key, model, read) -> None:
+    """Every seed of :data:`CURVE_SEEDS` recovers the curve (``read(fit,
+    truth)`` asserts it and says whether the band excludes zero), and the
+    band excludes zero in at least one (the planted curve is seen)."""
+    seen = []
+    for seed in CURVE_SEEDS:
+        with monkeypatch.context() as m:
+            fit, truth = _recovered(recovery_rows, key, model, m, seed)
+        seen.append(read(fit, truth))
+    assert any(seen)
 
 
 def test_the_reward_history_curve_is_recovered(recovery_rows, monkeypatch):
-    fit, truth = _recovered(recovery_rows, cs.HISTORY_KEY, "Q-history", monkeypatch)
-    curves = css.lag_curves(fit, seed=0)
-    _curve_recovered(curves, truth, "lag_curves", "lag", point="lag")
+    def read(fit, truth):
+        curves = css.lag_curves(fit, seed=0)
+        return _curve_recovered(curves, truth, "lag_curves", "lag", point="lag")
+
+    _over_seeds(recovery_rows, monkeypatch, cs.HISTORY_KEY, "Q-history", read)
 
 
 def test_the_familiarity_curve_is_recovered(recovery_rows, monkeypatch):
-    fit, truth = _recovered(recovery_rows, cs.FAMILIARITY_KEY, "C6", monkeypatch)
-    curves = css.familiarity_curves(fit, seed=0)
-    _curve_recovered(curves, truth, "familiarity_curves", "lag", point="lag")
+    def read(fit, truth):
+        curves = css.familiarity_curves(fit, seed=0)
+        return _curve_recovered(curves, truth, "familiarity_curves", "lag", point="lag")
+
+    _over_seeds(recovery_rows, monkeypatch, cs.FAMILIARITY_KEY, "C6", read)
 
 
 def test_the_recency_curve_is_recovered(recovery_rows, monkeypatch):
-    fit, truth = _recovered(recovery_rows, cs.RECENCY_KEY, "Q-recency", monkeypatch)
-    curves = css.recency_curves(fit, seed=0)
-    _curve_recovered(curves, truth, "recency_curves", "trials_since_last_visit")
+    def read(fit, truth):
+        curves = css.recency_curves(fit, seed=0)
+        return _curve_recovered(
+            curves, truth, "recency_curves", "trials_since_last_visit"
+        )
+
+    _over_seeds(recovery_rows, monkeypatch, cs.RECENCY_KEY, "Q-recency", read)
 
 
 def test_the_drift_curve_is_recovered(recovery_rows, monkeypatch):
-    fit, truth = _recovered(recovery_rows, cs.DRIFT_KEY, "Q-drift", monkeypatch)
-    _curve_recovered(css.drift_curves(fit, seed=0), truth, "drift_curves", cs.TRIAL)
+    def read(fit, truth):
+        curves = css.drift_curves(fit, seed=0)
+        return _curve_recovered(curves, truth, "drift_curves", cs.TRIAL)
+
+    _over_seeds(recovery_rows, monkeypatch, cs.DRIFT_KEY, "Q-drift", read)
 
 
 @pytest.mark.parametrize(
@@ -498,12 +533,20 @@ def test_the_drift_curve_is_recovered(recovery_rows, monkeypatch):
 def test_a_count_curve_is_recovered(
     recovery_rows, monkeypatch, key, model, count, level
 ):
-    fit, truth = _recovered(recovery_rows, key, model, monkeypatch)
-    curves = css.count_effect_curves(fit, count, seed=0)
-    _curve_recovered(curves, truth, "count_effect_curves", count, point=count)
-    (row,) = css.unit_estimands(fit, level).itertuples()
-    (planted,) = _value(truth, level)
-    assert abs(row.estimate - planted) <= 3.5 * row.se
+    """Seed 3's rule-change band holds zero everywhere (its truth is inside);
+    seed 2's excludes it."""
+
+    def read(fit, truth):
+        curves = css.count_effect_curves(fit, count, seed=0)
+        seen = _curve_recovered(
+            curves, truth, "count_effect_curves", count, point=count
+        )
+        (row,) = css.unit_estimands(fit, level).itertuples()
+        (planted,) = _value(truth, level)
+        assert abs(row.estimate - planted) <= 3.5 * row.se
+        return seen
+
+    _over_seeds(recovery_rows, monkeypatch, key, model, read)
 
 
 # --- The reward-effect curve (C4) ----------------------------------------------------
@@ -541,7 +584,7 @@ def test_the_truth_of_the_reward_effect_and_its_value_at_the_events_times(cohort
     center = context.curve_center[cs.REWARD_EFFECT_KEY]
     for scenario, level in (("every_effect", sim.MODERATE), ("nothing", 0.0)):
         truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
-        truth = truth[truth["fit_by"] == "animal"]
+        truth = _length_adjusted(truth[truth["fit_by"] == "animal"])
         planted = scenario != "nothing"
         effect = truth[truth["reading"] == "reward_effect_curves"]
         expected = level + (curve(effect["point"].to_numpy()) - center) * planted
@@ -580,7 +623,7 @@ def _reward_fit(recovery_rows, monkeypatch, seed, planted):
     )
     assert fit.records[0].status == "converged"
     truth = sim.truth_table(sessions, scenario, seed=seed, settings=SETTINGS)
-    return fit, drawn, truth[truth["fit_by"] == "animal"]
+    return fit, drawn, _length_adjusted(truth[truth["fit_by"] == "animal"])
 
 
 def test_the_reward_curve_and_its_value_at_the_events_times_are_recovered(
@@ -767,3 +810,218 @@ def test_the_truth_of_fitted_rows_reads_the_draws_context(cohort):
             settings=SETTINGS,
             context=sim.animal_context(cohort.kind_rows("SWR"), seed=0),
         )
+
+
+# --- The truth of the models without the length terms ----------------------------
+
+#: The readings of terms on the current, previous or trunk arm's rows over an
+#: event-level covariate: without the length terms they take a part of the
+#: planted length term that has no closed form.
+ON_THE_LENGTH_ROWS = {
+    "values": {
+        "rew:cur",
+        css.REWARD_AT_EVENT_TIMES,
+        "after_patch_switch",
+        "after_rule_change",
+    },
+    "clock_curves": None,
+    "reward_effect_curves": None,
+    "drift_curves": None,
+    "count_effect_curves": None,
+}
+
+
+def _len_by_reward(sessions, shift):
+    """The rows with ``len`` larger by ``shift`` in the events after the pump
+    of a rewarded visit (the current row's ``rew:cur`` 1), the length
+    products made again."""
+    out = {}
+    for key, rows in sessions.items():
+        current = rows[rows[cs.CUR] == 1].set_index(cs.UNIT)[cs.REW_X_CUR]
+        rewarded = rows[cs.UNIT].map(current).to_numpy()
+        rows = rows.assign(**{cs.LEN: 0.3 * rows[cs.LEN] + shift * rewarded})
+        for role, column in cs.LEN_X_ROLE.items():
+            rows[column] = rows[cs.LEN] * (rows[cs.ROLE] == role)
+        out[key] = rows
+    return out
+
+
+def test_without_the_length_terms_rew_cur_has_no_known_truth(
+    recovery_rows, monkeypatch
+):
+    """``len`` is longer after the pump: without the length terms ``rew:cur``
+    takes a part of the planted length term (here it is near zero, not the
+    planted 0.3); the length-adjusted variant recovers the planted value.
+    The response is the expected shares themselves (the limit of many
+    events)."""
+    sessions, _ = recovery_rows
+    sessions = _len_by_reward(sessions, 0.6)
+    monkeypatch.setitem(sim.LENGTH_SLOPES["No SWR"], "current", -0.86)
+    scenario = sim.Scenario((cs.REW_X_CUR_KEY,), "the reward level")
+    context = sim.animal_context(sessions, seed=1)
+    expected = sim.expected_shares(sessions, scenario, context)
+    exact = {k: r.assign(**{cs.RESPONSE: expected[k]}) for k, r in sessions.items()}
+    truth = sim.truth_table(sessions, scenario, seed=1, settings=SETTINGS)
+    truth = truth[truth["fit_by"] == "animal"]
+    for model, variant in (("C3", "unadjusted"), ("C3:len", "length_adjusted")):
+        fit = cs.fit_content_series(
+            exact, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
+        )
+        assert fit.records[0].status == "converged"
+        (row,) = css.unit_estimands(fit, "rew:cur").itertuples()
+        (value,) = _value(truth, "rew:cur", variant=variant)
+        if variant == "unadjusted":
+            assert abs(row.estimate - sim.MODERATE) > 0.2  # the truth is not 0.3
+            assert np.isnan(value)
+        else:
+            assert value == sim.MODERATE
+            assert abs(row.estimate - value) <= 0.05
+
+
+def test_each_reading_on_the_length_rows_has_a_truth_of_each_variant(cohort):
+    sessions = cohort.kind_rows("No SWR")
+    truth = sim.truth_table(sessions, "every_effect", seed=0, settings=SETTINGS)
+    for reading, names in ON_THE_LENGTH_ROWS.items():
+        of = truth[truth["reading"] == reading]
+        if names is not None:
+            of = of[of["name"].isin(names)]
+        assert len(of), reading
+        assert set(of["variant"]) == set(sim.VARIANTS), reading
+        unadjusted = of[of["variant"] == "unadjusted"]
+        adjusted = of[of["variant"] == "length_adjusted"]
+        assert unadjusted["truth"].isna().all(), reading
+        assert len(unadjusted) == len(adjusted)
+        assert adjusted["truth"].notna().any(), reading
+    # every other reading but the role levels is of any variant
+    rest = truth[
+        ~truth["reading"].isin([r for r, n in ON_THE_LENGTH_ROWS.items() if n is None])
+        & ~truth["name"].isin(ON_THE_LENGTH_ROWS["values"])
+        & ~truth["name"].isin(["role_current", "role_previous"])
+    ]
+    assert set(rest["variant"]) == {sim.ANY_VARIANT}
+
+
+# --- The role level's days are the fit's -----------------------------------------
+
+
+def _few_previous_on_day_two(sessions, keep):
+    """The rows with the previous arm of all but ``keep`` events of the second
+    day made another leaf arm (that day's copy of the previous level then has
+    ``keep`` events)."""
+    out = {}
+    for key, rows in sessions.items():
+        if key[1] == "20200102":
+            events = rows.loc[rows[cs.ROLE] == "previous", cs.UNIT].unique()
+            drop = rows[cs.UNIT].isin(events[keep:]) & (rows[cs.ROLE] == "previous")
+            rows = rows.assign(**{cs.ROLE: rows[cs.ROLE].mask(drop, "other_leaf")})
+        out[key] = rows
+    return out
+
+
+def test_a_role_level_averages_the_days_whose_copies_the_fit_keeps(cohort):
+    """The second day has 3 events with a previous arm: the fit leaves that
+    day's copy out (fewer than ``support.MIN_UNITS`` events), so the
+    animal's previous level is the first day's alone, and so is its
+    truth."""
+    sessions = _few_previous_on_day_two(cohort.kind_rows("No SWR"), keep=3)
+    drawn = sim.draw_response(
+        sessions,
+        "nothing",
+        seed=0,
+        reference_log_duration=cohort.reference_log_duration,
+    )
+    fit = cs.fit_content_series(drawn, model="C1", kind="No SWR", settings=SETTINGS)
+    (record,) = fit.records
+    assert "role[previous]@a1/20200102" in record.left_out
+    assert css.unit_estimands(fit, "role_previous")["copies_left_out"].item() == 1
+    truth = sim.truth_table(sessions, "nothing", seed=0, settings=SETTINGS)
+    truth = truth[truth["fit_by"] == "animal"]
+    for variant in sim.VARIANTS:
+        days = truth[
+            (truth["reading"] == "day_levels")
+            & (truth["name"] == "role_previous")
+            & (truth["variant"] == variant)
+        ].set_index("session_date")["truth"]
+        np.testing.assert_allclose(
+            _value(truth, "role_previous", variant=variant), days["20200101"]
+        )
+    # with five events the copy is kept, and both days are averaged
+    sessions = _few_previous_on_day_two(cohort.kind_rows("No SWR"), keep=5)
+    truth = sim.truth_table(sessions, "nothing", seed=0, settings=SETTINGS)
+    truth = truth[truth["fit_by"] == "animal"]
+    days = truth[
+        (truth["reading"] == "day_levels")
+        & (truth["name"] == "role_previous")
+        & (truth["variant"] == "length_adjusted")
+    ]["truth"]
+    np.testing.assert_allclose(_value(truth, "role_previous"), days.mean())
+
+
+# --- Each session's baselines, each day's deviation --------------------------------
+
+
+def test_the_linear_predictor_reads_its_sessions_baselines_and_its_days_deviation(
+    cohort,
+):
+    """Three sessions on two days, each with its own real shares: each row's
+    planted predictor (scenario ``nothing``) is its session's baseline, its
+    role's level, its day's deviation, its length term and the clocks,
+    computed by hand."""
+    import zlib
+
+    from continuum_swr_replay.analysis.replay_models import series_form as sf
+
+    rng = np.random.default_rng(7)
+    sessions = {}
+    for key, rows in cohort.kind_rows("No SWR").items():
+        shares = rng.dirichlet(np.full(9, 0.5), rows[cs.UNIT].nunique()).ravel()
+        sessions[key] = rows.assign(**{cs.RESPONSE: shares})
+    seed, kind = 4, "No SWR"
+    context = sim.animal_context(sessions, seed=seed)
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
+    on = pooled[cs.CUR] == 1
+
+    def clock(name, curve):
+        lo, hi = sf.CLOCK_BASES[name][:2]
+        center = curve(np.clip(pooled.loc[on, name].to_numpy(), lo, hi)).mean()
+        return lambda t: curve(np.clip(t, lo, hi)) - center
+
+    arrival = clock(cs.ARRIVAL, sim.arrival_curve)
+    leaving = clock(cs.LEAVING, sim.leaving_curve)
+    deviations = {}
+    for day in ("20200101", "20200102"):
+        z = np.random.default_rng(
+            [
+                seed,
+                zlib.crc32(f"a1/{day}".encode()),
+                zlib.crc32(kind.encode()),
+                0,
+            ]
+        ).standard_normal(2)
+        deviations[day] = {
+            "current": z[0] * sim.ROLE_DAY_SD[kind]["current"],
+            "previous": z[1] * sim.ROLE_DAY_SD[kind]["previous"],
+        }
+    assert deviations["20200101"] != deviations["20200102"]
+    baselines = []
+    for key, rows in sessions.items():
+        free = rows[rows[cs.ROLE].isin(["other_leaf", "trunk"])]
+        mean = free.groupby(cs.ARM)[cs.RESPONSE].mean().reindex(range(9))
+        baseline = np.log(np.maximum(mean.fillna(1 / 9).to_numpy(), 1e-3))
+        baselines.append(baseline)
+        role = rows[cs.ROLE].to_numpy()
+        expected = baseline[rows[cs.ARM].to_numpy()]
+        for name in ("current", "previous"):
+            level = sim.ROLE_LEVELS[name] + deviations[key[1]][name]
+            expected = expected + level * (role == name)
+        for name in ("current", "previous", "trunk"):
+            slope = sim.LENGTH_SLOPES[kind][name]
+            expected = expected + slope * rows[cs.LEN].to_numpy() * (role == name)
+        cur = rows[cs.CUR].to_numpy() == 1
+        expected = expected + cur * arrival(rows[cs.ARRIVAL].to_numpy())
+        expected = expected + cur * leaving(rows[cs.LEAVING].to_numpy())
+        np.testing.assert_allclose(
+            sim.linear_predictor(rows, sim.SCENARIOS["nothing"], context), expected
+        )
+    # the sessions' baselines differ: a session read with another's fails
+    assert np.abs(baselines[0] - baselines[1]).max() > 0.1

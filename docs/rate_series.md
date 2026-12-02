@@ -620,7 +620,10 @@ bins, visits), where a value can exist.
   held-out rows.
 - Whether a session's baseline is fitted in a fold is the fitter's support rule (a session with no
   event in its training visits gets none): its held-out rows are then not scored, with the reason, and
-  counted. A unit with no training rows in a fold is counted the same way.
+  counted. A unit with no training rows in a fold is counted the same way, and so is a unit whose training
+  fit the fitter refuses (`UnitFitRefused`; the fitter's message is kept in the reason) and, with the
+  penalties chosen again on the training rows at the day, a gain whose two models chose their penalties on
+  different rows (the shared harness, `series_comparison`; [content_series.md](content_series.md)).
 - The score (the author's choice, R18): the Poisson log likelihood of each held-out bin with the exposure
   offset (with `-log y!`; `Likelihood.log_likelihood`), summed, at the training fit's linear predictor
   (`terms.Design.linear_predictor`: a coefficient the fit left out adds nothing; any other coefficient

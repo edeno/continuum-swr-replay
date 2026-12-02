@@ -32,6 +32,7 @@ from continuum_swr_replay.analysis.regression.reml import (
 from continuum_swr_replay.analysis.regression.sessions import (
     NOT_FITTED,
     DesignNotIdentified,
+    NumericalFitFailure,
     UnitNotFitted,
     fit_sessions,
     fit_units,
@@ -46,6 +47,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
+    UnitFitRefused,
     build_design,
     log_penalty_from_prior_sd,
 )
@@ -3270,3 +3272,66 @@ def test_day_level_does_not_leak_into_shared_slope() -> None:
     (one,) = _content_fit(shared, sessions, fit_by="animal")
     moved = one.coef[one.coef_names.index("value:role=current")]
     assert abs(moved) > 0.05
+
+
+def test_a_session_without_its_stated_reference_arm_names_it_and_the_unit() -> None:
+    """A session whose stated reference arm (``with_baseline_references``)
+    has no rows: the refusal names that arm, not the category's own
+    reference, and is a ``UnitFitRefused`` carrying the unit's key (so the
+    held-out loop can set that unit aside)."""
+    sessions = _arm_sessions()
+    middle = list(sessions)[1]
+    sessions[middle] = sessions[middle][sessions[middle]["arm"] != 2]
+    design = _arm_design(
+        pd.concat(sessions.values(), ignore_index=True)
+    ).with_baseline_references("arm", {middle: 2})
+    with pytest.raises(
+        UnitFitRefused,
+        match=r"day sim/20260101: the category 'arm' has no rows of its reference "
+        r"level 2 in session sim/20260101/04_r1",
+    ) as error:
+        _fit(
+            design, sessions, GroupedSoftmax(), response="share", unit="event_id",
+            fit_by="day",
+        )  # fmt: skip
+    assert error.value.unit == ("sim", "20260101")
+
+
+def test_a_failed_penalty_search_is_refused_naming_its_unit(monkeypatch) -> None:
+    """A penalty search that fails (the warm start not converging, then the
+    grid search raising) is a ``UnitFitRefused`` carrying the unit's key."""
+
+    def not_converged(*args, **kwargs):
+        raise reml.PenaltySearchNotConverged("forced")
+
+    def grid_fails(*args, **kwargs):
+        raise ValueError("forced grid failure")
+
+    monkeypatch.setattr(sessions_module, "refine_penalties", not_converged)
+    monkeypatch.setattr(sessions_module, "select_penalties", grid_fails)
+    sessions = _clock_sessions(2, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 12, 6.0),
+            Slope("r", log_penalty_from_prior_sd(2.0)),
+            Offset("exposure"),
+        ],
+        pooled,
+        intercept=True,
+    )
+    with pytest.raises(UnitFitRefused, match="the penalty search failed") as error:
+        _fit(
+            design,
+            sessions,
+            Poisson(),
+            response="y",
+            unit="unit",
+            reml_terms=("s(clock)",),
+        )
+    assert error.value.unit == tuple(next(iter(sessions)))
+
+
+def test_every_fitter_refusal_of_a_unit_is_one_class() -> None:
+    for refusal in (NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall):
+        assert issubclass(refusal, UnitFitRefused)

@@ -5,8 +5,8 @@ follows behavior. They are built in the rate series' form ([rate_series.md](rate
 steps, one model for each question, and one model with every term. The model table, the notation and the
 lead's decisions are in the plan,
 `.claude/docs/plans/regression-convention/phase-6c-content-series.md`; `content_series.MODELS` is the table
-the code runs. No real content fit has been read yet: the validation on simulated outcomes comes first
-(decision C5 of the plan).
+the code runs. The validation on simulated outcomes came first (decision C5 of the plan); the real fits read
+so far are drafts, and no value from them is a reported number.
 
 ## The form
 
@@ -50,7 +50,7 @@ the code runs. No real content fit has been read yet: the validation on simulate
   earlier visit to the arm exists, on the other leaf arms only. The reward-history curve then compares
   rewarded with unrewarded visits among visits that happened; an arm never visited has no earlier visit at
   any lag.
-- Every model is fitted a second time with the event's length (`:len`: the log duration less the median over
+- Every model except C0 and `joint:prev` is fitted a second time with the event's length (`:len`: the log duration less the median over
   the cohort's events of both kinds) on each role level and slope; a reading of that variant is at the median
   duration.
 
@@ -66,6 +66,18 @@ the code runs. No real content fit has been read yet: the validation on simulate
 | Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
+
+The planned sessions are the epochs the register analyzes (read from the register, no database). The plan's
+`source` lists the analyzed epochs with no row in the event-arm table (`analyzed_epochs_without_event_arm_rows`),
+and each cohort piece lists, per kind, the sessions with no event of that kind (`sessions_without_events`); a
+session without events is not an error.
+
+The observed shares (`plain_shares`) are per event and class of arm. An event has no `previous` class when it
+has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
+other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
+events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
+`MIN_EVENTS` events that have the class, and the summary over animals gives a class a value only where every
+animal has one. Events whose clock has no value are in no cell and are counted (`events_without_clock`).
 
 A run is a folder `models_content_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. A run of
 the real response is refused without `--allow-real-response`; every stage of either family refuses a run
@@ -101,13 +113,19 @@ reference; in short:
   its day that the training fit left out is not scored, and is counted with the reason.
 - Gain: the fuller model's score less the smaller model's, per held-out event scored by both; positive when
   the fuller model predicts held-out events better.
-- Readings, as in the rate series: each base step; each question alone against the base; each question with
+- Readings, as in the rate series: each base step; each question alone against its parent (the base; for the uncertainty, the drift model); each question with
   every other term in the model; value against reward history (the rival reading); and groups: the reward
   level and curve together, the slow curves, the alternative model `joint:prev` against `joint`, and the
   length terms `joint:len` against `joint`.
-- A unit whose training fit in a fold fails numerically, is not identified, or has a column with too little
-  data is not scored in that fold (reason "training fit failed", the fitter's message kept); the other units
-  are fitted and scored. A full fit still stops on each of these. In the real data this happens for per-day
+- A unit whose training fit in a fold the fitter refuses (`UnitFitRefused`: a numerical failure, a design
+  that is not identified, a column with too little data, no row of a reference level, a failed penalty
+  search) is not scored in that fold (reason "training fit failed", the fitter's message kept); the other
+  units are fitted and scored, and the refused fits are counted by model and fold (`fold_fits_refused` in the
+  stage's provenance). A piece stops when every training fit of a model is refused. A full fit still stops on
+  each refusal. With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
+  whose day fit was refused chooses its penalties without that day while its partner keeps it: those gains
+  are not given (reason "penalties chosen on other rows"). The summary's counts of held-out and unscored
+  events are over every session-fold, with or without a gain. In the real data this happens for per-day
   SWR fits on days with very few current-arm events on unrewarded visits (2 of 42 animal-days have fewer than
   5, 12 fewer than 10): there the reward level and the reward curve of a day rest on a handful of events (the
   lead, 2026-12-02: the support check stays as it is for now; a per-day reward reading is stated with this).
@@ -123,7 +141,8 @@ observed shares; every standard error treats visits as the independent units and
 
 - Observed against predicted share by covariate cell (`in_model` marks the axes the model has a term for),
   and in cells of the predicted share (calibration). A cell with few visits has a standard error that is too
-  small; each cell carries its counts.
+  small; each cell carries its counts. The calibration's `n_cells` counts the cells with a standardized
+  value; those without one are counted apart (`n_cells_without_value`).
 - Dispersion: the Pearson statistic per event against its expectation under one draw. Below 1: the shares
   are less variable than one draw (spread content). Above 1 can only come from a wrong mean.
 - Successive events of a visit against pairs from different visits of the same session at the same well:

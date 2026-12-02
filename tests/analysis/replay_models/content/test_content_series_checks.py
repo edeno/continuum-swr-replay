@@ -113,6 +113,23 @@ def test_calibration_puts_rows_in_cells_of_p_and_weights_the_gap():
     assert summary["n_rows"] == 12
 
 
+def test_calibration_counts_the_cells_without_a_standardized_value_apart():
+    # every event in one visit: no clustered SE, no standardized value
+    y = [[1, 0, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1]]
+    p = [[0.7, 0.2, 0.1]] * 4
+    rows = _frame(y, p, visits=[0, 0, 0, 0], arms=[0, 1, 2])
+    table, summary = cc.calibration(rows)
+    has = table[table["n_rows"] > 0]
+    assert has["standardized"].isna().all() and len(has) == 3
+    assert summary["n_cells_without_value"] == 3
+    assert summary["n_cells"] == 0  # none is within the band
+    assert summary["n_cells_beyond_band"] == 0
+    # with a value in every cell (four visits) none is without one
+    rows = _frame(y, p, visits=[0, 1, 2, 3], arms=[0, 1, 2])
+    _, summary = cc.calibration(rows)
+    assert summary["n_cells"] == 3 and summary["n_cells_without_value"] == 0
+
+
 def test_the_pearson_statistic_of_a_one_hot_event_is_one_over_p_less_one():
     p = np.array([[0.5, 0.25, 0.25]])
     rows = _frame([[0, 1, 0]], p, visits=[0], arms=[0, 1, 2])
