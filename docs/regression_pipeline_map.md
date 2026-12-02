@@ -644,7 +644,7 @@ The simulation engine: a planted truth drawn on a model's own rows, fitted by th
 
 The support rule: whether a session's design can estimate a simple term.
 
-`Removed`, `Support`, `level_support`, `binary_support`, `slope_support`, `design_support`, `require_tested_penalized`
+`Removed`, `Support`, `level_support`, `binary_support`, `slope_support`, `zero_split_support`, `design_support`, `require_tested_penalized`
 
 ### `src/continuum_swr_replay/analysis/regression/terms.py`
 
