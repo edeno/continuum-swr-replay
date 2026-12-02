@@ -38,6 +38,14 @@ constant within an event cancels). They are lagged outcomes, so they are
 made from the response that is fitted (the drawn shares of both kinds in a
 simulated run; :func:`with_previous_events`). No other model has them.
 
+A second alternative full model, ``joint:unc-visited``
+(:data:`UNCERTAINTY_VISITED`): ``joint`` with its uncertainty slope, which
+acts on every leaf row, replaced by one on the visited other leaf arms only
+(:data:`UNCERTAINTY_VISITED_KEY`, read as ``uncert_visited_arm``): the test of
+whether the uncertainty adds anything beyond the trials since an arm's last
+visit and its earlier visits, which the recency and familiarity curves hold
+on the same rows.
+
 Every model is fitted a second time with the length terms (:data:`LEN_KEY`,
 :func:`length_adjusted`), the length-adjusted variant. Its readings are
 conditional: each is read at ``len = 0``, the event of the cohort's median
