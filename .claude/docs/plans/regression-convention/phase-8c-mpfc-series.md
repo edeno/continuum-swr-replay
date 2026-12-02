@@ -36,6 +36,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M13 | The lead is consulted before the validation step is run, to size it (it is not useful if it takes a long time; perhaps it is done for a couple of neurons only), and before the real data are fitted | 2026-12-02 10:35: "definitely consult me before running the validation step (so we can size it appropriately, it won't be useful if it takes a long time, perhaps we only do it for a couple of neurons) and the real data" |
 
+| M14 | The mPFC fits can also be compared against mgcv (the environment `csr-mgcv` the other session installed) | 2026-12-02 11:35: "remember that we can also compare against mgcv (the other session had installed it)" |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -181,6 +183,13 @@ end (the rate history's form); the weak penalty's width; the names of the two se
    out of reach of any event handled without their zero kernel columns, days and models spread over cards).
    A lever that changes what a model is goes to the lead with the measured gain (the size of the clocks'
    bases, the bin width, base-curve penalties held from the base model's fit).
+2c. The check against mgcv (M14), on a few cells of a small simulated day, with the pattern of
+   `scripts/checks/compare_regression_to_mgcv.py` and `.R` (`/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript`,
+   data exchanged as CSV): (i) at fixed smoothness (`sp=`), one cell's coefficients, curves and standard errors
+   of a model with a kernel (a summation term, `s(L, by = W)` with matrix arguments and the point constraints)
+   and the own history; (ii) REML for one cell alone: the chosen smoothness, edf and band; (iii) the pooled
+   choice has no mgcv counterpart in one call: it is checked as the sum of the cells' mgcv REML scores along a
+   line through the chosen point. It is also the reference before and after each efficiency change.
 3. The run stages in the shared runner (a new family): plan, cohort, fit, read, summarize, heldout, checks.
 4. The simulated response on the real rows (spikes drawn forward in time, since the own history is in the
    base), scenarios with a truth for every reading: nothing planted, every effect planted, each term alone, a
