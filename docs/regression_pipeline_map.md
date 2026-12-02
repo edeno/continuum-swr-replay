@@ -626,7 +626,7 @@ Penalty strengths by restricted maximum likelihood (REML), with exact derivative
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`ResponseFits`, `PooledResponseFit`, `fit_responses`, `select_response_penalties`
+`KeptChunks`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`, `select_response_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
@@ -1682,6 +1682,12 @@ The mPFC series: one Poisson model per cell and recording day, one model for eac
 
 `kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_checks.py`
+
+The goodness of fit of a day fit of the mPFC series.
+
+`lag_cells`, `nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
+
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
 
 A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
@@ -1693,6 +1699,12 @@ A simulated response for the mPFC series: each cell's spikes drawn on the real r
 The readings of the mPFC series over cells, recording days and animals.
 
 `cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `cell_values_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
+
+Observed firing around the events, with nothing fitted: the model-free companion of the mPFC series' kernels.
+
+`MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `theta_phase_modulation`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
 
