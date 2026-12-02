@@ -846,6 +846,7 @@ def truth_table(
     seed: int,
     settings: sf.VisitRateSettings,
     fit_bys: Sequence[str] = ("animal", "day"),
+    context: AnimalContext | None = None,
 ) -> pd.DataFrame:
     """The planted truth of one animal's data set of one kind, for every
     reading of ``content_series_statistics``, per unit of the fit.
@@ -917,6 +918,12 @@ def truth_table(
     settings : VisitRateSettings
         The grids of the readings.
     fit_bys : sequence of {"animal", "day", "session"}
+    context : AnimalContext, optional
+        The draw's context, when the truth is of a subset of the rows drawn
+        on (the cohort draws on every event and fits those the rate design
+        counts): its baselines, day deviations and curve centers are the
+        draw's, and the units' readings are those of ``sessions``. Default:
+        the context of ``sessions`` (:func:`animal_context`).
 
     Returns
     -------
@@ -929,7 +936,13 @@ def truth_table(
     """
     if isinstance(scenario, str):
         scenario = SCENARIOS[scenario]
-    context = animal_context(sessions, seed=seed)
+    if context is None:
+        context = animal_context(sessions, seed=seed)
+    elif (context.animal, context.kind) != (
+        _one(sessions, "animal"),
+        _one(sessions, cs.KIND),
+    ):
+        raise ValueError("the context is of another animal or kind")
     parts = []
     for fit_by in fit_bys:
         units: dict[tuple, list] = {}

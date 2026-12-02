@@ -21,12 +21,15 @@ Commands:
   that start inside a well visit, the rate series' visit covariates of the
   session joined on the event's visit, the cached port experiences), with
   ``len`` read against the median log duration over every planned session's
-  events (``content_series.reference_log_duration``). With a simulated
+  events (``content_series.reference_log_duration``: of the cohort's events
+  before the events the rate design does not count are left out, below). With a simulated
   response the shares of each kind are drawn on these rows
   (``content_series_simulation.draw_response``, the scenario and seed of the
-  response) and the planted truth of every reading, at each unit of the run,
-  stored for both kinds in one table (``truth/<animal>.parquet``,
-  ``content_series_simulation.truth_table``). Then, from both kinds' shares
+  response), and the planted truth of every reading, at each unit of the
+  run, is computed on the rows that are fitted (after the leave-out below),
+  with the draw's context (its baselines, day deviations and curve centers,
+  of every event drawn), and stored for both kinds in one table
+  (``truth/<animal>.parquet``, ``content_series_simulation.truth_table``). Then, from both kinds' shares
   of each session (drawn ones in a simulated run: every kind is drawn, the
   planned or not), the previous event's columns of ``joint:prev``
   (``content_series.with_previous_events``). Last, the events whose start
@@ -204,24 +207,15 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     )
     response = plan.parsed_response
     outputs, truths = [], []
-    planned_kinds = [rs.KINDS[kind] for kind in plan.kinds]
-    by_kind = {}
+    by_kind, contexts = {}, {}
     # every kind is drawn (each from its own random streams, so a kind's
     # draw does not depend on which kinds are planned): the previous event's
     # columns read both kinds' fitted shares
     for kind in cs.dt.KINDS:
         rows = cohort.kind_rows(kind)
         if response.simulated and rows:
-            if kind in planned_kinds:
-                truths.append(
-                    sim.truth_table(
-                        rows,
-                        response.scenario,
-                        seed=response.seed,
-                        settings=plan.visit_settings(plan.fit_bys[0]),
-                        fit_bys=plan.fit_bys,
-                    )
-                )
+            # the draw's context, of every event (the truth reads it below)
+            contexts[kind] = sim.animal_context(rows, seed=response.seed)
             rows = sim.draw_response(
                 rows,
                 response.scenario,
@@ -239,6 +233,18 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 for k in by_kind[rs.KINDS[kind]]
             },
         )
+        if rs.KINDS[kind] in contexts and rows:
+            # the truth of the fitted rows, with the draw's context
+            truths.append(
+                sim.truth_table(
+                    rows,
+                    response.scenario,
+                    seed=response.seed,
+                    settings=plan.visit_settings(plan.fit_bys[0]),
+                    fit_bys=plan.fit_bys,
+                    context=contexts[rs.KINDS[kind]],
+                )
+            )
         path = rs.cohort_path(run_dir, piece.animal, kind)
         rs.write_pickle(
             path,

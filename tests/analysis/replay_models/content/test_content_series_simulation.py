@@ -735,3 +735,35 @@ def test_a_visit_deviation_makes_the_previous_same_kind_coefficient_positive(
     truth = sim.truth_table(dict(drawn["No SWR"]), "nothing", seed=1, settings=SETTINGS)
     assert np.isnan(_value(truth, cs.PREV_SELF)).all()  # unknown, not zero
     assert (_value(truth, cs.PREV_OTHER) == 0).all()
+
+
+def test_the_truth_of_fitted_rows_reads_the_draws_context(cohort):
+    """The cohort draws on every event and fits a subset (the events the rate
+    design does not count are left out): the truth is computed on the fitted
+    rows with the draw's context (its curve centers over every row)."""
+    sessions = cohort.kind_rows("No SWR")
+    context = sim.animal_context(sessions, seed=0)
+    kept = {}
+    for key, rows in sessions.items():
+        rewarded = rows.loc[rows[cs.REW_X_CUR] == 1, cs.UNIT].unique()
+        kept[key] = rows[~rows[cs.UNIT].isin(rewarded[::3])].reset_index(drop=True)
+    truth = sim.truth_table(
+        kept, "every_effect", seed=0, settings=SETTINGS, context=context
+    )
+    pooled = pd.concat(list(kept.values()), ignore_index=True)
+    on = pooled[cs.REW_X_CUR] == 1
+    curve = sim.EFFECTS[cs.REWARD_EFFECT_KEY]
+    remainder = (
+        curve(pooled.loc[on, cs.ARRIVAL].to_numpy())
+        - context.curve_center[cs.REWARD_EFFECT_KEY]
+    ).mean()
+    assert abs(remainder) > 1e-4  # the subset's mean is not the draw's
+    np.testing.assert_allclose(_value(truth, "rew:cur"), sim.MODERATE + remainder)
+    with pytest.raises(ValueError, match="context"):
+        sim.truth_table(
+            kept,
+            "every_effect",
+            seed=0,
+            settings=SETTINGS,
+            context=sim.animal_context(cohort.kind_rows("SWR"), seed=0),
+        )

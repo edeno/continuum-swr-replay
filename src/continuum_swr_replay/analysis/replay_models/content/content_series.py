@@ -1530,7 +1530,10 @@ def reference_log_duration(
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
 ) -> float:
     """``L0``: the median log event duration (s) over the events of both
-    kinds that :func:`content_rows` selects from ``event_arm_table``."""
+    kinds that :func:`content_rows` selects from ``event_arm_table``. The
+    cohort stage reads it before it leaves out the events the rate design
+    does not count (:func:`leave_out_not_at_risk`), so those events are in
+    it."""
     return _median_log_duration(select_visit_context(event_arm_table, contexts))
 
 
