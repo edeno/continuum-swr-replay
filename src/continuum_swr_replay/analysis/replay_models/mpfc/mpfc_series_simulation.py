@@ -1,0 +1,1505 @@
+"""A simulated response for the mPFC series: each cell's spikes drawn on the
+real rows of a recording day from a planted truth.
+
+Only the outcome is drawn. The rows, the visits, the event sets and every
+covariate are the day's own (``mpfc_rows.DayRows``), so the design, the fit
+and the readings are the series' real functions (``mpfc_series``). Every
+reading of every model has a truth (:func:`truth_table`), or a stated reason
+why it has none.
+
+THE PLANTED RATE of cell ``c`` on row ``j`` (:func:`log_rate_without_history`
+and :func:`forward_counts`), in log spikes per row::
+
+    log(row length) + log rate[c, epoch]
+      + a_arr[c] g_arr(t_arr) + rew (a_rew[c] + a_rc[c] g_rc(t_arr))
+      + a_leave[c] g_leave(t_leave) + a_well[c, well]          (the base)
+      + sum over the planted responses r of
+            sum over r's events e within 250 ms of the row's center
+                w_e f_r,c(center - start_e)                    (the events)
+      + sum over the cell's own spikes in the earlier rows of the row's piece
+            within 150 ms of h(lag)                            (own history)
+
+- ``g_arr``, ``g_rc``, ``g_leave``: fixed shapes over the clocks (s), held
+  flat beyond each clock's basis range (``series_form.CLOCK_BASES``), as the
+  model's curves are (:data:`ARRIVAL_TAU_S`, :data:`REWARD_CURVE_TAU_S`,
+  :data:`LEAVING_TAU_S`). Each cell has its own amplitudes and well levels.
+- ``f_r,c``: a Gaussian bump over the lag (s), a FUNCTION of the lag, not
+  basis coefficients, so a planted curve need not lie in the kernel's basis:
+  ``size exp(-(lag - peak)^2 / (2 width^2))``. A share of cells respond to
+  each planted response, with either sign, their own size, peak and width
+  (:class:`Nuisance`); the others have ``f = 0``. The events reached and the
+  lag are those of the model's kernel (``mpfc_series.kernel_columns``: the
+  events of the row's epoch whose start, or ``E_swr@lfp``'s ripple start,
+  lies within 250 ms of the row's center).
+- ``w_e``: 1 for an unweighted response; for a response weighted by ``m``
+  (``cur``, ``len``, ``rew``), the event's ``m`` less the mean of ``m`` over the
+  day's events of the set with a value (the model's own centering), 0 for an
+  event without a value. So an unweighted and a weighted response on one set
+  plant ``f + (m - mean) g``: the response at the mean weight and its change
+  per raw unit of the weight.
+- Responses to overlapping events add on the log scale (the model's rule; a
+  default, :data:`OVERLAP_RULE`).
+- ``h``: the own-history curve (:class:`OwnHistoryShape`: a refractory dip,
+  an optional burst bump, an optional hard refractory period), read at the
+  lags the model's own-history columns use (``mpfc_series.OwnHistory``: lag
+  ``k`` rows of one row length, ``k`` = 1 to ``OwnHistory.n_lags``, within the
+  row's piece).
+
+THE DRAW (:func:`draw_response`), forward in time: the own history reads the
+cell's DRAWN spikes, so the rows of a cell are drawn in order, all cells of a
+chunk at once (a JAX ``lax.scan`` over rows on the CPU, :func:`forward_counts`);
+cells are independent given the planted rates, so chunks of cells are drawn
+apart (in threads). A row's count is the Poisson quantile of a uniform
+(:func:`poisson_quantile`) at its expected count (the model's likelihood), or,
+with ``likelihood="bernoulli"``, 1 when the uniform is above ``exp(-mu)``, the
+probability ``1 - exp(-rate dt)`` (at most one spike per row, on the same
+uniform: the Bernoulli count is the Poisson count capped at 1 where the
+rates agree). Without an own history no row waits for another, and the
+quantiles are taken at once.
+
+THE RANDOM STREAMS are keyed by the data set's seed, the recording day, the
+cell's id and a purpose (the cell's rates, its base, each planted response,
+its spikes), never by the scenario: two scenarios that plant the same term
+give each cell the same parameters of it, and a cell's uniforms are the same
+in every scenario, so where two scenarios' rates agree on a row their counts
+agree (common random numbers).
+
+THE TRUTH (:func:`truth_table`): for each model, cell and reading of
+``mpfc_series`` the planted value on the reading's scale and the model's
+centering, or why there is none (module constants and the function's
+docstring).
+
+Every size below is the author's default, of plausible size, not a value
+measured on the real cells; :class:`Nuisance` collects those to be replaced
+by values measured on the real cells.
+"""
+
+from __future__ import annotations
+
+import zlib
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+import pandas as pd
+from scipy import sparse
+from scipy.special import ndtr
+
+from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_float64
+from continuum_swr_replay.analysis.regression.terms import term_name
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+from .. import series_form as sf
+from . import mpfc_rows as mr
+from . import mpfc_series as ms
+
+__all__ = [
+    "ARRIVAL_TAU_S",
+    "LEAVING_TAU_S",
+    "MAX_COUNT",
+    "Nuisance",
+    "OVERLAP_RULE",
+    "OwnHistoryShape",
+    "PlantedDay",
+    "PlantedResponse",
+    "REWARD_CURVE_TAU_S",
+    "ResponseCells",
+    "SCENARIOS",
+    "STRONG_OWN_HISTORY",
+    "Scenario",
+    "SimulatedDay",
+    "TruthTables",
+    "draw_response",
+    "forward_counts",
+    "log_rate_without_history",
+    "own_history_lags",
+    "plant_day",
+    "poisson_quantile",
+    "spike_uniforms",
+    "truth_table",
+]
+
+# --- The planted shapes -----------------------------------------------------------------
+
+#: The arrival shape ``g_arr(t) = exp(-t / tau)`` (s): a cell's firing changes
+#: most just after the first poke-in.
+ARRIVAL_TAU_S = 2.0
+#: The reward-effect shape ``g_rc(t) = exp(-t / tau)`` over time since arrival
+#: (s), on the rows with ``rew`` 1.
+REWARD_CURVE_TAU_S = 3.0
+#: The leaving shape ``g_leave(t) = exp(-t / tau)`` over time until the final
+#: poke-out (s).
+LEAVING_TAU_S = 0.5
+
+#: How the responses to overlapping events combine (a default): they add on
+#: the log scale, the model's own rule.
+OVERLAP_RULE = "the responses of overlapping events add on the log scale"
+
+#: The largest count of a row: a uniform above the Poisson CDF there gives
+#: this count (counted, :attr:`SimulatedDay.n_at_max_count`).
+MAX_COUNT = 15
+
+
+def _clamped(clock: str, t: np.ndarray) -> np.ndarray:
+    lo, hi, _ = sf.CLOCK_BASES[clock]
+    return np.clip(np.asarray(t, dtype=float), lo, hi)
+
+
+def _arrival_shape(t: np.ndarray) -> np.ndarray:
+    return np.exp(-_clamped(sf.ARRIVAL, t) / ARRIVAL_TAU_S)
+
+
+def _reward_shape(t: np.ndarray) -> np.ndarray:
+    return np.exp(-_clamped(sf.ARRIVAL, t) / REWARD_CURVE_TAU_S)
+
+
+def _leaving_shape(t: np.ndarray) -> np.ndarray:
+    return np.exp(-_clamped(sf.LEAVING, t) / LEAVING_TAU_S)
+
+
+@dataclass(frozen=True)
+class OwnHistoryShape:
+    """The own-history curve: the log rate ratio of a row with one earlier
+    spike of the cell at ``lag`` (s) against a row with none within 150 ms.
+
+    ``h(lag) = refractory_size exp(-lag / refractory_tau_s)
+    + burst_size exp(-(lag - burst_peak_s)^2 / (2 burst_width_s^2))``, and
+    minus infinity (no spike) at lags up to ``hard_refractory_s``. The
+    defaults are the author's (a soft refractory dip, no burst, no hard
+    refractory period), to be replaced by a shape measured on the real cells.
+    """
+
+    refractory_size: float = -3.0
+    refractory_tau_s: float = 0.004
+    burst_size: float = 0.0
+    burst_peak_s: float = 0.008
+    burst_width_s: float = 0.003
+    hard_refractory_s: float = 0.0
+
+    def __call__(self, lag: np.ndarray) -> np.ndarray:
+        """``h`` at the lags (s), shape of ``lag``; ``-inf`` within the hard
+        refractory period."""
+        lag = np.asarray(lag, dtype=float)
+        out = self.refractory_size * np.exp(-lag / self.refractory_tau_s)
+        if self.burst_size:
+            out = out + self.burst_size * np.exp(
+                -0.5 * ((lag - self.burst_peak_s) / self.burst_width_s) ** 2
+            )
+        return np.where(lag <= self.hard_refractory_s + 1e-12, -np.inf, out)
+
+
+#: The strong own history of :data:`SCENARIOS`' ``own_history_only``: a deep,
+#: longer refractory dip and a burst bump at 8 ms.
+STRONG_OWN_HISTORY = OwnHistoryShape(
+    refractory_size=-5.0, refractory_tau_s=0.006, burst_size=1.5
+)
+
+
+@dataclass(frozen=True)
+class Nuisance:
+    """How the planted cells vary, the values to be replaced by those measured
+    on the real cells (every value here is the author's default).
+
+    Attributes
+    ----------
+    median_rate_hz, rate_log_sd : float
+        A cell's rate (Hz) is log-normal: median 5 Hz, log SD 1.
+    epoch_log_sd : float
+        Each epoch's log rate differs from the cell's by a Normal draw of this
+        SD (0.2).
+    own_history : callable or None
+        The own-history curve ``h(lag)`` of every cell
+        (:class:`OwnHistoryShape`); None for none.
+    share_responding : float
+        The probability that a cell responds to a planted response (0.3),
+        drawn for each cell and response.
+    response_median, response_log_sd : float
+        The size of a response at its peak (absolute log rate ratio) is
+        log-normal: median 0.5, log SD 0.5; its sign is + or - with
+        probability 1/2.
+    peak_range_s, width_range_s : tuple of float
+        A response's peak lag (s, uniform in -50 to 100 ms) and width (its SD,
+        s, uniform in 15 to 40 ms): the bump is near zero at +/-250 ms, where
+        the kernel is held at zero.
+    weight_median : mapping of str to float
+        A weighted response's median size per raw unit of the weight: ``cur``
+        (a share, 0 to 1) 0.8, ``len`` (log duration) 0.5, ``rew`` (0/1) 0.5.
+    visit_sd : mapping of str to float
+        The SD over cells of each base amplitude (log rate ratio): the
+        arrival shape 0.3, ``rew`` 0.3, the reward-effect shape 0.2, the
+        leaving shape 0.2, each well's level 0.15.
+    """
+
+    median_rate_hz: float = 5.0
+    rate_log_sd: float = 1.0
+    epoch_log_sd: float = 0.2
+    own_history: Callable[[np.ndarray], np.ndarray] | None = field(
+        default_factory=OwnHistoryShape
+    )
+    share_responding: float = 0.3
+    response_median: float = 0.5
+    response_log_sd: float = 0.5
+    peak_range_s: tuple[float, float] = (-0.05, 0.10)
+    width_range_s: tuple[float, float] = (0.015, 0.04)
+    weight_median: Mapping[str, float] = field(
+        default_factory=lambda: {"cur": 0.8, "len": 0.5, "rew": 0.5}
+    )
+    visit_sd: Mapping[str, float] = field(
+        default_factory=lambda: {
+            "arrival": 0.3,
+            "rew": 0.3,
+            "reward_curve": 0.2,
+            "leaving": 0.2,
+            "well": 0.15,
+        }
+    )
+
+
+# --- The scenarios ----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PlantedResponse:
+    """A response planted on an event set, optionally weighted.
+
+    Attributes
+    ----------
+    event_set : str
+        One of ``mpfc_rows.EVENT_SETS``.
+    weight : str or None
+        One of ``mpfc_series.WEIGHTS``.
+    width_range_s : tuple of float or None
+        The widths (s) of this response's bumps; None for the nuisance's.
+    """
+
+    event_set: str
+    weight: str | None = None
+    width_range_s: tuple[float, float] | None = None
+
+    def __post_init__(self) -> None:
+        ms.KernelTerm(self.event_set, self.weight)  # checks both
+
+    @property
+    def term(self) -> ms.KernelTerm:
+        """The model's kernel on the same events and weight."""
+        return ms.KernelTerm(self.event_set, self.weight)
+
+    @property
+    def key(self) -> str:
+        """The model's term key of that kernel."""
+        return ms.kernel_key(self.event_set, self.weight)
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """One scenario: the base and own history (always planted) and the
+    responses.
+
+    Attributes
+    ----------
+    tests : str
+        What it tests.
+    failure : str
+        What would count as a failure.
+    responses : tuple of PlantedResponse
+    visit_scale : float
+        Multiplies every base amplitude's SD.
+    own_history : callable or None
+        The own-history curve in place of the nuisance's; None to keep it.
+    rate_range_hz : tuple of float or None
+        Cell rates log-uniform over this range (Hz) in place of the
+        nuisance's log-normal.
+    """
+
+    tests: str
+    failure: str
+    responses: tuple[PlantedResponse, ...] = ()
+    visit_scale: float = 1.0
+    own_history: Callable[[np.ndarray], np.ndarray] | None = None
+    rate_range_hz: tuple[float, float] | None = None
+
+    def __post_init__(self) -> None:
+        keys = [(r.event_set, r.weight) for r in self.responses]
+        if len(set(keys)) != len(keys):
+            raise ValueError("a response is planted twice")
+
+
+def _both(weight: str | None) -> tuple[PlantedResponse, ...]:
+    return PlantedResponse("E_swr", weight), PlantedResponse("E_noswr", weight)
+
+
+#: The scenarios, by name.
+SCENARIOS: dict[str, Scenario] = {
+    "nothing": Scenario(
+        "the false-positive rate: the cells' baselines, the visit terms and the "
+        "own history only, no response to any event",
+        "a kernel's band excludes zero for more cells than its level allows; "
+        "a held-out comparison favors a model with a kernel",
+    ),
+    "every_effect": Scenario(
+        "recovery with every term of the joint model planted: responses to SWR "
+        "and No SWR events (drawn apart, so they differ), to LFP-only SWRs, and "
+        "the three weights on both kinds",
+        "a kernel's band misses the truth for more cells than its level "
+        "allows; the kernel difference is not recovered",
+        (
+            *_both(None),
+            PlantedResponse("E_lfp_only"),
+            *_both("cur"),
+            *_both("len"),
+            *_both("rew"),
+        ),
+    ),
+    "swr_only": Scenario(
+        "a response to SWR events alone: does the No SWR kernel, or the "
+        "LFP-only kernel, take a part of it?",
+        "the No SWR or the LFP-only kernel called a response above its "
+        "false-positive rate",
+        (PlantedResponse("E_swr"),),
+    ),
+    "noswr_only": Scenario(
+        "a response to No SWR events alone: does the SWR kernel take a part of it?",
+        "the SWR kernel called a response above its false-positive rate",
+        (PlantedResponse("E_noswr"),),
+    ),
+    "lfp_only_only": Scenario(
+        "a response to the LFP's SWRs with no non-local event alone: do the "
+        "non-local kernels take a part of it?",
+        "an SWR or No SWR kernel called a response above its false-positive rate",
+        (PlantedResponse("E_lfp_only"),),
+    ),
+    "content_only": Scenario(
+        "the response changes with the event's share on the current arm alone "
+        "(zero at the mean share): do the length or reward weights take it?",
+        "a length or reward weighted kernel called above its false-positive "
+        "rate, or the content one not recovered",
+        _both("cur"),
+    ),
+    "length_only": Scenario(
+        "the response changes with the event's length alone: do the content "
+        "or reward weights take it?",
+        "a content or reward weighted kernel called above its false-positive rate",
+        _both("len"),
+    ),
+    "reward_only": Scenario(
+        "the response changes with reward on the visit alone: do the content "
+        "or length weights, or the base's reward terms, take it?",
+        "a content or length weighted kernel called above its false-positive rate",
+        _both("rew"),
+    ),
+    "lfp_truth": Scenario(
+        "one response on every SWR of the LFP, at the ripple's start, and on "
+        "nothing else: the held-out comparison of Q-event against Q-lfp must "
+        "favor Q-lfp, and Q-lfp-start must beat Q-kinds",
+        "Q-event preferred to Q-lfp, or Q-kinds to Q-lfp-start, on held-out data",
+        (PlantedResponse("E_lfp"),),
+    ),
+    "nonlocal_truth": Scenario(
+        "the mirror: one response on every non-local event at its own start: "
+        "Q-event must beat Q-lfp, Q-kinds must beat Q-lfp-start, and the two "
+        "kinds' kernels must agree",
+        "Q-lfp preferred to Q-event on held-out data, or the kind difference "
+        "called above its false-positive rate",
+        (PlantedResponse("E_nonlocal"),),
+    ),
+    "slow_visit_only": Scenario(
+        "a strong arrival curve and reward effect (the base three times its "
+        "spread) and no event response: how much of it does a kernel take on "
+        "the session-only base, against the full base?",
+        "a kernel on the full base called above its false-positive rate",
+        visit_scale=3.0,
+    ),
+    "own_history_only": Scenario(
+        "strong refractoriness and bursting and no event response: how much "
+        "of it does a kernel take without the own history (B0, B5), against "
+        "the full base?",
+        "a kernel on the full base called above its false-positive rate",
+        own_history=STRONG_OWN_HISTORY,
+    ),
+    "outside_basis": Scenario(
+        "a response to SWR events 3 to 8 ms wide, sharper than the kernel's "
+        "knots (every 50 ms) can follow: the bias of the kernel's peak and of "
+        "its time",
+        "a peak of the wrong sign, or a peak time off by more than a knot spacing",
+        (PlantedResponse("E_swr", width_range_s=(0.003, 0.008)),),
+    ),
+    "low_rate": Scenario(
+        "cells at 0.1 to 1 Hz with responses to both kinds: do the fits end "
+        "with a finite maximum, are the curves shrunk toward zero rather than "
+        "given the wrong sign, does the false-positive rate hold?",
+        "fits not kept; a peak of the wrong sign more often than the "
+        "false-positive rate; a kernel with nothing planted called above it",
+        _both(None),
+        rate_range_hz=(0.1, 1.0),
+    ),
+}
+
+# --- The planted day ----------------------------------------------------------------------
+
+
+def _hash(*parts: object) -> int:
+    return zlib.crc32("/".join(str(p) for p in parts).encode())
+
+
+def _rng(seed: int, day: tuple[str, str], cell: int, *purpose: object):
+    """The stream of one data set, day, cell and purpose (not the scenario)."""
+    return np.random.default_rng([int(seed), _hash(*day), int(cell), _hash(*purpose)])
+
+
+def spike_uniforms(
+    seed: int, day: tuple[str, str], cell: int, n_rows: int
+) -> np.ndarray:
+    """The uniforms a cell's counts are drawn from, one per row, shape
+    ``(n_rows,)``: the cell's stream of the data set and day (drawn in
+    blocks of rows by :func:`draw_response`, the same numbers)."""
+    return _rng(seed, day, cell, "spikes").random(n_rows)
+
+
+@dataclass(frozen=True)
+class ResponseCells:
+    """One planted response's bump in each cell.
+
+    Attributes
+    ----------
+    size : np.ndarray, shape (n_cells,)
+        At the peak (log rate ratio; per raw unit of the weight for a weighted
+        response); 0 for a cell that does not respond.
+    peak_s, width_s : np.ndarray, shape (n_cells,)
+    """
+
+    size: np.ndarray
+    peak_s: np.ndarray
+    width_s: np.ndarray
+
+    def __call__(self, lag: np.ndarray, cells: np.ndarray | None = None) -> np.ndarray:
+        """The bumps at the lags (s) of the cells (positions), shape
+        ``(n_lags, n_cells)``."""
+        cells = np.arange(self.size.size) if cells is None else np.asarray(cells)
+        lag = np.asarray(lag, dtype=float)[:, None]
+        z = (lag - self.peak_s[cells]) / self.width_s[cells]
+        return self.size[cells] * np.exp(-0.5 * z**2)
+
+
+@dataclass(frozen=True)
+class PlantedDay:
+    """A scenario's planted truth on one day (:func:`plant_day`).
+
+    Attributes
+    ----------
+    day : tuple of str
+        ``(animal, session_date)``.
+    scenario : Scenario
+    seed : int
+    cell_ids : np.ndarray of int, shape (n_cells,)
+        ``mpfc_rows.CELL``, in the day's order.
+    sessions : list of tuple
+        The day's epochs, in the order of their rows.
+    log_rate_hz : np.ndarray, shape (n_cells, n_epochs)
+        Each cell's log rate (Hz) in each epoch with every other term zero.
+    visit : dict of str to np.ndarray
+        ``"arrival"``, ``"rew"``, ``"reward_curve"``, ``"leaving"``: shape
+        ``(n_cells,)``; ``"well"``: shape ``(n_cells, 6)`` (well 0 to 5).
+    responses : dict of PlantedResponse to ResponseCells
+    own_history : callable or None
+    weight_means : dict of PlantedResponse to float
+        A weighted response's centering constant (NaN for none).
+    """
+
+    day: tuple[str, str]
+    scenario: Scenario
+    seed: int
+    cell_ids: np.ndarray
+    sessions: list[tuple]
+    log_rate_hz: np.ndarray
+    visit: dict[str, np.ndarray]
+    responses: dict[PlantedResponse, ResponseCells]
+    own_history: Callable[[np.ndarray], np.ndarray] | None
+    weight_means: dict[PlantedResponse, float]
+
+
+def _day_key(rows: pd.DataFrame) -> tuple[str, str]:
+    days = rows[["animal", "session_date"]].astype(str).drop_duplicates()
+    if len(days) != 1:
+        raise ValueError(f"the rows of one recording day, not {len(days)}")
+    return tuple(days.iloc[0])
+
+
+def _sessions(rows: pd.DataFrame) -> tuple[list[tuple], np.ndarray]:
+    """The epochs in the order of their rows and each row's epoch index."""
+    codes, uniques = pd.factorize(
+        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
+    )
+    return [tuple(u) for u in uniques], codes.astype(np.int64)
+
+
+def _weights(
+    events: pd.DataFrame, response: PlantedResponse
+) -> tuple[np.ndarray, float]:
+    """Each event's ``w_e`` and the centering constant, as
+    ``mpfc_series.kernel_columns`` centers a weighted kernel."""
+    start = events[response.term.start_column].to_numpy(dtype=float)
+    if response.weight is None:
+        return np.where(np.isfinite(start), 1.0, 0.0), np.nan
+    m = pd.to_numeric(events[response.weight], errors="coerce").to_numpy(dtype=float)
+    use = np.isfinite(start) & np.isfinite(m)
+    if not use.any():
+        return np.zeros(len(events)), np.nan
+    mean = float(np.mean(m[use]))
+    if np.ptp(m[use]) == 0:
+        return np.zeros(len(events)), mean
+    return np.where(use, m - mean, 0.0), mean
+
+
+def plant_day(
+    day: mr.DayRows,
+    scenario: Scenario | str,
+    *,
+    seed: int,
+    nuisance: Nuisance | None = None,
+) -> PlantedDay:
+    """Draw the planted parameters of each cell of a day.
+
+    Parameters
+    ----------
+    day : mpfc_rows.DayRows
+    scenario : Scenario or str
+    seed : int
+        The data set's seed.
+    nuisance : Nuisance, optional
+        The defaults when None.
+
+    Returns
+    -------
+    PlantedDay
+    """
+    scenario = SCENARIOS[scenario] if isinstance(scenario, str) else scenario
+    nuisance = Nuisance() if nuisance is None else nuisance
+    key = _day_key(day.rows)
+    sessions, _ = _sessions(day.rows)
+    cell_ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
+    n, n_epochs = cell_ids.size, len(sessions)
+    log_rate = np.zeros((n, n_epochs))
+    visit = {k: np.zeros(n) for k in ("arrival", "rew", "reward_curve", "leaving")}
+    visit["well"] = np.zeros((n, len(ms.WELLS)))
+    for b, cell in enumerate(cell_ids.tolist()):
+        rng = _rng(seed, key, cell, "rate")
+        z, z_epoch = rng.standard_normal(), rng.standard_normal(n_epochs)
+        if scenario.rate_range_hz is None:
+            base = np.log(nuisance.median_rate_hz) + nuisance.rate_log_sd * z
+        else:
+            lo, hi = np.log(scenario.rate_range_hz)
+            base = lo + (hi - lo) * float(ndtr(z))
+        log_rate[b] = base + nuisance.epoch_log_sd * z_epoch
+        rng = _rng(seed, key, cell, "visit")
+        for name in ("arrival", "rew", "reward_curve", "leaving"):
+            sd = nuisance.visit_sd[name] * scenario.visit_scale
+            visit[name][b] = sd * rng.standard_normal()
+        sd = nuisance.visit_sd["well"] * scenario.visit_scale
+        visit["well"][b] = sd * rng.standard_normal(len(ms.WELLS))
+    responses: dict[PlantedResponse, ResponseCells] = {}
+    weight_means: dict[PlantedResponse, float] = {}
+    for response in scenario.responses:
+        size, peak, width = np.zeros(n), np.zeros(n), np.zeros(n)
+        median = (
+            nuisance.response_median
+            if response.weight is None
+            else nuisance.weight_median[response.weight]
+        )
+        widths = response.width_range_s or nuisance.width_range_s
+        for b, cell in enumerate(cell_ids.tolist()):
+            rng = _rng(seed, key, cell, "response", response.event_set, response.weight)
+            u_resp, u_sign, z_size, u_peak, u_width = (
+                rng.random(),
+                rng.random(),
+                rng.standard_normal(),
+                rng.random(),
+                rng.random(),
+            )
+            responds = u_resp < nuisance.share_responding
+            sign = 1.0 if u_sign < 0.5 else -1.0
+            magnitude = median * np.exp(nuisance.response_log_sd * z_size)
+            size[b] = sign * magnitude if responds else 0.0
+            peak[b] = (
+                nuisance.peak_range_s[0] + u_peak * np.diff(nuisance.peak_range_s)[0]
+            )
+            width[b] = widths[0] + u_width * (widths[1] - widths[0])
+        responses[response] = ResponseCells(size, peak, width)
+        weight_means[response] = _weights(day.events[response.event_set], response)[1]
+    own = (
+        scenario.own_history
+        if scenario.own_history is not None
+        else nuisance.own_history
+    )
+    return PlantedDay(
+        day=key,
+        scenario=scenario,
+        seed=int(seed),
+        cell_ids=cell_ids,
+        sessions=sessions,
+        log_rate_hz=log_rate,
+        visit=visit,
+        responses=responses,
+        own_history=own,
+        weight_means=weight_means,
+    )
+
+
+# --- The rate without the own history --------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Pairs:
+    """A response's (row, event) pairs within the half-width, sorted by row:
+    the row, the lag (s) and ``w_e``."""
+
+    row: np.ndarray
+    lag: np.ndarray
+    weight: np.ndarray
+
+
+def _pairs(
+    rows: pd.DataFrame, events: pd.DataFrame, response: PlantedResponse
+) -> _Pairs:
+    """The (row, event) pairs of a response: the events of the row's epoch
+    whose start lies strictly within the kernel's half-width of the row's
+    center (``mpfc_series.kernel_columns``' reach)."""
+    center = (
+        rows["bin_start_s"].to_numpy(dtype=float)
+        + rows["bin_end_s"].to_numpy(dtype=float)
+    ) / 2
+    sessions, codes = _sessions(rows)
+    start = events[response.term.start_column].to_numpy(dtype=float)
+    w, _ = _weights(events, response)
+    event_codes = pd.MultiIndex.from_frame(events[list(SESSION_COLUMNS)].astype(str))
+    position = {s: i for i, s in enumerate(sessions)}
+    h = ms.KERNEL_HALF_WIDTH_S
+    out_row, out_lag, out_w = [], [], []
+    for i in range(len(sessions)):
+        where = np.flatnonzero(codes == i)
+        t = center[where]
+        if np.any(np.diff(t) <= 0):
+            raise ValueError("an epoch's rows are not in time order")
+        mine = np.array([position.get(tuple(e)) == i for e in event_codes], dtype=bool)
+        mine &= np.isfinite(start) & (w != 0)
+        e = np.flatnonzero(mine)
+        lo = np.searchsorted(t, start[e] - h, side="right")
+        hi = np.searchsorted(t, start[e] + h, side="left")
+        width = hi - lo
+        k = np.arange(width.sum()) - np.repeat(np.cumsum(width) - width, width)
+        local = np.repeat(lo, width) + k
+        event = np.repeat(e, width)
+        out_row.append(where[local])
+        out_lag.append(t[local] - start[event])
+        out_w.append(w[event])
+    row = np.concatenate(out_row) if out_row else np.zeros(0, dtype=np.int64)
+    lag = np.concatenate(out_lag) if out_lag else np.zeros(0)
+    weight = np.concatenate(out_w) if out_w else np.zeros(0)
+    order = np.argsort(row, kind="stable")
+    return _Pairs(row[order].astype(np.int64), lag[order], weight[order])
+
+
+@dataclass
+class _DayInputs:
+    """What the rate of every cell of a day reads, made once."""
+
+    offset: np.ndarray
+    epoch: np.ndarray
+    arrival: np.ndarray
+    rew: np.ndarray
+    reward_curve: np.ndarray
+    leaving: np.ndarray
+    well: np.ndarray
+    pairs: dict[PlantedResponse, _Pairs]
+
+
+def _day_inputs(day: mr.DayRows, planted: PlantedDay) -> _DayInputs:
+    rows = day.rows
+    sessions, epoch = _sessions(rows)
+    if sessions != planted.sessions:
+        raise ValueError("the planted day is of other epochs")
+    t_arr = rows[sf.ARRIVAL].to_numpy(dtype=float)
+    rew = rows[sf.REWARD].to_numpy(dtype=float)
+    well = rows[sf.WELL].to_numpy(dtype=float)
+    if not np.isin(well, ms.WELLS).all():
+        raise ValueError("a row's well is not one of the six")
+    return _DayInputs(
+        offset=np.log((rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)),
+        epoch=epoch,
+        arrival=_arrival_shape(t_arr),
+        rew=rew,
+        reward_curve=rew * _reward_shape(t_arr),
+        leaving=_leaving_shape(rows[sf.LEAVING].to_numpy(dtype=float)),
+        well=well.astype(np.int64),
+        pairs={
+            r: _pairs(rows, day.events[r.event_set], r)
+            for r in planted.scenario.responses
+        },
+    )
+
+
+def _log_rate_block(
+    inputs: _DayInputs, planted: PlantedDay, cells: np.ndarray, start: int, stop: int
+) -> np.ndarray:
+    """The log expected count without the own history of the cells
+    (positions) on the rows ``start:stop``, shape ``(stop - start, n)``."""
+    v = planted.visit
+    rows = slice(start, stop)
+    out = (
+        inputs.offset[rows, None] + planted.log_rate_hz[cells][:, inputs.epoch[rows]].T
+    )
+    out += inputs.arrival[rows, None] * v["arrival"][cells]
+    out += inputs.rew[rows, None] * v["rew"][cells]
+    out += inputs.reward_curve[rows, None] * v["reward_curve"][cells]
+    out += inputs.leaving[rows, None] * v["leaving"][cells]
+    out += v["well"][cells][:, inputs.well[rows]].T
+    for response, pairs in inputs.pairs.items():
+        bumps = planted.responses[response]
+        responding = np.flatnonzero(bumps.size[cells] != 0)
+        if not responding.size:
+            continue
+        p0, p1 = np.searchsorted(pairs.row, [start, stop])
+        if p1 == p0:
+            continue
+        values = bumps(pairs.lag[p0:p1], cells[responding]) * pairs.weight[p0:p1, None]
+        scatter = sparse.csr_matrix(
+            (np.ones(p1 - p0), (pairs.row[p0:p1] - start, np.arange(p1 - p0))),
+            shape=(stop - start, p1 - p0),
+        )
+        out[:, responding] += scatter @ values
+    return out
+
+
+def log_rate_without_history(
+    day: mr.DayRows, planted: PlantedDay, cells: Sequence[int] | None = None
+) -> np.ndarray:
+    """The planted log expected count of each row (log rate per second plus
+    the log of the row's length) without the own history.
+
+    Parameters
+    ----------
+    day : mpfc_rows.DayRows
+    planted : PlantedDay
+        Of the same day.
+    cells : sequence of int, optional
+        Positions among the day's cells; all when None.
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows, n_cells)
+    """
+    cells = np.arange(planted.cell_ids.size) if cells is None else np.asarray(cells)
+    inputs = _day_inputs(day, planted)
+    return _log_rate_block(inputs, planted, cells, 0, len(day.rows))
+
+
+# --- The forward draw ---------------------------------------------------------------------
+
+
+def poisson_quantile(
+    u: np.ndarray, mu: np.ndarray, max_count: int = MAX_COUNT
+) -> np.ndarray:
+    """The Poisson quantile of ``u`` at mean ``mu``: the number of ``k`` in
+    ``0 .. max_count - 1`` whose CDF is below ``u`` (the count, capped at
+    ``max_count``). Broadcasts; integer counts."""
+    u, mu = np.broadcast_arrays(np.asarray(u, dtype=float), np.asarray(mu, dtype=float))
+    p = np.exp(-mu)
+    cdf = p.copy()
+    out = np.zeros(u.shape, dtype=np.int64)
+    for k in range(max_count):
+        out += u > cdf
+        p = p * mu / (k + 1)
+        cdf = cdf + p
+    return out
+
+
+def own_history_lags(rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """The lags (s) of the own history and where each row's piece starts,
+    from ``mpfc_series.OwnHistory`` (the model's own rule).
+
+    Returns
+    -------
+    lags : np.ndarray, shape (n_lags,)
+        ``k * step`` for ``k`` = 1 to ``OwnHistory.n_lags``.
+    new_piece : np.ndarray of bool, shape (n_rows,)
+        True on the first row of a piece: no earlier row's spike reaches it.
+    """
+    own = ms.OwnHistory(rows, np.zeros((len(rows), 0), dtype=np.uint8))
+    new_piece = np.ones(len(rows), dtype=bool)
+    new_piece[1:] = own.piece[1:] != own.piece[:-1]
+    return np.arange(1, own.n_lags + 1) * own.step, new_piece
+
+
+@float64_kernel(static_argnames=("n_hard", "bernoulli", "max_count", "keep_history"))
+def _scan(buffer, eta, u, new, history, *, n_hard, bernoulli, max_count, keep_history):
+    """The rows of a chunk of cells in order: ``buffer`` (n_lags, n_cells),
+    the counts of the last ``n_lags`` rows (row ``j - 1`` first)."""
+    hard = (jnp.arange(history.shape[0]) < n_hard)[:, None]
+
+    def step(buf, x):
+        e, uu, starts = x
+        buf = jnp.where(starts, 0.0, buf)
+        hist = history @ buf
+        mu = jnp.exp(e + hist)
+        if n_hard:
+            mu = jnp.where(jnp.any(hard & (buf > 0), axis=0), 0.0, mu)
+        if bernoulli:
+            y = (uu > jnp.exp(-mu)).astype(jnp.float64)
+        else:
+            p = jnp.exp(-mu)
+            cdf = p
+            y = jnp.zeros_like(mu)
+            for k in range(max_count):
+                y = y + (uu > cdf)
+                p = p * mu / (k + 1)
+                cdf = cdf + p
+        buf = jnp.concatenate([y[None], buf[:-1]], axis=0)
+        return buf, ((y, hist) if keep_history else y)
+
+    return jax.lax.scan(step, buffer, (eta, u, new))
+
+
+#: Rows per call of the scan (the last block padded to it): one compiled
+#: program per chunk width.
+_ROW_BLOCK = 1 << 17
+
+
+@in_float64
+def forward_counts(
+    eta: np.ndarray,
+    u: np.ndarray,
+    new_piece: np.ndarray,
+    history: np.ndarray,
+    *,
+    likelihood: str = "poisson",
+    return_history: bool = False,
+    max_count: int = MAX_COUNT,
+) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
+    """Draw counts row by row, the own history read from the drawn counts.
+
+    Row ``j``'s expected count is ``exp(eta[j] + sum_k history[k - 1]
+    y[j - k])`` over ``k`` = 1 to ``n_lags`` with row ``j - k`` in row ``j``'s
+    piece (no earlier row of another piece); a ``-inf`` value of ``history``
+    makes the expected count zero while a spike is at that lag (a hard
+    refractory period, the leading lags only).
+
+    Parameters
+    ----------
+    eta : np.ndarray, shape (n_rows, n_cells)
+        The log expected count without the own history.
+    u : np.ndarray, shape (n_rows, n_cells)
+        The uniforms.
+    new_piece : np.ndarray of bool, shape (n_rows,)
+    history : np.ndarray, shape (n_lags,)
+        ``h`` at lag ``k`` rows, ``k`` = 1 to ``n_lags``.
+    likelihood : {"poisson", "bernoulli"}
+    return_history : bool
+        Also return the own-history term of each row (``-inf`` entries of
+        ``history`` read as 0 there).
+    max_count : int
+
+    Returns
+    -------
+    counts : np.ndarray of uint8, shape (n_rows, n_cells)
+    own : np.ndarray, shape (n_rows, n_cells)
+        With ``return_history``.
+    """
+    if likelihood not in ("poisson", "bernoulli"):
+        raise ValueError(f"likelihood must be poisson or bernoulli: {likelihood!r}")
+    eta = np.asarray(eta, dtype=float)
+    u = np.asarray(u, dtype=float)
+    history = np.asarray(history, dtype=float)
+    blocked = np.isneginf(history)
+    n_hard = int(blocked.sum())
+    if n_hard and not blocked[:n_hard].all():
+        raise ValueError("the hard refractory lags must lead the history")
+    finite = np.where(blocked, 0.0, history)
+    n, k = eta.shape
+    counts = np.zeros((n, k), dtype=np.uint8)
+    own = np.zeros((n, k)) if return_history else None
+    buffer = jnp.zeros((history.size, k))
+    for start in range(0, n, _ROW_BLOCK):
+        stop = min(start + _ROW_BLOCK, n)
+        pad = _ROW_BLOCK - (stop - start) if n > _ROW_BLOCK else 0
+        e = np.pad(eta[start:stop], ((0, pad), (0, 0)))
+        uu = np.pad(u[start:stop], ((0, pad), (0, 0)))
+        nw = np.pad(np.asarray(new_piece[start:stop], dtype=bool), (0, pad))
+        buffer, out = _scan(
+            buffer,
+            jnp.asarray(e),
+            jnp.asarray(uu),
+            jnp.asarray(nw),
+            jnp.asarray(finite),
+            n_hard=n_hard,
+            bernoulli=likelihood == "bernoulli",
+            max_count=max_count,
+            keep_history=return_history,
+        )
+        y = out[0] if return_history else out
+        counts[start:stop] = np.asarray(y)[: stop - start].astype(np.uint8)
+        if return_history:
+            own[start:stop] = np.asarray(out[1])[: stop - start]
+    return (counts, own) if return_history else counts
+
+
+@dataclass(frozen=True)
+class SimulatedDay:
+    """A drawn day (:func:`draw_response`).
+
+    Attributes
+    ----------
+    day : mpfc_rows.DayRows
+        The real rows and events with the drawn counts; ``cells``'
+        ``n_spikes_day`` the drawn spikes on the rows.
+    planted : PlantedDay
+    likelihood : str
+    n_at_max_count : int
+        Row-cell counts at :data:`MAX_COUNT` (the quantile capped there).
+    own_history : np.ndarray or None, shape (n_rows, n_cells)
+        Each row's own-history term (with ``return_history``).
+    """
+
+    day: mr.DayRows
+    planted: PlantedDay
+    likelihood: str
+    n_at_max_count: int
+    own_history: np.ndarray | None = None
+
+
+def _history_values(
+    own: Callable[[np.ndarray], np.ndarray] | None, lags: np.ndarray
+) -> np.ndarray:
+    if own is None:
+        return np.zeros(lags.size)
+    return np.asarray(own(lags), dtype=float)
+
+
+def draw_response(
+    day: mr.DayRows,
+    scenario: Scenario | str,
+    *,
+    seed: int,
+    nuisance: Nuisance | None = None,
+    likelihood: str = "poisson",
+    cell_chunk: int = 128,
+    n_threads: int = 1,
+    return_history: bool = False,
+) -> SimulatedDay:
+    """Draw every cell's spikes on a day's rows from a scenario's planted truth.
+
+    Parameters
+    ----------
+    day : mpfc_rows.DayRows
+        The real rows and event sets; its counts are not read.
+    scenario : Scenario or str
+    seed : int
+        The data set's seed.
+    nuisance : Nuisance, optional
+    likelihood : {"poisson", "bernoulli"}
+        Poisson counts per row (the model's likelihood), or at most one
+        spike per row.
+    cell_chunk : int
+        Cells drawn together (128 was the fastest per cell on the CPU).
+    n_threads : int
+        Chunks drawn at once.
+    return_history : bool
+        Keep each row's own-history term.
+
+    Returns
+    -------
+    SimulatedDay
+    """
+    planted = plant_day(day, scenario, seed=seed, nuisance=nuisance)
+    inputs = _day_inputs(day, planted)
+    n_rows, n_cells = len(day.rows), planted.cell_ids.size
+    lags, new_piece = own_history_lags(day.rows)
+    history = _history_values(planted.own_history, lags)
+    forward = bool(np.any(history != 0))
+    counts = np.zeros((n_rows, n_cells), dtype=np.uint8)
+    own = np.zeros((n_rows, n_cells)) if return_history else None
+
+    def chunk(cells: np.ndarray) -> int:
+        eta = _log_rate_block(inputs, planted, cells, 0, n_rows)
+        u = np.column_stack(
+            [
+                spike_uniforms(seed, planted.day, int(planted.cell_ids[b]), n_rows)
+                for b in cells
+            ]
+        )
+        if forward:
+            out = forward_counts(
+                eta,
+                u,
+                new_piece,
+                history,
+                likelihood=likelihood,
+                return_history=return_history,
+            )
+            y, hist = out if return_history else (out, None)
+        else:
+            mu = np.exp(eta)
+            y = (
+                poisson_quantile(u, mu)
+                if likelihood == "poisson"
+                else (u > np.exp(-mu)).astype(np.int64)
+            ).astype(np.uint8)
+            hist = np.zeros_like(eta) if return_history else None
+        counts[:, cells] = y
+        if return_history:
+            own[:, cells] = hist
+        return int((y == MAX_COUNT).sum())
+
+    chunks = [
+        np.arange(i, min(i + cell_chunk, n_cells))
+        for i in range(0, n_cells, cell_chunk)
+    ]
+    if n_threads > 1:
+        with ThreadPoolExecutor(n_threads) as pool:
+            at_max = sum(pool.map(chunk, chunks))
+    else:
+        at_max = sum(chunk(c) for c in chunks)
+    cells = day.cells.copy()
+    cells["n_spikes_day"] = counts.sum(axis=0, dtype=np.int64)
+    drawn = mr.DayRows(
+        cells=cells,
+        rows=day.rows,
+        counts=counts,
+        events=day.events,
+        left_out=day.left_out,
+        event_counts=day.event_counts,
+    )
+    return SimulatedDay(drawn, planted, likelihood, at_max, own)
+
+
+# --- The truth ---------------------------------------------------------------------------
+
+#: The physical events of each set: an SWR-overlapping non-local event with
+#: its ripple (``swr``), a non-local event with no SWR (``noswr``), an SWR of
+#: the LFP with no non-local event (``lfp_only``). Two sets share events when
+#: their atoms meet.
+_ATOMS: dict[str, frozenset[str]] = {
+    "E_nonlocal": frozenset({"swr", "noswr"}),
+    "E_swr": frozenset({"swr"}),
+    "E_swr@lfp": frozenset({"swr"}),
+    "E_noswr": frozenset({"noswr"}),
+    "E_lfp": frozenset({"swr", "lfp_only"}),
+    "E_lfp_only": frozenset({"lfp_only"}),
+}
+
+#: The column ``truth_of`` of :func:`truth_table`.
+TRUTH_OF = (
+    "the planted log rate of the day's rows, read as the model reads the term: "
+    "a kernel at a lag is the planted response on its set (on E_swr and E_noswr "
+    "each for one planted on E_nonlocal), per raw unit of the centered weight "
+    "for a weighted kernel; a clock curve is the planted shape times the cell's "
+    "amplitude less its mean over the day's rows; the reward effect is rew plus "
+    "its curve; a well level is less the mean of the day's wells"
+)
+
+
+@dataclass(frozen=True)
+class TruthTables:
+    """The truth of a planted day (:func:`truth_table`).
+
+    Attributes
+    ----------
+    readings : pd.DataFrame
+        One row per model, cell, reading, term and point.
+    cells : pd.DataFrame
+        One row per model, kernel (or kernel difference) and cell: whether
+        the cell truly responds, its peak time and sign.
+    population : pd.DataFrame
+        One row per model, kernel, statistic and point: the mean and the SD
+        over the day's cells of the truth at each lag, and the share of
+        cells that respond.
+    """
+
+    readings: pd.DataFrame
+    cells: pd.DataFrame
+    population: pd.DataFrame
+
+
+def _unweighted_kernels(model: ms.MpfcModel) -> set[str]:
+    return {
+        p.event_set
+        for key in model.terms
+        for p in ms.TERMS[key].build(sf.VisitRateSettings())
+        if isinstance(p, ms.KernelTerm) and p.weight is None
+    }
+
+
+def _representable(event_set: str, kernels: set[str]) -> bool:
+    """A response planted on the set is a sum of the model's kernels."""
+    return event_set in kernels or (
+        event_set == "E_nonlocal" and {"E_swr", "E_noswr"} <= kernels
+    )
+
+
+def _planted_keys(planted: PlantedDay) -> list[tuple[str, Callable[[set, set], bool]]]:
+    """Each planted term with the test that a model holds it (its unweighted
+    kernel sets, its term keys)."""
+    out: list[tuple[str, Callable]] = [(ms.SESSION_KEY, lambda k, t: True)]
+    v = planted.visit
+    for key, planted_here in (
+        (ms.ARRIVAL_KEY, v["arrival"]),
+        (ms.REWARD_KEY, v["rew"]),
+        (ms.REWARD_EFFECT_KEY, v["reward_curve"]),
+        (ms.LEAVING_KEY, v["leaving"]),
+        (ms.WELL_KEY, v["well"]),
+    ):
+        if np.any(planted_here != 0):
+            out.append((key, lambda k, t, key=key: key in t))
+    if np.any(_history_values(planted.own_history, ms.OWN_GRID_S) != 0):
+        out.append((ms.OWN_KEY, lambda k, t: ms.OWN_KEY in t))
+    for r, bumps in planted.responses.items():
+        if not np.any(bumps.size != 0):
+            continue
+        if r.weight is None:
+            out.append((r.key, lambda k, t, s=r.event_set: _representable(s, k)))
+        else:
+            out.append((r.key, lambda k, t, key=r.key: key in t))
+    return out
+
+
+def _long(
+    cell_ids: np.ndarray,
+    values: np.ndarray,
+    points: np.ndarray,
+    why: np.ndarray | str,
+    **columns: object,
+) -> pd.DataFrame:
+    """One row per cell and point of ``values`` (n_cells, n_points)."""
+    n_cells, n_points = values.shape
+    why = np.broadcast_to(np.asarray(why, dtype=object), values.shape)
+    return pd.DataFrame(
+        {
+            mr.CELL: np.repeat(cell_ids, n_points),
+            **columns,
+            "point": np.tile(np.asarray(points, dtype=float), n_cells),
+            "truth": values.ravel(),
+            "why_no_truth": why.ravel(),
+        }
+    )
+
+
+def truth_table(
+    day: mr.DayRows,
+    planted: PlantedDay,
+    *,
+    models: Sequence[str | ms.MpfcModel] | None = None,
+    settings: sf.VisitRateSettings | None = None,
+    rows: pd.DataFrame | None = None,
+) -> TruthTables:
+    """The planted truth of every reading of every model, per cell.
+
+    - ``kernel`` (``mpfc_series.kernel_curves``; term the kernel's design
+      name, point the lag on ``KERNEL_GRID_S``): an unweighted kernel's truth
+      is the sum of the planted responses on its set (a response planted on
+      ``E_nonlocal`` is the truth of ``E_swr``'s and ``E_noswr``'s kernels in
+      a model with both); a weighted kernel's is the planted weighted
+      response on its set and weight, per raw unit of the centered weight;
+      zero where nothing is planted. When a response is planted on a set
+      that is no sum of the model's kernels (``E_lfp`` in Q-kinds,
+      ``E_nonlocal`` in Q-lfp), every kernel of the model on a set that
+      shares events with it (:data:`_ATOMS`) has no truth: its estimand
+      mixes the planted response with others. A weighted response missing
+      from a model is an omitted term of mean zero over the set's events: the
+      unweighted kernel's truth stays the planted response at the mean weight.
+    - ``kernel_difference`` (``kernel_difference_curves``, SWR less No SWR):
+      the difference of the two kernels' truths.
+    - ``own_history`` (``own_history_curves``, lags on ``OWN_GRID_S``): the
+      planted ``h``; none within a hard refractory period (minus infinity).
+    - ``clock`` (``clock_curves``; term the curve's name, point s on the
+      clock's grid): a clock curve is the cell's amplitude times the planted
+      shape (flat beyond the basis range) less its mean over the day's rows,
+      the model's centering; ``reward_effect`` is ``rew``'s amplitude plus the
+      reward-effect amplitude times its shape (it does not depend on the
+      centering).
+    - ``simple`` (``simple_values``; term the estimand): ``rew`` is ``rew``'s
+      amplitude plus the reward-effect curve's mean over the rows with
+      ``rew`` 1 (the coefficient beside a curve centered there); a well's
+      level is its planted level less the mean of the levels of the wells
+      with a row.
+
+    ``specified`` is True when the model holds every planted term (the
+    base's, the own history, each response); ``missing_terms`` lists those it
+    lacks: a reading of a model that lacks one has the truth above, the
+    value of the term in the model with every planted term.
+
+    Parameters
+    ----------
+    day : mpfc_rows.DayRows
+    planted : PlantedDay
+        Of the same day (:func:`plant_day` or :attr:`SimulatedDay.planted`).
+    models : sequence, optional
+        Names of ``mpfc_series.MODELS`` or ``VARIANTS``, or models; every one
+        of both when None.
+    settings : VisitRateSettings, optional
+        The clocks' grids; the defaults when None.
+    rows : pd.DataFrame, optional
+        The rows the fit keeps, over which the clock curves are centered
+        (``mpfc_series.PreparedDay.rows`` when an epoch was left out);
+        ``day.rows`` when None.
+
+    Returns
+    -------
+    TruthTables
+    """
+    settings = sf.VisitRateSettings() if settings is None else settings
+    rows = day.rows if rows is None else rows
+    if models is None:
+        models = [*ms.MODELS, *ms.VARIANTS]
+    specs = [ms.model_of(m) for m in models]
+    cells = planted.cell_ids
+    n = cells.size
+    v = planted.visit
+    grid = ms.KERNEL_GRID_S
+
+    # the base's truths, the same in every model that has the term
+    t_arr = rows[sf.ARRIVAL].to_numpy(dtype=float)
+    t_leave = rows[sf.LEAVING].to_numpy(dtype=float)
+    rew_rows = rows[sf.REWARD].to_numpy(dtype=float) == 1
+    arr_grid = sf.clock_grid(sf.ARRIVAL, settings)
+    leave_grid = sf.clock_grid(sf.LEAVING, settings)
+    pieces = {
+        key: ms.TERMS[key].build(settings)[0]
+        for key in (ms.ARRIVAL_KEY, ms.LEAVING_KEY)
+    }
+    clocks = {
+        ms.ARRIVAL_KEY: (
+            term_name(pieces[ms.ARRIVAL_KEY]),
+            arr_grid,
+            np.outer(
+                v["arrival"], _arrival_shape(arr_grid) - _arrival_shape(t_arr).mean()
+            ),
+        ),
+        ms.LEAVING_KEY: (
+            term_name(pieces[ms.LEAVING_KEY]),
+            leave_grid,
+            np.outer(
+                v["leaving"],
+                _leaving_shape(leave_grid) - _leaving_shape(t_leave).mean(),
+            ),
+        ),
+        ms.REWARD_EFFECT_KEY: (
+            "reward_effect",
+            arr_grid,
+            v["rew"][:, None] + np.outer(v["reward_curve"], _reward_shape(arr_grid)),
+        ),
+    }
+    rew_curve_mean = _reward_shape(t_arr[rew_rows]).mean() if rew_rows.any() else np.nan
+    rew_truth = v["rew"] + v["reward_curve"] * rew_curve_mean
+    rew_why = "" if rew_rows.any() else "no row with rew 1"
+    present = [w for w in ms.WELLS if np.any(rows[sf.WELL].to_numpy() == w)]
+    own_values = _history_values(planted.own_history, ms.OWN_GRID_S)
+    own_why = np.where(
+        np.isfinite(own_values), "", "a hard refractory lag: no finite log rate ratio"
+    )
+    own_values = np.where(np.isfinite(own_values), own_values, np.nan)
+    planted_keys = _planted_keys(planted)
+
+    def response_truth(r: PlantedResponse) -> np.ndarray:
+        return planted.responses[r](grid).T  # (n_cells, n_points)
+
+    parts = []
+    for spec in specs:
+        kernels = _unweighted_kernels(spec)
+        terms = set(spec.terms)
+        missing = [k for k, holds in planted_keys if not holds(kernels, terms)]
+        meta = {
+            "model": spec.name,
+            "specified": not missing,
+            "missing_terms": "; ".join(missing),
+        }
+        unrepresented = [
+            r.event_set
+            for r in planted.responses
+            if r.weight is None
+            and np.any(planted.responses[r].size != 0)
+            and not _representable(r.event_set, kernels)
+        ]
+        kernel_truth: dict[tuple[str, str | None], tuple[np.ndarray, str]] = {}
+        for key in spec.terms:
+            for piece in ms.TERMS[key].build(settings):
+                if not isinstance(piece, ms.KernelTerm):
+                    continue
+                s, w = piece.event_set, piece.weight
+                blocking = [p for p in unrepresented if _ATOMS[p] & _ATOMS[s]]
+                if blocking:
+                    values = np.full((n, grid.size), np.nan)
+                    why = (
+                        f"no truth for this reading: the response planted on "
+                        f"{', '.join(blocking)} is not a sum of {spec.name}'s kernels, "
+                        f"and {s} shares its events"
+                    )
+                else:
+                    values = np.zeros((n, grid.size))
+                    why = ""
+                    for r in planted.responses:
+                        if r.weight != w:
+                            continue
+                        if r.event_set == s or (
+                            w is None
+                            and r.event_set == "E_nonlocal"
+                            and s in ("E_swr", "E_noswr")
+                            and "E_nonlocal" not in kernels
+                        ):
+                            values = values + response_truth(r)
+                kernel_truth[(s, w)] = (values, why)
+                parts.append(
+                    _long(
+                        cells,
+                        values,
+                        grid,
+                        why,
+                        reading="kernel",
+                        term=piece.name,
+                        **meta,
+                    )
+                )
+        if ("E_swr", None) in kernel_truth and ("E_noswr", None) in kernel_truth:
+            (a, why_a), (b, why_b) = (
+                kernel_truth[("E_swr", None)],
+                kernel_truth[("E_noswr", None)],
+            )
+            name = f"{ms.KernelTerm('E_swr').name} - {ms.KernelTerm('E_noswr').name}"
+            parts.append(
+                _long(
+                    cells,
+                    a - b,
+                    grid,
+                    why_a or why_b,
+                    reading="kernel_difference",
+                    term=name,
+                    **meta,
+                )
+            )
+        if ms.OWN_KEY in terms:
+            parts.append(
+                _long(
+                    cells,
+                    np.tile(own_values, (n, 1)),
+                    ms.OWN_GRID_S,
+                    np.tile(own_why, (n, 1)),
+                    reading="own_history",
+                    term=ms.OwnHistoryTerm().name,
+                    **meta,
+                )
+            )
+        for key, (name, points, values) in clocks.items():
+            if key in terms:
+                parts.append(
+                    _long(cells, values, points, "", reading="clock", term=name, **meta)
+                )
+        if ms.REWARD_KEY in terms:
+            parts.append(
+                _long(
+                    cells,
+                    rew_truth[:, None],
+                    [np.nan],
+                    rew_why,
+                    reading="simple",
+                    term=sf.REWARD,
+                    **meta,
+                )
+            )
+        if ms.WELL_KEY in terms:
+            for w, estimand in ms.WELL_LEVEL_ESTIMANDS.items():
+                if w in present and len(present) >= 2:
+                    values = v["well"][:, w] - v["well"][:, present].mean(axis=1)
+                    why = ""
+                else:
+                    values = np.full(n, np.nan)
+                    why = (
+                        "no row at this well"
+                        if w not in present
+                        else "fewer than two wells with a row"
+                    )
+                parts.append(
+                    _long(
+                        cells,
+                        values[:, None],
+                        [np.nan],
+                        why,
+                        reading="simple",
+                        term=estimand,
+                        **meta,
+                    )
+                )
+    readings = pd.concat(parts, ignore_index=True).assign(
+        animal=planted.day[0],
+        session_date=planted.day[1],
+        scenario=_scenario_name(planted.scenario),
+        seed=planted.seed,
+        truth_of=TRUTH_OF,
+    )
+    first = ["animal", "session_date", "scenario", "seed", "model", mr.CELL]
+    readings = readings[[*first, *[c for c in readings.columns if c not in first]]]
+    return TruthTables(readings, *_cell_and_population(readings))
+
+
+def _scenario_name(scenario: Scenario) -> str:
+    for name, s in SCENARIOS.items():
+        if s == scenario:
+            return name
+    return ""
+
+
+def _cell_and_population(readings: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Per cell, whether it truly responds, its peak time and sign; per day,
+    the mean and SD over cells at each lag and the share responding."""
+    curves = readings[readings["reading"].isin(("kernel", "kernel_difference"))]
+    keys = ["animal", "session_date", "scenario", "seed", "model", "reading", "term"]
+    cell_rows = []
+    for key, part in curves.groupby([*keys, mr.CELL], sort=False):
+        truth = part["truth"].to_numpy(dtype=float)
+        lag = part["point"].to_numpy(dtype=float)
+        why = str(part["why_no_truth"].iloc[0])
+        if np.isnan(truth).any():
+            responds, peak, sign, value = None, np.nan, np.nan, np.nan
+        else:
+            i = int(np.argmax(np.abs(truth)))
+            responds = bool(np.abs(truth[i]) > 0)
+            peak = lag[i] if responds else np.nan
+            sign = float(np.sign(truth[i]))
+            value = truth[i]
+        cell_rows.append(
+            {
+                **dict(zip([*keys, mr.CELL], key, strict=True)),
+                "responds": responds,
+                "peak_lag_s": peak,
+                "peak_sign": sign,
+                "peak_truth": value,
+                "why_no_truth": why,
+            }
+        )
+    cell_table = pd.DataFrame(cell_rows)
+    grouped = curves.groupby([*keys, "point"], sort=False)["truth"]
+    stats = grouped.agg(
+        mean="mean", sd=lambda t: float(np.std(t, ddof=0)), n_cells="size"
+    )
+    has_nan = grouped.apply(lambda t: bool(t.isna().any()))
+    stats.loc[has_nan, ["mean", "sd"]] = np.nan
+    population = stats.reset_index().melt(
+        id_vars=[*keys, "point", "n_cells"],
+        value_vars=["mean", "sd"],
+        var_name="statistic",
+        value_name="truth",
+    )
+    if len(cell_table):
+        share = (
+            cell_table.groupby(keys, sort=False)
+            .agg(
+                truth=(
+                    "responds",
+                    lambda r: np.nan if r.isna().any() else float(r.mean()),
+                ),
+                n_cells=("responds", "size"),
+            )
+            .reset_index()
+            .assign(statistic="share_responding", point=np.nan)
+        )
+        population = pd.concat([population, share], ignore_index=True)
+    return cell_table, population
