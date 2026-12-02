@@ -815,6 +815,12 @@ def _unit_truth(
         raw = context.slope(key) if key in planted else 0.0
         unit_sd = _leaf_sd([rows], _SLOPES[key])
         values[estimand] = {"per_row_sd": raw * unit_sd, "per_raw_unit": raw}
+    # joint:unc-visited's slope on the visited other leaf arms: zero with no
+    # uncertainty planted; with the slope planted on every leaf row, the
+    # restricted model is not the planted one and its slope has no closed
+    # form (NaN)
+    restricted = np.nan if cs.UNCERTAINTY_KEY in planted else 0.0
+    values["uncert_visited_arm"] = dict.fromkeys(css.SCALES, restricted)
     for estimand, key in (
         ("after_patch_switch", cs.PATCH_SWITCH_KEY),
         ("after_rule_change", cs.RULE_CHANGE_KEY),
