@@ -593,8 +593,6 @@ class HeldoutFamily:
         Every gain the family reports.
     compared_models : callable
         ``() -> every model a gain of ``comparisons`` reads``.
-    resolve : callable
-        ``model (name or model) -> model``.
     rows_of : callable
         ``(key, cohort entry) -> rows``: a session's rows (refusing an entry
         that cannot be scored).
@@ -611,17 +609,15 @@ class HeldoutFamily:
     prepare : callable
         ``training cohort -> training cohort`` (a design cache shared by a
         fold's fits).
-    fit : callable
-        ``(train, model, kind, settings, animal_fit) -> fit``: the series'
-        fit of training rows, without the collinearity.
-    curves : callable
-        ``(model, settings) -> design names of its curves``.
-    check_full_fit : callable
-        ``(full_fit, model, kind, settings) -> None``: refuse a full-data fit
-        of another model, kind or settings.
-    fit_full : callable
-        ``(cohort, model, kind, animal settings, table_sha256=None) -> fit``:
-        the full-data animal fit.
+    fit_series : callable
+        The series' fit: ``(cohort, *, model, kind, settings, animal_fit=None,
+        table_sha256=None, collinearity=True) -> fit``, the fit having
+        ``spec``, ``kind``, ``settings`` and ``records``.
+    model_terms : callable
+        ``(model, settings) -> its regression terms``.
+    is_own_fit : callable
+        ``fit -> bool``: whether a fit is of the family (its fit type, its
+        likelihood).
     score : callable
         ``(fit, record, model, held-out rows, key) -> Scored``.
     counts : callable
@@ -636,17 +632,15 @@ class HeldoutFamily:
     columns: GainColumns
     comparisons: tuple[Comparison, ...]
     compared_models: Callable[[], tuple[Model, ...]]
-    resolve: Callable[[Any], Model]
     rows_of: Callable[[SessionKey, Any], pd.DataFrame]
     folds: Callable[[pd.DataFrame, int, int | None, int], np.ndarray]
     common: Callable[[pd.DataFrame, Sequence[Model], Any], np.ndarray]
     training: Callable[[Any, pd.DataFrame], Any]
     size: Callable[[pd.DataFrame], int]
     prepare: Callable[[dict], Mapping]
-    fit: Callable[..., Any]
-    curves: Callable[[Model, Any], tuple[str, ...]]
-    check_full_fit: Callable[[Any, Model, str, Any], None]
-    fit_full: Callable[..., Any]
+    fit_series: Callable[..., Any]
+    model_terms: Callable[[Model, Any], Sequence]
+    is_own_fit: Callable[[Any], bool]
     score: Callable[[Any, FitRecord, Model, pd.DataFrame, SessionKey], Scored]
     counts: Callable[[pd.DataFrame], dict]
     terms_left_out: Callable[[Any, FitRecord, SessionKey], dict[str, str]]
@@ -661,6 +655,72 @@ class HeldoutFamily:
             raise ValueError(
                 f"{self.name}: comparisons read models not in compared_models(): "
                 f"{missing}"
+            )
+
+    def resolve(self, model: str | Model) -> Model:
+        """A model, or the model of that name among ``compared_models()``."""
+        if not isinstance(model, str):
+            return model
+        table = {m.name: m for m in self.compared_models()}
+        if model not in table:
+            raise ValueError(f"not a model a {self.name} gain reads: {model!r}")
+        return table[model]
+
+    def curves(self, spec: Model, settings: sf.VisitRateSettings) -> tuple[str, ...]:
+        """The design names of the model's curves."""
+        return sf.curve_terms(self.model_terms(spec, settings))
+
+    def fit(
+        self,
+        train: Mapping[SessionKey, Any],
+        spec: Model,
+        kind: str,
+        settings: sf.VisitRateSettings,
+        animal_fit: Any,
+    ) -> Any:
+        """The series' fit of training rows, without the collinearity (the
+        score never reads it)."""
+        return self.fit_series(
+            train,
+            model=spec,
+            kind=kind,
+            settings=settings,
+            animal_fit=animal_fit,
+            collinearity=False,
+        )
+
+    def fit_full(
+        self,
+        cohort: Mapping[SessionKey, Any],
+        spec: Model,
+        kind: str,
+        settings: sf.VisitRateSettings,
+        table_sha256: Mapping[str, str] | None = None,
+    ) -> Any:
+        """The full-data animal fit (``settings`` the animal's)."""
+        return self.fit_series(
+            cohort, model=spec, kind=kind, settings=settings, table_sha256=table_sha256
+        )
+
+    def check_full_fit(
+        self, full_fit: Any, spec: Model, kind: str, settings: sf.VisitRateSettings
+    ) -> None:
+        """Refuse a full-data fit of another family, model, kind or settings.
+
+        Raises
+        ------
+        ValueError
+            If ``full_fit`` is not the family's animal fit of ``spec``,
+            ``kind`` and ``settings``.
+        """
+        if not self.is_own_fit(full_fit) or (
+            full_fit.spec,
+            full_fit.kind,
+            full_fit.settings,
+        ) != (spec, kind, replace(settings, fit_by="animal")):
+            raise ValueError(
+                f"full_fit must be the {self.name} family's animal fit of the same "
+                "model, kind and settings"
             )
 
 
@@ -850,7 +910,7 @@ def refused_fold_fits(scores: pd.DataFrame) -> dict[str, dict[int, int]]:
     """The units whose training fit was refused, by model and fold
     (:data:`TRAINING_FIT_FAILED`), from :func:`heldout_scores`: model ->
     fold -> number of units; a model without a refusal is not listed."""
-    refused = scores[scores["reason"].str.startswith(f"{TRAINING_FIT_FAILED}: ")]
+    refused = scores[_refused(scores)]
     return {
         str(model): {
             int(fold): int(n)
@@ -993,16 +1053,22 @@ _SESSION_FOLD = [*_UNIT, "animal", "session_date", "epoch", "fold"]
 _ANIMAL_FOLD = ["fit_by", "kind", *_SETTINGS, "animal", "fold"]
 
 
+def _refused(scores: pd.DataFrame) -> pd.Series:
+    """Each score row: whether its unit's training fit was refused in its
+    fold (the reason starts with :data:`TRAINING_FIT_FAILED`)."""
+    return scores["reason"].str.startswith(f"{TRAINING_FIT_FAILED}: ")
+
+
 def _training_without(part: pd.DataFrame) -> pd.Series:
     """Each score row of one model: the units of its animal whose training
     fit of the model was refused in its fold, joined by ``"; "``, when the
     unit's penalties come from an animal training fit made again without
     them (``"reml"`` penalties at a unit that holds its animal's,
     :func:`fold_fit`); else ``""``. Every session of a refused unit carries
-    the refusal (:func:`heldout_scores`)."""
-    refused = part["reason"].str.startswith(f"{TRAINING_FIT_FAILED}: ")
+    the refusal (:func:`heldout_scores`); ``refused`` marks them
+    (:func:`_refused`)."""
     units = (
-        part.loc[refused]
+        part.loc[part["refused"]]
         .groupby(_ANIMAL_FOLD, sort=False)["unit"]
         .agg(lambda u: "; ".join(sorted(set(u))))
         .rename("training_without")
@@ -1080,8 +1146,9 @@ def _why_no_gain(
     rival: bool = False,
     scored_set: str | None = None,
     failed_apart: bool = False,
-) -> str:
-    """Why one session-fold has no gain (empty when it has one): one of the
+) -> tuple[str, str]:
+    """Why one session-fold has no gain, as its kind and its reason (both
+    empty when it has one; the reason starts with the kind): one of the
     models not scored there; the models' penalties chosen on other rows
     (:data:`PENALTY_ROWS_DIFFER`, from ``training_without``); an own term of
     the comparison not in the larger model's fit (for a rival, an own term
@@ -1095,9 +1162,11 @@ def _why_no_gain(
     for side, suffix in ((model, ""), (against, "_against")):
         if not row[f"scored{suffix}"]:
             reason = row[f"reason{suffix}"]
-            if failed_apart and reason.startswith(failed):
-                return f"{failed}{side}: {reason.removeprefix(failed)}"
-            return f"{NOT_SCORED}: {side}: {reason}"
+            if failed_apart and row[f"refused{suffix}"]:
+                return TRAINING_FIT_FAILED, (
+                    f"{failed}{side}: {reason.removeprefix(failed)}"
+                )
+            return NOT_SCORED, f"{NOT_SCORED}: {side}: {reason}"
     mine, theirs = row["training_without"], row["training_without_against"]
     if mine != theirs:
         why = (
@@ -1105,7 +1174,9 @@ def _why_no_gain(
             f"{mine or 'no unit'}, that of {against} without {theirs or 'no unit'}"
         )
         side = model if mine else against
-        return why if failed_apart else f"{NOT_SCORED}: {side}: {why}"
+        if failed_apart:
+            return PENALTY_ROWS_DIFFER, why
+        return NOT_SCORED, f"{NOT_SCORED}: {side}: {why}"
     left = json.loads(row["terms_left_out"])
     left_against = json.loads(row["terms_left_out_against"])
     for side, keys, side_left in (
@@ -1115,7 +1186,9 @@ def _why_no_gain(
         for key in keys:
             if key in side_left:
                 where = f" not in the fit of {side}" if rival else ""
-                return f"{TERM_NOT_FITTED}: {key}{where}: {side_left[key]}"
+                return TERM_NOT_FITTED, (
+                    f"{TERM_NOT_FITTED}: {key}{where}: {side_left[key]}"
+                )
     for key in shared:
         if (key in left) != (key in left_against):
             side, why = (
@@ -1126,10 +1199,12 @@ def _why_no_gain(
                     left_against[key],
                 )
             )
-            return f"{SHARED_TERM_DIFFERS}: {key} not in the fit of {side}: {why}"
+            return SHARED_TERM_DIFFERS, (
+                f"{SHARED_TERM_DIFFERS}: {key} not in the fit of {side}: {why}"
+            )
     if scored_set is not None and row[scored_set] != row[f"{scored_set}_against"]:
-        return f"{SCORED_ROWS_DIFFER}: {model} and {against}"
-    return ""
+        return SCORED_ROWS_DIFFER, f"{SCORED_ROWS_DIFFER}: {model} and {against}"
+    return "", ""
 
 
 def heldout_gains(
@@ -1198,6 +1273,7 @@ def heldout_gains(
             part = scores[scores["model"] == side]
             if part.empty:
                 raise ValueError(f"no scores of the model {side!r}")
+            part = part.assign(refused=_refused(part))
             part = part.assign(training_without=_training_without(part))
             parts[side], terms[side] = part, _model_terms(part, side)
         if comparison.reading == "rival":
@@ -1224,7 +1300,7 @@ def heldout_gains(
                 raise ValueError(
                     f"{comparison.name}: the models' held-out rows differ ({column})"
                 )
-        joined["why_no_gain"] = [
+        why = [
             _why_no_gain(
                 row,
                 comparison.model,
@@ -1238,17 +1314,18 @@ def heldout_gains(
             )
             for _, row in joined.iterrows()
         ]
+        joined["no_gain_kind"] = [kind for kind, _ in why]
+        joined["why_no_gain"] = [reason for _, reason in why]
         for unit_fields, group in joined.groupby(_UNIT, sort=False):
             fields = dict(zip(_UNIT, unit_fields, strict=True))
             both = group[group["why_no_gain"] == ""]
             without = group.loc[group["why_no_gain"] != "", "why_no_gain"]
+            kinds_of = set(group["no_gain_kind"])
             ll = float(both["log_likelihood"].sum())
             ll_against = float(both["log_likelihood_against"].sum())
             n_events = float(both["n_events"].sum())
             gain = ll - ll_against if len(both) else np.nan
-            kinds = [
-                k for k in columns.no_gain_kinds if without.str.startswith(k).any()
-            ]
+            kinds = [k for k in columns.no_gain_kinds if k in kinds_of]
             out.append(
                 {
                     "comparison": comparison.name,
