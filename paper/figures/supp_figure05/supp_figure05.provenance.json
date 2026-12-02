@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "07367617316f",
+  "git_commit": "5f7d414e7fbd-dirty",
   "rate_series_run": "real-draft4__response-real",
   "stretch": {
     "animal": "chimi",
@@ -232,14 +232,13 @@
         "content_weighted_rates__over_animals__animal": {
           "sha256": "16d1f798042cc04ce914c3dc59e3f88c75f45dda5e40bff3c4106a316e1d82b3",
           "git_hash": null
+        },
+        "observed_shares__over_animals__animal": {
+          "sha256": "3b75f13aa448f27e32e529d357acca804453619380ac4bfbba6c47ba6245cbf0",
+          "git_hash": null
         }
       }
     },
-    "calibration": "b77ad1e9700a0d61e96b4f850079403dbb76ade7731510e4e1893ea248ba3ffe",
-    "heldout": {
-      "settings": "folds5_block5_held_models97791440",
-      "gains.parquet": "b3683e0dcecd4c9a9f6c5b3335a17243ef14bc52b3d81541b6545b6f9fe59440",
-      "gain_summary.parquet": "6f887d09be9cee9086c126c60cd0be98ab58e7650def8907c60d696ca064d5bb"
-    }
+    "calibration": "b77ad1e9700a0d61e96b4f850079403dbb76ade7731510e4e1893ea248ba3ffe"
   }
 }

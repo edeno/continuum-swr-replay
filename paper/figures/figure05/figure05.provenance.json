@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure05.py",
-  "git_commit": "07367617316f",
+  "git_commit": "5f7d414e7fbd-dirty",
   "tables": {
     "units": {
       "sha256": "6492298632c1c0e6d85d23cb06167c381ed3a5f14c8deb813f0d74dae09939b6",
