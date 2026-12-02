@@ -719,7 +719,10 @@ def calibration(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     summary : dict
         ``weighted_mean_absolute_gap`` (``sum_c N_c |D_c| / sum_c N_c`` over
         the cells with rows), ``max_abs_standardized``, ``n_cells_beyond_band``,
-        ``n_cells`` (with rows) and ``n_rows``.
+        ``n_cells`` (with rows and a standardized value: the cells within the
+        band are ``n_cells - n_cells_beyond_band``), ``n_cells_without_value``
+        (with rows and no standardized value, as with fewer than two visits;
+        neither within nor beyond the band) and ``n_rows``.
     """
     edges = np.asarray(CALIBRATION_EDGES)
     p = rows[PREDICTED].to_numpy(dtype=float)
@@ -740,7 +743,8 @@ def calibration(rows: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "weighted_mean_absolute_gap": float(np.sum(n * gap) / n.sum()),
         "max_abs_standardized": float(np.nanmax(z)) if np.isfinite(z).any() else np.nan,
         "n_cells_beyond_band": int(np.sum(z > sf.RESIDUAL_BAND)),
-        "n_cells": int(has.sum()),
+        "n_cells": int(np.isfinite(z).sum()),
+        "n_cells_without_value": int((~np.isfinite(z)).sum()),
         "n_rows": len(rows),
     }
     return table, summary
@@ -1176,6 +1180,7 @@ _SUMMARY_KEYS = (
     "max_abs_standardized",
     "n_cells_beyond_band",
     "n_cells",
+    "n_cells_without_value",
 )
 
 

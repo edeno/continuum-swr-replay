@@ -406,8 +406,10 @@ def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        As ``visit_rate_statistics.clock_curves`` without the counts:
-        ``axis`` the clock column, ``point`` in s.
+        As ``visit_rate_statistics.clock_curves``, with the content
+        series' counts of each point's cell in place of the rate series'
+        (``events`` and ``rows``, :func:`_with_counts`; NaN for a unit with
+        none): ``axis`` the clock column, ``point`` in s.
     """
     tables = []
     for key, clock in _CLOCK_CURVES.items():

@@ -122,7 +122,11 @@ The arm-level covariates:
 - ``since_visit``, ``never``: the trials since the arm's well was last visited
   (``log``, clipped to 1 to 200 trials, as ``role_content``) and whether it
   was never visited in the session, on the other-leaf rows only (decided:
-  Phase 6a, option B); ``never`` is read by no model term;
+  Phase 6a, option B); ``never`` is read by no model term. An arm never
+  visited so far still has a ``since_visit``: the log of the censored count
+  (the port experiences so far plus one, as the event-arm table sets it), and
+  the recency curve is fitted on those rows too; the recency counts
+  (:func:`axis_counts`) count the visited arms only;
 - ``len``: the log event duration less the median log duration over the
   cohort's events of both kinds (``L0``).
 
@@ -297,11 +301,13 @@ ARM_VISIT_LAGS: tuple[str, ...] = tuple(f"arm_visited_lag_{k}_x_oth" for k in sf
 VALUE_ARM = "reward_belief_mean_candidate_arm_preoutcome"
 UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
 #: The trials since the arm's well was last visited, on ``log``, clipped
-#: (other-leaf rows; 0 elsewhere).
+#: (other-leaf rows; 0 elsewhere). An arm never visited so far carries the
+#: log of the censored count (the port experiences so far plus one), and the
+#: recency curve is fitted on its rows as on the others.
 SINCE_VISIT = rc.RECENCY
 #: Never visited so far in the session, on the other-leaf rows (no model
 #: term reads it: the familiarity curve carries an arm never visited; the
-#: recency curve's counts read it).
+#: recency curve's counts read it, to count the visited arms only).
 NEVER_X_OTH = "never_visited_x_oth"
 #: ``log(duration) - L0``.
 LEN = "len"
@@ -607,6 +613,22 @@ class ContentModel(sf.BaseSeriesModel):
     """One model of the content series (``series_form.BaseSeriesModel``:
     name, layer, question, terms, parent), its terms keys of :data:`TERMS`
     (and :data:`LEN_KEY`), ``arm:session`` first."""
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        # ``model_terms`` builds the table's terms, then the previous event's
+        # (in :data:`PREV_TERM_KEYS` order), then the length terms; the
+        # comparison's prefix rule (``terms_left_out``) needs the keys in
+        # that order.
+        prev = [k for k in PREV_TERM_KEYS.values() if k in self.terms]
+        table = [k for k in self.terms if k not in (*prev, LEN_KEY)]
+        order = [*table, *prev, *([LEN_KEY] if LEN_KEY in self.terms else [])]
+        if list(self.terms) != order:
+            raise ValueError(
+                f"{self.name}: the terms must be in the order of the table's "
+                f"terms, then {list(PREV_TERM_KEYS.values())} (those present), "
+                f"then {LEN_KEY!r}: {self.terms}"
+            )
 
     def known_terms(self) -> set[str]:
         return {*TERMS, LEN_KEY, *PREV_TERM_KEYS.values()}
@@ -977,9 +999,11 @@ def build_content_design(
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
     sees none), the arm category the baseline (copied per session in a fit of
     several), the role levels per day (:data:`PER_DAY`; copied for each day
-    in a fit of several days), each curve summing to zero over the rows where
-    it applies,
-    every read coefficient with the weak penalty, and no column the same on
+    in a fit of several days), each ``Smooth`` curve summing to zero over the
+    rows where it applies (the clock, reward-effect, recency, drift and count
+    curves; a count curve's level is its own slope) while the history and
+    familiarity curves (``LinearFunctional``) have no constraint (their level
+    is part of the effect), every read coefficient with the weak penalty, and no column the same on
     every row of each event (:func:`refuse_event_level_columns`).
 
     ``references`` (:func:`reference_arms`, by session in the fit's order):
@@ -1026,7 +1050,7 @@ class ContentCohort(NamedTuple):
         ``visit_context`` (events per label, kept or not); per kind
         ``events`` and ``rows``; ``value_missing`` and
         ``uncertainty_missing`` (leaf rows and events per kind);
-        ``rule_change_missing`` (events per kind).
+        ``rule_change_missing_events`` (events per kind).
     reference_log_duration : float
         ``L0``: the median log event duration (s) over the events of both
         kinds.
@@ -1541,8 +1565,9 @@ def leave_out_not_at_risk(
     Raises
     ------
     ValueError
-        If a session has no list of starts, or a listed start of the default
-        set matches no event of the rows or more than one.
+        If a session has no list of starts, a start of the default set is
+        listed more than once, a listed start matches no event of the rows or
+        more than one, or two listed starts match the same event.
     """
     kept, counts = {}, {}
     for key, rows in sessions.items():
@@ -1560,6 +1585,12 @@ def leave_out_not_at_risk(
         )
         n_matched = near.sum(axis=1)
         where = f"session {'/'.join(key)}"
+        repeated = listed["event_start_s"].duplicated()
+        if repeated.any():
+            raise ValueError(
+                f"{where}: a not-at-risk start is listed more than once "
+                f"(at {listed.loc[repeated, 'event_start_s'].tolist()} s)"
+            )
         if (n_matched == 0).any():
             raise ValueError(
                 f"{where}: a not-at-risk start of the default set matches no event "
@@ -1571,12 +1602,20 @@ def leave_out_not_at_risk(
                 f"(at {listed['event_start_s'].to_numpy()[n_matched > 1].tolist()} s)"
             )
         left = events.index[near.argmax(axis=1)] if len(listed) else events.index[:0]
+        if left.duplicated().any():
+            raise ValueError(
+                f"{where}: two not-at-risk starts match the same event "
+                f"({left[left.duplicated()].tolist()})"
+            )
         by_reason: dict[str, int] = {}
         for reason in listed["reason"]:
             by_reason[reason] = by_reason.get(reason, 0) + 1
         out = rows[UNIT].isin(left).to_numpy()
         kept[key] = rows.loc[~out].reset_index(drop=True)
-        counts["/".join(key)] = {"events": int(len(left)), "by_reason": by_reason}
+        counts["/".join(key)] = {
+            "events": int(rows.loc[out, UNIT].nunique()),
+            "by_reason": by_reason,
+        }
     return kept, counts
 
 
@@ -1760,7 +1799,9 @@ def _unit_keys(
 # --- The counts along the curves' axes ---------------------------------------------
 
 #: The points of the recency curve (trials since the arm's last visit): a
-#: visited other-leaf arm is at least 2 trials since its last visit.
+#: visited other-leaf arm is at least 3 trials since its last visit (the
+#: current arm is 1, the previous arm 2); only a never-visited arm's censored
+#: count can be 2.
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
 
 #: The key of the counts along the curves' axes in a record's
@@ -1841,7 +1882,9 @@ def axis_counts(
     familiarity curve (axis ``"familiarity_lag"``) the other-leaf rows whose
     arm has a visit ``k`` back (``V_arm`` at ``k`` 1); the recency
     grid's (:data:`RECENCY_GRID`, edges half way between points on the log
-    axis) on the other-leaf rows of an arm visited before; a count's
+    axis) on the other-leaf rows of an arm visited before (a never-visited
+    arm's rows, which the recency curve is fitted on too, are not counted);
+    a count's
     (``series_form.COUNT_GRID``) on the rows where its curve applies.
 
     Parameters
@@ -2004,8 +2047,10 @@ def fit_content_series(
 
     For each unit of ``settings.fit_by`` the rows are prepared
     (:func:`unit_rows`) and the design built on them
-    (:func:`build_content_design`; a count curve with no row where it applies
-    is left out of the unit's design, with the reason). The loop over the
+    (:func:`build_content_design`; a count curve with no row where it
+    applies, and the reward-effect curve in a unit with no rewarded
+    current-arm row (``rew:cur`` 1), is left out of the unit's design, with
+    the reason). The loop over the
     units, each unit's fit (grouped softmax, one event per group) and the
     penalty rule are the shared fitter's (``sessions.fit_units``), each
     session with its own arm effects. At a day or a session the curves'
