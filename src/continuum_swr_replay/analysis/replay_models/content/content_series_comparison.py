@@ -523,24 +523,28 @@ def _fit(train, spec, kind, settings, animal_fit) -> ContentSeriesFit:
 
 
 #: The content series' columns: the events (the gain per event's divisor),
-#: rows and visits scored, the held-out events and those not scored.
+#: rows and visits scored; the held-out events and those not scored, over
+#: every session-fold.
 COLUMNS = sc.GainColumns(
     same=("n_events_held_out",),
     gain=(
         ("n_events", float),
         ("n_rows", int),
         ("n_visits", int),
-        ("n_events_held_out", int),
-        ("n_events_not_scored", int),
     ),
     summary=(
         ("n_events", float),
         ("n_visits", int),
-        ("n_events_not_scored", int),
     ),
     not_common=("n_events_not_common", "n_train_events_not_common"),
     scored_set="events_scored",
-    no_gain_kinds=(sc.TRAINING_FIT_FAILED, *sc.NO_GAIN_KINDS, sc.SCORED_ROWS_DIFFER),
+    no_gain_kinds=(
+        sc.TRAINING_FIT_FAILED,
+        sc.PENALTY_ROWS_DIFFER,
+        *sc.NO_GAIN_KINDS,
+        sc.SCORED_ROWS_DIFFER,
+    ),
+    counted=(("n_events_held_out", int), ("n_events_not_scored", int)),
 )
 
 #: The content series' part of the held-out comparison.

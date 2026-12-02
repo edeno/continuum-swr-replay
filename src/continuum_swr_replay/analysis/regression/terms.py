@@ -195,6 +195,7 @@ __all__ = [
     "Smooth",
     "SmoothSum",
     "Standardization",
+    "UnitFitRefused",
     "build_design",
     "copy_name",
     "design_names",
@@ -497,7 +498,10 @@ class Slope:
         units have such a row where its column is 0 and enough have one
         where it is not (``support.zero_split_support``): the rule for a
         column that is 0 on most rows, whose median split never passes. The
-        design column is the same either way.
+        design column is the same either way. Not with ``by``: a standardized
+        slope by a category is centered (:class:`Standardization`), so its
+        column is 0 on no row and the rule could not pass; the combination
+        is refused for every column.
     """
 
     column: str
@@ -508,6 +512,12 @@ class Slope:
 
     def __post_init__(self) -> None:
         _check_penalty(self.penalty)
+        if self.by is not None and self.support is not None:
+            raise ValueError(
+                f"{self.column}: the zero-split support ({self.support!r}) is not "
+                f"for a slope by a category ({self.by.column!r}): a standardized "
+                "one is centered, so its column is 0 on no row"
+            )
         object.__setattr__(
             self, "levels", _by_levels(self.by, self.levels, self.column)
         )
@@ -1737,8 +1747,30 @@ class Design:
         -------
         Design
             Its :meth:`build` takes each row's place in ``keys``.
+
+        Raises
+        ------
+        ValueError
+            If ``keys`` is one session whose stated reference level of a
+            baseline category (:meth:`with_baseline_references`) is not the
+            category's own: nothing is copied, so the design codes the
+            category's (build the category with the session's reference).
         """
         keys = [tuple(key) for key in keys]
+        if len(keys) == 1:
+            own = {c.column: c.reference for c in self.categories}
+            wrong = {
+                column: level
+                for column, key, level in self.baseline_references
+                if key == keys[0] and level != own[column]
+            }
+            if wrong:
+                theirs = {column: own[column] for column in wrong}
+                raise ValueError(
+                    f"session {'/'.join(keys[0])} alone: its stated reference "
+                    f"levels {wrong} are not the categories' own {theirs}; build "
+                    "the category with the session's reference"
+                )
         days = list(dict.fromkeys(unit_key(key, "day") for key in keys))
         groups = {
             **dict.fromkeys(self.baseline if len(keys) > 1 else (), keys),
@@ -2101,20 +2133,27 @@ class Design:
         return _column_sizes(X)
 
 
-class ColumnsTooSmall(ValueError):
-    """The pooled design check refused terms below ``SMALLEST_COLUMN_SIZE``
-    (:func:`build_design`).
+class UnitFitRefused(ValueError):
+    """The fitter refused one unit's fit: its design is not identified, its
+    pooled design has a column too small, its first fit failed numerically,
+    a category has no rows of its reference level, or its penalty search
+    failed (the subclasses, and ``sessions``).
 
     Attributes
     ----------
     unit : tuple of str
-        The key of the unit whose design it is (``FitRecord.unit_key``);
-        empty unless ``sessions.fit_units`` names it.
+        The unit's key (``FitRecord.unit_key``: the animal, the day or the
+        session); empty until ``sessions.fit_units`` names it.
     """
 
     def __init__(self, message: str, unit: tuple[str, ...] = ()) -> None:
         super().__init__(message)
         self.unit = tuple(unit)
+
+
+class ColumnsTooSmall(UnitFitRefused):
+    """The pooled design check refused terms below ``SMALLEST_COLUMN_SIZE``
+    (:func:`build_design`)."""
 
 
 def _refuse_small(small: dict[str, float]) -> None:
