@@ -1,5 +1,7 @@
-"""A training fold's fit that the fitter refuses for one unit (a numerical
-failure, a design not identified, a column too small) is recorded, not fatal:
+"""A training fold's fit that the fitter refuses for one unit
+(``sessions.UnitFitRefused``: a numerical failure, a design not identified, a
+column too small, a category without its reference level's rows, a failed
+penalty search) is recorded, not fatal:
 that unit, model and fold is not scored, with the reason, and the other units,
 models and folds are scored as without the failure. A full-data fit still
 raises.
@@ -19,6 +21,7 @@ import pytest
 from continuum_swr_replay.analysis.regression.sessions import (
     DesignNotIdentified,
     NumericalFitFailure,
+    UnitFitRefused,
 )
 from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import without_value_column
@@ -107,12 +110,15 @@ def rate_plain(rate_cohort) -> pd.DataFrame:
 
 
 @pytest.mark.parametrize(
-    "refusal", [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall]
+    # UnitFitRefused itself: a category without its reference level's rows, a
+    # failed penalty search
+    "refusal",
+    [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall, UnitFitRefused],
 )
 def test_a_refused_training_fit_is_not_scored_and_the_rest_is_unchanged(
     rate_cohort, rate_plain, refusal
 ):
-    assert refusal in sc.FOLD_FIT_REFUSALS
+    assert issubclass(refusal, sc.FOLD_FIT_REFUSALS)
     plain = rate_plain
     failing = _rate_scores(
         rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}, refusal)
@@ -212,7 +218,8 @@ def test_a_refusal_naming_no_unit_still_raises(rate_cohort):
 
 
 @pytest.mark.parametrize(
-    "refusal", [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall]
+    "refusal",
+    [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall, UnitFitRefused],
 )
 def test_a_full_data_fit_that_is_refused_still_raises(rate_cohort, refusal):
     def fit_full(cohort, spec, kind, settings, table_sha256=None):

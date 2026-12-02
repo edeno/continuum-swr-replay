@@ -60,11 +60,9 @@ from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import (
     PENALTY_RULES,
-    DesignNotIdentified,
-    NumericalFitFailure,
+    UnitFitRefused,
     held_from,
 )
-from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
@@ -776,15 +774,13 @@ def heldout_scores(
     return pd.DataFrame(out)
 
 
-#: How the fitter refuses one unit's fit, each naming the unit: its design is
-#: not identified, its pooled design has a column below
-#: ``SMALLEST_COLUMN_SIZE``, or its first fit fails numerically. In a fold
-#: (:func:`heldout_scores`) that unit is not scored; a full-data fit raises.
-FOLD_FIT_REFUSALS: tuple[type[ValueError], ...] = (
-    NumericalFitFailure,
-    DesignNotIdentified,
-    ColumnsTooSmall,
-)
+#: How the fitter refuses one unit's fit, naming the unit
+#: (``sessions.UnitFitRefused`` and its subclasses): its design is not
+#: identified, its pooled design has a column below ``SMALLEST_COLUMN_SIZE``,
+#: its first fit fails numerically, a category has no rows of its reference
+#: level, or its penalty search fails. In a fold (:func:`heldout_scores`)
+#: that unit is not scored; a full-data fit raises.
+FOLD_FIT_REFUSALS: type[UnitFitRefused] = UnitFitRefused
 
 
 def _fold_fit_or_failed(
