@@ -270,6 +270,60 @@ def test_a_chunks_own_blocks_are_rotated_into_the_penalties_eigenbasis():
     assert not out[1][:, n:].any()
 
 
+def test_kept_chunks_go_to_the_device_then_the_host_then_are_made_again():
+    X, Y, offset, blocks, Z = _day(26, n_rows=1100, n_responses=5)
+    S = assemble_penalty(blocks, np.array([2.0, 3.0, 1.0]), X.shape[1] + N_OWN)
+
+    @in_float64
+    def placement(keep):
+        prepared = responses._Responses(
+            Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, 256, False, keep
+        )
+        one = prepared.chunk_of(np.array([0, 1]), 2).nbytes
+        prepared.keep = responses.KeptChunks(device_bytes=one, host_bytes=one)
+        fits = prepared.fit(np.arange(5), S, None, lambda chunk, fits: fits)
+        kinds = {
+            key[1:]: "device" if isinstance(v, responses._Chunk) else "host"
+            for key, v in prepared.kept.items()
+        }
+        return kinds, [f.beta for f in fits]
+
+    kinds, betas = placement(None)
+    # three chunks of two responses: the first on the device, the second on
+    # the host, the third made again at each use
+    assert kinds == {(0, 1): "device", (2, 3): "host"}
+    _, again = placement(responses.KeptChunks(device_bytes=0.0, host_bytes=0.0))
+    for ours, theirs in zip(betas, again, strict=True):
+        np.testing.assert_array_equal(ours, theirs)
+
+
+def test_the_device_budget_is_checked_before_the_first_allocation(monkeypatch):
+    X, Y, offset, blocks, Z = _day(27, n_rows=1100, n_responses=5)
+
+    @in_float64
+    def prepared(limit):
+        monkeypatch.setattr(responses, "device_limit", lambda: limit)
+        return responses._Responses(
+            Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 4, 256, True
+        )
+
+    on_cpu = prepared(None)
+    assert on_cpu.keep.device_bytes == responses.KEEP_DEVICE_BYTES_UNREPORTED
+    working = on_cpu.working_bytes()
+    roomy = prepared(100.0 * working)
+    assert roomy.keep.device_bytes == responses.KEEP_DEVICE_SHARE * 100.0 * working
+    tight = prepared(1.2 * working)
+    assert tight.keep.device_bytes == pytest.approx(
+        (1.0 - responses.KEEP_DEVICE_MARGIN) * 1.2 * working - working
+    )
+    limit = 0.5 * working
+    largest = on_cpu.largest_chunk(limit)
+    room = (1.0 - responses.KEEP_DEVICE_MARGIN) * limit
+    assert on_cpu.working_bytes(largest) <= room < on_cpu.working_bytes(largest + 1)
+    with pytest.raises(ValueError, match=f"response_chunk {largest} fits"):
+        prepared(limit)
+
+
 def test_an_own_block_on_the_device_is_taken_as_it_is():
     X, Y, offset, blocks, Z = _day(17, n_responses=3)
     rho = np.array([2.0, 3.0, 1.0])
