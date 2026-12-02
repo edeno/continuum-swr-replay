@@ -2,8 +2,8 @@
 """Generate Supplementary Figure S5, the supplement to Figure 5 (the content
 models), on two pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
-(``supp_figure05``); panels b to g, read from the stored summaries of the
-content series run Figure 5 reads, are the second (``supp_figure05_page2``),
+(``supp_figure05``); panels b to f, read from the stored summaries of the
+content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5h since the lead's decision),
 because panel a leaves no room for them within the page height. A draft: the
 run is a draft run and none of its values is reported. Nothing is fitted
 here.
@@ -50,7 +50,10 @@ coefficient), a thin line or a dot per animal.
         pump onset, by the time since arrival, No SWR and SWR: the means over
         the animals (``content_weighted_rates__over_animals__animal``, the
         ``rates`` stage), which add up to Figure 4a, b's rewarded rate; no
-        animal's line is drawn (six classes).
+        animal's line is drawn (six classes). The bands are parted by white
+        lines and named right of the SWR cell in the stack's order, the
+        lowest name for the lowest band (the names are moved apart, so they
+        need not sit at their bands' heights).
     c — reward on this visit on the current arm, from the model
         (``joint``): the reward-effect curve over the time since arrival
         (``reward_effect_curves``, ``rew:cur`` plus the curve), and the reward
@@ -70,16 +73,6 @@ coefficient), a thin line or a dot per animal.
         (``checks/summary/calibration.parquet``, ``assess_content_series.py
         checks_summary``; ``joint``, animal fits, every row), a thin line per
         animal, the line of equality dashed. No summary over the animals.
-    g — the gain of each term in predicting held-out events (nats per
-        held-out event; 5 folds of blocks of 5 visits), No SWR then SWR, a dot
-        per animal (the animal fit's gain) and the mean over the animals with
-        its interval, read from the run's held-out stage
-        (``heldout/<settings>/summary/gains.parquet``, ``gain_summary``;
-        ``rate_series_panels.draw_term_gains``). The base steps against their
-        parents; each question with every other term in the model; the
-        previous event and the length against ``joint``. The title says
-        "partial" when the stage's summary is marked partial (a day unit not
-        scored); the animal units drawn are every animal's.
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
@@ -122,12 +115,17 @@ from continuum_swr_replay.visualization import (  # noqa: E402
     rate_covariate_diagram as diagram,
 )
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
+    CLASS_LABELS,
     CONTENT_RATES,
-    draw_class_key,
+    OBSERVED_SHARES,
+    cell_time_axis,
     draw_stacked_rates,
     events_in_fits,
+    label_points,
     over_animals,
+    shares_span,
     summaries_record,
+    two_line_groups,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
@@ -149,14 +147,11 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     KINDS,
     check_complete,
     check_finite,
-    decade_ratio_axis,
     draw_both_kinds,
     draw_kind_legend,
-    draw_term_gains,
     draw_values,
     grid_figure,
     letter_panels,
-    log_time_axis,
     ratio_axis,
     read_summaries,
     set_title,
@@ -364,16 +359,21 @@ def generate_figure(
     return fig
 
 
-# --- The second page: panels b to g ------------------------------------------
+# --- The second page: panels b to f ------------------------------------------
 
 PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 
 SUMMARY_LAYOUT = (
-    ("rates_no_swr", "rates_swr", "reward_curve", "reward_level"),
-    ("reward_history", "familiarity", "drift", "patch_switch", "rule_change"),
-    ("calibration_no_swr", "calibration_swr", None, None),
-    ("heldout",),
+    ("rates_no_swr", "rates_swr", None),
+    ("reward_curve", "reward_level", "reward_history", "familiarity"),
+    (
+        "drift",
+        "patch_switch",
+        "rule_change",
+        "calibration_no_swr",
+        "calibration_swr",
+    ),
 )
 """The second page's rows, each its cells left to right, lettered from b in
 reading order, the cells of :data:`SUMMARY_JOINED` one panel."""
@@ -406,7 +406,7 @@ TABLES = (
 )
 """The summary tables of the run the second page reads."""
 
-RATE_TABLES = (over_animals(CONTENT_RATES),)
+RATE_TABLES = (over_animals(CONTENT_RATES), over_animals(OBSERVED_SHARES))
 """The ``rates`` stage's table panel b reads (``--rates-dir``)."""
 
 #: Panel b's classes, in the order stacked from the bottom.
@@ -419,34 +419,8 @@ STACKED_CLASSES = (
     "trunk_other_patches",
 )
 
-#: Panel g's terms: each label and its comparison (the content series'
-#: held-out readings, ``content_series_comparison``).
-HELDOUT_TERMS = (
-    ("Arm role", "C1 against C0"),
-    ("Time since arrival", "C2 against C1"),
-    ("Reward on this visit", "C4 against C2"),
-    ("Time until leaving", "C5 against C4"),
-    ("Familiarity", "C6 against C5"),
-    ("Reward history", "joint against joint without Q-history"),
-    ("Value", "joint against joint without Q-value"),
-    ("Recency", "joint against joint without Q-recency"),
-    ("Drift", "joint against joint without Q-drift"),
-    ("Uncertainty", "joint against joint without Q-uncertainty"),
-    ("Patch switch", "joint against joint without Q-patch-switch"),
-    ("Rule change", "joint against joint without Q-rule-change"),
-    ("Previous event", "joint:prev against joint"),
-    ("Event length", "joint:len against joint"),
-)
-#: Panel g's axis: its linear part, limits and ticks (nats per event).
-GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.006, 0.2)
-GAIN_TICKS = (-0.003, -0.001, 0, 0.001, 0.003, 0.01, 0.03, 0.1)
-
-#: The tables of panels f and g.
-CALIBRATION, HELDOUT_GAINS, HELDOUT_SUMMARY = (
-    "calibration",
-    "heldout_gains",
-    "heldout_gain_summary",
-)
+#: The table of panel f.
+CALIBRATION = "calibration"
 
 #: The last visit number panel e shows, as Figure 4e (the curves run to 300).
 DRIFT_LAST_VISIT = 180
@@ -456,31 +430,13 @@ CALIBRATION_AXIS = (0.004, 1.0, [0.01, 0.1, 1])
 SUMMARY_AXES_HEIGHT = 1.05
 
 
-def heldout_dir(run_dir: Path) -> Path:
-    """The run's one held-out settings folder (``heldout/<settings>``).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the run has no held-out stage, or more than one setting.
-    """
-    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
-    if len(folders) != 1:
-        raise FileNotFoundError(
-            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
-            f"({[p.name for p in folders]}); panel g reads one."
-        )
-    return folders[0]
-
-
 def read_summary_inputs(
     run_dir: Path | None = None, rates_dir: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The second page's tables: :data:`TABLES` of the run ``run_dir`` (by
     default ``paths.CONTENT_SERIES_RUN``), :data:`RATE_TABLES` from
     ``rates_dir`` (by default the run), the checks summary's calibration
-    (refused when partial) and the held-out stage's gains and their summary
-    (:func:`heldout_dir`; a partial stage is drawn and named so)."""
+    (refused when partial)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
     tables = read_summaries(run_dir, TABLES) | read_summaries(
@@ -490,41 +446,60 @@ def read_summary_inputs(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
     )
     check_complete(calibration, CALIBRATION)
-    folder = heldout_dir(run_dir) / "summary"
-    return tables | {
-        CALIBRATION: calibration,
-        HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
-        HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
-    }
+    return tables | {CALIBRATION: calibration}
 
 
 def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel b: each kind's stacked class rates on rewarded visits, one y
-    axis from 0."""
+    axis from 0, each band of the SWR cell named at its last point, in the
+    order of the stack, in the empty cell to its right."""
     cells = [axes["rates_no_swr"], axes["rates_swr"]]
     for ax, kind in zip(cells, KINDS, strict=True):
-        draw_stacked_rates(ax, tables, kind, "arrival", "rewarded", STACKED_CLASSES)
-        log_time_axis(ax, 1, 20, [1, 2, 5, 10, 20], "Time since arrival (s)")
+        means = draw_stacked_rates(
+            ax, tables, kind, "arrival", "rewarded", STACKED_CLASSES
+        )
+        cell_time_axis(
+            ax, (means.index.min(), means.index.max()), "Time since arrival (s)"
+        )
         set_title(ax, f"{kind} events, rewarded")
     top = 1.08 * max(ax.get_ylim()[1] for ax in cells)
     for ax in cells:
         ax.set_ylim(0, top)
+    last = means.iloc[-1]
+    middles = last.cumsum() - last / 2
+    label_points(
+        cells[1],
+        [
+            (means.index[-1], middles[c], CLASS_LABELS[c].replace("\n", " "),
+             KINDS["SWR"])
+            for c in STACKED_CLASSES
+        ],
+    )  # fmt: skip
     cells[0].set_ylabel("Events per second")
     cells[1].tick_params(labelleft=False)
 
 
 def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel c: the reward-effect curve and the reward effect at the times
-    the events start, on the current arm."""
+    """Panel c: the reward-effect curve, each kind's drawn only over the span
+    of its kind's cells in Figure 5a (``content_series_panels.shares_span``:
+    every animal with at least ``plain_shares.MIN_EVENTS`` events; Figure 4
+    has no such rule, its curves run over the whole axis), and the reward
+    effect at the times the events start, on the current arm."""
     ax = axes["reward_curve"]
-    draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
-    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
-    decade_ratio_axis(
-        ax, floor=1e-2, label="Odds ratio, current arm\n(rewarded vs not)"
+    spans = {kind: shares_span(tables, kind, "arrival") for kind in KINDS}
+    draw_both_kinds(
+        ax, tables, "reward_effect_curves", "time_since_arrival_s", x_ranges=spans
+    )
+    low = min(span[0] for span in spans.values())
+    high = max(span[1] for span in spans.values())
+    cell_time_axis(ax, (low, high), "Time since arrival (s)")
+    ratio_axis(
+        ax, 0.25, 4, [0.25, 0.5, 1, 2, 4], "Odds ratio, current arm\n(rewarded vs not)"
     )
     set_title(ax, "Reward on this visit")
     ax = axes["reward_level"]
     draw_values(ax, tables, "rew_at_event_times", "per_raw_unit", JOINT)
+    two_line_groups(ax)
     ratio_axis(ax, 0.5, 2, [0.5, 0.75, 1, 1.5, 2], "")
     set_title(ax, "At the events' times")
 
@@ -606,27 +581,12 @@ def draw_calibration(
     axes["calibration_no_swr"].set_ylabel("Observed share")
 
 
-def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel g: each term's held-out gain, a dot per animal and the mean over
-    the animals with its interval."""
-    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
-    gains = gains[gains["fit_by"] == BY_ANIMAL]
-    summary = summary[summary["fit_by"] == BY_ANIMAL]
-    (planned,) = gains["animals_planned"].unique()
-    draw_term_gains(
-        ax, gains, summary, HELDOUT_TERMS, planned.split(","),
-        linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
-    )  # fmt: skip
-    partial = " (partial held-out stage)" if summary["partial"].any() else ""
-    set_title(ax, "Prediction of held-out events" + partial)
-
-
 SUMMARY_DRAW = (draw_stacked, draw_reward, draw_history, draw_slow, draw_calibration)
-"""The drawings of the panels with more than one cell; g is drawn apart."""
+"""The drawings of the second page's panels."""
 
 
 def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to g) from
+    """Draw the second page (panels b to f) from
     :func:`read_summary_inputs`'s tables, the kinds and the classes named
     above the panels, its letters placed from b and its placement checked.
 
@@ -641,15 +601,13 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     )
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
-    draw_heldout(axes["heldout"], tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
-    draw_class_key(fig, STACKED_CLASSES, ncol=3)
     letter_panels(fig, axes, SUMMARY_LAYOUT, joined=SUMMARY_JOINED, start="b")
     return fig
 
 
-#: The room (in) above the rows for the classes' key (two rows).
-KEY_ROOM = 0.3
+#: The room (in) above the rows.
+KEY_ROOM = 0.0
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -661,7 +619,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--run-dir",
         type=Path,
         default=None,
-        help="The content series run of panels b to g "
+        help="The content series run of panels b to f "
         "(default: paths.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
@@ -720,13 +678,6 @@ def main(argv: Sequence[str] | None = None) -> None:
             "calibration": sha256_file(
                 content_run / "checks" / "summary" / f"{CALIBRATION}.parquet"
             ),
-            "heldout": {
-                "settings": heldout_dir(content_run).name,
-                **{
-                    name: sha256_file(heldout_dir(content_run) / "summary" / name)
-                    for name in ("gains.parquet", "gain_summary.parquet")
-                },
-            },
         },
     }
     write_json(

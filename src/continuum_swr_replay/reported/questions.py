@@ -154,9 +154,9 @@ FIGURES: dict[str, Figure] = {
     "S5": Figure(
         "The content models' outcome and covariates over a stretch of one session; "
         "the content-weighted rates by class of arm, the reward, history, "
-        "familiarity and slow curves, the calibration and the held-out gains",
+        "familiarity and slow curves, and the calibration",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefg",
+        "abcdef",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",

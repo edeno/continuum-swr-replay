@@ -78,25 +78,18 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefg"
+    assert FIGURES["S5"].panels == "abcdef"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
 @pytest.fixture(scope="module")
 def summary_tables():
-    from tests.support._content_series_summaries import (
-        calibration,
-        heldout_tables,
-    )
+    from tests.support._content_series_summaries import calibration
     from tests.support._content_series_summaries import (
         summary_tables as tables,
     )
 
-    return (
-        tables()
-        | heldout_tables(figure.HELDOUT_TERMS)
-        | {figure.CALIBRATION: calibration()}
-    )
+    return tables() | {figure.CALIBRATION: calibration()}
 
 
 @pytest.fixture(scope="module")
@@ -124,10 +117,10 @@ def test_the_second_page_is_lettered_b_to_g_by_row_inside_the_limits(second_page
         for t in second_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("bcdefg")
-    for row in ("bc", "de"):
+    assert sorted(letters) == list("bcdef")
+    for row in ("cd", "ef"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["b"][1] > letters["d"][1] > letters["f"][1] > letters["g"][1]
+    assert letters["b"][1] > letters["c"][1] > letters["e"][1]
     check_journal_limits(second_page)
 
 
@@ -135,7 +128,6 @@ def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
     from tests.support._rate_series_summaries import (
         assert_curve,
         assert_values,
-        dots,
     )
 
     assert_values(
@@ -161,8 +153,3 @@ def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
     animal_lines = [line for line in ax.lines if line.get_gid()]
     assert len(animal_lines) == 3
     assert all(len(line.get_xdata()) == 4 for line in animal_lines)
-    # g: a dot per animal for each term and kind, the stage named partial
-    ax = _cell(second_page, "heldout")
-    label = figure.HELDOUT_TERMS[0][0]
-    assert len(dots(ax, f"{label}|SWR|animals")) == 3
-    assert "partial" in ax.get_title()
