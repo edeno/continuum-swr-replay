@@ -1,0 +1,1919 @@
+"""The mPFC series: one Poisson model per cell and recording day, one model for each question.
+
+The series is built in the rate and content series' form
+(``docs/rate_series.md``, ``docs/content_series.md``): a base in steps
+(``B0`` to ``B6``), one model for each question, and one model with every
+term (:data:`MODELS`, the one table of its models). The outcome is a cell's
+spike count in each 2 ms row of a recording day (``mpfc_rows.day_rows``), with
+the offset ``log`` of the row's length, so a baseline is a log rate per
+second. Hundreds of cells share one design: the shared columns (the epochs'
+baselines, the visit's curves and levels, the event kernels) are built once
+for a day and model; each cell has a block of its own, its own spike history,
+made for a chunk of cells at a time. The fit is
+``regression.responses.select_response_penalties``: one log penalty per curve
+for the day, chosen by REML pooled over the day's cells, each cell with its
+own coefficients (:func:`fit_day`).
+
+**The two bases.** Every question model and the joint model are in
+:data:`MODELS` on the full base ``B6``; :func:`on_base` gives the same model
+on another base (``"<model> on B0"``, the session baselines only; and
+``"Q-kinds on B5"``, the visit terms without the own history), as the
+content series derives its length-adjusted variant from a model of the table.
+:data:`VARIANTS` holds the variants that are fitted.
+
+**The terms** (:data:`TERMS`):
+
+- ``session``: one baseline per epoch of the day (the intercept, copied for
+  each epoch; not penalized).
+- ``s(t_arr)``, ``rew``, ``s(t_arr, by = rew)``, ``s(t_leave)``, ``well``: the
+  rate series' terms, from the shared definitions (``series_form``: the
+  clocks' log axis and bases, ``CLOCK_BASES``; the weak penalty on ``rew``
+  and on each well's level; one 0/1 column per well with no reference well).
+  Each curve sums to zero over the day's rows (the reward-effect curve over
+  those with ``rew`` 1), as the rate series' curves over their unit's rows.
+- ``s(lag, by = E_x)``: a kernel on an event set of ``mpfc_rows.EVENT_SETS``.
+  A row's term is the sum of the curve ``f`` over the set's events whose
+  start lies within :data:`KERNEL_HALF_WIDTH_S` of the row, at the lag from
+  the event's start to the row's center (:func:`kernel_columns`). ``f`` is a
+  cubic P-spline over ``[-0.25, 0.25]`` s with knots every
+  :data:`KERNEL_KNOT_SPACING_S`, held at zero at both ends (two point
+  constraints absorbed into the basis), with a second-difference penalty,
+  one penalty block per kernel. With both ends held, the penalty has no null
+  space: every shape of the kernel is penalized. ``f`` at a lag is the log
+  rate ratio of a row with one event of the set at that lag against a row
+  with none within the half-width, the other terms equal; two events add.
+  ``E_swr@lfp`` is ``E_swr`` placed at each event's matched ripple start
+  (``lfp_start_s``).
+- ``s(lag, by = E_x:m)``: the same with each event weighted by its ``m``
+  (``cur``, ``len`` or ``rew``) less the mean of ``m`` over the day's events
+  of the set with a value, so that the unweighted kernel of the same set is
+  the response at the mean ``m`` and the weighted one is the change per unit
+  of ``m`` (not scaled by an SD). An event with no value of ``m`` is left out
+  of the weighted kernel only, and counted.
+- ``s(lag, by = own_spikes)``: the cell's own spike history, the last step
+  of the base (``B6``). A row's term is the sum of a curve ``g`` over the
+  cell's spikes in the earlier rows of its piece within :data:`OWN_MAX_LAG_S`
+  (a piece: the rows of consecutive bins of one epoch and visit, so no
+  history crosses a gap between rows), on the log axis
+  ``log(lag + OWN_AXIS_CONSTANT_S)``, held at zero at :data:`OWN_MAX_LAG_S`
+  with a second-difference penalty: the form of the rate series' event
+  history (``rate.event_history``). Its columns are each cell's own
+  (:class:`OwnHistory`), made for a chunk of cells when the fitter asks.
+
+**The support rule** reads the design only, with the visits as the units
+(``regression.support``, ``MIN_UNITS``): an epoch whose baseline copy fails
+loses its rows in every model of the day (:func:`prepare_day`); a simple term
+or curve that fails is left out of the day's design; a kernel passes when
+``MIN_UNITS`` visits have a row in reach of one of its events and as many a
+row out of reach (a weighted kernel: a row where the summed centered weights
+are below zero and one where they are above). A term left out is recorded
+with its reason and has no reading. No spike count is read by the rule, and
+no cell is left out for few spikes.
+
+**Choices of the author that change what a model is** (not settled by the
+lead; each is a setting a later decision can change):
+
+- the lag of a kernel is measured from the event's start to the row's
+  center (the clocks of a row are at its center too), not to its left edge;
+- an event's kernel reaches every row of its epoch within the half-width,
+  rows of another visit among them, not only the rows of its own visit;
+- a weighted kernel's centering is over the day's events of the set (not
+  per epoch), and its weight is not divided by an SD;
+- an event of ``E_swr@lfp`` with no matched ripple start is left out of that
+  kernel (counted), not placed at its own start;
+- a cell whose own-history columns are zero on every row (no spike with a
+  later row in its piece; a cell silent on the rows among them) is not
+  fitted in a model with the own history, and is kept with the status
+  ``"design not identified"``; a cell silent in one epoch has no finite
+  maximum (its epoch's baseline runs away), and its fit is not kept: the
+  design is shared, so no row is dropped for one cell.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+from scipy.stats import norm
+
+from continuum_swr_replay.analysis.regression import newton
+from continuum_swr_replay.analysis.regression.bands import (
+    BAND_LEVEL,
+    simultaneous_band,
+)
+from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
+from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.pspline import (
+    PSplineBasis,
+    difference_penalty,
+    point_constraint,
+)
+from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
+from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
+from continuum_swr_replay.analysis.regression.responses import (
+    fit_responses,
+    select_response_penalties,
+)
+from continuum_swr_replay.analysis.regression.support import (
+    MIN_UNITS,
+    Removed,
+    Support,
+    binary_support,
+    design_support,
+)
+from continuum_swr_replay.analysis.regression.terms import (
+    INTERCEPT,
+    Category,
+    Design,
+    DesignCache,
+    Slope,
+    Smooth,
+    build_design,
+    term_name,
+)
+from continuum_swr_replay.data_loaders.constants import WELL_ARMS
+from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+from .. import series_form as sf
+from ..series_readings import settings_id
+from . import mpfc_rows as mr
+
+__all__ = [
+    "BASE",
+    "DayDesign",
+    "DayFit",
+    "KERNEL_GRID_S",
+    "KERNEL_HALF_WIDTH_S",
+    "KERNEL_KNOT_SPACING_S",
+    "KIND",
+    "KernelColumns",
+    "KernelTerm",
+    "MODELS",
+    "MpfcModel",
+    "OWN_AXIS_CONSTANT_S",
+    "OWN_GRID_S",
+    "OWN_KEY",
+    "OWN_MAX_LAG_S",
+    "OWN_N_BASIS",
+    "OwnHistory",
+    "OwnHistoryTerm",
+    "PreparedDay",
+    "TERMS",
+    "VARIANTS",
+    "WELL_COLUMNS",
+    "build_day_design",
+    "clock_curves",
+    "fit_day",
+    "kernel_basis",
+    "kernel_columns",
+    "kernel_curves",
+    "kernel_difference_curves",
+    "kernel_key",
+    "model_of",
+    "model_terms",
+    "on_base",
+    "own_basis",
+    "own_history_curves",
+    "prepare_day",
+    "simple_values",
+]
+
+#: The family's label in the records and tables (the rate and content
+#: series' ``kind``): the outcome is one cell's spikes.
+KIND = "mPFC cell"
+
+# --- The axes and bases --------------------------------------------------------
+
+#: The kernel's half-width (s): its lags run over ``[-0.25, 0.25]``
+#: (``mpfc_rows.KERNEL_HALF_WIDTH_S``, the rows' margin from excluded time).
+KERNEL_HALF_WIDTH_S = mr.KERNEL_HALF_WIDTH_S
+#: The kernel's knot spacing (s): 10 intervals over the lags, 13 cubic basis
+#: functions, 11 coefficients after the two ends are held at zero (the
+#: author's number, that of the earlier peri-event design).
+KERNEL_KNOT_SPACING_S = 0.05
+#: The kernel's grid (s): every 10 ms from -240 to 240 ms. The ends, where
+#: every kernel is zero by construction (no standard error), are not on it.
+KERNEL_GRID_S: np.ndarray = np.round(np.arange(-24, 25) * 0.01, 10)
+
+#: The own history's longest lag (s): a spike more than 150 ms before a row
+#: has no effect in the model.
+OWN_MAX_LAG_S = 0.150
+#: The constant ``c`` of the own history's log axis ``log(lag + c)`` (s): one
+#: row (the rate history's form, whose constant is one of its bins).
+OWN_AXIS_CONSTANT_S = 0.002
+#: The own history's basis functions over ``[log(2 ms + c), log(150 ms + c)]``
+#: before the zero at :data:`OWN_MAX_LAG_S` (9 coefficients after it; the
+#: author's number).
+OWN_N_BASIS = 10
+#: The own history's grid (s): the lags of the rows, 2 to 148 ms (the curve
+#: is zero at 150 ms by construction).
+OWN_GRID_S: np.ndarray = np.round(np.arange(1, 75) * 0.002, 10)
+#: How far the row steps of a day may differ from their median (relative):
+#: the own history's lags are counted in rows of one length.
+_STEP_TOLERANCE = 0.01
+
+#: The start column of each event set (``mpfc_rows``): ``E_swr@lfp`` is
+#: placed at each event's matched ripple start.
+_START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
+#: The weights of a weighted kernel (``mpfc_rows.nonlocal_event_sets``).
+WEIGHTS: tuple[str, ...] = ("cur", "len", "rew")
+
+
+def kernel_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
+    """The kernel's basis, its constraint and its penalty.
+
+    Returns
+    -------
+    basis : PSplineBasis
+        Cubic, knots every :data:`KERNEL_KNOT_SPACING_S` over
+        ``[-KERNEL_HALF_WIDTH_S, KERNEL_HALF_WIDTH_S]``.
+    Z : np.ndarray, shape (n_basis, n_basis - 2)
+        Orthonormal; ``B Z`` is zero at both ends.
+    S : np.ndarray, shape (n_basis - 2, n_basis - 2)
+        ``Z' D2' D2 Z``, full rank.
+    """
+    h = KERNEL_HALF_WIDTH_S
+    basis = PSplineBasis.from_spacing(-h, h, KERNEL_KNOT_SPACING_S)
+    ends = basis.design(np.array([-h, h]))
+    Q, _ = np.linalg.qr(ends.T, mode="complete")
+    Z = Q[:, 2:]
+    return basis, Z, Z.T @ difference_penalty(basis.n_basis, 2) @ Z
+
+
+def own_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
+    """The own history's basis on ``log(lag + c)``, its constraint (zero at
+    :data:`OWN_MAX_LAG_S`) and its penalty ``Z' D2' D2 Z`` (null space: the
+    straight line on the log axis through zero there).
+
+    Returns
+    -------
+    basis : PSplineBasis
+    Z : np.ndarray, shape (OWN_N_BASIS, OWN_N_BASIS - 1)
+    S : np.ndarray, shape (OWN_N_BASIS - 1, OWN_N_BASIS - 1)
+    """
+    c = OWN_AXIS_CONSTANT_S
+    lo, hi = np.log(0.002 + c), np.log(OWN_MAX_LAG_S + c)
+    basis = PSplineBasis(float(lo), float(hi), OWN_N_BASIS)
+    Z = point_constraint(basis, float(hi))
+    return basis, Z, Z.T @ difference_penalty(OWN_N_BASIS, 2) @ Z
+
+
+# --- The terms ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class KernelTerm:
+    """A kernel on an event set, optionally weighted.
+
+    Attributes
+    ----------
+    event_set : str
+        One of ``mpfc_rows.EVENT_SETS``.
+    weight : str or None
+        One of :data:`WEIGHTS`; None for the unweighted kernel.
+    """
+
+    event_set: str
+    weight: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.event_set not in mr.EVENT_SETS:
+            raise ValueError(f"event set must be one of {mr.EVENT_SETS}")
+        if self.weight is not None and self.weight not in WEIGHTS:
+            raise ValueError(f"weight must be one of {WEIGHTS}")
+
+    @property
+    def name(self) -> str:
+        """The design name: ``k(<set>)`` or ``k(<set>:<weight>)``."""
+        inner = (
+            self.event_set if self.weight is None else f"{self.event_set}:{self.weight}"
+        )
+        return f"k({inner})"
+
+    @property
+    def start_column(self) -> str:
+        """The events' column the lags are measured from."""
+        return _START_COLUMN.get(self.event_set, "event_start_s")
+
+
+@dataclass(frozen=True)
+class OwnHistoryTerm:
+    """The cell's own spike history (each cell's own columns)."""
+
+    @property
+    def name(self) -> str:
+        """The design name."""
+        return "h(own_spikes)"
+
+
+#: The term keys (mgcv notation), one constant each.
+SESSION_KEY = "session"
+ARRIVAL_KEY = "s(t_arr)"
+REWARD_KEY = "rew"
+REWARD_EFFECT_KEY = "s(t_arr, by = rew)"
+LEAVING_KEY = "s(t_leave)"
+WELL_KEY = "well"
+OWN_KEY = "s(lag, by = own_spikes)"
+
+
+def kernel_key(event_set: str, weight: str | None = None) -> str:
+    """A kernel's term key: ``s(lag, by = <set>)`` or ``s(lag, by = <set>:<m>)``."""
+    return f"s(lag, by = {event_set}{'' if weight is None else ':' + weight})"
+
+
+#: Each well's 0/1 column (1 on the rows of a visit at that well); each is a
+#: level of the well term: the rate series' coding (``rate.visit_rate``'s
+#: ``WELL_COLUMNS``) of the shared covariate ``series_form.WELL``.
+WELLS: tuple[int, ...] = tuple(WELL_ARMS)
+WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
+
+#: ``rew`` as the ``by`` of the reward-effect curve (not a term).
+_REW = Category(sf.REWARD, (0, 1), 0, "none")
+#: The log penalty a curve starts at, before REML chooses its own.
+_START_LOG_PENALTY = REML_GRID_CENTER
+
+
+def _clock_smooth(clock: str, settings: sf.VisitRateSettings, **by) -> Smooth:
+    """A clock's curve on the log axis over the clock's shared basis
+    (``series_form.CLOCK_BASES``), at the REML start penalty."""
+    lo, hi, n_basis = sf.CLOCK_BASES[clock]
+    lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
+    return Smooth(
+        sf.LOG_CLOCK[clock],
+        float(lo_axis),
+        float(hi_axis),
+        n_basis,
+        _START_LOG_PENALTY,
+        **by,
+    )
+
+
+def _kernel_definition(event_set: str, weight: str | None = None) -> sf.TermDefinition:
+    what = (
+        f"a kernel on {event_set}: the sum of a curve over -250 to 250 ms from "
+        "each event's start over the events near the row, zero at both ends"
+    )
+    if weight is not None:
+        what += f", each event weighted by its {weight} less the day's mean"
+    term = KernelTerm(event_set, weight)
+    return sf.TermDefinition(
+        kernel_key(event_set, weight),
+        what,
+        reads=("bin_start_s", "bin_end_s"),
+        build=lambda settings: [term],
+    )
+
+
+#: Every term of the series, by its key. A base term builds the shared
+#: regression terms (``regression.terms``); a kernel builds a
+#: :class:`KernelTerm`, the own history an :class:`OwnHistoryTerm`.
+TERMS: dict[str, sf.TermDefinition] = {
+    t.key: t
+    for t in (
+        sf.TermDefinition(
+            SESSION_KEY,
+            "one baseline for each epoch of the day (the intercept, copied per epoch)",
+            build=lambda settings: [],
+        ),
+        sf.TermDefinition(
+            ARRIVAL_KEY,
+            "a curve over time since the first poke-in",
+            reads=(sf.ARRIVAL,),
+            build=lambda settings: [_clock_smooth(sf.ARRIVAL, settings)],
+        ),
+        sf.TermDefinition(
+            REWARD_KEY,
+            "this visit's outcome from the pump onset on (one coefficient, the "
+            "weak penalty)",
+            reads=(sf.REWARD,),
+            build=lambda settings: [Slope(sf.REWARD, settings.weak_log_penalty)],
+        ),
+        sf.TermDefinition(
+            REWARD_EFFECT_KEY,
+            "the reward-effect curve: zero where rew is 0, summing to zero over "
+            "the day's rows where rew is 1",
+            reads=(sf.ARRIVAL, sf.REWARD),
+            build=lambda settings: [
+                _clock_smooth(sf.ARRIVAL, settings, by=_REW, levels=(1,))
+            ],
+        ),
+        sf.TermDefinition(
+            LEAVING_KEY,
+            "a curve over time until the final poke-out",
+            reads=(sf.LEAVING,),
+            build=lambda settings: [_clock_smooth(sf.LEAVING, settings)],
+            descriptive=True,
+        ),
+        sf.TermDefinition(
+            WELL_KEY,
+            "one level for each well (the visit's well): a 0/1 column per well, "
+            "each with the weak penalty and no reference well",
+            reads=(sf.WELL,),
+            build=lambda settings: [
+                Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS
+            ],
+        ),
+        sf.TermDefinition(
+            OWN_KEY,
+            "the cell's own spikes in the earlier rows of its piece, 2 to 150 ms "
+            "back: a curve over log(lag + 2 ms), zero at 150 ms (each cell's own "
+            "columns)",
+            reads=("bin", "bin_start_s", "bin_end_s", sf.UNIT),
+            build=lambda settings: [OwnHistoryTerm()],
+        ),
+        _kernel_definition("E_nonlocal"),
+        _kernel_definition("E_swr"),
+        _kernel_definition("E_noswr"),
+        _kernel_definition("E_lfp"),
+        _kernel_definition("E_lfp_only"),
+        _kernel_definition("E_swr@lfp"),
+        *(
+            _kernel_definition(event_set, weight)
+            for weight in WEIGHTS
+            for event_set in ("E_swr", "E_noswr")
+        ),
+    )
+}
+
+
+# --- The table of models ---------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MpfcModel(sf.BaseSeriesModel):
+    """One model of the mPFC series (``series_form.BaseSeriesModel``): its
+    terms keys of :data:`TERMS`, ``"session"`` first."""
+
+    def known_terms(self) -> Collection[str]:
+        return TERMS
+
+    def first_term(self) -> str:
+        return SESSION_KEY
+
+
+_BASE_STEPS = (
+    ("B0", SESSION_KEY, "How much does the cell fire in each epoch?"),
+    ("B1", ARRIVAL_KEY, "Does its firing change over a visit?"),
+    ("B2", REWARD_KEY, "Is it different after a reward?"),
+    ("B3", REWARD_EFFECT_KEY, "Does the reward effect change with time since arrival?"),
+    ("B4", LEAVING_KEY, "Does it change before leaving?"),
+    ("B5", WELL_KEY, "Does it differ between the wells?"),
+    ("B6", OWN_KEY, "Does it depend on the cell's own recent spikes?"),
+)
+
+#: The full base: the last step of the base.
+BASE = "B6"
+
+_SWR, _NOSWR = kernel_key("E_swr"), kernel_key("E_noswr")
+
+
+def _weighted(weight: str) -> tuple[str, str]:
+    return kernel_key("E_swr", weight), kernel_key("E_noswr", weight)
+
+
+_QUESTIONS = (
+    (
+        "Q-event",
+        (kernel_key("E_nonlocal"),),
+        "Does activity change around a non-local event?",
+        BASE,
+    ),
+    ("Q-kinds", (_SWR, _NOSWR), "Do the two kinds differ?", BASE),
+    (
+        "Q-lfp",
+        (kernel_key("E_lfp"),),
+        "The comparison: only the SWRs the LFP detects",
+        BASE,
+    ),
+    (
+        "Q-control",
+        (_NOSWR,),
+        "The control: a No SWR event with every LFP SWR in the model",
+        "Q-lfp",
+    ),
+    (
+        "Q-lfp-only",
+        (kernel_key("E_lfp_only"),),
+        "Does an SWR with no non-local event change activity?",
+        "Q-kinds",
+    ),
+    (
+        "Q-lfp-start",
+        (kernel_key("E_swr@lfp"), _NOSWR),
+        "Is the non-local event's start a better alignment than its ripple's start?",
+        BASE,
+    ),
+    (
+        "Q-content",
+        _weighted("cur"),
+        "Does the response depend on whether the event represents the current arm?",
+        "Q-kinds",
+    ),
+    (
+        "Q-length",
+        _weighted("len"),
+        "Does it depend on the event's length?",
+        "Q-kinds",
+    ),
+    (
+        "Q-reward",
+        _weighted("rew"),
+        "Does it depend on reward on this visit?",
+        "Q-kinds",
+    ),
+)
+
+#: The joint model: Q-kinds and the terms of Q-lfp-only, Q-content, Q-length
+#: and Q-reward.
+_JOINT_OF = ("Q-lfp-only", "Q-content", "Q-length", "Q-reward")
+
+
+def _series() -> dict[str, MpfcModel]:
+    """The table: the base's steps, the questions' models, the joint model."""
+    out: dict[str, MpfcModel] = {}
+    terms: tuple[str, ...] = ()
+    parent = None
+    for name, term, question in _BASE_STEPS:
+        terms = (*terms, term)
+        out[name] = MpfcModel(name, "base", question, terms, parent)
+        parent = name
+    for name, added, question, of in _QUESTIONS:
+        out[name] = MpfcModel(name, "question", question, (*out[of].terms, *added), of)
+    joint = list(out["Q-kinds"].terms)
+    for name in _JOINT_OF:
+        joint += [t for t in out[name].added(out) if t not in joint]
+    out["joint"] = MpfcModel(
+        "joint",
+        "joint",
+        "What is each with every other term in the model?",
+        tuple(joint),
+        "Q-kinds",
+    )
+    return out
+
+
+#: The models of the series, by name, in the order of the layers. Every
+#: question model and the joint model is on the full base B6.
+MODELS: dict[str, MpfcModel] = _series()
+
+
+def on_base(model: str | MpfcModel, base: Literal["B0", "B5"]) -> MpfcModel:
+    """A question's or the joint model with another base in place of B6.
+
+    Parameters
+    ----------
+    model : str or MpfcModel
+        A model of :data:`MODELS` of layer ``"question"`` or ``"joint"``.
+    base : {"B0", "B5"}
+        The base: the session baselines only, or the visit terms without the
+        own history.
+
+    Returns
+    -------
+    MpfcModel
+        Named ``"<model> on <base>"``: the base's terms and the terms the
+        model adds to B6; its parent the base, or its parent on the same base.
+    """
+    spec = model if isinstance(model, MpfcModel) else MODELS[model]
+    if spec.layer == "base":
+        raise ValueError(f"{spec.name} is a step of the base")
+    if base not in ("B0", "B5"):
+        raise ValueError(f"base must be B0 or B5: {base!r}")
+    full = set(MODELS[BASE].terms)
+    added = tuple(t for t in spec.terms if t not in full)
+    parent = base if spec.parent == BASE else f"{spec.parent} on {base}"
+    return MpfcModel(
+        f"{spec.name} on {base}",
+        spec.layer,
+        spec.question,
+        (*MODELS[base].terms, *added),
+        parent,
+    )
+
+
+#: The variants that are fitted: every question model and the joint model on
+#: the session base B0, and Q-kinds on B5.
+VARIANTS: dict[str, MpfcModel] = {
+    m.name: m
+    for m in (
+        *(on_base(name, "B0") for name, s in MODELS.items() if s.layer != "base"),
+        on_base("Q-kinds", "B5"),
+    )
+}
+
+
+def model_of(model: str | MpfcModel) -> MpfcModel:
+    """A model of :data:`MODELS` or :data:`VARIANTS` by name, or given whole.
+
+    Raises
+    ------
+    ValueError
+        If the name is in neither table.
+    """
+    if isinstance(model, MpfcModel):
+        return model
+    table = {**MODELS, **VARIANTS}
+    if model not in table:
+        raise ValueError(f"model must be one of {list(table)}: {model!r}")
+    return table[model]
+
+
+def model_terms(model: str | MpfcModel, settings: sf.VisitRateSettings) -> list[object]:
+    """A model's pieces, in the order of its terms: the shared regression
+    terms of the base, :class:`KernelTerm` and :class:`OwnHistoryTerm`."""
+    spec = model_of(model)
+    return [piece for key in spec.terms for piece in TERMS[key].build(settings)]
+
+
+# --- A day made ready ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class KernelColumns:
+    """A kernel's columns on a day's rows (:func:`kernel_columns`).
+
+    Attributes
+    ----------
+    values : np.ndarray, shape (n_rows, n_coef)
+        Row ``j``'s columns: the sum over the set's events within the
+        half-width of ``w_e B(lag) Z`` (``w_e`` 1, or the centered weight).
+    reach : np.ndarray, shape (n_rows,)
+        The sum of ``w_e`` over those events (their number, unweighted).
+    counts : dict
+        ``n_events`` (the set's events of the day), ``n_without_start`` and
+        ``n_without_weight`` (left out of this kernel), ``n_used``,
+        ``n_reaching_a_row``, ``n_pairs`` (row, event pairs), and for a
+        weighted kernel ``weight_mean`` (the centering constant).
+    """
+
+    values: np.ndarray
+    reach: np.ndarray
+    counts: dict
+
+
+def _epoch_slices(rows: pd.DataFrame) -> dict[tuple, slice]:
+    """Each epoch's rows, which lie together in time order.
+
+    Raises
+    ------
+    ValueError
+        If an epoch's rows do not lie together or are not in time order.
+    """
+    keys = list(rows[list(SESSION_COLUMNS)].astype(str).itertuples(index=False))
+    out: dict[tuple, slice] = {}
+    start = 0
+    for i in range(1, len(keys) + 1):
+        if i == len(keys) or keys[i] != keys[start]:
+            key = tuple(keys[start])
+            if key in out:
+                raise ValueError(f"the rows of {'/'.join(key)} do not lie together")
+            out[key] = slice(start, i)
+            start = i
+    time = rows["bin_start_s"].to_numpy(dtype=float)
+    for s in out.values():
+        if np.any(np.diff(time[s]) <= 0):
+            raise ValueError("an epoch's rows are not in time order")
+    return out
+
+
+def kernel_columns(
+    rows: pd.DataFrame, events: pd.DataFrame, term: KernelTerm
+) -> KernelColumns:
+    """A kernel's columns on the rows, built from the (row, event) pairs
+    within the half-width: no array of rows by events by basis functions.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The day's rows (``mpfc_rows.DayRows.rows``): the session columns,
+        ``bin_start_s`` and ``bin_end_s``; each epoch's rows together, in time
+        order.
+    events : pd.DataFrame
+        The set's events of the day: the session columns, the term's start
+        column and, for a weighted kernel, its weight.
+    term : KernelTerm
+
+    Returns
+    -------
+    KernelColumns
+    """
+    require_columns(rows, [*SESSION_COLUMNS, "bin_start_s", "bin_end_s"], "the rows")
+    needed = [*SESSION_COLUMNS, term.start_column]
+    if term.weight is not None:
+        needed.append(term.weight)
+    require_columns(events, needed, f"the events of {term.event_set}")
+    basis, Z, _ = kernel_basis()
+    n = len(rows)
+    center = (
+        rows["bin_start_s"].to_numpy(dtype=float)
+        + rows["bin_end_s"].to_numpy(dtype=float)
+    ) / 2
+    start = events[term.start_column].to_numpy(dtype=float)
+    has_start = np.isfinite(start)
+    counts: dict = {
+        "n_events": int(len(events)),
+        "n_without_start": int((~has_start).sum()),
+    }
+    weight = np.ones(len(events))
+    use = has_start.copy()
+    if term.weight is not None:
+        m = pd.to_numeric(events[term.weight], errors="coerce").to_numpy(dtype=float)
+        has_weight = np.isfinite(m)
+        counts["n_without_weight"] = int((has_start & ~has_weight).sum())
+        use &= has_weight
+        mean = float(np.mean(m[use])) if use.any() else np.nan
+        counts["weight_mean"] = mean
+        # all weights equal: every centered weight is exactly zero
+        weight = (
+            np.zeros(len(events))
+            if not use.any() or np.ptp(m[use]) == 0
+            else np.where(use, m - mean, 0.0)
+        )
+    else:
+        counts["n_without_weight"] = 0
+    counts["n_used"] = int(use.sum())
+    slices = _epoch_slices(rows)
+    event_keys = events[list(SESSION_COLUMNS)].astype(str).itertuples(index=False)
+    lo = np.zeros(len(events), dtype=np.int64)
+    hi = np.zeros(len(events), dtype=np.int64)
+    h = KERNEL_HALF_WIDTH_S
+    for e, key in enumerate(event_keys):
+        s = slices.get(tuple(key))
+        if s is None or not use[e]:
+            continue
+        t = center[s]
+        lo[e] = s.start + np.searchsorted(t, start[e] - h, side="right")
+        hi[e] = s.start + np.searchsorted(t, start[e] + h, side="left")
+    width = hi - lo
+    total = int(width.sum())
+    event = np.repeat(np.arange(len(events)), width)
+    first = np.repeat(lo, width)
+    within = np.arange(total) - np.repeat(np.cumsum(width) - width, width)
+    row = first + within
+    lag = center[row] - start[event]
+    values = np.asarray(basis.sparse_design(lag) @ Z) * weight[event][:, None]
+    out = np.column_stack(
+        [np.bincount(row, weights=values[:, b], minlength=n) for b in range(Z.shape[1])]
+    )
+    reach = np.bincount(row, weights=weight[event], minlength=n)
+    counts["n_reaching_a_row"] = int(np.count_nonzero(width[use]))
+    counts["n_pairs"] = total
+    return KernelColumns(out, reach, counts)
+
+
+class OwnHistory:
+    """Each cell's own-history columns on a day's rows, made for a chunk of
+    cells at a time (the ``own_block`` of ``responses``).
+
+    Row ``j`` of cell ``b``'s block is ``sum_k y_b[j - k] G[k]`` over the
+    lags ``k`` = 1 to ``K`` rows (``K`` rows of length ``step`` span
+    :data:`OWN_MAX_LAG_S`) with row ``j - k`` in the same piece as row ``j``;
+    ``G[k]`` is the own basis at ``log(k step + c)`` times its constraint. A
+    piece is a run of rows of consecutive bins of one epoch and visit.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The rows (session columns, ``bin``, ``bin_start_s``, ``bin_end_s``,
+        ``well_visit_id``), each epoch's together in time order.
+    counts : np.ndarray, shape (n_rows, n_cells)
+        The spike counts on the rows.
+
+    Raises
+    ------
+    ValueError
+        If the rows' lengths differ from their median by more than 1 %.
+    """
+
+    def __init__(self, rows: pd.DataFrame, counts: np.ndarray) -> None:
+        require_columns(
+            rows,
+            [*SESSION_COLUMNS, "bin", "bin_start_s", "bin_end_s", sf.UNIT],
+            "the rows",
+        )
+        counts = np.asarray(counts)
+        if counts.ndim != 2 or counts.shape[0] != len(rows):
+            raise ValueError(f"counts of shape {counts.shape} for {len(rows)} rows")
+        self.counts = counts
+        self.n_rows = len(rows)
+        length = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
+        step = float(np.median(length)) if length.size else 0.002
+        if length.size and np.any(np.abs(length - step) > _STEP_TOLERANCE * step):
+            raise ValueError("the rows are not of one length: the lags need one step")
+        self.step = step
+        self.n_lags = int(np.floor(OWN_MAX_LAG_S / step + 1e-9))
+        basis, Z, _ = own_basis()
+        lags = np.arange(1, self.n_lags + 1) * step
+        self.G = basis.design(np.log(lags + OWN_AXIS_CONSTANT_S)) @ Z
+        self.q = Z.shape[1]
+        # the piece of each row: a new piece where the epoch, the visit or
+        # the bin's succession breaks
+        epoch = pd.factorize(
+            pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
+        )[0]
+        visit = rows[sf.UNIT].to_numpy(dtype=np.int64)
+        bins = rows["bin"].to_numpy(dtype=np.int64)
+        new = np.ones(self.n_rows, dtype=bool)
+        new[1:] = (
+            (epoch[1:] != epoch[:-1])
+            | (visit[1:] != visit[:-1])
+            | (bins[1:] != bins[:-1] + 1)
+        )
+        self.piece = np.cumsum(new) - 1
+        # rows to the end of each row's piece (the row itself not counted)
+        piece_end = np.r_[np.flatnonzero(new)[1:], self.n_rows]
+        self.room = piece_end[self.piece] - np.arange(self.n_rows) - 1
+
+    def zero_on_every_row(self) -> np.ndarray:
+        """True for a cell whose own columns are zero on every row: no
+        spike on a row with a later row in its piece, shape ``(n_cells,)``."""
+        has_room = self.room > 0
+        return ~np.array(
+            [np.any(self.counts[has_room, b] > 0) for b in range(self.counts.shape[1])],
+            dtype=bool,
+        )
+
+    def columns(self, cell: int) -> np.ndarray:
+        """One cell's own columns, shape ``(n_rows, q)``."""
+        y = self.counts[:, cell]
+        spikes = np.flatnonzero(y)
+        k = np.arange(1, self.n_lags + 1)
+        reach = np.minimum(self.room[spikes], self.n_lags)
+        source = np.repeat(spikes, reach)
+        lag = np.concatenate([k[:r] for r in reach]) if spikes.size else k[:0]
+        target = source + lag
+        w = y[source].astype(float)
+        return np.column_stack(
+            [
+                np.bincount(
+                    target, weights=w * self.G[lag - 1, b], minlength=self.n_rows
+                )
+                for b in range(self.q)
+            ]
+        )
+
+    def __call__(self, indices: np.ndarray) -> np.ndarray:
+        """The own columns of the cells ``indices`` (int, shape ``(k,)``),
+        shape ``(k, n_rows, q)``."""
+        return np.stack([self.columns(int(b)) for b in np.asarray(indices)])
+
+
+def _with_columns(rows: pd.DataFrame, settings: sf.VisitRateSettings) -> pd.DataFrame:
+    """The rows with the clocks on the log axis, each well's 0/1 column and
+    the offset's row length."""
+    out = rows.reset_index(drop=True).copy()
+    for clock, column in sf.LOG_CLOCK.items():
+        out[column] = settings.axis(out[clock].to_numpy(dtype=float))
+    well = out[sf.WELL].to_numpy(dtype=float)
+    for w, column in WELL_COLUMNS.items():
+        out[column] = (well == w).astype(float)
+    return out
+
+
+def _visit_units(rows: pd.DataFrame) -> np.ndarray:
+    """Each row's visit as integer codes from 0 (a visit of one epoch)."""
+    frame = rows[[*SESSION_COLUMNS, sf.UNIT]].astype(str)
+    return pd.factorize(pd.MultiIndex.from_frame(frame))[0].astype(np.int64)
+
+
+@dataclass
+class PreparedDay:
+    """What every model of one recording day shares (:func:`prepare_day`).
+
+    Attributes
+    ----------
+    day : tuple of str
+        ``(animal, session_date)``.
+    rows : pd.DataFrame
+        The day's rows kept (the epochs whose baseline passes the support
+        rule), with the log clocks and the wells' columns.
+    counts : np.ndarray, shape (n_rows, n_cells)
+    cells : pd.DataFrame
+        ``mpfc_rows.day_cells``.
+    events : dict of str to pd.DataFrame
+    sessions : list of tuple
+        The epochs kept, in the order of their rows.
+    session_index : np.ndarray of int, shape (n_rows,)
+    unit : np.ndarray of int, shape (n_rows,)
+        Each row's visit, codes from 0.
+    offset : np.ndarray, shape (n_rows,)
+        ``log`` of each row's length (s).
+    rows_dropped : dict of str to int
+        A baseline copy that failed the support rule -> its epoch's rows.
+    support_dropped : dict of str to dict
+        Its support entry.
+    settings : VisitRateSettings
+    cache : DesignCache
+        The shared terms' pieces, reused by every model of the day.
+    kernels : dict of KernelTerm to KernelColumns
+        Each kernel's columns, built once for the day.
+    own : OwnHistory or None
+        Made when a model first needs it.
+    """
+
+    day: tuple[str, str]
+    rows: pd.DataFrame
+    counts: np.ndarray
+    cells: pd.DataFrame
+    events: dict[str, pd.DataFrame]
+    sessions: list[tuple]
+    session_index: np.ndarray
+    unit: np.ndarray
+    offset: np.ndarray
+    rows_dropped: dict[str, int]
+    support_dropped: dict[str, dict]
+    settings: sf.VisitRateSettings
+    cache: DesignCache = field(default_factory=DesignCache)
+    kernels: dict = field(default_factory=dict)
+    own: OwnHistory | None = None
+
+    def kernel(self, term: KernelTerm) -> KernelColumns:
+        """A kernel's columns on the kept rows, built once."""
+        if term not in self.kernels:
+            self.kernels[term] = kernel_columns(
+                self.rows, self.events[term.event_set], term
+            )
+        return self.kernels[term]
+
+    def own_history(self) -> OwnHistory:
+        """The cells' own history on the kept rows, made once."""
+        if self.own is None:
+            self.own = OwnHistory(self.rows, self.counts)
+        return self.own
+
+
+def _base_design(
+    terms: Sequence[object],
+    rows: pd.DataFrame,
+    sessions: Sequence[tuple],
+    cache: DesignCache,
+) -> tuple[Design, Design]:
+    """The shared regression terms' design on the rows (each epoch's
+    baseline copied) and the design of the pooled rows it copies."""
+    pooled = build_design(
+        list(terms), rows, intercept=True, baseline=(INTERCEPT,), cache=cache
+    )
+    return pooled.for_sessions(list(sessions)), pooled
+
+
+def prepare_day(
+    day: mr.DayRows, settings: sf.VisitRateSettings | None = None
+) -> PreparedDay:
+    """A recording day made ready for its models.
+
+    The epochs' baselines (one intercept copy per epoch) are judged by the
+    support rule on the design (``support.design_support``, the visits as the
+    units): an epoch whose copy fails has too few visits, and its rows leave
+    every model of the day, counted.
+
+    Parameters
+    ----------
+    day : mpfc_rows.DayRows
+    settings : VisitRateSettings, optional
+        The defaults when None.
+
+    Returns
+    -------
+    PreparedDay
+
+    Raises
+    ------
+    ValueError
+        If no row is left.
+    """
+    settings = sf.VisitRateSettings() if settings is None else settings
+    rows = _with_columns(day.rows, settings)
+    counts = np.asarray(day.counts)
+    if counts.shape[0] != len(rows):
+        raise ValueError(f"counts of shape {counts.shape} for {len(rows)} rows")
+    days = rows[["animal", "session_date"]].astype(str).drop_duplicates()
+    if len(days) != 1:
+        raise ValueError(f"the rows of one recording day, not {len(days)}")
+    key = tuple(days.iloc[0])
+    sessions = list(_epoch_slices(rows))
+    session = np.repeat(
+        np.arange(len(sessions)),
+        [s.stop - s.start for s in _epoch_slices(rows).values()],
+    )
+    unit = _visit_units(rows)
+    design, _ = _base_design([], rows, sessions, DesignCache())
+    built = design.build(rows, session=session)
+    support = design_support(design, built.X, built.level_rows, unit)
+    drop = np.zeros(len(rows), dtype=bool)
+    rows_dropped, support_dropped = {}, {}
+    for name, entry in support.items():
+        if not entry.passes:
+            term = design.by_name[name]
+            where = built.level_rows[term.level]
+            rows_dropped[name] = int(where.sum())
+            support_dropped[name] = entry.record()
+            drop |= where
+    if drop.all():
+        raise ValueError(f"no row of {'/'.join(key)} is left after the support rule")
+    if drop.any():
+        rows = rows.loc[~drop].reset_index(drop=True)
+        counts = counts[~drop]
+        sessions = list(_epoch_slices(rows))
+        session = np.repeat(
+            np.arange(len(sessions)),
+            [s.stop - s.start for s in _epoch_slices(rows).values()],
+        )
+        unit = _visit_units(rows)
+    offset = np.log((rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float))
+    return PreparedDay(
+        day=key,
+        rows=rows,
+        counts=counts,
+        cells=day.cells,
+        events=day.events,
+        sessions=sessions,
+        session_index=session,
+        unit=unit,
+        offset=offset,
+        rows_dropped=rows_dropped,
+        support_dropped=support_dropped,
+        settings=settings,
+    )
+
+
+# --- The design of a day and model ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DayDesign:
+    """One model's design on one day (:func:`build_day_design`).
+
+    Attributes
+    ----------
+    model : MpfcModel
+    X : np.ndarray, shape (n_rows, p)
+        The shared columns: the epochs' baselines, the base terms, the kernels.
+    coef_names : tuple of str, length P
+        The shared columns' names, then the own columns' (``h(own_spikes).b``).
+    n_own : int
+        ``q``, the own columns (0 without the own history).
+    term_columns : dict of str to np.ndarray
+        Term key -> its columns among the ``P`` (``session`` its baselines).
+    blocks : tuple of PenaltyBlock
+        Over the ``P`` columns: the base's (a curve's, each weak penalty's),
+        each kernel's, the own history's.
+    block_names : tuple of str
+        Each block's design name (a curve, a simple coefficient, a kernel).
+    block_terms : tuple of str
+        Each block's term key.
+    log_penalties : np.ndarray, shape (n_blocks,)
+        The design's value: a weak penalty's, a curve's start.
+    held : np.ndarray of bool, shape (n_blocks,)
+        The blocks held at their value (the weak penalties).
+    left_out : dict of str to str
+        A term (or a simple coefficient) left out of the day's design -> why.
+    support : dict of str to dict
+        The support entries of the simple terms, curves and kernels.
+    kernel_counts : dict of str to dict
+        Each kernel's counts (:class:`KernelColumns`) and the visits with a
+        row in its reach (``n_visits_in_reach``).
+    base : Design
+        The shared regression terms' design with the epochs' copies.
+    pooled : Design
+        The design of the pooled rows it copies.
+    """
+
+    model: MpfcModel
+    X: np.ndarray
+    coef_names: tuple[str, ...]
+    n_own: int
+    term_columns: dict[str, np.ndarray]
+    blocks: tuple[PenaltyBlock, ...]
+    block_names: tuple[str, ...]
+    block_terms: tuple[str, ...]
+    log_penalties: np.ndarray
+    held: np.ndarray
+    left_out: dict[str, str]
+    support: dict[str, dict]
+    kernel_counts: dict[str, dict]
+    base: Design
+    pooled: Design
+
+    @property
+    def n_shared(self) -> int:
+        """``p``, the shared columns."""
+        return self.X.shape[1]
+
+    @property
+    def n_columns(self) -> int:
+        """``P = p + q``."""
+        return self.X.shape[1] + self.n_own
+
+
+def _kernel_support(reach: np.ndarray, unit: np.ndarray, weighted: bool) -> Support:
+    """A kernel's support, by visits: unweighted, the visits with a row in
+    reach and those with a row out of it; weighted, those with a row of
+    summed centered weights below zero and those above."""
+    if not weighted:
+        return binary_support((reach != 0).astype(float), unit)
+    n_low = int(np.unique(unit[reach < 0]).size)
+    n_high = int(np.unique(unit[reach > 0]).size)
+    passes = min(n_low, n_high) >= MIN_UNITS
+    return Support(n_low, n_high, "" if passes else Removed.SUPPORT)
+
+
+def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign:
+    """A model's design on a day made ready (:func:`prepare_day`).
+
+    The shared regression terms are built on the day's rows with each
+    epoch's baseline copied (``terms.build_design``, ``Design.for_sessions``,
+    with the day's ``DesignCache``); the kernels' columns come from the
+    day's cache too (:meth:`PreparedDay.kernel`). The support rule reads the
+    design: a simple term, a curve or a kernel that fails is left out of the
+    day's design and recorded (:attr:`DayDesign.left_out`).
+
+    Returns
+    -------
+    DayDesign
+    """
+    spec = model_of(model)
+    settings = prepared.settings
+    pieces_by_key = {key: TERMS[key].build(settings) for key in spec.terms}
+    regression_terms = [
+        p
+        for key in spec.terms
+        for p in pieces_by_key[key]
+        if not isinstance(p, KernelTerm | OwnHistoryTerm)
+    ]
+    base, pooled = _base_design(
+        regression_terms, prepared.rows, prepared.sessions, prepared.cache
+    )
+    built = base.build(
+        prepared.rows, session=prepared.session_index, cache=prepared.cache
+    )
+    if built.missing.any():
+        raise ValueError(
+            f"{int(built.missing.sum())} rows with a missing value the base reads"
+        )
+    support = design_support(base, built.X, built.level_rows, prepared.unit)
+    key_of_name: dict[str, str] = {}
+    for key, pieces in pieces_by_key.items():
+        for p in pieces:
+            if isinstance(p, KernelTerm | OwnHistoryTerm):
+                key_of_name[p.name] = key
+            elif getattr(p, "by", None) is not None:
+                for level in p.levels:
+                    key_of_name[term_name(p, level)] = key
+            else:
+                key_of_name[term_name(p)] = key
+    left_out: dict[str, str] = {}
+    keep: list[int] = []
+    support_record: dict[str, dict] = {}
+    for term in base.terms:
+        entry = support.get(term.name)
+        if entry is not None:
+            support_record[term.name] = entry.record()
+        if entry is not None and not entry.passes:
+            left_out[term.name] = f"{entry.reason}"
+            continue
+        keep += term.columns.tolist()
+    keep_array = np.array(keep, dtype=int)
+    new_of_old = {old: new for new, old in enumerate(keep)}
+    columns = [built.X[:, keep_array]]
+    coef_names = [base.coef_names[j] for j in keep]
+    term_columns: dict[str, list[int]] = {}
+    for term in base.terms:
+        if term.name in left_out:
+            continue
+        key = (
+            SESSION_KEY
+            if base.is_baseline_copy(term) or term.kind == "intercept"
+            else (key_of_name[term.name])
+        )
+        term_columns.setdefault(key, []).extend(new_of_old[j] for j in term.columns)
+    blocks: list[PenaltyBlock] = []
+    names: list[str] = []
+    block_keys: list[str] = []
+    rho: list[float] = []
+    held: list[bool] = []
+    for term in base.terms:
+        if term.block is None or term.name in left_out:
+            continue
+        block = base.blocks[term.block]
+        blocks.append(
+            PenaltyBlock(np.array([new_of_old[j] for j in term.columns]), block.S)
+        )
+        names.append(term.name)
+        block_keys.append(key_of_name[term.name])
+        rho.append(float(base.log_penalties[term.block]))
+        held.append(term.kind not in ("smooth", "lag"))
+    start = len(keep)
+    kernel_counts: dict[str, dict] = {}
+    _, _, S_kernel = kernel_basis()
+    own = False
+    for key in spec.terms:
+        for p in pieces_by_key[key]:
+            if isinstance(p, OwnHistoryTerm):
+                own = True
+            if not isinstance(p, KernelTerm):
+                continue
+            kc = prepared.kernel(p)
+            entry = _kernel_support(kc.reach, prepared.unit, p.weight is not None)
+            support_record[p.name] = entry.record()
+            kernel_counts[p.name] = {
+                **kc.counts,
+                "n_visits_in_reach": int(np.unique(prepared.unit[kc.reach != 0]).size),
+            }
+            if not entry.passes:
+                left_out[p.name] = f"{entry.reason}"
+                continue
+            q = kc.values.shape[1]
+            cols = np.arange(start, start + q)
+            columns.append(kc.values)
+            coef_names += [f"{p.name}.{b}" for b in range(q)]
+            term_columns[key] = cols.tolist()
+            blocks.append(PenaltyBlock(cols, S_kernel))
+            names.append(p.name)
+            block_keys.append(key)
+            rho.append(_START_LOG_PENALTY)
+            held.append(False)
+            start += q
+    n_own = 0
+    if own:
+        _, _, S_own = own_basis()
+        n_own = S_own.shape[0]
+        cols = np.arange(start, start + n_own)
+        coef_names += [f"{OwnHistoryTerm().name}.{b}" for b in range(n_own)]
+        term_columns[OWN_KEY] = cols.tolist()
+        blocks.append(PenaltyBlock(cols, S_own))
+        names.append(OwnHistoryTerm().name)
+        block_keys.append(OWN_KEY)
+        rho.append(_START_LOG_PENALTY)
+        held.append(False)
+    return DayDesign(
+        model=spec,
+        X=np.concatenate(columns, axis=1),
+        coef_names=tuple(coef_names),
+        n_own=n_own,
+        term_columns={k: np.asarray(v, dtype=int) for k, v in term_columns.items()},
+        blocks=tuple(blocks),
+        block_names=tuple(names),
+        block_terms=tuple(block_keys),
+        log_penalties=np.asarray(rho, dtype=float),
+        held=np.asarray(held, dtype=bool),
+        left_out=left_out,
+        support=support_record,
+        kernel_counts=kernel_counts,
+        base=base,
+        pooled=pooled,
+    )
+
+
+# --- The fit of a day and model --------------------------------------------------------
+
+
+#: The status of a cell not given to the fitter: its own columns are zero on
+#: every row (``newton.NOT_IDENTIFIED``).
+OWN_ZERO = "own-history columns zero on every row"
+
+
+@dataclass(frozen=True)
+class DayFit:
+    """One model's fit on one recording day: one fit per cell.
+
+    Attributes
+    ----------
+    model : MpfcModel
+    day : tuple of str
+        ``(animal, session_date)``.
+    cell_ids : np.ndarray of int, shape (B,)
+        ``mpfc_rows.CELL`` of each cell, in the order of the day's cells.
+    design : DayDesign
+    beta : np.ndarray, shape (B, P)
+        NaN for a cell not fitted.
+    covariance : np.ndarray, shape (B, P, P)
+        ``(H + S)^-1``; NaN for a fit that is not kept.
+    status : tuple of str, length B
+        ``newton`` statuses; ``"design not identified"`` for a cell not given
+        to the fitter (:attr:`why_not_fitted`).
+    edf : dict of str to np.ndarray, shape (B,)
+        Term key -> each cell's effective degrees of freedom (a penalized
+        term's; NaN for a fit not kept).
+    n_iter : np.ndarray of int, shape (B,)
+    newton_decrement : np.ndarray, shape (B,)
+    rho : np.ndarray, shape (n_blocks,)
+        The log penalties (by block, :attr:`DayDesign.block_names`).
+    at_boundary : np.ndarray of bool, shape (n_blocks,)
+    penalty_set : tuple of str, length n_blocks
+        How each was set (``record.PenaltySet``): ``"reml"`` (chosen by REML
+        pooled over the day's cells), ``"fixed"`` (a weak penalty),
+        ``"held_log_penalties"`` (given).
+    search : str
+        ``"grid"``, ``"warm start"`` or ``"none"`` (every free block given).
+    in_choice : np.ndarray of int
+        The cells (positions) whose REML scores chose the penalties.
+    set_aside : dict of int to str
+        Cell id -> why it was not in the choice or not fitted.
+    why_not_fitted : dict of int to str
+        Cell id -> why it was not given to the fitter.
+    settings : VisitRateSettings
+    rows_dropped : dict of str to int
+        The day's rows left out (:attr:`PreparedDay.rows_dropped`).
+    sessions : list of tuple
+        The epochs fitted, in the order of their rows.
+    n_rows, n_visits : int
+    n_spikes : np.ndarray of int, shape (B,)
+        Each cell's spikes on the rows.
+    """
+
+    model: MpfcModel
+    day: tuple[str, str]
+    cell_ids: np.ndarray
+    design: DayDesign
+    beta: np.ndarray
+    covariance: np.ndarray
+    status: tuple[str, ...]
+    edf: dict[str, np.ndarray]
+    n_iter: np.ndarray
+    newton_decrement: np.ndarray
+    rho: np.ndarray
+    at_boundary: np.ndarray
+    penalty_set: tuple[str, ...]
+    search: str
+    in_choice: np.ndarray
+    set_aside: dict[int, str]
+    why_not_fitted: dict[int, str]
+    settings: sf.VisitRateSettings
+    rows_dropped: dict[str, int]
+    sessions: list[tuple]
+    n_rows: int
+    n_visits: int
+    n_spikes: np.ndarray
+
+    @property
+    def kept(self) -> np.ndarray:
+        """True for a cell whose fit converged, shape ``(B,)``."""
+        return np.array([s == newton.CONVERGED for s in self.status])
+
+    def why_no_value(self, b: int) -> str:
+        """The ``why_no_value`` entry of cell position ``b`` (empty for a kept
+        fit)."""
+        if self.status[b] == newton.CONVERGED:
+            return ""
+        detail = self.status[b]
+        cause = self.why_not_fitted.get(int(self.cell_ids[b])) or self.set_aside.get(
+            int(self.cell_ids[b])
+        )
+        return sf.no_value(sf.FIT_NOT_KEPT, detail + (f"; {cause}" if cause else ""))
+
+    def records(self) -> list[FitRecord]:
+        """One ``FitRecord`` per cell, in the shared record's vocabulary
+        (``kind`` :data:`KIND`, the cell's id in ``model_settings``)."""
+        d = self.design
+        log_penalty = {}
+        for j, name in enumerate(d.block_names):
+            entry = {
+                "set": self.penalty_set[j],
+                "log_penalty": float(self.rho[j]),
+            }
+            if self.penalty_set[j] == PenaltySet.REML:
+                entry |= {
+                    "at_boundary": bool(self.at_boundary[j]),
+                    "search": self.search,
+                    "chosen_by": "REML pooled over the day's cells",
+                }
+            log_penalty[name] = entry
+        left = {name: Removed.SUPPORT for name, reason in d.left_out.items() if reason}
+        out = []
+        for b, cell in enumerate(self.cell_ids.tolist()):
+            out.append(
+                FitRecord(
+                    model=self.model.name,
+                    kind=KIND,
+                    animal=self.day[0],
+                    session_date=self.day[1],
+                    epoch="",
+                    likelihood="poisson",
+                    n_rows=self.n_rows,
+                    n_units=self.n_visits,
+                    n_events=float(self.n_spikes[b]),
+                    cohort_counts={"rows_dropped": dict(self.rows_dropped)},
+                    coef_names=list(d.coef_names),
+                    coef=self.beta[b].tolist(),
+                    vcov=self.covariance[b].tolist(),
+                    log_penalty=log_penalty,
+                    edf={k: float(v[b]) for k, v in self.edf.items()},
+                    status=self.status[b],
+                    newton_decrement=float(self.newton_decrement[b]),
+                    n_iter=int(self.n_iter[b]),
+                    left_out=dict(left),
+                    left_out_round={},
+                    support=dict(d.support),
+                    collinearity={},
+                    basis={},
+                    standardization=d.pooled.standardization_record(),
+                    table_sha256={},
+                    no_fit="",
+                    fit_by="day",
+                    sessions=[
+                        dict(zip(SESSION_COLUMNS, key, strict=True))
+                        for key in self.sessions
+                    ],
+                    model_settings={
+                        "cell_id": cell,
+                        "layer": self.model.layer,
+                        "terms": list(self.model.terms),
+                        "terms_left_out": dict(d.left_out),
+                        "why_not_fitted": self.why_not_fitted.get(cell, ""),
+                    },
+                )
+            )
+        return out
+
+
+def fit_day(
+    model: str | MpfcModel,
+    prepared: PreparedDay,
+    *,
+    log_penalties: Mapping[str, float] | None = None,
+    response_chunk: int | None = None,
+    row_chunk: int | None = None,
+) -> DayFit:
+    """Fit one model to every cell of a day.
+
+    The free blocks' log penalties (the curves, the kernels, the own history)
+    are chosen by REML pooled over the cells
+    (``responses.select_response_penalties``; the weak penalties held); with
+    every free block given (``log_penalties``, or the settings'
+    ``held_log_penalties``), the cells are fitted there
+    (``responses.fit_responses``), for a fold or a rerun. A cell whose own
+    columns are zero on every row is not given to the fitter (a model with
+    the own history): it is kept with the status ``"design not
+    identified"`` and its reason.
+
+    Parameters
+    ----------
+    model : str or MpfcModel
+    prepared : PreparedDay
+    log_penalties : mapping of str to float, optional
+        Block name (:attr:`DayDesign.block_names`) -> a log penalty held
+        there; merged over the settings' ``held_log_penalties``.
+    response_chunk, row_chunk : int, optional
+        As ``responses.fit_responses``.
+
+    Returns
+    -------
+    DayFit
+    """
+    design = build_day_design(model, prepared)
+    settings = prepared.settings
+    given = dict(settings.held_log_penalties or {}) | dict(log_penalties or {})
+    unknown = sorted(set(given) - set(design.block_names))
+    if unknown:
+        raise ValueError(f"log penalties of blocks not in the design: {unknown}")
+    start_given = dict(settings.start_log_penalties or {})
+    rho0 = design.log_penalties.copy()
+    held = design.held.copy()
+    penalty_set = [PenaltySet.FIXED if h else PenaltySet.REML for h in held]
+    for j, name in enumerate(design.block_names):
+        if name in given:
+            rho0[j], held[j] = float(given[name]), True
+            penalty_set[j] = PenaltySet.HELD
+        elif name in start_given and not held[j]:
+            rho0[j] = float(start_given[name])
+    cell_ids = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
+    B, P = len(cell_ids), design.n_columns
+    why_not_fitted: dict[int, str] = {}
+    fitted = np.arange(B)
+    own = prepared.own_history() if design.n_own else None
+    if own is not None:
+        zero = own.zero_on_every_row()
+        for b in np.flatnonzero(zero):
+            why_not_fitted[int(cell_ids[b])] = OWN_ZERO
+        fitted = np.flatnonzero(~zero)
+    beta = np.full((B, P), np.nan)
+    covariance = np.full((B, P, P), np.nan)
+    status = [newton.NOT_IDENTIFIED] * B
+    n_iter = np.zeros(B, dtype=int)
+    decrement = np.full(B, np.nan)
+    edf_blocks = np.full((B, len(design.blocks)), np.nan)
+    Y = prepared.counts.T
+    own_block = None
+    if own is not None:
+
+        def own_block(indices: np.ndarray) -> np.ndarray:
+            return own(fitted[indices])
+
+    at_boundary = np.zeros(len(design.blocks), dtype=bool)
+    search = "none"
+    in_choice = np.zeros(0, dtype=int)
+    set_aside: dict[int, str] = {}
+    rho = rho0
+    if fitted.size:
+        Y_fit = Y[fitted]
+        lik = Poisson()
+        if held.all():
+            fits = fit_responses(
+                lik,
+                design.X,
+                Y_fit,
+                prepared.offset,
+                design.blocks,
+                rho0,
+                own_block=own_block,
+                n_own=design.n_own,
+                response_chunk=response_chunk,
+                row_chunk=row_chunk,
+            )
+            in_choice = fitted.copy()
+        else:
+            held_map = {j: float(rho0[j]) for j in np.flatnonzero(held)}
+            start = rho0 if start_given else None
+            pooled = select_response_penalties(
+                lik,
+                design.X,
+                Y_fit,
+                prepared.offset,
+                design.blocks,
+                own_block=own_block,
+                n_own=design.n_own,
+                held=held_map or None,
+                start=start,
+                response_chunk=response_chunk,
+                row_chunk=row_chunk,
+            )
+            fits = pooled.responses
+            rho = pooled.rho
+            at_boundary = np.asarray(pooled.at_boundary, dtype=bool) & ~held
+            search = "warm start" if start is not None else "grid"
+            in_choice = fitted[pooled.in_choice]
+            for i in pooled.set_aside.tolist():
+                set_aside[int(cell_ids[fitted[i]])] = (
+                    "no finite maximum at the reference log penalties: left out "
+                    "of the choice"
+                )
+        for i, b in enumerate(fitted.tolist()):
+            fit = fits.fits[i]
+            beta[b] = fit.beta
+            status[b] = fit.status
+            n_iter[b] = fit.n_iter
+            decrement[b] = fit.newton_decrement
+            if fit.converged:
+                covariance[b] = fits.covariance[i]
+                edf_blocks[b] = fits.edf[i]
+            else:
+                beta[b] = np.nan
+            if fit.status == newton.NO_FINITE_MAXIMUM and fit.running_away.size:
+                running = ", ".join(design.coef_names[j] for j in fit.running_away)
+                cell = int(cell_ids[b])
+                set_aside[cell] = "; ".join(
+                    filter(None, (set_aside.get(cell), f"running away: {running}"))
+                )
+    edf: dict[str, np.ndarray] = {}
+    for j, key in enumerate(design.block_terms):
+        edf[key] = edf.get(key, np.zeros(B)) + edf_blocks[:, j]
+    n_session = design.term_columns[SESSION_KEY].size
+    edf[SESSION_KEY] = np.where(np.isfinite(edf_blocks).all(axis=1), n_session, np.nan)
+    return DayFit(
+        model=design.model,
+        day=prepared.day,
+        cell_ids=cell_ids,
+        design=design,
+        beta=beta,
+        covariance=covariance,
+        status=tuple(str(s) for s in status),
+        edf=edf,
+        n_iter=n_iter,
+        newton_decrement=decrement,
+        rho=np.asarray(rho, dtype=float),
+        at_boundary=at_boundary,
+        penalty_set=tuple(str(s) for s in penalty_set),
+        search=search,
+        in_choice=in_choice,
+        set_aside=set_aside,
+        why_not_fitted=why_not_fitted,
+        settings=settings,
+        rows_dropped=dict(prepared.rows_dropped),
+        sessions=list(prepared.sessions),
+        n_rows=len(prepared.rows),
+        n_visits=int(prepared.unit.max() + 1) if prepared.unit.size else 0,
+        n_spikes=prepared.counts.sum(axis=0, dtype=np.int64),
+    )
+
+
+# --- The readings of one fit -------------------------------------------------------------
+
+
+def _unit_columns(fit: DayFit, b: int) -> dict:
+    return {
+        "animal": fit.day[0],
+        "session_date": fit.day[1],
+        "epoch": "",
+        "fit_by": "day",
+        mr.CELL: int(fit.cell_ids[b]),
+        "kind": KIND,
+        "model": fit.model.name,
+    }
+
+
+def _penalty_of(fit: DayFit, name: str) -> dict:
+    """The penalty columns of a curve's rows."""
+    if name not in fit.design.block_names:
+        return {"penalty_set": "", "log_penalty": np.nan, "at_boundary": None}
+    j = fit.design.block_names.index(name)
+    return {
+        "penalty_set": fit.penalty_set[j],
+        "log_penalty": float(fit.rho[j]),
+        "at_boundary": bool(fit.at_boundary[j]),
+    }
+
+
+#: The pointwise band's normal quantile, at the simultaneous band's level.
+_POINTWISE_Z = float(norm.ppf(0.5 + BAND_LEVEL / 2))
+
+
+def _curve_table(
+    fit: DayFit,
+    C: np.ndarray | None,
+    grid: np.ndarray,
+    point: str,
+    term: str,
+    key: str,
+    seed: int,
+    extra: Mapping[str, object] | None = None,
+    block_name: str | None = None,
+    left_out: str = "",
+) -> pd.DataFrame:
+    """One row per cell and grid point of ``C @ beta`` with its pointwise
+    and simultaneous bands (``bands.simultaneous_band``), or NaN and the
+    reason (``why_no_value``): the rate readings' columns. ``C`` None: the
+    curve is left out of the day's design, for the reason ``left_out``."""
+    rows = []
+    penalty = _penalty_of(fit, block_name or term)
+    for b in range(fit.cell_ids.size):
+        estimate = se = low = high = np.full(grid.size, np.nan)
+        critical = np.nan
+        if C is None:
+            why = sf.no_value(sf.TERM_LEFT_OUT, f"{key}: {left_out}")
+        elif fit.status[b] != newton.CONVERGED:
+            why = fit.why_no_value(b)
+        else:
+            band = simultaneous_band(C, fit.beta[b], fit.covariance[b], seed=seed)
+            estimate, se, low, high = band.estimate, band.se, band.low, band.high
+            critical = band.critical
+            why = ""
+        for j, x in enumerate(grid):
+            rows.append(
+                {
+                    **_unit_columns(fit, b),
+                    "settings": settings_id(fit.settings),
+                    "term": term,
+                    **(extra or {}),
+                    **penalty,
+                    point: float(x),
+                    "estimate": estimate[j],
+                    "se": se[j],
+                    "low": low[j],
+                    "high": high[j],
+                    "pointwise_low": estimate[j] - _POINTWISE_Z * se[j],
+                    "pointwise_high": estimate[j] + _POINTWISE_Z * se[j],
+                    "critical": critical,
+                    "why_no_value": why
+                    or (
+                        ""
+                        if np.isfinite(estimate[j])
+                        else sf.no_value(sf.VALUE_NOT_FINITE)
+                    ),
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def _kernel_rows(design: DayDesign, key: str, grid: np.ndarray) -> np.ndarray | None:
+    """The rows of the coefficient vector giving a kernel at the lags
+    ``grid`` (s), shape ``(n_points, P)``; None when the kernel is left out."""
+    if key not in design.term_columns:
+        return None
+    basis, Z, _ = kernel_basis()
+    out = np.zeros((grid.size, design.n_columns))
+    out[:, design.term_columns[key]] = basis.design(grid) @ Z
+    return out
+
+
+def _kernels_of(model: MpfcModel) -> list[tuple[str, KernelTerm]]:
+    return [
+        (key, piece)
+        for key in model.terms
+        for piece in TERMS[key].build(sf.VisitRateSettings())
+        if isinstance(piece, KernelTerm)
+    ]
+
+
+def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
+    """Each kernel of the fit, per cell, on :data:`KERNEL_GRID_S` (``lag_s``,
+    from the event's start) with its pointwise and simultaneous bands.
+
+    The value at a lag is the log rate ratio of a row with one event of the
+    set at that lag against a row with none within the half-width; for a
+    weighted kernel, the change of that ratio per unit of the weight.
+    A kernel left out of the day's design has NaN and ``term left out``.
+    """
+    tables = []
+    for key, piece in _kernels_of(fit.model):
+        C = _kernel_rows(fit.design, key, KERNEL_GRID_S)
+        tables.append(
+            _curve_table(
+                fit,
+                C,
+                KERNEL_GRID_S,
+                "lag_s",
+                piece.name,
+                key,
+                seed,
+                {"event_set": piece.event_set, "weight": piece.weight or ""},
+                left_out=fit.design.left_out.get(piece.name, ""),
+            )
+        )
+    return pd.concat(tables, ignore_index=True) if tables else pd.DataFrame()
+
+
+def kernel_difference_curves(
+    fit: DayFit,
+    first: str = "E_swr",
+    second: str = "E_noswr",
+    *,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """The difference of two unweighted kernels of one fit (``first`` less
+    ``second``; SWR less No SWR by default), per cell on
+    :data:`KERNEL_GRID_S`, with its bands from the fit's joint covariance.
+
+    Raises
+    ------
+    ValueError
+        If the model does not have both kernels.
+    """
+    a, b = kernel_key(first), kernel_key(second)
+    if a not in fit.model.terms or b not in fit.model.terms:
+        raise ValueError(f"{fit.model.name} does not have both {a} and {b}")
+    Ca = _kernel_rows(fit.design, a, KERNEL_GRID_S)
+    Cb = _kernel_rows(fit.design, b, KERNEL_GRID_S)
+    name = f"{KernelTerm(first).name} - {KernelTerm(second).name}"
+    if Ca is None or Cb is None:
+        left = "; ".join(
+            f"{k}: {fit.design.left_out[k]}"
+            for k in (KernelTerm(first).name, KernelTerm(second).name)
+            if k in fit.design.left_out
+        )
+        return _curve_table(
+            fit, None, KERNEL_GRID_S, "lag_s", name, f"{a} - {b}", seed, left_out=left
+        )
+    return _curve_table(
+        fit, Ca - Cb, KERNEL_GRID_S, "lag_s", name, f"{a} - {b}", seed, block_name=""
+    )
+
+
+def own_history_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
+    """The own-history curve per cell on :data:`OWN_GRID_S` (``lag_s``, from
+    an earlier spike's row to the row), with its bands: the log rate ratio of
+    a row with one earlier spike of the cell at that lag against a row with
+    none within :data:`OWN_MAX_LAG_S`.
+
+    Raises
+    ------
+    ValueError
+        If the model has no own history.
+    """
+    if OWN_KEY not in fit.model.terms:
+        raise ValueError(f"{fit.model.name} has no own history")
+    basis, Z, _ = own_basis()
+    C = np.zeros((OWN_GRID_S.size, fit.design.n_columns))
+    C[:, fit.design.term_columns[OWN_KEY]] = (
+        basis.design(np.log(OWN_GRID_S + OWN_AXIS_CONSTANT_S)) @ Z
+    )
+    return _curve_table(
+        fit, C, OWN_GRID_S, "lag_s", OwnHistoryTerm().name, OWN_KEY, seed
+    )
+
+
+def _smooth_rows(design: DayDesign, name: str, x: np.ndarray) -> np.ndarray:
+    """The rows of the coefficient vector giving the base smooth ``name`` at
+    ``x`` (on its own axis), shape ``(n_points, P)``."""
+    pooled = design.pooled
+    designed = pooled.by_name[name]
+    frame = pd.DataFrame(0.0, index=np.arange(x.size), columns=list(pooled.columns))
+    frame[designed.covariate] = x
+    if designed.level is not None:
+        frame[designed.level[0]] = designed.level[1]
+    values = pooled.build(frame).X[:, designed.columns]
+    out = np.zeros((x.size, design.n_columns))
+    for k, j in enumerate(designed.columns.tolist()):
+        out[:, design.coef_names.index(pooled.coef_names[j])] = values[:, k]
+    return out
+
+
+def clock_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
+    """The base's curves over time per cell, with their bands: the arrival
+    curve and the leaving curve (``point`` s on each clock's grid,
+    ``series_form.clock_grid``; ``axis`` the clock), and the reward effect
+    (``rew`` plus its curve) over time since arrival. A curve the model lacks
+    is not read; one left out of the day's design has NaN and its reason."""
+    settings = fit.settings
+    out = []
+    pieces = {
+        key: TERMS[key].build(settings)[0]
+        for key in (ARRIVAL_KEY, LEAVING_KEY, REWARD_EFFECT_KEY)
+        if key in fit.model.terms
+    }
+    for key, piece in pieces.items():
+        clock = sf.ARRIVAL if key != LEAVING_KEY else sf.LEAVING
+        grid = sf.clock_grid(clock, settings)
+        name = term_name(piece, 1) if key == REWARD_EFFECT_KEY else term_name(piece)
+        C = None
+        if name not in fit.design.left_out:
+            C = _smooth_rows(fit.design, name, settings.axis(grid))
+            if key == REWARD_EFFECT_KEY:
+                if sf.REWARD in fit.design.coef_names:
+                    C[:, fit.design.coef_names.index(sf.REWARD)] += 1.0
+                else:
+                    C = None
+        label = "reward_effect" if key == REWARD_EFFECT_KEY else name
+        left = fit.design.left_out.get(name) or fit.design.left_out.get(sf.REWARD, "")
+        out.append(
+            _curve_table(
+                fit,
+                C,
+                grid,
+                "point",
+                label,
+                key,
+                seed,
+                {"axis": clock},
+                block_name=name,
+                left_out=left,
+            )
+        )
+    return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
+
+
+#: The value estimands: ``rew`` and each well's level, read as the rate
+#: series reads them (the level less the mean of the day's wells with a
+#: level).
+WELL_LEVEL_ESTIMANDS: dict[int, str] = {w: f"well_level_{w}" for w in WELLS}
+
+
+def simple_values(fit: DayFit) -> pd.DataFrame:
+    """The simple coefficients per cell, with standard errors: ``rew`` (per
+    raw unit, a 0/1 column) and each well's level as the well's deviation
+    from the mean of the day's wells with a level (``well_level_<w>``). A
+    value that cannot exist has NaN and its reason."""
+    d = fit.design
+    rows = []
+    contrasts: dict[str, np.ndarray | str] = {}
+    if REWARD_KEY in fit.model.terms:
+        if sf.REWARD in d.coef_names:
+            c = np.zeros(d.n_columns)
+            c[d.coef_names.index(sf.REWARD)] = 1.0
+            contrasts[sf.REWARD] = c
+        else:
+            contrasts[sf.REWARD] = sf.no_value(
+                sf.TERM_LEFT_OUT, f"{REWARD_KEY}: {d.left_out.get(sf.REWARD, '')}"
+            )
+    if WELL_KEY in fit.model.terms:
+        present = [w for w in WELLS if WELL_COLUMNS[w] in d.coef_names]
+        for w, estimand in WELL_LEVEL_ESTIMANDS.items():
+            if w not in present or len(present) < 2:
+                reason = d.left_out.get(
+                    WELL_COLUMNS[w], "fewer than two wells with a level"
+                )
+                contrasts[estimand] = sf.no_value(
+                    sf.COEFFICIENT_LEFT_OUT, f"{reason}: {WELL_COLUMNS[w]}"
+                )
+                continue
+            c = np.zeros(d.n_columns)
+            for v in present:
+                c[d.coef_names.index(WELL_COLUMNS[v])] -= 1.0 / len(present)
+            c[d.coef_names.index(WELL_COLUMNS[w])] += 1.0
+            contrasts[estimand] = c
+    for b in range(fit.cell_ids.size):
+        for estimand, c in contrasts.items():
+            estimate = se = np.nan
+            if isinstance(c, str):
+                why = c
+            elif fit.status[b] != newton.CONVERGED:
+                why = fit.why_no_value(b)
+            else:
+                estimate = float(c @ fit.beta[b])
+                se = float(np.sqrt(c @ fit.covariance[b] @ c))
+                why = ""
+            rows.append(
+                {
+                    **_unit_columns(fit, b),
+                    "settings": settings_id(fit.settings),
+                    "estimand_id": estimand,
+                    "scale": "raw",
+                    "estimate": estimate,
+                    "se": se,
+                    "why_no_value": why,
+                }
+            )
+    return pd.DataFrame(rows)
