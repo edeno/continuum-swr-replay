@@ -91,6 +91,7 @@ SCRIPTS: dict[str, dict[str, Path]] = {
         "cohort": HERE.parent / "content" / "fit_content_series.py",
         "fit": HERE.parent / "content" / "fit_content_series.py",
         "read": HERE.parent / "content" / "read_content_series.py",
+        "rates": HERE.parent / "content" / "read_content_series.py",
         "summarize": HERE.parent / "content" / "read_content_series.py",
         "heldout": HERE.parent / "content" / "assess_content_series.py",
         "heldout_summary": HERE.parent / "content" / "assess_content_series.py",

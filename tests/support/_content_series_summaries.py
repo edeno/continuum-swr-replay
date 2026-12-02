@@ -1,0 +1,237 @@
+"""Small made-up summary tables of a content series run, in the columns
+Figure 5 and the second page of its supplement read
+(``visualization/content_series_panels.py``, ``rate_series_panels.py``), for
+their tests. No real data.
+
+The curve and value tables are made as Figure 4's tests make theirs
+(``_rate_series_summaries``); the ``rates`` stage's tables are made per
+animal and read over the animals by the stage's own summaries
+(``plain_shares.summarize_observed_shares``,
+``content_weighted_rates.summarize_content_weighted_rates``), so a drawn mean
+is a row those functions made.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.rate import (
+    content_weighted_rates as cwr,
+)
+from tests.support._rate_series_summaries import (
+    ANIMALS,
+    SETTINGS,
+    _curve_tables,
+    _values,
+)
+
+KINDS = ("No SWR", "SWR")
+#: Each kind's events in its animal fits of ``joint``, summed (the legend).
+EVENTS = {"No SWR": 60, "SWR": 600}
+
+
+def _units() -> pd.DataFrame:
+    rows = []
+    for kind in KINDS:
+        for i, animal in enumerate(ANIMALS):
+            for model, fit_by in (
+                ("joint", "animal"),
+                ("joint", "day"),
+                ("C1", "animal"),
+            ):
+                rows.append(
+                    {
+                        "animal": animal,
+                        "kind": kind,
+                        "model": model,
+                        "fit_by": fit_by,
+                        "settings": SETTINGS,
+                        # the animals' events sum to EVENTS[kind]
+                        "n_events": EVENTS[kind] * (i + 1) / 6,
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def _observed_shares() -> pd.DataFrame:
+    """Each animal's observed shares: animal ``i``'s share on class ``c`` in
+    cell ``j`` is ``0.02 (c + 1) + 0.01 i + 0.01 j``; every cell of every
+    axis has 30 events with every class but the first cell (5 events)."""
+    rows = []
+    for axis in (*ps.AXES, ps.LENGTH):
+        points, edges, labels = ps.share_cells(axis)
+        for kind in KINDS:
+            for state in ps.STATES:
+                for i, animal in enumerate(ANIMALS):
+                    for j, label in enumerate(labels):
+                        n = 5 if j == 0 else 30
+                        rows.append(
+                            {
+                                "animal": animal, "kind": kind, "state": state,
+                                "axis": axis, "cell": label, "point": points[j],
+                                "cell_start_s": edges[j], "cell_end_s": edges[j + 1],
+                                "events": n, "visits": n,
+                                **{
+                                    f"share_{c}": 0.02 * (k + 1) + 0.01 * (i + j)
+                                    if n >= ps.MIN_EVENTS else np.nan
+                                    for k, c in enumerate(ps.ARM_CLASSES)
+                                },
+                                **{f"events_with_{c}": n for c in ps.ARM_CLASSES},
+                                **{f"events_without_{c}": 0 for c in ps.ARM_CLASSES},
+                                "why_no_value": "" if n >= ps.MIN_EVENTS else "few",
+                                "events_without_clock": 0,
+                            }
+                        )  # fmt: skip
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
+def _content_rates() -> pd.DataFrame:
+    """Each animal's content-weighted rates on both clocks: in cell ``j``,
+    animal ``i`` has ``j + 1`` events per at-risk second, split as 0.3 on the
+    current arm and 0.7 elsewhere, the classes' shares of the rest even; the
+    last, open-ended cell has no rate."""
+    rows = []
+    others = [c for c in ps.ARM_CLASSES if c != "current"]
+    shares = {
+        "two_way": {"current": 0.3, "remote": 0.7},
+        "classes": {"current": 0.3, **{c: 0.7 / len(others) for c in others}},
+    }
+    for axis in cwr.AXES:
+        points, edges = cwr.axis_cells(axis)
+        for kind in KINDS:
+            for state in ("rewarded", "unrewarded", "rewarded before the pump"):
+                for i, animal in enumerate(ANIMALS):
+                    for j, point in enumerate(points):
+                        open_ended = j == len(points) - 1
+                        event_rate = np.nan if open_ended else (j + 1) * (1 + 0.1 * i)
+                        for grouping, split in shares.items():
+                            for content, share in split.items():
+                                rows.append(
+                                    {
+                                        "animal": animal, "kind": kind, "axis": axis,
+                                        "state": state, "cell": j, "point": point,
+                                        "cell_start_s": edges[j],
+                                        "cell_end_s": edges[j + 1],
+                                        "grouping": grouping, "content": content,
+                                        "at_risk_s": 10.0, "visits": 3,
+                                        "events": 10.0 * (j + 1),
+                                        "content_events": 10.0 * (j + 1) * share,
+                                        "event_rate": event_rate,
+                                        "rate": share * event_rate,
+                                        "why_no_rate": "open" if open_ended else "",
+                                    }
+                                )  # fmt: skip
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
+def summary_tables() -> dict[str, pd.DataFrame]:
+    """Every summary table Figure 5 and the second page of S5 read (the
+    ``rates`` stage's among them), each of a run read whole."""
+
+    def kinds(model: str = "joint", **identity) -> list[dict]:
+        groups = [{"kind": kind, "model": model, **identity} for kind in KINDS]
+        return groups + [{"kind": "SWR", "model": "C1", **identity}]
+
+    arrival = np.geomspace(0.1, 20, 8)
+    leaving = np.geomspace(0.01, 3, 8)
+    clocks = _curve_tables("clock_curves", "point", arrival, kinds(axis=cs.ARRIVAL))
+    for name, table in _curve_tables(
+        "clock_curves", "point", leaving, kinds(axis=cs.LEAVING)
+    ).items():
+        clocks[name] = pd.concat([clocks[name], table], ignore_index=True)
+    shares, rates = _observed_shares(), _content_rates()
+    tables = {
+        "units": _units(),
+        **clocks,
+        **_curve_tables(
+            "reward_effect_curves", "time_since_arrival_s", arrival, kinds()
+        ),
+        **_curve_tables("lag_curves", "lag", np.arange(1, 11), kinds()),
+        **_curve_tables("familiarity_curves", "lag", np.arange(1, 11), kinds()),
+        **_curve_tables("drift_curves", "point", np.linspace(0, 200, 6), kinds()),
+        **{
+            name: table
+            for count in ("trials_since_block_change", "visits_since_patch_entry")
+            for name, table in _curve_tables(
+                f"count_effect_curves_{count}", count, np.arange(0, 65, 8.0), kinds()
+            ).items()
+        },
+        **_values(
+            [
+                ("role_current", "per_raw_unit", "joint"),
+                ("role_previous", "per_raw_unit", "joint"),
+                ("rew_at_event_times", "per_raw_unit", "joint"),
+                (cs.PREV_SELF, "per_raw_unit", "joint:prev"),
+                (cs.PREV_OTHER, "per_raw_unit", "joint:prev"),
+            ]
+        ),
+        "observed_shares": shares,
+        "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
+        "content_weighted_rates": rates,
+        "content_weighted_rates__over_animals__animal": (
+            cwr.summarize_content_weighted_rates(rates)
+        ),
+    }
+    for name, table in tables.items():
+        table["partial"] = False
+        table["animals_planned"] = table["animals_read"] = ",".join(ANIMALS)
+        if "__over_animals__" in name and "n_units_without_value" not in table:
+            table["n_units_without_value"] = 0
+    return tables
+
+
+def heldout_tables(terms) -> dict[str, pd.DataFrame]:
+    """The held-out gains of each comparison of ``terms`` (label and its
+    comparisons, each with its marker), each animal's ``0.002 (i + 1)`` nats
+    per event, and their summary over the animals; the stage marked
+    partial."""
+    gains, summary = [], []
+    for comparison in [c for _, entry in terms for c, _ in entry]:
+        for kind in KINDS:
+            values = 0.002 * (np.arange(len(ANIMALS)) + 1)
+            for animal, value in zip(ANIMALS, values, strict=True):
+                gains.append(
+                    {
+                        "comparison": comparison, "kind": kind, "fit_by": "animal",
+                        "animal": animal, "gain_per_event": value,
+                    }
+                )  # fmt: skip
+            summary.append(
+                {
+                    "comparison": comparison, "kind": kind, "fit_by": "animal",
+                    "estimate": values.mean(), "low": values.mean() - 0.001,
+                    "high": values.mean() + 0.001, "n_animals": len(ANIMALS),
+                    "n_units_without_value": 0,
+                }
+            )  # fmt: skip
+    marks = {"partial": True, "animals_planned": ",".join(ANIMALS)}
+    return {
+        "heldout_gains": pd.DataFrame(gains).assign(**marks),
+        "heldout_gain_summary": pd.DataFrame(summary).assign(**marks),
+    }
+
+
+def calibration() -> pd.DataFrame:
+    """Each animal's observed share against the predicted one in five cells,
+    of ``joint`` and of another model, the last cell without a value."""
+    rows = []
+    for kind in KINDS:
+        for i, animal in enumerate(ANIMALS):
+            for model in ("joint", "C6"):
+                for j, predicted in enumerate((0.01, 0.03, 0.1, 0.3, 0.9)):
+                    rows.append(
+                        {
+                            "animal": animal, "kind": kind, "model": model,
+                            "fit_by": "animal", "rows": "all", "predicted": predicted,
+                            "observed": predicted * (1 + 0.05 * i),
+                            "why_no_value": "" if j < 4 else "no row in the cell",
+                        }
+                    )  # fmt: skip
+    return pd.DataFrame(rows).assign(
+        partial=False,
+        animals_planned=",".join(ANIMALS),
+        animals_read=",".join(ANIMALS),
+    )

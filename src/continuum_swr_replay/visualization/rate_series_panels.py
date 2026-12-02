@@ -59,8 +59,10 @@ from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit
 from continuum_swr_replay.visualization.heldout_gain_panels import (
+    MEAN_OFFSET,
     NEUTRAL_DOTS,
     draw_animal_gain,
+    draw_zero_line,
 )
 from continuum_swr_replay.visualization.palettes import (
     EVENT_KINDS,
@@ -85,6 +87,7 @@ __all__ = [
     "draw_both_kinds",
     "draw_curve",
     "draw_kind_legend",
+    "draw_term_gains",
     "draw_values",
     "draw_wells",
     "decade_ratio_axis",
@@ -464,10 +467,12 @@ def draw_curve(
     kind: str,
     color: str,
     model: str = JOINT,
+    x_range: tuple[float, float] | None = None,
     **where: object,
 ) -> None:
     """One kind's curve as a rate ratio: each animal's fit, the curve over the
-    animals and its band.
+    animals and its band, at every point, or at the points within
+    ``x_range`` (low, high; both included).
 
     Parameters
     ----------
@@ -498,6 +503,9 @@ def draw_curve(
     """
     units = select(tables[name], kind, model, fit_by=BY_ANIMAL, **where)
     over = select(tables[over_animals(name)], kind, model, **where).sort_values(point)
+    if x_range is not None:
+        units = units[units[point].between(*x_range)]
+        over = over[over[point].between(*x_range)]
     check_finite(units, ["estimate"], name)
     check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
     for animal, rows in units.groupby("animal"):
@@ -534,11 +542,14 @@ def draw_both_kinds(
     name: str,
     point: str,
     model: str = JOINT,
+    x_ranges: Mapping[str, tuple[float, float]] | None = None,
     **where: object,
 ) -> None:
-    """:func:`draw_curve` for No SWR, then SWR events, in their colors."""
+    """:func:`draw_curve` for No SWR, then SWR events, in their colors, each
+    within its ``x_ranges[kind]`` when given."""
     for kind, color in KINDS.items():
-        draw_curve(ax, tables, name, point, kind, color, model, **where)
+        x_range = None if x_ranges is None else x_ranges[kind]
+        draw_curve(ax, tables, name, point, kind, color, model, x_range, **where)
 
 
 def animal_values(
@@ -822,6 +833,8 @@ def grid_figure(
     layout: Sequence[Sequence[str | None]],
     above: float = 0.0,
     axes_height: float = AXES_HEIGHT,
+    row_gap: float = ROW_GAP,
+    column_gaps: Mapping[int, float] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -835,6 +848,11 @@ def grid_figure(
         Room (in) added above the rows, for panels a figure places itself.
     axes_height : float, optional
         Each row's axes height (in).
+    row_gap : float, optional
+        The gap between rows (in).
+    column_gaps : mapping of int to float, optional
+        A row's gap between its panels (a share of a panel's width), by the
+        row's index; :data:`COLUMN_GAP` for the others.
 
     Returns
     -------
@@ -843,7 +861,7 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    height = above + TOP + n_rows * axes_height + (n_rows - 1) * ROW_GAP + BOTTOM
+    height = above + TOP + n_rows * axes_height + (n_rows - 1) * row_gap + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     grid = fig.add_gridspec(
         n_rows,
@@ -852,11 +870,12 @@ def grid_figure(
         right=RIGHT,
         top=1 - (above + TOP) / height,
         bottom=BOTTOM / height,
-        hspace=ROW_GAP / axes_height,
+        hspace=row_gap / axes_height,
     )
     axes = {}
     for r, row in enumerate(layout):
-        cells = grid[r].subgridspec(1, len(row), wspace=COLUMN_GAP)
+        gap = (column_gaps or {}).get(r, COLUMN_GAP)
+        cells = grid[r].subgridspec(1, len(row), wspace=gap)
         for c, panel in enumerate(row):
             if panel is not None:
                 axes[panel] = fig.add_subplot(cells[c])
@@ -873,30 +892,41 @@ def letter_panels(
     axes: Mapping[str, Axes],
     layout: Sequence[Sequence[str | None]],
     first: Sequence[Sequence[Axes]] = (),
+    joined: Sequence[Sequence[str]] = (),
+    start: str = "a",
 ) -> dict[str, list[Axes]]:
     """Letter the panels of ``layout`` in reading order, the letters of a row
     at one height and of the panels that share a left edge at one left edge
     (``place_letters``), and check that no text or panel runs into another
     (``check_placement``). The panels ``first`` (each its axes), placed by the
-    figure above the layout's rows, take the first letters, in one row.
+    figure above the layout's rows, take the first letters, in one row. Each
+    group of ``joined`` (cells of one row, side by side) is one panel: one
+    letter, at its first cell's left edge. The letters begin at ``start`` (a
+    figure's second page continues the first's).
 
     Returns
     -------
     dict[str, list[Axes]]
         Each letter's axes.
     """
-    order = _panels(layout)
+    lead = {name: group[0] for group in joined for name in group}
+    order = [panel for panel in _panels(layout) if lead.get(panel, panel) == panel]
     n_first = len(first)
-    letters = {panel: chr(ord("a") + n_first + k) for k, panel in enumerate(order)}
-    rows = ["".join(letters[panel] for panel in row if panel) for row in layout]
+    letters = {panel: chr(ord(start) + n_first + k) for k, panel in enumerate(order)}
+    letters |= {name: letters[first_cell] for name, first_cell in lead.items()}
+    rows = [
+        "".join(dict.fromkeys(letters[panel] for panel in row if panel))
+        for row in layout
+    ]
     columns: dict[float, str] = {}
     for panel in order:
         left = round(axes[panel].get_position().x0, 6)
         columns[left] = columns.get(left, "") + letters[panel]
-    panels = {chr(ord("a") + k): list(group) for k, group in enumerate(first)}
+    panels = {chr(ord(start) + k): list(group) for k, group in enumerate(first)}
     if n_first:
         rows.insert(0, "".join(panels))
-    panels |= {letters[panel]: [axes[panel]] for panel in order}
+    for panel in _panels(layout):
+        panels.setdefault(letters[panel], []).append(axes[panel])
     fig.draw_without_rendering()
     place_letters(fig, panels, rows, list(columns.values()))
     check_placement(fig, panels)
@@ -1120,3 +1150,148 @@ def draw_wells(
     ax.set_xticks(ticks, labels)
     ax.set_xlim(-0.6, WELL_GROUP_X["SWR"] + wells[-1] + 0.6)
     ax.set_xlabel("Well")
+
+
+#: The x positions of :func:`draw_term_gains`: a term's first kind at its
+#: start, the next kind ``KIND_STEP`` to its right (each kind's mean
+#: ``heldout_gain_panels.MEAN_OFFSET`` right of its dots), the next term
+#: ``TERM_STEP`` after the start of a term of one reading; a term of two
+#: readings takes ``READING_STEP`` more per kind, its second reading that far
+#: right of its first.
+TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
+
+
+def draw_term_gains(
+    ax: Axes,
+    gains: pd.DataFrame,
+    summary: pd.DataFrame,
+    terms: Sequence[tuple[str, str | Sequence[tuple[str, bool]]]],
+    animals: Sequence[str],
+    *,
+    linear: float,
+    limits: tuple[float, float],
+    ticks: Sequence[float],
+) -> None:
+    """The held-out gain of each term, No SWR then SWR: a dot per animal at
+    its gain per held-out event in the kind's color and the mean over the
+    animals with its interval in black
+    (``heldout_gain_panels.draw_animal_gain``), on a symmetric log axis,
+    linear within ``linear`` of zero, the terms named under the axis.
+
+    Parameters
+    ----------
+    ax : Axes
+    gains, summary : pd.DataFrame
+        The animal units' gains (``series_comparison.heldout_gains``) and
+        their summary over the animals (``gain_summary``), of either family.
+    terms : sequence of (str, str or sequence of (str, bool))
+        Each term's label and its comparison, in order; or its comparisons,
+        each with whether its dots are open (``hollow``), drawn side by side
+        within each kind (at most two).
+    animals : sequence of str
+        The run's animals, each of which must have a gain.
+    linear, limits, ticks
+        The axis' linear part, limits and ticks (nats per event).
+
+    The dots carry ``gid`` ``"<label>|<kind>|animals"`` and the mean's error
+    bar ``"<label>|<kind>|over animals"``; a term of several comparisons puts
+    the comparison after the kind (``"<label>|<kind>|<comparison>|animals"``).
+
+    Raises
+    ------
+    ValueError
+        If the gains lack a term's comparison, a kind lacks an animal of the
+        run (or has another), a gain is not finite, the summary has not one
+        row of a term and kind, it is not over the animals drawn or not
+        finite (``check_drawn_summary``), or a value is outside the axis.
+    """
+    animals = sorted(animals)
+    low, high = limits
+    centers, start, end = [], 0.0, 0.0
+    for label, entry in terms:
+        readings = [(entry, False)] if isinstance(entry, str) else list(entry)
+        kind_step = KIND_STEP + READING_STEP * (len(readings) - 1)
+        for k, kind in enumerate(KINDS):
+            for r, (comparison, hollow) in enumerate(readings):
+                tag = kind if isinstance(entry, str) else f"{kind}|{comparison}"
+                x = start + k * kind_step + r * READING_STEP
+                _draw_term_gain(
+                    ax, gains, summary, comparison, kind, animals, x, hollow,
+                    f"{label}|{tag}", limits,
+                )  # fmt: skip
+        end = start + (len(KINDS) - 1) * kind_step
+        end += (len(readings) - 1) * READING_STEP + MEAN_OFFSET
+        centers.append((start + end) / 2)
+        start = end + TERM_STEP - KIND_STEP - MEAN_OFFSET
+    draw_zero_line(ax)
+    ax.set_yscale("symlog", linthresh=linear, linscale=1.0)
+    ax.set_ylim(*limits)
+    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    ax.set_xticks(centers, [_two_lines(label) for label, _ in terms])
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlim(-0.6, end + 0.6)
+    ax.set_ylabel("Gain in held-out prediction\n(nats per event)")
+
+
+def _draw_term_gain(
+    ax: Axes,
+    gains: pd.DataFrame,
+    summary: pd.DataFrame,
+    comparison: str,
+    kind: str,
+    animals: Sequence[str],
+    x: float,
+    hollow: bool,
+    gid: str,
+    limits: tuple[float, float],
+) -> None:
+    """One comparison's gains of one kind at ``x`` (:func:`draw_term_gains`)."""
+    if not (gains["comparison"] == comparison).any():
+        raise ValueError(f"The held-out gains have no comparison {comparison!r}.")
+    rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
+    if sorted(rows["animal"]) != list(animals):
+        raise ValueError(
+            f"The gains of {comparison!r} ({kind}) are of the animals "
+            f"{sorted(rows['animal'])}, not the run's {list(animals)}."
+        )
+    check_finite(rows, ["gain_per_event"], "heldout gains")
+    over = summary[(summary["comparison"] == comparison) & (summary["kind"] == kind)]
+    if len(over) != 1:
+        raise ValueError(
+            f"{len(over)} summary rows of {comparison!r} ({kind}); expected one."
+        )
+    check_drawn_summary(over, len(rows), "heldout gain summary", "gains")
+    row = over.iloc[0]
+    values = [*rows["gain_per_event"], row["low"], row["high"]]
+    if min(values) < limits[0] or max(values) > limits[1]:
+        raise ValueError(
+            f"A gain of {comparison!r} ({kind}) is outside the axis "
+            f"{limits}: {min(values):.3g} to {max(values):.3g}."
+        )
+    rows = rows.sort_values("animal")
+    mark = pd.Series(
+        {
+            "animals": rows["gain_per_event"].to_numpy(dtype=float),
+            "animal_names": list(rows["animal"]),
+            "estimate": float(row["estimate"]),
+            "ci_low": float(row["low"]),
+            "ci_high": float(row["high"]),
+        }
+    )
+    n_collections = len(ax.collections)
+    draw_animal_gain(ax, x, mark, KINDS[kind], spread=True, hollow=hollow)
+    ax.collections[n_collections].set_gid(f"{gid}|animals")
+    ax.containers[-1].lines[0].set_gid(f"{gid}|over animals")
+
+
+def _two_lines(label: str) -> str:
+    """A term's label on two lines at its middle space (one word stays on
+    one line), so that the labels sit side by side unrotated."""
+    words = label.split(" ")
+    if len(words) == 1:
+        return label
+    lengths = [len(" ".join(words[:n])) for n in range(1, len(words))]
+    cut = 1 + int(np.argmin([abs(2 * n - len(label)) for n in lengths]))
+    return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])

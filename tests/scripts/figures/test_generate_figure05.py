@@ -1,0 +1,218 @@
+"""Figure 5 draws what the content series run's summary tables hold, on
+made-up tables (``tests/support/_content_series_summaries.py``), in the paper
+style and the font of a machine without Arial."""
+
+from __future__ import annotations
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+
+from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+    content_series as cs,
+)
+from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
+from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
+    shares_span,
+)
+from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_journal_limits,
+    set_publication_style,
+)
+from scripts.figures import generate_figure05 as figure  # noqa: E402
+from tests.support._content_series_summaries import (  # noqa: E402
+    ANIMALS,
+    heldout_tables,
+    summary_tables,
+)
+from tests.support._rate_series_summaries import (  # noqa: E402
+    artist,
+    assert_values,
+    write_run,
+)
+
+
+@pytest.fixture(scope="module")
+def tables():
+    return summary_tables() | heldout_tables(figure.HELDOUT_TERMS)
+
+
+@pytest.fixture(scope="module")
+def drawn(tables):
+    """The figure drawn once in the paper style with DejaVu Sans;
+    ``generate_figure`` runs ``check_placement``."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_figure(tables)
+        yield fig
+    plt.close(fig)
+
+
+def _letters(fig):
+    return {
+        t.get_text(): t.get_position()
+        for t in fig.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+    }
+
+
+def test_eight_letters_one_per_panel_by_row_inside_the_limits(drawn):
+    """a to h, the cells of a joined panel under one letter, h the held-out
+    gains across the width; the letters of a row at one height."""
+    letters = _letters(drawn)
+    assert sorted(letters) == list("abcdefgh")
+    for row in ("ab", "de", "fg"):
+        assert len({letters[k][1] for k in row}) == 1, row
+    tops = [letters[k][1] for k in "acdfh"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
+    assert len({letters[k][0] for k in "acdfh"}) == 1
+    heldout = figure.panel_axes(drawn, "heldout").get_position()
+    first = figure.panel_axes(drawn, "arrival_current").get_position()
+    assert heldout.x0 == pytest.approx(first.x0)
+    assert drawn.get_figwidth() == 6.5
+    check_journal_limits(drawn)
+
+
+def test_the_kinds_are_named_above_the_panels_and_each_class_has_its_cell(drawn):
+    (kinds,) = drawn.legends
+    assert [t.get_text() for t in kinds.get_texts()] == [
+        "No SWR (n = 60 events)",
+        "SWR (n = 600 events)",
+    ]
+    for axis in ("arrival", "leaving"):
+        titles = [
+            figure.panel_axes(drawn, f"{axis}_{klass}").get_title()
+            for klass in figure.SHARE_CLASSES
+        ]
+        assert titles == list(figure.SHARE_CLASSES.values())
+
+
+def test_panel_a_draws_each_animal_and_the_summary_where_every_animal_has_one(
+    drawn, tables
+):
+    ax = figure.panel_axes(drawn, "arrival_current")
+    over = tables["observed_shares__over_animals__animal"]
+    rows = over[
+        (over["kind"] == "SWR")
+        & (over["axis"] == "arrival")
+        & (over["state"] == "all")
+        & over["point"].notna()
+        & over["share_current"].notna()
+    ].sort_values("point")
+    line = artist(ax, "SWR|current|all|mean")
+    np.testing.assert_allclose(line.get_xdata(), rows["point"])
+    np.testing.assert_allclose(line.get_ydata(), rows["share_current"])
+    # the first cell has too few events: no animal's line or mean is there
+    for animal in ANIMALS:
+        drawn_line = artist(ax, f"SWR|current|all|{animal}")
+        assert len(drawn_line.get_xdata()) == len(rows)
+
+
+def test_panel_c_draws_the_two_way_rates_by_reward_state(drawn, tables):
+    over = tables["content_weighted_rates__over_animals__animal"]
+    for content in ("current", "remote"):
+        ax = figure.panel_axes(drawn, f"rates_no_swr_{content}")
+        assert ax.get_xlim()[0] > 0
+        for state in ("rewarded", "unrewarded"):
+            rows = over[
+                (over["kind"] == "No SWR")
+                & (over["axis"] == "arrival")
+                & (over["grouping"] == "two_way")
+                & (over["content"] == content)
+                & (over["state"] == state)
+                & np.isfinite(over["estimate"])
+            ].sort_values("point")
+            line = artist(ax, f"No SWR|{content}|{state}|mean")
+            np.testing.assert_allclose(line.get_ydata(), rows["estimate"])
+            assert line.get_linestyle() == ("-" if state == "rewarded" else "--")
+
+
+def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
+    assert_values(
+        figure.panel_axes(drawn, "role_current"),
+        tables,
+        "role_current",
+        "per_raw_unit",
+        "joint",
+    )
+    assert_values(
+        figure.panel_axes(drawn, "previous_same"),
+        tables,
+        cs.PREV_SELF,
+        "per_raw_unit",
+        "joint:prev",
+    )
+    # e: each kind's curve only over its cells of panel b
+    over = tables["clock_curves__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        low, high = shares_span(tables, kind, "leaving")
+        rows = over[
+            (over["kind"] == kind)
+            & (over["model"] == "joint")
+            & (over["axis"] == cs.LEAVING)
+            & over["point"].between(low, high)
+        ].sort_values("point")
+        line = artist(figure.panel_axes(drawn, "clock_leaving"), f"{kind}|over animals")
+        np.testing.assert_allclose(line.get_xdata(), rows["point"])
+        np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
+        assert 0 < len(rows) < (over["axis"] == cs.LEAVING).sum()
+
+
+def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
+    run = {
+        k: v
+        for k, v in tables.items()
+        if not k.startswith(("observed", "content", "heldout"))
+    }
+    run_dir = write_run(tmp_path / "run", run)
+    folder = run_dir / "heldout" / "settings" / "summary"
+    folder.mkdir(parents=True)
+    tables["heldout_gains"].to_parquet(folder / "gains.parquet")
+    tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
+    rates = {
+        k: v.copy() for k, v in tables.items() if k.startswith(("observed", "content"))
+    }
+    rates["observed_shares"]["partial"] = True
+    rates_dir = write_run(tmp_path / "rates", rates)
+    read = figure.read_inputs(
+        run_dir,
+        write_run(
+            tmp_path / "whole",
+            {k: v for k, v in tables.items() if k.startswith(("observed", "content"))},
+        ),
+    )
+    assert set(figure.TABLES) | set(figure.RATE_TABLES) | {
+        figure.HELDOUT_GAINS,
+        figure.HELDOUT_SUMMARY,
+    } == set(read)
+    with pytest.raises(ValueError, match="partial"):
+        figure.read_inputs(run_dir, rates_dir)
+    with pytest.raises(FileNotFoundError, match="lacks the summary"):
+        figure.read_inputs(run_dir)  # the run has no rates stage
+
+
+def test_panel_h_draws_both_readings_of_a_term_by_marker(drawn, tables):
+    """A question's gain alone (open dots) and with every other term (filled),
+    No SWR and SWR; a base step has the one reading; the y axis linear
+    within 0.001 of zero with ticks at its edges; partial named."""
+    ax = figure.panel_axes(drawn, "heldout")
+    label, readings = figure.HELDOUT_TERMS[5]
+    assert len(readings) == 2
+    for kind in ("No SWR", "SWR"):
+        for comparison, hollow in readings:
+            (dots,) = [
+                c for c in ax.collections
+                if c.get_gid() == f"{label}|{kind}|{comparison}|animals"
+            ]  # fmt: skip
+            faces = dots.get_facecolors()
+            assert (len(faces) == 0 or faces[:, 3].max() == 0) == hollow
+            assert len(dots.get_offsets()) == len(ANIMALS)
+    assert ax.get_yscale() == "symlog"
+    assert {-figure.GAIN_LINEAR, 0, figure.GAIN_LINEAR} <= set(ax.get_yticks())
+    assert "partial" in ax.get_title(loc="left")

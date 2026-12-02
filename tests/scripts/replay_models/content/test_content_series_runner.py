@@ -4,13 +4,17 @@ folder serving a second family, on simulated sessions."""
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from functools import partial
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders import epoch_register
 from scripts.replay_models.content import assess_content_series as assess_script
 from scripts.replay_models.content import fit_content_series as fit_script
@@ -21,7 +25,7 @@ from tests.scripts.replay_models.rate.conftest import COMMIT, KEYS, write_regist
 
 
 @pytest.fixture(scope="module")
-def tables() -> fit_script.ContentTables:
+def tables() -> tuple[fit_script.ContentTables, Callable]:
     table, experiences, visits = synthetic_sessions(
         tuple(KEYS), n_visits=50, seed=8, no_overlap=True
     )
@@ -39,7 +43,7 @@ def tables() -> fit_script.ContentTables:
         visits_of=lambda key: by_session[key],
         not_at_risk_of=partial(_not_at_risk, event_arms),
         inputs={},
-    )
+    ), partial(_bins, event_arms, experiences)
 
 
 def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
@@ -57,6 +61,41 @@ def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
             }
         )
     return listed
+
+
+def _bins(event_arms, experiences, key, kind) -> vr.CohortRows:
+    """A stand-in for the rate design's bins of a session and kind (these
+    sessions have no stops): one bin for each start the design counts (the
+    events that start inside a visit, less :func:`_not_at_risk`'s), ending
+    at the start (at most 10 ms long, and not past half the way back to the
+    start before), with a quarter second at risk."""
+    events = event_arms[key].groupby("event_id").first()
+    events = events[
+        (events["is_swr"].astype(bool) == (kind == "SWR"))
+        & events["visit_context"].isin(["in_visit", "spans_visit_end"])
+    ]
+    listed = _not_at_risk(event_arms, key, kind)["event_start_s"]
+    events = events[~events["event_start_s"].isin(listed)].sort_values("event_start_s")
+    visit = events["well_visit_id"].to_numpy(dtype=int)
+    start = events["event_start_s"].to_numpy(dtype=float)
+    width = np.minimum(0.01, np.diff(start, prepend=-np.inf) / 2)
+    pump = experiences[key]["reward_on_time"].to_numpy(dtype=float)[visit]
+    rows = pd.DataFrame(
+        {
+            "bin_start_s": start - width,
+            "bin_end_s": start,
+            vr.RESPONSE: 1.0,
+            vr.EXPOSURE: 0.25,
+            cs.VISIT: visit,
+            cs.ARRIVAL: events[cs.ARRIVAL].to_numpy(dtype=float),
+            cs.LEAVING: events[cs.LEAVING].to_numpy(dtype=float),
+            cs.VISIT_REWARDED: experiences[key]["is_reward"].to_numpy(dtype=float)[
+                visit
+            ],
+            cs.REWARD: (start >= pump).astype(float),
+        }
+    )
+    return vr.CohortRows(kind, rows, {})
 
 
 def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
@@ -110,7 +149,9 @@ def test_the_rate_designs_list_is_read_from_the_rate_tables():
 def simulated(tables, monkeypatch, tmp_path_factory):
     register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
+    tables, bins = tables
     monkeypatch.setattr(fit_script, "load_tables", lambda: tables)
+    monkeypatch.setattr(read_script, "bins_source", lambda plan: bins)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     fit_script._TABLES.clear()
     return tables
@@ -151,8 +192,10 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     reads = rs.pieces(plan, "read")
     assert len(reads) == len(fits) * 2  # the animal and the day
     assert [p.name for p in rs.pieces(plan, "summarize")] == ["all"]
-    for stage in ("rates", "checks"):
-        assert rs.pieces(plan, stage) == []  # no model checked (C6, joint)
+    assert rs.pieces(plan, "checks") == []  # no model checked (C6, joint)
+    assert [p.name for p in rs.pieces(plan, "rates")] == [
+        f"{a}__{k}" for a in ("chimi", "j16") for k in ("swr", "no_swr")
+    ]
     # the held-out scores: one piece per animal, kind and unit of the fit
     assert len(rs.pieces(plan, "heldout")) == 2 * 2 * 2
     with pytest.raises(SystemExit, match="models not in the content"):
@@ -176,7 +219,7 @@ def _run(run_dir, script, *stages):
 def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--kinds", "no_swr")
     _run(run_dir, fit_script, "cohort", "fit")
-    _run(run_dir, read_script, "read", "summarize")
+    _run(run_dir, read_script, "read", "rates", "summarize")
     status = json.loads(
         (run_dir / "pieces" / "fit" / "chimi__no_swr__C1.json").read_text()
     )
@@ -230,6 +273,7 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         "cohort",
         "fit",
         "read",
+        "rates",
         "summarize",
         "heldout",
         "heldout_summary",
@@ -271,9 +315,11 @@ def test_the_launcher_runs_the_content_scripts(simulated, tmp_path, monkeypatch)
     assert "content/read_content_series.py summarize" in script
     assert "fit_rate_series" not in script and "read_rate_series" not in script
     assert "content/fit_content_series.py manifest" in script
-    monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(64)))
-    with pytest.raises(SystemExit, match="does not have"):
-        launch.main(["--run-dir", str(run_dir), "--stages", "rates"])
+    args = launch.parser().parse_args(["--run-dir", str(run_dir), "--stages", "rates"])
+    args.started = "2026-01-01T00:00:00+00:00"
+    assert "content/read_content_series.py rates" in launch.driver(
+        args, rs.read_plan(run_dir)
+    )
 
 
 @pytest.mark.parametrize(
@@ -457,7 +503,7 @@ def test_a_tiny_every_effect_run_reads_the_reward_effect_end_to_end(
         models=("C3", "C4", "C6"),
     )
     _run(run_dir, fit_script, "cohort", "fit")
-    _run(run_dir, read_script, "read", "summarize")
+    _run(run_dir, read_script, "read", "rates", "summarize")
     _run(run_dir, assess_script, "checks", "checks_summary")
     readings = run_dir / "readings" / "chimi__no_swr__C4__animal"
     curves = pd.read_parquet(readings / "reward_effect_curves.parquet")
@@ -531,7 +577,7 @@ def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path
         models=("joint", "joint:prev"),
     )
     _run(run_dir, fit_script, "cohort", "fit")
-    _run(run_dir, read_script, "read", "summarize")
+    _run(run_dir, read_script, "read", "rates", "summarize")
     _run(run_dir, assess_script, "checks", "checks_summary")
     stored = pd.read_pickle(rs.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
     rows = pd.concat(stored.values(), ignore_index=True)
@@ -559,3 +605,69 @@ def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path
     of = truth[(truth["name"] == cs.PREV_SELF) & (truth["fit_by"] == "animal")]
     assert set(of.loc[of["kind"] == "SWR", "truth"]) == {0.0}
     assert of.loc[of["kind"] == "No SWR", "truth"].isna().all()
+
+
+def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
+    simulated, tmp_path
+):
+    """Per animal and kind, the observed shares on both clocks and the
+    content-weighted rates on the rate design's bins; the summarize stage
+    puts each over the animals. The two-way rates add up to the event rate,
+    and every event of the cohort is counted once on each axis."""
+    run_dir = _plan(tmp_path)
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read", "rates", "summarize")
+    for animal in ("chimi", "j16"):
+        for kind, name in rs.KINDS.items():
+            if kind not in rs.RATE_KINDS:
+                continue
+            folder = run_dir / "readings" / f"{animal}__{kind}"
+            cohort = pd.read_pickle(rs.cohort_path(run_dir, animal, kind))["cohort"]
+            n_events = sum(rows[cs.UNIT].nunique() for rows in cohort.values())
+            shares = pd.read_parquet(folder / "observed_shares.parquet")
+            assert set(shares["axis"]) == {*ps.AXES, ps.LENGTH}
+            assert set(shares["kind"]) == {name} and set(shares["fit_by"]) == {"animal"}
+            for _, of in shares[shares["state"] == "all"].groupby("axis"):
+                assert of["events"].sum() + of["events_without_clock"].iloc[0] == (
+                    n_events
+                )
+            rates = pd.read_parquet(folder / "content_weighted_rates.parquet")
+            assert set(rates["axis"]) == {"arrival", "leaving"}
+            two_way = rates[rates["grouping"] == "two_way"]
+            keys = ["axis", "state", "cell"]
+            summed = two_way.groupby(keys)["content_events"].sum()
+            events = two_way.groupby(keys)["events"].first()
+            np.testing.assert_allclose(summed, events, atol=1e-9)
+            with_rate = two_way[two_way["why_no_rate"] == ""]
+            np.testing.assert_allclose(
+                with_rate.groupby(keys)["rate"].sum(),
+                with_rate.groupby(keys)["event_rate"].first(),
+            )
+            for axis in ("arrival", "leaving"):
+                of = two_way[
+                    (two_way["axis"] == axis) & (two_way["content"] == "current")
+                ]
+                assert of["events"].sum() == n_events
+    summaries = run_dir / "summaries"
+    shares = pd.read_parquet(
+        summaries / "observed_shares__over_animals__animal.parquet"
+    )
+    assert set(shares["kind"]) == {"SWR", "No SWR"}
+    assert set(shares["axis"]) == {*ps.AXES, ps.LENGTH}
+    assert not shares["partial"].any()
+    rates = pd.read_parquet(
+        summaries / "content_weighted_rates__over_animals__animal.parquet"
+    )
+    assert set(rates["grouping"]) == {"two_way", "classes"}
+    assert set(rates["kind"]) == {"SWR", "No SWR"}
+    assert (rates["n_animals"] + rates["n_animals_without_rate"] == 2).all()
+
+
+def test_the_summarize_stage_needs_the_rates_stage(simulated, tmp_path):
+    run_dir = _plan(tmp_path, "--kinds", "no_swr")
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read")
+    with pytest.raises(SystemExit):
+        read_script.main(["summarize", "--run-dir", str(run_dir)])
+    status = json.loads((run_dir / "pieces" / "summarize" / "all.json").read_text())
+    assert "rates" in status["error"]

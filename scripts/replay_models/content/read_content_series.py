@@ -19,14 +19,32 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``lag_curves``, ``familiarity_curves``, ``recency_curves``,
   ``count_effect_curves_<count>``. Every
   table has ``why_no_value``.
+- ``rates``: per animal and kind, nothing fitted (``readings/<animal>__<kind>/``):
+  ``observed_shares``, each event's observed share on each class of arm by
+  the cell of the time since arrival, of the time until leaving and of the
+  event's length (``plain_shares.observed_shares`` on the stored cohort rows,
+  the three axes in one table), and ``content_weighted_rates``, the events' summed share on
+  the current arm and on the remote arms, and on each class, per at-risk
+  second of the rate design's bins, on both clocks
+  (``rate.content_weighted_rates.content_weighted_rates``). The bins are the
+  rate series' cohort rows of the session and kind, made again from the
+  rate series' tables (``_rate_series_run.load_tables``), refused when a
+  table is not the bytes the plan recorded (:func:`bins_source`); every
+  event of the
+  cohort must match a start the bins count. Both tables carry ``fit_by``
+  ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``_rate_series_run.summaries``): every unit table of every piece in one
   table; each curve over the animals and its spread over days; the values
   over the animals for each kind and their difference, per model; and, when
   the run has ``joint`` and ``joint:prev``, every reading of the one beside
-  the other (``<table>__joint_vs_joint_prev``, :func:`model_comparisons`). It reads
-  every planned ``read`` piece and refuses when one is not ok, unless
-  ``--allow-partial``.
+  the other (``<table>__joint_vs_joint_prev``, :func:`model_comparisons`); and
+  the ``rates`` stage's tables over the animals
+  (``observed_shares__over_animals__animal``,
+  ``plain_shares.summarize_observed_shares``;
+  ``content_weighted_rates__over_animals__animal``,
+  ``summarize_content_weighted_rates``). It reads every planned ``read`` and
+  ``rates`` piece and refuses when one is not ok, unless ``--allow-partial``.
 
 The checks are ``assess_content_series.py``; the held-out comparison is not
 built yet.
@@ -34,6 +52,7 @@ built yet.
 Usage::
 
     python scripts/replay_models/content/read_content_series.py read --run-dir <run>
+    python scripts/replay_models/content/read_content_series.py rates --run-dir <run>
     python scripts/replay_models/content/read_content_series.py summarize --run-dir <run>
 """
 
@@ -52,11 +71,28 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series_statistics as css,
 )
-from continuum_swr_replay.runs.io import write_json  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+    plain_shares as ps,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    content_weighted_rates as cwr,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    visit_rate as vr,
+)
+from continuum_swr_replay.analysis.replay_models.rate.visit_rate import (  # noqa: E402
+    CohortRows,
+)
+from continuum_swr_replay.runs.io import (
+    sha256_file,  # noqa: E402
+    write_json,  # noqa: E402
+)
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = "content"
-STAGES = ("read", "summarize")
+STAGES = ("read", "rates", "summarize")
+#: The unit of the ``rates`` stage's tables: each animal's events pooled.
+RATES_FIT_BY = "animal"
 
 #: The curve tables: name -> (the term keys of which the model needs one, the
 #: function of the fit that makes it).
@@ -126,9 +162,135 @@ def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path
     return outputs
 
 
+def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
+    """One session's events of one kind: ``event_id``, ``event_start_s`` and
+    the share on each class of arm (``plain_shares.event_class_shares``), as
+    ``content_weighted_rates`` reads them."""
+    shares = ps.event_class_shares(rows)
+    start = rows.groupby(cs.UNIT)[cs.EVENT_START].first()
+    shares[cs.EVENT_START] = start.reindex(shares[cs.UNIT]).to_numpy()
+    return shares
+
+
+def rate_tables(
+    cohort: dict[tuple, pd.DataFrame],
+    bins: dict[tuple, CohortRows],
+    settings=None,
+) -> dict[str, pd.DataFrame]:
+    """The ``rates`` stage's tables of one animal and kind (module docstring).
+
+    Parameters
+    ----------
+    cohort : dict of (animal, session_date, epoch) to pd.DataFrame
+        The content rows of one kind (the cohort stage's ``cohort``).
+    bins : dict of (animal, session_date, epoch) to CohortRows
+        The rate design's bins of the same sessions and kind.
+    settings : VisitRateSettings, optional
+        The clocks' axis constant (the plan's; the series' default).
+
+    Returns
+    -------
+    dict of str to pd.DataFrame
+        ``observed_shares`` (both clocks and the length) and
+        ``content_weighted_rates`` (both clocks), with ``fit_by`` ``"animal"``.
+    """
+    shares = {key: event_shares(rows) for key, rows in cohort.items()}
+    return {
+        "observed_shares": pd.concat(
+            [
+                ps.observed_shares(cohort, axis, settings=settings)
+                for axis in (*ps.AXES, ps.LENGTH)
+            ],
+            ignore_index=True,
+        ).assign(fit_by=RATES_FIT_BY),
+        "content_weighted_rates": pd.concat(
+            [
+                cwr.content_weighted_rates(
+                    bins, shares, ps.ARM_CLASSES, axis=axis, settings=settings
+                )
+                for axis in cwr.AXES
+            ],
+            ignore_index=True,
+        ).assign(fit_by=RATES_FIT_BY),
+    }
+
+
+#: This process's rate series tables (read once).
+_RATE_TABLES: list = []
+
+
+def session_bins(tables: rs.Tables, key: tuple, kind: str) -> CohortRows:
+    """A session's bins of ``kind`` as the rate series' cohort step makes them
+    (``visit_rate.cohort_rows`` on its tables of the session; the visits'
+    value covariates are not read, as no bin's count or time depends on them)."""
+    stops, events, experiences, excluded = tables.session(key)
+    return vr.cohort_rows(
+        stops, events, experiences, kind=kind, excluded_intervals=excluded
+    )
+
+
+def bins_source(plan: rs.Plan):
+    """(session key, kind) -> the rate design's bins (:func:`session_bins`)
+    on the rate series' tables under the data root, read once.
+
+    Raises
+    ------
+    ValueError
+        If a table is not the bytes the plan recorded.
+    """
+    if not _RATE_TABLES:
+        _RATE_TABLES.append(rs.load_tables())
+    tables = _RATE_TABLES[0]
+    for name, path in tables.inputs.items():
+        if sha256_file(path) != plan.inputs[name]["sha256"]:
+            raise ValueError(
+                f"{name} ({path}) has changed since the plan was written: its "
+                "bins are not those of the run's events"
+            )
+    return lambda key, kind: session_bins(tables, key, kind)
+
+
+def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+    path = rs.cohort_path(run_dir, piece.animal, piece.kind)
+    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
+    cohort = pd.read_pickle(path)["cohort"]
+    bins_of = bins_source(plan)
+    kind = rs.KINDS[piece.kind]
+    bins = {key: bins_of(key, kind) for key in cohort}
+    settings = plan.visit_settings(plan.fit_bys[0])
+    folder = Path(run_dir) / "readings" / piece.name
+    outputs = []
+    for name, table in rate_tables(cohort, bins, settings).items():
+        out = folder / f"{name}.parquet"
+        rs.write_parquet(out, table, plan)
+        rs.provenance(plan, piece, out)
+        outputs.append(out)
+    return outputs
+
+
+#: The ``rates`` stage's tables and the function that reads each over the
+#: animals.
+RATE_SUMMARIES = {
+    "observed_shares": ps.summarize_observed_shares,
+    "content_weighted_rates": cwr.summarize_content_weighted_rates,
+}
+
+
+def rate_summaries(name: str, fit_by: str, part: pd.DataFrame, table) -> dict:
+    """The ``rates`` stage's tables over the animals (``_rate_series_run.summaries``'
+    ``more``)."""
+    if name not in RATE_SUMMARIES:
+        return {}
+    return {f"{name}__over_animals__{fit_by}": lambda: RATE_SUMMARIES[name](part)}
+
+
 def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
-    read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
-    made, errors = rs.summaries(rs.gathered(run_dir, read), plan, CURVE_TABLES)
+    read, complete = rs.completeness(
+        run_dir, plan, ("read", "rates"), args.allow_partial
+    )
+    made, errors = rs.summaries(
+        rs.gathered(run_dir, read), plan, CURVE_TABLES, rate_summaries
+    )
     made.update(model_comparisons(made, errors))
     folder = Path(run_dir) / "summaries"
     outputs = []
@@ -188,7 +350,7 @@ def model_comparisons(made: dict, errors: dict) -> dict[str, pd.DataFrame]:
     return out
 
 
-WORK = {"read": read_piece, "summarize": summarize_piece}
+WORK = {"read": read_piece, "rates": rates_piece, "summarize": summarize_piece}
 
 
 def main(argv: Sequence[str] | None = None) -> None:

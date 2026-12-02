@@ -36,6 +36,7 @@ __all__ = [
     "BASENAME_TO_TABLE",
     "CANONICAL_TABLES",
     "CANONICAL_TABLE_BASENAMES",
+    "CONTENT_SERIES_RUN",
     "EVENT_FEATURES_RUN",
     "MANUSCRIPT",
     "MEMORYLESS_PILOT_RUN",
@@ -256,6 +257,16 @@ supplement draw (``scripts/figures/generate_figure04.py``,
 real event starts (``<run id>__response-<response>``). The figures read only
 its ``summaries/`` tables (``read_rate_series.py summarize``). A draft run:
 its results are not reported."""
+
+CONTENT_SERIES_RUN = "real-draft3__response-real"
+"""The content series run, under :func:`content_series_root`, that Figure 5
+and its supplement draw (``scripts/figures/generate_figure05.py``,
+``scripts/figures/generate_supp_figure05.py``): the folder of the run
+``real-draft3`` of ``scripts/replay_models/content/fit_content_series.py`` on
+the real shares. The figures read its ``summaries/`` tables
+(``read_content_series.py summarize``), its checks summary and its held-out
+stage. A draft run, made before the ``rates`` stage existed: its results are
+not reported."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
     "real-draft3__response-real",
