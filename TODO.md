@@ -87,7 +87,7 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 - [ ] **Scripts and figures that compute a reported statistic themselves.** Each
   summary's statistics are functions in `analysis/` (`docs/development.md`,
-  "Reported numbers"). Figure 2's panels b and d and Figure 5d call them, and the
+  "Reported numbers"). Figure 2's panels b and d and Figure 6d call them, and the
   `scripts/pfc/` reports take the summary's statistics from them (the
   marked-family summary's are `analysis/pfc/marked_family_statistics.py`'s); their
   audit-only tables are still computed in the scripts.
@@ -98,9 +98,9 @@ Work that is deferred on purpose. Each item says when it should be done.
 
   *When:* at each figure's or report's next regeneration.
 
-- [x] **Figure 5c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
+- [x] **Figure 6c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
   to match how the paper summarizes its other statistics. Panel c
-  (`scripts/figures/generate_figure05.py`, `plot_population_average`) takes each
+  (`scripts/figures/generate_figure06.py`, `plot_population_average`) takes each
   unit's curve less its own value at -200 ms and reduces it unit -> session ->
   animal, the mean over animals with the SEM over animals
   (`analysis/pfc/population_statistics.animal_balanced_unit_curve`, the reduction the

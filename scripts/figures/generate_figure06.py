@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Generate Figure 5: mPFC units respond to SWRs and to no-SWR non-local events.
+"""Generate Figure 6: mPFC units respond to SWRs and to no-SWR non-local events.
 
 The two kinds of event are drawn separately and named as in Figures 2 and 3
 ("SWR", "No SWR"); the figure's legend gives their colors. Here "SWR" is every
@@ -42,8 +42,8 @@ that no text or panel runs into another (``check_placement``) and that the
 saved figure is inside the journal's limits (``check_journal_limits``).
 
 Usage:
-    python scripts/figures/generate_figure05.py
-    python scripts/figures/generate_figure05.py --output-dir paper/figures/figure05
+    python scripts/figures/generate_figure06.py
+    python scripts/figures/generate_figure06.py --output-dir paper/figures/figure06
 """
 
 import argparse
@@ -538,7 +538,7 @@ def generate_figure(
     fitter="jax",
     penalty_sigma=DEFAULT_PENALTY_SIGMA,
 ):
-    """Generate composite Figure 5.
+    """Generate composite Figure 6.
 
     Parameters
     ----------
@@ -580,7 +580,7 @@ def generate_figure(
             f"penalty_sigma={penalty_sigma} names a sensitivity bundle, which "
             "run_pfc_analysis_bandit.py writes without "
             "the matched-control null (n_control_draws=0), so panel d has no "
-            f"held-out p-values to draw. Figure 5 is drawn at the canonical "
+            f"held-out p-values to draw. Figure 6 is drawn at the canonical "
             f"prior ({DEFAULT_PENALTY_SIGMA})."
         )
     # --- Load single-neuron data ---
@@ -589,7 +589,7 @@ def generate_figure(
     # aligned decode and data, the fit mask and excluded time, and the canonical
     # event sets with the matched non-event control drawn on the session's seed.
     print(f"Loading data for {nwb_file_name}, {epoch_name}...")
-    logger = logging.getLogger(f"figure05.{nwb_file_name}.{epoch_name}")
+    logger = logging.getLogger(f"figure06.{nwb_file_name}.{epoch_name}")
     cohort_stops = None
     if stop_cohort != "all_stops":
         cohort_stops, cohort_report = load_session_stop_cohort(
@@ -810,7 +810,7 @@ def main(argv: Sequence[str] | None = None):
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path("paper/figures/figure05"),
+        default=Path("paper/figures/figure06"),
     )
     parser.add_argument("--nwb-file-name", type=str, default="wilbur20210329_.nwb")
     parser.add_argument("--epoch-name", type=str, default="02_r1")
@@ -885,7 +885,7 @@ def main(argv: Sequence[str] | None = None):
 
     check_journal_limits(fig)
     print(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure05", base_dir=args.output_dir)
+    save_figure(fig, "figure06", base_dir=args.output_dir)
 
     if args.show:
         plt.show()

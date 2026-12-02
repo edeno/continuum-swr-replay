@@ -8,7 +8,7 @@ author of this document made and the lead has not confirmed; **(open)** needs th
 
 ## 1. Why
 
-Figure 4 is the behavior figure (lead, 2026-11-20; the mPFC figure is Figure 5). Its question, in the lead's
+Figure 4 is the behavior figure (lead, 2026-11-20; the mPFC figure is Figure 6 since the lead's decision of 2026-12-01, after the content models' Figure 5). Its question, in the lead's
 words: "is there anything different about the role of non local events that overlap with SWR and those that
 don't". It also has to show that events with no SWR vary with behavior, and at the least describe how both
 kinds of event relate to behavior.
@@ -238,7 +238,7 @@ then we can filter, we can always choose to add them later or analyze them as gr
 - The labels add columns and drop nothing, so the eligible events and their identifiers do not change.
 - One function owns the filter, and every summary statistic, summary plot and model of Figures 2 to 5 calls
   it; none filters by itself. Its default is the common subset: events inside a well visit, in the 242
-  analyzed epochs (Figure 5: in the epochs with mPFC units). Each summary records how many events each
+  analyzed epochs (Figure 6: in the epochs with mPFC units). Each summary records how many events each
   label holds and how many the filter kept.
 - The events outside the visits can be added later or analyzed as groups by a change of that one call.
 
@@ -500,7 +500,7 @@ answer are 1 to 5; 6 was open before.
 4. The families in none of the seven questions (table in section 7): rate against prediction error, value,
    entropy and switch rate; the uncertainty rate model; the within-arm comparison; the older all-bins
    history model; stay or leave. Keep each in the paper and move it, or let it go?
-5. The mPFC step changes Figure 5's numbers and needs GPU time (the last fit took about 14 GPU-hours). Do it
+5. The mPFC step changes Figure 6's numbers and needs GPU time (the last fit took about 14 GPU-hours). Do it
    within this work, or after Figure 4 is drawn? And the uncertainty covariate: report "no evidence beyond
    recency" with the beta variance as it is, or also test a second definition of uncertainty that is not a
    clock of time since the last visit?

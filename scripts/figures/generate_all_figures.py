@@ -1,5 +1,7 @@
 #!/usr/bin/env python
-"""Generate the main manuscript figures: Figures 1-5.
+"""Generate the main manuscript figures: Figures 1-4 and 6.
+
+Figure 5, the content models, is not drawn yet.
 
 Runs each script in ``FIGURE_SCRIPTS`` in turn, each in its own subprocess
 with this Python interpreter, so no matplotlib state carries from one figure
@@ -15,7 +17,7 @@ Figures it covers (``FIGURE_SCRIPTS``):
   (size and movement, where the content is, brain state)
 - figure04 (``generate_figure04.py``): what the rate of SWR and No SWR
   events follows at the wells (the rate series run ``paths.RATE_SERIES_RUN``)
-- figure05 (``generate_figure05.py``): PFC responds regardless (GLM +
+- figure06 (``generate_figure06.py``): PFC responds regardless (GLM +
   population heatmaps + significance)
 
 It does not draw the other figure scripts in ``scripts/figures/`` (the
@@ -25,7 +27,7 @@ supplementary, gallery and diagnostic figures, such as
 
 Usage:
     uv run python scripts/figures/generate_all_figures.py
-    uv run python scripts/figures/generate_all_figures.py --skip figure01 figure05
+    uv run python scripts/figures/generate_all_figures.py --skip figure01 figure06
     uv run python scripts/figures/generate_all_figures.py --only figure02 figure03
 """
 
@@ -65,9 +67,9 @@ FIGURE_SCRIPTS = {
         "script": "scripts/figures/generate_figure04.py",
         "output_dir": "paper/figures/figure04",
     },
-    "figure05": {
-        "script": "scripts/figures/generate_figure05.py",
-        "output_dir": "paper/figures/figure05",
+    "figure06": {
+        "script": "scripts/figures/generate_figure06.py",
+        "output_dir": "paper/figures/figure06",
     },
 }
 
@@ -138,7 +140,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--skip",
         nargs="*",
         default=[],
-        help="Figure(s) to skip (e.g., --skip figure01 figure05)",
+        help="Figure(s) to skip (e.g., --skip figure01 figure06)",
     )
     parser.add_argument(
         "--only",
