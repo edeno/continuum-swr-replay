@@ -626,7 +626,7 @@ Penalty strengths by restricted maximum likelihood (REML), with exact derivative
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`ResponseFits`, `PooledResponseFit`, `fit_responses`, `select_response_penalties`
+`KeptChunks`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`, `select_response_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
@@ -1520,6 +1520,24 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 `build_parser`, `main`
 
+### `scripts/replay_models/mpfc/_mpfc_run.py`
+
+Not a script: the mPFC series' family in the shared series runner (``scripts/replay_models/rate/_rate_series_run.py``), its pieces, where its outputs are, and its real inputs; imported by ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``launch_mpfc_series.py``, which register the family (:data:`FAMILY`) by importing it.
+
+`mpfc_series_root`, `all_models`, `days`, `day_keys`, `nwb_of`, `planned_parent`, `pieces`, `cohort_path`, `truth_path`, `fit_path`, `provenance`, `wait_while_running`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`
+
+### `scripts/replay_models/mpfc/fit_mpfc_series.py`
+
+Fit the models of the mPFC series, and store the fits.
+
+`plan_parser`, `planned_days`, `make_plan`, `cell_choice`, `cohort_piece`, `prepared_day`, `fit_piece`, `main`
+
+### `scripts/replay_models/mpfc/read_mpfc_series.py`
+
+Read the stored fits of an mPFC series run: the per-cell readings and the readings over cells, days and animals, without a new fit.
+
+`read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece`, `main`
+
 ### `scripts/replay_models/rate/_rate_series_run.py`
 
 Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``), and the content series runner's (``scripts/replay_models/content/``) with them: a plan names its family (:data:`FAMILIES`), which sets its stages, its models, its simulated scenarios and its root; everything else is the same code.
@@ -1682,6 +1700,18 @@ The mPFC series: one Poisson model per cell and recording day, one model for eac
 
 `kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_checks.py`
+
+The goodness of fit of a day fit of the mPFC series.
+
+`lag_cells`, `nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_io.py`
+
+What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth.
+
+`CellChoice`, `cell_rates_hz`, `choose_cells`, `given_cells`, `subset_cells`, `stored_fit`, `save_day_fit`, `load_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `summary_tables`, `cell_truth`, `population_truth`, `response_truth`
+
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
 
 A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
@@ -1693,6 +1723,12 @@ A simulated response for the mPFC series: each cell's spikes drawn on the real r
 The readings of the mPFC series over cells, recording days and animals.
 
 `cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `cell_values_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
+
+Observed firing around the events, with nothing fitted: the model-free companion of the mPFC series' kernels.
+
+`MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `theta_phase_modulation`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
 
