@@ -14,6 +14,7 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `likelihoods.py` | the four likelihoods and their derivatives on the linear-predictor scale, as JAX kernels on padded rows |
 | `newton.py` | the penalized Newton fit at fixed penalty strengths: a host loop around a JAX iteration kernel |
 | `reml.py` | the REML score with exact derivatives, pooled over sessions, and the penalty search (the score at a fit, `A^-1` and the edf in JAX) |
+| `responses.py` | many responses on one shared design (the cells of a recording day), each with its own coefficients and own columns, and REML pooled over the responses |
 | `pspline.py` | the cubic B-spline basis on fixed, equally spaced knots, its second-order difference penalty and the sum-to-zero constraint |
 | `terms.py` | the model terms, the design they build on the pooled rows (a smooth's constraint on those rows), the names of terms and coefficients, the standardization and the design check |
 | `collinearity.py` | how well the other terms explain each term, on the weighted design |
@@ -785,6 +786,119 @@ design on every pass and stacked the pooled design for the check: four Poisson s
 of 50,000 rows and 54 columns, 2.65 s to 1.33 s; `build_design` at 1,000,000 rows, 6.84 s
 to 2.26 s; its peak resident memory at 2,000,000 rows, 2.25 GB to 1.09 GB (0.44 GB before
 the build).
+
+## Many responses on one design
+
+`responses.py` fits many responses that share one design, each with its own
+coefficients: the cells of a recording day, which share the session baselines, the
+curves over the visit covariates and the peri-event kernels, each with a few columns of
+its own (its spike history). Response `b` is fitted on `[X | Z_b]`: `X`, shape
+`(n_rows, p)`, is shared; `Z_b`, shape `(n_rows, q)`, is made by the caller's
+`own_block(indices)` for one chunk of responses at a time, so that the own blocks of
+every response are never held at once. The penalty blocks are `reml.PenaltyBlock`s over
+the `p + q` columns, each within `X`'s columns or within the own block's; every block has
+one log penalty for all the responses. The family is the Poisson or the Bernoulli (a
+diagonal information and the Laplace score); the profiled Gaussian and the grouped
+softmax are refused.
+
+- `fit_responses(lik, X, Y, aux, blocks, rho, *, own_block, n_own, beta0,
+  response_chunk, row_chunk)` fits every response at given log penalties. Each response's
+  fit is `newton.penalized_newton` on `[X | Z_b]` with `reml.assemble_penalty(blocks,
+  rho, P)` and the blocks' `free_basis`, on the same basis (not the penalties'
+  eigenbasis): the chunk of responses is a batch of `newton._fit`, the same host loop,
+  rules and statuses, around kernels written for the shared design. It returns each
+  response's `NewtonFit`, its covariance `A^-1`, its edf per block and in all, and its
+  REML score at those penalties (`ResponseFits`).
+- `select_response_penalties(lik, X, Y, aux, blocks, *, own_block, n_own, held, start,
+  response_chunk, row_chunk)` chooses one log penalty per block by REML pooled over the
+  responses, the sum of their Laplace scores, each response with its own coefficients. It
+  is `reml.select_penalties` (from the grid; `start` None) or `reml.refine_penalties`
+  (from `start`, without the grid) with each response a session of design `[X | Z_b]`:
+  the screen at the reference point, the grid and the Newton search are the same
+  functions (`reml._grid_start`, `reml._search`, `reml._HeldEvaluator`), and the fits
+  are in the penalties' eigenbasis, rotated back. `held` holds blocks at given values.
+  It returns the log penalties, `at_boundary` (as `PenaltySearch.at_boundary`), the
+  pooled score and its gradient, the responses in the choice and those set aside, the
+  search's counts, and every response's fit, covariance, edf and score at the chosen
+  values (`PooledResponseFit`).
+
+**A response without a finite maximum.** Every response is fitted at the reference
+point (every log penalty at `REML_GRID_CENTER`, or `start`; a held one at its value). A
+response whose fit there has no finite maximum (a cell with no spike in the day: its
+intercept runs away) is set aside, as `select_penalties` sets a session aside: it is in
+no pooled score of the search, which runs over the same responses from its first point
+to its last, and it is fitted at the chosen values afterward, with every column; its
+status says how that fit ended. Unlike `select_penalties`, no column is made inactive
+and the response fitted again (`refit_session`), and no share of responses without a
+fit is an error: the caller reads the statuses. A response whose design is not
+identified at the reference point (its own block zero where a free coefficient needs it)
+is an error that names it, and so is a numerical failure there, as in
+`select_penalties`. In `fit_responses` neither raises: the response has its status and
+the others are fitted as if it were not there (the fits of a batch are independent).
+
+**What is exact and what is not.** Measured by `tests/analysis/regression/test_responses.py`
+on synthetic days (1,100 to 3,000 rows, 5 to 12 responses, two smooths and an own block
+of four columns): each response's fit equals `penalized_newton`'s with the same status,
+coefficients within `1e-9` of the largest coefficient, `A` within `1e-9` relative and
+the log-likelihood within `1e-12`, with and without an own block, Poisson and Bernoulli;
+chunks of 2 responses and 256 rows give the fits of one chunk within `1e-10`; the pooled
+score, its gradient and Hessian equal `reml`'s pooled score over the responses as
+sessions within `1e-11` (the score) and `1e-7` relative (the derivatives), at moderate
+and strong log penalties, every block free or one held; the chosen log penalties equal
+`select_penalties`'s within `1e-6`, the pooled score within `1e-9` relative, and the
+held start equals `refine_penalties`'s. They are not bitwise equal: the design is
+`[X | Z_b]` assembled in the kernel, the linear predictor `X beta_X + Z_b beta_Z` (two
+sums where `penalized_newton` makes one), and the sums over rows go chunk by chunk. A
+curve whose score is flat toward a bound stops where the gain left is below the
+tolerance, which does not scale with the number of responses: duplicating every response
+leaves the other log penalties within `1e-4` and that curve a straight line (the edf of
+its null space) in both, but not at the same value.
+
+**Memory.** The rows are padded to a multiple of `row_chunk` (by default the row
+bucket, one chunk) and summed chunk by chunk in a `lax.fori_loop`; the responses are
+fitted `response_chunk` at a time (by default all), the last chunk filled with copies of
+its first response so that a call compiles one shape. With `n` the padded rows, `c` the
+responses of a chunk, `r` the rows of a row chunk, `P = p + q` and `m` the blocks, the
+device holds at most about
+
+    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] bytes:
+
+the shared design; a chunk's own blocks; eight arrays of one value per row and response
+(the response, the linear predictor, the step's movement of it, the line search's trial
+and accepted values, and temporaries); four copies of a row chunk's design for the chunk
+(`[X | Z_b]`, its weighted copy in the Gram, the design times the covariance in the
+REML traces); and the REML derivatives' `m` matrices of `P^2` per response and their
+products. It is a bound, not a measurement: XLA's memory analysis of the iteration
+kernel (CPU, 40,960 padded rows, `p = 37`, `q = 6`, `c = 16`, `r = 8,192`) gives 55 MB
+of arguments, 93 MB of temporaries and 6 MB of outputs, and of the derivatives kernel
+45 and 112 MB, against 272 MB for the bound. The host holds `Y` as the caller gives it
+(a memory map serves: it is read a chunk at a time), `X` (and `X` in the eigenbasis for
+REML), one chunk's response and own blocks padded, and `A` and the covariance of every
+response. At the size of a day of mPFC cells (3,000,000 rows of 2 ms, `p = 100`,
+`q = 10`, `c = 16`, `r = 65,536`, `m = 8`) the bound is 2.4 GB for `X`, 6.9 GB for the
+chunk's rows, 3.7 GB for the row chunk and 0.1 GB for the derivatives: about 13 GB on
+an 80 GB card, so `c` near 64 fits as well. This is arithmetic, not a measurement on a
+GPU.
+
+**Cost** (CPU, four threads, pinned to four CPUs of a machine at a load near 7,
+2026-12-02; synthetic Poisson days, a scratch script not in the repository; timings,
+not results). A day of 40,000 rows, `p = 37`, `q = 6`, 32 responses, five blocks,
+`c = 16`, `r = 8,192`: the fit at fixed penalties 3.0 s warm (4.3 s with compilation);
+one pooled score from warm starts 1.7 s, 2.9 s with its gradient and Hessian; a search
+from a start, 16 to 22 Newton steps, 72 s; peak resident memory 1.6 GB. A day of 160,000
+rows, `p = 55`, `q = 8`, 64 responses, seven blocks, `c = 16`, `r = 16,384`: 34 s; 15 s
+and 33 s; 767 s for 16 steps; 4.3 GB. The second is about 17 times the first's work
+(`n B P^2`) and took 9 to 11 times as long. XLA's memory analysis there: 285 MB of
+arguments and 269 MB of temporaries for the iteration kernel, 243 and 340 MB for the
+derivatives kernel, against 961 MB for the bound. Extrapolated by `n B P^2` from the
+second size, one pooled score of a day of mPFC cells (3,000,000 rows, `P = 110`, 500
+cells) would take about 450 times as long on these four CPU threads (about two hours);
+it has not been run on a GPU.
+
+`own_block` is called once for each chunk of responses at every fit: at every pooled
+score of the search, so its own cost is paid at each evaluation; the design check of
+each response (`newton._unidentified` on the Gram of its free columns, computed on the
+device, and each column's reach for the columns running away) is made once in a call.
 
 ## What is exact and what is not
 
