@@ -86,6 +86,9 @@ def test_the_comparisons_mirror_the_rate_series_readings():
             "Q-patch-switch",
             "Q-rule-change",
         )
+    ] + [
+        "joint:prev against joint:prev without prev_other_arm",
+        "joint:prev against joint:prev without prev_self_arm",
     ]
     assert by_reading["rival"] == ["Q-value against Q-history"]
     assert by_reading["group"] == [
