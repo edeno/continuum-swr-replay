@@ -1507,3 +1507,21 @@ def test_the_value_and_the_uncertainty_slopes_are_recovered_in_one_fit():
         swapped = "per_raw_unit" if scale == "per_row_sd" else "per_row_sd"
         assert not _within(table, planted[(other, scale)])
         assert not _within(table, planted[(estimand, swapped)])
+
+
+def test_a_fit_without_the_axis_counts_is_the_same_fit():
+    """``count_axes=False`` leaves the counts out of the records and changes
+    nothing else."""
+    sessions = _unit(n_visits=30)
+    settings = vr.VisitRateSettings(fit_by="session")
+    with_counts, without = (
+        cs.fit_content_series(
+            sessions, model="C2", kind="No SWR", settings=settings, count_axes=c
+        )
+        for c in (True, False)
+    )
+    for a, b in zip(with_counts.records, without.records, strict=True):
+        assert a.cohort_counts[cs.AXIS_COUNTS]
+        assert b.cohort_counts[cs.AXIS_COUNTS] == {}
+        np.testing.assert_array_equal(a.coef, b.coef)
+        assert a.model_settings == b.model_settings
