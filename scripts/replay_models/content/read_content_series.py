@@ -21,9 +21,9 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   table has ``why_no_value``.
 - ``rates``: per animal and kind, nothing fitted (``readings/<animal>__<kind>/``):
   ``observed_shares``, each event's observed share on each class of arm by
-  the cell of the time since arrival and of the time until leaving
-  (``plain_shares.observed_shares`` on the stored cohort rows, both axes in
-  one table), and ``content_weighted_rates``, the events' summed share on
+  the cell of the time since arrival, of the time until leaving and of the
+  event's length (``plain_shares.observed_shares`` on the stored cohort rows,
+  the three axes in one table), and ``content_weighted_rates``, the events' summed share on
   the current arm and on the remote arms, and on each class, per at-risk
   second of the rate design's bins, on both clocks
   (``rate.content_weighted_rates.content_weighted_rates``). The bins are the
@@ -187,13 +187,16 @@ def rate_tables(
     Returns
     -------
     dict of str to pd.DataFrame
-        ``observed_shares`` and ``content_weighted_rates``, each over both
-        clocks, with ``fit_by`` ``"animal"``.
+        ``observed_shares`` (both clocks and the length) and
+        ``content_weighted_rates`` (both clocks), with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
     return {
         "observed_shares": pd.concat(
-            [ps.observed_shares(cohort, axis, settings=settings) for axis in ps.AXES],
+            [
+                ps.observed_shares(cohort, axis, settings=settings)
+                for axis in (*ps.AXES, ps.LENGTH)
+            ],
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
         "content_weighted_rates": pd.concat(

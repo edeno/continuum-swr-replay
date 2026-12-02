@@ -60,8 +60,11 @@ def test_the_classes_partition_the_nine_arms(previous):
         )
 
 
-def _event(event, visit, current, previous, shares, t_arr, t_leave, rew, rewarded):
-    """Nine rows of one event (the content series' columns the table reads)."""
+def _event(
+    event, visit, current, previous, shares, t_arr, t_leave, rew, rewarded, length=0.05
+):
+    """Nine rows of one event (the content series' columns the table reads),
+    ``length`` s long."""
     roles = []
     for arm in ALL_ARMS:
         if arm == current:
@@ -82,6 +85,8 @@ def _event(event, visit, current, previous, shares, t_arr, t_leave, rew, rewarde
             cs.RESPONSE: shares,
             cs.ARRIVAL: t_arr,
             cs.LEAVING: t_leave,
+            cs.EVENT_START: 100.0 * visit + t_arr,
+            cs.EVENT_END: 100.0 * visit + t_arr + length,
             cs.REWARD: float(rew),
             cs.VISIT_REWARDED: float(rewarded),
             cs.KIND: "No SWR",
@@ -261,3 +266,37 @@ def test_the_class_mean_reads_only_the_events_that_have_the_class():
     row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
     assert np.isnan(row["share_previous"])
     np.testing.assert_allclose(row["share_current"], 0.5)
+
+
+def test_the_length_axis_reads_each_events_duration_in_half_octave_cells():
+    key = ("a1", "20200101", "02_r1")
+    one = np.eye(9)
+    rows = pd.concat(
+        [
+            _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0, length=0.012),
+            _event(1, 0, 0, None, 0.5 * one[0] + 0.5 * one[3], 1.0, 1.5, 0, 0, 0.013),
+            _event(2, 0, 0, None, one[3], 1.5, 1.0, 0, 0, length=0.3),
+            _event(3, 0, 0, None, one[0], 1.8, 0.5, 0, 0, length=2.0),
+        ],
+        ignore_index=True,
+    )
+    events = ps.event_class_shares(rows)
+    np.testing.assert_allclose(events[ps.EVENT_DURATION], [0.012, 0.013, 0.3, 2.0])
+    points, edges, labels = ps.share_cells(ps.LENGTH)
+    np.testing.assert_allclose(edges[1:-1], ps.LENGTH_EDGES_S)
+    np.testing.assert_allclose(edges[2:-1] / edges[1:-2], np.sqrt(2.0))
+    assert edges[0] == 0.0 and np.isinf(edges[-1])
+    np.testing.assert_allclose(points[1:-1], np.sqrt(edges[1:-2] * edges[2:-1]))
+    assert labels[0] == ps.SHORT_CELL and labels[-1] == ps.OPEN_CELL
+    assert np.isnan(points[0]) and np.isnan(points[-1])
+    table = ps.observed_shares({key: rows}, ps.LENGTH, min_events=1)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    # 12 and 13 ms share the first cell; 0.3 s its own; 2 s the open cell
+    assert of_all["events"].tolist() == [2, 1, 1]
+    np.testing.assert_allclose(of_all["share_current"], [0.75, 0.0, 1.0])
+    assert set(table["axis"]) == {ps.LENGTH}
+    # an event shorter than 10 ms is kept, in the cell below the first edge
+    short = _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0, length=0.005)
+    table = ps.observed_shares({key: short}, ps.LENGTH, min_events=1)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    assert of_all["cell"].tolist() == [ps.SHORT_CELL]

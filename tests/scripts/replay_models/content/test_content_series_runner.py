@@ -592,7 +592,7 @@ def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
     """Per animal and kind, the observed shares on both clocks and the
     content-weighted rates on the rate design's bins; the summarize stage
     puts each over the animals. The two-way rates add up to the event rate,
-    and every event of the cohort is counted once on each clock."""
+    and every event of the cohort is counted once on each axis."""
     run_dir = _plan(tmp_path)
     _run(run_dir, fit_script, "cohort", "fit")
     _run(run_dir, read_script, "read", "rates", "summarize")
@@ -604,7 +604,7 @@ def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
             cohort = pd.read_pickle(rs.cohort_path(run_dir, animal, kind))["cohort"]
             n_events = sum(rows[cs.UNIT].nunique() for rows in cohort.values())
             shares = pd.read_parquet(folder / "observed_shares.parquet")
-            assert set(shares["axis"]) == set(ps.AXES)
+            assert set(shares["axis"]) == {*ps.AXES, ps.LENGTH}
             assert set(shares["kind"]) == {name} and set(shares["fit_by"]) == {"animal"}
             for _, of in shares[shares["state"] == "all"].groupby("axis"):
                 assert of["events"].sum() + of["events_without_clock"].iloc[0] == (
@@ -632,7 +632,8 @@ def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
         summaries / "observed_shares__over_animals__animal.parquet"
     )
     assert set(shares["kind"]) == {"SWR", "No SWR"}
-    assert set(shares["axis"]) == set(ps.AXES) and not shares["partial"].any()
+    assert set(shares["axis"]) == {*ps.AXES, ps.LENGTH}
+    assert not shares["partial"].any()
     rates = pd.read_parquet(
         summaries / "content_weighted_rates__over_animals__animal.parquet"
     )

@@ -48,7 +48,15 @@ counts and says why (``why_no_value``). A class's mean is over the cell's
 events that have the class and is given only with at least ``min_events`` of
 them; the counts of the events with and without the class are kept. An event
 whose clock has no value is in no cell and is counted
-(``events_without_clock``). Nothing is dropped. Over the animals
+(``events_without_clock``). Nothing is dropped.
+
+The same table is read over the event's length (:data:`LENGTH`): its
+duration, end less start, in half-octave cells from 10 ms
+(:data:`LENGTH_EDGES_S`; the event rule's shortest event is 7 samples, 12 ms),
+with an open cell below the first edge (:data:`SHORT_CELL`) and one beyond the
+last. It shows how an event's content
+changes with its length, beside the length terms of the content series'
+``:len`` variants, with nothing modeled. Over the animals
 (:func:`summarize_observed_shares`) the mean of the animals' means with the t
 interval over the animals, given only where every animal has a value.
 """
@@ -77,8 +85,12 @@ from . import content_series as cs
 __all__ = [
     "ARM_CLASSES",
     "AXES",
+    "EVENT_DURATION",
+    "LENGTH",
+    "LENGTH_EDGES_S",
     "MIN_EVENTS",
     "OPEN_CELL",
+    "SHORT_CELL",
     "STATES",
     "arm_classes",
     "event_class_shares",
@@ -100,12 +112,23 @@ ARM_CLASSES: tuple[str, ...] = (
 #: The axes: name -> the clock column (``series_form.CLOCK_BASES``).
 AXES: dict[str, str] = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
 
+#: The event's length axis (module docstring), its column (s, end less start)
+#: and its cells' edges (s): half octaves from 10 ms, the last cell open.
+LENGTH = "length"
+EVENT_DURATION = "event_duration_s"
+LENGTH_EDGES_S: tuple[float, ...] = tuple(float(0.01 * 2 ** (k / 2)) for k in range(12))
+
+#: Each axis' column in :func:`event_class_shares`' table.
+_COLUMNS: dict[str, str] = {**AXES, LENGTH: EVENT_DURATION}
+
 #: The fewest events of a kind in a cell for an animal's mean there (the one
 #: setting of :func:`observed_shares`).
 MIN_EVENTS = 20
 
 #: The label of the open cell beyond the clock's range.
 OPEN_CELL = "beyond the clock's range"
+#: The label of the length's open cell below its first edge.
+SHORT_CELL = "below the first edge"
 
 #: The reward states: name -> its place in ``series_form.STATES`` (None for
 #: every event).
@@ -178,7 +201,7 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         One row per event: ``event_id``, ``well_visit_id``, ``kind`` (the
-        event's own), the two clocks, ``state`` (the place in
+        event's own), the two clocks, :data:`EVENT_DURATION`, ``state`` (the place in
         ``series_form.STATES``) and one column per class
         (:data:`ARM_CLASSES`), the event's summed share on its arms, NaN for
         a class with no arm for the event (the shares of its classes sum to
@@ -199,6 +222,8 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
             cs.CUR,
             cs.KIND,
             cs.RESPONSE,
+            cs.EVENT_START,
+            cs.EVENT_END,
             *AXES.values(),
         ],
         "the content rows",
@@ -230,6 +255,9 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
             cs.VISIT: current[cs.VISIT].to_numpy(),
             "kind": current[cs.KIND].astype(str).to_numpy(),
             **{c: current[c].to_numpy(dtype=float) for c in AXES.values()},
+            EVENT_DURATION: (current[cs.EVENT_END] - current[cs.EVENT_START]).to_numpy(
+                dtype=float
+            ),
             "state": sf.state_index(current),
         }
     )
@@ -239,24 +267,33 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
 def share_cells(
     axis: str, settings: sf.VisitRateSettings | None = None
 ) -> tuple[np.ndarray, np.ndarray, list[str]]:
-    """The cells of an axis: the clock's (``series_form.clock_cells``) and
-    the open cell beyond its range.
+    """The cells of an axis: the clock's (``series_form.clock_cells``), or
+    the length's (:data:`LENGTH_EDGES_S`, each point the geometric middle of
+    its cell, after an open cell from 0, :data:`SHORT_CELL`), and the open
+    cell beyond its range.
 
     Returns
     -------
     points : np.ndarray, shape (n_cells,)
-        Each cell's point (s); NaN for the open cell.
+        Each cell's point (s); NaN for an open cell.
     edges : np.ndarray, shape (n_cells + 1,)
         Cell ``j`` is ``[edges[j], edges[j + 1])``; the last edge is ``inf``.
     labels : list of str
         Each cell's label: its index, or :data:`OPEN_CELL`.
     """
-    if axis not in AXES:
-        raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
-    points, edges = sf.clock_cells(AXES[axis], settings or sf.VisitRateSettings())
+    if axis not in _COLUMNS:
+        raise ValueError(f"axis must be one of {sorted(_COLUMNS)}: {axis!r}")
+    if axis == LENGTH:
+        edges = np.asarray(LENGTH_EDGES_S)
+        points = np.r_[np.nan, np.sqrt(edges[:-1] * edges[1:])]
+        edges = np.r_[0.0, edges]
+    else:
+        points, edges = sf.clock_cells(AXES[axis], settings or sf.VisitRateSettings())
     points = np.append(points, np.nan)
     edges = np.append(edges, np.inf)
     labels = [str(j) for j in range(points.size - 1)] + [OPEN_CELL]
+    if axis == LENGTH:
+        labels = [SHORT_CELL] + [str(j) for j in range(points.size - 2)] + [OPEN_CELL]
     return points, edges, labels
 
 
@@ -275,8 +312,9 @@ def observed_shares(
     cohort : mapping of (animal, session_date, epoch) to pd.DataFrame
         The content rows of one kind or both (the cohort stage's), with the
         shares.
-    axis : {"arrival", "leaving"}
-        The time since the first poke-in, or until the final poke-out.
+    axis : {"arrival", "leaving", "length"}
+        The time since the first poke-in, or until the final poke-out, or the
+        event's length (:data:`LENGTH`).
     min_events : int
         The fewest events in a cell for an animal's mean (:data:`MIN_EVENTS`
         by default).
@@ -306,7 +344,7 @@ def observed_shares(
     if min_events < 1:
         raise ValueError("min_events must be at least 1")
     points, edges, labels = share_cells(axis, settings)
-    clock = AXES[axis]
+    clock = _COLUMNS[axis]
     parts = []
     for key, rows in cohort.items():
         events = event_class_shares(rows)
