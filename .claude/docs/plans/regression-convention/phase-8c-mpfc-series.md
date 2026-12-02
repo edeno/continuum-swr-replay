@@ -32,6 +32,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M11 | A cell that is silent in one epoch is still fitted | 2026-12-02 10:03: "1. I agree that a cell silent in one epoch should still be fitted." (and "2. ok", "3. ok" to: the well term and clock curves stay a marked copy until the regression session moves them into the shared module; the lowered recovery threshold of one test is unverified until the validation measures coverage) |
 
+| M12 | The whole process is made efficient: the models will be fitted several times, and a fast run helps iteration | 2026-12-02 10:21: "we should make an effort to make the whole process efficient since we will probably fit this several times and it will help us iterate" |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -169,6 +171,14 @@ end (the rate history's form); the weak penalty's width; the names of the two se
    responses (branch `mpfc-fitter`).
 2. The model table as data, the design of each model, the fit of a day, the readings (a cell's kernels with
    simultaneous bands; cell, day, animal).
+2b. Efficiency (M12), before the run stages are sized: measure first (one real-size day on one card, synthetic
+   counts: where the time goes), then change one thing at a time with the outputs compared before and after
+   (the same coefficients and penalties within the fitter's tolerances) and the time and memory recorded.
+   Engineering that changes no number is the author's (the own block built on the card and kept, the day's
+   design and data moved to the card once, warm starts of the penalty search from the parent model, the rows
+   out of reach of any event handled without their zero kernel columns, days and models spread over cards).
+   A lever that changes what a model is goes to the lead with the measured gain (the size of the clocks'
+   bases, the bin width, base-curve penalties held from the base model's fit).
 3. The run stages in the shared runner (a new family): plan, cohort, fit, read, summarize, heldout, checks.
 4. The simulated response on the real rows (spikes drawn forward in time, since the own history is in the
    base), scenarios with a truth for every reading: nothing planted, every effect planted, each term alone, a
