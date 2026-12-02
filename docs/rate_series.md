@@ -45,6 +45,12 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   effect carry the visits and at-risk seconds of the three states. Where no visit with no reward has
   data, the effect compares the rows after the pump only with those before it; where neither has data
   the penalty sets the curve.
+  The reward effect is quoted as `rew_at_event_times` (the lead, 2026-12-01, D51): `rew` plus the curve,
+  averaged over the unit's events of the kind (each event once, at the time since arrival of the bin it
+  starts in; in the kind model every event). `rew` alone is the average of the log ratio over the unit's
+  bins, which weights the first second after arrival, where SWR events are rare and the penalty sets the
+  curve: between two real runs one animal's `rew` moved from 0.44 to 0.08 while the curve from 2 s on
+  did not move (draft values of the runs' summaries). No claim rests on `rew` alone.
 - `R_past`: the outcomes of the ten visits before (lag 1 is the visit before), each +1/2 a reward, -1/2
   an omission and 0 where the session has no such visit, so that no bin is dropped and every model runs
   on the same rows. This is the author's way of carrying out the lead's decision "Keep" (an earlier
@@ -291,7 +297,8 @@ variability."), and no unit is left out for few data: a unit with few data stays
   day fit's own row, and at each point, per animal, the days with a value, their mean, SD, smallest and
   largest. The days of an animal are fitted at the stiffness its animal fit chose.
 
-The simple coefficients that are read (`rew`, `value`, `rew:value`, `uncert`, the levels after a change,
+The simple coefficients that are read (`rew`, `rew_at_event_times` (read with the cohort's rows; `rew`'s
+scales), `value`, `rew:value`, `uncert`, the levels after a change,
 and the well's levels with their SD, above) are read the same way: `unit_estimands(fit, estimand, scale=...)` gives each unit's value with its
 variance on one of three scales (per SD over the unit's bins, the fitted coefficient; per raw unit; per SD
 over the unit's visits, where recorded; which one is reported is the lead's choice, not made here),
@@ -1006,3 +1013,19 @@ kind is, or not (the rate kinds' difference already answers the same question by
 What the runner does not do: a held-out score of the kind model (not built) and the checks of the kind
 model (not built). The held-out comparison of a piece reads one animal's sessions: the folds' rotation
 starts at each session's place among the animal's sessions.
+
+## Reported values
+
+`reported/behavior/rate.py` adds the rate series' results to the behavior summary
+(`paper/reported/behavior.json`, keys `rate_*`). It reads the stored summaries of the pinned run
+(`paths.RATE_SERIES_RUN`, `summaries/`) and the held-out stage's `gain_summary`
+(`paths.RATE_SERIES_HELDOUT`); it picks rows and counts its inputs, and computes nothing. Every value is
+pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the held-out comparison has been
+checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
+on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
+(`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
+those of the simultaneous band. The held-out terms of Figure 4's panel i are declared once
+(`rate_series_comparison.HELDOUT_TERMS`), for the figure and the summary. Two numbers the text will need are
+not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
+written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the
+stored one predates that comparison; `rate_heldout_terms_not_stored` names it).

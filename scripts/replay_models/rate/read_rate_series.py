@@ -5,7 +5,8 @@ readings over units, without a new fit.
 Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
 
 - ``read``: per animal, kind, model and unit of the fit, from the stored fit
-  (``series_io.load_fit``), the unit tables of ``visit_rate_statistics``
+  (``series_io.load_fit``) and the animal's stored cohort rows of the kind
+  (where the events are), the unit tables of ``visit_rate_statistics``
   (``readings/<piece>/<table>.parquet``): ``units`` (each unit's fit:
   status, ``no_fit``, rows, events, penalties, edf), ``axis_counts``
   (``axis_count_table``), ``values`` (``unit_estimands`` of every simple
@@ -14,7 +15,9 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   difference on the value's scales, ``VALUE_IN_REWARDED_TIME``,
   ``VALUE_IN_UNREWARDED_TIME``, ``VALUE_REWARDED_LESS_UNREWARDED``; with the
   well term each well's level, the SD of the levels and its noise floor,
-  ``WELL_LEVEL_ESTIMANDS``, ``WELL_SD``, ``WELL_SD_NOISE_FLOOR``), and each curve
+  ``WELL_LEVEL_ESTIMANDS``, ``WELL_SD``, ``WELL_SD_NOISE_FLOOR``; with the
+  reward-effect curve the reward effect at the times events of the kind
+  start, ``REWARD_AT_EVENT_TIMES``, read from the cohort rows), and each curve
   table the model has: ``clock_curves``, ``reward_effect_curves``,
   ``lag_curves``, ``history_curves``, ``drift_curves``,
   ``count_effect_curves_<count>``. Every table has ``why_no_value``; the kind
@@ -107,12 +110,15 @@ CURVE_TABLES = {
 }
 
 
-def reading_tables(fit: vr.VisitRateFit, seed: int) -> dict[str, pd.DataFrame]:
-    """Every unit table of one fit (module docstring), by name."""
+def reading_tables(
+    fit: vr.VisitRateFit, seed: int, cohort: dict[tuple, vr.CohortRows]
+) -> dict[str, pd.DataFrame]:
+    """Every unit table of one fit (module docstring), by name; ``cohort``:
+    the cohort rows the fit was made from (session key -> ``CohortRows``)."""
     terms = set(fit.spec.terms)
     out = {"units": rs.units_table(fit), "axis_counts": vst.axis_count_table(fit)}
     values = [
-        vst.unit_estimands(fit, estimand, scale=scale)
+        vst.unit_estimands(fit, estimand, scale=scale, cohort=cohort)
         for estimand, (_, key) in vst.ESTIMANDS.items()
         if key in terms
         for scale in vst.SCALES
@@ -131,9 +137,12 @@ def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path
         run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
     fit = series_io.load_fit(path)
+    rows = rs.cohort_path(run_dir, piece.animal, piece.kind)
+    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), rows)
+    cohort = pd.read_pickle(rows)["cohort"]
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
-    for name, table in reading_tables(fit, plan.seed).items():
+    for name, table in reading_tables(fit, plan.seed, cohort).items():
         path = folder / f"{name}.parquet"
         rs.write_parquet(path, table, plan)
         rs.provenance(plan, piece, path)

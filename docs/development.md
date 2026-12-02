@@ -543,7 +543,10 @@ Each builder's statistics:
   animals; the other modules build on it), `rate/stop_statistics.py` (time at the well by outcome),
   `content/content_statistics.py`, `content/estimator_comparison.py` (the three content estimators
   compared), `coupling/swr_power.py` (the per-event ripple-power fit and its statistics),
-  and the stay/leave summaries in `choice/stay_leave.py`.
+  and the stay/leave summaries in `choice/stay_leave.py`. The rate series' values
+  (`reported/behavior/rate.py`) are read as stored by the run: the summaries over animals
+  (`rate/visit_rate_statistics.py`: `summarize_estimands`, the curves over animals), the plain rates
+  (`rate/plain_rates.py`) and the held-out gains (`rate/rate_series_comparison.py`: `gain_summary`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
 already holds. Figure 5 and the `scripts/pfc/` reports call these functions; the scripts and figures that

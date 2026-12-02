@@ -31,15 +31,19 @@ states, named in the value's description. The content-ladder, leaf-ladder and
 choice coefficients aggregated for this summary are read through the shipped
 per-term identifiability gate
 (:func:`~continuum_swr_replay.analysis.replay_models.contrast_aggregation.gate_term_sessions`).
-"Animals positive" counts the animals whose own median is above zero. No value
-here is read from a rate model: the old rate models were retired on 2026-11-29,
-and the rate series will give the rate values.
+"Animals positive" counts the animals whose own median is above zero.
+
+The rate values are read from the stored summaries of the rate series run
+(``paths.RATE_SERIES_RUN``) and of its held-out stage
+(``paths.RATE_SERIES_HELDOUT``), by :mod:`.rate`; the old rate models, retired
+on 2026-11-29, give none. The run must fit the epoch register's analyzed
+epochs, no more and no fewer.
 
 The values are made by subject, as ``analysis.behavior`` is divided:
 :mod:`.stops` (how long the animal stays immobile, by outcome), :mod:`.content` (the content contrasts, the estimator comparison,
 the leaf ladder, the horse race and the trunk shares), :mod:`.choice` (the
-choice block and the stay/leave fits) and :mod:`.coupling` (the SWR-power
-model). :mod:`.inputs` holds the files read and the staleness rule, and
+choice block and the stay/leave fits), :mod:`.coupling` (the SWR-power
+model) and :mod:`.rate` (the rate series). :mod:`.inputs` holds the files read and the staleness rule, and
 :mod:`.common` the tags table and the per-term gate's pending note.
 :func:`summarize`, here, reads the inputs and calls each part.
 """
@@ -58,6 +62,7 @@ from continuum_swr_replay.analysis.replay_models.content import content_statisti
 from continuum_swr_replay.analysis.replay_models.content.estimator_comparison import (
     COEFFICIENTS_BASENAME,
 )
+from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.behavior.choice import (
     STAY_STRATA,
@@ -81,6 +86,11 @@ from continuum_swr_replay.reported.behavior.inputs import (
     BehaviorInputs,
     default_inputs,
     fit_staleness,
+)
+from continuum_swr_replay.reported.behavior.rate import (
+    rate_values,
+    read_rate_run,
+    run_epoch_ids,
 )
 from continuum_swr_replay.reported.behavior.stops import stop_table_values
 from continuum_swr_replay.reported.values import (
@@ -232,4 +242,12 @@ def summarize(inputs: BehaviorInputs, produced_by: str) -> Summary:
         )
     )
     record(inputs.swr_power)
+
+    rate_run = read_rate_run(inputs.rate_run, inputs.rate_heldout)
+    require_analyzed_epochs(
+        run_epoch_ids(rate_run.plan),
+        f"the rate series run {rel(inputs.rate_run)}",
+    )
+    summary.add(*rate_values(rate_run))
+    record(*rate_run.paths)
     return summary

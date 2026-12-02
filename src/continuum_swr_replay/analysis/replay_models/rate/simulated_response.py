@@ -112,6 +112,7 @@ from .forward_draw import (
     quantile_duration,
 )
 from .visit_rate_statistics import (
+    REWARD_AT_EVENT_TIMES,
     VALUE_IN_REWARDED_TIME,
     VALUE_IN_UNREWARDED_TIME,
     VALUE_REWARDED_LESS_UNREWARDED,
@@ -829,6 +830,9 @@ def _truth_rows(
             _unit_visit_mean(rows, VALUE) - scales.center[VALUE]
         )
     add("values", "rew", [np.nan], [rew])
+    # no scenario plants a reward-by-time curve: the planted effect is the
+    # same at every time, so its mean over the events' times is rew itself
+    add("values", REWARD_AT_EVENT_TIMES, [np.nan], [rew])
     add("values", VALUE, [np.nan], [slope(vr.VALUE_KEY)])
     add("values", UNCERTAINTY, [np.nan], [slope(vr.UNCERTAINTY_KEY)])
     add("values", vr.REW_X_VALUE, [np.nan], [slope(vr.REW_X_VALUE_KEY)])
@@ -946,7 +950,12 @@ def truth_table(
       planted), with the value slope in unrewarded time (the planted value
       slope, ``VALUE_IN_UNREWARDED_TIME``) and their difference (the
       planted ``rew:value`` slope, ``VALUE_REWARDED_LESS_UNREWARDED``);
-      ``rew`` is the reward effect at the unit's mean value; a level after a
+      ``rew`` is the reward effect at the unit's mean value; the reward
+      effect at the events' times (``visit_rate_statistics.
+      REWARD_AT_EVENT_TIMES``) is the same number, since no scenario plants
+      a reward-by-time curve (the planted effect is the same at every time
+      since arrival, so its mean over the drawn events' times is ``rew``);
+      a level after a
       change is the mean of its planted curve over the unit's
       bins where the curve applies (each bin once, as the curve is
       centered); each well's level and the SD of the levels

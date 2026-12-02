@@ -66,6 +66,7 @@ __all__ = [
     "ROOM_END",
     "ROOM_START",
     "bin_rooms",
+    "drop_over_animals",
     "event_durations",
     "expected_drop",
     "lost_share",
@@ -304,3 +305,71 @@ def expected_drop(
             "bins_not_centered": not_centered,
         }
     )
+
+
+def drop_over_animals(drop: pd.DataFrame, kind: str) -> pd.Series:
+    """The mean over the animals of the centered drop of one kind, at each
+    point of the leaving clock: what Figure 4 draws beside the leaving curve.
+
+    Parameters
+    ----------
+    drop : pd.DataFrame
+        The stored drops (``summaries/event_rule_drop.parquet``): one row per
+        unit, kind, centering and cell, with ``animal``, ``fit_by``, ``kind``,
+        ``centered``, ``point`` and ``log_rate_drop`` (:func:`expected_drop`).
+    kind : str
+
+    Returns
+    -------
+    pd.Series
+        By ``point`` (sorted), the mean of the animal units' centered
+        ``log_rate_drop``. A drop that is not finite at a point (a cell that
+        loses every start, or has no at-risk second) makes the mean there not
+        finite.
+
+    Raises
+    ------
+    ValueError
+        If the kind has no centered animal drop, an animal has more than one
+        at a point, or an animal of the kind has none at a point where another
+        has one (the mean there would be over fewer animals).
+
+    Notes
+    -----
+    Each animal's drop and fitted leaving curve are both centered over the
+    animal's bins, and the curve over the animals is the mean of the animals'
+    curves as this is the mean of their drops; but the two are not centered on
+    the same values. The fitted curve sums to zero over the bins at each bin's
+    own time; the drop is centered at each bin's cell value (its grid point),
+    and the summaries store the curve only at the grid points, so the drop
+    cannot be centered on the curve's values from them. The curve's mean over
+    the bins at the grid points is therefore not exactly zero, and the drawn
+    drop can sit off the curve by a constant level: in the draft run
+    ``real-draft1__response-real``, up to about 0.035 on the log scale for an
+    animal (the SWR curve's mean, less for No SWR), small beside the drop. Only
+    the shapes compare.
+    """
+    require_columns(
+        drop,
+        ["animal", "fit_by", "kind", "centered", "point", "log_rate_drop"],
+        "the drops",
+    )
+    rows = drop[
+        (drop["kind"] == kind) & (drop["fit_by"] == "animal") & drop["centered"]
+    ]
+    if rows.empty:
+        raise ValueError(f"No centered drop of an animal for kind {kind!r}.")
+    if rows.duplicated(["animal", "point"]).any():
+        raise ValueError(f"An animal has more than one drop at a point ({kind!r}).")
+    grid = pd.MultiIndex.from_product(
+        [sorted(rows["animal"].unique()), sorted(rows["point"].unique())],
+        names=["animal", "point"],
+    )
+    missing = grid.difference(pd.MultiIndex.from_frame(rows[["animal", "point"]]))
+    if len(missing):
+        raise ValueError(
+            f"{len(missing)} (animal, point) pairs of kind {kind!r} have no drop, "
+            f"first {missing[0]!r}: the mean over the animals there would be "
+            "over fewer animals."
+        )
+    return rows.groupby("point")["log_rate_drop"].mean()

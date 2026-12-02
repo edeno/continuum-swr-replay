@@ -36,7 +36,9 @@ Two more readings (the lead's decisions of 2026-12-01):
   alone (the base B7 with the three against B7) and adjusted (the joint
   model against the joint model without them and every term that needs one
   of them). The two models these add (:data:`GROUP`) are not models of the
-  table.
+  table. The reward on this visit is a group too (:data:`REWARD_ON_VISIT`:
+  ``rew`` and ``s(t_arr, by = rew)``, the steps B2 and B3 read as one
+  effect): B3 against B1, two models of the table, beside the two steps.
 
 The folds (:func:`visit_folds`, :func:`session_folds`): in each session the
 visits, in their order in time, are cut into blocks of
@@ -153,12 +155,14 @@ __all__ = [
     "COMPARISONS",
     "DROP_ONE",
     "GROUP",
+    "HELDOUT_TERMS",
     "LEFT_OUT",
     "BLOCK_VISITS",
     "N_FOLDS",
     "NO_GAIN_KINDS",
     "NO_GAIN_REASONS",
     "PENALTIES",
+    "REWARD_ON_VISIT",
     "SLOW_CURVES",
     "Comparison",
     "HeldoutSettings",
@@ -275,6 +279,16 @@ GROUP: dict[str, SeriesModel] = {
     ),
 }
 
+#: The reward on this visit, read as one effect (Figure 4i): the terms of B3
+#: that B1 does not have, ``rew`` (the step B2) and ``s(t_arr, by = rew)``
+#: (the step B3). Its group comparison is B3 against B1; both models are
+#: models of the table, so no model is added. The two steps stay.
+REWARD_ON_VISIT: tuple[str, ...] = tuple(
+    t for t in MODELS["B3"].terms if t not in MODELS["B1"].terms
+)
+_REWARD_MODELS = ("B3", "B1")
+_REWARD_QUESTION = "Does a reward on this visit change the rate?"
+
 #: The rival reading (the lead's decision D39, 2026-12-01): the first model
 #: against the second, two models that are not nested.
 _RIVAL = ("Q-value", "Q-history")
@@ -295,10 +309,12 @@ class Comparison(NamedTuple):
         The name of the model whose question the gain judges: the step's
         model for a step, the question's model for a question alone or
         adjusted, the first model for a rival, the group's model
-        (``GROUP["alone"]``) for both forms of a group.
+        (``GROUP["alone"]``) for both forms of the slow curves' group, B3
+        for the reward on this visit.
     question : str
         That model's question, in words (``SeriesModel.question``); for a
-        rival, the question of the two models together.
+        rival, the question of the two models together; for the reward on
+        this visit, the question of its two terms together.
     model, against : str
         The two models' names. Except for a rival, ``against`` is the
         smaller, and its terms are terms of ``model`` (:func:`heldout_gains`
@@ -385,12 +401,45 @@ def _comparisons() -> tuple[Comparison, ...]:
                 smaller,
             )
         )
+    larger, smaller = _REWARD_MODELS
+    out.append(
+        Comparison(
+            f"{larger} against {smaller}",
+            "group",
+            larger,
+            _REWARD_QUESTION,
+            larger,
+            smaller,
+        )
+    )
     return tuple(out)
 
 
 #: Every gain the series reports: the steps, alone and adjusted in the order
-#: of the layers, then the rival and the group's two forms.
+#: of the layers, then the rival, the slow curves' two forms and the reward
+#: on this visit.
 COMPARISONS: tuple[Comparison, ...] = _comparisons()
+
+
+HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
+    ("Time course of a visit", "B1 against B0"),
+    ("Reward on this visit", "B3 against B1"),
+    ("Before leaving", "B4 against B3"),
+    ("Clustering, same kind", "B5 against B4"),
+    ("Other kind's events", "B6 against B5"),
+    ("Wells", "B7 against B6"),
+    ("Slow changes, group", "B7 with the slow curves against B7"),
+    ("Reward history", "Q-history against B7"),
+    ("Value", "Q-value against B7"),
+    ("Uncertainty", "joint against joint without Q-uncertainty"),
+)
+"""The terms whose held-out gains Figure 4i draws and the behavior summary
+reports (``scripts/figures/generate_figure04.py``,
+``reported/behavior/rate.py``), left to right: each term's label and the name
+of the comparison of :data:`COMPARISONS` whose gain is that term's. The
+reward on this visit is B3 against B1 (the reward step and its change with
+the time since arrival together); the slow changes are the group's ``alone``
+form; the uncertainty its adjusted reading, in the joint model."""
 
 
 def compared_models() -> tuple[SeriesModel, ...]:

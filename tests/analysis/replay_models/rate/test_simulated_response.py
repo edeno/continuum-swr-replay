@@ -440,6 +440,29 @@ def test_the_value_slope_in_rewarded_time_has_its_truth():
         assert kind_model == pytest.approx(swr - no_swr), name
 
 
+def test_the_reward_at_the_events_times_has_its_truth():
+    """No scenario plants a reward-by-time curve, so the truth of the reward
+    effect at the events' times is the truth of ``rew`` (the planted reward
+    effect at the unit's mean value) for each kind and unit; the kind
+    model's is the SWR truth less the No SWR truth."""
+    for name in ("all_planted", "nothing_planted", "alone_surprise"):
+        truth, _, _ = _truth(name)
+        for fit_by in ("animal", "day"):
+            units = truth.loc[truth["fit_by"] == fit_by, "session_date"].unique()
+            for unit in units:
+                read = {
+                    kind: _value(truth, "rew_at_event_times", kind, fit_by, unit)
+                    for kind in (*KINDS, vr.KIND_GIVEN_AN_EVENT)
+                }
+                for kind in KINDS:
+                    assert read[kind] == pytest.approx(
+                        _value(truth, "rew", kind, fit_by, unit)
+                    ), (name, kind)
+                assert read[vr.KIND_GIVEN_AN_EVENT] == pytest.approx(
+                    read["SWR"] - read["No SWR"]
+                )
+
+
 # --- A large draw against the stored truth ------------------------------------------
 
 

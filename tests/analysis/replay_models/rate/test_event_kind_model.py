@@ -599,6 +599,42 @@ def test_the_kind_model_reads_the_value_slope_in_rewarded_time() -> None:
         )
 
 
+def test_the_kind_model_reads_the_reward_effect_at_the_events_times() -> None:
+    """In the kind model (B3, at the animal) the reward effect at the events'
+    times is the reward effect (``rew`` plus the curve, the log odds ratio)
+    averaged over every event row, of both kinds, each once; it is not the
+    curve's value at the SWR events alone (simulation; nothing planted)."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        visit_rate_statistics as vst,
+    )
+
+    sessions, _ = _covariate_cohort(n_visits=80)
+    cohort = _kind_cohort(sessions)
+    fit = _converged(ek.fit_event_kind(cohort, model="B3", settings=ANIMAL_FIT))
+    (record,) = fit.records
+    design = fit.design_of(record)
+    rows = pd.concat([c.rows for c in cohort.values()], ignore_index=True)
+    on_fit = np.stack(
+        [
+            design.contrast_on(r, record.coef_names)
+            for r in vr.reward_effect_rows(
+                design, rows[vr.ARRIVAL].to_numpy(), ANIMAL_FIT
+            )
+        ]
+    )
+    effect = on_fit @ np.asarray(record.coef)
+    (row,) = unit_estimands(
+        fit, vst.REWARD_AT_EVENT_TIMES, scale="per_raw_unit", cohort=cohort
+    ).itertuples()
+    assert row.kind == ek.KIND and row.why_no_value == ""
+    assert row.estimate == pytest.approx(effect.mean(), rel=1e-10)
+    w = on_fit.mean(axis=0)
+    assert row.variance == pytest.approx(w @ np.asarray(record.vcov) @ w, rel=1e-10)
+    is_swr = rows[ek.KIND_RESPONSE].to_numpy() == 1
+    assert 0 < is_swr.sum() < len(rows)
+    assert row.estimate != pytest.approx(effect[is_swr].mean(), rel=1e-6)
+
+
 @pytest.mark.slow
 def test_the_readings_over_animals_and_the_scales_of_a_kind_fit() -> None:
     """Kind fits of three synthetic animals (Q-value, at the animal): the
