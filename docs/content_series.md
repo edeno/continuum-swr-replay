@@ -69,7 +69,8 @@ so far are drafts, and no value from them is a reported number.
 
 The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figure 5 draws with nothing
 fitted: the observed shares by class of arm over the two clocks and over the event's length
-(`plain_shares.observed_shares`) and the content-weighted rates (`rate/content_weighted_rates`, on the rate
+(`plain_shares.observed_shares`), the share on a visited other well arm by the trials since its last visit
+(`plain_shares.observed_recency_shares`) and the content-weighted rates (`rate/content_weighted_rates`, on the rate
 series' at-risk bins, which the stage reads from the rate tables the plan records); `summarize` adds their
 summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (a draft run today).
 
