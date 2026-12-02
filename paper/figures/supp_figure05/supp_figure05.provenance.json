@@ -1,0 +1,128 @@
+{
+  "produced_by": "scripts/figures/generate_supp_figure05.py",
+  "git_commit": "f1c1e4abd981",
+  "rate_series_run": "real-draft4__response-real",
+  "stretch": {
+    "animal": "chimi",
+    "session_date": "20200216",
+    "epoch": "02_r1",
+    "well_visit_ids": [
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106
+    ],
+    "visit_indices": [
+      95,
+      96,
+      97,
+      98,
+      99,
+      100,
+      101,
+      102,
+      103,
+      104,
+      105,
+      106
+    ],
+    "start_s": 1581887600.1211843,
+    "end_s": 1581887668.4458337,
+    "criteria": {
+      "n_visits": 12,
+      "max_visit_s": 20.0,
+      "min_visits_each_side": 3
+    }
+  },
+  "rate_series_cohorts": {
+    "chimi__swr.pkl": {
+      "sha256": "259d8d037d3996b05fd183bbe829bc3cd78c50ad1fc1b06f73cd8d5e0a37e93c"
+    },
+    "chimi__no_swr.pkl": {
+      "sha256": "d988126d0137abcc2fff7d9bdae19f44cef7238145d3e91079707c2837882c0b"
+    }
+  },
+  "content_rows": {
+    "event_arm_table": {
+      "path": "event_arm_table.parquet",
+      "sha256": "08911a0cc0c65f401feb7fcea35aa982734e89af291b1bb1555dcc94f9c3eb31"
+    },
+    "rate_tables": {
+      "stop_table": {
+        "path": "stop_table.parquet",
+        "sha256": "eb62aa45dd5e500c136ba16e84273245cd1b7c646a053af6129ca964ba0ff7ab"
+      },
+      "event_table": {
+        "path": "event_table.parquet",
+        "sha256": "89aaf25a64e7f2a9fd75e30ddb553f7afe67a227217a1090881753fd900661da"
+      },
+      "qvals_table": {
+        "path": "qvals_table.parquet",
+        "sha256": "48386b888a701bd684d55c12b47bd2dd329b1e9ac58c166b149808631ff5d257"
+      }
+    },
+    "source": {
+      "session_cache": {
+        "path": "/cumulus/edeno/continuum-swr-replay-content-fig5/Processed-Data/replay_content/_session_cache/comrie_photogate_trials_v4",
+        "n_files": 242,
+        "sha256": "1f996aac191e95570d8803ccd49cc1d2aed92405f44fa789ce8e2b018ff42035"
+      }
+    },
+    "events": {
+      "SWR": [
+        6699938889243380104,
+        2087247553563891413,
+        1137629659967971308,
+        9212652282465081124,
+        1164614649693881067,
+        4680897910949424669,
+        5740890513027245060,
+        771431861965469277,
+        561479046100723540
+      ],
+      "No SWR": [
+        3735244459469649254,
+        325092859914367238,
+        7420185385052309001,
+        1850332803937693809,
+        7824768558398134700,
+        8085456043517430007,
+        3623521870544662276,
+        880105800214509662,
+        764984758414139362,
+        778736558845055387,
+        8568896758573202630,
+        5377808179246429585,
+        2444533695191238688,
+        8627609742365514728
+      ]
+    },
+    "n_rows": 207
+  },
+  "decode": {
+    "window_s": [
+      1581887599.1211843,
+      1581887669.4458337
+    ],
+    "decode_frame": {
+      "path": "chimi20200216_02_r1_HPC_80_data_over_time.pkl",
+      "sha256": "7aa08267573da5d512676c7a147c36cf347b609e54e071de22f9fda932bfbdd6"
+    },
+    "decode_environment": {
+      "path": "chimi20200216_02_r1_HPC_environment.pkl",
+      "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
+    },
+    "decode_results": {
+      "path": "chimi20200216_02_r1_HPC_results.nc"
+    },
+    "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
+  }
+}

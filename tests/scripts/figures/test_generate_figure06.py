@@ -1,4 +1,4 @@
-"""Publication-facing inference labels for Figure 5."""
+"""Publication-facing inference labels for Figure 6."""
 
 from __future__ import annotations
 
@@ -28,14 +28,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 _SPEC = importlib.util.spec_from_file_location(
-    "generate_figure05",
+    "generate_figure06",
     Path(__file__).resolve().parents[3]
     / "scripts"
     / "figures"
-    / "generate_figure05.py",
+    / "generate_figure06.py",
 )
-figure05 = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(figure05)
+figure06 = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(figure06)
 
 
 def _one_session(frame):
@@ -44,14 +44,14 @@ def _one_session(frame):
 
 
 def test_panel_d_uses_the_canonical_control_draw_count():
-    assert figure05.DEFAULT_CONTROL_DRAWS == DEFAULT_CONTROL_DRAWS == 1_000
+    assert figure06.DEFAULT_CONTROL_DRAWS == DEFAULT_CONTROL_DRAWS == 1_000
 
     frame = _one_session(
         pd.DataFrame({column: [0.01, 0.5] for column in HELDOUT_P_COLUMNS.values()})
     )
     fig, ax = plt.subplots()
     try:
-        figure05.plot_significance(frame, ax)
+        figure06.plot_significance(frame, ax)
         assert "R=1000, min p=0.001" in ax.get_title(loc="left")
     finally:
         plt.close(fig)
@@ -60,7 +60,7 @@ def test_panel_d_uses_the_canonical_control_draw_count():
 def test_panel_d_defaults_to_the_summarys_called_threshold():
     # The same object, not an equal literal: the panel and the summary's called
     # fractions read one threshold.
-    default = inspect.signature(figure05.plot_significance).parameters["alpha"].default
+    default = inspect.signature(figure06.plot_significance).parameters["alpha"].default
     assert default is CALLED_ALPHA
 
 
@@ -70,7 +70,7 @@ def test_panel_d_draws_the_threshold_and_the_draw_count_it_is_given():
     )
     fig, ax = plt.subplots()
     try:
-        figure05.plot_significance(frame, ax, alpha=0.6, n_control_draws=99)
+        figure06.plot_significance(frame, ax, alpha=0.6, n_control_draws=99)
         # at 0.6 both units are called, at the default 0.05 one of the two
         assert [bar.get_height() for bar in ax.patches] == [100.0] * 4
         assert ax.get_title(loc="left") == (
@@ -99,8 +99,8 @@ def test_panel_d_bars_are_the_called_and_best_model_shares_as_percents():
 
     fig, (called_ax, best_ax) = plt.subplots(1, 2)
     try:
-        figure05.plot_significance(frame, called_ax)
-        figure05.plot_best_model_selection(frame, best_ax)
+        figure06.plot_significance(frame, called_ax)
+        figure06.plot_best_model_selection(frame, best_ax)
 
         assert [t.get_text() for t in called_ax.get_xticklabels()] == [
             "SWR",
@@ -218,13 +218,13 @@ def paper_style():
 
 @pytest.fixture
 def drawn_figure(paper_style):
-    """The assembled Figure 5 on synthetic inputs, drawn once at real size.
+    """The assembled Figure 6 on synthetic inputs, drawn once at real size.
 
     ``assemble_figure`` refuses a figure in which a text runs into another or a
     panel into another (``check_placement``), so the figure existing is that
     check passing.
     """
-    fig = figure05.assemble_figure(**_synthetic_inputs())
+    fig = figure06.assemble_figure(**_synthetic_inputs())
     fig.canvas.draw()
     try:
         yield fig
@@ -292,7 +292,7 @@ def _draw_overlay(inputs):
             "event_key": "non_local_no_SWR",
         },
     ]
-    figure05.plot_single_neuron_overlay(
+    figure06.plot_single_neuron_overlay(
         axes=[ax_mod, ax_psth],
         lag_time=inputs["lag_time"],
         spline_basis=inputs["spline_basis"],
@@ -444,9 +444,9 @@ def test_a_non_canonical_prior_is_refused_before_anything_is_loaded(monkeypatch)
     def _must_not_load(*args, **kwargs):
         raise AssertionError("loaded data for a refused prior")
 
-    monkeypatch.setattr(figure05, "prepare_session", _must_not_load)
+    monkeypatch.setattr(figure06, "prepare_session", _must_not_load)
     with pytest.raises(ValueError, match="sensitivity bundle"):
-        figure05.generate_figure(penalty_sigma=1.0)
+        figure06.generate_figure(penalty_sigma=1.0)
 
 
 def test_panel_c_curves_are_relative_to_each_units_value_at_the_window_start():
@@ -465,7 +465,7 @@ def test_panel_c_curves_are_relative_to_each_units_value_at_the_window_start():
     )
     fig, ax = plt.subplots()
 
-    figure05.plot_population_average(modulations, pop_df, lag_time, ax)
+    figure06.plot_population_average(modulations, pop_df, lag_time, ax)
 
     mean_line = ax.get_lines()[0]
     np.testing.assert_allclose(mean_line.get_ydata(), bump - bump[0], atol=1e-12)
@@ -490,7 +490,7 @@ def test_panel_c_draws_the_mean_over_animals_with_the_sem_over_animals():
     )
     fig, ax = plt.subplots()
 
-    figure05.plot_population_average(modulations, pop_df, lag_time, ax)
+    figure06.plot_population_average(modulations, pop_df, lag_time, ax)
 
     # Session a1 is 2, a2 is 5, so animal a is 3.5 and b is 8: the mean over
     # animals is 5.75 (the unit mean would be 4.25), the SEM |8 - 3.5| / 2.

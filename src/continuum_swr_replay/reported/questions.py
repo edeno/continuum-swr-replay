@@ -111,9 +111,9 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_figure04.py",
         "abcdefghi",
     ),
-    "5": Figure(
+    "6": Figure(
         "mPFC responses to SWR and non-SWR events",
-        "scripts/figures/generate_figure05.py",
+        "scripts/figures/generate_figure06.py",
         "abcd",
     ),
     "decoder_validation": Figure(
@@ -150,6 +150,11 @@ FIGURES: dict[str, Figure] = {
         "a rule change, a stay in a patch and the wells",
         "scripts/figures/generate_supp_figure04.py",
         "abcdefgh",
+    ),
+    "S5": Figure(
+        "The content models' outcome and covariates over a stretch of one session",
+        "scripts/figures/generate_supp_figure05.py",
+        "a",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",
@@ -470,7 +475,7 @@ QUESTIONS: tuple[Question, ...] = (
         "Do non-SWR events modulate mPFC activity, against matched immobile non-event windows, and how does that compare with SWR events?",
         status="partly computed",
         reason="population inference and the SWR-controlled rung are pending, and equivalence is untested",
-        figures=("5", "5a", "5b", "5c", "5d"),
+        figures=("6", "6a", "6b", "6c", "6d"),
     ),
     Question(
         "2b.7",
