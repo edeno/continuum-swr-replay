@@ -26,7 +26,7 @@ every term. The cohort step, the roles, the grouped softmax and the simulation t
 | C12 | One group comparison on held-out events for the three overlapping terms, the recency curve, the uncertainty slope and the patch switch together (the model with every term against it without the three): "arms not visited recently". The main figure's panel of held-out gains shows the group as one entry; how the three split it (each alone, each with the others in the model) is in the supplement. The held-out gains are in the main figure, as the rate figure's are. | The lead, 2026-12-02 12:02 ("I think the cross validation could live in the main figure") and 12:08 ("do your suggestion for the single group comparison") |
 | - | NOT built, by the lead's decision of 2026-12-02 03:44: a rewrite of the per-day role levels as deviations from the animal's level, standard errors clustered by visit, bands that include the uncertainty of the smoothness, a split-sample bias correction ("I don't want the small rewrite (unless there's a good reason), standard errors clustered by visit, bands with smoothness uncertainty, and the split-sample correction"). Long stays (the 20 s limit, extending the clocks, or leaving long waits out): decided after the real content fits, one treatment for the rate and the content models ("we should be consistent with the rate and content models") | |
 
-Earlier decisions that stay: the recency curve and the never-visited indicator are on the other leaf arms only
+Earlier decisions that stay: the recency curve is on the visited other leaf arms only (C11; it was on every other leaf arm) and the familiarity curve on the other leaf arms
 (Phase 6a, option B, 2026-11-23); one fit per animal and per day, each session with its own baseline, the
 tested terms shared in the unit (design C, 2026-11-24); the role levels are per day inside an animal's fit and
 the animal's value is the mean of its day values (R1, 2026-11-27: "Agree on r1."); the families follow one
@@ -78,6 +78,7 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | `value_arm`, `uncert_arm` | the behavior model's belief about this arm's well before the outcome: its mean and its variance |
 | `V_arm` at `k` | 1 when a k-th most recent earlier visit to this arm's well exists (the current visit is not counted) |
 | `since_visit` | trials since this arm's well was last visited (an arm never visited has no `V_arm` at any `k`; the familiarity curve carries it) |
+| `oth_visited` | 1 on an other leaf arm whose well was visited earlier in the session, 0 elsewhere (the rows the recency curve and `uncert_visited_arm` act on) |
 | `len` | log event duration less the median log duration over the cohort's events of both kinds |
 
 ## The models
@@ -93,13 +94,14 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | C6 | base | C5 | `s(log(k), by = V_arm:oth)` | Is another arm represented more when the animal has visited it recently and often? |
 | Q-history | question | C6 | `s(log(k), by = R_arm)` | Is an arm represented less after it paid on its recent visits? |
 | Q-value | question | C6 | `value_arm` | Is an arm the animal expects to pay represented more or less? |
-| Q-recency | question | C6 | `s(log(since_visit), by = oth)` | Is an arm represented more when it has not been visited for long? |
+| Q-recency | question | C6 | `s(log(since_visit), by = visited:oth)` (visited other leaf arms only, decision C11) | Is an arm represented more when it has not been visited for long? |
 | Q-drift | question | C6 | `s(trial, by = cur)` | Does the current arm's share change slowly over the session? |
 | Q-uncertainty | question | Q-drift | `uncert_arm` | Is an arm the animal is unsure about represented more? |
 | Q-patch-switch | question | C6 | `s(since_patch_switch, by = left_patch)` | After a move to a new patch, are the arms of the patch just left represented more, and for how long? |
 | Q-rule-change | question | C6 | `s(since_rule_change, by = cur)` | After the reward rule changes, does content move away from the current arm? |
 | joint | joint | C6 | every question's term | What is each effect with every other term in the model? |
 | joint:prev | joint (an alternative full model; the code's layer is `joint`) | joint | `prev_self_arm + prev_other_arm` | Do events repeat or avoid the content of the visit's previous event, and does a main reading move when that is in the model? |
+| joint:unc-visited | joint (an alternative full model) | joint | `joint` with the uncertainty slope on the visited other leaf arms only (`uncert_visited_arm`) | Does the uncertainty predict content beyond the trials since the arm's last visit and the visits' count? Held out: against `joint` without the uncertainty slope; with the group "arms not visited recently" (C12) and the rival reading of the uncertainty against the recency |
 
 The base model is C6. Comparisons on held-out events, as in the rate series: each step of the base, each
 question alone (against its parent), each question adjusted (the joint model with and without its terms), the
