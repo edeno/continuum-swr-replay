@@ -414,25 +414,78 @@ def test_the_days_penalties_are_select_penalties_over_its_cells():
 def test_a_silent_cell_is_kept_with_its_status_and_does_not_break_the_day():
     prepared = _small_day(seed=22, n_cells=4)
     prepared.counts[:, 2] = 0
-    # without the own history: its baseline has no finite maximum
+    # cell 3's one spike is on the last row of a piece: its own history is
+    # zero on every row
+    last = int(np.flatnonzero(prepared.own_history().room == 0)[0])
+    prepared.counts[:, 3] = 0
+    prepared.counts[last, 3] = 1
+    prepared.own = None
+    # without the own history: the silent cell is not fitted
     fit = ms.fit_day("Q-event on B0", prepared)
     assert fit.status[2] == newton.NO_FINITE_MAXIMUM
+    assert fit.why_not_fitted == {2: ms.NO_SPIKE}
     assert np.isnan(fit.beta[2]).all()
     assert [fit.status[b] for b in (0, 1, 3)] == [newton.CONVERGED] * 3
     curves = ms.kernel_curves(fit)
     silent = curves[curves[mr.CELL] == 2]
     assert silent["estimate"].isna().all()
     assert silent["why_no_value"].str.startswith(sf.FIT_NOT_KEPT).all()
-    assert "running away" in silent["why_no_value"].iloc[0]
+    assert ms.NO_SPIKE in silent["why_no_value"].iloc[0]
     assert len(fit.records()) == 4
     assert fit.records()[2].kept is False
-    # with the own history: its own columns are zero, it is not fitted
-    prepared.own = None
+    # with the own history: the silent cell as before; cell 3's own columns
+    # are zero, it is not fitted
     fit = ms.fit_day(_SMALL, prepared)
-    assert fit.status[2] == newton.NOT_IDENTIFIED
-    assert fit.why_not_fitted == {2: ms.OWN_ZERO}
-    assert [fit.status[b] for b in (0, 1, 3)] == [newton.CONVERGED] * 3
-    assert ms.OWN_ZERO in fit.why_no_value(2)
+    assert fit.status[2] == newton.NO_FINITE_MAXIMUM
+    assert fit.status[3] == newton.NOT_IDENTIFIED
+    assert fit.why_not_fitted == {2: ms.NO_SPIKE, 3: ms.OWN_ZERO}
+    assert [fit.status[b] for b in (0, 1)] == [newton.CONVERGED] * 2
+    assert ms.OWN_ZERO in fit.why_no_value(3)
+
+
+def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
+    f = md.bump(0.05, 0.04, 0.8)
+    day = _planted_day(23, lambda d: md.summed_kernel(d, "E_nonlocal", f), n_cells=6)
+    prepared = ms.prepare_day(day)
+    second = prepared.session_index == 1
+    prepared.counts[second, 4] = 0
+    fit = ms.fit_day("Q-event on B0", prepared)
+    assert fit.kept.all()
+    epoch = "/".join(prepared.sessions[1])
+    assert fit.silent_epochs == {4: {epoch: int(second.sum())}}
+    assert fit.records()[4].model_settings["silent_epochs"] == {
+        epoch: int(second.sum())
+    }
+    baselines = fit.design.term_columns[ms.SESSION_KEY]
+    assert np.isnan(fit.beta[4, baselines[1]])
+    assert np.isfinite(fit.beta[4, baselines[0]])
+    assert np.isfinite(np.delete(fit.beta[4], baselines[1])).all()
+    curves = ms.kernel_curves(fit)
+    cell = curves[curves[mr.CELL] == 4]
+    assert set(cell["why_no_value"]) == {""}
+    assert cell["estimate"].notna().all()
+    # the cell's fit is its fit on the first epoch's rows alone, at the
+    # day's penalties
+    first = ~second
+    alone = ms.fit_day(
+        "Q-event on B0",
+        ms.prepare_day(
+            mr.DayRows(
+                cells=day.cells.iloc[[4]].reset_index(drop=True),
+                rows=day.rows.loc[first].reset_index(drop=True),
+                counts=prepared.counts[first][:, [4]],
+                events=day.events,
+            )
+        ),
+        log_penalties=dict(zip(fit.design.block_names, fit.rho, strict=True)),
+    )
+    kernel = fit.design.term_columns[ms.kernel_key("E_nonlocal")]
+    np.testing.assert_allclose(
+        fit.beta[4, kernel],
+        alone.beta[0, alone.design.term_columns[ms.kernel_key("E_nonlocal")]],
+        rtol=0,
+        atol=1e-8,
+    )
 
 
 def test_a_parent_start_and_a_grid_on_a_subset_end_at_the_grids_optimum():

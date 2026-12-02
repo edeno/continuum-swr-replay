@@ -571,3 +571,186 @@ def test_a_grid_on_a_subset_ends_at_the_pooled_optimum():
         subset.responses.beta, full.responses.beta, rtol=0, atol=1e-7 * scale
     )
     assert subset.score == pytest.approx(full.score, rel=1e-10)
+
+
+# --- Inactive rows and columns of one response ---------------------------------
+
+
+def _two_epochs(seed: int, n_responses: int = 5):
+    """A day of two epochs (rows 0-599 and 600-1199), each with its own
+    baseline column (no intercept), a smooth of ``x`` and the own block;
+    response 2 has no event in the second epoch.
+
+    Returns
+    -------
+    X, Y, offset, blocks, Z, epoch : the design, counts, offset, blocks, own
+        blocks and each row's epoch (0 or 1, shape ``(n_rows,)``)
+    """
+    X, Y, offset, blocks, Z = _day(seed, n_responses=n_responses)
+    n = X.shape[0]
+    epoch = (np.arange(n) >= n // 2).astype(int)
+    X = np.column_stack([epoch == 0, epoch == 1, X[:, 1:8]]).astype(float)
+    p = X.shape[1]
+    blocks = [
+        PenaltyBlock(np.arange(2, p), blocks[0].S),
+        PenaltyBlock(np.arange(p, p + N_OWN), blocks[2].S),
+    ]
+    Y = Y.copy()
+    Y[2, epoch == 1] = 0.0
+    return X, Y, offset, blocks, Z, epoch
+
+
+def _silent_in_epoch_1(n_responses: int, epoch: np.ndarray, p: int):
+    """Response 2's rows of epoch 1 and that epoch's baseline (column 1)
+    inactive."""
+    rows = np.zeros((n_responses, 2), dtype=bool)
+    rows[2, 1] = True
+    columns = np.zeros((n_responses, p), dtype=bool)
+    columns[2, 1] = True
+    return responses.Inactive(row_group=epoch, rows=rows, columns=columns)
+
+
+def _reduced(X, Z, b, blocks, rows, active):
+    """Response ``b``'s design on ``rows`` and its active columns, and the
+    blocks on those columns."""
+    D = np.hstack([X, Z[b]])[rows][:, active]
+    position = np.cumsum(active) - 1
+    return D, [block.at_columns(position[block.columns]) for block in blocks]
+
+
+def test_a_response_with_inactive_rows_and_columns_is_its_fit_without_them():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(18)
+    B, p = Y.shape[0], X.shape[1]
+    P = p + N_OWN
+    rho = np.array([3.0, 1.0])
+    inactive = _silent_in_epoch_1(B, epoch, p)
+    unmasked = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=_own(Z), n_own=N_OWN
+    )
+    assert unmasked.fits[2].status == NO_FINITE_MAXIMUM
+    fits = fit_responses(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        rho,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        response_chunk=2,
+        inactive=inactive,
+    )
+    rows = epoch == 0
+    active = np.ones(P, dtype=bool)
+    active[1] = False
+    D, reduced = _reduced(X, Z, 2, blocks, rows, active)
+    S = assemble_penalty(reduced, rho, P - 1)
+    alone = penalized_newton(
+        Poisson(),
+        D,
+        Y[2, rows],
+        offset[rows],
+        S,
+        np.zeros(P - 1),
+        free_basis=free_basis(reduced, P - 1),
+    )
+    ours = fits.fits[2]
+    assert ours.status == alone.status == CONVERGED
+    assert np.isnan(ours.beta[1]) and np.isnan(fits.covariance[2][1]).all()
+    assert fits.inactive[2].tolist() == (~active).tolist()
+    scale = np.abs(alone.beta).max()
+    np.testing.assert_allclose(ours.beta[active], alone.beta, rtol=0, atol=1e-9 * scale)
+    assert ours.loglik == pytest.approx(alone.loglik, rel=1e-12)
+    covariance = np.linalg.inv(alone.A)
+    np.testing.assert_allclose(
+        fits.covariance[2][np.ix_(active, active)], covariance, rtol=1e-7, atol=1e-12
+    )
+    diagonal = np.diag(covariance @ (alone.A - S))
+    np.testing.assert_allclose(
+        fits.edf[2], [diagonal[b.columns].sum() for b in reduced], rtol=1e-8
+    )
+    assert fits.edf_total[2] == pytest.approx(diagonal.sum(), rel=1e-8)
+    # the other responses are the fits without any mask
+    for b in (0, 1, 3, 4):
+        _assert_same_fit(fits.fits[b], unmasked.fits[b], rtol=1e-12)
+        np.testing.assert_allclose(fits.covariance[b], unmasked.covariance[b])
+
+
+def test_pooled_reml_with_an_inactive_part_is_select_penalties_on_the_reduced_data():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(19)
+    B, p = Y.shape[0], X.shape[1]
+    P = p + N_OWN
+    inactive = _silent_in_epoch_1(B, epoch, p)
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        response_chunk=2,
+        inactive=inactive,
+    )
+    sessions = _sessions(X, Y, offset, Z, True)
+    rows = epoch == 0
+    active = np.ones(P, dtype=bool)
+    active[1] = False
+    sessions[2] = SessionData(
+        np.hstack([X, Z[2]])[rows], Y[2, rows], offset[rows], active=active
+    )
+    theirs = select_penalties(Poisson(), sessions, blocks)
+    _assert_same_choice(ours, theirs)
+    assert ours.set_aside.size == 0
+    for b, session in enumerate(theirs.sessions):
+        fit = ours.responses.fits[b]
+        assert fit.status == session.fit.status == CONVERGED
+        scale = np.nanmax(np.abs(session.fit.beta))
+        np.testing.assert_allclose(
+            fit.beta, session.fit.beta, rtol=0, atol=1e-6 * scale
+        )
+        assert ours.responses.score[b] == pytest.approx(session.score, rel=1e-9)
+        np.testing.assert_allclose(ours.responses.edf[b], session.edf, atol=1e-6)
+
+
+def test_no_inactive_part_changes_no_number():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(20)
+    Y = _day(20)[1]  # every response has events in both epochs
+    B, p = Y.shape[0], X.shape[1]
+    nothing = responses.Inactive(
+        row_group=epoch,
+        rows=np.zeros((B, 2), dtype=bool),
+        columns=np.zeros((B, p), dtype=bool),
+    )
+    args = (Poisson(), X, Y, offset, blocks)
+    kw = {"own_block": _own(Z), "n_own": N_OWN, "response_chunk": 2}
+    without = select_response_penalties(*args, **kw)
+    with_it = select_response_penalties(*args, **kw, inactive=nothing)
+    np.testing.assert_array_equal(with_it.rho, without.rho)
+    np.testing.assert_array_equal(with_it.responses.beta, without.responses.beta)
+    np.testing.assert_array_equal(
+        with_it.responses.covariance, without.responses.covariance
+    )
+    assert not with_it.responses.inactive.any()
+
+
+def test_an_inactive_column_in_a_penalty_block_is_refused():
+    X, Y, offset, blocks, Z, epoch = _two_epochs(21)
+    B, p = Y.shape[0], X.shape[1]
+    columns = np.zeros((B, p), dtype=bool)
+    columns[0, 3] = True  # a column of the smooth
+    inactive = responses.Inactive(
+        row_group=epoch, rows=np.zeros((B, 2), dtype=bool), columns=columns
+    )
+    with pytest.raises(ValueError, match="penalty block"):
+        fit_responses(
+            Poisson(),
+            X,
+            Y,
+            offset,
+            blocks,
+            [1.0, 1.0],
+            own_block=_own(Z),
+            n_own=N_OWN,
+            inactive=inactive,
+        )

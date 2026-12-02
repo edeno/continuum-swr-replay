@@ -81,12 +81,20 @@ lead; each is a setting a later decision can change):
   per epoch), and its weight is not divided by an SD;
 - an event of ``E_swr@lfp`` with no matched ripple start is left out of that
   kernel (counted), not placed at its own start;
-- a cell whose own-history columns are zero on every row (no spike with a
-  later row in its piece; a cell silent on the rows among them) is not
-  fitted in a model with the own history, and is kept with the status
-  ``"design not identified"``; a cell silent in one epoch has no finite
-  maximum (its epoch's baseline runs away), and its fit is not kept: the
-  design is shared, so no row is dropped for one cell.
+- a cell with no spike on the rows is not fitted, and is kept with the
+  status ``"no finite maximum"`` and the reason :data:`NO_SPIKE`; a cell
+  whose own-history columns are zero on every row (no spike with a later row
+  in its piece) is not fitted in a model with the own history, and is kept
+  with the status ``"design not identified"``.
+
+A cell silent in one epoch of the day (the project lead's decision): its
+epoch's baseline would run to minus infinity, and in that limit the epoch's
+rows add nothing to its other coefficients, so the cell's fit is the fit
+without that epoch's rows and baseline (``responses.Inactive``), for that
+cell only; its rate there is recorded as zero with the epoch's rows
+(:attr:`DayFit.silent_epochs`), and the baseline is NaN
+(:data:`SILENT_EPOCH`). The design is shared: no row is dropped for the
+other cells.
 """
 
 from __future__ import annotations
@@ -114,6 +122,7 @@ from continuum_swr_replay.analysis.regression.pspline import (
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.responses import (
+    Inactive,
     KeptChunks,
     fit_responses,
     select_response_penalties,
@@ -157,6 +166,7 @@ __all__ = [
     "MODELS",
     "MpfcModel",
     "OWN_AXIS_CONSTANT_S",
+    "NO_SPIKE",
     "OWN_GRID_S",
     "OWN_KEY",
     "OWN_MAX_LAG_S",
@@ -164,6 +174,7 @@ __all__ = [
     "OwnHistory",
     "OwnHistoryTerm",
     "PreparedDay",
+    "SILENT_EPOCH",
     "TERMS",
     "VARIANTS",
     "WELL_COLUMNS",
@@ -1280,6 +1291,46 @@ GRID_SUBSET = 16
 #: The status of a cell not given to the fitter: its own columns are zero on
 #: every row (``newton.NOT_IDENTIFIED``).
 OWN_ZERO = "own-history columns zero on every row"
+#: Why a cell with no spike on any row of the day is not given to the fitter
+#: (status ``newton.NO_FINITE_MAXIMUM``: every baseline would run away).
+NO_SPIKE = "no spike on the rows"
+#: Why a cell's baseline of an epoch is NaN: the cell has no spike on the
+#: epoch's rows, which are left out of its fit with that baseline (the exact
+#: limit of its fit as that baseline runs to minus infinity).
+SILENT_EPOCH = "no spike in the epoch: its rows and baseline left out of the fit"
+
+
+def _silent_epochs(prepared: PreparedDay) -> np.ndarray:
+    """True where a cell has no spike on an epoch's rows, shape
+    ``(n_cells, n_epochs)``."""
+    n_epochs = len(prepared.sessions)
+    spikes = np.zeros((prepared.counts.shape[1], n_epochs))
+    for e in range(n_epochs):
+        rows = prepared.session_index == e
+        spikes[:, e] = prepared.counts[rows].sum(axis=0, dtype=np.int64)
+    return spikes == 0
+
+
+def _inactive_epochs(
+    design: DayDesign, prepared: PreparedDay, silent: np.ndarray
+) -> Inactive | None:
+    """The rows and baseline of each epoch in which a cell is silent, left out
+    of that cell's fit (``responses.Inactive``); None when no cell is silent
+    in an epoch. ``silent`` has shape ``(n_fitted, n_epochs)``."""
+    if not silent.any():
+        return None
+    baseline_of = {}
+    for j in design.term_columns[SESSION_KEY].tolist():
+        epochs = np.unique(prepared.session_index[design.X[:, j] != 0.0])
+        if epochs.size != 1:
+            raise ValueError(f"baseline column {j} is not one epoch's")
+        baseline_of[int(epochs[0])] = j
+    columns = np.zeros((silent.shape[0], design.n_shared), dtype=bool)
+    for e, j in baseline_of.items():
+        columns[:, j] = silent[:, e]
+    return Inactive(
+        row_group=prepared.session_index.astype(np.int64), rows=silent, columns=columns
+    )
 
 
 @dataclass(frozen=True)
@@ -1326,6 +1377,11 @@ class DayFit:
         Cell id -> why it was not in the choice or not fitted.
     why_not_fitted : dict of int to str
         Cell id -> why it was not given to the fitter.
+    silent_epochs : dict of int to dict of str to int
+        Cell id -> each epoch (``animal/date/epoch``) in which the cell has
+        no spike on the rows -> the epoch's rows: the cell's rate there is
+        zero, and the epoch's rows and baseline are left out of its fit
+        (its baseline coefficient is NaN, :data:`SILENT_EPOCH`).
     settings : VisitRateSettings
     rows_dropped : dict of str to int
         The day's rows left out (:attr:`PreparedDay.rows_dropped`).
@@ -1354,6 +1410,7 @@ class DayFit:
     grid_cells: np.ndarray
     set_aside: dict[int, str]
     why_not_fitted: dict[int, str]
+    silent_epochs: dict[int, dict[str, int]]
     settings: sf.VisitRateSettings
     rows_dropped: dict[str, int]
     sessions: list[tuple]
@@ -1436,6 +1493,7 @@ class DayFit:
                         "terms": list(self.model.terms),
                         "terms_left_out": dict(d.left_out),
                         "why_not_fitted": self.why_not_fitted.get(cell, ""),
+                        "silent_epochs": dict(self.silent_epochs.get(cell, {})),
                     },
                 )
             )
@@ -1527,16 +1585,30 @@ def fit_day(
     cell_ids = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
     B, P = len(cell_ids), design.n_columns
     why_not_fitted: dict[int, str] = {}
-    fitted = np.arange(B)
+    status = [newton.NOT_IDENTIFIED] * B
+    silent = _silent_epochs(prepared)
+    no_spike = silent.all(axis=1)
+    for b in np.flatnonzero(no_spike):
+        why_not_fitted[int(cell_ids[b])] = NO_SPIKE
+        status[b] = newton.NO_FINITE_MAXIMUM
+    fitted = np.flatnonzero(~no_spike)
     own = prepared.own_history() if design.n_own else None
     if own is not None:
-        zero = own.zero_on_every_row()
+        zero = own.zero_on_every_row() & ~no_spike
         for b in np.flatnonzero(zero):
             why_not_fitted[int(cell_ids[b])] = OWN_ZERO
-        fitted = np.flatnonzero(~zero)
+        fitted = np.flatnonzero(~zero & ~no_spike)
+    silent_epochs = {
+        int(cell_ids[b]): {
+            "/".join(prepared.sessions[e]): int(np.sum(prepared.session_index == e))
+            for e in np.flatnonzero(silent[b])
+        }
+        for b in fitted.tolist()
+        if silent[b].any()
+    }
+    inactive = _inactive_epochs(design, prepared, silent[fitted])
     beta = np.full((B, P), np.nan)
     covariance = np.full((B, P, P), np.nan)
-    status = [newton.NOT_IDENTIFIED] * B
     n_iter = np.zeros(B, dtype=int)
     decrement = np.full(B, np.nan)
     edf_blocks = np.full((B, len(design.blocks)), np.nan)
@@ -1569,6 +1641,7 @@ def fit_day(
                 response_chunk=response_chunk,
                 row_chunk=row_chunk,
                 keep=keep,
+                inactive=inactive,
             )
             in_choice = fitted.copy()
         else:
@@ -1588,6 +1661,7 @@ def fit_day(
                 row_chunk=row_chunk,
                 keep=keep,
                 grid_subset=grid_subset,
+                inactive=inactive,
             )
             fits = pooled.responses
             rho = pooled.rho
@@ -1643,6 +1717,7 @@ def fit_day(
         grid_cells=grid_cells,
         set_aside=set_aside,
         why_not_fitted=why_not_fitted,
+        silent_epochs=silent_epochs,
         settings=settings,
         rows_dropped=dict(prepared.rows_dropped),
         sessions=list(prepared.sessions),

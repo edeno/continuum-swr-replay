@@ -39,7 +39,9 @@ the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks):
 
 ``K`` the chunks kept on the device, ``8 n (q + 1)`` bytes per response kept,
 at most ``KeptChunks.device_bytes`` (the chunk being fitted is counted in the
-bracket: with one chunk of every response ``K`` adds nothing);
+bracket: with one chunk of every response ``K`` adds nothing), and ``8 c n``
+more for a chunk with an inactive row or column (:class:`Inactive`: each
+response's row weights);
 ``n p`` the shared design; ``c n q`` a chunk's own blocks; ``c n`` each of the
 eight per-row arrays of a chunk (the response, its linear predictor, the
 step's movement of it, the line search's trial and its accepted value, and
@@ -112,6 +114,7 @@ from .reml import (
 from .runtime import float64_kernel, in_float64
 
 __all__ = [
+    "Inactive",
     "KeptChunks",
     "OwnBlock",
     "PooledResponseFit",
@@ -193,6 +196,9 @@ class ResponseFits:
     score : np.ndarray, shape (B,)
         Each response's Laplace REML score at the log penalties
         (:func:`.reml.reml_and_derivatives`'s ``V``); NaN likewise.
+    inactive : np.ndarray of bool, shape (B, P)
+        Each response's inactive columns (:class:`Inactive`): NaN in its
+        coefficients, ``A`` and covariance.
     """
 
     fits: tuple[NewtonFit, ...]
@@ -200,6 +206,7 @@ class ResponseFits:
     edf: np.ndarray
     edf_total: np.ndarray
     score: np.ndarray
+    inactive: np.ndarray
 
     @property
     def beta(self) -> np.ndarray:
@@ -279,6 +286,84 @@ class PooledResponseFit:
     grid_responses: np.ndarray
 
 
+@dataclass(frozen=True)
+class Inactive:
+    """Rows and shared columns left out of some responses' fits.
+
+    Response ``b``'s fit is the fit on its active rows and columns only: an
+    inactive row has weight zero in every sum of its fit (its likelihood,
+    information, score, REML score and derivatives); an inactive column is
+    held at zero, is left out of its penalty, score, edf and covariance, and
+    its coefficient, ``A`` and covariance rows and columns are NaN. The
+    other responses' fits do not change. A response with no event on some
+    rows of a free unpenalized column (a cell silent in one epoch, whose
+    baseline runs away) has the exact limit of its fit as the fit without
+    those rows and that column.
+
+    Attributes
+    ----------
+    row_group : np.ndarray of int, shape (n_rows,)
+        Each row's group, ``0`` to ``G - 1`` (an epoch).
+    rows : np.ndarray of bool, shape (B, G)
+        True: response ``b``'s rows of group ``g`` are inactive.
+    columns : np.ndarray of bool, shape (B, p)
+        True: shared column ``j`` is inactive in response ``b``; a column in
+        a penalty block may not be (the penalty identifies it), and the own
+        block's columns are always active.
+    """
+
+    row_group: np.ndarray
+    rows: np.ndarray
+    columns: np.ndarray
+
+
+def _checked_inactive(
+    inactive: Inactive | None,
+    n_responses: int,
+    n_rows: int,
+    p: int,
+    n_columns: int,
+    blocks: Sequence[PenaltyBlock],
+) -> Inactive | None:
+    """``inactive`` with its arrays checked; None stays None.
+
+    Raises
+    ------
+    ValueError
+        For arrays of the wrong shape or type, a group outside ``rows``, a
+        column of a penalty block made inactive, or a response without an
+        active row.
+    """
+    if inactive is None:
+        return None
+    group = np.asarray(inactive.row_group)
+    rows = np.asarray(inactive.rows)
+    columns = np.asarray(inactive.columns)
+    if group.shape != (n_rows,) or group.dtype.kind not in "iu":
+        raise ValueError(f"row_group must be integers of shape ({n_rows},)")
+    if rows.dtype != bool or rows.ndim != 2 or rows.shape[0] != n_responses:
+        raise ValueError(f"rows must be a boolean array of {n_responses} rows")
+    if group.size and (group.min() < 0 or group.max() >= rows.shape[1]):
+        raise ValueError(f"row_group must lie in 0 to {rows.shape[1] - 1}")
+    if columns.dtype != bool or columns.shape != (n_responses, p):
+        raise ValueError(f"columns must be a boolean array of shape {(n_responses, p)}")
+    penalized = np.zeros(n_columns, dtype=bool)
+    for block in blocks:
+        penalized[block.columns] = True
+    wrong = np.argwhere(columns & penalized[:p])
+    if wrong.size:
+        b, j = wrong[0]
+        raise ValueError(
+            f"response {b}: column {j} is in a penalty block and may not be "
+            "inactive (the penalty identifies it)"
+        )
+    counts = np.bincount(group, minlength=rows.shape[1])
+    silent = np.flatnonzero((~rows * counts[None, :]).sum(axis=1) == 0)
+    if silent.size:
+        raise ValueError(f"response {silent[0]}: every row is inactive")
+    return Inactive(group, rows, columns)
+
+
 # ---------------------------------------------------------------------------
 # Kernels. ``X`` is the shared design, shape (n, p), on padded rows; ``Z`` a
 # chunk's own blocks, shape (c, n, q); ``Y`` its responses, shape (c, n);
@@ -303,6 +388,29 @@ def _chunk_design(X: Any, Z: Any, start: Any, rows: int) -> Any:
     return jnp.concatenate([shared, Z_rows], axis=2)
 
 
+def _rows_of(weight: Any, start: Any, rows: int) -> Any:
+    """The row weights of a row chunk: shape ``(rows,)`` for weights shared
+    by the responses, ``(c, rows)`` for each response's own."""
+    return _slice(weight, start, rows, weight.ndim - 1)
+
+
+def _without_inactive(D: Any, extra: Any) -> Any:
+    """``D`` (shape ``(c, rows, P)``) with each response's inactive columns
+    (``extra`` 1, shape ``(c, P)``) set to zero; ``D`` when ``extra`` is
+    None."""
+    return D if extra is None else D * (1.0 - extra)[:, None, :]
+
+
+def _penalties(S: Any, extra: Any) -> tuple[Any, Any]:
+    """Each response's penalty and its ``vmap`` axis: ``S`` (axis None) when
+    ``extra`` is None, else ``S + diag(extra_b)``, shape ``(c, P, P)`` (axis
+    0): the identity on a response's inactive columns, which holds their
+    coefficients at zero (their gradient and information are zero)."""
+    if extra is None:
+        return S, None
+    return S[None] + jax.vmap(jnp.diag)(extra), 0
+
+
 def _over_rows(X: Any, rows: int, body: Callable[[Any], Any], init: Any) -> Any:
     """The sum over the row chunks of ``body(start)``, from ``init``."""
     n_chunks = X.shape[0] // rows
@@ -324,9 +432,14 @@ def _linear_predictor(X: Any, Z: Any, beta: Any) -> Any:
 @float64_kernel(static_argnames=("lik",))
 def _evaluate(lik, X, Z, Y, aux, weight, S, beta):
     """``F`` and ``l`` of each response stacked, shape ``(2, c)``, and
-    ``eta``, shape ``(c, n)`` (``newton._evaluate`` on ``[X | Z_b]``)."""
+    ``eta``, shape ``(c, n)`` (``newton._evaluate`` on ``[X | Z_b]``).
+    ``weight`` has shape ``(n,)``, or ``(c, n)`` with each response's
+    inactive rows at zero; the coefficients of inactive columns are zero."""
     eta = _linear_predictor(X, Z, beta)
-    loglik = jax.vmap(lambda e, y: lik._jax_loglik(e, y, aux, weight))(eta, Y)
+    if weight.ndim == 1:
+        loglik = jax.vmap(lambda e, y: lik._jax_loglik(e, y, aux, weight))(eta, Y)
+    else:
+        loglik = jax.vmap(lambda e, y, w: lik._jax_loglik(e, y, aux, w))(eta, Y, weight)
     penalty = jax.vmap(lambda b: b @ S @ b)(beta)
     return jnp.stack([-loglik + 0.5 * penalty, loglik]), eta
 
@@ -363,37 +476,67 @@ def _search_one(lik, y, aux, weight, S, beta, eta, F, step, eta_step, cap, n_hal
 
 @float64_kernel(static_argnames=("lik", "rows"))
 def _iterate(
-    lik, X, Z, Y, aux, weight, S, beta, eta, F, cap, decrement_tol, n_halvings, rows
+    lik,
+    X,
+    Z,
+    Y,
+    aux,
+    weight,
+    S,
+    extra,
+    beta,
+    eta,
+    F,
+    cap,
+    decrement_tol,
+    n_halvings,
+    rows,
 ):
     """``newton._iteration_one`` of each response of a chunk on ``[X | Z_b]``,
     the information and gradient summed over row chunks; outputs as
     ``newton._iterate`` gives them (the scalars, shape ``(c, 7)``, and ``A``,
-    ``step``, ``candidate`` and ``eta`` by name)."""
+    ``step``, ``candidate`` and ``eta`` by name). ``weight`` as in
+    :func:`_evaluate`; ``extra`` (shape ``(c, P)``, or None) is 1 at each
+    response's inactive columns (:func:`_penalties`)."""
     c, P = beta.shape
+    shared = weight.ndim == 1
 
     def sums(start):
-        D = _chunk_design(X, Z, start, rows)
+        D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
         e, y = _slice(eta, start, rows, 1), _slice(Y, start, rows, 1)
-        a, w = _slice(aux, start, rows, 0), _slice(weight, start, rows, 0)
-        H = jax.vmap(lambda d, e_, y_: lik._jax_information(d, e_, y_, a, w))(D, e, y)
-        g = jax.vmap(lambda d, e_, y_: lik._jax_score(e_, y_, a, w) @ d)(D, e, y)
+        a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
+        if shared:
+            H = jax.vmap(lambda d, e_, y_: lik._jax_information(d, e_, y_, a, w))(
+                D, e, y
+            )
+            g = jax.vmap(lambda d, e_, y_: lik._jax_score(e_, y_, a, w) @ d)(D, e, y)
+        else:
+            H = jax.vmap(lambda d, e_, y_, w_: lik._jax_information(d, e_, y_, a, w_))(
+                D, e, y, w
+            )
+            g = jax.vmap(lambda d, e_, y_, w_: lik._jax_score(e_, y_, a, w_) @ d)(
+                D, e, y, w
+            )
         return H, g
 
     H, score = _over_rows(X, rows, sums, (jnp.zeros((c, P, P)), jnp.zeros((c, P))))
+    S_c, S_axis = _penalties(S, extra)
 
-    def solve(H_b, score_b, beta_b):
-        g = score_b - S @ beta_b
-        A = H_b + S
+    def solve(H_b, score_b, beta_b, S_b):
+        g = score_b - S_b @ beta_b
+        A = H_b + S_b
         factor = jax.scipy.linalg.cho_factor(A, lower=True)
         step = jax.scipy.linalg.cho_solve(factor, g)
         return A, _factored(A, factor), step, 0.5 * (g @ step)
 
-    A, ok, step, decrement = jax.vmap(solve)(H, score, beta)
+    A, ok, step, decrement = jax.vmap(solve, in_axes=(0, 0, 0, S_axis))(
+        H, score, beta, S_c
+    )
     eta_step = _linear_predictor(X, Z, step)
 
-    def search(y, b, e, f, s, d, ok_b, decrement_b):
+    def search(y, b, e, f, s, d, ok_b, decrement_b, w_b, S_b):
         scale0, try_scale, untried = _search_one(
-            lik, y, aux, weight, S, b, e, f, s, d, cap, n_halvings
+            lik, y, aux, w_b, S_b, b, e, f, s, d, cap, n_halvings
         )
         begin = ok_b & ~(decrement_b < decrement_tol)
         start = jnp.where(begin, 0, n_halvings)
@@ -413,27 +556,34 @@ def _iterate(
         stacked = jnp.stack([jnp.asarray(v, dtype=f.dtype) for v in scalars])
         return stacked, candidate, eta_new
 
-    stacked, candidate, eta_new = jax.vmap(search)(
-        Y, beta, eta, F, step, eta_step, ok, decrement
-    )
+    stacked, candidate, eta_new = jax.vmap(
+        search, in_axes=(0, 0, 0, 0, 0, 0, 0, 0, None if shared else 0, S_axis)
+    )(Y, beta, eta, F, step, eta_step, ok, decrement, weight, S_c)
     return stacked, {"A": A, "step": step, "candidate": candidate, "eta": eta_new}
 
 
 @float64_kernel(static_argnames=("rows",))
-def _design_check(X, Z, basis, n_real, rows):
+def _design_check(X, Z, basis, n_real, weight, rows):
     """Per response, the Gram matrix of ``[X | Z_b] basis`` (shape
     ``(c, k, k)``), each column's largest ``|D_ij|`` over the real rows and
-    whether it holds a zero there (shape ``(c, P)`` each)."""
+    whether it holds a zero there (shape ``(c, P)`` each). With each
+    response's row weights (``weight`` of shape ``(c, n)``), over its rows of
+    weight above zero only; otherwise ``weight`` is not read."""
     c = Z.shape[0]
     P, k = basis.shape
 
     def sums(start):
         D = _chunk_design(X, Z, start, rows)
-        real = (start + jnp.arange(rows)) < n_real
         free = D @ basis
+        if weight.ndim == 1:
+            real = ((start + jnp.arange(rows)) < n_real)[None, :, None]
+            reach = jnp.max(jnp.abs(D), axis=1)
+        else:
+            real = (_rows_of(weight, start, rows) > 0.0)[:, :, None]
+            free = free * real
+            reach = jnp.max(jnp.abs(D) * real, axis=1)
         gram = jnp.einsum("crk,crl->ckl", free, free)
-        reach = jnp.max(jnp.abs(D), axis=1)
-        zero = jnp.any((D == 0.0) & real[None, :, None], axis=1)
+        zero = jnp.any((D == 0.0) & real, axis=1)
         return gram, reach, zero
 
     def combine(i, total):
@@ -450,11 +600,17 @@ def _summary_one(A, S, b, masks, loglik, log_pdet, n_null):
 
 
 @float64_kernel
-def _summaries(A, S, b, masks, loglik, log_pdet, n_null):
-    """:func:`_summary_one` of each response of a chunk."""
+def _summaries(A, S, extra, b, masks, loglik, log_pdet, n_null):
+    """:func:`_summary_one` of each response of a chunk; ``n_null`` has
+    shape ``(c,)`` (each response's ``M_p``, less its inactive columns),
+    ``extra`` as in :func:`_iterate`."""
+    S_c, S_axis = _penalties(S, extra)
     return jax.vmap(
-        lambda A_b, b_b, l_b: _summary_one(A_b, S, b_b, masks, l_b, log_pdet, n_null)
-    )(A, b, loglik)
+        lambda A_b, b_b, l_b, n_b, S_b: _summary_one(
+            A_b, S_b, b_b, masks, l_b, log_pdet, n_b
+        ),
+        in_axes=(0, 0, 0, 0, S_axis),
+    )(A, b, loglik, n_null, S_c)
 
 
 @float64_kernel(static_argnames=("lik", "rows"))
@@ -468,6 +624,7 @@ def _derivatives(
     S_j,
     A,
     S,
+    extra,
     b,
     masks,
     loglik,
@@ -484,21 +641,25 @@ def _derivatives(
     ``A`` could be factored. ``S_j`` has shape ``(m, P, P)``, ``A`` shape
     ``(c, P, P)``, ``b`` shape ``(c, P)``; the derivatives of the
     information are made for the blocks ``free`` only (the entries of the
-    others are not derivatives)."""
+    others are not derivatives). ``weight``, ``extra`` and ``n_null`` as in
+    :func:`_iterate` and :func:`_summaries`."""
     c, P = b.shape
     m = S_j.shape[0]
+    S_c, S_axis = _penalties(S, extra)
 
-    def factored_parts(A_b, b_b, l_b):
-        factor, summary = _laplace_summary(A_b, S, b_b, masks, l_b, log_pdet, n_null)
+    def factored_parts(A_b, b_b, l_b, n_b, S_b):
+        factor, summary = _laplace_summary(A_b, S_b, b_b, masks, l_b, log_pdet, n_b)
         S_j_b, b_j = _coefficient_derivatives(S_j, b_b, factor)
         return factor[0], summary, _factored(A_b, factor), S_j_b, b_j
 
-    L, summary, factored, S_j_b, b_j = jax.vmap(factored_parts)(A, b, loglik)
+    L, summary, factored, S_j_b, b_j = jax.vmap(
+        factored_parts, in_axes=(0, 0, 0, 0, S_axis)
+    )(A, b, loglik, n_null, S_c)
     covariance = summary[1]
 
     def made_sums(start):
-        D = _chunk_design(X, Z, start, rows)
-        a, w = _slice(aux, start, rows, 0), _slice(weight, start, rows, 0)
+        D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
+        a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
         eta = jnp.einsum("crp,cp->cr", D, b)
         E = jnp.einsum("crp,cjp->crj", D, b_j)
         w1 = w * lik._jax_weights(eta, a)[1]
@@ -536,8 +697,8 @@ def _derivatives(
     gradient, b_jk, partial = jax.vmap(first_part)(L, made, S_j_b, b_j, b, covariance)
 
     def trace_sums(start):
-        D = _chunk_design(X, Z, start, rows)
-        a, w = _slice(aux, start, rows, 0), _slice(weight, start, rows, 0)
+        D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
+        a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
         eta = jnp.einsum("crp,cp->cr", D, b)
         E = jnp.einsum("crp,cjp->crj", D, b_j)
         D_jk = jnp.einsum("crp,cjp->crj", D, b_jk)
@@ -616,17 +777,18 @@ class _Chunk:
         self.unidentified = np.zeros((P, 0))
         self.reach = np.zeros(P)
         self.zero = np.zeros(P, dtype=bool)
+        c, k, n_pad, n = size, indices.size, owner.n_pad, owner.n_rows
+        repeat = None if c == k else np.r_[np.arange(k), np.zeros(c - k, dtype=int)]
+        self.weight, self.extra = owner.inactive_parts(indices, repeat)
         if arrays is not None:
             self.Y, self.Z = jax.device_put(arrays)
             return
-        c, k, n_pad, n = size, indices.size, owner.n_pad, owner.n_rows
         Y = np.asarray(owner.Y[indices])
         if Y.shape != (k, n):
             raise ValueError(
                 f"responses of shape {Y.shape} for {k} responses of {n} rows"
             )
         owner.check_responses(indices, Y)
-        repeat = None if c == k else np.r_[np.arange(k), np.zeros(c - k, dtype=int)]
         self.Y = _padded(jax.device_put(Y).astype(jnp.float64), repeat, n_pad)
         del Y
         self.Z = _padded(owner.own(indices), repeat, n_pad)
@@ -638,12 +800,25 @@ class _Chunk:
         """Bytes of its padded responses and own blocks."""
         return int(self.Y.nbytes + self.Z.nbytes)
 
+    @property
+    def row_weight(self) -> Any:
+        """Its responses' row weights: the shared ones, shape ``(n_pad,)``,
+        or each response's, shape ``(c, n_pad)``, when one of them has
+        inactive rows or columns."""
+        return self.owner.weight if self.weight is None else self.weight
+
+    @property
+    def n_null(self) -> np.ndarray:
+        """Each response's ``M_p`` less its inactive columns, shape ``(c,)``."""
+        n_null = np.full(self.size, float(self.owner.n_null))
+        return n_null if self.extra is None else n_null - self.extra.sum(axis=1)
+
     def evaluate(self, S_device: Any, beta: np.ndarray) -> tuple[Any, Any, Any]:
         """``F`` and ``l`` at ``beta`` (c, P), each shape ``(c,)``, and
         ``eta``, shape ``(c, n_pad)``, on the device."""
         o = self.owner
         stacked, eta = _evaluate(
-            o.lik, o.X, self.Z, self.Y, o.aux_device, o.weight, S_device, beta
+            o.lik, o.X, self.Z, self.Y, o.aux_device, self.row_weight, S_device, beta
         )
         F, loglik = np.array(stacked)
         return F, loglik, eta
@@ -659,8 +834,9 @@ class _Chunk:
             self.Z,
             self.Y,
             o.aux_device,
-            o.weight,
+            self.row_weight,
             S_device,
+            self.extra,
             beta,
             eta,
             F,
@@ -706,6 +882,7 @@ class _Responses:
         row_chunk: int | None,
         rotate: bool,
         keep: KeptChunks | None = None,
+        inactive: Inactive | None = None,
     ) -> None:
         _check_family(lik)
         hash(lik)
@@ -772,6 +949,41 @@ class _Responses:
         self.keep = (keep or KeptChunks()).resolved()
         self.kept: dict[tuple[int, ...], _Chunk | tuple[np.ndarray, np.ndarray]] = {}
         self.kept_bytes = (0, 0)
+        self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
+        self.row_group = None
+        if self.inactive is not None:
+            group = np.zeros(self.n_pad, dtype=np.int64)
+            group[:n] = self.inactive.row_group
+            self.row_group = jax.device_put(group)
+
+    def inactive_columns(self, indices: Sequence[int]) -> np.ndarray:
+        """The inactive columns of the responses ``indices``, shape
+        ``(k, P)`` (all False without an ``inactive``)."""
+        indices = np.asarray(indices, dtype=int)
+        out = np.zeros((indices.size, self.n_columns), dtype=bool)
+        if self.inactive is not None:
+            out[:, : self.p] = self.inactive.columns[indices]
+        return out
+
+    def inactive_parts(
+        self, indices: np.ndarray, repeat: np.ndarray | None
+    ) -> tuple[Any, np.ndarray | None]:
+        """For a chunk of the responses ``indices`` (repeated to ``repeat``):
+        each response's row weights on the device, shape ``(c, n_pad)``
+        (0 on a padded or inactive row), and 1 at its inactive columns,
+        shape ``(c, P)``; (None, None) when none of them has an inactive row
+        or column."""
+        if self.inactive is None:
+            return None, None
+        rows = self.inactive.rows[indices]
+        columns = self.inactive_columns(indices)
+        if not (rows.any() or columns.any()):
+            return None, None
+        if repeat is not None:
+            rows, columns = rows[repeat], columns[repeat]
+        active = jax.device_put((~rows).astype(float))
+        weight = self.weight[None, :] * jnp.take(active, self.row_group, axis=1)
+        return weight, columns.astype(float)
 
     def check_responses(self, indices: np.ndarray, Y: np.ndarray) -> None:
         """Each response of ``indices`` not checked yet (``Y`` theirs, shape
@@ -869,10 +1081,21 @@ class _Responses:
         (``newton._unidentified`` on its Gram matrix, and its reach)."""
         basis = self.free_basis
         gram, reach, zero = jax.device_get(
-            _design_check(self.X, chunk.Z, basis, np.int64(self.n_rows), rows=self.rows)
+            _design_check(
+                self.X,
+                chunk.Z,
+                basis,
+                np.int64(self.n_rows),
+                chunk.row_weight,
+                rows=self.rows,
+            )
         )
+        inactive = self.inactive_columns(chunk.indices)
         for i, b in enumerate(chunk.indices.tolist()):
-            self.checks[b] = _Check(_unidentified(gram[i], basis), reach[i], zero[i])
+            # an inactive column is unpenalized: its free direction is its own
+            free = ~np.any(basis[inactive[i]] != 0.0, axis=0)
+            unidentified = _unidentified(gram[i][np.ix_(free, free)], basis[:, free])
+            self.checks[b] = _Check(unidentified, reach[i], zero[i])
 
     def fit(
         self,
@@ -897,7 +1120,11 @@ class _Responses:
             k = indices_chunk.size
             beta0 = np.zeros((size, self.n_columns))
             if starts is not None:
-                beta0[:k] = starts[position : position + k]
+                beta0[:k] = np.where(
+                    self.inactive_columns(indices_chunk),
+                    0.0,
+                    starts[position : position + k],
+                )
                 beta0[k:] = beta0[0]
             position += k
             fits = newton._fit(
@@ -969,7 +1196,6 @@ def _scored(
     over the blocks ``free`` when ``derivatives``), in the fits' basis."""
     o = responses
     log_pdet = np.float64(_log_pdet(o.basis, rho))
-    n_null = np.float64(o.n_null)
 
     def then(chunk: _Chunk, fits: list[NewtonFit]) -> list[RemlScore]:
         c, k, P = chunk.size, len(fits), o.n_columns
@@ -987,15 +1213,16 @@ def _scored(
                     chunk.Z,
                     chunk.Y,
                     o.aux_device,
-                    o.weight,
+                    chunk.row_weight,
                     S_j,
                     A,
                     S,
+                    chunk.extra,
                     b,
                     o.masks,
                     loglik,
                     log_pdet,
-                    n_null,
+                    chunk.n_null,
                     o.ranks,
                     free,
                     rows=o.rows,
@@ -1003,7 +1230,9 @@ def _scored(
             )
         else:
             outputs = jax.device_get(
-                _summaries(A, S, b, o.masks, loglik, log_pdet, n_null)
+                _summaries(
+                    A, S, chunk.extra, b, o.masks, loglik, log_pdet, chunk.n_null
+                )
             )
         scores = []
         for i, fit in enumerate(fits[:k]):
@@ -1043,6 +1272,7 @@ def _response_fits(
     rotated back to the design's columns when ``rotate_back``."""
     o = responses
     P, m = o.n_columns, len(o.blocks)
+    inactive = o.inactive_columns(np.arange(len(scores)))
     fits, covariance = [], np.full((len(scores), P, P), np.nan)
     edf, edf_total = np.full((len(scores), m), np.nan), np.full(len(scores), np.nan)
     score = np.full(len(scores), np.nan)
@@ -1050,16 +1280,23 @@ def _response_fits(
         fit = session.fit
         if rotate_back:
             fit = _rotated_back(o, i, fit)
+        out = inactive[i]
+        if out.any():
+            # an inactive column has no coefficient (held at zero in the fit)
+            A = fit.A.copy()
+            A[out], A[:, out] = np.nan, np.nan
+            fit = replace(fit, beta=np.where(out, np.nan, fit.beta), A=A)
         fits.append(fit)
         if fit.converged:
             cov = session.covariance
             covariance[i] = _rotate_both(o.blocks, cov) if rotate_back else cov
+            covariance[i][out], covariance[i][:, out] = np.nan, np.nan
             edf[i], edf_total[i], score[i] = (
                 session.edf,
                 session.edf_total,
                 session.score,
             )
-    return ResponseFits(tuple(fits), covariance, edf, edf_total, score)
+    return ResponseFits(tuple(fits), covariance, edf, edf_total, score, inactive)
 
 
 def _rotated_back(o: _Responses, b: int, fit: NewtonFit) -> NewtonFit:
@@ -1106,6 +1343,7 @@ def fit_responses(
     response_chunk: int | None = None,
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
+    inactive: Inactive | None = None,
 ) -> ResponseFits:
     """Fit every response at the log penalties ``rho``.
 
@@ -1149,6 +1387,9 @@ def fit_responses(
     keep : KeptChunks or None
         Where the chunks of responses are kept between fits (the defaults
         when None).
+    inactive : Inactive or None
+        Rows and shared columns left out of some responses' fits; None:
+        every row and column of every response.
 
     Returns
     -------
@@ -1163,7 +1404,18 @@ def fit_responses(
         blocks that overlap, leave the columns or span both parts.
     """
     responses = _Responses(
-        lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, False, keep
+        lik,
+        X,
+        Y,
+        aux,
+        blocks,
+        own_block,
+        n_own,
+        response_chunk,
+        row_chunk,
+        False,
+        keep,
+        inactive,
     )
     m, P, B = len(blocks), responses.n_columns, responses.n_responses
     rho = _check_rho(rho, m, "log penalties")
@@ -1306,6 +1558,7 @@ def select_response_penalties(
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
     grid_subset: int | None = None,
+    inactive: Inactive | None = None,
 ) -> PooledResponseFit:
     """One log penalty per block, shared by the responses, by REML pooled over
     them; each response keeps its own coefficients.
@@ -1327,8 +1580,10 @@ def select_response_penalties(
 
     Parameters
     ----------
-    lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, keep
-        As :func:`fit_responses`; at least one block. The chunks are made
+    lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, keep, inactive
+        As :func:`fit_responses`; at least one block. A response with
+        inactive rows or columns (a cell silent in one epoch, without that
+        epoch) enters the screen and the pooled score with its reduced data. The chunks are made
         once for the screen, the grid and the search (``keep``).
     held : mapping of int to float, optional
         Block index -> its fixed log penalty; at least one block stays free.
@@ -1359,7 +1614,18 @@ def select_response_penalties(
     if not blocks:
         raise ValueError("no penalty to select; use fit_responses")
     responses = _Responses(
-        lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, True, keep
+        lik,
+        X,
+        Y,
+        aux,
+        blocks,
+        own_block,
+        n_own,
+        response_chunk,
+        row_chunk,
+        True,
+        keep,
+        inactive,
     )
     m = len(blocks)
     free = _held_blocks(held, m)
