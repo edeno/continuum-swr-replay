@@ -52,7 +52,8 @@ and the day fits; Benjamini-Hochberg over the question terms at the over-animals
   uncertainty in the model with every term reads as "mixed outcomes"), and it overlaps with the recency curve
   and the patch switch on the arms of the patch just left (read as a group). On the current and previous arm
   nearly every earlier visit exists, so the curve is on the other leaf arms only, as the recency curve is.
-  It is the base's LAST step (C5), as the well step is the rate base's last, so the earlier names stay.
+  It is the base's LAST step (C6 since the reward curve became C4 and the leaving curve C5), as the well step
+  is the rate base's last.
 - The reward history as a curve over the arm's own past visits replaces Phase 6a's reward fraction over the
   arm's last ten visits (a fixed window). It has not been simulated.
 
@@ -70,7 +71,7 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | `cur`, `oth` | 1 on the current arm's row; 1 on the other-leaf rows |
 | `left_patch` | 1 on the leaf arms of the patch the animal was in before its last patch switch, when that is not the current patch |
 | `rew`, `t_arr`, `t_leave`, `trial`, `since_patch_switch`, `since_rule_change` | the visit's covariates, as in the rate series (`rate/visit_covariates.py`) |
-| `R_arm` at `k` | 1 when the k-th most recent earlier visit to this arm's well was rewarded (the current visit is not counted) |
+| `R_arm` at `k` | +1/2 when the k-th most recent earlier visit to this arm's well was rewarded, -1/2 when it was not, 0 when there is no such visit (the current visit is not counted) |
 | `value_arm`, `uncert_arm` | the behavior model's belief about this arm's well before the outcome: its mean and its variance |
 | `V_arm` at `k` | 1 when a k-th most recent earlier visit to this arm's well exists (the current visit is not counted) |
 | `since_visit` | trials since this arm's well was last visited (an arm never visited has no `V_arm` at any `k`; the familiarity curve carries it) |
@@ -95,9 +96,9 @@ SWR and No SWR events are fitted separately; the kinds are compared by the diffe
 | Q-patch-switch | question | C6 | `s(since_patch_switch, by = left_patch)` | After a move to a new patch, are the arms of the patch just left represented more, and for how long? |
 | Q-rule-change | question | C6 | `s(since_rule_change, by = cur)` | After the reward rule changes, does content move away from the current arm? |
 | joint | joint | C6 | every question's term | What is each effect with every other term in the model? |
-| joint:prev | alternative | joint | `prev_self_arm + prev_other_arm` | Do events repeat or avoid the content of the visit's previous event, and does a main reading move when that is in the model? |
+| joint:prev | joint (an alternative full model; the code's layer is `joint`) | joint | `prev_self_arm + prev_other_arm` | Do events repeat or avoid the content of the visit's previous event, and does a main reading move when that is in the model? |
 
-The base model is C5. Comparisons on held-out events, as in the rate series: each step of the base, each
+The base model is C6. Comparisons on held-out events, as in the rate series: each step of the base, each
 question alone (against its parent), each question adjusted (the joint model with and without its terms), the
 rival reading Q-value against Q-history, and the slow terms (drift, patch switch, rule change) as a group.
 Every model is fitted a second time with `:len` on each role level and each slope (the length-adjusted

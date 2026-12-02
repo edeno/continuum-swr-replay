@@ -5,8 +5,8 @@ follows behavior. They are built in the rate series' form ([rate_series.md](rate
 steps, one model for each question, and one model with every term. The model table, the notation and the
 lead's decisions are in the plan,
 `.claude/docs/plans/regression-convention/phase-6c-content-series.md`; `content_series.MODELS` is the table
-the code runs. No real content fit has been read yet: the validation on simulated outcomes comes first
-(decision C5 of the plan).
+the code runs. The validation on simulated outcomes came first (decision C5 of the plan); the real fits read
+so far are drafts, and no value from them is a reported number.
 
 ## The form
 
@@ -50,7 +50,7 @@ the code runs. No real content fit has been read yet: the validation on simulate
   earlier visit to the arm exists, on the other leaf arms only. The reward-history curve then compares
   rewarded with unrewarded visits among visits that happened; an arm never visited has no earlier visit at
   any lag.
-- Every model is fitted a second time with the event's length (`:len`: the log duration less the median over
+- Every model except C0 and `joint:prev` is fitted a second time with the event's length (`:len`: the log duration less the median over
   the cohort's events of both kinds) on each role level and slope; a reading of that variant is at the median
   duration.
 
@@ -101,7 +101,7 @@ reference; in short:
   its day that the training fit left out is not scored, and is counted with the reason.
 - Gain: the fuller model's score less the smaller model's, per held-out event scored by both; positive when
   the fuller model predicts held-out events better.
-- Readings, as in the rate series: each base step; each question alone against the base; each question with
+- Readings, as in the rate series: each base step; each question alone against its parent (the base; for the uncertainty, the drift model); each question with
   every other term in the model; value against reward history (the rival reading); and groups: the reward
   level and curve together, the slow curves, the alternative model `joint:prev` against `joint`, and the
   length terms `joint:len` against `joint`.
