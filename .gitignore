@@ -214,6 +214,8 @@ paper/figures/**/*.svg
 !paper/figures/figure04/figure04.png
 !paper/figures/figure05/figure05.pdf
 !paper/figures/figure05/figure05.png
+!paper/figures/figure06/figure06.pdf
+!paper/figures/figure06/figure06.png
 !paper/figures/supp_figure01/supp_figure01.pdf
 !paper/figures/supp_figure01/supp_figure01.png
 !paper/figures/supp_figure02/supp_figure02.pdf
@@ -222,6 +224,8 @@ paper/figures/**/*.svg
 !paper/figures/supp_figure03/supp_figure03.png
 !paper/figures/supp_figure04/supp_figure04.pdf
 !paper/figures/supp_figure04/supp_figure04.png
+!paper/figures/supp_figure05/supp_figure05.pdf
+!paper/figures/supp_figure05/supp_figure05.png
 
 # Pickle artifacts (detector models, environments, cached data)
 *.pkl

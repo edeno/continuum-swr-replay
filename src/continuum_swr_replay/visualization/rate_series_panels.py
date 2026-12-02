@@ -145,7 +145,7 @@ LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
 
 #: The marks of a curve, as ``heldout_gain_panels.draw_cumulative_by_animal``
 #: draws an animal's line and the mean (Figure 3g), and the band's alpha, as
-#: Figure 5c's.
+#: Figure 6c's.
 ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.2
 
 #: The ends of the ``gid`` of a panel's mean curves: the curve over the animals

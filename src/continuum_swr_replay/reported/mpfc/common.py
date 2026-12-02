@@ -17,11 +17,11 @@ from continuum_swr_replay.reported.values import (
 
 TAGS = {
     "modulation": Tags(("4.1",)),
-    "figure_5d": Tags(("4.1",), ("5d",)),
-    "units": Tags(("4.1",), ("5c", "5d")),
+    "figure_6d": Tags(("4.1",), ("6d",)),
+    "units": Tags(("4.1",), ("6c", "6d")),
 }
 """Each group of values: every mPFC value answers question 4.1; the groups
-differ in the panels of Figure 5 that show them."""
+differ in the panels of Figure 6 that show them."""
 
 
 CLASS_LABELS = {
