@@ -1651,7 +1651,7 @@ def fit_day(
 
     at_boundary = np.zeros(len(design.blocks), dtype=bool)
     in_null_space = np.zeros(len(design.blocks), dtype=bool)
-    search = "none"
+    search_label = "none"
     in_choice = np.zeros(0, dtype=int)
     grid_cells = np.zeros(0, dtype=int)
     set_aside: dict[int, str] = {}
@@ -1705,9 +1705,9 @@ def fit_day(
             rho = pooled.rho
             at_boundary = np.asarray(pooled.at_boundary, dtype=bool) & ~held
             in_null_space = pooled.in_null_space & ~held
-            search = search_start if start is not None else "grid"
+            search_label = search_start if start is not None else "grid"
             if start is None and pooled.grid_responses.size < pooled.in_choice.size:
-                search = "grid on a subset"
+                search_label = "grid on a subset"
             grid_cells = fitted[pooled.grid_responses]
             in_choice = fitted[pooled.in_choice]
             for i in pooled.set_aside.tolist():
@@ -1752,7 +1752,7 @@ def fit_day(
         at_boundary=at_boundary,
         in_null_space=in_null_space,
         penalty_set=tuple(str(s) for s in penalty_set),
-        search=search,
+        search=search_label,
         in_choice=in_choice,
         grid_cells=grid_cells,
         set_aside=set_aside,
