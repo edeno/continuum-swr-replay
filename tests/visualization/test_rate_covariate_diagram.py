@@ -278,24 +278,34 @@ def test_the_pokes_and_pump_onsets_are_drawn_from_the_dio_table():
     plt.close(fig)
 
 
+def _animal_points(fig: plt.Figure):
+    (points,) = [c for c in _axes(fig, "position").collections
+                 if c.get_gid() == "position|animal"]  # fmt: skip
+    return points
+
+
 def test_the_position_is_the_animals_with_the_track_strip_as_its_key():
-    """The animal's position in magenta, keyed by the linearized track at its
+    """The animal's position as magenta points, one per
+    :data:`POSITION_STEP_S` of time, keyed by the linearized track at its
     left: one segment per arm in the position row's edge order and spacing,
-    on the position row's y limits. No hand-made well numbers, leaders or
-    patch bands remain."""
+    on the position row's y limits. No hand-made well numbers or leaders."""
     stretch = _stretch(*session_rows())
     behavior = session_behavior()
     fig = _draw(stretch, behavior)
     zero = stretch.visits["start_s"].iloc[0]
     lo, hi = diagram.time_window(stretch)
     shown = behavior.position.loc[lo:hi]
-    data = _track_data(fig, "position")
-    (line,) = data["position|animal"]
-    np.testing.assert_allclose(line[:, 0], shown.index - zero)
-    np.testing.assert_allclose(line[:, 1], shown["linear_position"])
-    assert line_color(fig) == diagram.ANIMAL_COLOR
-    assert set(data) == {"position|animal"}
+    kept = diagram.thin_by_time(shown.index.to_numpy(), diagram.POSITION_STEP_S)
+    points = _animal_points(fig)
+    np.testing.assert_allclose(points.get_offsets()[:, 0], shown.index[kept] - zero)
+    np.testing.assert_allclose(
+        points.get_offsets()[:, 1], shown["linear_position"].to_numpy()[kept]
+    )
+    assert 0 < kept.sum() < len(shown)
+    assert matplotlib.colors.same_color(points.get_facecolor()[0], diagram.ANIMAL_COLOR)
+    assert points.get_rasterized()
     ax = _axes(fig, "position")
+    assert len(ax.lines) == 0
     assert ax.get_ylabel() == ""
     (strip,) = [c for c in ax.child_axes if c.get_label() == "a|position|strip"]
     assert strip.get_ylim() == pytest.approx(ax.get_ylim())
@@ -315,10 +325,58 @@ def test_the_position_is_the_animals_with_the_track_strip_as_its_key():
     plt.close(fig)
 
 
-def line_color(fig: plt.Figure) -> str:
-    (line,) = [ln for ln in _axes(fig, "position").lines
-               if ln.get_gid() == "position|animal"]  # fmt: skip
-    return line.get_color()
+def test_thinning_keeps_the_first_sample_of_each_step():
+    time = np.array([0.0, 0.004, 0.011, 0.019, 0.02, 0.05, 0.051])
+    kept = diagram.thin_by_time(time, 0.02)
+    np.testing.assert_array_equal(time[kept], [0.0, 0.02, 0.05])
+
+
+def test_a_jump_between_arms_is_not_joined():
+    """The animal crosses a junction: its linear position jumps from one
+    arm's range to another's. Only points are drawn; no artist spans the
+    gap between the two arms."""
+    stretch = _stretch(*session_rows())
+    behavior = session_behavior()
+    arms = diagram.arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM)
+    low = arms["end_cm"].iloc[0] - 1.0
+    high = arms["start_cm"].iloc[-1] + 1.0
+    position = behavior.position.copy()
+    half = len(position) // 2
+    position.iloc[:half, position.columns.get_loc("linear_position")] = low
+    position.iloc[half:, position.columns.get_loc("linear_position")] = high
+    fig = _draw(stretch, replace(behavior, position=position))
+    ax = _axes(fig, "position")
+    assert len(ax.lines) == 0
+    y = _animal_points(fig).get_offsets()[:, 1]
+    assert not ((y > low + 1e-9) & (y < high - 1e-9)).any()
+    for collection in ax.collections:
+        for path in collection.get_paths():
+            if collection.get_gid() == "position|animal":
+                continue
+            span = np.ptp(path.vertices[:, 1])
+            assert span < high - low
+    plt.close(fig)
+
+
+def test_the_patch_bands_cover_each_arm_in_its_patch_tint():
+    """Each arm's range on the linear axis as a light band in its patch's
+    tint, behind the points, and each patch named at the right."""
+    fig = _draw(_stretch(*session_rows()), session_behavior())
+    ax = _axes(fig, "position")
+    arms = diagram.arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM)
+    bands = {p.get_gid(): p for p in ax.patches if p.get_gid()}
+    for arm in arms.itertuples():
+        band = bands[f"position|arm|{arm.arm}"]
+        y = band.get_path().transformed(band.get_patch_transform()).vertices[:, 1]
+        assert (y.min(), y.max()) == pytest.approx((arm.start_cm, arm.end_cm))
+        assert matplotlib.colors.same_color(
+            band.get_facecolor()[:3], diagram.PATCH_COLORS[arm.patch]
+        )
+        assert band.get_zorder() < _animal_points(fig).get_zorder()
+    names = {t.get_gid(): t.get_text() for t in ax.texts}
+    for patch in (1, 2, 3):
+        assert names[f"position|patch|{patch}"] == f"patch {patch}"
+    plt.close(fig)
 
 
 def test_the_track_map_numbers_each_well_beside_its_node():

@@ -22,7 +22,9 @@ behavior over the same time. The stretch is chosen by stated criteria
 the first that holds the preferred kind of stretch.
 
     a — on one real time axis, from top to bottom: the animal's linearized
-        position on the track (magenta), keyed by the linearized track as a
+        position on the track (magenta points, one per 0.02 s, over each
+        arm's range as a light band in its patch's tint, the patches named
+        at the right), keyed by the linearized track as a
         strip at its left (each arm a segment in its color, the wells and
         junctions circles) and by the 2D track over the session's head
         positions at the panel's left (the arms in the strip's colors, the

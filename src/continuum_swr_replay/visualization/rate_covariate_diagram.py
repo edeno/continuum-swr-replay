@@ -70,6 +70,8 @@ __all__ = [
     "DECODE_COLUMNS",
     "MARGIN_S",
     "N_VISITS",
+    "PATCH_COLORS",
+    "POSITION_STEP_S",
     "SESSION_KEY",
     "Stretch",
     "TRACKS",
@@ -84,6 +86,7 @@ __all__ = [
     "max_in_windows",
     "one_rule_change",
     "stretch_of",
+    "thin_by_time",
     "time_window",
     "visit_table",
 ]
@@ -180,6 +183,13 @@ VISIT_BOX = "0.82"
 SMALL = 6
 #: The animal's position: magenta, the project's convention.
 ANIMAL_COLOR = "magenta"
+#: The position's points: one per step of time (s), and their size (pt^2).
+POSITION_STEP_S = 0.02
+POSITION_POINT_SIZE = 0.6
+#: Each patch's tint behind the position: three light, muted colors that are
+#: not the two event colors, drawn at :data:`PATCH_ALPHA`.
+PATCH_COLORS: dict[int, str] = {1: "#9db4cf", 2: "#a9c7a0", 3: "#d8cc96"}
+PATCH_ALPHA = 0.3
 #: The track keys' size (in): the strip's width and its gap to the position
 #: row; the 2D map's box, from the figure's left at the position row's top,
 #: and how far each well's number stands from its node (pt).
@@ -687,18 +697,50 @@ def _draw_track_map(ax: Axes, behavior: Behavior) -> Axes:
     return track_map
 
 
+def thin_by_time(time: np.ndarray, step: float) -> np.ndarray:
+    """Which samples to keep: the first of each ``step`` of time.
+
+    Parameters
+    ----------
+    time : np.ndarray, shape (n_time,)
+        Increasing sample times (s).
+    step : float
+        The step (s), counted from the first sample.
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_time,)
+    """
+    if time.size == 0:
+        return np.zeros(0, dtype=bool)
+    bins = np.floor((time - time[0]) / step + 1e-9)
+    return np.r_[True, np.diff(bins) > 0]
+
+
 def _draw_position(
     ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float], label: str
 ) -> None:
-    """The animal's linearized position in magenta, keyed by the linearized
-    track as a strip flush to its left (the same edge order, spacing and y
-    limits, no ticks), and by the 2D track with the wells numbered at the
-    panel's left."""
+    """The animal's linearized position as magenta points, one per
+    :data:`POSITION_STEP_S` (a line would join the samples across the gaps
+    between arms), over the arms, each a light band in its patch's tint with
+    each patch named at the right; keyed by the linearized track as a strip
+    flush to its left (the same edge order, spacing and y limits, no ticks),
+    and by the 2D track with the wells numbered at the panel's left."""
     arms = behavior.arms
     top = float(arms["end_cm"].max())
+    for arm in arms.itertuples():
+        ax.axhspan(arm.start_cm, arm.end_cm, color=PATCH_COLORS[arm.patch],
+                   alpha=PATCH_ALPHA, lw=0, zorder=0,
+                   gid=f"position|arm|{arm.arm}")  # fmt: skip
+    for patch, group in arms.groupby("patch"):
+        middle = (group["start_cm"].min() + group["end_cm"].max()) / 2
+        _right_note(ax, middle, f"patch {patch}", gid=f"position|patch|{patch}")
     position = _within(behavior.position, window)
-    ax.plot(position.index.to_numpy() - zero, position["linear_position"].to_numpy(),
-            color=ANIMAL_COLOR, lw=THIN, gid="position|animal")  # fmt: skip
+    time = position.index.to_numpy()
+    kept = thin_by_time(time, POSITION_STEP_S)
+    ax.scatter(time[kept] - zero, position["linear_position"].to_numpy()[kept],
+               s=POSITION_POINT_SIZE, color=ANIMAL_COLOR, lw=0, zorder=2,
+               rasterized=True, gid="position|animal")  # fmt: skip
     _frame(ax, None, 0.0, top, [])
     fig = ax.figure
     box = ax.get_position()
