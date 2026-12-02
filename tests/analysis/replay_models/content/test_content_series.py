@@ -133,6 +133,33 @@ def test_recency_and_never_visited_are_on_the_other_leaf_rows_only():
     assert (rows.groupby(cs.UNIT).size() == 9).all()
 
 
+def test_the_recency_curve_acts_on_the_visited_other_leaf_rows_only():
+    """Decision C11: an arm never visited has no trials since its last visit
+    (its row holds a stand-in); its level is the familiarity curve's (C6), and
+    the recency curve is zero there and on every row that is not another leaf
+    arm."""
+    sessions = _unit(n_visits=80)
+    (rows,) = sessions.values()
+    other = (rows[cs.OTH] == 1).to_numpy()
+    never = (rows[cs.NEVER_X_OTH] == 1).to_numpy()
+    assert never.any()
+    np.testing.assert_array_equal(rows[cs.OTH_VISITED], (other & ~never).astype(float))
+    # a visited other arm is one with a visit 1 back: the familiarity curve's
+    # lag 1 holds the recency curve's level
+    np.testing.assert_array_equal(rows[cs.OTH_VISITED], rows[cs.ARM_VISIT_LAGS[0]])
+    settings = vr.VisitRateSettings()
+    own, _ = cs.unit_rows(sessions, "Q-recency", settings)
+    pooled = pd.concat(list(own.values()), ignore_index=True)
+    design = cs.build_content_design("Q-recency", pooled, settings)
+    (term,) = [
+        t for t in design.terms if t.kind == "smooth" and t.covariate == cs.SINCE_VISIT
+    ]
+    X = design.build(pooled).X[:, term.columns]
+    visited = pooled[cs.OTH_VISITED].to_numpy() == 1
+    assert not X[~visited].any()
+    assert np.abs(X[visited]).max() > 0
+
+
 def test_left_patch_marks_the_leaf_arms_of_the_patch_left():
     # wells 0 (patch 1), 2 (patch 2), 3 (patch 2): visits 1 and 2 left patch 1
     table, pe, visits = _hand_session([(0, 2.0, 0.05, False), (2, 22.0, 0.05, False)])
@@ -389,7 +416,7 @@ def test_the_table_is_the_plans():
         "C6": ("s(log(k), by = V_arm:oth)",),
         "Q-history": ("s(log(k), by = R_arm)",),
         "Q-value": ("value_arm",),
-        "Q-recency": ("s(log(since_visit), by = oth)",),
+        "Q-recency": ("s(log(since_visit), by = visited:oth)",),
         "Q-drift": ("s(trial, by = cur)",),
         "Q-uncertainty": ("uncert_arm",),
         "Q-patch-switch": ("s(since_patch_switch, by = left_patch)",),
@@ -397,7 +424,7 @@ def test_the_table_is_the_plans():
         "joint": (
             "s(log(k), by = R_arm)",
             "value_arm",
-            "s(log(since_visit), by = oth)",
+            "s(log(since_visit), by = visited:oth)",
             "s(trial, by = cur)",
             "uncert_arm",
             "s(since_patch_switch, by = left_patch)",
@@ -839,7 +866,7 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
         )
     assert familiar["rows"].is_monotonic_decreasing
     recency = css.recency_curves(fit, seed=0)
-    visited = rows[(rows[cs.OTH] == 1) & (rows[cs.NEVER_X_OTH] == 0)]
+    visited = rows[rows[cs.OTH_VISITED] == 1]
     assert recency["rows"].sum() == len(visited)
     switch = css.count_effect_curves(fit, cs.SINCE_PATCH_SWITCH, seed=0)
     applies = rows[rows[cs.PATCH_SWITCH_APPLIES] == 1]

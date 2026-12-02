@@ -229,7 +229,8 @@ def _familiarity(lag: np.ndarray) -> np.ndarray:
 
 
 def _recency(trials: np.ndarray) -> np.ndarray:
-    """Over the trials since another leaf arm's last visit: a rise to 0.3."""
+    """Over the trials since another leaf arm's last visit, on the visited
+    other leaf arms only (decision C11): a rise to 0.3."""
     return MODERATE * (1.0 - np.exp(-(np.asarray(trials, dtype=float) - 1.0) / 10.0))
 
 
@@ -398,8 +399,9 @@ _CENTERED: dict[str, tuple[str, Callable[[pd.DataFrame], np.ndarray], Callable]]
         lambda r: r[cs.TRIAL].to_numpy(dtype=float),
         _curve_of(cs.DRIFT_KEY),
     ),
+    # the visited other leaf arms only (decision C11)
     cs.RECENCY_KEY: (
-        cs.OTH,
+        cs.OTH_VISITED,
         lambda r: np.exp(r[cs.SINCE_VISIT].to_numpy(dtype=float)),
         _curve_of(cs.RECENCY_KEY),
     ),
@@ -748,14 +750,17 @@ def _unit_truth(
         return _mean_where(rows, _CENTERED[name][0], _centered(name, rows, context))
 
     on_cur = sum(remainder(n) for n in ("arrival", "leaving", cs.DRIFT_KEY))
-    on_oth = remainder(cs.RECENCY_KEY)
+    # the recency curve's remainder is a level of the visited other arms:
+    # the familiarity curve holds it at lag 1 (every visited arm has a visit
+    # 1 back, a never-visited arm none), not the role levels
+    on_visited = remainder(cs.RECENCY_KEY)
     values: dict[str, dict[str, float]] = {}
     role = rows[cs.ROLE].to_numpy()
     day_of = rows["session_date"].astype(str).to_numpy()
     length = rows[cs.LEN].to_numpy(dtype=float)
     unit_of = rows[cs.UNIT].to_numpy()
     for name in ROLE_LEVELS:
-        remainder_of_role = (on_cur if name == "current" else 0.0) - on_oth
+        remainder_of_role = on_cur if name == "current" else 0.0
         slope = LENGTH_SLOPES[context.kind][name]
         # the days whose copy of the level the fit keeps (the support rule:
         # MIN_UNITS events with a row of the role; all days when none is)
@@ -871,6 +876,7 @@ def _unit_truth(
         if cs.FAMILIARITY_KEY in planted
         else np.zeros(lags.size)
     )
+    familiar = familiar + np.where(lags == 1.0, on_visited, 0.0)
     add("familiarity_curves", "lag", familiar, lags)
     add("lag_curves", "lag", history, lags)
     grid = np.asarray(css.RECENCY_GRID, dtype=float)
@@ -878,7 +884,7 @@ def _unit_truth(
     if cs.RECENCY_KEY in planted:
         curve = _curve_of(cs.RECENCY_KEY)
         recency = curve(grid) - _mean_where(
-            rows, cs.OTH, curve(_CENTERED[cs.RECENCY_KEY][1](rows))
+            rows, cs.OTH_VISITED, curve(_CENTERED[cs.RECENCY_KEY][1](rows))
         )
     add("recency_curves", "trials_since_last_visit", recency, grid)
     counts = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
@@ -921,8 +927,7 @@ def truth_table(
       row of the role (every day when no day has them).
       A day's value is the planted level plus the day's deviation, plus the
       unit's mean of the centered curves on the current row (for
-      ``role_current``) less the unit's mean of the recency curve on the
-      other-leaf rows (the parts of the level that the model's curves,
+      ``role_current``; the part of the level that the model's curves,
       centered over the unit, do not hold; zero at the animal unit); and,
       for the models without the length terms (``variant`` "unadjusted"),
       plus the role's length slope times the mean ``len`` of the day's rows
@@ -951,7 +956,12 @@ def truth_table(
       each lag, the step from an omission to a reward ``k`` visits back.
     - ``familiarity_curves`` (name ``lag``): the planted familiarity curve at
       each lag, on another leaf arm the step from no visit ``k`` back to one
-      (not centered, as the model's lag curve is not).
+      (not centered, as the model's lag curve is not); at lag 1 plus the
+      unit's mean of the planted recency curve (centered over the animal's
+      visited other-leaf rows) over the unit's visited other-leaf rows, a
+      level of the visited arms that the model's recency curve, centered
+      over the unit, does not hold and the familiarity curve's lag 1 does
+      (zero at the animal unit; decision C11).
     - ``count_effect_curves`` (name the count column): the level plus the
       curve, the planted curve itself, at each count.
     - ``day_levels`` (name the role estimand; ``session_date`` the day), for

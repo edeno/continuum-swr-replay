@@ -123,10 +123,16 @@ The arm-level covariates:
   (``log``, clipped to 1 to 200 trials) and whether it
   was never visited in the session, on the other-leaf rows only (decided:
   Phase 6a, option B); ``never`` is read by no model term. An arm never
-  visited so far still has a ``since_visit``: the log of the censored count
-  (the port experiences so far plus one, as the event-arm table sets it), and
-  the recency curve is fitted on those rows too; the recency counts
-  (:func:`axis_counts`) count the visited arms only;
+  visited so far still has a ``since_visit`` on its row: the log of the
+  censored count (the port experiences so far plus one, as the event-arm
+  table sets it), a stand-in that no model reads;
+- ``oth_visited``: 1 on the other-leaf rows of an arm visited before in the
+  session (``oth`` times ``1 - never``; the same rows as ``V_arm`` at lag 1),
+  the ``by`` of the recency curve: the lead's decision C11 (2026-12-02), the
+  recency curve acts on the visited other leaf arms only. On every other row
+  the curve is zero, whatever ``since_visit`` holds there; a never-visited
+  arm's level is the familiarity curve's (C6, every ``V_arm`` 0), and the
+  recency counts (:func:`axis_counts`) count the visited arms only;
 - ``len``: the log event duration less the median log duration over the
   cohort's events of both kinds (``L0``).
 
@@ -261,6 +267,7 @@ __all__ = [
     "previous_event_shares",
     "leave_out_not_at_risk",
     "NOT_AT_RISK_LEFT_OUT",
+    "OTH_VISITED",
     "event_columns",
     "unit_rows",
     "with_previous_events",
@@ -308,13 +315,18 @@ VALUE_ARM = "reward_belief_mean_candidate_arm_preoutcome"
 UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
 #: The trials since the arm's well was last visited, on ``log``, clipped
 #: (other-leaf rows; 0 elsewhere). An arm never visited so far carries the
-#: log of the censored count (the port experiences so far plus one), and the
-#: recency curve is fitted on its rows as on the others.
+#: log of the censored count (the port experiences so far plus one), a
+#: stand-in the recency curve does not read (its ``by``, :data:`OTH_VISITED`,
+#: is 0 there).
 SINCE_VISIT = "log_trials_since_last_visit"
 #: Never visited so far in the session, on the other-leaf rows (no model
-#: term reads it: the familiarity curve carries an arm never visited; the
-#: recency curve's counts read it, to count the visited arms only).
+#: term reads it: the familiarity curve carries an arm never visited;
+#: :data:`OTH_VISITED` is made from it).
 NEVER_X_OTH = "never_visited_x_oth"
+#: 1 on the other-leaf rows of an arm visited before in the session
+#: (:data:`OTH` times ``1 -`` :data:`NEVER_X_OTH`): the rows the recency curve
+#: acts on (decision C11).
+OTH_VISITED = "oth_visited"
 #: ``log(duration) - L0``.
 LEN = "len"
 #: The event's start and end (s, the session's clock).
@@ -374,7 +386,7 @@ LEAVING_KEY = "s(t_leave, by = cur)"
 FAMILIARITY_KEY = "s(log(k), by = V_arm:oth)"
 HISTORY_KEY = "s(log(k), by = R_arm)"
 VALUE_KEY = "value_arm"
-RECENCY_KEY = "s(log(since_visit), by = oth)"
+RECENCY_KEY = "s(log(since_visit), by = visited:oth)"
 DRIFT_KEY = "s(trial, by = cur)"
 UNCERTAINTY_KEY = "uncert_arm"
 PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
@@ -554,14 +566,14 @@ TERMS: dict[str, sf.TermDefinition] = {
         sf.TermDefinition(
             RECENCY_KEY,
             "a curve over log trials since the arm's well was last visited, on "
-            "the other-leaf rows",
-            reads=(SINCE_VISIT, OTH),
+            "the other-leaf rows of the arms visited before (decision C11)",
+            reads=(SINCE_VISIT, OTH_VISITED),
             build=lambda settings: [
                 Smooth(
                     SINCE_VISIT,
                     *_RECENCY_BASIS,
                     _START,
-                    by=_indicator(OTH),
+                    by=_indicator(OTH_VISITED),
                     levels=(1,),
                 )
             ],
@@ -1410,6 +1422,7 @@ def content_rows(
     rows[SINCE_VISIT] = np.where(is_role[REFERENCE_ROLE], np.log(recency), 0.0)
     never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
     rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
+    rows[OTH_VISITED] = rows[OTH] * (1.0 - rows[NEVER_X_OTH])
     for column in ARM_VISIT_LAGS:
         rows[column] = np.where(is_role[REFERENCE_ROLE], rows[column], 0.0)
 
@@ -1857,8 +1870,8 @@ def _unit_keys(
 
 #: The points of the recency curve (trials since the arm's last visit): a
 #: visited other-leaf arm is at least 3 trials since its last visit (the
-#: current arm is 1, the previous arm 2); only a never-visited arm's censored
-#: count can be 2.
+#: current arm is 1, the previous arm 2), so the cell of 2 holds no row the
+#: curve acts on (only a never-visited arm's stand-in can be 2; decision C11).
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
 
 #: The key of the counts along the curves' axes in a record's
@@ -1955,8 +1968,8 @@ def axis_counts(
     familiarity curve (axis ``"familiarity_lag"``) the other-leaf rows whose
     arm has a visit ``k`` back (``V_arm`` at ``k`` 1); the recency
     grid's (:data:`RECENCY_GRID`, edges half way between points on the log
-    axis) on the other-leaf rows of an arm visited before (a never-visited
-    arm's rows, which the recency curve is fitted on too, are not counted);
+    axis) on the other-leaf rows of an arm visited before (:data:`OTH_VISITED`,
+    the rows the recency curve acts on);
     a count's
     (``series_form.COUNT_GRID``) on the rows where its curve applies.
 
@@ -2010,12 +2023,9 @@ def axis_counts(
         points = np.asarray(RECENCY_GRID, dtype=float)
         middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
         edges = np.r_[1.0, middle, np.inf]
-        visited = [
-            part[(part[OTH] == 1) & (part[NEVER_X_OTH] == 0)] for part in sessions
-        ]
         out["trials_since_last_visit"] = _cells(
-            visited,
-            None,
+            sessions,
+            OTH_VISITED,
             lambda r: np.exp(r[SINCE_VISIT].to_numpy(dtype=float)),
             points,
             edges,

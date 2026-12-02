@@ -442,3 +442,19 @@ def test_a_missing_value_slope_shows_on_the_value_axis_only_without_its_term(
     with_term = value_cells("Q-value")
     assert with_term["in_model"].all()
     assert with_term["standardized"].abs().max() < cc.sf.RESIDUAL_BAND + 1.0
+
+
+def test_the_recency_axis_is_on_the_visited_other_leaf_rows(unit_rows):
+    """Decision C11: the recency curve acts on the visited other leaf arms
+    only, so its axis has their cells and no cell of a never-visited arm
+    (that arm's level is the familiarity curve's, read on the axis of the
+    earlier visits, whose cell 0 holds it)."""
+    axes = {a.name: a for a in cc.residual_axes(unit_rows, {cs.RECENCY_KEY}, SETTINGS)}
+    recency = axes["trials_since_last_visit"]
+    visited = unit_rows[cs.OTH_VISITED].to_numpy() == 1
+    np.testing.assert_array_equal(recency.applies, visited)
+    assert recency.in_model and (recency.codes[visited] >= 0).all()
+    assert "never" not in [label for label, *_ in recency.labels]
+    earlier = axes["earlier_visits"]
+    never = unit_rows[cs.NEVER_X_OTH].to_numpy() == 1
+    assert never.any() and (earlier.codes[never] == 0).all()

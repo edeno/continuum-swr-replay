@@ -381,24 +381,51 @@ def test_a_days_role_level_holds_its_deviation_and_its_curves_remainders(cohort)
     rows = [r for k, r in sessions.items() if k[1] == day]
     parts = [sim.term_values(r, scenario, context) for r in rows]
     cur = np.concatenate([r[cs.CUR].to_numpy() == 1 for r in rows])
-    oth = np.concatenate([r[cs.OTH].to_numpy() == 1 for r in rows])
+    visited = np.concatenate([r[cs.OTH_VISITED].to_numpy() == 1 for r in rows])
 
     def joined(name):
         return np.concatenate([p[name] for p in parts])
 
     on_cur = sum(joined(n)[cur].mean() for n in ("arrival", "leaving", cs.DRIFT_KEY))
-    on_oth = joined(cs.RECENCY_KEY)[oth].mean()
-    assert abs(on_cur) > 1e-3 and abs(on_oth) > 1e-4  # the test can fail
+    on_visited = joined(cs.RECENCY_KEY)[visited].mean()
+    assert abs(on_cur) > 1e-3 and abs(on_visited) > 1e-4  # the test can fail
     deviation = context.day_deviation[day]
     of_day = truth[(truth["fit_by"] == "day") & (truth["session_date"] == day)]
     np.testing.assert_allclose(
         _value(of_day, "role_current", fit_by="day"),
-        sim.ROLE_LEVELS["current"] + deviation["current"] + on_cur - on_oth,
+        sim.ROLE_LEVELS["current"] + deviation["current"] + on_cur,
     )
     np.testing.assert_allclose(
         _value(of_day, "role_previous", fit_by="day"),
-        sim.ROLE_LEVELS["previous"] + deviation["previous"] - on_oth,
+        sim.ROLE_LEVELS["previous"] + deviation["previous"],
     )
+    # the recency curve's remainder is a level of the visited other arms,
+    # which the familiarity curve holds at lag 1 (every visited arm has a
+    # visit 1 back, a never-visited arm none; decision C11)
+    familiar = of_day[of_day["reading"] == "familiarity_curves"].set_index("point")
+    planted = sim.EFFECTS[cs.FAMILIARITY_KEY](familiar.index.to_numpy())
+    np.testing.assert_allclose(
+        familiar["truth"].to_numpy() - planted,
+        np.where(familiar.index == 1.0, on_visited, 0.0),
+    )
+
+
+def test_the_recency_curve_is_planted_on_the_visited_other_leaf_rows_only(cohort):
+    sessions = cohort.kind_rows("No SWR")
+    scenario = sim.SCENARIOS["recency_only"]
+    context = sim.animal_context(sessions, seed=0)
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
+    visited = pooled[cs.OTH_VISITED].to_numpy() == 1
+    planted = np.concatenate(
+        [
+            sim.term_values(r, scenario, context)[cs.RECENCY_KEY]
+            for r in sessions.values()
+        ]
+    )
+    assert not planted[~visited].any()
+    # centered over the animal's visited other-leaf rows
+    np.testing.assert_allclose(planted[visited].mean(), 0.0, atol=1e-12)
+    assert planted[visited].std() > 0.01
 
 
 # --- Recovery of each planted question term on a small unit --------------------
