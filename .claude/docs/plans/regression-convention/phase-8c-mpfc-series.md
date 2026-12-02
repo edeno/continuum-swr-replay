@@ -1,0 +1,140 @@
+# Phase 8c — The mPFC series (the mPFC unit models in the rate and content series' form)
+
+[← back to PLAN.md](PLAN.md) · [the handoff](phase-8-mpfc-handoff.md) · [the earlier plan](phase-8-mpfc.md) ·
+[the rate series](phase-5c-rate-series.md) · [the content series](phase-6c-content-series.md)
+
+Branch `mpfc-series` (worktree `/cumulus/edeno/continuum-swr-replay-mpfc-series`), made from `content-series`
+612f8a39 on 2026-12-02. Nothing of it is in master. No merge into master without the lead's explicit yes.
+
+The process (the lead, 2026-12-02 07:34 PST): understand; decide with the lead; build as a third family on the
+shared code; simulate; validate and show the lead before any real fit is read; a first real fit as a draft from
+a frozen copy of the code; check the real fit (goodness of fit, the cross-validated comparison, model-free
+observed quantities); figure, supplement and reported values; an independent review; then ask about master.
+
+## The lead's decisions (their words quoted; times PST)
+
+| Id | Decision | Words |
+| --- | --- | --- |
+| M1 | An SWR event and a No SWR event are those of the rate and content models (non-local events that start inside a well visit, split by SWR overlap). Beside the models of the two kinds: a comparison model that has only the SWR events as the LFP detects them, and one model that has both, so that the non-local events are read with the LFP's SWRs controlled for | 2026-12-02 07:55: "a SWR event and a non-swr event should be consistent with the content and rate models. But we also wanted to compare against a model that only had swr events as detected by the lfp and also in one model control for this as well. Does that make sense?" |
+| M2 | One fit per cell per recording day (over the day's epochs, each epoch with its own baseline), on the condition that it is the same cell: the day's epochs were sorted together. To be checked | 2026-12-02 08:07: "one fit per cell per recording day is fine if we know it is the same cell (if it was sorted together). We should check" |
+| M3 | A kernel's smoothness is chosen by REML pooled over the cells of a day | 2026-12-02 08:07: "kernel smoothness can be by reml pooled over the day" |
+| M4 | What the base should control for is not settled, so every event model is fitted on two bases: the session term only, and the visit base the author proposed (session, time since arrival, reward and its curve, time until leaving, well). Both sets are read side by side | 2026-12-02 08:12: "I'm not sure about the base model or what we should control for there. We could probably fit just the session term for one set and the base you suggested for another" |
+| M5 | The "depends on" questions asked now: the event's content on the current arm, the event's length, reward on this visit. The value and the uncertainty of the represented arm, and the place in a burst, wait until the content model is settled. (Ripple power was offered as optional and not taken up: not built unless the lead asks) | 2026-12-02 08:13: "yeah agree on the question 3 of 4 decisions, we should wait for the content model to be settled." |
+| M6 | The cell's own spike history is the last step of the visit base: B6 = B5 + `s(lag, by = own_spikes)`, built as a block of its own for each cell on the shared fitter (not nemos). Read as proposed: the event models on the session base and on the full base with the history; Q-kinds once more on the visit terms without the history (B5), to say which of the two moves a kernel | 2026-12-02 08:13: "It does seem like we should control for self history in the base model?"; 08:20: "I thought nemos had a way of doing everything together?"; 08:23, to the proposal (B6 as the last base step, a per-cell block on our fitter, nemos at most as an independent check that would be asked for first): "ok" |
+
+| M7 | Of the older design: the proposal table below is accepted with these answers on the four pieces that have no replacement. Deferred, not removed (their code and stored outputs stay, unread): the marked family's event strength, ripple power and MUA rate; the stop context's next patch switch. Theta-phase modulation is useful and is computed. The marked kernels' code is kept, it may be useful later | 2026-12-02 08:24: "lets defer on 1 and 2 for now / the theta phase modulation is useful, so compute it / marked kernels, may be useful later" |
+
+**The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
+come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
+`sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
+MountainSort4 ran once over the day's sleep and run epochs together, so a unit is one cluster for the whole
+day. Two things follow for the build: (a) the loader returns a plain list of units per day and
+`filter_spike_times` drops a unit with no spike in an epoch, so a unit's place in an EPOCH's list is not its
+identity (the present bundles hold 509 to 511 units in the epochs of one day): the day fit must carry the
+unit's place in the DAY's list; (b) sorted together means one cluster, not a guarantee against drift over the
+day: each epoch's own baseline takes a change of rate, and the goodness-of-fit stage looks at the response
+by epoch.
+
+**The author's readings (NOT the lead's words):**
+
+- R1 (of M1; told to the lead 2026-12-02 07:57). "SWR events as detected by the LFP": every SWR of the SWR
+  detector that starts inside a well visit while the animal is still, whether or not it overlaps a non-local
+  event, aligned to the SWR's own start. The comparison model has the base and that kernel only (what a study
+  without a decoder would fit); it is compared with the model of the two kinds on held-out data. The control
+  model has that kernel and the kernels of the non-local events. In the control model the kernel of a non-local
+  event with an SWR reads what the non-local event adds to (or how its timing differs from) the response to
+  the SWR it overlaps, because both kernels are active near the same times; the kernel of a No SWR event reads
+  its response with any nearby SWR's response taken out. The two alignments differ (a non-local event's start
+  is not its SWR's start), so the two kernels are not the same column; how well they are told apart is a
+  question for the simulation.
+- The long-stay treatment (a limit at 20 s after arrival or not) follows the decision the lead makes for the
+  rate and content models.
+
+## What is kept of the older design (the table shown to the lead 2026-12-02 08:23; M7)
+
+| Older piece | In the series |
+| --- | --- |
+| Matched-control null (1,000 redraws, a p per unit) | retired as the test; the matched windows stay as the model-free quantity (observed firing around events against matched windows, with counts) |
+| Fraction of units called at p < 0.05 | a cell responds when its kernel's simultaneous band excludes zero; the validation measures how often that happens with nothing planted; reduced cell, day, animal |
+| Best model per unit | the held-out gains of the comparisons, per cell and over the animals |
+| Timing (peak, half-max onset) | peak time and sign as readings of the kernels, with intervals; the half-max onset (a declared threshold) retired |
+| SWR without replay | Q-lfp-only |
+| Marked family: content, duration | Q-content, Q-length |
+| Stop context: reward | Q-reward |
+| The batched ridge fitter (sigma 3), blocked folds, the stop cohort, the statsmodels backend | removed in the phase that replaces each; folds are the shared harness's blocks of 5 visits |
+| Rate cutoff (1 Hz) | a setting of the final summary, default none |
+| Marked family: event strength, ripple power, MUA rate; stop context: next patch switch | deferred (M7): kept on disk and in code, unread |
+| Theta-phase modulation during running | kept and computed (M7); where it is read is the author's to propose |
+| Marked kernels runner | code kept (M7) |
+
+The lead did not object to a row of the table; "accepted" for the rows M7 does not name is the author's reading.
+
+## Notation
+
+One fit per cell and recording day (M2), Poisson with a log link, on the in-visit immobile bins of the day's
+epochs. `n_spikes`: the cell's spikes in a bin. Smoothness of every curve by REML pooled over the cells of the
+day (M3); each cell keeps its own coefficients. A simple coefficient that is read has the weak penalty.
+
+| Name | Meaning |
+| --- | --- |
+| `session` | a baseline for each epoch of the day |
+| `t_arr`, `t_leave`, `rew`, `well` | the visit's covariates, as in the rate series |
+| `lag` | time from an event's start, -250 to +250 ms |
+| `s(lag, by = E_x)` | a kernel: the bin's term is the sum of the curve over the events of set `x` near it |
+| `E_nonlocal`, `E_swr`, `E_noswr` | the rate and content events: all, with an SWR, without one (M1) |
+| `E_lfp` | every SWR of the LFP detector that starts in a well visit while the animal is still, at its own start (M1, R1) |
+| `E_lfp_only` | the SWRs of `E_lfp` that overlap no non-local event |
+| `E_x:m` | the same kernel weighted by a centered property `m` of each event |
+| `cur`, `len`, `rew` (as a weight) | the event's share of content on the current arm; its log duration; reward on this visit at its start |
+| `own_spikes` | the cell's own spikes before the bin (lags to about 150 ms) |
+
+## The models
+
+```r
+gam(n_spikes ~ <terms>, family = poisson)      # per cell and day
+```
+
+| Model | Layer | Parent | Adds | Question |
+| --- | --- | --- | --- | --- |
+| B0 | base | - | `session` | How much does the cell fire in each epoch? |
+| B1 | base | B0 | `s(t_arr)` | Does its firing change over a visit? |
+| B2 | base | B1 | `rew` | Is it different after a reward? |
+| B3 | base | B2 | `s(t_arr, by = rew)` | Does the reward effect change with time since arrival? |
+| B4 | base | B3 | `s(t_leave)` | Does it change before leaving? |
+| B5 | base | B4 | `well` | Does it differ between the wells? |
+| B6 | base | B5 | `s(lag, by = own_spikes)` | Does it depend on the cell's own recent spikes? (M6) |
+| Q-event | question | base | `s(lag, by = E_nonlocal)` | Does activity change around a non-local event? |
+| Q-kinds | question | base | `s(lag, by = E_swr) + s(lag, by = E_noswr)` | Do the two kinds differ? |
+| Q-lfp | question | base | `s(lag, by = E_lfp)` | The comparison: only the SWRs the LFP detects (M1) |
+| Q-control | question | Q-lfp | `s(lag, by = E_noswr)` | The control: a No SWR event with every LFP SWR in the model (M1) |
+| Q-lfp-only | question | Q-kinds | `s(lag, by = E_lfp_only)` | Does an SWR with no non-local event change activity? |
+| Q-content | question | Q-kinds | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur)` | Does the response depend on whether the event represents the current arm? (M5) |
+| Q-length | question | Q-kinds | `s(lag, by = E_swr:len) + s(lag, by = E_noswr:len)` | Does it depend on the event's length? (M5) |
+| Q-reward | question | Q-kinds | `s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | Does it depend on reward on this visit? (M5) |
+| joint | joint | Q-kinds | `s(lag, by = E_lfp_only)` and the terms of Q-content, Q-length, Q-reward | What is each with every other term in the model? |
+
+Every question model and the joint model are fitted on two bases (M4, M6): `session` only (B0), and the full
+base (B6). Q-kinds is fitted once more on B5 (the visit terms without the own history).
+
+Comparisons on held-out data (the shared harness, blocks of 5 visits): each base step; Q-event against its
+base; Q-kinds against Q-event; Q-control against Q-lfp (the gain of the No SWR kernel with the LFP's SWRs in
+the model); Q-kinds against Q-lfp as rivals; each "depends on" term alone and with every other term.
+
+No model holds two kernels on the same events: Q-control's two sets are disjoint by definition, and the joint
+model's three sets are disjoint.
+
+**Differences from the rate and content series, with their reasons (told to the lead 2026-12-02 08:10):** the
+two kinds are terms of one model, since here they are covariates and the outcome is the cell's spikes; the
+fit is per cell and day, with no animal fit (a cell exists on one day); a kernel covers time before the
+event's start, so it describes activity around an event (the status of the time-until-leaving curve).
+
+**The author's choices (NOT the lead's words):** 2 ms bins (the present analysis's); the kernel's range of
+250 ms each side and its basis; the own-history range of about 150 ms on a log-lag axis held at zero at its far
+end (the rate history's form); the weak penalty's width; the names of the two sets.
+
+## Open
+
+- Where the theta-phase modulation is read (M7).
+- Ripple power, event strength and MUA rate as weights; the next patch switch; value and uncertainty of the
+  represented arm; the place in a burst: after the content model is settled (M5, M7).
+- The long-stay treatment: the lead's decision for the rate and content models applies here.
