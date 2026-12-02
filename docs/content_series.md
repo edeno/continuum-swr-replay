@@ -77,6 +77,31 @@ overlapping group planted alone (`familiarity_only`, `recency_only`, `patch_swit
 estimate less truth, coverage of intervals and of whole curves, how often a term with nothing planted is
 called an effect, and how often one member of the group is taken for another.
 
+## The held-out comparison
+
+The comparison of models on events they did not see (`assess_content_series.py heldout`, then
+`heldout_summary`) uses the harness of the rate series: the folds, the loop over folds, the rule for a gain
+and its reasons, and the summaries are `analysis/replay_models/series_comparison.py`, shared by both
+families; `content/content_series_comparison.py` is the content series' part. Its module docstring is the
+reference; in short:
+
+- Folds: 5 folds of blocks of 5 visits within a session, over the visits that have an event of the kind; every
+  event of a visit is in one fold.
+- Fit: each compared model on the training events of the unit, the curve penalties held at the full fit's
+  values (or chosen again with `--penalties reml`).
+- Score: for a held-out event, the sum over its nine arms of the observed share times the log of the fitted
+  share (the series' one-draw likelihood). An event that reads an arm level of its session or a role level of
+  its day that the training fit left out is not scored, and is counted with the reason.
+- Gain: the fuller model's score less the smaller model's, per held-out event scored by both; positive when
+  the fuller model predicts held-out events better.
+- Readings, as in the rate series: each base step; each question alone against the base; each question with
+  every other term in the model; value against reward history (the rival reading); and groups: the reward
+  level and curve together, the slow curves, the alternative model `joint:prev` against `joint`, and the
+  length terms `joint:len` against `joint`.
+- As the rate series' check on simulated data showed, a question tested alone can show a small gain when it
+  resembles a term that is really there; claims rest on the readings with every other term in the model and
+  on the rival reading.
+
 ## Goodness of fit
 
 Each stored fit of the base model and of the model with every term is checked at each unit

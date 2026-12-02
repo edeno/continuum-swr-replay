@@ -1450,7 +1450,7 @@ Build trial-level reward-belief uncertainty/replay-content results.
 
 ### `scripts/replay_models/content/assess_content_series.py`
 
-Assess the stored fits of a content series run: the goodness-of-fit checks.
+Assess the stored fits of a content series run: the held-out comparison and the goodness-of-fit checks.
 
 `checks_piece`, `checks_summary_piece`, `main`
 
@@ -1512,13 +1512,13 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``), and the content series runner's (``scripts/replay_models/content/``) with them: a plan names its family (:data:`FAMILIES`), which sets its stages, its models, its simulated scenarios and its root; everything else is the same code.
 
-`Response`, `require_response_allowed`, `simulated_cohort`, `truth_path`, `models_of`, `Family`, `Plan`, `analyzed_sessions`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `summarize_checks`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `units_table`, `gathered`, `summaries`, `run_stage`, `manifest`, `heldout_tag`, `plan_parser`, `make_plan`, `run_admin`, `stage_parser`, `add_heldout_arguments`, `require_planned_models`, `start_stage`, `exit_on_failure`
+`Response`, `require_response_allowed`, `simulated_cohort`, `truth_path`, `models_of`, `Family`, `Plan`, `analyzed_sessions`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `summarize_checks`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `units_table`, `gathered`, `summaries`, `run_stage`, `manifest`, `heldout_tag`, `plan_parser`, `make_plan`, `run_admin`, `stage_parser`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fits`, `heldout_piece`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `exit_on_failure`
 
 ### `scripts/replay_models/rate/assess_rate_series.py`
 
 Assess the stored fits of a rate series run: the held-out comparison and the goodness-of-fit checks.
 
-`heldout_settings`, `full_fits`, `heldout_piece`, `heldout_summary_piece`, `checks_piece`, `checks_summary_piece`, `main`
+`heldout_settings`, `checks_piece`, `checks_summary_piece`, `main`
 
 ### `scripts/replay_models/rate/check_visit_covariate_collinearity.py`
 
@@ -1578,13 +1578,19 @@ The events a content ladder is fit on, and where the others went.
 
 The content series: which arms a non-local event represents, one model for each question.
 
-`ContentModel`, `length_adjusted`, `previous_event_adjusted`, `model_terms`, `refuse_event_level_columns`, `build_content_design`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `reference_log_duration`, `within_event_deviation`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
+`ContentModel`, `length_adjusted`, `previous_event_adjusted`, `model_terms`, `refuse_event_level_columns`, `build_content_design`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `reference_log_duration`, `within_event_deviation`, `event_columns`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_checks.py`
 
 The goodness-of-fit checks of a fitted model of the content series.
 
 `fitted_rows`, `clustered_ratio`, `CellAxis`, `residual_axes`, `cell_differences`, `calibration`, `dispersion`, `event_dependence`, `pair_class`, `arm_dependence`, `ContentChecks`, `content_checks`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/content_series_comparison.py`
+
+The held-out log likelihood of the models of the content series, and the gains.
+
+`compared_models`, `event_folds`, `score_events`, `terms_left_out`, `heldout_scores`, `heldout_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_noise.py`
 
@@ -1722,7 +1728,7 @@ Plain rates of each kind: events per at-risk second inside the well visits.
 
 The held-out log likelihood of the models of the rate series, and the gains.
 
-`Comparison`, `compared_models`, `HeldoutSettings`, `visit_folds`, `session_folds`, `score_rows`, `heldout_rows`, `fold_fit`, `fold_rows`, `heldout_scores`, `terms_left_out`, `heldout_gains`, `gain_summary`, `day_spread`
+`compared_models`, `score_rows`, `heldout_rows`, `terms_left_out`, `session_folds`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
 
@@ -1789,6 +1795,12 @@ The visit rate series' scenario list for the simulation engine: step B2.
 The visit rate series' curves and values, per unit of the fit and over units.
 
 `axis_count_table`, `unit_estimands`, `clock_curves`, `drift_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
+
+### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
+
+The held-out comparison of a series' models: one harness for every family.
+
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`, `day_spread`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 

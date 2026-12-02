@@ -510,6 +510,10 @@ are counts and correlations of the design, not results.
 
 ## The held-out comparison
 
+The harness (the folds, the loop over folds, the rule for a gain, the summaries) is
+`analysis/replay_models/series_comparison.py`, shared with the content series;
+`rate/rate_series_comparison.py` is the rate series' part (`RATE`).
+
 `analysis/replay_models/rate/rate_series_comparison.py` gives each model's held-out log likelihood in
 each unit (an animal or a day) and kind, and from it the gains a reader needs to judge each term
 (`COMPARISONS`). A gain is the larger model's held-out log likelihood less the smaller model's: a
