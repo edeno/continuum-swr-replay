@@ -378,7 +378,8 @@ classes' rates add up exactly to the observed rate of [Plain rates](#plain-rates
 an event is matched to no bin or twice, or when a cell's content differs from its event count). Two
 groupings: the current arm against everything else, and the six classes of
 `content/plain_shares.arm_classes`. The shares are the content series' (the two families analyze the same
-events).
+events). The content run's `rates` stage stores them
+([content_series.md](content_series.md)); Figure 5 c and Figure S5 b draw them.
 
 ## The drop before leaving that the event rule gives
 

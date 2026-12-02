@@ -67,6 +67,12 @@ so far are drafts, and no value from them is a reported number.
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
 
+The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figure 5 draws with nothing
+fitted: the observed shares by class of arm over the two clocks and over the event's length
+(`plain_shares.observed_shares`) and the content-weighted rates (`rate/content_weighted_rates`, on the rate
+series' at-risk bins, which the stage reads from the rate tables the plan records); `summarize` adds their
+summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (a draft run today).
+
 The planned sessions are the epochs the register analyzes (read from the register, no database). The plan's
 `source` lists the analyzed epochs with no row in the event-arm table (`analyzed_epochs_without_event_arm_rows`),
 and each cohort piece lists, per kind, the sessions with no event of that kind (`sessions_without_events`); a
