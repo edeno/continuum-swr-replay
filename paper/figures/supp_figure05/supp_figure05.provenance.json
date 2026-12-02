@@ -1,46 +1,74 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "f1c1e4abd981",
+  "git_commit": "58625bc58380",
   "rate_series_run": "real-draft4__response-real",
   "stretch": {
     "animal": "chimi",
-    "session_date": "20200216",
-    "epoch": "02_r1",
+    "session_date": "20200221",
+    "epoch": "04_r2",
     "well_visit_ids": [
-      95,
-      96,
-      97,
-      98,
-      99,
-      100,
-      101,
-      102,
-      103,
-      104,
-      105,
-      106
+      77,
+      78,
+      79,
+      80,
+      81
     ],
     "visit_indices": [
-      95,
-      96,
-      97,
-      98,
-      99,
-      100,
-      101,
-      102,
-      103,
-      104,
-      105,
-      106
+      77,
+      78,
+      79,
+      80,
+      81
     ],
-    "start_s": 1581887600.1211843,
-    "end_s": 1581887668.4458337,
-    "criteria": {
-      "n_visits": 12,
-      "max_visit_s": 20.0,
-      "min_visits_each_side": 3
-    }
+    "start_s": 1582316324.9095557,
+    "end_s": 1582316361.6490726,
+    "criteria": [
+      "5 to 7 consecutive visits of one session",
+      "every visit has an event of the content cohort, and its events agree on every arm covariate",
+      "at the first visit every leaf arm has an earlier visit",
+      "the familiarity strip takes at least 3 values over the other arms",
+      "the trials since an other arm's last visit span at least a factor of 5",
+      "every visit has a patch just left",
+      "30 to 40 s from the first poke-in to the last poke-out",
+      "at least 3 SWR events and 3 No SWR events",
+      "at least two wells and a change of patch",
+      "a rewarded and an unrewarded visit",
+      "at least 2 events with content on two or more arms (largest share below 0.9)",
+      "the events' columns fit in the drawn window after spreading"
+    ],
+    "relaxed": [],
+    "choice": "the most events with spread content, ties to the earliest",
+    "searched": "animal",
+    "n_candidates": 2,
+    "candidates": [
+      {
+        "animal": "chimi",
+        "session_date": "20200221",
+        "epoch": "04_r2",
+        "first_visit": 77,
+        "last_visit": 81,
+        "seconds": 36.73951697349548,
+        "n_swr": 8,
+        "n_no_swr": 18,
+        "n_spread": 4,
+        "familiarity_min": 3,
+        "familiarity_max": 10
+      },
+      {
+        "animal": "chimi",
+        "session_date": "20200217",
+        "epoch": "04_r2",
+        "first_visit": 141,
+        "last_visit": 145,
+        "seconds": 33.8952898979187,
+        "n_swr": 5,
+        "n_no_swr": 7,
+        "n_spread": 3,
+        "familiarity_min": 3,
+        "familiarity_max": 10
+      }
+    ],
+    "searched_first": "Figure S4a's animal, chimi"
   },
   "rate_series_cohorts": {
     "chimi__swr.pkl": {
@@ -78,50 +106,59 @@
     },
     "events": {
       "SWR": [
-        6699938889243380104,
-        2087247553563891413,
-        1137629659967971308,
-        9212652282465081124,
-        1164614649693881067,
-        4680897910949424669,
-        5740890513027245060,
-        771431861965469277,
-        561479046100723540
+        4109690060323800713,
+        8012965820034406112,
+        8739364343916096193,
+        1674327969473705498,
+        8555397718048532668,
+        5129675706459435671,
+        6852432816562227205,
+        4473944356602095522
       ],
       "No SWR": [
-        3735244459469649254,
-        325092859914367238,
-        7420185385052309001,
-        1850332803937693809,
-        7824768558398134700,
-        8085456043517430007,
-        3623521870544662276,
-        880105800214509662,
-        764984758414139362,
-        778736558845055387,
-        8568896758573202630,
-        5377808179246429585,
-        2444533695191238688,
-        8627609742365514728
+        5768685835148744853,
+        960824765424519284,
+        2365038397197855360,
+        6229322871256080968,
+        3067258427125182956,
+        7210161625631518716,
+        4566372292842365849,
+        6277999529229462267,
+        52643956413955724,
+        4024042842822006891,
+        4268197525974096972,
+        4402534635421735208,
+        4456068879601164344,
+        4495826647281272995,
+        5173581047187287090,
+        5394923780885670489,
+        6927196768215302998,
+        4815784212170394935
       ]
     },
-    "n_rows": 207
+    "spread_events": [
+      1674327969473705498,
+      4024042842822006891,
+      4566372292842365849,
+      6852432816562227205
+    ],
+    "n_rows": 234
   },
   "decode": {
     "window_s": [
-      1581887599.1211843,
-      1581887669.4458337
+      1582316323.9095557,
+      1582316362.6490726
     ],
     "decode_frame": {
-      "path": "chimi20200216_02_r1_HPC_80_data_over_time.pkl",
-      "sha256": "7aa08267573da5d512676c7a147c36cf347b609e54e071de22f9fda932bfbdd6"
+      "path": "chimi20200221_04_r2_HPC_80_data_over_time.pkl",
+      "sha256": "0f77a5216254d4afd12569296841a78ce60230eaf48a033aec2011a22f886357"
     },
     "decode_environment": {
-      "path": "chimi20200216_02_r1_HPC_environment.pkl",
+      "path": "chimi20200221_04_r2_HPC_environment.pkl",
       "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
     },
     "decode_results": {
-      "path": "chimi20200216_02_r1_HPC_results.nc"
+      "path": "chimi20200221_04_r2_HPC_results.nc"
     },
     "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
   }

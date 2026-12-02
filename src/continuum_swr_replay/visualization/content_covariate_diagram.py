@@ -15,9 +15,10 @@ from the stretch's first poke-in:
 - the well visits and the event starts of each kind, as Figure S4a;
 - the outcome: for each event a column of nine cells, one per arm, each at
   its arm's place on the posterior's axis and shaded by the event's share on
-  the arm (``arm_fraction``, the response the series reads); columns too
-  close to stand side by side are spread sideways, in order, each tied to its
-  event's start by a hairline (:func:`spread_columns`);
+  the arm (``arm_fraction``, the response the series reads), at its event's
+  start, with a mark of the event's kind above it; columns too close to stand
+  side by side are spread sideways in time order by the least shift
+  (:func:`spread_columns`);
 - the arm covariates, one strip each (:data:`STRIP_COLUMNS`), whose rows are
   the nine arms at their places on the same axis and whose columns are the
   visits: a visit's block spans the visit and holds the values the model's
@@ -53,7 +54,12 @@ __all__ = [
     "CELL_S",
     "COLUMN_PITCH_S",
     "POSTERIOR_VMAX",
-    "POSTERIOR_WINDOW_S",
+    "RELAXATIONS",
+    "StretchSettings",
+    "visit_history",
+    "choose_content_stretch",
+    "event_summary",
+    "pooling_window_s",
     "Posterior",
     "ROLE_COLORS",
     "STRIPS",
@@ -144,10 +150,9 @@ GRAYS: Colormap = ListedColormap(plt.get_cmap("Greys")(np.linspace(0.08, 0.9, 25
 NOT_USED_HATCH, NOT_USED_COLOR = "//////", "0.6"
 CELL_EDGE, CELL_EDGE_PT = "0.7", 0.3
 
-#: The posterior: its maximum in windows of this length (s) before drawing,
-#: so that a brief event stays visible at the page's resolution, and the top
-#: of its color scale (Figure 2a's).
-POSTERIOR_WINDOW_S = 0.1
+#: The posterior: the top of its color scale (Figure 2a's). It is drawn as
+#: its maximum in windows of one pixel of the saved page
+#: (:func:`pooling_window_s`), so that no brief event falls between pixels.
 POSTERIOR_VMAX = 0.1
 POSTERIOR_CMAP = "bone_r"
 #: The outcome's map: the posterior's, so that a dark streak on an arm sits
@@ -155,12 +160,12 @@ POSTERIOR_CMAP = "bone_r"
 SHARE_CMAP = "bone_r"
 #: An event's column: its width and the distance between neighbors' centers
 #: (s of the time axis).
-CELL_S = 1.1
-COLUMN_PITCH_S = 1.3
+CELL_S = 0.6
+COLUMN_PITCH_S = 0.7
 #: The outcome row's room above the cells (a fraction of the track's
-#: length): the kind's mark, then the hairline up to the row's top.
+#: length): the kind's mark, and the row's top.
 KIND_MARK = (0.05, 0.13)
-OUTCOME_TOP = 1.32
+OUTCOME_TOP = 1.16
 #: The keys at the right of the rows (in, but the left in pt from the row's
 #: right edge): their width, a swatch's side, a color scale's size, the
 #: first line's place below the row's top, the lines' and the columns'
@@ -286,7 +291,320 @@ def spread_columns(times: np.ndarray, pitch: float) -> np.ndarray:
     return fitted + pitch * np.arange(times.size)
 
 
-def visit_arm_values(rows: pd.DataFrame) -> pd.DataFrame:
+def pooling_window_s(ax: Axes, window: tuple[float, float], time: np.ndarray) -> float:
+    """The shortest window (s) for the posterior's maximum that is at least
+    one pixel of the saved page wide, so that no event falls between pixels:
+    the time ``window`` spans over the axes' width at ``savefig.dpi`` (the
+    figure's dpi when that is ``"figure"``), rounded up to a whole number of
+    the decode's steps (the median step of ``time``)."""
+    fig = ax.figure
+    dpi = plt.rcParams["savefig.dpi"]
+    dpi = fig.dpi if dpi == "figure" else float(dpi)
+    pixels = ax.get_position().width * fig.get_figwidth() * dpi
+    per_pixel = (window[1] - window[0]) / pixels
+    step = float(np.median(np.diff(time))) if time.size > 1 else per_pixel
+    return step * max(1, int(np.ceil(per_pixel / step - 1e-9)))
+
+
+@dataclass(frozen=True)
+class StretchSettings:
+    """The thresholds of the content stretch's criteria
+    (:func:`choose_content_stretch`).
+
+    Attributes
+    ----------
+    n_visits : tuple of int
+        The fewest and the most consecutive visits.
+    span_s : tuple of float
+        The least and the most time (s) from the first poke-in to the last
+        poke-out.
+    min_events : dict of str to int
+        The fewest events of each kind.
+    min_spread : int
+        The fewest events with spread content.
+    min_familiarity_values : int
+        The fewest different values the familiarity strip takes over the
+        other arms.
+    min_recency_ratio : float
+        The least ratio of the largest to the smallest trials since an other
+        arm's last visit.
+    """
+
+    n_visits: tuple[int, int] = (5, 7)
+    span_s: tuple[float, float] = (30.0, 40.0)
+    min_events: tuple[tuple[str, int], ...] = (("SWR", 3), ("No SWR", 3))
+    min_spread: int = 2
+    min_familiarity_values: int = 3
+    min_recency_ratio: float = 5.0
+
+    def criteria(self) -> list[str]:
+        """The criteria in words, in the order :func:`_criteria` tests them."""
+        return [
+            f"{self.n_visits[0]} to {self.n_visits[1]} consecutive visits of one "
+            "session",
+            "every visit has an event of the content cohort, and its events "
+            "agree on every arm covariate",
+            "at the first visit every leaf arm has an earlier visit",
+            f"the familiarity strip takes at least {self.min_familiarity_values} "
+            "values over the other arms",
+            "the trials since an other arm's last visit span at least a factor of "
+            f"{self.min_recency_ratio:g}",
+            "every visit has a patch just left",
+            f"{self.span_s[0]:g} to {self.span_s[1]:g} s from the first poke-in "
+            "to the last poke-out",
+            "at least "
+            + " and ".join(f"{n} {kind} events" for kind, n in self.min_events),
+            "at least two wells and a change of patch",
+            "a rewarded and an unrewarded visit",
+            f"at least {self.min_spread} events with content on two or more arms "
+            f"(largest share below {SPREAD_BELOW:g})",
+            "the events' columns fit in the drawn window after spreading",
+        ]
+
+
+SPREAD_BELOW = 0.9
+#: The relaxations tried in order, each on top of the ones before, when no
+#: stretch meets every criterion: (words, the settings' changes).
+RELAXATIONS: tuple[tuple[str, dict], ...] = (
+    ("at least 2 SWR events", {"min_events": (("SWR", 2), ("No SWR", 3))}),
+    ("25 to 45 s", {"span_s": (25.0, 45.0)}),
+    ("4 to 7 visits", {"n_visits": (4, 7)}),
+    ("at least 1 event with spread content", {"min_spread": 1}),
+)
+
+
+def event_summary(rows: pd.DataFrame) -> pd.DataFrame:
+    """One row per event of content rows: its session, ``event_id``,
+    ``kind``, ``well_visit_id``, time since arrival, its largest share
+    (``max_share``) and whether its content is spread (``spread``: the
+    largest share below :data:`SPREAD_BELOW`)."""
+    keys = [*diagram.SESSION_KEY, cs.UNIT]
+    events = (
+        rows.groupby(keys, sort=False)
+        .agg(
+            kind=(cs.KIND, "first"),
+            visit=(cs.VISIT, "first"),
+            t_arr=(cs.ARRIVAL, "first"),
+            max_share=(cs.RESPONSE, "max"),
+        )
+        .reset_index()
+        .rename(columns={"kind": cs.KIND, "visit": vr.UNIT, "t_arr": cs.ARRIVAL})
+    )
+    events[vr.UNIT] = events[vr.UNIT].astype(int)
+    events["spread"] = events["max_share"] < SPREAD_BELOW
+    return events
+
+
+def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
+    """One row per visit with events of content rows: what its history
+    strips hold (:func:`strip_cells`).
+
+    Returns
+    -------
+    pd.DataFrame
+        The session, ``well_visit_id``, ``all_leaf_visited`` (every leaf arm
+        has an earlier visit: no 0 in ``arm_reward_lag_1`` on a leaf row),
+        ``familiarity`` (the tuple of the familiarity strip's values on the
+        other arms), ``recency_min`` and ``recency_max`` (the trials since an
+        other arm's last visit) and ``has_left_patch`` (a leaf arm of a patch
+        just left) and ``events_agree`` (its events hold the same value of
+        every arm covariate on each arm, which the drawing requires).
+    """
+    out = []
+    history_columns = (
+        cs.OTH, cs.ARM_REWARD_LAGS[0], *cs.ARM_VISIT_LAGS, cs.SINCE_VISIT,
+        cs.LEFT_PATCH,
+    )  # fmt: skip
+    for key, part in rows.groupby(list(diagram.SESSION_KEY), sort=False):
+        agree = (
+            (
+                part.groupby([cs.VISIT, cs.ARM])[list(_VISIT_COLUMNS)].nunique(
+                    dropna=False
+                )
+                <= 1
+            )
+            .all(axis=1)
+            .groupby(level=0)
+            .all()
+        )
+        values = visit_arm_values(part, history_columns)
+        leaf = values[cs.ARM].isin(LEAF_ARMS)
+        other = values[cs.OTH] == 1
+        values = values.assign(
+            _fam=values[list(cs.ARM_VISIT_LAGS)].sum(axis=1),
+            _rec=np.exp(values[cs.SINCE_VISIT]),
+            _unvisited=leaf & (values[cs.ARM_REWARD_LAGS[0]] == 0),
+        )
+        for visit, v in values.groupby(cs.VISIT, sort=True):
+            o = v[other.loc[v.index]]
+            out.append(
+                {
+                    **dict(zip(diagram.SESSION_KEY, key, strict=True)),
+                    vr.UNIT: int(visit),
+                    "all_leaf_visited": not bool(v["_unvisited"].any()),
+                    "familiarity": tuple(sorted(o["_fam"].astype(int))),
+                    "recency_min": float(o["_rec"].min()) if len(o) else np.nan,
+                    "recency_max": float(o["_rec"].max()) if len(o) else np.nan,
+                    "has_left_patch": bool((v[cs.LEFT_PATCH] == 1).any()),
+                    "events_agree": bool(agree.loc[visit]),
+                }
+            )
+    return pd.DataFrame(out)
+
+
+def _criteria(
+    window: pd.DataFrame,
+    events: pd.DataFrame,
+    history: pd.DataFrame,
+    settings: StretchSettings,
+) -> list[bool]:
+    """Whether a window of visits meets each criterion of
+    :meth:`StretchSettings.criteria` after the first (the window's length,
+    which the enumeration sets); ``events`` and ``history`` are its visits'
+    (:func:`event_summary`, :func:`visit_history`)."""
+    lo, hi = float(window["start_s"].iloc[0]), float(window["end_s"].iloc[-1])
+    counts = events[cs.KIND].value_counts()
+    rewarded = window["rewarded"].to_numpy() == 1
+    visits = window[vr.UNIT].to_numpy()
+    every = bool(np.isin(visits, events[vr.UNIT]).all()) and bool(
+        np.isin(visits, history[vr.UNIT]).all()
+    )
+    history = history.set_index(vr.UNIT)
+    every = every and bool(history.loc[visits, "events_agree"].all())
+    fits, first, fam, rec, left = False, False, False, False, False
+    if every:
+        h = history.loc[visits]
+        first = bool(h["all_leaf_visited"].iloc[0])
+        fam = len({f for t in h["familiarity"] for f in t}) >= (
+            settings.min_familiarity_values
+        )
+        low, high = h["recency_min"].min(), h["recency_max"].max()
+        rec = bool(low > 0 and high / low >= settings.min_recency_ratio)
+        left = bool(h["has_left_patch"].all())
+    if len(events):
+        start = window.set_index(vr.UNIT)["start_s"]
+        times = np.sort(start.loc[events[vr.UNIT]].to_numpy() + events[cs.ARRIVAL])
+        centers = spread_columns(times, COLUMN_PITCH_S)
+        fits = bool(
+            centers[0] - CELL_S / 2 >= lo - diagram.MARGIN_S
+            and centers[-1] + CELL_S / 2 <= hi + diagram.MARGIN_S
+        )
+    return [
+        every,
+        first,
+        fam,
+        rec,
+        left,
+        settings.span_s[0] <= hi - lo <= settings.span_s[1],
+        all(counts.get(kind, 0) >= n for kind, n in settings.min_events),
+        window["well"].nunique() >= 2
+        and bool((np.diff(window["patch"].to_numpy()) != 0).any()),
+        bool(rewarded.any() and not rewarded.all()),
+        int(events["spread"].sum()) >= settings.min_spread,
+        fits,
+    ]
+
+
+def choose_content_stretch(
+    visits: pd.DataFrame,
+    events: pd.DataFrame,
+    history: pd.DataFrame,
+    settings: StretchSettings | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The stretch of visits the content diagram draws, chosen by stated
+    criteria.
+
+    A candidate is a run of consecutive visits of one session
+    (``visit_index`` one apart) that meets every criterion of
+    :meth:`StretchSettings.criteria`. Among the candidates, the one with the
+    most events with spread content is taken, ties to the first in the order
+    of the sessions in ``visits``, then of the first visit, then of the
+    number of visits.
+
+    Parameters
+    ----------
+    visits : pd.DataFrame
+        ``rate_covariate_diagram.visit_table``'s rows of the sessions
+        searched, the sessions in the order they are searched.
+    events : pd.DataFrame
+        :func:`event_summary` of the same sessions' content rows.
+    history : pd.DataFrame
+        :func:`visit_history` of the same rows.
+    settings : StretchSettings, optional
+
+    Returns
+    -------
+    window : pd.DataFrame
+        The stretch's visits, in order.
+    candidates : pd.DataFrame
+        Every candidate, best first: the session, ``first_visit``,
+        ``last_visit``, ``seconds``, ``n_swr``, ``n_no_swr``, ``n_spread``,
+        ``familiarity_min`` and ``familiarity_max``.
+
+    Raises
+    ------
+    ValueError
+        If no candidate meets the criteria.
+    """
+    settings = settings or StretchSettings()
+    keys = list(diagram.SESSION_KEY)
+
+    def by_session(table):
+        return {
+            tuple(str(v) for v in key): part
+            for key, part in table.groupby(keys, sort=False)
+        }
+
+    events_of, history_of = by_session(events), by_session(history)
+    found, windows = [], []
+    for key, session in visits.groupby(keys, sort=False):
+        key = tuple(str(v) for v in key)
+        session = session.sort_values("visit_index").reset_index(drop=True)
+        mine = events_of.get(key, events.iloc[:0])
+        past = history_of.get(key, history.iloc[:0])
+        index = session["visit_index"].to_numpy()
+        for first in range(len(session)):
+            for n in range(settings.n_visits[0], settings.n_visits[1] + 1):
+                window = session.iloc[first : first + n]
+                if len(window) < n or not np.array_equal(
+                    np.diff(index[first : first + n]), np.ones(n - 1)
+                ):
+                    continue
+                inside = mine[mine[vr.UNIT].isin(window[vr.UNIT])]
+                if not all(_criteria(window, inside, past, settings)):
+                    continue
+                h = past[past[vr.UNIT].isin(window[vr.UNIT])]
+                fam = [f for t in h["familiarity"] for f in t]
+                counts = inside[cs.KIND].value_counts()
+                found.append(
+                    {
+                        **dict(zip(keys, key, strict=True)),
+                        "first_visit": int(window[vr.UNIT].iloc[0]),
+                        "last_visit": int(window[vr.UNIT].iloc[-1]),
+                        "seconds": float(
+                            window["end_s"].iloc[-1] - window["start_s"].iloc[0]
+                        ),
+                        "n_swr": int(counts.get("SWR", 0)),
+                        "n_no_swr": int(counts.get("No SWR", 0)),
+                        "n_spread": int(inside["spread"].sum()),
+                        "familiarity_min": min(fam),
+                        "familiarity_max": max(fam),
+                    }
+                )
+                windows.append(window.reset_index(drop=True))
+    if not found:
+        raise ValueError(
+            "no stretch of consecutive visits meets the criteria: "
+            + "; ".join(settings.criteria())
+        )
+    candidates = pd.DataFrame(found)
+    order = np.argsort(-candidates["n_spread"].to_numpy(), kind="stable")
+    return windows[order[0]], candidates.iloc[order].reset_index(drop=True)
+
+
+def visit_arm_values(
+    rows: pd.DataFrame, columns: Sequence[str] = _VISIT_COLUMNS
+) -> pd.DataFrame:
     """The arm covariates of each visit with events: one row per (visit,
     arm), the values every event of the visit holds.
 
@@ -297,14 +615,14 @@ def visit_arm_values(rows: pd.DataFrame) -> pd.DataFrame:
         one arm.
     """
     keys = [cs.VISIT, cs.ARM]
-    for column in _VISIT_COLUMNS:
+    for column in columns:
         n = rows.groupby(keys)[column].nunique(dropna=False)
         if (n > 1).any():
             visit, arm = n.index[np.argmax(n.to_numpy() > 1)]
             raise ValueError(
                 f"the events of visit {visit:g} differ in {column} on arm {arm}"
             )
-    return rows.groupby(keys, sort=True)[list(_VISIT_COLUMNS)].first().reset_index()
+    return rows.groupby(keys, sort=True)[list(columns)].first().reset_index()
 
 
 def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
@@ -481,12 +799,13 @@ def _draw_posterior(
     (``rate_covariate_diagram``'s position row)."""
     diagram._draw_position(ax, behavior, zero, window, label)
     inside = (posterior.time >= window[0]) & (posterior.time <= window[1])
+    window_s = pooling_window_s(ax, window, posterior.time[inside])
     time, peak = diagram.max_in_windows(
-        posterior.time[inside], posterior.probability[inside], POSTERIOR_WINDOW_S
+        posterior.time[inside], posterior.probability[inside], window_s
     )
     cmap = plt.get_cmap(POSTERIOR_CMAP).copy()
     cmap.set_bad("white")
-    step = np.median(np.diff(time)) if time.size > 1 else POSTERIOR_WINDOW_S
+    step = np.median(np.diff(time)) if time.size > 1 else window_s
     centers = posterior.position
     half = (centers[1] - centers[0]) / 2 if centers.size > 1 else 0.5
     ax.imshow(
@@ -504,17 +823,15 @@ def _draw_outcome(
     zero: float, top: float,
 ) -> np.ndarray:  # fmt: skip
     """Each event's column of cells (its shares, one cell per arm at the
-    arm's place on the track's axis), spread by :func:`spread_columns`, its
-    kind's mark above it and a hairline to its start; returns the columns'
-    centers (s from ``zero``)."""
+    arm's place on the track's axis) at its start, spread by
+    :func:`spread_columns` where columns would overlap, its kind's mark above
+    it; returns the columns' centers (s from ``zero``)."""
     times = events["start_s"].to_numpy() - zero
     centers = spread_columns(times, COLUMN_PITCH_S)
     cmap = plt.get_cmap(SHARE_CMAP)
     share = rows.set_index([cs.UNIT, cs.ARM])[cs.RESPONSE]
     mark_lo, mark_hi = (top * f for f in KIND_MARK)
-    for event, center, time in zip(
-        events.itertuples(index=False), centers, times, strict=True
-    ):
+    for event, center in zip(events.itertuples(index=False), centers, strict=True):
         event_id = getattr(event, cs.UNIT)
         left = center - CELL_S / 2
         for arm in arms.itertuples():
@@ -530,8 +847,6 @@ def _draw_outcome(
                       facecolor=COLORS[kind], edgecolor="none",
                       gid=f"outcome|kind|{event_id}")
         )  # fmt: skip
-        ax.plot([time, center], [top * OUTCOME_TOP, top + mark_hi], color="0.45",
-                lw=0.5, solid_capstyle="butt", gid=f"outcome|tie|{event_id}")  # fmt: skip
     _bare(ax, top * OUTCOME_TOP)
     _bar_key(ax, cmap, Normalize(0.0, 1.0), [0, 1], ["0", "1"], title="share")
     return centers
@@ -617,15 +932,6 @@ def _shade_visits(axes: Mapping[str, Axes], visits: pd.DataFrame, zero: float) -
         )  # fmt: skip
 
 
-#: The words under the strips.
-NOTE = (
-    "The visit's own covariates (reward on this visit, time since arrival, time "
-    "until leaving, visit number, visits since a\npatch switch, trials since a "
-    "rule change) act on the current arm in the content models; Figure S4a draws "
-    "them\nfor this stretch. A visit without an event has no rows (blank)."
-)
-
-
 def draw_content_stretch(
     axes: Mapping[str, Axes],
     stretch: diagram.Stretch,
@@ -700,12 +1006,6 @@ def draw_content_stretch(
                        width=0.5, length=2)  # fmt: skip
     bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
     bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
-    bottom.text(
-        0.0, 0.0, NOTE, fontsize=SMALL, ha="left", va="top", color="0.25",
-        transform=bottom.transAxes
-        + ScaledTranslation(0.0, -0.36, bottom.figure.dpi_scale_trans),
-        gid="note",
-    )  # fmt: skip
 
 
 def figure_axes(

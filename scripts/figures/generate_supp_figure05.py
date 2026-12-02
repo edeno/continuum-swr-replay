@@ -3,29 +3,35 @@
 models): today its panel a, what the content models' outcome and covariates
 are, over a stretch of one session. Nothing is fitted here.
 
-    a — on one real time axis, the stretch of Figure S4a (the same function
-        and criteria, ``rate_covariate_diagram.choose_stretch`` on the rate
-        series run's cohort rows, ``_covariate_stretch.read_stretch``),
+    a — on one real time axis, a stretch of 5 to 7 consecutive well visits
+        in which every visit holds a content event, chosen by stated
+        criteria (``_covariate_stretch.read_content_stretch``,
+        ``content_covariate_diagram.choose_content_stretch``: among them, the
+        arms' histories are filled, so that the history strips vary;
+        searched first in Figure S4a's animal, then the other animals; the
+        criteria, any relaxed, the number of candidates and the best eight
+        are in the provenance),
         from top to bottom: the decoded position (the epoch's acausal
         posterior summed over the Local and the two non-local states, as
         Figure 2a draws it, ``bone_r``, each 2 ms column reduced to its
-        maximum in 100 ms windows, about 2.7 px of the
-        450 dpi render, so that a brief event is not lost between pixels), with the animal's position on it as
-        magenta points (the decode frame's ``linear_position``), the
-        linearized track strip at its left and the 2D track with the wells
-        numbered; the well visits (gray boxes with the well's number, shaded
-        down through the rows); the event starts of each kind; each event's
-        share of content on each of the nine arms (``arm_fraction``, the
-        content series' response), a column of nine cells at the arms'
-        places on the posterior's axis, columns too close to stand side by
-        side spread sideways in order and tied to their starts by hairlines;
+        maximum in windows of one pixel of the saved page,
+        ``pooling_window_s``, so that no brief event falls between pixels),
+        with the animal's position on it as magenta points (the decode
+        frame's ``linear_position``), the linearized track strip at its left
+        and the 2D track with the wells numbered; the well visits (gray boxes
+        with the well's number, shaded down through the rows); the event
+        starts of each kind; each event's share of content on each of the
+        nine arms (``arm_fraction``, the content series' response), a column
+        of nine cells at the arms' places on the posterior's axis, at the
+        event's start, with its kind's mark above it, columns too close to
+        stand side by side spread sideways in time order by the least shift;
         and the arm covariates the content models read, one arm-by-visit
         strip each: the arm's role, the reward on its last visit, how many of
         its last ten earlier visits exist, the trials since its last visit,
         its well's value and uncertainty, and whether it is an arm of the
         patch just left. Every cell is a value of the content series' own
-        rows for this session (``content_series.content_rows``, called as the
-        runner's cohort stage calls it, read-only).
+        rows for this session (``content_series.content_rows``, called on
+        the inputs the runner's cohort stage reads, read-only).
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
@@ -76,7 +82,10 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_placement,
     set_publication_style,
 )
-from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
+from scripts.figures._covariate_stretch import (  # noqa: E402
+    read_content_stretch,
+    read_stretch,
+)
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -106,79 +115,87 @@ def _session_key(stretch: diagram.Stretch) -> tuple[str, str, str]:
     return tuple(str(first[k]) for k in diagram.SESSION_KEY)  # type: ignore[return-value]
 
 
-def read_rows(stretch: diagram.Stretch) -> tuple[pd.DataFrame, dict]:
-    """The content series' rows of the stretch's events, and a record of
-    what was read.
-
-    The session's rows are made from the inputs the runner's cohort stage
-    reads (``scripts/replay_models/content/fit_content_series.py``): the
-    event-arm table (``paths.table_path("event_arm_table")``), the rate
+class ContentRows:
+    """Each session's content series rows, made from the inputs the runner's
+    cohort stage reads (``scripts/replay_models/content/fit_content_series.py``):
+    the event-arm table (``paths.table_path("event_arm_table")``), the rate
     series' visit covariates of the session (``visit_covariates`` of its
     in-visit bins with no event counted, as the runner's ``session_visits``)
     and the cached port experiences (``_rate_series_run.load_tables``); then
-    ``content_series.content_rows``, and the rows of the stretch's visits
-    kept. ``len`` is read against the session's own median duration (the
-    runner's is the cohort's); the figure does not draw it.
+    ``content_series.content_rows``. ``len`` is read against the session's
+    own median duration (the runner's is the cohort's); the figure does not
+    draw it. Nothing is fitted or written."""
 
-    Raises
-    ------
-    ValueError
-        If an event's start from the rows is not the event-arm table's.
-    """
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_swr_table,
-    )
-    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-    from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-        visit_covariates,
-    )
-    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-    from scripts.replay_models.rate import _rate_series_run as rs
-
-    rate = rs.load_tables()
-    key = _session_key(stretch)
-    table_file = paths.table_path("event_arm_table")
-    table = read_swr_table(table_file)
-    session = np.logical_and.reduce(
-        [table[c].astype(str) == v for c, v in zip(SESSION_COLUMNS, key, strict=True)]
-    )
-    table = table[session].reset_index(drop=True)
-    stops, events, experiences, excluded = rate.session(key)
-    bins = vr.cohort_rows(
-        stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
-    ).rows
-    visits = visit_covariates(bins, experiences, rate.qvals)
-    cohort = cs.content_rows(table, {key: experiences}, visits)
-    rows = cohort.rows
-    rows = rows[rows[cs.VISIT].isin(stretch.visits[vr.UNIT])]
-    rows = rows.reset_index(drop=True)
-    events = ccd.event_times(rows, stretch.visits)
-    recorded = table.groupby(cs.UNIT)["event_start_s"].first()
-    gap = np.abs(
-        events["start_s"].to_numpy() - recorded.loc[events[cs.UNIT]].to_numpy()
-    )
-    if (gap > START_TOLERANCE_S).any():
-        raise ValueError(
-            "an event's start from its visit and time since arrival is not the "
-            f"event-arm table's (largest gap {gap.max():.4f} s)"
+    def __init__(self) -> None:
+        from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+            read_swr_table,
         )
-    record = {
-        "event_arm_table": {
-            "path": table_file.name,
-            "sha256": sha256_file(table_file),
-        },
-        "rate_tables": {
-            name: {"path": path.name, "sha256": sha256_file(path)}
-            for name, path in rate.inputs.items()
-        },
-        "source": rate.source,
-        "events": {
-            kind: [int(e) for e in events.loc[events[cs.KIND] == kind, cs.UNIT]]
-            for kind in ("SWR", "No SWR")
-        },
-        "n_rows": len(rows),
-    }
-    return rows, record
+        from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+        from scripts.replay_models.rate import _rate_series_run as rs
+
+        self.rate = rs.load_tables()
+        self.table_file = paths.table_path("event_arm_table")
+        table = read_swr_table(self.table_file)
+        for column in SESSION_COLUMNS:
+            table[column] = table[column].astype(str)
+        self.tables = dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True)))
+
+    def __call__(self, key: tuple[str, str, str]) -> pd.DataFrame | None:
+        """The session's rows (every kind), None for a session with no event
+        in the event-arm table."""
+        from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+            visit_covariates,
+        )
+
+        if key not in self.tables:
+            return None
+        stops, events, experiences, excluded = self.rate.session(key)
+        bins = vr.cohort_rows(
+            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
+        ).rows
+        visits = visit_covariates(bins, experiences, self.rate.qvals)
+        return cs.content_rows(self.tables[key], {key: experiences}, visits).rows
+
+    def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> dict:
+        """What the stretch's rows were read from, after checking each
+        event's start against the event-arm table.
+
+        Raises
+        ------
+        ValueError
+            If an event's start from its visit's first poke-in and its time
+            since arrival is not the event-arm table's ``event_start_s``.
+        """
+        events = ccd.event_times(rows, stretch.visits)
+        table = self.tables[_session_key(stretch)]
+        recorded = table.groupby(cs.UNIT)["event_start_s"].first()
+        gap = np.abs(
+            events["start_s"].to_numpy() - recorded.loc[events[cs.UNIT]].to_numpy()
+        )
+        if (gap > START_TOLERANCE_S).any():
+            raise ValueError(
+                "an event's start from its visit and time since arrival is not "
+                f"the event-arm table's (largest gap {gap.max():.4f} s)"
+            )
+        spread = ccd.event_summary(rows).set_index(cs.UNIT)["spread"]
+        return {
+            "event_arm_table": {
+                "path": self.table_file.name,
+                "sha256": sha256_file(self.table_file),
+            },
+            "rate_tables": {
+                name: {"path": path.name, "sha256": sha256_file(path)}
+                for name, path in self.rate.inputs.items()
+            },
+            "source": self.rate.source,
+            "events": {
+                kind: [int(e) for e in events.loc[events[cs.KIND] == kind, cs.UNIT]]
+                for kind in ("SWR", "No SWR")
+            },
+            "spread_events": [int(e) for e in spread.index[spread.to_numpy()]],
+            "n_rows": len(rows),
+        }
 
 
 def read_decode(
@@ -275,18 +292,29 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    stretch, cohorts = read_stretch(paths.rate_series_root() / paths.RATE_SERIES_RUN)
-    rows, rows_record = read_rows(stretch)
+    run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+    near, _ = read_stretch(run_dir)
+    content = ContentRows()
+    stretch, rows, cohorts, choice = read_content_stretch(
+        run_dir, _session_key(near)[0], content
+    )
+    rows_record = content.record(stretch, rows)
     behavior, posterior, decode_record = read_decode(stretch)
+    # the commit is read before the figure's own files are overwritten
+    commit = described_commit()
     fig = generate_figure(stretch, rows, behavior, posterior)
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure05", base_dir=args.output_dir)
     record = {
         "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
+        "git_commit": commit,
         "rate_series_run": paths.RATE_SERIES_RUN,
-        "stretch": stretch.record(),
+        "stretch": {
+            **{k: v for k, v in stretch.record().items() if k != "criteria"},
+            **choice,
+            "searched_first": f"Figure S4a's animal, {_session_key(near)[0]}",
+        },
         "rate_series_cohorts": {
             path.name: {"sha256": sha256_file(path)} for path in cohorts
         },
