@@ -24,7 +24,9 @@ What is shared:
 - the loop (:func:`heldout_scores`): for each animal and fold, each compared
   model is fitted on the training rows (:func:`fold_fit`: the curves'
   penalties held at the full-data animal fit's, or chosen again by REML)
-  and each unit's fit scores its sessions' held-out rows; all the models
+  and each unit's fit scores its sessions' held-out rows (a unit whose
+  training fit fails numerically is not scored in that fold, with the
+  fitter's message, :data:`TRAINING_FIT_FAILED`); all the models
   are trained and scored on the rows every compared model reads (the
   others are counted);
 - the gains (:func:`heldout_gains`): a session-fold has a gain when both
@@ -55,7 +57,11 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
-from continuum_swr_replay.analysis.regression.sessions import PENALTY_RULES, held_from
+from continuum_swr_replay.analysis.regression.sessions import (
+    PENALTY_RULES,
+    NumericalFitFailure,
+    held_from,
+)
 from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
@@ -72,6 +78,7 @@ __all__ = [
     "PENALTIES",
     "SHARED_TERM_DIFFERS",
     "TERM_NOT_FITTED",
+    "TRAINING_FIT_FAILED",
     "Comparison",
     "GainColumns",
     "HeldoutFamily",
@@ -750,23 +757,63 @@ def heldout_scores(
             # one design cache for the fold's models, dropped with the fold
             train = family.prepare(train)
             for spec in specs:
-                fit = (
-                    fold_fit(
-                        train,
-                        spec,
-                        kind,
-                        settings,
-                        heldout.penalties,
-                        full_fits[spec.name],
-                        family,
-                    )
-                    if train
-                    else None
+                fit, failed = _fold_fit_or_failed(
+                    train,
+                    spec,
+                    kind,
+                    settings,
+                    heldout.penalties,
+                    full_fits[spec.name],
+                    family,
                 )
                 out += _scores_of_fit(
-                    fit, spec, kind, settings, held, dropped, k, heldout, family
+                    fit, spec, kind, settings, held, dropped, k, heldout, family, failed
                 )
     return pd.DataFrame(out)
+
+
+def _fold_fit_or_failed(
+    train: Mapping[SessionKey, Any],
+    spec: Model,
+    kind: str,
+    settings: sf.VisitRateSettings,
+    penalties: Literal["held", "reml"],
+    full_fit: Any,
+    family: HeldoutFamily,
+) -> tuple[Any, dict[tuple[str, ...], str]]:
+    """:func:`fold_fit`, less the units whose fit fails numerically.
+
+    When the fitter raises :class:`NumericalFitFailure` for a unit, that
+    unit's sessions leave the training rows and the others are fitted again
+    (``family.prepare`` on them). A unit's fit reads only its own rows when
+    its penalties are held, so the other units' fits are those without the
+    failure; where the training fit at the animal is made first (a day under
+    ``"reml"`` penalties), it is made again without the failed unit's rows.
+
+    Returns
+    -------
+    fit : the family's fit, or None
+        None when no session is left to fit.
+    failed : dict of tuple to str
+        The key of each unit whose fit failed (an animal or a day) -> the
+        fitter's message.
+    """
+    failed: dict[tuple[str, ...], str] = {}
+    while train:
+        try:
+            fit = fold_fit(train, spec, kind, settings, penalties, full_fit, family)
+        except NumericalFitFailure as error:
+            unit = error.unit
+            out = [key for key in train if unit and key[: len(unit)] == unit]
+            if not out:
+                raise
+            failed[unit] = str(error)
+            train = family.prepare(
+                {key: entry for key, entry in train.items() if key not in out}
+            )
+            continue
+        return fit, failed
+    return None, failed
 
 
 def _scores_of_fit(
@@ -779,6 +826,7 @@ def _scores_of_fit(
     fold: int,
     heldout: HeldoutSettings,
     family: HeldoutFamily,
+    failed: Mapping[tuple[str, ...], str],
 ) -> list[dict]:
     out = []
     by_unit = {} if fit is None else {r.unit_key: r for r in fit.records}
@@ -809,8 +857,13 @@ def _scores_of_fit(
             ),
             **dropped[key],
         }
+        why_failed = [m for u, m in failed.items() if key[: len(u)] == u]
         if not len(rows):
             scored = Scored(None, "no held-out rows", family.counts(rows))
+        elif why_failed:
+            scored = Scored(
+                None, f"{TRAINING_FIT_FAILED}: {why_failed[0]}", family.counts(rows)
+            )
         elif record is None:
             scored = Scored(
                 None, "the unit has no training rows in the fold", family.counts(rows)
@@ -851,6 +904,12 @@ def _unit_parts(unit: str) -> dict[str, str]:
 NOT_SCORED = "not scored"
 TERM_NOT_FITTED = "own term not in the fit"
 SHARED_TERM_DIFFERS = "shared term in one fit only"
+#: The fit of the training rows of the unit failed numerically
+#: (:class:`NumericalFitFailure`): the score's reason starts with it, the
+#: fitter's message after it. A family that lists it in
+#: :attr:`GainColumns.no_gain_kinds` counts such a session-fold under it;
+#: another counts it under :data:`NOT_SCORED`, the message kept.
+TRAINING_FIT_FAILED = "training fit failed"
 #: The rows scored differ between the two models (a family whose score
 #: leaves out some rows, :attr:`GainColumns.scored_set`).
 SCORED_ROWS_DIFFER = "rows scored differ"
@@ -881,15 +940,22 @@ def _why_no_gain(
     own_against=(),
     rival: bool = False,
     scored_set: str | None = None,
+    failed_apart: bool = False,
 ) -> str:
     """Why one session-fold has no gain (empty when it has one): one of the
     models not scored there; an own term of the comparison not in the larger
     model's fit (for a rival, an own term of either model not in its fit,
     ``own_against`` the second model's, the reason naming the model); a term
-    of both models in one model's fit only; the rows scored differ."""
+    of both models in one model's fit only; the rows scored differ. With
+    ``failed_apart``, a model not scored because its training fit failed
+    gives :data:`TRAINING_FIT_FAILED`, not :data:`NOT_SCORED`."""
+    failed = f"{TRAINING_FIT_FAILED}: "
     for side, suffix in ((model, ""), (against, "_against")):
         if not row[f"scored{suffix}"]:
-            return f"{NOT_SCORED}: {side}: {row[f'reason{suffix}']}"
+            reason = row[f"reason{suffix}"]
+            if failed_apart and reason.startswith(failed):
+                return f"{failed}{side}: {reason.removeprefix(failed)}"
+            return f"{NOT_SCORED}: {side}: {reason}"
     left = json.loads(row["terms_left_out"])
     left_against = json.loads(row["terms_left_out_against"])
     for side, keys, side_left in (
@@ -1014,6 +1080,7 @@ def heldout_gains(
                 own_against,
                 rival=comparison.reading == "rival",
                 scored_set=columns.scored_set,
+                failed_apart=TRAINING_FIT_FAILED in columns.no_gain_kinds,
             )
             for _, row in joined.iterrows()
         ]

@@ -540,7 +540,7 @@ COLUMNS = sc.GainColumns(
     ),
     not_common=("n_events_not_common", "n_train_events_not_common"),
     scored_set="events_scored",
-    no_gain_kinds=(*sc.NO_GAIN_KINDS, sc.SCORED_ROWS_DIFFER),
+    no_gain_kinds=(sc.TRAINING_FIT_FAILED, *sc.NO_GAIN_KINDS, sc.SCORED_ROWS_DIFFER),
 )
 
 #: The content series' part of the held-out comparison.

@@ -1,0 +1,181 @@
+"""A training fold's fit that fails numerically for one unit is recorded, not
+fatal: that unit, model and fold is not scored, with the reason, and the
+other units, models and folds are scored as without the failure.
+
+The failure is forced through the family's ``fit`` (a stub that raises the
+fitter's :class:`NumericalFitFailure` for one unit and fold), not left to a
+numerical accident.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.regression.sessions import NumericalFitFailure
+from continuum_swr_replay.analysis.regression.units import without_value_column
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as csc,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_comparison as rc,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from tests.support._visit_rate_cohorts import planted_cohort
+
+from .content.test_content_series_comparison import KEYS as CONTENT_KEYS
+from .content.test_content_series_comparison import _drawn
+
+DAY = vr.VisitRateSettings(fit_by="day")
+RATE_KEYS = [
+    ("rat", d, e) for d in ("20200101", "20200102") for e in ("02_r1", "04_r2")
+]
+FAILING_DAY = ("rat", "20200101")
+
+
+def _message(unit: tuple[str, ...]) -> str:
+    return (
+        f"day {'/'.join(unit)}: at its first fit its fit ended as step limit "
+        "reached, a numerical failure"
+    )
+
+
+def _failing(
+    family: sc.HeldoutFamily, model: str, unit: tuple[str, ...], folds: set[int]
+) -> sc.HeldoutFamily:
+    """``family`` whose fit of ``model`` raises the fitter's numerical failure
+    for ``unit`` in the folds ``folds`` (counted by the fits of ``model``
+    whose training rows hold the unit, one per fold in the loop's order)."""
+    calls = {"n": 0}
+
+    def fit(train, spec, kind, settings, animal_fit):
+        if spec.name == model and any(k[: len(unit)] == unit for k in train):
+            fold = calls["n"]
+            calls["n"] += 1
+            if fold in folds:
+                raise NumericalFitFailure(_message(unit), unit=unit)
+        return family.fit(train, spec, kind, settings, animal_fit)
+
+    return dataclasses.replace(family, fit=fit)
+
+
+@pytest.fixture(scope="module")
+def rate_cohort() -> dict:
+    cohort = planted_cohort(
+        RATE_KEYS, n_visits=25, total=2500.0, seed=11, covariates={}, bin_s=0.1
+    )
+    return {
+        key: dataclasses.replace(c, rows=c.rows.drop(columns="true_value"))
+        for key, c in cohort.items()
+    }
+
+
+def _rate_scores(cohort: dict, family: sc.HeldoutFamily) -> pd.DataFrame:
+    models = [vr.MODELS["B0"], vr.MODELS["B1"]]
+    full_fits = {
+        m.name: rc.RATE.fit_full(
+            cohort, m, "SWR", dataclasses.replace(DAY, fit_by="animal")
+        )
+        for m in models
+    }
+    return sc.heldout_scores(
+        cohort,
+        family=family,
+        models=models,
+        kind="SWR",
+        settings=DAY,
+        full_fits=full_fits,
+    )
+
+
+def test_a_failed_training_fit_is_not_scored_and_the_rest_is_unchanged(rate_cohort):
+    plain = _rate_scores(rate_cohort, rc.RATE)
+    failing = _rate_scores(rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}))
+    hit = (
+        (failing["model"] == "B1")
+        & (failing["fold"] == 2)
+        & (failing["session_date"] == FAILING_DAY[1])
+    )
+    assert hit.sum() == 2  # the day's two sessions
+    assert not failing.loc[hit, "scored"].any()
+    assert failing.loc[hit, "log_likelihood"].isna().all()
+    assert (
+        failing.loc[hit, "reason"]
+        == f"{sc.TRAINING_FIT_FAILED}: {_message(FAILING_DAY)}"
+    ).all()
+    # the held-out counts are still there
+    pd.testing.assert_frame_equal(
+        failing.loc[hit, ["n_bins", "n_events"]], plain.loc[hit, ["n_bins", "n_events"]]
+    )
+    # every other unit, model and fold: as without the failure
+    assert len(failing) == len(plain)
+    pd.testing.assert_frame_equal(failing.loc[~hit], plain.loc[~hit])
+
+
+def test_the_gain_counts_the_failed_session_folds(rate_cohort):
+    failing = _rate_scores(rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}))
+    step = rc.Comparison("B1 against B0", "step", "B1", "q", "B1", "B0")
+    gains = rc.heldout_gains(failing, [step]).set_index("session_date")
+    day = gains.loc[FAILING_DAY[1]]
+    assert day.n_session_folds_without_gain == 2
+    # the rate family counts it as not scored (its kinds are unchanged)
+    assert json.loads(day.why_no_gain_by_session_fold) == {
+        f"{sc.NOT_SCORED}: B1: {sc.TRAINING_FIT_FAILED}: {_message(FAILING_DAY)}": 2
+    }
+    assert pd.notna(day.gain_nats)  # from its other folds
+    assert gains.loc["20200102"].n_session_folds_without_gain == 0
+
+
+@pytest.fixture(scope="module")
+def content_cohort() -> dict:
+    return _drawn()
+
+
+def test_a_content_unit_whose_every_training_fit_failed_has_no_value_and_is_counted(
+    content_cohort,
+):
+    key, other = CONTENT_KEYS
+    unit = key[:2]
+    family = _failing(csc.CONTENT, "C1", unit, set(range(sc.N_FOLDS)))
+    models = [csc.CONTENT.resolve(m) for m in ("C0", "C1")]
+    full_fits = {
+        m.name: csc.CONTENT.fit_full(
+            content_cohort, m, "No SWR", dataclasses.replace(DAY, fit_by="animal")
+        )
+        for m in models
+    }
+    scores = sc.heldout_scores(
+        content_cohort,
+        family=family,
+        models=models,
+        kind="No SWR",
+        settings=DAY,
+        full_fits=full_fits,
+    )
+    mine = scores[(scores["model"] == "C1") & (scores["session_date"] == key[1])]
+    assert len(mine) == sc.N_FOLDS and not mine["scored"].any()
+    assert mine["reason"].str.startswith(f"{sc.TRAINING_FIT_FAILED}: day ").all()
+    assert scores.loc[scores["session_date"] == other[1], "scored"].all()
+    step = [c for c in csc.COMPARISONS if c.reading == "step"][:1]
+    gains = csc.heldout_gains(scores, step).set_index("session_date")
+    assert gains.loc[key[1]].why_no_gain == sc.TRAINING_FIT_FAILED
+    assert json.loads(gains.loc[key[1]].why_no_gain_by_session_fold) == {
+        f"{sc.TRAINING_FIT_FAILED}: C1: {_message(unit)}": sc.N_FOLDS
+    }
+    assert gains.loc[other[1]].why_no_gain == ""
+    (summary,) = csc.gain_summary(gains.reset_index(), n_draws=0, seed=0).itertuples()
+    assert summary.n_units_without_value == 1
+    assert getattr(summary, without_value_column(sc.TRAINING_FIT_FAILED)) == 1
+    assert getattr(summary, without_value_column(sc.NOT_SCORED)) == 0
+
+
+def test_an_error_other_than_the_numerical_failure_still_raises(rate_cohort):
+    def fit(train, spec, kind, settings, animal_fit):
+        raise ValueError("some other error")
+
+    with pytest.raises(ValueError, match="some other error"):
+        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit=fit))
