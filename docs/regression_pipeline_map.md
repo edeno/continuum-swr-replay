@@ -1688,6 +1688,12 @@ Which sessions of a rung pair can be compared by an information criterion.
 
 `why_not_comparable`, `pair_rung_fits`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_rows.py`
+
+The rows, the cells and the event sets of the mPFC series, for one recording day.
+
+`day_cells`, `spike_counts`, `epoch_rows`, `nonlocal_event_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `day_rows`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 
 The event-history terms of the visit rate series (``B5``, ``B6``).
