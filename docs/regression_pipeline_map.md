@@ -928,6 +928,12 @@ Run the port and the reference's own arithmetic on one input, and compare.
 
 `window_counts`, `overlap`, `shuffle_permutations`, `p_values`, `passes`, `compare`, `reference_row`, `fields_and_thresholds`, `compare_variants`, `decode_sweep_cell`, `sweep_totals`, `main`
 
+### `scripts/checks/compare_mpfc_series_to_mgcv.py`
+
+Compare the mPFC series' fits with mgcv on one synthetic recording day.
+
+`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `setup`, `line_points`, `jobs_of`, `job_id`, `run_mgcv`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`, `main`
+
 ### `scripts/checks/compare_regression_reference.py`
 
 Fit a real slice with the shared regression fitter, and compare it with a stored fit of the same slice.
@@ -1705,6 +1711,12 @@ The rows, the cells and the event sets of the mPFC series, for one recording day
 The mPFC series: one Poisson model per cell and recording day, one model for each question.
 
 `kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
+
+A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
+
+`OwnHistoryShape`, `Nuisance`, `PlantedResponse`, `Scenario`, `spike_uniforms`, `ResponseCells`, `PlantedDay`, `plant_day`, `log_rate_without_history`, `poisson_quantile`, `own_history_lags`, `forward_counts`, `SimulatedDay`, `draw_response`, `TruthTables`, `truth_table`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py`
 

@@ -142,8 +142,50 @@ searches' tolerance; mgcv's fit of the cells stacked, each with its own copy of 
 smoothing parameters tied by `id`, makes the same pooled choice with the same curves and bands; and mgcv's
 REML scores summed over the cells are smallest at the pooled choice.
 
+## The validation
+
+Simulated spikes on the real rows (`analysis/replay_models/mpfc/mpfc_series_simulation.py`): the rows of a
+day, its visits, its event sets and every covariate are the real ones; only each cell's count in each row is
+drawn, from a planted truth, so the design, the fit and the readings are the series' own functions.
+
+- **The planted rate** of a cell, on the log scale per row: a rate for each epoch (log-normal over cells);
+  the base, an amplitude per cell times a fixed shape over each clock (flat beyond the clock's basis range,
+  as the model's curves are), `rew` and its reward-effect shape, and a level per well; a response around
+  the events of each planted set, a Gaussian bump over the lag defined as a function of the lag in seconds
+  (not as basis coefficients, so it need not lie in the kernel's basis), with a share of cells responding,
+  of either sign, with their own size, peak and width; a weighted response scaled by the event's weight less
+  the day's mean over the set's events (the model's centering); and the own history, a curve over the lag
+  (a refractory dip, optionally a burst bump or a hard refractory period). The events reached and the lags
+  are the model's kernel's; responses to overlapping events add on the log scale.
+- **The draw**, forward in time: the own history reads the cell's drawn spikes in the earlier rows of the
+  row's piece, at the lags of the model's own-history columns (`mpfc_series.OwnHistory`), so each cell's
+  rows are drawn in order (a JAX scan over the rows, the cells of a chunk at once; chunks of cells in
+  threads). A count is the Poisson quantile of a uniform at the row's expected count, or, as an option, at
+  most one spike per row (`1 - exp(-rate dt)`, the same uniform). The random streams are keyed by the data
+  set's seed, the day, the cell and a purpose, never by the scenario, so scenarios that plant the same term
+  share its draw, and where two scenarios' rates agree on a row their counts agree.
+- **The scenarios** (`SCENARIOS`, each with what it tests and what would count as a failure): `nothing`;
+  `every_effect`; each term alone (`swr_only`, `noswr_only`, `lfp_only_only`, `content_only`,
+  `length_only`, `reward_only`); `lfp_truth` (one response on the LFP's SWRs at the ripple's start: Q-lfp
+  must beat Q-event, and Q-lfp-start Q-kinds, on held-out data) and its mirror `nonlocal_truth`;
+  `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
+  the full base); `own_history_only` (the same for a strong own history); `outside_basis` (a response 3 to 8
+  ms wide); `low_rate` (cells at 0.1 to 1 Hz).
+- **The truth** (`truth_table`): for every model of the table and its variants, every cell and every
+  reading (each kernel on its grid, the kernel difference, the own history, the clock curves, the reward
+  effect, `rew`, the well levels), the planted value on the reading's scale and the model's centering: a
+  kernel is the planted response on its set (per raw unit of the centered weight for a weighted kernel); a
+  clock curve is the planted curve less its mean over the day's rows; the reward effect is `rew` plus its
+  curve; `rew` is its amplitude plus the curve's mean over the rows with `rew` 1; a well's level is less the
+  mean of the day's wells. A kernel on a set that shares events with a response planted on a set the model
+  cannot represent (Q-lfp under `nonlocal_truth`) has no truth, with the reason. Each row says whether the
+  model holds every planted term. Beside it, per cell, whether it truly responds, its peak time and sign; per
+  day, the mean and SD over cells of each kernel's truth and the share of cells that respond.
+
+Every planted size is the author's default (`Nuisance`, the scenarios' scales), to be replaced by values
+measured on the real cells.
+
 ## Not built yet
 
-The run stages (plan, cohort, fit, read, summarize), the simulated spikes and the validation, the held-out
-comparison on blocks of visits, the goodness of fit, the model-free peri-event quantities and the
-theta-phase modulation.
+The run stages (plan, cohort, fit, read, summarize), the validation runs, the held-out comparison on blocks
+of visits, the goodness of fit, the model-free peri-event quantities and the theta-phase modulation.
