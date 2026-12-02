@@ -102,6 +102,7 @@ to B6), and `Q-kinds on B5` (the visit terms without the own history).
 | The rows, the cells and the event sets of a day | `analysis/replay_models/mpfc/mpfc_rows.py` |
 | The model table, the design of a day and model, the fit over the day's cells, the readings of one fit | `analysis/replay_models/mpfc/mpfc_series.py` |
 | The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
+| The held-out comparison of the models, per cell | `analysis/replay_models/mpfc/mpfc_series_comparison.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
 
@@ -199,7 +200,81 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
 Every planted size is the author's default (`Nuisance`, the scenarios' scales), to be replaced by values
 measured on the real cells.
 
+## The held-out comparison
+
+`analysis/replay_models/mpfc/mpfc_series_comparison.py` compares the models on held-out visits, cell by cell.
+It uses the pieces of the shared harness (`analysis/replay_models/series_comparison.py`) that fit a day fit of
+many cells: the folds (`visit_folds`), the settings (`HeldoutSettings`), the comparisons (`Comparison`), the
+reasons a gain does not exist, and the summary over days and animals (`gain_summary`, `day_spread`). The
+harness's loop fits one model per unit and scores one record per unit; here a day's fit holds every cell, so
+the loop and the gains are the mPFC module's own, under the same rules. Its module docstring is the
+reference; in short:
+
+- **Folds** (`day_folds`): in each epoch of a day the visits, in their order in time, are cut into blocks of 5
+  consecutive visits and the blocks are dealt to 5 folds in turn; every row of a visit is in one fold, and an
+  epoch of 5 visits or more has rows in every fold.
+- **What a training row reads of a held-out visit.** The own history is counted within a piece of rows of one
+  visit, so a training row's own-history columns never read a held-out row, and a held-out row's own history is
+  the same on all the day's rows as on the held-out rows alone (tested). A kernel's columns read the events of
+  the row's epoch within 250 ms, whatever their visit: a training row near a visit's edge can read an event that
+  starts in a held-out visit. The events are observed covariates and are kept, as the rate series keeps the
+  outcomes of earlier visits; only the cell's spikes are held out. `fold_boundary_counts` counts these pairs in
+  both directions; on the synthetic days, whose visits are 3 s apart, there are none.
+- **Training fits.** The training rows of a fold are made ready as a day of their own (`prepare_day`: the
+  support rule of the epochs' baselines on them) and each model is fitted for all the cells at once
+  (`fit_day`). The design's constants come from the training rows and are applied unchanged to the held-out
+  rows (`mpfc_series.design_at`): the curves' centering and constraints, a slope's scale, and a weighted
+  kernel's centering constant, the mean of the weight over the set's events that start in a training visit.
+  The curves' log penalties are held at the values the full-day fit chose (`penalties="held"`, the default: one
+  fit at fixed penalties per fold and model; on a synthetic day of 120,000 rows and 10 cells, 4 s against 21 s
+  for a REML fit of Q-event on B0, and 12 s against 188 s for Q-event), or chosen again by REML pooled over the cells on the training rows, started at the full fit's values
+  (`"reml"`). Under `"held"` the full fit has seen the held-out rows, so the stiffness is not held out and the
+  leak favors the kernels and curves.
+- **The score.** Per cell, epoch and fold: the Poisson log likelihood of the cell's held-out rows with the
+  offset (with `-log y!`), summed, at the training fit's linear predictor. The predictor includes the cell's
+  own-history columns computed from its observed spikes: each held-out row is predicted given the cell's real
+  spikes in the earlier rows of its piece. That is a one-step-ahead prediction, not a prediction of a whole
+  held-out visit simulated from the model. A cell is not scored where its training fit is not kept ("training
+  fit failed", with the fitter's status: for example a cell with no spike on the training rows), where it has no
+  spike in an epoch's training rows (no baseline there), or where the epoch is not in the training fit; a day fit
+  the fitter refuses leaves that model and fold unscored for every cell. The other cells, models and folds go on.
+- **The gain** (`heldout_gains`): the larger (for a rival, the first) model's held-out log likelihood less the
+  other's, per cell, summed over its session-folds (one epoch, one fold) that have a gain under the shared rule:
+  both models scored, the larger model's training fit has each own term (for a rival, each model each of its
+  own), and each term of both in both fits or in neither; else no gain, with the reason. It is given in nats,
+  in nats per held-out spike (`gain_per_spike`, the default) and in nats per held-out second
+  (`gain_per_second`). Per spike is the default: it is the rate and content series' scale (nats per held-out
+  event, the event one count of the outcome), and a mean over cells of a per-spike gain does not weigh a
+  high-rate cell more than a low-rate one; per second is the gain per unit of time, which grows with the rate.
+- **The comparisons** (`COMPARISONS`, `comparison_table`), on the full base and on the session base: each step
+  of the base (once); Q-event against its base; the headline rival, Q-event against Q-lfp; its three sources,
+  Q-control against Q-lfp, Q-lfp-only against Q-kinds, Q-kinds against Q-lfp-start; Q-kinds against Q-event;
+  Q-kinds against Q-lfp, the second rival; Q-content, Q-length and Q-reward each against Q-kinds; and Q-lfp-only,
+  Q-content, Q-length and Q-reward each with every other term (the joint model against the joint model without
+  its own terms). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
+  against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
+  of a term. Each row of the tables carries its role (`ROLES`) and base.
+- **The reduction** (`day_gains`, `gain_summary`): a day's value is the mean of its cells' gains over the cells
+  with a value, each cell once, beside the share of those cells with a positive gain and the cells without a
+  value counted by reason; then the shared summary at the day (each animal weighs once, the project's interval
+  over the animals, the number of animals with a positive mean gain) and the spread over the days of an animal.
+
+What the comparison cannot say:
+
+- A gain is a better one-step-ahead prediction of held-out visits of the same day. It does not say the cell
+  responds to the events (that is the kernel's reading) nor that the model would predict another day.
+- A rival's value says which of two descriptions predicts better; it is not the gain of a term, and the two
+  models need not have the same flexibility.
+- Under `"held"` penalties the kernels' stiffness has seen the held-out rows.
+- With the smoothness pooled over the day's cells, a kernel is as smooth as the day's cells together allow: in
+  the simulation, with 3 of 10 cells responding, the pooled choice was stiff, the kernels nearly flat and the
+  responding cells' gains near zero (a simulation number, one seed), so a small gain on a day where few cells
+  respond is not evidence that the events do not matter for those cells.
+- The choices listed in the module docstring set what a gain means: events of other visits kept in a row's
+  kernel; the training events' centering of a weighted kernel; the observed spikes in the own history; under
+  `"reml"`, a gain kept when the two models' pooled choices rest on different cells (each score carries
+  `n_cells_in_choice`); the day's value the plain mean over its cells.
+
 ## Not built yet
 
-The run stages (plan, cohort, fit, read, summarize), the validation runs, the held-out comparison on blocks
-of visits, the goodness of fit, the model-free peri-event quantities and the theta-phase modulation.
+The run stages (plan, cohort, fit, read, summarize, heldout), the validation runs, the goodness of fit, the model-free peri-event quantities and the theta-phase modulation.
