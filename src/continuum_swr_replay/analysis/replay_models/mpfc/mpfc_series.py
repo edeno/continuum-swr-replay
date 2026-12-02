@@ -123,6 +123,8 @@ from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySe
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.responses import (
     INITIAL_START,
+    INTERLEAVED_SEARCH,
+    NESTED_SEARCH,
     Inactive,
     KeptChunks,
     fit_responses,
@@ -1525,6 +1527,7 @@ def fit_day(
     response_chunk: int | None = None,
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
+    search: str = NESTED_SEARCH,
 ) -> DayFit:
     """Fit one model to every cell of a day.
 
@@ -1570,6 +1573,12 @@ def fit_day(
         As ``responses.fit_responses``.
     keep : KeptChunks, optional
         As ``responses.fit_responses``.
+    search : {"nested", "interleaved"}
+        As ``responses.select_response_penalties``: the nested search, or
+        the interleaved iteration of mgcv's ``bam`` followed by the nested
+        search from its answer (same optimum). The interleaved iteration
+        needs a start: without a warm or parent start it starts at mgcv's
+        starting values whatever ``first_start`` says.
 
     Returns
     -------
@@ -1669,7 +1678,9 @@ def fit_day(
         else:
             held_map = {j: float(rho0[j]) for j in np.flatnonzero(held)}
             start = rho0 if started else None
-            if start is None and first_start == INITIAL_START:
+            if start is None and (
+                first_start == INITIAL_START or search == INTERLEAVED_SEARCH
+            ):
                 start, search_start = INITIAL_START, "initial start"
             elif first_start not in ("grid", INITIAL_START):
                 raise ValueError(f"first_start must be 'grid' or {INITIAL_START!r}")
@@ -1688,6 +1699,7 @@ def fit_day(
                 keep=keep,
                 grid_subset=grid_subset,
                 inactive=inactive,
+                search=search,
             )
             fits = pooled.responses
             rho = pooled.rho

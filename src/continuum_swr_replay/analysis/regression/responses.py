@@ -63,7 +63,7 @@ import weakref
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import jax
 import jax.numpy as jnp
@@ -115,6 +115,9 @@ from .reml import (
 )
 from .runtime import float64_kernel, in_float64
 
+if TYPE_CHECKING:
+    from .interleaved import InterleavedControl, InterleavedSearch
+
 __all__ = [
     "Inactive",
     "KeptChunks",
@@ -123,6 +126,8 @@ __all__ = [
     "ResponseFits",
     "fit_responses",
     "INITIAL_START",
+    "INTERLEAVED_SEARCH",
+    "NESTED_SEARCH",
     "grid_responses",
     "select_response_penalties",
 ]
@@ -279,6 +284,9 @@ class PooledResponseFit:
         The responses whose pooled score chose the grid point the search
         started from (``grid_subset``): all of ``in_choice`` unless a subset
         was asked for; empty from a start.
+    interleaved : InterleavedSearch or None
+        The record of the interleaved iteration
+        (``search="interleaved"``); None for the nested search.
     """
 
     rho: np.ndarray
@@ -296,6 +304,7 @@ class PooledResponseFit:
     grid_failures: dict[str, int]
     n_outer_steps: int
     grid_responses: np.ndarray
+    interleaved: InterleavedSearch | None = None
 
 
 @dataclass(frozen=True)
@@ -486,6 +495,35 @@ def _search_one(lik, y, aux, weight, S, beta, eta, F, step, eta_step, cap, n_hal
     return scale0, try_scale, untried
 
 
+def _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows):
+    """Each response's information ``D_b' W_b D_b`` (shape ``(c, P, P)``) and
+    score ``D_b' (y_b - mu_b)`` (shape ``(c, P)``) at ``eta`` (shape
+    ``(c, n)``), summed over row chunks: one pass over the rows. ``weight``
+    and ``extra`` as in :func:`_iterate` (inactive columns zero)."""
+    c, P = Y.shape[0], X.shape[1] + Z.shape[2]
+    shared = weight.ndim == 1
+
+    def sums(start):
+        D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
+        e, y = _slice(eta, start, rows, 1), _slice(Y, start, rows, 1)
+        a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
+        if shared:
+            H = jax.vmap(lambda d, e_, y_: lik._jax_information(d, e_, y_, a, w))(
+                D, e, y
+            )
+            g = jax.vmap(lambda d, e_, y_: lik._jax_score(e_, y_, a, w) @ d)(D, e, y)
+        else:
+            H = jax.vmap(lambda d, e_, y_, w_: lik._jax_information(d, e_, y_, a, w_))(
+                D, e, y, w
+            )
+            g = jax.vmap(lambda d, e_, y_, w_: lik._jax_score(e_, y_, a, w_) @ d)(
+                D, e, y, w
+            )
+        return H, g
+
+    return _over_rows(X, rows, sums, (jnp.zeros((c, P, P)), jnp.zeros((c, P))))
+
+
 @float64_kernel(static_argnames=("lik", "rows"))
 def _iterate(
     lik,
@@ -512,26 +550,7 @@ def _iterate(
     response's inactive columns (:func:`_penalties`)."""
     c, P = beta.shape
     shared = weight.ndim == 1
-
-    def sums(start):
-        D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
-        e, y = _slice(eta, start, rows, 1), _slice(Y, start, rows, 1)
-        a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
-        if shared:
-            H = jax.vmap(lambda d, e_, y_: lik._jax_information(d, e_, y_, a, w))(
-                D, e, y
-            )
-            g = jax.vmap(lambda d, e_, y_: lik._jax_score(e_, y_, a, w) @ d)(D, e, y)
-        else:
-            H = jax.vmap(lambda d, e_, y_, w_: lik._jax_information(d, e_, y_, a, w_))(
-                D, e, y, w
-            )
-            g = jax.vmap(lambda d, e_, y_, w_: lik._jax_score(e_, y_, a, w_) @ d)(
-                D, e, y, w
-            )
-        return H, g
-
-    H, score = _over_rows(X, rows, sums, (jnp.zeros((c, P, P)), jnp.zeros((c, P))))
+    H, score = _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows)
     S_c, S_axis = _penalties(S, extra)
 
     def solve(H_b, score_b, beta_b, S_b):
@@ -1456,8 +1475,10 @@ class _ResponseEvaluator:
     def __init__(self, responses: _Responses, indices: np.ndarray, free: np.ndarray):
         self.responses, self.indices, self.free = responses, indices, free
         self.starts: np.ndarray | None = None
+        self.n_calls = 0
 
     def __call__(self, rho: np.ndarray, derivatives: bool) -> PooledScore:
+        self.n_calls += 1
         o = self.responses
         S_j = _penalty_stack(o.basis, rho, o.n_columns)
         S = _summed(S_j)
@@ -1490,6 +1511,12 @@ class _ResponseEvaluator:
 #: ``select_response_penalties(start=INITIAL_START)``: start the search at
 #: :func:`_initial_penalties`, without a grid.
 INITIAL_START = "initial"
+#: ``select_response_penalties(search=NESTED_SEARCH)``: every evaluation of
+#: the search fits every response to convergence (the default).
+NESTED_SEARCH = "nested"
+#: ``select_response_penalties(search=INTERLEAVED_SEARCH)``: mgcv's ``bam``
+#: iteration pooled over the responses, then the nested search from there.
+INTERLEAVED_SEARCH = "interleaved"
 #: mgcv's target of the mean ``xx / (xx + s)`` over the penalized columns
 #: (``initial.sp``).
 INITIAL_SHARE = 0.4
@@ -1635,10 +1662,11 @@ def _in_null_space(blocks: Sequence[PenaltyBlock], edf: np.ndarray) -> np.ndarra
 
 def _screen(
     responses: _Responses, reference: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, list[NewtonFit]]:
     """Fit every response at ``reference`` from zero: the responses whose fit
     converged, and those whose fit has no finite maximum, as
-    ``reml._screen`` sorts sessions.
+    ``reml._screen`` sorts sessions; and every response's fit there (in the
+    fits' basis).
 
     Raises
     ------
@@ -1673,7 +1701,7 @@ def _screen(
             f"no response has a finite maximum at the reference log penalties "
             f"{reference}"
         )
-    return np.array(kept, dtype=int), np.array(set_aside, dtype=int)
+    return np.array(kept, dtype=int), np.array(set_aside, dtype=int), fits
 
 
 @in_float64
@@ -1693,6 +1721,9 @@ def select_response_penalties(
     keep: KeptChunks | None = None,
     grid_subset: int | None = None,
     inactive: Inactive | None = None,
+    search: str = NESTED_SEARCH,
+    finish: bool = True,
+    control: InterleavedControl | None = None,
 ) -> PooledResponseFit:
     """One log penalty per block, shared by the responses, by REML pooled over
     them; each response keeps its own coefficients.
@@ -1733,6 +1764,27 @@ def select_response_penalties(
         choice from the grid's best point; the log penalties found are the
         pooled optimum over all of them (Newton's stopping rule), reached
         from another start. None: the grid over every response.
+    search : {"nested", "interleaved"}
+        ``"nested"`` (:data:`NESTED_SEARCH`): every evaluation of the search
+        fits every response to convergence. ``"interleaved"``
+        (:data:`INTERLEAVED_SEARCH`): first the interleaved iteration of
+        mgcv's ``bam`` pooled over the responses
+        (:func:`.interleaved.interleaved_search`; one pass over the rows per
+        iteration), then, with ``finish``, the nested search from its log
+        penalties and coefficients, to the same optimum. Without a start it
+        starts at ``"initial"`` (as ``bam``), and ``grid_subset`` is not
+        read. If the iteration stops without converging, the nested search
+        starts at the reference log penalties, as without it, and
+        ``interleaved.fallback`` says why.
+    finish : bool
+        With ``search="interleaved"``: False returns the interleaved answer
+        alone (its log penalties, each response's coefficients, ``A`` at
+        them, the covariance, edf and Laplace score there; ``gradient`` is
+        the working model's pooled REML gradient, not the Laplace score's),
+        and raises ``reml.PenaltySearchNotConverged`` when the iteration
+        does not converge. Not read by the nested search.
+    control : InterleavedControl, optional
+        The interleaved iteration's settings (the defaults when None).
 
     Returns
     -------
@@ -1769,6 +1821,12 @@ def select_response_penalties(
     initial = isinstance(start, str)
     if initial and start != INITIAL_START:
         raise ValueError(f"start must be log penalties or {INITIAL_START!r}")
+    if search not in (NESTED_SEARCH, INTERLEAVED_SEARCH):
+        raise ValueError(
+            f"search must be {NESTED_SEARCH!r} or {INTERLEAVED_SEARCH!r}, not {search!r}"
+        )
+    if search == INTERLEAVED_SEARCH and start is None:
+        start, initial = INITIAL_START, True
     if start is None:
         reference = np.full(m, REML_GRID_CENTER)
     elif initial:
@@ -1777,12 +1835,34 @@ def select_response_penalties(
         reference = _check_rho(start, m, "start log penalties")
     for j, value in (held or {}).items():
         reference[j] = value
-    kept, set_aside = _screen(responses, reference)
-    evaluate = _HeldEvaluator(
-        _ResponseEvaluator(responses, kept, free), reference, free
-    )
+    kept, set_aside, screen_fits = _screen(responses, reference)
+    inner = _ResponseEvaluator(responses, kept, free)
+    evaluate = _HeldEvaluator(inner, reference, free)
     on_grid = np.zeros(0, dtype=int)
-    if start is None:
+    record = None
+    if search == INTERLEAVED_SEARCH:
+        from .interleaved import interleaved_search
+
+        record, state = interleaved_search(
+            responses, kept, reference, free, screen_fits, control
+        )
+        if not finish:
+            return state.result(set_aside)
+        if record.converged:
+            rho0 = record.rho[free]
+            inner.starts = state.starts
+        else:
+            rho0 = reference[free]
+            record = replace(
+                record,
+                fallback=(
+                    f"the interleaved iteration stopped ({record.stop}: "
+                    f"{record.reason}); the exact search started at the reference "
+                    "log penalties"
+                ),
+            )
+        n_points, failures = 0, Counter()
+    elif start is None:
         on_grid = kept
         if grid_subset is not None and grid_subset < kept.size:
             on_grid = kept[grid_responses(Y, kept, grid_subset)]
@@ -1795,11 +1875,54 @@ def select_response_penalties(
     else:
         rho0, n_points, failures = reference[free], 0, Counter()
     rho, pooled, start_score, n_steps = _search(evaluate, rho0)
+    if record is not None:
+        record = replace(
+            record, finished=record.converged, n_exact_evaluations=inner.n_calls
+        )
     rho = evaluate.expand(rho)
     gradient = np.full(m, np.nan)
     gradient[free] = pooled.gradient
+    return _pooled_result(
+        responses,
+        free,
+        kept,
+        set_aside,
+        reference,
+        rho,
+        pooled.sessions,
+        pooled.score,
+        gradient,
+        start_score,
+        n_steps,
+        n_points,
+        failures,
+        on_grid,
+        record,
+    )
+
+
+def _pooled_result(
+    responses: _Responses,
+    free: np.ndarray,
+    kept: np.ndarray,
+    set_aside: np.ndarray,
+    reference: np.ndarray,
+    rho: np.ndarray,
+    kept_scores: Sequence[RemlScore],
+    score: float,
+    gradient: np.ndarray,
+    start_score: float,
+    n_steps: int,
+    n_points: int,
+    failures: Counter[tuple[int, str]],
+    on_grid: np.ndarray,
+    record: InterleavedSearch | None,
+) -> PooledResponseFit:
+    """The :class:`PooledResponseFit` at ``rho`` (shape ``(m,)``): the
+    responses in the choice with their scores ``kept_scores`` (in the fits'
+    basis), the set-aside ones fitted there now; every fit rotated back."""
     by_response: dict[int, RemlScore] = dict(
-        zip(kept.tolist(), pooled.sessions, strict=True)
+        zip(kept.tolist(), kept_scores, strict=True)
     )
     if set_aside.size:
         S_j = _penalty_stack(responses.basis, rho, responses.n_columns)
@@ -1809,15 +1932,16 @@ def select_response_penalties(
         by_response.update(zip(set_aside.tolist(), scores, strict=True))
     ordered = [by_response[b] for b in range(responses.n_responses)]
     final = _response_fits(responses, ordered, rotate_back=True)
+    m = len(responses.blocks)
     held_mask = np.ones(m, dtype=bool)
     held_mask[free] = False
     return PooledResponseFit(
         rho=rho,
-        score=pooled.score,
+        score=score,
         gradient=gradient,
         at_boundary=_at_boundary(rho),
         held=held_mask,
-        in_null_space=_in_null_space(blocks, final.edf[kept]),
+        in_null_space=_in_null_space(responses.blocks, final.edf[kept]),
         responses=final,
         in_choice=kept,
         set_aside=set_aside,
@@ -1827,4 +1951,5 @@ def select_response_penalties(
         grid_failures=_by_status(failures),
         n_outer_steps=n_steps,
         grid_responses=on_grid,
+        interleaved=record,
     )
