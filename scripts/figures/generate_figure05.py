@@ -18,7 +18,19 @@ tell the classes apart). Every time axis runs over the cells drawn on it
 here. The figure refuses a run, or a ``rates`` table, that was not read whole
 (``rate_series_panels.read_summaries``).
 
-    a — the observed share of an event's content by the time since arrival,
+One question per panel, in the lead's order (2026-12-02, "do your figure
+panel order"):
+
+    a — more SWR events after reward: about what? Content-weighted rates
+        (``content_weighted_rates``, ``summarize_content_weighted_rates``):
+        events per at-risk second, by the time since arrival, in four cells:
+        No SWR about the current arm, No SWR about the remote arms (every
+        other arm), SWR about the current arm, SWR about the remote arms;
+        rewarded (from the pump onset) solid and unrewarded dashed, a thin
+        line per animal and the mean thick; the y axis from 0, one within a
+        kind. In each cell of the clock a kind's two contents add up to
+        Figure 4a, b's observed rate.
+    b — the observed share of an event's content by the time since arrival,
         one cell per class: the current arm, the previous arm (the well of
         the trial before) and the well arms of the other two patches
         (summed: three or four arms, so not per arm); No SWR and SWR in each,
@@ -26,21 +38,18 @@ here. The figure refuses a run, or a ``rates`` table, that was not read whole
         the animals thick, at the cells where every animal has at least
         ``plain_shares.MIN_EVENTS`` events with the class
         (``observed_shares``, ``summarize_observed_shares``; the run's
-        ``rates`` stage); one y axis for the panel. Every event, rewarded or
+        ``rates`` stage); b and c share one y axis. Every event, rewarded or
         not: on unrewarded visits few cells have that many events in every
         animal (at most three on either clock in the draft run), so the
-        reward split is drawn in c, not here. The other well arm of the
-        current patch is not drawn: it is the previous arm on most visits,
-        so few cells have it in every animal.
-    b — the same by the time until leaving.
-    c — content-weighted rates (``content_weighted_rates``,
-        ``summarize_content_weighted_rates``): events per at-risk second, by
-        the time since arrival, in four cells: No SWR about the current arm,
-        No SWR about the remote arms (every other arm), SWR about the current
-        arm, SWR about the remote arms; rewarded (from the pump onset) solid
-        and unrewarded dashed, a thin line per animal and the mean thick; the
-        y axis from 0, one within a kind. In each cell of the clock a kind's
-        two contents add up to Figure 4a, b's observed rate.
+        reward split is a's. The other well arm of the current patch is not
+        drawn: it is the previous arm on most visits, so few cells have it in
+        every animal.
+    c — the same by the time until leaving. The SWR lines stop farther from
+        the poke-out than the No SWR lines: few SWR events start in the last
+        half second, so the every-animal rule leaves those cells without a
+        SWR mean (the counts are the table's ``events_with_<class>``). The
+        rule is kept; each cell's x axis spans the kind with the longer
+        support (``draw_shares``: the union of the kinds' drawn cells).
     d — the model's levels (``joint``, animal fits): the odds that an
         event's content is on the current arm (left) and on the previous arm
         (right), against another well arm (``role_current``,
@@ -48,26 +57,20 @@ here. The figure refuses a run, or a ``rates`` table, that was not read whole
         an animal's level is the mean of its day copies), for No SWR, SWR and
         SWR over No SWR (``rate_series_panels.draw_values``; the groups named
         unrotated on two lines, ``content_series_panels.two_line_groups``).
-    e — the model's clocks on the current arm (``clock_curves``, ``joint``):
-        the time since arrival (left) and until leaving (right), each curve
-        relative to its own mean, as Figure 4 draws its curves, but each
-        kind's curve only over the span of that kind's cells in panel a or b
-        (``content_series_panels.shares_span``: every animal with at least
-        ``plain_shares.MIN_EVENTS`` events). Figure 4 has no such rule (its
-        curves run over the whole axis); the span is the one panels a and b
-        already use, so no threshold is new. Outside it the curves rest on
-        few events and their bands widen without bound.
-    f — event length: the observed share on the current arm by the event's
-        length (``observed_shares`` on the length axis, every event), model
-        free: the length-adjusted model's length terms (``joint:len``) have
-        no stored reading. The previous arm's share by length, a second line
-        per kind, was tried and left out: its names ran into panel g.
-    g — the previous event of the visit (``joint:prev``): the odds of an arm
+    e — another well arm, per arm, nothing fitted: the share of an event's
+        content on one other leaf arm whose well was visited before (the
+        lead's decision C11: visited arms only), by the trials since that
+        well's last visit, in the recency curve's cells
+        (``plain_shares.observed_recency_shares``,
+        ``summarize_observed_recency_shares``: at least
+        ``plain_shares.MIN_EVENTS`` rows per animal in a cell), both kinds
+        overlaid, a thin line per animal and the mean thick, on a log axis.
+    f — the previous event of the visit (``joint:prev``): the odds of an arm
         that held all of the visit's previous event of the same kind (left)
         and of the other kind (right) against an arm that held none
         (``prev_self_arm``, ``prev_other_arm``, per raw unit;
         ``values__over_animals__animal__joint:prev``).
-    h — prediction of held-out events, across the figure's width (the lead,
+    g — prediction of held-out events, across the figure's width (the lead,
         2026-12-02: the cross validation lives in the main figure): each
         term's gain in nats per held-out event (5 folds of blocks of 5
         visits), No SWR then SWR, a dot per animal (the animal fit's gain,
@@ -80,14 +83,19 @@ here. The figure refuses a run, or a ``rates`` table, that was not read whole
         with every other term in the model (``reading`` "adjusted", joint
         against joint without the question; "group" for the previous event
         and the length, ``joint:prev`` and ``joint:len`` against
-        ``joint``). The y axis is a symmetric log axis, linear within 0.001
-        nats per event of zero (:data:`GAIN_LINEAR`; its tick labels at
-        -0.001, 0 and 0.001, the linear range's edges), so a gain inside
-        that range is drawn to scale and one beyond it compressed. The title
-        says "partial held-out stage" when the summary is marked partial (a
-        day unit not scored); the animal units drawn are every animal's.
-        The recency and uncertainty panel, being decided, is not in the
-        figure.
+        ``joint``). After "Rule change", "Arms not visited recently" (the
+        recency curve, the uncertainty slope and the patch switch together,
+        decision C12; filled) is drawn when the summary has that comparison,
+        and left out without failing when it has not (the draft run has
+        not). The y axis is a symmetric log axis, linear within 0.001 nats
+        per event of zero (:data:`GAIN_LINEAR`; its tick labels at -0.001, 0
+        and 0.001, the linear range's edges), so a gain inside that range is
+        drawn to scale and one beyond it compressed. The title says "partial
+        held-out stage" when the summary is marked partial (a day unit not
+        scored); the animal units drawn are every animal's.
+
+The model's clocks on the current arm and the share by event length (the
+second draft's e and f) are the supplement's g and h.
 
 The run is :data:`paths.CONTENT_SERIES_RUN` (``--run-dir``); the ``rates``
 stage's tables are read from ``--rates-dir`` (by default the same run: a run
@@ -126,12 +134,13 @@ from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
     CONTENT_RATES,
     OBSERVED_SHARES,
+    RECENCY_SHARES,
     cell_time_axis,
     draw_content_rates,
     draw_observed_shares,
+    draw_recency_shares,
     events_in_fits,
     over_animals,
-    shares_span,
     summaries_record,
     two_line_groups,
 )
@@ -152,21 +161,16 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     KINDS,
     MEAN_LW,
     cell_axes,
-    draw_both_kinds,
     draw_kind_legend,
     draw_term_gains,
     draw_values,
     figure_record,
     grid_figure,
     letter_panels,
-    log_time_axis,
     ratio_axis,
     read_summaries,
     set_title,
     values_over_animals,
-)
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
-    over_animals as curve_over_animals,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -177,6 +181,12 @@ PREVIOUS_EVENT = "joint:prev"
 
 LAYOUT = (
     (
+        "rates_no_swr_current",
+        "rates_no_swr_remote",
+        "rates_swr_current",
+        "rates_swr_remote",
+    ),
+    (
         "arrival_current",
         "arrival_previous",
         "arrival_leaf_other_patches",
@@ -184,14 +194,8 @@ LAYOUT = (
         "leaving_previous",
         "leaving_leaf_other_patches",
     ),
-    (
-        "rates_no_swr_current",
-        "rates_no_swr_remote",
-        "rates_swr_current",
-        "rates_swr_remote",
-    ),
-    ("role_current", "role_previous", "clock_arrival", "clock_leaving"),
-    ("length", "previous_same", "previous_other"),
+    ("role_current", "role_previous", "recency"),
+    ("previous_same", "previous_other", None),
     ("heldout",),
 )
 """The figure's rows, each its cells left to right; the panels are lettered
@@ -199,11 +203,10 @@ in reading order, the cells of :data:`JOINED` one panel. A panel is moved by
 moving its cells here."""
 
 JOINED = (
-    LAYOUT[0][:3],
-    LAYOUT[0][3:],
-    LAYOUT[1],
+    LAYOUT[0],
+    LAYOUT[1][:3],
+    LAYOUT[1][3:],
     ("role_current", "role_previous"),
-    ("clock_arrival", "clock_leaving"),
     ("previous_same", "previous_other"),
 )
 """The cells that make one lettered panel."""
@@ -213,8 +216,6 @@ TABLES = (
     "values",
     values_over_animals(JOINT),
     values_over_animals(PREVIOUS_EVENT),
-    "clock_curves",
-    curve_over_animals("clock_curves"),
 )
 """The summary tables of the run (``units`` for each kind's number of events)."""
 
@@ -223,6 +224,8 @@ RATE_TABLES = (
     over_animals(OBSERVED_SHARES),
     CONTENT_RATES,
     over_animals(CONTENT_RATES),
+    RECENCY_SHARES,
+    over_animals(RECENCY_SHARES),
 )
 """The ``rates`` stage's summary tables (``--rates-dir``)."""
 
@@ -236,11 +239,6 @@ SHARE_CLASSES = {
 
 #: Panel c's states.
 RATE_STATES = ("rewarded", "unrewarded")
-
-#: Panel f's length axis (s).
-LENGTH_AXIS = (0.01, 0.5, [0.01, 0.03, 0.1, 0.3])
-#: Panel e's odds ratio axis (limits and ticks), as d's.
-CLOCK_RATIO = (0.4, 4, [0.5, 1, 2, 4])
 
 
 def read_inputs(
@@ -352,34 +350,16 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     axes["role_previous"].set_ylabel("")
 
 
-def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel e: the current arm's arrival and leaving curves, each kind's
-    drawn only over the span of its kind's cells in panel a or b
-    (``content_series_panels.shares_span``)."""
-    for name, clock, axis, label in (
-        ("clock_arrival", cs.ARRIVAL, "arrival", "Time since arrival (s)"),
-        ("clock_leaving", cs.LEAVING, "leaving", "Time until leaving (s)"),
-    ):  # fmt: skip
-        ax = axes[name]
-        spans = {kind: shares_span(tables, kind, axis) for kind in KINDS}
-        draw_both_kinds(ax, tables, "clock_curves", "point", x_ranges=spans, axis=clock)
-        low = min(span[0] for span in spans.values())
-        high = max(span[1] for span in spans.values())
-        cell_time_axis(ax, (low, high), label, invert=clock == cs.LEAVING)
-        ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
-        set_title(ax, "Current arm, model")
-    axes["clock_leaving"].set_ylabel("")
-
-
-def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel f: the observed share on the current arm by the event's length,
-    each kind, model-free. (The previous arm's share, a second line per kind,
-    was tried and dropped: its names at the lines' ends run into panel g.)"""
-    for kind in KINDS:
-        draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
-    log_time_axis(ax, *LENGTH_AXIS, "Event length (s)")
+def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel e: the observed share on a visited other well arm, per arm, by
+    the trials since its last visit, both kinds overlaid, on a log axis over
+    the drawn cells."""
+    spans = [draw_recency_shares(ax, tables, kind) for kind in KINDS]
+    span = (min(s[0] for s in spans), max(s[1] for s in spans))
+    cell_time_axis(ax, span, "Trials since the\narm's last visit")
     share_axis([ax])
-    ax.set_ylabel("Share of content\non the current arm")
+    ax.set_ylabel("Share of content\non the arm")
+    set_title(ax, "Another well arm")
 
 
 def draw_previous_event(
@@ -457,6 +437,27 @@ def heldout_dir(run_dir: Path) -> Path:
     return folders[0]
 
 
+#: The group comparison of the three overlapping terms (recency, uncertainty,
+#: patch switch) that the next run adds (decision C12): drawn after them, at
+#: the end of the overlapping group, only when the summary has its row
+#: (``joint`` against it without the three; found by this part of its name).
+NOT_VISITED_RECENTLY = ("Arms not visited recently", "not visited recently")
+
+
+def heldout_terms(summary: pd.DataFrame) -> tuple:
+    """:data:`HELDOUT_TERMS`, with :data:`NOT_VISITED_RECENTLY` after "Rule
+    change" when ``summary`` has its comparison (filled: with every other
+    term)."""
+    label, part = NOT_VISITED_RECENTLY
+    found = sorted(
+        c for c in summary["comparison"].unique() if part in c and c.startswith("joint")
+    )
+    if not found:
+        return HELDOUT_TERMS
+    at = [t[0] for t in HELDOUT_TERMS].index("Rule change") + 1
+    return (*HELDOUT_TERMS[:at], (label, ((found[0], False),)), *HELDOUT_TERMS[at:])
+
+
 def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel h: each term's held-out gain, alone (open) and with every other
     term (filled), No SWR then SWR, a dot per animal and the mean over the
@@ -467,7 +468,7 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     summary = summary[summary["fit_by"] == BY_ANIMAL]
     (planned,) = gains["animals_planned"].unique()
     draw_term_gains(
-        ax, gains, summary, HELDOUT_TERMS, planned.split(","),
+        ax, gains, summary, heldout_terms(summary), planned.split(","),
         linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
     )  # fmt: skip
     ax.set_ylabel("Held-out gain\n(nats per event)")
@@ -494,16 +495,15 @@ def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     """Every panel of :data:`LAYOUT`."""
     draw_shares(axes, tables, "arrival")
     draw_shares(axes, tables, "leaving")
-    # a and b share one y axis, labeled at the first cell only
-    cells = [axes[name] for name in LAYOUT[0]]
+    # b and c share one y axis, labeled at the first cell only
+    cells = [axes[name] for name in LAYOUT[1]]
     share_axis(cells)
     for ax in cells[1:]:
         ax.set_ylabel("")
         ax.tick_params(labelleft=False)
     draw_rates(axes, tables)
     draw_roles(axes, tables)
-    draw_clocks(axes, tables)
-    draw_length(axes["length"], tables)
+    draw_recency(axes["recency"], tables)
     draw_previous_event(axes, tables)
     draw_heldout(axes["heldout"], tables)
 
@@ -515,8 +515,8 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 #: Each row's axes height and the gap between rows (in): four rows fill the
 #: page, the gaps room for a two-line tick label, an x label and a title.
-AXES_HEIGHT, ROW_GAP = 0.9, 0.6
-#: The first row's gap between its cells (a share of a cell's width): its six
+AXES_HEIGHT, ROW_GAP = 0.85, 0.6
+#: The second row's gap between its cells (a share of a cell's width): its six
 #: cells share one y axis, labeled at the first only.
 SHARES_GAP = 0.3
 
@@ -533,7 +533,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         (``check_placement``), or a table lacks a line a panel draws.
     """
     fig, axes = grid_figure(
-        LAYOUT, axes_height=AXES_HEIGHT, row_gap=ROW_GAP, column_gaps={0: SHARES_GAP}
+        LAYOUT, axes_height=AXES_HEIGHT, row_gap=ROW_GAP, column_gaps={1: SHARES_GAP}
     )
     draw_panels(axes, tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))

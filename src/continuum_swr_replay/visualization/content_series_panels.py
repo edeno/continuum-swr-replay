@@ -44,8 +44,10 @@ __all__ = [
     "CLASS_TINTS",
     "CONTENT_RATES",
     "OBSERVED_SHARES",
+    "RECENCY_SHARES",
     "STATE_STYLES",
     "draw_content_rates",
+    "draw_recency_shares",
     "cell_time_axis",
     "draw_stacked_rates",
     "label_points",
@@ -61,6 +63,7 @@ __all__ = [
 #: The ``rates`` stage's tables (each animal's, and over the animals:
 #: :func:`over_animals`).
 OBSERVED_SHARES, CONTENT_RATES = "observed_shares", "content_weighted_rates"
+RECENCY_SHARES = "observed_recency_shares"
 
 #: Each class of arm's name in a panel (``plain_shares.ARM_CLASSES``), and the
 #: two-way split's (``content_weighted_rates.CURRENT``, ``REMOTE``).
@@ -437,7 +440,7 @@ def two_line_groups(ax: Axes) -> None:
 
 #: The ticks a time axis may have (s): 1, 2 and 5 in each decade; an axis
 #: set from its cells keeps those within its limits.
-TIME_TICKS = tuple(m * 10.0**e for e in range(-2, 2) for m in (1, 2, 5))
+TIME_TICKS = tuple(m * 10.0**e for e in range(-2, 3) for m in (1, 2, 5))
 
 
 #: The most ticks of a time axis set from its cells.
@@ -466,3 +469,47 @@ def cell_time_axis(
     log_time_axis(ax, low, high, ticks, label)
     if invert:
         ax.invert_xaxis()
+
+
+def draw_recency_shares(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str
+) -> tuple[float, float]:
+    """One kind's observed share on a visited other well arm, per arm, by the
+    trials since its last visit (``plain_shares.observed_recency_shares``):
+    each animal's mean thin and the mean over the animals thick, in the
+    kind's color, at the cells where every animal has a value.
+
+    Returns
+    -------
+    low, high : float
+        The drawn cells' span (trials): the first one's start, the last
+        one's end (its point, for the last, open cell).
+
+    Raises
+    ------
+    ValueError
+        If no cell has a mean, or a drawn animal's share is not finite.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<animal>"`` and ``"<kind>|mean"``.
+    """
+    animals = tables[RECENCY_SHARES]
+    summary = tables[over_animals(RECENCY_SHARES)]
+    over = summary[(summary["kind"] == kind) & np.isfinite(summary["share"])]
+    if over.empty:
+        raise ValueError(f"No cell has a mean share by recency ({kind}).")
+    over = over.sort_values("point")
+    drawn = animals[(animals["kind"] == kind) & animals["cell"].isin(over["cell"])]
+    check_finite(drawn, ["share"], RECENCY_SHARES)
+    color = KINDS[kind]
+    for animal, rows in drawn.groupby("animal"):
+        rows = rows.sort_values("point")
+        ax.plot(
+            rows["point"], rows["share"], color=color, lw=ANIMAL_LW,
+            alpha=ANIMAL_ALPHA, gid=f"{kind}|{animal}",
+        )  # fmt: skip
+    ax.plot(over["point"], over["share"], color=color, lw=MEAN_LW, gid=f"{kind}|mean")
+    last = over.iloc[-1]
+    end = last["cell_end"] if np.isfinite(last["cell_end"]) else last["point"]
+    return float(over["cell_start"].iloc[0]), float(end)
