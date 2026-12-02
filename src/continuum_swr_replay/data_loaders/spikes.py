@@ -22,6 +22,8 @@ get_hpc_marks
     Load clusterless marks (spike times + waveform features) for hippocampus.
 get_pfc_spike_times
     Load sorted unit spike times for prefrontal cortex areas.
+get_pfc_units
+    The same units with their sort group and unit id.
 pfc_sorted_nwb_file_names
     The NWB files that have curated cortical spike sorting.
 get_spike_data
@@ -395,29 +397,16 @@ def pfc_sorted_nwb_file_names() -> NDArray[np.str_]:
     )
 
 
-def get_pfc_spike_times(
-    nwb_file_name: str, brain_area: str
-) -> list[NDArray[np.float64]]:
-    """Get prefrontal cortex sorted spike times.
-
-    Parameters
-    ----------
-    nwb_file_name : str
-        NWB file name
-    brain_area : str
-        Brain area name ("mPFC" or "OFC")
-
-    Returns
-    -------
-    list
-        List of arrays with spike times per unit
+def _pfc_sorting_files(nwb_file_name: str, brain_area: str) -> list[dict]:
+    """The curated cortical sortings of one NWB file's sort groups that target
+    ``brain_area`` (the latest curation under :data:`PFC_SORTING_RESTRICTION`),
+    fetched with their NWB objects (``fetch_nwb``), in the database's order.
 
     Raises
     ------
     AreaNotRecordedError
         The session has no curated sorting, or none of its sort groups
         targets ``brain_area``.
-
     """
     from spyglass.spikesorting.v0 import CuratedSpikeSorting, SortGroup
 
@@ -458,7 +447,34 @@ def get_pfc_spike_times(
             "electrode-group filter"
         )
 
-    nwb_pfc = (CuratedSpikeSorting() & spikesorting_keys).fetch_nwb()
+    return list((CuratedSpikeSorting() & spikesorting_keys).fetch_nwb())
+
+
+def get_pfc_spike_times(
+    nwb_file_name: str, brain_area: str
+) -> list[NDArray[np.float64]]:
+    """Get prefrontal cortex sorted spike times.
+
+    Parameters
+    ----------
+    nwb_file_name : str
+        NWB file name
+    brain_area : str
+        Brain area name ("mPFC" or "OFC")
+
+    Returns
+    -------
+    list
+        List of arrays with spike times per unit
+
+    Raises
+    ------
+    AreaNotRecordedError
+        The session has no curated sorting, or none of its sort groups
+        targets ``brain_area``.
+
+    """
+    nwb_pfc = _pfc_sorting_files(nwb_file_name, brain_area)
 
     return list(
         itertools.chain.from_iterable(
@@ -469,6 +485,47 @@ def get_pfc_spike_times(
             ]
         )
     )
+
+
+def get_pfc_units(nwb_file_name: str, brain_area: str) -> pd.DataFrame:
+    """The sorted units of one NWB file's ``brain_area`` with their identity.
+
+    The units of :func:`get_pfc_spike_times`, in its order (its list is this
+    table's ``spike_times``), with each unit's sort group and its id within
+    the sort group (the index of the sorting's ``units`` table). The sorting
+    is one per NWB file (:data:`PFC_SORTING_RESTRICTION`: MountainSort4 over
+    the day's sleep and run epochs together), so a unit is one cluster over
+    the whole recording day; no spike is dropped for an epoch's bounds.
+
+    Parameters
+    ----------
+    nwb_file_name : str
+        NWB file name.
+    brain_area : str
+        Brain area name ("mPFC" or "OFC").
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit: ``sort_group_id``, ``unit_id`` and ``spike_times``
+        (an array of s).
+
+    Raises
+    ------
+    AreaNotRecordedError
+        As :func:`get_pfc_spike_times`.
+    """
+    rows = [
+        {
+            "sort_group_id": int(file["sort_group_id"]),
+            "unit_id": int(unit_id),
+            "spike_times": np.asarray(spikes, dtype=np.float64),
+        }
+        for file in _pfc_sorting_files(nwb_file_name, brain_area)
+        if "units" in file
+        for unit_id, spikes in file["units"]["spike_times"].items()
+    ]
+    return pd.DataFrame(rows, columns=["sort_group_id", "unit_id", "spike_times"])
 
 
 def get_spike_data(nwb_file_name: str) -> SpikeDataDict:
