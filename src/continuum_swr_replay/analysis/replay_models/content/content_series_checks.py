@@ -139,6 +139,8 @@ AXIS_ROWS: dict[str, str] = {
     "leaf": "the six leaf rows",
     "patch_switch_applies": "the leaf rows of the patch just left, after the "
     "session's first patch switch",
+    "current_rewarded": "the current arm's row of an event at or after its "
+    "rewarded visit's pump onset (rew:cur 1)",
 }
 
 #: The relations of two arms on the track (:func:`pair_class`).
@@ -340,6 +342,7 @@ def _row_sets(rows: pd.DataFrame) -> dict[str, np.ndarray]:
         "trunk": role == "trunk",
         "leaf": rows[cs.LEAF].to_numpy() == 1,
         "patch_switch_applies": rows[cs.PATCH_SWITCH_APPLIES].to_numpy() == 1,
+        "current_rewarded": rows[cs.REW_X_CUR].to_numpy() == 1,
     }
 
 
@@ -380,7 +383,9 @@ def residual_axes(
       the reward on this visit (0, 1), the visit index (the drift's grid), the
       trials since the rule change (``series_form.COUNT_GRID`` after the
       session's first real change, a cell for the visits before it and one
-      for a missing count);
+      for a missing count); on the current arm's rows with ``rew:cur`` 1, the
+      time since arrival by reward (``content_series.REWARD_AXIS``: the
+      arrival clock's cells; in the model from C4 on);
     - on the leaf rows: the outcome of the arm's last earlier visit
       (omission, none, reward; the reward history's lag 1), the value and the
       uncertainty as each leaf row's deviation within its event (what the
@@ -450,6 +455,16 @@ def residual_axes(
             cs.REW_X_CUR_KEY in terms,
             on["current"],
             sf.category_cells(rows[cs.REWARD].to_numpy(dtype=float), (0.0, 1.0)),
+        )
+    )
+    points, edges = sf.clock_cells(cs.ARRIVAL, settings)
+    out.append(
+        _axis(
+            cs.REWARD_AXIS,
+            "current_rewarded",
+            cs.REWARD_EFFECT_KEY in terms,
+            on["current_rewarded"],
+            sf.grid_cells(rows[cs.ARRIVAL].to_numpy(dtype=float), edges, points, {}),
         )
     )
     grid = sf.drift_grid()

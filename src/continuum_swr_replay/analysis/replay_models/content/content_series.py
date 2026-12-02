@@ -22,8 +22,8 @@ animals' estimates, not on the units' standard errors.
 
 The series has three layers (:data:`MODELS`, the one table of its models):
 
-- the base, a short chain ``C0`` to ``C5``, each step its parent's terms and
-  one term more (``C5``, the last, the familiarity curve; decision C6);
+- the base, a short chain ``C0`` to ``C6``, each step its parent's terms and
+  one term more (``C6``, the last, the familiarity curve; decision C6);
 - one model for each question (``Q-...``): the base and that question's term;
 - the joint model: the base and every question's term.
 
@@ -65,7 +65,9 @@ for the event's visit (the visit that holds the event's start, so an event
 that crosses its visit's final poke-out takes that visit's values):
 
 - ``rew``: ``series_form.outcome_columns`` at the event's start (1 from
-  the pump onset of a rewarded visit on, else 0); ``trial``: the visit's
+  the pump onset of a rewarded visit on, else 0), and whether the visit is
+  rewarded (``visit_rewarded``; the reward states of the counts,
+  ``series_form.STATES``); ``trial``: the visit's
   place among the session's port experiences, from the same function;
 - ``t_arr``, ``t_leave``: the time from the visit's first poke-in to the
   event's start and from the event's start to the visit's final poke-out
@@ -106,6 +108,21 @@ The arm-level covariates:
   Phase 6a, option B); ``never`` is read by no model term;
 - ``len``: the log event duration less the median log duration over the
   cohort's events of both kinds (``L0``).
+
+The reward on this visit (``C3``, ``C4``; the lead's decision C7,
+2026-12-02, the rate series' steps B2 and B3): ``rew:cur`` is one
+coefficient on :data:`REW_X_CUR` (``rew`` on the current arm's row), and
+``s(t_arr, by = rew:cur)`` a curve over the time since arrival on the same
+rows, on the arrival clock's log axis, basis and range
+(``series_form.CLOCK_BASES``), its penalty chosen by REML at the animal (held
+at a day). The curve is zero on every row with ``rew:cur`` 0 and sums to zero
+over the unit's rows with ``rew:cur`` 1 (the current arm's row of each event
+that starts in a rewarded visit at or after its pump onset, each event once).
+So ``rew:cur`` is the mean reward effect over those rows, and the curve is
+how the effect changes with time since arrival: the reward effect at a time
+``t`` is the coefficient plus the curve there (the log odds ratio of the
+current arm's share, rewarded against not, the other terms equal). A unit
+with no row of ``rew:cur`` 1 leaves the curve out (:func:`_unit_keys`).
 
 The unit step (:func:`unit_rows`): the clocks on the log axis, the value and
 the uncertainty as their deviation within the event (each leaf row less the
@@ -182,6 +199,8 @@ __all__ = [
     "axis_counts",
     "BASE",
     "BASELINE",
+    "REWARD_AXIS",
+    "REWARD_EFFECT_KEY",
     "PER_DAY",
     "LEN_KEY",
     "LENGTH_ADJUSTED",
@@ -218,6 +237,7 @@ VISIT = sf.UNIT
 
 #: The event-level covariates of the rate series (their columns there).
 REWARD = sf.REWARD
+VISIT_REWARDED = sf.VISIT_REWARDED
 ARRIVAL = sf.ARRIVAL
 LEAVING = sf.LEAVING
 TRIAL = sf.TRIAL
@@ -284,6 +304,8 @@ ARM_SESSION_KEY = "arm:session"
 ROLE_KEY = "role"
 ARRIVAL_KEY = "s(t_arr, by = cur)"
 REW_X_CUR_KEY = "rew:cur"
+#: The reward-effect curve on the current arm (the rate series' B3).
+REWARD_EFFECT_KEY = "s(t_arr, by = rew:cur)"
 LEAVING_KEY = "s(t_leave, by = cur)"
 FAMILIARITY_KEY = "s(log(k), by = V_arm:oth)"
 HISTORY_KEY = "s(log(k), by = R_arm)"
@@ -305,9 +327,11 @@ def _indicator(column: str) -> Category:
     return Category(column, (0, 1), 0, "none")
 
 
-def _clock_smooth(clock: str, settings: sf.VisitRateSettings) -> Smooth:
-    """A clock's curve on the current arm's row, on the rate series' log axis
-    and basis."""
+def _clock_smooth(clock: str, settings: sf.VisitRateSettings, by: str = CUR) -> Smooth:
+    """A clock's curve on the rows where ``by`` is 1 (the current arm's row,
+    or :data:`REW_X_CUR` for the reward-effect curve), on the rate series' log
+    axis, basis and range; it sums to zero over the unit's rows where ``by``
+    is 1."""
     lo, hi, n_basis = sf.CLOCK_BASES[clock]
     lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
     return Smooth(
@@ -316,7 +340,7 @@ def _clock_smooth(clock: str, settings: sf.VisitRateSettings) -> Smooth:
         float(hi_axis),
         n_basis,
         _START,
-        by=_indicator(CUR),
+        by=_indicator(by),
         levels=(1,),
     )
 
@@ -387,6 +411,14 @@ TERMS: dict[str, sf.TermDefinition] = {
             "row (the weak penalty)",
             reads=(REW_X_CUR,),
             build=lambda settings: [Slope(REW_X_CUR, settings.weak_log_penalty)],
+        ),
+        sf.TermDefinition(
+            REWARD_EFFECT_KEY,
+            "the reward-effect curve on the current arm's row: how the reward "
+            "effect changes with time since arrival (zero where rew:cur is 0, "
+            "summing to zero over the unit's rows where rew:cur is 1)",
+            reads=(ARRIVAL, REW_X_CUR),
+            build=lambda settings: [_clock_smooth(ARRIVAL, settings, REW_X_CUR)],
         ),
         sf.TermDefinition(
             LEAVING_KEY,
@@ -535,9 +567,14 @@ _BASE_STEPS = (
         REW_X_CUR_KEY,
         "Does a reward on this visit change the current arm's share?",
     ),
-    ("C4", LEAVING_KEY, "Does the current arm's share change before leaving?"),
     (
-        "C5",
+        "C4",
+        REWARD_EFFECT_KEY,
+        "Does the reward effect on the current arm change with time since arrival?",
+    ),
+    ("C5", LEAVING_KEY, "Does the current arm's share change before leaving?"),
+    (
+        "C6",
         FAMILIARITY_KEY,
         "Is another arm represented more when the animal has visited it "
         "recently and often?",
@@ -545,7 +582,7 @@ _BASE_STEPS = (
 )
 
 #: The base model: the last step of the base.
-BASE = "C5"
+BASE = "C6"
 
 _QUESTIONS = (
     (
@@ -991,6 +1028,7 @@ def _session_covariates(
     arm = table[ARM].to_numpy(dtype=np.int64)
     out = pd.DataFrame(index=table.index)
     out[REWARD] = outcome[REWARD].to_numpy()
+    out[VISIT_REWARDED] = outcome[VISIT_REWARDED].to_numpy()
     out[TRIAL] = outcome[TRIAL].to_numpy()
     lags = arm_reward_lags(
         visit, arm, port, experiences["is_reward"].to_numpy(dtype=bool)
@@ -1283,9 +1321,13 @@ def _unit_keys(
     spec: ContentModel, sessions: Sequence[pd.DataFrame]
 ) -> tuple[tuple[str, ...], dict]:
     """The term keys of a unit's design and the terms it leaves out, with
-    why: a count curve leaves a unit with no row where it applies (it can be
-    centered on no row)."""
+    why: a count curve, or the reward-effect curve, leaves a unit with no row
+    where it applies (it can be centered on no row)."""
     left = {}
+    if REWARD_EFFECT_KEY in spec.terms and not any(
+        (rows[REW_X_CUR] == 1).any() for rows in sessions
+    ):
+        left[REWARD_EFFECT_KEY] = "the unit has no row of rew:cur 1"
     for key, count in (
         (RULE_CHANGE_KEY, SINCE_RULE_CHANGE),
         (PATCH_SWITCH_KEY, SINCE_PATCH_SWITCH),
@@ -1307,6 +1349,32 @@ RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141
 #: The key of the counts along the curves' axes in a record's
 #: ``cohort_counts``.
 AXIS_COUNTS = "axis_counts"
+#: The axis of the reward-effect curve's counts: the arrival clock's cells on
+#: the current arm's rows, by reward state (``series_form.STATES``).
+REWARD_AXIS = "time_since_arrival_by_reward"
+
+
+def _state_cells(
+    sessions: Sequence[pd.DataFrame], points: np.ndarray, edges: np.ndarray
+) -> dict:
+    """The events and current-arm rows of each arrival cell in each reward
+    state (``series_form.STATES``: ``events_<state>``, ``rows_<state>``); a
+    current-arm row is one event, so the two counts are equal."""
+    n = points.size
+    out: dict = {"grid": points.tolist(), "edges": edges.tolist()}
+    counts = {state: np.zeros(n, dtype=int) for state in sf.STATES}
+    for part in sessions:
+        on = part[part[CUR] == 1]
+        if not len(on):
+            continue
+        cell = sf.cell_index(on[ARRIVAL].to_numpy(dtype=float), edges, name=ARRIVAL)
+        state = sf.state_index(on)
+        for k, name in enumerate(sf.STATES):
+            counts[name] += np.bincount(cell[state == k], minlength=n)
+    for name, values in counts.items():
+        out[f"events_{name}"] = values.tolist()
+        out[f"rows_{name}"] = values.tolist()
+    return out
 
 
 def _cells(
@@ -1348,7 +1416,9 @@ def axis_counts(
     the curve applies. No response is read and nothing is judged.
 
     The cells: a clock's (``series_form.clock_cells``) on the current arm's
-    rows; the visit index's (``series_form.drift_grid``, each cell from a
+    rows; for the reward-effect curve (axis :data:`REWARD_AXIS`), the
+    arrival clock's on the current arm's rows in each reward state
+    (``events_<state>``, ``rows_<state>`` of ``series_form.STATES``); the visit index's (``series_form.drift_grid``, each cell from a
     point to the next) on the current arm's rows; at each lag ``k``, the rows
     whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0), and for the
     familiarity curve (axis ``"familiarity_lag"``) the other-leaf rows whose
@@ -1369,8 +1439,9 @@ def axis_counts(
     dict
         Axis (a clock column, ``TRIAL``, ``"lag"``, ``"familiarity_lag"``,
         ``"trials_since_last_visit"`` or a count column) ->
-        ``{"grid", "edges", "events", "rows"}``, one entry per grid point,
-        JSON-ready.
+        ``{"grid", "edges", "events", "rows"}`` (for :data:`REWARD_AXIS`
+        the events and rows of each state in place of ``events`` and
+        ``rows``), one entry per grid point, JSON-ready.
     """
     terms = set(_model(model).terms)
     out: dict[str, dict] = {}
@@ -1385,6 +1456,9 @@ def axis_counts(
                 edges,
                 clock,
             )
+    if REWARD_EFFECT_KEY in terms:
+        points, edges = sf.clock_cells(ARRIVAL, settings)
+        out[REWARD_AXIS] = _state_cells(sessions, points, edges)
     if DRIFT_KEY in terms:
         grid = sf.drift_grid()
         out[TRIAL] = _cells(

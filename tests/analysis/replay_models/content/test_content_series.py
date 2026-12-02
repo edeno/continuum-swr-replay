@@ -276,6 +276,7 @@ def test_the_table_is_the_plans():
         "C3",
         "C4",
         "C5",
+        "C6",
         "Q-history",
         "Q-value",
         "Q-recency",
@@ -285,15 +286,16 @@ def test_the_table_is_the_plans():
         "Q-rule-change",
         "joint",
     ]
-    assert cs.BASE == "C5"
+    assert cs.BASE == "C6"
     added = {name: spec.added(cs.MODELS) for name, spec in cs.MODELS.items()}
     assert added == {
         "C0": ("arm:session",),
         "C1": ("role",),
         "C2": ("s(t_arr, by = cur)",),
         "C3": ("rew:cur",),
-        "C4": ("s(t_leave, by = cur)",),
-        "C5": ("s(log(k), by = V_arm:oth)",),
+        "C4": ("s(t_arr, by = rew:cur)",),
+        "C5": ("s(t_leave, by = cur)",),
+        "C6": ("s(log(k), by = V_arm:oth)",),
         "Q-history": ("s(log(k), by = R_arm)",),
         "Q-value": ("value_arm",),
         "Q-recency": ("s(log(since_visit), by = oth)",),
@@ -313,11 +315,11 @@ def test_the_table_is_the_plans():
     }
     parents = {name: spec.parent for name, spec in cs.MODELS.items()}
     assert parents["C0"] is None and parents["Q-uncertainty"] == "Q-drift"
-    assert all(parents[f"C{i}"] == f"C{i - 1}" for i in range(1, 6))
+    assert all(parents[f"C{i}"] == f"C{i - 1}" for i in range(1, 7))
     for name, spec in cs.MODELS.items():
         if spec.layer != "base":
             assert set(cs.MODELS[cs.BASE].terms) <= set(spec.terms), name
-            assert spec.parent in ("C5", "Q-drift"), name
+            assert spec.parent in ("C6", "Q-drift"), name
     assert {s.layer for s in cs.MODELS.values()} == {"base", "question", "joint"}
     # the never-visited level is no term of any model: the familiarity
     # curve carries an arm never visited
@@ -387,7 +389,7 @@ def test_the_base_recovers_its_planted_levels_slope_and_curve():
         return planted["eta"]
 
     sessions = _simulated(eta_of)
-    fit = cs.fit_content_series(sessions, model="C4", kind="No SWR", settings=settings)
+    fit = cs.fit_content_series(sessions, model="C5", kind="No SWR", settings=settings)
     assert fit.records[0].status == "converged"
     assert _within(css.unit_estimands(fit, "role_current"), LEVELS["current"])
     assert _within(css.unit_estimands(fit, "role_previous"), LEVELS["previous"])
@@ -672,3 +674,178 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
     switch = css.count_effect_curves(fit, cs.SINCE_PATCH_SWITCH, seed=0)
     applies = rows[rows[cs.PATCH_SWITCH_APPLIES] == 1]
     assert switch["rows"].sum() == len(applies)
+
+
+# --- The reward-effect curve (C4, decision C7) ---------------------------------------
+
+
+def _reward_curve_columns(model: str = "C4"):
+    settings = vr.VisitRateSettings(fit_by="animal")
+    sessions = _unit(n_visits=60)
+    prepared, _ = cs.unit_rows(sessions, model, settings)
+    rows = pd.concat(list(prepared.values()), ignore_index=True)
+    design = cs.build_content_design(model, rows, settings)
+    term = f"s({cs.LOG_ARRIVAL}):{cs.REW_X_CUR}=1"
+    X = design.build(rows).X[:, design.by_name[term].columns]
+    return rows, design, X
+
+
+def test_the_reward_curve_is_zero_off_the_rewarded_current_rows_and_centered_on_them():
+    rows, _, X = _reward_curve_columns()
+    rewarded = rows[cs.REW_X_CUR].to_numpy() == 1
+    assert rewarded.any() and (~rewarded & (rows[cs.CUR] == 1)).any()
+    np.testing.assert_array_equal(X[~rewarded], 0.0)
+    # each column sums to zero over the rows with rew:cur 1 (each event once)
+    np.testing.assert_allclose(X[rewarded].sum(axis=0), 0.0, atol=1e-9)
+    assert np.abs(X[rewarded]).max() > 0
+
+
+def test_the_reward_curve_has_the_arrival_curves_basis_and_range():
+    settings = vr.VisitRateSettings()
+    (arrival,) = cs.TERMS[cs.ARRIVAL_KEY].build(settings)
+    (reward,) = cs.TERMS[cs.REWARD_EFFECT_KEY].build(settings)
+    assert (reward.column, reward.lo, reward.hi, reward.n_basis) == (
+        arrival.column,
+        arrival.lo,
+        arrival.hi,
+        arrival.n_basis,
+    )
+    assert reward.by.column == cs.REW_X_CUR and reward.levels == (1,)
+    # its penalty is chosen by REML (a curve of the model), not the weak one
+    assert reward.penalty == arrival.penalty
+
+
+def test_a_unit_with_no_rewarded_current_row_leaves_the_reward_curve_out():
+    sessions = {
+        k: r.assign(**{cs.REWARD: 0.0, cs.REW_X_CUR: 0.0})
+        for k, r in _unit(n_visits=30).items()
+    }
+    keys, left = cs._unit_keys(cs.MODELS["C4"], list(sessions.values()))
+    assert cs.REWARD_EFFECT_KEY not in keys
+    assert left == {cs.REWARD_EFFECT_KEY: "the unit has no row of rew:cur 1"}
+
+
+def test_the_reward_axis_counts_the_current_rows_in_each_reward_state():
+    sessions = _unit(n_visits=60)
+    settings = vr.VisitRateSettings()
+    prepared, _ = cs.unit_rows(sessions, "C4", settings)
+    counts = cs.axis_counts(list(prepared.values()), "C4", settings)[cs.REWARD_AXIS]
+    rows = pd.concat(list(prepared.values()), ignore_index=True)
+    current = rows[rows[cs.CUR] == 1]
+    state = vr.state_index(current)
+    for k, name in enumerate(vr.STATES):
+        assert sum(counts[f"events_{name}"]) == int((state == k).sum())
+        assert counts[f"rows_{name}"] == counts[f"events_{name}"]
+    assert "events" not in counts
+    assert sum(counts["events_rewarded_after_pump"]) == int(
+        (current[cs.REW_X_CUR] == 1).sum()
+    )
+
+
+def _reward_curve_fit():
+    """A unit with the reward effect on the current arm planted as a fall over
+    time since arrival: ``REW_SLOPE + 1.2 exp(-t / 2)`` on the rows with
+    ``rew:cur`` 1."""
+    settings = vr.VisitRateSettings(fit_by="animal")
+
+    def effect(t):
+        return REW_SLOPE + 1.2 * np.exp(-np.asarray(t, dtype=float) / 2.0)
+
+    def eta_of(rows):
+        eta = _planted(rows, settings)["eta"]
+        rewarded = rows[cs.REW_X_CUR].to_numpy()
+        # _planted adds REW_SLOPE on the rewarded rows; add the rest
+        extra = effect(rows[cs.ARRIVAL].to_numpy()) - REW_SLOPE
+        return eta + rewarded * extra
+
+    sessions = _simulated(eta_of, n_visits=200)
+    fit = cs.fit_content_series(sessions, model="C5", kind="No SWR", settings=settings)
+    return fit, sessions, effect
+
+
+def test_the_reward_effect_curve_and_its_value_at_the_events_times_are_recovered():
+    fit, sessions, effect = _reward_curve_fit()
+    assert fit.records[0].status == "converged"
+    curves = css.reward_effect_curves(fit, seed=0)
+    # on the grid where rewarded rows have data
+    counted = curves[curves["events_rewarded_after_pump"] > 0]
+    assert len(counted) >= 5
+    truth = effect(counted["time_since_arrival_s"].to_numpy())
+    inside = (counted["low"] <= truth) & (truth <= counted["high"])
+    assert inside.all(), counted[["time_since_arrival_s", "estimate", "low", "high"]]
+    # the planted fall is seen: early the band is above the late level
+    assert (counted["low"] > REW_SLOPE).any()
+    assert (counted["why_no_value"] == "").all()
+    # the value at the events' times: the effect averaged over every event's
+    # time since arrival (rewarded or not), each event once
+    rows = pd.concat(list(sessions.values()), ignore_index=True)
+    times = rows.loc[rows[cs.CUR] == 1, cs.ARRIVAL].to_numpy()
+    (row,) = css.unit_estimands(
+        fit, css.REWARD_AT_EVENT_TIMES, cohort=sessions
+    ).itertuples()
+    assert row.why_no_value == ""
+    assert abs(row.estimate - effect(times).mean()) <= Z * row.se
+
+
+def test_the_value_at_the_events_times_is_the_mean_of_the_curve_at_those_times():
+    fit, sessions, _ = _reward_curve_fit()
+    (record,) = fit.records
+    design = fit.design_of(record)
+    rows = pd.concat(list(sessions.values()), ignore_index=True)
+    times = rows.loc[rows[cs.CUR] == 1, cs.ARRIVAL].to_numpy()
+    C = css.reward_effect_rows(design, times, fit.settings)
+    c = design.contrast_on(C.mean(axis=0), record.coef_names)
+    beta, V = np.asarray(record.coef), np.asarray(record.vcov)
+    (row,) = css.unit_estimands(
+        fit, css.REWARD_AT_EVENT_TIMES, cohort=sessions
+    ).itertuples()
+    np.testing.assert_allclose(row.estimate, c @ beta)
+    np.testing.assert_allclose(row.se, np.sqrt(c @ V @ c))
+    # rew:cur stays the reward level: the mean effect over the rewarded rows
+    rewarded = rows.loc[rows[cs.REW_X_CUR] == 1, cs.ARRIVAL].to_numpy()
+    level = css.unit_estimands(fit, "rew:cur")["estimate"].item()
+    curve_mean = css.reward_effect_rows(design, rewarded, fit.settings).mean(axis=0)
+    np.testing.assert_allclose(
+        design.contrast_on(curve_mean, record.coef_names) @ beta, level, atol=1e-8
+    )
+
+
+def test_the_value_at_the_events_times_needs_the_fits_rows():
+    fit, sessions, _ = _reward_curve_fit()
+    with pytest.raises(ValueError, match="needs the cohort rows"):
+        css.unit_estimands(fit, css.REWARD_AT_EVENT_TIMES)
+    (key, rows), *_ = sessions.items()
+    with pytest.raises(ValueError, match="not the fit's"):
+        css.unit_estimands(fit, css.REWARD_AT_EVENT_TIMES, cohort={key: rows.iloc[:-9]})
+    with pytest.raises(ValueError, match="no coefficient of"):
+        css.unit_estimands(
+            cs.fit_content_series(
+                sessions,
+                model="C3",
+                kind="No SWR",
+                settings=vr.VisitRateSettings(fit_by="animal"),
+            ),
+            css.REWARD_AT_EVENT_TIMES,
+            cohort=sessions,
+        )
+
+
+def test_a_unit_without_the_reward_curve_has_no_value_and_says_why():
+    sessions = {
+        k: r.assign(**{cs.REWARD: 0.0, cs.REW_X_CUR: 0.0})
+        for k, r in _unit(n_visits=40).items()
+    }
+    fit = cs.fit_content_series(
+        sessions,
+        model="C4",
+        kind="No SWR",
+        settings=vr.VisitRateSettings(fit_by="animal"),
+    )
+    (row,) = css.unit_estimands(
+        fit, css.REWARD_AT_EVENT_TIMES, cohort=sessions
+    ).itertuples()
+    assert np.isnan(row.estimate)
+    assert row.why_no_value.startswith(vr.TERM_LEFT_OUT)
+    curves = css.reward_effect_curves(fit, seed=0)
+    assert curves["estimate"].isna().all()
+    assert curves["why_no_value"].str.startswith(vr.TERM_LEFT_OUT).all()

@@ -5,9 +5,11 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
 (``series_readings``) read these tables as they are:
 
 - each simple coefficient of a unit (:func:`unit_estimands`): a role level
-  against another leaf arm, ``rew:cur``, the value and uncertainty slopes, the
-  never-visited level, the levels after a patch switch and after a rule
-  change; with its variance, on one of :data:`SCALES`. A value is a log odds
+  against another leaf arm, ``rew:cur``, the value and uncertainty slopes,
+  the levels after a patch switch and after a rule change; with its
+  variance, on one of :data:`SCALES`. And the reward effect at the times the
+  unit's events start (:data:`REWARD_AT_EVENT_TIMES`, read with the cohort
+  rows; the rate series' reading, ``series_readings.event_averaged_value``). A value is a log odds
   ratio of an arm's share within the event (the grouped softmax). In an
   animal's fit a role level is the mean of its active day copies
   (``content_series.PER_DAY``), with the copies left out counted;
@@ -15,7 +17,9 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
 - each curve of a unit with its pointwise and simultaneous band, by the rate
   series' one function (``series_readings.unit_curve_rows``):
   :func:`clock_curves` (time since arrival and time until leaving, on the
-  current arm's row), :func:`drift_curves`, :func:`lag_curves` (the arm's
+  current arm's row), :func:`reward_effect_curves` (``rew:cur`` plus the
+  reward-effect curve, the reward effect on the current arm over time since
+  arrival), :func:`drift_curves`, :func:`lag_curves` (the arm's
   reward history over lags 1 to 10), :func:`familiarity_curves` (whether the
   arm's visit k back exists, other-leaf rows), :func:`recency_curves` (trials since the
   arm's last visit, other-leaf rows) and :func:`count_effect_curves` (the level
@@ -38,13 +42,14 @@ Every value that cannot exist is NaN with its reason in ``why_no_value``
 (``series_form.NO_VALUE_REASONS``). The counts along each curve's axis
 (``content_series.axis_counts``, held in each record's ``cohort_counts``)
 are joined to each curve point: ``events`` and ``rows`` in the point's cell
-over the rows where the curve applies (NaN for a unit not fitted). Nothing
-is judged on them.
+over the rows where the curve applies (for the reward effect, those of the
+current arm's rows in each reward state, ``events_<state>`` and
+``rows_<state>``; NaN for a unit not fitted). Nothing is judged on them.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -53,6 +58,8 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
 )
+from continuum_swr_replay.analysis.regression.record import FitRecord
+from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.regression.terms import Design
 
 from .. import series_form as sf
@@ -62,6 +69,7 @@ from . import content_series as cs
 __all__ = [
     "ESTIMANDS",
     "RECENCY_GRID",
+    "REWARD_AT_EVENT_TIMES",
     "SCALES",
     "clock_curves",
     "count_effect_curves",
@@ -71,10 +79,14 @@ __all__ = [
     "familiarity_curves",
     "lag_curves",
     "recency_curves",
+    "reward_effect_curves",
+    "reward_effect_rows",
     "spread_over_days",
     "summarize_estimands",
     "unit_estimands",
 ]
+
+REWARD_AT_EVENT_TIMES = sr.REWARD_AT_EVENT_TIMES
 
 summarize_estimands = sr.summarize_estimands
 curve_over_animals = sr.curve_over_animals
@@ -92,6 +104,9 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     "role_current": ("role[current]", "", cs.ROLE_KEY),
     "role_previous": ("role[previous]", "", cs.ROLE_KEY),
     "rew:cur": (cs.REW_X_CUR, cs.REW_X_CUR, cs.REW_X_CUR_KEY),
+    # read on rew:cur's scales (a 0/1 column: both the coefficient), from the
+    # coefficient and the reward-effect curve (:func:`_event_time_estimands`)
+    REWARD_AT_EVENT_TIMES: (cs.REW_X_CUR, cs.REW_X_CUR, cs.REWARD_EFFECT_KEY),
     "value_arm": (_slope_name(cs.VALUE_ARM), cs.VALUE_ARM, cs.VALUE_KEY),
     "uncert_arm": (_slope_name(cs.UNCERT_ARM), cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
     "after_patch_switch": (
@@ -121,7 +136,11 @@ def _has(fit: cs.ContentSeriesFit, key: str) -> bool:
 
 
 def unit_estimands(
-    fit: cs.ContentSeriesFit, estimand: str, *, scale: str = SCALES[0]
+    fit: cs.ContentSeriesFit,
+    estimand: str,
+    *,
+    scale: str = SCALES[0],
+    cohort: Mapping[SessionKey, pd.DataFrame] | None = None,
 ) -> pd.DataFrame:
     """A simple coefficient in each unit of the fit, with its variance.
 
@@ -130,9 +149,18 @@ def unit_estimands(
     fit : ContentSeriesFit
         A fit of one kind of a model with the coefficient.
     estimand : str
-        One of :data:`ESTIMANDS`.
+        One of :data:`ESTIMANDS`. ``rew:cur`` is the reward level: in C3 the
+        one reward effect on the current arm, from C4 on its mean over the
+        unit's current-arm rows with ``rew:cur`` 1.
+        :data:`REWARD_AT_EVENT_TIMES` is the reward effect averaged over the
+        times since arrival at which the unit's events start, in a model with
+        the reward-effect curve (:func:`_event_time_estimands`).
     scale : str
         One of :data:`SCALES`.
+    cohort : mapping of (animal, session_date, epoch) to pd.DataFrame, optional
+        The rows of the kind the fit was made from (the cohort stage's; only
+        their covariates are read). Read only for
+        :data:`REWARD_AT_EVENT_TIMES`, which needs it.
 
     Returns
     -------
@@ -147,7 +175,9 @@ def unit_estimands(
     Raises
     ------
     ValueError
-        For an estimand the model lacks, or a scale not in :data:`SCALES`.
+        For an estimand the model lacks, or a scale not in :data:`SCALES`;
+        for :data:`REWARD_AT_EVENT_TIMES` without ``cohort``, or with rows
+        that are not the fit's (:func:`_unit_event_times`).
     """
     if estimand not in ESTIMANDS:
         raise ValueError(f"estimand must be one of {sorted(ESTIMANDS)}: {estimand!r}")
@@ -156,6 +186,8 @@ def unit_estimands(
     name, column, key = ESTIMANDS[estimand]
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no coefficient of {key}")
+    if estimand == REWARD_AT_EVENT_TIMES:
+        return _event_time_estimands(fit, scale, cohort)
     rows = []
     for record in fit.records:
         design = fit.design_of(record)
@@ -264,8 +296,10 @@ def _with_counts(
     table: pd.DataFrame, fit: cs.ContentSeriesFit, axis: str, point: str
 ) -> pd.DataFrame:
     """``table`` (a curve's rows, the point column ``point``) with the
-    ``events`` and ``rows`` of each point's cell on ``axis`` in its unit
-    (:data:`content_series.AXIS_COUNTS`); NaN for a unit with none.
+    counts of each point's cell on ``axis`` in its unit
+    (:data:`content_series.AXIS_COUNTS`: ``events`` and ``rows``, or on
+    ``content_series.REWARD_AXIS`` those of each reward state); NaN for a
+    unit with none.
 
     Raises
     ------
@@ -273,6 +307,11 @@ def _with_counts(
         If a unit's counts are on another grid than the curve's points.
     """
     parts = []
+    measures = (
+        [f"{m}_{state}" for m in ("events", "rows") for state in sf.STATES]
+        if axis == cs.REWARD_AXIS
+        else ["events", "rows"]
+    )
     for record in fit.records:
         counted = record.cohort_counts.get(cs.AXIS_COUNTS, {}).get(axis)
         if counted is None:
@@ -282,14 +321,13 @@ def _with_counts(
                 {
                     **sf.unit_columns(record),
                     point: np.asarray(counted["grid"], dtype=float),
-                    "events": counted["events"],
-                    "rows": counted["rows"],
+                    **{m: counted[m] for m in measures},
                 }
             )
         )
     keys = ["animal", "session_date", "epoch", "fit_by", point]
     if not parts:
-        return table.assign(events=np.nan, rows=np.nan)
+        return table.assign(**dict.fromkeys(measures, np.nan))
     counts = pd.concat(parts, ignore_index=True)
     joined = table.merge(
         counts.astype({point: table[point].dtype}),
@@ -299,7 +337,7 @@ def _with_counts(
     )
     have = table[["animal", "session_date", "epoch", "fit_by"]].apply(tuple, axis=1)
     counted_units = set(counts[keys[:-1]].apply(tuple, axis=1))
-    if joined.loc[have.isin(counted_units).to_numpy(), "events"].isna().any():
+    if joined.loc[have.isin(counted_units).to_numpy(), measures[0]].isna().any():
         raise ValueError(f"the counts on {axis} do not join the curve's points")
     return joined
 
@@ -386,6 +424,168 @@ def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     if not tables:
         raise ValueError(f"model {fit.model} has no clock curve")
     return pd.concat(tables, ignore_index=True)
+
+
+def reward_effect_rows(
+    design: Design, grid_s: np.ndarray, settings: sf.VisitRateSettings
+) -> np.ndarray:
+    """The rows of the coefficient vector that give the reward effect on the
+    current arm at each time since arrival of ``grid_s`` (s): ``rew:cur``'s
+    coefficient plus the reward-effect curve there, the log odds ratio of the
+    current arm's share with ``rew`` 1 against ``rew`` 0 at that time (the
+    other terms equal), shape ``(n_points, n_coef)``."""
+    level = coefficient_contrast(design.coef_names, (cs.REW_X_CUR,))
+    curve = curve_rows(design, _curve_name(cs.REWARD_EFFECT_KEY))
+    return level[None, :] + curve(settings.axis(np.asarray(grid_s, dtype=float)))
+
+
+def reward_effect_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+    """The reward effect on the current arm in each unit, with its bands:
+    ``rew:cur`` plus the reward-effect curve at each time since arrival of the
+    arrival clock's grid (s; :func:`reward_effect_rows`), as
+    ``visit_rate_statistics.reward_effect_curves``. Beside each point the
+    current arm's rows (each one event) of its cell in each reward state
+    (``events_<state>``, ``rows_<state>`` of ``series_form.STATES``): the
+    effect compares the rewarded rows after the pump with the other two
+    states, and where a state has no row the curve is set by the penalty.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit and grid point, the point column
+        ``time_since_arrival_s``; NaN for a unit without a kept fit, with a
+        coefficient the curve uses left out, or whose design leaves the curve
+        out (a unit with no row of ``rew:cur`` 1), and ``why_no_value`` says
+        which.
+
+    Raises
+    ------
+    ValueError
+        For a model without the reward-effect curve (before C4).
+    """
+    if not _has(fit, cs.REWARD_EFFECT_KEY):
+        raise ValueError(f"model {fit.model} has no {cs.REWARD_EFFECT_KEY}")
+    term = _curve_name(cs.REWARD_EFFECT_KEY)
+    grid = sf.clock_grid(cs.ARRIVAL, fit.settings)
+    table = sr.unit_curve_rows(
+        fit,
+        lambda design: reward_effect_rows(design, grid, fit.settings),
+        grid,
+        "time_since_arrival_s",
+        seed,
+        (cs.REW_X_CUR, term),
+        cs.REWARD_EFFECT_KEY,
+    )
+    return _with_counts(table, fit, cs.REWARD_AXIS, "time_since_arrival_s")
+
+
+def _unit_event_times(
+    fit: cs.ContentSeriesFit,
+    record: FitRecord,
+    cohort: Mapping[SessionKey, pd.DataFrame],
+) -> np.ndarray:
+    """The times since arrival (s) at which the unit's events start: the
+    current arm's row of each event in the unit's sessions (every event has
+    one), shape ``(n_events,)``.
+
+    Every event of the kind in the unit's rows counts, rewarded or not; an
+    event whose rows the fit dropped (a role's day copy left out) is still
+    read at its time.
+
+    Raises
+    ------
+    ValueError
+        If a session of the unit is not in ``cohort``, holds rows of another
+        kind, has fewer rows than the fit used (or, with no row removed by
+        the fit, not as many), or has an event without one current-arm row.
+    """
+    times = []
+    for entry, key in zip(record.sessions, record.session_keys, strict=True):
+        if key not in cohort:
+            raise ValueError(f"session {'/'.join(key)} is not in the cohort rows")
+        rows = cohort[key]
+        if not (rows[cs.KIND] == fit.kind).all():
+            raise ValueError(f"session {'/'.join(key)}: rows of another kind")
+        removed = int(entry.get("rows_missing_values", 0)) + sum(
+            entry.get("rows_dropped", {}).values()
+        )
+        n = int(entry["n_rows"])
+        if (removed == 0 and len(rows) != n) or len(rows) < n:
+            raise ValueError(
+                f"session {'/'.join(key)}: {len(rows)} cohort rows, but the fit "
+                f"used {n}: the rows are not the fit's"
+            )
+        current = rows[rows[cs.CUR] == 1]
+        if (
+            current[cs.UNIT].duplicated().any()
+            or current[cs.UNIT].nunique() != rows[cs.UNIT].nunique()
+        ):
+            raise ValueError(
+                f"session {'/'.join(key)}: an event without one current-arm row"
+            )
+        times.append(current[cs.ARRIVAL].to_numpy(dtype=float))
+    return np.concatenate([np.empty(0), *times])
+
+
+def _event_time_estimands(
+    fit: cs.ContentSeriesFit,
+    scale: str,
+    cohort: Mapping[SessionKey, pd.DataFrame] | None,
+) -> pd.DataFrame:
+    """:func:`unit_estimands` of the reward effect at the times events start
+    (:data:`REWARD_AT_EVENT_TIMES`): in each unit, ``rew:cur`` plus the
+    reward-effect curve averaged over the times since arrival of the unit's
+    events (:func:`_unit_event_times`), each event once, with its variance
+    from the fit's covariance, the times held fixed
+    (``series_readings.event_averaged_value``). The scales are ``rew:cur``'s
+    (a 0/1 column: on both the coefficient). A unit with no event has no
+    value (``VALUE_NOT_FINITE``, with that detail).
+
+    Raises
+    ------
+    ValueError
+        Without ``cohort``, or with rows that are not the fit's.
+    """
+    if cohort is None:
+        raise ValueError(
+            f"{REWARD_AT_EVENT_TIMES} needs the cohort rows the fit was made from"
+        )
+    term = _curve_name(cs.REWARD_EFFECT_KEY)
+    rows = []
+    for record in fit.records:
+        design = fit.design_of(record)
+        estimate = variance = np.nan
+        if design is None or not record.kept:
+            why = sf.fit_not_kept(record)
+        elif term not in design.by_name:
+            why = sf.term_left_out(record, cs.REWARD_EFFECT_KEY, term)
+        else:
+            t = _unit_event_times(fit, record, cohort)
+            estimate, variance, why = sr.event_averaged_value(
+                record,
+                design,
+                coefficient_contrast(design.coef_names, (cs.REW_X_CUR,)),
+                curve_rows(design, term)(fit.settings.axis(t)),
+                np.ones(t.size),
+            )
+            if not why and not np.isfinite(estimate):
+                why = sf.no_value(sf.VALUE_NOT_FINITE)
+        rows.append(
+            {
+                **sf.unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": sr.settings_id(fit.settings),
+                "estimand_id": REWARD_AT_EVENT_TIMES,
+                "scale": scale,
+                "estimate": estimate,
+                "variance": variance,
+                "se": float(np.sqrt(variance)),
+                "why_no_value": why,
+                "copies_left_out": 0,
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:

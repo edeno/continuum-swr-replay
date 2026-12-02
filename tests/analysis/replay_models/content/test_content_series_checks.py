@@ -239,7 +239,7 @@ def _avoiding(rows: pd.DataFrame, p: np.ndarray, rng) -> np.ndarray:
     return y
 
 
-def _checks(rows, how="one", *, seed=1, model="C5", value_slope=0.0):
+def _checks(rows, how="one", *, seed=1, model="C6", value_slope=0.0):
     """Draw the shares of ``rows`` (one draw per event, or a planted
     violation), fit ``model`` and return its checks."""
     rng = np.random.default_rng(seed)
@@ -386,7 +386,7 @@ def test_a_missing_value_slope_shows_on_the_value_axis_only_without_its_term(
         cells = checks.cells
         return cells[(cells["axis"] == axis) & (cells["n_rows"] > 0)]
 
-    without = value_cells("C5")
+    without = value_cells("C6")
     assert not without["in_model"].any()
     assert without["standardized"].abs().max() > DETECTED
     # high value, represented less: the lowest decile above its prediction,
