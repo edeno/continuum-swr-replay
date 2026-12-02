@@ -97,6 +97,17 @@ estimate, its standard error, the pointwise band and the simultaneous band (`reg
 `simple_values` (`rew`, each well's level less the mean of the day's wells with a level). A value that
 cannot exist has `why_no_value`, with a reason of `series_form.NO_VALUE_REASONS`.
 
+The same models by mgcv, on one synthetic day (`scripts/checks/compare_mpfc_series_to_mgcv.py` and `.R`;
+the fixture is compared by `tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py`): a kernel is
+`s(L, by = W, bs = "ps", k = 13, m = c(2, 2), pc = list(L = c(-0.25, 0.25)))` (both ends held by the two point
+constraints), the own history `s(Lo, by = Wo, bs = "ps", k = 10, m = c(2, 2), pc = log(0.150 + c))`, the
+reward-effect curve `s(la, by = rew)` with `pc`'s general linear constraint (its mean over the rows with `rew`
+1 is zero), `rew` and the wells by `paraPen`. At the same penalties the curves, standard errors, linear
+predictor, deviance, edf and REML score agree to rounding; each cell's REML choice alone agrees to the
+searches' tolerance; mgcv's fit of the cells stacked, each with its own copy of every term and the copies'
+smoothing parameters tied by `id`, makes the same pooled choice with the same curves and bands; and mgcv's
+REML scores summed over the cells are smallest at the pooled choice.
+
 ## Not built yet
 
 The run stages (plan, cohort, fit, read, summarize), the simulated spikes and the validation, the held-out
