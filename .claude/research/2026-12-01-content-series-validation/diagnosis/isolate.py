@@ -89,18 +89,22 @@ CONDITIONS = (
 
 def apply(condition: str, kind: str) -> None:
     """Change the simulator's constants in this process for the condition."""
+    unknown = set(condition.split("+")) - set(CONDITIONS)
+    if unknown:
+        raise ValueError(f"unknown conditions {unknown}")
     if "no_len" in condition:
         sim.LENGTH_SLOPES[kind] = dict.fromkeys(sim.LENGTH_SLOPES[kind], 0.0)
     if "no_clock" in condition:
         sim.arrival_curve = lambda t: 0.0 * np.asarray(t, dtype=float)
         sim.leaving_curve = lambda t: 0.0 * np.asarray(t, dtype=float)
-    if condition == "no_visit":
+    if "no_visit" in condition:
         sim.VISIT_SD[kind] = 0.0
-    if condition == "no_day":
+    if "no_day" in condition:
         sim.ROLE_DAY_SD[kind] = dict.fromkeys(sim.ROLE_DAY_SD[kind], 0.0)
 
 
 def response(sessions, scenario, condition, seed, reference, kind):
+    condition = condition.split("+")[0] if condition.startswith("expected") else condition
     if condition.startswith("expected"):
         context = sim.animal_context(sessions, seed=seed)
         out = {}
@@ -123,7 +127,7 @@ def response(sessions, scenario, condition, seed, reference, kind):
             out[key] = sim._softmax(eta).ravel()
         return common.with_response(sessions, out)
     noise = None
-    if condition == "one_draw":
+    if "one_draw" in condition:
         base = cn.CALIBRATED_NOISE[kind]
         noise = cn.NoiseParameters(
             base.log_duration_knots,
@@ -140,7 +144,7 @@ def main() -> None:
     parser.add_argument("--animal", required=True)
     parser.add_argument("--kind", required=True, choices=["SWR", "No SWR"])
     parser.add_argument("--scenario", default="nothing")
-    parser.add_argument("--condition", required=True, choices=CONDITIONS)
+    parser.add_argument("--condition", required=True, help="one of CONDITIONS, or several joined by +")
     parser.add_argument("--models", nargs="+", default=["C3", "C4", "joint"])
     parser.add_argument("--seeds", nargs="+", type=int, default=[1])
     parser.add_argument("--weak-log-penalty", type=float, default=-4.0)
@@ -167,7 +171,7 @@ def main() -> None:
             if (args.out / f"{stem}.json").exists():
                 continue
             fit_settings = settings
-            if args.condition == "weak_clock":
+            if "weak_clock" in args.condition:
                 names = [
                     n
                     for n in cs._curve_names(cs._model(model), settings)
