@@ -86,6 +86,7 @@ __all__ = [
     "check_same_fits",
     "draw_both_kinds",
     "draw_curve",
+    "count_strip",
     "draw_kind_legend",
     "draw_term_gains",
     "draw_values",
@@ -1318,3 +1319,72 @@ def _two_lines(label: str) -> str:
     lengths = [len(" ".join(words[:n])) for n in range(1, len(words))]
     cut = 1 + int(np.argmin([abs(2 * n - len(label)) for n in lengths]))
     return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
+
+
+#: A counts strip's place under its panel's cell, in that cell's axes
+#: fractions (left, bottom, width, height): under the cell's tick labels.
+#: The room (in) a figure adds below the row (``grid_figure``'s
+#: ``extra_gaps``), and the pad (pt) of an x label that sits below a strip.
+STRIP = (0.0, -0.62, 1.0, 0.28)
+STRIP_ROOM = 0.26
+STRIP_LABEL_PAD = 27
+
+
+def count_strip(
+    ax: Axes,
+    lines: Sequence[tuple[np.ndarray, np.ndarray, str, str, str]],
+    label: str,
+) -> Axes:
+    """A thin strip under ``ax`` (:data:`STRIP`), on its x axis, of the
+    stored counts a panel's lines rest on: the events, at-risk seconds,
+    visits or rows of each cell, summed over the animals, as step lines on
+    a log y axis. It shows why a line ends where a count rule hides a cell,
+    and how much data a curve has along its axis: one convention for every
+    figure (the lead, 2026-12-02). Nothing is computed here: each line is a
+    stored count.
+
+    Parameters
+    ----------
+    ax : Axes
+        The cell the strip sits under; its x label, if it has one, is moved
+        below the strip.
+    lines : sequence of (x, counts, color, linestyle, gid)
+        Each line's cells' points and counts (a count of 0 is not drawn on
+        the log axis), its color (the kind's), its style and its ``gid``.
+    label : str
+        The strip's y label, such as "Events", "At-risk time (s)",
+        "Visits" or "Rows".
+
+    Returns
+    -------
+    Axes
+        The strip.
+    """
+    strip = ax.inset_axes(list(STRIP), sharex=ax)
+    drawn = []
+    for x, counts, color, style, gid in lines:
+        x = np.asarray(x, dtype=float)
+        counts = np.asarray(counts, dtype=float)
+        keep = np.isfinite(x) & (counts > 0)
+        order = np.argsort(x[keep])
+        strip.step(
+            x[keep][order], counts[keep][order], where="mid", color=color, ls=style,
+            lw=ANIMAL_LW * 1.6, gid=gid,
+        )  # fmt: skip
+        drawn.append(counts[keep])
+    counts = np.concatenate(drawn)
+    strip.set_yscale("log")
+    # the counts' range, a decade tick at its top and one at its bottom
+    low, high = counts.min() / 2, counts.max() * 2
+    decades = 10.0 ** np.arange(np.ceil(np.log10(low)), np.floor(np.log10(high)) + 1)
+    ticks = decades[[0, -1]] if decades.size > 1 else decades
+    strip.set_ylim(low, high)
+    strip.yaxis.set_major_locator(mticker.FixedLocator(np.unique(ticks)))
+    strip.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    strip.yaxis.set_minor_locator(mticker.NullLocator())
+    strip.set_ylabel(label, fontsize=SMALL_SIZE)
+    strip.tick_params(axis="both", labelsize=SMALL_SIZE)
+    strip.tick_params(axis="x", labelbottom=False)
+    if ax.get_xlabel():
+        ax.xaxis.labelpad = STRIP_LABEL_PAD
+    return strip
