@@ -102,6 +102,8 @@ to B6), and `Q-kinds on B5` (the visit terms without the own history).
 | The rows, the cells and the event sets of a day | `analysis/replay_models/mpfc/mpfc_rows.py` |
 | The model table, the design of a day and model, the fit over the day's cells, the readings of one fit | `analysis/replay_models/mpfc/mpfc_series.py` |
 | The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
+| The goodness of fit of a day fit | `analysis/replay_models/mpfc/mpfc_series_checks.py` |
+| The observed responses with nothing fitted, the theta-phase modulation | `analysis/replay_models/mpfc/plain_responses.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
 
@@ -199,7 +201,84 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
 Every planted size is the author's default (`Nuisance`, the scenarios' scales), to be replaced by values
 measured on the real cells.
 
+## Goodness of fit
+
+`analysis/replay_models/mpfc/mpfc_series_checks.py` (`day_checks(fit, prepared)`) checks a stored day fit
+against the day it was fitted on. Each cell's expected count on each row is rebuilt from the fit: the shared
+columns of the day's design, the cell's own-history columns from its observed spikes, the offset; the rows of
+an epoch in which the cell is silent are out of its fit and out of its checks (`rows_not_in_fit`). Nothing is
+judged: each table holds the statistic, its usual band and the counts it rests on. A cell whose fit is not
+kept has one row in every table, with `why_no_check` and NaN statistics.
+
+| Table | What it holds | Its assumption | What it cannot say |
+| --- | --- | --- | --- |
+| `residuals` | observed and expected spikes, rows, seconds and visits in the cells of each axis, the Pearson residual of a cell `(O - E) / sqrt(E)` against +/- 1.96, `in_model` where the model has a term on the axis. The axes: the lag from the nearest event of EVERY event set in the kernel's reach (on the kernel's 10 ms reading grid, one cell for the rows out of reach; the rows near two or more events counted), so a set the model has no kernel for shows its misfit; the two clocks on the series' clock cells, also by reward state; the reward state; the well; the epoch; the lag since the cell's own last spike (1 to 75 rows, one cell for none). Every row of the cell's fit is in one cell of each axis or counted in `rows_in_no_cell` | independent rows and Poisson counts | which term is missing: a missing term shows on its own axis and on the axes that go with it |
+| `calibration` | observed against expected in the deciles of the cell's predicted rate | as above | a misfit that is the same at every predicted rate |
+| `cells`: dispersion | the Pearson statistic over the rows against `n_rows`, with the SD `sqrt(sum(1 / mu + 2))`; the rows with two or more spikes against the Poisson expectation `sum(1 - exp(-mu)(1 + mu))` | rows independent, `mu` known (the edf not subtracted); at 2 ms the Pearson terms are heavy-tailed, so the band is approximate | the second comparison shows the cost of a Poisson count per 2 ms row for a sorted cell, which has a refractory period: fewer double rows than the model allows |
+| `cells`, `autocorrelation`: dependence | the time-rescaling test over the cell's rows joined end to end (KS statistic and its band `1.36 / sqrt(n)`, the rescaled intervals' autocorrelation at lags 1 to 50); the autocorrelation of the Pearson residuals over the pairs of rows of one piece at lags 1 to 75 rows (2 to 150 ms), band `1.96 / sqrt(n_pairs)` per lag and a Sidak band for the largest | the model is a Poisson count per row with a mean that depends on earlier rows, a point process whose intensity is constant over a row; each spike is placed at a seeded uniform draw within its row, so for a correct model the rescaled spikes are a unit-rate Poisson process at any rate and count per row (the rate series' bins are cut at each start and need no draw; the Haslinger correction is for at most one spike per bin) | a misfit within a row; the draw adds noise to the statistic |
+| `by_epoch` | each kernel's lag axis in each epoch of the day apart | as `residuals` | the fit has one kernel for the day: a response that changes over the day shows as residuals of opposite sign in the epochs |
+
+The reductions are those of `mpfc_series_statistics` (cell -> day -> animal): `check_values` gives each cell's
+statistics and whether each is outside its band as a value table of cells (`cell_values_by_day`: the share of
+a day's cells outside a band), and `residual_curves` each grid axis's relative residual `O / E - 1` (SE
+`1 / sqrt(E)`) as a curve table of cells (`cell_curves_by_day`: the mean residual curve over cells).
+
+The choices that set what a number means (in the module docstring): a row near several events of a set is in
+the cell of the nearest; a cell's silent epochs are out of its checks; the calibration's cells are each cell's
+own deciles; the population residual curve is the relative residual.
+
+How the checks behave (simulation; synthetic days of two epochs of 30 visits of 1.2 s, six cells at a median
+of 10 Hz, every cell responding to the No SWR events; numbers printed by
+`tests/analysis/replay_models/mpfc/test_mpfc_series_checks.py`): fitted with a model that holds the planted
+terms (Q-kinds on B0), over 18 cell fits, 0.042 of the residual cells were beyond +/- 1.96, the dispersion
+was 0.967 to 1.007 (in its band for all), the KS statistic beyond its band for 0 of 18 and the largest
+residual autocorrelation beyond its band for 2 of 18. Fitted without the No SWR kernel (Q-lfp on B0), the
+largest Pearson residual on the No SWR lags was 2.2 to 19.6 per cell (2.0 to 2.9 with the kernel). B0 on a
+strong slow visit effect (20 visits of 3 s per epoch) had 0.12 to 0.77 of the arrival cells beyond +/- 1.96
+per cell (0 to 0.08 with no visit effect). B0 on a strong own history (cells near 20 Hz) had a lag-1 residual autocorrelation of -0.026 to -0.055 (band
+0.011) and the KS statistic beyond its band in 6 of 6 cells; the session base with the own history had -0.005
+to 0.013 there and 0 of 6.
+
+## Observed responses, with nothing fitted
+
+`analysis/replay_models/mpfc/plain_responses.py` gives, per cell of a day and event set, on the rows the
+models use:
+
+- **The rate around the events** (`peri_event_rates`): at each 10 ms lag cell of the kernel's grid, the
+  cell's spikes over the seconds of the rows at that lag from an event's start, over the set's events, with
+  the events, the (row, event) pairs, the seconds and the spikes. A row near several events is counted at
+  each. Also split by the event's reward state (that of its visit's row nearest its start); the two kinds are
+  the sets `E_swr` and `E_noswr`.
+- **The same around matched control windows** (`matched_windows`): one window per event, of the event's
+  duration, at a row's left edge in the event's own visit, inside one piece of the visit's rows, overlapping
+  no event of any set and no kernel window of one (each event's start - 250 ms to the later of its end and
+  start + 250 ms). The onset is drawn uniformly over the legal row edges from a stream keyed by the seed, the
+  day, the set, the epoch and the event. An event with no legal window is counted and listed with its reason;
+  the event side is given on all the events and on the matchable ones.
+- **The reading** (`plain_differences`, `plain_curves`): the event rate less the control rate and their log
+  ratio per lag, with +/- 1.96 standard errors from the counts, assuming each side's spikes at a lag are a
+  Poisson count given its seconds and the two sides independent. A row counted at several events and a
+  response that varies between events make the counts more variable than that: the band is narrow where events
+  crowd or responses vary. No lag is dropped for few events. Reduced cell -> day -> animal by
+  `mpfc_series_statistics`.
+- **Theta-phase modulation** (`theta_phase_modulation`): per cell of a day and epoch, the older analysis'
+  computation (`analysis.pfc.fit.test_theta_modulation`, as `analysis.pfc.session.process_neuron` calls it:
+  a Poisson GLM on the cosine and sine of the theta phase over the running bins, theta phase set to NaN in
+  excluded time), keyed by the cell's day identity.
+
+What differs from the older matched control (`analysis/pfc/matched_control.py`): the window lies in the
+event's visit and in one piece of the series' rows, not in the run of the older fit mask; it keeps clear of
+every event's kernel window as well as its span; each event's draw is its own seeded stream and two events may
+draw the same onset (the older rule matched the events jointly to distinct onset bins); the window ends by its
+piece's last row's right edge; windows are drawn for every set.
+
+What it cannot say: the control's rows at long lags can reach rows within an event's kernel window (the
+window's own onset is clear of every event by 250 ms, not its whole peri-window); where visits are crowded
+with events, many events have no legal window, and the matchable events are then a selection (on the
+synthetic days, 0.35 to 0.45 of the events had no window with four events in 1.2 s visits, none with one
+event in 3 s visits).
+
 ## Not built yet
 
-The run stages (plan, cohort, fit, read, summarize), the validation runs, the held-out comparison on blocks
-of visits, the goodness of fit, the model-free peri-event quantities and the theta-phase modulation.
+The run stages (plan, cohort, fit, read, summarize), the validation runs and the held-out comparison on blocks
+of visits.
