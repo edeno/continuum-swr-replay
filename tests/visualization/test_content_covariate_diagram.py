@@ -309,28 +309,86 @@ def hand_events(visits=(0, 1, 2, 3, 4, 5, 6, 7), spread_visits=(4, 5)) -> pd.Dat
     return events
 
 
+def hand_history(visits=(0, 1, 2, 3, 4, 5, 6, 7), **changes) -> pd.DataFrame:
+    """Each visit's history strips: every leaf arm visited before, the
+    familiarity values 2 to 6 and the recency 2 to 20 trials, a patch just
+    left; ``changes`` set columns."""
+    history = pd.DataFrame(
+        {
+            "animal": "aa", "session_date": "20200101", "epoch": "02_r1",
+            "well_visit_id": list(visits), "all_leaf_visited": True,
+            "familiarity": [(2, 4, 6)] * len(visits), "recency_min": 2.0,
+            "recency_max": 20.0, "has_left_patch": True, "events_agree": True,
+        }
+    )  # fmt: skip
+    for column, value in changes.items():
+        history[column] = value
+    return history
+
+
+def choose(visits=None, events=None, history=None, **settings):
+    return ccd.choose_content_stretch(
+        hand_visits() if visits is None else visits,
+        hand_events() if events is None else events,
+        hand_history() if history is None else history,
+        ccd.StretchSettings(**settings),
+    )
+
+
 def test_the_stretch_with_the_most_spread_events_is_taken_earliest_first():
-    window, n = ccd.choose_content_stretch(hand_visits(), hand_events())
+    window, candidates = choose()
     assert list(window["well_visit_id"]) == [0, 1, 2, 3, 4, 5]
-    assert n > 1
+    assert len(candidates) > 1
+    assert candidates["n_spread"].is_monotonic_decreasing
+    assert candidates.iloc[0]["first_visit"] == 0
 
 
 def test_a_visit_without_an_event_disqualifies_a_candidate():
-    events = hand_events(visits=[0, 1, 3, 4, 5, 6, 7])
-    window, n = ccd.choose_content_stretch(hand_visits(), events)
+    keep = [0, 1, 3, 4, 5, 6, 7]
+    window, candidates = choose(
+        events=hand_events(visits=keep), history=hand_history(visits=keep)
+    )
     assert 2 not in set(window["well_visit_id"])
     assert list(window["well_visit_id"]) == [3, 4, 5, 6, 7]
-    assert n == 1
+    assert len(candidates) == 1
 
 
-def test_the_last_criteria_are_relaxed_only_when_asked():
+def test_the_history_criteria_disqualify_empty_histories():
+    history = hand_history()
+    history.loc[history["well_visit_id"] < 3, "all_leaf_visited"] = False
+    window, _ = choose(history=history)
+    assert window["well_visit_id"].iloc[0] >= 3
+    with pytest.raises(ValueError, match="no stretch"):
+        choose(history=hand_history(familiarity=[(3, 3)] * 8))
+    with pytest.raises(ValueError, match="no stretch"):
+        choose(history=hand_history(recency_max=8.0))
+    with pytest.raises(ValueError, match="no stretch"):
+        choose(history=hand_history(has_left_patch=False))
+    disagree = hand_history()
+    disagree.loc[disagree["well_visit_id"] == 2, "events_agree"] = False
+    window, _ = choose(history=disagree)
+    assert 2 not in set(window["well_visit_id"])
+
+
+def test_the_settings_set_the_thresholds():
     events = hand_events(spread_visits=())
     with pytest.raises(ValueError, match="no stretch"):
-        ccd.choose_content_stretch(hand_visits(), events)
-    with pytest.raises(ValueError, match="no stretch"):
-        ccd.choose_content_stretch(hand_visits(), events, n_relaxed=1)
-    window, _ = ccd.choose_content_stretch(hand_visits(), events, n_relaxed=2)
+        choose(events=events)
+    window, _ = choose(events=events, min_spread=0)
     assert list(window["well_visit_id"]) == [0, 1, 2, 3, 4]
+    assert [r for r, _ in ccd.RELAXATIONS][0] == "at least 2 SWR events"
+
+
+def test_the_visit_history_reads_the_strips_columns(made_up):
+    _, rows, _, _ = made_up
+    history = ccd.visit_history(rows)
+    assert set(history["well_visit_id"]) == set(rows[cs.VISIT].astype(int))
+    for visit in history.itertuples():
+        familiarity = ccd.strip_cells(
+            rows[rows[cs.VISIT] == visit.well_visit_id], "familiarity"
+        )
+        used = familiarity[familiarity["used"]]
+        assert visit.familiarity == tuple(sorted(used["value"].astype(int)))
 
 
 def test_the_event_summary_marks_spread_content(made_up):

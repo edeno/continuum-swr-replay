@@ -6,9 +6,11 @@ are, over a stretch of one session. Nothing is fitted here.
     a — on one real time axis, a stretch of 5 to 7 consecutive well visits
         in which every visit holds a content event, chosen by stated
         criteria (``_covariate_stretch.read_content_stretch``,
-        ``content_covariate_diagram.choose_content_stretch``; searched first
-        in Figure S4a's session, then its day, then its animal; the criteria,
-        any relaxed and the number of candidates are in the provenance),
+        ``content_covariate_diagram.choose_content_stretch``: among them, the
+        arms' histories are filled, so that the history strips vary;
+        searched first in Figure S4a's animal, then the other animals; the
+        criteria, any relaxed, the number of candidates and the best eight
+        are in the provenance),
         from top to bottom: the decoded position (the epoch's acausal
         posterior summed over the Local and the two non-local states, as
         Figure 2a draws it, ``bone_r``, each 2 ms column reduced to its
@@ -294,7 +296,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     near, _ = read_stretch(run_dir)
     content = ContentRows()
     stretch, rows, cohorts, choice = read_content_stretch(
-        run_dir, _session_key(near), content
+        run_dir, _session_key(near)[0], content
     )
     rows_record = content.record(stretch, rows)
     behavior, posterior, decode_record = read_decode(stretch)
@@ -311,7 +313,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "stretch": {
             **{k: v for k, v in stretch.record().items() if k != "criteria"},
             **choice,
-            "near": "Figure S4a's session, " + "/".join(_session_key(near)),
+            "searched_first": f"Figure S4a's animal, {_session_key(near)[0]}",
         },
         "rate_series_cohorts": {
             path.name: {"sha256": sha256_file(path)} for path in cohorts

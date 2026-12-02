@@ -54,7 +54,9 @@ __all__ = [
     "CELL_S",
     "COLUMN_PITCH_S",
     "POSTERIOR_VMAX",
-    "STRETCH_CRITERIA",
+    "RELAXATIONS",
+    "StretchSettings",
+    "visit_history",
     "choose_content_stretch",
     "event_summary",
     "pooling_window_s",
@@ -304,22 +306,70 @@ def pooling_window_s(ax: Axes, window: tuple[float, float], time: np.ndarray) ->
     return step * max(1, int(np.ceil(per_pixel / step - 1e-9)))
 
 
-#: The content stretch's criteria (:func:`choose_content_stretch`), in the
-#: order they are relaxed from the last when no stretch meets them all.
-N_VISITS = (5, 7)
-SPAN_S = (30.0, 40.0)
-MIN_EVENTS_PER_KIND = 3
-MIN_SPREAD_EVENTS = 2
+@dataclass(frozen=True)
+class StretchSettings:
+    """The thresholds of the content stretch's criteria
+    (:func:`choose_content_stretch`).
+
+    Attributes
+    ----------
+    n_visits : tuple of int
+        The fewest and the most consecutive visits.
+    span_s : tuple of float
+        The least and the most time (s) from the first poke-in to the last
+        poke-out.
+    min_events : dict of str to int
+        The fewest events of each kind.
+    min_spread : int
+        The fewest events with spread content.
+    min_familiarity_values : int
+        The fewest different values the familiarity strip takes over the
+        other arms.
+    min_recency_ratio : float
+        The least ratio of the largest to the smallest trials since an other
+        arm's last visit.
+    """
+
+    n_visits: tuple[int, int] = (5, 7)
+    span_s: tuple[float, float] = (30.0, 40.0)
+    min_events: tuple[tuple[str, int], ...] = (("SWR", 3), ("No SWR", 3))
+    min_spread: int = 2
+    min_familiarity_values: int = 3
+    min_recency_ratio: float = 5.0
+
+    def criteria(self) -> list[str]:
+        """The criteria in words, in the order :func:`_criteria` tests them."""
+        return [
+            f"{self.n_visits[0]} to {self.n_visits[1]} consecutive visits of one "
+            "session",
+            "every visit has an event of the content cohort, and its events "
+            "agree on every arm covariate",
+            "at the first visit every leaf arm has an earlier visit",
+            f"the familiarity strip takes at least {self.min_familiarity_values} "
+            "values over the other arms",
+            "the trials since an other arm's last visit span at least a factor of "
+            f"{self.min_recency_ratio:g}",
+            "every visit has a patch just left",
+            f"{self.span_s[0]:g} to {self.span_s[1]:g} s from the first poke-in "
+            "to the last poke-out",
+            "at least "
+            + " and ".join(f"{n} {kind} events" for kind, n in self.min_events),
+            "at least two wells and a change of patch",
+            "a rewarded and an unrewarded visit",
+            f"at least {self.min_spread} events with content on two or more arms "
+            f"(largest share below {SPREAD_BELOW:g})",
+            "the events' columns fit in the drawn window after spreading",
+        ]
+
+
 SPREAD_BELOW = 0.9
-STRETCH_CRITERIA: tuple[str, ...] = (
-    "every visit has an event of the content cohort",
-    f"{SPAN_S[0]:g} to {SPAN_S[1]:g} s from the first poke-in to the last poke-out",
-    f"at least {MIN_EVENTS_PER_KIND} events of each kind",
-    "at least two wells and a change of patch",
-    "a rewarded and an unrewarded visit",
-    f"at least {MIN_SPREAD_EVENTS} events with content on two or more arms "
-    f"(largest share below {SPREAD_BELOW:g})",
-    "the events' columns fit in the drawn window after spreading",
+#: The relaxations tried in order, each on top of the ones before, when no
+#: stretch meets every criterion: (words, the settings' changes).
+RELAXATIONS: tuple[tuple[str, dict], ...] = (
+    ("at least 2 SWR events", {"min_events": (("SWR", 2), ("No SWR", 3))}),
+    ("25 to 45 s", {"span_s": (25.0, 45.0)}),
+    ("4 to 7 visits", {"n_visits": (4, 7)}),
+    ("at least 1 event with spread content", {"min_spread": 1}),
 )
 
 
@@ -345,13 +395,92 @@ def event_summary(rows: pd.DataFrame) -> pd.DataFrame:
     return events
 
 
-def _criteria(window: pd.DataFrame, events: pd.DataFrame) -> list[bool]:
-    """Whether a window of visits meets each of :data:`STRETCH_CRITERIA`;
-    ``events`` are the events of its visits (:func:`event_summary`)."""
+def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
+    """One row per visit with events of content rows: what its history
+    strips hold (:func:`strip_cells`).
+
+    Returns
+    -------
+    pd.DataFrame
+        The session, ``well_visit_id``, ``all_leaf_visited`` (every leaf arm
+        has an earlier visit: no 0 in ``arm_reward_lag_1`` on a leaf row),
+        ``familiarity`` (the tuple of the familiarity strip's values on the
+        other arms), ``recency_min`` and ``recency_max`` (the trials since an
+        other arm's last visit) and ``has_left_patch`` (a leaf arm of a patch
+        just left) and ``events_agree`` (its events hold the same value of
+        every arm covariate on each arm, which the drawing requires).
+    """
+    out = []
+    history_columns = (
+        cs.OTH, cs.ARM_REWARD_LAGS[0], *cs.ARM_VISIT_LAGS, cs.SINCE_VISIT,
+        cs.LEFT_PATCH,
+    )  # fmt: skip
+    for key, part in rows.groupby(list(diagram.SESSION_KEY), sort=False):
+        agree = (
+            (
+                part.groupby([cs.VISIT, cs.ARM])[list(_VISIT_COLUMNS)].nunique(
+                    dropna=False
+                )
+                <= 1
+            )
+            .all(axis=1)
+            .groupby(level=0)
+            .all()
+        )
+        values = visit_arm_values(part, history_columns)
+        leaf = values[cs.ARM].isin(LEAF_ARMS)
+        other = values[cs.OTH] == 1
+        values = values.assign(
+            _fam=values[list(cs.ARM_VISIT_LAGS)].sum(axis=1),
+            _rec=np.exp(values[cs.SINCE_VISIT]),
+            _unvisited=leaf & (values[cs.ARM_REWARD_LAGS[0]] == 0),
+        )
+        for visit, v in values.groupby(cs.VISIT, sort=True):
+            o = v[other.loc[v.index]]
+            out.append(
+                {
+                    **dict(zip(diagram.SESSION_KEY, key, strict=True)),
+                    vr.UNIT: int(visit),
+                    "all_leaf_visited": not bool(v["_unvisited"].any()),
+                    "familiarity": tuple(sorted(o["_fam"].astype(int))),
+                    "recency_min": float(o["_rec"].min()) if len(o) else np.nan,
+                    "recency_max": float(o["_rec"].max()) if len(o) else np.nan,
+                    "has_left_patch": bool((v[cs.LEFT_PATCH] == 1).any()),
+                    "events_agree": bool(agree.loc[visit]),
+                }
+            )
+    return pd.DataFrame(out)
+
+
+def _criteria(
+    window: pd.DataFrame,
+    events: pd.DataFrame,
+    history: pd.DataFrame,
+    settings: StretchSettings,
+) -> list[bool]:
+    """Whether a window of visits meets each criterion of
+    :meth:`StretchSettings.criteria` after the first (the window's length,
+    which the enumeration sets); ``events`` and ``history`` are its visits'
+    (:func:`event_summary`, :func:`visit_history`)."""
     lo, hi = float(window["start_s"].iloc[0]), float(window["end_s"].iloc[-1])
     counts = events[cs.KIND].value_counts()
     rewarded = window["rewarded"].to_numpy() == 1
-    fits = False
+    visits = window[vr.UNIT].to_numpy()
+    every = bool(np.isin(visits, events[vr.UNIT]).all()) and bool(
+        np.isin(visits, history[vr.UNIT]).all()
+    )
+    history = history.set_index(vr.UNIT)
+    every = every and bool(history.loc[visits, "events_agree"].all())
+    fits, first, fam, rec, left = False, False, False, False, False
+    if every:
+        h = history.loc[visits]
+        first = bool(h["all_leaf_visited"].iloc[0])
+        fam = len({f for t in h["familiarity"] for f in t}) >= (
+            settings.min_familiarity_values
+        )
+        low, high = h["recency_min"].min(), h["recency_max"].max()
+        rec = bool(low > 0 and high / low >= settings.min_recency_ratio)
+        left = bool(h["has_left_patch"].all())
     if len(events):
         start = window.set_index(vr.UNIT)["start_s"]
         times = np.sort(start.loc[events[vr.UNIT]].to_numpy() + events[cs.ARRIVAL])
@@ -361,29 +490,36 @@ def _criteria(window: pd.DataFrame, events: pd.DataFrame) -> list[bool]:
             and centers[-1] + CELL_S / 2 <= hi + diagram.MARGIN_S
         )
     return [
-        bool(window[vr.UNIT].isin(events[vr.UNIT]).all()),
-        SPAN_S[0] <= hi - lo <= SPAN_S[1],
-        all(counts.get(k, 0) >= MIN_EVENTS_PER_KIND for k in ("SWR", "No SWR")),
+        every,
+        first,
+        fam,
+        rec,
+        left,
+        settings.span_s[0] <= hi - lo <= settings.span_s[1],
+        all(counts.get(kind, 0) >= n for kind, n in settings.min_events),
         window["well"].nunique() >= 2
         and bool((np.diff(window["patch"].to_numpy()) != 0).any()),
         bool(rewarded.any() and not rewarded.all()),
-        int(events["spread"].sum()) >= MIN_SPREAD_EVENTS,
+        int(events["spread"].sum()) >= settings.min_spread,
         fits,
     ]
 
 
 def choose_content_stretch(
-    visits: pd.DataFrame, events: pd.DataFrame, n_relaxed: int = 0
-) -> tuple[pd.DataFrame, int]:
+    visits: pd.DataFrame,
+    events: pd.DataFrame,
+    history: pd.DataFrame,
+    settings: StretchSettings | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The stretch of visits the content diagram draws, chosen by stated
     criteria.
 
-    A candidate is :data:`N_VISITS` (5 to 7) consecutive visits of one
-    session (``visit_index`` one apart) that meets each of
-    :data:`STRETCH_CRITERIA` but the last ``n_relaxed``. Among the
-    candidates, the one with the most events with spread content is taken,
-    ties to the first in the order of the sessions in ``visits``, then of
-    the first visit, then of the number of visits.
+    A candidate is a run of consecutive visits of one session
+    (``visit_index`` one apart) that meets every criterion of
+    :meth:`StretchSettings.criteria`. Among the candidates, the one with the
+    most events with spread content is taken, ties to the first in the order
+    of the sessions in ``visits``, then of the first visit, then of the
+    number of visits.
 
     Parameters
     ----------
@@ -392,54 +528,83 @@ def choose_content_stretch(
         searched, the sessions in the order they are searched.
     events : pd.DataFrame
         :func:`event_summary` of the same sessions' content rows.
-    n_relaxed : int, optional
-        How many of the last criteria are not required.
+    history : pd.DataFrame
+        :func:`visit_history` of the same rows.
+    settings : StretchSettings, optional
 
     Returns
     -------
     window : pd.DataFrame
         The stretch's visits, in order.
-    n_candidates : int
+    candidates : pd.DataFrame
+        Every candidate, best first: the session, ``first_visit``,
+        ``last_visit``, ``seconds``, ``n_swr``, ``n_no_swr``, ``n_spread``,
+        ``familiarity_min`` and ``familiarity_max``.
 
     Raises
     ------
     ValueError
         If no candidate meets the criteria.
     """
-    required = len(STRETCH_CRITERIA) - n_relaxed
-    best, best_score, n_candidates = None, -1, 0
+    settings = settings or StretchSettings()
     keys = list(diagram.SESSION_KEY)
-    by_session = {
-        tuple(str(v) for v in key): part
-        for key, part in events.groupby(keys, sort=False)
-    }
+
+    def by_session(table):
+        return {
+            tuple(str(v) for v in key): part
+            for key, part in table.groupby(keys, sort=False)
+        }
+
+    events_of, history_of = by_session(events), by_session(history)
+    found, windows = [], []
     for key, session in visits.groupby(keys, sort=False):
+        key = tuple(str(v) for v in key)
         session = session.sort_values("visit_index").reset_index(drop=True)
-        mine = by_session.get(tuple(str(v) for v in key), events.iloc[:0])
+        mine = events_of.get(key, events.iloc[:0])
+        past = history_of.get(key, history.iloc[:0])
         index = session["visit_index"].to_numpy()
         for first in range(len(session)):
-            for n in range(N_VISITS[0], N_VISITS[1] + 1):
+            for n in range(settings.n_visits[0], settings.n_visits[1] + 1):
                 window = session.iloc[first : first + n]
                 if len(window) < n or not np.array_equal(
                     np.diff(index[first : first + n]), np.ones(n - 1)
                 ):
                     continue
                 inside = mine[mine[vr.UNIT].isin(window[vr.UNIT])]
-                if not all(_criteria(window, inside)[:required]):
+                if not all(_criteria(window, inside, past, settings)):
                     continue
-                n_candidates += 1
-                score = int(inside["spread"].sum())
-                if score > best_score:
-                    best, best_score = window.reset_index(drop=True), score
-    if best is None:
+                h = past[past[vr.UNIT].isin(window[vr.UNIT])]
+                fam = [f for t in h["familiarity"] for f in t]
+                counts = inside[cs.KIND].value_counts()
+                found.append(
+                    {
+                        **dict(zip(keys, key, strict=True)),
+                        "first_visit": int(window[vr.UNIT].iloc[0]),
+                        "last_visit": int(window[vr.UNIT].iloc[-1]),
+                        "seconds": float(
+                            window["end_s"].iloc[-1] - window["start_s"].iloc[0]
+                        ),
+                        "n_swr": int(counts.get("SWR", 0)),
+                        "n_no_swr": int(counts.get("No SWR", 0)),
+                        "n_spread": int(inside["spread"].sum()),
+                        "familiarity_min": min(fam),
+                        "familiarity_max": max(fam),
+                    }
+                )
+                windows.append(window.reset_index(drop=True))
+    if not found:
         raise ValueError(
             "no stretch of consecutive visits meets the criteria: "
-            + "; ".join(STRETCH_CRITERIA[:required])
+            + "; ".join(settings.criteria())
         )
-    return best, n_candidates
+    candidates = pd.DataFrame(found)
+    order = np.argsort(-candidates["n_spread"].to_numpy(), kind="stable")
+    return windows[order[0]], candidates.iloc[order].reset_index(drop=True)
 
 
-def visit_arm_values(rows: pd.DataFrame) -> pd.DataFrame:
+def visit_arm_values(
+    rows: pd.DataFrame, columns: Sequence[str] = _VISIT_COLUMNS
+) -> pd.DataFrame:
     """The arm covariates of each visit with events: one row per (visit,
     arm), the values every event of the visit holds.
 
@@ -450,14 +615,14 @@ def visit_arm_values(rows: pd.DataFrame) -> pd.DataFrame:
         one arm.
     """
     keys = [cs.VISIT, cs.ARM]
-    for column in _VISIT_COLUMNS:
+    for column in columns:
         n = rows.groupby(keys)[column].nunique(dropna=False)
         if (n > 1).any():
             visit, arm = n.index[np.argmax(n.to_numpy() > 1)]
             raise ValueError(
                 f"the events of visit {visit:g} differ in {column} on arm {arm}"
             )
-    return rows.groupby(keys, sort=True)[list(_VISIT_COLUMNS)].first().reset_index()
+    return rows.groupby(keys, sort=True)[list(columns)].first().reset_index()
 
 
 def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
