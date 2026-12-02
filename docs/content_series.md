@@ -20,6 +20,10 @@ the code runs. No real content fit has been read yet: the validation on simulate
 - A session's reference arm for its arm levels is the arm with the most content in it, so an arm without
   content in a session loses only its own rows (the events become eight-arm events); the fitted shares do not
   depend on which arm is the reference.
+  An arm level is therefore relative to that session's own reference: raw arm levels are not comparable
+  between sessions or between the kinds, and nothing reads them. Which arms content favors in a session (the
+  first base step's question) is read from the fitted shares. The invariance holds because the arm levels are
+  not penalized; a penalty on them would need levels coded around their mean.
 - A term that is the same on an event's nine rows cancels, so an event-level covariate (reward on this visit,
   the clocks, the visit number, the two counters) enters only as a product with an arm indicator; the series
   refuses a column that is constant within every event.
