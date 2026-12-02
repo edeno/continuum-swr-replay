@@ -15,7 +15,11 @@ fit used, rebuilt from the cohort as the fit made them (``unit_rows``; a
 missing value the design reads, a dropped level's rows (an arm copy, a role's
 day copy) and an event with no share left on its kept rows are taken out, and
 the count must be the record's), with ``p``, the residual ``r = y - p`` and
-the raw covariates of the cohort (before the unit step).
+the raw covariates of the cohort (before the unit step). A session of the
+unit with no row in the fit (every event of it lost its rows) is skipped and
+counted (``n_sessions_without_fitted_rows``, ``n_events_without_fitted_rows``
+in the units table); a unit with no row in the fit at all is not checked, and
+says why.
 
 THE VISIT-CLUSTERED STANDARD ERROR (:func:`clustered_ratio`), used by every
 check that has one. For a statistic that is a ratio of sums over items
@@ -177,12 +181,28 @@ def _dropped_levels(design, record: FitRecord) -> list:
     ]
 
 
+#: The columns the fitted rows add to the cohort's.
+_ADDED = (WELL, PREDICTED, RESIDUAL, EVENT, VISIT_KEY)
+#: Why a kept unit with no row in the fit is not checked.
+_NO_FITTED_ROWS = "no fitted rows: every session's events lost their rows"
+
+
 def _unit_frame(
     fit: cs.ContentSeriesFit,
     cohort: Mapping[SessionKey, pd.DataFrame],
     record: FitRecord,
-) -> pd.DataFrame:
-    """One kept unit's rows as the fit used them, with ``p`` and ``r``."""
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """One kept unit's rows as the fit used them, with ``p`` and ``r``, and
+    the sessions skipped for having no row in the fit.
+
+    Returns
+    -------
+    rows : pd.DataFrame, shape (n_rows, n_columns)
+        Empty, with every column, when no session has a row in the fit.
+    skipped : dict
+        ``n_sessions_without_fitted_rows`` and ``n_events_without_fitted_rows``
+        (the cohort's events of those sessions).
+    """
     keys = record.session_keys
     raw = {key: cohort[key] for key in keys}
     for key, rows in raw.items():
@@ -196,6 +216,7 @@ def _unit_frame(
     full = design.for_sessions(keys)
     dropped = _dropped_levels(full, record)
     parts = []
+    skipped = {"n_sessions_without_fitted_rows": 0, "n_events_without_fitted_rows": 0}
     for s, (key, entry) in enumerate(zip(keys, record.sessions, strict=True)):
         rows = prepared[key]
         predicted = design.linear_predictor(record, rows, key)
@@ -213,6 +234,10 @@ def _unit_frame(
                 f"session {'/'.join(key)}: the fit used {entry['n_rows']} rows, "
                 f"{int(kept.sum())} are rebuilt here; the cohort is not the one fitted"
             )
+        if not kept.any():
+            skipped["n_sessions_without_fitted_rows"] += 1
+            skipped["n_events_without_fitted_rows"] += int(event.max() + 1)
+            continue
         well = np.full(event.max() + 1, -1)
         current = source[cs.CUR].to_numpy() == 1
         well[event[current]] = source[cs.ARM].to_numpy()[current]
@@ -220,6 +245,9 @@ def _unit_frame(
         group = pd.factorize(frame[cs.UNIT].to_numpy())[0]
         p = _softmax_by(predicted.eta[kept], group)
         parts.append(frame.assign(**{PREDICTED: p, RESIDUAL: frame[cs.RESPONSE] - p}))
+    if not parts:
+        columns = [*raw[keys[0]].columns, *_ADDED]
+        return pd.DataFrame(columns=list(dict.fromkeys(columns))), skipped
     out = pd.concat(parts, ignore_index=True)
     out[EVENT] = pd.MultiIndex.from_frame(out[[*SESSION_COLUMNS, cs.UNIT]]).factorize()[
         0
@@ -227,7 +255,7 @@ def _unit_frame(
     out[VISIT_KEY] = pd.MultiIndex.from_frame(
         out[[*SESSION_COLUMNS, cs.VISIT]]
     ).factorize()[0]
-    return out
+    return out, skipped
 
 
 def fitted_rows(
@@ -248,8 +276,9 @@ def fitted_rows(
         Unit key -> pd.DataFrame, shape (n_rows, n_columns): the cohort's
         columns of the rows in the fit (raw, before the unit step), with
         :data:`PREDICTED` (summing to 1 over each event's rows), :data:`RESIDUAL`,
-        :data:`EVENT`, :data:`VISIT_KEY` and the event's well. Units without a
-        kept fit are left out.
+        :data:`EVENT`, :data:`VISIT_KEY` and the event's well (a session
+        without a row in the fit has none; a unit without one is empty).
+        Units without a kept fit are left out.
 
     Raises
     ------
@@ -258,7 +287,7 @@ def fitted_rows(
         not as many as the fit used.
     """
     return {
-        record.unit_key: _unit_frame(fit, cohort, record)
+        record.unit_key: _unit_frame(fit, cohort, record)[0]
         for record in fit.records
         if record.kept
     }
@@ -1120,8 +1149,10 @@ class ContentChecks(NamedTuple):
     ----------
     units : pd.DataFrame
         One row per unit: ``status``, ``no_fit``, ``n_rows``, ``n_events``,
-        ``why_no_check`` (empty for a checked unit) and the calibration
-        summary (:func:`calibration`; NaN for a unit not checked).
+        ``n_sessions_without_fitted_rows`` and ``n_events_without_fitted_rows``
+        (NaN for a fit not kept), ``why_no_check`` (empty for a checked unit)
+        and the calibration summary (:func:`calibration`; NaN for a unit not
+        checked).
     cells, calibration, dispersion, event_dependence, arm_pairs, arm_classes
         :func:`cell_differences` on :func:`residual_axes`, :func:`calibration`,
         :func:`dispersion`, :func:`event_dependence` and :func:`arm_dependence`
@@ -1163,7 +1194,11 @@ def content_checks(
     -------
     ContentChecks
     """
-    frames = fitted_rows(fit, cohort)
+    frames = {
+        record.unit_key: _unit_frame(fit, cohort, record)
+        for record in fit.records
+        if record.kept
+    }
     terms = set(fit.spec.terms)
     units = []
     tables: dict[str, list] = {name: [] for name in CHECK_TABLES[1:]}
@@ -1174,13 +1209,20 @@ def content_checks(
             "no_fit": record.no_fit,
             "n_rows": record.n_rows,
             "n_events": float(record.n_events),
+            "n_sessions_without_fitted_rows": np.nan,
+            "n_events_without_fitted_rows": np.nan,
             "why_no_check": "",
         }
-        rows = frames.get(record.unit_key)
-        if rows is None:
+        if record.unit_key not in frames:
             row["why_no_check"] = (
                 f"fit not kept: status {record.status!r}, no_fit {record.no_fit!r}"
             )
+            units.append(row | dict.fromkeys(_SUMMARY_KEYS, np.nan))
+            continue
+        rows, skipped = frames[record.unit_key]
+        row |= skipped
+        if rows.empty:
+            row["why_no_check"] = _NO_FITTED_ROWS
             units.append(row | dict.fromkeys(_SUMMARY_KEYS, np.nan))
             continue
         made = {

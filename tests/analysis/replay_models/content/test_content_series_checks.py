@@ -307,6 +307,36 @@ def test_the_fitted_rows_are_the_fits_rows_and_p_sums_to_one(unit_rows):
         cc.fitted_rows(fit, short)
 
 
+def test_a_session_of_a_kept_unit_without_fitted_rows_is_skipped_and_counted(
+    unit_rows,
+):
+    """Every event of one session has no share (its rows leave the fit): the
+    checks run on the other session, and the units table counts the session
+    and its events without fitted rows."""
+    rng = np.random.default_rng(0)
+    p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
+    rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
+    sessions = cs.rc.session_rows(rows)
+    empty, other = sessions
+    sessions[empty] = sessions[empty].assign(**{cs.RESPONSE: 0.0})
+    fit = cs.fit_content_series(
+        sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    (record,) = fit.records
+    assert record.kept
+    entry = {(e["session_date"], e["epoch"]): e for e in record.sessions}
+    assert entry[empty[1:]]["n_rows"] == 0
+    checks = cc.content_checks(fit, sessions)
+    (unit,) = checks.units.itertuples()
+    assert unit.why_no_check == ""
+    assert unit.n_sessions_without_fitted_rows == 1
+    assert unit.n_events_without_fitted_rows == sessions[empty][cs.UNIT].nunique()
+    assert not checks.dispersion.empty
+    (frame,) = cc.fitted_rows(fit, sessions).values()
+    assert set(frame["session_date"]) == {other[1]}
+    assert len(frame) == record.n_rows
+
+
 def test_one_draw_per_event_keeps_every_check_at_its_reference(unit_rows):
     """Four data sets of the model's own form: the cells beyond 1.96 at the
     nominal rate, the dispersion ratio about 1, the excesses about 0."""
