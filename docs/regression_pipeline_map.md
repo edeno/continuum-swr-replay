@@ -656,7 +656,7 @@ The support rule: whether a session's design can estimate a simple term.
 
 Model terms and the design they build, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `ColumnsTooSmall`, `build_design`
+`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 
@@ -1476,7 +1476,7 @@ Run the replay-content analysis suite on one event source and save fits.
 
 Fit the models of the content series, and store the fits.
 
-`ContentTables`, `session_visits`, `session_not_at_risk`, `load_tables`, `make_plan`, `cohort_piece`, `save_fit`, `fit_piece`, `main`
+`register_analyzed_keys`, `ContentTables`, `session_visits`, `session_not_at_risk`, `load_tables`, `make_plan`, `cohort_piece`, `save_fit`, `fit_piece`, `main`
 
 ### `scripts/replay_models/content/fit_replay_content_models.py`
 
@@ -1706,6 +1706,12 @@ The mPFC series: one Poisson model per cell and recording day, one model for eac
 
 `kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py`
+
+The readings of the mPFC series over cells, recording days and animals.
+
+`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `cell_values_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
 
 Content-weighted rates: the observed event rate split by what the events represent.
@@ -1824,7 +1830,7 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`, `day_spread`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
