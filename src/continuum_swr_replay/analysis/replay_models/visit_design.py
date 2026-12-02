@@ -348,7 +348,8 @@ def visit_timebins(
         at-risk time before it, nor has one that starts right where the dead
         time after an event of either kind ends, the event and its dead time
         filling the bin before it;
-        ``starts_not_at_risk_s`` lists their start times and
+        ``starts_not_at_risk_s`` lists their start times,
+        ``starts_not_at_risk_reason`` each one's reason, and
         ``n_starts_not_at_risk_by_reason`` counts them by ``stop_start``,
         ``poke_in``, ``poke_out``, ``excluded_end`` and ``after_event``).
 
@@ -587,6 +588,7 @@ def visit_timebins(
     out.attrs["n_starts_not_at_risk_by_reason"] = {
         name: int((reason[lost] == name).sum()) for name in _NOT_AT_RISK_REASONS
     }
+    out.attrs["starts_not_at_risk_reason"] = reason[lost].tolist()
     return out
 
 

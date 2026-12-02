@@ -368,6 +368,7 @@ __all__ = [
     "terms_of",
     "timing_atoms",
     "unit_columns",
+    "not_at_risk_starts",
     "unit_rows",
 ]
 
@@ -1705,6 +1706,43 @@ def cohort_rows(
         selected = attach_visit_covariates(selected, visits)
         counts["visit_covariates"] = visits.attrs["counts"]
     return CohortRows(kind, selected, counts)
+
+
+def not_at_risk_starts(
+    stop_table: pd.DataFrame,
+    events: pd.DataFrame,
+    port_experiences: pd.DataFrame,
+    *,
+    kind: str,
+    excluded_intervals: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """The event starts of a kind that the rate design does not count (no
+    at-risk time before them), with the design's reason: ``visit_timebins``
+    called as :func:`cohort_rows` calls it (its defaults), its ``attrs``
+    read. The content series leaves the same events out, so that both
+    families analyze the same events.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per start: ``event_start_s`` and ``reason`` (one of the
+        design's reasons: ``stop_start``, ``poke_in``, ``poke_out``,
+        ``excluded_end``, ``after_event``).
+    """
+    _kind(kind)
+    bins = visit_timebins(
+        stop_table,
+        events,
+        port_experiences,
+        kind=kind,
+        excluded_intervals=excluded_intervals,
+    )
+    return pd.DataFrame(
+        {
+            "event_start_s": np.asarray(bins.attrs["starts_not_at_risk_s"], float),
+            "reason": np.asarray(bins.attrs["starts_not_at_risk_reason"], object),
+        }
+    )
 
 
 def model_rows(

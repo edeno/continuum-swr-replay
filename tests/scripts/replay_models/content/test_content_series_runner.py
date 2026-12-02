@@ -4,6 +4,7 @@ folder serving a second family, on simulated sessions."""
 from __future__ import annotations
 
 import json
+from functools import partial
 
 import pandas as pd
 import pytest
@@ -35,8 +36,67 @@ def tables() -> fit_script.ContentTables:
         event_arms=event_arms,
         experiences_of=lambda key: experiences[key],
         visits_of=lambda key: by_session[key],
+        not_at_risk_of=partial(_not_at_risk, event_arms),
         inputs={},
     )
+
+
+def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
+    """A stand-in for the rate design's list (these sessions have no stops):
+    the first No SWR event of the first session, on a stop's first sample."""
+    listed = pd.DataFrame({"event_start_s": [], "reason": []})
+    if key == tuple(KEYS[0]) and kind == "No SWR":
+        table = event_arms[key]
+        first = table.loc[~table["is_swr"].astype(bool), "event_start_s"].min()
+        listed = pd.DataFrame({"event_start_s": [first], "reason": ["stop_start"]})
+    return listed
+
+
+def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
+    simulated, tmp_path
+):
+    run_dir = _plan(tmp_path, "--animals", "chimi", models=("joint:prev",))
+    _run(run_dir, fit_script, "cohort")
+    key = tuple(KEYS[0])
+    table = simulated.event_arms[key]
+    first = table.loc[~table["is_swr"].astype(bool), "event_start_s"].min()
+    stored = pd.read_pickle(rs.cohort_path(run_dir, "chimi", "no_swr"))
+    rows = stored["cohort"][key]
+    assert first not in set(rows[cs.EVENT_START])
+    left = stored[cs.NOT_AT_RISK_LEFT_OUT]
+    assert left["/".join(key)] == {"events": 1, "by_reason": {"stop_start": 1}}
+    assert all(v["events"] == 0 for k, v in left.items() if k != "/".join(key))
+    swr = pd.read_pickle(rs.cohort_path(run_dir, "chimi", "swr"))
+    assert all(v["events"] == 0 for v in swr[cs.NOT_AT_RISK_LEFT_OUT].values())
+    in_table = table.loc[~table["is_swr"].astype(bool)]
+    in_table = in_table[in_table["visit_context"].isin(["in_visit", "spans_visit_end"])]
+    assert rows[cs.UNIT].nunique() == in_table["event_id"].nunique() - 1
+
+
+def test_the_rate_designs_list_is_read_from_the_rate_tables():
+    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+    from tests.support._event_history_simulation import simulate_session
+
+    s = simulate_session(tuple(KEYS[0]), n_visits=20, seed=3)
+    tables = rs.Tables(
+        stops={tuple(KEYS[0]): s.stop_table},
+        events={tuple(KEYS[0]): s.events},
+        excluded={tuple(KEYS[0]): s.excluded_intervals},
+        qvals=None,
+        experiences_of=lambda key: s.port_experiences,
+        inputs={},
+    )
+    for kind in ("SWR", "No SWR"):
+        listed = fit_script.session_not_at_risk(tables, tuple(KEYS[0]), kind)
+        counts = vr.cohort_rows(
+            s.stop_table,
+            s.events,
+            s.port_experiences,
+            kind=kind,
+            excluded_intervals=s.excluded_intervals,
+        ).counts
+        assert len(listed) == counts["starts_not_at_risk"]
+        assert list(listed.columns) == ["event_start_s", "reason"]
 
 
 @pytest.fixture

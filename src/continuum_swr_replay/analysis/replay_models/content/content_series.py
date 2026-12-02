@@ -239,6 +239,8 @@ __all__ = [
     "model_terms",
     "previous_event_adjusted",
     "previous_event_shares",
+    "leave_out_not_at_risk",
+    "NOT_AT_RISK_LEFT_OUT",
     "unit_rows",
     "with_previous_events",
     "within_event_deviation",
@@ -1403,7 +1405,10 @@ def with_previous_events(
 ) -> dict[str, dict[SessionKey, pd.DataFrame]]:
     """Each kind's rows with :func:`previous_event_shares` from both kinds'
     events of each session, computed from the shares given (in a simulated
-    run, the drawn shares of both kinds; in a real run, the real ones).
+    run, the drawn shares of both kinds; in a real run, the real ones). Give
+    it every event of the visits, those the cohort then leaves out
+    (:func:`leave_out_not_at_risk`) included: an event left out is still an
+    earlier event of its visit.
 
     Parameters
     ----------
@@ -1432,6 +1437,66 @@ def with_previous_events(
                 **{c: columns.loc[mine, c].to_numpy() for c in columns}
             )
     return out
+
+
+#: The key of the content cohort's counts of the events left out because the
+#: rate design does not count their start (:func:`leave_out_not_at_risk`).
+NOT_AT_RISK_LEFT_OUT = "events_not_at_risk_left_out"
+
+
+def leave_out_not_at_risk(
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    starts: Mapping[SessionKey, pd.DataFrame],
+) -> tuple[dict[SessionKey, pd.DataFrame], dict[str, dict]]:
+    """One kind's rows without the events whose start the rate design does
+    not count, and their counts.
+
+    The rate series counts no event that starts with no at-risk time before
+    it (``visit_design.visit_timebins``; in the real cohort every one is on a
+    stop's first sample). So that the rate and the content models analyze the
+    same events, the content cohort leaves those events out, by the rate
+    design's own list for the session and kind
+    (``visit_rate.not_at_risk_starts``), matched on the event's start as the
+    rate's counts match it (``events_not_at_risk_in_default_set``). Call it
+    after :func:`with_previous_events`: a left-out event is still a real
+    earlier event, so it stays the previous event of the later events of its
+    visit.
+
+    Parameters
+    ----------
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        One kind's rows, by session (with :data:`EVENT_START`).
+    starts : mapping of (animal, session_date, epoch) to pd.DataFrame
+        Each session's starts the rate design does not count, of the same
+        kind (``event_start_s``, ``reason``).
+
+    Returns
+    -------
+    rows : dict
+        Each session's rows without those events.
+    counts : dict
+        ``"<animal>/<session_date>/<epoch>"`` -> ``events`` (left out) and
+        ``by_reason`` (the design's reason -> events).
+
+    Raises
+    ------
+    ValueError
+        If a session has no list of starts.
+    """
+    kept, counts = {}, {}
+    for key, rows in sessions.items():
+        if key not in starts:
+            raise ValueError(f"session {'/'.join(key)}: no list of not-at-risk starts")
+        listed = starts[key]
+        out = rows[EVENT_START].isin(listed["event_start_s"]).to_numpy()
+        left = rows.loc[out].groupby(UNIT, sort=False)[EVENT_START].first()
+        reason = dict(zip(listed["event_start_s"], listed["reason"], strict=True))
+        by_reason: dict[str, int] = {}
+        for start in left.to_numpy():
+            by_reason[reason[start]] = by_reason.get(reason[start], 0) + 1
+        kept[key] = rows.loc[~out].reset_index(drop=True)
+        counts["/".join(key)] = {"events": int(left.size), "by_reason": by_reason}
+    return kept, counts
 
 
 def _median_log_duration(table: pd.DataFrame) -> float:

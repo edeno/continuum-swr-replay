@@ -29,7 +29,13 @@ Commands:
   ``content_series_simulation.truth_table``). Then, from both kinds' shares
   of each session (drawn ones in a simulated run: every kind is drawn, the
   planned or not), the previous event's columns of ``joint:prev``
-  (``content_series.with_previous_events``). Stored as
+  (``content_series.with_previous_events``). Last, the events whose start
+  the rate design does not count are left out (by the rate design's own list
+  for the session and kind, ``visit_rate.not_at_risk_starts``, so that the
+  two families analyze the same events) and counted per session, by reason
+  (``content_series.leave_out_not_at_risk``; stored under
+  ``events_not_at_risk_left_out``); they stay earlier events of their visits
+  for the previous event's columns. Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
   rows), ``counts`` and ``reference_log_duration``.
 - ``fit``: per animal, kind and model, the fit at each unit of the run, the
@@ -100,6 +106,10 @@ class ContentTables:
     visits_of : callable
         Session key -> the rate series' visit covariates of the session
         (``visit_covariates.visit_covariates``).
+    not_at_risk_of : callable
+        (session key, kind) -> the event starts of the kind that the rate
+        design does not count, with the design's reason
+        (``visit_rate.not_at_risk_starts``; :func:`session_not_at_risk`).
     inputs : dict of str to Path
         The table files read (hashed into the plan).
     source : dict
@@ -109,6 +119,7 @@ class ContentTables:
     event_arms: dict
     experiences_of: Callable
     visits_of: Callable
+    not_at_risk_of: Callable
     inputs: dict
     source: dict = field(default_factory=dict)
 
@@ -124,6 +135,16 @@ def session_visits(tables: rs.Tables, key: tuple) -> pd.DataFrame:
         stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
     ).rows
     return visit_covariates(bins, experiences, tables.qvals)
+
+
+def session_not_at_risk(tables: rs.Tables, key: tuple, kind: str) -> pd.DataFrame:
+    """A session's event starts of ``kind`` that the rate design does not
+    count (``visit_rate.not_at_risk_starts`` on the rate series' tables of the
+    session, as its cohort step reads them)."""
+    stops, events, experiences, excluded = tables.session(key)
+    return vr.not_at_risk_starts(
+        stops, events, experiences, kind=kind, excluded_intervals=excluded
+    )
 
 
 def load_tables() -> ContentTables:
@@ -144,6 +165,7 @@ def load_tables() -> ContentTables:
         event_arms=dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True))),
         experiences_of=rate.experiences_of,
         visits_of=partial(session_visits, rate),
+        not_at_risk_of=partial(session_not_at_risk, rate),
         inputs={**rate.inputs, "event_arm_table": path},
         source=rate.source,
     )
@@ -207,9 +229,16 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 reference_log_duration=reference,
             )
         by_kind[kind] = rows
+    # every event is an earlier event of its visit, those left out below too
     by_kind = cs.with_previous_events(by_kind)
     for kind in plan.kinds:
-        rows = by_kind[rs.KINDS[kind]]
+        rows, left_out = cs.leave_out_not_at_risk(
+            by_kind[rs.KINDS[kind]],
+            {
+                k: tables.not_at_risk_of(k, rs.KINDS[kind])
+                for k in by_kind[rs.KINDS[kind]]
+            },
+        )
         path = rs.cohort_path(run_dir, piece.animal, kind)
         rs.write_pickle(
             path,
@@ -217,6 +246,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 "cohort": rows,
                 "counts": cohort.counts,
                 "reference_log_duration": reference,
+                cs.NOT_AT_RISK_LEFT_OUT: left_out,
                 "sessions_without_events": [
                     list(k) for k in plan.session_keys(piece.animal) if k not in keys
                 ],
@@ -230,6 +260,9 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 "n_sessions": len(rows),
                 "n_rows": int(sum(len(r) for r in rows.values())),
                 "reference_log_duration": reference,
+                cs.NOT_AT_RISK_LEFT_OUT: int(
+                    sum(c["events"] for c in left_out.values())
+                ),
             },
         )
         outputs.append(path)
