@@ -44,11 +44,17 @@ def tables() -> fit_script.ContentTables:
 def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
     """A stand-in for the rate design's list (these sessions have no stops):
     the first No SWR event of the first session, on a stop's first sample."""
-    listed = pd.DataFrame({"event_start_s": [], "reason": []})
+    listed = pd.DataFrame({"event_start_s": [], "reason": [], "in_default_set": []})
     if key == tuple(KEYS[0]) and kind == "No SWR":
         table = event_arms[key]
         first = table.loc[~table["is_swr"].astype(bool), "event_start_s"].min()
-        listed = pd.DataFrame({"event_start_s": [first], "reason": ["stop_start"]})
+        listed = pd.DataFrame(
+            {
+                "event_start_s": [first],
+                "reason": ["stop_start"],
+                "in_default_set": [True],
+            }
+        )
     return listed
 
 
@@ -96,7 +102,7 @@ def test_the_rate_designs_list_is_read_from_the_rate_tables():
             excluded_intervals=s.excluded_intervals,
         ).counts
         assert len(listed) == counts["starts_not_at_risk"]
-        assert list(listed.columns) == ["event_start_s", "reason"]
+        assert list(listed.columns) == ["event_start_s", "reason", "in_default_set"]
 
 
 @pytest.fixture

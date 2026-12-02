@@ -199,6 +199,7 @@ from ..visit_covariates import (
     SINCE_RULE_CHANGE,
     attach_visit_covariates,
 )
+from ..visit_design import TIME_TOLERANCE_S
 from . import role_content as rc
 
 __all__ = [
@@ -1451,8 +1452,10 @@ def leave_out_not_at_risk(
     stop's first sample). So that the rate and the content models analyze the
     same events, the content cohort leaves those events out, by the rate
     design's own list for the session and kind
-    (``visit_rate.not_at_risk_starts``), matched on the event's start as the
-    rate's counts match it (``events_not_at_risk_in_default_set``). Call it
+    (``visit_rate.not_at_risk_starts``): each listed start of an event of the
+    default set (``in_default_set``) is matched to the content event that
+    starts within the design's tolerance (``visit_design.TIME_TOLERANCE_S``)
+    of it, and must match exactly one. Call it
     after :func:`with_previous_events`: a left-out event is still a real
     earlier event, so it stays the previous event of the later events of its
     visit.
@@ -1463,7 +1466,7 @@ def leave_out_not_at_risk(
         One kind's rows, by session (with :data:`EVENT_START`).
     starts : mapping of (animal, session_date, epoch) to pd.DataFrame
         Each session's starts the rate design does not count, of the same
-        kind (``event_start_s``, ``reason``).
+        kind (``event_start_s``, ``reason``, ``in_default_set``).
 
     Returns
     -------
@@ -1476,21 +1479,42 @@ def leave_out_not_at_risk(
     Raises
     ------
     ValueError
-        If a session has no list of starts.
+        If a session has no list of starts, or a listed start of the default
+        set matches no event of the rows or more than one.
     """
     kept, counts = {}, {}
     for key, rows in sessions.items():
         if key not in starts:
             raise ValueError(f"session {'/'.join(key)}: no list of not-at-risk starts")
         listed = starts[key]
-        out = rows[EVENT_START].isin(listed["event_start_s"]).to_numpy()
-        left = rows.loc[out].groupby(UNIT, sort=False)[EVENT_START].first()
-        reason = dict(zip(listed["event_start_s"], listed["reason"], strict=True))
+        listed = listed[listed["in_default_set"].astype(bool)]
+        events = rows.groupby(UNIT, sort=False)[EVENT_START].first()
+        near = (
+            np.abs(
+                listed["event_start_s"].to_numpy(dtype=float)[:, None]
+                - events.to_numpy(dtype=float)[None, :]
+            )
+            <= TIME_TOLERANCE_S
+        )
+        n_matched = near.sum(axis=1)
+        where = f"session {'/'.join(key)}"
+        if (n_matched == 0).any():
+            raise ValueError(
+                f"{where}: a not-at-risk start of the default set matches no event "
+                f"(at {listed['event_start_s'].to_numpy()[n_matched == 0].tolist()} s)"
+            )
+        if (n_matched > 1).any():
+            raise ValueError(
+                f"{where}: a not-at-risk start matches more than one event "
+                f"(at {listed['event_start_s'].to_numpy()[n_matched > 1].tolist()} s)"
+            )
+        left = events.index[near.argmax(axis=1)] if len(listed) else events.index[:0]
         by_reason: dict[str, int] = {}
-        for start in left.to_numpy():
-            by_reason[reason[start]] = by_reason.get(reason[start], 0) + 1
+        for reason in listed["reason"]:
+            by_reason[reason] = by_reason.get(reason, 0) + 1
+        out = rows[UNIT].isin(left).to_numpy()
         kept[key] = rows.loc[~out].reset_index(drop=True)
-        counts["/".join(key)] = {"events": int(left.size), "by_reason": by_reason}
+        counts["/".join(key)] = {"events": int(len(left)), "by_reason": by_reason}
     return kept, counts
 
 

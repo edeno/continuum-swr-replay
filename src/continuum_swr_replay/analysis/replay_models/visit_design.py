@@ -109,6 +109,7 @@ from ..constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
 
 __all__ = [
     "EVENT_KINDS",
+    "TIME_TOLERANCE_S",
     "VISIT_BIN_COLUMNS",
     "interval_coverage_by_bin",
     "past_events_in_visit",
@@ -145,6 +146,8 @@ VISIT_BIN_COLUMNS: tuple[str, ...] = (
 #: 2e-7 s of rounding; a decode sample is 2 ms). Also the at-risk seconds below
 #: which a bin is wholly inside an event.
 _TIME_TOLERANCE_S = 1e-5
+#: The design's time tolerance (s), for a reader that matches its times.
+TIME_TOLERANCE_S = _TIME_TOLERANCE_S
 
 #: The label of the bins after the final poke-out of a stop that starts inside
 #: a visit.

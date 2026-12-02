@@ -252,7 +252,7 @@ from ..visit_covariates import (
     attach_visit_covariates,
     visit_covariates,
 )
-from ..visit_design import EVENT_KINDS, visit_timebins
+from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S, visit_timebins
 from . import event_history as eh
 
 __all__ = [
@@ -1725,9 +1725,13 @@ def not_at_risk_starts(
     Returns
     -------
     pd.DataFrame
-        One row per start: ``event_start_s`` and ``reason`` (one of the
+        One row per start: ``event_start_s``, ``reason`` (one of the
         design's reasons: ``stop_start``, ``poke_in``, ``poke_out``,
-        ``excluded_end``, ``after_event``).
+        ``excluded_end``, ``after_event``) and ``in_default_set``: whether
+        the start is that of an event of the kind in the default set
+        (``select_visit_context``), within the design's tolerance
+        (``visit_design.TIME_TOLERANCE_S``); their number is
+        :func:`cohort_rows`' ``events_not_at_risk_in_default_set``.
     """
     _kind(kind)
     bins = visit_timebins(
@@ -1737,10 +1741,15 @@ def not_at_risk_starts(
         kind=kind,
         excluded_intervals=excluded_intervals,
     )
+    start = np.asarray(bins.attrs["starts_not_at_risk_s"], dtype=float)
+    default = select_visit_context(events[events["is_swr"] == EVENT_KINDS[kind]])
+    default = default["event_start_s"].to_numpy(dtype=float)
+    near = np.abs(start[:, None] - default[None, :]) <= TIME_TOLERANCE_S
     return pd.DataFrame(
         {
-            "event_start_s": np.asarray(bins.attrs["starts_not_at_risk_s"], float),
+            "event_start_s": start,
             "reason": np.asarray(bins.attrs["starts_not_at_risk_reason"], object),
+            "in_default_set": near.any(axis=1),
         }
     )
 

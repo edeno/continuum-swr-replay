@@ -127,3 +127,41 @@ def test_a_session_without_its_list_is_refused():
     cohort, _, _ = _session(on_stop_start=False)
     with pytest.raises(ValueError, match="no list"):
         cs.leave_out_not_at_risk(cohort.kind_rows("SWR"), {})
+
+
+def test_the_rate_design_says_which_listed_starts_are_of_the_default_set():
+    _, starts, rate = _session()
+    listed = starts["No SWR"][KEY]
+    assert listed["in_default_set"].tolist() == [True]
+    assert (
+        int(listed["in_default_set"].sum())
+        == rate["No SWR"].counts["events_not_at_risk_in_default_set"]
+    )
+
+
+def test_a_start_is_matched_within_the_designs_tolerance():
+    cohort, starts, _ = _session()
+    listed = starts["No SWR"][KEY].copy()
+    listed["event_start_s"] += 0.5 * vr.TIME_TOLERANCE_S
+    kept, counts = cs.leave_out_not_at_risk(cohort.kind_rows("No SWR"), {KEY: listed})
+    assert counts["/".join(KEY)]["events"] == 1
+
+
+def test_a_listed_start_that_matches_no_event_or_two_is_refused():
+    cohort, starts, _ = _session()
+    rows = cohort.kind_rows("No SWR")
+    listed = starts["No SWR"][KEY].copy()
+    missing = listed.assign(event_start_s=listed["event_start_s"] + 1e-3)
+    with pytest.raises(ValueError, match="matches no event"):
+        cs.leave_out_not_at_risk(rows, {KEY: missing})
+    start = float(listed["event_start_s"].iloc[0])
+    twice = rows[KEY].copy()
+    other = twice[cs.UNIT] != twice.loc[twice[cs.EVENT_START] == start, cs.UNIT].iloc[0]
+    first_other = twice.loc[other, cs.UNIT].iloc[0]
+    twice.loc[twice[cs.UNIT] == first_other, cs.EVENT_START] = start
+    with pytest.raises(ValueError, match="more than one event"):
+        cs.leave_out_not_at_risk({KEY: twice}, {KEY: listed})
+    # a listed start outside the default set is not looked for
+    outside = missing.assign(in_default_set=False)
+    kept, counts = cs.leave_out_not_at_risk(rows, {KEY: outside})
+    assert counts["/".join(KEY)]["events"] == 0
