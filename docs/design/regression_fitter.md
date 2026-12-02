@@ -31,9 +31,11 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `padding.py` | rows and groups padded to bucket sizes, with the weight that marks the real rows |
 
 The reduction of a per-session estimate to recording days and animals is in
-`analysis/shared_statistics.py`, beside the project's other statistics. The declared
-family of tests names the task's models and roles, so it is in
-`analysis/replay_models/declared_tests.py`.
+`analysis/shared_statistics.py`, beside the project's other statistics. The kinds of event a
+reading is tested for and the name of their difference are in
+`analysis/replay_models/declared_tests.py` (the declared family of tests of the role-content
+models was removed with those models, 2026-12-02; a series' readings are named in its own
+module).
 
 ## Likelihoods
 
@@ -451,16 +453,15 @@ their terms by this rule.
 
 **Baselines.** A model declares its baseline terms to `build_design` (`baseline`): the
 intercept or a category (the rate models' intercept, the content models' arm category;
-`declared_tests.BASELINES`). In a fit of several sessions
+stated in each series' module, `visit_rate` and `content_series`). In a fit of several sessions
 (`Design.for_sessions`) each is copied for each session, zero on the other sessions' rows:
 the intercept becomes one 0/1 column per session, each coded level of a category one
 column per session, so each session keeps the reference level. A copy is named
 `<name>@<animal>/<session_date>/<epoch>`, and the record's `sessions` lists each session's
 copies by name, so a reader does not split the names. A copy is a level of its session:
 the loop judges and drops it as a level. A baseline carries no penalty, and no term may be
-fitted `by` a baseline category; `build_design` refuses both. No declared contrast reads a baseline
-(`test_declared_tests.py::test_no_contrast_reads_a_baseline`), and the simulation engine
-refuses an estimand that does. The collinearity record projects the copies out, as it does
+fitted `by` a baseline category; `build_design` refuses both. No reading of a series reads a baseline (the arm levels and the
+sessions' rate levels are never read). The collinearity record projects the copies out, as it does
 the intercept; the edf and `Design.term_columns` do not hold them. In a fit of one session
 nothing is copied. A category's reference level must have rows, on the rows kept, in every
 fit, and a baseline category's in every session of a fit that copies it: without them the
@@ -985,8 +986,9 @@ less another sum. A curve enters only through the function that maps values of i
 variable to rows of the coefficient vector, so the basis and its freedom do not matter.
 The rules (a range must lie inside the term's range; a coefficient left out of a session
 makes NaN only the contrasts that use it) are stated in `analysis/regression/contrasts.py`.
-The declared family of estimands built from these contrasts is
-`analysis/replay_models/declared_tests.py`.
+The series' readings built from these contrasts are named in the series' modules
+(`replay_models/series_readings.py`, `rate/visit_rate_statistics.py`,
+`content/content_series_statistics.py`).
 
 ## Folds
 

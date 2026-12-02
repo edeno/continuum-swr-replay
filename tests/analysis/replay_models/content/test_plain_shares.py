@@ -60,8 +60,11 @@ def test_the_classes_partition_the_nine_arms(previous):
         )
 
 
-def _event(event, visit, current, previous, shares, t_arr, t_leave, rew, rewarded):
-    """Nine rows of one event (the content series' columns the table reads)."""
+def _event(
+    event, visit, current, previous, shares, t_arr, t_leave, rew, rewarded, length=0.05
+):
+    """Nine rows of one event (the content series' columns the table reads),
+    ``length`` s long."""
     roles = []
     for arm in ALL_ARMS:
         if arm == current:
@@ -82,6 +85,8 @@ def _event(event, visit, current, previous, shares, t_arr, t_leave, rew, rewarde
             cs.RESPONSE: shares,
             cs.ARRIVAL: t_arr,
             cs.LEAVING: t_leave,
+            cs.EVENT_START: 100.0 * visit + t_arr,
+            cs.EVENT_END: 100.0 * visit + t_arr + length,
             cs.REWARD: float(rew),
             cs.VISIT_REWARDED: float(rewarded),
             cs.KIND: "No SWR",
@@ -261,3 +266,100 @@ def test_the_class_mean_reads_only_the_events_that_have_the_class():
     row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
     assert np.isnan(row["share_previous"])
     np.testing.assert_allclose(row["share_current"], 0.5)
+
+
+def test_the_length_axis_reads_each_events_duration_in_half_octave_cells():
+    key = ("a1", "20200101", "02_r1")
+    one = np.eye(9)
+    rows = pd.concat(
+        [
+            _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0, length=0.012),
+            _event(1, 0, 0, None, 0.5 * one[0] + 0.5 * one[3], 1.0, 1.5, 0, 0, 0.013),
+            _event(2, 0, 0, None, one[3], 1.5, 1.0, 0, 0, length=0.3),
+            _event(3, 0, 0, None, one[0], 1.8, 0.5, 0, 0, length=2.0),
+        ],
+        ignore_index=True,
+    )
+    events = ps.event_class_shares(rows)
+    np.testing.assert_allclose(events[ps.EVENT_DURATION], [0.012, 0.013, 0.3, 2.0])
+    points, edges, labels = ps.share_cells(ps.LENGTH)
+    np.testing.assert_allclose(edges[1:-1], ps.LENGTH_EDGES_S)
+    np.testing.assert_allclose(edges[2:-1] / edges[1:-2], np.sqrt(2.0))
+    assert edges[0] == 0.0 and np.isinf(edges[-1])
+    np.testing.assert_allclose(points[1:-1], np.sqrt(edges[1:-2] * edges[2:-1]))
+    assert labels[0] == ps.SHORT_CELL and labels[-1] == ps.OPEN_CELL
+    assert np.isnan(points[0]) and np.isnan(points[-1])
+    table = ps.observed_shares({key: rows}, ps.LENGTH, min_events=1)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    # 12 and 13 ms share the first cell; 0.3 s its own; 2 s the open cell
+    assert of_all["events"].tolist() == [2, 1, 1]
+    np.testing.assert_allclose(of_all["share_current"], [0.75, 0.0, 1.0])
+    assert set(table["axis"]) == {ps.LENGTH}
+    # an event shorter than 10 ms is kept, in the cell below the first edge
+    short = _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0, length=0.005)
+    table = ps.observed_shares({key: short}, ps.LENGTH, min_events=1)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    assert of_all["cell"].tolist() == [ps.SHORT_CELL]
+
+
+def _recency_rows(animal_shift=0.0):
+    """Hand rows: an event's other-leaf rows (``oth`` 1), visited (with their
+    log trials since the arm's last visit) or never visited, and a
+    current-arm row that the table must not read."""
+    rows = []
+    for event, visit, oth, never, trials, share in (
+        (0, 0, 1, 0, 3.0, 0.2),
+        (0, 0, 1, 0, 50.0, 0.1),
+        (0, 0, 1, 1, 2.0, 0.9),  # never visited: left out, counted
+        (0, 0, 0, 0, 1.0, 0.5),  # the current arm: not an other-leaf row
+        (1, 1, 1, 0, 3.0, 0.4 + animal_shift),
+        (1, 1, 1, 0, 400.0, 0.3),  # beyond the range: clipped to 200
+    ):
+        rows.append(
+            {
+                cs.UNIT: event,
+                cs.VISIT: float(visit),
+                cs.KIND: "SWR",
+                cs.OTH: float(oth),
+                cs.NEVER_X_OTH: float(never) if oth else 0.0,
+                cs.SINCE_VISIT: np.log(min(trials, 200.0)) if oth else 0.0,
+                cs.RESPONSE: share,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_recency_shares({key: _recency_rows()}, min_events=2)
+    points, edges = ps.recency_cells()
+    np.testing.assert_allclose(points, cs.RECENCY_GRID)
+    assert edges[0] == 1.0 and np.isinf(edges[-1])
+    assert len(table) == len(points)  # every cell kept, one kind
+    by_point = table.set_index("point")
+    # 3 trials: two rows of two events, the mean of their shares
+    np.testing.assert_allclose(by_point.loc[3.0, "share"], 0.3)
+    assert by_point.loc[3.0, "rows"] == 2 and by_point.loc[3.0, "events"] == 2
+    assert by_point.loc[3.0, "why_no_value"] == ""
+    # 45 trials (the cell of 50): one row, below the minimum
+    assert np.isnan(by_point.loc[45.0, "share"])
+    assert by_point.loc[45.0, "rows"] == 1
+    assert by_point.loc[45.0, "why_no_value"] == "fewer than 2 rows"
+    assert by_point.loc[200.0, "rows"] == 1  # 400 clipped to the last point
+    assert table["rows"].sum() == 4
+    assert (table["rows_never_visited"] == 1).all()
+
+
+def test_the_recency_summary_is_given_only_where_every_animal_has_a_value():
+    cohort = {
+        ("a1", "20200101", "02_r1"): _recency_rows(),
+        ("a2", "20200101", "02_r1"): _recency_rows(animal_shift=0.2),
+    }
+    table = ps.observed_recency_shares(cohort, min_events=2)
+    summary = ps.summarize_observed_recency_shares(table).set_index("point")
+    np.testing.assert_allclose(summary.loc[3.0, "share"], (0.3 + 0.4) / 2)
+    assert summary.loc[3.0, "share_low"] < summary.loc[3.0, "share"]
+    assert summary.loc[3.0, "n_animals"] == 2
+    assert np.isnan(summary.loc[45.0, "share"])
+    assert summary.loc[45.0, "n_animals_without_value"] == 2
+    assert summary.loc[3.0, "rows"] == 4

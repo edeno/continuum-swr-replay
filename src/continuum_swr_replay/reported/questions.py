@@ -111,6 +111,11 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_figure04.py",
         "abcdefghi",
     ),
+    "5": Figure(
+        "What SWR and no-SWR events represent at the wells, and how it follows behavior",
+        "scripts/figures/generate_figure05.py",
+        "abcdefg",
+    ),
     "6": Figure(
         "mPFC responses to SWR and non-SWR events",
         "scripts/figures/generate_figure06.py",
@@ -152,9 +157,13 @@ FIGURES: dict[str, Figure] = {
         "abcdefgh",
     ),
     "S5": Figure(
-        "The content models' outcome and covariates over a stretch of one session",
+        "The content models' outcome and covariates over a stretch of one session; "
+        "the content-weighted rates by class of arm, the reward, history, "
+        "familiarity and slow curves, the calibration, the model's clocks on the "
+        "current arm, the share by event length, and the held-out gain of every "
+        "term alone and with every other term",
         "scripts/figures/generate_supp_figure05.py",
-        "a",
+        "abcdefghi",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",

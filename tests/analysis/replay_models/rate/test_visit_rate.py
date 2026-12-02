@@ -1252,7 +1252,12 @@ def test_no_old_name_remains() -> None:
             "lag_curve_band",
             "history_curve_band",
         ),
-        declared_tests: ("OutcomeWindowContrast", "Q2_WINDOW_S", "ONSET_WINDOW_S"),
+        declared_tests: (
+            "OutcomeWindowContrast",
+            "Q2_WINDOW_S",
+            "ONSET_WINDOW_S",
+            "ESTIMANDS",
+        ),
     }
     for module, names in removed.items():
         for name in names:
@@ -1267,7 +1272,6 @@ def test_no_old_name_remains() -> None:
     assert "by_outcome" not in scenarios.poisson_projection.__code__.co_varnames
     assert "center_on" not in {f.name for f in dataclasses.fields(terms.Smooth)}
     assert "share_below_support" not in simulation.SUMMARY_COLUMNS
-    assert not any(e.model.startswith("visit_rate") for e in declared_tests.ESTIMANDS)
 
 
 @pytest.mark.real_data

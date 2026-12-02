@@ -17,8 +17,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-
-from .content_tables import synthetic_sessions
+from tests.support._content_series_tables import synthetic_sessions
 
 KEYS = (
     ("a1", "20200101", "02_r1"),

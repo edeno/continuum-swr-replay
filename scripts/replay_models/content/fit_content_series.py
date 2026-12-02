@@ -256,7 +256,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     # every kind is drawn (each from its own random streams, so a kind's
     # draw does not depend on which kinds are planned): the previous event's
     # columns read both kinds' fitted shares
-    for kind in cs.dt.KINDS:
+    for kind in (rs.KINDS[k] for k in rs.RATE_KINDS):
         rows = cohort.kind_rows(kind)
         if response.simulated and rows:
             # the draw's context, of every event (the truth reads it below)

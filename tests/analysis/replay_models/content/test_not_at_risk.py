@@ -9,9 +9,8 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from tests.support._content_series_tables import event_arm_rows, visit_table
 from tests.support._event_history_simulation import simulate_session
-
-from .content_tables import event_arm_rows, visit_table
 
 KEY = ("chimi", "20200101", "02_r1")
 

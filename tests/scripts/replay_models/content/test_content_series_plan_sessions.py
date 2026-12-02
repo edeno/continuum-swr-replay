@@ -13,8 +13,8 @@ from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from scripts.replay_models.content import fit_content_series as fit_script
 from scripts.replay_models.rate import _rate_series_run as rs
-from tests.analysis.replay_models.content.content_tables import synthetic_sessions
 from tests.scripts.replay_models.rate.conftest import COMMIT, KEYS, write_register
+from tests.support._content_series_tables import synthetic_sessions
 
 #: Analyzed by the register but absent from the event-arm table.
 ABSENT = tuple(KEYS[1])

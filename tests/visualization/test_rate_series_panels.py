@@ -348,3 +348,31 @@ def test_a_plan_without_a_key_that_defines_the_fits_is_refused(tmp_path):
         rsp.check_same_fits(
             write_plan(tmp_path / "a"), write_plan(tmp_path / "b", plan)
         )
+
+
+def test_a_count_strip_draws_the_stored_counts_under_its_cell():
+    """The shared strip: each line's positive counts as a step line on a log
+    axis, under the cell and on its x axis, its label the caller's."""
+    import matplotlib.pyplot as plt
+
+    from continuum_swr_replay.visualization.rate_series_panels import count_strip
+
+    fig, ax = plt.subplots()
+    ax.set_xscale("log")
+    ax.set_xlabel("Time (s)")
+    strip = count_strip(
+        ax,
+        [
+            ([1, 2, 4, 8], [100, 50, 0, 5], "red", "-", "SWR|counts"),
+            ([1, 2, 4, 8], [300, 200, 90, 20], "blue", "--", "No SWR|counts"),
+        ],
+        "Events",
+    )
+    (line,) = [ln for ln in strip.lines if ln.get_gid() == "SWR|counts"]
+    np.testing.assert_allclose(line.get_xdata(), [1, 2, 8])  # the 0 not drawn
+    assert strip.get_yscale() == "log" and strip.get_ylabel() == "Events"
+    assert strip.get_shared_x_axes().joined(strip, ax)
+    assert strip.get_position().y1 <= ax.get_position().y0 + 1e-9 or (
+        strip.get_window_extent().y1 <= ax.get_window_extent().y0
+    )
+    plt.close(fig)

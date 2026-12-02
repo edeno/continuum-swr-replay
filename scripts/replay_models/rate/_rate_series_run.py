@@ -280,13 +280,8 @@ FIT_BYS: tuple[str, ...] = ("animal", "day")
 
 
 def models_of(kind: str, family: str = "rate") -> Mapping[str, vr.SeriesModel]:
-    """The table of models of a kind of a family: for the rate series,
-    ``visit_rate.MODELS`` for a rate and ``event_kind_model.KIND_MODELS`` for
-    the kind given an event; for another family, its own
-    (:attr:`Family.models`)."""
-    if family != "rate":
-        return FAMILIES[family].models()
-    return ekm.KIND_MODELS if kind == "kind" else vr.MODELS
+    """The table of models of a kind of a family (:attr:`Family.kind_models`)."""
+    return FAMILIES[family].kind_models(kind)
 
 
 @dataclass(frozen=True)
@@ -304,6 +299,11 @@ class Family:
         Its kinds, of :data:`KINDS`.
     models : callable
         () -> its table of models, by name (every kind's).
+    kind_models : callable
+        kind -> the table of that kind's models (:func:`models_of`).
+    plan_models : callable
+        () -> the table a plan's ``--models`` are chosen from, every one by
+        default.
     scenarios : callable
         () -> its simulated scenarios, by name (dataclasses).
     root : callable
@@ -350,6 +350,8 @@ class Family:
     drawn_by: str
     response_help: str
     settings: tuple[str, ...]
+    kind_models: Callable[[str], Mapping]
+    plan_models: Callable[[], Mapping]
     check_models: tuple[str, ...] | None = None
     pins_model_terms: bool = False
     heldout: Callable[[], sc.HeldoutFamily] | None = None
@@ -373,11 +375,7 @@ def _content_models() -> Mapping:
         content_series as cs,
     )
 
-    return {
-        **cs.MODELS,
-        **{m.name: m for m in cs.LENGTH_ADJUSTED.values()},
-        **{m.name: m for m in cs.PREVIOUS_EVENT_ADJUSTED.values()},
-    }
+    return cs.ALL_MODELS
 
 
 def _content_heldout() -> sc.HeldoutFamily:
@@ -420,6 +418,8 @@ FAMILIES: dict[str, Family] = {
         "events drawn forward on the real visits from a planted truth "
         "(simulated_response)",
         ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
+        kind_models=lambda kind: ekm.KIND_MODELS if kind == "kind" else vr.MODELS,
+        plan_models=lambda: vr.MODELS,
         heldout=lambda: rsc.RATE,
         load_fit=series_io.load_fit,
     ),
@@ -429,6 +429,7 @@ FAMILIES: dict[str, Family] = {
             "cohort",
             "fit",
             "read",
+            "rates",
             "summarize",
             "heldout",
             "heldout_summary",
@@ -444,6 +445,8 @@ FAMILIES: dict[str, Family] = {
         "each event's shares drawn on the real rows from a planted truth "
         "(content_series_simulation)",
         ("weak_prior_sd", "axis_constant_s"),
+        kind_models=lambda kind: _content_models(),
+        plan_models=_content_models,
         # the base and the model with every term
         check_models=("C6", "joint"),
         pins_model_terms=True,
@@ -1157,7 +1160,8 @@ def provenance(
                     for fit_by in plan.fit_bys
                 },
                 "device": dict(_DEVICE),
-                "code": code_state(),
+                # the stage's (run_stage), read once for all its outputs
+                "code": _CURRENT["record"]["code"] if _CURRENT else code_state(),
                 **dict(extra or {}),
             }
         ),
@@ -1666,10 +1670,8 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
     parser.add_argument(
         "--models",
         nargs="+",
-        default=list(vr.MODELS if family == "rate" else spec.models()),
-        help="Models of the family's table (default: all"
-        + ("; visit_rate.MODELS" if family == "rate" else "")
-        + ").",
+        default=list(spec.plan_models()),
+        help=f"Models of the family's table (default: all, {list(spec.plan_models())}).",
     )
     parser.add_argument(
         "--fit-by", nargs="+", choices=list(FIT_BYS), default=list(FIT_BYS)
@@ -1691,13 +1693,8 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
         "--output-root",
         type=Path,
         default=None,
-        help="Default: the family's root under the data root ("
-        + (
-            "paths.rate_series_root()"
-            if family == "rate"
-            else f"paths.{family}_series_root()"
-        )
-        + ").",
+        help="Default: the family's root under the data root "
+        f"(paths.{family}_series_root()).",
     )
     return parser
 
@@ -1720,7 +1717,7 @@ def make_plan(
     """
     args = plan_parser(family).parse_args(argv)
     require_response_allowed(args.response, args.allow_real_response)
-    table = vr.MODELS if family == "rate" else FAMILIES[family].models()
+    table = FAMILIES[family].plan_models()
     unknown = sorted(set(args.models) - set(table))
     if unknown:
         raise SystemExit(f"models not in the {family} series' table: {unknown}")
@@ -2046,9 +2043,8 @@ def require_planned_models(plan: Plan) -> None:
         )
     if not plan.model_terms:
         raise SystemExit(
-            f"the plan of this {plan.family} run records no model terms: it was "
-            "written before the models' steps were renamed (C4 is now "
-            "s(t_arr, by = rew:cur)); plan a new run"
+            f"the plan of this {plan.family} run records no model terms, so its "
+            "models cannot be checked against the table now; plan a new run"
         )
     changed = sorted(
         m

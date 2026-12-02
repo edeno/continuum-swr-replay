@@ -64,15 +64,17 @@ def _failing(
     hold the unit, one per fold in the loop's order)."""
     calls = {"n": 0}
 
-    def fit(train, spec, kind, settings, animal_fit):
-        if spec.name == model and any(k[: len(unit)] == unit for k in train):
+    def fit(train, **options):
+        if options["model"].name == model and any(
+            k[: len(unit)] == unit for k in train
+        ):
             fold = calls["n"]
             calls["n"] += 1
             if fold in folds:
                 raise refusal(_message(unit), unit=unit)
-        return family.fit(train, spec, kind, settings, animal_fit)
+        return family.fit_series(train, **options)
 
-    return dataclasses.replace(family, fit=fit)
+    return dataclasses.replace(family, fit_series=fit)
 
 
 @pytest.fixture(scope="module")
@@ -202,19 +204,19 @@ def test_a_content_unit_whose_every_training_fit_failed_has_no_value_and_is_coun
 
 
 def test_an_error_other_than_the_numerical_failure_still_raises(rate_cohort):
-    def fit(train, spec, kind, settings, animal_fit):
+    def fit(train, **options):
         raise ValueError("some other error")
 
     with pytest.raises(ValueError, match="some other error"):
-        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit=fit))
+        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit_series=fit))
 
 
 def test_a_refusal_naming_no_unit_still_raises(rate_cohort):
-    def fit(train, spec, kind, settings, animal_fit):
+    def fit(train, **options):
         raise ColumnsTooSmall("a pooled design built before the units")
 
     with pytest.raises(ColumnsTooSmall):
-        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit=fit))
+        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit_series=fit))
 
 
 @pytest.mark.parametrize(
@@ -222,10 +224,10 @@ def test_a_refusal_naming_no_unit_still_raises(rate_cohort):
     [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall, UnitFitRefused],
 )
 def test_a_full_data_fit_that_is_refused_still_raises(rate_cohort, refusal):
-    def fit_full(cohort, spec, kind, settings, table_sha256=None):
+    def fit_full(cohort, **options):
         raise refusal(_message(FAILING_DAY), unit=FAILING_DAY)
 
-    family = dataclasses.replace(rc.RATE, fit_full=fit_full)
+    family = dataclasses.replace(rc.RATE, fit_series=fit_full)
     with pytest.raises(refusal):
         sc.heldout_scores(
             rate_cohort,
@@ -312,11 +314,11 @@ def test_the_refused_training_fits_are_counted_by_model_and_fold(rate_cohort):
 
 
 def test_a_model_whose_every_training_fit_is_refused_raises(rate_cohort):
-    def fit(train, spec, kind, settings, animal_fit):
-        if spec.name == "B1":
+    def fit(train, **options):
+        if options["model"].name == "B1":
             unit = next(iter(train))[:2]
             raise NumericalFitFailure(_message(unit), unit=unit)
-        return rc.RATE.fit(train, spec, kind, settings, animal_fit)
+        return rc.RATE.fit_series(train, **options)
 
     with pytest.raises(ValueError, match=r"every training fit .*'B1'"):
-        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit=fit))
+        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit_series=fit))

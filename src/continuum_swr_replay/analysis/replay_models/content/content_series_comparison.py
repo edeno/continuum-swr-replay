@@ -243,15 +243,6 @@ def compared_models() -> tuple[ContentModel, ...]:
     )
 
 
-def _spec(model: str | ContentModel) -> ContentModel:
-    if isinstance(model, ContentModel):
-        return model
-    table = {m.name: m for m in compared_models()}
-    if model not in table:
-        raise ValueError(f"not a model a content gain reads: {model!r}")
-    return table[model]
-
-
 # --- The rows and the folds ----------------------------------------------------------
 
 
@@ -402,11 +393,13 @@ def score_events(
     full = design.for_sessions(record.session_keys)
     built = full.build(prepared, np.full(len(rows), record.session_keys.index(session)))
     why = np.full(len(rows), "", dtype=object)
+    own = np.array(
+        [not t.is_copy or t.group == session[: len(t.group)] for t in full.column_terms]
+    )
     for j, (name, term) in enumerate(
         zip(full.coef_names, full.column_terms, strict=True)
     ):
-        own = not term.is_copy or term.group == session[: len(term.group)]
-        if term.kind == "level" and own and name in record.left_out:
+        if term.kind == "level" and own[j] and name in record.left_out:
             reads = built.X[:, j] != 0
             why[reads & (why == "")] = f"level not in the fit: {term.term}"
     why[built.missing & (why == "")] = "missing value"
@@ -414,9 +407,23 @@ def score_events(
     scored = (reasons == "").reindex(events).to_numpy()
     if not scored.any():
         return None, reasons, "no event scored"
-    predicted = design.linear_predictor(record, prepared.loc[scored], session)
+    # the rows built above, read as ``Design.linear_predictor`` reads them
+    if tuple(full.coef_names) != tuple(record.coef_names):
+        raise ValueError("the design's coefficients are not the record's")
+    beta = np.asarray(record.coef, dtype=float)
+    not_left_out = [
+        name
+        for name, value, reads in zip(full.coef_names, beta, own, strict=True)
+        if reads and not np.isfinite(value) and name not in record.left_out
+    ]
+    if not_left_out:
+        raise ValueError(
+            f"session {'/'.join(session)}: the coefficients {not_left_out} are "
+            "not finite and not left out by the fit"
+        )
+    eta = built.X[scored] @ np.where(np.isfinite(beta), beta, 0.0)
     y = prepared.loc[scored, cs.RESPONSE].to_numpy(dtype=float)
-    per_row = GroupedSoftmax().log_likelihood(y, predicted.eta, events[scored])
+    per_row = GroupedSoftmax().log_likelihood(y, eta, events[scored])
     scores = pd.Series(per_row).groupby(events[scored], sort=False).sum()
     return scores, reasons, ""
 
@@ -494,34 +501,6 @@ def terms_left_out(
 # --- The family ----------------------------------------------------------------------
 
 
-def _check_full_fit(
-    full_fit: ContentSeriesFit,
-    spec: ContentModel,
-    kind: str,
-    settings: sf.VisitRateSettings,
-) -> None:
-    if not isinstance(full_fit, ContentSeriesFit) or (
-        full_fit.spec,
-        full_fit.kind,
-        full_fit.settings,
-    ) != (spec, kind, replace(settings, fit_by="animal")):
-        raise ValueError(
-            "full_fit must be the content series' animal fit of the same model, "
-            "kind and settings"
-        )
-
-
-def _fit(train, spec, kind, settings, animal_fit) -> ContentSeriesFit:
-    return cs.fit_content_series(
-        train,
-        model=spec,
-        kind=kind,
-        settings=settings,
-        animal_fit=animal_fit,
-        collinearity=False,
-    )
-
-
 #: The content series' columns: the events (the gain per event's divisor),
 #: rows and visits scored; the held-out events and those not scored, over
 #: every session-fold.
@@ -553,21 +532,15 @@ CONTENT = sc.HeldoutFamily(
     columns=COLUMNS,
     comparisons=COMPARISONS,
     compared_models=compared_models,
-    resolve=_spec,
     rows_of=lambda key, rows: rows,
     folds=event_folds,
     common=_common,
     training=lambda rows, subset: subset,
     size=_n_events,
     prepare=lambda train: train,
-    fit=_fit,
-    curves=lambda spec, settings: sf.curve_terms(cs.model_terms(spec, settings)),
-    check_full_fit=_check_full_fit,
-    fit_full=lambda cohort, spec, kind, settings, table_sha256=None: (
-        cs.fit_content_series(
-            cohort, model=spec, kind=kind, settings=settings, table_sha256=table_sha256
-        )
-    ),
+    fit_series=cs.fit_content_series,
+    model_terms=cs.model_terms,
+    is_own_fit=lambda fit: isinstance(fit, ContentSeriesFit),
     score=_score,
     counts=_not_scored,
     terms_left_out=terms_left_out,

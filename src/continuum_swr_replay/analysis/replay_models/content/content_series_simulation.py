@@ -452,7 +452,7 @@ def _session_rng(seed: int, key: SessionKey, kind: str) -> np.random.Generator:
 
 def _baselines(rows: pd.DataFrame) -> np.ndarray:
     """One session's arm baselines (module docstring), shape (9,)."""
-    free = rows[cs.ROLE].isin((cs.rc.REFERENCE_ROLE, "trunk")).to_numpy()
+    free = rows[cs.ROLE].isin((cs.REFERENCE_ROLE, "trunk")).to_numpy()
     means = rows.loc[free].groupby(cs.ARM)[cs.RESPONSE].mean()
     share = np.full(len(ALL_ARMS), 1.0 / len(ALL_ARMS))
     share[means.index.to_numpy(dtype=int)] = means.to_numpy()

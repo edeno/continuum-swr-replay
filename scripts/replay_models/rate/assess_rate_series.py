@@ -57,9 +57,6 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    rate_series_comparison as rsc,
-)
 from continuum_swr_replay.analysis.replay_models.rate import series_io  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate.series_checks import (  # noqa: E402
     series_checks,
@@ -67,15 +64,6 @@ from continuum_swr_replay.analysis.replay_models.rate.series_checks import (  # 
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 STAGES = ("heldout", "heldout_summary", "checks", "checks_summary")
-
-#: Every model a gain reads, by name.
-COMPARED = {spec.name: spec for spec in rsc.compared_models()}
-
-
-def heldout_settings(args) -> tuple:
-    """The held-out settings, the models and their tag of a rate run
-    (``_rate_series_run.heldout_settings``)."""
-    return rs.heldout_settings(args, "rate")
 
 
 def checks_piece(plan, piece, run_dir: Path, args) -> list[Path]:

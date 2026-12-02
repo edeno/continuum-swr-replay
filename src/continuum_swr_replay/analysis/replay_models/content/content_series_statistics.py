@@ -352,7 +352,7 @@ def _probe(design: Design, n: int) -> pd.DataFrame:
     the role the reference (another leaf arm)."""
     frame = pd.DataFrame(0.0, index=np.arange(n), columns=list(design.columns))
     if cs.ROLE in frame:
-        frame[cs.ROLE] = cs.rc.REFERENCE_ROLE
+        frame[cs.ROLE] = cs.REFERENCE_ROLE
     return frame
 
 
@@ -391,10 +391,51 @@ def _curve_name(key: str) -> str:
     return name
 
 
-_CLOCK_CURVES = {
-    cs.ARRIVAL_KEY: cs.ARRIVAL,
-    cs.LEAVING_KEY: cs.LEAVING,
-}
+def _curve_table(
+    fit: cs.ContentSeriesFit,
+    key: str,
+    rows: Callable[[Design], np.ndarray] | np.ndarray,
+    grid: np.ndarray,
+    point: str,
+    counts: str,
+    seed: int,
+    axis: str | None = None,
+) -> pd.DataFrame:
+    """The one curve of the term ``key`` in each unit, with the counts of
+    each point's cell (:func:`_with_counts`).
+
+    Parameters
+    ----------
+    fit : ContentSeriesFit
+    key : str
+        The term's key; a model without it is refused.
+    rows : callable or np.ndarray
+        The rows of the coefficient vector at the points, from a unit's
+        design; or the points on the curve's own axis, shape (n_points,),
+        read by :func:`curve_rows`.
+    grid : np.ndarray, shape (n_points,)
+        The points, as the table names them (the column ``point``).
+    point : str
+        The point column.
+    counts : str
+        The axis of :func:`.content_series.axis_counts` that counts the cells.
+    seed : int
+    axis : str, optional
+        Given, the table's column ``axis``.
+    """
+    if not _has(fit, key):
+        raise ValueError(f"model {fit.model} has no {key}")
+    term = _curve_name(key)
+    read = rows
+    if not callable(rows):
+        at = np.asarray(rows, dtype=float)
+
+        def read(design: Design) -> np.ndarray:
+            return curve_rows(design, term)(at)
+
+    table = sr.unit_curve_rows(fit, read, grid, point, seed, (term,), key)
+    table = _with_counts(table, fit, counts, point)
+    return table if axis is None else table.assign(axis=axis)
 
 
 def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
@@ -412,22 +453,15 @@ def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         none): ``axis`` the clock column, ``point`` in s.
     """
     tables = []
-    for key, clock in _CLOCK_CURVES.items():
+    for key, clock in cs.CLOCK_CURVES:
         if not _has(fit, key):
             continue
-        term = _curve_name(key)
         grid = sf.clock_grid(clock, fit.settings)
-        axis = fit.settings.axis(grid)
-        table = sr.unit_curve_rows(
-            fit,
-            lambda design, t=term, x=axis: curve_rows(design, t)(x),
-            grid,
-            "point",
-            seed,
-            (term,),
-            key,
+        tables.append(
+            _curve_table(
+                fit, key, fit.settings.axis(grid), grid, "point", clock, seed, clock
+            )
         )
-        tables.append(_with_counts(table, fit, clock, "point").assign(axis=clock))
     if not tables:
         raise ValueError(f"model {fit.model} has no clock curve")
     return pd.concat(tables, ignore_index=True)
@@ -599,20 +633,10 @@ def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The current arm's drift over the session in each unit, on the rate
     series' drift grid (the visit index), summing to zero over the unit's
     current rows."""
-    if not _has(fit, cs.DRIFT_KEY):
-        raise ValueError(f"model {fit.model} has no {cs.DRIFT_KEY}")
-    term = _curve_name(cs.DRIFT_KEY)
     grid = sf.drift_grid()
-    table = sr.unit_curve_rows(
-        fit,
-        lambda design: curve_rows(design, term)(grid),
-        grid,
-        "point",
-        seed,
-        (term,),
-        cs.DRIFT_KEY,
+    return _curve_table(
+        fit, cs.DRIFT_KEY, grid, grid, "point", cs.TRIAL, seed, cs.TRIAL
     )
-    return _with_counts(table, fit, cs.TRIAL, "point").assign(axis=cs.TRIAL)
 
 
 def lag_curve_rows(design: Design) -> np.ndarray:
@@ -632,19 +656,9 @@ def lag_curve_rows(design: Design) -> np.ndarray:
 def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The arm's reward-history curve over lags 1 to 10 in each unit
     (:func:`lag_curve_rows`), the point column ``lag``."""
-    if not _has(fit, cs.HISTORY_KEY):
-        raise ValueError(f"model {fit.model} has no {cs.HISTORY_KEY}")
-    term = _curve_name(cs.HISTORY_KEY)
-    table = sr.unit_curve_rows(
-        fit,
-        lag_curve_rows,
-        np.asarray(sf.LAGS),
-        "lag",
-        seed,
-        (term,),
-        cs.HISTORY_KEY,
+    return _curve_table(
+        fit, cs.HISTORY_KEY, lag_curve_rows, np.asarray(sf.LAGS), "lag", "lag", seed
     )
-    return _with_counts(table, fit, "lag", "lag")
 
 
 def familiarity_curve_rows(design: Design) -> np.ndarray:
@@ -663,46 +677,29 @@ def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The familiarity curve over lags 1 to 10 in each unit
     (:func:`familiarity_curve_rows`), the point column ``lag``, with the
     other-leaf rows and events that have a visit ``k`` back."""
-    if not _has(fit, cs.FAMILIARITY_KEY):
-        raise ValueError(f"model {fit.model} has no {cs.FAMILIARITY_KEY}")
-    term = _curve_name(cs.FAMILIARITY_KEY)
-    table = sr.unit_curve_rows(
+    return _curve_table(
         fit,
+        cs.FAMILIARITY_KEY,
         familiarity_curve_rows,
         np.asarray(sf.LAGS),
         "lag",
+        "familiarity_lag",
         seed,
-        (term,),
-        cs.FAMILIARITY_KEY,
     )
-    return _with_counts(table, fit, "familiarity_lag", "lag")
 
 
 def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The other-leaf rows' curve over the trials since the arm's last visit
     in each unit, at :data:`RECENCY_GRID` (trials; the curve is over their
     log), summing to zero over the unit's other-leaf rows."""
-    if not _has(fit, cs.RECENCY_KEY):
-        raise ValueError(f"model {fit.model} has no {cs.RECENCY_KEY}")
-    term = _curve_name(cs.RECENCY_KEY)
     grid = np.asarray(RECENCY_GRID, dtype=float)
-    table = sr.unit_curve_rows(
-        fit,
-        lambda design: curve_rows(design, term)(np.log(grid)),
-        grid,
-        "point",
-        seed,
-        (term,),
-        cs.RECENCY_KEY,
-    )
     axis = "trials_since_last_visit"
-    return _with_counts(table, fit, axis, "point").assign(axis=axis)
+    return _curve_table(
+        fit, cs.RECENCY_KEY, np.log(grid), grid, "point", axis, seed, axis
+    )
 
 
-_COUNT_KEYS = {
-    cs.SINCE_RULE_CHANGE: cs.RULE_CHANGE_KEY,
-    cs.SINCE_PATCH_SWITCH: cs.PATCH_SWITCH_KEY,
-}
+_COUNT_CURVES = {count: (key, applies) for key, count, applies in cs.COUNT_CURVES}
 
 
 def count_effect_curves(
@@ -722,13 +719,12 @@ def count_effect_curves(
         ``SINCE_PATCH_SWITCH`` (on the leaf arms of the patch just left).
     seed : int
     """
-    if count not in _COUNT_KEYS:
-        raise ValueError(f"count must be one of {sorted(_COUNT_KEYS)}: {count!r}")
-    key = _COUNT_KEYS[count]
+    if count not in _COUNT_CURVES:
+        raise ValueError(f"count must be one of {sorted(_COUNT_CURVES)}: {count!r}")
+    key, applies = _COUNT_CURVES[count]
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {key}")
     term = _curve_name(key)
-    applies = cs.COUNT_APPLIES[count]
     grid = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
 
     def rows(design: Design) -> np.ndarray:

@@ -304,19 +304,6 @@ def compared_models() -> tuple[SeriesModel, ...]:
     return (*MODELS.values(), *DROP_ONE.values(), *GROUP.values())
 
 
-def _spec(model: str | SeriesModel) -> SeriesModel:
-    if isinstance(model, SeriesModel):
-        return model
-    if model in MODELS:
-        return MODELS[model]
-    extra = {s.name: s for s in (*DROP_ONE.values(), *GROUP.values())}
-    if model in extra:
-        return extra[model]
-    raise ValueError(
-        f"not a model of the series, a drop-one model or a group's model: {model!r}"
-    )
-
-
 # --- The score -------------------------------------------------------------------
 
 
@@ -409,7 +396,7 @@ def heldout_rows(
         If a row lacks a column the model reads (the comparison scores only
         the rows every compared model reads).
     """
-    spec = _spec(model)
+    spec = RATE.resolve(model)
     kept, _ = vr.model_rows(rows, spec, settings)
     if len(kept) != len(rows):
         raise ValueError(
@@ -450,21 +437,6 @@ def _counts(rows: pd.DataFrame) -> dict:
     }
 
 
-def _check_full_fit(
-    full_fit: VisitRateFit, spec: SeriesModel, kind: str, settings: VisitRateSettings
-) -> None:
-    if (full_fit.spec, full_fit.kind, full_fit.settings, full_fit.family) != (
-        spec,
-        kind,
-        replace(settings, fit_by="animal"),
-        vr.RATE_FAMILY,
-    ):
-        raise ValueError(
-            "full_fit must be the animal fit of the same model, kind and settings, "
-            "of the rate family"
-        )
-
-
 def _rows_of(key: SessionKey, cohort: CohortRows) -> pd.DataFrame:
     """A session's rows; refused with ``design_rows`` (the rows of the kind
     given an event): the design's constants would come from all the
@@ -489,17 +461,6 @@ def _training(cohort: CohortRows, subset: pd.DataFrame) -> CohortRows:
             "bins_fold_training": len(subset),
             "events_fold_training": int(subset[vr.RESPONSE].sum()),
         },
-    )
-
-
-def _fit(train, spec, kind, settings, animal_fit) -> VisitRateFit:
-    return vr.fit_visit_rate(
-        train,
-        model=spec,
-        kind=kind,
-        settings=settings,
-        animal_fit=animal_fit,
-        collinearity=False,
     )
 
 
@@ -588,7 +549,6 @@ RATE = sc.HeldoutFamily(
     columns=COLUMNS,
     comparisons=COMPARISONS,
     compared_models=compared_models,
-    resolve=_spec,
     rows_of=_rows_of,
     folds=lambda rows, n_folds, block_visits, offset: visit_folds(
         rows, n_folds=n_folds, block_visits=block_visits, offset=offset
@@ -597,14 +557,10 @@ RATE = sc.HeldoutFamily(
     training=_training,
     size=len,
     prepare=vr.prepare_cohort,
-    fit=_fit,
-    curves=lambda spec, settings: vr.curve_terms(vr.model_terms(spec, settings)),
-    check_full_fit=_check_full_fit,
-    fit_full=lambda cohort, spec, kind, settings, table_sha256=None: (
-        vr.fit_visit_rate(
-            cohort, model=spec, kind=kind, settings=settings, table_sha256=table_sha256
-        )
-    ),
+    fit_series=vr.fit_visit_rate,
+    model_terms=vr.model_terms,
+    # a fit of the rate's likelihood (not the kind given an event)
+    is_own_fit=lambda fit: fit.family == vr.RATE_FAMILY,
     score=_score,
     counts=_counts,
     terms_left_out=lambda fit, record, key: terms_left_out(fit, record),

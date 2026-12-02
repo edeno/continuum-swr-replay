@@ -1188,3 +1188,19 @@ under `src/continuum_swr_replay/analysis/`. Branch `rate-series-readings`.
 | `replay_models/rate/visit_rate_statistics.reward_effect_band`, `lag_curve_band`, `history_curve_band`, `_band` (removed) | `visit_rate_statistics.curve_over_animals`, one function for every curve table (the same simultaneous band, with the pointwise interval over animals and the counts) | fc400261 |
 | `visit_rate_statistics.unit_estimands(fit)`, the coefficient of `rew` only | `unit_estimands(fit, estimand, scale=...)`, every read slope (`ESTIMANDS`) on a scale of `SCALES`; `summarize_estimands` groups by estimand and scale | fc400261 |
 | none (new) | `replay_models/rate/plain_rates.py` (`plain_rates`, `summarize_plain_rates`); `replay_models/rate/event_rule_drop.py` (`expected_drop`, `lost_share`, `bin_rooms`, `event_durations`); `visit_rate_statistics.drift_curves`, `spread_over_days` | e540947f, d3d123b1, fc400261 |
+
+## The older role-content models removed, 2026-12-02
+
+The lead (2026-12-02): "remove the older modules in the cleanup". The content series
+(`replay_models/content/content_series.py`, `docs/content_series.md`) replaced the role-content models of
+Phase 6a; nothing else read them. Paths are under `src/continuum_swr_replay/analysis/`. Branch
+`content-series`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/content/role_content.py`: `ROLES`, `REFERENCE_ROLE`, `assign_roles`, `check_candidates`, `session_rows` and the row names | `replay_models/content/content_series.py`, the same names | d77bf2771 |
+| the rest of `role_content.py`; `role_content_scenarios.py`, `role_content_simulation.py`, `role_content_statistics.py`, `uncertainty_scenarios.py`; their tests and `tests/analysis/replay_models/content/role_tables.py`; the `role_content` entry of `scripts/checks/run_simulations.py` | removed | d77bf2771 |
+| `replay_models/declared_tests.py`: `ESTIMANDS`, `DECLARED_TESTS`, `BASELINES`, `PER_DAY`, `TESTED`, `Estimand`, `estimand`, the contrast classes (every entry was a role-content model's) | removed; the module keeps `KINDS` and `DIFFERENCE` | d77bf2771 |
+| `content_series.previous_event_adjusted`, `_PREVIOUS_EVENT_MODELS`; `ROLE_LEVELS_PER_DAY`; `COUNT_APPLIES` | `content_series.PREVIOUS_EVENT_ADJUSTED`, `ALL_MODELS`; `PER_DAY`; `CLOCK_CURVES`, `BELIEF_SLOPES`, `COUNT_CURVES` | e5550e8c3, 617e9764d |
+| `tests/analysis/replay_models/content/content_tables.py` | `tests/support/_content_series_tables.py` | 47dc55ec2 |
+

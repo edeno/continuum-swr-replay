@@ -1,0 +1,52 @@
+{
+  "produced_by": "scripts/figures/generate_figure05.py",
+  "git_commit": "444ed66dcee1-dirty",
+  "tables": {
+    "units": {
+      "sha256": "6492298632c1c0e6d85d23cb06167c381ed3a5f14c8deb813f0d74dae09939b6",
+      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+    },
+    "values": {
+      "sha256": "9bf6cc93b07e3937773be6802ed69e8693e5f4afc0c1fc61d23bc0508f88f388",
+      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+    },
+    "values__over_animals__animal__joint": {
+      "sha256": "f90c726e06e6c1a64bda36bfc894b6b23b9d888475c83014d13a6d89c9e5e065",
+      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+    },
+    "values__over_animals__animal__joint:prev": {
+      "sha256": "cda5b0dfbfb00ddaf6929c16b2e06c12c797558bf3a632df8086f44536c5f77f",
+      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+    }
+  },
+  "content_series_run": "real-draft3__response-real",
+  "rates": {
+    "folder": "/tmp/claude-39494/-cumulus-edeno-continuum-swr-replay/5357d840-0ffe-4014-ab01-48d9a0ab9495/scratchpad/figure05/rates",
+    "tables": {
+      "observed_shares": {
+        "sha256": "9660152a88974053ff9ac8eaa109de0cb32a0e5f4bf6febb6ee97b49546fdcdc",
+        "git_hash": null
+      },
+      "observed_shares__over_animals__animal": {
+        "sha256": "3b75f13aa448f27e32e529d357acca804453619380ac4bfbba6c47ba6245cbf0",
+        "git_hash": null
+      },
+      "content_weighted_rates": {
+        "sha256": "52beee80e5a627ce920b8bc20a4c148a47558d37870db72da9cc91e4ec82d7fa",
+        "git_hash": null
+      },
+      "content_weighted_rates__over_animals__animal": {
+        "sha256": "16d1f798042cc04ce914c3dc59e3f88c75f45dda5e40bff3c4106a316e1d82b3",
+        "git_hash": null
+      },
+      "observed_recency_shares": {
+        "sha256": "4ba1e77873d1cb15c580869829257efa7b3fa37dccfd9f3c53ec9744a367b299",
+        "git_hash": null
+      },
+      "observed_recency_shares__over_animals__animal": {
+        "sha256": "1061691ae874153e770d4e630b6ef86486ae965069b380c4953b5d90dc53631e",
+        "git_hash": null
+      }
+    }
+  }
+}

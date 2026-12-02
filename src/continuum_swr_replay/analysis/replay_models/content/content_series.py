@@ -60,7 +60,7 @@ simple coefficient that is read has the weak penalty (``WEAK_PRIOR_SD`` of
 the rate series, per SD of its column over the unit's rows where it is read).
 
 The role levels are per recording day in an animal's fit (the lead's
-decision R1, 2026-11-27; :data:`ROLE_LEVELS_PER_DAY`, :data:`PER_DAY`): the
+decision R1, 2026-11-27; :data:`PER_DAY`): the
 shared fitter copies each coded role level once for each day of a fit of
 several days (``regression.terms``, "Day copies"), each copy with the weak
 penalty; the curves and slopes stay shared in the animal. The animal's value
@@ -76,8 +76,8 @@ the day's.
 Rows (:func:`content_rows`): one per (event, arm) for the events
 ``cohort_selection.select_visit_context`` selects (its default, the events
 that start inside a well visit). The checks of the nine rows of each event
-and the roles are those of ``role_content`` (``check_candidates``,
-``assign_roles``). The event-level covariates are the rate series' values
+and the roles are checked and assigned here (:func:`check_candidates`,
+:func:`assign_roles`). The event-level covariates are the rate series' values
 for the event's visit (the visit that holds the event's start, so an event
 that crosses its visit's final poke-out takes that visit's values):
 
@@ -120,7 +120,7 @@ The arm-level covariates:
   arm never visited has 0 at every lag, so the curve carries it (there is no
   never-visited term);
 - ``since_visit``, ``never``: the trials since the arm's well was last visited
-  (``log``, clipped to 1 to 200 trials, as ``role_content``) and whether it
+  (``log``, clipped to 1 to 200 trials) and whether it
   was never visited in the session, on the other-leaf rows only (decided:
   Phase 6a, option B); ``never`` is read by no model term. An arm never
   visited so far still has a ``since_visit``: the log of the censored count
@@ -193,6 +193,7 @@ from continuum_swr_replay.analysis.regression.terms import (
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     LEAF_ARMS,
+    TRUNK_ARMS,
     WELL_ARMS,
     WELL_PATCH_MAPPING,
 )
@@ -210,9 +211,13 @@ from ..visit_covariates import (
     attach_visit_covariates,
 )
 from ..visit_design import TIME_TOLERANCE_S
-from . import role_content as rc
 
 __all__ = [
+    "ROLES",
+    "REFERENCE_ROLE",
+    "assign_roles",
+    "check_candidates",
+    "session_rows",
     "ARM_REWARD_LAGS",
     "ARM_VISIT_LAGS",
     "arm_visit_lags",
@@ -221,6 +226,9 @@ __all__ = [
     "axis_counts",
     "BASE",
     "BASELINE",
+    "BELIEF_SLOPES",
+    "CLOCK_CURVES",
+    "COUNT_CURVES",
     "REWARD_AXIS",
     "REWARD_EFFECT_KEY",
     "PER_DAY",
@@ -236,8 +244,8 @@ __all__ = [
     "EVENT_END",
     "EVENT_START",
     "MODELS",
+    "ALL_MODELS",
     "READ_SLOPES",
-    "ROLE_LEVELS_PER_DAY",
     "TERMS",
     "ContentCohort",
     "ContentModel",
@@ -250,7 +258,6 @@ __all__ = [
     "fit_content_series",
     "length_adjusted",
     "model_terms",
-    "previous_event_adjusted",
     "previous_event_shares",
     "leave_out_not_at_risk",
     "NOT_AT_RISK_LEFT_OUT",
@@ -260,17 +267,16 @@ __all__ = [
     "within_event_deviation",
 ]
 
-#: The lead's decision R1 (2026-11-27): the role levels are per recording day
-#: inside an animal's fit, the animal's value the mean of its day values.
-ROLE_LEVELS_PER_DAY = True
-
 # --- The columns ------------------------------------------------------------
 
-RESPONSE = rc.RESPONSE
-UNIT = rc.UNIT
-ARM = rc.ARM
-ROLE = rc.ROLE
-KIND = rc.KIND
+RESPONSE = "arm_fraction"
+UNIT = "event_id"
+ARM = "candidate_arm"
+ROLE = "role"
+KIND = "kind"
+#: The arm roles, the reference first (module docstring).
+ROLES: tuple[str, ...] = ("other_leaf", "current", "previous", "trunk")
+REFERENCE_ROLE = "other_leaf"
 VISIT = sf.UNIT
 
 #: The event-level covariates of the rate series (their columns there).
@@ -304,7 +310,7 @@ UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
 #: (other-leaf rows; 0 elsewhere). An arm never visited so far carries the
 #: log of the censored count (the port experiences so far plus one), and the
 #: recency curve is fitted on its rows as on the others.
-SINCE_VISIT = rc.RECENCY
+SINCE_VISIT = "log_trials_since_last_visit"
 #: Never visited so far in the session, on the other-leaf rows (no model
 #: term reads it: the familiarity curve carries an arm never visited; the
 #: recency curve's counts read it, to count the visited arms only).
@@ -338,25 +344,23 @@ _PREV_LAG = {PREV_SELF: PREV_SELF_LAG, PREV_OTHER: PREV_OTHER_LAG}
 #: construction).
 RULE_CHANGE_APPLIES = "rule_change_curve_applies_cur"
 PATCH_SWITCH_APPLIES = "patch_switch_curve_applies_left"
-COUNT_APPLIES: dict[str, str] = {
-    SINCE_RULE_CHANGE: RULE_CHANGE_APPLIES,
-    SINCE_PATCH_SWITCH: PATCH_SWITCH_APPLIES,
-}
 LOG_COUNT = sf.LOG_COUNT
 #: The length products of the role levels: ``len`` on the rows of a role.
 LEN_X_ROLE: dict[str, str] = {
     role: f"len_x_{role}" for role in ("current", "previous", "trunk")
 }
 
-#: The recency's range in trials (``role_content``'s).
+#: The recency's range in trials.
 RECENCY_TRIALS = (1.0, 200.0)
 _RECENCY_BASIS = (0.0, float(np.log(RECENCY_TRIALS[1])), 10)
 
 #: Every model's baseline: the arm category, copied for each session.
 BASELINE: tuple[str, ...] = (ARM,)
 #: The categories whose coded levels are copied for each day in a fit of
-#: several days (``build_design(..., per_day=...)``).
-PER_DAY: tuple[str, ...] = (ROLE,) if ROLE_LEVELS_PER_DAY else ()
+#: several days (``build_design(..., per_day=...)``): the role levels, the
+#: lead's decision R1 (2026-11-27; the animal's value the mean of its day
+#: values).
+PER_DAY: tuple[str, ...] = (ROLE,)
 
 # --- The term keys -----------------------------------------------------------
 
@@ -375,9 +379,26 @@ DRIFT_KEY = "s(trial, by = cur)"
 UNCERTAINTY_KEY = "uncert_arm"
 PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
 RULE_CHANGE_KEY = "s(since_rule_change, by = cur)"
+
+#: The clock curves: each term's key and its clock column.
+CLOCK_CURVES: tuple[tuple[str, str], ...] = (
+    (ARRIVAL_KEY, ARRIVAL),
+    (LEAVING_KEY, LEAVING),
+)
+#: The slopes on the arm's belief (leaf rows): each term's key and its column.
+BELIEF_SLOPES: tuple[tuple[str, str], ...] = (
+    (VALUE_KEY, VALUE_ARM),
+    (UNCERTAINTY_KEY, UNCERT_ARM),
+)
+#: The count curves: each term's key, its count column, and the column that
+#: is 1 where it applies.
+COUNT_CURVES: tuple[tuple[str, str, str], ...] = (
+    (RULE_CHANGE_KEY, SINCE_RULE_CHANGE, RULE_CHANGE_APPLIES),
+    (PATCH_SWITCH_KEY, SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES),
+)
 #: The length terms of the length-adjusted variant (:func:`length_adjusted`).
 LEN_KEY = ":len"
-#: The suffix of the name of ``joint:prev`` (:func:`previous_event_adjusted`).
+#: The suffix of the name of ``joint:prev`` (:data:`PREVIOUS_EVENT_ADJUSTED`).
 PREV_KEY = ":prev"
 #: The previous event's terms of ``joint:prev``, one key for each slope: the
 #: same kind's and the other kind's (the held-out comparison reads each
@@ -411,12 +432,14 @@ def _clock_smooth(clock: str, settings: sf.VisitRateSettings, by: str = CUR) -> 
     )
 
 
-def _count_smooth(count: str, settings: sf.VisitRateSettings) -> list[Term]:
-    """A count curve where it applies (``COUNT_APPLIES``), after its level
-    (a 0/1 slope with the weak penalty), as the rate series' count curves:
-    the curve sums to zero over the rows where it applies."""
+def _count_smooth(
+    count: str, applies: str, settings: sf.VisitRateSettings
+) -> list[Term]:
+    """A count curve where it applies (the column ``applies``,
+    :data:`COUNT_CURVES`), after its level (a 0/1 slope with the weak
+    penalty), as the rate series' count curves: the curve sums to zero over
+    the rows where it applies."""
     lo, hi, n_basis = sf.COUNT_BASES[count]
-    applies = COUNT_APPLIES[count]
     return [
         Slope(applies, settings.weak_log_penalty),
         Smooth(
@@ -429,6 +452,19 @@ def _count_smooth(count: str, settings: sf.VisitRateSettings) -> list[Term]:
             levels=(1,),
         ),
     ]
+
+
+def _lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
+    """A curve over ``log k`` read at the ten lags of ``columns`` (lag 1 the
+    most recent): the reward-history and the familiarity curves."""
+    return LinearFunctional(
+        columns,
+        sf.LAGS,
+        0.0,
+        float(np.log(sf.LAGS[-1])),
+        sf.LAG_N_BASIS,
+        _START,
+    )
 
 
 def _leaf_slope(column: str, settings: sf.VisitRateSettings) -> Slope:
@@ -458,8 +494,8 @@ TERMS: dict[str, sf.TermDefinition] = {
             build=lambda settings: [
                 Category(
                     ROLE,
-                    rc.ROLES,
-                    rc.REFERENCE_ROLE,
+                    ROLES,
+                    REFERENCE_ROLE,
                     settings.weak_log_penalty,
                     uncoded=("trunk",),
                 )
@@ -499,32 +535,14 @@ TERMS: dict[str, sf.TermDefinition] = {
             "other-leaf rows: whether the visit k back exists, lag 1 the most "
             "recent (the familiarity curve)",
             reads=ARM_VISIT_LAGS,
-            build=lambda settings: [
-                LinearFunctional(
-                    ARM_VISIT_LAGS,
-                    sf.LAGS,
-                    0.0,
-                    float(np.log(sf.LAGS[-1])),
-                    sf.LAG_N_BASIS,
-                    _START,
-                )
-            ],
+            build=lambda settings: [_lag_functional(ARM_VISIT_LAGS)],
         ),
         sf.TermDefinition(
             HISTORY_KEY,
             "a curve over the outcomes of the arm's own last ten earlier visits, "
             "lag 1 the most recent",
             reads=ARM_REWARD_LAGS,
-            build=lambda settings: [
-                LinearFunctional(
-                    ARM_REWARD_LAGS,
-                    sf.LAGS,
-                    0.0,
-                    float(np.log(sf.LAGS[-1])),
-                    sf.LAG_N_BASIS,
-                    _START,
-                )
-            ],
+            build=lambda settings: [_lag_functional(ARM_REWARD_LAGS)],
         ),
         sf.TermDefinition(
             VALUE_KEY,
@@ -576,14 +594,18 @@ TERMS: dict[str, sf.TermDefinition] = {
             "a level and a curve over the visits since the patch switch, on the "
             "leaf arms of the patch just left",
             reads=(SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES),
-            build=lambda settings: _count_smooth(SINCE_PATCH_SWITCH, settings),
+            build=lambda settings: _count_smooth(
+                SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES, settings
+            ),
         ),
         sf.TermDefinition(
             RULE_CHANGE_KEY,
             "a level and a curve over the trials since the reward rule changed, "
             "on the current arm's row",
             reads=(SINCE_RULE_CHANGE, RULE_CHANGE_APPLIES),
-            build=lambda settings: _count_smooth(SINCE_RULE_CHANGE, settings),
+            build=lambda settings: _count_smooth(
+                SINCE_RULE_CHANGE, RULE_CHANGE_APPLIES, settings
+            ),
         ),
     )
 }
@@ -594,7 +616,7 @@ READ_SLOPES: tuple[str, ...] = (
     REW_X_CUR,
     VALUE_ARM,
     UNCERT_ARM,
-    *COUNT_APPLIES.values(),
+    *(applies for _, _, applies in COUNT_CURVES),
     PREV_SELF,
     PREV_OTHER,
 )
@@ -744,18 +766,12 @@ MODELS: dict[str, ContentModel] = _series()
 
 
 def _model(model: str | ContentModel) -> ContentModel:
-    """A model given by name (of :data:`MODELS` or :data:`LENGTH_ADJUSTED`)
-    or given whole."""
+    """A model given by name (of :data:`ALL_MODELS`) or given whole."""
     if isinstance(model, ContentModel):
         return model
-    table = {
-        **MODELS,
-        **{m.name: m for m in LENGTH_ADJUSTED.values()},
-        **{m.name: m for m in PREVIOUS_EVENT_ADJUSTED.values()},
-    }
-    if model not in table:
-        raise ValueError(f"model must be one of {list(table)}: {model!r}")
-    return table[model]
+    if model not in ALL_MODELS:
+        raise ValueError(f"model must be one of {list(ALL_MODELS)}: {model!r}")
+    return ALL_MODELS[model]
 
 
 def length_adjusted(model: str | ContentModel) -> ContentModel:
@@ -798,59 +814,45 @@ LENGTH_ADJUSTED: dict[str, ContentModel] = {
 }
 
 
-#: The one model with the previous event's terms (decision C8).
-_PREVIOUS_EVENT_MODELS = ("joint",)
-
-
-def previous_event_adjusted(model: str | ContentModel) -> ContentModel:
-    """``joint:prev``: ``joint``'s terms and :data:`PREV_TERM_KEYS` (the
-    slopes on :data:`PREV_SELF` and :data:`PREV_OTHER`, each with the weak
-    penalty),
-    its parent ``joint``. Each slope, per raw unit, is the log share ratio of
-    an arm that held all of the previous event's content against one that
-    held none (positive: events repeat an arm; negative: they avoid it).
-
-    Each is a plain slope: its design column is the share divided by its SD
-    over the unit's rows (a row with no share stays 0), and per raw unit
-    (the coefficient over that SD) it is the reading above. Only its support
-    is stated (``terms.Slope.support``, :data:`PREV_HAS`): the median split
-    of the default rule is 0 here (most arms held nothing of the previous
-    event) and never passes, so the rule counts the events that have an
-    earlier event of the kind, and among their rows those of arms that held
-    none of it and those of arms that held a share; both must reach the
-    rule's minimum.
-
-    Raises
-    ------
-    ValueError
-        For any model but ``joint`` (the variant exists for it alone).
-    """
-    spec = _model(model)
-    if spec.name not in _PREVIOUS_EVENT_MODELS:
-        raise ValueError(
-            f"only {list(_PREVIOUS_EVENT_MODELS)} has the previous event's terms, "
-            f"not {spec.name}"
-        )
-    return ContentModel(
-        f"{spec.name}{PREV_KEY}",
-        spec.layer,
+#: The alternative full model with the previous event's terms (decision C8),
+#: by its parent's name: ``joint:prev``, ``joint``'s terms and
+#: :data:`PREV_TERM_KEYS` (the slopes on :data:`PREV_SELF` and
+#: :data:`PREV_OTHER`, each with the weak penalty), its parent ``joint``. Each
+#: slope, per raw unit, is the log share ratio of an arm that held all of the
+#: previous event's content against one that held none (positive: events
+#: repeat an arm; negative: they avoid it).
+#:
+#: Each is a plain slope: its design column is the share divided by its SD
+#: over the unit's rows (a row with no share stays 0), and per raw unit (the
+#: coefficient over that SD) it is the reading above. Only its support is
+#: stated (``terms.Slope.support``, :data:`PREV_HAS`): the median split of the
+#: default rule is 0 here (most arms held nothing of the previous event) and
+#: never passes, so the rule counts the events that have an earlier event of
+#: the kind, and among their rows those of arms that held none of it and those
+#: of arms that held a share; both must reach the rule's minimum.
+PREVIOUS_EVENT_ADJUSTED: dict[str, ContentModel] = {
+    "joint": ContentModel(
+        f"joint{PREV_KEY}",
+        MODELS["joint"].layer,
         "Does an event repeat the arms of the visit's earlier events, and does "
         "a main reading move when they are in the model?",
-        (*spec.terms, *PREV_TERM_KEYS.values()),
-        spec.name,
+        (*MODELS["joint"].terms, *PREV_TERM_KEYS.values()),
+        "joint",
     )
+}
+
+#: Every model by name: :data:`MODELS`, :data:`LENGTH_ADJUSTED`,
+#: :data:`PREVIOUS_EVENT_ADJUSTED`.
+ALL_MODELS: dict[str, ContentModel] = {
+    **MODELS,
+    **{m.name: m for m in LENGTH_ADJUSTED.values()},
+    **{m.name: m for m in PREVIOUS_EVENT_ADJUSTED.values()},
+}
 
 
 def _previous_event_columns(spec: ContentModel) -> list[str]:
     """The previous event's slopes a model has (:data:`PREV_TERM_KEYS`)."""
     return [c for c, key in PREV_TERM_KEYS.items() if key in spec.terms]
-
-
-#: The alternative full model with the previous event's terms, by its
-#: parent's name.
-PREVIOUS_EVENT_ADJUSTED: dict[str, ContentModel] = {
-    name: previous_event_adjusted(MODELS[name]) for name in _PREVIOUS_EVENT_MODELS
-}
 
 
 def _length_terms(built: Sequence[Term], settings: sf.VisitRateSettings) -> list[Term]:
@@ -907,15 +909,25 @@ def model_terms(
     ]
 
 
+#: The columns of the read slopes (besides the role levels): the read slopes,
+#: their length products, the current and previous role's length levels.
+_READ_COLUMNS = frozenset(
+    (
+        *READ_SLOPES,
+        *(_length_product(c) for c in READ_SLOPES),
+        LEN_X_ROLE["current"],
+        LEN_X_ROLE["previous"],
+    )
+)
+
+
 def _require_weak_penalty(design: Design) -> None:
     """Every read coefficient that the design has carries a penalty: the role
     levels, the read slopes and their length products."""
     read = [
-        name
-        for name in design.coef_names
-        if name.startswith(f"{ROLE}[")
-        or any(name.startswith(c) for c in READ_SLOPES)
-        or name in (LEN_X_ROLE["current"], LEN_X_ROLE["previous"])
+        t.name
+        for t in design.terms
+        if t.term == ROLE or (t.kind != "smooth" and t.covariate in _READ_COLUMNS)
     ]
     if read:
         require_tested_penalized(design, read)
@@ -1034,6 +1046,67 @@ def build_content_design(
 # --- The rows ------------------------------------------------------------------
 
 
+def assign_roles(
+    candidate_arm: np.ndarray, current_arm: np.ndarray, previous_arm: np.ndarray
+) -> np.ndarray:
+    """Each candidate row's role (module docstring).
+
+    Parameters
+    ----------
+    candidate_arm, current_arm, previous_arm : np.ndarray, shape (n_rows,)
+        The row's arm, the current well's arm and the previous trial's well's
+        arm (NaN when there is none).
+
+    Returns
+    -------
+    np.ndarray of str, shape (n_rows,)
+        One of :data:`ROLES`.
+    """
+    arm = np.asarray(candidate_arm, dtype=float)
+    current = np.asarray(current_arm, dtype=float)
+    previous = np.asarray(previous_arm, dtype=float)
+    role = np.full(arm.shape, REFERENCE_ROLE, dtype=object)
+    role[(arm == previous) & (previous != current)] = "previous"
+    role[arm == current] = "current"
+    role[np.isin(arm, TRUNK_ARMS)] = "trunk"  # a trunk arm is no well's arm
+    return role
+
+
+def check_candidates(table: pd.DataFrame) -> None:
+    """Nine rows per event, each arm of the track once; one current leaf arm;
+    shares summing to one. A junction place bin is not an arm: a candidate
+    arm outside the nine is refused."""
+    arms = table[ARM].to_numpy(dtype=float)
+    if not np.isin(arms, ALL_ARMS).all():
+        bad = sorted(set(arms[~np.isin(arms, ALL_ARMS)].tolist()))
+        raise ValueError(f"candidate arms outside the nine arms {ALL_ARMS}: {bad}")
+    sizes = table.groupby(UNIT, sort=False)[ARM].agg(["size", "nunique"])
+    if not (
+        (sizes["size"] == len(ALL_ARMS)) & (sizes["nunique"] == len(ALL_ARMS))
+    ).all():
+        raise ValueError(
+            "every event must have exactly one row for each of the nine arms"
+        )
+    current = table["occupancy_well_arm"].to_numpy(dtype=float)
+    if not np.isin(current, LEAF_ARMS).all():
+        raise ValueError(
+            "the current arm must be the leaf arm of the visited well "
+            f"(one of {LEAF_ARMS}) for every selected event"
+        )
+    total = table.groupby(UNIT, sort=False)[RESPONSE].sum()
+    if not np.allclose(total.to_numpy(dtype=float), 1.0, atol=1e-6):
+        raise ValueError("an event's shares over its nine arms must sum to one")
+
+
+def session_rows(rows: pd.DataFrame) -> dict[SessionKey, pd.DataFrame]:
+    """The rows split by session, ``(animal, session_date, epoch)`` -> rows,
+    in sorted order."""
+    return {
+        tuple(str(v) for v in key): part.reset_index(drop=True)
+        for key, part in rows.groupby(list(SESSION_COLUMNS), sort=True)
+    }
+
+
 class ContentCohort(NamedTuple):
     """The cohort rows and their counts (:func:`content_rows`).
 
@@ -1061,10 +1134,10 @@ class ContentCohort(NamedTuple):
     reference_log_duration: float
 
     def kind_rows(self, kind: str) -> dict[SessionKey, pd.DataFrame]:
-        """The rows of one kind, by session (``role_content.session_rows``)."""
+        """The rows of one kind, by session (:func:`session_rows`)."""
         if kind not in dt.KINDS:
             raise ValueError(f"kind must be one of {dt.KINDS}: {kind!r}")
-        return rc.session_rows(self.rows.loc[self.rows[KIND] == kind])
+        return session_rows(self.rows.loc[self.rows[KIND] == kind])
 
 
 _TABLE_COLUMNS = (
@@ -1086,10 +1159,6 @@ _TABLE_COLUMNS = (
     VALUE_ARM,
     UNCERT_ARM,
 )
-
-#: The clocks of the event-arm table must agree with the port experiences'
-#: poke times to this tolerance (s), as ``visit_design`` checks them.
-_TIME_TOLERANCE_S = 1e-5
 
 
 def arm_reward_lags(
@@ -1211,8 +1280,8 @@ def _session_covariates(
     departure = experiences["departure_time"].to_numpy(dtype=float)[visit]
     t_arr = table[ARRIVAL].to_numpy(dtype=float)
     t_leave = table[LEAVING].to_numpy(dtype=float)
-    if (np.abs(start - t_arr - arrival) > _TIME_TOLERANCE_S).any() or (
-        np.abs(start + t_leave - departure) > _TIME_TOLERANCE_S
+    if (np.abs(start - t_arr - arrival) > TIME_TOLERANCE_S).any() or (
+        np.abs(start + t_leave - departure) > TIME_TOLERANCE_S
     ).any():
         raise ValueError(
             "an event's clocks disagree with its visit's first poke-in or final "
@@ -1232,12 +1301,10 @@ def _session_covariates(
     for j, column in enumerate(ARM_VISIT_LAGS):
         out[column] = visited[:, j]
     left = left_patch_of(patch)[visit]
-    arm_patch = np.array(
-        [
-            WELL_PATCH_MAPPING.get(int(a), np.nan) if a in LEAF_ARMS else np.nan
-            for a in arm
-        ]
-    )
+    patch_of_arm = np.full(max(ALL_ARMS) + 1, np.nan)
+    for a in LEAF_ARMS:
+        patch_of_arm[a] = WELL_PATCH_MAPPING.get(int(a), np.nan)
+    arm_patch = patch_of_arm[arm]
     out[LEFT_PATCH] = (arm_patch == left).astype(float)
     return out
 
@@ -1278,19 +1345,19 @@ def content_rows(
     ------
     ValueError
         If a column is missing; the nine rows of an event are not as
-        ``role_content.check_candidates`` asks; an event's visit has no port
+        ``check_candidates`` asks; an event's visit has no port
         experience or no row in ``visits``; its well, or its clocks, disagree
         with the port experiences; a session has no port experiences.
     """
     require_columns(event_arm_table, list(_TABLE_COLUMNS), "the event-arm table")
     visit_counts = count_visit_context(event_arm_table, contexts, unit_col=UNIT)
     table = select_visit_context(event_arm_table, contexts)
-    rc.check_candidates(table)
+    check_candidates(table)
     table = table.assign(
         **{c: table[c].astype(str) for c in SESSION_COLUMNS}
     ).sort_values([*SESSION_COLUMNS, UNIT, ARM], kind="stable")
     table = table.reset_index(drop=True)
-    role = rc.assign_roles(
+    role = assign_roles(
         table[ARM].to_numpy(),
         table["occupancy_well_arm"].to_numpy(),
         table["prev_arm"].to_numpy(),
@@ -1329,22 +1396,22 @@ def content_rows(
         rows[column] = joined[column].to_numpy(dtype=float)
     rows[AFTER_PATCH_SWITCH] = joined[AFTER_PATCH_SWITCH].to_numpy(dtype=float)
 
-    is_role = {r: (rows[ROLE] == r).to_numpy() for r in rc.ROLES}
+    is_role = {r: (rows[ROLE] == r).to_numpy() for r in ROLES}
     leaf = rows[ARM].isin(LEAF_ARMS).to_numpy()
     rows[CUR] = is_role["current"].astype(float)
-    rows[OTH] = is_role[rc.REFERENCE_ROLE].astype(float)
+    rows[OTH] = is_role[REFERENCE_ROLE].astype(float)
     rows[LEAF] = leaf.astype(float)
     rows[REW_X_CUR] = rows[REWARD] * rows[CUR]
-    for column in (VALUE_ARM, UNCERT_ARM):
+    for _, column in BELIEF_SLOPES:
         rows[column] = np.where(leaf, table[column].to_numpy(dtype=float), 0.0)
     recency = np.clip(
         table["visit_recency_trials"].to_numpy(dtype=float), *RECENCY_TRIALS
     )
-    rows[SINCE_VISIT] = np.where(is_role[rc.REFERENCE_ROLE], np.log(recency), 0.0)
+    rows[SINCE_VISIT] = np.where(is_role[REFERENCE_ROLE], np.log(recency), 0.0)
     never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
-    rows[NEVER_X_OTH] = np.where(is_role[rc.REFERENCE_ROLE], never, 0.0)
+    rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
     for column in ARM_VISIT_LAGS:
-        rows[column] = np.where(is_role[rc.REFERENCE_ROLE], rows[column], 0.0)
+        rows[column] = np.where(is_role[REFERENCE_ROLE], rows[column], 0.0)
 
     known = rows[SINCE_RULE_CHANGE].notna().to_numpy()
     rows[RULE_CHANGE_APPLIES] = (
@@ -1452,9 +1519,7 @@ def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
     for kind in dt.KINDS:
         mine = pd.Series(np.where(events[KIND].to_numpy() == kind, position, np.nan))
         # the latest event of the kind before each event, inside its visit
-        last[kind] = (
-            mine.groupby(visit).transform(lambda x: x.ffill().shift(1)).to_numpy()
-        )
+        last[kind] = mine.groupby(visit).ffill().groupby(visit).shift(1).to_numpy()
     kind = events[KIND].to_numpy()
     choose = {
         "self": np.where(kind == dt.KINDS[0], last[dt.KINDS[0]], last[dt.KINDS[1]]),
@@ -1689,7 +1754,7 @@ def event_columns(
         for column, has in PREV_HAS.items():
             out[has] = out[_PREV_LAG[column]].notna().to_numpy(dtype=float)
     out[LOG_LEAVING] = settings.axis(out[LEAVING].to_numpy(dtype=float))
-    for key, column in ((VALUE_KEY, VALUE_ARM), (UNCERTAINTY_KEY, UNCERT_ARM)):
+    for key, column in BELIEF_SLOPES:
         if key in spec.terms:
             out[column] = within_event_deviation(rows, column)
     if LEN_KEY in spec.terms:
@@ -1746,7 +1811,7 @@ def unit_rows(
     scale, filled = {}, {}
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
     leaf = pooled[LEAF].to_numpy() == 1
-    for key, column in ((VALUE_KEY, VALUE_ARM), (UNCERTAINTY_KEY, UNCERT_ARM)):
+    for key, column in BELIEF_SLOPES:
         if key not in reads:
             continue
         values = pooled.loc[leaf, column].dropna()
@@ -1765,11 +1830,7 @@ def unit_rows(
             "within_event_sd": float(on_leaf.std()),
             "n_leaf_rows_known": int(values.size),
         }
-        missing = leaf & pooled[column].isna().to_numpy()
-        filled[column] = {
-            "rows": int(missing.sum()),
-            "events": int(pooled.loc[missing, UNIT].nunique()),
-        }
+        filled[column] = _missing_counts(pooled, leaf, column)
     return out, {"covariate_scale": scale, "neutral_filled": filled}
 
 
@@ -1784,11 +1845,7 @@ def _unit_keys(
         (rows[REW_X_CUR] == 1).any() for rows in sessions
     ):
         left[REWARD_EFFECT_KEY] = "the unit has no row of rew:cur 1"
-    for key, count in (
-        (RULE_CHANGE_KEY, SINCE_RULE_CHANGE),
-        (PATCH_SWITCH_KEY, SINCE_PATCH_SWITCH),
-    ):
-        applies = COUNT_APPLIES[count]
+    for key, _, applies in COUNT_CURVES:
         if key in spec.terms and not any(
             (rows[applies] == 1).any() for rows in sessions
         ):
@@ -1864,6 +1921,22 @@ def _cells(
     }
 
 
+def _lag_cells(sessions: Sequence[pd.DataFrame], columns: tuple[str, ...]) -> dict:
+    """The rows and events with a nonzero value at each lag's column, one
+    entry per lag of ``series_form.LAGS``, JSON-ready."""
+    events, rows = [], []
+    for column in columns:
+        at = [part[part[column] != 0] for part in sessions]
+        rows.append(int(sum(len(a) for a in at)))
+        events.append(int(sum(a[UNIT].nunique() for a in at)))
+    return {
+        "grid": np.asarray(sf.LAGS, dtype=float).tolist(),
+        "edges": [],
+        "events": events,
+        "rows": rows,
+    }
+
+
 def axis_counts(
     sessions: Sequence[pd.DataFrame],
     model: str | ContentModel,
@@ -1905,7 +1978,7 @@ def axis_counts(
     """
     terms = set(_model(model).terms)
     out: dict[str, dict] = {}
-    for key, clock in ((ARRIVAL_KEY, ARRIVAL), (LEAVING_KEY, LEAVING)):
+    for key, clock in CLOCK_CURVES:
         if key in terms:
             points, edges = sf.clock_cells(clock, settings)
             out[clock] = _cells(
@@ -1930,31 +2003,9 @@ def axis_counts(
             TRIAL,
         )
     if HISTORY_KEY in terms:
-        lags = np.asarray(sf.LAGS, dtype=float)
-        events, rows = [], []
-        for column in ARM_REWARD_LAGS:
-            at = [part[part[column] != 0] for part in sessions]
-            rows.append(int(sum(len(a) for a in at)))
-            events.append(int(sum(a[UNIT].nunique() for a in at)))
-        out["lag"] = {
-            "grid": lags.tolist(),
-            "edges": [],
-            "events": events,
-            "rows": rows,
-        }
+        out["lag"] = _lag_cells(sessions, ARM_REWARD_LAGS)
     if FAMILIARITY_KEY in terms:
-        lags = np.asarray(sf.LAGS, dtype=float)
-        events, rows = [], []
-        for column in ARM_VISIT_LAGS:
-            at = [part[part[column] != 0] for part in sessions]
-            rows.append(int(sum(len(a) for a in at)))
-            events.append(int(sum(a[UNIT].nunique() for a in at)))
-        out["familiarity_lag"] = {
-            "grid": lags.tolist(),
-            "edges": [],
-            "events": events,
-            "rows": rows,
-        }
+        out["familiarity_lag"] = _lag_cells(sessions, ARM_VISIT_LAGS)
     if RECENCY_KEY in terms:
         points = np.asarray(RECENCY_GRID, dtype=float)
         middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
@@ -1970,15 +2021,12 @@ def axis_counts(
             edges,
             "trials_since_last_visit",
         )
-    for key, count in (
-        (RULE_CHANGE_KEY, SINCE_RULE_CHANGE),
-        (PATCH_SWITCH_KEY, SINCE_PATCH_SWITCH),
-    ):
+    for key, count, applies in COUNT_CURVES:
         if key in terms:
             edges = np.asarray(sf.COUNT_GRID, dtype=float)
             out[count] = _cells(
                 sessions,
-                COUNT_APPLIES[count],
+                applies,
                 lambda r, c=count: r[c].to_numpy(dtype=float),
                 edges[:-1],
                 edges,
@@ -2006,7 +2054,7 @@ class ContentSeriesFit(NamedTuple):
         One per unit, its ``model_settings`` naming the model, its terms, the
         terms left out, the penalty rule, the animal fit held from, the weak
         prior SD, the unit step's ``covariate_scale``, and whether the role
-        levels are per day (:data:`ROLE_LEVELS_PER_DAY`); its
+        levels are per day (:data:`PER_DAY`); its
         ``cohort_counts`` the unit step's ``neutral_filled``.
     animal_fit : ContentSeriesFit or None
         At a day or a session, the animal fit whose penalties the units hold.
@@ -2042,6 +2090,7 @@ def fit_content_series(
     animal_fit: ContentSeriesFit | None = None,
     table_sha256: Mapping[str, str] | None = None,
     collinearity: bool = True,
+    count_axes: bool = True,
 ) -> ContentSeriesFit:
     """Fit one model of one kind in every unit of the sessions given.
 
@@ -2071,6 +2120,10 @@ def fit_content_series(
         Recorded.
     collinearity : bool
         As ``sessions.fit_units``.
+    count_axes : bool
+        Whether each unit's record carries :func:`axis_counts` (its
+        ``cohort_counts``, :data:`AXIS_COUNTS`; an empty dict without). A fit
+        whose curves' counts are not read may skip them.
 
     Returns
     -------
@@ -2098,6 +2151,7 @@ def fit_content_series(
                 settings=animal_settings,
                 table_sha256=table_sha256,
                 collinearity=collinearity,
+                count_axes=count_axes,
             )
         if (animal_fit.spec, animal_fit.kind, animal_fit.settings) != (
             spec,
@@ -2117,7 +2171,8 @@ def fit_content_series(
         built[unit] = ({}, {})
         own, prepared = unit_rows(own, spec, settings)
         keys, left = _unit_keys(spec, list(own.values()))
-        prepared[AXIS_COUNTS] = axis_counts(list(own.values()), spec, settings)
+        if count_axes:
+            prepared[AXIS_COUNTS] = axis_counts(list(own.values()), spec, settings)
         built[unit] = (prepared, left)
         reduced = replace(spec, terms=keys)
         reads = [*term_reads(model_terms(reduced, plain)), UNIT]
@@ -2166,7 +2221,7 @@ def fit_content_series(
                 "start_log_penalties": dict(fit.start),
                 "weak_prior_sd": settings.weak_prior_sd,
                 "covariate_scale": dict(prepared.get("covariate_scale", {})),
-                "role_levels_per_day": ROLE_LEVELS_PER_DAY,
+                "role_levels_per_day": ROLE in PER_DAY,
             },
         )
         designs[record.unit_key] = fit.design

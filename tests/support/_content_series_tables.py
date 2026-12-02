@@ -16,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.likelihoods import softmax_by_group
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
@@ -199,11 +200,8 @@ def synthetic_sessions(
 def softmax_shares(rows: pd.DataFrame, eta: np.ndarray) -> np.ndarray:
     """Each row's share of its event under the linear predictor ``eta``,
     shape ``(n_rows,)``."""
-    groups = pd.factorize(rows[cs.UNIT])[0]
-    top = np.full(groups.max() + 1, -np.inf)
-    np.maximum.at(top, groups, eta)
-    weight = np.exp(eta - top[groups])
-    return weight / np.bincount(groups, weights=weight)[groups]
+    shares, _ = softmax_by_group(eta, pd.factorize(rows[cs.UNIT])[0])
+    return shares
 
 
 def draw_shares(

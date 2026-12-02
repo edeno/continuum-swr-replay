@@ -158,7 +158,7 @@ is design C of the 03:13 answer. A baseline is never tested and is never read by
 | model | per session inside the unit | shared inside the unit |
 |---|---|---|
 | rate (`visit_rate_A`, `visit_rate_D`) | the intercept (the session's level of rate) | the reward coefficient (A); the lag curve (D; described, not tested: **call**); the clock curves: **OPEN (a)** |
-| content (`role_content`, `role_content_uncertainty`) | the arm effects (OPEN (b) below; decided 2026-11-24, per session; built 2026-11-27) | the role levels, the role slopes, the smooths (at the animal unit the role levels go per day: R1, decided 2026-11-27, built after task 9) |
+| content (`role_content`, `role_content_uncertainty`: the models of that date, removed 2026-12-02; the content series, `content_series`, keeps this rule) | the arm effects (OPEN (b) below; decided 2026-11-24, per session; built 2026-11-27) | the role levels, the role slopes, the smooths (at the animal unit the role levels go per day: R1, decided 2026-11-27, built after task 9) |
 | choice, stay or leave, ripple power (Phase 7, not built) | the model's baseline, declared with the model | its tested terms |
 
 **OPEN (a), rate: are the clock curves shared inside the unit?** The model has two clocks that Q1 and
