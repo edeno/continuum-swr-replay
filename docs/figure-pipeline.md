@@ -96,13 +96,13 @@ final, add it to `.gitignore` as an exception, as Figure 1 is
 What the captions of Figure 4 and S4 must say when they are written (each was told to the lead as a caveat of a
 panel): the bands are simultaneous 95 % bands over the animals, and a triangle marks where a mean curve leaves
 an axis; panels a and b are observed rates with nothing adjusted, thin lines are animals, and the mean is
-shown where every animal has at least 30 at-risk seconds; in c the dashed drop and the fitted curve may differ by
+shown where every animal has at least 30 at-risk seconds, so a curve ends where the first animal runs out of at-risk time (the unrewarded curve ends earlier than the rewarded one because unrewarded visits are shorter, not because the rate changes there), and neither curve covers the first quarter second; in c the dashed drop and the fitted curve may differ by
 a level of up to about 0.035 log, so only their shapes compare; panel i shows every held-out visit (5 folds of
 blocks of 5 visits, curve penalties held at the full fit's values), and one animal's negative gain for the
 reward on this visit comes from one visit of 18 minutes at one well (D52); the reward effect is quoted as the
 reward curve averaged over the times at which events of the kind start, not as the reward level (D51). In
 S4a the covariate tracks begin when the animal first becomes still, because the model has rows only for
-at-risk time; the non-local probability and the ripple power show the maximum in 20 ms windows; the
+at-risk time; the non-local probability and the ripple power show the maximum in 20 ms windows, so a brief crossing of a threshold line is not by itself an event (the event rule needs a minimum duration); the
 non-local probability is also high while the animal runs, where no event is counted; the two products
 (reward by time since arrival, reward by value) follow from tracks that are shown; the event-history terms
 are not drawn there (Figure 4f, g); the stretch was chosen by stated criteria in code. In S4h there is no
