@@ -255,8 +255,11 @@ def test_the_length_variant_adds_len_on_each_role_level_and_each_read_slope():
         if isinstance(t, Slope)
     }
     assert {*cs.LEN_X_ROLE.values()} <= names
+    # joint's read slopes (the previous event's are joint:prev's, which has
+    # no length variant)
     for column in cs.READ_SLOPES:
-        assert f"{column}_x_len" in names
+        if column not in (cs.PREV_SELF, cs.PREV_OTHER):
+            assert f"{column}_x_len" in names
     c3 = {
         t.column
         for t in cs.model_terms("C3:len", vr.VisitRateSettings())
