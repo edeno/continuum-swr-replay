@@ -168,6 +168,17 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   represented arm; the place in a burst: after the content model is settled (M5, M7).
 - The long-stay treatment: the lead's decision for the rate and content models applies here.
 
+## Rules that came from the other families and hold here
+
+- Figure 6 and its supplement (relayed by the session `continuum-swr-regression` on 2026-12-02 13:03 as the
+  lead's rule of that day for Figures 4 and 5; the lead's words as relayed: "I'm a little uncomfortable with
+  this as there may truly be zero events there", then "the same rule for the lines that stop should be applied
+  in the rate figure and other figures"): where a line or curve is drawn only where there are enough data, the
+  panel shows the counts on the same axis (a thin strip under the panel sharing its x axis: events, rows,
+  cells or visits per point), read from stored counts, so that a line that ends is seen as "few events there".
+  The strip is drawn with the shared panel helper the other session adds (its commit to come); no second
+  helper is written.
+
 ## Order of work
 
 1. The rows, the cells with a day identity and the event sets (branch `mpfc-rows`); the shared fitter's entry
