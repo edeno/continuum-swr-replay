@@ -83,7 +83,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -110,11 +109,6 @@ from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.heldout_gain_panels import (
-    MEAN_OFFSET,
-    draw_animal_gain,
-    draw_zero_line,
-)
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
@@ -129,13 +123,13 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     cell_axes,
-    check_drawn_summary,
     check_finite,
     check_same_fits,
     decade_ratio_axis,
     draw_both_kinds,
     draw_curve,
     draw_kind_legend,
+    draw_term_gains,
     events_by_kind,
     figure_record,
     grid_figure,
@@ -476,11 +470,6 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
 GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
 
-#: Panel i's x positions: a term's first kind at ``term * TERM_STEP``, the
-#: next kind ``KIND_STEP`` to its right (each kind's mean ``MEAN_OFFSET``
-#: right of its dots).
-TERM_STEP, KIND_STEP = 2.6, 1.0
-
 
 def _heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:
     """The run's animals: the planned animals of its summaries."""
@@ -492,92 +481,26 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel i: each term of :data:`HELDOUT_TERMS`, No SWR then SWR, a dot per
     animal at its gain per held-out event in the kind's color and the mean
     over the animals with its interval in black
-    (``heldout_gain_panels.draw_animal_gain``).
-
-    The dots carry ``gid`` ``"<label>|<kind>|animals"`` and the mean's error
-    bar ``"<label>|<kind>|over animals"``.
+    (``rate_series_panels.draw_term_gains``), on a symmetric log axis.
 
     Raises
     ------
     ValueError
-        If the gains lack a term's comparison, a kind lacks an animal of the
-        run (or has another), a gain is not finite, the summary has not one
-        row of a term and kind, it is not over the animals drawn or not
-        finite (``check_drawn_summary``), or a value is outside the axis.
+        As ``draw_term_gains``.
     """
     gains = tables[HELDOUT_GAINS]
-    gains = gains[gains["fit_by"] == BY_ANIMAL]
     summary = tables[HELDOUT_SUMMARY]
-    summary = summary[summary["fit_by"] == BY_ANIMAL]
-    animals = _heldout_animals(tables)
-    low, high = GAIN_LIMITS
-    for j, (label, comparison) in enumerate(HELDOUT_TERMS):
-        if not (gains["comparison"] == comparison).any():
-            raise ValueError(f"The held-out gains have no comparison {comparison!r}.")
-        for k, kind in enumerate(KINDS):
-            rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
-            if sorted(rows["animal"]) != animals:
-                raise ValueError(
-                    f"The gains of {comparison!r} ({kind}) are of the animals "
-                    f"{sorted(rows['animal'])}, not the run's {animals}."
-                )
-            check_finite(rows, ["gain_per_event"], HELDOUT_GAINS)
-            over = summary[
-                (summary["comparison"] == comparison) & (summary["kind"] == kind)
-            ]
-            if len(over) != 1:
-                raise ValueError(
-                    f"{len(over)} summary rows of {comparison!r} ({kind}); expected one."
-                )
-            check_drawn_summary(over, len(rows), HELDOUT_SUMMARY, HELDOUT_GAINS)
-            row = over.iloc[0]
-            values = [*rows["gain_per_event"], row["low"], row["high"]]
-            if min(values) < low or max(values) > high:
-                raise ValueError(
-                    f"A gain of {comparison!r} ({kind}) is outside the axis "
-                    f"{GAIN_LIMITS}: {min(values):.3g} to {max(values):.3g}."
-                )
-            rows = rows.sort_values("animal")
-            mark = pd.Series(
-                {
-                    "animals": rows["gain_per_event"].to_numpy(dtype=float),
-                    "animal_names": list(rows["animal"]),
-                    "estimate": float(row["estimate"]),
-                    "ci_low": float(row["low"]),
-                    "ci_high": float(row["high"]),
-                }
-            )
-            n_collections = len(ax.collections)
-            draw_animal_gain(
-                ax, j * TERM_STEP + k * KIND_STEP, mark, KINDS[kind], spread=True
-            )
-            ax.collections[n_collections].set_gid(f"{label}|{kind}|animals")
-            ax.containers[-1].lines[0].set_gid(f"{label}|{kind}|over animals")
-    draw_zero_line(ax)
-    ax.set_yscale("symlog", linthresh=GAIN_LINEAR, linscale=1.0)
-    ax.set_ylim(*GAIN_LIMITS)
-    ax.yaxis.set_major_locator(mticker.FixedLocator(GAIN_TICKS))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
-    centers = [
-        j * TERM_STEP + (KIND_STEP + MEAN_OFFSET) / 2 for j in range(len(HELDOUT_TERMS))
-    ]
-    ax.set_xticks(centers, [_two_lines(label) for label, _ in HELDOUT_TERMS])
-    ax.tick_params(axis="x", length=0)
-    ax.set_xlim(-0.6, centers[-1] + (KIND_STEP + MEAN_OFFSET) / 2 + 0.6)
-    ax.set_ylabel("Gain in held-out prediction\n(nats per event)")
+    draw_term_gains(
+        ax,
+        gains[gains["fit_by"] == BY_ANIMAL],
+        summary[summary["fit_by"] == BY_ANIMAL],
+        HELDOUT_TERMS,
+        _heldout_animals(tables),
+        linear=GAIN_LINEAR,
+        limits=GAIN_LIMITS,
+        ticks=GAIN_TICKS,
+    )
     set_title(ax, "Prediction of held-out visits")
-
-
-def _two_lines(label: str) -> str:
-    """A term's label on two lines at its middle space (one word stays on
-    one line), so that the labels sit side by side unrotated."""
-    words = label.split(" ")
-    if len(words) == 1:
-        return label
-    lengths = [len(" ".join(words[:n])) for n in range(1, len(words))]
-    cut = 1 + int(np.argmin([abs(2 * n - len(label)) for n in lengths]))
-    return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
 
 
 DRAW = {

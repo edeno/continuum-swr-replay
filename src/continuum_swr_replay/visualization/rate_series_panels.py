@@ -59,8 +59,10 @@ from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit
 from continuum_swr_replay.visualization.heldout_gain_panels import (
+    MEAN_OFFSET,
     NEUTRAL_DOTS,
     draw_animal_gain,
+    draw_zero_line,
 )
 from continuum_swr_replay.visualization.palettes import (
     EVENT_KINDS,
@@ -85,6 +87,7 @@ __all__ = [
     "draw_both_kinds",
     "draw_curve",
     "draw_kind_legend",
+    "draw_term_gains",
     "draw_values",
     "draw_wells",
     "decade_ratio_axis",
@@ -873,30 +876,41 @@ def letter_panels(
     axes: Mapping[str, Axes],
     layout: Sequence[Sequence[str | None]],
     first: Sequence[Sequence[Axes]] = (),
+    joined: Sequence[Sequence[str]] = (),
+    start: str = "a",
 ) -> dict[str, list[Axes]]:
     """Letter the panels of ``layout`` in reading order, the letters of a row
     at one height and of the panels that share a left edge at one left edge
     (``place_letters``), and check that no text or panel runs into another
     (``check_placement``). The panels ``first`` (each its axes), placed by the
-    figure above the layout's rows, take the first letters, in one row.
+    figure above the layout's rows, take the first letters, in one row. Each
+    group of ``joined`` (cells of one row, side by side) is one panel: one
+    letter, at its first cell's left edge. The letters begin at ``start`` (a
+    figure's second page continues the first's).
 
     Returns
     -------
     dict[str, list[Axes]]
         Each letter's axes.
     """
-    order = _panels(layout)
+    lead = {name: group[0] for group in joined for name in group}
+    order = [panel for panel in _panels(layout) if lead.get(panel, panel) == panel]
     n_first = len(first)
-    letters = {panel: chr(ord("a") + n_first + k) for k, panel in enumerate(order)}
-    rows = ["".join(letters[panel] for panel in row if panel) for row in layout]
+    letters = {panel: chr(ord(start) + n_first + k) for k, panel in enumerate(order)}
+    letters |= {name: letters[first_cell] for name, first_cell in lead.items()}
+    rows = [
+        "".join(dict.fromkeys(letters[panel] for panel in row if panel))
+        for row in layout
+    ]
     columns: dict[float, str] = {}
     for panel in order:
         left = round(axes[panel].get_position().x0, 6)
         columns[left] = columns.get(left, "") + letters[panel]
-    panels = {chr(ord("a") + k): list(group) for k, group in enumerate(first)}
+    panels = {chr(ord(start) + k): list(group) for k, group in enumerate(first)}
     if n_first:
         rows.insert(0, "".join(panels))
-    panels |= {letters[panel]: [axes[panel]] for panel in order}
+    for panel in _panels(layout):
+        panels.setdefault(letters[panel], []).append(axes[panel])
     fig.draw_without_rendering()
     place_letters(fig, panels, rows, list(columns.values()))
     check_placement(fig, panels)
@@ -1120,3 +1134,118 @@ def draw_wells(
     ax.set_xticks(ticks, labels)
     ax.set_xlim(-0.6, WELL_GROUP_X["SWR"] + wells[-1] + 0.6)
     ax.set_xlabel("Well")
+
+
+#: The x positions of :func:`draw_term_gains`: a term's first kind at
+#: ``term * TERM_STEP``, the next kind ``KIND_STEP`` to its right (each kind's
+#: mean ``heldout_gain_panels.MEAN_OFFSET`` right of its dots).
+TERM_STEP, KIND_STEP = 2.6, 1.0
+
+
+def draw_term_gains(
+    ax: Axes,
+    gains: pd.DataFrame,
+    summary: pd.DataFrame,
+    terms: Sequence[tuple[str, str]],
+    animals: Sequence[str],
+    *,
+    linear: float,
+    limits: tuple[float, float],
+    ticks: Sequence[float],
+) -> None:
+    """The held-out gain of each term, No SWR then SWR: a dot per animal at
+    its gain per held-out event in the kind's color and the mean over the
+    animals with its interval in black
+    (``heldout_gain_panels.draw_animal_gain``), on a symmetric log axis,
+    linear within ``linear`` of zero, the terms named under the axis.
+
+    Parameters
+    ----------
+    ax : Axes
+    gains, summary : pd.DataFrame
+        The animal units' gains (``series_comparison.heldout_gains``) and
+        their summary over the animals (``gain_summary``), of either family.
+    terms : sequence of (str, str)
+        Each term's label and its comparison, in order.
+    animals : sequence of str
+        The run's animals, each of which must have a gain.
+    linear, limits, ticks
+        The axis' linear part, limits and ticks (nats per event).
+
+    The dots carry ``gid`` ``"<label>|<kind>|animals"`` and the mean's error
+    bar ``"<label>|<kind>|over animals"``.
+
+    Raises
+    ------
+    ValueError
+        If the gains lack a term's comparison, a kind lacks an animal of the
+        run (or has another), a gain is not finite, the summary has not one
+        row of a term and kind, it is not over the animals drawn or not
+        finite (``check_drawn_summary``), or a value is outside the axis.
+    """
+    animals = sorted(animals)
+    low, high = limits
+    for j, (label, comparison) in enumerate(terms):
+        if not (gains["comparison"] == comparison).any():
+            raise ValueError(f"The held-out gains have no comparison {comparison!r}.")
+        for k, kind in enumerate(KINDS):
+            rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
+            if sorted(rows["animal"]) != animals:
+                raise ValueError(
+                    f"The gains of {comparison!r} ({kind}) are of the animals "
+                    f"{sorted(rows['animal'])}, not the run's {animals}."
+                )
+            check_finite(rows, ["gain_per_event"], "heldout gains")
+            over = summary[
+                (summary["comparison"] == comparison) & (summary["kind"] == kind)
+            ]
+            if len(over) != 1:
+                raise ValueError(
+                    f"{len(over)} summary rows of {comparison!r} ({kind}); expected one."
+                )
+            check_drawn_summary(over, len(rows), "heldout gain summary", "gains")
+            row = over.iloc[0]
+            values = [*rows["gain_per_event"], row["low"], row["high"]]
+            if min(values) < low or max(values) > high:
+                raise ValueError(
+                    f"A gain of {comparison!r} ({kind}) is outside the axis "
+                    f"{limits}: {min(values):.3g} to {max(values):.3g}."
+                )
+            rows = rows.sort_values("animal")
+            mark = pd.Series(
+                {
+                    "animals": rows["gain_per_event"].to_numpy(dtype=float),
+                    "animal_names": list(rows["animal"]),
+                    "estimate": float(row["estimate"]),
+                    "ci_low": float(row["low"]),
+                    "ci_high": float(row["high"]),
+                }
+            )
+            n_collections = len(ax.collections)
+            draw_animal_gain(
+                ax, j * TERM_STEP + k * KIND_STEP, mark, KINDS[kind], spread=True
+            )
+            ax.collections[n_collections].set_gid(f"{label}|{kind}|animals")
+            ax.containers[-1].lines[0].set_gid(f"{label}|{kind}|over animals")
+    draw_zero_line(ax)
+    ax.set_yscale("symlog", linthresh=linear, linscale=1.0)
+    ax.set_ylim(*limits)
+    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    centers = [j * TERM_STEP + (KIND_STEP + MEAN_OFFSET) / 2 for j in range(len(terms))]
+    ax.set_xticks(centers, [_two_lines(label) for label, _ in terms])
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlim(-0.6, centers[-1] + (KIND_STEP + MEAN_OFFSET) / 2 + 0.6)
+    ax.set_ylabel("Gain in held-out prediction\n(nats per event)")
+
+
+def _two_lines(label: str) -> str:
+    """A term's label on two lines at its middle space (one word stays on
+    one line), so that the labels sit side by side unrotated."""
+    words = label.split(" ")
+    if len(words) == 1:
+        return label
+    lengths = [len(" ".join(words[:n])) for n in range(1, len(words))]
+    cut = 1 + int(np.argmin([abs(2 * n - len(label)) for n in lengths]))
+    return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
