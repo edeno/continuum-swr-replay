@@ -279,3 +279,69 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
     has = rows[cs.PREV_SELF_LAG].notna().to_numpy()
     assert has.any()
     assert (pd.Series(fold).groupby(rows[cs.VISIT].to_numpy()).nunique() == 1).all()
+
+
+# --- The gains on planted data -------------------------------------------------------
+
+#: The planted size: three times the simulator's moderate size (a value slope
+#: of -0.9 per SD of the leaf rows; a history curve of -0.9 at lag 1), so that
+#: one data set of about 500 one-draw events shows it.
+SCALE = 3.0
+_GAINS = ("Q-value against C6", "Q-history against C6", "Q-value against Q-history")
+
+
+def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Series:
+    """The gains per held-out event of the value, of the history and of the
+    rival, at the animal, penalties held, on two sessions of 80 visits (about
+    500 No SWR events) with ``planted`` scaled by :data:`SCALE` and no visit
+    deviation."""
+    monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)
+    for key in planted:
+        effect = sim.EFFECTS[key]
+        scaled = (
+            (lambda x, e=effect: SCALE * e(x)) if callable(effect) else SCALE * effect
+        )
+        monkeypatch.setitem(sim.EFFECTS, key, scaled)
+    rows, reference = _rows(n_visits=80, seed=seed)
+    drawn = sim.draw_response(
+        rows,
+        sim.Scenario(planted, "planted"),
+        seed=seed,
+        reference_log_duration=reference,
+        noise=ONE_DRAW,
+    )
+    scores = csc.heldout_scores(
+        drawn, models=["C6", "Q-value", "Q-history"], kind="No SWR", settings=ANIMAL
+    )
+    gains = csc.heldout_gains(scores, [c for c in csc.COMPARISONS if c.name in _GAINS])
+    assert (gains["why_no_gain"] == "").all()
+    return gains.set_index("comparison")["gain_per_event"]
+
+
+@pytest.mark.slow
+def test_a_planted_value_slope_gains_and_the_rival_favors_the_value(monkeypatch):
+    """Seeds 1 to 3 (simulation, 2026-12-02): the value's gain 0.055, 0.071,
+    0.039 nats per event; the rival +0.021, +0.008, +0.015. The test reads
+    seed 1."""
+    gains = _planted_gains(monkeypatch, (cs.VALUE_KEY,), seed=1)
+    assert gains["Q-value against C6"] > 0.02
+    assert gains["Q-value against Q-history"] > 0
+
+
+@pytest.mark.slow
+def test_a_planted_reward_history_makes_the_rival_favor_the_history(monkeypatch):
+    """Seeds 1 to 3: the rival -0.027, -0.028, -0.028 nats per event (the
+    history's gain 0.051, 0.066, 0.074). The test reads seed 1."""
+    gains = _planted_gains(monkeypatch, (cs.HISTORY_KEY,), seed=1)
+    assert gains["Q-history against C6"] > 0.02
+    assert gains["Q-value against Q-history"] < -0.01
+
+
+@pytest.mark.slow
+def test_with_nothing_planted_the_question_gains_are_about_zero(monkeypatch):
+    """Seeds 1 to 4: the value's gain -0.003, +0.000, -0.003, -0.006, the
+    history's +0.006, -0.005, -0.000, -0.000 nats per event, against 0.04 to
+    0.07 when planted; the test reads seed 1 and allows below 0.01."""
+    gains = _planted_gains(monkeypatch, (), seed=1)
+    assert gains["Q-value against C6"] < 0.01
+    assert gains["Q-history against C6"] < 0.01

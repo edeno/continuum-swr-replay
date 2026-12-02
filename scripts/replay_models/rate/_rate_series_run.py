@@ -54,9 +54,13 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (
+    series_io,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
     simulated_response as sr,
@@ -321,6 +325,11 @@ class Family:
         (``Plan.model_terms``) and every stage refuses a plan whose models
         are not the table's now (:func:`require_planned_models`): a name the
         table no longer has, or a name whose terms changed.
+    heldout : callable or None
+        () -> its part of the held-out comparison
+        (``series_comparison.HeldoutFamily``); None without one.
+    load_fit : callable
+        path -> a stored fit of the ``fit`` stage.
     """
 
     name: str
@@ -335,6 +344,8 @@ class Family:
     settings: tuple[str, ...]
     check_models: tuple[str, ...] | None = None
     pins_model_terms: bool = False
+    heldout: Callable[[], sc.HeldoutFamily] | None = None
+    load_fit: Callable[[Path], object] = pd.read_pickle
 
 
 def _content_models() -> Mapping:
@@ -347,6 +358,14 @@ def _content_models() -> Mapping:
         **{m.name: m for m in cs.LENGTH_ADJUSTED.values()},
         **{m.name: m for m in cs.PREVIOUS_EVENT_ADJUSTED.values()},
     }
+
+
+def _content_heldout() -> sc.HeldoutFamily:
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series_comparison,
+    )
+
+    return content_series_comparison.CONTENT
 
 
 def _content_scenarios() -> Mapping:
@@ -381,10 +400,21 @@ FAMILIES: dict[str, Family] = {
         "events drawn forward on the real visits from a planted truth "
         "(simulated_response)",
         ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
+        heldout=lambda: rsc.RATE,
+        load_fit=series_io.load_fit,
     ),
     "content": Family(
         "content",
-        ("cohort", "fit", "read", "summarize", "checks", "checks_summary"),
+        (
+            "cohort",
+            "fit",
+            "read",
+            "summarize",
+            "heldout",
+            "heldout_summary",
+            "checks",
+            "checks_summary",
+        ),
         RATE_KINDS,
         _content_models,
         _content_scenarios,
@@ -397,6 +427,7 @@ FAMILIES: dict[str, Family] = {
         # the base and the model with every term
         check_models=("C6", "joint"),
         pins_model_terms=True,
+        heldout=_content_heldout,
     ),
 }
 
@@ -1555,13 +1586,18 @@ def manifest(run_dir: Path) -> dict:
 
 
 def heldout_tag(
-    n_folds: int, block_visits: int | None, penalties: str, models: Sequence[str] | None
+    n_folds: int,
+    block_visits: int | None,
+    penalties: str,
+    models: Sequence[str] | None,
+    family: str = "rate",
 ) -> str:
     """The name of a held-out comparison's settings (its folder and its
     status): the folds, the block, the penalties, and a digest of the models
-    in sorted order (the default models when None: every model a gain reads,
-    ``rate_series_comparison.compared_models``)."""
-    names = sorted(models or [spec.name for spec in rsc.compared_models()])
+    in sorted order (the default models when None: every model a gain of the
+    family reads, ``HeldoutFamily.compared_models``)."""
+    harness = FAMILIES[family].heldout()
+    names = sorted(models or [spec.name for spec in harness.compared_models()])
     block = "part" if block_visits is None else block_visits
     digest = hashlib.sha256(" ".join(names).encode()).hexdigest()[:8]
     return f"folds{n_folds}_block{block}_{penalties}_models{digest}"
@@ -1807,21 +1843,136 @@ def _block(text: str) -> int | None:
 
 
 def add_heldout_arguments(parser: argparse.ArgumentParser) -> None:
-    """The held-out comparison's settings (``rate_series_comparison``)."""
-    parser.add_argument("--n-folds", type=int, default=rsc.N_FOLDS)
+    """The held-out comparison's settings (``series_comparison``)."""
+    parser.add_argument("--n-folds", type=int, default=sc.N_FOLDS)
     parser.add_argument(
         "--block-visits",
         type=_block,
-        default=rsc.BLOCK_VISITS,
+        default=sc.BLOCK_VISITS,
         help="Visits per block of the folds (default 5); 'none': one part per fold.",
     )
-    parser.add_argument("--penalties", choices=list(rsc.PENALTIES), default="held")
+    parser.add_argument("--penalties", choices=list(sc.PENALTIES), default="held")
     parser.add_argument(
         "--models",
         nargs="*",
         default=None,
         help="Held-out models (default: every model a gain reads).",
     )
+
+
+def heldout_settings(
+    args: argparse.Namespace, family: str
+) -> tuple[sc.HeldoutSettings, list[str], str]:
+    """The held-out settings, the models, and the tag that names them, for a
+    family's run (``--models`` must name models a gain of the family
+    reads)."""
+    settings = sc.HeldoutSettings(
+        n_folds=args.n_folds, block_visits=args.block_visits, penalties=args.penalties
+    )
+    compared = [spec.name for spec in FAMILIES[family].heldout().compared_models()]
+    models = list(args.models or compared)
+    unknown = sorted(set(models) - set(compared))
+    if unknown:
+        raise SystemExit(f"models that no gain reads: {unknown}")
+    tag = heldout_tag(
+        settings.n_folds, settings.block_visits, settings.penalties, args.models, family
+    )
+    return settings, models, tag
+
+
+def heldout_full_fits(
+    plan: Plan, run_dir: Path, piece: Piece, cohort: Mapping, models: Sequence[str]
+) -> dict:
+    """Each model's full-data animal fit: the run's stored fit for a model of
+    the plan (its fit piece must be ok and unchanged, ``require_source``),
+    else fitted here on the same rows and settings (the drop-one and the
+    group's models)."""
+    family = FAMILIES[plan.family]
+    harness = family.heldout()
+    out = {}
+    for name in models:
+        path = fit_path(run_dir, piece.animal, piece.kind, name, "animal")
+        if name in plan.models and "animal" in plan.fit_bys:
+            require_source(run_dir, Piece("fit", piece.animal, piece.kind, name), path)
+            out[name] = family.load_fit(path)
+        else:
+            out[name] = harness.fit_full(
+                cohort,
+                harness.resolve(name),
+                KINDS[piece.kind],
+                plan.visit_settings("animal"),
+                table_sha256=input_hashes(plan),
+            )
+    return out
+
+
+def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``heldout`` piece of either family: one animal's, kind's and
+    unit's held-out scores (``series_comparison.heldout_scores`` on the
+    family's part), ``heldout/<settings>/<piece>.parquet``."""
+    harness = FAMILIES[plan.family].heldout()
+    settings, models, tag = heldout_settings(args, plan.family)
+    path = cohort_path(run_dir, piece.animal, piece.kind)
+    require_source(run_dir, Piece("cohort", piece.animal), path)
+    cohort = pd.read_pickle(path)["cohort"]
+    scores = sc.heldout_scores(
+        cohort,
+        family=harness,
+        models=[harness.resolve(m) for m in models],
+        kind=KINDS[piece.kind],
+        settings=plan.visit_settings(piece.fit_by),
+        heldout=settings,
+        full_fits=heldout_full_fits(plan, run_dir, piece, cohort, models),
+    )
+    path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
+    write_parquet(path, scores, plan)
+    provenance(plan, piece, path, {"heldout": settings.record(), "models": models})
+    return [path]
+
+
+def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``heldout_summary`` piece of either family: the scores of every
+    ``heldout`` piece read (``completeness``), the gains of the family's
+    comparisons whose two models were scored, their summary over animals and
+    their spread over days: ``heldout/<settings>/summary/``."""
+    harness = FAMILIES[plan.family].heldout()
+    settings, models, tag = heldout_settings(args, plan.family)
+    folder = Path(run_dir) / "heldout" / tag
+    read, complete = completeness(run_dir, plan, ("heldout",), args.allow_partial, tag)
+    scores = pd.concat(
+        [without_labels(pd.read_parquet(folder / f"{p.name}.parquet")) for p in read],
+        ignore_index=True,
+    )
+    present = set(scores["model"])
+    comparisons = [c for c in harness.comparisons if {c.model, c.against} <= present]
+    gains = sc.heldout_gains(scores, comparisons, harness.columns)
+    tables = {
+        "scores": scores,
+        "gains": gains,
+        "gain_summary": sc.gain_summary(
+            gains, harness.columns, n_draws=plan.n_draws, seed=plan.seed
+        ),
+    }
+    day = gains[gains["fit_by"] == "day"]
+    if len(day):
+        tables["day_spread"] = sc.day_spread(day)
+    outputs = []
+    for name, table in tables.items():
+        path = folder / "summary" / f"{name}.parquet"
+        write_parquet(path, table.assign(**complete["columns"]), plan)
+        provenance(
+            plan,
+            piece,
+            path,
+            {
+                "heldout": settings.record(),
+                "models": models,
+                "partial": complete["columns"]["partial"],
+                "pieces_not_read": complete["pieces_not_read"],
+            },
+        )
+        outputs.append(path)
+    return outputs
 
 
 def require_planned_models(plan: Plan) -> None:
@@ -1926,6 +2077,10 @@ __all__ = [
     "finished",
     "fit_path",
     "gathered",
+    "heldout_full_fits",
+    "heldout_piece",
+    "heldout_settings",
+    "heldout_summary_piece",
     "heldout_tag",
     "input_hashes",
     "load_tables",

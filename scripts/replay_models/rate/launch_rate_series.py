@@ -92,6 +92,8 @@ SCRIPTS: dict[str, dict[str, Path]] = {
         "fit": HERE.parent / "content" / "fit_content_series.py",
         "read": HERE.parent / "content" / "read_content_series.py",
         "summarize": HERE.parent / "content" / "read_content_series.py",
+        "heldout": HERE.parent / "content" / "assess_content_series.py",
+        "heldout_summary": HERE.parent / "content" / "assess_content_series.py",
         "checks": HERE.parent / "content" / "assess_content_series.py",
         "checks_summary": HERE.parent / "content" / "assess_content_series.py",
     },
@@ -286,7 +288,13 @@ def driver(args, plan: rs.Plan) -> str:
     ]
     for stage in args.stages:
         tag = (
-            rs.heldout_tag(args.n_folds, args.block_visits, args.penalties, args.models)
+            rs.heldout_tag(
+                args.n_folds,
+                args.block_visits,
+                args.penalties,
+                args.models,
+                plan.family,
+            )
             if stage.startswith("heldout")
             else ""
         )

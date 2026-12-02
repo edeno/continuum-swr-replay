@@ -150,8 +150,10 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     reads = rs.pieces(plan, "read")
     assert len(reads) == len(fits) * 2  # the animal and the day
     assert [p.name for p in rs.pieces(plan, "summarize")] == ["all"]
-    for stage in ("rates", "heldout", "checks"):
+    for stage in ("rates", "checks"):
         assert rs.pieces(plan, stage) == []  # no model checked (C6, joint)
+    # the held-out scores: one piece per animal, kind and unit of the fit
+    assert len(rs.pieces(plan, "heldout")) == 2 * 2 * 2
     with pytest.raises(SystemExit, match="models not in the content"):
         _plan(tmp_path, models=("B0",))
 
@@ -227,6 +229,8 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         "fit",
         "read",
         "summarize",
+        "heldout",
+        "heldout_summary",
         "checks",
         "checks_summary",
     }
@@ -375,6 +379,37 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
     dispersion = pd.read_parquet(run_dir / "checks" / "summary" / "dispersion.parquet")
     all_events = dispersion[dispersion["by"] == "all"]
     assert len(all_events) == 2 + 4  # two animal fits, four day fits
+
+
+def test_a_tiny_run_goes_from_the_plan_to_the_held_out_summary(simulated, tmp_path):
+    """Plan, cohort, fit, heldout and heldout_summary of two models: the
+    stored fits are the full-data fits; the shared stages write the scores
+    and the gains under the run folder, by settings."""
+    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C0", "C1"))
+    _run(run_dir, fit_script, "cohort", "fit")
+    common = ["--run-dir", str(run_dir), "--models", "C0", "C1", "--block-visits", "2"]
+    assess_script.main(["heldout", *common])
+    assess_script.main(["heldout_summary", *common])
+    manifest = rs.manifest(run_dir)["stages"]
+    tagged = [name for name in manifest if name.startswith("heldout") and "__" in name]
+    assert len(tagged) == 2
+    assert all(manifest[n]["ok"] == manifest[n]["planned"] for n in tagged)
+    assert manifest[tagged[0]]["planned"] + manifest[tagged[1]]["planned"] == 4 + 1
+    (folder,) = (run_dir / "heldout").iterdir()
+    assert folder.name == rs.heldout_tag(5, 2, "held", ["C0", "C1"], "content")
+    scores = pd.read_parquet(folder / "summary" / "scores.parquet")
+    assert set(scores["fit_by"]) == {"animal", "day"}
+    assert (
+        scores["n_events"] + scores["n_events_not_scored"]
+        == scores["n_events_held_out"]
+    ).all()
+    gains = pd.read_parquet(folder / "summary" / "gains.parquet")
+    assert list(gains["comparison"].unique()) == ["C1 against C0"]
+    assert set(gains["animal"]) == {"chimi", "j16"}
+    summary = pd.read_parquet(folder / "summary" / "gain_summary.parquet")
+    assert set(summary["fit_by"]) == {"animal", "day"}
+    assert not summary["partial"].any()
+    assert (folder / "summary" / "day_spread.parquet").exists()
 
 
 def test_the_checks_refuse_a_fit_that_is_not_ok(simulated, tmp_path):
