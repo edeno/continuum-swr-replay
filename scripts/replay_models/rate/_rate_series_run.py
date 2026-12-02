@@ -316,6 +316,11 @@ class Family:
     check_models : tuple of str or None
         The models the ``checks`` stage checks, among the plan's; None for
         every model of the plan.
+    pins_model_terms : bool
+        Whether a plan records each planned model's terms
+        (``Plan.model_terms``) and every stage refuses a plan whose models
+        are not the table's now (:func:`require_planned_models`): a name the
+        table no longer has, or a name whose terms changed.
     """
 
     name: str
@@ -329,6 +334,7 @@ class Family:
     response_help: str
     settings: tuple[str, ...]
     check_models: tuple[str, ...] | None = None
+    pins_model_terms: bool = False
 
 
 def _content_models() -> Mapping:
@@ -385,7 +391,8 @@ FAMILIES: dict[str, Family] = {
         "(content_series_simulation)",
         ("weak_prior_sd", "axis_constant_s"),
         # the base and the model with every term
-        check_models=("C5", "joint"),
+        check_models=("C6", "joint"),
+        pins_model_terms=True,
     ),
 }
 
@@ -436,6 +443,9 @@ class Plan:
         (:func:`analyzed_sessions`).
     family : str
         The series (:data:`FAMILIES`): its stages, models and scenarios.
+    model_terms : dict of str to list of str
+        Each planned model's terms when the plan was written, for a family
+        that pins them (``Family.pins_model_terms``); empty otherwise.
     """
 
     run_id: str
@@ -454,6 +464,7 @@ class Plan:
     created_at: str = ""
     not_analyzed: dict = field(default_factory=dict)
     family: str = "rate"
+    model_terms: dict = field(default_factory=dict)
 
     @property
     def animals(self) -> list[str]:
@@ -1681,6 +1692,9 @@ def make_plan(
         code=code,
         created_at=datetime.now(UTC).isoformat(),
         family=family,
+        model_terms={m: list(table[m].terms) for m in args.models}
+        if FAMILIES[family].pins_model_terms
+        else {},
     )
     run_dir = run_folder(args.run_id, args.response, args.output_root, family)
     write_plan(run_dir, plan)
@@ -1806,6 +1820,46 @@ def add_heldout_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def require_planned_models(plan: Plan) -> None:
+    """Refuse a plan of a family that pins its models' terms
+    (``Family.pins_model_terms``) whose models are not the table's now: a
+    model the table no longer has, a model whose terms changed since the plan
+    was written, or a plan written before the terms were recorded. A new plan
+    is a new run.
+
+    Raises
+    ------
+    SystemExit
+        Naming the models and what changed.
+    """
+    spec = FAMILIES[plan.family]
+    if not spec.pins_model_terms:
+        return
+    table = spec.models()
+    unknown = sorted(set(plan.models) - set(table))
+    if unknown:
+        raise SystemExit(
+            f"the plan names models the {plan.family} series no longer has: "
+            f"{unknown}; plan a new run"
+        )
+    if not plan.model_terms:
+        raise SystemExit(
+            f"the plan of this {plan.family} run records no model terms: it was "
+            "written before the models' steps were renamed (C4 is now "
+            "s(t_arr, by = rew:cur)); plan a new run"
+        )
+    changed = sorted(
+        m
+        for m in plan.models
+        if list(plan.model_terms.get(m, [])) != list(table[m].terms)
+    )
+    if changed:
+        raise SystemExit(
+            f"the terms of the planned models {changed} differ from the "
+            f"{plan.family} series' table now; plan a new run"
+        )
+
+
 def start_stage(args: argparse.Namespace, family: str) -> Plan:
     """Read the plan, refuse a run of another family than the calling
     script's (``family``) and the real response without the flag, and set
@@ -1823,6 +1877,7 @@ def start_stage(args: argparse.Namespace, family: str) -> Plan:
             f"{family} series"
         )
     require_response_allowed(plan.parsed_response, args.allow_real_response)
+    require_planned_models(plan)
     require_code(plan, code_state())
     setup_device(args.device, args.gpu, args.mem_fraction, args.workers_per_gpu)
     return plan

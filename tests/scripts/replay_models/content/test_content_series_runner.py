@@ -83,7 +83,7 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     assert len(reads) == len(fits) * 2  # the animal and the day
     assert [p.name for p in rs.pieces(plan, "summarize")] == ["all"]
     for stage in ("rates", "heldout", "checks"):
-        assert rs.pieces(plan, stage) == []  # no model checked (C5, joint)
+        assert rs.pieces(plan, stage) == []  # no model checked (C6, joint)
     with pytest.raises(SystemExit, match="models not in the content"):
         _plan(tmp_path, models=("B0",))
 
@@ -280,19 +280,19 @@ def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
 
 
 def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_path):
-    run_dir = _plan(tmp_path, models=("C1", "C5", "joint"))
+    run_dir = _plan(tmp_path, models=("C1", "C6", "joint"))
     plan = rs.read_plan(run_dir)
     checks = {(p.model, p.fit_by) for p in rs.pieces(plan, "checks")}
-    assert checks == {(m, f) for m in ("C5", "joint") for f in ("animal", "day")}
+    assert checks == {(m, f) for m in ("C6", "joint") for f in ("animal", "day")}
     assert len(rs.pieces(plan, "checks")) == 2 * 2 * 2 * 2  # animals, kinds
     assert [p.name for p in rs.pieces(plan, "checks_summary")] == ["all"]
 
 
 def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path):
-    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C5",))
+    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
     _run(run_dir, fit_script, "cohort", "fit")
     _run(run_dir, assess_script, "checks", "checks_summary")
-    piece = run_dir / "checks" / "chimi__no_swr__C5__animal"
+    piece = run_dir / "checks" / "chimi__no_swr__C6__animal"
     for name in assess_script.TABLES:
         table = pd.read_parquet(piece / f"{name}.parquet")
         assert set(table["run_id"]) == {"t"}
@@ -310,11 +310,83 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
 
 
 def test_the_checks_refuse_a_fit_that_is_not_ok(simulated, tmp_path):
-    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C5",))
+    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
     _run(run_dir, fit_script, "cohort")
     with pytest.raises(SystemExit):
         assess_script.main(["checks", "--run-dir", str(run_dir)])
     status = json.loads(
-        (run_dir / "pieces" / "checks" / "chimi__no_swr__C5__animal.json").read_text()
+        (run_dir / "pieces" / "checks" / "chimi__no_swr__C6__animal.json").read_text()
     )
     assert status["status"] == "failed"
+
+
+def test_a_tiny_every_effect_run_reads_the_reward_effect_end_to_end(
+    simulated, tmp_path
+):
+    """The gate of the reward-effect step (C4): plan, cohort, fit, read,
+    summarize, checks, checks_summary with every effect planted."""
+    run_dir = _plan(
+        tmp_path,
+        "--kinds",
+        "no_swr",
+        "--animals",
+        "chimi",
+        response="simulated:every_effect:4",
+        models=("C3", "C4", "C6"),
+    )
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read", "summarize")
+    _run(run_dir, assess_script, "checks", "checks_summary")
+    readings = run_dir / "readings" / "chimi__no_swr__C4__animal"
+    curves = pd.read_parquet(readings / "reward_effect_curves.parquet")
+    assert curves["time_since_arrival_s"].is_monotonic_increasing
+    assert "events_rewarded_after_pump" in curves and "events_omission" in curves
+    assert (curves["why_no_value"] == "").all()
+    values = pd.read_parquet(readings / "values.parquet")
+    at_events = values[values["estimand_id"] == "rew_at_event_times"]
+    assert len(at_events) == 2  # the two scales
+    assert (at_events["why_no_value"] == "").all()
+    assert at_events["se"].gt(0).all()
+    # C3 has no reward-effect curve and no value at the events' times
+    c3 = run_dir / "readings" / "chimi__no_swr__C3__animal"
+    assert not (c3 / "reward_effect_curves.parquet").exists()
+    c3_values = pd.read_parquet(c3 / "values.parquet")
+    assert "rew_at_event_times" not in set(c3_values["estimand_id"])
+    assert "rew:cur" in set(c3_values["estimand_id"])
+    summaries = run_dir / "summaries"
+    over = pd.read_parquet(
+        summaries / "reward_effect_curves__over_animals__animal.parquet"
+    )
+    assert set(over["model"]) == {"C4", "C6"}
+    truth = pd.read_parquet(rs.truth_path(run_dir, "chimi"))
+    assert {"reward_effect_curves"} <= set(truth["reading"])
+    assert "rew_at_event_times" in set(truth["name"])
+    cells = pd.read_parquet(run_dir / "checks" / "summary" / "cells.parquet")
+    axis = cells[cells["axis"] == cs.REWARD_AXIS]
+    assert len(axis) and axis["in_model"].all()  # C6 is checked, and has it
+
+
+def test_a_content_plan_without_its_models_terms_is_refused(simulated, tmp_path):
+    run_dir = _plan(tmp_path, models=("C1", "C4"))
+    path = rs.plan_path(run_dir)
+    record = json.loads(path.read_text())
+    assert record["model_terms"]["C4"] == list(cs.MODELS["C4"].terms)
+    # a plan written before the steps were renamed records no terms
+    del record["model_terms"]
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    with pytest.raises(SystemExit, match="records no model terms"):
+        fit_script.main(["cohort", "--run-dir", str(run_dir)])
+    # a planned model whose terms changed
+    record["model_terms"] = {
+        "C1": list(cs.MODELS["C1"].terms),
+        "C4": list(cs.MODELS["C5"].terms[:-2]) + ["s(t_leave, by = cur)"],
+    }
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    with pytest.raises(SystemExit, match=r"terms of the planned models \['C4'\]"):
+        read_script.main(["read", "--run-dir", str(run_dir)])
+    # a model the table no longer has
+    record["models"] = ["C1", "C9"]
+    path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+    with pytest.raises(SystemExit, match="no longer has"):
+        assess_script.main(["checks", "--run-dir", str(run_dir)])
+    assert not (run_dir / "pieces").exists()

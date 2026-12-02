@@ -9,9 +9,13 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   (``readings/<piece>/<table>.parquet``): ``units`` (each unit's fit, as the
   rate series' ``units`` table), ``values`` (``unit_estimands`` of every
   simple coefficient the model has, on every scale of ``SCALES``; a role level
-  of an animal's fit is the mean of its day copies, with ``copies_left_out``),
+  of an animal's fit is the mean of its day copies, with ``copies_left_out``;
+  the reward effect at the times the unit's events start,
+  ``REWARD_AT_EVENT_TIMES``, read from the cohort rows),
   ``day_levels`` (each day's copy of the role levels, for a model with them),
-  and each curve table the model has: ``clock_curves``, ``drift_curves``,
+  and each curve table the model has: ``clock_curves``,
+  ``reward_effect_curves`` (``rew:cur`` plus the reward-effect curve, from
+  C4 on), ``drift_curves``,
   ``lag_curves``, ``familiarity_curves``, ``recency_curves``,
   ``count_effect_curves_<count>``. Every
   table has ``why_no_value``.
@@ -56,6 +60,7 @@ STAGES = ("read", "summarize")
 #: function of the fit that makes it).
 CURVE_TABLES = {
     "clock_curves": ((cs.ARRIVAL_KEY, cs.LEAVING_KEY), css.clock_curves),
+    "reward_effect_curves": ((cs.REWARD_EFFECT_KEY,), css.reward_effect_curves),
     "drift_curves": ((cs.DRIFT_KEY,), css.drift_curves),
     "lag_curves": ((cs.HISTORY_KEY,), css.lag_curves),
     "familiarity_curves": ((cs.FAMILIARITY_KEY,), css.familiarity_curves),
@@ -75,12 +80,15 @@ CURVE_TABLES = {
 }
 
 
-def reading_tables(fit: cs.ContentSeriesFit, seed: int) -> dict[str, pd.DataFrame]:
-    """Every unit table of one fit (module docstring), by name."""
+def reading_tables(
+    fit: cs.ContentSeriesFit, seed: int, cohort: dict[tuple, pd.DataFrame]
+) -> dict[str, pd.DataFrame]:
+    """Every unit table of one fit (module docstring), by name; ``cohort``:
+    the rows of the fit's kind it was made from (session key -> rows)."""
     terms = set(fit.spec.terms)
     out = {"units": rs.units_table(fit)}
     values = [
-        css.unit_estimands(fit, estimand, scale=scale)
+        css.unit_estimands(fit, estimand, scale=scale, cohort=cohort)
         for estimand, (_, _, key) in css.ESTIMANDS.items()
         if key in terms
         for scale in css.SCALES
@@ -103,9 +111,12 @@ def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path
         run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
     fit = pd.read_pickle(path)
+    rows = rs.cohort_path(run_dir, piece.animal, piece.kind)
+    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), rows)
+    cohort = pd.read_pickle(rows)["cohort"]
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
-    for name, table in reading_tables(fit, plan.seed).items():
+    for name, table in reading_tables(fit, plan.seed, cohort).items():
         out = folder / f"{name}.parquet"
         rs.write_parquet(out, table, plan)
         rs.provenance(plan, piece, out)

@@ -10,7 +10,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   (``units``: each unit's fit and its calibration summary; ``cells``: observed
   against predicted share by covariate cell; ``calibration``; ``dispersion``;
   ``event_dependence``; ``arm_pairs``, ``arm_classes``). The models checked are
-  the plan's among the family's (``_rate_series_run.FAMILIES``: the base C5
+  the plan's among the family's (``_rate_series_run.FAMILIES``: the base C6
   and the joint model).
 - ``checks_summary``: every piece's checks in one table each:
   ``checks/summary/`` (``_rate_series_run.summarize_checks``).

@@ -165,7 +165,7 @@ def main() -> None:
             drawn, model=args.model, kind=args.kind, settings=settings
         )
         fit_s = time.time() - t0
-        tables = reading_tables(fit, args.seed)
+        tables = reading_tables(fit, args.seed, drawn)
         values, curves = compare(tables, truth, variant)
         kind = args.kind.replace(" ", "_")
         stem = f"{args.animal}_{kind}_{scenario}_{args.model}_seed{args.seed}"

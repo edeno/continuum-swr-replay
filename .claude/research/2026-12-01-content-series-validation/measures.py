@@ -6,14 +6,17 @@ stored beside the run (``truth/<animal>.parquet``) and summarized.
 
 Per scenario, model, kind, unit of the fit and reading (in ``--out``):
 
-- ``values.csv``: each value (estimand and scale) and each day level:
+- ``values.csv``: each value (estimand and scale, ``rew_at_event_times``
+  among them) and each day level:
   ``n_units``, ``n_data_sets``, the mean of estimate less truth over the
   data sets (each data set's mean over its units) and its SE over the data
   sets, the mean estimate and the mean truth, ``coverage`` (how often the
   95 % interval, estimate +/- 1.96 SE, holds the truth, over every unit of
   every data set), and, for a reading whose truth is zero, ``excludes_zero``
   (how often that interval excludes zero).
-- ``curves.csv``: each curve (table and name): ``n_units``, the mean over
+- ``curves.csv``: each curve (table and name; the reward effect on the
+  current arm, ``reward_effect_curves``, has data at a point where its cell
+  holds rows with ``rew:cur`` 1): ``n_units``, the mean over
   the points with data of estimate less truth (mean and SE over the data
   sets), ``point_coverage`` (the share of points with data whose
   simultaneous band holds the truth) and ``curve_coverage`` (the share of
@@ -49,6 +52,11 @@ import pandas as pd
 #: that names the curve in the truth, or a fixed name).
 CURVES = {
     "clock_curves": ("clock_curves", "point", "axis"),
+    "reward_effect_curves": (
+        "reward_effect_curves",
+        "time_since_arrival_s",
+        "time_since_visit_start_s",
+    ),
     "drift_curves": ("drift_curves", "point", "visit_index"),
     "lag_curves": ("lag_curves", "lag", "lag"),
     "familiarity_curves": ("familiarity_curves", "lag", "lag"),
@@ -125,6 +133,9 @@ def read_run(run: Path) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
             planted = of[of["reading"] == reading][[*UNIT, "name", "point", "truth"]]
             planted = planted.rename(columns={"name": "curve", "point": "at"})
             t["at"] = t[point].astype(float)
+            if name == "reward_effect_curves":
+                # a point has data where rewarded rows (rew:cur 1) are
+                t["events"] = t["events_rewarded_after_pump"]
             t = t.merge(planted, on=[*UNIT, "curve", "at"], how="left")
             curves.append(t.assign(table=name, model=model))
     info = {"run": str(run), "scenario": scenario, "seed": int(seed)}
