@@ -31,6 +31,7 @@ from continuum_swr_replay.analysis.regression.reml import (
 )
 from continuum_swr_replay.analysis.regression.sessions import (
     NOT_FITTED,
+    DesignNotIdentified,
     UnitNotFitted,
     fit_sessions,
     fit_units,
@@ -41,6 +42,7 @@ from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
     SMALLEST_COLUMN_SIZE,
     Category,
+    ColumnsTooSmall,
     Offset,
     Slope,
     Smooth,
@@ -339,6 +341,60 @@ def test_a_design_not_identified_at_the_first_fit_names_the_session(
         ValueError, match=r"session sim/20260000/02_r1: .*not identified"
     ):
         _fit(design, sessions, Poisson(), response="count", unit="well_visit_id")
+
+
+def test_a_design_not_identified_names_its_unit(rate_sessions) -> None:
+    """The refusal is a ``DesignNotIdentified`` carrying the unit's key, so
+    the held-out loop can set that unit aside in a fold."""
+    sessions = {k: r.assign(x_copy=r["x"]) for k, r in rate_sessions.items()}
+    key = next(iter(sessions))
+
+    def builder(own):
+        pooled = pd.concat(list(own.values()), ignore_index=True)
+        return build_design(
+            [Slope("x", "none"), Slope("x_copy", "none"), Offset("exposure")],
+            pooled,
+            intercept=True,
+        )
+
+    with pytest.raises(DesignNotIdentified, match="not identified") as error:
+        fit_units(
+            builder,
+            {key: sessions[key]},
+            Poisson(),
+            model="test",
+            kind="SWR",
+            response="count",
+            unit="well_visit_id",
+            table_sha256={"t": "0"},
+            fit_by="session",
+        )
+    assert error.value.unit == tuple(key)
+
+
+def test_a_unit_whose_design_has_a_column_too_small_is_named() -> None:
+    """A builder's ``ColumnsTooSmall`` leaves ``fit_units`` with the unit's
+    key (a full fit still raises)."""
+    sessions = _two_animal_clock_sessions()
+
+    def builder(own):
+        if next(iter(own))[0] == "b":
+            raise ColumnsTooSmall("columns whose largest absolute value is below")
+        return _builder(own)
+
+    with pytest.raises(ColumnsTooSmall) as error:
+        fit_units(
+            builder,
+            sessions,
+            Poisson(),
+            model="test",
+            kind="SWR",
+            response="y",
+            unit="unit",
+            table_sha256={"t": "0"},
+            fit_by="animal",
+        )
+    assert error.value.unit == ("b",)
 
 
 def test_missing_rows_are_dropped_and_counted(rate_sessions) -> None:

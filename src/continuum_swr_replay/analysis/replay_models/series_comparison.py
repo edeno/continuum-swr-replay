@@ -25,8 +25,9 @@ What is shared:
   model is fitted on the training rows (:func:`fold_fit`: the curves'
   penalties held at the full-data animal fit's, or chosen again by REML)
   and each unit's fit scores its sessions' held-out rows (a unit whose
-  training fit fails numerically is not scored in that fold, with the
-  fitter's message, :data:`TRAINING_FIT_FAILED`); all the models
+  training fit is refused, :data:`FOLD_FIT_REFUSALS`, is not scored in that
+  fold, with the fitter's message, :data:`TRAINING_FIT_FAILED`); all the
+  models
   are trained and scored on the rows every compared model reads (the
   others are counted);
 - the gains (:func:`heldout_gains`): a session-fold has a gain when both
@@ -59,9 +60,11 @@ from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import (
     PENALTY_RULES,
+    DesignNotIdentified,
     NumericalFitFailure,
     held_from,
 )
+from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
@@ -69,6 +72,7 @@ from . import series_form as sf
 
 __all__ = [
     "BLOCK_VISITS",
+    "FOLD_FIT_REFUSALS",
     "GAIN_NOT_FINITE",
     "N_FOLDS",
     "NOT_SCORED",
@@ -772,6 +776,17 @@ def heldout_scores(
     return pd.DataFrame(out)
 
 
+#: How the fitter refuses one unit's fit, each naming the unit: its design is
+#: not identified, its pooled design has a column below
+#: ``SMALLEST_COLUMN_SIZE``, or its first fit fails numerically. In a fold
+#: (:func:`heldout_scores`) that unit is not scored; a full-data fit raises.
+FOLD_FIT_REFUSALS: tuple[type[ValueError], ...] = (
+    NumericalFitFailure,
+    DesignNotIdentified,
+    ColumnsTooSmall,
+)
+
+
 def _fold_fit_or_failed(
     train: Mapping[SessionKey, Any],
     spec: Model,
@@ -781,14 +796,16 @@ def _fold_fit_or_failed(
     full_fit: Any,
     family: HeldoutFamily,
 ) -> tuple[Any, dict[tuple[str, ...], str]]:
-    """:func:`fold_fit`, less the units whose fit fails numerically.
+    """:func:`fold_fit`, less the units whose fit the fitter refuses.
 
-    When the fitter raises :class:`NumericalFitFailure` for a unit, that
+    When the fitter raises one of :data:`FOLD_FIT_REFUSALS` for a unit, that
     unit's sessions leave the training rows and the others are fitted again
     (``family.prepare`` on them). A unit's fit reads only its own rows when
     its penalties are held, so the other units' fits are those without the
-    failure; where the training fit at the animal is made first (a day under
-    ``"reml"`` penalties), it is made again without the failed unit's rows.
+    failure. Under ``"reml"`` penalties at a day the animal's training fit is
+    made first, on every day's training rows: it is made again without the
+    failed day's rows, so the other days' fits hold its new values. A
+    refusal that names no unit, or a unit with no training session, raises.
 
     Returns
     -------
@@ -802,7 +819,7 @@ def _fold_fit_or_failed(
     while train:
         try:
             fit = fold_fit(train, spec, kind, settings, penalties, full_fit, family)
-        except NumericalFitFailure as error:
+        except FOLD_FIT_REFUSALS as error:
             unit = error.unit
             out = [key for key in train if unit and key[: len(unit)] == unit]
             if not out:
@@ -904,8 +921,8 @@ def _unit_parts(unit: str) -> dict[str, str]:
 NOT_SCORED = "not scored"
 TERM_NOT_FITTED = "own term not in the fit"
 SHARED_TERM_DIFFERS = "shared term in one fit only"
-#: The fit of the training rows of the unit failed numerically
-#: (:class:`NumericalFitFailure`): the score's reason starts with it, the
+#: The fit of the training rows of the unit was refused
+#: (:data:`FOLD_FIT_REFUSALS`): the score's reason starts with it, the
 #: fitter's message after it. A family that lists it in
 #: :attr:`GainColumns.no_gain_kinds` counts such a session-fold under it;
 #: another counts it under :data:`NOT_SCORED`, the message kept.

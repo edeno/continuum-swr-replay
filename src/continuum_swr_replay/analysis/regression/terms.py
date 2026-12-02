@@ -181,6 +181,7 @@ from .reml import PenaltyBlock
 __all__ = [
     "INTERCEPT",
     "SMALLEST_COLUMN_SIZE",
+    "ColumnsTooSmall",
     "SessionKey",
     "Category",
     "Design",
@@ -2100,11 +2101,27 @@ class Design:
         return _column_sizes(X)
 
 
+class ColumnsTooSmall(ValueError):
+    """The pooled design check refused terms below ``SMALLEST_COLUMN_SIZE``
+    (:func:`build_design`).
+
+    Attributes
+    ----------
+    unit : tuple of str
+        The key of the unit whose design it is (``FitRecord.unit_key``);
+        empty unless ``sessions.fit_units`` names it.
+    """
+
+    def __init__(self, message: str, unit: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.unit = tuple(unit)
+
+
 def _refuse_small(small: dict[str, float]) -> None:
     """Refuse the terms of the pooled design check, naming each."""
     if small:
         named = ", ".join(f"{name} ({size:.2g})" for name, size in small.items())
-        raise ValueError(
+        raise ColumnsTooSmall(
             "columns whose largest absolute value is below SMALLEST_COLUMN_SIZE = "
             f"{SMALLEST_COLUMN_SIZE:g}: {named}; the fit would end at the "
             "step limit: rescale them"

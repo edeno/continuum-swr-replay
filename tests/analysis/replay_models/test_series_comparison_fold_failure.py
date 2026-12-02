@@ -1,10 +1,11 @@
-"""A training fold's fit that fails numerically for one unit is recorded, not
-fatal: that unit, model and fold is not scored, with the reason, and the
-other units, models and folds are scored as without the failure.
+"""A training fold's fit that the fitter refuses for one unit (a numerical
+failure, a design not identified, a column too small) is recorded, not fatal:
+that unit, model and fold is not scored, with the reason, and the other units,
+models and folds are scored as without the failure. A full-data fit still
+raises.
 
-The failure is forced through the family's ``fit`` (a stub that raises the
-fitter's :class:`NumericalFitFailure` for one unit and fold), not left to a
-numerical accident.
+The refusal is forced through the family's ``fit`` (a stub that raises the
+fitter's class for one unit and fold), not left to a numerical accident.
 """
 
 from __future__ import annotations
@@ -15,7 +16,11 @@ import json
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.regression.sessions import NumericalFitFailure
+from continuum_swr_replay.analysis.regression.sessions import (
+    DesignNotIdentified,
+    NumericalFitFailure,
+)
+from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.content import (
@@ -45,11 +50,15 @@ def _message(unit: tuple[str, ...]) -> str:
 
 
 def _failing(
-    family: sc.HeldoutFamily, model: str, unit: tuple[str, ...], folds: set[int]
+    family: sc.HeldoutFamily,
+    model: str,
+    unit: tuple[str, ...],
+    folds: set[int],
+    refusal: type[ValueError] = NumericalFitFailure,
 ) -> sc.HeldoutFamily:
-    """``family`` whose fit of ``model`` raises the fitter's numerical failure
-    for ``unit`` in the folds ``folds`` (counted by the fits of ``model``
-    whose training rows hold the unit, one per fold in the loop's order)."""
+    """``family`` whose fit of ``model`` raises ``refusal`` for ``unit`` in
+    the folds ``folds`` (counted by the fits of ``model`` whose training rows
+    hold the unit, one per fold in the loop's order)."""
     calls = {"n": 0}
 
     def fit(train, spec, kind, settings, animal_fit):
@@ -57,7 +66,7 @@ def _failing(
             fold = calls["n"]
             calls["n"] += 1
             if fold in folds:
-                raise NumericalFitFailure(_message(unit), unit=unit)
+                raise refusal(_message(unit), unit=unit)
         return family.fit(train, spec, kind, settings, animal_fit)
 
     return dataclasses.replace(family, fit=fit)
@@ -92,9 +101,22 @@ def _rate_scores(cohort: dict, family: sc.HeldoutFamily) -> pd.DataFrame:
     )
 
 
-def test_a_failed_training_fit_is_not_scored_and_the_rest_is_unchanged(rate_cohort):
-    plain = _rate_scores(rate_cohort, rc.RATE)
-    failing = _rate_scores(rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}))
+@pytest.fixture(scope="module")
+def rate_plain(rate_cohort) -> pd.DataFrame:
+    return _rate_scores(rate_cohort, rc.RATE)
+
+
+@pytest.mark.parametrize(
+    "refusal", [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall]
+)
+def test_a_refused_training_fit_is_not_scored_and_the_rest_is_unchanged(
+    rate_cohort, rate_plain, refusal
+):
+    assert refusal in sc.FOLD_FIT_REFUSALS
+    plain = rate_plain
+    failing = _rate_scores(
+        rate_cohort, _failing(rc.RATE, "B1", FAILING_DAY, {2}, refusal)
+    )
     hit = (
         (failing["model"] == "B1")
         & (failing["fold"] == 2)
@@ -179,3 +201,29 @@ def test_an_error_other_than_the_numerical_failure_still_raises(rate_cohort):
 
     with pytest.raises(ValueError, match="some other error"):
         _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit=fit))
+
+
+def test_a_refusal_naming_no_unit_still_raises(rate_cohort):
+    def fit(train, spec, kind, settings, animal_fit):
+        raise ColumnsTooSmall("a pooled design built before the units")
+
+    with pytest.raises(ColumnsTooSmall):
+        _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit=fit))
+
+
+@pytest.mark.parametrize(
+    "refusal", [NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall]
+)
+def test_a_full_data_fit_that_is_refused_still_raises(rate_cohort, refusal):
+    def fit_full(cohort, spec, kind, settings, table_sha256=None):
+        raise refusal(_message(FAILING_DAY), unit=FAILING_DAY)
+
+    family = dataclasses.replace(rc.RATE, fit_full=fit_full)
+    with pytest.raises(refusal):
+        sc.heldout_scores(
+            rate_cohort,
+            family=family,
+            models=[vr.MODELS["B0"]],
+            kind="SWR",
+            settings=DAY,
+        )
