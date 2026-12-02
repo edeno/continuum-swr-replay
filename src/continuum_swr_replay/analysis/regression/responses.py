@@ -117,6 +117,7 @@ __all__ = [
     "PooledResponseFit",
     "ResponseFits",
     "fit_responses",
+    "grid_responses",
     "select_response_penalties",
 ]
 
@@ -256,6 +257,10 @@ class PooledResponseFit:
         first response that failed there.
     n_outer_steps : int
         Newton steps on the log penalties.
+    grid_responses : np.ndarray of int, shape (g,)
+        The responses whose pooled score chose the grid point the search
+        started from (``grid_subset``): all of ``in_choice`` unless a subset
+        was asked for; empty from a start.
     """
 
     rho: np.ndarray
@@ -271,6 +276,7 @@ class PooledResponseFit:
     n_grid_points: int
     grid_failures: dict[str, int]
     n_outer_steps: int
+    grid_responses: np.ndarray
 
 
 # ---------------------------------------------------------------------------
@@ -1213,6 +1219,34 @@ class _ResponseEvaluator:
         return f"response {index}"
 
 
+def grid_responses(Y: Any, indices: np.ndarray, n: int) -> np.ndarray:
+    """``n`` of the responses ``indices`` spread over their totals: the
+    positions (in ``indices``) of the responses at ``n`` evenly spaced ranks
+    of the totals ``Y[b].sum()`` (ties by position), from the lowest to the
+    highest, in increasing position.
+
+    Parameters
+    ----------
+    Y : array, shape (B, n_rows)
+    indices : np.ndarray of int, shape (k,)
+    n : int
+        At least 1; all of ``indices`` when ``n >= k``.
+
+    Returns
+    -------
+    np.ndarray of int, shape (min(n, k),)
+    """
+    if n < 1:
+        raise ValueError(f"grid_subset {n} is below 1")
+    k = indices.size
+    if n >= k:
+        return np.arange(k)
+    totals = np.array([float(np.sum(Y[b], dtype=float)) for b in indices.tolist()])
+    order = np.argsort(totals, kind="stable")
+    ranks = np.round(np.linspace(0, k - 1, n)).astype(int)
+    return np.sort(order[ranks])
+
+
 def _screen(
     responses: _Responses, reference: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -1271,6 +1305,7 @@ def select_response_penalties(
     response_chunk: int | None = None,
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
+    grid_subset: int | None = None,
 ) -> PooledResponseFit:
     """One log penalty per block, shared by the responses, by REML pooled over
     them; each response keeps its own coefficients.
@@ -1299,6 +1334,13 @@ def select_response_penalties(
         Block index -> its fixed log penalty; at least one block stays free.
     start : sequence of float, length m, optional
         Where the screen and Newton start, without the grid.
+    grid_subset : int, optional
+        Without a start, evaluate the grid on at most this many of the
+        responses in the choice (:func:`grid_responses`: spread over their
+        totals), then run the Newton search over every response in the
+        choice from the grid's best point; the log penalties found are the
+        pooled optimum over all of them (Newton's stopping rule), reached
+        from another start. None: the grid over every response.
 
     Returns
     -------
@@ -1331,8 +1373,17 @@ def select_response_penalties(
     evaluate = _HeldEvaluator(
         _ResponseEvaluator(responses, kept, free), reference, free
     )
+    on_grid = np.zeros(0, dtype=int)
     if start is None:
-        rho0, n_points, failures = _grid_start(evaluate, free.size)
+        on_grid = kept
+        if grid_subset is not None and grid_subset < kept.size:
+            on_grid = kept[grid_responses(Y, kept, grid_subset)]
+        grid = evaluate
+        if on_grid.size < kept.size:
+            grid = _HeldEvaluator(
+                _ResponseEvaluator(responses, on_grid, free), reference, free
+            )
+        rho0, n_points, failures = _grid_start(grid, free.size)
     else:
         rho0, n_points, failures = reference[free], 0, Counter()
     rho, pooled, start_score, n_steps = _search(evaluate, rho0)
@@ -1365,4 +1416,5 @@ def select_response_penalties(
         n_grid_points=n_points,
         grid_failures=_by_status(failures),
         n_outer_steps=n_steps,
+        grid_responses=on_grid,
     )

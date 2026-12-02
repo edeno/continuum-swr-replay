@@ -549,3 +549,25 @@ def test_the_newton_rules_are_read_at_the_call(monkeypatch):
         n_own=N_OWN,
     )
     assert all(f.n_iter <= 2 for f in fits.fits)
+
+
+def test_a_grid_on_a_subset_ends_at_the_pooled_optimum():
+    X, Y, offset, blocks, Z = _day(22, n_responses=8)
+    kw = {"own_block": _own(Z), "n_own": N_OWN, "response_chunk": 3}
+    full = select_response_penalties(Poisson(), X, Y, offset, blocks, **kw)
+    subset = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, **kw, grid_subset=3
+    )
+    totals = Y.sum(axis=1)
+    # the lowest, a middle and the highest total
+    assert subset.grid_responses.size == 3
+    assert totals[subset.grid_responses].min() == totals.min()
+    assert totals[subset.grid_responses].max() == totals.max()
+    np.testing.assert_array_equal(full.grid_responses, np.arange(8))
+    np.testing.assert_allclose(subset.rho, full.rho, rtol=0, atol=1e-6)
+    np.testing.assert_array_equal(subset.in_choice, full.in_choice)
+    scale = np.abs(full.responses.beta).max()
+    np.testing.assert_allclose(
+        subset.responses.beta, full.responses.beta, rtol=0, atol=1e-7 * scale
+    )
+    assert subset.score == pytest.approx(full.score, rel=1e-10)

@@ -435,6 +435,27 @@ def test_a_silent_cell_is_kept_with_its_status_and_does_not_break_the_day():
     assert ms.OWN_ZERO in fit.why_no_value(2)
 
 
+def test_a_parent_start_and_a_grid_on_a_subset_end_at_the_grids_optimum():
+    f = md.bump(0.05, 0.04, 0.8)
+    day = _planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=8)
+    prepared = ms.prepare_day(day)
+    parent = ms.fit_day("Q-lfp on B0", prepared, grid_subset=None)
+    grid = ms.fit_day("Q-control on B0", prepared, grid_subset=None)
+    started = ms.fit_day("Q-control on B0", prepared, parent=parent)
+    subset = ms.fit_day("Q-control on B0", prepared, grid_subset=3)
+    assert (grid.search, started.search, subset.search) == (
+        "grid",
+        "parent start",
+        "grid on a subset",
+    )
+    assert subset.grid_cells.size == 3 and grid.grid_cells.size == 8
+    for other in (started, subset):
+        np.testing.assert_allclose(other.rho, grid.rho, rtol=0, atol=1e-5)
+        np.testing.assert_allclose(
+            other.beta, grid.beta, rtol=0, atol=1e-6 * np.abs(grid.beta).max()
+        )
+
+
 def test_an_epoch_with_too_few_visits_leaves_every_model_of_the_day():
     day = md.day_rows(0, n_visits=8)
     rows = day.rows
