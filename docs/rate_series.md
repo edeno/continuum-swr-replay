@@ -423,7 +423,7 @@ the one that gives the drop on the present rows, with their outputs, are in
 ## The visit covariates
 
 Value, uncertainty, the trials since the rule change and the visits since the patch entry are one value
-per well visit (`analysis/replay_models/rate/visit_covariates.py`), joined to the bins one to one by the
+per well visit (`analysis/replay_models/visit_covariates.py`), joined to the bins one to one by the
 cohort step (`visit_rate.cohort_rows(..., qvals=...)`); the visit index comes from
 `visit_rate.outcome_columns`, the one producer of `trial`. The qvals row of a visit is its stops' trial at
 the visited well. On the bins inside a visit every one of them is known (`covariate_timing`,

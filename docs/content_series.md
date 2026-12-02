@@ -1,0 +1,81 @@
+# The content series
+
+The models of what an event represents: which arms of the track an event's content is on, and how that
+follows behavior. They are built in the rate series' form ([rate_series.md](rate_series.md)): a base built in
+steps, one model for each question, and one model with every term. The model table, the notation and the
+lead's decisions are in the plan,
+`.claude/docs/plans/regression-convention/phase-6c-content-series.md`; `content_series.MODELS` is the table
+the code runs. No real content fit has been read yet: the validation on simulated outcomes comes first
+(decision C5 of the plan).
+
+## The form
+
+- One row for each event and each of the nine arms. The outcome is the event's share of content on the arm;
+  the nine shares of an event sum to 1.
+- A multinomial logit within the event (the grouped softmax, one event per group, one draw per event): no
+  event weight, no dispersion, no clustering by visit. So a unit's standard errors and bands are not
+  calibrated by construction: events whose content is on one arm and events whose content is spread err in
+  opposite directions, and the events of one visit are treated as independent. The validation measures their
+  coverage; the intervals over the animals rest on the spread between the animals.
+- A term that is the same on an event's nine rows cancels, so an event-level covariate (reward on this visit,
+  the clocks, the visit number, the two counters) enters only as a product with an arm indicator; the series
+  refuses a column that is constant within every event.
+- SWR and No SWR events are fitted separately, per animal and per recording day; the kinds are compared by
+  the difference of their fits. Each session has its own arm levels (the baseline, not penalized). In an
+  animal's fit the role levels are fitted per day and read as the plain mean of the day copies (decision R1);
+  a day copy without support drops that role's rows on that day (the events become eight-arm events; for a
+  dropped current-arm copy they also leave the terms that act on the current arm), and is counted.
+- The value and the uncertainty of an arm's well are slopes within the event's leaf arms: each leaf row is
+  centered on its event's leaf mean, and the trunk rows carry none.
+- The base's last step is the familiarity curve (decision C6): a curve over "visits back" on whether that
+  earlier visit to the arm exists, on the other leaf arms only. The reward-history curve then compares
+  rewarded with unrewarded visits among visits that happened; an arm never visited has no earlier visit at
+  any lag.
+- Every model is fitted a second time with the event's length (`:len`: the log duration less the median over
+  the cohort's events of both kinds) on each role level and slope; a reading of that variant is at the median
+  duration.
+
+## The code
+
+| Part | Where |
+| --- | --- |
+| Rows, the model table, the design and the fit | `analysis/replay_models/content/content_series.py` |
+| Readings (levels, slopes, curves with simultaneous bands; over animals; spread over days) | `analysis/replay_models/content/content_series_statistics.py` |
+| What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `visit_covariates.py` |
+| The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/content_series_noise.py` |
+| The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/content_series_simulation.py` |
+| Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
+| The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
+
+A run is a folder `models_content_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. A run of
+the real response is refused without `--allow-real-response`; every stage of either family refuses a run
+folder of the other family.
+
+## The validation
+
+Simulated outcomes on the real rows (`content_series_simulation`): the events, their durations and every
+covariate are the real ones; only the shares are drawn. The noise reproduces, per kind and event-length
+class, the share of events with all content on one arm, the share with three or more arms, and the sum of
+squared shares (long SWR events are not fully reproduced: real ones split content more evenly over a few
+arms); the role levels differ by day by the measured amount and depend on the event's length; No SWR events of
+one visit share a visit-level deviation. Scenarios: `nothing`, `every_effect`, and one member of the
+overlapping group planted alone (`familiarity_only`, `recency_only`, `patch_switch_only`, `history_only`,
+`value_only`). The measuring command is `.claude/research/2026-12-01-content-series-validation/measures.py`:
+estimate less truth, coverage of intervals and of whole curves, how often a term with nothing planted is
+called an effect, and how often one member of the group is taken for another.
+
+## Goodness of fit
+
+Each stored fit of the base model and of the model with every term is checked at each unit
+(`assess_content_series.py checks`). The predicted shares are rebuilt from the fit and compared with the
+observed shares; every standard error treats visits as the independent units and nothing else.
+
+- Observed against predicted share by covariate cell (`in_model` marks the axes the model has a term for),
+  and in cells of the predicted share (calibration). A cell with few visits has a standard error that is too
+  small; each cell carries its counts.
+- Dispersion: the Pearson statistic per event against its expectation under one draw. Below 1: the shares
+  are less variable than one draw (spread content). Above 1 can only come from a wrong mean.
+- Successive events of a visit against pairs from different visits of the same session at the same well:
+  positive when they repeat the same arms, negative when they avoid them.
+- Residual correlation between arms within an event against what one draw implies, by the arms' relation
+  on the track: positive between adjacent arms when content spreads along a path.

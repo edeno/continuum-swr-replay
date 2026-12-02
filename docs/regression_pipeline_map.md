@@ -1448,6 +1448,12 @@ Build trial-level reward-belief uncertainty/replay-content results.
 
 `mu_inputs`, `build_parser`, `resolve_models_dir`, `main`
 
+### `scripts/replay_models/content/assess_content_series.py`
+
+Assess the stored fits of a content series run: the goodness-of-fit checks.
+
+`checks_piece`, `checks_summary_piece`, `main`
+
 ### `scripts/replay_models/content/compare_content_estimators.py`
 
 Fit three replay-CONTENT estimators on one at-well cohort and compare them.
@@ -1459,6 +1465,12 @@ Fit three replay-CONTENT estimators on one at-well cohort and compare them.
 Run the replay-content analysis suite on one event source and save fits.
 
 `run_switch_aligned`, `main`
+
+### `scripts/replay_models/content/fit_content_series.py`
+
+Fit the models of the content series, and store the fits.
+
+`ContentTables`, `session_visits`, `load_tables`, `make_plan`, `cohort_piece`, `save_fit`, `fit_piece`, `main`
 
 ### `scripts/replay_models/content/fit_replay_content_models.py`
 
@@ -1484,6 +1496,12 @@ Quantify the non-local/SWR overlap sub-cases on real data.
 
 `quantify_session`, `print_report`, `main`
 
+### `scripts/replay_models/content/read_content_series.py`
+
+Read the stored fits of a content series run: the unit tables and the readings over units, without a new fit.
+
+`reading_tables`, `read_piece`, `summarize_piece`, `main`
+
 ### `scripts/replay_models/coupling/fit_swr_power_model.py`
 
 Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
@@ -1492,9 +1510,9 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 ### `scripts/replay_models/rate/_rate_series_run.py`
 
-Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``).
+Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``), and the content series runner's (``scripts/replay_models/content/``) with them: a plan names its family (:data:`FAMILIES`), which sets its stages, its models, its simulated scenarios and its root; everything else is the same code.
 
-`Response`, `require_response_allowed`, `simulated_cohort`, `truth_path`, `models_of`, `Plan`, `analyzed_sessions`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `run_stage`, `manifest`, `heldout_tag`, `stage_parser`, `add_heldout_arguments`, `start_stage`, `exit_on_failure`
+`Response`, `require_response_allowed`, `simulated_cohort`, `truth_path`, `models_of`, `Family`, `Plan`, `analyzed_sessions`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `summarize_checks`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `clear_claims`, `write_pickle`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `units_table`, `gathered`, `summaries`, `run_stage`, `manifest`, `heldout_tag`, `plan_parser`, `make_plan`, `run_admin`, `stage_parser`, `add_heldout_arguments`, `start_stage`, `exit_on_failure`
 
 ### `scripts/replay_models/rate/assess_rate_series.py`
 
@@ -1518,7 +1536,7 @@ Model-free event-start rates on the three visit clocks, per kind and animal.
 
 Fit the models of the visit rate series, and store the fits.
 
-`plan_parser`, `make_plan`, `cohort_piece`, `simulated_cohort_piece`, `load_cohort`, `prepared_cohort`, `fit_one`, `fit_piece`, `require_collinearity_allowed`, `main`
+`make_plan`, `cohort_piece`, `simulated_cohort_piece`, `load_cohort`, `prepared_cohort`, `fit_one`, `fit_piece`, `require_collinearity_allowed`, `main`
 
 ### `scripts/replay_models/rate/launch_rate_series.py`
 
@@ -1530,7 +1548,7 @@ Run the stages of a rate series run in tmux, with many workers.
 
 Read the stored fits of a rate series run: the unit tables and the readings over units, without a new fit.
 
-`units_table`, `reading_tables`, `read_piece`, `drop_table`, `rates_piece`, `gathered`, `summaries`, `summarize_piece`, `main`
+`reading_tables`, `read_piece`, `drop_table`, `rates_piece`, `summaries`, `summarize_piece`, `main`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
@@ -1556,6 +1574,36 @@ The events a content ladder is fit on, and where the others went.
 
 `prepare_canonical_fit_request`, `CohortSelection`, `select_content_cohort`, `zero_response_event_ids`, `content_cohort_record`, `ContrastFitCohort`, `contrast_fit_cohort`
 
+### `src/continuum_swr_replay/analysis/replay_models/content/content_series.py`
+
+The content series: which arms a non-local event represents, one model for each question.
+
+`ContentModel`, `length_adjusted`, `model_terms`, `refuse_event_level_columns`, `build_content_design`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `reference_log_duration`, `within_event_deviation`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/content_series_checks.py`
+
+The goodness-of-fit checks of a fitted model of the content series.
+
+`fitted_rows`, `clustered_ratio`, `CellAxis`, `residual_axes`, `cell_differences`, `calibration`, `dispersion`, `event_dependence`, `pair_class`, `arm_dependence`, `ContentChecks`, `content_checks`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/content_series_noise.py`
+
+The noise of the content series' simulated shares, calibrated to the real events' concentration.
+
+`NoiseParameters`, `n_bins`, `draw_shares`, `length_bin_labels`, `concentration_statistics`, `concentration_sd`, `calibrate_noise`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/content_series_simulation.py`
+
+A simulated response for the content series: each event's nine shares drawn on the real rows from a planted truth.
+
+`arrival_curve`, `leaving_curve`, `Scenario`, `AnimalContext`, `animal_context`, `term_values`, `linear_predictor`, `expected_shares`, `visit_deviation`, `draw_response`, `truth_table`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/content_series_statistics.py`
+
+The content series' values and curves, per unit of the fit and over units.
+
+`unit_estimands`, `day_levels`, `curve_rows`, `clock_curves`, `drift_curves`, `lag_curve_rows`, `lag_curves`, `familiarity_curve_rows`, `familiarity_curves`, `recency_curves`, `count_effect_curves`
+
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py`
 
 Summary statistics of what the non-local events represent.
@@ -1572,7 +1620,7 @@ How three content estimators agree, fit on one shared event set per session.
 
 Content on the nine arms by arm role: the cohort, the design and the fit.
 
-`RoleContentSettings`, `assign_roles`, `RoleContentCohort`, `role_content_cohort`, `session_rows`, `ContrastReference`, `design_rows`, `role_terms`, `role_design`, `model_estimands`, `estimand_contrasts`, `tested_coefficients`, `RoleContentFit`, `fit_role_content`, `fit_role_content_session`, `tested_coefficient_collinearity`
+`RoleContentSettings`, `assign_roles`, `RoleContentCohort`, `check_candidates`, `role_content_cohort`, `session_rows`, `ContrastReference`, `design_rows`, `role_terms`, `role_design`, `model_estimands`, `estimand_contrasts`, `tested_coefficients`, `RoleContentFit`, `fit_role_content`, `fit_role_content_session`, `tested_coefficient_collinearity`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/role_content_scenarios.py`
 
@@ -1712,17 +1760,11 @@ The collinearity gate of the rate series: the covariates alone, before a fit.
 
 `GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/visit_covariates.py`
-
-The visit covariates of the rate series: one row per analyzed well visit.
-
-`visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`VisitRateSettings`, `TermDefinition`, `NotBuiltError`, `SeriesModel`, `on_b4`, `curve_terms`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `clock_cells`, `clock_grid`, `drift_grid`, `state_index`, `cell_index`, `axis_counts`, `SeriesFamily`, `outcome_columns`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
+`NotBuiltError`, `SeriesModel`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `curve_rows`, `reward_effect_rows`, `lag_curve_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `state_index`, `axis_counts`, `SeriesFamily`, `CohortRows`, `cohort_rows`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 
@@ -1740,7 +1782,25 @@ The visit rate series' scenario list for the simulation engine: step B2.
 
 The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `unit_estimands`, `settings_id`, `summarize_estimands`, `clock_curves`, `drift_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`, `curve_over_animals`, `spread_over_days`
+`axis_count_table`, `unit_estimands`, `clock_curves`, `drift_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
+
+### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
+
+The form both behavior model series share: the rate series (``rate.visit_rate``) and the content series (``content.content_series``).
+
+`VisitRateSettings`, `TermDefinition`, `BaseSeriesModel`, `term_curve_names`, `curve_terms`, `clock_cells`, `clock_grid`, `drift_grid`, `cell_index`, `grid_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`
+
+### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
+
+The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
+
+`FitOfASeries`, `fit_records`, `settings_id`, `summarize_estimands`, `unit_curve_rows`, `curve_over_animals`, `spread_over_days`
+
+### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
+
+The visit covariates of the rate series: one row per analyzed well visit.
+
+`visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 
