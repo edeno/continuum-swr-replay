@@ -24,6 +24,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M7 | Of the older design: the proposal table below is accepted with these answers on the four pieces that have no replacement. Deferred, not removed (their code and stored outputs stay, unread): the marked family's event strength, ripple power and MUA rate; the stop context's next patch switch. Theta-phase modulation is useful and is computed. The marked kernels' code is kept, it may be useful later | 2026-12-02 08:24: "lets defer on 1 and 2 for now / the theta phase modulation is useful, so compute it / marked kernels, may be useful later" |
 
+| M8 | A thing to establish: the non-local events predict mPFC activity better than the SWR events of the LFP | 2026-12-02 08:36: "one thing we want to establish is that using the non-local events as opposed to the swr (from lfp) events is a better predictor" |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
