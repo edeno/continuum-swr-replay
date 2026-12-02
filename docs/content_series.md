@@ -67,6 +67,18 @@ so far are drafts, and no value from them is a reported number.
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
 
+The planned sessions are the epochs the register analyzes (read from the register, no database). The plan's
+`source` lists the analyzed epochs with no row in the event-arm table (`analyzed_epochs_without_event_arm_rows`),
+and each cohort piece lists, per kind, the sessions with no event of that kind (`sessions_without_events`); a
+session without events is not an error.
+
+The observed shares (`plain_shares`) are per event and class of arm. An event has no `previous` class when it
+has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
+other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
+events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
+`MIN_EVENTS` events that have the class, and the summary over animals gives a class a value only where every
+animal has one. Events whose clock has no value are in no cell and are counted (`events_without_clock`).
+
 A run is a folder `models_content_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. A run of
 the real response is refused without `--allow-real-response`; every stage of either family refuses a run
 folder of the other family.
@@ -123,7 +135,8 @@ observed shares; every standard error treats visits as the independent units and
 
 - Observed against predicted share by covariate cell (`in_model` marks the axes the model has a term for),
   and in cells of the predicted share (calibration). A cell with few visits has a standard error that is too
-  small; each cell carries its counts.
+  small; each cell carries its counts. The calibration's `n_cells` counts the cells with a standardized
+  value; those without one are counted apart (`n_cells_without_value`).
 - Dispersion: the Pearson statistic per event against its expectation under one draw. Below 1: the shares
   are less variable than one draw (spread content). Above 1 can only come from a wrong mean.
 - Successive events of a visit against pairs from different visits of the same session at the same well:
