@@ -24,6 +24,10 @@ sessions. Each response keeps its own coefficients.
 The rows are cut into chunks of ``row_chunk`` rows, summed in a
 ``lax.fori_loop``, and the responses into chunks of ``response_chunk``, fitted
 as one batch; neither changes a result beyond rounding (the order of the sums).
+A chunk of responses (its responses and own blocks, padded and rotated) does
+not depend on the log penalties: it is made once per call and kept, on the
+device or on the host, within the budgets of :class:`KeptChunks`, for every
+fit of the call (the screen, each grid point and step of a search).
 The family is the Poisson or the Bernoulli (the diagonal families whose REML
 score is the Laplace one); the profiled Gaussian and the grouped softmax are
 refused.
@@ -31,8 +35,11 @@ refused.
 **Peak memory on the device** (float64, 8 bytes; ``n`` the padded rows, ``c``
 the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks):
 
-    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] bytes
+    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] + K bytes
 
+``K`` the chunks kept on the device, ``8 n (q + 1)`` bytes per response kept,
+at most ``KeptChunks.device_bytes`` (the chunk being fitted is counted in the
+bracket: with one chunk of every response ``K`` adds nothing);
 ``n p`` the shared design; ``c n q`` a chunk's own blocks; ``c n`` each of the
 eight per-row arrays of a chunk (the response, its linear predictor, the
 step's movement of it, the line search's trial and its accepted value, and
@@ -41,12 +48,16 @@ the kernels' temporaries); ``c r P`` each copy of a row chunk's design
 design times the covariance in the REML traces); ``c m^2 P^2`` the REML
 derivatives' ``m`` matrices of size ``P^2`` and their products. The host holds
 ``Y`` as the caller gives it, ``X`` (and, for REML, ``X`` in the penalties'
-eigenbasis), one chunk's own blocks and response padded (``c n (q + 1)``), and
-per response ``P^2`` for ``A`` and the covariance.
+eigenbasis), the chunks kept on the host (at most ``KeptChunks.host_bytes``),
+one chunk's responses as given while it is made, and per response ``P^2`` for
+``A`` and the covariance. While a chunk is made, the device holds its own
+blocks twice (as given and padded, then padded and rotated), three times for
+a chunk filled with copies of its first response.
 """
 
 from __future__ import annotations
 
+import weakref
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -101,6 +112,7 @@ from .reml import (
 from .runtime import float64_kernel, in_float64
 
 __all__ = [
+    "KeptChunks",
     "OwnBlock",
     "PooledResponseFit",
     "ResponseFits",
@@ -109,8 +121,53 @@ __all__ = [
 ]
 
 #: ``own_block(indices)``: the own columns of the responses ``indices``
-#: (int, shape ``(k,)``), shape ``(k, n_rows, q)``.
-OwnBlock = Callable[[np.ndarray], np.ndarray]
+#: (int, shape ``(k,)``), shape ``(k, n_rows, q)``, a NumPy array or a JAX
+#: array (one made on the device stays there).
+OwnBlock = Callable[[np.ndarray], Any]
+
+#: The share of the device's memory limit the kept chunks may take by default
+#: (on a device that reports one; a CPU device does not).
+KEEP_DEVICE_SHARE = 0.25
+#: The bytes the kept chunks may take by default on a device that reports no
+#: memory limit (a CPU device: its arrays are in the host's memory).
+KEEP_DEVICE_BYTES_UNREPORTED = 4e9
+#: The bytes of chunks kept on the host by default, beyond the device's share.
+KEEP_HOST_BYTES = 16e9
+
+
+@dataclass(frozen=True)
+class KeptChunks:
+    """Where the chunks of responses are kept between the fits of a call.
+
+    A chunk (its padded responses and own blocks, ``8 c n_pad (q + 1)``
+    bytes) does not depend on the log penalties: it is made once and kept on
+    the device while the kept chunks fit ``device_bytes``, else on the host
+    while they fit ``host_bytes`` (a next use uploads it), else made again
+    at each use. A kept chunk gives the same numbers as one made again.
+
+    Attributes
+    ----------
+    device_bytes : float or None
+        None: ``KEEP_DEVICE_SHARE`` of the device's memory limit, or
+        ``KEEP_DEVICE_BYTES_UNREPORTED`` on a device that reports none. 0
+        keeps nothing on the device.
+    host_bytes : float
+        0 keeps nothing on the host.
+    """
+
+    device_bytes: float | None = None
+    host_bytes: float = KEEP_HOST_BYTES
+
+    def resolved(self) -> KeptChunks:
+        """These budgets with the device's default filled in."""
+        if self.device_bytes is not None:
+            return self
+        stats = jax.devices()[0].memory_stats() or {}
+        limit = stats.get("bytes_limit")
+        device = (
+            KEEP_DEVICE_SHARE * float(limit) if limit else KEEP_DEVICE_BYTES_UNREPORTED
+        )
+        return replace(self, device_bytes=device)
 
 
 @dataclass(frozen=True)
@@ -508,10 +565,27 @@ def _check_family(lik: Likelihood) -> None:
         )
 
 
+def _padded(array: Any, repeat: np.ndarray | None, n_pad: int) -> Any:
+    """``array`` (shape ``(k, n, ...)``, on the device) with its responses
+    repeated to ``repeat`` (None: as they are) and its rows padded with zeros
+    to ``n_pad``, on the device."""
+    if repeat is not None:
+        array = array[repeat]
+    widths = [(0, 0)] * array.ndim
+    widths[1] = (0, n_pad - array.shape[1])
+    return jnp.pad(array, widths)
+
+
 class _Chunk:
     """A chunk of responses on the device, ready for ``newton._fit``: it
     answers ``evaluate`` and ``iterate`` as ``newton._Problem`` does, for the
-    ``c`` responses (the last ``c - k`` repeat the first, to keep one shape).
+    ``size`` responses (the last ``size - k`` repeat the first, to keep one
+    shape).
+
+    Nothing in it depends on the penalties: it is made once and kept by its
+    owner while it fits its memory budget (:meth:`_Responses.chunk_of`). The
+    responses are checked on the host once each; the own block is checked,
+    rotated, repeated and padded on the device.
 
     The design check of each response is not made here
     (:meth:`_Responses.check`); ``unidentified`` is empty, and ``reach`` and
@@ -519,37 +593,44 @@ class _Chunk:
     from each response's own (:meth:`_Responses.fit`).
     """
 
-    def __init__(self, owner: _Responses, indices: np.ndarray) -> None:
-        self.owner = owner
+    def __init__(
+        self,
+        owner: _Responses,
+        indices: np.ndarray,
+        size: int,
+        arrays: tuple[Any, Any] | None = None,
+    ) -> None:
+        # a weak reference: the owner keeps its chunks, and a cycle would
+        # hold their device memory until the garbage collector ran
+        self.owner = weakref.proxy(owner)
         self.indices = indices
+        self.size = size
         self.lik = owner.lik
         P = owner.n_columns
         self.unidentified = np.zeros((P, 0))
         self.reach = np.zeros(P)
         self.zero = np.zeros(P, dtype=bool)
-        c, k, n_pad, n = owner.chunk, indices.size, owner.n_pad, owner.n_rows
-        Y = np.asarray(owner.Y[indices], dtype=float)
+        if arrays is not None:
+            self.Y, self.Z = jax.device_put(arrays)
+            return
+        c, k, n_pad, n = size, indices.size, owner.n_pad, owner.n_rows
+        Y = np.asarray(owner.Y[indices])
         if Y.shape != (k, n):
             raise ValueError(
                 f"responses of shape {Y.shape} for {k} responses of {n} rows"
             )
-        for i, b in enumerate(indices):
-            if not np.all(np.isfinite(Y[i])):
-                raise ValueError(
-                    f"response {b}: not finite on {np.sum(~np.isfinite(Y[i]))} rows"
-                )
-            try:
-                owner.lik.check(Y[i], owner.aux)
-            except ValueError as error:
-                raise ValueError(f"response {b}: {error}") from error
-        Z = owner.own(indices)
-        repeat = np.r_[np.arange(k), np.zeros(c - k, dtype=int)]
-        Y_pad = np.zeros((c, n_pad))
-        Y_pad[:, :n] = Y[repeat]
-        Z_pad = np.zeros((c, n_pad, owner.q))
-        Z_pad[:, :n] = Z[repeat]
-        del Y, Z
-        self.Y, self.Z = jax.device_put((Y_pad, Z_pad))
+        owner.check_responses(indices, Y)
+        repeat = None if c == k else np.r_[np.arange(k), np.zeros(c - k, dtype=int)]
+        self.Y = _padded(jax.device_put(Y).astype(jnp.float64), repeat, n_pad)
+        del Y
+        self.Z = _padded(owner.own(indices), repeat, n_pad)
+        if owner.Q_own is not None:
+            self.Z = self.Z @ owner.Q_own
+
+    @property
+    def nbytes(self) -> int:
+        """Bytes of its padded responses and own blocks."""
+        return int(self.Y.nbytes + self.Z.nbytes)
 
     def evaluate(self, S_device: Any, beta: np.ndarray) -> tuple[Any, Any, Any]:
         """``F`` and ``l`` at ``beta`` (c, P), each shape ``(c,)``, and
@@ -618,6 +699,7 @@ class _Responses:
         response_chunk: int | None,
         row_chunk: int | None,
         rotate: bool,
+        keep: KeptChunks | None = None,
     ) -> None:
         _check_family(lik)
         hash(lik)
@@ -680,25 +762,83 @@ class _Responses:
         self.ranks = _ranks(self.basis)
         self.n_null = _null_dimension(self.basis, P)
         self.checks: dict[int, _Check] = {}
+        self.responses_checked: set[int] = set()
+        self.keep = (keep or KeptChunks()).resolved()
+        self.kept: dict[tuple[int, ...], _Chunk | tuple[np.ndarray, np.ndarray]] = {}
+        self.kept_bytes = (0, 0)
 
-    def own(self, indices: np.ndarray) -> np.ndarray:
-        """The own blocks of ``indices``, checked and rotated, shape
-        ``(k, n_rows, q)``."""
+    def check_responses(self, indices: np.ndarray, Y: np.ndarray) -> None:
+        """Each response of ``indices`` not checked yet (``Y`` theirs, shape
+        ``(k, n_rows)``): finite and taken by the family."""
+        for i, b in enumerate(indices.tolist()):
+            if b in self.responses_checked:
+                continue
+            y = np.asarray(Y[i], dtype=float)
+            if not np.all(np.isfinite(y)):
+                raise ValueError(
+                    f"response {b}: not finite on {np.sum(~np.isfinite(y))} rows"
+                )
+            try:
+                self.lik.check(y, self.aux)
+            except ValueError as error:
+                raise ValueError(f"response {b}: {error}") from error
+            self.responses_checked.add(b)
+
+    def own(self, indices: np.ndarray) -> Any:
+        """The own blocks of ``indices``, checked, on the device, shape
+        ``(k, n_rows, q)`` (rotated by the chunk once padded). ``own_block`` may give a NumPy array or a
+        JAX array (one on the device is not brought to the host)."""
         k, n, q = indices.size, self.n_rows, self.q
         if self.own_block is None:
-            return np.zeros((k, n, 0))
-        Z = np.asarray(self.own_block(indices.copy()), dtype=float)
+            return jnp.zeros((k, n, 0))
+        Z = self.own_block(indices.copy())
+        if not isinstance(Z, jax.Array):
+            Z = np.asarray(Z, dtype=float)
         if Z.shape != (k, n, q):
             raise ValueError(
                 f"own block of shape {Z.shape} for responses {indices.tolist()}; "
                 f"expected {(k, n, q)}"
             )
-        if not np.all(np.isfinite(Z)):
-            bad = np.flatnonzero(~np.isfinite(Z).all(axis=(1, 2)))
+        Z = jnp.asarray(Z, dtype=jnp.float64)
+        finite = np.asarray(jnp.all(jnp.isfinite(Z), axis=(1, 2)))
+        if not finite.all():
             raise ValueError(
-                f"own block not finite for responses {indices[bad].tolist()}"
+                f"own block not finite for responses {indices[~finite].tolist()}"
             )
-        return Z if self.Q_own is None else Z @ self.Q_own
+        return Z
+
+    def chunk_of(self, indices: np.ndarray, size: int) -> _Chunk:
+        """The chunk of the responses ``indices``: the one kept, else made
+        and kept on the device while the chunks kept there fit
+        ``keep.device_bytes``, else on the host while they fit
+        ``keep.host_bytes`` (padded and rotated: a next use only uploads it),
+        else made again at each use."""
+        key = (size, *indices.tolist())
+        kept = self.kept.get(key)
+        if isinstance(kept, _Chunk):
+            return kept
+        if kept is not None:
+            return _Chunk(self, indices, size, kept)
+        chunk = _Chunk(self, indices, size)
+        size = chunk.nbytes
+        device, host = self.kept_bytes
+        if device + size <= self.keep.device_bytes:
+            self.kept[key] = chunk
+            self.kept_bytes = (device + size, host)
+        elif host + size <= self.keep.host_bytes:
+            self.kept[key] = jax.device_get((chunk.Y, chunk.Z))
+            self.kept_bytes = (device, host + size)
+        return chunk
+
+    def keep_only(self, keys: set[tuple[int, ...]]) -> None:
+        """Drop the kept chunks whose responses are not among ``keys``."""
+        for key in [key for key in self.kept if key not in keys]:
+            kept = self.kept.pop(key)
+            device, host = self.kept_bytes
+            if isinstance(kept, _Chunk):
+                self.kept_bytes = (device - kept.nbytes, host)
+            else:
+                self.kept_bytes = (device, host - sum(a.nbytes for a in kept))
 
     def design_reach(self, b: int) -> tuple[np.ndarray, np.ndarray]:
         """Each column's largest ``|D_ij|`` of response ``b``'s design as given
@@ -706,15 +846,17 @@ class _Responses:
         (``newton._reach``)."""
         reach, zero = newton._reach(self.X_given)
         if self.q:
-            Z = self.own_block(np.array([b]))[0]
+            Z = np.asarray(self.own_block(np.array([b])))[0]
             own_reach, own_zero = newton._reach(np.asarray(Z, dtype=float))
             reach, zero = np.r_[reach, own_reach], np.r_[zero, own_zero]
         return reach, zero
 
-    def chunks(self, indices: Sequence[int]) -> list[np.ndarray]:
-        """``indices`` cut into chunks of at most ``chunk`` responses."""
+    def chunks(self, indices: Sequence[int]) -> tuple[list[np.ndarray], int]:
+        """``indices`` cut into chunks of at most ``size`` responses, and
+        ``size``: ``chunk``, or fewer when ``indices`` are fewer."""
         indices = np.asarray(indices, dtype=int)
-        return [indices[i : i + self.chunk] for i in range(0, indices.size, self.chunk)]
+        size = max(1, min(self.chunk, indices.size))
+        return [indices[i : i + size] for i in range(0, indices.size, size)], size
 
     def check(self, chunk: _Chunk) -> None:
         """The design check of each response of ``chunk`` not yet checked
@@ -740,12 +882,14 @@ class _Responses:
         out: list[Any] = []
         S_device = jax.device_put(S)
         position = 0
-        for indices_chunk in self.chunks(indices):
-            chunk = _Chunk(self, indices_chunk)
+        chunks, size = self.chunks(indices)
+        self.keep_only({(size, *c.tolist()) for c in chunks})
+        for indices_chunk in chunks:
+            chunk = self.chunk_of(indices_chunk, size)
             if any(b not in self.checks for b in indices_chunk.tolist()):
                 self.check(chunk)
             k = indices_chunk.size
-            beta0 = np.zeros((self.chunk, self.n_columns))
+            beta0 = np.zeros((size, self.n_columns))
             if starts is not None:
                 beta0[:k] = starts[position : position + k]
                 beta0[k:] = beta0[0]
@@ -822,7 +966,7 @@ def _scored(
     n_null = np.float64(o.n_null)
 
     def then(chunk: _Chunk, fits: list[NewtonFit]) -> list[RemlScore]:
-        c, k, P = o.chunk, len(fits), o.n_columns
+        c, k, P = chunk.size, len(fits), o.n_columns
         A = np.tile(np.eye(P), (c, 1, 1))
         b = np.zeros((c, P))
         loglik = np.zeros(c)
@@ -955,6 +1099,7 @@ def fit_responses(
     beta0: np.ndarray | None = None,
     response_chunk: int | None = None,
     row_chunk: int | None = None,
+    keep: KeptChunks | None = None,
 ) -> ResponseFits:
     """Fit every response at the log penalties ``rho``.
 
@@ -995,6 +1140,9 @@ def fit_responses(
         Rows summed at once; when None, the row bucket of the rows
         (``padding.bucket_size``), one chunk. The rows are padded to a
         multiple of it. The memory on the device is in the module docstring.
+    keep : KeptChunks or None
+        Where the chunks of responses are kept between fits (the defaults
+        when None).
 
     Returns
     -------
@@ -1009,7 +1157,7 @@ def fit_responses(
         blocks that overlap, leave the columns or span both parts.
     """
     responses = _Responses(
-        lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, False
+        lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, False, keep
     )
     m, P, B = len(blocks), responses.n_columns, responses.n_responses
     rho = _check_rho(rho, m, "log penalties")
@@ -1122,6 +1270,7 @@ def select_response_penalties(
     start: Sequence[float] | None = None,
     response_chunk: int | None = None,
     row_chunk: int | None = None,
+    keep: KeptChunks | None = None,
 ) -> PooledResponseFit:
     """One log penalty per block, shared by the responses, by REML pooled over
     them; each response keeps its own coefficients.
@@ -1143,8 +1292,9 @@ def select_response_penalties(
 
     Parameters
     ----------
-    lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk
-        As :func:`fit_responses`; at least one block.
+    lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, keep
+        As :func:`fit_responses`; at least one block. The chunks are made
+        once for the screen, the grid and the search (``keep``).
     held : mapping of int to float, optional
         Block index -> its fixed log penalty; at least one block stays free.
     start : sequence of float, length m, optional
@@ -1167,7 +1317,7 @@ def select_response_penalties(
     if not blocks:
         raise ValueError("no penalty to select; use fit_responses")
     responses = _Responses(
-        lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, True
+        lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, True, keep
     )
     m = len(blocks)
     free = _held_blocks(held, m)

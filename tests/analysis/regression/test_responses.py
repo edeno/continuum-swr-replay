@@ -202,6 +202,71 @@ def test_the_own_block_is_asked_for_one_chunk_of_responses_at_a_time():
     assert {i for a in asked for i in a} == set(range(Y.shape[0]))
 
 
+@pytest.mark.parametrize(
+    "keep",
+    [
+        responses.KeptChunks(device_bytes=0.0, host_bytes=0.0),
+        responses.KeptChunks(device_bytes=0.0),
+        responses.KeptChunks(),
+    ],
+    ids=["made-again", "kept-on-host", "kept-on-device"],
+)
+def test_kept_chunks_give_the_numbers_of_chunks_made_again(keep):
+    X, Y, offset, blocks, Z = _day(16, n_rows=1100, n_responses=5)
+    whole = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
+    )
+    asked = []
+
+    def own_block(indices):
+        asked.append(np.asarray(indices).tolist())
+        return Z[np.asarray(indices)]
+
+    chunked = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=own_block,
+        n_own=N_OWN,
+        response_chunk=2,
+        row_chunk=256,
+        keep=keep,
+    )
+    np.testing.assert_allclose(chunked.rho, whole.rho, rtol=0, atol=1e-8)
+    scale = np.abs(whole.responses.beta).max()
+    np.testing.assert_allclose(
+        chunked.responses.beta, whole.responses.beta, rtol=0, atol=1e-9 * scale
+    )
+    # a search evaluates the pooled score many times: a chunk kept is made once
+    n_made = len(asked)
+    n_chunks = 3
+    n_evaluations = chunked.n_grid_points + chunked.n_outer_steps + 2
+    if keep.host_bytes or keep.device_bytes is None:
+        assert n_made == n_chunks
+    else:
+        assert n_made >= n_chunks * n_evaluations
+
+
+def test_an_own_block_on_the_device_is_taken_as_it_is():
+    X, Y, offset, blocks, Z = _day(17, n_responses=3)
+    rho = np.array([2.0, 3.0, 1.0])
+    on_host = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=_own(Z), n_own=N_OWN
+    )
+
+    def on_device(indices):
+        # called inside the fitter's float64 context: a float64 device array
+        return jax.numpy.asarray(Z[np.asarray(indices)])
+
+    fits = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=on_device, n_own=N_OWN
+    )
+    for ours, theirs in zip(fits.fits, on_host.fits, strict=True):
+        _assert_same_fit(ours, theirs, rtol=1e-12)
+
+
 def _sessions(X, Y, offset, Z, own):
     return [SessionData(_full(X, Z, b, own), Y[b], offset) for b in range(Y.shape[0])]
 
