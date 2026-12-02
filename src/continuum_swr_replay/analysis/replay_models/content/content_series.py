@@ -48,7 +48,13 @@ One fit for each unit of the fit (``VisitRateSettings.fit_by``: a recording
 day or an animal; a session for the validation), by the shared fitter
 (``regression.sessions.fit_units``). Inside a unit each session keeps its own
 arm effects (``arm:session``, the baseline, not penalized); every other term
-is shared. The curves' penalties follow ``sessions.PENALTY_RULES``: chosen by
+is shared. A session's reference arm in the baseline is the arm with the
+largest summed share over the unit's rows of that session, ties to the lowest
+arm (:func:`reference_arms`), so the reference has content: an arm with no
+content in a session has no finite maximum, the fitter leaves its level out
+and drops its rows there, and the session's events become events of eight
+arms. The fitted shares do not depend on which arm is the reference; only the
+arm effects do, by a constant per session, and no reading reads them. The curves' penalties follow ``sessions.PENALTY_RULES``: chosen by
 REML at the animal, held at a day at the value its animal's fit chose. Every
 simple coefficient that is read has the weak penalty (``WEAK_PRIOR_SD`` of
 the rate series, per SD of its column over the unit's rows where it is read).
@@ -232,6 +238,7 @@ __all__ = [
     "ContentModel",
     "ContentSeriesFit",
     "build_content_design",
+    "reference_arms",
     "refuse_event_level_columns",
     "reference_log_duration",
     "content_rows",
@@ -924,8 +931,37 @@ def refuse_event_level_columns(design: Design, rows: pd.DataFrame) -> None:
         )
 
 
+def reference_arms(sessions: Mapping[SessionKey, pd.DataFrame]) -> dict:
+    """Each session's reference arm: the arm with the largest summed share
+    over the rows given (a missing share counts as zero), ties to the lowest
+    arm. It does not depend on the model.
+
+    Parameters
+    ----------
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        A unit's rows of each session, with :data:`ARM` and :data:`RESPONSE`.
+
+    Returns
+    -------
+    dict
+        Session key -> its reference arm (int).
+    """
+    out = {}
+    for key, rows in sessions.items():
+        mass = np.bincount(
+            rows[ARM].to_numpy(dtype=int),
+            weights=np.nan_to_num(rows[RESPONSE].to_numpy(dtype=float)),
+            minlength=len(ALL_ARMS),
+        )
+        out[key] = int(ALL_ARMS[int(np.argmax(mass))])
+    return out
+
+
 def build_content_design(
-    model: str | ContentModel, rows: pd.DataFrame, settings: sf.VisitRateSettings
+    model: str | ContentModel,
+    rows: pd.DataFrame,
+    settings: sf.VisitRateSettings,
+    references: Mapping[SessionKey, int] | None = None,
 ) -> Design:
     """A model's design on the rows given (one unit's rows after
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
@@ -934,13 +970,28 @@ def build_content_design(
     in a fit of several days), each curve summing to zero over the rows where
     it applies,
     every read coefficient with the weak penalty, and no column the same on
-    every row of each event (:func:`refuse_event_level_columns`)."""
+    every row of each event (:func:`refuse_event_level_columns`).
+
+    ``references`` (:func:`reference_arms`, by session in the fit's order):
+    each session's reference arm in the arm baseline, so that an arm with no
+    content in a session loses its rows there and the other arms keep theirs
+    (module docstring); without it every session's reference is arm 0."""
     terms = model_terms(model, settings)
+    if references:
+        first = next(iter(references.values()))
+        terms = [
+            replace(t, reference=first)
+            if isinstance(t, Category) and t.column == ARM
+            else t
+            for t in terms
+        ]
     categories = {t.column for t in terms if isinstance(t, Category)}
     per_day = [c for c in PER_DAY if c in categories]
     design = build_design(
         terms, rows, intercept=False, baseline=BASELINE, per_day=per_day
     )
+    if references:
+        design = design.with_baseline_references(ARM, references)
     _require_weak_penalty(design)
     refuse_event_level_columns(design, rows)
     return design
@@ -2016,7 +2067,8 @@ def fit_content_series(
         reduced = replace(spec, terms=keys)
         reads = [*term_reads(model_terms(reduced, plain)), UNIT]
         on = pd.concat([rows[reads] for rows in own.values()], ignore_index=True)
-        return UnitDesign(build_content_design(reduced, on, plain), own)
+        references = reference_arms(own)
+        return UnitDesign(build_content_design(reduced, on, plain, references), own)
 
     fits = fit_units(
         unit_design,

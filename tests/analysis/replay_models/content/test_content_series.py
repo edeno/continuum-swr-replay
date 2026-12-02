@@ -1074,3 +1074,145 @@ def test_joint_prev_recovers_a_planted_plain_slope_on_the_previous_share():
     assert row.why_no_value == ""
     assert abs(row.estimate - beta) <= Z * row.se, (row.estimate, row.se)
     assert row.estimate - Z * row.se > 0
+
+
+# --- The reference arm of each session ---------------------------------------------
+
+#: Three sessions of one animal over two days; the second has no content on
+#: arm 0 when :func:`_arm_zero_sessions` empties it.
+REF_KEYS = (KEY, ("a1", "20200101", "04_r2"), ("a1", "20200102", "02_r1"))
+
+
+def _arm_zero_sessions(empty: tuple | None, seed: int = 11) -> dict:
+    """Shares drawn under the arm effects, the current and the previous
+    level and the reward step; with ``empty``, that session's arm 0 is given
+    a log weight of -60, so no event puts content on it."""
+
+    def eta_of(rows):
+        role = rows[cs.ROLE].to_numpy()
+        eta = (
+            ARM_EFFECTS[rows[cs.ARM].to_numpy()]
+            + LEVELS["current"] * (role == "current")
+            + LEVELS["previous"] * (role == "previous")
+            + REW_SLOPE * rows[cs.REW_X_CUR].to_numpy()
+        )
+        if empty is None:
+            return eta
+        own = (rows["session_date"] == empty[1]) & (rows["epoch"] == empty[2])
+        return np.where(own.to_numpy() & (rows[cs.ARM].to_numpy() == 0), -60.0, eta)
+
+    return _simulated(eta_of, seed=seed, n_visits=80, keys=REF_KEYS)
+
+
+def test_the_reference_arm_is_the_arm_with_the_most_content_ties_to_the_lowest():
+    rows = pd.DataFrame(
+        {
+            cs.ARM: np.tile(np.arange(9), 2),
+            cs.RESPONSE: [0, 0.5, 0, 0, 0, 0, 0, 0, 0.5]
+            + [0, 0.5, 0, 0, 0, 0, 0, 0.5, 0],
+        }
+    )
+    assert cs.reference_arms({KEY: rows}) == {KEY: 1}
+    tied = rows.assign(**{cs.RESPONSE: rows[cs.RESPONSE].where(rows[cs.ARM] != 1, 0)})
+    tied.loc[[7, 17], cs.RESPONSE] = [0.5, 0.5]  # arms 7 and 8 hold 0.5 each
+    assert cs.reference_arms({KEY: tied}) == {KEY: 7}
+    with_nan = rows.assign(**{cs.RESPONSE: rows[cs.RESPONSE].where(rows[cs.ARM] != 8)})
+    assert cs.reference_arms({KEY: with_nan}) == {KEY: 1}
+
+
+def test_a_session_without_content_on_arm_0_keeps_its_events_as_eight_arm_events():
+    """Only arm 0's rows of that session leave the fit; its events stay."""
+    empty = REF_KEYS[1]
+    sessions = _arm_zero_sessions(empty)
+    rows = sessions[empty]
+    assert rows.loc[rows[cs.ARM] == 0, cs.RESPONSE].sum() == 0
+    settings = vr.VisitRateSettings(fit_by="animal")
+    fit = cs.fit_content_series(
+        sessions, model="C3", kind="No SWR", settings=settings, collinearity=False
+    )
+    (record,) = fit.records
+    assert record.status == "converged"
+    entries = {(e["session_date"], e["epoch"]): e for e in record.sessions}
+    for key, own in sessions.items():
+        entry = entries[key[1:]]
+        n_events = own[cs.UNIT].nunique()
+        assert entry["n_events"] == n_events
+        assert entry["events_emptied_by_dropped_rows"] == 0
+        if key == empty:
+            name = f"{cs.ARM}[0]@{'/'.join(key)}"
+            assert entry["rows_dropped"] == {name: n_events}
+            assert entry["n_rows"] == 8 * n_events
+            assert record.left_out[name] == "no_finite_maximum"
+        else:
+            assert entry["rows_dropped"] == {}
+            assert entry["n_rows"] == 9 * n_events
+
+
+def _fit_with_references(sessions, fit_by, monkeypatch, old: bool):
+    """C4 fitted with each session's reference the rule's, or arm 0 (the
+    reference before the rule)."""
+    with monkeypatch.context() as patch:
+        if old:
+            patch.setattr(cs, "reference_arms", lambda own: dict.fromkeys(own, 0))
+        return cs.fit_content_series(
+            sessions,
+            model="C4",
+            kind="No SWR",
+            settings=vr.VisitRateSettings(fit_by=fit_by),
+            collinearity=False,
+        )
+
+
+@pytest.mark.parametrize("fit_by", ["animal", "day"])
+def test_the_reference_arm_changes_no_fitted_share_and_no_reading(fit_by, monkeypatch):
+    """Every session has content on arm 0: the fit with arm 0 the reference
+    and the fit with the rule's reference have the same fitted shares, log
+    likelihood, readings and non-arm coefficients; each session's arm effects
+    differ by one constant."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series_checks as cc,
+    )
+
+    sessions = _arm_zero_sessions(None)
+    references = cs.reference_arms(sessions)
+    assert set(references.values()) != {0}  # the rule moves the reference
+    old = _fit_with_references(sessions, fit_by, monkeypatch, old=True)
+    new = _fit_with_references(sessions, fit_by, monkeypatch, old=False)
+    assert len(old.records) == len(new.records) == (1 if fit_by == "animal" else 2)
+    tol = {"rtol": 0, "atol": 1e-8}
+    old_rows, new_rows = cc.fitted_rows(old, sessions), cc.fitted_rows(new, sessions)
+    for unit, frame in new_rows.items():
+        before = old_rows[unit]
+        np.testing.assert_array_equal(frame[cs.UNIT], before[cs.UNIT])
+        np.testing.assert_allclose(frame[cc.PREDICTED], before[cc.PREDICTED], **tol)
+        y = frame[cs.RESPONSE].to_numpy()
+        loglik = [np.sum(y * np.log(f[cc.PREDICTED])) for f in (frame, before)]
+        np.testing.assert_allclose(*loglik, **tol)
+    for estimand in ("role_current", "role_previous", "rew:cur"):
+        a, b = css.unit_estimands(new, estimand), css.unit_estimands(old, estimand)
+        np.testing.assert_allclose(a["estimate"], b["estimate"], **tol)
+        np.testing.assert_allclose(a["se"], b["se"], **tol)
+    a, b = css.clock_curves(new, seed=0), css.clock_curves(old, seed=0)
+    np.testing.assert_allclose(a["estimate"], b["estimate"], **tol)
+    np.testing.assert_allclose(a["low"], b["low"], atol=1e-6)
+    for record, before in zip(new.records, old.records, strict=True):
+        assert record.status == before.status == "converged"
+        arm = [n.startswith(f"{cs.ARM}[") for n in record.coef_names]
+        shared = [n for n, a in zip(record.coef_names, arm, strict=True) if not a]
+        assert shared == [n for n in before.coef_names if not n.startswith(cs.ARM)]
+        coef = dict(zip(record.coef_names, record.coef, strict=True))
+        coef_before = dict(zip(before.coef_names, before.coef, strict=True))
+        np.testing.assert_allclose(
+            [coef[n] for n in shared], [coef_before[n] for n in shared], atol=1e-7
+        )
+        for key in record.session_keys:
+            suffix = "" if len(record.session_keys) == 1 else f"@{'/'.join(key)}"
+
+            def effects(c, suffix=suffix):
+                return np.array(
+                    [c.get(f"{cs.ARM}[{k}]{suffix}", 0.0) for k in range(9)]
+                )
+
+            shift = effects(coef) - effects(coef_before)
+            np.testing.assert_allclose(shift, shift[0], atol=1e-7)
+            assert effects(coef)[references[key]] == 0.0

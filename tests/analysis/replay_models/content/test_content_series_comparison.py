@@ -205,6 +205,38 @@ def test_an_event_reading_a_level_the_fit_left_out_is_not_scored_and_counted():
     }
 
 
+def test_a_training_fold_without_content_on_arm_0_drops_only_arm_0():
+    """No training event of the first session has content on arm 0: the
+    session's reference in the training fit is an arm with content, so only
+    arm 0's level is left out (before the reference rule every other arm's
+    level was, and the session's training events left the fit). Every
+    held-out event of the session reads arm 0's level and is not scored."""
+    drawn = _drawn()
+    folds = sc.session_folds(drawn, sc.HeldoutSettings(), csc.CONTENT)
+    key, other = KEYS
+    rows = drawn[key].copy()
+    training = folds[key] != 0
+    on_0 = rows[cs.UNIT].isin(
+        rows.loc[training & (rows[cs.ARM] == 0) & (rows[cs.RESPONSE] == 1), cs.UNIT]
+    )
+    # move those training events' content to arm 6
+    moved = on_0.to_numpy() & np.isin(rows[cs.ARM], (0, 6))
+    rows.loc[moved, cs.RESPONSE] = 1.0 - rows.loc[moved, cs.RESPONSE]
+    assert rows.loc[training & (rows[cs.ARM] == 0), cs.RESPONSE].sum() == 0
+    drawn = {**drawn, key: rows}
+    scores = csc.heldout_scores(drawn, models=["C1"], kind="No SWR", settings=ANIMAL)
+    fold0 = scores[scores["fold"] == 0].set_index(["model", "epoch", "session_date"])
+    mine = fold0.loc[("C1", key[2], key[1])]
+    left = json.loads(mine["terms_left_out"])
+    assert list(left) == ["arm:session"]
+    assert left["arm:session"].startswith(f"coefficient {cs.ARM}[0]@")
+    assert json.loads(mine["why_not_scored"]) == {
+        "level not in the fit: candidate_arm": mine["n_events_held_out"]
+    }
+    theirs = fold0.loc[("C1", other[2], other[1])]
+    assert theirs["scored"] and json.loads(theirs["terms_left_out"]) == {}
+
+
 def test_the_scored_and_the_not_scored_events_are_the_held_out_events(drawn):
     scores = csc.heldout_scores(
         drawn, models=["C0", "C1"], kind="No SWR", settings=ANIMAL

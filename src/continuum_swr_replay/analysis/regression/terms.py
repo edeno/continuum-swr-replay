@@ -112,7 +112,15 @@ judges and drops it as a level, on its session's rows: an intercept copy that
 fails the support rule, or that the refit leaves out, drops its session's rows
 from the fit; a level copy that fails drops that level's rows in its session
 only. This is the one statement of the rule; the loop (:mod:`.sessions`)
-applies it. A baseline carries no penalty, and no term may be fitted ``by`` a
+applies it. A model may state a baseline category's reference level for
+each session (:meth:`Design.with_baseline_references`): in a fit of several
+sessions each session's copies then code every level but its own reference,
+named as above (a copy of the category's reference level, which the pooled
+design has no column of, is that level's rows in the session), so that a
+session's reference can be a level with rows that carry the response. The
+fitted values do not depend on the reference where the likelihood is
+unchanged by a constant added to every row of a session (the grouped
+softmax), only the copies' coefficients do. A baseline carries no penalty, and no term may be fitted ``by`` a
 baseline category (such a term could not leave one session's rows when that
 session's copy of the level fails): :func:`build_design` refuses both. A
 baseline is never tested and never read by a contrast. The collinearity
@@ -1318,6 +1326,10 @@ class Design:
     per_day : tuple of str
         The categories whose coded levels are copied for each day in a fit of
         several days (module docstring, "Day copies"; :meth:`with_per_day`).
+    baseline_references : tuple of (str, SessionKey, object)
+        A baseline category's reference level in a session, where the model
+        states one (module docstring, "Baselines";
+        :meth:`with_baseline_references`): ``(column, session key, level)``.
     """
 
     terms: tuple[DesignTerm, ...]
@@ -1329,8 +1341,10 @@ class Design:
     baseline: tuple[str, ...] = ()
     sessions: tuple[SessionKey, ...] = ()
     per_day: tuple[str, ...] = ()
+    baseline_references: tuple[tuple[str, SessionKey, object], ...] = ()
     # A design with copies: the design of the pooled rows, and for each column
-    # the base column it copies.
+    # the base column it copies (-1: the rows of the copy's level, a level the
+    # pooled design has no column of; :meth:`with_baseline_references`).
     _base: Design | None = field(default=None, repr=False)
     _source: np.ndarray | None = field(default=None, repr=False)
 
@@ -1560,6 +1574,57 @@ class Design:
             )
         return replace(self, per_day=per_day)
 
+    def with_baseline_references(
+        self, column: str, references: Mapping[SessionKey, object]
+    ) -> Design:
+        """This design with the reference level of a baseline category stated
+        for each session (module docstring, "Baselines"): in a fit of several
+        sessions each session's copies code every level of the category but
+        its own reference (and the uncoded levels). A session not named keeps
+        the category's reference. In a fit of one session nothing is copied,
+        so the category's own reference is the session's: the caller builds
+        the category with it.
+
+        Parameters
+        ----------
+        column : str
+            The column of a baseline :class:`Category` of the design.
+        references : mapping of SessionKey to object
+            Each session's reference level, one of the category's levels and
+            not an uncoded one.
+
+        Returns
+        -------
+        Design
+
+        Raises
+        ------
+        ValueError
+            If ``column`` is not a baseline category of the design, a level is
+            not one of its levels or is uncoded, or the design is a fit's
+            (:meth:`for_sessions`).
+        """
+        if self._base is not None:
+            raise ValueError(
+                "baseline references are stated on the design of the pooled rows"
+            )
+        category = next((c for c in self.categories if c.column == column), None)
+        if category is None or column not in self.baseline:
+            raise ValueError(f"{column!r} is not a baseline category of the design")
+        wrong = {
+            "/".join(key): level
+            for key, level in references.items()
+            if level not in category.levels or level in category.uncoded
+        }
+        if wrong:
+            raise ValueError(
+                f"{column}: references {wrong} are not coded levels of "
+                f"{category.levels} (uncoded: {category.uncoded})"
+            )
+        kept = [r for r in self.baseline_references if r[0] != column]
+        stated = [(column, tuple(key), level) for key, level in references.items()]
+        return replace(self, baseline_references=tuple(kept + stated))
+
     def with_log_penalties(self, values: Mapping[str, float]) -> Design:
         """This design with the log penalties of some curves set: each
         smooth or lag functional named, by its design name, at its value
@@ -1680,9 +1745,43 @@ class Design:
         }
         if not groups:
             return self
+        stated: dict[str, dict] = {}
+        if len(keys) > 1:
+            for column, key, level in self.baseline_references:
+                stated.setdefault(column, {})[key] = level
+        own_reference = {c.column: c.reference for c in self.categories}
         terms, source, blocks, rho, names = [], [], [], [], []
+        emitted: set[str] = set()
         for term in self.terms:
+            column = term.level[0] if term.kind == "level" and term.level else None
+            if column in stated and column not in emitted:
+                # each session whose reference is not the category's codes
+                # the category's reference level, from its rows
+                emitted.add(column)
+                reference = own_reference[column]
+                for key in keys:
+                    if stated[column].get(key, reference) == reference:
+                        continue
+                    source.append(-1)
+                    names.append(copy_name(f"{column}[{reference}]", key))
+                    terms.append(
+                        DesignTerm(
+                            names[-1],
+                            term.term,
+                            "level",
+                            np.array([len(source) - 1]),
+                            level=(column, reference, key),
+                            group=key,
+                        )
+                    )
             for group in groups.get(term.term, [None]):
+                if (
+                    column in stated
+                    and group is not None
+                    and stated[column].get(group, own_reference[column])
+                    == term.level[1]
+                ):
+                    continue  # the session's own reference has no column
                 columns = np.arange(len(source), len(source) + term.columns.size)
                 source.extend(term.columns.tolist())
                 block = None
@@ -1827,6 +1926,10 @@ class Design:
         for category in self.categories:
             for level in category.uncoded:
                 level_rows[category.column, level] = levels.rows(category, level)
+            if any(r[0] == category.column for r in self.baseline_references):
+                level_rows[category.column, category.reference] = levels.rows(
+                    category, category.reference
+                )
         for b in base._built:  # the rows a stated support is counted on
             for t in b.design_terms:
                 if t.support is not None:
@@ -1882,6 +1985,9 @@ class Design:
                     else rows_of & level_rows[term.level[:2]]
                 )
             columns, origin = term.columns, self._source[term.columns]
+            if origin[0] < 0:  # a level the pooled design has no column of
+                X[own, columns[0]] = level_rows[term.level[:2]][own]
+                continue
             values, first = source[int(origin[0])]
             block = np.array_equal(columns, columns[0] + np.arange(columns.size))
             block &= (
