@@ -13,7 +13,11 @@ Commands:
 - ``plan``: write the run's ``run.json`` as the rate series' plan does (the
   response, the animals and their sessions that the epoch register analyzes,
   the kinds ``swr`` and ``no_swr``, the models, the units, the settings, the
-  input tables' hashes, the code), with ``family`` "content". The run folder
+  input tables' hashes, the code), with ``family`` "content". The planned
+  sessions are the register's analyzed epochs (read from the register, no
+  database), whether or not the event-arm table has a row of them; those
+  without a row are listed in the plan's ``source`` (:data:`WITHOUT_TABLE_ROWS`).
+  The run folder
   is ``<data root>/replay_content/models_content_series/<run id>__response-<...>``
   (``paths.content_series_root``).
 - ``cohort``: per animal, each session's rows of each kind
@@ -40,7 +44,10 @@ Commands:
   ``events_not_at_risk_left_out``); they stay earlier events of their visits
   for the previous event's columns. Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
-  rows), ``counts`` and ``reference_log_duration``.
+  rows), ``counts``, ``reference_log_duration`` and
+  ``sessions_without_events`` (the animal's planned sessions with no event of
+  the kind, those with no row of the event-arm table among them; not an
+  error), the last also, with its count, in the provenance.
 - ``fit``: per animal, kind and model, the fit at each unit of the run, the
   animal first: a day's fit holds the curves' penalties of the animal fit of
   the same run (``content_series.fit_content_series`` with ``animal_fit``).
@@ -85,6 +92,13 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (  # noqa: E402
     visit_covariates,
 )
+from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
+    Status,
+    read_register,
+)
+from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
+    parse_nwb_filename,
+)
 from continuum_swr_replay.runs.io import json_ready  # noqa: E402
 from continuum_swr_replay.tables.io import write_atomically  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
@@ -94,6 +108,22 @@ FAMILY = "content"
 STAGES = ("cohort", "fit")
 #: The fit stage's ``--collinearity`` choices (as the rate series').
 COLLINEARITY = ("measure", "skip")
+#: The key, in the tables' ``source`` (and so in the plan's), of the
+#: register's analyzed epochs that have no row of the event-arm table.
+WITHOUT_TABLE_ROWS = "analyzed_epochs_without_event_arm_rows"
+
+
+def register_analyzed_keys() -> list[tuple[str, str, str]]:
+    """The epochs the epoch register analyzes, as session keys
+    ``(animal, session_date, epoch)``, sorted (the register alone, no
+    database)."""
+    register = read_register()
+    analyzed = register.index[register["status"] == Status.ANALYZED]
+    keys = []
+    for name, epoch in analyzed:
+        animal, date = parse_nwb_filename(name)
+        keys.append((animal, str(date), str(epoch)))
+    return sorted(keys)
 
 
 @dataclass
@@ -115,8 +145,8 @@ class ContentTables:
         (``visit_rate.not_at_risk_starts``; :func:`session_not_at_risk`).
     inputs : dict of str to Path
         The table files read (hashed into the plan).
-    source : dict
-        What else the rows were read from.
+    rate_source : dict
+        What else the rows were read from (the rate series' tables' record).
     """
 
     event_arms: dict
@@ -124,10 +154,25 @@ class ContentTables:
     visits_of: Callable
     not_at_risk_of: Callable
     inputs: dict
-    source: dict = field(default_factory=dict)
+    rate_source: dict = field(default_factory=dict)
 
     def session_keys(self) -> list[tuple]:
-        return list(self.event_arms)
+        """The register's analyzed epochs and the table's sessions (the plan
+        keeps those the register analyzes)."""
+        return sorted(set(self.event_arms) | set(register_analyzed_keys()))
+
+    @property
+    def source(self) -> dict:
+        """The record the plan keeps and the stages check: the rate series'
+        tables' and the register's analyzed epochs with no row of the
+        event-arm table (:data:`WITHOUT_TABLE_ROWS`, names and count)."""
+        absent = [
+            "/".join(k) for k in register_analyzed_keys() if k not in self.event_arms
+        ]
+        return {
+            **self.rate_source,
+            WITHOUT_TABLE_ROWS: {"sessions": absent, "n": len(absent)},
+        }
 
 
 def session_visits(tables: rs.Tables, key: tuple) -> pd.DataFrame:
@@ -170,7 +215,7 @@ def load_tables() -> ContentTables:
         visits_of=partial(session_visits, rate),
         not_at_risk_of=partial(session_not_at_risk, rate),
         inputs={**rate.inputs, "event_arm_table": path},
-        source=rate.source,
+        rate_source=rate.source,
     )
 
 
@@ -226,6 +271,11 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     # every event is an earlier event of its visit, those left out below too
     by_kind = cs.with_previous_events(by_kind)
     for kind in plan.kinds:
+        without = [
+            "/".join(k)
+            for k in plan.session_keys(piece.animal)
+            if k not in by_kind[rs.KINDS[kind]]
+        ]
         rows, left_out = cs.leave_out_not_at_risk(
             by_kind[rs.KINDS[kind]],
             {
@@ -253,9 +303,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 "counts": cohort.counts,
                 "reference_log_duration": reference,
                 cs.NOT_AT_RISK_LEFT_OUT: left_out,
-                "sessions_without_events": [
-                    list(k) for k in plan.session_keys(piece.animal) if k not in keys
-                ],
+                "sessions_without_events": without,
             },
         )
         rs.provenance(
@@ -269,6 +317,8 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 cs.NOT_AT_RISK_LEFT_OUT: int(
                     sum(c["events"] for c in left_out.values())
                 ),
+                "sessions_without_events": without,
+                "n_sessions_without_events": len(without),
             },
         )
         outputs.append(path)
