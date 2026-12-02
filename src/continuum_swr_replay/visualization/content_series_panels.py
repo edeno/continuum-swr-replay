@@ -5,9 +5,11 @@ class of arm, and the content-weighted rates, each from the run's ``rates``
 stage (``read_content_series.py rates`` and ``summarize``).
 
 Nothing is computed here: every line is a row of a stored table, a thin line
-per animal (the animal's table) and the mean over the animals (the summary
-over the animals), drawn only at the cells where every animal has a value
-(the summary's own rule), as Figure 4a, b draws the observed rates. Lines of
+per animal over its cells with a value (the animal's table) and the mean
+over the animals that have one (the summary over the animals) at every cell
+where at least one does, as Figure 4a, b draws the observed rates: no
+threshold, so the lines run to the arrival and the leaving point (the lead,
+2026-12-02). Lines of
 different classes of arm do not share an axes (lightness alone did not tell
 them apart): a line is in its kind's color; only the stacked bands of the
 classes (:func:`draw_stacked_rates`) take the tints of :data:`CLASS_TINTS`,
@@ -36,7 +38,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
-    fewest_by_cell,
     log_time_axis,
 )
 
@@ -50,7 +51,6 @@ __all__ = [
     "HELDOUT_GAINS",
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
-    "count_lines",
     "draw_content_rates",
     "heldout_dir",
     "not_visited_recently",
@@ -59,7 +59,6 @@ __all__ = [
     "cell_time_axis",
     "draw_stacked_rates",
     "label_points",
-    "shares_span",
     "two_line_groups",
     "draw_observed_shares",
     "events_in_fits",
@@ -202,14 +201,18 @@ def _rows(table: pd.DataFrame, where: Mapping[str, object]) -> pd.DataFrame:
 def _drawn(
     animals: pd.DataFrame, summary: pd.DataFrame, value: str, mean: str, name: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The summary's rows with a mean (``mean`` finite; the point not NaN:
-    the open cells are not drawn) and the animals' rows at those cells,
-    checked finite."""
+    """The summary's rows with a mean (``mean`` finite: at least one animal
+    has a value; the point not NaN: the open cells are not drawn) and each
+    animal's rows where it has a value, at those cells (no threshold: the
+    lines run to the arrival and the leaving point, the lead, 2026-12-02)."""
     over = summary[
         np.isfinite(summary[mean].to_numpy(dtype=float))
         & np.isfinite(summary["point"].to_numpy(dtype=float))
     ].sort_values("point")
-    drawn = animals[animals["cell"].isin(over["cell"])]
+    drawn = animals[
+        animals["cell"].isin(over["cell"])
+        & np.isfinite(animals[value].to_numpy(dtype=float))
+    ]
     check_finite(drawn, [value], name)
     return over, drawn
 
@@ -220,31 +223,6 @@ def _span(over: pd.DataFrame) -> tuple[float, float]:
     first = over.loc[over["cell_start_s"].idxmin()]
     start = first["cell_start_s"] if first["cell_start_s"] > 0 else first["point"]
     return float(start), float(over["cell_end_s"].max())
-
-
-def shares_span(
-    tables: Mapping[str, pd.DataFrame], kind: str, axis: str, klass: str = "current"
-) -> tuple[float, float]:
-    """The span (s) of the cells where every animal has an observed share of
-    ``klass`` over every event (:func:`draw_observed_shares`' cells: at least
-    ``plain_shares.MIN_EVENTS`` events with the class in each animal), the
-    first one's start to the last one's end.
-
-    Raises
-    ------
-    ValueError
-        If no cell has a mean.
-    """
-    column = f"share_{klass}"
-    where = {"kind": kind, "axis": axis, "state": "all"}
-    over = _rows(tables[over_animals(OBSERVED_SHARES)], where)
-    over = over[
-        np.isfinite(over[column].to_numpy(dtype=float))
-        & np.isfinite(over["point"].to_numpy(dtype=float))
-    ]
-    if over.empty:
-        raise ValueError(f"No cell has a mean {klass} share ({kind}, {axis}).")
-    return _span(over)
 
 
 def label_points(
@@ -485,7 +463,8 @@ def draw_recency_shares(
     """One kind's observed share on a visited other well arm, per arm, by the
     trials since its last visit (``plain_shares.observed_recency_shares``):
     each animal's mean thin and the mean over the animals thick, in the
-    kind's color, at the cells where every animal has a value.
+    kind's color, each animal over its cells with a value and the mean over
+    the cells where at least one animal has one.
 
     Returns
     -------
@@ -508,7 +487,11 @@ def draw_recency_shares(
     if over.empty:
         raise ValueError(f"No cell has a mean share by recency ({kind}).")
     over = over.sort_values("point")
-    drawn = animals[(animals["kind"] == kind) & animals["cell"].isin(over["cell"])]
+    drawn = animals[
+        (animals["kind"] == kind)
+        & animals["cell"].isin(over["cell"])
+        & np.isfinite(animals["share"].to_numpy(dtype=float))
+    ]
     check_finite(drawn, ["share"], RECENCY_SHARES)
     color = KINDS[kind]
     for animal, rows in drawn.groupby("animal"):
@@ -521,29 +504,6 @@ def draw_recency_shares(
     last = over.iloc[-1]
     end = last["cell_end"] if np.isfinite(last["cell_end"]) else last["point"]
     return float(over["cell_start"].iloc[0]), float(end)
-
-
-def count_lines(
-    animals: pd.DataFrame,
-    count: str,
-    styles: Mapping[str, str] | None = None,
-    **where: object,
-) -> list[tuple]:
-    """Each kind's count in the animal with the fewest, by cell, as
-    ``rate_series_panels.count_strip`` lines: the animals' stored rows of
-    ``where`` (``axis``, ``state``, ...), their ``count`` column against
-    ``point`` (the open cells, with no point, left out); with ``styles`` (a
-    state -> line style), one line per kind and state, else one per kind."""
-    lines = []
-    for kind, color in KINDS.items():
-        rows = _rows(animals[animals["kind"] == kind], where)
-        rows = rows[np.isfinite(rows["point"].to_numpy(dtype=float))]
-        for state, style in (styles or {None: "-"}).items():
-            part = rows if state is None else rows[rows["state"] == state]
-            gid = f"{kind}|counts" if state is None else f"{kind}|{state}|counts"
-            x, fewest = fewest_by_cell(part, "point", count)
-            lines.append((x, fewest, color, style, gid))
-    return lines
 
 
 #: The tables of the held-out gains (:func:`read_heldout`).

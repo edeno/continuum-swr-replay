@@ -54,11 +54,7 @@ The summary panels follow:
         panel. Under the x axis, a bar in each kind's color marks where the
         curve rests on events of that kind with and without reward in every
         animal (``rate_series_panels.mark_support``); outside it the curve
-        rests on the other animals, the time course and the penalty. Under
-        it, a strip of each kind's at-risk seconds with reward (after the
-        pump, solid) and with none (dashed) at each point's cell in the
-        animal with the least (each animal fit's stored ``at_risk_s_<state>``;
-        ``rate_series_panels.count_strip``).
+        rests on the other animals, the time course and the penalty.
     c — the time course of a visit, from the model, by the time since arrival
         (the axis from the mean curves' decades, not below 0.001), which was
         Figure 4b.
@@ -111,19 +107,14 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
-    BY_ANIMAL,
     JOINT,
-    KINDS,
-    STRIP_ROOM,
     cell_axes,
-    count_strip,
     decade_ratio_axis,
     draw_both_kinds,
     draw_kind_legend,
     draw_values,
     draw_wells,
     events_by_kind,
-    fewest_by_cell,
     figure_record,
     grid_figure,
     letter_panels,
@@ -132,7 +123,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     over_animals,
     ratio_axis,
     read_summaries,
-    select,
     set_title,
     values_over_animals,
 )
@@ -179,7 +169,7 @@ DIAGRAM_ABOVE = 3.865
 DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
 #: The summary rows' axes height (in), below the rate series' default so the
 #: figure stays within the page height with panel a above it.
-SUMMARY_AXES_HEIGHT = 0.92
+SUMMARY_AXES_HEIGHT = 1.05
 
 
 def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
@@ -289,21 +279,6 @@ def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
     mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
     set_title(ax, "Reward on this visit, model\n(rewarded over unrewarded)")
-    # the at-risk seconds of each kind with reward (after the pump, solid)
-    # and with none (an omission, dashed) at each point's cell in the animal
-    # with the least (each animal fit's stored counts)
-    units = tables["reward_effect_curves"]
-    count_strip(
-        ax,
-        [
-            (*fewest_by_cell(select(units, kind, JOINT, fit_by=BY_ANIMAL),
-                             "time_since_arrival_s", f"at_risk_s_{state}"),
-             color, style, f"{kind}|{state}|counts")
-            for kind, color in KINDS.items()
-            for state, style in (("rewarded_after_pump", "-"), ("omission", "--"))
-        ],
-        "Least (s)",
-    )  # fmt: skip
 
 
 def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -389,10 +364,7 @@ def generate_figure(
         (``check_placement``), or a table lacks a curve a panel draws.
     """
     fig, axes = grid_figure(
-        LAYOUT,
-        above=DIAGRAM_ABOVE,
-        axes_height=SUMMARY_AXES_HEIGHT,
-        extra_gaps={0: STRIP_ROOM},
+        LAYOUT, above=DIAGRAM_ABOVE, axes_height=SUMMARY_AXES_HEIGHT
     )
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
