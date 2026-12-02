@@ -300,3 +300,66 @@ def test_the_length_axis_reads_each_events_duration_in_half_octave_cells():
     table = ps.observed_shares({key: short}, ps.LENGTH, min_events=1)
     of_all = table[(table["state"] == "all") & (table["events"] > 0)]
     assert of_all["cell"].tolist() == [ps.SHORT_CELL]
+
+
+def _recency_rows(animal_shift=0.0):
+    """Hand rows: an event's other-leaf rows (``oth`` 1), visited (with their
+    log trials since the arm's last visit) or never visited, and a
+    current-arm row that the table must not read."""
+    rows = []
+    for event, visit, oth, never, trials, share in (
+        (0, 0, 1, 0, 3.0, 0.2),
+        (0, 0, 1, 0, 50.0, 0.1),
+        (0, 0, 1, 1, 2.0, 0.9),  # never visited: left out, counted
+        (0, 0, 0, 0, 1.0, 0.5),  # the current arm: not an other-leaf row
+        (1, 1, 1, 0, 3.0, 0.4 + animal_shift),
+        (1, 1, 1, 0, 400.0, 0.3),  # beyond the range: clipped to 200
+    ):
+        rows.append(
+            {
+                cs.UNIT: event,
+                cs.VISIT: float(visit),
+                cs.KIND: "SWR",
+                cs.OTH: float(oth),
+                cs.NEVER_X_OTH: float(never) if oth else 0.0,
+                cs.SINCE_VISIT: np.log(min(trials, 200.0)) if oth else 0.0,
+                cs.RESPONSE: share,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_recency_shares({key: _recency_rows()}, min_events=2)
+    points, edges = ps.recency_cells()
+    np.testing.assert_allclose(points, cs.RECENCY_GRID)
+    assert edges[0] == 1.0 and np.isinf(edges[-1])
+    assert len(table) == len(points)  # every cell kept, one kind
+    by_point = table.set_index("point")
+    # 3 trials: two rows of two events, the mean of their shares
+    np.testing.assert_allclose(by_point.loc[3.0, "share"], 0.3)
+    assert by_point.loc[3.0, "rows"] == 2 and by_point.loc[3.0, "events"] == 2
+    assert by_point.loc[3.0, "why_no_value"] == ""
+    # 45 trials (the cell of 50): one row, below the minimum
+    assert np.isnan(by_point.loc[45.0, "share"])
+    assert by_point.loc[45.0, "rows"] == 1
+    assert by_point.loc[45.0, "why_no_value"] == "fewer than 2 rows"
+    assert by_point.loc[200.0, "rows"] == 1  # 400 clipped to the last point
+    assert table["rows"].sum() == 4
+    assert (table["rows_never_visited"] == 1).all()
+
+
+def test_the_recency_summary_is_given_only_where_every_animal_has_a_value():
+    cohort = {
+        ("a1", "20200101", "02_r1"): _recency_rows(),
+        ("a2", "20200101", "02_r1"): _recency_rows(animal_shift=0.2),
+    }
+    table = ps.observed_recency_shares(cohort, min_events=2)
+    summary = ps.summarize_observed_recency_shares(table).set_index("point")
+    np.testing.assert_allclose(summary.loc[3.0, "share"], (0.3 + 0.4) / 2)
+    assert summary.loc[3.0, "share_low"] < summary.loc[3.0, "share"]
+    assert summary.loc[3.0, "n_animals"] == 2
+    assert np.isnan(summary.loc[45.0, "share"])
+    assert summary.loc[45.0, "n_animals_without_value"] == 2
+    assert summary.loc[3.0, "rows"] == 4

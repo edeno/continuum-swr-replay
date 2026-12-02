@@ -31,8 +31,10 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   rate series' tables (``_rate_series_run.load_tables``), refused when a
   table is not the bytes the plan recorded (:func:`bins_source`); every
   event of the
-  cohort must match a start the bins count. Both tables carry ``fit_by``
-  ``"animal"``.
+  cohort must match a start the bins count. And ``observed_recency_shares``,
+  each visited other well arm's share per arm by the trials since its last
+  visit (``plain_shares.observed_recency_shares``). Every table carries
+  ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``_rate_series_run.summaries``): every unit table of every piece in one
   table; each curve over the animals and its spread over days; the values
@@ -43,7 +45,9 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   (``observed_shares__over_animals__animal``,
   ``plain_shares.summarize_observed_shares``;
   ``content_weighted_rates__over_animals__animal``,
-  ``summarize_content_weighted_rates``). It reads every planned ``read`` and
+  ``summarize_content_weighted_rates``;
+  ``observed_recency_shares__over_animals__animal``,
+  ``summarize_observed_recency_shares``). It reads every planned ``read`` and
   ``rates`` piece and refuses when one is not ok, unless ``--allow-partial``.
 
 The checks are ``assess_content_series.py``; the held-out comparison is not
@@ -192,7 +196,8 @@ def rate_tables(
     -------
     dict of str to pd.DataFrame
         ``observed_shares`` (both clocks and the length) and
-        ``content_weighted_rates`` (both clocks), with ``fit_by`` ``"animal"``.
+        ``content_weighted_rates`` (both clocks), and
+        ``observed_recency_shares``, with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
     return {
@@ -212,6 +217,9 @@ def rate_tables(
             ],
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
+        "observed_recency_shares": ps.observed_recency_shares(cohort).assign(
+            fit_by=RATES_FIT_BY
+        ),
     }
 
 
@@ -273,6 +281,7 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
 RATE_SUMMARIES = {
     "observed_shares": ps.summarize_observed_shares,
     "content_weighted_rates": cwr.summarize_content_weighted_rates,
+    "observed_recency_shares": ps.summarize_observed_recency_shares,
 }
 
 

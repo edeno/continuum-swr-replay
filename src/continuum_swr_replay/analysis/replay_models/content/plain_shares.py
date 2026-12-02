@@ -56,7 +56,14 @@ duration, end less start, in half-octave cells from 10 ms
 with an open cell below the first edge (:data:`SHORT_CELL`) and one beyond the
 last. It shows how an event's content
 changes with its length, beside the length terms of the content series'
-``:len`` variants, with nothing modeled. Over the animals
+``:len`` variants, with nothing modeled.
+
+:func:`observed_recency_shares` reads another well arm per arm, not by class:
+each event's row for one other leaf arm whose well was visited before
+(``oth`` 1, ``never_visited_x_oth`` 0; the lead's decision C11: visited arms
+only), its share, by the trials since that well's last visit, in the cells
+of the content series' recency curve (:func:`recency_cells`). The model-free
+companion of the recency curve. Over the animals
 (:func:`summarize_observed_shares`) the mean of the animals' means with the t
 interval over the animals, given only where every animal has a value.
 """
@@ -94,8 +101,11 @@ __all__ = [
     "STATES",
     "arm_classes",
     "event_class_shares",
+    "observed_recency_shares",
     "observed_shares",
+    "recency_cells",
     "share_cells",
+    "summarize_observed_recency_shares",
     "summarize_observed_shares",
 ]
 
@@ -460,4 +470,158 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
             events_without_clock=int(rows["events_without_clock"].sum()),
         )
         out.append(entry)
+    return pd.DataFrame(out)
+
+
+def recency_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The cells of the trials since an arm's last visit: the recency
+    curve's (``content_series.axis_counts``): its points
+    (``content_series.RECENCY_GRID``), each cell's edges half way between
+    points on the log axis, the first edge 1 and the last open (the trials
+    are clipped to ``content_series.RECENCY_TRIALS``).
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_cells,)
+    edges : np.ndarray, shape (n_cells + 1,)
+    """
+    points = np.asarray(cs.RECENCY_GRID, dtype=float)
+    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
+    return points, np.r_[1.0, middle, np.inf]
+
+
+def _too_few_rows(min_events: int) -> str:
+    return f"fewer than {min_events} rows"
+
+
+def observed_recency_shares(
+    cohort: Mapping[SessionKey, pd.DataFrame], *, min_events: int = MIN_EVENTS
+) -> pd.DataFrame:
+    """Each animal's observed mean share of an event's content on another
+    well arm, per arm, by the trials since that arm's last visit
+    (:func:`recency_cells`), by kind. Nothing is modeled.
+
+    The rows read are the other leaf arms' (``oth`` 1) whose well was
+    visited before (``never_visited_x_oth`` 0), each an event and one arm;
+    an animal's mean in a cell is given only with at least ``min_events`` of
+    them (:data:`MIN_EVENTS`), else NaN with the reason; the never-visited
+    arms' rows are counted (``rows_never_visited``), not read.
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The content rows of one kind or both (the cohort stage's).
+    min_events : int
+        The fewest rows in a cell for an animal's mean.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per animal, kind and cell, every cell kept: ``animal``,
+        ``kind``, ``axis`` (``"trials_since_last_visit"``), ``cell``,
+        ``point``, ``cell_start``, ``cell_end`` (trials), ``rows``,
+        ``events``, ``visits`` (each session's visits apart), ``share`` (NaN
+        with fewer than ``min_events`` rows), ``why_no_value`` and
+        ``rows_never_visited`` (of the animal and kind, the same on each
+        cell).
+    """
+    if min_events < 1:
+        raise ValueError("min_events must be at least 1")
+    require_columns(
+        pd.concat([r.iloc[:0] for r in cohort.values()]),
+        [
+            cs.UNIT,
+            cs.VISIT,
+            cs.KIND,
+            cs.OTH,
+            cs.NEVER_X_OTH,
+            cs.SINCE_VISIT,
+            cs.RESPONSE,
+        ],
+        "the content rows",
+    )
+    points, edges = recency_cells()
+    parts = []
+    for key, rows in cohort.items():
+        other = rows[rows[cs.OTH] == 1]
+        parts.append(
+            pd.DataFrame(
+                {
+                    "animal": key[0],
+                    "kind": other[cs.KIND].astype(str).to_numpy(),
+                    "event": [(*key, e) for e in other[cs.UNIT]],
+                    "visit": [(*key, v) for v in other[cs.VISIT]],
+                    "never": other[cs.NEVER_X_OTH].to_numpy(dtype=float) == 1,
+                    "trials": np.exp(other[cs.SINCE_VISIT].to_numpy(dtype=float)),
+                    "share": other[cs.RESPONSE].to_numpy(dtype=float),
+                }
+            )
+        )
+    rows = pd.concat(parts, ignore_index=True)
+    rows["cell"] = np.searchsorted(edges, rows["trials"].to_numpy(), "right") - 1
+    out = []
+    for (animal, kind), mine in rows.groupby(["animal", "kind"], sort=True):
+        visited = mine[~mine["never"]]
+        for j, point in enumerate(points):
+            cell = visited[visited["cell"] == j]
+            enough = len(cell) >= min_events
+            out.append(
+                {
+                    "animal": animal,
+                    "kind": kind,
+                    "axis": "trials_since_last_visit",
+                    "cell": j,
+                    "point": point,
+                    "cell_start": edges[j],
+                    "cell_end": edges[j + 1],
+                    "rows": len(cell),
+                    "events": int(cell["event"].nunique()),
+                    "visits": int(cell["visit"].nunique()),
+                    "share": float(cell["share"].mean()) if enough else np.nan,
+                    "why_no_value": "" if enough else _too_few_rows(min_events),
+                    "rows_never_visited": int(mine["never"].sum()),
+                }
+            )
+    return pd.DataFrame(out)
+
+
+def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
+    """The recency shares over the animals at each kind and cell: the mean of
+    the animals' means with the t interval over the animals
+    (``shared_statistics.animal_mean_interval``), given only where every
+    animal of ``shares`` has a value.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind and cell: ``kind``, ``axis``, ``cell``, ``point``,
+        ``cell_start``, ``cell_end``, ``share``, ``share_low``,
+        ``share_high``, ``n_animals``, ``n_animals_without_value``,
+        ``animals_without_value``, and ``rows``, ``events``, ``visits``
+        summed over the animals.
+    """
+    animals = sorted(shares["animal"].unique())
+    out = []
+    for (kind, axis, cell), rows in shares.groupby(["kind", "axis", "cell"]):
+        rows = rows.set_index("animal")
+        has = rows.index[rows["why_no_value"] == ""]
+        without = sorted(set(animals) - set(has))
+        summary = dict.fromkeys(("estimate", "low", "high"), np.nan)
+        if not without:
+            summary = animal_mean_interval(rows["share"])
+        out.append(
+            {
+                "kind": kind,
+                "axis": axis,
+                "cell": cell,
+                **{c: rows[c].iloc[0] for c in ("point", "cell_start", "cell_end")},
+                "share": summary["estimate"],
+                "share_low": summary["low"],
+                "share_high": summary["high"],
+                "n_animals": len(animals) - len(without),
+                "n_animals_without_value": len(without),
+                "animals_without_value": ",".join(without),
+                **{c: int(rows[c].sum()) for c in ("rows", "events", "visits")},
+            }
+        )
     return pd.DataFrame(out)
