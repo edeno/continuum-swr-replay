@@ -34,6 +34,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M12 | The whole process is made efficient: the models will be fitted several times, and a fast run helps iteration | 2026-12-02 10:21: "we should make an effort to make the whole process efficient since we will probably fit this several times and it will help us iterate" |
 
+| M13 | The lead is consulted before the validation step is run, to size it (it is not useful if it takes a long time; perhaps it is done for a couple of neurons only), and before the real data are fitted | 2026-12-02 10:35: "definitely consult me before running the validation step (so we can size it appropriately, it won't be useful if it takes a long time, perhaps we only do it for a couple of neurons) and the real data" |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -183,9 +185,10 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 4. The simulated response on the real rows (spikes drawn forward in time, since the own history is in the
    base), scenarios with a truth for every reading: nothing planted, every effect planted, each term alone, a
    slow visit effect with no event response.
-5. The validation, one animal first, then every animal, ten or more data sets; shown to the lead before a
+5. STOP (M13): the lead sizes the validation before it runs (which days, how many cells, how many data sets
+   and scenarios, with the measured cost of each option). The validation, one animal first, then every animal, ten or more data sets; shown to the lead before a
    real fit is read.
-6. The first real fit, a draft, from a frozen worktree at one clean commit.
+6. STOP (M13): the lead is consulted before any real fit, with its measured cost. The first real fit, a draft, from a frozen worktree at one clean commit.
 7. The checks of the real fit. Goodness of fit: observed against predicted by covariate cell, calibration,
    dispersion, dependence. The cross-validated comparison on the shared harness
    (`series_comparison.HeldoutFamily`; folds of blocks of 5 visits within an epoch, every bin of a visit in one
