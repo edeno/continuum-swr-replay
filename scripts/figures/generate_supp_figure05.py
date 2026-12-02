@@ -55,7 +55,10 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
 from continuum_swr_replay.runs.io import sha256_file, write_json  # noqa: E402
-from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
+from continuum_swr_replay.runs.provenance import (  # noqa: E402
+    described_commit,
+    produced_by,
+)
 from continuum_swr_replay.visualization import (  # noqa: E402
     content_covariate_diagram as ccd,
 )
@@ -281,6 +284,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     save_figure(fig, "supp_figure05", base_dir=args.output_dir)
     record = {
         "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        "rate_series_run": paths.RATE_SERIES_RUN,
         "stretch": stretch.record(),
         "rate_series_cohorts": {
             path.name: {"sha256": sha256_file(path)} for path in cohorts
