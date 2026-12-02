@@ -338,6 +338,8 @@ def kernel_key(event_set: str, weight: str | None = None) -> str:
     return f"s(lag, by = {event_set}{'' if weight is None else ':' + weight})"
 
 
+# A copy of the rate series' well coding: it is to come from the shared
+# definitions, ``series_form.well_columns`` and ``series_form.well_terms``.
 #: Each well's 0/1 column (1 on the rows of a visit at that well); each is a
 #: level of the well term: the rate series' coding (``rate.visit_rate``'s
 #: ``WELL_COLUMNS``) of the shared covariate ``series_form.WELL``.
@@ -350,6 +352,8 @@ _REW = Category(sf.REWARD, (0, 1), 0, "none")
 _START_LOG_PENALTY = REML_GRID_CENTER
 
 
+# A copy of the rate series' clock curve: it is to come from the shared
+# definition, ``series_form.clock_smooth``.
 def _clock_smooth(clock: str, settings: sf.VisitRateSettings, **by) -> Smooth:
     """A clock's curve on the log axis over the clock's shared basis
     (``series_form.CLOCK_BASES``), at the REML start penalty."""
