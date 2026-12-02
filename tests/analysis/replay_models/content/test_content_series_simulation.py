@@ -266,13 +266,15 @@ def test_the_planted_role_levels_are_on_the_role_rows_only(cohort):
     assert set(parts) == {"baseline", "role", "length", "day", "arrival", "leaving"}
 
 
-def test_a_role_level_is_the_unweighted_mean_of_its_day_values(cohort):
+@pytest.mark.parametrize("scenario", ["nothing", "nothing_no_length"])
+def test_a_role_level_is_the_unweighted_mean_of_its_day_values(cohort, scenario):
+    """With no length term planted both variants' day values are the planted
+    level plus the day's deviation; with the length term planted the
+    unadjusted variant's are not known (the module's truth rule)."""
     sessions = cohort.kind_rows("SWR")
     context = sim.animal_context(sessions, seed=0)
-    truth = sim.truth_table(sessions, "nothing", seed=0, settings=SETTINGS)
+    truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
     animal = truth[truth["fit_by"] == "animal"]
-    rows = pd.concat(list(sessions.values()), ignore_index=True)
-    slope = sim.LENGTH_SLOPES["SWR"]["current"]
     for variant in sim.VARIANTS:
         days = animal[
             (animal["reading"] == "day_levels")
@@ -280,17 +282,16 @@ def test_a_role_level_is_the_unweighted_mean_of_its_day_values(cohort):
             & (animal["variant"] == variant)
         ].set_index("session_date")["truth"]
         assert sorted(days.index) == ["20200101", "20200102"]
-        for day, value in days.items():
+        value = _value(truth, "role_current", variant=variant)
+        if variant == "unadjusted" and sim.SCENARIOS[scenario].length:
+            assert days.isna().all() and np.isnan(value).all()
+            continue
+        for day, level in days.items():
             planted = sim.ROLE_LEVELS["current"] + context.day_deviation[day]["current"]
-            if variant == "unadjusted":
-                on = (rows["session_date"] == day) & (rows[cs.ROLE] == "current")
-                planted += slope * rows.loc[on, cs.LEN].mean()
-            np.testing.assert_allclose(value, planted)
+            np.testing.assert_allclose(level, planted)
         # the animal's value is the plain mean of the days (not weighted by
         # their events: the first day has twice the sessions)
-        np.testing.assert_allclose(
-            _value(truth, "role_current", variant=variant), days.mean()
-        )
+        np.testing.assert_allclose(value, days.mean())
     # a day fit has no day levels
     assert not (truth.loc[truth["fit_by"] == "day", "reading"] == "day_levels").any()
 
@@ -428,6 +429,49 @@ def test_the_recency_curve_is_planted_on_the_visited_other_leaf_rows_only(cohort
     assert planted[visited].std() > 0.01
 
 
+@pytest.mark.parametrize(("kind", "size"), [("SWR", 0.40), ("No SWR", 0.20)])
+def test_uncertainty_only_plants_the_restricted_slope_by_hand(cohort, kind, size):
+    """The uncertainty slope on the visited other leaf arms alone, of the size
+    the real fits would need (per SD of its deviation over the animal's
+    visited other-leaf rows): each visited row's uncertainty less its event's
+    mean over those rows, times size / SD; zero on every other row. Its truth:
+    the planted slope; joint's leaf slope has no known truth (another model);
+    the recency curve's is zero."""
+    sessions = cohort.kind_rows(kind)
+    scenario = sim.SCENARIOS["uncertainty_only"]
+    assert scenario.planted == (cs.UNCERTAINTY_VISITED_KEY,)
+    context = sim.animal_context(sessions, seed=0)
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
+
+    def by_hand(rows):
+        on = rows[cs.OTH_VISITED].to_numpy() == 1
+        u = rows[cs.UNCERT_ARM].to_numpy(dtype=float)
+        frame = pd.DataFrame({"e": rows[cs.UNIT].to_numpy()[on], "u": u[on]})
+        out = np.zeros(len(rows))
+        out[on] = u[on] - frame.groupby("e")["u"].transform("mean").to_numpy()
+        return out, on
+
+    deviation, on = by_hand(pooled)
+    sd = deviation[on].std()
+    for rows in sessions.values():
+        mine, visited = by_hand(rows)
+        planted = sim.term_values(rows, scenario, context)
+        np.testing.assert_allclose(
+            planted[cs.UNCERTAINTY_VISITED_KEY], size / sd * mine, atol=1e-12
+        )
+        assert not planted[cs.UNCERTAINTY_VISITED_KEY][~visited].any()
+        assert cs.RECENCY_KEY not in planted
+    truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
+    np.testing.assert_allclose(_value(truth, "uncert_visited_arm"), size)
+    np.testing.assert_allclose(
+        _value(truth, "uncert_visited_arm", "per_raw_unit"), size / sd
+    )
+    assert np.isnan(_value(truth, "uncert_arm", variant="length_adjusted")).all()
+    animal = truth[truth["fit_by"] == "animal"]
+    recency = animal[animal["reading"] == "recency_curves"]
+    assert len(recency) and (recency["truth"] == 0).all()
+
+
 # --- Recovery of each planted question term on a small unit --------------------
 
 #: A gentle noise (no one-draw events, a Dirichlet-multinomial of high
@@ -529,6 +573,39 @@ def test_the_recency_curve_is_recovered(recovery_rows, monkeypatch):
         )
 
     _over_seeds(recovery_rows, monkeypatch, cs.RECENCY_KEY, "Q-recency", read)
+
+
+@pytest.mark.slow
+def test_joint_unc_visited_recovers_the_planted_restricted_uncertainty_slope(
+    recovery_rows, monkeypatch
+):
+    """``uncertainty_only_no_length`` (No SWR, its size times :data:`SCALE`):
+    the model with every term and the restricted slope recovers the slope
+    within its 99 % interval, and the interval excludes zero. Of the leak into
+    the recency curve nothing is asserted (the power check measures it)."""
+    sessions, reference = recovery_rows
+    monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)
+    sizes = dict(sim.EFFECTS[cs.UNCERTAINTY_VISITED_KEY])
+    sizes["No SWR"] *= SCALE
+    monkeypatch.setitem(sim.EFFECTS, cs.UNCERTAINTY_VISITED_KEY, sizes)
+    scenario = sim.SCENARIOS["uncertainty_only_no_length"]
+    drawn = sim.draw_response(
+        sessions, scenario, seed=2, reference_log_duration=reference, noise=GENTLE
+    )
+    fit = cs.fit_content_series(
+        drawn,
+        model="joint:unc-visited",
+        kind="No SWR",
+        settings=SETTINGS,
+        collinearity=False,
+    )
+    assert fit.records[0].status == "converged"
+    truth = sim.truth_table(sessions, scenario, seed=2, settings=SETTINGS)
+    (planted,) = _value(truth[truth["fit_by"] == "animal"], "uncert_visited_arm")
+    assert planted == pytest.approx(0.6)
+    (row,) = css.unit_estimands(fit, "uncert_visited_arm").itertuples()
+    assert abs(row.estimate - planted) <= 2.58 * row.se, (row, planted)
+    assert abs(row.estimate) > 2.58 * row.se
 
 
 def test_the_drift_curve_is_recovered(recovery_rows, monkeypatch):
@@ -849,11 +926,14 @@ ON_THE_LENGTH_ROWS = {
         css.REWARD_AT_EVENT_TIMES,
         "after_patch_switch",
         "after_rule_change",
+        "value_arm",
+        "uncert_arm",
     },
     "clock_curves": None,
     "reward_effect_curves": None,
     "drift_curves": None,
     "count_effect_curves": None,
+    "lag_curves": None,
 }
 
 
@@ -925,6 +1005,54 @@ def test_each_reading_on_the_length_rows_has_a_truth_of_each_variant(cohort):
         & ~truth["name"].isin(["role_current", "role_previous"])
     ]
     assert set(rest["variant"]) == {sim.ANY_VARIANT}
+    assert sim.ON_THE_LENGTH_ROWS == {
+        r: None if n is None else frozenset(n) for r, n in ON_THE_LENGTH_ROWS.items()
+    }
+
+
+def test_with_no_length_term_planted_every_unadjusted_truth_is_known(cohort):
+    """``every_effect_no_length``: each reading's unadjusted truth is its
+    planted value, the length-adjusted one's (the role levels with no length
+    correction); the only unknown truths are those unknown in either variant
+    (``prev_self_arm`` of No SWR, the restricted uncertainty when the leaf
+    one is planted)."""
+    sessions = cohort.kind_rows("No SWR")
+    truth = sim.truth_table(
+        sessions, "every_effect_no_length", seed=0, settings=SETTINGS
+    )
+    keys = ["fit_by", "session_date", "reading", "name", "scale", "point"]
+    by_variant = {
+        v: truth[truth["variant"] == v].set_index(keys)["truth"].sort_index()
+        for v in sim.VARIANTS
+    }
+    pd.testing.assert_series_equal(
+        by_variant["unadjusted"], by_variant["length_adjusted"]
+    )
+    unknown = truth[truth["truth"].isna()]
+    assert set(unknown["name"]) == {cs.PREV_SELF, "uncert_visited_arm"}
+    # and the same scenario with the length term: the unadjusted truths of the
+    # readings on the length rows are not known
+    with_length = sim.truth_table(sessions, "every_effect", seed=0, settings=SETTINGS)
+    on = with_length[with_length["variant"] == "unadjusted"]
+    assert on["truth"].isna().all()
+
+
+def test_a_scenario_without_the_length_term_plants_none(cohort):
+    sessions = cohort.kind_rows("SWR")
+    context = sim.animal_context(sessions, seed=0)
+    for name in ("nothing", "every_effect", "recency_only", "uncertainty_only"):
+        with_length = sim.SCENARIOS[name]
+        without = sim.SCENARIOS[f"{name}_no_length"]
+        assert with_length.length and not without.length
+        assert without.planted == with_length.planted
+        for rows in sessions.values():
+            parts = sim.term_values(rows, without, context)
+            assert not parts["length"].any()
+            full = sim.term_values(rows, with_length, context)
+            np.testing.assert_allclose(
+                sim.linear_predictor(rows, without, context),
+                sim.linear_predictor(rows, with_length, context) - full["length"],
+            )
 
 
 # --- The role level's days are the fit's -----------------------------------------

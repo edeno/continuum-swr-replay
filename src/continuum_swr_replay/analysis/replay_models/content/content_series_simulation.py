@@ -10,7 +10,8 @@ THE DRAW (:func:`draw_response`). Each row's linear predictor is::
 
     baseline[session, arm]
       + ROLE_LEVELS[role] + u[day, role]                (current, previous)
-      + LENGTH_SLOPES[kind][role] * len                 (current, previous, trunk)
+      + LENGTH_SLOPES[kind][role] * len                 (current, previous, trunk;
+                                                         not in a "_no_length" scenario)
       + arrival_curve(t_arr) + leaving_curve(t_leave)   (current row)
       + v[visit, arm]                                   (every row)
       + the scenario's planted question terms (:data:`EFFECTS`)
@@ -27,7 +28,8 @@ shares are drawn about them by the calibrated noise
 - ``u[day, role]`` is the day-level deviation of the role levels: one Normal
   draw per recording day, kind and role, of SD :data:`ROLE_DAY_SD`.
 - The role levels change with the event's ``len`` (the same products the
-  length-adjusted variant fits), by :data:`LENGTH_SLOPES`, always planted.
+  length-adjusted variant fits), by :data:`LENGTH_SLOPES`, planted in every
+  scenario but those named ``*_no_length`` (``Scenario.length`` False).
 - ``v[visit, arm]`` is the visit's deviation of the arm preferences: one
   Normal draw per visit and arm, of SD :data:`VISIT_SD` of the kind, shared
   by the visit's events (77 to 81 % of the real events share their visit with
@@ -43,7 +45,9 @@ shares are drawn about them by the calibrated noise
   (``content_series.within_event_deviation``: each leaf row less the mean of
   its event's leaf rows with a value; 0 on a trunk row and on a leaf row
   without a value), per SD of that deviation over the animal's leaf rows,
-  ``size / SD * deviation``, as the model reads it.
+  ``size / SD * deviation``, as the model reads it; the uncertainty slope of
+  ``joint:unc-visited`` the same over the visited other-leaf rows
+  (``content_series.WITHIN_EVENT_SLOPES``).
 
 THE RANDOM STREAMS: the day deviations from the seed, the animal, the day and
 the kind; each session's visit deviations and its draws from the seed, the
@@ -55,9 +59,20 @@ THE TRUTH (:func:`truth_table`): one row for every reading of
 ``content_series_statistics`` (each estimand on each scale; each curve at
 each point of its grid), per unit of the fit, in the reading's units. It is
 the truth of the model with every planted term (in a model without one of
-them, another term may take a part of its effect). A reading of a term over
-an event-level covariate on the rows where the length term is planted has a
-truth for the length-adjusted variant only (:data:`ON_THE_LENGTH_ROWS`).
+them, another term may take a part of its effect).
+
+THE TRUTH RULE OF THE TWO VARIANTS: a model without the length terms
+(``unadjusted``) has a known truth on a reading that acts on the rows of the
+length term (the current, previous and trunk rows: the role levels, and
+:data:`ON_THE_LENGTH_ROWS`) only when no length term is planted. With the
+length term planted, such a reading takes a part of it that has no closed
+form (the softmax is not linear, and the other roles' length terms move the
+event's normalization too), so its unadjusted truth is NaN; the
+length-adjusted variant's is the planted value. With no length term planted
+(the ``*_no_length`` scenarios) every reading of an unadjusted model has its
+planted value as its exact truth. A reading on the other leaf rows only (the
+familiarity and recency curves, ``joint:unc-visited``'s uncertainty slope)
+has one truth, of any variant.
 
 Where each value comes from:
 
@@ -163,19 +178,23 @@ VISIT_SD: dict[str, float] = {"SWR": 0.0, "No SWR": 0.582}
 VARIANTS: tuple[str, str] = ("unadjusted", "length_adjusted")
 ANY_VARIANT = "any"
 
-#: The readings of a term over an event-level covariate on the rows where
+#: The readings, besides the role levels, of a term that acts on rows where
 #: the length term is planted (the current, previous or trunk arm's), by
-#: reading (``values``: the estimands; None: every name of the reading).
-#: Wherever ``len`` differs along that covariate (with the reward, along the
-#: clocks, over the session), a model without the length terms gives such a
-#: term a part of the planted length term, and that part has no closed form:
-#: the softmax is not linear, and the length terms of the other roles move
-#: the event's normalization too. In a data set with ``len`` 0.6 longer after
-#: the pump and a current slope of -0.86, C3's ``rew:cur`` is -0.02 for a
-#: planted 0.3 (the expected shares as the response), where the role's slope
-#: times the difference of the mean ``len`` predicts -0.21. Their planted
-#: value is the truth of the length-adjusted variant; the unadjusted
-#: variant's is not known (NaN).
+#: reading (``values``: the estimands; None: every name of the reading): the
+#: terms over an event-level covariate on the current arm's row (the reward,
+#: the clocks, the drift, the rule change), the patch-switch curve (the patch
+#: just left holds the previous arm), and the value and uncertainty slopes and
+#: the reward-history curve (on every leaf row with a value or an earlier
+#: visit, the current and previous arm's among them). With the length term
+#: planted a model without the length terms gives such a term a part of it
+#: that has no closed form (the module's truth rule): in a data set with
+#: ``len`` 0.6 longer after the pump and a current slope of -0.86, C3's
+#: ``rew:cur`` is -0.02 for a planted 0.3 (the expected shares as the
+#: response), where the role's slope times the difference of the mean ``len``
+#: predicts -0.21; and the role levels' first-order correction (the slope
+#: times the day's mean ``len``) read 0.51 against a fitted 0.67 on expected
+#: shares. Their planted value is the truth of the length-adjusted variant,
+#: and of the unadjusted one only in a scenario with no length term.
 ON_THE_LENGTH_ROWS: dict[str, frozenset[str] | None] = {
     "values": frozenset(
         {
@@ -183,12 +202,15 @@ ON_THE_LENGTH_ROWS: dict[str, frozenset[str] | None] = {
             css.REWARD_AT_EVENT_TIMES,
             "after_patch_switch",
             "after_rule_change",
+            "value_arm",
+            "uncert_arm",
         }
     ),
     "clock_curves": None,
     "reward_effect_curves": None,
     "drift_curves": None,
     "count_effect_curves": None,
+    "lag_curves": None,
 }
 
 #: The floor of a baseline's mean share.
@@ -266,11 +288,20 @@ def _rule_change(n: np.ndarray) -> np.ndarray:
     return -MODERATE * np.exp(-np.asarray(n, dtype=float) / 5.0)
 
 
+#: The size of the uncertainty slope on the visited other leaf arms
+#: (``joint:unc-visited``), per kind, per SD of its deviation within the
+#: event over the animal's visited other-leaf rows: the size the real fits
+#: would need if the uncertainty were the cause of what the recency curve
+#: shows (the draft fits' ``Q-uncertainty`` estimates, per row SD, the lead's
+#: brief of 2026-12-02; not a measurement made here).
+UNCERTAINTY_VISITED_SIZE: dict[str, float] = {"SWR": 0.40, "No SWR": 0.20}
+
 #: Each planted question term, by its key in ``content_series.TERMS``: a
 #: level (``rew:cur``; the reward-effect curve over time since arrival is
 #: added to it), a slope per SD of the animal's leaf
-#: rows (value, uncertainty) or a curve.
-EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
+#: rows (value, uncertainty), a slope of a size per kind (the uncertainty on
+#: the visited other leaf arms) or a curve.
+EFFECTS: dict[str, float | dict[str, float] | Callable[[np.ndarray], np.ndarray]] = {
     cs.REW_X_CUR_KEY: MODERATE,
     cs.REWARD_EFFECT_KEY: _reward_curve,
     cs.FAMILIARITY_KEY: _familiarity,
@@ -281,6 +312,7 @@ EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
     cs.UNCERTAINTY_KEY: MODERATE,
     cs.PATCH_SWITCH_KEY: _patch_switch,
     cs.RULE_CHANGE_KEY: _rule_change,
+    cs.UNCERTAINTY_VISITED_KEY: UNCERTAINTY_VISITED_SIZE,
 }
 
 #: Each count curve: its key, count column, where it applies.
@@ -288,8 +320,12 @@ _COUNTS = {
     cs.PATCH_SWITCH_KEY: (cs.SINCE_PATCH_SWITCH, cs.PATCH_SWITCH_APPLIES),
     cs.RULE_CHANGE_KEY: (cs.SINCE_RULE_CHANGE, cs.RULE_CHANGE_APPLIES),
 }
-#: The slopes: their key and column.
-_SLOPES = {cs.VALUE_KEY: cs.VALUE_ARM, cs.UNCERTAINTY_KEY: cs.UNCERT_ARM}
+#: The slopes: their key -> the source column, the design column (the key of
+#: ``AnimalContext.slope_sd``) and the rows the deviation is over.
+_SLOPES = {
+    key: (source, column, where)
+    for key, source, column, where in cs.WITHIN_EVENT_SLOPES
+}
 
 
 @dataclass(frozen=True)
@@ -301,10 +337,15 @@ class Scenario:
     planted : tuple of str
         Keys of :data:`EFFECTS`.
     description : str
+    length : bool
+        Whether the role levels' length term (:data:`LENGTH_SLOPES`) is
+        planted (default); a ``*_no_length`` scenario has none, so that every
+        reading of an unadjusted model has an exact truth (module docstring).
     """
 
     planted: tuple[str, ...]
     description: str
+    length: bool = True
 
     def __post_init__(self) -> None:
         unknown = sorted(set(self.planted) - set(EFFECTS))
@@ -320,7 +361,10 @@ SCENARIOS: dict[str, Scenario] = {
         "visit time course only; every question term and the familiarity "
         "curve zero",
     ),
-    "every_effect": Scenario(tuple(EFFECTS), "every term of the model table"),
+    "every_effect": Scenario(
+        tuple(k for k in EFFECTS if k != cs.UNCERTAINTY_VISITED_KEY),
+        "every term of the model table",
+    ),
     "familiarity_only": Scenario(
         (cs.FAMILIARITY_KEY,),
         "the familiarity curve alone: do the recency curve, the patch-switch "
@@ -352,7 +396,26 @@ SCENARIOS: dict[str, Scenario] = {
         "the curve show its fall, the reward level stay at zero, and the "
         "arrival curve take none of it?",
     ),
+    "uncertainty_only": Scenario(
+        (cs.UNCERTAINTY_VISITED_KEY,),
+        "the uncertainty slope on the visited other leaf arms alone, of the size "
+        "the real fits would need if uncertainty were the cause "
+        "(UNCERTAINTY_VISITED_SIZE): does joint:unc-visited recover it, and how "
+        "much of it do the recency curve and the leaf uncertainty slope take?",
+    ),
 }
+#: The scenarios without the length term: every reading of an unadjusted
+#: model has an exact truth there.
+SCENARIOS.update(
+    {
+        f"{name}_no_length": Scenario(
+            SCENARIOS[name].planted,
+            f"{SCENARIOS[name].description} (no length term planted)",
+            length=False,
+        )
+        for name in ("nothing", "every_effect", "recency_only", "uncertainty_only")
+    }
+)
 
 # --- The animal's context ------------------------------------------------------------
 
@@ -421,8 +484,9 @@ class AnimalContext:
     day_deviation : dict of str to dict of str to float
         Recording day -> role -> the day's deviation of the role level.
     slope_sd : dict of str to float
-        Each slope's column -> the SD (``ddof = 0``) of its deviation within
-        the event over the animal's leaf rows.
+        Each slope's design column -> the SD (``ddof = 0``) of its deviation
+        within the event over the animal's rows it acts on (leaf rows; for
+        the restricted uncertainty, visited other-leaf rows).
     curve_center : dict of str to float
         Each centered curve (:data:`_CENTERED`) -> its mean over the
         animal's rows where it applies.
@@ -436,8 +500,11 @@ class AnimalContext:
     curve_center: dict
 
     def slope(self, key: str) -> float:
-        """A planted slope per raw unit of its column."""
-        return float(EFFECTS[key]) / self.slope_sd[_SLOPES[key]]
+        """A planted slope per raw unit of its column (of the context's kind
+        for a size per kind)."""
+        size = EFFECTS[key]
+        size = size[self.kind] if isinstance(size, dict) else size
+        return float(size) / self.slope_sd[_SLOPES[key][1]]
 
 
 def _hash(*parts: str) -> int:
@@ -468,11 +535,12 @@ def _one(sessions: Mapping[SessionKey, pd.DataFrame], column: str) -> str:
     return values.pop()
 
 
-def _leaf_sd(sessions: Sequence[pd.DataFrame], column: str) -> float:
-    """The SD (``ddof = 0``) over the leaf rows of the sessions of the
-    column's deviation within the event (``content_series.unit_rows``)."""
+def _slope_sd(sessions: Sequence[pd.DataFrame], key: str) -> float:
+    """The SD (``ddof = 0``) over the rows a slope acts on in the sessions
+    of its column's deviation within the event (``content_series.unit_rows``)."""
+    source, _, where = _SLOPES[key]
     on_leaf = [
-        cs.within_event_deviation(rows, column)[rows[cs.LEAF].to_numpy() == 1]
+        cs.within_event_deviation(rows, source, where)[rows[where].to_numpy() == 1]
         for rows in sessions
     ]
     on_leaf = np.concatenate(on_leaf) if on_leaf else np.array([])
@@ -507,7 +575,7 @@ def animal_context(
             role: float(z[j] * ROLE_DAY_SD[kind][role])
             for j, role in enumerate(("current", "previous"))
         }
-    sd = {c: _leaf_sd(list(sessions.values()), c) for c in _SLOPES.values()}
+    sd = {c: _slope_sd(list(sessions.values()), k) for k, (_, c, _) in _SLOPES.items()}
     curve_center = {}
     for name, (where, raw, curve) in _CENTERED.items():
         on = pooled[where].to_numpy() == 1
@@ -553,7 +621,8 @@ def term_values(
         * sum(
             LENGTH_SLOPES[context.kind][r] * (role == r)
             for r in LENGTH_SLOPES[context.kind]
-        ),
+        )
+        * float(scenario.length),
         "day": sum(deviation[r] * (role == r) for r in ROLE_LEVELS),
         "arrival": _centered("arrival", rows, context),
         "leaving": _centered("leaving", rows, context),
@@ -562,7 +631,8 @@ def term_values(
         if name in _CENTERED:
             out[name] = _centered(name, rows, context)
         elif name in _SLOPES:
-            deviation = cs.within_event_deviation(rows, _SLOPES[name])
+            source, _, where = _SLOPES[name]
+            deviation = cs.within_event_deviation(rows, source, where)
             out[name] = context.slope(name) * deviation
         elif name in _COUNTS:
             count, applies = _COUNTS[name]
@@ -727,20 +797,14 @@ def _unit_truth(
                 }
             )
 
-    def add_on_length_rows(reading, name, values, points=(np.nan,), scale=""):
-        """A reading of a term on the length rows over an event-level
-        covariate (:data:`ON_THE_LENGTH_ROWS`): its planted value is the
-        truth of the length-adjusted variant; the unadjusted variant's is
-        not known (NaN)."""
-        add(reading, name, values, points, scale, variant=VARIANTS[1])
-        add(
-            reading,
-            name,
-            np.full(np.size(values), np.nan),
-            points,
-            scale,
-            variant=VARIANTS[0],
-        )
+    def add_on_length_rows(reading, name, values, points=(np.nan,), scale="", **extra):
+        """A reading of a term on the length rows (the role levels and
+        :data:`ON_THE_LENGTH_ROWS`): its planted value is the truth of the
+        length-adjusted variant, and of the unadjusted one when no length
+        term is planted (else NaN, not known)."""
+        add(reading, name, values, points, scale, variant=VARIANTS[1], **extra)
+        unadjusted = np.full(np.size(values), np.nan) if scenario.length else values
+        add(reading, name, unadjusted, points, scale, variant=VARIANTS[0], **extra)
 
     def remainder(name: str) -> float:
         """The mean over the unit's rows of a centered curve (a part of the
@@ -757,11 +821,9 @@ def _unit_truth(
     values: dict[str, dict[str, float]] = {}
     role = rows[cs.ROLE].to_numpy()
     day_of = rows["session_date"].astype(str).to_numpy()
-    length = rows[cs.LEN].to_numpy(dtype=float)
     unit_of = rows[cs.UNIT].to_numpy()
     for name in ROLE_LEVELS:
         remainder_of_role = on_cur if name == "current" else 0.0
-        slope = LENGTH_SLOPES[context.kind][name]
         # the days whose copy of the level the fit keeps (the support rule:
         # MIN_UNITS events with a row of the role; all days when none is)
         kept = [
@@ -769,25 +831,20 @@ def _unit_truth(
             for d in days
             if np.unique(unit_of[(role == name) & (day_of == d)]).size >= MIN_UNITS
         ] or list(days)
-        for variant in VARIANTS:
-            by_day = {}
-            for d in days:
-                level = ROLE_LEVELS[name] + context.day_deviation[d][name]
-                on = (role == name) & (day_of == d)
-                if variant == VARIANTS[0] and on.any():
-                    level += slope * float(length[on].mean())
-                by_day[d] = level + remainder_of_role
-            for scale in css.SCALES:
-                add(
-                    "values",
-                    f"role_{name}",
-                    np.mean([by_day[d] for d in kept]),
-                    scale=scale,
-                    variant=variant,
-                )
-            if len(days) > 1:
-                for d, level in by_day.items():
-                    add("day_levels", f"role_{name}", level, variant=variant, day=d)
+        by_day = {
+            d: ROLE_LEVELS[name] + context.day_deviation[d][name] + remainder_of_role
+            for d in days
+        }
+        for scale in css.SCALES:
+            add_on_length_rows(
+                "values",
+                f"role_{name}",
+                np.mean([by_day[d] for d in kept]),
+                scale=scale,
+            )
+        if len(days) > 1:
+            for d, level in by_day.items():
+                add_on_length_rows("day_levels", f"role_{name}", level, day=d)
     reward_level = (
         float(EFFECTS[cs.REW_X_CUR_KEY]) if cs.REW_X_CUR_KEY in planted else 0.0
     )
@@ -808,19 +865,24 @@ def _unit_truth(
     values[css.REWARD_AT_EVENT_TIMES] = dict.fromkeys(
         css.SCALES, float(at_events.mean()) if at_events.size else np.nan
     )
+    # the value and the two uncertainty slopes; the leaf and the restricted
+    # uncertainty slopes are two forms of one effect: with one planted, the
+    # other's model is not the planted one, and its slope has no closed form
+    # (NaN)
+    other_form = {
+        cs.UNCERTAINTY_KEY: cs.UNCERTAINTY_VISITED_KEY,
+        cs.UNCERTAINTY_VISITED_KEY: cs.UNCERTAINTY_KEY,
+    }
     for estimand, key in (
         ("value_arm", cs.VALUE_KEY),
         ("uncert_arm", cs.UNCERTAINTY_KEY),
+        ("uncert_visited_arm", cs.UNCERTAINTY_VISITED_KEY),
     ):
         raw = context.slope(key) if key in planted else 0.0
-        unit_sd = _leaf_sd([rows], _SLOPES[key])
+        if other_form.get(key) in planted:
+            raw = np.nan
+        unit_sd = _slope_sd([rows], key)
         values[estimand] = {"per_row_sd": raw * unit_sd, "per_raw_unit": raw}
-    # joint:unc-visited's slope on the visited other leaf arms: zero with no
-    # uncertainty planted; with the slope planted on every leaf row, the
-    # restricted model is not the planted one and its slope has no closed
-    # form (NaN)
-    restricted = np.nan if cs.UNCERTAINTY_KEY in planted else 0.0
-    values["uncert_visited_arm"] = dict.fromkeys(css.SCALES, restricted)
     for estimand, key in (
         ("after_patch_switch", cs.PATCH_SWITCH_KEY),
         ("after_rule_change", cs.RULE_CHANGE_KEY),
@@ -884,7 +946,7 @@ def _unit_truth(
     )
     familiar = familiar + np.where(lags == 1.0, on_visited, 0.0)
     add("familiarity_curves", "lag", familiar, lags)
-    add("lag_curves", "lag", history, lags)
+    add_on_length_rows("lag_curves", "lag", history, lags)
     grid = np.asarray(css.RECENCY_GRID, dtype=float)
     recency = np.zeros(grid.size)
     if cs.RECENCY_KEY in planted:
@@ -904,11 +966,10 @@ def _unit_truth(
 TRUTH_OF = (
     "the planted linear predictor of the model with every planted term, read "
     "at the unit; a role level is the unweighted mean of the planted level "
-    "plus the day's deviation (unadjusted models: plus the length slope times "
-    "the day's mean len of the role) over the unit's days whose copy of the "
-    "level has the fit's support; a reading of a term over an event-level "
-    "covariate on the rows of the length term has none for the unadjusted "
-    "models (NaN)"
+    "plus the day's deviation over the unit's days whose copy of the level has "
+    "the fit's support; a reading on the rows of the length term (the role "
+    "levels and ON_THE_LENGTH_ROWS) has a known truth for the unadjusted "
+    "models only when no length term is planted (else NaN)"
 )
 
 
@@ -934,20 +995,21 @@ def truth_table(
       A day's value is the planted level plus the day's deviation, plus the
       unit's mean of the centered curves on the current row (for
       ``role_current``; the part of the level that the model's curves,
-      centered over the unit, do not hold; zero at the animal unit); and,
-      for the models without the length terms (``variant`` "unadjusted"),
-      plus the role's length slope times the mean ``len`` of the day's rows
-      of that role (to first order, what a level fitted without ``len``
-      takes of the planted length term at the events' own lengths). For the
-      length-adjusted variant (``variant`` "length_adjusted") the day's
-      value has no length part: it is read at ``len = 0``. ``rew:cur`` is
+      centered over the unit, do not hold; zero at the animal unit), of the
+      length-adjusted variant (read at ``len = 0``), and of the unadjusted
+      variant only with no length term planted (else NaN: the module's truth
+      rule). ``rew:cur`` is
       the planted level plus the unit's mean of the reward-effect curve
       (planted centered over the animal's rows with ``rew:cur`` 1) over its
       rows with ``rew:cur`` 1; ``rew_at_event_times`` the planted level plus
       that centered curve, averaged over the unit's events at their own
       times since arrival (each event's current-arm row once). A slope is the
       planted slope per raw unit, and that times the SD over the unit's
-      leaf rows of its deviation within the event per SD. A level after a
+      leaf rows (for ``uncert_visited_arm``, its visited other-leaf rows) of
+      its deviation within the event per SD; ``uncert_arm`` is NaN when the
+      restricted slope is planted and ``uncert_visited_arm`` when the leaf
+      slope is (two forms of one effect: the other form's model is not the
+      planted one). A level after a
       change is the mean of its planted curve over the unit's rows where it
       applies (NaN for a unit with none).
     - ``clock_curves`` (name the clock column, point s), ``drift_curves``
@@ -985,12 +1047,14 @@ def truth_table(
       of a size with no closed form. Every other reading of ``joint:prev``
       has the truth of ``joint`` (the ``unadjusted`` variant).
 
-    The readings of :data:`ON_THE_LENGTH_ROWS` (``rew:cur``, the reward
-    effect at the events' times, the levels after a change, the clock,
-    reward-effect, drift and count curves) have two rows: the value above,
-    of ``variant`` "length_adjusted", and NaN (not known), of ``variant``
-    "unadjusted". Every other reading but the role levels and the day
-    levels has ``variant`` "any".
+    The role levels, the day levels and the readings of
+    :data:`ON_THE_LENGTH_ROWS` (``rew:cur``, the reward effect at the events'
+    times, the levels after a change, the value and uncertainty slopes, the
+    clock, reward-effect, drift, reward-history and count curves) have two
+    rows: the value above, of ``variant`` "length_adjusted", and of
+    ``variant`` "unadjusted" the same value in a scenario with no length term
+    (``Scenario.length`` False) and NaN (not known) in one with it. Every
+    other reading has ``variant`` "any".
 
     Parameters
     ----------
