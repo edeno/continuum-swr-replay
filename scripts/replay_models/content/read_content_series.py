@@ -28,8 +28,9 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   second of the rate design's bins, on both clocks
   (``rate.content_weighted_rates.content_weighted_rates``). The bins are the
   rate series' cohort rows of the session and kind, made again from the
-  tables the plan recorded (their hashes checked, as the cohort stage
-  checks them; ``fit_content_series.session_bins``); every event of the
+  rate series' tables (``_rate_series_run.load_tables``), refused when a
+  table is not the bytes the plan recorded (:func:`bins_source`); every
+  event of the
   cohort must match a start the bins count. Both tables carry ``fit_by``
   ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
@@ -76,12 +77,15 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     content_weighted_rates as cwr,
 )
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    visit_rate as vr,
+)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import (  # noqa: E402
     CohortRows,
 )
-from continuum_swr_replay.runs.io import write_json  # noqa: E402
-from scripts.replay_models.content import (  # noqa: E402
-    fit_content_series as fit_script,
+from continuum_swr_replay.runs.io import (
+    sha256_file,  # noqa: E402
+    write_json,  # noqa: E402
 )
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
@@ -211,14 +215,48 @@ def rate_tables(
     }
 
 
+#: This process's rate series tables (read once).
+_RATE_TABLES: list = []
+
+
+def session_bins(tables: rs.Tables, key: tuple, kind: str) -> CohortRows:
+    """A session's bins of ``kind`` as the rate series' cohort step makes them
+    (``visit_rate.cohort_rows`` on its tables of the session; the visits'
+    value covariates are not read, as no bin's count or time depends on them)."""
+    stops, events, experiences, excluded = tables.session(key)
+    return vr.cohort_rows(
+        stops, events, experiences, kind=kind, excluded_intervals=excluded
+    )
+
+
+def bins_source(plan: rs.Plan):
+    """(session key, kind) -> the rate design's bins (:func:`session_bins`)
+    on the rate series' tables under the data root, read once.
+
+    Raises
+    ------
+    ValueError
+        If a table is not the bytes the plan recorded.
+    """
+    if not _RATE_TABLES:
+        _RATE_TABLES.append(rs.load_tables())
+    tables = _RATE_TABLES[0]
+    for name, path in tables.inputs.items():
+        if sha256_file(path) != plan.inputs[name]["sha256"]:
+            raise ValueError(
+                f"{name} ({path}) has changed since the plan was written: its "
+                "bins are not those of the run's events"
+            )
+    return lambda key, kind: session_bins(tables, key, kind)
+
+
 def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     path = rs.cohort_path(run_dir, piece.animal, piece.kind)
     rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
     cohort = pd.read_pickle(path)["cohort"]
-    tables = fit_script._tables()
-    rs.check_inputs(plan, tables)
+    bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
-    bins = {key: tables.bins_of(key, kind) for key in cohort}
+    bins = {key: bins_of(key, kind) for key in cohort}
     settings = plan.visit_settings(plan.fit_bys[0])
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []

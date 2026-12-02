@@ -4,6 +4,7 @@ folder serving a second family, on simulated sessions."""
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from functools import partial
 
 import numpy as np
@@ -23,7 +24,7 @@ from tests.scripts.replay_models.rate.conftest import COMMIT, KEYS, write_regist
 
 
 @pytest.fixture(scope="module")
-def tables() -> fit_script.ContentTables:
+def tables() -> tuple[fit_script.ContentTables, Callable]:
     table, experiences, visits = synthetic_sessions(
         tuple(KEYS), n_visits=50, seed=8, no_overlap=True
     )
@@ -40,9 +41,8 @@ def tables() -> fit_script.ContentTables:
         experiences_of=lambda key: experiences[key],
         visits_of=lambda key: by_session[key],
         not_at_risk_of=partial(_not_at_risk, event_arms),
-        bins_of=partial(_bins, event_arms, experiences),
         inputs={},
-    )
+    ), partial(_bins, event_arms, experiences)
 
 
 def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
@@ -148,7 +148,9 @@ def test_the_rate_designs_list_is_read_from_the_rate_tables():
 def simulated(tables, monkeypatch, tmp_path_factory):
     register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
+    tables, bins = tables
     monkeypatch.setattr(fit_script, "load_tables", lambda: tables)
+    monkeypatch.setattr(read_script, "bins_source", lambda plan: bins)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     fit_script._TABLES.clear()
     return tables

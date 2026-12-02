@@ -143,11 +143,6 @@ class ContentTables:
         (session key, kind) -> the event starts of the kind that the rate
         design does not count, with the design's reason
         (``visit_rate.not_at_risk_starts``; :func:`session_not_at_risk`).
-    bins_of : callable
-        (session key, kind) -> the rate design's bins of the kind
-        (``visit_rate.cohort_rows``; :func:`session_bins`), where the events
-        that the rate design counts start: the at-risk time of the
-        ``rates`` stage's content-weighted rates.
     inputs : dict of str to Path
         The table files read (hashed into the plan).
     rate_source : dict
@@ -158,7 +153,6 @@ class ContentTables:
     experiences_of: Callable
     visits_of: Callable
     not_at_risk_of: Callable
-    bins_of: Callable
     inputs: dict
     rate_source: dict = field(default_factory=dict)
 
@@ -201,16 +195,6 @@ def session_not_at_risk(tables: rs.Tables, key: tuple, kind: str) -> pd.DataFram
     )
 
 
-def session_bins(tables: rs.Tables, key: tuple, kind: str) -> vr.CohortRows:
-    """A session's bins of ``kind`` as the rate series' cohort step makes them
-    (``visit_rate.cohort_rows`` on its tables of the session; the visits'
-    value covariates are not read, as no bin's count or time depends on them)."""
-    stops, events, experiences, excluded = tables.session(key)
-    return vr.cohort_rows(
-        stops, events, experiences, kind=kind, excluded_intervals=excluded
-    )
-
-
 def load_tables() -> ContentTables:
     """The event-arm table, the rate series' tables (for the visits) and the
     session cache's port experiences under the data root (no database)."""
@@ -230,7 +214,6 @@ def load_tables() -> ContentTables:
         experiences_of=rate.experiences_of,
         visits_of=partial(session_visits, rate),
         not_at_risk_of=partial(session_not_at_risk, rate),
-        bins_of=partial(session_bins, rate),
         inputs={**rate.inputs, "event_arm_table": path},
         rate_source=rate.source,
     )
