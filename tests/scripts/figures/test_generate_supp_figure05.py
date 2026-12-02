@@ -79,18 +79,22 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefgh"
+    assert FIGURES["S5"].panels == "abcdefghi"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
 @pytest.fixture(scope="module")
 def summary_tables():
-    from tests.support._content_series_summaries import calibration
+    from tests.support._content_series_summaries import calibration, heldout_tables
     from tests.support._content_series_summaries import (
         summary_tables as tables,
     )
 
-    return tables() | {figure.CALIBRATION: calibration()}
+    return (
+        tables()
+        | {figure.CALIBRATION: calibration()}
+        | heldout_tables(figure.SPLIT_TERMS)
+    )
 
 
 @pytest.fixture(scope="module")
@@ -118,10 +122,11 @@ def test_the_second_page_is_lettered_b_to_g_by_row_inside_the_limits(second_page
         for t in second_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("bcdefgh")
-    for row in ("cd", "ef", "gh"):
+    assert sorted(letters) == list("bcdefghi")
+    for row in ("cd", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["b"][1] > letters["c"][1] > letters["e"][1] > letters["g"][1]
+    tops = [letters[k][1] for k in "bcefi"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     check_journal_limits(second_page)
 
 
@@ -182,3 +187,15 @@ def test_the_moved_clock_curves_are_drawn_over_their_events(
         np.testing.assert_allclose(line.get_xdata(), rows["point"])
         np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
         assert 0 < len(rows) < (over["axis"] == cs.LEAVING).sum()
+
+
+def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
+    """Recency, uncertainty and patch switch each apart, open alone and
+    filled with every other term (decision C12)."""
+    ax = _cell(second_page, "heldout_split")
+    for label in ("Recency", "Uncertainty", "Patch switch"):
+        entry = dict(figure.SPLIT_TERMS)[label]
+        assert [hollow for _, hollow in entry] == [True, False]
+        for comparison, _ in entry:
+            gid = f"{label}|SWR|{comparison}|animals"
+            assert gid in [c.get_gid() for c in ax.collections]
