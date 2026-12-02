@@ -9,6 +9,7 @@ from functools import partial
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.data_loaders import epoch_register
 from scripts.replay_models.content import assess_content_series as assess_script
@@ -188,7 +189,8 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     # the reference duration is the whole cohort's, the same for each animal
     other = pd.read_pickle(rs.cohort_path(run_dir, "j16", "no_swr"))
     assert other["reference_log_duration"] == stored["reference_log_duration"]
-    # the day fits are of one day each and hold the animal fit's penalties
+    # the day fits are of one day each (that they hold the animal fit's curve
+    # penalties: test_a_tiny_run_goes_from_the_fits_to_the_checks_summary)
     day = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "day"))
     assert [r.fit_by for r in day.records] == ["day", "day"]
     animal = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "animal"))
@@ -363,6 +365,23 @@ def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_
 def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
     _run(run_dir, fit_script, "cohort", "fit")
+    # each day fit holds every curve penalty its animal's fit chose
+    (animal,) = pd.read_pickle(
+        rs.fit_path(run_dir, "chimi", "no_swr", "C6", "animal")
+    ).records
+    chosen = {
+        term: animal.penalty(term).log_penalty
+        for term in animal.log_penalty
+        if animal.penalty(term).set == PenaltySet.REML
+    }
+    assert chosen  # C6's curves
+    days = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C6", "day"))
+    assert len(days.records) == 2
+    for record in days.records:
+        for term, value in chosen.items():
+            entry = record.penalty(term)
+            assert entry.set == PenaltySet.HELD_FROM_ANIMAL, (term, entry)
+            assert entry.log_penalty == value
     _run(run_dir, assess_script, "checks", "checks_summary")
     piece = run_dir / "checks" / "chimi__no_swr__C6__animal"
     for name in assess_script.TABLES:
