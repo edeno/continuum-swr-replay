@@ -835,6 +835,7 @@ def grid_figure(
     axes_height: float = AXES_HEIGHT,
     row_gap: float = ROW_GAP,
     column_gaps: Mapping[int, float] | None = None,
+    extra_gaps: Mapping[int, float] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -853,6 +854,9 @@ def grid_figure(
     column_gaps : mapping of int to float, optional
         A row's gap between its panels (a share of a panel's width), by the
         row's index; :data:`COLUMN_GAP` for the others.
+    extra_gaps : mapping of int to float, optional
+        Room (in) added below a row, by the row's index (for a strip a
+        figure puts under it).
 
     Returns
     -------
@@ -861,21 +865,27 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    height = above + TOP + n_rows * axes_height + (n_rows - 1) * row_gap + BOTTOM
+    gaps = [row_gap + (extra_gaps or {}).get(r, 0.0) for r in range(n_rows - 1)]
+    height = above + TOP + n_rows * axes_height + sum(gaps) + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
+    # the rows and, between them, spacer rows of each gap's height
+    ratios = [axes_height]
+    for gap in gaps:
+        ratios += [gap, axes_height]
     grid = fig.add_gridspec(
-        n_rows,
+        len(ratios),
         1,
         left=LEFT,
         right=RIGHT,
         top=1 - (above + TOP) / height,
         bottom=BOTTOM / height,
-        hspace=row_gap / axes_height,
+        hspace=0,
+        height_ratios=ratios,
     )
     axes = {}
     for r, row in enumerate(layout):
         gap = (column_gaps or {}).get(r, COLUMN_GAP)
-        cells = grid[r].subgridspec(1, len(row), wspace=gap)
+        cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
         for c, panel in enumerate(row):
             if panel is not None:
                 axes[panel] = fig.add_subplot(cells[c])
@@ -1159,6 +1169,8 @@ def draw_wells(
 #: readings takes ``READING_STEP`` more per kind, its second reading that far
 #: right of its first.
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
+#: The room added after a group of terms (``draw_term_gains``' ``group_ends``).
+GROUP_GAP = 1.0
 
 
 def draw_term_gains(
@@ -1171,6 +1183,7 @@ def draw_term_gains(
     linear: float,
     limits: tuple[float, float],
     ticks: Sequence[float],
+    group_ends: Sequence[int] = (),
 ) -> None:
     """The held-out gain of each term, No SWR then SWR: a dot per animal at
     its gain per held-out event in the kind's color and the mean over the
@@ -1187,11 +1200,14 @@ def draw_term_gains(
     terms : sequence of (str, str or sequence of (str, bool))
         Each term's label and its comparison, in order; or its comparisons,
         each with whether its dots are open (``hollow``), drawn side by side
-        within each kind (at most two).
+        within each kind (at most two); an empty sequence keeps the term's
+        place and label with nothing drawn (a reading not stored yet).
     animals : sequence of str
         The run's animals, each of which must have a gain.
     linear, limits, ticks
         The axis' linear part, limits and ticks (nats per event).
+    group_ends : sequence of int, optional
+        The terms after which a group ends: :data:`GROUP_GAP` more room.
 
     The dots carry ``gid`` ``"<label>|<kind>|animals"`` and the mean's error
     bar ``"<label>|<kind>|over animals"``; a term of several comparisons puts
@@ -1210,6 +1226,12 @@ def draw_term_gains(
     centers, start, end = [], 0.0, 0.0
     for label, entry in terms:
         readings = [(entry, False)] if isinstance(entry, str) else list(entry)
+        if not readings:  # the place and the label of a reading not stored
+            end = start + KIND_STEP + MEAN_OFFSET
+            centers.append((start + end) / 2)
+            start = end + TERM_STEP - KIND_STEP - MEAN_OFFSET
+            start += GROUP_GAP * (len(centers) - 1 in group_ends)
+            continue
         kind_step = KIND_STEP + READING_STEP * (len(readings) - 1)
         for k, kind in enumerate(KINDS):
             for r, (comparison, hollow) in enumerate(readings):
@@ -1223,6 +1245,7 @@ def draw_term_gains(
         end += (len(readings) - 1) * READING_STEP + MEAN_OFFSET
         centers.append((start + end) / 2)
         start = end + TERM_STEP - KIND_STEP - MEAN_OFFSET
+        start += GROUP_GAP * (len(centers) - 1 in group_ends)
     draw_zero_line(ax)
     ax.set_yscale("symlog", linthresh=linear, linscale=1.0)
     ax.set_ylim(*limits)
