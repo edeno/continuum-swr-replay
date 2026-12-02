@@ -298,13 +298,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     rows_record = content.record(stretch, rows)
     behavior, posterior, decode_record = read_decode(stretch)
+    # the commit is read before the figure's own files are overwritten
+    commit = described_commit()
     fig = generate_figure(stretch, rows, behavior, posterior)
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure05", base_dir=args.output_dir)
     record = {
         "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
+        "git_commit": commit,
         "rate_series_run": paths.RATE_SERIES_RUN,
         "stretch": {
             **{k: v for k, v in stretch.record().items() if k != "criteria"},
