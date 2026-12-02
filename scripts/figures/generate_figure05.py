@@ -409,7 +409,7 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
     axes["rates_no_swr_current"].set_ylabel(
-        "Events per second,\nweighted by content share"
+        "Events per second,\nweighted by content share", fontsize=SMALL_SIZE
     )
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
