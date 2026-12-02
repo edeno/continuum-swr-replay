@@ -72,6 +72,7 @@ __all__ = [
     "REWARD_AT_EVENT_TIMES",
     "SCALES",
     "clock_curves",
+    "compare_models",
     "count_effect_curves",
     "curve_over_animals",
     "day_levels",
@@ -119,6 +120,13 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
         cs.RULE_CHANGE_APPLIES,
         cs.RULE_CHANGE_KEY,
     ),
+    # joint:prev only: per raw unit, the log share ratio of an arm that held
+    # all of the visit's previous event (of the kind; of the other kind)
+    # against one that held none; positive, events repeat an arm
+    **{
+        column: (f"{column}:{held}=1", column, cs.PREV_KEY)
+        for column, held in cs.PREV_HELD.items()
+    },
 }
 
 #: The scales a coefficient is read on: per SD of its column over the unit's
@@ -730,3 +738,74 @@ def count_effect_curves(
 
     table = sr.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
     return _with_counts(table, fit, count, count)
+
+
+#: The columns that name one reading in a table of either form (per unit or
+#: over the animals): those a table has are the join keys of
+#: :func:`compare_models`.
+_READING_KEYS: tuple[str, ...] = (
+    *sr.UNIT_KEY_COLUMNS,
+    "kind",
+    "tested",
+    "settings",
+    "estimand_id",
+    "scale",
+    "term",
+    "axis",
+    *sr.POINT_COLUMNS,
+)
+
+
+def compare_models(
+    table: pd.DataFrame, base: str = "joint", variant: str = "joint:prev"
+) -> pd.DataFrame:
+    """Every reading of ``base`` beside the same reading of ``variant``.
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        A values or curve table, per unit or over the animals, with
+        ``model``, ``estimate`` and an uncertainty column (``se``; a table
+        over the animals has ``sd``, the spread of the bootstrap draws).
+    base, variant : str
+        The two models.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per reading the two models share (an estimand of one only,
+        such as the variant's own coefficients, has none): the reading's keys
+        (those of ``UNIT_KEY_COLUMNS``, ``kind`` or ``tested``, ``settings``,
+        ``estimand_id``, ``scale``, ``term``, ``axis`` and the point column
+        the table has), ``estimate_<base>``, ``<u>_<base>``,
+        ``estimate_<variant>``, ``<u>_<variant>`` (``<u>`` the uncertainty
+        column) and ``difference`` (the variant's estimate less the base's).
+        Model names are written with ``:`` as ``_``.
+
+    Raises
+    ------
+    ValueError
+        If the table has no uncertainty column, or a reading twice for one
+        model.
+    """
+    spread = "se" if "se" in table else "sd" if "sd" in table else None
+    if spread is None:
+        raise ValueError("the table has no se or sd column")
+    keys = [c for c in _READING_KEYS if c in table]
+    parts = []
+    for model in (base, variant):
+        mine = table.loc[table["model"] == model, [*keys, "estimate", spread]]
+        if mine.duplicated(keys).any():
+            raise ValueError(f"a reading of {model} twice")
+        tag = model.replace(":", "_")
+        parts.append(
+            mine.rename(
+                columns={"estimate": f"estimate_{tag}", spread: f"{spread}_{tag}"}
+            )
+        )
+    out = parts[0].merge(parts[1], on=keys, how="inner", validate="one_to_one")
+    out["difference"] = (
+        out[f"estimate_{variant.replace(':', '_')}"]
+        - out[f"estimate_{base.replace(':', '_')}"]
+    )
+    return out.reset_index(drop=True)

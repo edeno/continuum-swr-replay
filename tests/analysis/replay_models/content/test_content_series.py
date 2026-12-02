@@ -849,3 +849,150 @@ def test_a_unit_without_the_reward_curve_has_no_value_and_says_why():
     curves = css.reward_effect_curves(fit, seed=0)
     assert curves["estimate"].isna().all()
     assert curves["why_no_value"].str.startswith(vr.TERM_LEFT_OUT).all()
+
+
+# --- The previous event's shares (joint:prev, decision C8) ----------------------------
+
+
+def _hand_events(events):
+    """Nine rows per event from ``(event, kind, visit, start, end, arm)``:
+    0.75 of the event's content on ``arm``, 0.25 on arm 8."""
+    parts = []
+    for event, kind, visit, start, end, arm in events:
+        shares = np.full(9, 0.0)
+        shares[arm] = 0.75
+        shares[8] += 0.25
+        parts.append(
+            pd.DataFrame(
+                {
+                    cs.UNIT: event,
+                    cs.KIND: kind,
+                    cs.VISIT: float(visit),
+                    cs.ARM: np.arange(9),
+                    cs.RESPONSE: shares,
+                    cs.EVENT_START: start,
+                    cs.EVENT_END: end,
+                }
+            )
+        )
+    return pd.concat(parts, ignore_index=True)
+
+
+HAND_EVENTS = [
+    (1, "SWR", 0, 1.0, 1.1, 0),  # the visit's first event: zeros
+    (2, "No SWR", 0, 1.2, 1.3, 1),  # the first No SWR: other = event 1
+    (3, "SWR", 0, 1.5, 1.6, 2),  # self = event 1, other = event 2 (between)
+    (4, "SWR", 1, 5.0, 5.1, 3),  # another visit: nothing carries over
+    (5, "No SWR", 2, 9.0, 9.2, 4),  # a visit of one kind only
+    (6, "No SWR", 2, 9.2, 9.3, 5),  # self = event 5 (ended at its start)
+]
+
+
+def test_the_previous_events_shares_by_hand():
+    table = _hand_events(HAND_EVENTS)
+    out = cs.previous_event_shares(table)
+    assert list(out.columns) == [
+        cs.PREV_SELF,
+        cs.PREV_SELF_LAG,
+        cs.PREV_OTHER,
+        cs.PREV_OTHER_LAG,
+    ]
+
+    def of(event):
+        return out.loc[(table[cs.UNIT] == event).to_numpy()].reset_index(drop=True)
+
+    def shares_of(arm):
+        expected = np.zeros(9)
+        expected[arm], expected[8] = 0.75, 0.25
+        return expected
+
+    for event in (1, 4, 5):
+        assert (of(event)[cs.PREV_OTHER] == 0).all()
+    for event in (1, 4, 5):
+        assert (of(event)[cs.PREV_SELF] == 0).all()
+        assert of(event)[cs.PREV_SELF_LAG].isna().all()
+    np.testing.assert_allclose(of(2)[cs.PREV_OTHER], shares_of(0))
+    np.testing.assert_allclose(of(2)[cs.PREV_OTHER_LAG], 0.1)
+    assert (of(2)[cs.PREV_SELF] == 0).all()
+    np.testing.assert_allclose(of(3)[cs.PREV_SELF], shares_of(0))
+    np.testing.assert_allclose(of(3)[cs.PREV_SELF_LAG], 0.4)
+    np.testing.assert_allclose(of(3)[cs.PREV_OTHER], shares_of(1))
+    np.testing.assert_allclose(of(3)[cs.PREV_OTHER_LAG], 0.2)
+    np.testing.assert_allclose(of(6)[cs.PREV_SELF], shares_of(4))
+    np.testing.assert_allclose(of(6)[cs.PREV_SELF_LAG], 0.0)
+    assert (of(6)[cs.PREV_OTHER] == 0).all() and of(6)[cs.PREV_OTHER_LAG].isna().all()
+    # the row order does not matter
+    shuffled = table.sample(frac=1.0, random_state=0)
+    pd.testing.assert_frame_equal(
+        cs.previous_event_shares(shuffled).loc[table.index], out
+    )
+
+
+def test_overlapping_events_of_a_visit_are_refused():
+    events = [*HAND_EVENTS, (7, "SWR", 2, 9.25, 9.4, 0)]
+    with pytest.raises(ValueError, match="overlap"):
+        cs.previous_event_shares(_hand_events(events))
+
+
+def test_the_previous_events_shares_join_both_kinds_by_session():
+    table = _hand_events(HAND_EVENTS)
+    by_kind = {
+        kind: {KEY: table[table[cs.KIND] == kind].reset_index(drop=True)}
+        for kind in ("SWR", "No SWR")
+    }
+    out = cs.with_previous_events(by_kind)
+    swr = out["SWR"][KEY]
+    third = swr[swr[cs.UNIT] == 3]
+    assert third[cs.PREV_OTHER].tolist()[1] == 0.75  # event 2 was on arm 1
+    pd.testing.assert_frame_equal(
+        swr.drop(
+            columns=[cs.PREV_SELF, cs.PREV_OTHER, cs.PREV_SELF_LAG, cs.PREV_OTHER_LAG]
+        ),
+        by_kind["SWR"][KEY],
+    )
+
+
+def test_only_joint_has_the_previous_events_variant():
+    assert list(cs.PREVIOUS_EVENT_ADJUSTED) == ["joint"]
+    variant = cs.PREVIOUS_EVENT_ADJUSTED["joint"]
+    assert variant.name == "joint:prev" and variant.parent == "joint"
+    assert variant.terms == (*cs.MODELS["joint"].terms, cs.PREV_KEY)
+    for name in ("C6", "Q-value", "joint:len"):
+        with pytest.raises(ValueError, match="only"):
+            cs.previous_event_adjusted(name)
+    assert not any(cs.PREV_KEY in m.terms for m in cs.MODELS.values())
+    slopes = {
+        t.column
+        for t in cs.model_terms("joint:prev", vr.VisitRateSettings())
+        if isinstance(t, Slope)
+    }
+    assert {cs.PREV_SELF, cs.PREV_OTHER} <= slopes
+
+
+def test_the_comparison_of_joint_with_joint_prev_by_hand():
+    unit = {"animal": "a", "session_date": "", "epoch": "", "fit_by": "animal"}
+    table = pd.DataFrame(
+        [
+            {**unit, "kind": "SWR", "model": "joint", "settings": "s",
+             "estimand_id": "rew:cur", "scale": "per_row_sd",
+             "estimate": 0.30, "se": 0.10},
+            {**unit, "kind": "SWR", "model": "joint:prev", "settings": "s",
+             "estimand_id": "rew:cur", "scale": "per_row_sd",
+             "estimate": 0.25, "se": 0.11},
+            {**unit, "kind": "SWR", "model": "joint:prev", "settings": "s",
+             "estimand_id": cs.PREV_SELF, "scale": "per_row_sd",
+             "estimate": 0.9, "se": 0.2},
+            {**unit, "kind": "SWR", "model": "C6", "settings": "s",
+             "estimand_id": "rew:cur", "scale": "per_row_sd",
+             "estimate": 9.0, "se": 9.0},
+        ]
+    )  # fmt: skip
+    out = css.compare_models(table)
+    assert len(out) == 1  # the variant's own coefficient has no partner
+    (row,) = out.to_dict("records")
+    assert row["estimand_id"] == "rew:cur"
+    assert (row["estimate_joint"], row["se_joint"]) == (0.30, 0.10)
+    assert (row["estimate_joint_prev"], row["se_joint_prev"]) == (0.25, 0.11)
+    np.testing.assert_allclose(row["difference"], -0.05)
+    with pytest.raises(ValueError, match="twice"):
+        css.compare_models(pd.concat([table, table.iloc[[0]]]))

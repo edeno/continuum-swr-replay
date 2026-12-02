@@ -27,6 +27,17 @@ The series has three layers (:data:`MODELS`, the one table of its models):
 - one model for each question (``Q-...``): the base and that question's term;
 - the joint model: the base and every question's term.
 
+One alternative full model, ``joint:prev`` (:data:`PREVIOUS_EVENT_ADJUSTED`;
+the lead's decision C8, 2026-12-02): ``joint`` and two simple coefficients
+(:data:`PREV_KEY`, the weak penalty), each on an arm's share in an earlier
+event of the same visit (:func:`previous_event_shares`): ``prev_self_arm``,
+the share the visit's most recent earlier event of the SAME kind put on the
+row's arm, and ``prev_other_arm``, that of the most recent earlier event of
+the OTHER kind; zero on every row when the visit has no such event (a column
+constant within an event cancels). They are lagged outcomes, so they are
+made from the response that is fitted (the drawn shares of both kinds in a
+simulated run; :func:`with_previous_events`). No other model has them.
+
 Every model is fitted a second time with the length terms (:data:`LEN_KEY`,
 :func:`length_adjusted`), the length-adjusted variant. Its readings are
 conditional: each is read at ``len = 0``, the event of the cohort's median
@@ -204,6 +215,14 @@ __all__ = [
     "PER_DAY",
     "LEN_KEY",
     "LENGTH_ADJUSTED",
+    "PREV_KEY",
+    "PREV_OTHER",
+    "PREV_OTHER_LAG",
+    "PREV_SELF",
+    "PREV_SELF_LAG",
+    "PREVIOUS_EVENT_ADJUSTED",
+    "EVENT_END",
+    "EVENT_START",
     "MODELS",
     "READ_SLOPES",
     "ROLE_LEVELS_PER_DAY",
@@ -218,7 +237,10 @@ __all__ = [
     "fit_content_series",
     "length_adjusted",
     "model_terms",
+    "previous_event_adjusted",
+    "previous_event_shares",
     "unit_rows",
+    "with_previous_events",
     "within_event_deviation",
 ]
 
@@ -271,6 +293,26 @@ SINCE_VISIT = rc.RECENCY
 NEVER_X_OTH = "never_visited_x_oth"
 #: ``log(duration) - L0``.
 LEN = "len"
+#: The event's start and end (s, the session's clock).
+EVENT_START = "event_start_s"
+EVENT_END = "event_end_s"
+#: On each of an event's rows, the share that the visit's most recent earlier
+#: event of the same kind (of the other kind) put on the row's arm, 0 with
+#: none (:func:`previous_event_shares`).
+PREV_SELF = "prev_self_arm"
+PREV_OTHER = "prev_other_arm"
+#: The time (s) from that earlier event's end to this event's start, NaN with
+#: none; recorded, not modeled.
+PREV_SELF_LAG = "prev_self_lag_s"
+PREV_OTHER_LAG = "prev_other_lag_s"
+#: 1 where the previous event's share on the row's arm is above zero (the
+#: unit step makes them): the ``by`` of each previous-event slope, so that the
+#: support rule counts the slope over the rows that hold a share. The design
+#: column is the share itself either way (it is zero where the ``by`` is 0).
+PREV_HELD: dict[str, str] = {
+    PREV_SELF: "prev_self_arm_held",
+    PREV_OTHER: "prev_other_arm_held",
+}
 #: The by of each count curve: 1 where it applies. The rule-change curve
 #: applies on the current arm's row after the session's first real rule change
 #: (and where the count is known); the patch-switch curve on the
@@ -317,6 +359,8 @@ PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
 RULE_CHANGE_KEY = "s(since_rule_change, by = cur)"
 #: The length terms of the length-adjusted variant (:func:`length_adjusted`).
 LEN_KEY = ":len"
+#: The previous event's terms of ``joint:prev`` (:func:`previous_event_adjusted`).
+PREV_KEY = ":prev"
 
 _START = REML_GRID_CENTER
 
@@ -529,6 +573,8 @@ READ_SLOPES: tuple[str, ...] = (
     VALUE_ARM,
     UNCERT_ARM,
     *COUNT_APPLIES.values(),
+    PREV_SELF,
+    PREV_OTHER,
 )
 
 
@@ -547,7 +593,7 @@ class ContentModel(sf.BaseSeriesModel):
     (and :data:`LEN_KEY`), ``arm:session`` first."""
 
     def known_terms(self) -> set[str]:
-        return {*TERMS, LEN_KEY}
+        return {*TERMS, LEN_KEY, PREV_KEY}
 
     def first_term(self) -> str:
         return ARM_SESSION_KEY
@@ -664,7 +710,11 @@ def _model(model: str | ContentModel) -> ContentModel:
     or given whole."""
     if isinstance(model, ContentModel):
         return model
-    table = {**MODELS, **{m.name: m for m in LENGTH_ADJUSTED.values()}}
+    table = {
+        **MODELS,
+        **{m.name: m for m in LENGTH_ADJUSTED.values()},
+        **{m.name: m for m in PREVIOUS_EVENT_ADJUSTED.values()},
+    }
     if model not in table:
         raise ValueError(f"model must be one of {list(table)}: {model!r}")
     return table[model]
@@ -710,6 +760,55 @@ LENGTH_ADJUSTED: dict[str, ContentModel] = {
 }
 
 
+#: The one model with the previous event's terms (decision C8).
+_PREVIOUS_EVENT_MODELS = ("joint",)
+
+
+def previous_event_adjusted(model: str | ContentModel) -> ContentModel:
+    """``joint:prev``: ``joint``'s terms and :data:`PREV_KEY` (the slopes
+    on :data:`PREV_SELF` and :data:`PREV_OTHER`, each with the weak penalty),
+    its parent ``joint``. Each slope, per raw unit, is the log share ratio of
+    an arm that held all of the previous event's content against one that
+    held none (positive: events repeat an arm; negative: they avoid it).
+
+    Each slope is written ``by`` its column being above zero
+    (:data:`PREV_HELD`): the design column is the same (the share, zero where
+    the arm held none), so the likelihood and the coefficient are those of a
+    plain slope; only the support rule's counts change. A plain slope's
+    support is split at the median of its rows, which is 0 here (most arms
+    held nothing of the previous event), so it could never pass; by the
+    held rows, the rule asks for events on both sides of the median of the
+    shares the arms held. Its fitted coefficient is per SD of the share over
+    the rows that hold one; per raw unit it is the reading above.
+
+    Raises
+    ------
+    ValueError
+        For any model but ``joint`` (the variant exists for it alone).
+    """
+    spec = _model(model)
+    if spec.name not in _PREVIOUS_EVENT_MODELS:
+        raise ValueError(
+            f"only {list(_PREVIOUS_EVENT_MODELS)} has the previous event's terms, "
+            f"not {spec.name}"
+        )
+    return ContentModel(
+        f"{spec.name}{PREV_KEY}",
+        spec.layer,
+        "Does an event repeat the arms of the visit's earlier events, and does "
+        "a main reading move when they are in the model?",
+        (*spec.terms, PREV_KEY),
+        spec.name,
+    )
+
+
+#: The alternative full model with the previous event's terms, by its
+#: parent's name.
+PREVIOUS_EVENT_ADJUSTED: dict[str, ContentModel] = {
+    name: previous_event_adjusted(MODELS[name]) for name in _PREVIOUS_EVENT_MODELS
+}
+
+
 def _length_terms(built: Sequence[Term], settings: sf.VisitRateSettings) -> list[Term]:
     """The length terms of a model whose other terms are ``built``: ``len`` on
     the current and the previous role's rows (the weak penalty) and on the
@@ -742,8 +841,18 @@ def model_terms(
     spec = _model(model)
     out: list[Term] = []
     for key in spec.terms:
-        if key != LEN_KEY:
+        if key not in (LEN_KEY, PREV_KEY):
             out += TERMS[key].build(settings)
+    if PREV_KEY in spec.terms:
+        out += [
+            Slope(
+                c,
+                settings.weak_log_penalty,
+                by=_indicator(PREV_HELD[c]),
+                levels=(1,),
+            )
+            for c in (PREV_SELF, PREV_OTHER)
+        ]
     if LEN_KEY in spec.terms:
         out += _length_terms(out, settings)
     names = sf.term_curve_names(out)
@@ -1114,6 +1223,10 @@ def content_rows(
             RESPONSE: table[RESPONSE].to_numpy(dtype=float),
             ARRIVAL: table[ARRIVAL].to_numpy(dtype=float),
             LEAVING: table[LEAVING].to_numpy(dtype=float),
+            EVENT_START: table["event_start_s"].to_numpy(dtype=float),
+            EVENT_END: (table["event_start_s"] + table["event_duration_s"]).to_numpy(
+                dtype=float
+            ),
         }
     )
     parts = []
@@ -1188,6 +1301,137 @@ def content_rows(
             ),
         }
     return ContentCohort(rows, counts, reference)
+
+
+def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
+    """Each row's share of its arm in the visit's most recent earlier event
+    of the same kind and of the other kind.
+
+    An earlier event ended at or before this event's start; events of one
+    visit must not overlap (non-local events do not), whatever their kinds.
+    Only the events of the same visit (``well_visit_id``) count: a visit's
+    first event of a kind has no earlier one, and nothing carries over from
+    another visit.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        One session's rows of BOTH kinds, nine per event:
+        ``event_id``, ``kind``, ``well_visit_id``, ``candidate_arm``,
+        ``arm_fraction`` (the shares that are fitted: drawn ones in a
+        simulated run), :data:`EVENT_START` and :data:`EVENT_END`.
+
+    Returns
+    -------
+    pd.DataFrame
+        On ``rows``' index: :data:`PREV_SELF` and :data:`PREV_OTHER` (the
+        earlier event's share on the row's arm; 0 with none), and
+        :data:`PREV_SELF_LAG` and :data:`PREV_OTHER_LAG` (s from that event's
+        end to this event's start; NaN with none).
+
+    Raises
+    ------
+    ValueError
+        If a column is missing, an event does not have its nine arms, its
+        rows disagree on its kind, visit or times, an event is of another
+        kind than the two, or two events of a visit overlap.
+    """
+    require_columns(
+        rows,
+        [UNIT, KIND, VISIT, ARM, RESPONSE, EVENT_START, EVENT_END],
+        "the rows of both kinds",
+    )
+    per = rows.groupby(UNIT, sort=False)
+    events = per[[KIND, VISIT, EVENT_START, EVENT_END]].first()
+    if (per[[KIND, VISIT, EVENT_START, EVENT_END]].nunique(dropna=False) > 1).any(
+        axis=None
+    ):
+        raise ValueError("an event's rows disagree on its kind, visit or times")
+    if not events[KIND].isin(dt.KINDS).all():
+        raise ValueError(f"an event of a kind other than {dt.KINDS}")
+    shares = rows.pivot_table(
+        index=UNIT, columns=ARM, values=RESPONSE, aggfunc="sum"
+    ).reindex(index=events.index, columns=list(ALL_ARMS))
+    if shares.isna().any(axis=None) or (per.size() != len(ALL_ARMS)).any():
+        raise ValueError("every event needs its nine arms")
+    events = events.assign(_row=np.arange(len(events))).sort_values(
+        [VISIT, EVENT_START], kind="stable"
+    )
+    visit = events[VISIT].to_numpy(dtype=float)
+    start = events[EVENT_START].to_numpy(dtype=float)
+    end = events[EVENT_END].to_numpy(dtype=float)
+    same_visit = np.r_[False, visit[1:] == visit[:-1]]
+    if (same_visit & (start < np.r_[np.inf, end[:-1]] - 1e-9)).any():
+        raise ValueError("two events of a visit overlap")
+    position = np.arange(len(events), dtype=float)
+    last = {}
+    for kind in dt.KINDS:
+        mine = pd.Series(np.where(events[KIND].to_numpy() == kind, position, np.nan))
+        # the latest event of the kind before each event, inside its visit
+        last[kind] = (
+            mine.groupby(visit).transform(lambda x: x.ffill().shift(1)).to_numpy()
+        )
+    kind = events[KIND].to_numpy()
+    choose = {
+        "self": np.where(kind == dt.KINDS[0], last[dt.KINDS[0]], last[dt.KINDS[1]]),
+        "other": np.where(kind == dt.KINDS[0], last[dt.KINDS[1]], last[dt.KINDS[0]]),
+    }
+    matrix = shares.to_numpy(dtype=float)[events["_row"].to_numpy()]
+    out_events = {}
+    for name, earlier in choose.items():
+        has = np.isfinite(earlier)
+        values = np.zeros((len(events), len(ALL_ARMS)))
+        values[has] = matrix[earlier[has].astype(int)]
+        lag = np.full(len(events), np.nan)
+        lag[has] = start[has] - end[earlier[has].astype(int)]
+        out_events[name] = (pd.DataFrame(values, index=events.index), lag)
+    arm_index = rows[ARM].map({a: j for j, a in enumerate(ALL_ARMS)}).to_numpy()
+    out = pd.DataFrame(index=rows.index)
+    for name, share_column, lag_column in (
+        ("self", PREV_SELF, PREV_SELF_LAG),
+        ("other", PREV_OTHER, PREV_OTHER_LAG),
+    ):
+        values, lag = out_events[name]
+        at = values.index.get_indexer(rows[UNIT])
+        out[share_column] = values.to_numpy()[at, arm_index]
+        out[lag_column] = pd.Series(lag, index=values.index).to_numpy()[at]
+    return out
+
+
+def with_previous_events(
+    by_kind: Mapping[str, Mapping[SessionKey, pd.DataFrame]],
+) -> dict[str, dict[SessionKey, pd.DataFrame]]:
+    """Each kind's rows with :func:`previous_event_shares` from both kinds'
+    events of each session, computed from the shares given (in a simulated
+    run, the drawn shares of both kinds; in a real run, the real ones).
+
+    Parameters
+    ----------
+    by_kind : mapping of kind to (mapping of session key to pd.DataFrame)
+        Every kind's rows of the sessions (a kind or a session may have
+        none).
+
+    Returns
+    -------
+    dict of kind to dict of session key to pd.DataFrame
+        Copies of the rows with the four columns.
+    """
+    keys = sorted({k for sessions in by_kind.values() for k in sessions})
+    out: dict[str, dict[SessionKey, pd.DataFrame]] = {k: {} for k in by_kind}
+    for key in keys:
+        parts = {
+            kind: sessions[key] for kind, sessions in by_kind.items() if key in sessions
+        }
+        both = pd.concat(
+            [p.assign(_kind_of=kind) for kind, p in parts.items()], ignore_index=True
+        )
+        columns = previous_event_shares(both)
+        for kind, part in parts.items():
+            mine = (both["_kind_of"] == kind).to_numpy()
+            out[kind][key] = part.assign(
+                **{c: columns.loc[mine, c].to_numpy() for c in columns}
+            )
+    return out
 
 
 def _median_log_duration(table: pd.DataFrame) -> float:
@@ -1271,9 +1515,19 @@ def unit_rows(
         row.
     """
     spec = _model(model)
+    if PREV_KEY in spec.terms:
+        for key, rows in sessions.items():
+            if not {PREV_SELF, PREV_OTHER} <= set(rows.columns):
+                raise ValueError(
+                    f"session {'/'.join(key)} has no previous event's columns: "
+                    "make them from both kinds' shares (with_previous_events)"
+                )
     out = {key: rows.copy() for key, rows in sessions.items()}
     for rows in out.values():
         rows[LOG_ARRIVAL] = settings.axis(rows[ARRIVAL].to_numpy(dtype=float))
+        if PREV_KEY in spec.terms:
+            for column, held in PREV_HELD.items():
+                rows[held] = (rows[column].to_numpy(dtype=float) > 0).astype(float)
         rows[LOG_LEAVING] = settings.axis(rows[LEAVING].to_numpy(dtype=float))
     reads = set(spec.terms)
     scale, filled = {}, {}
