@@ -68,6 +68,7 @@ __all__ = [
     "ARM_CLASSES",
     "AXES",
     "MIN_EVENTS",
+    "NO_CLOCK_VALUE",
     "OPEN_CELL",
     "STATES",
     "arm_classes",
@@ -96,6 +97,10 @@ MIN_EVENTS = 20
 
 #: The label of the open cell beyond the clock's range.
 OPEN_CELL = "beyond the clock's range"
+
+#: Why an event is in no cell: its clock has no value (NaN); such events are
+#: counted per animal and kind in the table's ``attrs``.
+NO_CLOCK_VALUE = "no value of the clock"
 
 #: The reward states: name -> its place in ``series_form.STATES`` (None for
 #: every event).
@@ -270,7 +275,10 @@ def observed_shares(
         (its label), ``point`` (s; NaN for the open cell), ``cell_start_s``,
         ``cell_end_s``, ``events``, ``visits`` (each session's visits apart),
         ``share_<class>`` for each class (NaN without a value) and
-        ``why_no_value`` (empty with a value).
+        ``why_no_value`` (empty with a value). An event whose clock has no
+        value (NaN) is in no cell: ``attrs["events_without_clock"]`` counts
+        them (animal -> kind -> events), with the reason
+        ``attrs["events_without_clock_reason"]`` (:data:`NO_CLOCK_VALUE`).
 
     Raises
     ------
@@ -289,7 +297,14 @@ def observed_shares(
         events["visit_key"] = [(*key, v) for v in events[cs.VISIT]]
         parts.append(events)
     events = pd.concat(parts, ignore_index=True)
-    events["cell"] = np.searchsorted(edges, events[clock].to_numpy(), "right") - 1
+    value = events[clock].to_numpy(dtype=float)
+    known = np.isfinite(value)
+    without = {
+        animal: {str(k): int(n) for k, n in of.groupby("kind").size().items()}
+        for animal, of in events.loc[~known].groupby("animal")
+    }
+    events = events.loc[known].reset_index(drop=True)
+    events["cell"] = np.searchsorted(edges, value[known], "right") - 1
     if (events["cell"] < 0).any():
         raise ValueError(f"a {clock} below the first cell's start")
     out = []
@@ -323,7 +338,10 @@ def observed_shares(
                         "why_no_value": "" if enough else _too_few(min_events),
                     }
                 )
-    return pd.DataFrame(out)
+    table = pd.DataFrame(out)
+    table.attrs["events_without_clock"] = without
+    table.attrs["events_without_clock_reason"] = NO_CLOCK_VALUE
+    return table
 
 
 def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:

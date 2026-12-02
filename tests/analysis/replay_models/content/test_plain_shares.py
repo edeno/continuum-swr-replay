@@ -182,3 +182,16 @@ def test_the_summary_over_animals_is_given_only_where_every_animal_has_a_value()
     np.testing.assert_allclose(summary.loc["1", "share_current"], 0.5)
     assert summary.loc["1", "n_animals"] == 3
     assert summary.loc["1", "share_current_low"] < 0.5
+
+
+def test_an_event_with_no_clock_value_enters_no_cell_and_is_counted():
+    key = ("a1", "20200101", "02_r1")
+    rows = _hand_session()
+    rows.loc[rows[cs.UNIT] == 3, cs.ARRIVAL] = np.nan  # the event 30 s in
+    table = ps.observed_shares({key: rows}, "arrival", min_events=1)
+    assert table.loc[table["state"] == "all", "events"].sum() == 3
+    open_cell = table[(table["cell"] == ps.OPEN_CELL) & (table["state"] == "all")]
+    assert open_cell["events"].tolist() == [0]
+    without = table.attrs["events_without_clock"]
+    assert without == {"a1": {"No SWR": 1}}
+    assert ps.NO_CLOCK_VALUE in table.attrs["events_without_clock_reason"]
