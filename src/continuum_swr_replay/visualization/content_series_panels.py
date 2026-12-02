@@ -7,9 +7,11 @@ stage (``read_content_series.py rates`` and ``summarize``).
 Nothing is computed here: every line is a row of a stored table, a thin line
 per animal (the animal's table) and the mean over the animals (the summary
 over the animals), drawn only at the cells where every animal has a value
-(the summary's own rule), as Figure 4a, b draws the observed rates. A class
-of arm is drawn in a tint of its kind's color (:data:`CLASS_TINTS`), the kind
-being named by its axes' title.
+(the summary's own rule), as Figure 4a, b draws the observed rates. Lines of
+different classes of arm do not share an axes (lightness alone did not tell
+them apart): a line is in its kind's color; only the stacked bands of the
+classes (:func:`draw_stacked_rates`) take the tints of :data:`CLASS_TINTS`,
+parted by white lines and named in order.
 """
 
 from __future__ import annotations
@@ -22,11 +24,11 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
-from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
 
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.visualization.palettes import readable_text_color
+from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
@@ -34,6 +36,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
+    log_time_axis,
 )
 
 __all__ = [
@@ -42,10 +45,12 @@ __all__ = [
     "CONTENT_RATES",
     "OBSERVED_SHARES",
     "STATE_STYLES",
-    "KEY_COLOR",
-    "draw_class_key",
     "draw_content_rates",
+    "cell_time_axis",
     "draw_stacked_rates",
+    "label_points",
+    "shares_span",
+    "two_line_groups",
     "draw_observed_shares",
     "events_in_fits",
     "over_animals",
@@ -86,31 +91,6 @@ CLASS_TINTS = {
 STATE_STYLES = {"rewarded": "-", "unrewarded": "--", "all": "-"}
 
 
-#: The neutral color whose tints name the classes in the key
-#: (:func:`draw_class_key`), as the kinds' tints are drawn.
-KEY_COLOR = "#333333"
-
-#: The class key's strip: its top below the figure's top (in).
-KEY_TOP_IN = 0.2
-
-
-def draw_class_key(
-    fig: Figure, classes: Sequence[str], ncol: int | None = None
-) -> None:
-    """The classes of arm, in their tints of :data:`KEY_COLOR`, in a strip of
-    ``ncol`` columns (by default one row) under the kinds' strip
-    (``rate_series_panels.draw_kind_legend``), so that a class drawn in a
-    kind's tint reads as that class."""
-    handles = [
-        Line2D([], [], color=tint(KEY_COLOR, CLASS_TINTS[c]), lw=1.5) for c in classes
-    ]
-    fig.legend(
-        handles, [CLASS_LABELS[c].replace("\n", " ") for c in classes],
-        frameon=False, loc="upper center", ncol=ncol or len(classes), handlelength=1.2,
-        columnspacing=1.5, bbox_to_anchor=(0.5, 1 - KEY_TOP_IN / fig.get_figheight()),
-    )  # fmt: skip
-
-
 def draw_stacked_rates(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
@@ -118,11 +98,17 @@ def draw_stacked_rates(
     axis: str,
     state: str,
     classes: Sequence[str],
-) -> None:
+) -> pd.DataFrame:
     """One kind's content-weighted rates of ``classes`` stacked (they add up
     to the kind's event rate): the means over the animals, at the cells where
     every class has one, each in its tint, from the first class at the
-    bottom. No animal's line is drawn.
+    bottom, the bands parted by white lines (adjacent tints differ by 0.08 or
+    more in gray). No animal's line is drawn.
+
+    Returns
+    -------
+    pd.DataFrame
+        The stacked means, by point (rows) and class (columns).
 
     Raises
     ------
@@ -149,10 +135,12 @@ def draw_stacked_rates(
         means.index,
         means.to_numpy().T,
         colors=[tint(KINDS[kind], CLASS_TINTS[c]) for c in classes],
-        lw=0,
+        edgecolor="white",
+        lw=0.5,
     )
     for area, klass in zip(areas, classes, strict=True):
         area.set_gid(f"{kind}|{klass}|{state}|stacked")
+    return means
 
 
 def over_animals(name: str) -> str:
@@ -215,13 +203,84 @@ def _drawn(
     return over, drawn
 
 
+def _span(over: pd.DataFrame) -> tuple[float, float]:
+    """The first drawn cell's start and the last one's end (s); a first cell
+    that starts at 0 (not on a log axis) gives its point instead."""
+    first = over.loc[over["cell_start_s"].idxmin()]
+    start = first["cell_start_s"] if first["cell_start_s"] > 0 else first["point"]
+    return float(start), float(over["cell_end_s"].max())
+
+
+def shares_span(
+    tables: Mapping[str, pd.DataFrame], kind: str, axis: str, klass: str = "current"
+) -> tuple[float, float]:
+    """The span (s) of the cells where every animal has an observed share of
+    ``klass`` over every event (:func:`draw_observed_shares`' cells: at least
+    ``plain_shares.MIN_EVENTS`` events with the class in each animal), the
+    first one's start to the last one's end.
+
+    Raises
+    ------
+    ValueError
+        If no cell has a mean.
+    """
+    column = f"share_{klass}"
+    where = {"kind": kind, "axis": axis, "state": "all"}
+    over = _rows(tables[over_animals(OBSERVED_SHARES)], where)
+    over = over[
+        np.isfinite(over[column].to_numpy(dtype=float))
+        & np.isfinite(over["point"].to_numpy(dtype=float))
+    ]
+    if over.empty:
+        raise ValueError(f"No cell has a mean {klass} share ({kind}, {axis}).")
+    return _span(over)
+
+
+def label_points(
+    ax: Axes,
+    points: Sequence[tuple[float, float, str, str]],
+    gap_pt: float = 2.0,
+) -> list:
+    """Name each point ``(x, y, name, color)`` (data coordinates) just right
+    of it, in its color, the names moved up (in order of their points' y) so
+    that none overlaps another. Call it after the axes' limits are set.
+
+    Returns
+    -------
+    list of Text
+        The names, ``gid`` ``"<name>|label"``.
+    """
+    to_inches = ax.transData + ax.figure.dpi_scale_trans.inverted()
+    height = SMALL_SIZE * 1.25 / 72
+    placed: list[tuple] = []
+    for x, y, name, color in sorted(points, key=lambda p: p[1]):
+        x_in, y_in = to_inches.transform((x, y))
+        lines = name.count("\n") + 1
+        if placed:
+            y_in = max(y_in, placed[-1][1] + placed[-1][2] / 2 + lines * height / 2)
+        placed.append((x_in, y_in, lines * height, name, color))
+    texts = []
+    for x_in, y_in, _, name, color in placed:
+        x, y = to_inches.inverted().transform((x_in, y_in))
+        texts.append(
+            ax.annotate(
+                name, (x, y), xytext=(gap_pt, 0), textcoords="offset points",
+                va="center", ha="left", fontsize=SMALL_SIZE,
+                color=readable_text_color(color), annotation_clip=False,
+                gid=f"{name}|label",
+            )
+        )  # fmt: skip
+    return texts
+
+
 def draw_observed_shares(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
     kind: str,
     axis: str,
     lines: Sequence[tuple[str, str]],
-) -> None:
+    tinted: bool = True,
+) -> tuple[float, float]:
     """One kind's observed share of an event's content on classes of arm,
     by the cells of ``axis``: for each (class, state) of ``lines``, each
     animal's mean share thin and the mean over the animals thick, in the
@@ -239,6 +298,9 @@ def draw_observed_shares(
     lines : sequence of (str, str)
         The classes (``plain_shares.ARM_CLASSES``) and states
         (``plain_shares.STATES``) drawn.
+    tinted : bool, optional
+        Each class in its tint (:data:`CLASS_TINTS`); else the kind's color
+        (one class to an axes).
 
     Raises
     ------
@@ -246,12 +308,18 @@ def draw_observed_shares(
         If a line has no cell with a mean, or a drawn animal's share is not
         finite.
 
+    Returns
+    -------
+    low, high : float
+        The drawn cells' span (s): the first one's start, the last one's end.
+
     Notes
     -----
     The lines carry ``gid`` ``"<kind>|<class>|<state>|<animal>"`` and
     ``"<kind>|<class>|<state>|mean"``.
     """
     animals, summary = tables[OBSERVED_SHARES], tables[over_animals(OBSERVED_SHARES)]
+    spans = []
     for klass, state in lines:
         column = f"share_{klass}"
         where = {"kind": kind, "axis": axis, "state": state}
@@ -260,7 +328,8 @@ def draw_observed_shares(
         )
         if over.empty:
             raise ValueError(f"No cell has a mean {klass} share ({kind}, {state}).")
-        color = tint(KINDS[kind], CLASS_TINTS[klass])
+        spans.append(_span(over))
+        color = tint(KINDS[kind], CLASS_TINTS[klass] if tinted else 1.0)
         style = STATE_STYLES[state]
         for animal, rows in drawn.groupby("animal"):
             rows = rows.sort_values("point")
@@ -272,6 +341,7 @@ def draw_observed_shares(
             over["point"], over[column], ls=style, color=color, lw=MEAN_LW,
             gid=f"{kind}|{klass}|{state}|mean",
         )  # fmt: skip
+    return min(s[0] for s in spans), max(s[1] for s in spans)
 
 
 def draw_content_rates(
@@ -282,7 +352,8 @@ def draw_content_rates(
     grouping: str,
     lines: Sequence[tuple[str, str]],
     animals_drawn: bool = True,
-) -> None:
+    tinted: bool = True,
+) -> tuple[float, float]:
     """One kind's content-weighted rates (events' summed share per at-risk
     second) by the cells of ``axis``: for each (content, state) of
     ``lines``, each animal's rate thin (when ``animals_drawn``) and the mean
@@ -300,6 +371,8 @@ def draw_content_rates(
     lines : sequence of (str, str)
         The contents and states drawn.
     animals_drawn : bool, optional
+    tinted : bool, optional
+        Each content in its tint (:data:`CLASS_TINTS`); else the kind's color.
 
     Raises
     ------
@@ -307,12 +380,18 @@ def draw_content_rates(
         If a line has no cell with a mean, or a drawn animal's rate is not
         finite.
 
+    Returns
+    -------
+    low, high : float
+        The drawn cells' span (s): the first one's start, the last one's end.
+
     Notes
     -----
     The lines carry ``gid`` ``"<kind>|<content>|<state>|<animal>"`` and
     ``"<kind>|<content>|<state>|mean"``.
     """
     animals, summary = tables[CONTENT_RATES], tables[over_animals(CONTENT_RATES)]
+    spans = []
     for content, state in lines:
         where = {
             "kind": kind,
@@ -326,7 +405,8 @@ def draw_content_rates(
         )
         if over.empty:
             raise ValueError(f"No cell has a mean {content} rate ({kind}, {state}).")
-        color = tint(KINDS[kind], CLASS_TINTS[content])
+        spans.append(_span(over))
+        color = tint(KINDS[kind], CLASS_TINTS[content] if tinted else 1.0)
         style = STATE_STYLES[state]
         if animals_drawn:
             for animal, rows in drawn.groupby("animal"):
@@ -339,3 +419,50 @@ def draw_content_rates(
             over["point"], over["estimate"], ls=style, color=color, lw=MEAN_LW,
             gid=f"{kind}|{content}|{state}|mean",
         )  # fmt: skip
+    return min(s[0] for s in spans), max(s[1] for s in spans)
+
+
+#: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
+#: on two lines, unrotated.
+GROUP_LABELS = ("No\nSWR", "SWR", "SWR ÷\nNo SWR")
+
+
+def two_line_groups(ax: Axes) -> None:
+    """The group labels of a ``draw_values`` panel unrotated, on two lines
+    (:data:`GROUP_LABELS`), so that they cost less height."""
+    ax.set_xticks(
+        ax.get_xticks(), GROUP_LABELS, rotation=0, ha="center", fontsize=SMALL_SIZE
+    )
+
+
+#: The ticks a time axis may have (s): 1, 2 and 5 in each decade; an axis
+#: set from its cells keeps those within its limits.
+TIME_TICKS = tuple(m * 10.0**e for e in range(-2, 2) for m in (1, 2, 5))
+
+
+#: The most ticks of a time axis set from its cells.
+MAX_TIME_TICKS = 4
+
+
+def _mantissa(t: float) -> int:
+    return int(round(t / 10.0 ** np.floor(np.log10(t))))
+
+
+def cell_time_axis(
+    ax: Axes, span: tuple[float, float], label: str, invert: bool = False
+) -> None:
+    """A log time axis over the drawn cells' ``span`` (s), its ticks those
+    of :data:`TIME_TICKS` within it; beyond :data:`MAX_TIME_TICKS` of them,
+    only the decades (and the fives, where fewer than two decades fit)."""
+    low, high = span
+    ticks = [t for t in TIME_TICKS if low <= t <= high]
+    if len(ticks) > MAX_TIME_TICKS:
+        decades = [t for t in ticks if _mantissa(t) == 1]
+        ticks = (
+            decades
+            if len(decades) >= 2
+            else [t for t in ticks if _mantissa(t) in (1, 5)]
+        )
+    log_time_axis(ax, low, high, ticks, label)
+    if invert:
+        ax.invert_xaxis()

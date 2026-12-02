@@ -184,11 +184,12 @@ def summary_tables() -> dict[str, pd.DataFrame]:
 
 
 def heldout_tables(terms) -> dict[str, pd.DataFrame]:
-    """The held-out gains of each comparison of ``terms`` (label,
-    comparison), each animal's ``0.002 (i + 1)`` nats per event, and their
-    summary over the animals; the stage marked partial."""
+    """The held-out gains of each comparison of ``terms`` (label and its
+    comparisons, each with its marker), each animal's ``0.002 (i + 1)`` nats
+    per event, and their summary over the animals; the stage marked
+    partial."""
     gains, summary = [], []
-    for _, comparison in terms:
+    for comparison in [c for _, entry in terms for c, _ in entry]:
         for kind in KINDS:
             values = 0.002 * (np.arange(len(ANIMALS)) + 1)
             for animal, value in zip(ANIMALS, values, strict=True):
