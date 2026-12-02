@@ -138,3 +138,27 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 - Ripple power, event strength and MUA rate as weights; the next patch switch; value and uncertainty of the
   represented arm; the place in a burst: after the content model is settled (M5, M7).
 - The long-stay treatment: the lead's decision for the rate and content models applies here.
+
+## Order of work
+
+1. The rows, the cells with a day identity and the event sets (branch `mpfc-rows`); the shared fitter's entry
+   point for many responses on one design with a block of each response's own, and REML pooled over the
+   responses (branch `mpfc-fitter`).
+2. The model table as data, the design of each model, the fit of a day, the readings (a cell's kernels with
+   simultaneous bands; cell, day, animal).
+3. The run stages in the shared runner (a new family): plan, cohort, fit, read, summarize, heldout, checks.
+4. The simulated response on the real rows (spikes drawn forward in time, since the own history is in the
+   base), scenarios with a truth for every reading: nothing planted, every effect planted, each term alone, a
+   slow visit effect with no event response.
+5. The validation, one animal first, then every animal, ten or more data sets; shown to the lead before a
+   real fit is read.
+6. The first real fit, a draft, from a frozen worktree at one clean commit.
+7. The checks of the real fit. Goodness of fit: observed against predicted by covariate cell, calibration,
+   dispersion, dependence. The cross-validated comparison on the shared harness
+   (`series_comparison.HeldoutFamily`; folds of blocks of 5 visits within an epoch, every bin of a visit in one
+   fold; the score is the Poisson log likelihood of the held-out bins per cell; the comparisons are those
+   listed under "The models"), checked on simulated data first (a term with nothing planted shows no gain; a
+   planted term shows one; a term tested alone against one that resembles it). Model-free observed quantities
+   with their counts.
+8. Figure 6 and its supplement (with a covariate diagram), then the reported values.
+9. An independent review of the branch; then the lead is asked about master.
