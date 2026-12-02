@@ -1295,3 +1295,30 @@ def test_build_design_refuses_bad_per_day() -> None:
         plain.with_per_day(("arm",))
     with pytest.raises(ValueError, match="design of the pooled rows"):
         later.for_sessions(DAY_KEYS).with_per_day(("role",))
+
+
+def test_a_slope_by_a_category_counted_by_zero_split_is_refused() -> None:
+    """A slope by a category is centered at the pooled mean, so its column is
+    0 on no row and the zero-split support rule could never pass."""
+    by = Category("grp", ("a", "b"), reference="a", penalty="none")
+    with pytest.raises(ValueError, match="support"):
+        Slope("x", "none", by=by, support="has_x")
+
+
+def test_one_session_whose_stated_reference_differs_is_refused() -> None:
+    """A fit of one session copies nothing, so its design codes the
+    category's own reference: a session stated with another is refused,
+    not silently fitted at the category's."""
+    rows = pd.DataFrame(
+        {"arm": np.tile(np.arange(3), 20), "x": np.linspace(0.0, 1.0, 60)}
+    )
+    key = ("sim", "20260101", "02_r1")
+    design = build_design(
+        [Category("arm", (0, 1, 2), reference=0, penalty="none")],
+        rows,
+        intercept=False,
+        baseline=("arm",),
+    )
+    assert design.with_baseline_references("arm", {key: 0}).for_sessions([key])
+    with pytest.raises(ValueError, match="reference"):
+        design.with_baseline_references("arm", {key: 2}).for_sessions([key])

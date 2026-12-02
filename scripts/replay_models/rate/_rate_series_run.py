@@ -330,6 +330,14 @@ class Family:
         (``series_comparison.HeldoutFamily``); None without one.
     load_fit : callable
         path -> a stored fit of the ``fit`` stage.
+    plan_script : str
+        The script whose ``plan`` command writes a run's plan.
+
+    Raises
+    ------
+    ValueError
+        At construction, if the stages hold ``heldout`` without ``heldout``,
+        or ``check_models`` names a model the table does not have.
     """
 
     name: str
@@ -346,6 +354,18 @@ class Family:
     pins_model_terms: bool = False
     heldout: Callable[[], sc.HeldoutFamily] | None = None
     load_fit: Callable[[Path], object] = pd.read_pickle
+    plan_script: str = "fit_rate_series.py"
+
+    def __post_init__(self) -> None:
+        if "heldout" in self.stages and self.heldout is None:
+            raise ValueError(f"{self.name}: a heldout stage needs its heldout part")
+        if self.check_models is not None:
+            unknown = sorted(set(self.check_models) - set(self.models()))
+            if unknown:
+                raise ValueError(
+                    f"{self.name}: check_models names models it does not have: "
+                    f"{unknown}"
+                )
 
 
 def _content_models() -> Mapping:
@@ -428,6 +448,7 @@ FAMILIES: dict[str, Family] = {
         check_models=("C6", "joint"),
         pins_model_terms=True,
         heldout=_content_heldout,
+        plan_script="fit_content_series.py",
     ),
 }
 
@@ -593,8 +614,9 @@ def write_plan(run_dir: Path, plan: Plan) -> None:
     write_json(path, record, indent=2, sort_keys=True, final_newline=True)
 
 
-def read_plan(run_dir: Path) -> Plan:
-    """The plan of a run folder.
+def read_plan(run_dir: Path, family: str | None = None) -> Plan:
+    """The plan of a run folder; ``family``, when known, names the script
+    that writes it in the refusal.
 
     Raises
     ------
@@ -604,7 +626,13 @@ def read_plan(run_dir: Path) -> Plan:
     """
     path = plan_path(run_dir)
     if not path.exists():
-        raise SystemExit(f"{run_dir} has no run.json: run 'fit_rate_series.py plan'")
+        scripts = (
+            [FAMILIES[family].plan_script]
+            if family is not None
+            else [f.plan_script for f in FAMILIES.values()]
+        )
+        command = " or ".join(f"'{script} plan'" for script in scripts)
+        raise SystemExit(f"{run_dir} has no run.json: run {command}")
     plan = Plan(**json.loads(path.read_text()))
     label = plan.parsed_response.label
     if not Path(run_dir).name.endswith(f"__response-{label}"):
@@ -1275,11 +1303,16 @@ def completeness(
     Raises
     ------
     RuntimeError
-        If a planned piece is not ok and ``allow_partial`` is False; the
-        message lists every such piece.
+        If no planned piece is ok, or a planned piece is not ok and
+        ``allow_partial`` is False; the message lists every such piece.
     """
     read, not_read = planned_sources(run_dir, plan, stages, tag)
     planned = [p for stage in stages for p in pieces(plan, stage)]
+    if not read:
+        raise RuntimeError(
+            f"no planned piece of the stage {', '.join(stages)} is ok, so there is "
+            "nothing to summarize: " + "; ".join(not_read)
+        )
     if not_read and not allow_partial:
         raise RuntimeError(
             f"{len(not_read)} planned pieces are not ok (give --allow-partial for a "
@@ -1926,7 +1959,21 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     write_parquet(path, scores, plan)
-    provenance(plan, piece, path, {"heldout": settings.record(), "models": models})
+    refused = sc.refused_fold_fits(scores)
+    if refused:
+        print(
+            f"{piece.name}: training fits refused (model -> fold -> units): {refused}"
+        )
+    provenance(
+        plan,
+        piece,
+        path,
+        {
+            "heldout": settings.record(),
+            "models": models,
+            "fold_fits_refused": refused,
+        },
+    )
     return [path]
 
 
@@ -2025,7 +2072,7 @@ def start_stage(args: argparse.Namespace, family: str) -> Plan:
     SystemExit
         For a run of another family, or the real response without the flag.
     """
-    plan = read_plan(args.run_dir)
+    plan = read_plan(args.run_dir, family)
     if plan.family != family:
         raise SystemExit(
             f"{args.run_dir} is a run of the {plan.family} series, not of the "
