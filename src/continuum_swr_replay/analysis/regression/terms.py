@@ -498,9 +498,10 @@ class Slope:
         units have such a row where its column is 0 and enough have one
         where it is not (``support.zero_split_support``): the rule for a
         column that is 0 on most rows, whose median split never passes. The
-        design column is the same either way. Not with ``by``: a slope by a
-        category is centered (:class:`Standardization`), so its column is 0
-        on no row and the rule could never pass.
+        design column is the same either way. Not with ``by``: a standardized
+        slope by a category is centered (:class:`Standardization`), so its
+        column is 0 on no row and the rule could not pass; the combination
+        is refused for every column.
     """
 
     column: str
@@ -513,8 +514,9 @@ class Slope:
         _check_penalty(self.penalty)
         if self.by is not None and self.support is not None:
             raise ValueError(
-                f"{self.column}: a slope by {self.by.column!r} is centered, so "
-                f"the zero-split support ({self.support!r}) could never pass"
+                f"{self.column}: the zero-split support ({self.support!r}) is not "
+                f"for a slope by a category ({self.by.column!r}): a standardized "
+                "one is centered, so its column is 0 on no row"
             )
         object.__setattr__(
             self, "levels", _by_levels(self.by, self.levels, self.column)
