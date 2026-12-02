@@ -193,29 +193,9 @@ def checks_piece(plan, piece, run_dir: Path, args) -> list[Path]:
 
 
 def checks_summary_piece(plan, piece, run_dir: Path, args) -> list[Path]:
-    folder = Path(run_dir) / "checks"
-    read, complete = rs.completeness(run_dir, plan, ("checks",), args.allow_partial)
-    outputs = []
-    for name in ("time_rescaling", "residuals"):
-        parts = [
-            rs.without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
-            for p in read
-        ]
-        parts = [p for p in parts if len(p)] or parts
-        path = folder / "summary" / f"{name}.parquet"
-        table = pd.concat(parts, ignore_index=True).assign(**complete["columns"])
-        rs.write_parquet(path, table, plan)
-        rs.provenance(
-            plan,
-            piece,
-            path,
-            {
-                "partial": complete["columns"]["partial"],
-                "pieces_not_read": complete["pieces_not_read"],
-            },
-        )
-        outputs.append(path)
-    return outputs
+    return rs.summarize_checks(
+        plan, piece, run_dir, args, ("time_rescaling", "residuals")
+    )
 
 
 WORK = {

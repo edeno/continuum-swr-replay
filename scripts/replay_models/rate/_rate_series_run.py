@@ -313,6 +313,9 @@ class Family:
     settings : tuple of str
         The fields of ``VisitRateSettings`` a plan of the family sets (the
         others keep their defaults).
+    check_models : tuple of str or None
+        The models the ``checks`` stage checks, among the plan's; None for
+        every model of the plan.
     """
 
     name: str
@@ -325,6 +328,7 @@ class Family:
     drawn_by: str
     response_help: str
     settings: tuple[str, ...]
+    check_models: tuple[str, ...] | None = None
 
 
 def _content_models() -> Mapping:
@@ -370,7 +374,7 @@ FAMILIES: dict[str, Family] = {
     ),
     "content": Family(
         "content",
-        ("cohort", "fit", "read", "summarize"),
+        ("cohort", "fit", "read", "summarize", "checks", "checks_summary"),
         RATE_KINDS,
         _content_models,
         _content_scenarios,
@@ -380,6 +384,8 @@ FAMILIES: dict[str, Family] = {
         "each event's shares drawn on the real rows from a planted truth "
         "(content_series_simulation)",
         ("weak_prior_sd", "axis_constant_s"),
+        # the base and the model with every term
+        check_models=("C5", "joint"),
     ),
 }
 
@@ -666,17 +672,51 @@ def pieces(plan: Plan, stage: str) -> list[Piece]:
             for f in plan.fit_bys
         ]
     kinds = rate if stage == "checks" else plan.kinds
+    checked = FAMILIES[plan.family].check_models
     out = []
     for animal in plan.animals:
         for kind in kinds:
             for model in plan.models:
                 if model not in models_of(kind, plan.family):
                     continue
+                if stage == "checks" and checked is not None and model not in checked:
+                    continue
                 if stage == "fit":
                     out.append(Piece(stage, animal, kind, model))
                 else:
                     out += [Piece(stage, animal, kind, model, f) for f in plan.fit_bys]
     return out
+
+
+def summarize_checks(
+    plan: Plan, piece: Piece, run_dir: Path, args, names: Sequence[str]
+) -> list[Path]:
+    """The ``checks_summary`` piece of either family: each table ``names`` of
+    every ``checks`` piece read (``completeness``) in one table,
+    ``checks/summary/<name>.parquet``, with ``partial``."""
+    folder = Path(run_dir) / "checks"
+    read, complete = completeness(run_dir, plan, ("checks",), args.allow_partial)
+    outputs = []
+    for name in names:
+        parts = [
+            without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
+            for p in read
+        ]
+        parts = [p for p in parts if len(p)] or parts
+        path = folder / "summary" / f"{name}.parquet"
+        table = pd.concat(parts, ignore_index=True).assign(**complete["columns"])
+        write_parquet(path, table, plan)
+        provenance(
+            plan,
+            piece,
+            path,
+            {
+                "partial": complete["columns"]["partial"],
+                "pieces_not_read": complete["pieces_not_read"],
+            },
+        )
+        outputs.append(path)
+    return outputs
 
 
 # --- Where the outputs are ----------------------------------------------------------
@@ -1843,6 +1883,7 @@ __all__ = [
     "run_stage",
     "setup_device",
     "stage_parser",
+    "summarize_checks",
     "start_stage",
     "status_path",
     "summaries",

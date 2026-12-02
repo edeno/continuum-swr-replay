@@ -10,6 +10,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.data_loaders import epoch_register
+from scripts.replay_models.content import assess_content_series as assess_script
 from scripts.replay_models.content import fit_content_series as fit_script
 from scripts.replay_models.content import read_content_series as read_script
 from scripts.replay_models.rate import _rate_series_run as rs
@@ -82,7 +83,7 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     assert len(reads) == len(fits) * 2  # the animal and the day
     assert [p.name for p in rs.pieces(plan, "summarize")] == ["all"]
     for stage in ("rates", "heldout", "checks"):
-        assert rs.pieces(plan, stage) == []
+        assert rs.pieces(plan, stage) == []  # no model checked (C5, joint)
     with pytest.raises(SystemExit, match="models not in the content"):
         _plan(tmp_path, models=("B0",))
 
@@ -153,7 +154,15 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     assert set(summary["animal"]) == {"chimi", "j16"}
     assert not summary["partial"].any()
     manifest = rs.manifest(run_dir)
-    assert set(manifest["stages"]) == {"cohort", "fit", "read", "summarize"}
+    assert set(manifest["stages"]) == {
+        "cohort",
+        "fit",
+        "read",
+        "summarize",
+        "checks",
+        "checks_summary",
+    }
+    assert manifest["stages"]["checks"]["planned"] == 0  # C1 is not checked
     assert all(s["failed"] == 0 for s in manifest["stages"].values())
 
 
@@ -216,7 +225,12 @@ def test_each_rate_stage_refuses_a_content_run(simulated, tmp_path, script, stag
 
 @pytest.mark.parametrize(
     ("script", "stage"),
-    [(fit_script, "cohort"), (fit_script, "fit"), (read_script, "read")],
+    [
+        (fit_script, "cohort"),
+        (fit_script, "fit"),
+        (read_script, "read"),
+        (assess_script, "checks"),
+    ],
 )
 def test_each_content_stage_refuses_a_rate_run(tmp_path, monkeypatch, script, stage):
     run_dir = rs.run_folder("t", rs.Response(False, 1, "nothing_planted"), tmp_path)
@@ -263,3 +277,44 @@ def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
     help_text = rs.plan_parser("content").format_help()
     assert "content_series_simulation" in help_text
     assert "forward on the real visits" not in help_text
+
+
+def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_path):
+    run_dir = _plan(tmp_path, models=("C1", "C5", "joint"))
+    plan = rs.read_plan(run_dir)
+    checks = {(p.model, p.fit_by) for p in rs.pieces(plan, "checks")}
+    assert checks == {(m, f) for m in ("C5", "joint") for f in ("animal", "day")}
+    assert len(rs.pieces(plan, "checks")) == 2 * 2 * 2 * 2  # animals, kinds
+    assert [p.name for p in rs.pieces(plan, "checks_summary")] == ["all"]
+
+
+def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path):
+    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C5",))
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, assess_script, "checks", "checks_summary")
+    piece = run_dir / "checks" / "chimi__no_swr__C5__animal"
+    for name in assess_script.TABLES:
+        table = pd.read_parquet(piece / f"{name}.parquet")
+        assert set(table["run_id"]) == {"t"}
+        assert (piece / f"{name}.provenance.json").exists()
+    summary = pd.read_parquet(run_dir / "checks" / "summary" / "units.parquet")
+    assert set(summary["animal"]) == {"chimi", "j16"}
+    assert set(summary["fit_by"]) == {"animal", "day"}
+    assert not summary["partial"].any()
+    assert (summary["why_no_check"] == "").all()
+    cells = pd.read_parquet(run_dir / "checks" / "summary" / "cells.parquet")
+    assert {"role", "arm", cs.ARRIVAL, "earlier_visits"} <= set(cells["axis"])
+    dispersion = pd.read_parquet(run_dir / "checks" / "summary" / "dispersion.parquet")
+    all_events = dispersion[dispersion["by"] == "all"]
+    assert len(all_events) == 2 + 4  # two animal fits, four day fits
+
+
+def test_the_checks_refuse_a_fit_that_is_not_ok(simulated, tmp_path):
+    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C5",))
+    _run(run_dir, fit_script, "cohort")
+    with pytest.raises(SystemExit):
+        assess_script.main(["checks", "--run-dir", str(run_dir)])
+    status = json.loads(
+        (run_dir / "pieces" / "checks" / "chimi__no_swr__C5__animal.json").read_text()
+    )
+    assert status["status"] == "failed"

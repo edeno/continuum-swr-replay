@@ -22,8 +22,8 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   every planned ``read`` piece and refuses when one is not ok, unless
   ``--allow-partial``.
 
-The held-out comparison and the checks are not built yet; they will be
-stages of their own, as the rate series' ``assess_rate_series.py``.
+The checks are ``assess_content_series.py``; the held-out comparison is not
+built yet.
 
 Usage::
 
