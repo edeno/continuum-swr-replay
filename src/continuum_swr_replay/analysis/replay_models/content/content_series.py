@@ -60,7 +60,7 @@ simple coefficient that is read has the weak penalty (``WEAK_PRIOR_SD`` of
 the rate series, per SD of its column over the unit's rows where it is read).
 
 The role levels are per recording day in an animal's fit (the lead's
-decision R1, 2026-11-27; :data:`ROLE_LEVELS_PER_DAY`, :data:`PER_DAY`): the
+decision R1, 2026-11-27; :data:`PER_DAY`): the
 shared fitter copies each coded role level once for each day of a fit of
 several days (``regression.terms``, "Day copies"), each copy with the weak
 penalty; the curves and slopes stay shared in the animal. The animal's value
@@ -241,8 +241,8 @@ __all__ = [
     "EVENT_END",
     "EVENT_START",
     "MODELS",
+    "ALL_MODELS",
     "READ_SLOPES",
-    "ROLE_LEVELS_PER_DAY",
     "TERMS",
     "ContentCohort",
     "ContentModel",
@@ -255,7 +255,6 @@ __all__ = [
     "fit_content_series",
     "length_adjusted",
     "model_terms",
-    "previous_event_adjusted",
     "previous_event_shares",
     "leave_out_not_at_risk",
     "NOT_AT_RISK_LEFT_OUT",
@@ -264,10 +263,6 @@ __all__ = [
     "with_previous_events",
     "within_event_deviation",
 ]
-
-#: The lead's decision R1 (2026-11-27): the role levels are per recording day
-#: inside an animal's fit, the animal's value the mean of its day values.
-ROLE_LEVELS_PER_DAY = True
 
 # --- The columns ------------------------------------------------------------
 
@@ -363,8 +358,10 @@ _RECENCY_BASIS = (0.0, float(np.log(RECENCY_TRIALS[1])), 10)
 #: Every model's baseline: the arm category, copied for each session.
 BASELINE: tuple[str, ...] = (ARM,)
 #: The categories whose coded levels are copied for each day in a fit of
-#: several days (``build_design(..., per_day=...)``).
-PER_DAY: tuple[str, ...] = (ROLE,) if ROLE_LEVELS_PER_DAY else ()
+#: several days (``build_design(..., per_day=...)``): the role levels, the
+#: lead's decision R1 (2026-11-27; the animal's value the mean of its day
+#: values).
+PER_DAY: tuple[str, ...] = (ROLE,)
 
 # --- The term keys -----------------------------------------------------------
 
@@ -385,7 +382,7 @@ PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
 RULE_CHANGE_KEY = "s(since_rule_change, by = cur)"
 #: The length terms of the length-adjusted variant (:func:`length_adjusted`).
 LEN_KEY = ":len"
-#: The suffix of the name of ``joint:prev`` (:func:`previous_event_adjusted`).
+#: The suffix of the name of ``joint:prev`` (:data:`PREVIOUS_EVENT_ADJUSTED`).
 PREV_KEY = ":prev"
 #: The previous event's terms of ``joint:prev``, one key for each slope: the
 #: same kind's and the other kind's (the held-out comparison reads each
@@ -752,18 +749,12 @@ MODELS: dict[str, ContentModel] = _series()
 
 
 def _model(model: str | ContentModel) -> ContentModel:
-    """A model given by name (of :data:`MODELS` or :data:`LENGTH_ADJUSTED`)
-    or given whole."""
+    """A model given by name (of :data:`ALL_MODELS`) or given whole."""
     if isinstance(model, ContentModel):
         return model
-    table = {
-        **MODELS,
-        **{m.name: m for m in LENGTH_ADJUSTED.values()},
-        **{m.name: m for m in PREVIOUS_EVENT_ADJUSTED.values()},
-    }
-    if model not in table:
-        raise ValueError(f"model must be one of {list(table)}: {model!r}")
-    return table[model]
+    if model not in ALL_MODELS:
+        raise ValueError(f"model must be one of {list(ALL_MODELS)}: {model!r}")
+    return ALL_MODELS[model]
 
 
 def length_adjusted(model: str | ContentModel) -> ContentModel:
@@ -806,59 +797,45 @@ LENGTH_ADJUSTED: dict[str, ContentModel] = {
 }
 
 
-#: The one model with the previous event's terms (decision C8).
-_PREVIOUS_EVENT_MODELS = ("joint",)
-
-
-def previous_event_adjusted(model: str | ContentModel) -> ContentModel:
-    """``joint:prev``: ``joint``'s terms and :data:`PREV_TERM_KEYS` (the
-    slopes on :data:`PREV_SELF` and :data:`PREV_OTHER`, each with the weak
-    penalty),
-    its parent ``joint``. Each slope, per raw unit, is the log share ratio of
-    an arm that held all of the previous event's content against one that
-    held none (positive: events repeat an arm; negative: they avoid it).
-
-    Each is a plain slope: its design column is the share divided by its SD
-    over the unit's rows (a row with no share stays 0), and per raw unit
-    (the coefficient over that SD) it is the reading above. Only its support
-    is stated (``terms.Slope.support``, :data:`PREV_HAS`): the median split
-    of the default rule is 0 here (most arms held nothing of the previous
-    event) and never passes, so the rule counts the events that have an
-    earlier event of the kind, and among their rows those of arms that held
-    none of it and those of arms that held a share; both must reach the
-    rule's minimum.
-
-    Raises
-    ------
-    ValueError
-        For any model but ``joint`` (the variant exists for it alone).
-    """
-    spec = _model(model)
-    if spec.name not in _PREVIOUS_EVENT_MODELS:
-        raise ValueError(
-            f"only {list(_PREVIOUS_EVENT_MODELS)} has the previous event's terms, "
-            f"not {spec.name}"
-        )
-    return ContentModel(
-        f"{spec.name}{PREV_KEY}",
-        spec.layer,
+#: The alternative full model with the previous event's terms (decision C8),
+#: by its parent's name: ``joint:prev``, ``joint``'s terms and
+#: :data:`PREV_TERM_KEYS` (the slopes on :data:`PREV_SELF` and
+#: :data:`PREV_OTHER`, each with the weak penalty), its parent ``joint``. Each
+#: slope, per raw unit, is the log share ratio of an arm that held all of the
+#: previous event's content against one that held none (positive: events
+#: repeat an arm; negative: they avoid it).
+#:
+#: Each is a plain slope: its design column is the share divided by its SD
+#: over the unit's rows (a row with no share stays 0), and per raw unit (the
+#: coefficient over that SD) it is the reading above. Only its support is
+#: stated (``terms.Slope.support``, :data:`PREV_HAS`): the median split of the
+#: default rule is 0 here (most arms held nothing of the previous event) and
+#: never passes, so the rule counts the events that have an earlier event of
+#: the kind, and among their rows those of arms that held none of it and those
+#: of arms that held a share; both must reach the rule's minimum.
+PREVIOUS_EVENT_ADJUSTED: dict[str, ContentModel] = {
+    "joint": ContentModel(
+        f"joint{PREV_KEY}",
+        MODELS["joint"].layer,
         "Does an event repeat the arms of the visit's earlier events, and does "
         "a main reading move when they are in the model?",
-        (*spec.terms, *PREV_TERM_KEYS.values()),
-        spec.name,
+        (*MODELS["joint"].terms, *PREV_TERM_KEYS.values()),
+        "joint",
     )
+}
+
+#: Every model by name: :data:`MODELS`, :data:`LENGTH_ADJUSTED`,
+#: :data:`PREVIOUS_EVENT_ADJUSTED`.
+ALL_MODELS: dict[str, ContentModel] = {
+    **MODELS,
+    **{m.name: m for m in LENGTH_ADJUSTED.values()},
+    **{m.name: m for m in PREVIOUS_EVENT_ADJUSTED.values()},
+}
 
 
 def _previous_event_columns(spec: ContentModel) -> list[str]:
     """The previous event's slopes a model has (:data:`PREV_TERM_KEYS`)."""
     return [c for c, key in PREV_TERM_KEYS.items() if key in spec.terms]
-
-
-#: The alternative full model with the previous event's terms, by its
-#: parent's name.
-PREVIOUS_EVENT_ADJUSTED: dict[str, ContentModel] = {
-    name: previous_event_adjusted(MODELS[name]) for name in _PREVIOUS_EVENT_MODELS
-}
 
 
 def _length_terms(built: Sequence[Term], settings: sf.VisitRateSettings) -> list[Term]:
@@ -915,15 +892,25 @@ def model_terms(
     ]
 
 
+#: The columns of the read slopes (besides the role levels): the read slopes,
+#: their length products, the current and previous role's length levels.
+_READ_COLUMNS = frozenset(
+    (
+        *READ_SLOPES,
+        *(_length_product(c) for c in READ_SLOPES),
+        LEN_X_ROLE["current"],
+        LEN_X_ROLE["previous"],
+    )
+)
+
+
 def _require_weak_penalty(design: Design) -> None:
     """Every read coefficient that the design has carries a penalty: the role
     levels, the read slopes and their length products."""
     read = [
-        name
-        for name in design.coef_names
-        if name.startswith(f"{ROLE}[")
-        or any(name.startswith(c) for c in READ_SLOPES)
-        or name in (LEN_X_ROLE["current"], LEN_X_ROLE["previous"])
+        t.name
+        for t in design.terms
+        if t.term == ROLE or (t.kind != "smooth" and t.covariate in _READ_COLUMNS)
     ]
     if read:
         require_tested_penalized(design, read)
@@ -1156,10 +1143,6 @@ _TABLE_COLUMNS = (
     UNCERT_ARM,
 )
 
-#: The clocks of the event-arm table must agree with the port experiences'
-#: poke times to this tolerance (s), as ``visit_design`` checks them.
-_TIME_TOLERANCE_S = 1e-5
-
 
 def arm_reward_lags(
     visit: np.ndarray, arm: np.ndarray, port: np.ndarray, rewarded: np.ndarray
@@ -1280,8 +1263,8 @@ def _session_covariates(
     departure = experiences["departure_time"].to_numpy(dtype=float)[visit]
     t_arr = table[ARRIVAL].to_numpy(dtype=float)
     t_leave = table[LEAVING].to_numpy(dtype=float)
-    if (np.abs(start - t_arr - arrival) > _TIME_TOLERANCE_S).any() or (
-        np.abs(start + t_leave - departure) > _TIME_TOLERANCE_S
+    if (np.abs(start - t_arr - arrival) > TIME_TOLERANCE_S).any() or (
+        np.abs(start + t_leave - departure) > TIME_TOLERANCE_S
     ).any():
         raise ValueError(
             "an event's clocks disagree with its visit's first poke-in or final "
@@ -1834,11 +1817,7 @@ def unit_rows(
             "within_event_sd": float(on_leaf.std()),
             "n_leaf_rows_known": int(values.size),
         }
-        missing = leaf & pooled[column].isna().to_numpy()
-        filled[column] = {
-            "rows": int(missing.sum()),
-            "events": int(pooled.loc[missing, UNIT].nunique()),
-        }
+        filled[column] = _missing_counts(pooled, leaf, column)
     return out, {"covariate_scale": scale, "neutral_filled": filled}
 
 
@@ -2075,7 +2054,7 @@ class ContentSeriesFit(NamedTuple):
         One per unit, its ``model_settings`` naming the model, its terms, the
         terms left out, the penalty rule, the animal fit held from, the weak
         prior SD, the unit step's ``covariate_scale``, and whether the role
-        levels are per day (:data:`ROLE_LEVELS_PER_DAY`); its
+        levels are per day (:data:`PER_DAY`); its
         ``cohort_counts`` the unit step's ``neutral_filled``.
     animal_fit : ContentSeriesFit or None
         At a day or a session, the animal fit whose penalties the units hold.
@@ -2235,7 +2214,7 @@ def fit_content_series(
                 "start_log_penalties": dict(fit.start),
                 "weak_prior_sd": settings.weak_prior_sd,
                 "covariate_scale": dict(prepared.get("covariate_scale", {})),
-                "role_levels_per_day": ROLE_LEVELS_PER_DAY,
+                "role_levels_per_day": ROLE in PER_DAY,
             },
         )
         designs[record.unit_key] = fit.design

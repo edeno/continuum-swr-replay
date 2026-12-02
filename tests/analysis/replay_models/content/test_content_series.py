@@ -431,7 +431,7 @@ def test_every_model_but_c0_has_its_length_variant():
 def test_the_role_levels_are_per_day_in_an_animals_fit():
     """An animal's fit of two days has one copy of each role level per day
     (and no role level of the animal); a day's fit has the levels alone."""
-    assert cs.ROLE_LEVELS_PER_DAY is True
+    assert cs.PER_DAY == (cs.ROLE,)
     keys = (KEY, ("a1", "20200102", "02_r1"))
     sessions = _unit(n_visits=30, keys=keys)
     for fit_by, names in (
@@ -1132,9 +1132,6 @@ def test_only_joint_has_the_previous_events_variant():
         cs.PREV_TERM_KEYS[cs.PREV_SELF],
         cs.PREV_TERM_KEYS[cs.PREV_OTHER],
     )
-    for name in ("C6", "Q-value", "joint:len"):
-        with pytest.raises(ValueError, match="only"):
-            cs.previous_event_adjusted(name)
     assert not any(
         k in m.terms for m in cs.MODELS.values() for k in cs.PREV_TERM_KEYS.values()
     )
