@@ -180,6 +180,7 @@ __all__ = [
     "VARIANTS",
     "WELL_COLUMNS",
     "build_day_design",
+    "design_at",
     "clock_curves",
     "fit_day",
     "kernel_basis",
@@ -701,7 +702,10 @@ def _epoch_slices(rows: pd.DataFrame) -> dict[tuple, slice]:
 
 
 def kernel_columns(
-    rows: pd.DataFrame, events: pd.DataFrame, term: KernelTerm
+    rows: pd.DataFrame,
+    events: pd.DataFrame,
+    term: KernelTerm,
+    weight_mean: float | None = None,
 ) -> KernelColumns:
     """A kernel's columns on the rows, built from the (row, event) pairs
     within the half-width: no array of rows by events by basis functions.
@@ -716,6 +720,11 @@ def kernel_columns(
         The set's events of the day: the session columns, the term's start
         column and, for a weighted kernel, its weight.
     term : KernelTerm
+    weight_mean : float, optional
+        A weighted kernel's centering constant, given (the constant of the
+        rows a fit was made on, applied unchanged to other rows); None: the
+        mean of the weight over ``events`` with a start and a weight. Not
+        read for an unweighted kernel.
 
     Returns
     -------
@@ -745,12 +754,15 @@ def kernel_columns(
         has_weight = np.isfinite(m)
         counts["n_without_weight"] = int((has_start & ~has_weight).sum())
         use &= has_weight
-        mean = float(np.mean(m[use])) if use.any() else np.nan
+        if weight_mean is not None:
+            mean = float(weight_mean)
+        else:
+            mean = float(np.mean(m[use])) if use.any() else np.nan
         counts["weight_mean"] = mean
         # all weights equal: every centered weight is exactly zero
         weight = (
             np.zeros(len(events))
-            if not use.any() or np.ptp(m[use]) == 0
+            if not use.any() or np.ptp(m[use]) == 0 or not np.isfinite(mean)
             else np.where(use, m - mean, 0.0)
         )
     else:
@@ -933,6 +945,10 @@ class PreparedDay:
         Each kernel's columns, built once for the day.
     own : OwnHistory or None
         Made when a model first needs it.
+    weight_means : dict of KernelTerm to float
+        A weighted kernel's centering constant, given (:func:`prepare_day`);
+        a weighted kernel not in it is centered at its mean over the day's
+        events (:func:`kernel_columns`).
     """
 
     day: tuple[str, str]
@@ -950,12 +966,16 @@ class PreparedDay:
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
+    weight_means: dict = field(default_factory=dict)
 
     def kernel(self, term: KernelTerm) -> KernelColumns:
         """A kernel's columns on the kept rows, built once."""
         if term not in self.kernels:
             self.kernels[term] = kernel_columns(
-                self.rows, self.events[term.event_set], term
+                self.rows,
+                self.events[term.event_set],
+                term,
+                self.weight_means.get(term),
             )
         return self.kernels[term]
 
@@ -981,7 +1001,10 @@ def _base_design(
 
 
 def prepare_day(
-    day: mr.DayRows, settings: sf.VisitRateSettings | None = None
+    day: mr.DayRows,
+    settings: sf.VisitRateSettings | None = None,
+    *,
+    weight_means: Mapping[KernelTerm, float] | None = None,
 ) -> PreparedDay:
     """A recording day made ready for its models.
 
@@ -995,6 +1018,10 @@ def prepare_day(
     day : mpfc_rows.DayRows
     settings : VisitRateSettings, optional
         The defaults when None.
+    weight_means : mapping of KernelTerm to float, optional
+        Weighted kernels' centering constants, given
+        (:attr:`PreparedDay.weight_means`): a fit of a part of the day's rows
+        centers at the constants of that part.
 
     Returns
     -------
@@ -1057,6 +1084,7 @@ def prepare_day(
         rows_dropped=rows_dropped,
         support_dropped=support_dropped,
         settings=settings,
+        weight_means=dict(weight_means or {}),
     )
 
 
@@ -1100,6 +1128,11 @@ class DayDesign:
         The shared regression terms' design with the epochs' copies.
     pooled : Design
         The design of the pooled rows it copies.
+    terms_left_out : dict of str to str
+        Each term key of the model with a piece in :attr:`left_out` -> the
+        first such piece and its reason (``"<name>: <reason>"``), in the
+        model's term order: a term with only a part of its pieces is not in
+        the fit.
     """
 
     model: MpfcModel
@@ -1117,6 +1150,7 @@ class DayDesign:
     kernel_counts: dict[str, dict]
     base: Design
     pooled: Design
+    terms_left_out: dict[str, str] = field(default_factory=dict)
 
     @property
     def n_shared(self) -> int:
@@ -1269,6 +1303,9 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         block_keys.append(OWN_KEY)
         rho.append(_START_LOG_PENALTY)
         held.append(False)
+    by_key: dict[str, str] = {}
+    for name, reason in left_out.items():
+        by_key.setdefault(key_of_name.get(name, SESSION_KEY), f"{name}: {reason}")
     return DayDesign(
         model=spec,
         X=np.concatenate(columns, axis=1),
@@ -1285,7 +1322,78 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         kernel_counts=kernel_counts,
         base=base,
         pooled=pooled,
+        terms_left_out={k: by_key[k] for k in spec.terms if k in by_key},
     )
+
+
+def design_at(
+    design: DayDesign, prepared: PreparedDay, rows: pd.DataFrame
+) -> np.ndarray:
+    """A day design's shared columns at other rows of the day, with the
+    constants of the rows the design was built on.
+
+    The base terms are built by the design's own ``Design`` (its curves'
+    centering and constraints, a slope's scale: those of
+    ``prepared.rows``), each row's baseline the copy of its epoch; a kernel
+    is built on ``prepared.events`` at its centering constant of the design
+    (``kernel_counts[...]["weight_mean"]``, :func:`kernel_columns`). The own
+    history is each cell's and is not among them (:class:`OwnHistory` on
+    the rows).
+
+    Parameters
+    ----------
+    design : DayDesign
+        Built on ``prepared`` (:func:`build_day_design`).
+    prepared : PreparedDay
+    rows : pd.DataFrame
+        Rows of the day (``mpfc_rows.DayRows.rows``' columns) of epochs of
+        ``prepared.sessions``, each epoch's rows together in time order and
+        the epochs in that order.
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows, design.n_shared)
+        On the order of ``design.coef_names``' shared columns.
+
+    Raises
+    ------
+    ValueError
+        If a row's epoch is not one of ``prepared.sessions``, or a row lacks
+        a value the base reads.
+    """
+    out = _with_columns(rows, prepared.settings)
+    place = {key: i for i, key in enumerate(prepared.sessions)}
+    keys = out[list(SESSION_COLUMNS)].astype(str).itertuples(index=False)
+    session = np.array([place.get(tuple(k), -1) for k in keys], dtype=np.int64)
+    if (session < 0).any():
+        raise ValueError("a row's epoch is not one of the design's")
+    built = design.base.build(out, session=session)
+    if built.missing.any():
+        raise ValueError(
+            f"{int(built.missing.sum())} rows with a missing value the base reads"
+        )
+    index = {name: j for j, name in enumerate(design.base.coef_names)}
+    columns = [None] * design.n_shared
+    for j, name in enumerate(design.coef_names[: design.n_shared]):
+        if name in index:
+            columns[j] = built.X[:, index[name]]
+    settings = prepared.settings
+    for key in design.model.terms:
+        for piece in TERMS[key].build(settings):
+            if not isinstance(piece, KernelTerm) or key not in design.term_columns:
+                continue
+            mean = design.kernel_counts[piece.name].get("weight_mean")
+            kc = kernel_columns(
+                out,
+                prepared.events[piece.event_set],
+                piece,
+                None if piece.weight is None else mean,
+            )
+            for k, j in enumerate(design.term_columns[key].tolist()):
+                columns[j] = kc.values[:, k]
+    if any(c is None for c in columns):
+        raise ValueError("a shared column of the design is not built at the rows")
+    return np.column_stack(columns) if columns else np.zeros((len(out), 0))
 
 
 # --- The fit of a day and model --------------------------------------------------------

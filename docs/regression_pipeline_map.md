@@ -1680,13 +1680,19 @@ The rows, the cells and the event sets of the mPFC series, for one recording day
 
 The mPFC series: one Poisson model per cell and recording day, one model for each question.
 
-`kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+`kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_at`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_checks.py`
 
 The goodness of fit of a day fit of the mPFC series.
 
 `lag_cells`, `nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_comparison.py`
+
+The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
+
+`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `heldout_scores`, `refused_cells`, `heldout_gains`, `day_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
 
