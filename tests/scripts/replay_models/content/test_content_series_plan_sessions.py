@@ -44,6 +44,7 @@ def gappy(monkeypatch, tmp_path_factory):
         experiences_of=lambda key: experiences[key],
         visits_of=lambda key: by_session[key],
         not_at_risk_of=lambda key, kind: none,
+        bins_of=lambda key, kind: None,  # no rates stage here
         inputs={},
     )
     register = tmp_path_factory.mktemp("register") / "epoch_register.csv"

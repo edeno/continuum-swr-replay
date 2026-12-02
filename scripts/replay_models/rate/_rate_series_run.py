@@ -409,6 +409,7 @@ FAMILIES: dict[str, Family] = {
             "cohort",
             "fit",
             "read",
+            "rates",
             "summarize",
             "heldout",
             "heldout_summary",
