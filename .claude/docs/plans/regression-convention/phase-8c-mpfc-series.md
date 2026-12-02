@@ -28,6 +28,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M9 | How M8 is tested. The headline is the rival comparison on held-out visits of Q-event (one kernel on the non-local events) against Q-lfp (one kernel on the LFP's SWRs), same rows and base. Beside it, the three sources of a gain: events the LFP misses (Q-control against Q-lfp), events only the LFP has (Q-lfp-only against Q-kinds), and timing on the shared events, by a new model Q-lfp-start (Q-kinds with each SWR-overlapping non-local event aligned to the start of its own ripple). A simulated scenario plants the response on the LFP's SWRs only, where the comparison must favor Q-lfp | 2026-12-02 08:39: "ok" (to: "1. Q-event against Q-lfp as the headline, with the three sources reported beside it. 2. Add Q-lfp-start to the table.") |
 
+| M10 | In `E_swr@lfp`, two non-local events that share one ripple are both kept (each at that ripple's start), for now; the affected events are counted | 2026-12-02 08:54: "I think we can keep both for now" (to: count each ripple once, recommended, or keep both; on chimi 2020-02-23, 18 of 533 `E_swr` events share 9 ripples, a design count) |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -51,6 +53,12 @@ by epoch.
   its response with any nearby SWR's response taken out. The two alignments differ (a non-local event's start
   is not its SWR's start), so the two kernels are not the same column; how well they are told apart is a
   question for the simulation.
+- R2 (told to the lead 2026-12-02 08:45, by the rule that the families are consistent; not objected to). The
+  rows are the rate series' analyzed time at 2 ms: inside an immobility stop of the stop table, inside a well
+  visit, outside excluded time (with the kernel's half-width as a margin); an instantaneous speed is not a row
+  rule. `E_swr@lfp` keeps every event of `E_swr`, also one whose ripple starts before the first poke-in or
+  outside a row (counted). `E_lfp` has no "not at risk" leave-out: that rule belongs to the exposure of the
+  non-local event rate.
 - The long-stay treatment (a limit at 20 s after arrival or not) follows the decision the lead makes for the
   rate and content models.
 
