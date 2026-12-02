@@ -72,17 +72,21 @@ coefficient), a thin line or a dot per animal.
         share, in cells of the predicted share, from the run's checks summary
         (``checks/summary/calibration.parquet``, ``assess_content_series.py
         checks_summary``; ``joint``, animal fits, every row), a thin line per
-        animal, the line of equality dashed. No summary over the animals.
+        animal, the line of equality dashed, both axes linear from 0 to 1
+        (the lead, 2026-12-02). No summary over the animals.
 
     g — the model's clocks on the current arm (``clock_curves``, ``joint``;
         Figure 5e of the second draft): the time since arrival (left) and
-        until leaving (right), over the range the stored curves give, as
-        Figure 4 draws its curves; a band that leaves the axis is cut by it,
-        a mean curve that leaves it is marked at its edge.
+        until leaving (right), at the stored curves' points joined, on the
+        linear clocks (0 to 10 s; 5 s to 0: the stored leaving curve ends at
+        2.8 s), as Figure 4 draws its curves; a band that leaves the axis is
+        cut by it, a mean curve that leaves it is marked at its edge.
     h — the observed share on the current arm by the event's length
         (``observed_shares`` on the length axis; Figure 5f of the second
-        draft), model free: the length-adjusted model's length terms have
-        no stored reading.
+        draft), model free, in cells of 25 ms to 0.4 s on a linear axis
+        (``plain_shares.LENGTH_CELLS``; past 0.4 s an animal has a few events
+        of a kind or none per cell): the length-adjusted model's length terms
+        have no stored reading.
 
     i — the held-out gain of every term (the full split Figure 5g does not
         show): the base steps against their parents (open) and each
@@ -126,6 +130,9 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
+from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  # noqa: E402
+    LENGTH_CELLS,
+)
 from continuum_swr_replay.runs.io import sha256_file, write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import (  # noqa: E402
     described_commit,
@@ -144,7 +151,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     HELDOUT_SUMMARY,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
-    cell_time_axis,
     draw_observed_shares,
     draw_stacked_rates,
     events_in_fits,
@@ -152,7 +158,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     not_visited_recently,
     over_animals,
     read_heldout,
-    summaries_record,
     two_line_groups,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
@@ -182,11 +187,13 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     draw_values,
     grid_figure,
     letter_panels,
-    log_time_axis,
+    linear_axis,
     ratio_axis,
     read_summaries,
     set_title,
+    summaries_record,
     values_over_animals,
+    visit_time_axis,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     over_animals as curve_over_animals,
@@ -449,11 +456,9 @@ RATE_TABLES = (
 )
 """The ``rates`` stage's tables panels b, c, g and h read (``--rates-dir``)."""
 
-#: The time axes (s, limits and ticks) of the model's curves, as Figure 4's.
-ARRIVAL_AXIS = (0.1, 20, [0.1, 1, 10])
-LEAVING_AXIS = (0.01, 3, [0.01, 0.1, 1])
-#: Panel h's length axis (s).
-LENGTH_AXIS = (0.01, 0.5, [0.01, 0.03, 0.1, 0.3])
+#: Panel h's linear length axis (s): its end (the last closed cell's,
+#: ``plain_shares.LENGTH_CELLS``) and tick step.
+LENGTH_AXIS = (LENGTH_CELLS[0], 0.1)
 #: Panel g's odds ratio axis (limits and ticks), as Figure 5d's.
 CLOCK_RATIO = (0.4, 4, [0.5, 1, 2, 4])
 
@@ -472,8 +477,8 @@ CALIBRATION = "calibration"
 
 #: The last visit number panel e shows, as Figure 4e (the curves run to 300).
 DRIFT_LAST_VISIT = 180
-#: Panel f's axes (share).
-CALIBRATION_AXIS = (0.004, 1.0, [0.01, 0.1, 1])
+#: Panel f's linear axes (share): end and tick step.
+CALIBRATION_AXIS = (1.0, 0.5)
 #: The summary rows' axes height (in).
 SUMMARY_AXES_HEIGHT = 0.76
 #: The gap (in) between the summary rows.
@@ -509,9 +514,7 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
         means = draw_stacked_rates(
             ax, tables, kind, "arrival", "rewarded", STACKED_CLASSES
         )
-        cell_time_axis(
-            ax, (means.index.min(), means.index.max()), "Time since arrival (s)"
-        )
+        visit_time_axis(ax, "arrival")
         set_title(ax, f"{kind} events, rewarded")
     top = 1.08 * max(ax.get_ylim()[1] for ax in cells)
     for ax in cells:
@@ -538,7 +541,7 @@ def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     start, on the current arm."""
     ax = axes["reward_curve"]
     draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
-    log_time_axis(ax, *ARRIVAL_AXIS, "Time since arrival (s)")
+    visit_time_axis(ax, "arrival")
     ratio_axis(
         ax, 0.25, 4, [0.25, 0.5, 1, 2, 4], "Odds ratio, current arm\n(rewarded vs not)"
     )
@@ -599,7 +602,7 @@ def draw_calibration(
         & (table["rows"] == "all")
         & (table["why_no_value"] == "")
     ]
-    low, high, ticks = CALIBRATION_AXIS
+    high, step = CALIBRATION_AXIS
     for name, kind in (("calibration_no_swr", "No SWR"), ("calibration_swr", "SWR")):
         ax = axes[name]
         mine = rows[rows["kind"] == kind]
@@ -613,16 +616,11 @@ def draw_calibration(
                 lw=ANIMAL_LW, alpha=ANIMAL_ALPHA, marker="o", ms=1.5, mew=0,
                 gid=f"{kind}|{animal}",
             )  # fmt: skip
-        ax.plot([low, high], [low, high], color=REFERENCE_COLOR, lw=0.6, ls="--")
-        for set_scale, set_lim, set_ticks in (
-            (ax.set_xscale, ax.set_xlim, ax.set_xticks),
-            (ax.set_yscale, ax.set_ylim, ax.set_yticks),
-        ):
-            set_scale("log")
-            set_lim(low, high)
-            set_ticks(ticks, [f"{t:g}" for t in ticks])
-        ax.minorticks_off()
-        ax.set_xlabel("Predicted share")
+        ax.plot([0, high], [0, high], color=REFERENCE_COLOR, lw=0.6, ls="--")
+        # linear, both axes alike (the identity line stays the diagonal)
+        linear_axis(ax, high, step, "Predicted share")
+        ax.set_ylim(0, high)
+        ax.set_yticks(ax.get_xticks())
         set_title(ax, f"{kind} events")
     axes["calibration_no_swr"].set_ylabel("Observed share")
 
@@ -631,15 +629,13 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     """Panel g: the current arm's arrival and leaving curves (Figure 5e of
     the second draft), over the range the stored curves give (as Figure 4's
     curves; y limits fixed, a mean curve off the axis marked at its edge)."""
-    for name, clock, time_axis, label in (
-        ("clock_arrival", cs.ARRIVAL, ARRIVAL_AXIS, "Time since arrival (s)"),
-        ("clock_leaving", cs.LEAVING, LEAVING_AXIS, "Time until leaving (s)"),
-    ):  # fmt: skip
+    for name, clock, axis in (
+        ("clock_arrival", cs.ARRIVAL, "arrival"),
+        ("clock_leaving", cs.LEAVING, "leaving"),
+    ):
         ax = axes[name]
         draw_both_kinds(ax, tables, "clock_curves", "point", axis=clock)
-        log_time_axis(ax, *time_axis, label)
-        if clock == cs.LEAVING:
-            ax.invert_xaxis()
+        visit_time_axis(ax, axis)
         ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
         set_title(ax, "Current arm, model")
     axes["clock_leaving"].set_ylabel("")
@@ -650,7 +646,7 @@ def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     each kind, model-free (Figure 5f of the second draft)."""
     for kind in KINDS:
         draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
-    log_time_axis(ax, *LENGTH_AXIS, "Event length (s)")
+    linear_axis(ax, *LENGTH_AXIS, "Event length (s)")
     top = 1.05 * max(max(line.get_ydata()) for line in ax.lines)
     ax.set_ylim(0, top)
     ax.set_ylabel("Share on the\ncurrent arm")

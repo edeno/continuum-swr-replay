@@ -13,9 +13,13 @@ with the simultaneous 95 % band over the animals for a curve and the 95 %
 interval over the animals for a coefficient. Classes of arm never share an
 axis: each has its cells, the two kinds overlaid in their colors, so that SWR
 and No SWR compare directly (the lead, on the first draft: lightness did not
-tell the classes apart). Every time axis runs over the cells drawn on it
-(``content_series_panels.cell_time_axis``). Nothing is fitted or computed
-here. The figure refuses a run, or a ``rates`` table, that was not read whole
+tell the classes apart). Every x axis is linear (the lead, 2026-12-02:
+"show me everything linear"): the time since arrival from 0 to 10 s and the
+time until leaving from 5 s to 0 (``rate_series_panels.visit_time_axis``),
+the trials since an arm's last visit from 0 to 100; the observed cells are of
+equal width on them (``series_form.observed_cells``,
+``plain_shares.RECENCY_CELLS``), each point its cell's middle, the open last
+cell not drawn. Nothing is fitted or computed here. The figure refuses a run, or a ``rates`` table, that was not read whole
 (``rate_series_panels.read_summaries``).
 
 One question per panel, in the lead's order (2026-12-02, "do your figure
@@ -31,15 +35,10 @@ panel order"):
         mean thick. Every cell where an animal has at-risk time is drawn
         (no threshold: the lines run to the arrival point, the lead,
         2026-12-02); each animal over its own cells, the mean over the
-        animals that have a rate. One y axis for the four cells, a symmetric
-        log axis (:data:`RATE_LINEAR`): a rate of 0 (at-risk time, no event)
-        is drawn at 0, and above 0.01 equal ratios are equal heights, so
-        reward raising SWR content about the current arm and about the
-        remote arms by a similar factor reads as a similar gap. The four
-        cells share one x range. In each cell of the clock a kind's two
-        contents add up to Figure 4a, b's observed rate. The first cells
-        after arrival rest on little at-risk time and are noisy (single
-        events in a fraction of a second give rates near 1).
+        animals that have a rate. One linear y axis from 0 for the four
+        cells (the lead, 2026-12-02: linear first), in cells of 0.5 s on the
+        linear time axis. In each cell of the clock a kind's two contents add
+        up to Figure 4a, b's observed rate.
     b — the observed share of an event's content by the time since arrival,
         one cell per class: the current arm, the previous arm (the well of
         the trial before) and the well arms of the other two patches
@@ -70,10 +69,12 @@ panel order"):
     e — another well arm, per arm, nothing fitted: the share of an event's
         content on one other leaf arm whose well was visited before (the
         lead's decision C11: visited arms only), by the trials since that
-        well's last visit, in the recency curve's cells
+        well's last visit, in cells of 5 trials to 100
         (``plain_shares.observed_recency_shares``,
         ``summarize_observed_recency_shares``: no threshold), both kinds
-        overlaid, a thin line per animal and the mean thick, on a log axis.
+        overlaid, a thin line per animal and the mean thick, on a linear
+        axis (the open cell beyond 100 trials, about 5 % of the rows, not
+        drawn).
     f — the previous event of the visit (``joint:prev``): the odds ratio
         for an arm that held all of the visit's previous event's content
         against an arm that held none of it, for the previous event of the
@@ -139,7 +140,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -151,6 +151,9 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
+from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  # noqa: E402
+    RECENCY_CELLS,
+)
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
@@ -160,7 +163,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
-    cell_time_axis,
     draw_content_rates,
     draw_observed_shares,
     draw_recency_shares,
@@ -168,7 +170,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     not_visited_recently,
     over_animals,
     read_heldout,
-    summaries_record,
     two_line_groups,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
@@ -194,10 +195,13 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     figure_record,
     grid_figure,
     letter_panels,
+    linear_axis,
     ratio_axis,
     read_summaries,
     set_title,
+    summaries_record,
     values_over_animals,
+    visit_time_axis,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -302,23 +306,17 @@ def draw_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame], axis: str
 ) -> list[Axes]:
     """Panel b (``axis`` ``"arrival"``) or c (``"leaving"``): one cell per
-    class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, the
-    cells on one x axis over every cell where an animal has a share (no
-    threshold: the lines run to the arrival and the leaving point); the
-    cells returned."""
-    label = "Time since arrival (s)" if axis == "arrival" else "Time until leaving (s)"
-    cells, spans = [], []
+    class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, on
+    the clock's linear axis (no threshold: the lines run to the arrival and
+    the leaving point); the cells returned."""
+    cells = []
     for klass, title in SHARE_CLASSES.items():
         ax = axes[f"{axis}_{klass}"]
-        spans += [
+        for kind in KINDS:
             draw_observed_shares(ax, tables, kind, axis, [(klass, "all")], tinted=False)
-            for kind in KINDS
-        ]
         set_title(ax, title)
+        visit_time_axis(ax, axis)
         cells.append(ax)
-    span = (min(s[0] for s in spans), max(s[1] for s in spans))
-    for ax in cells:
-        cell_time_axis(ax, span, label, invert=axis == "leaving")
     # the clock named once, under the panel's middle cell
     for ax in (cells[0], cells[2]):
         ax.set_xlabel("")
@@ -336,43 +334,29 @@ def draw_shares(
 #: the tick labels.
 LEAVES_BELOW_PT = 14
 
-#: Panel a's y axis: linear within :data:`RATE_LINEAR` events per second of
-#: zero, log above it (a symmetric log axis): a cell with no event (a rate of
-#: 0) is drawn at 0, and above it equal ratios are equal heights.
-RATE_LINEAR = 0.01
-#: Panel a's room above its highest line (a factor on the log axis), for the
-#: key.
-RATE_HEADROOM = 2.0
+#: Panel a's room above its highest line (a share of it), for the key.
+RATE_HEADROOM = 1.25
 
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel a: four cells, each kind's content-weighted rate about the
     current arm and about the remote arms, rewarded and unrewarded, by the
-    time since arrival, over one x range for the four cells (every cell
-    where an animal has a rate) and one y axis, a symmetric log axis
-    (:data:`RATE_LINEAR`): zero rates are drawn at 0, and above 0.01 equal
-    ratios are equal heights; the states named in the first cell."""
-    cells, tops, spans = [], [], []
+    time since arrival, on the clock's linear axis and one linear y axis
+    from 0 for the four cells; the states named in the first cell."""
+    cells, tops = [], []
     for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
         for content, name in (("current", "current arm"), ("remote", "remote arms")):
             ax = axes[f"rates_{stem}_{content}"]
-            spans.append(
-                draw_content_rates(
-                    ax, tables, kind, "arrival", "two_way",
-                    [(content, state) for state in RATE_STATES], tinted=False,
-                )
+            draw_content_rates(
+                ax, tables, kind, "arrival", "two_way",
+                [(content, state) for state in RATE_STATES], tinted=False,
             )  # fmt: skip
             set_title(ax, f"{kind}, {name}")
             cells.append(ax)
             tops += [max(line.get_ydata()) for line in ax.lines]
-    span = (min(s[0] for s in spans), max(s[1] for s in spans))
     for ax in cells:
-        cell_time_axis(ax, span, "Time since arrival (s)")
-        ax.set_yscale("symlog", linthresh=RATE_LINEAR, linscale=0.5)
+        visit_time_axis(ax, "arrival")
         ax.set_ylim(0, RATE_HEADROOM * max(tops))
-        ax.yaxis.set_major_locator(mticker.FixedLocator([0, 0.01, 0.1, 1]))
-        ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-        ax.yaxis.set_minor_locator(mticker.NullLocator())
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
     axes["rates_no_swr_current"].set_ylabel(
@@ -385,9 +369,7 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     axes["rates_no_swr_current"].legend(
         handles,
         ["Rewarded", "Unrewarded"],
-        # right of the first cells' few early events, which spike there
         loc="upper left",
-        bbox_to_anchor=(0.3, 1.0),
         frameon=False,
         fontsize=SMALL_SIZE,
         handlelength=1.6,
@@ -410,13 +392,18 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     axes["role_previous"].set_ylabel("")
 
 
+#: Panel e's x axis: its end (trials, the last closed cell's end,
+#: ``plain_shares.RECENCY_CELLS``) and tick step.
+RECENCY_AXIS = (RECENCY_CELLS[0], 20.0)
+
+
 def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel e: the observed share on a visited other well arm, per arm, by
-    the trials since its last visit, both kinds overlaid, on a log axis over
-    the drawn cells."""
-    spans = [draw_recency_shares(ax, tables, kind) for kind in KINDS]
-    span = (min(s[0] for s in spans), max(s[1] for s in spans))
-    cell_time_axis(ax, span, "Trials since the arm's last visit")
+    the trials since its last visit, both kinds overlaid, on a linear axis
+    to the last closed cell (:data:`RECENCY_AXIS`)."""
+    for kind in KINDS:
+        draw_recency_shares(ax, tables, kind)
+    linear_axis(ax, *RECENCY_AXIS, "Trials since the arm's last visit")
     share_axis([ax])
     ax.set_ylabel("Share of content\non the arm")
     set_title(ax, "Another well arm")

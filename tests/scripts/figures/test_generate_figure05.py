@@ -122,7 +122,8 @@ def test_panel_c_draws_the_two_way_rates_by_reward_state(drawn, tables):
     over = tables["content_weighted_rates__over_animals__animal"]
     for content in ("current", "remote"):
         ax = figure.panel_axes(drawn, f"rates_no_swr_{content}")
-        assert ax.get_xlim()[0] > 0
+        # linear, from the arrival (the lead, 2026-12-02)
+        assert ax.get_xlim() == (0, 10) and ax.get_xscale() == "linear"
         for state in ("rewarded", "unrewarded"):
             rows = over[
                 (over["kind"] == "No SWR")
@@ -155,7 +156,12 @@ def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
     # e: each kind's observed recency share, the mean where every animal has one
     over = tables["observed_recency_shares__over_animals__animal"]
     for kind in ("No SWR", "SWR"):
-        rows = over[(over["kind"] == kind) & np.isfinite(over["share"])]
+        # the open last cell (no point) is not drawn
+        rows = over[
+            (over["kind"] == kind)
+            & np.isfinite(over["share"])
+            & np.isfinite(over["point"])
+        ]
         line = artist(figure.panel_axes(drawn, "recency"), f"{kind}|mean")
         np.testing.assert_allclose(line.get_xdata(), rows.sort_values("point")["point"])
         np.testing.assert_allclose(line.get_ydata(), rows.sort_values("point")["share"])
