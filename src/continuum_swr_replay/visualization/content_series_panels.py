@@ -18,7 +18,6 @@ parted by white lines and named in order.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -27,8 +26,6 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
 
-from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
-from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.palettes import readable_text_color
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -38,7 +35,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
-    log_time_axis,
 )
 
 __all__ = [
@@ -56,14 +52,12 @@ __all__ = [
     "not_visited_recently",
     "read_heldout",
     "draw_recency_shares",
-    "cell_time_axis",
     "draw_stacked_rates",
     "label_points",
     "two_line_groups",
     "draw_observed_shares",
     "events_in_fits",
     "over_animals",
-    "summaries_record",
     "tint",
 ]
 
@@ -156,23 +150,6 @@ def draw_stacked_rates(
 def over_animals(name: str) -> str:
     """The summary over the animals of a ``rates`` stage table."""
     return f"{name}__over_animals__{BY_ANIMAL}"
-
-
-def summaries_record(folder: Path, names: Sequence[str]) -> dict:
-    """Each summary table's sha256 (``<folder>/summaries/<name>.parquet``),
-    and the commit its summary step ran at where it has a provenance sidecar
-    (None where it has none: tables made outside a run's stages)."""
-    out = {}
-    for name in names:
-        path = Path(folder) / "summaries" / f"{name}.parquet"
-        sidecar = fit_provenance_path(path)
-        out[name] = {
-            "sha256": sha256_file(path),
-            "git_hash": json.loads(sidecar.read_text())["git_hash"]
-            if sidecar.exists()
-            else None,
-        }
-    return out
 
 
 def tint(color: str, amount: float) -> str:
@@ -424,39 +401,6 @@ def two_line_groups(ax: Axes) -> None:
     )
 
 
-#: The ticks a time axis may have (s): 1, 2 and 5 in each decade; an axis
-#: set from its cells keeps those within its limits.
-TIME_TICKS = tuple(m * 10.0**e for e in range(-2, 3) for m in (1, 2, 5))
-
-
-#: The most ticks of a time axis set from its cells.
-MAX_TIME_TICKS = 4
-
-
-def _mantissa(t: float) -> int:
-    return int(round(t / 10.0 ** np.floor(np.log10(t))))
-
-
-def cell_time_axis(
-    ax: Axes, span: tuple[float, float], label: str, invert: bool = False
-) -> None:
-    """A log time axis over the drawn cells' ``span`` (s), its ticks those
-    of :data:`TIME_TICKS` within it; beyond :data:`MAX_TIME_TICKS` of them,
-    only the decades (and the fives, where fewer than two decades fit)."""
-    low, high = span
-    ticks = [t for t in TIME_TICKS if low <= t <= high]
-    if len(ticks) > MAX_TIME_TICKS:
-        decades = [t for t in ticks if _mantissa(t) == 1]
-        ticks = (
-            decades
-            if len(decades) >= 2
-            else [t for t in ticks if _mantissa(t) in (1, 5)]
-        )
-    log_time_axis(ax, low, high, ticks, label)
-    if invert:
-        ax.invert_xaxis()
-
-
 def draw_recency_shares(
     ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str
 ) -> tuple[float, float]:
@@ -483,7 +427,11 @@ def draw_recency_shares(
     """
     animals = tables[RECENCY_SHARES]
     summary = tables[over_animals(RECENCY_SHARES)]
-    over = summary[(summary["kind"] == kind) & np.isfinite(summary["share"])]
+    over = summary[
+        (summary["kind"] == kind)
+        & np.isfinite(summary["share"])
+        & np.isfinite(summary["point"])
+    ]
     if over.empty:
         raise ValueError(f"No cell has a mean share by recency ({kind}).")
     over = over.sort_values("point")

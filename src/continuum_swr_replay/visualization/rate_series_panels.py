@@ -54,6 +54,11 @@ from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENC
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    ARRIVAL,
+    LEAVING,
+    OBSERVED_CELLS,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
@@ -95,7 +100,9 @@ __all__ = [
     "figure_record",
     "grid_figure",
     "letter_panels",
-    "log_time_axis",
+    "linear_axis",
+    "summaries_record",
+    "visit_time_axis",
     "mark_off_axis",
     "mark_support",
     "name_kinds",
@@ -765,14 +772,51 @@ def mark_off_axis(ax: Axes) -> list[Line2D]:
     return marks
 
 
-def log_time_axis(
-    ax: Axes, low: float, high: float, ticks: Sequence[float], label: str
+#: The two visit clocks' axes: name -> (the clock's observed range's end (s),
+#: the label, the tick step (s)). Linear, from the arrival, or counting down
+#: to the final poke-out (the lead, 2026-12-02: a log time axis is not
+#: intuitive for readers); the range is the observed cells'
+#: (``series_form.OBSERVED_CELLS``), for the observed panels and the model
+#: curves alike.
+VISIT_AXES: dict[str, tuple[float, str, float]] = {
+    "arrival": (OBSERVED_CELLS[ARRIVAL][0], "Time since arrival (s)", 2.0),
+    "leaving": (OBSERVED_CELLS[LEAVING][0], "Time until leaving (s)", 1.0),
+}
+
+
+def summaries_record(folder: Path, names: Sequence[str]) -> dict:
+    """Each summary table's sha256 (``<folder>/summaries/<name>.parquet``),
+    and the commit its summary step ran at where it has a provenance sidecar
+    (None where it has none: tables made outside a run's stages)."""
+    out = {}
+    for name in names:
+        path = Path(folder) / "summaries" / f"{name}.parquet"
+        sidecar = fit_provenance_path(path)
+        out[name] = {
+            "sha256": sha256_file(path),
+            "git_hash": json.loads(sidecar.read_text())["git_hash"]
+            if sidecar.exists()
+            else None,
+        }
+    return out
+
+
+def visit_time_axis(ax: Axes, axis: str) -> None:
+    """A linear visit clock axis (:data:`VISIT_AXES`): the time since
+    arrival from 0, or the time until leaving counting down to 0 at the
+    right (the poke-out)."""
+    end, label, step = VISIT_AXES[axis]
+    linear_axis(ax, end, step, label, invert=axis == "leaving")
+
+
+def linear_axis(
+    ax: Axes, end: float, step: float, label: str, invert: bool = False
 ) -> None:
-    """A log time axis from ``low`` to ``high`` (s), its ticks at ``ticks``,
-    no minor ticks."""
-    ax.set_xscale("log")
-    ax.set_xlim(low, high)
-    ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
+    """A linear x axis from 0 to ``end``, a tick every ``step``, no minor
+    ticks; ``invert`` puts 0 at the right (a clock counting down)."""
+    ax.set_xscale("linear")
+    ax.set_xlim((end, 0) if invert else (0, end))
+    ax.xaxis.set_major_locator(mticker.FixedLocator(np.arange(0, end + 1e-9, step)))
     ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
     ax.xaxis.set_minor_locator(mticker.NullLocator())
     ax.set_xlabel(label)
@@ -1060,7 +1104,12 @@ def mark_support(
             0, -SUPPORT_OFFSET_PT[kind] / 72, ax.figure.dpi_scale_trans
         )
         where = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+        left, right = sorted(ax.get_xlim())
         for low, high in _runs(points, grid, ax):
+            # the bars are not clipped: cut to the axis' limits by hand
+            low, high = max(low, left), min(high, right)
+            if low >= high:
+                continue
             (bar,) = ax.plot(
                 [low, high],
                 [0, 0],
