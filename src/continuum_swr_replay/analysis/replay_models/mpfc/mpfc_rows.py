@@ -17,15 +17,20 @@ with zero counts.
 **Rows.** One row per bin of an epoch's time axis (the decode's 2 ms axis; a
 bin is ``[time[i], time[i + 1])``, the last one a step long) that is
 
-- inside a well visit (``event_definition.well_visits``: from the first
-  poke-in, included, to the final poke-out, not included), read at the bin's
-  left edge;
-- immobile: head speed below the immobility threshold
-  (``parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC``; a bin without a
-  speed is not immobile), the rule the mPFC fit masks have used;
-- outside the reach of excluded time: no bin whose kernel window, its left
-  edge plus or minus ``half_width_s``, touches excluded time (the
-  analyzed-time rule's intervals, closed).
+- inside the time the rate series' bins cover: the in-visit time of the
+  immobility stops (``visit_design.visit_timebins``: a stop's span less
+  excluded time, cut at the visit boundaries, so a stop across the final
+  poke-out gives rows up to it), read at the bin's left edge. The pieces are
+  the rate design's own in-visit bins of the epoch with no event counted
+  (``visit_rate.cohort_rows`` with no events, which the caller builds for the
+  visit table too); a 2 ms bin whose left edge lies in one of them is in
+  the stop time. Head speed is not read again for a row: a sample still
+  below the threshold outside every stop is not a row, and a sample of a stop
+  above it is one (both counted);
+- outside the reach of excluded time: no bin whose kernel window, its LEFT
+  EDGE plus or minus ``half_width_s``, touches excluded time (the
+  analyzed-time rule's intervals, closed). The reach is measured from the
+  left edge, not from the bin's right edge.
 
 Each row carries its epoch (the ``session`` of the models), its bin, the
 visit's id and the rate series' visit covariates: the two clocks at the
@@ -77,6 +82,9 @@ from numpy.typing import NDArray
 from continuum_swr_replay.analysis.behavior.covariates.history import (
     prepare_port_experiences,
 )
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    select_visit_context,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
@@ -115,14 +123,14 @@ KERNEL_HALF_WIDTH_S = 0.25
 
 #: Why a bin of an epoch is not a row, in the order the rules are applied: a
 #: bin outside every visit (before the first poke-in, between two visits, at
-#: or after the last final poke-out), then an in-visit bin that is not
-#: immobile, then an immobile in-visit bin whose kernel window touches
+#: or after the last final poke-out), then an in-visit bin outside the stops'
+#: analyzed time, then a bin of that time whose kernel window touches
 #: excluded time.
 LEFT_OUT_REASONS: tuple[str, ...] = (
     "before_first_visit",
     "between_visits",
     "after_last_visit",
-    "not_immobile",
+    "outside_stop",
     "kernel_reaches_excluded",
 )
 
@@ -280,6 +288,7 @@ def epoch_rows(
     port_experiences: pd.DataFrame,
     excluded_intervals: pd.DataFrame,
     visits: pd.DataFrame,
+    visit_bins: pd.DataFrame,
     *,
     half_width_s: float = KERNEL_HALF_WIDTH_S,
     immobility_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
@@ -292,7 +301,7 @@ def epoch_rows(
     time : NDArray, shape (n_time,)
         The epoch's bins' left edges (s), strictly increasing.
     head_speed : NDArray, shape (n_time,)
-        Head speed at each bin (cm/s).
+        Head speed at each bin (cm/s); read only for the counts.
     port_experiences : pd.DataFrame
         The epoch's port experiences (the session cache's): the visits and
         their outcomes.
@@ -302,10 +311,15 @@ def epoch_rows(
         The rate series' visit table of the epoch
         (``visit_covariates.visit_covariates``); rows of other sessions are
         not read.
+    visit_bins : pd.DataFrame
+        The rate series' bins of the epoch with no event counted
+        (``visit_rate.cohort_rows(stops, no events, ...).rows``): ``bin_start_s``,
+        ``bin_end_s``, ``well_visit_id`` and ``visit_context``; the in-visit
+        ones (``select_visit_context``) are the stops' in-visit time.
     half_width_s : float
-        The kernel's half-width (s).
+        The kernel's half-width (s), from the bin's left edge.
     immobility_threshold : float
-        Speed (cm/s) below which a bin is immobile.
+        Speed (cm/s) below which a sample is still; for the counts only.
 
     Returns
     -------
@@ -315,7 +329,10 @@ def epoch_rows(
         ``well_visit_id``, the two clocks, the columns of
         ``series_form.outcome_columns`` and ``visit_covariates.VISIT_COLUMNS``.
     left_out : dict
-        ``n_bins``, ``n_rows``, each of :data:`LEFT_OUT_REASONS` (bins), and
+        ``n_bins``, ``n_rows``, each of :data:`LEFT_OUT_REASONS` (bins),
+        ``rows_not_immobile`` (rows whose sample is not below the speed
+        threshold), ``in_visit_immobile_outside_stop`` (in-visit samples below
+        it outside every stop, not rows), and
         ``rows_without_visit_covariates`` and
         ``visits_without_visit_covariates`` (kept rows, and their visits, with
         no row in ``visits``).
@@ -323,8 +340,9 @@ def epoch_rows(
     Raises
     ------
     ValueError
-        If ``head_speed`` is not one value per bin, or the time axis is not
-        strictly increasing.
+        If ``head_speed`` is not one value per bin, the time axis is not
+        strictly increasing, or a stop bin's visit is not the visit of its
+        samples.
     """
     time = np.asarray(time, dtype=float)
     speed = np.asarray(head_speed, dtype=float)
@@ -345,12 +363,25 @@ def epoch_rows(
     after = ~inside & ~before & (time >= last)
     between = ~inside & ~before & ~after
     immobile = speed < immobility_threshold
+    # the stops' in-visit time: the rate design's in-visit bins, contiguous
+    # within each piece of analyzed time
+    pieces = select_visit_context(visit_bins).sort_values("bin_start_s", kind="stable")
+    piece_start = pieces["bin_start_s"].to_numpy(dtype=float)
+    piece_end = pieces["bin_end_s"].to_numpy(dtype=float)
+    at = np.searchsorted(piece_start, time, side="right") - 1
+    in_stop = (at >= 0) & (time < piece_end[np.clip(at, 0, None)])
+    piece_visit = pieces[sf.UNIT].to_numpy(dtype=float, na_value=np.nan)
+    if np.any(in_stop & ~inside) or np.any(
+        piece_visit[at[in_stop & inside]] != visit[in_stop & inside]
+    ):
+        raise ValueError("a stop bin's visit is not the visit of its samples")
+    in_stop &= inside
     reached = (
         interval_mask(time, pad_intervals(excluded_intervals, half_width_s))
         if len(excluded_intervals)
         else np.zeros(time.size, dtype=bool)
     )
-    keep = inside & immobile & ~reached
+    keep = in_stop & ~reached
     bins = np.flatnonzero(keep)
 
     v = visit[bins]
@@ -392,8 +423,10 @@ def epoch_rows(
         "before_first_visit": int(before.sum()),
         "between_visits": int(between.sum()),
         "after_last_visit": int(after.sum()),
-        "not_immobile": int((inside & ~immobile).sum()),
-        "kernel_reaches_excluded": int((inside & immobile & reached).sum()),
+        "outside_stop": int((inside & ~in_stop).sum()),
+        "kernel_reaches_excluded": int((in_stop & reached).sum()),
+        "rows_not_immobile": int((keep & ~immobile).sum()),
+        "in_visit_immobile_outside_stop": int((inside & immobile & ~in_stop).sum()),
         "rows_without_visit_covariates": int((~has).sum()),
         "visits_without_visit_covariates": int(rows.loc[~has, sf.UNIT].nunique()),
     }
@@ -468,6 +501,9 @@ def lfp_event_sets(
 ) -> tuple[dict[str, pd.DataFrame], dict[str, int]]:
     """``E_lfp`` and ``E_lfp_only`` of one epoch.
 
+    No SWR is left out for having no at-risk time before it: that rule is the
+    exposure of the non-local event rate, not a rule of the SWR set.
+
     Parameters
     ----------
     swr_intervals : pd.DataFrame
@@ -532,7 +568,11 @@ def lfp_event_sets(
 
 
 def swr_at_lfp_start(
-    e_swr: pd.DataFrame, matched_swrs: pd.DataFrame
+    e_swr: pd.DataFrame,
+    matched_swrs: pd.DataFrame,
+    port_experiences: pd.DataFrame,
+    time: NDArray,
+    row_bins: NDArray,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """``E_swr@lfp``: the events of ``E_swr``, each with the start of its
     matched SWR.
@@ -545,16 +585,30 @@ def swr_at_lfp_start(
         The event table's rows of the epoch: ``event_id``,
         ``matched_swr_event``, ``matched_swr_start`` (s) and
         ``n_swrs_overlapping`` (the classified table's columns).
+    port_experiences : pd.DataFrame
+        The epoch's port experiences.
+    time : NDArray, shape (n_time,)
+        The epoch's time axis (s).
+    row_bins : NDArray of int, shape (n_rows,)
+        The epoch's rows (their positions in ``time``, :func:`epoch_rows`).
+
+    Every event of ``e_swr`` is kept: it is selected by its non-local start.
+    A ripple start outside the event's visit (before its first poke-in) or
+    outside the rows is kept as it is, and counted.
 
     Returns
     -------
     at_lfp : pd.DataFrame
         ``e_swr``'s rows, in its order, with ``lfp_start_s`` (NaN where the
         matched start is missing), ``matched_swr_event`` and
-        ``n_swrs_overlapping``.
+        ``n_swrs_overlapping``, ``ripple_start_in_visit`` (in the event's own
+        visit) and ``ripple_start_in_row`` (its 2 ms bin is a row); both
+        missing where the start is.
     counts : dict
         ``n_events``, ``n_more_than_one_swr`` (events that overlap more than
-        one SWR; the matched one is used) and ``n_matched_start_missing``.
+        one SWR; the matched one is used), ``n_matched_start_missing``,
+        ``n_ripple_start_outside_visit`` and ``n_ripple_start_not_in_row``
+        (of the events with a start).
 
     Raises
     ------
@@ -582,11 +636,28 @@ def swr_at_lfp_start(
     out = joined.drop(columns="_merge").rename(
         columns={"matched_swr_start": "lfp_start_s"}
     )
-    missing = out["lfp_start_s"].isna()
+    missing = out["lfp_start_s"].isna().to_numpy()
+    lfp_start = out["lfp_start_s"].to_numpy(dtype=float)
+    experiences = prepare_port_experiences(port_experiences)
+    visit = well_visit_index(
+        lfp_start,
+        experiences["arrival_time"].to_numpy(dtype=float),
+        experiences["departure_time"].to_numpy(dtype=float),
+    )
+    in_visit = visit == out[sf.UNIT].to_numpy(dtype=np.int64)
+    edges = _bin_edges(time)
+    at = np.searchsorted(edges, lfp_start, side="right") - 1
+    in_row = np.isin(at, np.asarray(row_bins, dtype=np.int64))
+    out["ripple_start_in_visit"] = pd.array(
+        np.where(missing, None, in_visit), "boolean"
+    )
+    out["ripple_start_in_row"] = pd.array(np.where(missing, None, in_row), "boolean")
     counts = {
         "n_events": int(len(out)),
         "n_more_than_one_swr": int((out["n_swrs_overlapping"] > 1).sum()),
         "n_matched_start_missing": int(missing.sum()),
+        "n_ripple_start_outside_visit": int((~missing & ~in_visit).sum()),
+        "n_ripple_start_not_in_row": int((~missing & ~in_row).sum()),
     }
     return out, counts
 
@@ -605,7 +676,7 @@ class EpochInputs:
         The epoch's time axis (s) and head speed (cm/s).
     port_experiences : pd.DataFrame
     excluded_intervals : pd.DataFrame
-    visits : pd.DataFrame
+    visits, visit_bins : pd.DataFrame
         As :func:`epoch_rows` takes them.
     content_rows : pd.DataFrame
         The epoch's content rows of both kinds, as :func:`nonlocal_event_sets`
@@ -622,6 +693,7 @@ class EpochInputs:
     port_experiences: pd.DataFrame
     excluded_intervals: pd.DataFrame
     visits: pd.DataFrame
+    visit_bins: pd.DataFrame
     content_rows: pd.DataFrame
     swr_intervals: pd.DataFrame
     non_local_events: pd.DataFrame
@@ -702,6 +774,7 @@ def day_rows(
             epoch.port_experiences,
             epoch.excluded_intervals,
             epoch.visits,
+            epoch.visit_bins,
             half_width_s=half_width_s,
             immobility_threshold=immobility_threshold,
         )
@@ -716,7 +789,11 @@ def day_rows(
             )
         nonlocal_sets = nonlocal_event_sets(content)
         nonlocal_sets["E_swr@lfp"], at_lfp_counts = swr_at_lfp_start(
-            nonlocal_sets["E_swr"], epoch.matched_swrs
+            nonlocal_sets["E_swr"],
+            epoch.matched_swrs,
+            epoch.port_experiences,
+            epoch.time,
+            rows["bin"].to_numpy(),
         )
         lfp_sets, counts = lfp_event_sets(
             epoch.swr_intervals,

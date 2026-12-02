@@ -87,21 +87,61 @@ def _experiences() -> pd.DataFrame:
 def _axis():
     time = np.arange(0.0, 6.0, 0.5)  # 12 bins of 0.5 s
     speed = np.full(time.size, 1.0)
-    speed[time == 3.5] = 10.0  # moving
+    speed[time == 3.5] = 10.0  # above the threshold, inside a stop
     excluded = pd.DataFrame({"start_time": [1.7], "end_time": [1.8]})
     return time, speed, excluded
 
 
-def test_rows_are_the_immobile_in_visit_bins_whose_kernel_avoids_excluded_time():
-    time, speed, excluded = _axis()
+def _visit_bins(key=KEY, shift=0.0) -> pd.DataFrame:
+    """The rate series' in-visit bins with no event: the stop of visit 0 runs
+    from 1.0 to 2.5 (across its final poke-out at 2.0), that of visit 1 from
+    3.0 to 3.6; excluded time [1.7, 1.8]."""
     pe = _experiences()
-    rows, left_out = mr.epoch_rows(
-        KEY, time, speed, pe, excluded, visit_table(KEY, pe), half_width_s=0.25
+    for column in (
+        "arrival_time",
+        "departure_time",
+        "reward_on_time",
+        "outcome_known_time",
+    ):
+        pe[column] = pe[column] + shift
+    s = session_tables(
+        key,
+        pe["arrival_time"].to_numpy(),
+        pe["departure_time"].to_numpy(),
+        pe["is_reward"].to_numpy(bool),
+        [],
+        stops=[(1.0 + shift, 2.5 + shift, 0), (3.0 + shift, 3.6 + shift, 1)],
     )
-    # 1.0 in visit 0; 1.5 reaches [1.7, 1.8] within 0.25 s; 2.0 is the final
-    # poke-out (outside); 3.5 moves
-    assert rows["bin_start_s"].tolist() == [1.0, 3.0, 4.0]
-    assert rows["bin"].tolist() == [2, 6, 8]
+    excluded = pd.DataFrame(
+        {"start_time": [1.7 + shift], "end_time": [1.8 + shift]}
+    ).assign(**dict(zip(("animal", "session_date", "epoch"), key, strict=True)))
+    return vr.cohort_rows(
+        s.stop_table, s.events, pe, kind="SWR", excluded_intervals=excluded
+    ).rows
+
+
+def _rows(half_width_s=0.25, visits=None, speed=None):
+    time, default_speed, excluded = _axis()
+    pe = _experiences()
+    return mr.epoch_rows(
+        KEY,
+        time,
+        default_speed if speed is None else speed,
+        pe,
+        excluded,
+        visit_table(KEY, pe) if visits is None else visits,
+        _visit_bins(),
+        half_width_s=half_width_s,
+    )
+
+
+def test_rows_are_the_in_visit_stop_time_whose_kernel_avoids_excluded_time():
+    rows, left_out = _rows()
+    # 1.0 in visit 0's stop; 1.5 reaches [1.7, 1.8] within 0.25 s; 2.0 is the
+    # final poke-out (the stop goes on, the rows do not); 3.5 is above the
+    # speed threshold but inside the stop; 4.0 is still but in no stop
+    assert rows["bin_start_s"].tolist() == [1.0, 3.0, 3.5]
+    assert rows["bin"].tolist() == [2, 6, 7]
     assert rows[sf.UNIT].tolist() == [0, 1, 1]
     assert left_out == {
         "n_bins": 12,
@@ -109,8 +149,10 @@ def test_rows_are_the_immobile_in_visit_bins_whose_kernel_avoids_excluded_time()
         "before_first_visit": 2,
         "between_visits": 2,
         "after_last_visit": 3,
-        "not_immobile": 1,
+        "outside_stop": 1,
         "kernel_reaches_excluded": 1,
+        "rows_not_immobile": 1,
+        "in_visit_immobile_outside_stop": 1,
         "rows_without_visit_covariates": 0,
         "visits_without_visit_covariates": 0,
     }
@@ -119,25 +161,27 @@ def test_rows_are_the_immobile_in_visit_bins_whose_kernel_avoids_excluded_time()
     }
 
 
+def test_a_still_sample_outside_every_stop_is_not_a_row():
+    time, speed, _ = _axis()
+    speed[:] = 0.0
+    rows, left_out = _rows(speed=speed)
+    assert 4.0 not in rows["bin_start_s"].tolist()
+    assert left_out["in_visit_immobile_outside_stop"] == 1
+    assert left_out["rows_not_immobile"] == 0
+
+
 def test_the_kernel_half_width_is_a_parameter():
-    time, speed, excluded = _axis()
-    pe = _experiences()
-    rows, left_out = mr.epoch_rows(
-        KEY, time, speed, pe, excluded, visit_table(KEY, pe), half_width_s=0.1
-    )
-    assert rows["bin_start_s"].tolist() == [1.0, 1.5, 3.0, 4.0]
+    rows, left_out = _rows(half_width_s=0.1)
+    # 1.5 is in the stop's piece [1.0, 1.7] and 0.1 s from excluded time
+    assert rows["bin_start_s"].tolist() == [1.0, 1.5, 3.0, 3.5]
     assert left_out["kernel_reaches_excluded"] == 0
 
 
 def test_rows_carry_the_rate_series_visit_covariates():
-    time, speed, excluded = _axis()
-    pe = _experiences()
-    rows, _ = mr.epoch_rows(
-        KEY, time, speed, pe, excluded, visit_table(KEY, pe), half_width_s=0.1
-    )
+    rows, _ = _rows(half_width_s=0.1)
     # the clocks at the bin center, as the rate series' bins
-    np.testing.assert_allclose(rows[sf.ARRIVAL], [0.25, 0.75, 0.25, 1.25])
-    np.testing.assert_allclose(rows[sf.LEAVING], [0.75, 0.25, 1.25, 0.25])
+    np.testing.assert_allclose(rows[sf.ARRIVAL], [0.25, 0.75, 0.25, 0.75])
+    np.testing.assert_allclose(rows[sf.LEAVING], [0.75, 0.25, 1.25, 0.75])
     # rew from the pump onset at 1.5 (the bin's left edge at or after it)
     assert rows[sf.REWARD].tolist() == [0.0, 1.0, 0.0, 0.0]
     assert rows[sf.VISIT_REWARDED].tolist() == [1.0, 1.0, 0.0, 0.0]
@@ -151,23 +195,12 @@ def test_rows_carry_the_rate_series_visit_covariates():
 
 
 def test_a_visit_without_a_visit_table_row_keeps_its_rows_with_missing_covariates():
-    time, speed, excluded = _axis()
     pe = _experiences()
-    visits = visit_table(KEY, pe).iloc[[0]]
-    rows, left_out = mr.epoch_rows(KEY, time, speed, pe, excluded, visits)
+    rows, left_out = _rows(visits=visit_table(KEY, pe).iloc[[0]])
     assert rows[sf.UNIT].tolist() == [0, 1, 1]
     assert rows[vc.VALUE].isna().tolist() == [False, True, True]
     assert left_out["rows_without_visit_covariates"] == 2
     assert left_out["visits_without_visit_covariates"] == 1
-
-
-def test_a_bin_without_a_speed_is_not_immobile():
-    time, speed, excluded = _axis()
-    speed[time == 4.0] = np.nan
-    pe = _experiences()
-    rows, left_out = mr.epoch_rows(KEY, time, speed, pe, excluded, visit_table(KEY, pe))
-    assert rows["bin_start_s"].tolist() == [1.0, 3.0]
-    assert left_out["not_immobile"] == 2
 
 
 # --- the non-local event sets ----------------------------------------------------------
@@ -303,7 +336,7 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
 # --- the day -------------------------------------------------------------------------------
 
 
-def _epoch(key, pe, time, speed, excluded, content, swrs):
+def _epoch(key, pe, time, speed, excluded, content, swrs, visit_bins):
     events = mr.nonlocal_event_sets(content)["E_swr"]
     return mr.EpochInputs(
         matched_swrs=pd.DataFrame(
@@ -320,6 +353,7 @@ def _epoch(key, pe, time, speed, excluded, content, swrs):
         port_experiences=pe,
         excluded_intervals=excluded,
         visits=visit_table(key, pe),
+        visit_bins=visit_bins,
         content_rows=content,
         swr_intervals=swrs,
         non_local_events=pd.DataFrame(
@@ -362,8 +396,17 @@ def test_the_day_stacks_its_epochs_and_keeps_a_cell_silent_in_one():
     day = mr.day_rows(
         units,
         [
-            _epoch(KEY, pe, time, speed, excluded, content, swrs),
-            _epoch(KEY2, pe2, time + 100.0, speed, excluded + 100.0, content2, swrs2),
+            _epoch(KEY, pe, time, speed, excluded, content, swrs, _visit_bins()),
+            _epoch(
+                KEY2,
+                pe2,
+                time + 100.0,
+                speed,
+                excluded + 100.0,
+                content2,
+                swrs2,
+                _visit_bins(KEY2, 100.0),
+            ),
         ],
     )
     assert day.counts.shape == (len(day.rows), 2)
@@ -385,39 +428,53 @@ def test_the_day_stacks_its_epochs_and_keeps_a_cell_silent_in_one():
 
 
 def _matched(swr) -> pd.DataFrame:
-    # event 2's ripple starts 20 ms before it; event 4 overlaps two SWRs;
-    # event 6 has no matched start recorded
+    # event 2's ripple starts 20 ms before it; event 4 overlaps two SWRs, its
+    # matched ripple starts before the first poke-in (at 9.9 s); event 6 has
+    # no matched start recorded
     return pd.DataFrame(
         {
             "event_id": swr["event_id"].to_numpy(),
             "matched_swr_event": pd.array([11, 12, pd.NA], dtype="Int64"),
-            "matched_swr_start": [10.48, 11.9, np.nan],
+            "matched_swr_start": [10.48, 9.9, np.nan],
             "n_swrs_overlapping": [1, 2, 1],
         }
     )
 
 
-def test_e_swr_at_lfp_is_e_swr_with_its_matched_ripples_start():
-    _, _, content = _nonlocal_session()
+def _at_lfp(matched=None):
+    _, pe, content = _nonlocal_session()
     swr = mr.nonlocal_event_sets(content)["E_swr"]
-    at_lfp, counts = mr.swr_at_lfp_start(swr, _matched(swr))
+    time = np.arange(9.0, 32.0, 0.5)
+    # the rows: the bin [10.0, 10.5) only
+    rows = np.array([2])
+    return swr, mr.swr_at_lfp_start(
+        swr, _matched(swr) if matched is None else matched, pe, time, rows
+    )
+
+
+def test_e_swr_at_lfp_is_e_swr_with_its_matched_ripples_start():
+    swr, (at_lfp, counts) = _at_lfp()
     assert at_lfp["event_id"].tolist() == swr["event_id"].tolist()
     np.testing.assert_allclose(at_lfp["event_start_s"], swr["event_start_s"])
-    np.testing.assert_allclose(at_lfp["lfp_start_s"][:2], [10.48, 11.9])
+    np.testing.assert_allclose(at_lfp["lfp_start_s"][:2], [10.48, 9.9])
     assert np.isnan(at_lfp["lfp_start_s"].iloc[2])
     np.testing.assert_allclose(
         (at_lfp["event_start_s"] - at_lfp["lfp_start_s"]).iloc[0], 0.02, atol=1e-9
     )
     assert at_lfp["matched_swr_event"].tolist()[:2] == [11, 12]
+    # kept as it is, and counted
+    assert at_lfp["ripple_start_in_visit"].tolist()[:2] == [True, False]
+    assert at_lfp["ripple_start_in_row"].tolist()[:2] == [True, False]
     assert counts == {
         "n_events": 3,
         "n_more_than_one_swr": 1,
         "n_matched_start_missing": 1,
+        "n_ripple_start_outside_visit": 1,
+        "n_ripple_start_not_in_row": 1,
     }
 
 
 def test_an_e_swr_event_missing_from_the_matched_table_is_refused():
-    _, _, content = _nonlocal_session()
-    swr = mr.nonlocal_event_sets(content)["E_swr"]
+    swr = mr.nonlocal_event_sets(_nonlocal_session()[2])["E_swr"]
     with pytest.raises(ValueError, match="matched"):
-        mr.swr_at_lfp_start(swr, _matched(swr).iloc[:2])
+        _at_lfp(_matched(swr).iloc[:2])
