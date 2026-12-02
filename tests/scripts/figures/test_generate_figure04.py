@@ -495,3 +495,26 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path, tables):
     folder = write_heldout(other, heldout_scores())
     with pytest.raises(ValueError, match="differ in models"):
         figure.read_inputs(run, folder)
+
+
+def test_a_b_and_e_show_the_stored_counts_their_lines_rest_on(drawn, tables):
+    """The shared counts strip: under a and b the least at-risk seconds of an
+    animal in each reward state, with the rule's minimum dotted; under e
+    the fewest visits of an animal at each point (rewarded after the pump
+    plus unrewarded), one gray line."""
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        MIN_AT_RISK_S,
+    )
+
+    (strip,) = _ax(drawn, "drift").child_axes
+    units = tables["drift_curves"]
+    units = units[(units["model"] == "joint") & (units["fit_by"] == "animal")]
+    visits = units["visits_rewarded_after_pump"] + units["visits_omission"]
+    fewest = visits.groupby(units["point"]).min()
+    (line,) = [ln for ln in strip.lines if ln.get_gid() == "visits|counts"]
+    np.testing.assert_allclose(line.get_ydata(), fewest[fewest > 0])
+    for panel in ("no_swr_rates", "swr_rates"):
+        (strip,) = _ax(drawn, panel).child_axes
+        assert len([ln for ln in strip.lines if ln.get_gid().endswith("counts")]) == 2
+        (minimum,) = [ln for ln in strip.lines if ln.get_gid() == "minimum"]
+        assert minimum.get_ydata()[0] == MIN_AT_RISK_S

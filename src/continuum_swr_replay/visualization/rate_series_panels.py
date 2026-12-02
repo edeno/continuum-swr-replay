@@ -86,6 +86,9 @@ __all__ = [
     "check_same_fits",
     "draw_both_kinds",
     "draw_curve",
+    "count_strip",
+    "fewest_by_cell",
+    "match_strips",
     "draw_kind_legend",
     "draw_term_gains",
     "draw_values",
@@ -835,6 +838,7 @@ def grid_figure(
     axes_height: float = AXES_HEIGHT,
     row_gap: float = ROW_GAP,
     column_gaps: Mapping[int, float] | None = None,
+    extra_gaps: Mapping[int, float] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -853,6 +857,9 @@ def grid_figure(
     column_gaps : mapping of int to float, optional
         A row's gap between its panels (a share of a panel's width), by the
         row's index; :data:`COLUMN_GAP` for the others.
+    extra_gaps : mapping of int to float, optional
+        Room (in) added below a row, by the row's index (for a strip a
+        figure puts under it).
 
     Returns
     -------
@@ -861,21 +868,27 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    height = above + TOP + n_rows * axes_height + (n_rows - 1) * row_gap + BOTTOM
+    gaps = [row_gap + (extra_gaps or {}).get(r, 0.0) for r in range(n_rows - 1)]
+    height = above + TOP + n_rows * axes_height + sum(gaps) + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
+    # the rows and, between them, spacer rows of each gap's height
+    ratios = [axes_height]
+    for gap in gaps:
+        ratios += [gap, axes_height]
     grid = fig.add_gridspec(
-        n_rows,
+        len(ratios),
         1,
         left=LEFT,
         right=RIGHT,
         top=1 - (above + TOP) / height,
         bottom=BOTTOM / height,
-        hspace=row_gap / axes_height,
+        hspace=0,
+        height_ratios=ratios,
     )
     axes = {}
     for r, row in enumerate(layout):
         gap = (column_gaps or {}).get(r, COLUMN_GAP)
-        cells = grid[r].subgridspec(1, len(row), wspace=gap)
+        cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
         for c, panel in enumerate(row):
             if panel is not None:
                 axes[panel] = fig.add_subplot(cells[c])
@@ -1159,6 +1172,8 @@ def draw_wells(
 #: readings takes ``READING_STEP`` more per kind, its second reading that far
 #: right of its first.
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
+#: The room added after a group of terms (``draw_term_gains``' ``group_ends``).
+GROUP_GAP = 1.0
 
 
 def draw_term_gains(
@@ -1171,6 +1186,7 @@ def draw_term_gains(
     linear: float,
     limits: tuple[float, float],
     ticks: Sequence[float],
+    group_ends: Sequence[int] = (),
 ) -> None:
     """The held-out gain of each term, No SWR then SWR: a dot per animal at
     its gain per held-out event in the kind's color and the mean over the
@@ -1187,11 +1203,14 @@ def draw_term_gains(
     terms : sequence of (str, str or sequence of (str, bool))
         Each term's label and its comparison, in order; or its comparisons,
         each with whether its dots are open (``hollow``), drawn side by side
-        within each kind (at most two).
+        within each kind (at most two); an empty sequence keeps the term's
+        place and label with nothing drawn (a reading not stored yet).
     animals : sequence of str
         The run's animals, each of which must have a gain.
     linear, limits, ticks
         The axis' linear part, limits and ticks (nats per event).
+    group_ends : sequence of int, optional
+        The terms after which a group ends: :data:`GROUP_GAP` more room.
 
     The dots carry ``gid`` ``"<label>|<kind>|animals"`` and the mean's error
     bar ``"<label>|<kind>|over animals"``; a term of several comparisons puts
@@ -1210,6 +1229,12 @@ def draw_term_gains(
     centers, start, end = [], 0.0, 0.0
     for label, entry in terms:
         readings = [(entry, False)] if isinstance(entry, str) else list(entry)
+        if not readings:  # the place and the label of a reading not stored
+            end = start + KIND_STEP + MEAN_OFFSET
+            centers.append((start + end) / 2)
+            start = end + TERM_STEP - KIND_STEP - MEAN_OFFSET
+            start += GROUP_GAP * (len(centers) - 1 in group_ends)
+            continue
         kind_step = KIND_STEP + READING_STEP * (len(readings) - 1)
         for k, kind in enumerate(KINDS):
             for r, (comparison, hollow) in enumerate(readings):
@@ -1223,6 +1248,7 @@ def draw_term_gains(
         end += (len(readings) - 1) * READING_STEP + MEAN_OFFSET
         centers.append((start + end) / 2)
         start = end + TERM_STEP - KIND_STEP - MEAN_OFFSET
+        start += GROUP_GAP * (len(centers) - 1 in group_ends)
     draw_zero_line(ax)
     ax.set_yscale("symlog", linthresh=linear, linscale=1.0)
     ax.set_ylim(*limits)
@@ -1295,3 +1321,119 @@ def _two_lines(label: str) -> str:
     lengths = [len(" ".join(words[:n])) for n in range(1, len(words))]
     cut = 1 + int(np.argmin([abs(2 * n - len(label)) for n in lengths]))
     return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
+
+
+#: A counts strip's place under its panel's cell (in): its top below the
+#: cell's bottom (room for the cell's tick labels) and its height. The room
+#: (in) a figure adds below the row (``grid_figure``'s ``extra_gaps``), and
+#: the pad (pt) of an x label that sits below a strip.
+STRIP_BELOW_IN, STRIP_HEIGHT_IN = 0.23, 0.24
+STRIP_ROOM = 0.32
+STRIP_LABEL_PAD = 31
+
+
+def count_strip(
+    ax: Axes,
+    lines: Sequence[tuple[np.ndarray, np.ndarray, str, str, str]],
+    label: str,
+    minimum: float | None = None,
+    minimum_label: str = "",
+) -> Axes:
+    """A thin strip under ``ax`` (:data:`STRIP_BELOW_IN`,
+    :data:`STRIP_HEIGHT_IN`), on its x axis, of the quantity a count rule
+    tests: in each cell, the count (events, at-risk seconds, visits, rows)
+    in the animal with the fewest, so that a line drawn only where every
+    animal has ``minimum`` ends exactly where a step falls below the dotted
+    line at ``minimum`` (labeled ``minimum_label``). One convention for every
+    figure (the lead, 2026-12-02); nothing is computed here but the drawing:
+    each line is a stored count per cell (the callers take the fewest over
+    the animals' stored rows).
+
+    Parameters
+    ----------
+    ax : Axes
+        The cell the strip sits under; its x label, if it has one, is moved
+        below the strip.
+    lines : sequence of (x, counts, color, linestyle, gid)
+        Each line's cells' points and counts (a count of 0 is not drawn on
+        the log axis), its color (the kind's, or a neutral gray where the
+        count does not depend on the kind), its style and its ``gid``.
+    label : str
+        The strip's y label.
+    minimum : float, optional
+        The rule's minimum, drawn dotted and labeled; the y axis runs from
+        just below it (or below the smallest count drawn) to the largest.
+    minimum_label : str, optional
+
+    Returns
+    -------
+    Axes
+        The strip.
+    """
+    height = ax.get_position().height * ax.figure.get_figheight()
+    below, tall = STRIP_BELOW_IN / height, STRIP_HEIGHT_IN / height
+    strip = ax.inset_axes([0.0, -below - tall, 1.0, tall], sharex=ax)
+    drawn = []
+    for x, counts, color, style, gid in lines:
+        x = np.asarray(x, dtype=float)
+        counts = np.asarray(counts, dtype=float)
+        keep = np.isfinite(x) & (counts > 0)
+        order = np.argsort(x[keep])
+        strip.step(
+            x[keep][order], counts[keep][order], where="mid", color=color, ls=style,
+            lw=MEAN_LW * 0.8, gid=gid,
+        )  # fmt: skip
+        drawn.append(counts[keep])
+    values = np.concatenate(drawn)
+    if minimum is not None:
+        strip.axhline(minimum, color=REFERENCE_COLOR, lw=0.6, ls=":", gid="minimum")
+        strip.text(
+            0.01, minimum, minimum_label, fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+            ha="left", va="bottom",
+            transform=mtransforms.blended_transform_factory(strip.transAxes, strip.transData),
+        )  # fmt: skip
+        values = np.append(values, minimum)
+    strip.set_yscale("log")
+    _strip_limits(strip, values.min() / 1.6, values.max() * 1.6)
+    strip.set_ylabel(label, fontsize=SMALL_SIZE)
+    strip.tick_params(axis="both", labelsize=SMALL_SIZE)
+    strip.tick_params(axis="x", labelbottom=False)
+    if ax.get_xlabel():
+        ax.xaxis.labelpad = STRIP_LABEL_PAD
+    return strip
+
+
+def _strip_limits(strip: Axes, low: float, high: float) -> None:
+    """A strip's log y range, with a decade tick near its bottom and one
+    near its top."""
+    decades = 10.0 ** np.arange(np.ceil(np.log10(low)), np.floor(np.log10(high)) + 1)
+    ticks = decades[[0, -1]] if decades.size > 1 else decades
+    strip.set_ylim(low, high)
+    strip.yaxis.set_major_locator(mticker.FixedLocator(np.unique(ticks)))
+    strip.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    strip.yaxis.set_minor_locator(mticker.NullLocator())
+
+
+def match_strips(strips: Sequence[Axes]) -> None:
+    """One y range for the strips of a panel's cells (the widest of theirs),
+    the y label and tick labels on the first only."""
+    low = min(s.get_ylim()[0] for s in strips)
+    high = max(s.get_ylim()[1] for s in strips)
+    for k, strip in enumerate(strips):
+        _strip_limits(strip, low, high)
+        if k:
+            strip.set_ylabel("")
+            strip.tick_params(labelleft=False)
+
+
+def fewest_by_cell(
+    table: pd.DataFrame, x: str, count: str, **where: object
+) -> tuple[np.ndarray, np.ndarray]:
+    """The count in the animal with the fewest at each ``x`` of a table of
+    each animal's stored rows (``animal``, ``x``, ``count``), of ``where``'s
+    rows: the points and the counts, sorted (:func:`count_strip`'s line)."""
+    rows = table
+    for column, value in where.items():
+        rows = rows[rows[column] == value]
+    fewest = rows.groupby(x)[count].min().sort_index()
+    return fewest.index.to_numpy(dtype=float), fewest.to_numpy(dtype=float)

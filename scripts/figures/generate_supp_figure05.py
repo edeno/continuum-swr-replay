@@ -2,7 +2,7 @@
 """Generate Supplementary Figure S5, the supplement to Figure 5 (the content
 models), on two pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
-(``supp_figure05``); panels b to h, read from the stored summaries of the
+(``supp_figure05``); panels b to i, read from the stored summaries of the
 content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5h since the lead's decision),
 because panel a leaves no room for them within the page height. A draft: the
 run is a draft run and none of its values is reported. Nothing is fitted
@@ -83,6 +83,23 @@ coefficient), a thin line or a dot per animal.
         draft), model free: the length-adjusted model's length terms have
         no stored reading.
 
+    Under b (each kind's at-risk seconds on rewarded visits), c, g (the
+    events with a current arm of each time cell: the cells the curves are
+    drawn over are those where every animal has ``plain_shares.MIN_EVENTS``)
+    and h (the same by length): a strip of the count in the animal with the
+    fewest, the rule's minimum dotted (``rate_series_panels.count_strip``).
+    i — the held-out gain of every term (the full split Figure 5g does not
+        show): the base steps against their parents (open) and each
+        question alone, against its parent (open; ``reading`` "alone"), and
+        with every other term in the model (filled; "adjusted"), the
+        recency curve, the uncertainty slope and the patch switch each apart
+        (decision C12; their group, when stored, after them), the previous
+        event and the length against ``joint`` (filled); No SWR then SWR, a
+        dot per animal and the mean over the animals with its interval
+        (``gains.parquet``, ``gain_summary.parquet`` of the run's held-out
+        stage; ``rate_series_panels.draw_term_gains``); the symmetric log
+        axis linear within 0.001 nats per event of zero.
+
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
 
@@ -105,12 +122,19 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities  # noqa: E402
 from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
+)
+from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  # noqa: E402
+    MIN_EVENTS,
+)
+from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (  # noqa: E402
+    MIN_AT_RISK_S,
 )
 from continuum_swr_replay.runs.io import sha256_file, write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import (  # noqa: E402
@@ -126,13 +150,19 @@ from continuum_swr_replay.visualization import (  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
     CLASS_LABELS,
     CONTENT_RATES,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     cell_time_axis,
+    count_lines,
     draw_observed_shares,
     draw_stacked_rates,
     events_in_fits,
     label_points,
+    not_visited_recently,
     over_animals,
+    read_heldout,
     shares_span,
     summaries_record,
     two_line_groups,
@@ -145,6 +175,7 @@ from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    SMALL_SIZE,
     check_journal_limits,
     check_placement,
     set_publication_style,
@@ -155,14 +186,18 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     BY_ANIMAL,
     JOINT,
     KINDS,
+    STRIP_ROOM,
     check_complete,
     check_finite,
+    count_strip,
     draw_both_kinds,
     draw_kind_legend,
+    draw_term_gains,
     draw_values,
     grid_figure,
     letter_panels,
     log_time_axis,
+    match_strips,
     ratio_axis,
     read_summaries,
     set_title,
@@ -370,7 +405,7 @@ def generate_figure(
     return fig
 
 
-# --- The second page: panels b to h ------------------------------------------
+# --- The second page: panels b to i ------------------------------------------
 
 PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
@@ -378,14 +413,15 @@ RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 SUMMARY_LAYOUT = (
     ("rates_no_swr", "rates_swr", None),
     ("reward_curve", "reward_level", "reward_history", "familiarity"),
+    ("drift", "patch_switch", "rule_change"),
     (
-        "drift",
-        "patch_switch",
-        "rule_change",
         "calibration_no_swr",
         "calibration_swr",
+        "clock_arrival",
+        "clock_leaving",
+        "length",
     ),
-    ("clock_arrival", "clock_leaving", "length"),
+    ("heldout_split",),
 )
 """The second page's rows, each its cells left to right, lettered from b in
 reading order, the cells of :data:`SUMMARY_JOINED` one panel."""
@@ -421,6 +457,7 @@ TABLES = (
 """The summary tables of the run the second page reads."""
 
 RATE_TABLES = (
+    CONTENT_RATES,
     over_animals(CONTENT_RATES),
     OBSERVED_SHARES,
     over_animals(OBSERVED_SHARES),
@@ -450,7 +487,9 @@ DRIFT_LAST_VISIT = 180
 #: Panel f's axes (share).
 CALIBRATION_AXIS = (0.004, 1.0, [0.01, 0.1, 1])
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 0.85
+SUMMARY_AXES_HEIGHT = 0.62
+#: The gap (in) between the summary rows.
+SUMMARY_ROW_GAP = 0.68
 
 
 def read_summary_inputs(
@@ -459,7 +498,8 @@ def read_summary_inputs(
     """The second page's tables: :data:`TABLES` of the run ``run_dir`` (by
     default ``paths.CONTENT_SERIES_RUN``), :data:`RATE_TABLES` from
     ``rates_dir`` (by default the run), the checks summary's calibration
-    (refused when partial)."""
+    (refused when partial) and the held-out gains and their summary
+    (``content_series_panels.read_heldout``)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
     tables = read_summaries(run_dir, TABLES) | read_summaries(
@@ -469,7 +509,7 @@ def read_summary_inputs(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
     )
     check_complete(calibration, CALIBRATION)
-    return tables | {CALIBRATION: calibration}
+    return tables | {CALIBRATION: calibration} | read_heldout(run_dir)
 
 
 def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -500,6 +540,24 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     )  # fmt: skip
     cells[0].set_ylabel("Events per second")
     cells[1].tick_params(labelleft=False)
+    # each kind's at-risk seconds on rewarded visits in the animal with the
+    # least, the rule's minimum dotted
+    lines = count_lines(
+        tables[CONTENT_RATES], "at_risk_s", axis="arrival",
+        grouping="two_way", content="current", state="rewarded",
+    )  # fmt: skip
+    strips = [
+        count_strip(
+            ax,
+            [line for line in lines if line[4].startswith(f"{kind}|")],
+            "Least (s)",
+            MIN_AT_RISK_S,
+            f"{MIN_AT_RISK_S:g} s",
+        )  # fmt: skip
+        for ax, kind in zip(cells, KINDS, strict=True)
+    ]
+    match_strips(strips)
+    cells[1].set_xlabel("")  # the clock named once, under the first cell
 
 
 def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -520,6 +578,7 @@ def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         ax, 0.25, 4, [0.25, 0.5, 1, 2, 4], "Odds ratio, current arm\n(rewarded vs not)"
     )
     set_title(ax, "Reward on this visit")
+    shares_strip(ax, tables, "arrival")
     ax = axes["reward_level"]
     draw_values(ax, tables, "rew_at_event_times", "per_raw_unit", JOINT)
     two_line_groups(ax)
@@ -608,6 +667,7 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     """Panel g: the current arm's arrival and leaving curves (Figure 5e of
     the second draft), each kind's drawn only over the span of its kind's
     cells in Figure 5b or c (``content_series_panels.shares_span``)."""
+    strips = []
     for name, clock, axis, label in (
         ("clock_arrival", cs.ARRIVAL, "arrival", "Time since arrival (s)"),
         ("clock_leaving", cs.LEAVING, "leaving", "Time until leaving (s)"),
@@ -620,7 +680,9 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         cell_time_axis(ax, (low, high), label, invert=clock == cs.LEAVING)
         ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
         set_title(ax, "Current arm, model")
+        strips.append(shares_strip(ax, tables, axis))
     axes["clock_leaving"].set_ylabel("")
+    match_strips(strips)
 
 
 def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -631,13 +693,113 @@ def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     log_time_axis(ax, *LENGTH_AXIS, "Event length (s)")
     top = 1.05 * max(max(line.get_ydata()) for line in ax.lines)
     ax.set_ylim(0, top)
-    ax.set_ylabel("Share of content\non the current arm")
+    ax.set_ylabel("Share on the\ncurrent arm")
+    shares_strip(ax, tables, "length")
+
+
+def shares_strip(ax: Axes, tables: Mapping[str, pd.DataFrame], axis: str) -> Axes:
+    """The strip of a panel drawn over Figure 5b's or c's cells, or over the
+    length's: each kind's events with a current arm in each cell of ``axis``
+    in the animal with the fewest (each animal's stored
+    ``events_with_current``), the share rule's minimum dotted."""
+    return count_strip(
+        ax,
+        count_lines(
+            tables[OBSERVED_SHARES], "events_with_current", axis=axis, state="all"
+        ),
+        "Fewest", MIN_EVENTS, f"{MIN_EVENTS}",
+    )  # fmt: skip
 
 
 def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panels g and h."""
     draw_clocks(axes, tables)
     draw_length(axes["length"], tables)
+
+
+#: Panel i's terms: each label and its comparisons, each with whether its
+#: dots are open: open, the term alone against its parent (the gain
+#: summary's ``reading`` "step", "group" for the reward level and curve, C4
+#: against C2, or "alone"); filled, the term with every other term of the
+#: model (``reading`` "adjusted", or "group" against ``joint``). The
+#: recency curve, the uncertainty slope and the patch switch are each here
+#: apart (decision C12: Figure 5g shows them as one group); the group is
+#: drawn after them when the summary has it
+#: (``content_series_panels.not_visited_recently``).
+SPLIT_TERMS = (
+    ("Arm role", (("C1 against C0", True),)),
+    ("Since arrival", (("C2 against C1", True),)),
+    ("Reward, this visit", (("C4 against C2", True),)),
+    ("Until leaving", (("C5 against C4", True),)),
+    ("Familiarity", (("C6 against C5", True),)),
+    *(
+        (
+            label,
+            (
+                (f"{q} against {parent}", True),
+                (f"joint against joint without {q}", False),
+            ),
+        )
+        for label, q, parent in (
+            ("Reward history", "Q-history", "C6"),
+            ("Value", "Q-value", "C6"),
+            ("Recency", "Q-recency", "C6"),
+            ("Drift", "Q-drift", "C6"),
+            ("Uncertainty", "Q-uncertainty", "Q-drift"),
+            ("Patch switch", "Q-patch-switch", "C6"),
+            ("Rule change", "Q-rule-change", "C6"),
+        )
+    ),
+    ("Previous event", (("joint:prev against joint", False),)),
+    ("Event length", (("joint:len against joint", False),)),
+)
+#: Panel i's axis: linear within 0.001 nats per event of zero (tick labels
+#: at -0.001, 0 and 0.001, the linear range's edges), log beyond.
+GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
+GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
+
+
+def split_terms(summary: pd.DataFrame) -> tuple:
+    """:data:`SPLIT_TERMS`, with the group of the three after "Rule change"
+    when the summary has it (filled)."""
+    group = not_visited_recently(summary)
+    if group is None:
+        return SPLIT_TERMS
+    at = [t[0] for t in SPLIT_TERMS].index("Rule change") + 1
+    entry = (NOT_VISITED_RECENTLY[0], ((group, False),))
+    return (*SPLIT_TERMS[:at], entry, *SPLIT_TERMS[at:])
+
+
+def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel i: every question term's held-out gain alone (open) and with
+    every other term (filled), No SWR then SWR, a dot per animal and the
+    mean over the animals with its interval, the two readings named in a
+    key above the axes."""
+    ax = axes["heldout_split"]
+    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
+    gains = gains[gains["fit_by"] == BY_ANIMAL]
+    summary = summary[summary["fit_by"] == BY_ANIMAL]
+    (planned,) = gains["animals_planned"].unique()
+    draw_term_gains(
+        ax, gains, summary, split_terms(summary), planned.split(","),
+        linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
+    )  # fmt: skip
+    ax.set_ylabel("Held-out gain\n(nats per event)")
+    handles = [
+        Line2D([], [], ls="none", marker="o", ms=3, mfc="none", mec=REFERENCE_COLOR),
+        Line2D([], [], ls="none", marker="o", ms=3, mfc=REFERENCE_COLOR, mew=0),
+    ]
+    ax.legend(
+        handles, ["Alone (against its parent)", "With every other term"],
+        loc="lower right", bbox_to_anchor=(1.0, 1.0), frameon=False,
+        fontsize=SMALL_SIZE, ncol=2, handletextpad=0.2, columnspacing=1.0,
+        borderaxespad=0.1,
+    )  # fmt: skip
+    partial = " (partial held-out stage)" if summary["partial"].any() else ""
+    ax.set_title(
+        "Prediction of held-out events, each term" + partial, fontsize=SMALL_SIZE,
+        pad=3, loc="left",
+    )  # fmt: skip
 
 
 SUMMARY_DRAW = (
@@ -647,12 +809,13 @@ SUMMARY_DRAW = (
     draw_slow,
     draw_calibration,
     draw_moved,
+    draw_split,
 )
 """The drawings of the second page's panels."""
 
 
 def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to h) from
+    """Draw the second page (panels b to i) from
     :func:`read_summary_inputs`'s tables, the kinds and the classes named
     above the panels, its letters placed from b and its placement checked.
 
@@ -663,7 +826,12 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         (``check_placement``), or a table lacks a line a panel draws.
     """
     fig, axes = grid_figure(
-        SUMMARY_LAYOUT, above=KEY_ROOM, axes_height=SUMMARY_AXES_HEIGHT
+        SUMMARY_LAYOUT,
+        above=KEY_ROOM,
+        axes_height=SUMMARY_AXES_HEIGHT,
+        row_gap=SUMMARY_ROW_GAP,
+        column_gaps={3: WIDE_GAP},
+        extra_gaps={0: STRIP_ROOM, 1: STRIP_ROOM, 3: STRIP_ROOM},
     )
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
@@ -671,6 +839,10 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     letter_panels(fig, axes, SUMMARY_LAYOUT, joined=SUMMARY_JOINED, start="b")
     return fig
 
+
+#: The gap between the cells of the row of f, g and h (a share of a cell's
+#: width): room for each cell's y labels.
+WIDE_GAP = 1.0
 
 #: The room (in) above the rows.
 KEY_ROOM = 0.0
@@ -685,7 +857,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--run-dir",
         type=Path,
         default=None,
-        help="The content series run of panels b to h "
+        help="The content series run of panels b to i "
         "(default: paths.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(

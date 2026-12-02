@@ -36,6 +36,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
+    fewest_by_cell,
     log_time_axis,
 )
 
@@ -46,7 +47,14 @@ __all__ = [
     "OBSERVED_SHARES",
     "RECENCY_SHARES",
     "STATE_STYLES",
+    "HELDOUT_GAINS",
+    "HELDOUT_SUMMARY",
+    "NOT_VISITED_RECENTLY",
+    "count_lines",
     "draw_content_rates",
+    "heldout_dir",
+    "not_visited_recently",
+    "read_heldout",
     "draw_recency_shares",
     "cell_time_axis",
     "draw_stacked_rates",
@@ -513,3 +521,74 @@ def draw_recency_shares(
     last = over.iloc[-1]
     end = last["cell_end"] if np.isfinite(last["cell_end"]) else last["point"]
     return float(over["cell_start"].iloc[0]), float(end)
+
+
+def count_lines(
+    animals: pd.DataFrame,
+    count: str,
+    styles: Mapping[str, str] | None = None,
+    **where: object,
+) -> list[tuple]:
+    """Each kind's count in the animal with the fewest, by cell, as
+    ``rate_series_panels.count_strip`` lines: the animals' stored rows of
+    ``where`` (``axis``, ``state``, ...), their ``count`` column against
+    ``point`` (the open cells, with no point, left out); with ``styles`` (a
+    state -> line style), one line per kind and state, else one per kind."""
+    lines = []
+    for kind, color in KINDS.items():
+        rows = _rows(animals[animals["kind"] == kind], where)
+        rows = rows[np.isfinite(rows["point"].to_numpy(dtype=float))]
+        for state, style in (styles or {None: "-"}).items():
+            part = rows if state is None else rows[rows["state"] == state]
+            gid = f"{kind}|counts" if state is None else f"{kind}|{state}|counts"
+            x, fewest = fewest_by_cell(part, "point", count)
+            lines.append((x, fewest, color, style, gid))
+    return lines
+
+
+#: The tables of the held-out gains (:func:`read_heldout`).
+HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
+
+
+def heldout_dir(run_dir: Path) -> Path:
+    """The run's one held-out settings folder (``heldout/<settings>``).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the run has no held-out stage, or more than one setting.
+    """
+    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
+    if len(folders) != 1:
+        raise FileNotFoundError(
+            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
+            f"({[p.name for p in folders]}); the figure reads one."
+        )
+    return folders[0]
+
+
+def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
+    """The run's held-out gains and their summary (:func:`heldout_dir`), as
+    stored; a partial stage is read, and its figures say so."""
+    folder = heldout_dir(run_dir) / "summary"
+    return {
+        HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
+        HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
+    }
+
+
+#: The group comparison of the three overlapping terms (the recency curve,
+#: the uncertainty slope and the patch switch together; decision C12): its
+#: label, and the part of its name it is found by (``joint`` against it
+#: without the three), when the summary has it.
+NOT_VISITED_RECENTLY = ("Arms not visited recently", "not visited recently")
+
+
+def not_visited_recently(summary: pd.DataFrame) -> str | None:
+    """The comparison of :data:`NOT_VISITED_RECENTLY` in ``summary``, or None
+    when the summary has none (the draft run)."""
+    part = NOT_VISITED_RECENTLY[1]
+    found = sorted(
+        c for c in summary["comparison"].unique() if part in c and c.startswith("joint")
+    )
+    return found[0] if found else None

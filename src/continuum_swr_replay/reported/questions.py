@@ -160,9 +160,10 @@ FIGURES: dict[str, Figure] = {
         "The content models' outcome and covariates over a stretch of one session; "
         "the content-weighted rates by class of arm, the reward, history, "
         "familiarity and slow curves, the calibration, the model's clocks on the "
-        "current arm and the share by event length",
+        "current arm, the share by event length, and the held-out gain of every "
+        "term alone and with every other term",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefgh",
+        "abcdefghi",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",
