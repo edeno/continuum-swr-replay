@@ -30,10 +30,10 @@ once, above the panels, with each kind's number of events in the series' rows
         seconds of the state (``summarize_observed_rates``). The last cell,
         open-ended, is left out; the time of a rewarded visit before its pump
         onset is not drawn. The two panels share their y axis, from 0. Under
-        each, a strip of the at-risk seconds of each state in each cell,
-        summed over the animals (``summarize_observed_rates``' stored
-        ``at_risk_s``; ``rate_series_panels.count_strip``): it shows why a
-        line ends where some animal has too little time.
+        each, a strip of the at-risk seconds of each state in each cell in
+        the animal with the least (each animal's stored ``at_risk_s``), the
+        rule's minimum dotted (``rate_series_panels.count_strip``): a line
+        ends where its step falls below the dotted line.
     c — before leaving, by the time until leaving, with the drop that the event
         rule alone gives (dashed; the mean over the animals of the centered
         drop, ``event_rule_drop.drop_over_animals``).
@@ -41,10 +41,10 @@ once, above the panels, with each kind's number of events in the series' rows
     e — over the session, by the visit number, to visit 180
         (:data:`DRIFT_LAST_VISIT`): the curves run to 300, but from visit 190
         on four of the five animals have 10 or fewer visits per point. Under
-        it, a strip of the visits of each point's cell, summed over the
-        animals (the curve summary's stored ``visits_rewarded_after_pump``
-        plus ``visits_omission``: a rewarded visit's time before its pump is
-        the same visit).
+        it, a strip of the visits of each point's cell in the animal with the
+        fewest (each animal fit's stored ``visits_rewarded_after_pump`` plus
+        ``visits_omission``: a rewarded visit's time before its pump is the
+        same visit), one gray line (the visits do not depend on the kind).
     f — after a SWR event, by the time since its end: the SWR rate (the SWR
         model's same-kind history curve) and the No SWR rate (the No SWR
         model's other-kind curve).
@@ -107,6 +107,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
 )
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+    MIN_AT_RISK_S,
     observed_rates,
     summarize_observed_rates,
 )
@@ -142,6 +143,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_kind_legend,
     draw_term_gains,
     events_by_kind,
+    fewest_by_cell,
     figure_record,
     grid_figure,
     letter_panels,
@@ -152,7 +154,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ratio_axis,
     read_heldout_scores,
     read_summaries,
-    select,
     set_title,
 )
 
@@ -341,19 +342,19 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     summary = summarize_observed_rates(rates)
     for panel, kind in RATE_PANELS.items():
         draw_observed_rates(axes[panel], rates, summary, kind)
-        # the at-risk seconds the rates rest on, by cell and state, summed
-        # over the animals (the stored counts: ``summarize_observed_rates``)
-        rows = summary[summary["kind"] == kind]
+        # the at-risk seconds the rule tests: each cell's and state's in the
+        # animal with the least (each animal's stored ``at_risk_s``), with the
+        # rule's minimum dotted
+        rows = rates[(rates["kind"] == kind) & np.isfinite(rates["cell_end_s"])]
         count_strip(
             axes[panel],
             [
-                (part["time_since_arrival_s"], part["at_risk_s"], KINDS[kind], style,
+                (*fewest_by_cell(rows, "time_since_arrival_s", "at_risk_s",
+                                 state=state), KINDS[kind], style,
                  f"{kind}|{state}|counts")
                 for state, style in STATE_STYLES.items()
-                for part in [rows[(rows["state"] == state)
-                                  & np.isfinite(rows["cell_end_s"])]]
             ],
-            "At-risk\ntime (s)",
+            "Least (s)", MIN_AT_RISK_S, f"{MIN_AT_RISK_S:g} s",
         )  # fmt: skip
     top = RATE_HEADROOM * max(
         max(line.get_ydata()) for panel in RATE_PANELS for line in axes[panel].lines
@@ -434,17 +435,18 @@ def draw_drift(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     ax.set_xlabel("Visit number in the session")
     ratio_axis(ax, 0.45, 2.2, [0.5, 0.75, 1, 1.5, 2])
     set_title(ax, "Over the session")
-    # the visits of each point's cell, summed over the animals: the curve
-    # summary's stored counts, the rewarded visits' (after the pump) and the
-    # unrewarded ones' (a rewarded visit's time before its pump is the same
-    # visit, so it is not added)
-    over = tables[over_animals("drift_curves")]
-    lines = []
-    for kind, color in KINDS.items():
-        rows = select(over, kind, JOINT).sort_values("point")
-        visits = rows["visits_rewarded_after_pump"] + rows["visits_omission"]
-        lines.append((rows["point"], visits, color, "-", f"{kind}|counts"))
-    count_strip(ax, lines, "Visits")
+    # the visits of each point's cell in the animal with the fewest (each
+    # animal fit's stored counts: its rewarded visits, after the pump, and its
+    # unrewarded ones; a rewarded visit's time before its pump is the same
+    # visit), one gray line: the visits do not depend on the kind
+    units = tables["drift_curves"]
+    units = units[(units["model"] == JOINT) & (units["fit_by"] == BY_ANIMAL)]
+    units = units.assign(
+        visits=units["visits_rewarded_after_pump"] + units["visits_omission"]
+    )
+    lines = [(*fewest_by_cell(units, "point", "visits"), REFERENCE_COLOR, "-",
+              "visits|counts")]  # fmt: skip
+    count_strip(ax, lines, "Fewest")
 
 
 HISTORY_XLABEL = "Time since the past\nevent's end (s)"

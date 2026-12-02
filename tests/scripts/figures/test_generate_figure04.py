@@ -498,18 +498,23 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path, tables):
 
 
 def test_a_b_and_e_show_the_stored_counts_their_lines_rest_on(drawn, tables):
-    """The shared counts strip: under a and b the at-risk seconds of each
-    reward state, under e the visits of each point's cell (rewarded after
-    the pump plus unrewarded), each summed over the animals as stored."""
-    (strip,) = _ax(drawn, "drift").child_axes
-    over = tables["drift_curves__over_animals__animal"]
-    rows = over[(over["kind"] == "SWR") & (over["model"] == "joint")]
-    rows = rows.sort_values("point")
-    (line,) = [ln for ln in strip.lines if ln.get_gid() == "SWR|counts"]
-    np.testing.assert_allclose(
-        line.get_ydata(), rows["visits_rewarded_after_pump"] + rows["visits_omission"]
+    """The shared counts strip: under a and b the least at-risk seconds of an
+    animal in each reward state, with the rule's minimum dotted; under e
+    the fewest visits of an animal at each point (rewarded after the pump
+    plus unrewarded), one gray line."""
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        MIN_AT_RISK_S,
     )
+
+    (strip,) = _ax(drawn, "drift").child_axes
+    units = tables["drift_curves"]
+    units = units[(units["model"] == "joint") & (units["fit_by"] == "animal")]
+    visits = units["visits_rewarded_after_pump"] + units["visits_omission"]
+    fewest = visits.groupby(units["point"]).min()
+    (line,) = [ln for ln in strip.lines if ln.get_gid() == "visits|counts"]
+    np.testing.assert_allclose(line.get_ydata(), fewest[fewest > 0])
     for panel in ("no_swr_rates", "swr_rates"):
         (strip,) = _ax(drawn, panel).child_axes
-        assert strip.get_ylabel() == "At-risk\ntime (s)"
-        assert len(strip.lines) == 2  # rewarded and unrewarded
+        assert len([ln for ln in strip.lines if ln.get_gid().endswith("counts")]) == 2
+        (minimum,) = [ln for ln in strip.lines if ln.get_gid() == "minimum"]
+        assert minimum.get_ydata()[0] == MIN_AT_RISK_S

@@ -84,9 +84,10 @@ coefficient), a thin line or a dot per animal.
         no stored reading.
 
     Under b (each kind's at-risk seconds on rewarded visits), c, g (the
-    events of each time cell, the cells the curves are drawn over) and h
-    (the events of each length cell): a strip of the stored counts, summed
-    over the animals (``rate_series_panels.count_strip``).
+    events with a current arm of each time cell: the cells the curves are
+    drawn over are those where every animal has ``plain_shares.MIN_EVENTS``)
+    and h (the same by length): a strip of the count in the animal with the
+    fewest, the rule's minimum dotted (``rate_series_panels.count_strip``).
     i — the held-out gain of every term (the full split Figure 5g does not
         show): the base steps against their parents (open) and each
         question alone, against its parent (open; ``reading`` "alone"), and
@@ -128,6 +129,12 @@ import continuum_swr_replay.visualization.figure_utilities as figure_utilities  
 from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
+)
+from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  # noqa: E402
+    MIN_EVENTS,
+)
+from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (  # noqa: E402
+    MIN_AT_RISK_S,
 )
 from continuum_swr_replay.runs.io import sha256_file, write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import (  # noqa: E402
@@ -190,6 +197,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     grid_figure,
     letter_panels,
     log_time_axis,
+    match_strips,
     ratio_axis,
     read_summaries,
     set_title,
@@ -449,6 +457,7 @@ TABLES = (
 """The summary tables of the run the second page reads."""
 
 RATE_TABLES = (
+    CONTENT_RATES,
     over_animals(CONTENT_RATES),
     OBSERVED_SHARES,
     over_animals(OBSERVED_SHARES),
@@ -478,7 +487,7 @@ DRIFT_LAST_VISIT = 180
 #: Panel f's axes (share).
 CALIBRATION_AXIS = (0.004, 1.0, [0.01, 0.1, 1])
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 0.66
+SUMMARY_AXES_HEIGHT = 0.62
 #: The gap (in) between the summary rows.
 SUMMARY_ROW_GAP = 0.68
 
@@ -531,14 +540,23 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     )  # fmt: skip
     cells[0].set_ylabel("Events per second")
     cells[1].tick_params(labelleft=False)
-    # each kind's at-risk seconds on rewarded visits, summed over the animals
+    # each kind's at-risk seconds on rewarded visits in the animal with the
+    # least, the rule's minimum dotted
     lines = count_lines(
-        tables[over_animals(CONTENT_RATES)], "at_risk_s", axis="arrival",
+        tables[CONTENT_RATES], "at_risk_s", axis="arrival",
         grouping="two_way", content="current", state="rewarded",
     )  # fmt: skip
-    for ax, kind in zip(cells, KINDS, strict=True):
-        mine = [line for line in lines if line[4].startswith(f"{kind}|")]
-        count_strip(ax, mine, "At-risk\ntime (s)")
+    strips = [
+        count_strip(
+            ax,
+            [line for line in lines if line[4].startswith(f"{kind}|")],
+            "Least (s)",
+            MIN_AT_RISK_S,
+            f"{MIN_AT_RISK_S:g} s",
+        )  # fmt: skip
+        for ax, kind in zip(cells, KINDS, strict=True)
+    ]
+    match_strips(strips)
     cells[1].set_xlabel("")  # the clock named once, under the first cell
 
 
@@ -560,7 +578,7 @@ def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         ax, 0.25, 4, [0.25, 0.5, 1, 2, 4], "Odds ratio, current arm\n(rewarded vs not)"
     )
     set_title(ax, "Reward on this visit")
-    count_strip(ax, shares_counts(tables, "arrival"), "Events")
+    shares_strip(ax, tables, "arrival")
     ax = axes["reward_level"]
     draw_values(ax, tables, "rew_at_event_times", "per_raw_unit", JOINT)
     two_line_groups(ax)
@@ -649,6 +667,7 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     """Panel g: the current arm's arrival and leaving curves (Figure 5e of
     the second draft), each kind's drawn only over the span of its kind's
     cells in Figure 5b or c (``content_series_panels.shares_span``)."""
+    strips = []
     for name, clock, axis, label in (
         ("clock_arrival", cs.ARRIVAL, "arrival", "Time since arrival (s)"),
         ("clock_leaving", cs.LEAVING, "leaving", "Time until leaving (s)"),
@@ -661,8 +680,9 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         cell_time_axis(ax, (low, high), label, invert=clock == cs.LEAVING)
         ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
         set_title(ax, "Current arm, model")
-        count_strip(ax, shares_counts(tables, axis), "Events")
+        strips.append(shares_strip(ax, tables, axis))
     axes["clock_leaving"].set_ylabel("")
+    match_strips(strips)
 
 
 def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -674,16 +694,21 @@ def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     top = 1.05 * max(max(line.get_ydata()) for line in ax.lines)
     ax.set_ylim(0, top)
     ax.set_ylabel("Share on the\ncurrent arm")
-    count_strip(ax, shares_counts(tables, "length"), "Events")
+    shares_strip(ax, tables, "length")
 
 
-def shares_counts(tables: Mapping[str, pd.DataFrame], axis: str) -> list[tuple]:
-    """Each kind's events in each cell of ``axis``, summed over the animals
-    (the observed shares' stored counts, every event): the strip of a panel
-    drawn over Figure 5b's or c's cells, or over the length's."""
-    return count_lines(
-        tables[over_animals(OBSERVED_SHARES)], "events", axis=axis, state="all"
-    )
+def shares_strip(ax: Axes, tables: Mapping[str, pd.DataFrame], axis: str) -> Axes:
+    """The strip of a panel drawn over Figure 5b's or c's cells, or over the
+    length's: each kind's events with a current arm in each cell of ``axis``
+    in the animal with the fewest (each animal's stored
+    ``events_with_current``), the share rule's minimum dotted."""
+    return count_strip(
+        ax,
+        count_lines(
+            tables[OBSERVED_SHARES], "events_with_current", axis=axis, state="all"
+        ),
+        "Fewest", MIN_EVENTS, f"{MIN_EVENTS}",
+    )  # fmt: skip
 
 
 def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:

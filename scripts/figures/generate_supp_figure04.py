@@ -56,8 +56,8 @@ The summary panels follow:
         animal (``rate_series_panels.mark_support``); outside it the curve
         rests on the other animals, the time course and the penalty. Under
         it, a strip of each kind's at-risk seconds with reward (after the
-        pump, solid) and with none (dashed) at each point's cell, summed over
-        the animals (the curve summary's stored ``at_risk_s_<state>``;
+        pump, solid) and with none (dashed) at each point's cell in the
+        animal with the least (each animal fit's stored ``at_risk_s_<state>``;
         ``rate_series_panels.count_strip``).
     c — the time course of a visit, from the model, by the time since arrival
         (the axis from the mean curves' decades, not below 0.001), which was
@@ -111,6 +111,7 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
+    BY_ANIMAL,
     JOINT,
     KINDS,
     STRIP_ROOM,
@@ -122,6 +123,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_values,
     draw_wells,
     events_by_kind,
+    fewest_by_cell,
     figure_record,
     grid_figure,
     letter_panels,
@@ -288,19 +290,19 @@ def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
     set_title(ax, "Reward on this visit, model\n(rewarded over unrewarded)")
     # the at-risk seconds of each kind with reward (after the pump, solid)
-    # and with none (an omission, dashed) at each point's cell, summed over
-    # the animals: the curve summary's stored counts
-    over = tables[over_animals("reward_effect_curves")]
+    # and with none (an omission, dashed) at each point's cell in the animal
+    # with the least (each animal fit's stored counts)
+    units = tables["reward_effect_curves"]
     count_strip(
         ax,
         [
-            (rows["time_since_arrival_s"], rows[f"at_risk_s_{state}"], color, style,
-             f"{kind}|{state}|counts")
+            (*fewest_by_cell(select(units, kind, JOINT, fit_by=BY_ANIMAL),
+                             "time_since_arrival_s", f"at_risk_s_{state}"),
+             color, style, f"{kind}|{state}|counts")
             for kind, color in KINDS.items()
-            for rows in [select(over, kind, JOINT).sort_values("time_since_arrival_s")]
             for state, style in (("rewarded_after_pump", "-"), ("omission", "--"))
         ],
-        "At-risk\ntime (s)",
+        "Least (s)",
     )  # fmt: skip
 
 
