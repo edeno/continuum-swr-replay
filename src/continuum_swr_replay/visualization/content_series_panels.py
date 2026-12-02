@@ -36,6 +36,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
+    fewest_by_cell,
     log_time_axis,
 )
 
@@ -523,23 +524,25 @@ def draw_recency_shares(
 
 
 def count_lines(
-    summary: pd.DataFrame,
+    animals: pd.DataFrame,
     count: str,
     styles: Mapping[str, str] | None = None,
     **where: object,
 ) -> list[tuple]:
-    """Each kind's stored counts by cell, as ``rate_series_panels.count_strip``
-    lines: the summary's rows of ``where`` (``axis``, ``state``, ...), its
-    ``count`` column against ``point`` (the open cells, with no point, left
-    out); with ``styles`` (a state -> line style), one line per kind and
-    state, else one per kind."""
+    """Each kind's count in the animal with the fewest, by cell, as
+    ``rate_series_panels.count_strip`` lines: the animals' stored rows of
+    ``where`` (``axis``, ``state``, ...), their ``count`` column against
+    ``point`` (the open cells, with no point, left out); with ``styles`` (a
+    state -> line style), one line per kind and state, else one per kind."""
     lines = []
     for kind, color in KINDS.items():
-        rows = _rows(summary[summary["kind"] == kind], where)
+        rows = _rows(animals[animals["kind"] == kind], where)
+        rows = rows[np.isfinite(rows["point"].to_numpy(dtype=float))]
         for state, style in (styles or {None: "-"}).items():
             part = rows if state is None else rows[rows["state"] == state]
             gid = f"{kind}|counts" if state is None else f"{kind}|{state}|counts"
-            lines.append((part["point"], part[count], color, style, gid))
+            x, fewest = fewest_by_cell(part, "point", count)
+            lines.append((x, fewest, color, style, gid))
     return lines
 
 

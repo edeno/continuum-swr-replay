@@ -87,6 +87,8 @@ __all__ = [
     "draw_both_kinds",
     "draw_curve",
     "count_strip",
+    "fewest_by_cell",
+    "match_strips",
     "draw_kind_legend",
     "draw_term_gains",
     "draw_values",
@@ -1325,24 +1327,27 @@ def _two_lines(label: str) -> str:
 #: cell's bottom (room for the cell's tick labels) and its height. The room
 #: (in) a figure adds below the row (``grid_figure``'s ``extra_gaps``), and
 #: the pad (pt) of an x label that sits below a strip.
-STRIP_BELOW_IN, STRIP_HEIGHT_IN = 0.23, 0.19
-STRIP_ROOM = 0.26
-STRIP_LABEL_PAD = 27
+STRIP_BELOW_IN, STRIP_HEIGHT_IN = 0.23, 0.24
+STRIP_ROOM = 0.32
+STRIP_LABEL_PAD = 31
 
 
 def count_strip(
     ax: Axes,
     lines: Sequence[tuple[np.ndarray, np.ndarray, str, str, str]],
     label: str,
+    minimum: float | None = None,
+    minimum_label: str = "",
 ) -> Axes:
     """A thin strip under ``ax`` (:data:`STRIP_BELOW_IN`,
-    :data:`STRIP_HEIGHT_IN`), on its x axis, of the
-    stored counts a panel's lines rest on: the events, at-risk seconds,
-    visits or rows of each cell, summed over the animals, as step lines on
-    a log y axis. It shows why a line ends where a count rule hides a cell,
-    and how much data a curve has along its axis: one convention for every
-    figure (the lead, 2026-12-02). Nothing is computed here: each line is a
-    stored count.
+    :data:`STRIP_HEIGHT_IN`), on its x axis, of the quantity a count rule
+    tests: in each cell, the count (events, at-risk seconds, visits, rows)
+    in the animal with the fewest, so that a line drawn only where every
+    animal has ``minimum`` ends exactly where a step falls below the dotted
+    line at ``minimum`` (labeled ``minimum_label``). One convention for every
+    figure (the lead, 2026-12-02); nothing is computed here but the drawing:
+    each line is a stored count per cell (the callers take the fewest over
+    the animals' stored rows).
 
     Parameters
     ----------
@@ -1351,10 +1356,14 @@ def count_strip(
         below the strip.
     lines : sequence of (x, counts, color, linestyle, gid)
         Each line's cells' points and counts (a count of 0 is not drawn on
-        the log axis), its color (the kind's), its style and its ``gid``.
+        the log axis), its color (the kind's, or a neutral gray where the
+        count does not depend on the kind), its style and its ``gid``.
     label : str
-        The strip's y label, such as "Events", "At-risk time (s)",
-        "Visits" or "Rows".
+        The strip's y label.
+    minimum : float, optional
+        The rule's minimum, drawn dotted and labeled; the y axis runs from
+        just below it (or below the smallest count drawn) to the largest.
+    minimum_label : str, optional
 
     Returns
     -------
@@ -1372,22 +1381,59 @@ def count_strip(
         order = np.argsort(x[keep])
         strip.step(
             x[keep][order], counts[keep][order], where="mid", color=color, ls=style,
-            lw=ANIMAL_LW * 1.6, gid=gid,
+            lw=MEAN_LW * 0.8, gid=gid,
         )  # fmt: skip
         drawn.append(counts[keep])
-    counts = np.concatenate(drawn)
+    values = np.concatenate(drawn)
+    if minimum is not None:
+        strip.axhline(minimum, color=REFERENCE_COLOR, lw=0.6, ls=":", gid="minimum")
+        strip.text(
+            0.01, minimum, minimum_label, fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+            ha="left", va="bottom",
+            transform=mtransforms.blended_transform_factory(strip.transAxes, strip.transData),
+        )  # fmt: skip
+        values = np.append(values, minimum)
     strip.set_yscale("log")
-    # the counts' range, a decade tick at its top and one at its bottom
-    low, high = counts.min() / 2, counts.max() * 2
-    decades = 10.0 ** np.arange(np.ceil(np.log10(low)), np.floor(np.log10(high)) + 1)
-    ticks = decades[[0, -1]] if decades.size > 1 else decades
-    strip.set_ylim(low, high)
-    strip.yaxis.set_major_locator(mticker.FixedLocator(np.unique(ticks)))
-    strip.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    strip.yaxis.set_minor_locator(mticker.NullLocator())
+    _strip_limits(strip, values.min() / 1.6, values.max() * 1.6)
     strip.set_ylabel(label, fontsize=SMALL_SIZE)
     strip.tick_params(axis="both", labelsize=SMALL_SIZE)
     strip.tick_params(axis="x", labelbottom=False)
     if ax.get_xlabel():
         ax.xaxis.labelpad = STRIP_LABEL_PAD
     return strip
+
+
+def _strip_limits(strip: Axes, low: float, high: float) -> None:
+    """A strip's log y range, with a decade tick near its bottom and one
+    near its top."""
+    decades = 10.0 ** np.arange(np.ceil(np.log10(low)), np.floor(np.log10(high)) + 1)
+    ticks = decades[[0, -1]] if decades.size > 1 else decades
+    strip.set_ylim(low, high)
+    strip.yaxis.set_major_locator(mticker.FixedLocator(np.unique(ticks)))
+    strip.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    strip.yaxis.set_minor_locator(mticker.NullLocator())
+
+
+def match_strips(strips: Sequence[Axes]) -> None:
+    """One y range for the strips of a panel's cells (the widest of theirs),
+    the y label and tick labels on the first only."""
+    low = min(s.get_ylim()[0] for s in strips)
+    high = max(s.get_ylim()[1] for s in strips)
+    for k, strip in enumerate(strips):
+        _strip_limits(strip, low, high)
+        if k:
+            strip.set_ylabel("")
+            strip.tick_params(labelleft=False)
+
+
+def fewest_by_cell(
+    table: pd.DataFrame, x: str, count: str, **where: object
+) -> tuple[np.ndarray, np.ndarray]:
+    """The count in the animal with the fewest at each ``x`` of a table of
+    each animal's stored rows (``animal``, ``x``, ``count``), of ``where``'s
+    rows: the points and the counts, sorted (:func:`count_strip`'s line)."""
+    rows = table
+    for column, value in where.items():
+        rows = rows[rows[column] == value]
+    fewest = rows.groupby(x)[count].min().sort_index()
+    return fewest.index.to_numpy(dtype=float), fewest.to_numpy(dtype=float)
