@@ -1546,3 +1546,12 @@ def test_the_training_rows_carry_their_own_counts_and_design_rows_are_refused():
     }
     with pytest.raises(ValueError, match="have no held-out score"):
         rc.fold_rows(kind_rows, folds, common, 0, [key])
+
+
+def test_the_figure_terms_are_comparisons_of_the_series():
+    """Figure 4i and the behavior summary read the gains of
+    ``rc.HELDOUT_TERMS``: each names a comparison the series makes, once."""
+    declared = {c.name for c in rc.COMPARISONS}
+    names = [name for _, name in rc.HELDOUT_TERMS]
+    assert set(names) <= declared
+    assert len(set(names)) == len(names) == 10

@@ -103,6 +103,9 @@ from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     observed_rates,
     summarize_observed_rates,
 )
+from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    HELDOUT_TERMS,
+)
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
@@ -184,22 +187,6 @@ DROP_DASH, DROP_LW = (0, (4, 2)), 0.6
 HISTORY_TIME = (0.004, 5, [0.01, 0.1, 1])
 HISTORY_RATIO = (0.3, 9, [0.5, 1, 2, 4, 8])
 
-
-HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
-    ("Time course of a visit", "B1 against B0"),
-    ("Reward on this visit", "B3 against B1"),
-    ("Before leaving", "B4 against B3"),
-    ("Clustering, same kind", "B5 against B4"),
-    ("Other kind's events", "B6 against B5"),
-    ("Wells", "B7 against B6"),
-    ("Slow changes, group", "B7 with the slow curves against B7"),
-    ("Reward history", "Q-history against B7"),
-    ("Value", "Q-value against B7"),
-    ("Uncertainty", "joint against joint without Q-uncertainty"),
-)
-"""Panel i's terms, left to right: each term's label and the comparison of
-``rate_series_comparison.COMPARISONS`` whose gain it draws. The slow changes
-are the group's ``alone`` form; the uncertainty its adjusted reading."""
 
 #: The tables of panel i that :func:`heldout_tables` adds.
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"

@@ -155,6 +155,7 @@ __all__ = [
     "COMPARISONS",
     "DROP_ONE",
     "GROUP",
+    "HELDOUT_TERMS",
     "LEFT_OUT",
     "BLOCK_VISITS",
     "N_FOLDS",
@@ -418,6 +419,27 @@ def _comparisons() -> tuple[Comparison, ...]:
 #: of the layers, then the rival, the slow curves' two forms and the reward
 #: on this visit.
 COMPARISONS: tuple[Comparison, ...] = _comparisons()
+
+
+HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
+    ("Time course of a visit", "B1 against B0"),
+    ("Reward on this visit", "B3 against B1"),
+    ("Before leaving", "B4 against B3"),
+    ("Clustering, same kind", "B5 against B4"),
+    ("Other kind's events", "B6 against B5"),
+    ("Wells", "B7 against B6"),
+    ("Slow changes, group", "B7 with the slow curves against B7"),
+    ("Reward history", "Q-history against B7"),
+    ("Value", "Q-value against B7"),
+    ("Uncertainty", "joint against joint without Q-uncertainty"),
+)
+"""The terms whose held-out gains Figure 4i draws and the behavior summary
+reports (``scripts/figures/generate_figure04.py``,
+``reported/behavior/rate.py``), left to right: each term's label and the name
+of the comparison of :data:`COMPARISONS` whose gain is that term's. The
+reward on this visit is B3 against B1 (the reward step and its change with
+the time since arrival together); the slow changes are the group's ``alone``
+form; the uncertainty its adjusted reading, in the joint model."""
 
 
 def compared_models() -> tuple[SeriesModel, ...]:

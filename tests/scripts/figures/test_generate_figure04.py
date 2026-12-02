@@ -16,6 +16,9 @@ import pytest  # noqa: E402
 
 from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    rate_series_comparison as rsc,
+)
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (  # noqa: E402
@@ -321,6 +324,8 @@ def _gains(tables, comparison, kind):
 
 
 def test_the_heldout_terms_are_declared_once_in_order():
+    # one mapping, shared with the behavior summary (reported/behavior/rate.py)
+    assert figure.HELDOUT_TERMS is rsc.HELDOUT_TERMS
     assert figure.HELDOUT_TERMS == (
         ("Time course of a visit", "B1 against B0"),
         ("Reward on this visit", "B3 against B1"),
