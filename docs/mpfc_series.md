@@ -104,6 +104,8 @@ to B6), and `Q-kinds on B5` (the visit terms without the own history).
 | The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
+| The cells a run fits, the stored fits, the reading and summary tables of a run, the truth joins | `analysis/replay_models/mpfc/mpfc_series_io.py` |
+| The runner | `scripts/replay_models/mpfc/` ("How to run", below) |
 
 The readings of one fit, per cell (`mpfc_series`): `kernel_curves` (each kernel on a 10 ms grid from -240 to
 240 ms), `kernel_difference_curves` (SWR less No SWR, its band from the joint covariance),
@@ -199,7 +201,77 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
 Every planted size is the author's default (`Nuisance`, the scenarios' scales), to be replaced by values
 measured on the real cells.
 
+## How to run
+
+The series runs on the rate series' runner as a third family, `mpfc` ([rate_series.md](rate_series.md), "How
+to run": the run folder, the response `real` or `simulated:<scenario>:<seed>`, the pieces' status, claims,
+resume and failure rules, `--overwrite`, `--allow-partial`, the code state and the provenance apply as they
+are). The family has no kinds (the two event kinds are terms of one model) and its unit of fit is a recording
+day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id>__response-<response>/`.
+`real` is refused without `--allow-real-response`, at the plan and at every stage, and on a dirty tree.
+
+| Stage | Script | One piece | Writes |
+| --- | --- | --- | --- |
+| `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
+| `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: the day's `DayRows` (rows, cells, counts, event sets) restricted to the run's cells, with `counts` (`real` or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
+| `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); the search starts from the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain); the provenance records the parent and the search's start |
+| `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells`, `penalties`, `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
+| `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`; `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
+
+The pieces. The fit pieces are ordered by the model's depth in the plan's parent chain, then the table's
+order, then the day, so that the workers of a stage take a model's pieces after its parent's; a fit piece
+whose parent piece another worker runs waits for it, and fails, naming it, when the parent is not `ok`. Each
+worker keeps the last day it made ready (`prepare_day`) for its next model of that day.
+
+The cells. By default every cell of a day is fitted. `--cells-per-day N` fits N cells of each day spread
+over their firing rates (the cells ordered by their real spikes per second of the day's rows, cut into N runs
+of near-equal length, one cell drawn from each with `--cells-seed` and the day; `mpfc_series_io.choose_cells`),
+and `--cells <nwb>:<id>,<id>` the ids given. The choice is made once, at the cohort stage, recorded in the
+cohort file and its provenance, and every later stage reads those cells. The penalties are chosen by REML
+pooled over the fitted cells, so a run of fewer cells has its own penalties. A drawn cell's counts do not
+depend on which other cells are drawn.
+
+A small simulated run on the CPU (from the repository root, the data root set):
+
+```bash
+M=scripts/replay_models/mpfc
+python $M/fit_mpfc_series.py plan --run-id try1 --response simulated:every_effect:1 \
+    --days chimi20200223_.nwb --cells-per-day 8 --models B6 Q-kinds "Q-kinds on B0"
+R=Processed-Data/replay_content/models_mpfc_series/try1__response-simulated-every_effect-1
+python $M/fit_mpfc_series.py cohort --run-dir $R
+taskset -c 0-3 env JAX_PLATFORMS=cpu OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 \
+    python $M/fit_mpfc_series.py fit --run-dir $R --device cpu
+python $M/read_mpfc_series.py read --run-dir $R
+python $M/read_mpfc_series.py summarize --run-dir $R
+```
+
+On GPUs, with the shared launcher (it prints what it will run; `--go` starts it in tmux):
+
+```bash
+python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages cohort \
+    --workers 2 --cores-per-worker 4 --go
+python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages fit --gpus 2 3 --go
+python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages read summarize \
+    --workers 4 --cores-per-worker 4 --go
+```
+
+What is stored. A fit file is the `DayFit` whole but its shared design matrix (rows times shared columns),
+which no reading reads: each cell's coefficients and covariance (float64, cells x P x P), the statuses and
+reasons, the penalties with `at_boundary` and `in_null_space`, the cells in the choice and the grid, the
+silent epochs, the design's column names by term, its penalty blocks and the terms left out. Its size is
+about 0.4 MB plus 8 P^2 bytes per cell: P is 325 for the joint model on chimi 2020-02-23 (845 KB a cell, 140
+MB for the day's 166 cells), 4 to 220 for the others (`build_day_design` on the real rows). Summed over the
+28 models, a full run of the 11 days' 2,650 cells is about 12.7 GB of covariances (the covariances in float32
+would halve it; not done). A cohort file of chimi 2020-02-23 (1.08 million rows) with 8 cells is 263 MB and
+is read in 1.9 s; the counts add one byte per row and cell (178 MB for its 166 cells).
+
+The cost of the cohort stage, measured on 2026-12-02 for chimi 2020-02-23 with 8 cells and
+`simulated:nothing:0` on 8 shared CPU cores: 59 s and 3.6 GB peak memory (the canonical tables 5.6 s, the
+units from the database 17.5 s, the epochs' inputs 4.7 s, `day_rows` 9.0 s, the draw 7.7 s, the truth of 27
+models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
+
 ## Not built yet
 
-The run stages (plan, cohort, fit, read, summarize), the validation runs, the held-out comparison on blocks
-of visits, the goodness of fit, the model-free peri-event quantities and the theta-phase modulation.
+The validation runs, the held-out comparison on blocks of visits (the runner has no `heldout` stage for the
+family), the goodness of fit (no `checks` stage), the model-free peri-event quantities and the theta-phase
+modulation.
