@@ -11,7 +11,7 @@ from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from tests.analysis.replay_models.content.content_tables import (
+from tests.support._content_series_tables import (
     event_arm_rows,
     port_experiences,
     visit_table,
