@@ -38,22 +38,16 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
 
-from ..series_form import (
-    ARRIVAL,
-    LEAVING,
-    STATES,
-    VisitRateSettings,
-    cell_index,
-    clock_cells,
-    state_index,
-)
+from ..series_form import STATES, observed_cells
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 from .plain_rates import (
+    AXES,
     MIN_AT_RISK_S,
-    OBSERVED_STATES,
+    bin_cells,
+    cell_totals,
     no_rate_reasons,
 )
-from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
+from .visit_rate import RESPONSE, CohortRows
 
 __all__ = [
     "AXES",
@@ -67,8 +61,6 @@ __all__ = [
     "summarize_content_weighted_rates",
 ]
 
-#: The axes: name -> the clock column of the cohort rows.
-AXES: dict[str, str] = {"arrival": ARRIVAL, "leaving": LEAVING}
 #: The two groupings of the content: the two-way split and the classes.
 GROUPINGS: tuple[str, str] = ("two_way", "classes")
 #: The two parts of the two-way split: the current arm and everything else.
@@ -80,23 +72,15 @@ EVENT_START = "event_start_s"
 #: The event's identifier on the content side.
 EVENT_ID = "event_id"
 
-#: Each place in ``series_form.STATES`` -> its name in ``OBSERVED_STATES``.
-_STATE_NAMES = {STATES.index(v): k for k, v in OBSERVED_STATES.items()}
 
-
-def axis_cells(
-    axis: str, settings: VisitRateSettings | None = None
-) -> tuple[np.ndarray, np.ndarray]:
-    """An axis' points and cells (s), as ``plain_rates.arrival_cells`` makes
-    the arrival clock's: the clock's cells (``series_form.clock_cells``) with
-    the last cell's end set to ``inf`` (it also holds every row beyond the
-    clock's range, so it has no defined end).
+def axis_cells(axis: str) -> tuple[np.ndarray, np.ndarray]:
+    """An axis' points and cells (s), those of ``plain_rates.observed_rates``
+    (``series_form.observed_cells``: equal cells on a linear axis, the last
+    open-ended, its point NaN).
 
     Parameters
     ----------
     axis : {"arrival", "leaving"}
-    settings : VisitRateSettings, optional
-        The run's settings; by default the series'.
 
     Returns
     -------
@@ -105,10 +89,7 @@ def axis_cells(
     """
     if axis not in AXES:
         raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
-    points, edges = clock_cells(AXES[axis], settings or VisitRateSettings())
-    edges = edges.copy()
-    edges[-1] = np.inf
-    return points, edges
+    return observed_cells(AXES[axis])
 
 
 def match_events_to_bins(
@@ -186,30 +167,18 @@ def _session_events(
     edges: np.ndarray,
     clock: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """One session's bins and events, each with its cell and state."""
-    where = "session " + "/".join(key)
-    bins = rows.rows
-    require_columns(bins, [EXPOSURE, UNIT, clock], "the cohort rows")
-    cell = cell_index(bins[clock].to_numpy(dtype=float), edges, name=clock)
-    state = state_index(bins)
-    position = match_events_to_bins(bins, shares, where=where)
-    at_bins = pd.DataFrame(
-        {
-            "cell": cell,
-            "state": state,
-            "visit": bins[UNIT].to_numpy(),
-            "at_risk_s": bins[EXPOSURE].to_numpy(dtype=float),
-            "events": bins[RESPONSE].to_numpy(dtype=float),
-        }
-    )
+    """One session's bins (``plain_rates.bin_cells``) and events, each with
+    its cell and state."""
+    bins = bin_cells(rows.rows, edges, clock)
+    position = match_events_to_bins(rows.rows, shares, where="session " + "/".join(key))
     events = pd.DataFrame(
         {
-            "cell": cell[position],
-            "state": state[position],
+            "cell": bins["cell"].to_numpy()[position],
+            "state": bins["state"].to_numpy()[position],
             **{c: shares[c].to_numpy(dtype=float) for c in classes},
         }
     )
-    return at_bins, events
+    return bins, events
 
 
 def content_weighted_rates(
@@ -220,15 +189,14 @@ def content_weighted_rates(
     current: str = CURRENT,
     axis: str = "arrival",
     min_at_risk_s: float = MIN_AT_RISK_S,
-    settings: VisitRateSettings | None = None,
 ) -> pd.DataFrame:
     """Each animal's content-weighted rate by kind, reward state, cell of a
     visit clock and class of content: the events' summed share on the class
     per at-risk second.
 
-    The at-risk seconds, events and visits of a cell are those that
-    ``plain_rates.observed_rates`` reads (``visit_rate.axis_counts`` of the
-    same rows). An animal's rate is given wherever it has at-risk time in
+    The cells, at-risk seconds, events and visits of a cell are those of
+    ``plain_rates.observed_rates`` (``plain_rates.bin_cells`` and
+    ``cell_totals`` of the same rows: equal cells on a linear axis). An animal's rate is given wherever it has at-risk time in
     the cell (no threshold by default: the lines run to the arrival and the
     leaving point, the lead, 2026-12-02; ``min_at_risk_s`` sets one), and not
     in the last, open-ended cell; the reasons are those of
@@ -252,8 +220,6 @@ def content_weighted_rates(
         The visit clock (:data:`AXES`).
     min_at_risk_s : float
         ``plain_rates.MIN_AT_RISK_S`` by default.
-    settings : VisitRateSettings, optional
-        The clock's axis constant (the series' default).
 
     Returns
     -------
@@ -290,8 +256,7 @@ def content_weighted_rates(
     if current not in classes:
         raise ValueError(f"current ({current!r}) must be one of {classes}")
     remote = [c for c in classes if c != current]
-    points, edges = axis_cells(axis, settings)
-    n_cells = points.size
+    points, edges = axis_cells(axis)
     out = []
     for animal in sorted({key[0] for key in cohort}):
         keys = [key for key in cohort if key[0] == animal]
@@ -300,43 +265,22 @@ def content_weighted_rates(
             b, e = _session_events(
                 key, cohort[key], shares[key], classes, edges, AXES[axis]
             )
-            bins.append(b.assign(session=len(bins)))
+            bins.append(b)
             events.append(e)
-        b, e = pd.concat(bins), pd.concat(events)
+        frame = cell_totals(bins, points, edges)
+        e = pd.concat(events)
         e[REMOTE] = e[remote].sum(axis=1)
         full = pd.MultiIndex.from_product(
-            [range(len(STATES)), range(n_cells)], names=["state", "cell"]
-        )
-        at = b.groupby(["state", "cell"])[["at_risk_s", "events"]].sum()
-        at = at.reindex(full, fill_value=0.0)
-        visits = (
-            b.groupby(["state", "cell", "session"])["visit"]
-            .nunique()
-            .groupby(["state", "cell"])
-            .sum()
-            .reindex(full, fill_value=0)
+            [range(len(STATES)), range(points.size)], names=["state", "cell"]
         )
         mass = e.groupby(["state", "cell"])[[*classes, REMOTE]].sum()
         mass = mass.reindex(full, fill_value=0.0)
-        gap = np.abs(mass[classes].sum(axis=1) - at["events"])
+        gap = np.abs(mass[classes].sum(axis=1).to_numpy() - frame["events"].to_numpy())
         if (gap > SUM_TOLERANCE).any():
             raise ValueError(
                 f"{animal}: a cell's summed content differs from its number of "
                 f"events by {float(gap.max()):.3g}"
             )
-        frame = pd.DataFrame(
-            {
-                "state": [_STATE_NAMES[s] for s in full.get_level_values("state")],
-                "cell": full.get_level_values("cell"),
-                "at_risk_s": at["at_risk_s"].to_numpy(),
-                "visits": visits.to_numpy(dtype=int),
-                "events": at["events"].to_numpy(),
-            }
-        )
-        cell = frame["cell"].to_numpy()
-        frame["point"] = points[cell]
-        frame["cell_start_s"] = edges[cell]
-        frame["cell_end_s"] = edges[cell + 1]
         for grouping, names in zip(
             GROUPINGS, ([current, REMOTE], classes), strict=True
         ):

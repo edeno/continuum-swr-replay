@@ -281,7 +281,7 @@ def test_the_class_mean_reads_only_the_events_that_have_the_class():
     np.testing.assert_allclose(row["share_current"], 0.5)
 
 
-def test_the_length_axis_reads_each_events_duration_in_half_octave_cells():
+def test_the_length_axis_reads_each_events_duration_in_equal_linear_cells():
     key = ("a1", "20200101", "02_r1")
     one = np.eye(9)
     rows = pd.concat(
@@ -296,23 +296,19 @@ def test_the_length_axis_reads_each_events_duration_in_half_octave_cells():
     events = ps.event_class_shares(rows)
     np.testing.assert_allclose(events[ps.EVENT_DURATION], [0.012, 0.013, 0.3, 2.0])
     points, edges, labels = ps.share_cells(ps.LENGTH)
-    np.testing.assert_allclose(edges[1:-1], ps.LENGTH_EDGES_S)
-    np.testing.assert_allclose(edges[2:-1] / edges[1:-2], np.sqrt(2.0))
-    assert edges[0] == 0.0 and np.isinf(edges[-1])
-    np.testing.assert_allclose(points[1:-1], np.sqrt(edges[1:-2] * edges[2:-1]))
-    assert labels[0] == ps.SHORT_CELL and labels[-1] == ps.OPEN_CELL
-    assert np.isnan(points[0]) and np.isnan(points[-1])
+    # 25 ms cells from 0 to 0.4 s, each point its middle, one open cell
+    np.testing.assert_allclose(edges[:-1], np.arange(17) * 0.025)
+    np.testing.assert_allclose(points[:-1], (np.arange(16) + 0.5) * 0.025)
+    assert np.isinf(edges[-1]) and np.isnan(points[-1])
+    assert labels[0] == "0" and labels[-1] == ps.OPEN_CELL
     table = ps.observed_shares({key: rows}, ps.LENGTH, min_events=1)
     of_all = table[(table["state"] == "all") & (table["events"] > 0)]
-    # 12 and 13 ms share the first cell; 0.3 s its own; 2 s the open cell
+    # 12 and 13 ms share the first cell; 0.3 s its own (0.3 to 0.325 s);
+    # 2 s the open cell
     assert of_all["events"].tolist() == [2, 1, 1]
+    assert of_all["cell"].tolist() == ["0", "12", ps.OPEN_CELL]
     np.testing.assert_allclose(of_all["share_current"], [0.75, 0.0, 1.0])
     assert set(table["axis"]) == {ps.LENGTH}
-    # an event shorter than 10 ms is kept, in the cell below the first edge
-    short = _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0, length=0.005)
-    table = ps.observed_shares({key: short}, ps.LENGTH, min_events=1)
-    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
-    assert of_all["cell"].tolist() == [ps.SHORT_CELL]
 
 
 def _recency_rows(animal_shift=0.0):
@@ -326,7 +322,7 @@ def _recency_rows(animal_shift=0.0):
         (0, 0, 1, 1, 2.0, 0.9),  # never visited: left out, counted
         (0, 0, 0, 0, 1.0, 0.5),  # the current arm: not an other-leaf row
         (1, 1, 1, 0, 3.0, 0.4 + animal_shift),
-        (1, 1, 1, 0, 400.0, 0.3),  # beyond the range: clipped to 200
+        (1, 1, 1, 0, 400.0, 0.3),  # clipped to 200: the open cell
     ):
         rows.append(
             {
@@ -346,19 +342,21 @@ def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
     key = ("a1", "20200101", "02_r1")
     table = ps.observed_recency_shares({key: _recency_rows()}, min_events=2)
     points, edges = ps.recency_cells()
-    np.testing.assert_allclose(points, cs.RECENCY_GRID)
-    assert edges[0] == 1.0 and np.isinf(edges[-1])
+    # cells of 5 trials from 0 to 100, each point its middle, one open cell
+    np.testing.assert_allclose(edges[:-1], np.arange(21) * 5.0)
+    np.testing.assert_allclose(points[:-1], np.arange(20) * 5.0 + 2.5)
+    assert np.isinf(edges[-1]) and np.isnan(points[-1])
     assert len(table) == len(points)  # every cell kept, one kind
-    by_point = table.set_index("point")
-    # 3 trials: two rows of two events, the mean of their shares
-    np.testing.assert_allclose(by_point.loc[3.0, "share"], 0.3)
-    assert by_point.loc[3.0, "rows"] == 2 and by_point.loc[3.0, "events"] == 2
-    assert by_point.loc[3.0, "why_no_value"] == ""
-    # 45 trials (the cell of 50): one row, below the minimum
-    assert np.isnan(by_point.loc[45.0, "share"])
-    assert by_point.loc[45.0, "rows"] == 1
-    assert by_point.loc[45.0, "why_no_value"] == "fewer than 2 rows"
-    assert by_point.loc[200.0, "rows"] == 1  # 400 clipped to the last point
+    by_cell = table.set_index("cell")
+    # 3 trials (0 to 5): two rows of two events, the mean of their shares
+    np.testing.assert_allclose(by_cell.loc[0, "share"], 0.3)
+    assert by_cell.loc[0, "rows"] == 2 and by_cell.loc[0, "events"] == 2
+    assert by_cell.loc[0, "why_no_value"] == ""
+    # 50 trials (50 to 55, read back from its log): one row, below the minimum
+    assert np.isnan(by_cell.loc[10, "share"])
+    assert by_cell.loc[10, "rows"] == 1
+    assert by_cell.loc[10, "why_no_value"] == "fewer than 2 rows"
+    assert by_cell.loc[20, "rows"] == 1  # 200 trials: the open cell
     assert table["rows"].sum() == 4
     assert (table["rows_never_visited"] == 1).all()
 
@@ -369,10 +367,10 @@ def test_the_recency_summary_is_given_only_where_every_animal_has_a_value():
         ("a2", "20200101", "02_r1"): _recency_rows(animal_shift=0.2),
     }
     table = ps.observed_recency_shares(cohort, min_events=2)
-    summary = ps.summarize_observed_recency_shares(table).set_index("point")
-    np.testing.assert_allclose(summary.loc[3.0, "share"], (0.3 + 0.4) / 2)
-    assert summary.loc[3.0, "share_low"] < summary.loc[3.0, "share"]
-    assert summary.loc[3.0, "n_animals"] == 2
-    assert np.isnan(summary.loc[45.0, "share"])
-    assert summary.loc[45.0, "n_animals_without_value"] == 2
-    assert summary.loc[3.0, "rows"] == 4
+    summary = ps.summarize_observed_recency_shares(table).set_index("cell")
+    np.testing.assert_allclose(summary.loc[0, "share"], (0.3 + 0.4) / 2)
+    assert summary.loc[0, "share_low"] < summary.loc[0, "share"]
+    assert summary.loc[0, "n_animals"] == 2
+    assert np.isnan(summary.loc[10, "share"])
+    assert summary.loc[10, "n_animals_without_value"] == 2
+    assert summary.loc[0, "rows"] == 4
