@@ -1,0 +1,486 @@
+"""Many responses on one shared design: the fit at fixed penalties against one
+Newton fit per response, chunking, and pooled REML over the responses against
+``reml.select_penalties`` with each response as its own session."""
+
+from __future__ import annotations
+
+import jax
+import numpy as np
+import pytest
+
+from continuum_swr_replay.analysis.regression import newton, reml, responses
+from continuum_swr_replay.analysis.regression.constants import NULL_SPACE_EDF_TOL
+from continuum_swr_replay.analysis.regression.likelihoods import (
+    Bernoulli,
+    Gaussian,
+    GroupedSoftmax,
+    Poisson,
+)
+from continuum_swr_replay.analysis.regression.newton import (
+    CONVERGED,
+    NO_FINITE_MAXIMUM,
+    NOT_IDENTIFIED,
+    penalized_newton,
+)
+from continuum_swr_replay.analysis.regression.pspline import (
+    PSplineBasis,
+    difference_penalty,
+)
+from continuum_swr_replay.analysis.regression.reml import (
+    PenaltyBlock,
+    SessionData,
+    assemble_penalty,
+    free_basis,
+    refine_penalties,
+    select_penalties,
+)
+from continuum_swr_replay.analysis.regression.responses import (
+    fit_responses,
+    select_response_penalties,
+)
+from continuum_swr_replay.analysis.regression.runtime import in_float64
+
+N_OWN = 4
+
+
+def _f(x: np.ndarray) -> np.ndarray:
+    """The planted curve over ``x`` in [0, 1], centered on a uniform ``x``."""
+    return 0.8 * np.sin(2.0 * np.pi * x)
+
+
+def _day(seed: int, n_rows: int = 1200, n_responses: int = 5, own: bool = True):
+    """A recording day: a shared design (an intercept, a smooth of ``x`` and a
+    smooth of ``t``), Poisson counts of ``n_responses`` cells with the planted
+    curve ``_f(x)`` and their own columns (four random covariates, a
+    first-order difference penalty: a null space of one).
+
+    Returns
+    -------
+    X : np.ndarray, shape (n_rows, 15)
+    Y : np.ndarray, shape (n_responses, n_rows)
+    offset : np.ndarray, shape (n_rows,)
+    blocks : list of PenaltyBlock
+        The two smooths, and the own block when ``own``.
+    Z : np.ndarray, shape (n_responses, n_rows, N_OWN)
+    """
+    rng = np.random.default_rng(seed)
+    x = rng.uniform(0.0, 1.0, n_rows)
+    t = rng.uniform(0.0, 1.0, n_rows)
+    sx = PSplineBasis(0.0, 1.0, 8).constrained(x)
+    st = PSplineBasis(0.0, 1.0, 8).constrained(t)
+    X = np.column_stack([np.ones(n_rows), sx.design, st.design])
+    p = X.shape[1]
+    blocks = [
+        PenaltyBlock(np.arange(1, 1 + sx.design.shape[1]), sx.penalty),
+        PenaltyBlock(np.arange(1 + sx.design.shape[1], p), st.penalty),
+    ]
+    Z = rng.normal(size=(n_responses, n_rows, N_OWN))
+    offset = np.full(n_rows, np.log(0.4))
+    base = rng.normal(0.0, 0.3, n_responses)
+    own_effect = rng.normal(0.0, 0.2, (n_responses, N_OWN)) if own else 0.0 * Z[:, 0]
+    eta = base[:, None] + _f(x)[None] + 0.3 * (t[None] - 0.5)
+    if own:
+        eta = eta + np.einsum("bnq,bq->bn", Z, own_effect)
+        blocks.append(
+            PenaltyBlock(np.arange(p, p + N_OWN), difference_penalty(N_OWN, 1))
+        )
+    Y = rng.poisson(np.exp(eta + offset)).astype(float)
+    return X, Y, offset, blocks, Z
+
+
+def _own(Z):
+    """The own block of ``Z`` as the fitter asks for it."""
+    return lambda indices: Z[np.asarray(indices)]
+
+
+def _full(X, Z, b, own):
+    return np.hstack([X, Z[b]]) if own else X
+
+
+def _assert_same_fit(ours, theirs, rtol=1e-9):
+    assert ours.status == theirs.status
+    scale = np.max(np.abs(theirs.beta))
+    np.testing.assert_allclose(ours.beta, theirs.beta, rtol=0, atol=rtol * scale)
+    assert ours.loglik == pytest.approx(theirs.loglik, rel=1e-12)
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_the_fit_is_one_newton_fit_per_response(own):
+    X, Y, offset, blocks, Z = _day(1, own=own)
+    rho = np.array([2.0, 4.0, 1.0][: len(blocks)])
+    P = X.shape[1] + (N_OWN if own else 0)
+    S = assemble_penalty(blocks, rho, P)
+    fits = fit_responses(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        rho,
+        own_block=_own(Z) if own else None,
+        n_own=N_OWN if own else 0,
+    )
+    for b in range(Y.shape[0]):
+        alone = penalized_newton(
+            Poisson(),
+            _full(X, Z, b, own),
+            Y[b],
+            offset,
+            S,
+            np.zeros(P),
+            free_basis=free_basis(blocks, P),
+        )
+        assert alone.status == CONVERGED
+        _assert_same_fit(fits.fits[b], alone)
+        np.testing.assert_allclose(fits.fits[b].A, alone.A, rtol=1e-9)
+        covariance = np.linalg.inv(alone.A)
+        np.testing.assert_allclose(
+            fits.covariance[b], covariance, rtol=1e-7, atol=1e-12
+        )
+        diagonal = np.diag(covariance @ (alone.A - S))
+        edf = [diagonal[block.columns].sum() for block in blocks]
+        np.testing.assert_allclose(fits.edf[b], edf, rtol=1e-8)
+        assert fits.edf_total[b] == pytest.approx(diagonal.sum(), rel=1e-8)
+
+
+def test_a_bernoulli_fit_is_one_newton_fit_per_response():
+    X, Y, _, blocks, Z = _day(2)
+    Y = (Y > 0).astype(float)
+    rho = np.array([3.0, 3.0, 0.0])
+    P = X.shape[1] + N_OWN
+    fits = fit_responses(
+        Bernoulli(), X, Y, None, blocks, rho, own_block=_own(Z), n_own=N_OWN
+    )
+    S = assemble_penalty(blocks, rho, P)
+    for b in range(Y.shape[0]):
+        alone = penalized_newton(
+            Bernoulli(),
+            _full(X, Z, b, True),
+            Y[b],
+            None,
+            S,
+            np.zeros(P),
+            free_basis=free_basis(blocks, P),
+        )
+        _assert_same_fit(fits.fits[b], alone)
+
+
+def test_chunks_of_responses_and_rows_change_nothing():
+    X, Y, offset, blocks, Z = _day(3, n_rows=1100)
+    rho = np.array([2.0, 5.0, 1.0])
+    args = (Poisson(), X, Y, offset, blocks, rho)
+    whole = fit_responses(*args, own_block=_own(Z), n_own=N_OWN)
+    chunked = fit_responses(
+        *args, own_block=_own(Z), n_own=N_OWN, response_chunk=2, row_chunk=256
+    )
+    for ours, theirs in zip(chunked.fits, whole.fits, strict=True):
+        _assert_same_fit(ours, theirs, rtol=1e-10)
+    np.testing.assert_allclose(chunked.covariance, whole.covariance, rtol=1e-8)
+    np.testing.assert_allclose(chunked.edf, whole.edf, rtol=1e-9)
+
+
+def test_the_own_block_is_asked_for_one_chunk_of_responses_at_a_time():
+    X, Y, offset, blocks, Z = _day(4)
+    asked = []
+
+    def own_block(indices):
+        asked.append(np.asarray(indices).tolist())
+        return Z[np.asarray(indices)]
+
+    fit_responses(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        np.array([2.0, 2.0, 1.0]),
+        own_block=own_block,
+        n_own=N_OWN,
+        response_chunk=2,
+    )
+    assert max(len(a) for a in asked) <= 2
+    assert {i for a in asked for i in a} == set(range(Y.shape[0]))
+
+
+def _sessions(X, Y, offset, Z, own):
+    return [SessionData(_full(X, Z, b, own), Y[b], offset) for b in range(Y.shape[0])]
+
+
+def _assert_same_choice(ours, theirs, rho_atol=1e-6):
+    np.testing.assert_allclose(ours.rho, theirs.rho, rtol=0, atol=rho_atol)
+    np.testing.assert_array_equal(ours.at_boundary, theirs.search.at_boundary)
+    np.testing.assert_array_equal(ours.in_choice, theirs.search.in_choice)
+    assert ours.score == pytest.approx(theirs.score, rel=1e-9)
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_pooled_reml_is_select_penalties_over_the_responses(own):
+    X, Y, offset, blocks, Z = _day(5, own=own)
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z) if own else None,
+        n_own=N_OWN if own else 0,
+    )
+    theirs = select_penalties(Poisson(), _sessions(X, Y, offset, Z, own), blocks)
+    _assert_same_choice(ours, theirs)
+    for b, session in enumerate(theirs.sessions):
+        fit = ours.responses.fits[b]
+        assert fit.status == session.fit.status
+        np.testing.assert_allclose(
+            fit.beta,
+            session.fit.beta,
+            rtol=0,
+            atol=1e-6 * np.abs(session.fit.beta).max(),
+        )
+        np.testing.assert_allclose(ours.responses.edf[b], session.edf, atol=1e-6)
+        assert ours.responses.score[b] == pytest.approx(session.score, rel=1e-9)
+
+
+@pytest.mark.parametrize("rho", [[0.0, 3.0, 1.0], [12.0, -4.0, 18.0]])
+@pytest.mark.parametrize("free", [[0, 1, 2], [0, 2]])
+def test_the_pooled_score_and_its_derivatives_are_pooled_reml(rho, free):
+    X, Y, offset, blocks, Z = _day(15)
+    rho, free = np.array(rho), np.array(free)
+
+    @in_float64
+    def ours():
+        prepared = responses._Responses(
+            Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, 512, True
+        )
+        return responses._ResponseEvaluator(prepared, np.arange(Y.shape[0]), free)(
+            rho, derivatives=True
+        )
+
+    pooled = ours()
+    sessions = _sessions(X, Y, offset, Z, True)
+    theirs = in_float64(reml._pooled_reml)(
+        Poisson(),
+        sessions,
+        range(len(sessions)),
+        blocks,
+        rho,
+        [None] * len(sessions),
+        True,
+        free,
+    )
+    assert pooled.score == pytest.approx(theirs.score, rel=1e-11)
+    np.testing.assert_allclose(pooled.gradient, theirs.gradient, rtol=1e-7, atol=1e-9)
+    np.testing.assert_allclose(pooled.hessian, theirs.hessian, rtol=1e-7, atol=1e-9)
+
+
+def test_a_held_penalty_and_a_start_are_those_of_refine_penalties():
+    X, Y, offset, blocks, Z = _day(6)
+    held = {1: 3.0}
+    start = np.array([4.0, 3.0, 2.0])
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        held=held,
+        start=start,
+    )
+    theirs = refine_penalties(
+        Poisson(), _sessions(X, Y, offset, Z, True), blocks, start, held=held
+    )
+    _assert_same_choice(ours, theirs)
+    assert ours.rho[1] == 3.0
+    assert np.isnan(ours.gradient[1])
+    np.testing.assert_allclose(
+        ours.gradient[[0, 2]], theirs.gradient[[0, 2]], rtol=1e-5, atol=1e-7
+    )
+
+
+def test_duplicating_every_response_leaves_the_penalties_unchanged():
+    X, Y, offset, blocks, Z = _day(7)
+    once = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
+    )
+    twice = select_response_penalties(
+        Poisson(),
+        X,
+        np.concatenate([Y, Y]),
+        offset,
+        blocks,
+        own_block=_own(np.concatenate([Z, Z])),
+        n_own=N_OWN,
+    )
+    # The curve of t is planted straight: its score is flat toward the upper
+    # bound, where the search stops at a gain below its tolerance, which does
+    # not scale with the score; both choices draw it as a line.
+    null_dimension = np.array([block.columns.size - block.rank for block in blocks])
+    straight = [
+        (fits.edf - null_dimension <= NULL_SPACE_EDF_TOL).all(axis=0)
+        for fits in (once.responses, twice.responses)
+    ]
+    assert straight[0].tolist() == straight[1].tolist() == [False, True, False]
+    np.testing.assert_allclose(twice.rho[[0, 2]], once.rho[[0, 2]], atol=1e-4)
+    assert twice.score == pytest.approx(2.0 * once.score, rel=1e-8)
+
+
+def test_a_response_without_events_is_set_aside_and_breaks_nothing():
+    X, Y, offset, blocks, Z = _day(8, n_responses=6)
+    Y[2] = 0.0
+    rho = np.array([2.0, 4.0, 1.0])
+    with_it = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=_own(Z), n_own=N_OWN
+    )
+    others = [0, 1, 3, 4, 5]
+    without = fit_responses(
+        Poisson(),
+        X,
+        Y[others],
+        offset,
+        blocks,
+        rho,
+        own_block=_own(Z[others]),
+        n_own=N_OWN,
+    )
+    assert with_it.fits[2].status == NO_FINITE_MAXIMUM
+    assert 0 in with_it.fits[2].running_away  # the intercept
+    assert np.all(np.isnan(with_it.covariance[2]))
+    for i, b in enumerate(others):
+        _assert_same_fit(with_it.fits[b], without.fits[i], rtol=1e-10)
+
+    pooled = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
+    )
+    np.testing.assert_array_equal(pooled.set_aside, [2])
+    np.testing.assert_array_equal(pooled.in_choice, others)
+    assert pooled.responses.fits[2].status == NO_FINITE_MAXIMUM
+    assert np.isnan(pooled.responses.score[2])
+    theirs = select_penalties(Poisson(), _sessions(X, Y, offset, Z, True), blocks)
+    _assert_same_choice(pooled, theirs)
+    alone = select_response_penalties(
+        Poisson(),
+        X,
+        Y[others],
+        offset,
+        blocks,
+        own_block=_own(Z[others]),
+        n_own=N_OWN,
+    )
+    np.testing.assert_allclose(pooled.rho, alone.rho, atol=1e-6)
+    assert pooled.score == pytest.approx(alone.score, rel=1e-10)
+
+
+def test_an_own_block_the_design_cannot_identify_is_named():
+    X, Y, offset, blocks, Z = _day(9)
+    Z = Z.copy()
+    Z[3] = 0.0  # the own block's null space (its constant) is not identified
+    rho = np.array([2.0, 2.0, 1.0])
+    fits = fit_responses(
+        Poisson(), X, Y, offset, blocks, rho, own_block=_own(Z), n_own=N_OWN
+    )
+    P = X.shape[1] + N_OWN
+    alone = penalized_newton(
+        Poisson(),
+        np.hstack([X, Z[3]]),
+        Y[3],
+        offset,
+        assemble_penalty(blocks, rho, P),
+        np.zeros(P),
+        free_basis=free_basis(blocks, P),
+    )
+    assert alone.status == NOT_IDENTIFIED
+    assert fits.fits[3].status == NOT_IDENTIFIED
+    assert fits.fits[3].unidentified.shape == alone.unidentified.shape
+    assert all(fits.fits[b].status == CONVERGED for b in (0, 1, 2, 4))
+    with pytest.raises(ValueError, match="response 3: design not identified"):
+        select_response_penalties(
+            Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
+        )
+
+
+def test_the_callers_float64_flag_is_unchanged():
+    X, Y, offset, blocks, Z = _day(10, n_responses=2)
+    before = jax.config.jax_enable_x64
+    fits = fit_responses(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        np.array([2.0, 2.0, 1.0]),
+        own_block=_own(Z),
+        n_own=N_OWN,
+    )
+    assert jax.config.jax_enable_x64 == before
+    assert fits.covariance.dtype == np.float64
+    assert fits.fits[0].beta.dtype == np.float64
+
+
+@pytest.mark.parametrize("lik", [Gaussian(), GroupedSoftmax()])
+def test_other_families_are_refused(lik):
+    X, Y, offset, blocks, _ = _day(11, own=False, n_responses=2)
+    with pytest.raises(ValueError, match="Poisson and the Bernoulli"):
+        fit_responses(lik, X, Y, None, blocks, np.array([1.0, 1.0]))
+
+
+def test_an_own_block_of_the_wrong_shape_is_refused():
+    X, Y, offset, blocks, Z = _day(12, n_responses=2)
+    with pytest.raises(ValueError, match="own block"):
+        fit_responses(
+            Poisson(),
+            X,
+            Y,
+            offset,
+            blocks,
+            np.array([1.0, 1.0, 1.0]),
+            own_block=lambda i: Z[np.asarray(i)][:, :, :2],
+            n_own=N_OWN,
+        )
+
+
+def test_a_planted_curve_is_recovered_within_its_band():
+    n_rows, n_responses = 3000, 12
+    X, Y, offset, blocks, Z = _day(13, n_rows=n_rows, n_responses=n_responses)
+    pooled = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
+    )
+    grid = np.linspace(0.02, 0.98, 49)
+    x = np.random.default_rng(13).uniform(0.0, 1.0, n_rows)  # _day's first draw
+    constraint = PSplineBasis(0.0, 1.0, 8).constrained(x).constraint
+    B = PSplineBasis(0.0, 1.0, 8).design(grid) @ constraint
+    columns = blocks[0].columns
+    # The constrained curve is centered on the rows; so is the truth.
+    truth = _f(grid) - _f(x).mean()
+    covered = []
+    for b in range(n_responses):
+        fit = pooled.responses.fits[b]
+        assert fit.status == CONVERGED
+        curve = B @ fit.beta[columns]
+        sd = np.sqrt(
+            np.einsum(
+                "ij,jk,ik->i",
+                B,
+                pooled.responses.covariance[b][np.ix_(columns, columns)],
+                B,
+            )
+        )
+        covered.append(np.mean(np.abs(curve - truth) <= 2.0 * sd))
+    assert np.mean(np.array(covered) >= 0.8) >= 0.75
+    assert np.median(covered) >= 0.9
+
+
+def test_the_newton_rules_are_read_at_the_call(monkeypatch):
+    X, Y, offset, blocks, Z = _day(14, n_responses=2)
+    monkeypatch.setattr(newton, "NEWTON_MAX_STEPS", 1)
+    fits = fit_responses(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        np.array([2.0, 2.0, 1.0]),
+        own_block=_own(Z),
+        n_own=N_OWN,
+    )
+    assert all(f.n_iter <= 2 for f in fits.fits)
