@@ -84,6 +84,7 @@ Usage
 import argparse
 import json
 import logging
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -92,6 +93,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
@@ -124,6 +126,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     set_title,
     values_over_animals,
 )
+from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -159,9 +162,6 @@ TABLES = (
 )
 """The summary tables of the run that the figure reads."""
 
-COHORTS = "cohorts"
-"""The folder of a run that holds the cohort rows."""
-
 #: Panel a's place (in): the room above the summary rows that it takes, its
 #: top below the figure's top, the left edge of its tracks (the labels left of
 #: it) and their width (the margin right of it holds the tracks' notes).
@@ -178,59 +178,6 @@ def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
     if run_dir is None:
         run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
     return read_summaries(run_dir, TABLES)
-
-
-def _cohort(run_dir: Path, animal: str, kind: str) -> Path:
-    return Path(run_dir) / COHORTS / f"{animal}__{kind}.pkl"
-
-
-def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Path]]:
-    """The stretch panel a draws, from the run's cohort rows, and the
-    cohort files read.
-
-    The animals are read in name order. In each, :func:`choose_stretch
-    <continuum_swr_replay.visualization.rate_covariate_diagram.choose_stretch>`
-    finds its first qualifying stretch; the first animal whose stretch has one
-    rule change gives the stretch, so later animals are not read. With none,
-    the first animal's qualifying stretch is taken.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the run has no cohort rows.
-    ValueError
-        If no animal has a qualifying stretch.
-    """
-    if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    animals = sorted(
-        p.name.removesuffix("__swr.pkl")
-        for p in (Path(run_dir) / COHORTS).glob("*__swr.pkl")
-    )
-    if not animals:
-        raise FileNotFoundError(f"no cohort rows in {Path(run_dir) / COHORTS}")
-    read: list[Path] = []
-    fallback = None
-    for animal in animals:
-        files = [_cohort(run_dir, animal, kind) for kind in ("swr", "no_swr")]
-        read += files
-        swr, no_swr = (pd.read_pickle(f)["cohort"] for f in files)
-        visits = pd.concat(
-            [diagram.visit_table(swr[k].rows, no_swr[k].rows) for k in swr]
-        )
-        try:
-            window = diagram.choose_stretch(visits)
-        except ValueError:
-            continue
-        key = tuple(window.iloc[0][list(diagram.SESSION_KEY)])
-        stretch = diagram.stretch_of(swr[key].rows, no_swr[key].rows, window)
-        if diagram.one_rule_change(window):
-            return stretch, read
-        if fallback is None:
-            fallback = stretch
-    if fallback is None:
-        raise ValueError(f"no animal of {run_dir} has a qualifying stretch")
-    return fallback, read
 
 
 def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
