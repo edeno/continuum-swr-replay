@@ -4,8 +4,9 @@ wells, from the stored summaries of a rate series run (``docs/rate_series.md``).
 
 Panels a and b are observed rates, with nothing adjusted: each animal's
 events of a kind over its at-risk seconds in each cell of the time since
-arrival, by reward state, from the counts the run stores beside its reward
-effect curves (``plain_rates.observed_rates``; the lead's decision D51). The
+arrival, by reward state, as the run's ``rates`` stage stores them
+(``plain_rates.observed_rates``: cells of 0.5 s on a linear axis; the lead's
+decision D51). The
 claim that the reward effect holds with the other terms in the model rests on
 the supplement's panel a, the model's reward effect curve.
 
@@ -21,6 +22,12 @@ axis' edge in the kind's color marks it (``rate_series_panels.mark_off_axis``);
 a band or an animal's line may run past the axis unmarked. The kinds are named
 once, above the panels, with each kind's number of events in the series' rows
 (``plain_rates``).
+
+Every x axis is linear (the lead, 2026-12-02: "show me everything
+linear"): the time since arrival from 0 to 10 s and the time until leaving
+from 5 s to 0 (``rate_series_panels.visit_time_axis``), the time since a past
+event's end from 0 to :data:`HISTORY_END_S`; a model curve is drawn at its
+stored points, joined, over its stored range, and the axis' limits cut it.
 
     a — No SWR events, b — SWR events: events per second by the time since
         arrival, rewarded (a rewarded visit from its pump onset on) solid and
@@ -85,6 +92,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -99,10 +107,6 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
-)
-from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
-    observed_rates,
-    summarize_observed_rates,
 )
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     HELDOUT_TERMS,
@@ -136,7 +140,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     figure_record,
     grid_figure,
     letter_panels,
-    log_time_axis,
     name_kinds,
     over_animals,
     rate_ratio,
@@ -144,6 +147,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     read_heldout_scores,
     read_summaries,
     set_title,
+    summaries_record,
+    visit_time_axis,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -159,7 +164,6 @@ in reading order. A panel is added by naming it in a row and in :data:`DRAW`."""
 
 TABLES = (
     "plain_rates",
-    "reward_effect_curves",
     "clock_curves",
     over_animals("clock_curves"),
     "event_rule_drop",
@@ -171,16 +175,21 @@ TABLES = (
     over_animals("history_curves"),
 )
 """The summary tables of the run that the figure reads (``plain_rates`` for
-each kind's number of events in the legend, ``reward_effect_curves`` for the
-counts of the observed rates)."""
+each kind's number of events in the legend)."""
+
+OBSERVED_TABLES = ("observed_rates", over_animals("observed_rates"))
+"""Panels a and b's tables, of the run's ``rates`` stage (or of the folder
+``--rates-dir`` names)."""
 
 #: The dash and width of the drop that the event rule alone gives, as Figure
 #: 3f's line of even content.
 DROP_DASH, DROP_LW = (0, (4, 2)), 0.6
 
-#: The time axis of the event history panels (s) and its ticks, and their
-#: ratio axis and its ticks.
-HISTORY_TIME = (0.004, 5, [0.01, 0.1, 1])
+#: The end (s) of the event history panels' linear time axis: the curves'
+#: structure lies within about half a second of the past event's end; the
+#: stored curves run to 4.5 s.
+HISTORY_END_S = 1.0
+#: Their ratio axis and its ticks.
 HISTORY_RATIO = (0.3, 9, [0.5, 1, 2, 4, 8])
 
 
@@ -233,18 +242,23 @@ def heldout_tables(
 
 
 def read_inputs(
-    run_dir: Path | None = None, heldout: Path | None = None
+    run_dir: Path | None = None,
+    heldout: Path | None = None,
+    rates_dir: Path | None = None,
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the run ``run_dir`` (by default
-    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``) and
-    panel i's tables (:func:`heldout_tables`) from the held-out stage
-    ``heldout`` (by default :func:`heldout_dir`), whose run must have the same
-    fits as ``run_dir`` (``check_same_fits``)."""
+    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``),
+    :data:`OBSERVED_TABLES` from ``rates_dir``'s ``summaries/`` (by default
+    the run's) and panel i's tables (:func:`heldout_tables`) from the
+    held-out stage ``heldout`` (by default :func:`heldout_dir`), whose run
+    must have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
         run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
     if heldout is None:
         heldout = heldout_dir()
-    tables = read_summaries(run_dir, TABLES)
+    tables = read_summaries(run_dir, TABLES) | read_summaries(
+        rates_dir or run_dir, OBSERVED_TABLES
+    )
     heldout_run = Path(heldout).parents[1]
     check_same_fits(run_dir, heldout_run)
     plan = json.loads((heldout_run / "run.json").read_text())
@@ -263,7 +277,8 @@ RATE_HEADROOM = 1.08
 def draw_observed_rates(
     ax: Axes, rates: pd.DataFrame, summary: pd.DataFrame, kind: str
 ) -> None:
-    """One kind's observed events per second by the time since arrival, each
+    """One kind's observed events per second by the time since arrival (the
+    rows of axis ``"arrival"``; each point its cell's middle), each
     state of :data:`STATE_STYLES` in its style and the kind's color: each
     animal's rate thin over its cells with a rate and the mean over the
     animals that have one thick, at every cell where one does.
@@ -288,7 +303,11 @@ def draw_observed_rates(
     """
     color = KINDS[kind]
     for state, style in STATE_STYLES.items():
-        over = summary[(summary["kind"] == kind) & (summary["state"] == state)]
+        over = summary[
+            (summary["kind"] == kind)
+            & (summary["state"] == state)
+            & (summary["axis"] == "arrival")
+        ]
         over = over[np.isfinite(over["estimate"].to_numpy(dtype=float))]
         if over.empty:
             raise ValueError(f"No cell has a mean {state} {kind} rate to draw.")
@@ -296,6 +315,7 @@ def draw_observed_rates(
         drawn = rates[
             (rates["kind"] == kind)
             & (rates["state"] == state)
+            & (rates["axis"] == "arrival")
             & rates["cell"].isin(over["cell"])
             & np.isfinite(rates["rate"].to_numpy(dtype=float))
         ]
@@ -303,7 +323,7 @@ def draw_observed_rates(
         for animal, rows in drawn.groupby("animal"):
             rows = rows.sort_values("cell")
             ax.plot(
-                rows["time_since_arrival_s"],
+                rows["point"],
                 rows["rate"],
                 ls=style,
                 color=color,
@@ -312,24 +332,24 @@ def draw_observed_rates(
                 gid=f"{kind}|{state}|{animal}",
             )
         ax.plot(
-            over["time_since_arrival_s"],
+            over["point"],
             over["estimate"],
             ls=style,
             color=color,
             lw=MEAN_LW,
             gid=f"{kind}|{state}|mean",
         )
-    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
+    visit_time_axis(ax, "arrival")
     ax.set_ylabel("Events per second")
     set_title(ax, f"{kind} events")
 
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panels a and b (:data:`RATE_PANELS`) from the observed rates of the
-    run's counts, on one y axis from 0, the reward states named in panel b,
-    in its empty upper left."""
-    rates = observed_rates(tables["reward_effect_curves"])
-    summary = summarize_observed_rates(rates)
+    """Panels a and b (:data:`RATE_PANELS`) from the stored observed rates,
+    on one y axis from 0, the reward states named in panel b, in its empty
+    upper left."""
+    rates = tables["observed_rates"]
+    summary = tables[over_animals("observed_rates")]
     for panel, kind in RATE_PANELS.items():
         draw_observed_rates(axes[panel], rates, summary, kind)
     top = RATE_HEADROOM * max(
@@ -381,8 +401,7 @@ def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
         color=REFERENCE_COLOR,
         fontsize=SMALL_SIZE,
     )
-    log_time_axis(ax, 0.01, 3, [0.01, 0.1, 1], "Time until leaving (s)")
-    ax.invert_xaxis()
+    visit_time_axis(ax, "leaving")
     decade_ratio_axis(ax)
     set_title(ax, "Before leaving")
 
@@ -427,6 +446,15 @@ KIND_ORDER = ("SWR", "No SWR")
 and h's curves in the same order."""
 
 
+def history_time_axis(ax: Axes) -> None:
+    """The event history panels' linear time axis, from the past event's end
+    to :data:`HISTORY_END_S`."""
+    ax.set_xlim(0, HISTORY_END_S)
+    ax.set_xticks(np.arange(0, HISTORY_END_S + 1e-9, 0.25))
+    ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.set_xlabel(HISTORY_XLABEL)
+
+
 def draw_after(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
     """After a past event of the kind ``past``: the rate of each kind, its own
     model's history curve of the past kind (the same-kind curve of ``past``'s
@@ -441,7 +469,7 @@ def draw_after(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
             color,
             past_kind="same" if kind == past else "other",
         )
-    log_time_axis(ax, *HISTORY_TIME, HISTORY_XLABEL)
+    history_time_axis(ax)
     ratio_axis(ax, *HISTORY_RATIO)
     set_title(ax, f"After a {past} event")
 
@@ -462,7 +490,7 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
             KINDS[past],
             past_kind=past,
         )
-    log_time_axis(ax, *HISTORY_TIME, HISTORY_XLABEL)
+    history_time_axis(ax)
     ratio_axis(ax, *HISTORY_RATIO, NEXT_KIND_LABEL)
     set_title(ax, "Kind of the next event")
     name_kinds(ax, {past: f"After {past}" for past in KIND_ORDER}, 0.42, 0.98)
@@ -551,17 +579,29 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure04")
     )
+    parser.add_argument(
+        "--rates-dir",
+        type=Path,
+        default=None,
+        help="A folder whose summaries/ hold panels a and b's observed rates "
+        "(default: the run's own).",
+    )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
     heldout = heldout_dir()
-    fig = generate_figure(read_inputs(run_dir, heldout))
+    rates_dir = args.rates_dir or run_dir
+    fig = generate_figure(read_inputs(run_dir, heldout, rates_dir))
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure04", base_dir=args.output_dir)
     scores = heldout / "summary" / "scores.parquet"
     record = figure_record(run_dir, TABLES, produced_by(__file__))
+    record["rates"] = {
+        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
+        "tables": summaries_record(rates_dir, OBSERVED_TABLES),
+    }
     record["heldout"] = {
         "run": heldout.parents[1].name,
         "settings": heldout.name,

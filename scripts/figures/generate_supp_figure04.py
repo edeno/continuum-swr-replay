@@ -56,8 +56,9 @@ The summary panels follow:
         animal (``rate_series_panels.mark_support``); outside it the curve
         rests on the other animals, the time course and the penalty.
     c — the time course of a visit, from the model, by the time since arrival
-        (the axis from the mean curves' decades, not below 0.001), which was
-        Figure 4b.
+        (the ratio axis from the mean curves' decades, not below 0.001),
+        which was Figure 4b. Both panels' time axes are linear, 0 to 10 s
+        (the lead, 2026-12-02), the curves at their stored points joined.
     d — value, per SD of value over the visits (the value-only model,
         ``Q-value``).
     e — uncertainty, per SD of uncertainty over the visits (the model with
@@ -118,13 +119,13 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     figure_record,
     grid_figure,
     letter_panels,
-    log_time_axis,
     mark_support,
     over_animals,
     ratio_axis,
     read_summaries,
     set_title,
     values_over_animals,
+    visit_time_axis,
 )
 from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
 
@@ -275,7 +276,7 @@ def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     (``mark_support``: at least one event in each reward state, ``rew`` 1 and
     ``rew`` 0, in each animal at the point's cell)."""
     draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
-    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
+    visit_time_axis(ax, "arrival")
     decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
     mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
     set_title(ax, "Reward on this visit, model\n(rewarded over unrewarded)")
@@ -285,7 +286,7 @@ def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The arrival curve of each kind, on a decade axis from the mean curves
     (not below :data:`ARRIVAL_FLOOR`)."""
     draw_both_kinds(ax, tables, "clock_curves", "point", term=vr.ARRIVAL_TERM)
-    log_time_axis(ax, 0.1, 20, [0.1, 1, 10], "Time since arrival (s)")
+    visit_time_axis(ax, "arrival")
     decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
     set_title(ax, "Time course of a visit\n(model)")
 
