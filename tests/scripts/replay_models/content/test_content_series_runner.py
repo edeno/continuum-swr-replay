@@ -20,8 +20,8 @@ from scripts.replay_models.content import assess_content_series as assess_script
 from scripts.replay_models.content import fit_content_series as fit_script
 from scripts.replay_models.content import read_content_series as read_script
 from scripts.replay_models.rate import _rate_series_run as rs
-from tests.analysis.replay_models.content.content_tables import synthetic_sessions
 from tests.scripts.replay_models.rate.conftest import COMMIT, KEYS, write_register
+from tests.support._content_series_tables import synthetic_sessions
 
 
 @pytest.fixture(scope="module")

@@ -19,8 +19,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-
-from .content_tables import (
+from tests.support._content_series_tables import (
     draw_shares,
     event_arm_rows,
     port_experiences,

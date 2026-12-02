@@ -2227,7 +2227,3 @@ def fit_content_series(
         designs[record.unit_key] = fit.design
         records.append(record)
     return ContentSeriesFit(spec, kind, settings, designs, records, animal_fit)
-
-
-# Removed at the merge: content_series_simulation reads ``cs.rc.REFERENCE_ROLE``.
-from . import role_content as rc  # noqa: E402, F401

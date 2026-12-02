@@ -72,7 +72,6 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
 from . import content_series as cs
-from . import role_content as rc
 
 __all__ = [
     "CALIBRATION_EDGES",
@@ -364,7 +363,7 @@ def _row_sets(rows: pd.DataFrame) -> dict[str, np.ndarray]:
         "all": np.ones(len(rows), dtype=bool),
         "current": role == "current",
         "previous": role == "previous",
-        "other_leaf": role == rc.REFERENCE_ROLE,
+        "other_leaf": role == cs.REFERENCE_ROLE,
         "trunk": role == "trunk",
         "leaf": rows[cs.LEAF].to_numpy() == 1,
         "patch_switch_applies": rows[cs.PATCH_SWITCH_APPLIES].to_numpy() == 1,
@@ -447,7 +446,7 @@ def residual_axes(
             "role",
             "all",
             cs.ROLE_KEY in terms,
-            sf.category_cells(rows[cs.ROLE].to_numpy(), rc.ROLES),
+            sf.category_cells(rows[cs.ROLE].to_numpy(), cs.ROLES),
         ),
         _axis(
             on,
@@ -597,7 +596,7 @@ def residual_axes(
     )
     length = rows[cs.LEN].to_numpy(dtype=float)
     length_edges = np.asarray(LENGTH_EDGES)
-    for role in rc.ROLES:
+    for role in cs.ROLES:
         out.append(
             _axis(
                 on,
@@ -826,7 +825,7 @@ def dispersion(rows: pd.DataFrame) -> pd.DataFrame:
     groups = [("all", "all", np.ones(len(events), dtype=bool))]
     for j in range(edges.size - 1):
         groups.append(("len", f"[{edges[j]:g}, {edges[j + 1]:g})", length == j))
-    for role in rc.ROLES:
+    for role in cs.ROLES:
         groups.append(("top_role", role, events["top_role"].to_numpy() == role))
     out = []
     for by, cell, mine in groups:

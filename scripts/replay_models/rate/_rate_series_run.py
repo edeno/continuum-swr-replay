@@ -375,11 +375,7 @@ def _content_models() -> Mapping:
         content_series as cs,
     )
 
-    return {
-        **cs.MODELS,
-        **{m.name: m for m in cs.LENGTH_ADJUSTED.values()},
-        **{m.name: m for m in cs.PREVIOUS_EVENT_ADJUSTED.values()},
-    }
+    return cs.ALL_MODELS
 
 
 def _content_heldout() -> sc.HeldoutFamily:

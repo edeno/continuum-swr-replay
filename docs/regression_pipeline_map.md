@@ -590,7 +590,7 @@ Folds of whole trials, balanced by destination well, long stays cut into pieces.
 
 Log-likelihoods of the shared fitter and their derivatives on the eta scale.
 
-`Likelihood`, `Poisson`, `Bernoulli`, `Gaussian`, `GroupedSoftmax`, `mean`, `draw`
+`Likelihood`, `Poisson`, `Bernoulli`, `Gaussian`, `softmax_by_group`, `GroupedSoftmax`, `mean`, `draw`
 
 ### `src/continuum_swr_replay/analysis/regression/newton.py`
 
@@ -1500,7 +1500,7 @@ Quantify the non-local/SWR overlap sub-cases on real data.
 
 Read the stored fits of a content series run: the unit tables and the readings over units, without a new fit.
 
-`reading_tables`, `read_piece`, `summarize_piece`, `model_comparisons`, `main`
+`reading_tables`, `read_piece`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summarize_piece`, `model_comparisons`, `main`
 
 ### `scripts/replay_models/coupling/fit_swr_power_model.py`
 
@@ -1518,7 +1518,7 @@ Not a script: the run folder, the pieces and the response switch that the rate s
 
 Assess the stored fits of a rate series run: the held-out comparison and the goodness-of-fit checks.
 
-`heldout_settings`, `checks_piece`, `checks_summary_piece`, `main`
+`checks_piece`, `checks_summary_piece`, `main`
 
 ### `scripts/replay_models/rate/check_visit_covariate_collinearity.py`
 
@@ -1626,13 +1626,7 @@ How three content estimators agree, fit on one shared event set per session.
 
 Observed content shares over a visit's clocks: the model-free companion of the reward-effect curve.
 
-`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/role_content.py`
-
-Removed at the merge: ``content_series_checks`` imports this module.
-
-_No module-level public symbols._
+`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/session_fits.py`
 
