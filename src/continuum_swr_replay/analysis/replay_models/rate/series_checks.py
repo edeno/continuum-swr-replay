@@ -96,7 +96,7 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-from ..series_form import category_cells, grid_cells
+from ..series_form import N_QUANTILE_CELLS, category_cells, grid_cells
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -136,8 +136,6 @@ EXPECTED = "expected_count"
 #: The axis of the reward state of a bin (``visit_rate.STATES``).
 REWARD_STATE = "reward_state"
 
-#: The number of cells of a covariate with no grid (its visits' quantiles).
-N_QUANTILE_CELLS = 10
 
 #: The axis of whether a bin holds the end of an event: ``"none"``,
 #: ``"same_kind"`` (an event of the kind modeled), ``"other_kind"`` or

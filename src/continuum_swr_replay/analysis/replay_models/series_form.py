@@ -81,6 +81,7 @@ __all__ = [
     "no_value_reason",
     "NO_VALUE_REASONS",
     "NO_VISIT_SD",
+    "N_QUANTILE_CELLS",
     "NOT_IN_MODEL",
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
@@ -540,6 +541,10 @@ def cell_index(
 #: The 95 % band of a standardized residual of one cell (the checks of
 #: every family).
 RESIDUAL_BAND = 1.96
+
+#: The number of cells of a covariate with no grid in the checks (its
+#: quantiles).
+N_QUANTILE_CELLS = 10
 
 
 def grid_cells(

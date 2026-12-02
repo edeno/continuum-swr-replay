@@ -1,0 +1,398 @@
+"""The goodness-of-fit checks of the content series (``content_series_checks``).
+
+Hand cases for each formula; then outcomes drawn from the series' own model
+with one multinomial draw per event (the checks near their references), and
+planted violations, each seen by its own check.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_checks as cc,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+
+from .content_tables import softmax_shares, synthetic_sessions
+
+N_ARMS = 9
+
+# --- Hand cases ------------------------------------------------------------------------
+
+
+def test_the_clustered_ratio_is_the_sandwich_over_visits():
+    a = np.array([1.0, 3.0, 2.0, 6.0])
+    b = np.array([1.0, 1.0, 1.0, 1.0])
+    cluster = np.array([0, 0, 1, 1])
+    estimate, se, n = cc.clustered_ratio(a, b, cluster)
+    assert estimate == pytest.approx(3.0)
+    # A = (4, 8), B = (2, 2): A - R B = (-2, 2); sqrt(2 / 1 * 8) / 4 = 1
+    assert se == pytest.approx(1.0)
+    assert n == 2
+    assert np.isnan(cc.clustered_ratio(a, b, np.zeros(4))[1])
+
+
+def _frame(y, p, *, visits, roles=None, arms=None, wells=None, length=0.0):
+    """Hand rows: events of nine arms (or as many as ``y`` has per event)."""
+    y, p = np.asarray(y, float), np.asarray(p, float)
+    n_events, k = y.shape
+    arms = np.tile(np.arange(k) if arms is None else arms, n_events)
+    event = np.repeat(np.arange(n_events), k)
+    roles = np.tile(
+        ["current", "previous", *["other_leaf"] * (k - 2)] if roles is None else roles,
+        n_events,
+    )
+    well = np.repeat(np.zeros(n_events, int) if wells is None else wells, k)
+    return pd.DataFrame(
+        {
+            "animal": "a1",
+            "session_date": "20200101",
+            "epoch": "02_r1",
+            cs.UNIT: event + 1,
+            cs.VISIT: np.repeat(visits, k),
+            cs.ARM: arms,
+            cs.ROLE: roles,
+            cs.RESPONSE: y.ravel(),
+            cc.PREDICTED: p.ravel(),
+            cc.RESIDUAL: (y - p).ravel(),
+            cc.EVENT: event,
+            cc.VISIT_KEY: np.repeat(visits, k),
+            cc.WELL: well,
+            cs.LEN: length,
+            cs.ARRIVAL: np.repeat(np.arange(n_events, dtype=float), k),
+        }
+    )
+
+
+def test_a_cell_gives_means_difference_and_the_visit_clustered_se():
+    y = [[1, 0], [1, 0], [0, 1], [1, 0]]
+    p = [[0.5, 0.5]] * 4
+    rows = _frame(y, p, visits=[0, 0, 1, 1], arms=[0, 1])
+    applies = np.ones(len(rows), bool)
+    codes = (rows[cs.ARM] == 0).astype(int).to_numpy() - 1  # arm 0 in cell 0
+    axis = cc.CellAxis("arm0", "all", False, applies, codes, [("a", 0, 1, 0.5)])
+    (row,) = cc.cell_differences(rows, [axis]).itertuples()
+    # arm 0 rows: y = 1, 1, 0, 1; r = .5, .5, -.5, .5; D = 0.25
+    assert (row.observed, row.predicted, row.difference) == (0.75, 0.5, 0.25)
+    # S_v = (1, 0), n_v = (2, 2): S - n D = (.5, -.5); sqrt(2 * .5) / 4
+    assert row.se == pytest.approx(0.25)
+    assert row.standardized == pytest.approx(1.0)
+    assert (row.n_rows, row.n_events, row.n_visits) == (4, 4, 2)
+    assert row.rows_in_no_cell == 4  # the arm 1 rows
+
+
+def test_a_cell_without_rows_or_with_one_visit_says_why():
+    rows = _frame([[1, 0]], [[0.5, 0.5]], visits=[0], arms=[0, 1])
+    applies = np.ones(2, bool)
+    labels = [("x", 0, 1, 0), ("y", 1, 2, 1)]
+    axis = cc.CellAxis("a", "all", True, applies, np.array([0, 0]), labels)
+    table = cc.cell_differences(rows, [axis])
+    assert table["why_no_value"].tolist() == [
+        "fewer than two visits",
+        "no row in the cell",
+    ]
+    assert table["n_rows"].tolist() == [2, 0]
+
+
+def test_calibration_puts_rows_in_cells_of_p_and_weights_the_gap():
+    y = [[1, 0, 0], [0, 1, 0], [1, 0, 0], [0, 0, 1]]
+    p = [[0.7, 0.2, 0.1]] * 4
+    rows = _frame(y, p, visits=[0, 1, 2, 3], arms=[0, 1, 2])
+    table, summary = cc.calibration(rows)
+    by = table.set_index("cell")
+    assert by.loc["10", "n_rows"] == 4  # p = 0.7: [0.7, 0.8)
+    assert by.loc["10", "observed"] == pytest.approx(0.5)
+    # gaps: 0.5 - 0.7 at 0.7 (4 rows), 0.25 - 0.2 (4), 0.25 - 0.1 (4)
+    assert summary["weighted_mean_absolute_gap"] == pytest.approx(
+        (0.2 + 0.05 + 0.15) / 3
+    )
+    assert summary["n_rows"] == 12
+
+
+def test_the_pearson_statistic_of_a_one_hot_event_is_one_over_p_less_one():
+    p = np.array([[0.5, 0.25, 0.25]])
+    rows = _frame([[0, 1, 0]], p, visits=[0], arms=[0, 1, 2])
+    table = cc.dispersion(rows).set_index(["by", "cell"])
+    # (1 - .25)^2 / .25 + .5 + .25 = 3 = 1 / p_k - 1; expected K - 1 = 2
+    assert table.loc[("all", "all"), "mean_pearson"] == pytest.approx(3.0)
+    assert table.loc[("all", "all"), "ratio"] == pytest.approx(1.5)
+    assert table.loc[("top_role", "current"), "n_events"] == 1
+
+
+def test_the_one_draw_expectation_of_the_pearson_statistic_by_simulation():
+    """E[X] = K - 1 for one draw, (K - 1) / n for n draws; one-hot events
+    whose probabilities vary about p still give K - 1 (the bound)."""
+    rng = np.random.default_rng(0)
+    n_events = 20_000
+    p = rng.dirichlet(np.full(N_ARMS, 2.0), n_events)
+    one = np.array([rng.multinomial(1, q) for q in p])
+    ten = np.array([rng.multinomial(10, q) for q in p]) / 10
+    spread = np.array([rng.multinomial(1, rng.dirichlet(3 * q)) for q in p])
+    for y, expected in ((one, 8.0), (ten, 0.8), (spread, 8.0)):
+        x = np.sum((y - p) ** 2 / p, axis=1)
+        assert x.mean() == pytest.approx(expected, rel=0.03)
+
+
+def test_event_dependence_pairs_successive_events_and_a_cross_visit_reference():
+    # visit 0: events 0, 1 (in order); visit 1: event 2; one session, one well
+    y = [[1, 0], [1, 0], [0, 1]]
+    p = [[0.5, 0.5]] * 3
+    rows = _frame(y, p, visits=[0, 0, 1], arms=[0, 1])
+    table = cc.event_dependence(rows).set_index("lag")
+    # r = (.5, -.5), (.5, -.5), (-.5, .5)
+    assert table.loc[1, "n_pairs"] == 1
+    assert table.loc[1, "inner_product"] == pytest.approx(0.5)
+    # cross-visit ordered pairs: (0, 2), (1, 2) and back: each -0.5
+    assert table.loc[1, "n_reference_pairs"] == 4
+    assert table.loc[1, "reference"] == pytest.approx(-0.5)
+    assert table.loc[1, "excess"] == pytest.approx(1.0)
+    assert table.loc[1, "same_top"] == 1.0
+    assert table.loc[1, "same_top_one_draw"] == pytest.approx(0.5)
+    assert table.loc[1, "same_top_reference"] == 0.0
+    assert table.loc[2, "why_no_value"] == "no pair at this lag"
+
+
+def test_the_pairs_of_arms_take_their_relation_on_the_track():
+    assert cc.pair_class(0, 1) == "same_patch_leaves"
+    assert cc.pair_class(2, 7) == "leaf_own_trunk"
+    assert cc.pair_class(6, 8) == "trunk_trunk"
+    assert cc.pair_class(0, 7) == "different_patches"
+    assert cc.pair_class(1, 3) == "different_patches"
+
+
+def test_one_hot_events_of_every_arm_at_uniform_p_have_no_arm_excess():
+    """Nine events, one on each arm, at p = 1/9: the observed second moment
+    is diag(p) - p p' exactly, so the excess is zero for every pair."""
+    y = np.eye(N_ARMS)
+    p = np.full((N_ARMS, N_ARMS), 1 / N_ARMS)
+    rows = _frame(y, p, visits=np.arange(N_ARMS))
+    pairs, classes = cc.arm_dependence(rows)
+    assert len(pairs) == 36
+    assert np.allclose(pairs["implied"], -1 / 8)
+    assert np.allclose(pairs["excess"], 0.0, atol=1e-12)
+    assert classes.set_index("pair_class")["n_pairs"].to_dict() == {
+        "same_patch_leaves": 3,
+        "leaf_own_trunk": 6,
+        "trunk_trunk": 3,
+        "different_patches": 24,
+    }
+
+
+# --- Simulated units ----------------------------------------------------------------------
+
+#: Arm effects, role levels and the reward slope of the drawn model.
+ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
+SETTINGS = vr.VisitRateSettings(fit_by="animal")
+#: An arm adjacent to each arm on the track: a leaf's own trunk; a trunk's
+#: first leaf.
+ADJACENT = np.array([6, 6, 7, 7, 8, 8, 0, 2, 4])
+
+
+@pytest.fixture(scope="module")
+def unit_rows() -> pd.DataFrame:
+    keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
+    table, pe, visits = synthetic_sessions(keys, n_visits=150, swr_share=0.0, seed=3)
+    cohort = cs.content_rows(table, pe, visits)
+    return pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
+
+
+def _eta(rows: pd.DataFrame) -> np.ndarray:
+    role = rows[cs.ROLE].to_numpy()
+    return (
+        ARM_EFFECTS[rows[cs.ARM].to_numpy()]
+        + 0.8 * (role == "current")
+        + 0.4 * (role == "previous")
+        + 0.5 * rows[cs.REW_X_CUR].to_numpy()
+    )
+
+
+def _one_hot(p: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    k = np.minimum((rng.random(len(p))[:, None] > np.cumsum(p, axis=1)).sum(1), 8)
+    return np.eye(N_ARMS)[k]
+
+
+def _visit_codes(rows: pd.DataFrame) -> np.ndarray:
+    keys = rows[["session_date", "epoch", cs.VISIT]]
+    return pd.MultiIndex.from_frame(keys).factorize()[0]
+
+
+def _avoiding(rows: pd.DataFrame, p: np.ndarray, rng) -> np.ndarray:
+    """One draw per event, the arm of the visit's previous event made
+    ``exp(-3)`` times less likely."""
+    first = rows.iloc[::N_ARMS]
+    visit = _visit_codes(rows)[::N_ARMS]
+    order = np.lexsort((first[cs.ARRIVAL].to_numpy(), visit))
+    y = np.zeros(p.shape)
+    last_visit, last_arm = -1, -1
+    for e in order:
+        log_p = np.log(p[e])
+        if visit[e] == last_visit:
+            log_p[last_arm] -= 3.0
+        q = np.exp(log_p - log_p.max())
+        last_arm = int(rng.choice(N_ARMS, p=q / q.sum()))
+        last_visit = visit[e]
+        y[e, last_arm] = 1.0
+    return y
+
+
+def _checks(rows, how="one", *, seed=1, model="C5", value_slope=0.0):
+    """Draw the shares of ``rows`` (one draw per event, or a planted
+    violation), fit ``model`` and return its checks."""
+    rng = np.random.default_rng(seed)
+    eta = _eta(rows) + value_slope * cs.within_event_deviation(rows, cs.VALUE_ARM)
+    if how == "visit":
+        deviation = rng.normal(0.0, 1.0, (_visit_codes(rows).max() + 1, N_ARMS))
+        eta = eta + deviation[_visit_codes(rows), rows[cs.ARM].to_numpy()]
+    p = softmax_shares(rows, eta).reshape(-1, N_ARMS)
+    if how == "many":
+        y = np.array([rng.multinomial(50, q) for q in p]) / 50
+    elif how == "spread_probabilities":
+        y = _one_hot(np.array([rng.dirichlet(3.0 * q) for q in p]), rng)
+    elif how == "avoid":
+        y = _avoiding(rows, p, rng)
+    elif how == "adjacent":
+        y = _one_hot(p, rng)
+        top = y.argmax(axis=1)
+        y = 0.6 * y
+        y[np.arange(len(y)), ADJACENT[top]] += 0.4
+    else:
+        y = _one_hot(p, rng)
+    sessions = cs.rc.session_rows(rows.assign(**{cs.RESPONSE: y.ravel()}))
+    fit = cs.fit_content_series(
+        sessions, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    assert fit.records[0].status == "converged"
+    return cc.content_checks(fit, sessions)
+
+
+def _ratio(checks) -> float:
+    table = checks.dispersion
+    return float(table.loc[table["by"] == "all", "ratio"].iloc[0])
+
+
+def _arm_z(checks) -> dict:
+    return checks.arm_classes.set_index("pair_class")["standardized"].to_dict()
+
+
+#: A cell's standardized difference is read where it has this many visits
+#: (below it the clustered standard error is too small: 14 % of the cells
+#: with 2 to 19 visits were beyond 1.96 in eight data sets).
+MIN_VISITS = 20
+#: The tolerance on the share of cells beyond the band (nominal 0.05).
+CELL_TOLERANCE = 0.03
+#: Beyond this many standard errors a dependence excess is read as there.
+DETECTED = 3.5
+
+
+def test_the_fitted_rows_are_the_fits_rows_and_p_sums_to_one(unit_rows):
+    rng = np.random.default_rng(0)
+    p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
+    rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
+    sessions = cs.rc.session_rows(rows)
+    fit = cs.fit_content_series(
+        sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    (frame,) = cc.fitted_rows(fit, sessions).values()
+    assert len(frame) == fit.records[0].n_rows
+    sums = frame.groupby(cc.EVENT)[cc.PREDICTED].sum()
+    assert np.allclose(sums, 1.0)
+    key = next(iter(sessions))
+    short = dict(sessions)
+    short[key] = sessions[key].iloc[N_ARMS:]  # one event fewer
+    with pytest.raises(ValueError, match="not the one fitted"):
+        cc.fitted_rows(fit, short)
+
+
+def test_one_draw_per_event_keeps_every_check_at_its_reference(unit_rows):
+    """Four data sets of the model's own form: the cells beyond 1.96 at the
+    nominal rate, the dispersion ratio about 1, the excesses about 0."""
+    cells, ratios, event_z, arm_z = [], [], [], []
+    for seed in range(4):
+        checks = _checks(unit_rows, seed=seed)
+        cells.append(checks.cells)
+        ratios.append(_ratio(checks))
+        event_z += checks.event_dependence["standardized"].tolist()
+        arm_z += list(_arm_z(checks).values())
+    table = pd.concat(cells)
+    read = table[table["n_visits"] >= MIN_VISITS]
+    beyond = (read["standardized"].abs() > cc.sf.RESIDUAL_BAND).mean()
+    assert beyond <= 0.05 + CELL_TOLERANCE, beyond
+    assert len(read) > 400
+    assert np.allclose(ratios, 1.0, atol=0.05), ratios
+    assert np.max(np.abs(event_z)) < DETECTED, event_z
+    assert abs(np.mean(event_z)) < 1.0
+    assert np.max(np.abs(arm_z)) < DETECTED, arm_z
+
+
+def test_many_draws_per_event_show_in_the_dispersion_only(unit_rows):
+    checks = _checks(unit_rows, "many")
+    assert _ratio(checks) < 0.05  # about 1 / 50
+    assert checks.event_dependence["standardized"].abs().max() < DETECTED
+    assert max(abs(z) for z in _arm_z(checks).values()) < DETECTED
+
+
+def test_one_hot_events_with_spread_probabilities_stay_at_a_ratio_of_one(unit_rows):
+    """Each event one-hot about probabilities drawn from a Dirichlet about p
+    (the calibrated noise's one-draw part with extra spread): a share in
+    [0, 1] with the right mean cannot vary more than one draw."""
+    checks = _checks(unit_rows, "spread_probabilities")
+    assert _ratio(checks) == pytest.approx(1.0, abs=0.06)
+    assert checks.event_dependence["standardized"].abs().max() < DETECTED
+
+
+def test_a_visit_level_deviation_shows_as_events_that_repeat(unit_rows):
+    checks = _checks(unit_rows, "visit")
+    # the cells' standard error is clustered by visit: still about nominal
+    read = checks.cells[checks.cells["n_visits"] >= MIN_VISITS]
+    beyond = (read["standardized"].abs() > cc.sf.RESIDUAL_BAND).mean()
+    assert beyond <= 0.05 + 2 * CELL_TOLERANCE, beyond
+    lag = checks.event_dependence.set_index("lag")
+    assert lag.loc[1, "standardized"] > DETECTED
+    assert lag.loc[1, "same_top"] > lag.loc[1, "same_top_reference"]
+    assert _ratio(checks) == pytest.approx(1.0, abs=0.06)
+    assert max(abs(z) for z in _arm_z(checks).values()) < DETECTED
+
+
+def test_events_that_avoid_the_previous_arm_show_a_negative_excess(unit_rows):
+    checks = _checks(unit_rows, "avoid")
+    lag = checks.event_dependence.set_index("lag")
+    assert lag.loc[1, "standardized"] < -DETECTED
+    assert lag.loc[1, "same_top"] < lag.loc[1, "same_top_reference"]
+    assert abs(lag.loc[3, "standardized"]) < DETECTED  # only the next event
+    assert max(abs(z) for z in _arm_z(checks).values()) < DETECTED
+
+
+def test_content_spread_onto_the_adjacent_arm_shows_between_those_arms(unit_rows):
+    checks = _checks(unit_rows, "adjacent")
+    classes = checks.arm_classes.set_index("pair_class")
+    assert classes.loc["leaf_own_trunk", "mean_excess"] > 0.3
+    assert classes.loc["leaf_own_trunk", "standardized"] > DETECTED
+    others = classes.drop(index="leaf_own_trunk")["mean_excess"]
+    assert (others < 0).all()  # read against each other (function docstring)
+    assert checks.event_dependence["standardized"].abs().max() < DETECTED
+
+
+def test_a_missing_value_slope_shows_on_the_value_axis_only_without_its_term(
+    unit_rows,
+):
+    axis = f"{cs.VALUE_ARM}_within_event"
+
+    def value_cells(model):
+        checks = _checks(unit_rows, model=model, value_slope=-6.0)
+        cells = checks.cells
+        return cells[(cells["axis"] == axis) & (cells["n_rows"] > 0)]
+
+    without = value_cells("C5")
+    assert not without["in_model"].any()
+    assert without["standardized"].abs().max() > DETECTED
+    # high value, represented less: the lowest decile above its prediction,
+    # the upper half below
+    assert without["standardized"].iloc[0] > DETECTED
+    assert (without["difference"].iloc[5:10] < 0).all()
+    with_term = value_cells("Q-value")
+    assert with_term["in_model"].all()
+    assert with_term["standardized"].abs().max() < cc.sf.RESIDUAL_BAND + 1.0
