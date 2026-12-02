@@ -57,6 +57,14 @@ uniform: the Bernoulli count is the Poisson count capped at 1 where the
 rates agree). Without an own history no row waits for another, and the
 quantiles are taken at once.
 
+Measured on a synthetic day of 2.4 million rows (4 epochs of 200 visits of
+6 s, 2,400 events) with the default own history, ``every_effect``, on CPU
+(2026-12-02): 128 cells in one thread took 110 s (2.8 million cell-rows per
+s, peak memory 8.0 GB); 500 cells in 4 threads of 128 cells took 108 s
+(11.1 million cell-rows per s, peak memory 28.5 GB). A chunk holds its
+rows' log rates and uniforms in float64 (2.5 GB each for 128 cells), so the
+memory grows with ``cell_chunk`` times ``n_threads``.
+
 THE RANDOM STREAMS are keyed by the data set's seed, the recording day, the
 cell's id and a purpose (the cell's rates, its base, each planted response,
 its spikes), never by the scenario: two scenarios that plant the same term

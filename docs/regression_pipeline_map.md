@@ -1706,6 +1706,12 @@ The mPFC series: one Poisson model per cell and recording day, one model for eac
 
 `kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
+
+A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
+
+`OwnHistoryShape`, `Nuisance`, `PlantedResponse`, `Scenario`, `spike_uniforms`, `ResponseCells`, `PlantedDay`, `plant_day`, `log_rate_without_history`, `poisson_quantile`, `own_history_lags`, `forward_counts`, `SimulatedDay`, `draw_response`, `TruthTables`, `truth_table`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
 
 Content-weighted rates: the observed event rate split by what the events represent.
