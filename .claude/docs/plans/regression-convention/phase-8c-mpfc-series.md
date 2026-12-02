@@ -26,6 +26,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 
 | M8 | A thing to establish: the non-local events predict mPFC activity better than the SWR events of the LFP | 2026-12-02 08:36: "one thing we want to establish is that using the non-local events as opposed to the swr (from lfp) events is a better predictor" |
 
+| M9 | How M8 is tested. The headline is the rival comparison on held-out visits of Q-event (one kernel on the non-local events) against Q-lfp (one kernel on the LFP's SWRs), same rows and base. Beside it, the three sources of a gain: events the LFP misses (Q-control against Q-lfp), events only the LFP has (Q-lfp-only against Q-kinds), and timing on the shared events, by a new model Q-lfp-start (Q-kinds with each SWR-overlapping non-local event aligned to the start of its own ripple). A simulated scenario plants the response on the LFP's SWRs only, where the comparison must favor Q-lfp | 2026-12-02 08:39: "ok" (to: "1. Q-event against Q-lfp as the headline, with the three sources reported beside it. 2. Add Q-lfp-start to the table.") |
+
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
 `sleeps_runs_noPrePostTrialTimes raw data valid times` (`data_loaders/spikes.py`, `PFC_SORTING_RESTRICTION`):
@@ -86,6 +88,7 @@ day (M3); each cell keeps its own coefficients. A simple coefficient that is rea
 | `E_nonlocal`, `E_swr`, `E_noswr` | the rate and content events: all, with an SWR, without one (M1) |
 | `E_lfp` | every SWR of the LFP detector that starts in a well visit while the animal is still, at its own start (M1, R1) |
 | `E_lfp_only` | the SWRs of `E_lfp` that overlap no non-local event |
+| `E_swr@lfp` | the events of `E_swr`, each at the start of its own ripple (its matched SWR) |
 | `E_x:m` | the same kernel weighted by a centered property `m` of each event |
 | `cur`, `len`, `rew` (as a weight) | the event's share of content on the current arm; its log duration; reward on this visit at its start |
 | `own_spikes` | the cell's own spikes before the bin (lags to about 150 ms) |
@@ -110,6 +113,7 @@ gam(n_spikes ~ <terms>, family = poisson)      # per cell and day
 | Q-lfp | question | base | `s(lag, by = E_lfp)` | The comparison: only the SWRs the LFP detects (M1) |
 | Q-control | question | Q-lfp | `s(lag, by = E_noswr)` | The control: a No SWR event with every LFP SWR in the model (M1) |
 | Q-lfp-only | question | Q-kinds | `s(lag, by = E_lfp_only)` | Does an SWR with no non-local event change activity? |
+| Q-lfp-start | question | base | `s(lag, by = E_swr@lfp) + s(lag, by = E_noswr)` | Is the non-local event's start a better alignment than its ripple's start? (M9; compared with Q-kinds) |
 | Q-content | question | Q-kinds | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur)` | Does the response depend on whether the event represents the current arm? (M5) |
 | Q-length | question | Q-kinds | `s(lag, by = E_swr:len) + s(lag, by = E_noswr:len)` | Does it depend on the event's length? (M5) |
 | Q-reward | question | Q-kinds | `s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | Does it depend on reward on this visit? (M5) |
@@ -119,8 +123,9 @@ Every question model and the joint model are fitted on two bases (M4, M6): `sess
 base (B6). Q-kinds is fitted once more on B5 (the visit terms without the own history).
 
 Comparisons on held-out data (the shared harness, blocks of 5 visits): each base step; Q-event against its
-base; Q-kinds against Q-event; Q-control against Q-lfp (the gain of the No SWR kernel with the LFP's SWRs in
-the model); Q-kinds against Q-lfp as rivals; each "depends on" term alone and with every other term.
+base; Q-kinds against Q-event; the headline of M8, Q-event against Q-lfp as rivals (one kernel each); its three
+sources (M9): Q-control against Q-lfp, Q-lfp-only against Q-kinds, Q-kinds against Q-lfp-start; Q-kinds
+against Q-lfp as a second rival reading; each "depends on" term alone and with every other term.
 
 No model holds two kernels on the same events: Q-control's two sets are disjoint by definition, and the joint
 model's three sets are disjoint.
