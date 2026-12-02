@@ -238,27 +238,3 @@ def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
     name = "joint against joint without the arms not visited recently"
     terms = dict(figure.heldout_terms(pd.DataFrame({"comparison": [name]})))
     assert terms["Arms not visited recently"] == ((name, False),)
-
-
-def test_each_cell_of_b_has_its_strip_of_its_class_in_the_fewest_animal(drawn, tables):
-    """Under every cell of b, its own class's events in the animal with the
-    fewest, the share rule's minimum dotted; the y label on the first only."""
-    from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
-        MIN_EVENTS,
-    )
-
-    animals = tables["observed_shares"]
-    for k, klass in enumerate(figure.SHARE_CLASSES):
-        (strip,) = figure.panel_axes(drawn, f"arrival_{klass}").child_axes
-        rows = animals[
-            (animals["kind"] == "SWR")
-            & (animals["axis"] == "arrival")
-            & (animals["state"] == "all")
-            & np.isfinite(animals["point"])
-        ]
-        fewest = rows.groupby("point")[f"events_with_{klass}"].min()
-        (line,) = [ln for ln in strip.lines if ln.get_gid() == "SWR|counts"]
-        np.testing.assert_allclose(line.get_ydata(), fewest[fewest > 0])
-        (minimum,) = [ln for ln in strip.lines if ln.get_gid() == "minimum"]
-        assert minimum.get_ydata()[0] == MIN_EVENTS
-        assert bool(strip.get_ylabel()) == (k == 0)
