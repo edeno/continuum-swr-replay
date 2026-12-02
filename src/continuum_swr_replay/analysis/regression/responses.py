@@ -805,7 +805,11 @@ class _Chunk:
         del Y
         self.Z = _padded(owner.own(indices), repeat, n_pad)
         if owner.Q_own is not None:
-            self.Z = self.Z @ owner.Q_own
+            # one response at a time: one product of all of a chunk's rows by
+            # Q (64 responses of 3,000,000 rows) found no GPU matrix-product
+            # configuration ("No valid config found")
+            Q = jnp.asarray(owner.Q_own)
+            self.Z = jax.lax.map(lambda z: z @ Q, self.Z)
 
     @property
     def nbytes(self) -> int:

@@ -249,6 +249,27 @@ def test_kept_chunks_give_the_numbers_of_chunks_made_again(keep):
         assert n_made >= n_chunks * n_evaluations
 
 
+def test_a_chunks_own_blocks_are_rotated_into_the_penalties_eigenbasis():
+    X, Y, offset, blocks, Z = _day(25, n_rows=1100, n_responses=5)
+
+    @in_float64
+    def chunk_Z():
+        prepared = responses._Responses(
+            Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 3, 256, True
+        )
+        chunks, size = prepared.chunks(np.arange(5))
+        out = [np.asarray(prepared.chunk_of(c, size).Z) for c in chunks]
+        return out, prepared.Q_own, prepared.n_rows
+
+    out, Q, n = chunk_Z()
+    rotated = Z @ Q
+    np.testing.assert_allclose(out[0][:, :n], rotated[:3], rtol=0, atol=1e-14)
+    # the last chunk is filled with copies of its first response, the padded
+    # rows are zero
+    np.testing.assert_allclose(out[1][:, :n], rotated[[3, 4, 3]], rtol=0, atol=1e-14)
+    assert not out[1][:, n:].any()
+
+
 def test_an_own_block_on_the_device_is_taken_as_it_is():
     X, Y, offset, blocks, Z = _day(17, n_responses=3)
     rho = np.array([2.0, 3.0, 1.0])
