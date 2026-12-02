@@ -22,6 +22,26 @@ from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 COHORTS = "cohorts"
 """The folder of a run that holds the cohort rows."""
 
+NO_STRETCH = "no stretch of consecutive visits meets the criteria"
+"""How ``content_covariate_diagram.choose_content_stretch``'s message for no
+qualifying stretch starts (it raises a plain ``ValueError``)."""
+
+
+class NoStretchError(ValueError):
+    """No stretch of visits meets the content diagram's criteria."""
+
+
+def _choose_content_stretch(*args) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """``content_covariate_diagram.choose_content_stretch``, with its "no
+    stretch qualifies" error raised as :class:`NoStretchError`; any other
+    error is raised as it is."""
+    try:
+        return ccd.choose_content_stretch(*args)
+    except ValueError as error:
+        if str(error).startswith(NO_STRETCH):
+            raise NoStretchError(str(error)) from error
+        raise
+
 
 def _cohort(run_dir: Path, animal: str, kind: str) -> Path:
     return Path(run_dir) / COHORTS / f"{animal}__{kind}.pkl"
@@ -90,7 +110,8 @@ def read_content_stretch(
     on the visits of the run's cohort rows (``visit_table``) and the content
     rows ``rows_of`` gives (None for a session without events): first every
     session of ``animal``, then the other animals' sessions, each in order.
-    With no candidate in either, the relaxations of
+    With no candidate in either (:class:`NoStretchError`; any other error is
+    raised), the relaxations of
     ``content_covariate_diagram.RELAXATIONS`` are added one at a time, in
     order, and the search made again.
 
@@ -154,10 +175,10 @@ def read_content_stretch(
             if not visits:
                 continue
             try:
-                window, candidates = ccd.choose_content_stretch(
+                window, candidates = _choose_content_stretch(
                     pd.concat(visits), pd.concat(events), pd.concat(history), settings
                 )
-            except ValueError:
+            except NoStretchError:
                 continue
             key = tuple(str(window.iloc[0][k]) for k in diagram.SESSION_KEY)
             swr, no_swr = cohort(key[0])
