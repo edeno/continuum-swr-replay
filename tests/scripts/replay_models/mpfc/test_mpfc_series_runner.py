@@ -561,7 +561,7 @@ def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
 
 
 def _tag(run, *options):
-    parsed = assess_script.stage_parser().parse_args(
+    parsed = rs.command_parser("", assess_script.STAGES).parse_args(
         ["heldout", "--run-dir", str(run), *options]
     )
     return rs.heldout_settings(parsed, "mpfc")[2]
@@ -718,7 +718,9 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
         assert words[script].endswith("mpfc/assess_mpfc_series.py")
         # the mPFC script takes every option the launcher passes, and its
         # stage sets the device from them (start_stage -> setup_device)
-        parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
+        parsed = rs.command_parser("", assess_script.STAGES).parse_args(
+            words[script + 1 :]
+        )
         assert (parsed.stage, parsed.device, parsed.gpu) == ("heldout", "gpu", card)
         assert rs.heldout_settings(parsed, "mpfc")[2] == tag
     # the workers share the stage's pieces, one per day and fold, so each
@@ -734,8 +736,8 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     assert "--penalties" not in plain[0]
     words = shlex.split(plain[0].split(" > ")[0])
     script = next(i for i, w in enumerate(words) if w.endswith(".py"))
-    parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
-    assert parsed.penalties == cmp.HELDOUT.penalties == "reml"
+    parsed = rs.command_parser("", assess_script.STAGES).parse_args(words[script + 1 :])
+    assert parsed.penalties == cmp.HeldoutSettings().penalties == "reml"
     # under "held" the launcher's tag holds the full-fit pieces too
     held = launch.parser().parse_args([*argv, "--penalties", "held", *HELDOUT])
     held_tag = launch.stage_tag(held, "mpfc", "heldout")

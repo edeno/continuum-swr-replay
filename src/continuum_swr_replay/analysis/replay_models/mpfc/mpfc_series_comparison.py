@@ -40,8 +40,9 @@ rows and are applied unchanged to the held-out rows
 slope's scale (the base's ``Design``), and a weighted kernel's centering
 constant, the mean of the weight over the set's events that reach a kept
 training row. The curves' log penalties are chosen again by REML on the
-fold's training rows (``penalties="reml"``, this series' default,
-:data:`HELDOUT`, the project lead's decision M19), with the fit's settings
+fold's training rows (``penalties="reml"``, the default of
+``series_comparison.HeldoutSettings``, the project lead's decision M19 for
+this series and C13 for every series), with the fit's settings
 (``fit_settings``: the choice, each cell its own log penalties or the day's
 pooled ones, the search and its finish): the fold's fit takes nothing from
 the full-day fit, which has seen the held-out rows. Each cell's search starts
@@ -51,8 +52,8 @@ every fold. The earlier start at the full fit's log penalties carried the
 full fit's choice into the fold: the interleaved iteration does not move a
 block in its penalty's null space, so a kernel the full fit shrank flat
 stayed flat in every fold (the assessment review of 2026-12-02, F1). Or the
-log penalties are held at the values the full-day fit chose (``"held"``, the
-rate and content series' default: each cell at its own; one fit at fixed
+log penalties are held at the values the full-day fit chose (``"held"``:
+each cell at its own; one fit at fixed
 penalties per fold and model, with the full fit's choice and search). Under
 ``"held"`` the full fit has seen the held-out rows, so the stiffness is not
 held out, and with each cell's own smoothness the leak gives a positive gain
@@ -170,7 +171,6 @@ __all__ = [
     "comparison_table",
     "compared_models",
     "day_folds",
-    "HELDOUT",
     "day_gains",
     "fold_boundary_counts",
     "gain_summary",
@@ -344,10 +344,6 @@ _TABLE = _comparisons()
 #: log likelihood less the second's).
 COMPARISONS: tuple[Comparison, ...] = tuple(c for c, _, _ in _TABLE)
 
-#: This series' held-out settings when none are given: the shared folds, and
-#: each fold's log penalties chosen again on its training rows (M19).
-HELDOUT = HeldoutSettings(penalties="reml")
-
 #: Each comparison's name -> its role in the reading (``"base step"``,
 #: ``"alone"``, ``"headline rival"``, ``"source: ..."``, ``"two kinds against
 #: one kernel"``, ``"second rival"``, ``"depends on, alone"``, ``"with every
@@ -416,7 +412,7 @@ def day_folds(
     -------
     np.ndarray of int, shape (n_rows,)
     """
-    heldout = heldout or HELDOUT
+    heldout = heldout or HeldoutSettings()
     _, epoch = mr.epoch_codes(rows)
     out = np.empty(len(rows), dtype=np.int64)
     for i in range(int(epoch.max()) + 1 if len(rows) else 0):
@@ -732,7 +728,7 @@ def heldout_scores(
     settings : VisitRateSettings, optional
         The fit's settings (the defaults when None).
     heldout : HeldoutSettings, optional
-        :data:`HELDOUT` when None.
+        ``HeldoutSettings()`` when None (``"reml"`` penalties).
     full_fits : mapping of str to DayFit, optional
         Under ``"held"`` penalties: each model's fit of the whole day
         (``mpfc_series.fit_day``, REML), by model name, the penalties a fold
@@ -777,7 +773,7 @@ def heldout_scores(
     ValueError
         If ``folds`` names a fold outside ``0 .. n_folds - 1``.
     """
-    heldout = heldout or HELDOUT
+    heldout = heldout or HeldoutSettings()
     scored_folds = range(heldout.n_folds) if folds is None else sorted(set(folds))
     outside = [k for k in scored_folds if not 0 <= k < heldout.n_folds]
     if outside:

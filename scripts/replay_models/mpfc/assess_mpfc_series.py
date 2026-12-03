@@ -9,7 +9,7 @@ Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``):
   (``mpfc_series_comparison.heldout_scores`` on the day's stored rows and
   counts), with the settings ``--n-folds`` (default 5), ``--block-visits``
   (default 5 visits; ``none`` for one part of each epoch per fold),
-  ``--penalties`` (``reml``, this series' default, or ``held``) and ``--models`` (default:
+  ``--penalties`` (``reml``, the shared default, or ``held``) and ``--models`` (default:
   every model a gain of ``mpfc_series_comparison.COMPARISONS`` reads). Under
   ``reml`` each fold chooses its penalties on its training rows with the
   plan's choice and search, and takes nothing from a full-day fit: no stored
@@ -56,7 +56,6 @@ Usage::
 
 from __future__ import annotations
 
-import argparse
 import collections
 import dataclasses
 import sys
@@ -415,15 +414,6 @@ WORK = {
     "checks": checks_piece,
     "checks_summary": checks_summary_piece,
 }
-
-
-def stage_parser() -> argparse.ArgumentParser:
-    """The stages' options: the shared held-out settings, with this series'
-    default for the folds' penalties (``mpfc_series_comparison.HELDOUT``)."""
-    parser = rs.stage_parser(__doc__.splitlines()[0], STAGES)
-    rs.add_heldout_arguments(parser)
-    parser.set_defaults(penalties=cmp.HELDOUT.penalties)
-    return parser
 
 
 def main(argv: Sequence[str] | None = None) -> None:
