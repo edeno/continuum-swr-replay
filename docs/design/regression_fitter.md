@@ -1098,6 +1098,76 @@ seven programs for a search with the interleaved iteration, four for the nested 
 (each a new process), and no more for a longer iteration
 (`test_the_kernels_compile_once_whatever_the_iterations`).
 
+### Each response's own log penalties
+
+`select_response_penalties(..., choice="per_response")` (the default stays
+`choice="pooled"`; `fit_day` is not changed) gives every response its own vector of log
+penalties, chosen by its own Laplace REML score alone (`per_response.py`), with
+`search="nested"` or `"interleaved"`:
+
+1. The start is one vector for every response, one per response (shape `(B, m)`), or,
+   without a start, mgcv's starting values computed for each response alone; held
+   blocks are held for every response. Each response is fitted there; one without a
+   finite maximum is set aside and fitted there (it enters no other response's choice).
+2. With `search="interleaved"`, each response runs the interleaved iteration on its own:
+   its own working-model step (the small-matrix kernel `vmap`-ed over the responses,
+   nothing summed), its own step halving and its own convergence test. Each iteration is
+   one pass over the rows for every chunk; a response that has stopped is frozen (its
+   coefficients proposed as they are, its outputs discarded).
+3. The exact search: each response runs `reml._search`'s rules (the same curvature,
+   eigenvalue floor, halvings, last step, probes along negative curvature and stopping
+   rule) on its own score, the responses side by side. Every round is one batched
+   evaluation (each response's Newton fit at its own penalty, then its own score,
+   gradient and Hessian: one pass per chunk for the fits' iterations and two for the
+   derivatives); each response then accepts, halves or ends. A response whose search has
+   ended is frozen: its log penalties, coefficients and outputs do not change afterward;
+   it is still fitted in the pass with its chunk (the simple version: its outputs there
+   are discarded). A search stops not converged after `REML_MAX_STEPS` accepted steps,
+   when no halving lowers its score, or after `MAX_ROUNDS = 400` rounds; its reason is
+   recorded and no other response is affected. After an interleaved iteration that did
+   not converge, the response's search starts at its reference with no warm start.
+
+The result (`PerResponseFit`) has per response the log penalties, score, gradient,
+`at_boundary` and `in_null_space` per block, whether its search converged and why not,
+its evaluations and steps, and the iteration's stop and iterations per response.
+
+**Checks** (`tests/analysis/regression/test_per_response.py`): each response's choice
+equals `reml.select_penalties` on that response alone (log penalties within 1e-6 off
+the null space, the same null-space state, coefficients within 1e-6 of the largest), by
+both searches, with and without an own block, for a masked response (against its
+reduced rows and active columns), and for three responses that differ strongly (a clear
+curve, no effect, a low count); a set-aside response changes no other number (bitwise);
+chunks of 2 against one chunk, and a response fitted alone against the same response in
+a batch, agree within 1e-9 in the log penalties and 1e-10 of the largest coefficient,
+with the same evaluations; one response's interleaved answer alone (refitted at its log
+penalties) equals `bam`'s as above. The mPFC mgcv fixture of each cell's own REML choice
+(`compare_mpfc_series_to_mgcv.py`, check 2) is not compared directly: it needs `fit_day`'s
+inputs (its held blocks, inactive epochs and own history), which `fit_day` does not pass
+to the per-response choice yet.
+
+**Cost** (timings, not results; synthetic data; CPU as above, warm runs). Rounds are the
+batched evaluations of the exact search until the last response ended; "median" the
+evaluations of the median response; the tail is the share of rounds after the median
+response ended, the frozen share the share of response-evaluations spent on responses
+already frozen (they are still in the pass).
+
+| case | nested: passes, rounds, median, s | interleaved: iteration passes, passes, rounds, median, s | tail, frozen share (nested / interleaved) |
+|---|---|---|---|
+| two smooths, own block, 7 responses | 160, 24, 15, 0.70 | 12, 85, 15, 3, 0.32 | 0.38 / 0.80, 0.29 / 0.69 |
+| two smooths, 7 responses | 50, 7, 6, 0.39 | 8, 29, 3, 3, 0.20 | 0.14 / 0, 0.12 / 0 |
+| four blocks, 20 responses | 193, 28, 9.5, 2.8 | 11, 85, 14, 3, 1.7 | 0.66 / 0.79, 0.58 / 0.72 |
+| one held, from a start | 108, 18, 7, 0.36 | 9, 30, 3, 3, 0.09 | 0.61 / 0, 0.52 / 0 |
+| a response set aside | 129, 27, 9.5, 0.46 | 9, 77, 15, 3, 0.26 | 0.65 / 0.80, 0.52 / 0.67 |
+| inactive rows and columns | 198, 25, 10, 0.61 | 9, 31, 3, 3, 0.11 | 0.60 / 0, 0.46 / 0 |
+
+The slow tail is the responses with a curve shrunk to its null space: their score is flat
+toward the upper bound and their search walks there in steps; the median response needs 3
+exact evaluations after its interleaved iteration (6 to 15 without it). Per round every
+response is in the pass, so up to 80 % of the work is on frozen responses; dropping them
+from their chunk is the next saving.
+
+The per-response choice has not been timed at size (b) on a GPU yet.
+
 ## What is exact and what is not
 
 A session's design equals the pooled design on its rows bitwise, and so does the design
