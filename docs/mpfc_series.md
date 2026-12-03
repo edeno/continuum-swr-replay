@@ -48,8 +48,11 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   an event reaches is one function, `mpfc_series.kernel_pairs`: the design, the simulation's planted truth,
   the observed rates around events and the folds' boundary counts all read it.
 - A weighted kernel `s(lag, by = E_x:m)`: the same with each event weighted by its `m` (`cur`, `len`,
-  `rew`) less the mean of `m` over the day's events of the set with a value, so the unweighted kernel is
-  the response at the mean `m` and the weighted one the change per unit of `m`. An event without a value
+  `rew`) less the mean of `m` over the events the kernel is built from: the day's events of the set with a
+  start and a value of `m` that reach at least one kept row (in a fold, at least one kept training row).
+  So the unweighted kernel is the response at the mean `m` of those events and the weighted one the change
+  per unit of `m`; an event that reaches no kept row (in an epoch the support rule drops, or far from every
+  row) is not in the mean. An event without a value
   of `m` leaves that weighted kernel only, and is counted. The weights are one function too,
   `mpfc_series.centered_weights`, read by the design, the simulation and the folds' training constants.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
@@ -93,8 +96,8 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 
 The author's choices that change what a model is (each listed in the module docstring of
 `mpfc_series`): the lag is measured to the row's center; an event's kernel reaches every row of its epoch
-within 250 ms, rows of another visit among them; the weighted kernels are centered over the day, not per
-epoch, and not divided by an SD; an `E_swr@lfp` event without a matched ripple start leaves that kernel.
+within 250 ms, rows of another visit among them; the weighted kernels are centered over the day's events
+that reach a kept row, not per epoch, and not divided by an SD; an `E_swr@lfp` event without a matched ripple start leaves that kernel.
 
 ## The table
 
@@ -206,7 +209,7 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
   the events of each planted set, a Gaussian bump over the lag defined as a function of the lag in seconds
   (not as basis coefficients, so it need not lie in the kernel's basis), with a share of cells responding,
   of either sign, with their own size, peak and width; a weighted response scaled by the event's weight less
-  the day's mean over the set's events (the model's centering); and the own history, a curve over the lag
+  the mean over the set's events that reach a row the fit keeps (the model's centering); and the own history, a curve over the lag
   (a refractory dip, optionally a burst bump or a hard refractory period). The events reached and the lags
   are the model's kernel's; responses to overlapping events add on the log scale.
 - **The draw**, forward in time: the own history reads the cell's drawn spikes in the earlier rows of the
@@ -358,7 +361,7 @@ reference; in short:
   support rule of the epochs' baselines on them) and each model is fitted for all the cells at once
   (`fit_day`). The design's constants come from the training rows and are applied unchanged to the held-out
   rows (`mpfc_series.design_at`): the curves' centering and constraints, a slope's scale, and a weighted
-  kernel's centering constant, the mean of the weight over the set's events that start in a training visit.
+  kernel's centering constant, the mean of the weight over the set's events that reach a kept training row.
   A fold's fit has the full fit's choice and search. The curves' log penalties are chosen again by REML on the
   fold's training rows, each cell's search started at its full-fit values (`penalties="reml"`, this series'
   default, `mpfc_series_comparison.HELDOUT`; the project lead's decision M19, 2026-12-02), or held at the values

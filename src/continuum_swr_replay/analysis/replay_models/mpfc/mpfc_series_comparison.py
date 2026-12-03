@@ -38,8 +38,8 @@ is fitted there (``fit_day``). The design's constants come from the training
 rows and are applied unchanged to the held-out rows
 (``mpfc_series.design_at``): each curve's centering and constraints and a
 slope's scale (the base's ``Design``), and a weighted kernel's centering
-constant, the mean of the weight over the set's events that start in a
-training visit. A fold's fit has the full fit's choice (each cell its own log
+constant, the mean of the weight over the set's events that reach a kept
+training row. A fold's fit has the full fit's choice (each cell its own log
 penalties, or the day's pooled ones) and search. The curves' log penalties
 are chosen again by REML on the fold's training rows, each cell's search
 started at its full-fit values (``penalties="reml"``, this series' default,
@@ -96,8 +96,9 @@ with the rate series; the alternative named):
 - Events of other visits within 250 ms are kept in a row's kernel columns
   (alternative: drop the (row, event) pairs that cross a fold boundary).
 - A weighted kernel's centering constant in a fold is the mean over the
-  set's events that start in a training visit (alternative: the full day's
-  mean, which has seen the held-out events' weights).
+  set's events that reach a kept training row, the events its training
+  columns are built from (alternative: the full day's mean, which has seen
+  the held-out events' weights).
 - The own history of a held-out row reads the cell's observed spikes (a
   one-step-ahead score; alternative: spikes drawn forward from the model).
 - Only with the pooled choice under ``"reml"``: the day's choice of a model
@@ -492,54 +493,18 @@ def fold_boundary_counts(
 # --- The training fits and the scores ------------------------------------------------
 
 
-def _training_weight_means(
-    prepared: ms.PreparedDay, train: np.ndarray, specs: Sequence[ms.MpfcModel]
-) -> dict[ms.KernelTerm, float]:
-    """Each weighted kernel's centering constant on the training rows: the
-    mean of its weight over the set's events with a start and a weight that
-    start in a training visit (NaN with none)."""
-    visits = set(
-        prepared.rows.loc[train, [*SESSION_COLUMNS, sf.UNIT]]
-        .astype(str)
-        .itertuples(index=False, name=None)
-    )
-    out: dict[ms.KernelTerm, float] = {}
-    for spec in specs:
-        for key in spec.terms:
-            for piece in ms.TERMS[key].build(prepared.settings):
-                if not isinstance(piece, ms.KernelTerm) or piece.weight is None:
-                    continue
-                ev = prepared.events[piece.event_set]
-                in_training = np.array(
-                    [
-                        tuple(k) in visits
-                        for k in ev[[*SESSION_COLUMNS, sf.UNIT]]
-                        .astype(str)
-                        .itertuples(index=False, name=None)
-                    ],
-                    dtype=bool,
-                )
-                _, _, out[piece] = ms.centered_weights(ev, piece, among=in_training)
-    return out
-
-
-def _training_day(
-    prepared: ms.PreparedDay, train: np.ndarray, specs: Sequence[ms.MpfcModel]
-) -> ms.PreparedDay:
+def _training_day(prepared: ms.PreparedDay, train: np.ndarray) -> ms.PreparedDay:
     """The training rows of a fold made ready as a day (the support rule of
-    the epochs' baselines on them; the day's events; the weighted kernels
-    centered at the training constants)."""
+    the epochs' baselines on them; the day's events; a weighted kernel
+    centered over the events that reach a kept training row,
+    ``mpfc_series.centered_weights``)."""
     day = mr.DayRows(
         cells=prepared.cells,
         rows=prepared.rows.loc[train].reset_index(drop=True),
         counts=prepared.counts[train],
         events=prepared.events,
     )
-    return ms.prepare_day(
-        day,
-        prepared.settings,
-        weight_means=_training_weight_means(prepared, train, specs),
-    )
+    return ms.prepare_day(day, prepared.settings)
 
 
 def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
@@ -799,7 +764,7 @@ def heldout_scores(
         train = ~held
         if not held.any():
             continue
-        train_day = _training_day(prepared, train, specs)
+        train_day = _training_day(prepared, train)
         held_out = _HeldOut(prepared, train_day, held)
         not_common_rows = {
             key: (

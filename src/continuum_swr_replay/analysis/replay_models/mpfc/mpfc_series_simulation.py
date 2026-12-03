@@ -33,8 +33,9 @@ and :func:`forward_counts`), in log spikes per row::
   lies within 250 ms of the row's center).
 - ``w_e``: 1 for an unweighted response; for a response weighted by ``m``
   (``cur``, ``len``, ``rew``), the event's ``m`` less the mean of ``m`` over the
-  day's events of the set with a value (the model's own centering), 0 for an
-  event without a value. So an unweighted and a weighted response on one set
+  day's events of the set with a value that reach a row the fit keeps (the
+  model's own centering, ``mpfc_series.centered_weights``), 0 for an event
+  without a value. So an unweighted and a weighted response on one set
   plant ``f + (m - mean) g``: the response at the mean weight and its change
   per raw unit of the weight.
 - Responses to overlapping events add on the log scale (the model's rule; a
@@ -84,6 +85,7 @@ by values measured on the real cells.
 
 from __future__ import annotations
 
+import dataclasses
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -512,7 +514,10 @@ class PlantedDay:
     responses : dict of PlantedResponse to ResponseCells
     own_history : callable or None
     weight_means : dict of PlantedResponse to float
-        A weighted response's centering constant (NaN for none).
+        A weighted response's centering constant: the model's
+        (``mpfc_series.centered_weights``), the mean of the weight over the
+        set's events that reach a row the fit keeps (NaN unweighted or with
+        no such event).
     """
 
     day: tuple[str, str]
@@ -528,12 +533,24 @@ class PlantedDay:
 
 
 def _weights(
-    events: pd.DataFrame, response: PlantedResponse
+    events: pd.DataFrame,
+    response: PlantedResponse,
+    *,
+    rows: pd.DataFrame | None = None,
+    weight_mean: float | None = None,
 ) -> tuple[np.ndarray, float]:
     """Each event's ``w_e`` and the centering constant: the model's rule
-    (``mpfc_series.centered_weights``)."""
-    weight, _, mean = ms.centered_weights(events, response.term)
+    (``mpfc_series.centered_weights``), over the events that reach one of
+    ``rows`` or at ``weight_mean``."""
+    weight, _, mean = ms.centered_weights(events, response.term, weight_mean, rows=rows)
     return weight, mean
+
+
+def _kept_rows(day: mr.DayRows) -> pd.DataFrame:
+    """The rows a fit of the day keeps (``mpfc_series.prepare_day``: the
+    support rule of the epochs' baselines), over which the model centers a
+    weighted kernel."""
+    return ms.prepare_day(dataclasses.replace(day, counts=day.counts[:, :0])).rows
 
 
 def plant_day(
@@ -584,6 +601,11 @@ def plant_day(
         visit["well"][b] = sd * rng.standard_normal(len(ms.WELLS))
     responses: dict[PlantedResponse, ResponseCells] = {}
     weight_means: dict[PlantedResponse, float] = {}
+    kept = (
+        _kept_rows(day)
+        if any(r.weight is not None for r in scenario.responses)
+        else None
+    )
     for response in scenario.responses:
         size, peak, width = np.zeros(n), np.zeros(n), np.zeros(n)
         median = (
@@ -610,7 +632,12 @@ def plant_day(
             )
             width[b] = widths[0] + u_width * (widths[1] - widths[0])
         responses[response] = ResponseCells(size, peak, width)
-        weight_means[response] = _weights(day.events[response.event_set], response)[1]
+        weight_means[response] = _weights(
+            day.events[response.event_set],
+            response,
+            rows=kept,
+            weight_mean=np.nan if response.weight is None else None,
+        )[1]
     own = (
         scenario.own_history
         if scenario.own_history is not None
@@ -644,12 +671,16 @@ class _Pairs:
 
 
 def _pairs(
-    rows: pd.DataFrame, events: pd.DataFrame, response: PlantedResponse
+    rows: pd.DataFrame,
+    events: pd.DataFrame,
+    response: PlantedResponse,
+    weight_mean: float,
 ) -> _Pairs:
     """The (row, event) pairs of a response: the model's reach
-    (``mpfc_series.kernel_pairs``), less the events of weight zero."""
+    (``mpfc_series.kernel_pairs``), less the events of weight zero; a
+    weighted response's weights centered at ``weight_mean``."""
     start = events[response.term.start_column].to_numpy(dtype=float)
-    w, _ = _weights(events, response)
+    w, _ = _weights(events, response, weight_mean=weight_mean)
     row, event, lag = ms.kernel_pairs(rows, events, start)
     keep = w[event] != 0
     row, event, lag = row[keep], event[keep], lag[keep]
@@ -690,7 +721,7 @@ def _day_inputs(day: mr.DayRows, planted: PlantedDay) -> _DayInputs:
         leaving=_leaving_shape(rows[sf.LEAVING].to_numpy(dtype=float)),
         well=well.astype(np.int64),
         pairs={
-            r: _pairs(rows, day.events[r.event_set], r)
+            r: _pairs(rows, day.events[r.event_set], r, planted.weight_means[r])
             for r in planted.scenario.responses
         },
     )

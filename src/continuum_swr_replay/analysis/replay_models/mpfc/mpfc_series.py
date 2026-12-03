@@ -48,8 +48,10 @@ content series derives its length-adjusted variant from a model of the table.
   ``E_swr@lfp`` is ``E_swr`` placed at each event's matched ripple start
   (``lfp_start_s``).
 - ``s(lag, by = E_x:m)``: the same with each event weighted by its ``m``
-  (``cur``, ``len`` or ``rew``) less the mean of ``m`` over the day's events
-  of the set with a value, so that the unweighted kernel of the same set is
+  (``cur``, ``len`` or ``rew``) less the mean of ``m`` over the events the
+  kernel is built from (the day's events of the set with a start and a value
+  of ``m`` that reach at least one kept row; in a fold, one kept training
+  row: :func:`centered_weights`), so that the unweighted kernel of the same set is
   the response at the mean ``m`` and the weighted one is the change per unit
   of ``m`` (not scaled by an SD). An event with no value of ``m`` is left out
   of the weighted kernel only, and counted.
@@ -82,8 +84,8 @@ lead; each is a setting a later decision can change):
   center (the clocks of a row are at its center too), not to its left edge;
 - an event's kernel reaches every row of its epoch within the half-width,
   rows of another visit among them, not only the rows of its own visit;
-- a weighted kernel's centering is over the day's events of the set (not
-  per epoch), and its weight is not divided by an SD;
+- a weighted kernel's centering is over the day's events of the set that
+  reach a kept row (not per epoch), and its weight is not divided by an SD;
 - an event of ``E_swr@lfp`` with no matched ripple start is left out of that
   kernel (counted), not placed at its own start;
 - a cell with no spike on the rows is not fitted, and is kept with the
@@ -820,30 +822,36 @@ def centered_weights(
     events: pd.DataFrame,
     term: KernelTerm,
     weight_mean: float | None = None,
-    among: np.ndarray | None = None,
+    *,
+    rows: pd.DataFrame | None = None,
+    slices: Mapping[tuple, slice] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """Each event's ``w_e`` in a kernel: the one rule of a weighted kernel's
     centering, read by the model (:func:`kernel_columns`), the simulation's
-    planted truth and the folds' training constants.
+    planted truth and the folds' training fits.
 
     An event is in the kernel when its start (``term.start_column``) is
     finite and, for a weighted kernel, its weight too. Unweighted, ``w_e`` is
-    1. Weighted, ``w_e`` is the weight less the centering constant (the mean
-    of the weight over the events in the kernel, or ``weight_mean``); every
-    ``w_e`` is 0 when the weights in the kernel are all equal, when no event
-    is in it, or when the constant is not finite.
+    1. Weighted, ``w_e`` is the weight less the centering constant: the mean
+    of the weight over the events in the kernel that reach at least one of
+    ``rows`` (:func:`kernel_pairs`: the events the kernel's columns on those
+    rows are built from), or ``weight_mean``; every ``w_e`` is 0 when the
+    weights in the kernel are all equal, when no event is in it, or when the
+    constant is not finite.
 
     Parameters
     ----------
     events : pd.DataFrame
-        The set's events: the term's start column and, for a weighted
-        kernel, its weight.
+        The set's events: the session columns, the term's start column and,
+        for a weighted kernel, its weight.
     term : KernelTerm
     weight_mean : float, optional
         The centering constant, given.
-    among : np.ndarray of bool, shape (n_events,), optional
-        Without ``weight_mean``: the mean is over the events in the kernel
-        that are also among these (a fold's training events).
+    rows : pd.DataFrame, optional
+        The rows the kernel is built on (``kernel_pairs``' columns); needed
+        for a weighted kernel without ``weight_mean``.
+    slices : mapping of tuple to slice, optional
+        Each epoch's rows of ``rows``, when the caller has them.
 
     Returns
     -------
@@ -854,6 +862,11 @@ def centered_weights(
     mean : float
         The centering constant (NaN unweighted, and with no event to take a
         mean over).
+
+    Raises
+    ------
+    ValueError
+        For a weighted kernel with neither ``weight_mean`` nor ``rows``.
     """
     start = events[term.start_column].to_numpy(dtype=float)
     use = np.isfinite(start)
@@ -863,8 +876,17 @@ def centered_weights(
     use &= np.isfinite(m)
     if weight_mean is not None:
         mean = float(weight_mean)
+    elif rows is None:
+        raise ValueError(
+            f"the centering of {term.name} needs the rows it is built on, or its "
+            "constant"
+        )
     else:
-        over = use if among is None else use & among
+        _, event, _ = kernel_pairs(
+            rows, events, np.where(use, start, np.nan), slices=slices
+        )
+        over = np.zeros(len(events), dtype=bool)
+        over[event] = True
         mean = float(np.mean(m[over])) if over.any() else np.nan
     if not use.any() or np.ptp(m[use]) == 0 or not np.isfinite(mean):
         return np.zeros(len(events)), use, mean
@@ -895,8 +917,9 @@ def kernel_columns(
     weight_mean : float, optional
         A weighted kernel's centering constant, given (the constant of the
         rows a fit was made on, applied unchanged to other rows); None: the
-        mean of the weight over ``events`` with a start and a weight. Not
-        read for an unweighted kernel.
+        mean of the weight over the events with a start and a weight that
+        reach at least one of ``rows`` (:func:`centered_weights`). Not read
+        for an unweighted kernel.
     slices : mapping of tuple to slice, optional
         Each epoch's rows, when the caller has them (:func:`kernel_pairs`).
 
@@ -913,7 +936,9 @@ def kernel_columns(
     n = len(rows)
     start = events[term.start_column].to_numpy(dtype=float)
     has_start = np.isfinite(start)
-    weight, use, mean = centered_weights(events, term, weight_mean)
+    weight, use, mean = centered_weights(
+        events, term, weight_mean, rows=rows, slices=slices
+    )
     counts: dict = {
         "n_events": int(len(events)),
         "n_without_start": int((~has_start).sum()),
@@ -1093,10 +1118,6 @@ class PreparedDay:
         Each kernel's columns, built once for the day.
     own : OwnHistory or None
         Made when a model first needs it.
-    weight_means : dict of KernelTerm to float
-        A weighted kernel's centering constant, given (:func:`prepare_day`);
-        a weighted kernel not in it is centered at its mean over the day's
-        events (:func:`kernel_columns`).
     """
 
     day: tuple[str, str]
@@ -1114,17 +1135,13 @@ class PreparedDay:
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
-    weight_means: dict = field(default_factory=dict)
 
     def kernel(self, term: KernelTerm) -> KernelColumns:
-        """A kernel's columns on the kept rows, built once."""
+        """A kernel's columns on the kept rows, built once (a weighted
+        kernel centered over the events that reach a kept row)."""
         if term not in self.kernels:
             self.kernels[term] = kernel_columns(
-                self.rows,
-                self.events[term.event_set],
-                term,
-                self.weight_means.get(term),
-                slices=self.slices,
+                self.rows, self.events[term.event_set], term, slices=self.slices
             )
         return self.kernels[term]
 
@@ -1152,8 +1169,6 @@ def _base_design(
 def prepare_day(
     day: mr.DayRows,
     settings: sf.VisitRateSettings | None = None,
-    *,
-    weight_means: Mapping[KernelTerm, float] | None = None,
 ) -> PreparedDay:
     """A recording day made ready for its models.
 
@@ -1167,10 +1182,6 @@ def prepare_day(
     day : mpfc_rows.DayRows
     settings : VisitRateSettings, optional
         The defaults when None.
-    weight_means : mapping of KernelTerm to float, optional
-        Weighted kernels' centering constants, given
-        (:attr:`PreparedDay.weight_means`): a fit of a part of the day's rows
-        centers at the constants of that part.
 
     Returns
     -------
@@ -1221,7 +1232,6 @@ def prepare_day(
         offset=offset,
         rows_dropped=rows_dropped,
         settings=settings,
-        weight_means=dict(weight_means or {}),
     )
 
 

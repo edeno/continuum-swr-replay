@@ -227,6 +227,29 @@ def test_the_planted_events_and_lags_are_those_of_the_models_kernel(day):
     )
 
 
+def test_a_weighted_response_is_centered_as_the_model_centers_its_kernel(day):
+    """The planted centering is the model's (``mpfc_series.centered_weights``
+    on the rows the fit keeps): with half of ``E_swr``'s events out of reach
+    of every row, the planted mean is the mean over the events that reach a
+    row, the kernel's ``weight_mean``, not the mean over every event."""
+    events = dict(day.events)
+    gaps = events["E_swr"].copy()
+    gaps["event_start_s"] += 1.5  # in the 3 s between visits of 1.2 s
+    gaps["cur"] = 2.0
+    events["E_swr"] = pd.concat([events["E_swr"], gaps], ignore_index=True)
+    far = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    response = sim.PlantedResponse("E_swr", "cur")
+    planted = sim.plant_day(
+        far, sim.Scenario("test", "test", (response,)), seed=1, nuisance=QUIET
+    )
+    kernel = ms.prepare_day(far).kernel(response.term)
+    assert kernel.counts["n_reaching_a_row"] == len(day.events["E_swr"])
+    assert planted.weight_means[response] == pytest.approx(kernel.counts["weight_mean"])
+    assert planted.weight_means[response] == pytest.approx(
+        day.events["E_swr"]["cur"].mean()
+    )
+
+
 def test_the_truth_is_planted_through_the_models_pairs_and_weights(day, monkeypatch):
     """The simulation reads the model's own rules (``kernel_pairs``,
     ``centered_weights``), not copies of them."""
