@@ -660,6 +660,22 @@ class ContentModel(sf.BaseSeriesModel):
     name, layer, question, terms, parent), its terms keys of :data:`TERMS`
     (and :data:`LEN_KEY`), ``arm:session`` first."""
 
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        # the keys in the order ``model_term_pairs`` builds their terms: the
+        # table's terms, then the previous event's (in :data:`PREV_TERM_KEYS`
+        # order), then the length terms (pinned by the rows' tests; no reader
+        # needs it since the pairs name each term's key)
+        prev = [k for k in PREV_TERM_KEYS.values() if k in self.terms]
+        table = [k for k in self.terms if k not in (*prev, LEN_KEY)]
+        order = [*table, *prev, *([LEN_KEY] if LEN_KEY in self.terms else [])]
+        if list(self.terms) != order:
+            raise ValueError(
+                f"{self.name}: the terms must be in the order of the table's "
+                f"terms, then {list(PREV_TERM_KEYS.values())} (those present), "
+                f"then {LEN_KEY!r}: {self.terms}"
+            )
+
     def known_terms(self) -> set[str]:
         return {*TERMS, LEN_KEY, *PREV_TERM_KEYS.values()}
 
