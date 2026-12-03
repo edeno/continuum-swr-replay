@@ -94,6 +94,8 @@ __all__ = [
     "check_same_fits",
     "draw_both_kinds",
     "draw_curve",
+    "draw_difference_curve",
+    "has_difference",
     "draw_kind_legend",
     "draw_term_gains",
     "draw_values",
@@ -549,6 +551,66 @@ def draw_curve(
         lw=MEAN_LW,
         gid=f"{kind}|over animals",
     )
+
+
+def has_difference(tables: Mapping[str, pd.DataFrame], name: str) -> bool:
+    """Whether the summary over the animals of the curve table ``name`` holds
+    the curve of SWR minus No SWR (``series_readings.curve_over_animals``; a
+    run summarized before it existed has none)."""
+    return (tables[over_animals(name)]["kind"] == DIFFERENCE).any()
+
+
+def draw_difference_curve(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    name: str,
+    point: str,
+    model: str = JOINT,
+    **where: object,
+) -> None:
+    """The curve of SWR over No SWR as a ratio, in the color of the dots'
+    SWR-over-No-SWR group (:data:`VALUE_GROUPS`): each animal's SWR curve
+    less its No SWR curve (the units' stored curves, ``exp`` of the
+    difference), and the stored summary over the animals of that difference
+    (``kind`` ``"SWR minus No SWR"``) with its simultaneous band.
+
+    Raises
+    ------
+    ValueError
+        As :func:`draw_curve`: a curve or a summary row is not finite, or the
+        animals drawn are not the summary's ``n_animals``.
+
+    Notes
+    -----
+    The artists carry ``gid`` ``"<difference>|<animal>"``,
+    ``"<difference>|band"`` and ``"<difference>|over animals"``.
+    """
+    color = VALUE_GROUPS[2][1]
+    swr, no_swr = (
+        select(tables[name], kind, model, fit_by=BY_ANIMAL, **where).set_index(
+            ["animal", point]
+        )["estimate"]
+        for kind in ("SWR", "No SWR")
+    )
+    units = (swr - no_swr).dropna().rename("estimate").reset_index()
+    over = select(tables[over_animals(name)], DIFFERENCE, model, **where)
+    over = over.sort_values(point)
+    check_finite(units, ["estimate"], name)
+    check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
+    for animal, rows in units.groupby("animal"):
+        rows = rows.sort_values(point)
+        ax.plot(
+            rows[point], rate_ratio(rows["estimate"]), color=color, lw=ANIMAL_LW,
+            alpha=ANIMAL_ALPHA, gid=f"{DIFFERENCE}|{animal}",
+        )  # fmt: skip
+    ax.fill_between(
+        over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color=color,
+        alpha=BAND_ALPHA, lw=0, gid=f"{DIFFERENCE}|band",
+    )  # fmt: skip
+    ax.plot(
+        over[point], rate_ratio(over["estimate"]), color=color, lw=MEAN_LW,
+        gid=f"{DIFFERENCE}|over animals",
+    )  # fmt: skip
 
 
 def draw_both_kinds(

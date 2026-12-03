@@ -217,7 +217,7 @@ def arm_classes(current_well: int, previous_well: int | None) -> dict[int, str]:
     return out
 
 
-def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
+def event_class_shares(rows: pd.DataFrame, share: str = cs.RESPONSE) -> pd.DataFrame:
     """Each event's shares on the classes of arm, and what the cells read.
 
     Parameters
@@ -226,6 +226,11 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
         One session's rows of the content series, of one kind or both
         (``ContentCohort.kind_rows``: nine per event, with ``role``, ``cur``,
         ``kind``, the clocks, ``rew`` and ``visit_rewarded``).
+    share : str, optional
+        The rows' column of the share read: the observed share
+        (``content_series.RESPONSE``, by default), or another of the same
+        form, as the model's predicted share
+        (``content_series_checks.PREDICTED``).
 
     Returns
     -------
@@ -253,7 +258,7 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
             cs.ROLE,
             cs.CUR,
             cs.KIND,
-            cs.RESPONSE,
+            share,
             cs.EVENT_START,
             cs.EVENT_END,
             *AXES.values(),
@@ -277,7 +282,7 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
     )
     by_class = pd.DataFrame({cs.UNIT: rows[cs.UNIT].to_numpy(), "class": klass})
     shares = (
-        by_class.assign(share=rows[cs.RESPONSE].to_numpy(dtype=float))
+        by_class.assign(share=rows[share].to_numpy(dtype=float))
         .pivot_table(index=cs.UNIT, columns="class", values="share", aggfunc="sum")
         .reindex(index=events, columns=list(ARM_CLASSES))
     )
@@ -335,6 +340,7 @@ def observed_shares(
     *,
     min_events: int = MIN_EVENTS,
     width: float | None = None,
+    share: str = cs.RESPONSE,
 ) -> pd.DataFrame:
     """Each animal's observed mean share on each class of arm, by kind,
     reward state and cell of the axis. Nothing is modeled.
@@ -352,6 +358,10 @@ def observed_shares(
         by default).
     width : float, optional
         The cells' width (:func:`share_cells`); by default the axis'.
+    share : str, optional
+        The rows' share column (:func:`event_class_shares`): the observed
+        share by default; the model's predicted share makes the fitted
+        shares in the same cells.
 
     Returns
     -------
@@ -385,7 +395,7 @@ def observed_shares(
     clock = _COLUMNS[axis]
     parts = []
     for key, rows in cohort.items():
-        events = event_class_shares(rows)
+        events = event_class_shares(rows, share)
         events["animal"] = key[0]
         events["visit_key"] = [(*key, v) for v in events[cs.VISIT]]
         parts.append(events)

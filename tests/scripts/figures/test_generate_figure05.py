@@ -70,18 +70,19 @@ def test_nine_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
     visit, c before, is the supplement's e since 2026-12-03), c (reward,
     the data), d (reward, the model) and e (before leaving), f, g and h
     (successive events, the previous event's model, the longer history), i
-    the held-out gains across the width; the letters of a row at one
-    height."""
+    the held-out gains across the width; each data panel beside its model
+    (the lead's choice of 2026-12-03): the letters a b, c d, e f, g h, i by
+    row, a row's at one height."""
     letters = _letters(drawn)
     assert sorted(letters) == list("abcdefghi")
     from continuum_swr_replay.reported.questions import FIGURES
 
     assert FIGURES["5"].panels == "abcdefghi"
-    for row in ("ab", "de", "fgh"):
+    for row in ("ab", "cd", "ef", "gh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "acdfi"]
+    tops = [letters[k][1] for k in "acegi"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "acdfi"}) == 1
+    assert len({letters[k][0] for k in "acegi"}) == 1
     assert "previous_ratio" not in [c for row in figure.LAYOUT for c in row]
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
@@ -255,6 +256,7 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
             assert not any("band" in (a.get_gid() or "") for a in ax.get_children())
             assert ax.get_xlim() == (0, figure.REWARD_AXIS[0])
             assert ax.get_xscale() == "linear"
+            assert ax.get_title() == kind  # the narrow cells name the kind
         # the pair titles are on the pair's first cell (part of the panel)
         assert title in [t.get_text() for ax in drawn.axes for t in ax.texts]
         every += cells
@@ -266,6 +268,14 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
     for ax in every[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
         assert ax.get_ylabel() == ""
+    # the time axis named once, under the first pair
+    labeled = [ax for ax in every if ax.get_xlabel()]
+    assert [ax.get_xlabel() for ax in labeled] == ["Time since arrival (s)"]
+    drawn.draw_without_rendering()
+    box = labeled[0].xaxis.label.get_window_extent()
+    left = every[0].get_window_extent().x0
+    right = every[1].get_window_extent().x1
+    assert (box.x0 + box.x1) / 2 == pytest.approx((left + right) / 2, abs=2)
 
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
@@ -323,6 +333,7 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
         figure.HELDOUT_SUMMARY,
         figure.CURRENT_ARM_CURVES,
         f"{figure.CURRENT_ARM_CURVES}__over_animals__animal",
+        *figure.FITTED_TABLES,
     } == set(read)
     with pytest.raises(ValueError, match="partial"):
         figure.read_inputs(run_dir, rates_dir)
@@ -459,11 +470,21 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(tables
         plt.close(fig)
 
 
-def test_d_names_the_reward_states_once_where_the_lines_leave_room(drawn):
-    legends = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
-    (legend,) = legends
-    assert legend.axes is figure.panel_axes(drawn, "share_swr_previous")
-    assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
+def test_c_names_the_reward_states_once_off_the_data(drawn):
+    """c's key: once, under its last cell's axis (no line passes there), at
+    c's right end."""
+    last = figure.panel_axes(drawn, "share_swr_other")
+    legend = last.get_legend()
+    assert legend.axes is last
+    assert [t.get_text() for t in legend.get_texts()] == [
+        "Rewarded",
+        "Unrewarded",
+        "Model",
+    ]
+    drawn.draw_without_rendering()
+    box = legend.get_window_extent()
+    cell = last.get_window_extent()
+    assert box.y1 < cell.y0 and box.x1 == pytest.approx(cell.x1, abs=2)
 
 
 # --- panel b's curve of the current arm ---------------------------------------------
@@ -476,17 +497,17 @@ def test_panel_b_draws_the_current_arm_curve_before_its_dots(drawn, tables):
     label once; then the two dot cells as before, unlabeled."""
     from tests.support._rate_series_summaries import assert_curve
 
-    assert figure.LAYOUT[0][3:6] == ("current_curve", "role_current", "role_previous")
-    assert figure.JOINED[1] == figure.LAYOUT[0][3:6]
+    b = ("current_curve", "current_difference", "role_current", "role_previous")
+    assert figure.LAYOUT[0][3:] == b and figure.JOINED[1] == b
     ax = figure.panel_axes(drawn, "current_curve")
     for kind in ("No SWR", "SWR"):
         assert_curve(
             ax, tables, figure.CURRENT_ARM_CURVES, "point", kind, axis=figure.cs.ARRIVAL
         )
     assert ax.get_yscale() == "log" and ax.get_xlim() == (0, 8)
-    assert ax.get_title() == "Model: current arm,\nover the visit"
+    assert ax.get_title() == "Model:\ncurrent arm"
     assert ax.get_ylabel() == figure.ODDS_LABEL
-    for name in ("role_current", "role_previous"):
+    for name in ("current_difference", "role_current", "role_previous"):
         assert figure.panel_axes(drawn, name).get_ylabel() == ""
     # a and b share the first row
     letters = _letters(drawn)
@@ -509,7 +530,7 @@ def test_a_run_without_the_current_arm_curve_draws_its_cell_empty(tables, tmp_pa
         assert [t.get_text() for t in ax.texts if t.get_gid() == "not in this run"] == [
             "Not in\nthis run"
         ]
-        assert ax.get_title() == "Model: current arm,\nover the visit"
+        assert ax.get_title() == "Model:\ncurrent arm"
     finally:
         plt.close(fig)
     # read_inputs reads it only when the run has it
@@ -526,56 +547,168 @@ def test_a_run_without_the_current_arm_curve_draws_its_cell_empty(tables, tmp_pa
     assert name not in figure.read_inputs(run_dir, rates)
 
 
-# --- the reward row's layouts (the lead, 2026-12-03) ---------------------------------
+# --- b's and d's curve of SWR over No SWR (the lead, 2026-12-03) ------------------
 
 
-def test_the_default_reward_row_is_the_present_layout():
-    layout = figure.figure_layout()
-    assert figure.REWARD_ROW == "present"
-    assert layout.rows is figure.LAYOUT and layout.joined is figure.JOINED
-    assert layout.pairs == figure.REWARD_PAIRS
-    with pytest.raises(ValueError, match="reward_row"):
-        figure.figure_layout("C")
+@pytest.mark.parametrize(
+    ("cell", "name", "point", "where"),
+    [
+        (
+            "current_difference",
+            "current_arm_clock_curves",
+            "point",
+            {"axis": "arrival"},
+        ),
+        ("reward_difference", "reward_effect_curves", "time_since_arrival_s", {}),
+    ],
+)
+def test_b_and_d_draw_swr_over_no_swr_beside_their_curve(
+    drawn, tables, cell, name, point, where
+):
+    """The second cell: each animal's SWR curve less its No SWR curve and the
+    stored summary of the difference (``kind`` "SWR minus No SWR") with its
+    band, as ratios, on the curve's odds axis with the line at 1, titled;
+    the time axis named once under the curve and the difference."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series as cs,
+    )
+
+    where = {"axis": cs.ARRIVAL} if where else {}
+    ax = figure.panel_axes(drawn, cell)
+    units = tables[name]
+    units = units[(units["model"] == "joint") & (units["fit_by"] == "animal")]
+    for k, v in where.items():
+        units = units[units[k] == v]
+    by_kind = {
+        kind: units[units["kind"] == kind].set_index(["animal", point])["estimate"]
+        for kind in ("SWR", "No SWR")
+    }
+    difference = (by_kind["SWR"] - by_kind["No SWR"]).reset_index()
+    for animal, rows in difference.groupby("animal"):
+        line = artist(ax, f"SWR minus No SWR|{animal}")
+        np.testing.assert_allclose(
+            line.get_ydata(), np.exp(rows.sort_values(point)["estimate"])
+        )
+    over = tables[f"{name}__over_animals__animal"]
+    over = over[(over["kind"] == "SWR minus No SWR") & (over["model"] == "joint")]
+    for k, v in where.items():
+        over = over[over[k] == v]
+    np.testing.assert_allclose(
+        artist(ax, "SWR minus No SWR|over animals").get_ydata(),
+        np.exp(over.sort_values(point)["estimate"]),
+    )
+    assert ax.get_title() == "SWR \u00f7\nNo SWR"
+    assert ax.get_yscale() == "log" and ax.get_ylim() == figure.CURVE_ODDS[:2]
+    assert ax.get_ylabel() == "" and ax.get_xlabel() == ""
+    curve = figure.panel_axes(
+        drawn, figure.LAYOUT[0 if cell[0] == "c" else 1][3 if cell[0] == "c" else 6]
+    )
+    assert curve.get_xlabel() == "Time since arrival (s)"
+
+
+def test_a_run_without_the_difference_draws_its_cells_empty(tables):
+    """A run summarized before the difference existed: b's and d's second
+    cells keep their axes and title with a note."""
+    old = dict(tables)
+    for name in ("current_arm_clock_curves", "reward_effect_curves"):
+        over = tables[f"{name}__over_animals__animal"]
+        old[f"{name}__over_animals__animal"] = over[over["kind"] != "SWR minus No SWR"]
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(old)
+    try:
+        for cell in ("current_difference", "reward_difference"):
+            ax = figure.panel_axes(fig, cell)
+            assert [
+                t.get_text() for t in ax.texts if t.get_gid() == "not in this run"
+            ] == ["Not in\nthis run"]
+    finally:
+        plt.close(fig)
 
 
 def test_d_follows_b_s_form(drawn):
-    """d: the curve first, then the dots, on the curve's odds axis, the y
-    label once and the dots without tick labels, the two cells close."""
-    curve = figure.panel_axes(drawn, "reward_curve")
-    dots = figure.panel_axes(drawn, "reward_level")
-    assert curve.get_ylim() == dots.get_ylim() == (0.25, 4)
-    assert curve.get_ylabel() and dots.get_ylabel() == ""
-    assert not dots.yaxis.get_tick_params()["labelleft"]
-    assert ("reward_curve", "reward_level") in figure.CLOSE
-    assert dots.get_position().x0 > curve.get_position().x1
+    """d: the curve, the difference, then the dots, on the curve's odds
+    axis, the y label once and the other cells without tick labels, the
+    cells close."""
+    cells = [figure.panel_axes(drawn, n) for n in figure.JOINED[3]]
+    assert figure.JOINED[3] == ("reward_curve", "reward_difference", "reward_level")
+    assert {ax.get_ylim() for ax in cells} == {(0.25, 4)}
+    assert (
+        cells[0].get_ylabel()
+        and not cells[1].get_ylabel()
+        and not cells[2].get_ylabel()
+    )
+    for ax in cells[1:]:
+        assert not ax.yaxis.get_tick_params()["labelleft"]
+    assert figure.JOINED[3] in figure.CLOSE
 
 
-@pytest.mark.parametrize("reward_row", ["A", "B"])
-def test_each_reward_row_variant_builds_with_c_and_d_on_one_row(tables, reward_row):
-    """A and B: c's pairs (all three in A; the current arm's and the other
-    patches' in B) and d on one row, the letters a to i in reading order,
-    inside the journal's limits; ``generate_figure`` checks the placement."""
+# --- the model's fitted share beside the data (the lead, 2026-12-03) ---------------
+
+
+def _model_line(ax, gid):
+    return artist(ax, gid)
+
+
+def test_a_and_c_draw_the_model_s_fitted_share_beside_the_data(drawn, tables):
+    """a: each kind's fitted share over the animals, dotted in its color, in
+    every class's cell; c: in each kind's cell the fitted share of each
+    reward state, thin dark gray, rewarded solid and unrewarded dashed; each
+    named once in its panel's key ("Model")."""
+    over = tables["fitted_shares__over_animals__animal"]
+    for klass in figure.SHARE_CLASSES:
+        ax = figure.panel_axes(drawn, f"arrival_{klass}")
+        for kind in ("No SWR", "SWR"):
+            rows = over[
+                (over["kind"] == kind)
+                & (over["axis"] == "arrival")
+                & (over["state"] == "all")
+                & over["point"].notna()
+                & over[f"share_per_arm_{klass}"].notna()
+            ].sort_values("point")
+            line = _model_line(ax, f"{kind}|{klass}|all|model")
+            np.testing.assert_allclose(line.get_ydata(), rows[f"share_per_arm_{klass}"])
+            # thin and dashed in the kind's color, over the thick solid mean
+            assert (
+                line.get_linewidth()
+                < artist(ax, f"{kind}|{klass}|all|mean").get_linewidth()
+            )
+            assert line.get_linestyle() != "-"
+    by_second = tables["fitted_shares_by_second__over_animals__animal"]
+    for klass, stem, _ in figure.REWARD_PAIRS:
+        for key, kind in (("no_swr", "No SWR"), ("swr", "SWR")):
+            ax = figure.panel_axes(drawn, f"share_{key}_{stem}")
+            for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+                rows = by_second[
+                    (by_second["kind"] == kind)
+                    & (by_second["state"] == state)
+                    & by_second["point"].notna()
+                    & by_second[f"share_per_arm_{klass}"].notna()
+                ].sort_values("point")
+                line = _model_line(ax, f"{kind}|{klass}|{state}|model")
+                np.testing.assert_allclose(
+                    line.get_ydata(), rows[f"share_per_arm_{klass}"]
+                )
+                assert line.get_linestyle() == style
+                assert line.get_color() == figure.MODEL_COLOR
+    texts = [
+        t.get_text()
+        for ax in drawn.axes
+        if ax.get_legend()
+        for t in ax.get_legend().get_texts()
+    ]
+    assert texts.count("Model") == 2  # a's key and c's
+
+
+def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
+    old = {k: v for k, v in tables.items() if not k.startswith("fitted_shares")}
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
-        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(tables, reward_row)
+        fig = figure.generate_figure(old)
     try:
-        layout = figure.figure_layout(reward_row)
-        stems = ["current", "previous", "other"] if reward_row == "A" else [
-            "current", "other"
-        ]  # fmt: skip
-        assert layout.rows[1] == (
-            *(f"share_{k}_{s}" for s in stems for k in ("no_swr", "swr")),
-            "reward_curve",
-            "reward_level",
-        )
-        letters = _letters(fig)
-        assert sorted(letters) == list("abcdefghi")
-        assert letters["c"][1] == letters["d"][1]
-        assert letters["e"][1] == letters["f"][1]
-        check_journal_limits(fig)
-        for name in layout.rows[1]:
-            figure.panel_axes(fig, name, reward_row)
+        lines = [line.get_gid() or "" for ax in fig.axes for line in ax.lines]
+        assert not [g for g in lines if g.endswith("|model")]
+        ax = figure.panel_axes(fig, "arrival_leaf_other_patches")
+        assert [t.get_gid() for t in ax.texts if t.get_gid()] == [
+            "model not in this run"
+        ]
     finally:
         plt.close(fig)

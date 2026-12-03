@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as checks,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.analysis.replay_models.rate import (
     content_weighted_rates as cwr,
 )
@@ -232,6 +233,22 @@ def _recency() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 
+#: The made-up model's fitted share: the observed share times this factor.
+FITTED_FACTOR = 0.8
+
+
+def _fitted(name: str, shares: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """A made-up fitted-shares table of the observed one's form (the ``read``
+    stage's ``fitted_shares``): each share column times :data:`FITTED_FACTOR`,
+    and its summary over the animals."""
+    columns = [c for c in shares if c.startswith("share_")]
+    fitted = shares.assign(**{c: shares[c] * FITTED_FACTOR for c in columns})
+    return {
+        name: fitted,
+        f"{name}__over_animals__animal": ps.summarize_observed_shares(fitted),
+    }
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table Figure 5 and the second page of S5 read (the
     ``rates`` stage's among them), each of a run read whole."""
@@ -287,6 +304,8 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             ]
         ),
         "observed_shares": shares,
+        **_fitted("fitted_shares", shares),
+        **_fitted("fitted_shares_by_second", by_second),
         "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
         "observed_shares_by_second": by_second,
         "previous_arm_ratio": ratio,
@@ -309,6 +328,24 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             cwr.summarize_content_weighted_rates(rates)
         ),
     }
+    # the curve of SWR minus No SWR over the animals, as curve_over_animals
+    # adds it: the difference of the kinds' means (the made-up animals'
+    # differences average to it), the band -0.2 to +0.3 about it
+    for name in ("current_arm_clock_curves", "reward_effect_curves"):
+        over = tables[f"{name}__over_animals__animal"]
+        joint = over[over["model"] == "joint"]
+        point = "point" if "point" in joint else "time_since_arrival_s"
+        keys = [c for c in ("axis", point) if c in joint]
+        swr = joint[joint["kind"] == "SWR"].set_index(keys)
+        no_swr = joint[joint["kind"] == "No SWR"].set_index(keys)
+        difference = swr.assign(
+            kind=DIFFERENCE, estimate=swr["estimate"] - no_swr["estimate"]
+        ).reset_index()
+        difference["low"] = difference["estimate"] - 0.2
+        difference["high"] = difference["estimate"] + 0.3
+        tables[f"{name}__over_animals__animal"] = pd.concat(
+            [over, difference], ignore_index=True
+        )
     for name, table in tables.items():
         table["partial"] = False
         table["animals_planned"] = table["animals_read"] = ",".join(ANIMALS)

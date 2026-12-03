@@ -59,7 +59,10 @@ __all__ = [
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
     "EVEN_SHARE",
+    "FITTED_SHARES",
+    "MODEL_LW",
     "draw_content_rates",
+    "draw_fitted_shares",
     "draw_even_share",
     "draw_kinds_over_cells",
     "heldout_dir",
@@ -367,6 +370,50 @@ def draw_observed_shares(
             gid=f"{kind}|{klass}|{state}|mean",
         )  # fmt: skip
     return min(s[0] for s in spans), max(s[1] for s in spans)
+
+
+#: The ``read`` stage's fitted shares (``read_content_series
+#: .fitted_share_tables``): the model's predicted share in the observed
+#: shares' cells, each animal's and over the animals.
+FITTED_SHARES = "fitted_shares"
+#: The fitted line's width; its color and style are the caller's.
+MODEL_LW = 0.9
+
+
+def draw_fitted_shares(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    kind: str,
+    axis: str,
+    lines: Sequence[tuple[str, str]],
+    *,
+    table: str,
+    value: str,
+    color: str,
+    styles: Mapping[str, object],
+) -> None:
+    """The model's fitted share over the animals of each (class, state) of
+    ``lines`` (the summary over the animals of ``table``, the fitted shares
+    made in the observed shares' cells), at the cells with a point and a
+    mean, a thin line in ``color`` and the state's style (``styles``), on
+    top of the data.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<class>|<state>|model"``.
+    """
+    summary = tables[over_animals(table)]
+    for klass, state in lines:
+        column = f"{value}_{klass}"
+        over = _rows(summary, {"kind": kind, "axis": axis, "state": state})
+        over = over[
+            np.isfinite(over[column].to_numpy(dtype=float))
+            & np.isfinite(over["point"].to_numpy(dtype=float))
+        ].sort_values("point")
+        ax.plot(
+            over["point"], over[column], color=color, ls=styles[state], lw=MODEL_LW,
+            zorder=5, gid=f"{kind}|{klass}|{state}|model",
+        )  # fmt: skip
 
 
 def draw_content_rates(
