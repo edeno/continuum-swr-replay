@@ -33,7 +33,12 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   event of the
   cohort must match a start the bins count. And ``observed_recency_shares``,
   each visited other well arm's share per arm by the trials since its last
-  visit (``plain_shares.observed_recency_shares``). Every table carries
+  visit (``plain_shares.observed_recency_shares``). And
+  ``observed_shares_by_second``, the shares by the time since arrival in
+  cells of ``plain_shares.WIDE_ARRIVAL_CELL_S`` (Figure 5c); the previous
+  well's arm against another well arm by the time since arrival
+  (``previous_arm_ratio``) and the overlap of successive events of a kind
+  by the time between them (``successive_overlap``). Every table carries
   ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``_rate_series_run.summaries``): every unit table of every piece in one
@@ -71,6 +76,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
+)
+from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+    content_series_checks as checks,
 )
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series_statistics as css,
@@ -193,8 +201,12 @@ def rate_tables(
     -------
     dict of str to pd.DataFrame
         ``observed_shares`` (both clocks and the length) and
-        ``content_weighted_rates`` (both clocks), and
-        ``observed_recency_shares``, with ``fit_by`` ``"animal"``.
+        ``content_weighted_rates`` (both clocks),
+        ``observed_recency_shares``, ``observed_shares_by_second`` (the
+        time since arrival in cells of ``plain_shares.WIDE_ARRIVAL_CELL_S``),
+        ``previous_arm_ratio`` (``plain_shares.previous_arm_ratio``) and
+        ``successive_overlap`` (``content_series_checks.successive_overlap``),
+        with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
     return {
@@ -210,6 +222,13 @@ def rate_tables(
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
         "observed_recency_shares": ps.observed_recency_shares(cohort).assign(
+            fit_by=RATES_FIT_BY
+        ),
+        "observed_shares_by_second": ps.observed_shares(
+            cohort, "arrival", width=ps.WIDE_ARRIVAL_CELL_S
+        ).assign(fit_by=RATES_FIT_BY),
+        "previous_arm_ratio": ps.previous_arm_ratio(cohort).assign(fit_by=RATES_FIT_BY),
+        "successive_overlap": checks.successive_overlap(cohort).assign(
             fit_by=RATES_FIT_BY
         ),
     }
@@ -271,6 +290,9 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
 #: animals.
 RATE_SUMMARIES = {
     "observed_shares": ps.summarize_observed_shares,
+    "observed_shares_by_second": ps.summarize_observed_shares,
+    "previous_arm_ratio": ps.summarize_previous_arm_ratio,
+    "successive_overlap": checks.summarize_successive_overlap,
     "content_weighted_rates": cwr.summarize_content_weighted_rates,
     "observed_recency_shares": ps.summarize_observed_recency_shares,
 }

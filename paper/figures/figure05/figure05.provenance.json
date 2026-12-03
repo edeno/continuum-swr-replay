@@ -1,25 +1,33 @@
 {
   "produced_by": "scripts/figures/generate_figure05.py",
-  "git_commit": "915127de9482-dirty",
+  "git_commit": "a137ae5dd073-dirty",
   "tables": {
     "units": {
-      "sha256": "6492298632c1c0e6d85d23cb06167c381ed3a5f14c8deb813f0d74dae09939b6",
-      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+      "sha256": "b0de7bb67febe226c4c455086dfd06c153839280f3f3cc45e1a2aa3532c3d42f",
+      "git_hash": "975cc71b3427ede59c4006cbacb1edd1f1bcf66f"
     },
     "values": {
-      "sha256": "9bf6cc93b07e3937773be6802ed69e8693e5f4afc0c1fc61d23bc0508f88f388",
-      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+      "sha256": "e78b545f1dbfdf64b363e9c4b62dea8c722f3df89d4e7278bdd70c931952ebb8",
+      "git_hash": "975cc71b3427ede59c4006cbacb1edd1f1bcf66f"
     },
     "values__over_animals__animal__joint": {
-      "sha256": "f90c726e06e6c1a64bda36bfc894b6b23b9d888475c83014d13a6d89c9e5e065",
-      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+      "sha256": "fcd16ddce681675b9e87cbdff597c316353fc0ae7b60ae15dc20333ffb8ccd20",
+      "git_hash": "975cc71b3427ede59c4006cbacb1edd1f1bcf66f"
+    },
+    "reward_effect_curves": {
+      "sha256": "4f703b53f2ec6f8217750e8f9c9217fee0cd176aeaab482e254d8c657e828bfb",
+      "git_hash": "975cc71b3427ede59c4006cbacb1edd1f1bcf66f"
+    },
+    "reward_effect_curves__over_animals__animal": {
+      "sha256": "774a443769b83b2224a3bf7209960db7eae46fca4735d8140bec2c8ebb90ba3e",
+      "git_hash": "975cc71b3427ede59c4006cbacb1edd1f1bcf66f"
     },
     "values__over_animals__animal__joint:prev": {
-      "sha256": "cda5b0dfbfb00ddaf6929c16b2e06c12c797558bf3a632df8086f44536c5f77f",
-      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+      "sha256": "81916e509176f928be666396aa5522e3b54c6a6792ef4db783d6fc3a8ff52977",
+      "git_hash": "975cc71b3427ede59c4006cbacb1edd1f1bcf66f"
     }
   },
-  "content_series_run": "real-draft3__response-real",
+  "content_series_run": "real-draft4__response-real",
   "rates": {
     "folder": "/tmp/claude-39494/-cumulus-edeno-continuum-swr-replay/5357d840-0ffe-4014-ab01-48d9a0ab9495/scratchpad/figure05/rates",
     "tables": {
@@ -31,20 +39,36 @@
         "sha256": "3492e15ba08a84c08bfc2e48ff6827e9a92d198844e54d0e7a2f568a6d0469e6",
         "git_hash": null
       },
-      "content_weighted_rates": {
-        "sha256": "f75d854099f47fb75b4abc0ecb7815d768045ee58610083d9850dd22d462e0d3",
-        "git_hash": null
-      },
-      "content_weighted_rates__over_animals__animal": {
-        "sha256": "300162ecf6ccb94865fc08f72dfbf73f9e68098fc53fb6dc45b1b58b1189237c",
-        "git_hash": null
-      },
       "observed_recency_shares": {
         "sha256": "844a6086f12c6a71b8347896433aaa16ed7782157fe1aecbc2b21abfb7c626ab",
         "git_hash": null
       },
       "observed_recency_shares__over_animals__animal": {
         "sha256": "ed8590a54b5d8dd230ae15df8d26078dd370ea24fda480e311483d4673d6a0e8",
+        "git_hash": null
+      },
+      "observed_shares_by_second": {
+        "sha256": "c706b8c1f912f1ccba53c2ff811eb0e04c4dd46f4db86f2534d6ae40c5f4f99c",
+        "git_hash": null
+      },
+      "observed_shares_by_second__over_animals__animal": {
+        "sha256": "abaf0ee489ac71f9427a2591091f6eaaba24365e50b998b88b892e1b9eeef344",
+        "git_hash": null
+      },
+      "previous_arm_ratio": {
+        "sha256": "4a5834aecaef7c4fd6c3a59c4304fc74c6ef0ecd78bad24336f1fd23eba7b7c2",
+        "git_hash": null
+      },
+      "previous_arm_ratio__over_animals__animal": {
+        "sha256": "f2629aeadfcf8428688f5680ecc655ecef5a685575ccd49892648806aa0ea907",
+        "git_hash": null
+      },
+      "successive_overlap": {
+        "sha256": "819ae693d780b2440c2f07bb96e441a231bff23edd353602a7b1441b86aaecb8",
+        "git_hash": null
+      },
+      "successive_overlap__over_animals__animal": {
+        "sha256": "d402179e2afb988244e22cdef8d1d686de29fdb821487a1a302e2e8f4af6dcdc",
         "git_hash": null
       }
     }

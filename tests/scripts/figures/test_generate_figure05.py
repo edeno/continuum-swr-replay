@@ -62,25 +62,100 @@ def _letters(fig):
     }
 
 
-def test_seven_letters_one_per_panel_by_row_inside_the_limits(drawn):
-    """a to g in the lead's order, the cells of a joined panel under one
-    letter, g the held-out gains across the width; the letters of a row at
-    one height."""
+def test_ten_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
+    """a to j in the order of the six steps: a, b, c (across the visit: the
+    shares, the model's levels, the previous well's arm over the visit), d
+    (reward, the data), e (reward, the model) and f (before leaving), g, h
+    and i (successive events, the previous event's model, the longer
+    history), j the held-out gains across the width; the letters of a row
+    at one height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefg")
+    assert sorted(letters) == list("abcdefghij")
     from continuum_swr_replay.reported.questions import FIGURES
 
-    assert FIGURES["5"].panels == "abcdefg"
-    for row in ("bc", "de"):
+    assert FIGURES["5"].panels == "abcdefghij"
+    for row in ("abc", "ef", "ghi"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "abdfg"]
+    tops = [letters[k][1] for k in "adegj"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "abdfg"}) == 1
+    assert len({letters[k][0] for k in "adegj"}) == 1
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
     assert heldout.x0 == pytest.approx(first.x0)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+
+
+def test_panel_c_draws_the_previous_arm_ratio_with_the_floor_marked(drawn, tables):
+    """c: each kind's stored ratio, a line per animal and the mean, on a log
+    axis from the floor, the dashed line at 1; a1's first SWR value (0.01,
+    below the floor) marked by a triangle at the floor."""
+    ax = figure.panel_axes(drawn, "previous_ratio")
+    over = tables["previous_arm_ratio__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
+            "point"
+        )
+        np.testing.assert_allclose(
+            artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
+        )
+    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATIO_FLOOR
+    marks = artist(ax, "SWR|a1|below the floor")
+    np.testing.assert_allclose(marks.get_ydata(), [figure.RATIO_FLOOR])
+    assert ax.get_xlim() == (0, 8)
+    assert ax.get_ylabel() == "Share relative to\nanother well arm"
+
+
+def test_panel_g_draws_successive_events_against_chance(drawn, tables):
+    """g: each kind's stored overlap less chance, 0 to 2 s, the dashed line
+    at 0; h the model's two cells beside it."""
+    ax = figure.panel_axes(drawn, "successive")
+    over = tables["successive_overlap__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
+            "point"
+        )
+        np.testing.assert_allclose(
+            artist(ax, f"{kind}|mean").get_ydata(), rows["difference"]
+        )
+    assert ax.get_xlim() == (0, 2)
+    assert ax.get_ylabel() == "Content overlap with the\nprevious event, less chance"
+    for name in ("previous_same", "previous_other"):
+        figure.panel_axes(drawn, name)  # both model cells stay in Figure 5
+
+
+def test_panel_d_draws_the_models_reward_effect(drawn, tables):
+    """d: the stored reward-effect curve of each kind (moved from the
+    supplement) on the arrival clock, 0 to 8 s, and the effect at the
+    events' times."""
+    from tests.support._rate_series_summaries import assert_curve, assert_values
+
+    ax = figure.panel_axes(drawn, "reward_curve")
+    for kind in ("No SWR", "SWR"):
+        assert_curve(ax, tables, "reward_effect_curves", "time_since_arrival_s", kind)
+    assert ax.get_xlim() == (0, 8)
+    assert_values(
+        figure.panel_axes(drawn, "reward_level"),
+        tables,
+        "rew_at_event_times",
+        "per_raw_unit",
+        "joint",
+    )
+
+
+def test_the_three_class_titles_are_the_same_in_every_row(drawn):
+    """The classes' titles of a, b (the model's levels) and e, and c's pair
+    titles, are :data:`SHARE_CLASSES`'."""
+    names = {k: v.replace("\n", " ") for k, v in figure.SHARE_CLASSES.items()}
+    for prefix in ("arrival", "leaving"):
+        for klass, name in names.items():
+            title = figure.panel_axes(drawn, f"{prefix}_{klass}").get_title()
+            assert title.replace("\n", " ") == name
+    for name, klass in (("role_current", "current"), ("role_previous", "previous")):
+        title = figure.panel_axes(drawn, name).get_title()
+        assert title.replace("\n", " ") == names[klass]
+    texts = {t.get_text().replace("\n", " ") for ax in drawn.axes for t in ax.texts}
+    assert set(names.values()) <= texts
 
 
 def test_the_kinds_are_named_above_the_panels_and_each_class_has_its_cell(drawn):
@@ -118,27 +193,60 @@ def test_panel_a_draws_each_animal_and_the_summary_where_every_animal_has_one(
         assert len(drawn_line.get_xdata()) == len(rows)
 
 
-def test_panel_c_draws_the_two_way_rates_by_reward_state(drawn, tables):
-    over = tables["content_weighted_rates__over_animals__animal"]
-    for content in ("current", "remote"):
-        ax = figure.panel_axes(drawn, f"rates_no_swr_{content}")
-        # linear, from the arrival (the lead, 2026-12-02); the rate on a log
-        # axis from the floor (linear tried first: reward's doubling of the
-        # low current-arm cells did not show)
-        assert ax.get_xlim() == (0, 10) and ax.get_xscale() == "linear"
-        assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATE_FLOOR
-        for state in ("rewarded", "unrewarded"):
-            rows = over[
-                (over["kind"] == "No SWR")
-                & (over["axis"] == "arrival")
-                & (over["grouping"] == "two_way")
-                & (over["content"] == content)
-                & (over["state"] == state)
-                & np.isfinite(over["estimate"])
-            ].sort_values("point")
-            line = artist(ax, f"No SWR|{content}|{state}|mean")
-            np.testing.assert_allclose(line.get_ydata(), rows["estimate"])
-            assert line.get_linestyle() == ("-" if state == "rewarded" else "--")
+def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
+    """a: for b's three classes, in b's order, a pair of cells (No SWR, SWR)
+    from the 1 s table: rewarded solid and unrewarded dashed, each with
+    every animal's line and the mean; an animal's missing cell a gap in its
+    line; one y axis from 0 for the six cells holding every line, labeled at
+    the first cell only; the time axis 0 to 8 s; a title over each pair, b's
+    title for the class."""
+    from tests.support._content_series_summaries import GAP
+
+    over = tables["observed_shares_by_second__over_animals__animal"]
+    assert [k for k, _, _ in figure.REWARD_PAIRS] == list(figure.SHARE_CLASSES)
+    every = []
+    for klass, stem, title in figure.REWARD_PAIRS:
+        assert title.replace("\n", " ") == figure.SHARE_CLASSES[klass].replace(
+            "\n", " "
+        )
+        cells = [
+            figure.panel_axes(drawn, f"share_{k}_{stem}") for k in ("no_swr", "swr")
+        ]
+        for ax, kind in zip(cells, ("No SWR", "SWR"), strict=True):
+            for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+                rows = over[
+                    (over["kind"] == kind)
+                    & (over["state"] == state)
+                    & over["point"].notna()
+                    & over[f"share_{klass}"].notna()
+                ].sort_values("point")
+                line = artist(ax, f"{kind}|{klass}|{state}|mean")
+                np.testing.assert_allclose(line.get_xdata(), rows["point"])
+                np.testing.assert_allclose(line.get_ydata(), rows[f"share_{klass}"])
+                assert line.get_linestyle() == style
+                for animal in ANIMALS:
+                    thin = artist(ax, f"{kind}|{klass}|{state}|{animal}")
+                    assert thin.get_linestyle() == style
+            # the gap: a1's unrewarded third cell has no share, not joined over
+            gap = artist(ax, f"{kind}|{klass}|{GAP[1]}|{GAP[0]}")
+            assert np.isnan(np.asarray(gap.get_ydata(), dtype=float)[GAP[2]])
+            assert not any("band" in (a.get_gid() or "") for a in ax.get_children())
+            assert ax.get_xlim() == (0, figure.REWARD_AXIS[0])
+            assert ax.get_xscale() == "linear"
+        # the pair titles are on the pair's first cell (part of the panel)
+        assert title in [t.get_text() for ax in drawn.axes for t in ax.texts]
+        every += cells
+    low, high = every[0].get_ylim()
+    assert low == 0 and {ax.get_ylim() for ax in every} == {(low, high)}
+    for ax in every:  # every point within the time axis is held
+        for line in ax.lines:
+            x = np.asarray(line.get_xdata(), dtype=float)
+            y = np.asarray(line.get_ydata(), dtype=float)
+            assert np.nanmax(y[x <= figure.REWARD_AXIS[0]]) <= high
+    assert every[0].get_ylabel() == "Share of content"
+    for ax in every[1:]:
+        assert not ax.yaxis.get_tick_params()["labelleft"]
+        assert ax.get_ylabel() == ""
 
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
@@ -170,27 +278,25 @@ def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
         np.testing.assert_allclose(line.get_ydata(), rows.sort_values("point")["share"])
 
 
+#: The prefixes of the rates stage's tables.
+RATES = ("observed", "content", "previous_arm_ratio", "successive_overlap")
+
+
 def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
-    run = {
-        k: v
-        for k, v in tables.items()
-        if not k.startswith(("observed", "content", "heldout"))
-    }
+    run = {k: v for k, v in tables.items() if not k.startswith(RATES + ("heldout",))}
     run_dir = write_run(tmp_path / "run", run)
     folder = run_dir / "heldout" / "settings" / "summary"
     folder.mkdir(parents=True)
     tables["heldout_gains"].to_parquet(folder / "gains.parquet")
     tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
-    rates = {
-        k: v.copy() for k, v in tables.items() if k.startswith(("observed", "content"))
-    }
+    rates = {k: v.copy() for k, v in tables.items() if k.startswith(RATES)}
     rates["observed_shares"]["partial"] = True
     rates_dir = write_run(tmp_path / "rates", rates)
     read = figure.read_inputs(
         run_dir,
         write_run(
             tmp_path / "whole",
-            {k: v for k, v in tables.items() if k.startswith(("observed", "content"))},
+            {k: v for k, v in tables.items() if k.startswith(RATES)},
         ),
     )
     assert set(figure.TABLES) | set(figure.RATE_TABLES) | {
@@ -244,6 +350,6 @@ def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
         figure.heldout_terms(pd.DataFrame({"comparison": ["C1 against C0"]}))
     )
     assert without["Arms not visited recently"] == ()
-    name = "joint against joint without the arms not visited recently"
+    name = "joint against joint without arms not visited recently"
     terms = dict(figure.heldout_terms(pd.DataFrame({"comparison": [name]})))
     assert terms["Arms not visited recently"] == ((name, False),)

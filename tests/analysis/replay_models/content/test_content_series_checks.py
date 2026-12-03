@@ -458,3 +458,52 @@ def test_the_recency_axis_is_on_the_visited_other_leaf_rows(unit_rows):
     earlier = axes["earlier_visits"]
     never = unit_rows[cs.NEVER_X_OTH].to_numpy() == 1
     assert never.any() and (earlier.codes[never] == 0).all()
+
+
+def _successive_rows(event, visit, well, shares, start, end, kind="SWR"):
+    """Nine rows of one event: its arms' shares, its well's arm current."""
+    arms = list(range(9))
+    return pd.DataFrame(
+        {
+            cs.UNIT: event,
+            cs.VISIT: float(visit),
+            cs.ARM: arms,
+            cs.ROLE: ["current" if a == well else "other_leaf" for a in arms],
+            cs.RESPONSE: shares,
+            cs.KIND: kind,
+            cs.EVENT_START: start,
+            cs.EVENT_END: end,
+        }
+    )
+
+
+def test_successive_overlap_by_hand():
+    """Two visits at well 0. Visit 0: A and B all on arm 0, B 0.2 s after A's
+    end (overlap 1, the first cell). Visit 1: C half on arm 0 and half on
+    arm 2, D on arm 2, 0.6 s after C's end (overlap 0.5, the third cell of
+    0.25 s). The reference: the cross-visit pairs A-C, A-D, B-C, B-D (each
+    both ways): (0.5 + 0 + 0.5 + 0) / 4 = 0.25."""
+    one = np.eye(9)
+    rows = pd.concat(
+        [
+            _successive_rows(1, 0, 0, one[0], 10.0, 10.1),
+            _successive_rows(2, 0, 0, one[0], 10.3, 10.4),
+            _successive_rows(3, 1, 0, 0.5 * one[0] + 0.5 * one[2], 50.0, 50.1),
+            _successive_rows(4, 1, 0, one[2], 50.7, 50.8),
+        ],
+        ignore_index=True,
+    )
+    table = cc.successive_overlap({("a1", "20200101", "02_r1"): rows})
+    table = table.set_index("cell")
+    assert table.loc[0, "n_pairs"] == 1 and table.loc[0, "overlap"] == pytest.approx(1)
+    assert table.loc[2, "n_pairs"] == 1 and table.loc[2, "overlap"] == pytest.approx(
+        0.5
+    )
+    np.testing.assert_allclose(table["reference"], 0.25)
+    assert table.loc[0, "difference"] == pytest.approx(0.75)
+    assert table.loc[2, "difference"] == pytest.approx(0.25)
+    assert table.loc[1, "n_pairs"] == 0 and np.isnan(table.loc[1, "overlap"])
+    # 12 cells of 0.25 s to 3 s and the open one
+    assert len(table) == 13 and np.isnan(table["point"].iloc[-1])
+    summary = cc.summarize_successive_overlap(table.reset_index())
+    assert summary.set_index("cell").loc[0, "difference"] == pytest.approx(0.75)

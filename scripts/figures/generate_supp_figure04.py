@@ -74,6 +74,32 @@ The summary panels follow:
         well number is the same place in every animal's rig
         (``docs/rate_series.md``, "The well").
 
+A second page (``supp_figure04_page2``) shows the events themselves, the
+way spike rasters are drawn (the lead, 2026-12-02: "put them in the
+supplement for now"; Mallory et al. 2025 draw replay counts by trial and
+time this way), from the run's ``rates`` stage (``event_rasters``):
+
+    i — every visit of every animal aligned to arrival, kinds in their own
+        cells (No SWR, SWR): the rewarded visits above the unrewarded ones,
+        each block sorted by the visit's length and pooled into 200
+        row-bins of equal numbers of visits, the time in cells of 0.25 s; a
+        pixel is the starts of the kind in the cell over the row-bin's
+        visits still at the well at the cell's start, per second
+        (``raster_density__arrival``, ``event_rasters.pool_density``), gray
+        where no visit is at risk, white to the kind's color (one scale per
+        kind, to its 99th percentile, the color bars under k); the row-bins'
+        mean visit length a thin line (the leaving edge). Under each, the
+        observed rate over the animals (rewarded solid, unrewarded dashed;
+        ``observed_rates__over_animals__animal``). The unrewarded visits are
+        short (median under about 1 s; under one in ten lasts beyond 2 s).
+    j — the same aligned to leaving, 3 s to 0 (the line: the arrival edge).
+    k — one session, by the time since arrival, kinds in their own cells: a
+        row per visit (rewarded above unrewarded, each by length), a short
+        line at each start, the time after the visit's end gray, a light
+        mark at each pump onset (``raster_visits``, ``raster_events``). The
+        session by a stated rule (``event_rasters.choose_example_session``):
+        the middle animal by visits, its session nearest its medians.
+
 The figure saves beside itself what it read
 (``supp_figure04.provenance.json``).
 
@@ -98,17 +124,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
+    choose_example_session,
+)
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
+    SMALL_SIZE,
     check_journal_limits,
+    check_placement,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
     JOINT,
+    KINDS,
+    LEFT,
+    RIGHT,
     cell_axes,
     decade_ratio_axis,
     draw_both_kinds,
@@ -124,6 +160,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ratio_axis,
     read_summaries,
     set_title,
+    summaries_record,
+    two_line_groups,
     values_over_animals,
     visit_time_axis,
 )
@@ -140,12 +178,22 @@ PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
 
 LAYOUT = (
     ("reward", "arrival", "value", "uncertainty"),
-    ("rule_change", "patch_stay", "wells", None),
+    ("rule_change", "patch_stay", "wells"),
 )
 """The figure's rows, each its panels left to right, a row of four and a row
-of three, left-aligned (None is an empty cell, so every panel has one
-width); the panels are lettered in reading order. A panel is added by naming
+of three across the full width (no empty cell); the panels are lettered in
+reading order. A panel is added by naming
 it in a row and in :data:`DRAW`."""
+
+RASTER_TABLES = (
+    "raster_density__arrival",
+    "raster_density__leaving",
+    "raster_visits",
+    "raster_events",
+    over_animals("observed_rates"),
+)
+"""The second page's tables, of the run's ``rates`` stage (or of the folder
+``--rates-dir`` names)."""
 
 TABLES = (
     "plain_rates",
@@ -293,12 +341,14 @@ def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_values(ax, tables, vr.VALUE, "per_visit_sd", VALUE_ONLY)
+    two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.12, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of value")
     set_title(ax, "Value\n(value-only model)")
 
 
 def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", JOINT)
+    two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
     set_title(ax, "Uncertainty\n(model with every term)")
 
@@ -375,6 +425,95 @@ def generate_figure(
     return fig
 
 
+#: The second page's height (in), its rows' heights (in: the densities, the
+#: rates under them, the gap between i, j and k, the session raster), the
+#: gap between a panel's rows and the color bars' height (in).
+PAGE2_HEIGHT = 7.1
+PAGE2_ROWS = (2.5, 0.75, 0.62, 2.2)
+PAGE2_HSPACE, BAR_HEIGHT = 0.1, 0.07
+
+
+def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
+    """The second page: panels i (arrival density) and j (leaving density),
+    each kind's color bar above its own image column, the rates under them,
+    and k (one session) across the page's width; letters from i, its
+    placement checked.
+
+    Raises
+    ------
+    ValueError
+        If a text runs into another or a panel into another
+        (``check_placement``).
+    """
+    fig = plt.figure(figsize=(6.5, PAGE2_HEIGHT), layout="none")
+    outer = fig.add_gridspec(
+        len(PAGE2_ROWS), 2, height_ratios=PAGE2_ROWS, left=LEFT, right=RIGHT,
+        top=0.93, bottom=0.07, hspace=PAGE2_HSPACE, wspace=0.28,
+    )  # fmt: skip
+    densities = {
+        clock: tables[f"raster_density__{clock}"] for clock in ("arrival", "leaving")
+    }
+    summary = tables[over_animals("observed_rates")]
+    panels = {}
+    for col, (letter, clock) in enumerate((("i", "arrival"), ("j", "leaving"))):
+        top = outer[0, col].subgridspec(1, 2, wspace=0.08)
+        low = outer[1, col].subgridspec(1, 2, wspace=0.08)
+        axes = []
+        for k, kind in enumerate(KINDS):
+            ax = fig.add_subplot(top[k])
+            image = rp.draw_density(
+                ax, densities[clock], kind, rp.density_vmax(densities, kind),
+                label_blocks=(k == 0 and clock == "arrival"),
+            )  # fmt: skip
+            ax.set_xlabel("")
+            ax.tick_params(labelbottom=False)
+            # the kind's color bar directly above its image, its unit the label
+            height = BAR_HEIGHT / ax.get_position().height / PAGE2_HEIGHT
+            cax = ax.inset_axes([0.0, 1.06, 1.0, height])
+            bar = fig.colorbar(image, cax=cax, orientation="horizontal")
+            cax.xaxis.set_ticks_position("top")
+            cax.xaxis.set_label_position("top")
+            bar.set_label(
+                f"{kind}: events per s\nper visit at risk", fontsize=SMALL_SIZE
+            )
+            bar.ax.tick_params(labelsize=SMALL_SIZE, pad=1)
+            under = fig.add_subplot(low[k], sharex=ax)
+            rp.draw_observed_rate(under, summary, kind, clock)
+            if k:
+                under.tick_params(labelleft=False)
+                under.set_xlabel("")
+            axes += [ax, under, cax]
+        axes[0].set_ylabel("Visits, by length")
+        axes[1].set_ylabel("Events\nper second")
+        panels[letter] = axes
+        lows = axes[1::3]
+        top_rate = max(max(line.get_ydata()) for a in lows for line in a.lines)
+        for a in lows:
+            a.set_ylim(0, 1.05 * top_rate)
+    visits = tables["raster_visits"].drop_duplicates(
+        ["animal", "session_date", "epoch", "visit"]
+    )
+    events = tables["raster_events"]
+    key = choose_example_session(visits, events)
+    keys = ["animal", "session_date", "epoch"]
+    one = visits[(visits[keys] == pd.Series(key, index=keys)).all(axis=1)]
+    one_events = events[(events[keys] == pd.Series(key, index=keys)).all(axis=1)]
+    # k across the page: its two cells wide, room at the right for the blocks
+    session = outer[3, :].subgridspec(1, 3, width_ratios=[1, 1, 0.22], wspace=0.06)
+    axes = []
+    for k, kind in enumerate(KINDS):
+        ax = fig.add_subplot(session[k])
+        rp.draw_session_raster(ax, one, one_events, kind, label_blocks=k == 1)
+        ax.set_title(kind, fontsize=SMALL_SIZE)
+        axes.append(ax)
+    axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
+    panels["k"] = axes
+    fig.draw_without_rendering()
+    place_letters(fig, panels, ["ij", "k"], ["ik"])
+    check_placement(fig, panels)
+    return fig
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
@@ -382,6 +521,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure04")
+    )
+    parser.add_argument(
+        "--rates-dir",
+        type=Path,
+        default=None,
+        help="A folder whose summaries/ hold the second page's tables "
+        "(default: the run's own).",
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -402,6 +548,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             "git_hash": json.loads(fit_provenance_path(path).read_text())["git_hash"],
         }
         for path in cohorts
+    }
+    rates_dir = args.rates_dir or run_dir
+    page2 = generate_raster_figure(read_summaries(rates_dir, RASTER_TABLES))
+    check_journal_limits(page2)
+    save_figure(page2, "supp_figure04_page2", base_dir=args.output_dir)
+    plt.close(page2)
+    record["rates"] = {
+        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
+        "tables": summaries_record(rates_dir, RASTER_TABLES),
     }
     write_json(
         args.output_dir / "supp_figure04.provenance.json",
