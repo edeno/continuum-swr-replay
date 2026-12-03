@@ -224,10 +224,7 @@ def _pass(
     """
     eta_old = _linear_predictor(X, Z, beta_old)
     eta_new = _linear_predictor(X, Z, beta_new)
-    if s.ndim == 2:  # each response's own penalties
-        s_c = s if extra is None else s + extra
-    else:
-        s_c = s if extra is None else s[None, :] + extra
+    s_c = s if extra is None else s + extra  # (P,) shared, (c, P) each response's
     shared = weight.ndim == 1
 
     def step_one(y, w, e0, e1, b0, b1, l0, s_b):
@@ -608,11 +605,8 @@ def interleaved_search(
     """
     control = control or InterleavedControl()
     m, P = len(o.blocks), o.n_columns
-    units = np.zeros((m, P))
-    for j, block in enumerate(o.basis):
-        units[j, block.columns] = np.diag(block.S)
+    units, null_dim = o.units, o.null_dim
     ranks = np.asarray(o.ranks, dtype=float)
-    null_dim = np.array([b.columns.size - b.rank for b in o.basis], dtype=float)
     movable = np.zeros(m, dtype=bool)
     movable[free] = True
     groups, size = o.chunks(kept)

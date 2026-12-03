@@ -503,10 +503,10 @@ def _evaluate(lik, X, Z, Y, aux, weight, S, beta):
     ``weight`` has shape ``(n,)``, or ``(c, n)`` with each response's
     inactive rows at zero; the coefficients of inactive columns are zero."""
     eta = _linear_predictor(X, Z, beta)
-    if weight.ndim == 1:
-        loglik = jax.vmap(lambda e, y: lik._jax_loglik(e, y, aux, weight))(eta, Y)
-    else:
-        loglik = jax.vmap(lambda e, y, w: lik._jax_loglik(e, y, aux, w))(eta, Y, weight)
+    loglik = jax.vmap(
+        lambda e, y, w: lik._jax_loglik(e, y, aux, w),
+        in_axes=(0, 0, None if weight.ndim == 1 else 0),
+    )(eta, Y, weight)
     penalty = jax.vmap(
         lambda b, S_b: b @ S_b @ b, in_axes=(0, 0 if S.ndim == 3 else None)
     )(beta, S)
@@ -549,24 +549,18 @@ def _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows):
     ``(c, n)``), summed over row chunks: one pass over the rows. ``weight``
     and ``extra`` as in :func:`_iterate` (inactive columns zero)."""
     c, P = Y.shape[0], X.shape[1] + Z.shape[2]
-    shared = weight.ndim == 1
+    axes = (0, 0, 0, None if weight.ndim == 1 else 0)
 
     def sums(start):
         D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
         e, y = _slice(eta, start, rows, 1), _slice(Y, start, rows, 1)
         a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
-        if shared:
-            H = jax.vmap(lambda d, e_, y_: lik._jax_information(d, e_, y_, a, w))(
-                D, e, y
-            )
-            g = jax.vmap(lambda d, e_, y_: lik._jax_score(e_, y_, a, w) @ d)(D, e, y)
-        else:
-            H = jax.vmap(lambda d, e_, y_, w_: lik._jax_information(d, e_, y_, a, w_))(
-                D, e, y, w
-            )
-            g = jax.vmap(lambda d, e_, y_, w_: lik._jax_score(e_, y_, a, w_) @ d)(
-                D, e, y, w
-            )
+        H = jax.vmap(
+            lambda d, e_, y_, w_: lik._jax_information(d, e_, y_, a, w_), in_axes=axes
+        )(D, e, y, w)
+        g = jax.vmap(
+            lambda d, e_, y_, w_: lik._jax_score(e_, y_, a, w_) @ d, in_axes=axes
+        )(D, e, y, w)
         return H, g
 
     return _over_rows(X, rows, sums, (jnp.zeros((c, P, P)), jnp.zeros((c, P))))
@@ -673,21 +667,17 @@ def _design_check(X, Z, basis, n_real, weight, rows):
     return jax.lax.fori_loop(0, X.shape[0] // rows, combine, init)
 
 
-def _summary_one(A, S, b, masks, loglik, log_pdet, n_null):
-    """The score, ``A^-1``, edf per block and in all of one response."""
-    return _laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)[1]
-
-
 @float64_kernel
 def _summaries(A, S, extra, b, masks, loglik, log_pdet, n_null):
-    """:func:`_summary_one` of each response of a chunk; ``n_null`` has
-    shape ``(c,)`` (each response's ``M_p``, less its inactive columns),
-    ``extra`` as in :func:`_iterate`."""
+    """The score, ``A^-1``, edf per block and in all of each response of a
+    chunk (``reml._laplace_summary``); ``n_null`` has shape ``(c,)`` (each
+    response's ``M_p``, less its inactive columns), ``extra`` as in
+    :func:`_iterate`."""
     S_c, S_axis = _penalties(S, extra)
     return jax.vmap(
-        lambda A_b, b_b, l_b, n_b, S_b: _summary_one(
+        lambda A_b, b_b, l_b, n_b, S_b: _laplace_summary(
             A_b, S_b, b_b, masks, l_b, log_pdet, n_b
-        ),
+        )[1],
         in_axes=(0, 0, 0, 0, S_axis),
     )(A, b, loglik, n_null, S_c)
 
@@ -1004,6 +994,14 @@ class _Responses:
         self.masks = _block_masks(self.basis, P)
         self.ranks = _ranks(self.basis)
         self.n_null = _null_dimension(self.basis, P)
+        # each block's null space's dimension, and its penalty's diagonal at
+        # unit strength (the penalty itself in the eigenbasis, ``rotate``)
+        self.null_dim = np.array(
+            [b.columns.size - b.rank for b in self.basis], dtype=float
+        )
+        self.units = np.zeros((len(blocks), P))
+        for j, block in enumerate(self.basis):
+            self.units[j, block.columns] = np.diag(block.S)
         self.checks: dict[int, _Check] = {}
         self.responses_checked: set[int] = set()
         limit = device_limit()
@@ -1850,11 +1848,10 @@ def grid_responses(Y: Any, indices: np.ndarray, n: int) -> np.ndarray:
     return np.sort(order[ranks])
 
 
-def _in_null_space(blocks: Sequence[PenaltyBlock], edf: np.ndarray) -> np.ndarray:
+def _in_null_space(o: _Responses, edf: np.ndarray) -> np.ndarray:
     """Per block, True when every row of ``edf`` (shape ``(k, m)``) is within
     ``NULL_SPACE_EDF_TOL`` of the block's null-space dimension."""
-    null_dim = np.array([b.columns.size - b.rank for b in blocks])
-    return np.all(edf - null_dim <= NULL_SPACE_EDF_TOL, axis=0)
+    return np.all(edf - o.null_dim <= NULL_SPACE_EDF_TOL, axis=0)
 
 
 def _screen(
@@ -2183,7 +2180,7 @@ def _pooled_result(
         gradient=gradient,
         at_boundary=_at_boundary(rho),
         held=held_mask,
-        in_null_space=_in_null_space(responses.blocks, final.edf[kept]),
+        in_null_space=_in_null_space(responses, final.edf[kept]),
         responses=final,
         in_choice=kept,
         set_aside=set_aside,

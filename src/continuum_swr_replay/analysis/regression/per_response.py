@@ -192,15 +192,6 @@ class PerResponseFit:
 # Penalties, fits and scores per response.
 
 
-def _units(o: _Responses) -> np.ndarray:
-    """Each block's penalty diagonal at unit strength in the eigenbasis,
-    shape ``(m, P)``."""
-    units = np.zeros((len(o.blocks), o.n_columns))
-    for j, block in enumerate(o.basis):
-        units[j, block.columns] = np.diag(block.S)
-    return units
-
-
 @float64_kernel
 def _penalty_matrices(units, rho):
     """Each response's penalty stack ``(c, m, P, P)`` and summed penalty
@@ -242,7 +233,6 @@ def _fit_each(
     indices: np.ndarray,
     rho: np.ndarray,
     starts: np.ndarray | None,
-    units: np.ndarray,
     summaries: bool = False,
 ) -> list:
     """Each response of ``indices`` fitted at its own log penalties ``rho``
@@ -259,7 +249,7 @@ def _fit_each(
             return fits
 
     return o.fit(
-        indices, lambda filled: _summed_penalties(units, rho[filled]), starts, then
+        indices, lambda filled: _summed_penalties(o.units, rho[filled]), starts, then
     )
 
 
@@ -268,7 +258,6 @@ def _evaluate_each(
     indices: np.ndarray,
     rho: np.ndarray,
     starts: np.ndarray | None,
-    units: np.ndarray,
     free: np.ndarray,
     chunked: tuple[list[np.ndarray], int],
 ) -> dict:
@@ -296,7 +285,7 @@ def _evaluate_each(
     def then(chunk, fits, filled, S):
         n = len(fits)
         rows = filled[:n]
-        stack, _ = _penalty_matrices(units, rho[filled])
+        stack, _ = _penalty_matrices(o.units, rho[filled])
         A, b, loglik = _converged_parts(fits, chunk.size, P)
         outputs = _derivatives(
             o.lik,
@@ -340,7 +329,7 @@ def _evaluate_each(
 
     o.fit(
         indices,
-        lambda filled: _summed_penalties(units, rho[filled]),
+        lambda filled: _summed_penalties(o.units, rho[filled]),
         starts,
         then,
         chunked,
@@ -349,7 +338,7 @@ def _evaluate_each(
 
 
 def _final_scores(
-    o: _Responses, indices: np.ndarray, fits: np.ndarray, rho: np.ndarray, units
+    o: _Responses, indices: np.ndarray, fits: np.ndarray, rho: np.ndarray
 ) -> list[RemlScore]:
     """The score, covariance and edf of each fit of the responses ``indices``
     at its log penalties ``rho`` (shape ``(k, m)``), from its ``A`` (no pass
@@ -363,7 +352,7 @@ def _final_scores(
         filled = position + np.r_[np.arange(n), np.zeros(size - n, dtype=int)]
         repeat = None if n == size else filled - position
         extra = o.inactive_parts(group, repeat)[1]
-        S = _summed_penalties(units, rho[filled])
+        S = _summed_penalties(o.units, rho[filled])
         group_fits = list(fits[position : position + n])
         out.extend(_summarized(o, group_fits, S, extra, size, log_pdets[filled]))
         position += n
@@ -567,17 +556,14 @@ class _ArraySearch:
     function over them (:func:`_control`); only the fits and their scores
     are evaluated outside it."""
 
-    def __init__(self, o, kept, free, units, full_rho, starts):
-        self.o, self.kept, self.free, self.units = o, kept, free, units
+    def __init__(self, o, kept, free, full_rho, starts):
+        self.o, self.kept, self.free = o, kept, free
         self.full = full_rho.copy()  # (k, m), the held blocks at their values
         self.starts = starts
         k = kept.size
         self.n_evaluations = np.zeros(k, dtype=int)
         self.n_rounds = 0
-        self.null_dim = np.array(
-            [o.basis[j].columns.size - o.basis[j].rank for j in free.tolist()],
-            dtype=float,
-        )
+        self.null_dim = o.null_dim[free]
         self.fits = np.empty(k, dtype=object)
 
     def evaluate(self, rho_free: np.ndarray, which: np.ndarray) -> dict:
@@ -598,7 +584,6 @@ class _ArraySearch:
             self.kept[idx],
             full[idx],
             None if self.starts is None else self.starts[idx],
-            self.units,
             self.free,
             chunked,
         )
@@ -628,8 +613,8 @@ class _ArraySearch:
     def run(self, start: np.ndarray) -> np.ndarray:
         """Every search from ``start`` (k, f) to its end; returns the log
         penalties of the free blocks (k, f). The fits there are
-        :attr:`fits`; :attr:`mode`, :attr:`fail`, :attr:`n_steps` and
-        :attr:`parked` say how each search ended."""
+        :attr:`fits`; :attr:`state` (``mode``, ``fail``, ``n_steps``,
+        ``parked``, ``score``, ``gradient``) says how each search ended."""
         k, f = self.kept.size, self.free.size
         current = self.evaluate(start, np.ones(k, dtype=bool))
         self.fits = current["fits"]
@@ -677,19 +662,8 @@ class _ArraySearch:
         return self.state["rho"]
 
     @property
-    def mode(self) -> np.ndarray:
-        return self.state["mode"]
-
-    @property
-    def n_steps(self) -> np.ndarray:
-        return self.state["n_steps"]
-
-    @property
-    def parked(self) -> np.ndarray:
-        return self.state["parked"]
-
-    @property
     def reason(self) -> list[str | None]:
+        """Why each search did not converge (None when it did)."""
         return [_FAIL_REASONS.get(int(c)) for c in self.state["fail"]]
 
 
@@ -731,12 +705,12 @@ def _steps_each(gradient, hessian, tol, rho, movable, max_step):
     )
 
 
-def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
+def _interleaved_each(o, kept, reference, free, screen_fits, control):
     """Each response's interleaved iteration (``interleaved.interleaved_search``
     for one response), side by side: every iteration one pass over the rows
-    for every chunk, a response that has stopped frozen (its coefficients
-    proposed as they are, its outputs discarded). Returns the record, each
-    response's log penalties (k, m) and coefficients (k, P)."""
+    for the responses still iterating (a response that has stopped is in no
+    later pass). Returns each response's stop (k,), iterations (k,), log
+    penalties where it stopped (k, m) and coefficients (k, P)."""
     m, P = len(o.blocks), o.n_columns
     k = kept.size
     ranks = np.asarray(o.ranks, dtype=float)
@@ -775,7 +749,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
     for iteration in range(1, control.max_iterations + 1):
         if not running.any():
             break
-        s = np.exp(rho) @ units  # (k, P)
+        s = np.exp(rho) @ o.units  # (k, P)
         F = np.zeros(k)
         # the positions (into kept) of the responses in this pass, by chunk
         cuts, size = _active_chunks(o, np.flatnonzero(running))
@@ -838,7 +812,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
         while True:
             trial = np.clip(rho + step, lo, hi)
             bw, *small = _working_each(
-                H, g, beta, extra_all, units, trial, ranks, o.masks
+                H, g, beta, extra_all, o.units, trial, ranks, o.masks
             )
             ok, score, grad, hess, log_det, edf = jax.device_get(small)
             failed = trying & (
@@ -863,16 +837,14 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
         rho = np.where(running[:, None], trial, rho)
         proposed = jnp.where(jnp.asarray(running)[:, None], bw, proposed)
         crit = np.where(running, 0.5 * (deviance + log_det - _log_pdets(o, rho)), crit)
-        null_dim = np.array([b.columns.size - b.rank for b in o.basis], dtype=float)
-        in_null = (edf - null_dim[None]) <= NULL_SPACE_EDF_TOL
+        in_null = (edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL
         new_step = np.asarray(
             _steps_each(
                 grad, hess, tol, rho, movable[None] & ~in_null, control.max_step
             )
         )
         step = np.where(running[:, None], new_step, step)
-    record = (stop, rho.copy(), n_iter)
-    return record, rho, np.asarray(beta)
+    return stop, n_iter, rho, np.asarray(beta)
 
 
 # ---------------------------------------------------------------------------
@@ -899,7 +871,6 @@ def select_per_response(
     its search is not run (``converged`` is the iteration's convergence,
     ``n_steps`` 0)."""
     B, m = o.n_responses, len(o.blocks)
-    units = _units(o)
     if isinstance(start, str):
         reference = _initial_each(o, held)
     else:
@@ -910,15 +881,15 @@ def select_per_response(
             reference = np.where(missing, _initial_each(o, held), reference)
     for j, value in held.items():
         reference[:, j] = value
-    fits = _fit_each(o, np.arange(B), reference, None, units)
+    fits = _fit_each(o, np.arange(B), reference, None)
     kept, set_aside = _sorted_by_fit(o, fits, reference)
     rho0 = reference[kept]
     starts = None
     record = None
     if search == "interleaved":
         control = control or InterleavedControl()
-        (stop, rho_i, n_iter), rho_it, beta_it = _interleaved_each(
-            o, kept, rho0, free, fits, units, control
+        stop, n_iter, rho_it, beta_it = _interleaved_each(
+            o, kept, rho0, free, fits, control
         )
         converged_it = stop == CONVERGED_STOP
         rho0 = np.where(converged_it[:, None], rho_it, rho0)
@@ -926,14 +897,14 @@ def select_per_response(
         stops = np.full(B, "set aside", dtype=object)
         stops[kept] = stop
         rho_all = reference.copy()
-        rho_all[kept] = rho_i
+        rho_all[kept] = rho_it
         iterations = np.zeros(B, dtype=int)
         iterations[kept] = n_iter
         record = PerResponseInterleaved(tuple(stops), rho_all, iterations)
     if record is not None and not finish:
         # the answer alone: each response's fit at its iteration's log
         # penalties, its score, covariance and edf from ``A``; no derivatives
-        current = _fit_each(o, kept, rho0, starts, units, summaries=True)
+        current = _fit_each(o, kept, rho0, starts, summaries=True)
         rho_f = rho0[:, free]
         mode = np.where(converged_it, _DONE, _FAILED)
         reason_kept = [
@@ -945,14 +916,12 @@ def select_per_response(
         gradient_kept = np.full((kept.size, free.size), np.nan)
         n_evaluations_kept, n_rounds = 1, 1
     else:
-        search_ = _ArraySearch(o, kept, free, units, reference[kept], starts)
+        search_ = _ArraySearch(o, kept, free, reference[kept], starts)
         rho_f = search_.run(rho0[:, free])
         fits_kept = search_.fits
-        mode, n_steps_kept, parked_kept = (
-            search_.mode,
-            search_.n_steps,
-            search_.parked,
-        )
+        mode = search_.state["mode"]
+        n_steps_kept = search_.state["n_steps"]
+        parked_kept = search_.state["parked"]
         reason_kept = search_.reason
         for i in np.flatnonzero(search_.state["fail"] == 1):
             reason_kept[i] = (
@@ -964,20 +933,17 @@ def select_per_response(
         n_rounds = search_.n_rounds
         full_kept = reference[kept].copy()
         full_kept[:, free] = rho_f
-        current = _final_scores(o, kept, fits_kept, full_kept, units)
+        current = _final_scores(o, kept, fits_kept, full_kept)
     rho = reference.copy()
     rho[kept[:, None], free[None, :]] = rho_f
     by_response: dict[int, RemlScore] = dict(zip(kept.tolist(), current, strict=True))
     if set_aside.size:
-        scores = _fit_each(
-            o, set_aside, reference[set_aside], None, units, summaries=True
-        )
+        scores = _fit_each(o, set_aside, reference[set_aside], None, summaries=True)
         by_response.update(zip(set_aside.tolist(), scores, strict=True))
     ordered = [by_response[b] for b in range(B)]
     final = _response_fits(o, ordered, rotate_back=True)
     gradient = np.full((B, m), np.nan)
     gradient[kept[:, None], free[None, :]] = gradient_kept
-    null_dim = np.array([b.columns.size - b.rank for b in o.blocks], dtype=float)
     held_mask = np.ones(m, dtype=bool)
     held_mask[free] = False
     converged = np.zeros(B, dtype=bool)
@@ -999,7 +965,7 @@ def select_per_response(
         score=score,
         gradient=gradient,
         at_boundary=_at_boundary(rho),
-        in_null_space=(final.edf - null_dim[None]) <= NULL_SPACE_EDF_TOL,
+        in_null_space=(final.edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL,
         held=held_mask,
         converged=converged,
         reason=tuple(reason),
@@ -1079,5 +1045,5 @@ def fit_each_response(
         )
     for value in given.ravel():
         check_log_penalty(float(value), "log penalties")
-    scores = _fit_each(o, np.arange(B), given, None, _units(o), summaries=True)
+    scores = _fit_each(o, np.arange(B), given, None, summaries=True)
     return _response_fits(o, scores, rotate_back=True)
