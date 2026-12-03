@@ -100,14 +100,31 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   non-local event (unknown). `DayRows.event_counts` counts them per epoch: `n_swr_with_non_local` (the
   ripples that overlap a non-local event, of the cohort or not) and `n_swr_no_non_local_unknown`, beside
   `n_E_lfp_only`. An `E_lfp` event's `event_id` is the epoch's SWR label, unique within an epoch only.
-- A weighted kernel `s(lag, by = E_x:m)`: the same with each event weighted by its `m` (`cur`, `len`,
-  `rew`) less the mean of `m` over the events the kernel is built from: the day's events of the set with a
+- A weighted kernel `s(lag, by = E_x:m)`: the same with each event weighted by its `m` (`cur`, `prev`,
+  `oth`, `len`, `rew`) less the mean of `m` over the events the kernel is built from: the day's events of the set with a
   start and a value of `m` that reach at least one kept row (in a fold, at least one kept training row).
   So the unweighted kernel is the response at the mean `m` of those events and the weighted one the change
   per unit of `m`; an event that reaches no kept row (in an epoch the support rule drops, or far from every
   row) is not in the mean. An event without a value
   of `m` leaves that weighted kernel only, and is counted. The weights are one function too,
   `mpfc_series.centered_weights`, read by the design, the simulation and the folds' training constants.
+- The arm weights (`mpfc_rows.ARM_WEIGHTS`, plan row M36, the project lead, 2026-12-03: "I want previous arm
+  and the other arms in the next run of the model"): a non-local event's shares on three of the content
+  series' classes of arm (`content.plain_shares.arm_classes`, Figure 5's classes), set by the event's
+  current well and previous well (the well of the trial before). `cur`, the arm of the current well;
+  `prev`, the arm of the previous well, a class only when there is a previous well and it is not the
+  current well's; `oth`, the summed share on the leaf arms of the two other patches but the previous
+  well's (three arms when the previous well is in another patch, else four). Plain labels: "arm of the
+  current well", "arm of the previous well", "arms of wells in the other patches". The three sum to at most
+  1 (the trunk arms and the current patch's other leaf arm hold the rest). `mpfc_rows.nonlocal_event_sets`
+  reads them from the content rows' `role` (`previous`, `other_leaf`) and `candidate_arm`, with the track's
+  `TRACK_SEGMENT_TO_PATCH`; `tests/analysis/replay_models/mpfc/test_mpfc_rows.py` checks them against
+  `plain_shares.event_class_shares`. An event with no `previous` class has `prev` NaN, as in the content
+  series ("no such arm" is not "no content"): it leaves the two `prev` kernels only, which then read the
+  change per unit of the previous arm's share among the events that have one, and it stays in every other
+  kernel. On the draft run's 11 days (diagnostic counts, 2026-12-03) these were 0.3 to 2.3 % of a day's
+  events of a kind, all of them events with no previous well (an epoch's first visit); no event had the
+  current well as its previous well.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
   in the 75 bins of the epoch's time axis before the row (bins `t - 75` to `t - 1`, 2 to 150 ms back),
   whatever those bins are: rows of the same piece, rows of another piece, or lead-in bins that are not rows.
@@ -189,10 +206,10 @@ table are on the full base B6.
 | Q-control | question | Q-lfp | `s(lag, by = E_noswr)` | The control: a No SWR event with every LFP SWR in the model |
 | Q-lfp-only | question | Q-kinds | `s(lag, by = E_lfp_only)` | Does an SWR with no non-local event change activity? |
 | Q-lfp-start | question | B6 | `s(lag, by = E_swr@lfp) + s(lag, by = E_noswr)` | Is the non-local event's start a better alignment than its ripple's start? |
-| Q-content | question | Q-kinds | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur)` | Does the response depend on whether the event represents the current arm? |
+| Q-content | question | Q-kinds | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:oth) + s(lag, by = E_noswr:oth)` | Does the response depend on how much of the event represents the arm of the current well, the arm of the previous well and the arms of wells in the other patches? |
 | Q-length | question | Q-kinds | `s(lag, by = E_swr:len) + s(lag, by = E_noswr:len)` | Does it depend on the event's length? |
 | Q-reward | question | Q-kinds | `s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | Does it depend on reward on this visit? |
-| joint | joint | Q-kinds | `s(lag, by = E_lfp_only) + s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:len) + s(lag, by = E_noswr:len) + s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | What is each with every other term in the model? |
+| joint | joint | Q-kinds | `s(lag, by = E_lfp_only) + s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:oth) + s(lag, by = E_noswr:oth) + s(lag, by = E_swr:len) + s(lag, by = E_noswr:len) + s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | What is each with every other term in the model? |
 
 The variants that are fitted beside the table (`mpfc_series.VARIANTS`, made by `on_base`): every question
 model and the joint model on the session base, named `<model> on B0` (B0's terms and the terms the model adds
@@ -318,7 +335,8 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
   `length_only`, `reward_only`); `lfp_truth` (one response on the LFP's SWRs at the ripple's start: Q-lfp
   must beat Q-event, and Q-lfp-start Q-kinds, on held-out data) and its mirror `nonlocal_truth` (paired: the
   same cells respond, with the same sign, size, peak and width, drawn from one stream, `PlantedResponse.stream`);
-  `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
+  `previous_arm_only` (the response changes with the share on the previous well's arm alone: do the
+  current-arm or other-patches weights take it?); `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
   the full base); `own_history_only` (the same for a strong own history); `outside_basis` (a response 3 to 8
   ms wide); `low_rate` (cells at 0.1 to 1 Hz).
 - **The truth** (`truth_table`): for every model of the table and its variants, every cell and every
@@ -520,7 +538,9 @@ reference; in short:
   | joint without Q-content | 272 | 131 | 330 | 200 | 209 | 11 |
   | the fold | 1521 | 1205 | | | | |
 
-  Under cold starts the joint model and the one "joint without" model took 39 % of the fold (588 of 1521 s);
+  Measured before the arm weights (M36): Q-content then had 4 kernels and the joint model 9; they have 8
+  and 13 now, and each "joint without" model but Q-content's has four kernels more too (not measured
+  since). Under cold starts the joint model and the one "joint without" model took 39 % of the fold (588 of 1521 s);
   a "joint without" model costs about as much as the joint model (272 against 316 s), so the 8 of the full
   set (4 on each base) are a large share of a fold (on the full base about four joint fits; not measured on
   the full set of 35 models). The parent start saved 21 % of this fold (most on the larger models: the "joint
@@ -672,7 +692,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | Stage | Script | One piece | Writes |
 | --- | --- | --- | --- |
 | `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; for a simulated response, the cells' nuisance values (`settings.nuisance`: `--nuisance author`, the default, the author's values of `mpfc_series_simulation.Nuisance`, or `measured`, `mpfc_series_simulation.MEASURED`: the rate distribution measured on the 2,648 real day-cells, median 1.68 Hz, SD of the log rate 1.71, SD across a cell's epochs 0.244); the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--finish` for the exact search after the interleaved one, whose answer alone is the default; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
-| `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: `format` (`_mpfc_run.COHORT_FORMAT`, `mpfc_cohort_2` since the lead-in; a file of another format is refused by every stage that reads it, and the cohort stage is run again), the day's `DayRows` (rows, cells, counts on the rows and on the lead-in bins, event sets) restricted to the run's cells, with `counts` (`real`: the units' spikes counted on the rows and the lead-in bins from the one read of the units; or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows and lead-in bins (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
+| `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: `format` (`_mpfc_run.COHORT_FORMAT`, `mpfc_cohort_2` since the lead-in, `mpfc_cohort_3` since the events carry `prev` and `oth`; a file of another format is refused by every stage that reads it, and the cohort stage is run again), the day's `DayRows` (rows, cells, counts on the rows and on the lead-in bins, event sets) restricted to the run's cells, with `counts` (`real`: the units' spikes counted on the rows and the lead-in bins from the one read of the units; or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows and lead-in bins (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
 | `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent, the search (its choice, method, start, rounds and cells converged) and the device's memory limit the fitter sizes its chunks to (`device_bytes_limit`, None on a CPU; the chunk sizes it chose are not recorded: the fit does not carry them) |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |

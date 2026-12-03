@@ -177,10 +177,12 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
 
 #: The format of a cohort file (``fit_mpfc_series.py``'s cohort stage): 2
 #: since the day holds each cell's spikes on the lead-in bins (the bins within
-#: 150 ms before each stretch of rows the own history reads, M22). A file of
-#: another format is refused (:func:`cohort_file`): the cohort stage is run
-#: again.
-COHORT_FORMAT = "mpfc_cohort_2"
+#: 150 ms before each stretch of rows the own history reads, M22); 3 since
+#: each non-local event carries the shares on the previous well's arm and the
+#: other patches' arms (``prev``, ``oth``: ``mpfc_rows.ARM_WEIGHTS``, M36). A
+#: file of another format is refused (:func:`cohort_file`): the cohort stage
+#: is run again.
+COHORT_FORMAT = "mpfc_cohort_3"
 
 
 def cohort_file(path: Path) -> dict:
@@ -198,8 +200,10 @@ def cohort_file(path: Path) -> dict:
         found = stored.get("format") if isinstance(stored, dict) else None
         raise ValueError(
             f"{path} is a cohort file of format {found or 'none (before the lead-in)'}"
-            f", not {COHORT_FORMAT}: its day has no spikes on the lead-in bins the "
-            "own history reads; run the cohort stage again (--overwrite)"
+            f", not {COHORT_FORMAT}: its day lacks what the models read now (the "
+            "spikes on the lead-in bins since format 2, the events' shares on the "
+            "previous well's arm and the other patches' arms since format 3); run "
+            "the cohort stage again (--overwrite)"
         )
     return stored
 

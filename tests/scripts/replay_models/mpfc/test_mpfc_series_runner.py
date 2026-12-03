@@ -584,8 +584,14 @@ def test_a_cohort_file_made_before_the_lead_in_is_refused(setup, tmp_path):
         pickle.dump(stored, f)
     with pytest.raises(ValueError, match="run the cohort stage again"):
         mrun.cohort_file(path)
-    with pytest.raises(ValueError, match="not mpfc_cohort_2"):
+    with pytest.raises(ValueError, match="not mpfc_cohort_3"):
         mrun.prepared_day(path)
+    # a file of format 2 (its events without ``prev`` and ``oth``, M36) too
+    stored["format"] = "mpfc_cohort_2"
+    with open(path, "wb") as f:
+        pickle.dump(stored, f)
+    with pytest.raises(ValueError, match="format mpfc_cohort_2, not mpfc_cohort_3"):
+        mrun.cohort_file(path)
 
 
 def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
