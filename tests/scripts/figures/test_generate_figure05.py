@@ -525,7 +525,7 @@ def test_a_run_without_the_current_arm_curve_draws_its_cell_empty(tables, tmp_pa
             for line in ax.lines
         )
         assert [t.get_text() for t in ax.texts if t.get_gid() == "not in this run"] == [
-            "Not in this run\n(no current-arm curve)"
+            "Not in\nthis run"
         ]
         assert ax.get_title() == "Model: current arm,\nover the visit"
     finally:

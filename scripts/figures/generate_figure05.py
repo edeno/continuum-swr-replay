@@ -570,11 +570,13 @@ def draw_current_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
         draw_both_kinds(ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: "arrival"})
     else:
         ax.text(
-            0.5, 0.8, "Not in this run\n(no current-arm curve)",
+            0.5, 0.8, "Not in\nthis run",
             transform=ax.transAxes, ha="center", va="center", fontsize=SMALL_SIZE,
             color=REFERENCE_COLOR, gid="not in this run",
         )  # fmt: skip
     visit_time_axis(ax, "arrival")
+    # on two lines: on one it runs under the level cells' group labels
+    ax.set_xlabel("Time since\narrival (s)")
     ratio_axis(ax, *CURVE_ODDS, ODDS_LABEL)
     set_title(ax, "Model: current arm,\nover the visit")
 
