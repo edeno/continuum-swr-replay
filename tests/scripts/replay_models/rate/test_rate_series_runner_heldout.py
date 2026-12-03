@@ -61,7 +61,7 @@ def test_the_heldout_pieces_are_the_full_fits_and_the_folds(simulated, tmp_path)
     day = rs.read_plan(
         _plan(tmp_path / "day", "--kinds", "swr", "--fit-by", "day", models=("B0",))
     )
-    one = rs.heldout_tag(3, 2, "reml", ["B0"])
+    one = rs.heldout_tag(3, 2, "held", ["B0"])
     assert [p.name for p in rs.pieces(day, "heldout", one)][:2] == [
         "chimi__swr__B0__animal",
         "j16__swr__B0__animal",
@@ -90,7 +90,11 @@ def _direct_gains(run_dir, plan, tag, settings) -> tuple[pd.DataFrame, pd.DataFr
     for animal in plan.animals:
         cohort = rs.read_cohort(run_dir, animal, "swr")["cohort"]
         fold = rs.Piece("heldout", animal, "swr", None, "animal", 0)
-        full_fits = rs.heldout_full_fits(plan, run_dir, fold, MODELS, tag)
+        full_fits = (
+            None
+            if settings.penalties == "reml"
+            else rs.heldout_full_fits(plan, run_dir, fold, MODELS, tag)
+        )
         for fit_by in plan.fit_bys:
             parts.append(
                 sc.heldout_scores(
@@ -201,9 +205,29 @@ def test_the_launcher_counts_the_full_fits_and_the_folds(
     run_dir = _plan(tmp_path, "--kinds", "swr", models=("B0", "B1"))
     monkeypatch.setattr(launch.subprocess, "run", lambda *a, **k: None)
     monkeypatch.setattr(launch.os, "sched_getaffinity", lambda pid: set(range(32)))
-    launch.main(["--run-dir", str(run_dir), "--stages", "heldout", "--models", *MODELS])
+    words = ["--run-dir", str(run_dir), "--stages", "heldout", "--models", *MODELS]
+    launch.main([*words, "--penalties", "held"])
     out = capsys.readouterr().out
     assert "heldout: 22 pieces (0 finished)" in out  # 2 full fits, 2 x 2 x 5 folds
+    launch.main(words)
+    out = capsys.readouterr().out
+    assert "heldout: 20 pieces (0 finished)" in out  # reml: the folds only
+
+
+def test_under_reml_the_stage_has_no_full_fit_piece_and_no_parent(simulated, tmp_path):
+    """Under "reml" a fold's fit reads no full-data fit: the stage plans the
+    fold pieces only, and none waits for another; a plan without the animal
+    unit needs no full fit either."""
+    for extra in ((), ("--fit-by", "day")):
+        plan = rs.read_plan(
+            _plan(tmp_path / str(len(extra)), "--kinds", "swr", *extra, models=("B0",))
+        )
+        tag = rs.heldout_tag(5, 2, "reml", MODELS)
+        planned = rs.pieces(plan, "heldout", tag)
+        assert all(p.fold is not None for p in planned)
+        assert len(planned) == 2 * len(plan.fit_bys) * 5
+        assert all(rs.FAMILIES["rate"].depends_on(plan, p, tag) == [] for p in planned)
+        assert rs.heldout_full_fit_pieces(plan, "j16", "swr", tag) == []
 
 
 # --- The summary takes a unit with every fold or not at all -----------------------
