@@ -1798,7 +1798,8 @@ class DayFit:
         in ``search.reason``).
     edf : dict of str to np.ndarray, shape (B,)
         Term key -> each cell's effective degrees of freedom (a penalized
-        term's; NaN for a fit not kept).
+        term's; ``session`` the baselines in the cell's fit, a silent
+        epoch's not counted; NaN for a fit not kept).
     n_iter : np.ndarray of int, shape (B,)
     newton_decrement : np.ndarray, shape (B,)
     rho : np.ndarray, shape (B, n_blocks)
@@ -2377,7 +2378,9 @@ def fit_day(
     edf: dict[str, np.ndarray] = {}
     for j, key in enumerate(design.block_terms):
         edf[key] = edf.get(key, np.zeros(B)) + edf_blocks[:, j]
-    n_session = design.term_columns[SESSION_KEY].size
+    # the baselines in each cell's fit: a silent epoch's is not (every kept
+    # epoch has its baseline in the design)
+    n_session = design.term_columns[SESSION_KEY].size - silent.sum(axis=1)
     kept = np.array([s == newton.CONVERGED for s in status])
     edf[SESSION_KEY] = np.where(kept, n_session, np.nan)
     return DayFit(

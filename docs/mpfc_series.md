@@ -52,6 +52,15 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   250 ms; two events add. `E_swr@lfp` places each `E_swr` event at its matched ripple's start. Which rows
   an event reaches is one function, `mpfc_series.kernel_pairs`: the design, the simulation's planted truth,
   the observed rates around events and the folds' boundary counts all read it.
+- The LFP's sets (`mpfc_rows.lfp_event_sets`): `E_lfp` is every SWR of the detector whose first sample is in
+  a well visit, at its own start; `E_lfp_only` is the SWRs of `E_lfp` that overlap no non-local event of the
+  epoch (of the cohort or not) and no window the analyzed-time rule dropped. `E_lfp_only` is not the
+  complement of the SWR events' ripples in `E_lfp`: two kinds of ripple of `E_lfp` are in no kernel of
+  Q-lfp-only and the joint model, those whose only overlapping non-local events are outside the cohort (one
+  that starts before the first poke-in, for example) and those that overlap a dropped window and no
+  non-local event (unknown). `DayRows.event_counts` counts them per epoch: `n_swr_with_non_local` (the
+  ripples that overlap a non-local event, of the cohort or not) and `n_swr_no_non_local_unknown`, beside
+  `n_E_lfp_only`. An `E_lfp` event's `event_id` is the epoch's SWR label, unique within an epoch only.
 - A weighted kernel `s(lag, by = E_x:m)`: the same with each event weighted by its `m` (`cur`, `len`,
   `rew`) less the mean of `m` over the events the kernel is built from: the day's events of the set with a
   start and a value of `m` that reach at least one kept row (in a fold, at least one kept training row).
@@ -95,7 +104,10 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   score; the search moves it to the upper bound at once instead of walking there, and
   `DayFit.in_null_space` (cells by blocks, and `in_null_space` in the record's `log_penalty` entry) marks
   it. A flat kernel has a narrow band at zero; that is not evidence that the cell does not respond (the
-  share of such cells is read, below). Under the pooled choice the search starts from the parent's day
+  share of such cells is read, below). This holds for a kernel some row of the cell's fit carries: a kernel
+  whose columns are zero on every row of the cell's fit has a score flat at every log penalty, and before it
+  was taken out of the cell's fit (above) such a kernel ended at the lower bound, flat at zero with a
+  standard error near 1,900 (the model review of 2026-12-02, its E3 day). Under the pooled choice the search starts from the parent's day
   value, else mgcv's starting values pooled over the cells or the grid on 16 cells
   ([regression_fitter.md](design/regression_fitter.md), "Many responses on one design").
 

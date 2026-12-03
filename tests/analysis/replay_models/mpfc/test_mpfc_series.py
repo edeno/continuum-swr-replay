@@ -862,6 +862,9 @@ def test_a_cell_silent_in_one_epoch_has_its_simple_values_and_its_day_summary():
     by_day = mss.cell_values_by_day(values)
     assert (by_day["n_cells"] == 4).all()
     assert (by_day["n_cells_without_value"] == 0).all()
+    # the model review's F8: the session term's edf counts the baselines in
+    # each cell's fit (the silent epoch's is not in cell 2's)
+    np.testing.assert_array_equal(fit.edf[ms.SESSION_KEY], [2.0, 2.0, 1.0, 2.0])
 
 
 def _kernel_in_one_epoch_day() -> tuple[ms.PreparedDay, ms.MpfcModel]:
