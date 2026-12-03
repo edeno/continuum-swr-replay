@@ -66,6 +66,8 @@ __all__ = [
     "count_smooth",
     "observed_cells",
     "even_cells",
+    "EVIDENCE_SUFFIX",
+    "joint_terms",
     "OBSERVED_CELLS",
     "clock_grid",
     "CLOCK_GRID_POINTS",
@@ -113,10 +115,18 @@ __all__ = [
     "term_left_out",
     "TermDefinition",
     "TRIAL",
+    "UNCERTAINTY_SUFFIX",
     "UNIT",
     "unit_columns",
     "unit_keys",
+    "VALUE_BASIS",
+    "value_cells",
+    "VALUE_GRID",
     "VALUE_NOT_FINITE",
+    "VALUE_REFERENCE",
+    "value_smooth",
+    "VALUE_SMOOTH_SUFFIX",
+    "variant",
     "VISIT_REWARDED",
     "VisitRateSettings",
     "WEAK_PRIOR_SD",
@@ -220,6 +230,19 @@ LOG_COUNT: dict[str, str] = {
     SINCE_RULE_CHANGE: "log1p_trials_since_block_change",
     SINCE_PATCH_SWITCH: "log1p_visits_since_patch_entry",
 }
+
+#: The value as a smooth (``joint:value-smooth``, the lead's decision of
+#: 2026-12-03): the range of a belief mean (a probability) and the number of
+#: basis functions (the author's number). The curve is centered and has the
+#: second-order penalty, whose null space is the straight line, so the
+#: straight-line value slope is its limit.
+VALUE_BASIS: tuple[float, float, int] = (0.0, 1.0, 10)
+#: The points of the value curve's reading (:func:`value_cells`), and the
+#: value it is read against: the log ratio at a value against value 0.5.
+VALUE_GRID: tuple[float, ...] = tuple(
+    float(v) for v in np.round(np.arange(0.05, 1.0, 0.1), 2)
+)
+VALUE_REFERENCE = 0.5
 
 
 #: DECIDED (lead, 2026-11-23): the weak penalty on ``rew`` and on every
@@ -418,6 +441,26 @@ def count_smooth(count: str, applies: str, settings: VisitRateSettings) -> list[
     ]
 
 
+def value_smooth(column: str, settings: VisitRateSettings, **by: Any) -> Smooth:
+    """The value as a smooth: a curve of the belief mean ``column`` over
+    :data:`VALUE_BASIS`, at :data:`START_LOG_PENALTY` (REML chooses its
+    penalty, as for every curve); ``by`` (a ``by`` and its ``levels``) passed
+    to ``terms.Smooth``. ``settings`` is not read (the signature of a term's
+    build)."""
+    lo, hi, n_basis = VALUE_BASIS
+    return Smooth(column, lo, hi, n_basis, START_LOG_PENALTY, **by)
+
+
+def value_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The value curve's points (:data:`VALUE_GRID`) and cells: cell ``j``
+    is ``[edges[j], edges[j + 1])``, the edges half way between the points
+    and the range's ends (:data:`VALUE_BASIS`); a value of 1 is in the last
+    cell (:func:`cell_index`)."""
+    points = np.asarray(VALUE_GRID, dtype=float)
+    lo, hi, _ = VALUE_BASIS
+    return points, np.r_[lo, (points[:-1] + points[1:]) / 2, hi]
+
+
 def well_columns(rows: pd.DataFrame) -> pd.DataFrame:
     """``rows`` with each well's 0/1 column (:data:`WELL_COLUMNS`), 1 where
     :data:`WELL` is that well."""
@@ -529,18 +572,67 @@ class BaseSeriesModel:
         return tuple(t for t in self.terms if t not in before)
 
 
+#: The suffixes of the names of the variants of the joint model that both
+#: families have (:func:`variant`; the lead's decision of 2026-12-03): the
+#: joint model with the uncertainty slope (the joint model as it was before
+#: the decision), with the value as a smooth in place of its straight line,
+#: with a slope on the log evidence count.
+UNCERTAINTY_SUFFIX = ":unc"
+VALUE_SMOOTH_SUFFIX = ":value-smooth"
+EVIDENCE_SUFFIX = ":evidence"
+
+
+def joint_terms(
+    base_terms: Sequence[str],
+    questions: Sequence[tuple[str, tuple[str, ...], str, str]],
+    supplemental: Collection[str] = (),
+) -> tuple[str, ...]:
+    """The joint model's terms: the base's, then each question's added terms
+    in the order they first appear, less the terms that only the questions
+    of ``supplemental`` add.
+
+    Parameters
+    ----------
+    base_terms : sequence of str
+    questions : sequence of tuple
+        Each ``(name, added terms, question, parent)``, as
+        :func:`series_models` takes them.
+    supplemental : collection of str
+        Question models whose own terms the joint model does not have (a term
+        that another question adds too stays).
+
+    Raises
+    ------
+    ValueError
+        If ``supplemental`` names a model that is not a question's.
+    """
+    names = [name for name, *_ in questions]
+    unknown = sorted(set(supplemental) - set(names))
+    if unknown:
+        raise ValueError(f"supplemental names no question's model: {unknown}")
+    kept = {
+        t for name, added, *_ in questions if name not in supplemental for t in added
+    }
+    every: list[str] = []
+    for _, added, *_ in questions:
+        every += [t for t in added if t not in every and t in kept]
+    return (*base_terms, *every)
+
+
 def series_models(
     model: type[BaseSeriesModel],
     base_steps: Sequence[tuple[str, str, str]],
     base: str,
     questions: Sequence[tuple[str, tuple[str, ...], str, str]],
     joint_question: str,
+    supplemental: Collection[str] = (),
 ) -> dict[str, Any]:
     """A family's table of models: the base's steps (each ``(name, term,
     question)``, each adding its term to the step before), the questions'
     models (each ``(name, added terms, question, parent)``, the base's terms
-    and its own), the joint model (the base's terms and every question's,
-    its parent the base).
+    and its own), the joint model (the base's terms and every question's but
+    those only ``supplemental`` questions add, :func:`joint_terms`; its
+    parent the base).
 
     Parameters
     ----------
@@ -551,6 +643,10 @@ def series_models(
         The base model: the last step of the base.
     joint_question : str
         The joint model's question.
+    supplemental : collection of str
+        Question models whose own terms are not in the joint model (the
+        model stays in the table, read against its parent; the joint model
+        with its terms is a variant, :func:`variant`).
 
     Returns
     -------
@@ -565,12 +661,29 @@ def series_models(
         out[name] = model(name, "base", question, terms, parent)
         parent = name
     base_terms = out[base].terms
-    every: list[str] = []
     for name, added, question, of in questions:
         out[name] = model(name, "question", question, (*base_terms, *added), of)
-        every += [t for t in added if t not in every]
-    out["joint"] = model("joint", "joint", joint_question, (*base_terms, *every), base)
+    out["joint"] = model(
+        "joint",
+        "joint",
+        joint_question,
+        joint_terms(base_terms, questions, supplemental),
+        base,
+    )
     return out
+
+
+def variant(
+    parent: BaseSeriesModel, suffix: str, question: str, terms: Sequence[str]
+) -> Any:
+    """An alternative model named by its parent: ``"<parent><suffix>"``, of
+    the parent's class and layer, with ``terms``, its parent ``parent``
+    (content's ``joint:prev``, both families' ``joint:unc``, ...). It is not
+    a model of the family's table (``MODELS``); each family lists its
+    variants beside it."""
+    return type(parent)(
+        f"{parent.name}{suffix}", parent.layer, question, tuple(terms), parent.name
+    )
 
 
 def term_curve_names(terms: Sequence[Term]) -> list[str | None]:

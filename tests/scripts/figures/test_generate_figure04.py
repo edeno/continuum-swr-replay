@@ -383,7 +383,6 @@ def test_the_heldout_terms_are_declared_once_in_order():
         ("Slow changes, group", "B7 with the slow curves against B7"),
         ("Wells", "B7 against B6"),
         ("Value", "Q-value against B7"),
-        ("Uncertainty", "joint against joint without Q-uncertainty"),
     )
 
 

@@ -87,6 +87,7 @@ CURVES: dict[str, str] = {
     "lag_curves": "lag",
     "history_curves": "lag_s",
     "drift_curves": "point",
+    "value_curves": "point",
     "count_effect_curves_trials_since_block_change": "trials_since_block_change",
     "count_effect_curves_visits_since_patch_entry": "visits_since_patch_entry",
 }

@@ -343,11 +343,13 @@ def test_the_truth_of_each_term_is_the_term_the_draw_used():
     )
     for name, column in (
         (VALUE, VALUE),
-        (UNCERTAINTY, UNCERTAINTY),
         (vr.REW_X_VALUE, VALUE),
     ):
         expected = sr.MODERATE_LOG_RATIO / scales.sd[column]
         assert _value(truth, name) == pytest.approx(expected)
+    # all_planted plants the joint model's terms, not the uncertainty (the
+    # lead's decision of 2026-12-03)
+    assert _value(truth, UNCERTAINTY) == 0.0
     # rew is the reward effect at the unit's mean value: at a day unit the
     # mean differs from the animal's center the draw used
     for day in sorted(set(truth["session_date"]) - {""}):

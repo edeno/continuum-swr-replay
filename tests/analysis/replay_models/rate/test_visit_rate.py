@@ -101,7 +101,7 @@ def _rows_of(model: str, n_visits: int = 30, seed: int = 1) -> pd.DataFrame:
 def test_the_table_has_the_three_layers() -> None:
     """The base is a chain B0 to B7, each step its parent's terms and one
     more; each question's model is the base and its terms; the joint model is
-    the base and every question's term, once each."""
+    the base and every question's term but the uncertainty's, once each."""
     base = [f"B{k}" for k in range(8)]
     assert list(vr.MODELS)[:8] == base and vr.BASE == "B7"
     assert vr.MODELS["B0"].terms == ("session",) and vr.MODELS["B0"].parent is None
@@ -132,11 +132,25 @@ def test_the_table_has_the_three_layers() -> None:
         vr.MODELS[n].parent == vr.BASE for n in questions if n != "Q-uncertainty-drift"
     )
     joint = vr.MODELS["joint"]
-    every = list(dict.fromkeys(t for added in questions.values() for t in added))
+    # every question's term but the uncertainty's (the lead's decision of
+    # 2026-12-03, visit_rate.SUPPLEMENTAL; the drift stays, Q-drift adds it)
+    every = list(
+        dict.fromkeys(
+            t
+            for name, added in questions.items()
+            if name not in vr.SUPPLEMENTAL
+            for t in added
+        )
+    )
     assert joint.layer == "joint" and joint.parent == vr.BASE
     assert joint.terms == (*base_terms, *every)
     assert set(vr.MODELS) == {*base, *questions, "joint"}
-    assert {t for m in vr.MODELS.values() for t in m.terms} == set(vr.TERMS)
+    # the variants' own terms are in no model of the table
+    variant_terms = {vr.VALUE_SMOOTH_KEY, vr.EVIDENCE_KEY}
+    assert {t for m in vr.MODELS.values() for t in m.terms} == set(vr.TERMS) - (
+        variant_terms
+    )
+    assert {t for m in vr.ALL_MODELS.values() for t in m.terms} == set(vr.TERMS)
 
 
 def test_every_model_builds_and_a_term_not_built_is_refused(monkeypatch) -> None:

@@ -330,9 +330,11 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_pa
     assert got["rate_heldout_value_swr_animals_positive"] == 2
     assert got["rate_heldout_value_against_history_no_swr"] == -0.004
     assert got["rate_heldout_value_against_history_no_swr_animals_positive"] == 0
-    assert got["rate_heldout_uncertainty_no_swr"] == 0.01
+    # the uncertainty left Figure 4j's terms (the lead's decision of
+    # 2026-12-03, rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS)
+    assert "rate_heldout_uncertainty_no_swr" not in got
     assert got["rate_heldout_terms_not_stored"] == 0
-    words = {word for word, _ in rate.HELDOUT_WORDS.values()}
+    words = {rate.HELDOUT_WORDS[c][0] for _, c in rsc.HELDOUT_TERMS}
     assert all(f"rate_heldout_{w}_swr" in got for w in words)
 
 
@@ -417,7 +419,10 @@ def test_the_run_s_epochs_are_named_as_the_register_names_them():
 
 def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     assert rate.HELDOUT_TERMS is rsc.HELDOUT_TERMS
-    assert set(rate.HELDOUT_WORDS) == {c for _, c in rsc.HELDOUT_TERMS}
+    # the builder still has words for the uncertainty's old comparison, which
+    # left the terms (the lead's decision of 2026-12-03); the builder moves to
+    # the new names in a later task
+    assert set(rate.HELDOUT_WORDS) >= {c for _, c in rsc.HELDOUT_TERMS}
     rate_tags = {k: t for k, t in TAGS.items() if k.startswith("rate_")}
     assert rate_tags
     for tags in rate_tags.values():

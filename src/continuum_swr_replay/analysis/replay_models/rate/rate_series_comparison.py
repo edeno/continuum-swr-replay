@@ -19,7 +19,20 @@ ONE question's own term:
   question's term needs (``value``, which ``rew:value`` reads), the larger
   model is the joint model without that other term: value adjusted is the
   joint model without ``rew:value`` against the joint model without
-  ``value`` and ``rew:value``.
+  ``value`` and ``rew:value``. The uncertainty is not in the joint model
+  (the lead's decision of 2026-12-03): it has no adjusted reading of this
+  form; its reading in the joint model is ``joint:unc`` against ``joint``
+  below.
+- ``adjusted``, each variant of the joint model against it
+  (``visit_rate.VARIANTS``, ``series_comparison.variant_comparisons``):
+  ``joint:unc`` (the uncertainty slope), ``joint:value-smooth`` (the value as
+  a smooth in place of its straight line) and ``joint:evidence`` (the slope
+  on the log evidence count), each against ``joint``. ``joint:value-smooth``
+  does not have ``joint``'s value slope, but ``joint`` is its limit: the
+  smooth is centered with the second-order penalty, whose null space is the
+  straight line, so with its penalty at infinity it is the value slope (not
+  penalized, where ``joint``'s has the weak penalty). Its gain is read as a
+  nested gain, the gain of the curve's bend (``Comparison.replaced``).
 
 Two more readings (the lead's decisions of 2026-12-01):
 
@@ -186,6 +199,7 @@ __all__ = [
     "RATE",
     "REWARD_ON_VISIT",
     "SLOW_CURVES",
+    "SUPPLEMENT_HELDOUT_TERMS",
     "Comparison",
     "HeldoutSettings",
     "compared_models",
@@ -207,9 +221,9 @@ __all__ = [
 #: reading: its own terms (those of its model that no smaller model has) and
 #: every term that reads all the columns of one of them. So Q-value leaves out
 #: ``value`` and ``rew:value`` together, Q-surprise ``rew:value`` only. The
-#: uncertainty beside the drift (``Q-uncertainty-drift``) has no own term:
-#: its adjusted reading is Q-uncertainty's, in the joint model, where the
-#: drift is.
+#: uncertainty's two questions (``visit_rate.SUPPLEMENTAL``) have none: the
+#: joint model does not have the uncertainty (its reading there is
+#: ``joint:unc`` against ``joint``).
 LEFT_OUT: dict[str, tuple[str, ...]] = sc.left_out(MODELS, TERMS)
 
 #: Each question -> the joint model without its terms (:data:`LEFT_OUT`).
@@ -231,9 +245,9 @@ _SLOW_QUESTION = (
 #: the base B7 with the three curves (its larger model, against B7);
 #: "adjusted", the joint model without the three curves and without every
 #: term that needs one of them (the rule of :data:`LEFT_OUT`; its smaller
-#: model, against the joint model). The uncertainty stays in both models of
-#: the adjusted form. These models are not in ``visit_rate.MODELS``: they
-#: exist for the group reading only, as the drop-one models do.
+#: model, against the joint model). These models are not in
+#: ``visit_rate.MODELS``: they exist for the group reading only, as the
+#: drop-one models do.
 GROUP: dict[str, SeriesModel] = sc.group_models(
     MODELS, TERMS, vr.BASE, SLOW_CURVES, _SLOW_QUESTION, "the slow curves"
 )
@@ -264,6 +278,7 @@ def _comparisons() -> tuple[Comparison, ...]:
         sc.group_comparison(alone.name, vr.BASE, alone.name, alone.question),
         sc.group_comparison("joint", adjusted.name, alone.name, alone.question),
         sc.group_comparison(larger, smaller, larger, _REWARD_QUESTION),
+        *sc.variant_comparisons(list(vr.VARIANTS.values()), MODELS),
     )
     return sc.series_comparisons(
         MODELS, LEFT_OUT, DROP_ONE, _RIVAL, _RIVAL_QUESTION, groups
@@ -271,8 +286,8 @@ def _comparisons() -> tuple[Comparison, ...]:
 
 
 #: Every gain the series reports: the steps, alone and adjusted in the order
-#: of the layers, then the rival, the slow curves' two forms and the reward
-#: on this visit.
+#: of the layers, then the rival, the slow curves' two forms, the reward on
+#: this visit and each variant of the joint model against it.
 COMPARISONS: tuple[Comparison, ...] = _comparisons()
 
 
@@ -286,7 +301,6 @@ HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Slow changes, group", "B7 with the slow curves against B7"),
     ("Wells", "B7 against B6"),
     ("Value", "Q-value against B7"),
-    ("Uncertainty", "joint against joint without Q-uncertainty"),
 )
 """The terms whose held-out gains Figure 4j draws and the behavior summary
 reports (``scripts/figures/generate_figure04.py``,
@@ -296,13 +310,30 @@ the longer history; the lead, 2026-12-02): each term's label and the name
 of the comparison of :data:`COMPARISONS` whose gain is that term's. The
 reward on this visit is B3 against B1 (the reward step and its change with
 the time since arrival together); the slow changes are the group's ``alone``
-form; the uncertainty its adjusted reading, in the joint model."""
+form. The uncertainty is not among them (the lead's decision of 2026-12-03):
+it is in :data:`SUPPLEMENT_HELDOUT_TERMS`."""
+
+SUPPLEMENT_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
+    ("Uncertainty", "joint:unc against joint"),
+    ("Value as a smooth", "joint:value-smooth against joint"),
+    ("Evidence count", "joint:evidence against joint"),
+)
+"""The supplement's held-out gains (the lead's decision of 2026-12-03):
+each variant of the joint model against it (``visit_rate.VARIANTS``), its
+label and the name of its comparison of :data:`COMPARISONS`, for the
+supplementary figure and the behavior summary to read."""
 
 
 def compared_models() -> tuple[SeriesModel, ...]:
     """Every model a gain of :data:`COMPARISONS` reads: the models of the
-    table, the drop-one models and the group's models."""
-    return (*MODELS.values(), *DROP_ONE.values(), *GROUP.values())
+    table, the drop-one models, the group's models and the variants of the
+    joint model (``visit_rate.VARIANTS``)."""
+    return (
+        *MODELS.values(),
+        *DROP_ONE.values(),
+        *GROUP.values(),
+        *vr.VARIANTS.values(),
+    )
 
 
 # --- The score -------------------------------------------------------------------

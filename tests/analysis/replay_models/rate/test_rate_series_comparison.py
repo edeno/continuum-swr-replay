@@ -302,11 +302,12 @@ def test_each_question_leaves_out_its_own_terms_of_the_joint_model():
     assert rc.LEFT_OUT["Q-surprise"] == ("rew:value",)
     assert rc.LEFT_OUT["Q-history"] == ("s(log(lag), by = R_past)",)
     assert rc.LEFT_OUT["Q-drift"] == ("s(trial)",)
-    assert rc.LEFT_OUT["Q-uncertainty"] == ("uncert",)
     assert rc.LEFT_OUT["Q-rule-change"] == ("s(since_rule_change)",)
     assert rc.LEFT_OUT["Q-patch-switch"] == ("s(since_patch_switch)",)
-    # The uncertainty beside the drift is read in the joint model, where the
-    # drift is: it has no model of its own without the joint's terms.
+    # The uncertainty is not in the joint model (the lead's decision of
+    # 2026-12-03): neither of its questions has an adjusted reading of this
+    # form (it is joint:unc against joint).
+    assert "Q-uncertainty" not in rc.LEFT_OUT
     assert "Q-uncertainty-drift" not in rc.LEFT_OUT
     assert set(rc.DROP_ONE) == set(rc.LEFT_OUT)
     for question, spec in rc.DROP_ONE.items():
@@ -347,12 +348,18 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
         for name, spec in vr.MODELS.items()
         if spec.layer == "question"
     }
-    adjusted = [c for c in rc.COMPARISONS if c.reading == "adjusted"]
+    # the variants of the joint model against it are adjusted readings too
+    # (test_rate_series_variants.py)
+    adjusted = [
+        c
+        for c in rc.COMPARISONS
+        if c.reading == "adjusted" and c.model not in vr.VARIANTS
+    ]
     assert {c.question_model for c in adjusted} == set(rc.DROP_ONE)
     # The question in words is always that of the question's model (the
     # rival and group readings: test_the_rival_and_group_comparisons_...).
     for c in rc.COMPARISONS:
-        if c.reading in ("step", "alone", "adjusted"):
+        if c.reading in ("step", "alone", "adjusted") and c.model not in vr.VARIANTS:
             assert c.question == vr.MODELS[c.question_model].question, c
     for c in adjusted:
         assert c.against == rc.DROP_ONE[c.question_model].name
@@ -364,14 +371,15 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
         )
         assert c.model == larger, c
     assert len(by) == len(rc.COMPARISONS)
-    assert {m.name for m in rc.compared_models()} == set(vr.MODELS) | {
+    assert {m.name for m in rc.compared_models()} == set(vr.ALL_MODELS) | {
         s.name for s in (*rc.DROP_ONE.values(), *rc.GROUP.values())
     }
 
 
 #: The comparisons of the step, alone and adjusted readings as they were before
 #: the rival and group readings (2026-12-01), with the well step B7 as the
-#: base (D46): name, reading, question's model,
+#: base (D46), less the uncertainty's adjusted reading (it left the joint
+#: model, the lead's decision of 2026-12-03): name, reading, question's model,
 #: model, against.
 PINNED_COMPARISONS = (
     ("B1 against B0", "step", "B1", "B1", "B0"),
@@ -424,13 +432,6 @@ PINNED_COMPARISONS = (
         "joint without Q-drift",
     ),
     (
-        "joint against joint without Q-uncertainty",
-        "adjusted",
-        "Q-uncertainty",
-        "joint",
-        "joint without Q-uncertainty",
-    ),
-    (
         "joint against joint without Q-rule-change",
         "adjusted",
         "Q-rule-change",
@@ -452,7 +453,6 @@ PINNED_DROPPED = {
     "joint without Q-value": ("value", "rew:value"),
     "joint without Q-surprise": ("rew:value",),
     "joint without Q-drift": ("s(trial)",),
-    "joint without Q-uncertainty": ("uncert",),
     "joint without Q-rule-change": ("s(since_rule_change)",),
     "joint without Q-patch-switch": ("s(since_patch_switch)",),
 }
@@ -467,7 +467,9 @@ def test_the_comparisons_of_the_step_alone_and_adjusted_readings_are_unchanged()
     ] == list(PINNED_COMPARISONS)
     assert all(c.question == vr.MODELS[c.question_model].question for c in old)
     assert [
-        c for c in rc.COMPARISONS if c.reading in ("step", "alone", "adjusted")
+        c
+        for c in rc.COMPARISONS
+        if c.reading in ("step", "alone", "adjusted") and c.model not in vr.VARIANTS
     ] == list(old)
     joint = vr.MODELS["joint"].terms
     assert {s.name for s in rc.DROP_ONE.values()} == set(PINNED_DROPPED)
@@ -481,7 +483,6 @@ def test_the_comparisons_of_the_step_alone_and_adjusted_readings_are_unchanged()
         "value",
         "rew:value",
         "s(trial)",
-        "uncert",
         "s(since_rule_change)",
         "s(since_patch_switch)",
     )
@@ -1299,17 +1300,19 @@ def test_the_rival_and_group_comparisons_and_their_models():
             "joint without the slow curves",
         ),
         ("B3 against B1", "group", "B3", "B3", "B1"),
+        *(
+            (f"{name} against joint", "adjusted", name, name, "joint")
+            for name in vr.VARIANTS
+        ),
     ]
     assert new[1].question == new[2].question == rc.GROUP["alone"].question
     alone, adjusted = rc.GROUP["alone"], rc.GROUP["adjusted"]
     assert alone.name == "B7 with the slow curves"
     assert alone.terms == (*vr.MODELS["B7"].terms, *rc.SLOW_CURVES)
     assert adjusted.name == "joint without the slow curves"
-    # The uncertainty stays in both models of the adjusted reading.
     assert adjusted.terms == tuple(
         t for t in vr.MODELS["joint"].terms if t not in rc.SLOW_CURVES
     )
-    assert vr.UNCERTAINTY_KEY in adjusted.terms
     names = [m.name for m in rc.compared_models()]
     assert len(names) == len(set(names))
     assert {alone.name, adjusted.name} <= set(names)
@@ -1561,4 +1564,4 @@ def test_the_figure_terms_are_comparisons_of_the_series():
     declared = {c.name for c in rc.COMPARISONS}
     names = [name for _, name in rc.HELDOUT_TERMS]
     assert set(names) <= declared
-    assert len(set(names)) == len(names) == 10
+    assert len(set(names)) == len(names) == 9

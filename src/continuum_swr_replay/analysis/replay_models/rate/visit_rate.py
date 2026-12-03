@@ -5,7 +5,14 @@ The series has three layers (:data:`MODELS`, the one table of its models):
 - the base, a short chain ``B0`` to ``B7`` (the structure of a visit), each
   step its parent's terms and one term more;
 - one model for each question (``Q-...``): the base and that question's term;
-- the joint model: the base and every question's term.
+- the joint model: the base and every question's term but the uncertainty's
+  (:data:`SUPPLEMENTAL`, the lead's decision of 2026-12-03).
+
+Beside the table, the variants of the joint model (:data:`VARIANTS`,
+``series_form.variant``): ``joint:unc`` (with the uncertainty slope, the joint
+model as it was), ``joint:value-smooth`` (the value as a smooth) and
+``joint:evidence`` (with a slope on the log evidence count); :data:`ALL_MODELS`
+holds both.
 
 Each model is a name, its layer, its question, its terms (keys of
 :data:`TERMS`, in mgcv notation) and its parent. :func:`model_terms` builds a
@@ -245,12 +252,14 @@ from ..visit_covariates import (
     UNCERTAINTY,
     VALUE,
     attach_visit_covariates,
+    evidence_count,
     visit_covariates,
 )
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S, visit_timebins
 from . import event_history as eh
 
 __all__ = [
+    "ALL_MODELS",
     "APPLIES",
     "DesignCache",
     "PreparedCohort",
@@ -277,6 +286,8 @@ __all__ = [
     "DRIFT_GRID_STEP",
     "DRIFT_KEY",
     "DRIFT_TERM",
+    "EVIDENCE",
+    "EVIDENCE_KEY",
     "EXPOSURE",
     "FIT_NOT_KEPT",
     "HISTORY_OTHER_KEY",
@@ -315,6 +326,7 @@ __all__ = [
     "REW_X_VALUE_KEY",
     "RULE_CHANGE_KEY",
     "STATES",
+    "SUPPLEMENTAL",
     "SeriesFamily",
     "SeriesModel",
     "TERMS",
@@ -324,6 +336,9 @@ __all__ = [
     "UNCERTAINTY_KEY",
     "UNIT",
     "VALUE_KEY",
+    "VALUE_SMOOTH_KEY",
+    "VALUE_SMOOTH_TERM",
+    "VARIANTS",
     "VALUE_NOT_FINITE",
     "VISIT_REWARDED",
     "VisitRateFit",
@@ -369,6 +384,12 @@ __all__ = [
 #: ``rew`` times the value centered on the unit's mean over its visits
 #: (:func:`unit_rows` makes it): the column of ``rew:value``.
 REW_X_VALUE = "reward_this_visit_x_value_centered"
+#: The log evidence count of the belief about the visited well, ``log(n +
+#: 1)`` with ``n`` from its mean and variance
+#: (``visit_covariates.evidence_count``; :func:`model_rows` makes it, NaN
+#: where either is missing, which the unit step sets to the unit's mean over
+#: its visits): the column of ``joint:evidence``'s slope.
+EVIDENCE = "log1p_evidence_count_chosen_arm"
 #: The covariates a missing value of which is set to the neutral value at the
 #: unit (:func:`unit_rows`) in place of dropping the bin: value and
 #: uncertainty to the unit's mean over its visits, the rule-change count to
@@ -405,6 +426,10 @@ VALUE_KEY = "value"
 REW_X_VALUE_KEY = "rew:value"
 DRIFT_KEY = "s(trial)"
 UNCERTAINTY_KEY = "uncert"
+#: The value as a smooth (``joint:value-smooth``) and the slope on the log
+#: evidence count (``joint:evidence``): terms of the variants only.
+VALUE_SMOOTH_KEY = "s(value)"
+EVIDENCE_KEY = "evidence"
 RULE_CHANGE_KEY = "s(since_rule_change)"
 PATCH_SWITCH_KEY = "s(since_patch_switch)"
 WELL_KEY = "well"
@@ -566,6 +591,21 @@ TERMS: dict[str, TermDefinition] = {
             build=lambda settings: [Slope(UNCERTAINTY, settings.weak_log_penalty)],
         ),
         TermDefinition(
+            VALUE_SMOOTH_KEY,
+            "the value of the visited well as a smooth (its penalty chosen by "
+            "REML; the straight line is its limit; joint:value-smooth)",
+            reads=(VALUE,),
+            build=lambda settings: [sf.value_smooth(VALUE, settings)],
+        ),
+        TermDefinition(
+            EVIDENCE_KEY,
+            "the log evidence count of the belief about the visited well, "
+            "log(n + 1), n = value (1 - value) / variance - 1 (the weak "
+            "penalty; joint:evidence)",
+            reads=(VALUE, UNCERTAINTY),
+            build=lambda settings: [Slope(EVIDENCE, settings.weak_log_penalty)],
+        ),
+        TermDefinition(
             RULE_CHANGE_KEY,
             "a curve over the trials since the reward rule changed, on log(1 + n)",
             reads=(SINCE_RULE_CHANGE, AFTER_RULE_CHANGE),
@@ -671,6 +711,13 @@ _QUESTIONS = (
 )
 
 
+#: The question models whose terms the joint model does not have (the
+#: lead's decision of 2026-12-03): in the behavior model the uncertainty is
+#: ``value (1 - value) / (n + 1)``, ``n`` the evidence count, so it is not a
+#: covariate of its own. The two models stay (the uncertainty against its
+#: parent), and the joint model with it is ``joint:unc`` (:data:`VARIANTS`).
+SUPPLEMENTAL: tuple[str, ...] = ("Q-uncertainty", "Q-uncertainty-drift")
+
 #: The models of the series, by name, in the order of the layers.
 MODELS: dict[str, SeriesModel] = sf.series_models(
     SeriesModel,
@@ -678,13 +725,61 @@ MODELS: dict[str, SeriesModel] = sf.series_models(
     BASE,
     _QUESTIONS,
     "What is each question's effect with every other question's term in the model?",
+    supplemental=SUPPLEMENTAL,
 )
+
+#: The variants of the joint model (``series_form.variant``), alternative
+#: models compared against it (``rate_series_comparison``), not models of
+#: :data:`MODELS`, by name:
+#:
+#: - ``joint:unc``: the joint model with the uncertainty slope, in its place
+#:   among the questions' terms: the joint model as it was before the lead's
+#:   decision of 2026-12-03, term for term.
+#: - ``joint:value-smooth``: the straight-line value slope replaced, in its
+#:   place, by a smooth of the value on the same rows
+#:   (:data:`VALUE_SMOOTH_KEY`); ``rew:value`` stays a straight line. The
+#:   smooth is centered with the second-order penalty, so its limit is the
+#:   straight line (unpenalized there, where the slope has the weak penalty).
+#: - ``joint:evidence``: the joint model and a slope on the log evidence count
+#:   (:data:`EVIDENCE_KEY`).
+VARIANTS: dict[str, SeriesModel] = {
+    m.name: m
+    for m in (
+        sf.variant(
+            MODELS["joint"],
+            sf.UNCERTAINTY_SUFFIX,
+            "Are events more frequent when the animal is unsure about this "
+            "well, with every question's term in the model?",
+            # every question's terms, none left out: the joint model's terms
+            # before the decision, in their order
+            sf.joint_terms(MODELS[BASE].terms, _QUESTIONS),
+        ),
+        sf.variant(
+            MODELS["joint"],
+            sf.VALUE_SMOOTH_SUFFIX,
+            "Does the value's effect bend (an inverted U, the shape of value "
+            "(1 - value), among others), with every question's term in the "
+            "model?",
+            [VALUE_SMOOTH_KEY if t == VALUE_KEY else t for t in MODELS["joint"].terms],
+        ),
+        sf.variant(
+            MODELS["joint"],
+            sf.EVIDENCE_SUFFIX,
+            "Are events more or less frequent when the belief about this well "
+            "rests on more outcomes, with every question's term in the model?",
+            [*MODELS["joint"].terms, EVIDENCE_KEY],
+        ),
+    )
+}
+
+#: Every model by name: :data:`MODELS` and :data:`VARIANTS`.
+ALL_MODELS: dict[str, SeriesModel] = {**MODELS, **VARIANTS}
 
 
 def _model(
     model: str | SeriesModel, table: Mapping[str, SeriesModel] | None = None
 ) -> SeriesModel:
-    """A model given by name, read from ``table`` (:data:`MODELS` by
+    """A model given by name, read from ``table`` (:data:`ALL_MODELS` by
     default; a family's table, ``SeriesFamily.models``), or given whole (a
     function that reads only its terms takes any model).
 
@@ -701,7 +796,7 @@ def _model(
                 "whole must not take the name of one of the table)"
             )
         return model
-    table = MODELS if table is None else table
+    table = ALL_MODELS if table is None else table
     if model not in table:
         raise ValueError(f"model must be one of {list(table)}: {model!r}")
     return table[model]
@@ -750,6 +845,7 @@ REWARD_EFFECT_TERM = sr.curve_name(TERMS, REWARD_EFFECT_KEY)
 LEAVING_TERM = sr.curve_name(TERMS, LEAVING_KEY)
 LAG_TERM = sr.curve_name(TERMS, REWARD_HISTORY_KEY)
 DRIFT_TERM = sr.curve_name(TERMS, DRIFT_KEY)
+VALUE_SMOOTH_TERM = sr.curve_name(TERMS, VALUE_SMOOTH_KEY)
 #: The history curves' names (``terms.SmoothSum``): of the same kind, of the
 #: other kind.
 HISTORY_SELF_TERM = sr.curve_name(TERMS, HISTORY_SELF_KEY)
@@ -768,6 +864,7 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     LOG_ARRIVAL: (ARRIVAL,),
     LOG_LEAVING: (LEAVING,),
     REW_X_VALUE: (REWARD, VALUE),
+    EVIDENCE: (VALUE, UNCERTAINTY),
     LOG_COUNT[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
     LOG_COUNT[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
     APPLIES[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
@@ -848,7 +945,7 @@ def terms_of(
 
 def model_terms(model: str | SeriesModel, settings: VisitRateSettings) -> list[Term]:
     """A model's regression terms (:func:`terms_of` of its entry in
-    :data:`MODELS`).
+    :data:`ALL_MODELS`).
 
     Raises
     ------
@@ -881,6 +978,7 @@ READ_SLOPES: tuple[str, ...] = (
     VALUE,
     UNCERTAINTY,
     REW_X_VALUE,
+    EVIDENCE,
     *APPLIES.values(),
     *sf.WELL_COLUMNS.values(),
 )
@@ -1196,6 +1294,8 @@ def axis_counts(
     of :data:`LAGS`, the same measures for each state of the past outcome
     (:data:`PAST_STATES`: an omission, a reward, or unknown). For the well
     term, at each well of ``series_form.WELLS``, the same measures by state.
+    For the value as a smooth, on the value's cells
+    (``series_form.value_cells``), the same measures by state.
 
     Parameters
     ----------
@@ -1210,7 +1310,7 @@ def axis_counts(
     -------
     dict
         Axis (a clock column, :data:`TRIAL`, :data:`LAG_TERM`, :data:`WELL`,
-        or a history curve's term) ->
+        ``VALUE``, or a history curve's term) ->
         ``{"grid": [...], "edges": [...] (not for the lags), "visits": {state:
         [...]}, "bins": {...}, "at_risk_s": {...}}``, one entry per grid
         point, JSON-ready.
@@ -1231,6 +1331,8 @@ def axis_counts(
         out[LAG_TERM] = _lag_counts(sessions)
     if WELL_KEY in terms:
         out[WELL] = _well_counts(sessions)
+    if VALUE_SMOOTH_KEY in terms:
+        out[VALUE] = _value_counts(sessions)
     for key, column, term in (
         (HISTORY_SELF_KEY, eh.SAME_KIND_LAGS, HISTORY_SELF_TERM),
         (HISTORY_OTHER_KEY, eh.OTHER_KIND_LAGS, HISTORY_OTHER_TERM),
@@ -1280,6 +1382,18 @@ def _count_curve_counts(sessions: Sequence[pd.DataFrame], count: str) -> dict:
         ),
         **_counts_on(
             applied, _cell_of(count, edges), state_index, STATES, edges.size - 1
+        ),
+    }
+
+
+def _value_counts(sessions: Sequence[pd.DataFrame]) -> dict:
+    """The counts along the value (``series_form.value_cells``), by state."""
+    points, edges = sf.value_cells()
+    return {
+        "grid": points.tolist(),
+        "edges": edges.tolist(),
+        **_counts_on(
+            sessions, _cell_of(VALUE, edges), state_index, STATES, points.size
         ),
     }
 
@@ -1351,7 +1465,7 @@ class SeriesFamily:
         as the readings name it.
     models : mapping of str to SeriesModel
         The family's table of models: a model named in a fit is read from
-        it (the rate's :data:`MODELS`; the kind model's own table).
+        it (the rate's :data:`ALL_MODELS`; the kind model's own table).
     event_count : str or None
         The column of each row's events, which the cohort counts
         (``events_<step>``) sum; None for rows that are each one event.
@@ -1386,7 +1500,7 @@ RATE_FAMILY = SeriesFamily(
     axis_measures=("visits", "bins", "at_risk_s"),
     history_measures=("pairs", "bins", "at_risk_s", "visits", "past_events"),
     past_kind={HISTORY_SELF_TERM: "same", HISTORY_OTHER_TERM: "other"},
-    models=MODELS,
+    models=ALL_MODELS,
 )
 
 
@@ -1646,7 +1760,9 @@ def model_rows(
         The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING` for
         the clocks the model reads (and, for a model with a history curve,
         its lags on the log axis, ``event_history.LOG_COLUMNS``; for a model
-        with the well term, each well's 0/1 column, ``series_form.WELL_COLUMNS``).
+        with the well term, each well's 0/1 column, ``series_form.WELL_COLUMNS``;
+        for a model with the evidence slope, :data:`EVIDENCE`, NaN where the
+        value or the uncertainty is missing).
     counts : dict
         ``bins_missing`` (each column's missing values), the bins and their
         event starts ``missing_any`` (dropped: a missing column other than
@@ -1677,6 +1793,13 @@ def model_rows(
             kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
     if WELL in read:
         kept = sf.well_columns(kept)
+    if EVIDENCE_KEY in _model(model).terms:
+        kept[EVIDENCE] = np.log1p(
+            evidence_count(
+                kept[VALUE].to_numpy(dtype=float),
+                kept[UNCERTAINTY].to_numpy(dtype=float),
+            )
+        )
     counts |= _counted(kept, "model", family.event_count)
     visits = kept.groupby(UNIT)[VISIT_REWARDED].first()
     counts["visits_rewarded"] = int((visits == 1).sum())
@@ -1760,7 +1883,8 @@ def unit_rows(
 
     For the terms of ``model``:
 
-    - ``value``, ``uncert``: a visit with no value (or no uncertainty) gets
+    - ``value``, ``uncert``, the log evidence count (:data:`EVIDENCE`): a
+      visit with no value (or no uncertainty, or no evidence count) gets
       the neutral value, the unit's mean over its visits with one (each visit
       once), so the centered covariate is 0 there (the author's reading, by
       analogy, of the lead's rule that a count curve applies only after a
@@ -1810,9 +1934,13 @@ def unit_rows(
     terms = _model(model).terms
     record: dict = {"covariate_scale": {}, "neutral_filled": {}}
     reads = {c for key in terms for c in TERMS[key].reads}
+    # The visit covariates set to the neutral value where missing.
+    filled_columns = [c for c in (VALUE, UNCERTAINTY) if c in reads]
+    if EVIDENCE_KEY in terms:
+        filled_columns.append(EVIDENCE)
     # The columns the unit step reads over the unit's rows (none for a model
     # without a visit covariate or a count curve: its rows are given back).
-    pooled_reads = [c for c in (VALUE, UNCERTAINTY) if c in reads]
+    pooled_reads = list(filled_columns)
     for key, count in COUNT_TERMS.items():
         if key in terms:
             pooled_reads += [count, _AFTER[count]]
@@ -1828,16 +1956,15 @@ def unit_rows(
     if not parts:
         return out, record
     pooled = pd.concat(parts, ignore_index=True)
-    for column in (VALUE, UNCERTAINTY):
-        if column in reads:
-            scale, filled = _fill_neutral(
-                out,
-                pooled,
-                column,
-                None if covariate_scale is None else covariate_scale[column],
-            )
-            record["covariate_scale"][column] = scale
-            record["neutral_filled"][column] = filled
+    for column in filled_columns:
+        scale, filled = _fill_neutral(
+            out,
+            pooled,
+            column,
+            None if covariate_scale is None else covariate_scale[column],
+        )
+        record["covariate_scale"][column] = scale
+        record["neutral_filled"][column] = filled
     if REW_X_VALUE_KEY in terms:
         _add_rew_x_value(out, record["covariate_scale"][VALUE])
     for key, count in COUNT_TERMS.items():
@@ -1852,7 +1979,8 @@ def _fill_neutral(
     column: str,
     given: Mapping[str, float] | None,
 ) -> tuple[dict, dict]:
-    """Value or uncertainty: each missing value of ``column`` set to the
+    """Value, uncertainty or the log evidence count: each missing value of
+    ``column`` set to the
     unit's mean over its visits (``given``'s, when another unit step's scale
     is given), in place in ``out``.
 

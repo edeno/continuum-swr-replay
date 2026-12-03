@@ -14,7 +14,10 @@ What is shared:
   terms against the joint model without them, :func:`left_out`,
   :func:`drop_one`), ``rival`` (two models that are not nested; the value is
   the first model's held-out log likelihood less the second's) and
-  ``group`` (several terms read together, :func:`group_models`);
+  ``group`` (several terms read together, :func:`group_models`); and each
+  variant of the joint model against it (:func:`variant_comparisons`; a
+  smooth in place of a straight line is read as nested,
+  ``Comparison.replaced``);
 - the settings (:class:`HeldoutSettings`: the folds, the block of visits,
   the penalties);
 - the folds (:func:`visit_folds`, :func:`session_folds`): in each session
@@ -116,6 +119,7 @@ __all__ = [
     "series_comparisons",
     "session_folds",
     "terms_left_out",
+    "variant_comparisons",
     "visit_folds",
     "with_needing",
 ]
@@ -164,12 +168,15 @@ def left_out(
     """Each question -> the terms the joint model leaves out for its adjusted
     reading: its own terms (:func:`own_terms`) and every term that reads all
     the columns of one of them (:func:`with_needing`). A question with no own
-    term has none."""
-    return {
-        name: with_needing(models, terms, own_terms(models, name))
-        for name, spec in models.items()
-        if spec.layer == "question" and own_terms(models, name)
-    }
+    term, or whose own terms the joint model does not have (a supplemental
+    question, ``series_form.series_models``), has none."""
+    out = {}
+    for name, spec in models.items():
+        if spec.layer == "question":
+            left = with_needing(models, terms, own_terms(models, name))
+            if left:
+                out[name] = left
+    return out
 
 
 def drop_one(
@@ -266,7 +273,17 @@ class Comparison(NamedTuple):
     model, against : str
         The two models' names. Except for a rival, ``against`` is the
         smaller, and its terms are terms of ``model`` (:func:`heldout_gains`
-        checks it); a rival's two models are not nested.
+        checks it) but those of ``replaced``; a rival's two models are not
+        nested.
+    replaced : tuple of str
+        The terms of ``against`` that ``model`` has in another form whose
+        limit they are (a smooth in place of its straight line: the smooth is
+        centered with the second-order penalty, whose null space is the line,
+        so ``against`` is ``model`` with the smooth's penalty at infinity).
+        The gain is then read as nested: ``model`` holds ``against`` as a
+        limit, as a larger model holds a smaller one; each such term must be
+        in ``against``'s fit, as an own term must be in ``model``'s. Empty
+        for every other comparison.
     """
 
     name: str
@@ -275,6 +292,7 @@ class Comparison(NamedTuple):
     question: str
     model: str
     against: str
+    replaced: tuple[str, ...] = ()
 
 
 def series_comparisons(
@@ -332,6 +350,40 @@ def series_comparisons(
         )
     )
     return (*out, *groups)
+
+
+def variant_comparisons(
+    variants: Sequence[Model], models: Mapping[str, Model]
+) -> tuple[Comparison, ...]:
+    """Each variant of the joint model against its parent
+    (``series_form.variant``): ``"<variant> against <parent>"``, read
+    ``adjusted`` (the variant's own terms with every other term of the joint
+    model in both models), its question the variant's. A term of the parent
+    that the variant replaces (a straight line it has as a smooth) is the
+    comparison's ``replaced``: the gain is read as nested, the parent being
+    the variant's limit (:class:`Comparison`).
+
+    Parameters
+    ----------
+    variants : sequence of model
+    models : mapping of str to model
+        The table the variants' parents are in.
+    """
+    out = []
+    for spec in variants:
+        parent = models[spec.parent]
+        out.append(
+            Comparison(
+                f"{spec.name} against {parent.name}",
+                "adjusted",
+                spec.name,
+                spec.question,
+                spec.name,
+                parent.name,
+                tuple(t for t in parent.terms if t not in spec.terms),
+            )
+        )
+    return tuple(out)
 
 
 def group_comparison(
@@ -1436,7 +1488,10 @@ def heldout_gains(
     other does not have: a session-fold has a value when both models are
     scored there, each model's training fit has every one of its own terms,
     and each term of both models is in both fits or in neither. Otherwise it
-    has no gain, not a gain of 0, and its reason is counted. A unit's gain
+    has no gain, not a gain of 0, and its reason is counted. A comparison
+    with ``replaced`` terms (a smooth against the straight line it replaces,
+    :class:`Comparison`) is read as nested, with the replaced terms the
+    smaller model's own: each must be in its training fit. A unit's gain
     is summed over its session-folds with a gain; the counts of the others
     are beside it, by reason.
 
@@ -1475,8 +1530,9 @@ def heldout_gains(
     ------
     ValueError
         If a comparison's model is not in ``scores``, the terms of
-        ``against`` are not terms of ``model`` (except for a rival), or the
-        two models' held-out rows differ in a session-fold.
+        ``against`` are not terms of ``model`` (except for a rival, and but
+        the ``replaced`` ones), or the two models' held-out rows differ in a
+        session-fold.
     """
     out = []
     for comparison in comparisons:
@@ -1493,7 +1549,15 @@ def heldout_gains(
                 t for t in terms[comparison.against] if t in terms[comparison.model]
             ]
         else:
-            shared = terms[comparison.against]
+            replaced = set(comparison.replaced)
+            if not replaced <= set(terms[comparison.against]) - set(
+                terms[comparison.model]
+            ):
+                raise ValueError(
+                    f"{comparison.name}: a replaced term is not a term of "
+                    f"{comparison.against} only: {sorted(replaced)}"
+                )
+            shared = [t for t in terms[comparison.against] if t not in replaced]
             if not set(shared) <= set(terms[comparison.model]):
                 raise ValueError(
                     f"{comparison.name}: the terms of {comparison.against} are not "
