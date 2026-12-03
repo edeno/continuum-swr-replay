@@ -33,12 +33,14 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 )
 
 
+def _entries():
+    """Panel j's entries, each with its one comparison, as stored."""
+    return tuple((label, ((c, False),)) for label, c in figure.HELDOUT_ENTRIES)
+
+
 @pytest.fixture(scope="module")
 def tables():
-    import pandas as pd
-
-    none = pd.DataFrame({"comparison": []})
-    return summary_tables() | heldout_tables(figure.heldout_terms(none))
+    return summary_tables() | heldout_tables(_entries())
 
 
 @pytest.fixture(scope="module")
@@ -172,25 +174,59 @@ def test_the_kinds_are_named_above_the_panels_and_each_class_has_its_cell(drawn)
         assert titles == list(figure.SHARE_CLASSES.values())
 
 
+@pytest.mark.parametrize("klass", ["current", "leaf_other_patches"])
 def test_panel_a_draws_each_animal_and_the_summary_where_every_animal_has_one(
-    drawn, tables
+    drawn, tables, klass
 ):
-    ax = figure.panel_axes(drawn, "arrival_current")
+    """a: the share per arm of the class (``share_per_arm_<class>``; the
+    arms of the other patches' wells are four in the made-up tables, so the
+    summed share would show), each animal and the mean over the animals."""
+    ax = figure.panel_axes(drawn, f"arrival_{klass}")
     over = tables["observed_shares__over_animals__animal"]
+    column = f"share_per_arm_{klass}"
     rows = over[
         (over["kind"] == "SWR")
         & (over["axis"] == "arrival")
         & (over["state"] == "all")
         & over["point"].notna()
-        & over["share_current"].notna()
+        & over[column].notna()
     ].sort_values("point")
-    line = artist(ax, "SWR|current|all|mean")
+    line = artist(ax, f"SWR|{klass}|all|mean")
     np.testing.assert_allclose(line.get_xdata(), rows["point"])
-    np.testing.assert_allclose(line.get_ydata(), rows["share_current"])
+    np.testing.assert_allclose(line.get_ydata(), rows[column])
     # the first cell has too few events: no animal's line or mean is there
     for animal in ANIMALS:
-        drawn_line = artist(ax, f"SWR|current|all|{animal}")
+        drawn_line = artist(ax, f"SWR|{klass}|all|{animal}")
         assert len(drawn_line.get_xdata()) == len(rows)
+
+
+def test_a_d_and_f_draw_the_even_share_per_arm_named_once(drawn):
+    """Every cell of a, d and f has the dashed line at 1/9, the share per arm
+    of content spread evenly over the nine arms; "even" is written once, in
+    a's middle cell; a's and f's y labels, and d's, say the share is per arm."""
+    cells = [
+        f"{axis}_{klass}"
+        for axis in ("arrival", "leaving")
+        for klass in figure.SHARE_CLASSES
+    ] + [
+        f"share_{k}_{stem}"
+        for _, stem, _ in figure.REWARD_PAIRS
+        for k in ("no_swr", "swr")
+    ]
+    named = []
+    for name in cells:
+        ax = figure.panel_axes(drawn, name)
+        line = artist(ax, "even share")
+        assert line.get_linestyle() == "--"
+        np.testing.assert_allclose(line.get_ydata(), [1 / 9, 1 / 9])
+        named += [t for t in ax.texts if t.get_gid() == "even share|label"]
+    (label,) = named
+    assert label.get_text() == "even"
+    assert label.axes is figure.panel_axes(drawn, "arrival_previous")
+    for name in ("arrival_current", "leaving_current", "share_no_swr_current"):
+        assert (
+            figure.panel_axes(drawn, name).get_ylabel() == "Share of content\nper arm"
+        )
 
 
 def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
@@ -214,15 +250,16 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
         ]
         for ax, kind in zip(cells, ("No SWR", "SWR"), strict=True):
             for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+                column = f"share_per_arm_{klass}"
                 rows = over[
                     (over["kind"] == kind)
                     & (over["state"] == state)
                     & over["point"].notna()
-                    & over[f"share_{klass}"].notna()
+                    & over[column].notna()
                 ].sort_values("point")
                 line = artist(ax, f"{kind}|{klass}|{state}|mean")
                 np.testing.assert_allclose(line.get_xdata(), rows["point"])
-                np.testing.assert_allclose(line.get_ydata(), rows[f"share_{klass}"])
+                np.testing.assert_allclose(line.get_ydata(), rows[column])
                 assert line.get_linestyle() == style
                 for animal in ANIMALS:
                     thin = artist(ax, f"{kind}|{klass}|{state}|{animal}")
@@ -243,7 +280,7 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
             x = np.asarray(line.get_xdata(), dtype=float)
             y = np.asarray(line.get_ydata(), dtype=float)
             assert np.nanmax(y[x <= figure.REWARD_AXIS[0]]) <= high
-    assert every[0].get_ylabel() == "Share of content"
+    assert every[0].get_ylabel() == "Share of content\nper arm"
     for ax in every[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
         assert ax.get_ylabel() == ""
@@ -310,8 +347,7 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
 
 
 def test_panel_g_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, tables):
-    """One filled dot per animal and kind for each stored entry; the C12
-    entry empty but labeled when the summary has no row of it; the y axis
+    """One filled dot per animal and kind for each stored entry; the y axis
     linear within 0.001 of zero with ticks at its edges; partial named."""
     import pandas as pd
 
@@ -319,11 +355,6 @@ def test_panel_g_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, ta
     labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
     assert labels == [label for label, _ in figure.HELDOUT_ENTRIES]
     for label, comparison in figure.HELDOUT_ENTRIES:
-        gids = [c.get_gid() or "" for c in ax.collections]
-        found = [g for g in gids if g.startswith(f"{label}|")]
-        if comparison is None:
-            assert found == []  # not stored: the entry is empty
-            continue
         for kind in ("No SWR", "SWR"):
             (dots,) = [
                 c for c in ax.collections
@@ -342,14 +373,47 @@ def test_panel_g_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, ta
 
 
 def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
-    """Decision C12's group: read when the summary has its comparison, an
-    empty entry without it."""
+    """Decision C12's group of two terms: read when the summary has its
+    comparison with the series' question, an empty entry without it; the
+    group of a run made before 2026-12-03 (three terms, the uncertainty
+    slope with them, under the same name) is not read as it."""
     import pandas as pd
 
-    without = dict(
-        figure.heldout_terms(pd.DataFrame({"comparison": ["C1 against C0"]}))
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series_comparison as csc,
     )
-    assert without["Arms not visited recently"] == ()
+
     name = "joint against joint without arms not visited recently"
-    terms = dict(figure.heldout_terms(pd.DataFrame({"comparison": [name]})))
-    assert terms["Arms not visited recently"] == ((name, False),)
+    (declared,) = [c for c in csc.COMPARISONS if c.name == name]
+    old = (
+        "Are the arms not visited recently represented more: the recency curve, "
+        "the uncertainty slope and the patch-switch curve together?"
+    )
+    for comparison, question, expected in (
+        ("C1 against C0", csc.COMPARISONS[0].question, ()),
+        (name, old, ()),
+        (name, declared.question, ((name, False),)),
+    ):
+        summary = pd.DataFrame({"comparison": [comparison], "question": [question]})
+        terms = dict(figure.heldout_terms(summary))
+        assert terms["Arms not visited recently"] == expected
+
+
+def test_a_run_without_the_group_draws_its_entry_empty_with_its_label(tables):
+    """A summary of a run made before 2026-12-03 (the group's question is
+    the old one): the entry keeps its place and label, with no dot."""
+    summary = tables["heldout_gain_summary"].copy()
+    group = summary["comparison"] == figure.NOT_VISITED_RECENTLY[1]
+    summary.loc[group, "question"] = "the group of three terms"
+    with matplotlib.rc_context():
+        fig = figure.generate_figure({**tables, "heldout_gain_summary": summary})
+    try:
+        ax = figure.panel_axes(fig, "heldout")
+        labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+        assert labels == [label for label, _ in figure.HELDOUT_ENTRIES]
+        label = figure.NOT_VISITED_RECENTLY[0]
+        assert not any(
+            (c.get_gid() or "").startswith(f"{label}|") for c in ax.collections
+        )
+    finally:
+        plt.close(fig)

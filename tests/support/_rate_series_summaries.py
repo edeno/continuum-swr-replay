@@ -395,6 +395,8 @@ def summary_tables() -> dict[str, pd.DataFrame]:
                 (vr.UNCERTAINTY, "per_visit_sd", "joint"),
                 ("rew_at_event_times", "per_raw_unit", "joint"),
                 *[(f"well_level_{w}", "per_raw_unit", "joint") for w in range(6)],
+                # the joint model with the uncertainty slope (visit_rate.VARIANTS)
+                (vr.UNCERTAINTY, "per_visit_sd", "joint:unc"),
             ]
         ),
         "event_rule_drop": _drops(leaving),

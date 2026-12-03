@@ -36,11 +36,17 @@ the wells. The classes shown do not sum to one: the trunk arms and the other
 arm of the current patch are not shown.
 
     a — across the visit, the data: the observed share of an event's content
-        on each class by the time since arrival, 0 to 8 s, cells of 0.5 s
-        (``observed_shares``, ``summarize_observed_shares``; every event,
-        rewarded or not), the two kinds overlaid in each cell, a thin line
-        per animal over its cells with a share and the mean thick; no
-        threshold. a and e share one y axis, each labeled at its first cell.
+        per arm of each class (each event's share on the class divided by
+        the class's arms for that event: the current arm 1, the previous arm
+        1, the arms of wells in the other patches 3 or 4;
+        ``share_per_arm_<class>``, the lead, 2026-12-03) by the time since
+        arrival, 0 to 8 s, cells of 0.5 s (``observed_shares``,
+        ``summarize_observed_shares``; every event, rewarded or not), the
+        two kinds overlaid in each cell, a thin line per animal over its
+        cells with a share and the mean thick; no threshold; the dashed line
+        at the even share, 1/9 (content spread evenly over the nine arms),
+        named once ("even"). a and f share one y axis, each labeled at its
+        first cell.
     b — across the visit, the model (``joint``, animal fits): the odds that
         an event's content is on the arm of the current well and on the arm
         of the previous well against another well arm (``role_current``,
@@ -57,7 +63,8 @@ arm of the current patch are not shown.
         to :data:`RATIO_FLOOR`, a value below it a triangle at the axis'
         edge (one animal's first-second SWR cell rests on a single event).
     d — reward, the data: for each class a pair of cells (No SWR, SWR), the
-        observed share by the time since arrival, 0 to 8 s, rewarded (a
+        observed share per arm (as a, its even share dashed) by the time
+        since arrival, 0 to 8 s, rewarded (a
         rewarded visit from its pump onset on) solid and unrewarded (an
         omission) dashed on the same axes, a thin line per animal and the
         mean in both states; cells of 1 s (``observed_shares_by_second``,
@@ -73,9 +80,9 @@ arm of the current patch are not shown.
         overlaid (y limits fixed, a mean curve off the axis marked at its
         edge), and the effect at the events' times (``rew_at_event_times``,
         per raw unit), a dot per animal (the supplement's panel c before).
-    f — before leaving: the observed share by the time until leaving, 3 s to
-        0 (the poke-out at the right, "leaves"), cells of 0.25 s, the classes
-        and kinds as a. In the last tenth of a second few events start, SWR
+    f — before leaving: the observed share per arm by the time until
+        leaving, 3 s to 0 (the poke-out at the right, "leaves"), cells of
+        0.25 s, the classes, kinds and even share as a. In the last tenth of a second few events start, SWR
         events fewer than No SWR events, and the lines there swing widely.
     g — after a previous event, the data: the overlap of an event's content
         with the previous event of its kind in the visit (the sum over arms
@@ -115,10 +122,13 @@ arm of the current patch are not shown.
         - Reward on this visit: ``C4 against C2`` (``group``: the level and
           the curve);
         - Arms not visited recently: the ``group`` comparison of decision
-          C12 (the recency curve, the uncertainty slope and the patch switch
-          together, ``joint`` against it without the three); drawn empty, with
-          its label, when the summary does not have it; the three apart are
-          in the supplement (S5h);
+          C12 (the recency curve and the patch switch together, ``joint``
+          against it without the two; the uncertainty slope left the joint
+          model on 2026-12-03); drawn empty, with its label, when the summary
+          does not have it with that question (a run made before 2026-12-03
+          holds the group of three terms under the same name,
+          ``content_series_panels.stored_terms``); the two apart are in the
+          supplement (S5h);
         - Value: ``joint against joint without Q-value`` (``adjusted``);
         - Reward history: ``joint against joint without Q-history``
           (``adjusted``);
@@ -184,13 +194,14 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
+    draw_even_share,
     draw_kinds_over_cells,
     draw_observed_shares,
     draw_recency_shares,
     events_in_fits,
-    not_visited_recently,
     over_animals,
     read_heldout,
+    stored_terms,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
@@ -370,14 +381,19 @@ def draw_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame], axis: str
 ) -> list[Axes]:
     """Panel a (``axis`` ``"arrival"``) or f (``"leaving"``): one cell per
-    class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, on
-    the clock's linear axis (no threshold: the lines run to the arrival and
-    the leaving point); the cells returned."""
+    class of :data:`SHARE_CLASSES`, the share per arm (:data:`SHARE`), both
+    kinds overlaid in their colors, on the clock's linear axis (no
+    threshold: the lines run to the arrival and the leaving point), the even
+    share dashed, named in a's middle cell; the cells returned."""
     cells = []
     for klass, title in SHARE_CLASSES.items():
         ax = axes[f"{axis}_{klass}"]
         for kind in KINDS:
-            draw_observed_shares(ax, tables, kind, axis, [(klass, "all")], tinted=False)
+            draw_observed_shares(
+                ax, tables, kind, axis, [(klass, "all")], tinted=False, value=SHARE
+            )
+        # named once, in a's middle cell: its lines lie below the even share
+        draw_even_share(ax, label=axis == "arrival" and len(cells) == 1)
         set_title(ax, title)
         visit_time_axis(ax, axis)
         cells.append(ax)
@@ -397,6 +413,14 @@ def draw_shares(
 #: How far (pt) below the axis the reversed axis' "leaves" cue sits: under
 #: the tick labels.
 LEAVES_BELOW_PT = 14
+
+#: The shares a, d and f draw: per arm of the class
+#: (``plain_shares.observed_shares``' ``share_per_arm_<class>``), so that the
+#: classes of one arm and of three or four compare on one scale, against the
+#: even share (the lead, 2026-12-03).
+SHARE = "share_per_arm"
+#: The y label of a share per arm.
+SHARE_LABEL = "Share of content\nper arm"
 
 #: Panel d's reward states and their line styles (``plain_shares.STATES``:
 #: rewarded from the pump onset on, an omission): the same axes for both.
@@ -419,8 +443,8 @@ def draw_reward_shares(
 ) -> None:
     """Panel d: for each class of :data:`SHARE_CLASSES`, in a's order, a
     pair of cells (No SWR, SWR) close together under the class's title: the
-    observed share of an event's content on the class by the time since
-    arrival in cells of 1 s (:data:`BY_SECOND`; the unrewarded visits hold
+    observed share of an event's content per arm of the class (:data:`SHARE`;
+    the even share dashed) by the time since arrival in cells of 1 s (:data:`BY_SECOND`; the unrewarded visits hold
     few events per 0.5 s cell), rewarded solid and unrewarded dashed on the
     same axes, each animal thin (a gap where it has no share) and the mean
     thick, both states alike; one y axis from 0 for the six cells that holds
@@ -436,8 +460,9 @@ def draw_reward_shares(
             draw_observed_shares(
                 ax, tables, kind, "arrival",
                 [(klass, state) for state in REWARD_STYLES], tinted=False,
-                table=BY_SECOND,
+                table=BY_SECOND, value=SHARE,
             )  # fmt: skip
+            draw_even_share(ax)
             linear_axis(ax, *REWARD_AXIS, "Time since arrival (s)")
             set_title(ax, f"{kind} events")
             pair.append(ax)
@@ -467,7 +492,7 @@ def draw_reward_shares(
         ax.set_ylim(0, HEADROOM * top)
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
-    cells[0].set_ylabel("Share of content")
+    cells[0].set_ylabel(SHARE_LABEL)
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in REWARD_STYLES.values()
@@ -630,16 +655,17 @@ def draw_successive(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 #: Panel j's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): each
-#: label and the stored comparison it reads, one marker per animal and kind.
-#: "Arms not visited recently" (decision C12) reads the group comparison
-#: ``content_series_panels.not_visited_recently`` finds; without it the
-#: entry is drawn empty, with its label.
+#: label and the stored comparison it reads, one marker per animal and kind;
+#: an entry whose comparison the summary does not hold with the series'
+#: question is drawn empty, with its label
+#: (``content_series_panels.stored_terms``): "Arms not visited recently"
+#: (decision C12) in a run made before its group lost the uncertainty slope.
 HELDOUT_ENTRIES = (
     ("Arm role", "C1 against C0"),
     ("Since arrival", "C2 against C1"),
     ("Until leaving", "C5 against C4"),
     ("Reward on this visit", "C4 against C2"),
-    (NOT_VISITED_RECENTLY[0], None),
+    NOT_VISITED_RECENTLY,
     ("Value", "joint against joint without Q-value"),
     ("Reward history", "joint against joint without Q-history"),
     ("Slow changes", "joint against joint without the slow curves"),
@@ -657,12 +683,10 @@ GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
 
 def heldout_terms(summary: pd.DataFrame) -> tuple:
     """:data:`HELDOUT_ENTRIES` as ``draw_term_gains`` reads them: each
-    comparison filled; "Arms not visited recently" the C12 group when the
-    summary has it, else no comparison (an empty entry)."""
-    group = not_visited_recently(summary)
-    return tuple(
-        (label, ((comparison or group, False),) if (comparison or group) else ())
-        for label, comparison in HELDOUT_ENTRIES
+    comparison filled, an entry the summary does not hold empty
+    (``content_series_panels.stored_terms``)."""
+    return stored_terms(
+        summary, tuple((label, ((c, False),)) for label, c in HELDOUT_ENTRIES)
     )
 
 
@@ -688,14 +712,14 @@ def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     """Every panel of :data:`LAYOUT`."""
     draw_shares(axes, tables, "arrival")
     draw_shares(axes, tables, "leaving")
-    # a and e on one scale, each labeled at its first cell only
+    # a and f on one scale, each labeled at its first cell only
     a, e = ([axes[n] for n in names] for names in (JOINED[0], JOINED[4]))
     share_axis(a + e)
     for ax in a[1:] + e[1:]:
         ax.set_ylabel("")
         ax.tick_params(labelleft=False)
     for ax in (a[0], e[0]):
-        ax.set_ylabel("Share of content")
+        ax.set_ylabel(SHARE_LABEL)
     draw_reward_shares(axes, tables)
     draw_reward_model(axes, tables)
     draw_roles(axes, tables)

@@ -216,9 +216,90 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
     """Recency, uncertainty and patch switch each apart, open alone and
     filled with every other term (decision C12)."""
     ax = _cell(second_page, "heldout_split")
-    for label in ("Recency", "Uncertainty", "Patch switch"):
+    for label in ("Recency", figure.UNCERTAINTY, "Patch switch"):
         entry = dict(figure.SPLIT_TERMS)[label]
         assert [hollow for _, hollow in entry] == [True, False]
         for comparison, _ in entry:
             gid = f"{label}|SWR|{comparison}|animals"
             assert gid in [c.get_gid() for c in ax.collections]
+
+
+#: The variants of the joint model and the entries of panel h that draw
+#: them: the uncertainty (with its alone reading), on the visited arms, the
+#: value as a smooth and the evidence count (the lead, 2026-12-03).
+VARIANT_ENTRIES = {
+    "joint:unc against joint": figure.UNCERTAINTY,
+    "joint:unc-visited against joint": figure.UNCERTAINTY_VISITED,
+    "joint:value-smooth against joint": "Value as a smooth",
+    "joint:evidence against joint": "Evidence count",
+}
+
+
+def test_panel_h_draws_each_variant_of_the_joint_model_filled(second_page):
+    """A run with the variants: each variant against ``joint`` filled, a dot
+    per animal and kind, in its entry; the group of the two terms after
+    "Rule change"; every variant of the series has its entry."""
+    from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+
+    ax = _cell(second_page, "heldout_split")
+    gids = [c.get_gid() for c in ax.collections]
+    assert set(VARIANT_ENTRIES) == {f"{name} against joint" for name in cs.VARIANTS}
+    for comparison, label in VARIANT_ENTRIES.items():
+        assert (comparison, False) in dict(figure.SPLIT_TERMS)[label]
+        for kind in ("No SWR", "SWR"):
+            assert f"{label}|{kind}|{comparison}|animals" in gids
+    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+    at = labels.index("Rule change")
+    assert labels[at + 1] == "Arms not visited recently"
+    assert "joint against joint without Q-uncertainty" not in {
+        c for _, entry in figure.SPLIT_TERMS for c, _ in entry
+    }
+
+
+def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
+    """A run made before 2026-12-03 (no variant; its group's question the
+    group of three terms): the variants' entries keep their places and
+    labels with no dot; the uncertainty keeps its alone reading only."""
+    gains = summary_tables["heldout_gains"]
+    summary = summary_tables["heldout_gain_summary"]
+    old = summary[~summary["comparison"].isin(VARIANT_ENTRIES)].copy()
+    group = old["comparison"] == "joint against joint without arms not visited recently"
+    old.loc[group, "question"] = (
+        "the recency curve, the uncertainty slope and the patch switch"
+    )
+    with matplotlib.rc_context():
+        fig = figure.generate_summary_figure(
+            {
+                **summary_tables,
+                "heldout_gains": gains[~gains["comparison"].isin(VARIANT_ENTRIES)],
+                "heldout_gain_summary": old,
+            }
+        )
+    try:
+        ax = _cell(fig, "heldout_split")
+        labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+        assert labels == [label.replace("\n", " ") for label, _ in figure.SPLIT_TERMS]
+        gids = [c.get_gid() or "" for c in ax.collections]
+        for label in [*VARIANT_ENTRIES.values(), "Arms not visited recently"]:
+            drawn = [g for g in gids if g.startswith(f"{label}|")]
+            if label == figure.UNCERTAINTY:
+                assert {g.split("|")[2] for g in drawn} == {
+                    "Q-uncertainty against Q-drift"
+                }
+            else:
+                assert drawn == [], label
+    finally:
+        plt.close(fig)
+
+
+def test_panel_h_labels_are_slanted_and_do_not_touch(second_page):
+    """Eighteen entries: each label on one line, slanted, none running into
+    the next."""
+    ax = _cell(second_page, "heldout_split")
+    renderer = second_page.canvas.get_renderer()
+    labels = ax.get_xticklabels()
+    assert {t.get_rotation() for t in labels} == {figure.SPLIT_LABEL_ROTATION}
+    assert not any("\n" in t.get_text() for t in labels)
+    boxes = [t.get_window_extent(renderer) for t in labels]
+    # parallel slanted labels: each one's right end left of the next one's
+    assert all(a.x1 < b.x1 for a, b in zip(boxes, boxes[1:], strict=False))
