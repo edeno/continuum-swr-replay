@@ -125,7 +125,7 @@ and each cohort piece lists, per kind, the sessions with no event of that kind (
 session without events is not an error.
 
 The current arm against another well arm over the visit (`current_arm_clock_curves`, in the `read` stage for every model with a
-clock curve; Figure 5b draws it): the current role's level plus the current arm's curve over each clock (column `axis`), one
+clock curve; S5k and S5l draw it): the current role's level plus the current arm's curve over each clock (column `axis`), one
 contrast with its covariance and the bands of every curve; for a time with no reward (`rew:cur` 0: the reward's addition is
 `reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over the unit's
 current-arm rows, the rule change where it does not apply, `len` 0; in an animal's fit the level is the mean of its kept day
