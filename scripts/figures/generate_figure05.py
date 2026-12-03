@@ -219,6 +219,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     JOINT,
     KINDS,
     MEAN_LW,
+    SUMMARIES,
     cell_axes,
     draw_both_kinds,
     draw_kind_legend,
@@ -252,6 +253,7 @@ LAYOUT = (
         "arrival_current",
         "arrival_previous",
         "arrival_leaf_other_patches",
+        "current_curve",
         "role_current",
         "role_previous",
         "previous_ratio",
@@ -282,7 +284,7 @@ lettered in reading order, the cells of :data:`JOINED` one panel."""
 
 JOINED = (
     LAYOUT[0][:3],
-    LAYOUT[0][3:5],
+    LAYOUT[0][3:6],
     LAYOUT[1],
     LAYOUT[2][:2],
     LAYOUT[2][2:],
@@ -292,7 +294,7 @@ JOINED = (
 
 CLOSE = (
     LAYOUT[0][:3],
-    LAYOUT[0][3:5],
+    LAYOUT[0][3:6],
     LAYOUT[1][:2],
     LAYOUT[1][2:4],
     LAYOUT[1][4:],
@@ -300,8 +302,9 @@ CLOSE = (
     LAYOUT[3][1:3],
 )
 """The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``):
-each panel's, c's three pairs apart; d's curve and its dots have their own
-y axes."""
+each panel's (b's curve and its two level cells on the curve's odds
+axis), d's three pairs apart; e's curve and its dots have their own y
+axes."""
 
 #: Panel d's shares: the time since arrival in cells of 1 s (the rates
 #: stage's ``observed_shares_by_second``).
@@ -349,19 +352,31 @@ on arms, the track segments to the wells. They do not sum to one: the
 trunk arms and the other arm of the current patch are not shown."""
 
 
+#: Panel b's curve: the model's odds that content is on the arm of the
+#: current well against another well arm by a visit clock (the level plus
+#: the clock's curve), each unit's and over the animals, and the column
+#: naming the clock. A run made before it was stored has none: the cell is
+#: drawn empty with a note.
+CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "clock"
+
+
 def read_inputs(
     run_dir: Path | None = None, rates_dir: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the run ``run_dir`` (by default
     the pinned run, ``paths.content_series_root() / paths.CONTENT_SERIES_RUN``),
-    :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
-    same run) and the run's held-out gains and their summary
-    (``content_series_panels.read_heldout``; a partial stage is drawn and
-    named so)."""
+    :data:`CURRENT_ARM_CURVES` when the run has it, :data:`RATE_TABLES` from
+    ``rates_dir``'s ``summaries/`` (by default the same run) and the run's
+    held-out gains and their summary (``content_series_panels.read_heldout``;
+    a partial stage is drawn and named so)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
+    curves = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
+    stored = all(
+        (Path(run_dir) / SUMMARIES / f"{name}.parquet").is_file() for name in curves
+    )
     return (
-        read_summaries(run_dir, TABLES)
+        read_summaries(run_dir, (*TABLES, *(curves if stored else ())))
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
         | read_heldout(run_dir)
     )
@@ -370,6 +385,17 @@ def read_inputs(
 #: The room above the highest mean drawn on an observed panel's axis, as a
 #: share of it (``rate_series_panels.observed_axis``).
 HEADROOM = 1.05
+
+
+#: :data:`SHARE_CLASSES`' titles on four lines, for a's narrow cells (the
+#: first row holds a, b's curve and its two level cells, and c), and the
+#: room (in) they take above the rows' usual top.
+NARROW_TITLES = {
+    "current": "Arm of\nthe\ncurrent\nwell",
+    "previous": "Arm of\nthe\nprevious\nwell",
+    "leaf_other_patches": "Arms of\nwells in\nthe other\npatches",
+}
+TITLES_ABOVE_IN = 0.2
 
 
 def draw_shares(
@@ -382,6 +408,8 @@ def draw_shares(
     share dashed, named in a's middle cell; the cells returned."""
     cells = []
     for klass, title in SHARE_CLASSES.items():
+        if axis == "arrival":  # a's narrow cells: the same words on more lines
+            title = NARROW_TITLES[klass]
         ax = axes[f"{axis}_{klass}"]
         for kind in KINDS:
             draw_observed_shares(
@@ -524,9 +552,39 @@ def draw_reward_model(
     set_title(ax, "At the events' times")
 
 
+#: Panel b's odds axis: the curve's limits and ticks, and the label, once.
+CURVE_ODDS = (0.25, 4, [0.25, 0.5, 1, 2, 4])
+ODDS_LABEL = "Odds ratio vs\nanother well arm"
+
+
+def draw_current_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel b's first cell: the model's odds that content is on the arm of
+    the current well against another well arm by the time since arrival
+    (:data:`CURRENT_ARM_CURVES` on the arrival clock; the model with every
+    term, animal fits), both kinds overlaid, a thin line per animal, the
+    mean and its simultaneous band (``draw_both_kinds``, as e's curve), on a
+    log axis with the line at 1, a mean that leaves it marked at its edge;
+    without the table (a run made before it was stored), the axes and the
+    title with a note."""
+    if CURRENT_ARM_CURVES in tables:
+        draw_both_kinds(ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: "arrival"})
+    else:
+        ax.text(
+            0.5, 0.8, "Not in this run\n(no current-arm curve)",
+            transform=ax.transAxes, ha="center", va="center", fontsize=SMALL_SIZE,
+            color=REFERENCE_COLOR, gid="not in this run",
+        )  # fmt: skip
+    visit_time_axis(ax, "arrival")
+    ratio_axis(ax, *CURVE_ODDS, ODDS_LABEL)
+    set_title(ax, "Model: current arm,\nover the visit")
+
+
 def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel b: the current well's arm's and the previous well's arm's level against
-    another well arm, No SWR, SWR and SWR over No SWR."""
+    """Panel b: the curve of the current well's arm (:func:`draw_current_curve`),
+    then the current well's arm's and the previous well's arm's level against
+    another well arm, No SWR, SWR and SWR over No SWR, on their own y axis
+    (the curve's labeled once, for the panel)."""
+    draw_current_curve(axes["current_curve"], tables)
     for name, estimand, title in (
         ("role_current", "role_current", SHARE_CLASSES["current"]),
         ("role_previous", "role_previous", SHARE_CLASSES["previous"]),
@@ -534,9 +592,10 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         ax = axes[name]
         draw_values(ax, tables, estimand, "per_raw_unit", JOINT)
         two_line_groups(ax)
-        ratio_axis(ax, 0.4, 4, [0.5, 1, 2, 4], "Odds ratio vs\nanother well arm")
+        # the curve's y axis, labeled once at the curve (the ranges are close)
+        ratio_axis(ax, *CURVE_ODDS, "")
+        ax.tick_params(labelleft=False)
         set_title(ax, title)
-    axes["role_previous"].set_ylabel("")
     axes["role_previous"].tick_params(labelleft=False)  # one y axis, labeled once
 
 
@@ -621,7 +680,7 @@ def draw_previous_ratio(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     ax.yaxis.set_minor_locator(mticker.NullLocator())
     linear_axis(ax, *RATIO_AXIS, "Time since arrival (s)")
     ax.set_ylabel("Share relative to\nanother well arm")
-    set_title(ax, "Arm of the previous well,\nover the visit")
+    set_title(ax, "Arm of the previous\nwell, over the visit")
 
 
 #: Panel g's x axis: its end (s) and tick step. Past 2 s each animal has 15 to
@@ -728,14 +787,17 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 #: Each row's axes height and the gap between rows (in): five rows fill the
 #: page, the gaps room for a two-line tick label, an x label, a title and c's
 #: pairs' titles.
-AXES_HEIGHT, ROW_GAP = 0.74, 0.72
+AXES_HEIGHT, ROW_GAP = 0.74, 0.69
 #: The gap between the panels of the first row, a and b (a share of a cell's
 #: width): a panel's cells sit close (``rate_series_panels.JOINED_GAP``), the
 #: panels clearly apart, with room for b's y label.
 PANELS_GAP = 0.9
-#: The first row's cells' relative widths: a's three clocks narrower, b's
-#: two level cells wider (three groups each), c's one cell.
-FIRST_ROW_WIDTHS = (0.85, 0.85, 0.85, 1.2, 1.2, 1.15)
+#: The gap between a and b's curve (a share of a cell's width): room for
+#: b's two-line y label and its tick labels.
+A_B_GAP = 1.0
+#: The first row's cells' relative widths: a's three clocks narrow, b's
+#: curve and its two level cells (three groups each), c's one cell.
+FIRST_ROW_WIDTHS = (0.62, 0.62, 0.62, 1.0, 1.15, 1.15, 0.8)
 #: The room (in) the pair titles of d take above its cells' titles: added to
 #: the gap above d's row, so the rows look evenly spaced.
 PAIR_TITLES_IN = 0.2
@@ -759,11 +821,15 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     """
     fig, axes = grid_figure(
         LAYOUT,
+        above=TITLES_ABOVE_IN,
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
         column_gaps={0: PANELS_GAP, 1: PAIRS_GAP, 3: PANELS_GAP},
         row_gaps={0: ROW_GAP + PAIR_TITLES_IN},
-        pair_gaps={("reward_curve", "reward_level"): CURVE_DOTS_GAP},
+        pair_gaps={
+            ("reward_curve", "reward_level"): CURVE_DOTS_GAP,
+            ("arrival_leaf_other_patches", "current_curve"): A_B_GAP,
+        },
         cell_widths={0: FIRST_ROW_WIDTHS},
         joined=CLOSE,
     )

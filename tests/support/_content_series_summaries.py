@@ -250,9 +250,19 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
     by_second = _observed_shares(("arrival",), ps.WIDE_ARRIVAL_CELL_S)
     ratio, overlap = _previous_ratio(), _successive()
+    # the current arm's odds by a visit clock (``current_arm_clock_curves``:
+    # the level plus the clock's curve), each clock named in ``clock``
+    current = _curve_tables(
+        "current_arm_clock_curves", "point", arrival, kinds(clock="arrival")
+    )
+    for name, table in _curve_tables(
+        "current_arm_clock_curves", "point", leaving, kinds(clock="leaving")
+    ).items():
+        current[name] = pd.concat([current[name], table], ignore_index=True)
     tables = {
         "units": _units(),
         **clocks,
+        **current,
         **_curve_tables(
             "reward_effect_curves", "time_since_arrival_s", arrival, kinds()
         ),

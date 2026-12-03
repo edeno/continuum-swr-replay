@@ -171,7 +171,10 @@ def test_the_kinds_are_named_above_the_panels_and_each_class_has_its_cell(drawn)
             figure.panel_axes(drawn, f"{axis}_{klass}").get_title()
             for klass in figure.SHARE_CLASSES
         ]
-        assert titles == list(figure.SHARE_CLASSES.values())
+        # the same words (a's narrow cells break them over more lines)
+        assert [t.replace("\n", " ") for t in titles] == [
+            t.replace("\n", " ") for t in figure.SHARE_CLASSES.values()
+        ]
 
 
 @pytest.mark.parametrize("klass", ["current", "leaf_other_patches"])
@@ -336,6 +339,8 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
     assert set(figure.TABLES) | set(figure.RATE_TABLES) | {
         figure.HELDOUT_GAINS,
         figure.HELDOUT_SUMMARY,
+        figure.CURRENT_ARM_CURVES,
+        f"{figure.CURRENT_ARM_CURVES}__over_animals__animal",
     } == set(read)
     with pytest.raises(ValueError, match="partial"):
         figure.read_inputs(run_dir, rates_dir)
@@ -477,3 +482,63 @@ def test_d_names_the_reward_states_once_where_the_lines_leave_room(drawn):
     (legend,) = legends
     assert legend.axes is figure.panel_axes(drawn, "share_swr_previous")
     assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
+
+
+# --- panel b's curve of the current arm ---------------------------------------------
+
+
+def test_panel_b_draws_the_current_arm_curve_before_its_dots(drawn, tables):
+    """b: a curve cell first (the current arm's odds against another well
+    arm by the time since arrival, each kind's animals, mean and band, on a
+    log axis with the line at 1), titled in the row's style, the panel's y
+    label once; then the two dot cells as before, unlabeled."""
+    from tests.support._rate_series_summaries import assert_curve
+
+    assert figure.LAYOUT[0][3:6] == ("current_curve", "role_current", "role_previous")
+    assert figure.JOINED[1] == figure.LAYOUT[0][3:6]
+    ax = figure.panel_axes(drawn, "current_curve")
+    for kind in ("No SWR", "SWR"):
+        assert_curve(
+            ax, tables, figure.CURRENT_ARM_CURVES, "point", kind, clock="arrival"
+        )
+    assert ax.get_yscale() == "log" and ax.get_xlim() == (0, 8)
+    assert ax.get_title() == "Model: current arm,\nover the visit"
+    assert ax.get_ylabel() == figure.ODDS_LABEL
+    for name in ("role_current", "role_previous"):
+        assert figure.panel_axes(drawn, name).get_ylabel() == ""
+    # the letters stay a, b, c in the first row
+    letters = _letters(drawn)
+    assert letters["a"][1] == letters["b"][1] == letters["c"][1]
+
+
+def test_a_run_without_the_current_arm_curve_draws_its_cell_empty(tables, tmp_path):
+    """A run made before the curve was stored: read without it, and the cell
+    keeps its axes and title with a note."""
+    name = figure.CURRENT_ARM_CURVES
+    old = {k: v for k, v in tables.items() if not k.startswith(name)}
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(old)
+    try:
+        ax = figure.panel_axes(fig, "current_curve")
+        assert not ax.lines[:-1] or all(
+            (line.get_gid() or "").startswith("not") or line.get_linestyle() == "--"
+            for line in ax.lines
+        )
+        assert [t.get_text() for t in ax.texts if t.get_gid() == "not in this run"] == [
+            "Not in this run\n(no current-arm curve)"
+        ]
+        assert ax.get_title() == "Model: current arm,\nover the visit"
+    finally:
+        plt.close(fig)
+    # read_inputs reads it only when the run has it
+    run = {k: v for k, v in tables.items() if k in figure.TABLES or k.startswith(name)}
+    run_dir = write_run(tmp_path / "run", run)
+    folder = run_dir / "heldout" / "settings" / "summary"
+    folder.mkdir(parents=True)
+    tables["heldout_gains"].to_parquet(folder / "gains.parquet")
+    tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
+    rates = write_run(tmp_path / "rates", {k: tables[k] for k in figure.RATE_TABLES})
+    assert name in figure.read_inputs(run_dir, rates)
+    for suffix in ("", "__over_animals__animal"):
+        (run_dir / "summaries" / f"{name}{suffix}.parquet").unlink()
+    assert name not in figure.read_inputs(run_dir, rates)
