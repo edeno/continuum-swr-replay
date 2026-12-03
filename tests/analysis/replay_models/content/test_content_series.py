@@ -11,6 +11,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     Slope,
     build_design,
 )
+from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
@@ -919,7 +920,9 @@ def test_a_unit_with_no_rewarded_current_row_leaves_the_reward_curve_out():
         k: r.assign(**{cs.REWARD: 0.0, cs.REW_X_CUR: 0.0})
         for k, r in _unit(n_visits=30).items()
     }
-    keys, left = cs._unit_keys(cs.MODELS["C4"], list(sessions.values()))
+    keys, left = sf.unit_keys(
+        cs.MODELS["C4"], list(sessions.values()), cs._UNIT_KEY_RULES
+    )
     assert cs.REWARD_EFFECT_KEY not in keys
     assert left == {cs.REWARD_EFFECT_KEY: "the unit has no row of rew:cur 1"}
 

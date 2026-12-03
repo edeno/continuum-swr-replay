@@ -20,6 +20,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
@@ -71,11 +72,11 @@ def _levels(fit: vr.VisitRateFit) -> pd.DataFrame:
     table = pd.concat(
         [
             vst.unit_estimands(fit, vst.WELL_LEVEL_ESTIMANDS[w], scale="per_raw_unit")
-            for w in vr.WELLS
+            for w in sf.WELLS
         ],
         ignore_index=True,
     )
-    return table.assign(well=list(vr.WELLS)).set_index("well")
+    return table.assign(well=list(sf.WELLS)).set_index("well")
 
 
 def _well_effect(levels: np.ndarray):
@@ -101,7 +102,7 @@ def test_each_bin_carries_its_visits_well() -> None:
     np.testing.assert_array_equal(rows[vr.WELL].to_numpy(), port[visit])
     kept, counts = vr.model_rows(rows, "B7", vr.VisitRateSettings())
     assert counts["bins_missing"][vr.WELL] == 0 and len(kept) == len(rows)
-    for w, column in vr.WELL_COLUMNS.items():
+    for w, column in sf.WELL_COLUMNS.items():
         np.testing.assert_array_equal(kept[column], (kept[vr.WELL] == w).astype(float))
 
 
@@ -111,15 +112,15 @@ def test_the_well_term_is_one_weakly_penalized_column_per_well() -> None:
     kept, _ = vr.model_rows(rows, WELL_ON_B0, vr.VisitRateSettings())
     design = vr.build_visit_rate_design(WELL_ON_B0, kept, vr.VisitRateSettings())
     assert [n for n in design.coef_names if n != "(Intercept)"] == list(
-        vr.WELL_COLUMNS.values()
+        sf.WELL_COLUMNS.values()
     )
     X, _ = design.session(kept)
-    for w, column in vr.WELL_COLUMNS.items():
+    for w, column in sf.WELL_COLUMNS.items():
         j = design.coef_names.index(column)
         np.testing.assert_array_equal(X[:, j], (kept[vr.WELL] == w).to_numpy(float))
     penalties = design.log_penalty_record()
     weak = vr.VisitRateSettings().weak_log_penalty
-    for column in vr.WELL_COLUMNS.values():
+    for column in sf.WELL_COLUMNS.values():
         assert penalties[column] == {"set": "fixed", "log_penalty": weak}
 
 
@@ -169,7 +170,7 @@ def test_the_levels_by_hand() -> None:
     exposure = by_well[vr.EXPOSURE].sum().to_numpy()
     theta, V = _hand_fit(n, exposure, vr.WEAK_PRIOR_SD)
     b = np.array(
-        [record.coef[record.coef_names.index(c)] for c in vr.WELL_COLUMNS.values()]
+        [record.coef[record.coef_names.index(c)] for c in sf.WELL_COLUMNS.values()]
     )
     np.testing.assert_allclose(b, theta[1:], atol=1e-7)
     assert abs(b.sum()) < 1e-8
@@ -268,10 +269,10 @@ def test_a_well_with_too_few_visits_is_left_out_with_its_reason() -> None:
     )
     (record,) = fit.records
     assert record.status == CONVERGED and record.n_rows == len(rows)
-    assert record.left_out == {vr.WELL_COLUMNS[5]: "support"}
+    assert record.left_out == {sf.WELL_COLUMNS[5]: "support"}
     readings = _levels(fit)
     assert readings.loc[5, "why_no_value"] == (
-        f"{vr.COEFFICIENT_LEFT_OUT}: support: {vr.WELL_COLUMNS[5]}"
+        f"{vr.COEFFICIENT_LEFT_OUT}: support: {sf.WELL_COLUMNS[5]}"
     )
     kept = readings.drop(index=5)
     assert (kept["why_no_value"] == "").all()
@@ -306,7 +307,7 @@ def test_a_left_out_well_leaves_the_others_read_against_their_own_mean() -> None
     fit = vr.fit_visit_rate(cohort, model=WELL_ON_B0, kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     assert record.status == CONVERGED and record.n_units > 1
-    assert record.left_out == {vr.WELL_COLUMNS[5]: "support"}
+    assert record.left_out == {sf.WELL_COLUMNS[5]: "support"}
     readings = _levels(fit).drop(index=5)
     assert (readings["why_no_value"] == "").all()
     truth = planted[:5] - planted[:5].mean()
@@ -455,7 +456,7 @@ def test_a_value_slope_with_wells_of_different_value_needs_the_well_term() -> No
     assert (np.abs(readings["estimate"] - levels) < 3 * readings["se"]).all()
     # the collinearity record has the value and each well level
     (record,) = with_well.records
-    assert {VALUE, *vr.WELL_COLUMNS.values()} <= set(record.collinearity)
+    assert {VALUE, *sf.WELL_COLUMNS.values()} <= set(record.collinearity)
     assert record.collinearity[VALUE]["r2"] > 0.5
 
 
@@ -477,7 +478,7 @@ def test_a_planted_well_effect_is_seen_along_the_well_axis() -> None:
     for name, has_term in (("B4", False), ("well on B4", True)):
         table = residuals[name]
         cells = table[(table["axis"] == vr.WELL) & (table["state"] == "all")]
-        assert list(cells["cell"]) == [str(w) for w in vr.WELLS]
+        assert list(cells["cell"]) == [str(w) for w in sf.WELLS]
         assert (cells["in_model"] == has_term).all()
         assert cells["bins"].sum() == sum(len(c.rows) for c in cohort.values())
     assert residuals["B4"].query("axis == @vr.WELL")["standardized"].abs().max() > 3

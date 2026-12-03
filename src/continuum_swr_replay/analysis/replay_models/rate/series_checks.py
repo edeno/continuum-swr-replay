@@ -96,7 +96,7 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-from ..series_form import N_QUANTILE_CELLS, category_cells, grid_cells
+from ..series_form import N_QUANTILE_CELLS, WELLS, category_cells, grid_cells
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -445,7 +445,7 @@ def residual_axes(
             ResidualAxis(
                 vr.WELL,
                 vr.WELL_KEY in terms,
-                *category_cells(rows[vr.WELL].to_numpy(), vr.WELLS),
+                *category_cells(rows[vr.WELL].to_numpy(), WELLS),
             )
         )
     lag_term = vr.REWARD_HISTORY_KEY in terms

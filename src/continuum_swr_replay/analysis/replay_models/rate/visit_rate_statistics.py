@@ -96,6 +96,7 @@ from continuum_swr_replay.analysis.regression.contrasts import (
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 
+from ..series_form import WELL_COLUMNS, WELLS
 from ..series_readings import (
     COUNT_COLUMNS,
     CURVE_IDENTITY_COLUMNS,
@@ -152,9 +153,7 @@ from .visit_rate import (
     VALUE_KEY,
     VALUE_NOT_FINITE,
     WELL,
-    WELL_COLUMNS,
     WELL_KEY,
-    WELLS,
     CohortRows,
     VisitRateFit,
     clock_grid,

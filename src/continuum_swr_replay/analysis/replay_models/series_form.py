@@ -14,8 +14,8 @@ each other.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
-from typing import Literal
+from dataclasses import dataclass, replace
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -27,17 +27,25 @@ from continuum_swr_replay.analysis.behavior.design_constants import (
     RATE_BIN_S,
     REWARD_HISTORY_N_LAGS,
 )
-from continuum_swr_replay.analysis.regression.constants import check_log_penalty
-from continuum_swr_replay.analysis.regression.record import FitRecord
+from continuum_swr_replay.analysis.regression.constants import (
+    REML_GRID_CENTER,
+    check_log_penalty,
+)
+from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
+from continuum_swr_replay.analysis.regression.sessions import PENALTY_RULES
 from continuum_swr_replay.analysis.regression.terms import (
+    Category,
     LinearFunctional,
+    Slope,
     Smooth,
     SmoothSum,
     Term,
     design_names,
     log_penalty_from_prior_sd,
     term_name,
+    with_penalty,
 )
+from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
 
@@ -54,6 +62,8 @@ __all__ = [
     "cell_index",
     "CLOCK_BASES",
     "clock_cells",
+    "clock_smooth",
+    "count_smooth",
     "observed_cells",
     "even_cells",
     "OBSERVED_CELLS",
@@ -80,6 +90,7 @@ __all__ = [
     "LOG_CLOCK",
     "LOG_COUNT",
     "LOG_LEAVING",
+    "model_settings",
     "no_value",
     "no_value_reason",
     "NO_VALUE_REASONS",
@@ -89,8 +100,11 @@ __all__ = [
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
+    "resolve_animal_fit",
     "RESIDUAL_BAND",
     "REWARD",
+    "series_models",
+    "START_LOG_PENALTY",
     "STATES",
     "state_index",
     "term_curve_names",
@@ -100,12 +114,18 @@ __all__ = [
     "TRIAL",
     "UNIT",
     "unit_columns",
+    "unit_keys",
     "VALUE_NOT_FINITE",
     "VISIT_REWARDED",
     "VisitRateSettings",
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
     "WELL",
+    "WELL_COLUMNS",
+    "well_columns",
+    "well_terms",
+    "WELLS",
+    "with_given_penalties",
 ]
 
 # --- The columns -------------------------------------------------------------
@@ -136,6 +156,12 @@ TRIAL = _VISIT_INDEX
 #: The visit's well (the port of its port experience, 0 to 5), the same in
 #: every bin of the visit (:func:`outcome_columns`).
 WELL = "visit_well"
+#: The wells, in order (``data_loaders.constants.WELL_ARMS``).
+WELLS: tuple[int, ...] = tuple(WELL_ARMS)
+#: Each well's 0/1 column: 1 on the rows of a visit at that well
+#: (:func:`well_columns` makes them); each is a level of the well term
+#: (:func:`well_terms`).
+WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 
 
 #: The unit of the support rule: the well visit.
@@ -349,6 +375,89 @@ class TermDefinition:
 #: The layers of the series.
 LAYERS: tuple[str, ...] = ("base", "question", "joint")
 
+#: The log penalty a curve starts its fit at, before REML chooses its own.
+START_LOG_PENALTY = REML_GRID_CENTER
+
+
+def clock_smooth(clock: str, settings: VisitRateSettings, **by: Any) -> Smooth:
+    """A clock's smooth on the log axis ``settings.axis``, its basis and
+    range :data:`CLOCK_BASES`, at :data:`START_LOG_PENALTY`; ``by`` (a
+    ``by`` and its ``levels``) passed to ``terms.Smooth``."""
+    lo, hi, n_basis = CLOCK_BASES[clock]
+    lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
+    return Smooth(
+        LOG_CLOCK[clock],
+        float(lo_axis),
+        float(hi_axis),
+        n_basis,
+        START_LOG_PENALTY,
+        **by,
+    )
+
+
+def count_smooth(count: str, applies: str, settings: VisitRateSettings) -> list[Term]:
+    """A count curve on ``log(1 + n)`` (:data:`COUNT_BASES`,
+    :data:`LOG_COUNT`), zero where it does not apply (``by`` the 0/1 column
+    ``applies``, the curve summing to zero over the rows where it applies),
+    at :data:`START_LOG_PENALTY`, after a level: a 0/1 slope on ``applies``
+    with the weak penalty, so a lasting step after the change is the level,
+    and the curve is how the effect changes with the count."""
+    lo, hi, n_basis = COUNT_BASES[count]
+    return [
+        Slope(applies, settings.weak_log_penalty),
+        Smooth(
+            LOG_COUNT[count],
+            float(np.log1p(lo)),
+            float(np.log1p(hi)),
+            n_basis,
+            START_LOG_PENALTY,
+            by=Category(applies, (0, 1), 0, "none"),
+            levels=(1,),
+        ),
+    ]
+
+
+def well_columns(rows: pd.DataFrame) -> pd.DataFrame:
+    """``rows`` with each well's 0/1 column (:data:`WELL_COLUMNS`), 1 where
+    :data:`WELL` is that well."""
+    well = rows[WELL].to_numpy(dtype=float)
+    return rows.assign(
+        **{column: (well == w).astype(float) for w, column in WELL_COLUMNS.items()}
+    )
+
+
+def well_terms(settings: VisitRateSettings) -> list[Term]:
+    """The well term: a slope on each well's 0/1 column
+    (:data:`WELL_COLUMNS`), each with the weak penalty and no reference
+    well."""
+    return [Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS]
+
+
+def with_given_penalties(
+    terms: Sequence[Term], settings: VisitRateSettings
+) -> list[Term]:
+    """``terms`` with each curve of ``settings.held_log_penalties`` at its
+    held log penalty, else each curve of ``settings.start_log_penalties`` at
+    its start.
+
+    Raises
+    ------
+    ValueError
+        If a held or start penalty names no curve of ``terms``.
+    """
+    names = term_curve_names(terms)
+    held = dict(settings.held_log_penalties or {})
+    start = dict(settings.start_log_penalties or {})
+    for what, given in (("held_log_penalties", held), ("start_log_penalties", start)):
+        unknown = sorted(set(given) - {n for n in names if n is not None})
+        if unknown:
+            raise ValueError(f"{what} of curves not in the model: {unknown}")
+    given = start | held
+    return [
+        with_penalty(t, float(given[name])) if name in given else t
+        for t, name in zip(terms, names, strict=True)
+    ]
+
 
 @dataclass(frozen=True)
 class BaseSeriesModel:
@@ -417,6 +526,50 @@ class BaseSeriesModel:
             )
         before = set(table[self.parent].terms)
         return tuple(t for t in self.terms if t not in before)
+
+
+def series_models(
+    model: type[BaseSeriesModel],
+    base_steps: Sequence[tuple[str, str, str]],
+    base: str,
+    questions: Sequence[tuple[str, tuple[str, ...], str, str]],
+    joint_question: str,
+) -> dict[str, Any]:
+    """A family's table of models: the base's steps (each ``(name, term,
+    question)``, each adding its term to the step before), the questions'
+    models (each ``(name, added terms, question, parent)``, the base's terms
+    and its own), the joint model (the base's terms and every question's,
+    its parent the base).
+
+    Parameters
+    ----------
+    model : type
+        The family's model class (a :class:`BaseSeriesModel`).
+    base_steps, questions : sequence of tuple
+    base : str
+        The base model: the last step of the base.
+    joint_question : str
+        The joint model's question.
+
+    Returns
+    -------
+    dict of str to model
+        By name, in the order of the layers.
+    """
+    out: dict[str, Any] = {}
+    terms: tuple[str, ...] = ()
+    parent = None
+    for name, term, question in base_steps:
+        terms = (*terms, term)
+        out[name] = model(name, "base", question, terms, parent)
+        parent = name
+    base_terms = out[base].terms
+    every: list[str] = []
+    for name, added, question, of in questions:
+        out[name] = model(name, "question", question, (*base_terms, *added), of)
+        every += [t for t in added if t not in every]
+    out["joint"] = model("joint", "joint", joint_question, (*base_terms, *every), base)
+    return out
 
 
 def term_curve_names(terms: Sequence[Term]) -> list[str | None]:
@@ -824,3 +977,120 @@ def unit_columns(record: FitRecord) -> dict[str, str]:
         "epoch": record.epoch,
         "fit_by": record.fit_by,
     }
+
+
+# --- The fit -------------------------------------------------------------------
+
+
+def unit_keys(
+    spec: BaseSeriesModel,
+    sessions: Sequence[pd.DataFrame],
+    rules: Sequence[tuple[str, str, str]],
+) -> tuple[tuple[str, ...], dict]:
+    """The term keys of a unit's design and the terms it leaves out, with
+    why: each rule ``(key, column, reason)`` leaves out the term ``key`` of
+    the model when no row of the unit's sessions has ``column`` 1 (it can be
+    centered on no row, and has no data there), with ``reason``.
+
+    Parameters
+    ----------
+    spec : BaseSeriesModel
+    sessions : sequence of pd.DataFrame
+        The rows of the unit's sessions the design is built on.
+    rules : sequence of (str, str, str)
+
+    Returns
+    -------
+    keys : tuple of str
+        The model's terms but those left out, in order.
+    left : dict of str to str
+        Term key -> why, in the order of ``rules``.
+    """
+    left = {}
+    for key, column, reason in rules:
+        if key in spec.terms and not any(
+            (rows[column] == 1).any() for rows in sessions
+        ):
+            left[key] = reason
+    return tuple(k for k in spec.terms if k not in left), left
+
+
+def model_settings(
+    spec: BaseSeriesModel,
+    settings: VisitRateSettings,
+    *,
+    left: Mapping[str, str],
+    from_animal: dict | None,
+    start: Mapping[str, float],
+    covariate_scale: Mapping,
+) -> dict:
+    """A record's ``model_settings``, the same keys for a fitted unit and
+    one not fitted: the model (its name, layer, parent and terms), the terms
+    the unit's design leaves out (``terms_left_out``), the axis and its
+    constant, the penalty rule (``sessions.PENALTY_RULES``) and, at a day or a
+    session, the animal fit the penalties are held from (``animal_fit``,
+    ``sessions.held_from``'s record; None at the animal or for a unit not
+    fitted), the held penalties of the settings, the start penalties the
+    unit used, the weak prior SD and the unit step's constants
+    (``covariate_scale``)."""
+    return {
+        "model": spec.name,
+        "layer": spec.layer,
+        "parent": spec.parent,
+        "terms": list(spec.terms),
+        "terms_left_out": dict(left),
+        "axis": "log(t + c)",
+        "axis_constant_s": settings.axis_constant_s,
+        "penalty_rule": PENALTY_RULES[settings.fit_by],
+        "animal_fit": from_animal,
+        "held_log_penalties": dict(settings.held_log_penalties or {}),
+        "start_log_penalties": dict(start),
+        "weak_prior_sd": settings.weak_prior_sd,
+        "covariate_scale": dict(covariate_scale),
+    }
+
+
+def resolve_animal_fit(
+    animal_fit: Any,
+    spec: BaseSeriesModel,
+    kind: str,
+    settings: VisitRateSettings,
+    fit_at_animal: Callable[[VisitRateSettings], Any],
+    **identity: Any,
+) -> Any:
+    """The animal fit whose penalties the units of a fit hold, or None when
+    the units choose their own (``sessions.PENALTY_RULES`` of
+    ``settings.fit_by``): ``animal_fit``, checked, or
+    ``fit_at_animal(<settings at the animal>)``, the fit at the animal of the
+    same sessions.
+
+    Parameters
+    ----------
+    animal_fit : fit or None
+        A fit with ``spec``, ``kind``, ``settings`` (and the attributes of
+        ``identity``).
+    spec, kind, settings
+        The fit's model, kind and settings.
+    fit_at_animal : callable
+        ``settings at the animal -> the fit``.
+    **identity
+        Other attributes the animal fit must have, with their values (the
+        rate family's ``family``).
+
+    Raises
+    ------
+    ValueError
+        If ``animal_fit`` is of another model, kind, settings or identity.
+    """
+    if PENALTY_RULES[settings.fit_by] != PenaltySet.HELD_FROM_ANIMAL:
+        return None
+    animal_settings = replace(settings, fit_by="animal")
+    if animal_fit is None:
+        animal_fit = fit_at_animal(animal_settings)
+    given = (animal_fit.spec, animal_fit.kind, animal_fit.settings)
+    given += tuple(getattr(animal_fit, name) for name in identity)
+    if given != (spec, kind, animal_settings, *identity.values()):
+        raise ValueError(
+            "animal_fit must be the animal fit of the same model, kind and settings"
+        )
+    return animal_fit

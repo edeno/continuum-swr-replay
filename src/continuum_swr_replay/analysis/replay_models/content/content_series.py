@@ -157,7 +157,7 @@ So ``rew:cur`` is the mean reward effect over those rows, and the curve is
 how the effect changes with time since arrival: the reward effect at a time
 ``t`` is the coefficient plus the curve there (the log odds ratio of the
 current arm's share, rewarded against not, the other terms equal). A unit
-with no row of ``rew:cur`` 1 leaves the curve out (:func:`_unit_keys`).
+with no row of ``rew:cur`` 1 leaves the curve out (``series_form.unit_keys``).
 
 The unit step (:func:`unit_rows`): the clocks on the log axis, the value and
 the uncertainty as their deviation within the event (each leaf row less the
@@ -182,11 +182,9 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
 from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
-from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
+from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
-    PENALTY_RULES,
     SessionKey,
     UnitDesign,
     UnitNotFitted,
@@ -202,7 +200,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     Term,
     build_design,
     term_reads,
-    with_penalty,
 )
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
@@ -446,53 +443,11 @@ PREV_KEY = ":prev"
 #: adjusted for the other).
 PREV_TERM_KEYS: dict[str, str] = {PREV_SELF: ":prev_self", PREV_OTHER: ":prev_other"}
 
-_START = REML_GRID_CENTER
-
 
 def _indicator(column: str) -> Category:
     """A 0/1 column as the ``by`` of a term (not a term: its penalty is not
     read)."""
     return Category(column, (0, 1), 0, "none")
-
-
-def _clock_smooth(clock: str, settings: sf.VisitRateSettings, by: str = CUR) -> Smooth:
-    """A clock's curve on the rows where ``by`` is 1 (the current arm's row,
-    or :data:`REW_X_CUR` for the reward-effect curve), on the rate series' log
-    axis, basis and range; it sums to zero over the unit's rows where ``by``
-    is 1."""
-    lo, hi, n_basis = sf.CLOCK_BASES[clock]
-    lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
-    return Smooth(
-        sf.LOG_CLOCK[clock],
-        float(lo_axis),
-        float(hi_axis),
-        n_basis,
-        _START,
-        by=_indicator(by),
-        levels=(1,),
-    )
-
-
-def _count_smooth(
-    count: str, applies: str, settings: sf.VisitRateSettings
-) -> list[Term]:
-    """A count curve where it applies (the column ``applies``,
-    :data:`COUNT_CURVES`), after its level (a 0/1 slope with the weak
-    penalty), as the rate series' count curves: the curve sums to zero over
-    the rows where it applies."""
-    lo, hi, n_basis = sf.COUNT_BASES[count]
-    return [
-        Slope(applies, settings.weak_log_penalty),
-        Smooth(
-            LOG_COUNT[count],
-            float(np.log1p(lo)),
-            float(np.log1p(hi)),
-            n_basis,
-            _START,
-            by=_indicator(applies),
-            levels=(1,),
-        ),
-    ]
 
 
 def _lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
@@ -504,7 +459,7 @@ def _lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
         0.0,
         float(np.log(sf.LAGS[-1])),
         sf.LAG_N_BASIS,
-        _START,
+        sf.START_LOG_PENALTY,
     )
 
 
@@ -546,7 +501,9 @@ TERMS: dict[str, sf.TermDefinition] = {
             ARRIVAL_KEY,
             "a curve over time since the first poke-in on the current arm's row",
             reads=(ARRIVAL, CUR),
-            build=lambda settings: [_clock_smooth(ARRIVAL, settings)],
+            build=lambda settings: [
+                sf.clock_smooth(ARRIVAL, settings, by=_indicator(CUR), levels=(1,))
+            ],
         ),
         sf.TermDefinition(
             REW_X_CUR_KEY,
@@ -561,13 +518,19 @@ TERMS: dict[str, sf.TermDefinition] = {
             "effect changes with time since arrival (zero where rew:cur is 0, "
             "summing to zero over the unit's rows where rew:cur is 1)",
             reads=(ARRIVAL, REW_X_CUR),
-            build=lambda settings: [_clock_smooth(ARRIVAL, settings, REW_X_CUR)],
+            build=lambda settings: [
+                sf.clock_smooth(
+                    ARRIVAL, settings, by=_indicator(REW_X_CUR), levels=(1,)
+                )
+            ],
         ),
         sf.TermDefinition(
             LEAVING_KEY,
             "a curve over time until the final poke-out on the current arm's row",
             reads=(LEAVING, CUR),
-            build=lambda settings: [_clock_smooth(LEAVING, settings)],
+            build=lambda settings: [
+                sf.clock_smooth(LEAVING, settings, by=_indicator(CUR), levels=(1,))
+            ],
             descriptive=True,
         ),
         sf.TermDefinition(
@@ -601,7 +564,7 @@ TERMS: dict[str, sf.TermDefinition] = {
                 Smooth(
                     SINCE_VISIT,
                     *_RECENCY_BASIS,
-                    _START,
+                    sf.START_LOG_PENALTY,
                     by=_indicator(OTH_VISITED),
                     levels=(1,),
                 )
@@ -617,7 +580,7 @@ TERMS: dict[str, sf.TermDefinition] = {
                     TRIAL,
                     *sf.DRIFT_BASIS[:2],
                     sf.DRIFT_BASIS[2],
-                    _START,
+                    sf.START_LOG_PENALTY,
                     by=_indicator(CUR),
                     levels=(1,),
                 )
@@ -651,7 +614,7 @@ TERMS: dict[str, sf.TermDefinition] = {
             "a level and a curve over the visits since the patch switch, on the "
             "leaf arms of the patch just left",
             reads=(SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES),
-            build=lambda settings: _count_smooth(
+            build=lambda settings: sf.count_smooth(
                 SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES, settings
             ),
         ),
@@ -660,7 +623,7 @@ TERMS: dict[str, sf.TermDefinition] = {
             "a level and a curve over the trials since the reward rule changed, "
             "on the current arm's row",
             reads=(SINCE_RULE_CHANGE, RULE_CHANGE_APPLIES),
-            build=lambda settings: _count_smooth(
+            build=lambda settings: sf.count_smooth(
                 SINCE_RULE_CHANGE, RULE_CHANGE_APPLIES, settings
             ),
         ),
@@ -795,32 +758,14 @@ _QUESTIONS = (
 )
 
 
-def _series() -> dict[str, ContentModel]:
-    """The table: the base's steps, the questions' models, the joint model."""
-    out: dict[str, ContentModel] = {}
-    terms: tuple[str, ...] = ()
-    parent = None
-    for name, term, question in _BASE_STEPS:
-        terms = (*terms, term)
-        out[name] = ContentModel(name, "base", question, terms, parent)
-        parent = name
-    base = out[BASE].terms
-    every: list[str] = []
-    for name, added, question, of in _QUESTIONS:
-        out[name] = ContentModel(name, "question", question, (*base, *added), of)
-        every += [t for t in added if t not in every]
-    out["joint"] = ContentModel(
-        "joint",
-        "joint",
-        "What is each effect with every other term in the model?",
-        (*base, *every),
-        BASE,
-    )
-    return out
-
-
 #: The models of the series, by name, in the order of the layers.
-MODELS: dict[str, ContentModel] = _series()
+MODELS: dict[str, ContentModel] = sf.series_models(
+    ContentModel,
+    _BASE_STEPS,
+    BASE,
+    _QUESTIONS,
+    "What is each effect with every other term in the model?",
+)
 
 
 def _model(model: str | ContentModel) -> ContentModel:
@@ -991,18 +936,7 @@ def model_terms(
     ]
     if LEN_KEY in spec.terms:
         out += _length_terms(out, settings)
-    names = sf.term_curve_names(out)
-    held = dict(settings.held_log_penalties or {})
-    start = dict(settings.start_log_penalties or {})
-    for what, given in (("held_log_penalties", held), ("start_log_penalties", start)):
-        unknown = sorted(set(given) - {n for n in names if n is not None})
-        if unknown:
-            raise ValueError(f"{what} of curves not in the model: {unknown}")
-    given = start | held
-    return [
-        with_penalty(t, float(given[name])) if name in given else t
-        for t, name in zip(out, names, strict=True)
-    ]
+    return sf.with_given_penalties(out, settings)
 
 
 #: The columns of the read slopes (besides the role levels): the read slopes,
@@ -1942,23 +1876,16 @@ def unit_rows(
     return out, {"covariate_scale": scale, "neutral_filled": filled}
 
 
-def _unit_keys(
-    spec: ContentModel, sessions: Sequence[pd.DataFrame]
-) -> tuple[tuple[str, ...], dict]:
-    """The term keys of a unit's design and the terms it leaves out, with
-    why: a count curve, or the reward-effect curve, leaves a unit with no row
-    where it applies (it can be centered on no row)."""
-    left = {}
-    if REWARD_EFFECT_KEY in spec.terms and not any(
-        (rows[REW_X_CUR] == 1).any() for rows in sessions
-    ):
-        left[REWARD_EFFECT_KEY] = "the unit has no row of rew:cur 1"
-    for key, _, applies in COUNT_CURVES:
-        if key in spec.terms and not any(
-            (rows[applies] == 1).any() for rows in sessions
-        ):
-            left[key] = "the unit has no row where the curve applies"
-    return tuple(k for k in spec.terms if k not in left), left
+#: The rules by which a unit's design leaves a term out
+#: (``series_form.unit_keys``): a count curve, or the reward-effect curve,
+#: leaves a unit with no row where it applies (it can be centered on no row).
+_UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
+    (REWARD_EFFECT_KEY, REW_X_CUR, "the unit has no row of rew:cur 1"),
+    *(
+        (key, applies, "the unit has no row where the curve applies")
+        for key, _, applies in COUNT_CURVES
+    ),
+)
 
 
 # --- The counts along the curves' axes ---------------------------------------------
@@ -2246,28 +2173,21 @@ def fit_content_series(
     for key, rows in sessions.items():
         if not (rows[KIND] == kind).all():
             raise ValueError(f"session {'/'.join(key)} holds rows of another kind")
-    if PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL:
-        animal_settings = replace(settings, fit_by="animal")
-        if animal_fit is None:
-            animal_fit = fit_content_series(
-                sessions,
-                model=spec,
-                kind=kind,
-                settings=animal_settings,
-                table_sha256=table_sha256,
-                collinearity=collinearity,
-                count_axes=count_axes,
-            )
-        if (animal_fit.spec, animal_fit.kind, animal_fit.settings) != (
-            spec,
-            kind,
-            animal_settings,
-        ):
-            raise ValueError(
-                "animal_fit must be the animal fit of the same model, kind and settings"
-            )
-    else:
-        animal_fit = None
+    animal_fit = sf.resolve_animal_fit(
+        animal_fit,
+        spec,
+        kind,
+        settings,
+        lambda animal_settings: fit_content_series(
+            sessions,
+            model=spec,
+            kind=kind,
+            settings=animal_settings,
+            table_sha256=table_sha256,
+            collinearity=collinearity,
+            count_axes=count_axes,
+        ),
+    )
     plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
     built: dict[tuple, tuple[dict, dict]] = {}
 
@@ -2275,7 +2195,7 @@ def fit_content_series(
         unit = unit_key(next(iter(own)), settings.fit_by)
         built[unit] = ({}, {})
         own, prepared = unit_rows(own, spec, settings)
-        keys, left = _unit_keys(spec, list(own.values()))
+        keys, left = sf.unit_keys(spec, list(own.values()), _UNIT_KEY_RULES)
         if count_axes:
             prepared[AXIS_COUNTS] = axis_counts(list(own.values()), spec, settings)
         built[unit] = (prepared, left)
@@ -2313,19 +2233,14 @@ def fit_content_series(
                 AXIS_COUNTS: prepared.get(AXIS_COUNTS, {}),
             },
             model_settings={
-                "model": spec.name,
-                "layer": spec.layer,
-                "parent": spec.parent,
-                "terms": list(spec.terms),
-                "terms_left_out": dict(left),
-                "axis": "log(t + c)",
-                "axis_constant_s": settings.axis_constant_s,
-                "penalty_rule": PENALTY_RULES[settings.fit_by],
-                "animal_fit": fit.held_from,
-                "held_log_penalties": dict(settings.held_log_penalties or {}),
-                "start_log_penalties": dict(fit.start),
-                "weak_prior_sd": settings.weak_prior_sd,
-                "covariate_scale": dict(prepared.get("covariate_scale", {})),
+                **sf.model_settings(
+                    spec,
+                    settings,
+                    left=left,
+                    from_animal=fit.held_from,
+                    start=fit.start,
+                    covariate_scale=prepared.get("covariate_scale", {}),
+                ),
                 "role_levels_per_day": ROLE in PER_DAY,
             },
         )

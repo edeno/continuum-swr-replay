@@ -27,6 +27,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     copy_name,
 )
 from continuum_swr_replay.analysis.regression.units import without_value_column
+from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
@@ -1176,7 +1177,7 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
     assert n == 2
     assert reason == (
         f"{rc.TERM_NOT_FITTED}: {vr.WELL_KEY}: coefficient "
-        f"{vr.WELL_COLUMNS[5]} left out: support"
+        f"{sf.WELL_COLUMNS[5]} left out: support"
     )
     assert question.n_session_folds_with_gain == 6
     assert question.why_no_gain == "" and np.isfinite(question.gain_nats)
