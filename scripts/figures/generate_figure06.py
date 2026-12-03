@@ -676,7 +676,7 @@ GAP_AB, GAP_BC, GAP_CD = 0.8, 0.74, 0.74
 #: (20 ms), the last bin holding the grid's last point alone.
 PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
 #: The gap between example columns (a share of a column's width).
-EXAMPLE_GAP = 0.32
+EXAMPLE_GAP = 0.5
 #: The y label of every rate change, and its ticks' unit (``times_formatter``).
 RELATIVE_LABEL = "Firing rate\nrelative to\nbaseline"
 
@@ -726,7 +726,7 @@ def draw_example(
     for row, ax in axes.items():
         draw[row](ax)
         if first:
-            ax.set_ylabel(labels[row], labelpad=14 if row == "raster" else None)
+            ax.set_ylabel(labels[row], labelpad=18 if row == "raster" else None)
     top, last = axes[EXAMPLE_ROWS[0]], axes[EXAMPLE_ROWS[-1]]
     if title is not None:
         set_title(top, f"{title}\n{example.n_spikes:,} spikes")
@@ -787,7 +787,21 @@ def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
     bar.set_ticks(ticks, labels=["≤0.5×", "0.7×", "1×", "1.4×", "≥2×"])
     bar.ax.set_title(RELATIVE_LABEL, fontsize=SMALL_SIZE, pad=7, loc="left")
     bar.ax.tick_params(labelsize=SMALL_SIZE)
-    axes[0].xaxis.set_label_coords(1.14, -0.15)
+    _label_below(axes[0], 1.14)
+
+
+def _label_below(ax: Axes, x: float) -> None:
+    """Place an x label shared by neighboring axes at ``x`` (axes fraction),
+    as far below the axis as an x label's own place: the tick length, the
+    tick pad, the tick label's size and the label pad (``rcParams``)."""
+    rc = plt.rcParams
+    size = rc["xtick.labelsize"]
+    size = size if isinstance(size, int | float) else SMALL_SIZE
+    drop_pt = (
+        rc["xtick.major.size"] + rc["xtick.major.pad"] + size + rc["axes.labelpad"]
+    )
+    height_in = ax.get_position().height * ax.figure.get_figheight()
+    ax.xaxis.set_label_coords(x, -drop_pt / 72 / height_in)
 
 
 def _per_animal(spread: pd.DataFrame) -> pd.Series:
@@ -849,7 +863,7 @@ def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
     # one time label under the two curve cells
     axes[1].set_xlabel("")
     gap = axes[1].get_position().x0 - axes[0].get_position().x1
-    axes[0].xaxis.set_label_coords(1 + gap / 2 / axes[0].get_position().width, -0.2)
+    _label_below(axes[0], 1 + gap / 2 / axes[0].get_position().width)
     hist, medians = mss.peak_time_histogram(
         inputs.summaries["peak_times"], inputs.calls, PEAK_EDGES,
         terms=tuple(KERNELS.values()),
@@ -961,11 +975,12 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     a = _example_axes(fig, grid[1], n)
     for k, (axes, example) in enumerate(zip(a, inputs.figure_examples, strict=True)):
         draw_example(axes, example, None, k == 0)
-    middle = a[n // 2 - 1 if n > 1 else 0][EXAMPLE_ROWS[-1]]
+    if n % 2:
+        middle, x = a[n // 2][EXAMPLE_ROWS[-1]], 0.5
+    else:
+        middle, x = a[n // 2 - 1][EXAMPLE_ROWS[-1]], 1 + EXAMPLE_GAP / 2
     middle.set_xlabel("Time from event start (ms)")
-    middle.xaxis.set_label_coords(
-        1 + EXAMPLE_GAP / 2, -0.21 / ROW_HEIGHTS[EXAMPLE_ROWS[-1]]
-    )
+    _label_below(middle, x)
     row_b = grid[3].subgridspec(
         1, 11, wspace=0,
         width_ratios=[0.8, 0.22, 0.8, 0.05, 0.06, 0.85, 1.3, 0.55, 0.42, 0.5, 0.42],

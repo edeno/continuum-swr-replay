@@ -64,6 +64,8 @@ KIND_COLORS = {**KINDS, RIPPLE_ONLY: RIPPLE_ONLY_COLOR}
 #: The lag axis' ticks (ms) and limits: the kernel's window.
 LAG_TICKS_MS = (-250, 0, 250)
 LAG_LIMITS_MS = (-250, 250)
+#: The most a kernel's axis reaches each way from 1x (a rate change).
+KERNEL_REACH = 8.0
 #: The gap between a raster's two blocks, as a share of its rows.
 BLOCK_GAP = 0.04
 #: The diverging color map of the kernel images, centered at a rate change of 1.
@@ -123,8 +125,8 @@ def draw_raster(ax: Axes, rasters: Mapping[str, EventRaster]) -> None:
             gid=f"{kind}|block",
         )  # fmt: skip
         ax.text(
-            -0.09, top + n / 2, f"{n}", transform=ax.get_yaxis_transform(),
-            rotation=90, ha="right", va="center", fontsize=SMALL_SIZE,
+            -0.07, top + n / 2, f"{n}", transform=ax.get_yaxis_transform(),
+            ha="right", va="center", fontsize=SMALL_SIZE,
             color=KIND_COLORS[kind], gid=f"{kind}|events",
         )  # fmt: skip
         top += n + gap
@@ -177,7 +179,8 @@ def draw_lag_rates(
     lag_axis(ax, label=False)
     ax.tick_params(labelbottom=False)
     ax.set_ylim(0, None)
-    ax.yaxis.set_major_locator(mticker.MaxNLocator(3))
+    ax.yaxis.set_major_locator(mticker.MaxNLocator(2, steps=[1, 2, 2.5, 5, 10]))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
 
 
 def times_formatter() -> mticker.FuncFormatter:
@@ -209,9 +212,13 @@ def draw_kernels(ax: Axes, curves: Mapping[str, pd.DataFrame]) -> None:
     ax.set_yscale("log")
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
     low, high = ax.get_ylim()
-    reach = max(np.log(high), -np.log(low), np.log(1.5))
+    # symmetric about 1x, at most 8x each way (a wider band is cut at the edge)
+    reach = min(max(np.log(high), -np.log(low), np.log(1.5)), np.log(KERNEL_REACH))
     ax.set_ylim(np.exp(-reach), np.exp(reach))
-    ax.yaxis.set_major_locator(mticker.LogLocator(base=2, numticks=4))
+    # at most three ticks: 1x and a power of 2 each way, clear of the ends
+    k = min(2, int(np.floor(0.8 * reach / np.log(2))))
+    ticks = [2.0**-k, 1.0, 2.0**k] if k >= 1 else [1.0]
+    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
     ax.yaxis.set_major_formatter(times_formatter())
     ax.yaxis.set_minor_locator(mticker.NullLocator())
     lag_axis(ax, label=False)
