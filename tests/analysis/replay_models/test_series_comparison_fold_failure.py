@@ -39,6 +39,8 @@ from .content.test_content_series_comparison import KEYS as CONTENT_KEYS
 from .content.test_content_series_comparison import _drawn
 
 DAY = vr.VisitRateSettings(fit_by="day")
+#: The folds' penalties of the tests that are not about them.
+HELD = sc.HeldoutSettings(penalties="held")
 RATE_KEYS = [
     ("rat", d, e) for d in ("20200101", "20200102") for e in ("02_r1", "04_r2")
 ]
@@ -88,22 +90,44 @@ def rate_cohort() -> dict:
     }
 
 
-def _rate_scores(cohort: dict, family: sc.HeldoutFamily) -> pd.DataFrame:
-    models = [vr.MODELS["B0"], vr.MODELS["B1"]]
-    full_fits = {
+def _rate_full_fits(cohort: dict) -> dict:
+    return {
         m.name: rc.RATE.fit_full(
             cohort, m, "SWR", dataclasses.replace(DAY, fit_by="animal")
         )
-        for m in models
+        for m in (vr.MODELS["B0"], vr.MODELS["B1"])
     }
+
+
+def _rate_scores(cohort: dict, family: sc.HeldoutFamily) -> pd.DataFrame:
     return sc.heldout_scores(
         cohort,
         family=family,
-        models=models,
+        models=[vr.MODELS["B0"], vr.MODELS["B1"]],
         kind="SWR",
         settings=DAY,
-        full_fits=full_fits,
+        heldout=HELD,
+        full_fits=_rate_full_fits(cohort),
     )
+
+
+def _rate_fold_scores(cohort: dict, family: sc.HeldoutFamily) -> list[pd.DataFrame]:
+    """:func:`_rate_scores` made one fold at a time (the runner's fold
+    pieces)."""
+    full_fits = _rate_full_fits(cohort)
+    return [
+        sc.heldout_fold_scores(
+            cohort,
+            family=family,
+            models=[vr.MODELS["B0"], vr.MODELS["B1"]],
+            kind="SWR",
+            settings=DAY,
+            heldout=HELD,
+            full_fits=full_fits,
+            fold=fold,
+        )
+        for fold in range(HELD.n_folds)
+    ]
 
 
 @pytest.fixture(scope="module")
@@ -184,6 +208,7 @@ def test_a_content_unit_whose_every_training_fit_failed_has_no_value_and_is_coun
         models=models,
         kind="No SWR",
         settings=DAY,
+        heldout=HELD,
         full_fits=full_fits,
     )
     mine = scores[(scores["model"] == "C1") & (scores["session_date"] == key[1])]
@@ -322,3 +347,37 @@ def test_a_model_whose_every_training_fit_is_refused_raises(rate_cohort):
 
     with pytest.raises(ValueError, match=r"every training fit .*'B1'"):
         _rate_scores(rate_cohort, dataclasses.replace(rc.RATE, fit_series=fit))
+
+
+def test_the_folds_made_apart_are_the_scores_and_the_check_spans_them(rate_cohort):
+    """One fold at a time (the runner's fold pieces), the scores are those of
+    every fold at once; the check that some training fit of each model was
+    made reads every fold's scores: with every B1 fit of the animal refused
+    in folds 0 to 3, fold 0 alone would refuse, the folds together do not
+    (fold 4 is fitted); refused in every fold, the folds together refuse."""
+    folds = _rate_fold_scores(rate_cohort, rc.RATE)
+    pd.testing.assert_frame_equal(
+        pd.concat(folds, ignore_index=True), _rate_scores(rate_cohort, rc.RATE)
+    )
+    four = _rate_fold_scores(
+        rate_cohort, _failing(rc.RATE, "B1", ("rat",), {0, 1, 2, 3})
+    )
+    with pytest.raises(ValueError, match=r"every training fit .*day SWR rat.*'B1': 2"):
+        sc.refuse_models_never_fitted(four[0])
+    sc.refuse_models_never_fitted(pd.concat(four, ignore_index=True))
+    every = _failing(rc.RATE, "B1", ("rat",), set(range(sc.N_FOLDS)))
+    with pytest.raises(ValueError, match=r"every training fit .*'B1': 10"):
+        sc.refuse_models_never_fitted(
+            pd.concat(_rate_fold_scores(rate_cohort, every), ignore_index=True)
+        )
+    with pytest.raises(ValueError, match=r"fold must be in range\(5\)"):
+        sc.heldout_fold_scores(
+            rate_cohort,
+            family=rc.RATE,
+            models=["B0"],
+            kind="SWR",
+            settings=DAY,
+            heldout=HELD,
+            full_fits=_rate_full_fits(rate_cohort),
+            fold=5,
+        )

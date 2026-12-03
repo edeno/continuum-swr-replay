@@ -4,21 +4,26 @@ the goodness-of-fit checks.
 
 Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
 
-- ``heldout``: per animal, rate kind and unit of the fit, the held-out log
-  likelihood of each model in each unit, session and fold
-  (``rate_series_comparison.heldout_scores``), with the settings
-  ``--n-folds`` (default 5), ``--block-visits`` (default 5 visits, the lead's
-  decision; ``none`` for one part of each session per fold) and
-  ``--penalties`` (``held``, default, or ``reml``). The models are
-  ``--models`` (default: every model a gain reads,
+- ``heldout``: per animal, rate kind, unit of the fit and fold, the held-out
+  log likelihood of each model in each unit and session of the fold
+  (``series_comparison.heldout_fold_scores`` on
+  ``rate_series_comparison.RATE``), with the settings ``--n-folds`` (default
+  5), ``--block-visits`` (default 5 visits, the lead's decision; ``none`` for
+  one part of each session per fold) and ``--penalties`` (``reml``, default,
+  the lead's decision C13, or ``held``). The models are ``--models``
+  (default: every model a gain reads,
   ``rate_series_comparison.compared_models``: the series and the joint
   model's drop-one models). Each model's full-data animal fit is the run's
-  stored fit where there is one, else fitted here (the drop-one models). The
-  scores are ``heldout/<settings>/<piece>.parquet``; ``<settings>`` names the
-  folds, the block and the penalties, and a run can hold several.
-- ``heldout_summary``: the gains of ``COMPARISONS`` in each unit
-  (``heldout_gains``), over the animals (``gain_summary``) and their spread
-  over days (``day_spread``): ``heldout/<settings>/summary/``.
+  stored fit where there is one, else the fit of a piece of its own per
+  animal and kind (the drop-one models: ``heldout/<settings>/full_fits/``),
+  which the fold pieces of that animal and kind wait for. The scores are
+  ``heldout/<settings>/<piece>.parquet``; ``<settings>`` names the folds, the
+  block and the penalties, and a run can hold several.
+- ``heldout_summary``: the scores of every fold piece, refused when every
+  training fit of a model was refused in an animal; the gains of
+  ``COMPARISONS`` in each unit (``heldout_gains``), over the animals
+  (``gain_summary``) and their spread over days (``day_spread``):
+  ``heldout/<settings>/summary/``.
   The two held-out stages are the runner's, shared with the content series
   (``_rate_series_run.heldout_piece``, ``heldout_summary_piece``, on
   ``series_comparison``).

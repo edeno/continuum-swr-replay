@@ -508,13 +508,14 @@ def test_the_launcher_passes_a_held_out_setting_only_when_given(simulated, tmp_p
     assert not {"--n-folds", "--block-visits", "--penalties", "--models"} & set(
         command.split()
     )
-    assert tag == computed == rs.heldout_tag(5, 5, "held", None)
+    # the default penalties: chosen again in each fold (the lead's C13)
+    assert tag == computed == rs.heldout_tag(5, 5, "reml", None)
     command, tag, computed = worker(
-        "--penalties", "reml", "--block-visits", "none", "--models", "B0", "B1"
+        "--penalties", "held", "--block-visits", "none", "--models", "B0", "B1"
     )
-    assert "--penalties reml" in command and "--block-visits none" in command
+    assert "--penalties held" in command and "--block-visits none" in command
     assert "--n-folds" not in command
-    assert tag == computed == rs.heldout_tag(5, None, "reml", ["B0", "B1"])
+    assert tag == computed == rs.heldout_tag(5, None, "held", ["B0", "B1"])
 
 
 def _launch(run_dir, *extra):
