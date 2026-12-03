@@ -371,6 +371,80 @@ def test_the_score_is_the_poisson_log_likelihood_at_the_training_baselines(small
     assert scores["scored"].all()
 
 
+def test_the_event_window_is_the_rows_within_any_kernels_reach_of_any_event():
+    """A hand-made epoch of four rows and one event at 1.0 s (``E_swr``, its
+    ripple, ``E_swr@lfp``, at 3.0 s): a row whose center is strictly within
+    250 ms of the event's start (0.9 s) or of the ripple's start (3.1 s) is in
+    the window; one 300 ms away (1.3 s) and one far away (2.0 s) are
+    not; an event of another epoch reaches no row."""
+    key = {"animal": "a1", "session_date": "20200101"}
+    centers = np.array([0.9, 1.3, 2.0, 3.1])
+    rows = pd.DataFrame(
+        {**key, "epoch": "02_r1", "bin_start_s": centers - 0.001}
+    ).assign(bin_end_s=lambda f: f["bin_start_s"] + 0.002)
+    event = pd.DataFrame(
+        {**key, "epoch": ["02_r1", "04_r2"], "event_start_s": [1.0, 2.0]}
+    ).assign(lfp_start_s=[3.0, 2.0])
+    events = dict.fromkeys(mr.EVENT_SETS, event.iloc[:0])
+    events["E_swr"] = events["E_swr@lfp"] = event
+    np.testing.assert_array_equal(
+        mc.event_window(rows, events), [True, False, False, True]
+    )
+    with pytest.raises(KeyError):
+        mc.event_window(rows, {"E_swr": event})
+
+
+def test_the_event_window_and_the_rest_add_up_to_the_scores_totals(small_day):
+    """Each score row's two regions add up to its totals (rows and spikes
+    exactly, seconds and log likelihood to rounding); the window's rows are
+    those within 250 ms of an event of any set (counted by brute force); and
+    the regions' gains add up to the gain."""
+    scores = mc.heldout_scores(small_day, ["B0", "Q-event on B0"])
+    a, b = "_event_window", "_outside_event_window"
+    for c in ("n_rows", "n_spikes"):
+        assert (scores[c + a] + scores[c + b] == scores[c]).all()
+    for c in ("held_out_s", "log_likelihood"):
+        np.testing.assert_allclose(scores[c + a] + scores[c + b], scores[c], rtol=1e-12)
+    rows = small_day.rows
+    center = ((rows["bin_start_s"] + rows["bin_end_s"]) / 2).to_numpy()
+    near = np.zeros(len(rows), dtype=bool)
+    for name, ev in small_day.events.items():
+        for e, t in zip(ev["epoch"], ev[ms.start_column_of(name)], strict=True):
+            near |= (rows["epoch"].to_numpy() == e) & (np.abs(center - t) < 0.25)
+    assert 0 < near.sum() < len(rows)
+    folds = mc.day_folds(rows)
+    one = scores[(scores["model"] == "B0") & (scores[mr.CELL] == 0)]
+    for epoch, fold, n in zip(
+        one["epoch"], one["fold"], one["n_rows_event_window"], strict=True
+    ):
+        held = (rows["epoch"].to_numpy() == epoch) & (folds == fold)
+        assert n == (near & held).sum()
+    comparison = [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
+    gains = mc.heldout_gains(scores, comparison)
+    np.testing.assert_allclose(
+        gains["gain_nats" + a] + gains["gain_nats" + b], gains["gain_nats"], rtol=1e-9
+    )
+    np.testing.assert_allclose(
+        gains["gain_per_spike" + a],
+        gains["gain_nats" + a] / gains["n_events" + a],
+    )
+    assert (gains["n_events" + a] + gains["n_events" + b] == gains["n_events"]).all()
+    days = mc.day_gains(gains)
+    np.testing.assert_allclose(
+        days["gain_per_spike" + a], gains["gain_per_spike" + a].mean()
+    )
+    np.testing.assert_allclose(
+        days["gain_per_spike" + b], gains["gain_per_spike" + b].mean()
+    )
+    summary = mc.gain_summary(gains, n_draws=50, seed=0)
+    for region in (a, b):
+        for c in ("estimate", "low", "high", "n_animals_positive"):
+            assert f"gain_per_spike{region}_{c}" in summary
+    assert summary["gain_per_spike" + a + "_estimate"].iloc[0] == pytest.approx(
+        days["gain_per_spike" + a].iloc[0]
+    )
+
+
 def _cell_in_one_fold(day: mr.DayRows, fold: int, epoch_only: str | None) -> mr.DayRows:
     """The day with a 4th cell that fires only in the visits of one fold
     (of one epoch when ``epoch_only``)."""

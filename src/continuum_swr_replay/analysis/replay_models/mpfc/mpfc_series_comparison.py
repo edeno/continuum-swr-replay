@@ -178,7 +178,9 @@ __all__ = [
     "comparison_table",
     "compared_models",
     "day_folds",
+    "REGIONS",
     "day_gains",
+    "event_window",
     "fold_boundary_counts",
     "gain_summary",
     "heldout_gains",
@@ -504,6 +506,52 @@ def fold_boundary_counts(
     return pd.DataFrame(out)
 
 
+# --- The event window ----------------------------------------------------------------
+
+#: The two regions a held-out score is split into (:func:`event_window`): the
+#: suffix of each region's columns.
+REGIONS: tuple[str, ...] = ("_event_window", "_outside_event_window")
+
+
+def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.ndarray:
+    """Each row: whether it lies within a kernel's reach of at least one event
+    of any event set a compared model can use (``mpfc_rows.EVENT_SETS``, their
+    union): its center strictly within ``KERNEL_HALF_WIDTH_S`` (250 ms) of the
+    start of an event of its epoch (the set's start column,
+    ``mpfc_series.start_column_of``; ``mpfc_series.kernel_pairs``, the rule of
+    the kernels' columns).
+
+    The window is fixed by the kernels' reach and by the event times, which are
+    covariates: it is the same for every model and every comparison of a day,
+    it does not read the outcome, and a row is in it once however many events
+    are near.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        A day's rows (each epoch's rows together, in time order).
+    events : mapping of str to pd.DataFrame
+        The day's event sets, each of ``mpfc_rows.EVENT_SETS`` among them.
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_rows,)
+
+    Raises
+    ------
+    KeyError
+        If an event set of ``mpfc_rows.EVENT_SETS`` is missing.
+    """
+    near = np.zeros(len(rows), dtype=bool)
+    slices = ms._epoch_slices(rows)
+    for name in mr.EVENT_SETS:
+        ev = events[name]
+        start = ev[ms.start_column_of(name)].to_numpy(dtype=float)
+        row, _, _ = ms.kernel_pairs(rows, ev, start, slices=slices)
+        near[row] = True
+    return near
+
+
 # --- The training fits and the scores ------------------------------------------------
 
 
@@ -617,9 +665,15 @@ class _HeldOut:
     rows: they depend neither on the model nor on the fold)."""
 
     def __init__(
-        self, prepared: ms.PreparedDay, train: ms.PreparedDay, held: np.ndarray
+        self,
+        prepared: ms.PreparedDay,
+        train: ms.PreparedDay,
+        held: np.ndarray,
+        window: np.ndarray,
     ) -> None:
         self.train = train
+        # the held-out rows in the event window (:func:`event_window`)
+        self.window = window[held]
         self.prepared = prepared
         self.rows = prepared.rows.loc[held].reset_index(drop=True)
         self.counts = prepared.counts[held]
@@ -682,8 +736,12 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
         where = held.where[e]
         key = held.sessions[e]
         n_rows = int(where.sum())
+        window = held.window[where]
+        n_window = int(window.sum())
+        seconds = held.length[where]
         for b, cell in enumerate(held.cells.tolist()):
             y = held.counts[where, b].astype(float)
+            in_window = float(y[window].sum())
             entry = {
                 "animal": key[0],
                 "session_date": key[1],
@@ -693,8 +751,15 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
                 "n_spikes": float(y.sum()),
                 "held_out_s": float(held.length[where].sum()),
                 "n_visits": held.n_visits[e],
+                "n_rows_event_window": n_window,
+                "n_rows_outside_event_window": n_rows - n_window,
+                "n_spikes_event_window": in_window,
+                "n_spikes_outside_event_window": float(y.sum()) - in_window,
+                "held_out_s_event_window": float(seconds[window].sum()),
+                "held_out_s_outside_event_window": float(seconds[~window].sum()),
             }
             reason, ll = "", np.nan
+            ll_window = ll_outside = np.nan
             if fit is None:
                 reason = f"{TRAINING_FIT_FAILED}: {refused}"
             elif key not in held.in_training:
@@ -714,9 +779,19 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
                         + held.own_columns(b)[held.local[e]]
                         @ fit.beta[b, fit.design.n_shared :]
                     )
-                ll = float(_LIK.log_likelihood(y, values, held.offset[where]).sum())
+                each = _LIK.log_likelihood(y, values, held.offset[where])
+                ll = float(each.sum())
+                ll_window = float(each[window].sum())
+                ll_outside = float(each[~window].sum())
             out.append(
-                entry | {"scored": not reason, "reason": reason, "log_likelihood": ll}
+                entry
+                | {
+                    "scored": not reason,
+                    "reason": reason,
+                    "log_likelihood": ll,
+                    "log_likelihood_event_window": ll_window,
+                    "log_likelihood_outside_event_window": ll_outside,
+                }
             )
     return out
 
@@ -795,7 +870,12 @@ def heldout_scores(
         ``n_train_rows_not_common`` (the epoch's rows in and out of the fold
         when the day's support rule leaves the epoch out of every model),
         ``scored``, ``reason`` (empty when scored) and ``log_likelihood``
-        (nats; NaN when not scored).
+        (nats; NaN when not scored); and the same split in two regions,
+        the held-out rows in the event window (:func:`event_window`) and the
+        others: ``n_rows_event_window``, ``n_spikes_event_window``,
+        ``held_out_s_event_window``, ``log_likelihood_event_window`` and the
+        four ``..._outside_event_window`` (each pair adds up to its total: the
+        rows and spikes exactly, the seconds and log likelihood to rounding).
 
     Raises
     ------
@@ -838,6 +918,7 @@ def heldout_scores(
         **heldout.record(),
     }
     cells = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
+    window = event_window(prepared.rows, prepared.events)
     out = []
     for k in scored_folds:
         held = row_folds == k
@@ -845,7 +926,7 @@ def heldout_scores(
         if not held.any():
             continue
         train_day = _training_day(prepared, train)
-        held_out = _HeldOut(prepared, train_day, held)
+        held_out = _HeldOut(prepared, train_day, held, window)
         not_common_rows = {
             key: (
                 int((rows & (raw_folds == k)).sum()),
@@ -918,12 +999,18 @@ def heldout_scores(
                             "n_spikes": 0.0,
                             "held_out_s": 0.0,
                             "n_visits": 0,
+                            **{
+                                f"{c}{r}": 0 if c == "n_rows" else 0.0
+                                for c in ("n_rows", "n_spikes", "held_out_s")
+                                for r in REGIONS
+                            },
                             "n_rows_not_common": n_held,
                             "n_train_rows_not_common": n_train,
                             "scored": False,
                             "reason": f"{NOT_SCORED}: the epoch is left out of the day "
                             "(its baseline fails the support rule)",
                             "log_likelihood": np.nan,
+                            **{f"log_likelihood{r}": np.nan for r in REGIONS},
                             "fold_status": "",
                         }
                     )
@@ -1085,6 +1172,36 @@ def _why(
     return "", ""
 
 
+#: The score columns split by region (:data:`REGIONS`).
+_REGION_SCORES: tuple[str, ...] = tuple(
+    f"{c}{r}"
+    for r in REGIONS
+    for c in ("log_likelihood", "n_spikes", "held_out_s", "n_rows")
+)
+
+
+def _region_gains(row: pd.Series, with_gain: int) -> dict:
+    """A cell's gain in each region (:data:`REGIONS`) from its summed score
+    columns, beside its gain over all its held-out rows."""
+    out = {}
+    for r in REGIONS:
+        gain = (
+            float(row[f"_log_likelihood{r}"] - row[f"_log_likelihood{r}_against"])
+            if with_gain
+            else np.nan
+        )
+        spikes, seconds = float(row[f"_n_spikes{r}"]), float(row[f"_held_out_s{r}"])
+        out |= {
+            f"gain_nats{r}": gain,
+            f"gain_per_spike{r}": gain / spikes if spikes > 0 else np.nan,
+            f"gain_per_second{r}": gain / seconds if seconds > 0 else np.nan,
+            f"n_events{r}": spikes,
+            f"held_out_s{r}": seconds,
+            f"n_rows{r}": int(row[f"_n_rows{r}"]),
+        }
+    return out
+
+
 def heldout_gains(
     scores: pd.DataFrame, comparisons: Sequence[Comparison] = COMPARISONS
 ) -> pd.DataFrame:
@@ -1112,15 +1229,33 @@ def heldout_gains(
         ``n_session_folds_without_gain``, ``why_no_gain_by_session_fold`` (a
         JSON object: reason -> session-folds), ``why_no_gain`` (empty with a
         gain; else the kinds of the reasons, :data:`NO_GAIN_KINDS` order,
-        joined by ``"; "``), and the not-common counts.
+        joined by ``"; "``), the not-common counts; and per region of
+        :data:`REGIONS` (the event window, :func:`event_window`, and the rows
+        outside it), over the same session-folds: ``gain_nats_event_window``,
+        ``gain_per_spike_event_window`` (per held-out spike in the window;
+        NaN without one), ``gain_per_second_event_window``,
+        ``n_events_event_window``, ``held_out_s_event_window``,
+        ``n_rows_event_window`` and the same ``..._outside_event_window``. The
+        two regions' gains in nats add up to ``gain_nats``. For two models
+        that differ only by event kernels, the gain outside the window is a
+        check that a kernel does not disturb the rest of the model (it should
+        be near zero), and the gain in the window is the gain where the
+        kernels can act, per spike there.
 
     Raises
     ------
     ValueError
-        If a comparison's model is not in ``scores``, the terms of
+        If the scores have no event-window columns (made before them), a
+        comparison's model is not in ``scores``, the terms of
         ``against`` are not all terms of ``model`` (except for a rival), or
         the two models' held-out rows differ in a session-fold.
     """
+    missing = [c for c in _REGION_SCORES if c not in scores]
+    if missing:
+        raise ValueError(
+            f"the scores have no {missing}: scores made before the event window "
+            "(2026-12-03); run the heldout stage again"
+        )
     out = []
     for comparison in comparisons:
         parts, terms = {}, {}
@@ -1154,7 +1289,12 @@ def heldout_gains(
             suffixes=("", "_against"),
             validate="one_to_one",
         )
-        for column in ("n_rows", "n_spikes", "held_out_s"):
+        for column in (
+            "n_rows",
+            "n_spikes",
+            "held_out_s",
+            *(f"{c}{r}" for c in ("n_rows", "n_spikes") for r in REGIONS),
+        ):
             if not np.allclose(joined[column], joined[f"{column}_against"]):
                 raise ValueError(
                     f"{comparison.name}: the models' held-out rows differ ({column})"
@@ -1187,6 +1327,10 @@ def heldout_gains(
         has = joined["why_no_gain"] == ""
         for c in ("log_likelihood", "log_likelihood_against", "n_spikes", "held_out_s"):
             joined[f"_{c}"] = np.where(has, joined[c], 0.0)
+        for c in _REGION_SCORES:
+            joined[f"_{c}"] = np.where(has, joined[c], 0.0)
+            if c.startswith("log_likelihood"):
+                joined[f"_{c}_against"] = np.where(has, joined[f"{c}_against"], 0.0)
         joined["_n_rows"] = np.where(has, joined["n_rows"], 0)
         joined["_n_visits"] = np.where(has, joined["n_visits"], 0)
         joined["_has"] = has.astype(int)
@@ -1204,6 +1348,8 @@ def heldout_gains(
                 "_both",
                 "n_rows_not_common",
                 "n_train_rows_not_common",
+                *(f"_{c}" for c in _REGION_SCORES),
+                *(f"_log_likelihood{r}_against" for r in REGIONS),
             ]
         ].sum()
         sums["n_session_folds"] = grouped.size()
@@ -1257,6 +1403,7 @@ def heldout_gains(
                     "why_no_gain": "" if with_gain else "; ".join(kinds_of),
                     "n_rows_not_common": int(row["n_rows_not_common"]),
                     "n_train_rows_not_common": int(row["n_train_rows_not_common"]),
+                    **_region_gains(row, with_gain),
                 }
             )
     frame = pd.DataFrame(out)
@@ -1339,9 +1486,14 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         ``n_cells_without_value`` and per reason of :data:`NO_GAIN_REASONS`,
         ``n_events``, ``held_out_s``, ``n_rows`` (of the cells with a value),
         the session-fold counts (summed over the cells), the not-common
-        counts (the day's: those of one cell) and ``why_no_gain`` (empty
+        counts (the day's: those of one cell), ``why_no_gain`` (empty
         with a value; else the cells' reason when they share one, else
-        ``value not finite``).
+        ``value not finite``); and beside them, whatever ``value``, the gain
+        per held-out spike in each region (:data:`REGIONS`):
+        ``gain_per_spike_event_window`` (the mean over the day's cells with a
+        finite value there), ``share_positive_event_window``,
+        ``n_cells_event_window``, ``n_events_event_window`` (their spikes in
+        the window), and the same ``..._outside_event_window``.
     """
     if value not in VALUES:
         raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
@@ -1385,9 +1537,29 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
                 "why_no_gain": ""
                 if x.size
                 else (found[0] if len(found) == 1 else GAIN_NOT_FINITE),
+                **_region_day(day),
             }
         )
     return pd.DataFrame(out)
+
+
+def _region_day(day: pd.DataFrame) -> dict:
+    """A day's gain per held-out spike in each region (:data:`REGIONS`): the
+    mean over its cells with a finite value, the share of them above zero,
+    their number and their spikes in the region."""
+    out = {}
+    for r in REGIONS:
+        x = day[f"gain_per_spike{r}"].to_numpy(dtype=float)
+        finite = np.isfinite(x)
+        out |= {
+            f"gain_per_spike{r}": float(x[finite].mean()) if finite.any() else np.nan,
+            f"share_positive{r}": float(np.mean(x[finite] > 0))
+            if finite.any()
+            else np.nan,
+            f"n_cells{r}": int(finite.sum()),
+            f"n_events{r}": float(day.loc[finite, f"n_events{r}"].sum()),
+        }
+    return out
 
 
 def gain_summary(
@@ -1420,7 +1592,12 @@ def gain_summary(
     pd.DataFrame
         One row per (comparison, settings): the shared summary's columns
         (its ``n_units`` count days), ``role``, ``base``, ``value``, the
-        cells' counts summed over the days, and the share's summary.
+        cells' counts summed over the days, the share's summary, and the
+        same summary of the day's gain per held-out spike in each region
+        (:data:`REGIONS`, :func:`day_gains`), whatever ``value``:
+        ``gain_per_spike_event_window_estimate``, ``..._low``, ``..._high``,
+        ``..._n_animals_positive``, ``..._n_units`` (the days with a value
+        there), and the same ``gain_per_spike_outside_event_window_...``.
     """
     days = day_gains(gains, value)
     found = sc.gain_summary(days, DAY_COLUMNS, value=value, n_draws=n_draws, seed=seed)
@@ -1432,6 +1609,15 @@ def gain_summary(
         columns={c: f"share_positive_{c}" for c in ("estimate", "low", "high")}
     )
     found = found.merge(share, on=keys, how="left", validate="one_to_one")
+    for r in REGIONS:
+        region = sc.gain_summary(
+            days, DAY_COLUMNS, value=f"gain_per_spike{r}", n_draws=n_draws, seed=seed
+        )
+        parts = ("estimate", "low", "high", "n_animals_positive", "n_units")
+        region = region[[*keys, *parts]].rename(
+            columns={c: f"gain_per_spike{r}_{c}" for c in parts}
+        )
+        found = found.merge(region, on=keys, how="left", validate="one_to_one")
     labels = days[[*keys, "role", "base"]].drop_duplicates()
     missing = [c for c in ("role", "base") if c not in found]
     if missing:
