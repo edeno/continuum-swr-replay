@@ -49,6 +49,8 @@ MODELS = ("Q-kinds", "Q-kinds on B0", "Q-lfp-only on B0")
 #: held-out piece itself).
 HELDOUT_MODELS = ("Q-event on B0", "Q-kinds on B0", "Q-lfp-only on B0")
 HELDOUT = ("--models", *HELDOUT_MODELS)
+#: The held-out stage with the folds' penalties held at the full-day fits'.
+HELD = (*HELDOUT, "--penalties", "held")
 
 
 def write_register(path):
@@ -145,6 +147,7 @@ def run(tmp_path_factory):
         _run(run_dir, fit_script, "cohort", "fit")
         _run(run_dir, read_script, "read", "summarize")
         _run(run_dir, assess_script, "heldout", "heldout_summary", extra=HELDOUT)
+        _run(run_dir, assess_script, "heldout", "heldout_summary", extra=HELD)
         _run(run_dir, assess_script, "checks", "checks_summary")
         yield run_dir
 
@@ -203,11 +206,12 @@ def test_the_plan_holds_the_sorted_days_analyzed_epochs(run):
 
 def test_every_piece_of_the_run_is_ok(run):
     plan = rs.read_plan(run)
-    tag = _heldout_folder(run).name
     for stage in rs.FAMILIES["mpfc"].stages:
-        folder = f"{stage}__{tag}" if stage.startswith("heldout") else stage
-        for piece in rs.pieces(plan, stage):
-            assert _status(run, folder, piece.name)["status"] == "ok", piece.name
+        tags = [_tag(run, *t) for t in (HELDOUT, HELD)] if "heldout" in stage else [""]
+        for tag in tags:
+            folder = f"{stage}__{tag}" if tag else stage
+            for piece in rs.pieces(plan, stage, tag):
+                assert _status(run, folder, piece.name)["status"] == "ok", piece.name
 
 
 def test_the_stored_fit_is_the_fit_of_the_series_called_directly(run, direct):
@@ -556,29 +560,74 @@ def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
         _run(run_dir, fit_script, "cohort", extra=[rs.ALLOW_REAL])
 
 
-def _heldout_folder(run):
+def _tag(run, *options):
     parsed = assess_script.stage_parser().parse_args(
-        ["heldout", "--run-dir", str(run), *HELDOUT]
+        ["heldout", "--run-dir", str(run), *options]
     )
-    return run / "heldout" / rs.heldout_settings(parsed, "mpfc")[2]
+    return rs.heldout_settings(parsed, "mpfc")[2]
+
+
+def _heldout_folder(run, options=HELDOUT):
+    return run / "heldout" / _tag(run, *options)
+
+
+def _fold_scores(folder, animal, date):
+    """A day's per-fold score files put together in fold order."""
+    return pd.concat(
+        [
+            rs.without_labels(
+                pd.read_parquet(folder / f"{animal}__{date}__fold{k}.parquet")
+            )
+            for k in range(cmp.HeldoutSettings().n_folds)
+        ],
+        ignore_index=True,
+    )
+
+
+def test_the_heldout_stage_has_a_piece_per_day_and_fold(setup):
+    plan = rs.read_plan(_plan(models=MODELS))
+    folds = [
+        f"{a}__{d}__fold{k}"
+        for a, d in (("a1", "20200101"), ("a2", "20200102"))
+        for k in range(5)
+    ]
+    reml = _tag(None, *HELDOUT)
+    assert [p.name for p in rs.pieces(plan, "heldout", reml)] == folds
+    fold = rs.Piece("heldout", "a1", fit_by="20200101", fold=2)
+    assert rs.FAMILIES["mpfc"].depends_on(plan, fold, reml) == []
+    # under "held", a full-day fit of each compared model the plan does not
+    # fit, made once per day, which the day's folds wait for
+    held = _tag(None, *HELD)
+    full = [
+        rs.Piece("heldout", a, model="Q-event on B0", fit_by=d)
+        for a, d in (("a1", "20200101"), ("a2", "20200102"))
+    ]
+    assert rs.pieces(plan, "heldout", held)[:2] == full
+    assert [p.name for p in rs.pieces(plan, "heldout", held)[2:]] == folds
+    assert rs.FAMILIES["mpfc"].depends_on(plan, fold, held) == full[:1]
+    assert rs.FAMILIES["mpfc"].depends_on(plan, full[0], held) == []
 
 
 def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
     folder = _heldout_folder(run)
     for (animal, date), fits in direct.items():
-        stored = rs.without_labels(
-            pd.read_parquet(folder / f"{animal}__{date}.parquet")
-        )
+        stored = _fold_scores(folder, animal, date)
         specs = [s for s in cmp.compared_models() if s.name in HELDOUT_MODELS]
         # under "reml" (the default) a fold takes nothing from the full-day
         # fits: none is read or fitted
         want = cmp.heldout_scores(fits["day"].day, specs)
         pd.testing.assert_frame_equal(stored, want, rtol=1e-8)
         record = json.loads(
-            fit_provenance_path(folder / f"{animal}__{date}.parquet").read_text()
+            fit_provenance_path(folder / f"{animal}__{date}__fold3.parquet").read_text()
         )
         assert record["heldout"]["penalties"] == "reml"
+        assert record["fold"] == 3
         assert record["fitted_here"] == []
+    assert not (folder / "full_fits").exists()
+    _check_gains(folder)
+
+
+def _check_gains(folder):
     scores = rs.without_labels(pd.read_parquet(folder / "summary" / "scores.parquet"))
     gains = rs.without_labels(pd.read_parquet(folder / "summary" / "gains.parquet"))
     present = set(HELDOUT_MODELS)
@@ -587,16 +636,68 @@ def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
         "Q-lfp-only on B0 against Q-kinds on B0",
         "Q-kinds on B0 against Q-event on B0",
     }
-    want = cmp.heldout_gains(
-        scores.drop(columns=["partial", "animals_planned", "animals_read"]), comparisons
-    )
+    labels = ["partial", "animals_planned", "animals_read"]
     pd.testing.assert_frame_equal(
-        gains.drop(columns=["partial", "animals_planned", "animals_read"]), want
+        scores.drop(columns=labels),
+        pd.concat([_fold_scores(folder, a, d) for a, d in DAYS], ignore_index=True),
     )
+    want = cmp.heldout_gains(scores.drop(columns=labels), comparisons)
+    pd.testing.assert_frame_equal(gains.drop(columns=labels), want)
+    day_gains = rs.without_labels(
+        pd.read_parquet(folder / "summary" / "day_gains.parquet")
+    )
+    pd.testing.assert_frame_equal(day_gains.drop(columns=labels), cmp.day_gains(want))
     summary = rs.without_labels(
         pd.read_parquet(folder / "summary" / "gain_summary.parquet")
     )
     assert set(summary["comparison"]) == {c.name for c in comparisons}
+
+
+def test_held_heldout_scores_hold_the_full_day_fits_penalties(run, direct):
+    folder = _heldout_folder(run, HELD)
+    specs = [s for s in cmp.compared_models() if s.name in HELDOUT_MODELS]
+    held = cmp.HeldoutSettings(penalties="held")
+    for (animal, date), fits in direct.items():
+        # the full-day fits fitted in the call, each started from its
+        # parent's fit when that is compared: the stored fits of Q-kinds on
+        # B0 and Q-lfp-only on B0 and the full-fit piece's Q-event on B0
+        want = cmp.heldout_scores(fits["day"].day, specs, heldout=held)
+        pd.testing.assert_frame_equal(
+            _fold_scores(folder, animal, date), want, rtol=1e-8
+        )
+        full = pd.read_pickle(
+            folder / "full_fits" / f"{animal}__{date}__Q-event_on_B0.pkl"
+        )
+        assert full.model.name == "Q-event on B0" and full.design.X.shape[0] == 0
+        record = json.loads(
+            fit_provenance_path(folder / f"{animal}__{date}__fold0.parquet").read_text()
+        )
+        assert record["heldout"]["penalties"] == "held"
+        assert record["fitted_here"] == ["Q-event on B0"]
+    _check_gains(folder)
+
+
+def test_a_day_enters_the_heldout_summary_with_every_fold_or_not_at_all(run, tmp_path):
+    import shutil
+
+    copy = tmp_path / run.name
+    shutil.copytree(run, copy)
+    tag = _tag(copy, *HELDOUT)
+    failed = rs.status_path(
+        copy, rs.Piece("heldout", "a2", fit_by="20200102", fold=2), tag
+    )
+    failed.write_text(json.dumps({"status": "failed", "error": "planted failure"}))
+    # the copy's summary has not run (its status names the run's own files)
+    rs.status_path(copy, rs.Piece("heldout_summary"), tag).unlink()
+    _run(copy, assess_script, "heldout_summary", extra=[*HELDOUT, "--allow-partial"])
+    folder = copy / "heldout" / tag / "summary"
+    scores = pd.read_parquet(folder / "scores.parquet")
+    assert set(scores["animal"]) == {"a1"}
+    assert set(scores["partial"]) == {True} and set(scores["animals_read"]) == {"a1"}
+    record = json.loads(fit_provenance_path(folder / "scores.parquet").read_text())
+    assert record["days_left_out"] == {
+        "a2__20200102": {"missing_fold_pieces": ["a2__20200102__fold2"]}
+    }
 
 
 def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
@@ -608,6 +709,7 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     args = launch.parser().parse_args([*argv, "--penalties", "reml", *HELDOUT])
     args.started = "2026-01-01T00:00:00+00:00"
     tag = _heldout_folder(run).name
+    assert launch.stage_tag(args, "mpfc", "heldout") == tag
     commands = launch.worker_commands(args, "heldout", tag)
     assert len(commands) == 2
     for card, command in zip((2, 3), commands, strict=True):
@@ -619,8 +721,13 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
         parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
         assert (parsed.stage, parsed.device, parsed.gpu) == ("heldout", "gpu", card)
         assert rs.heldout_settings(parsed, "mpfc")[2] == tag
+    # the workers share the stage's pieces, one per day and fold, so each
+    # fold of a day can run on its own card
+    planned = rs.pieces(rs.read_plan(run), "heldout", tag)
+    assert len(planned) == len(DAYS) * 5 > len(commands)
+    assert {p.fold for p in planned} == set(range(5))
     # without --penalties the launcher passes none, and the stage takes the
-    # series' default (each fold's penalties chosen again)
+    # shared default (each fold's penalties chosen again)
     plain = launch.worker_commands(
         launch.parser().parse_args([*argv, *HELDOUT]), "heldout", tag
     )
@@ -629,6 +736,11 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     script = next(i for i, w in enumerate(words) if w.endswith(".py"))
     parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
     assert parsed.penalties == cmp.HELDOUT.penalties == "reml"
+    # under "held" the launcher's tag holds the full-fit pieces too
+    held = launch.parser().parse_args([*argv, "--penalties", "held", *HELDOUT])
+    held_tag = launch.stage_tag(held, "mpfc", "heldout")
+    assert held_tag == _tag(run, *HELD)
+    assert len(rs.pieces(rs.read_plan(run), "heldout", held_tag)) == len(DAYS) * 6
 
 
 def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):

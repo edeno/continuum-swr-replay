@@ -57,8 +57,10 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import collections
 import dataclasses
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -110,34 +112,87 @@ def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> ms.DayFit:
 # --- The held-out comparison ------------------------------------------------------------
 
 
+def _full_fit(
+    plan: rs.Plan, run_dir: Path, piece: rs.Piece, model: str, tag: str
+) -> ms.DayFit:
+    """A compared model's full-day fit of a piece's day: the run's stored fit
+    where the plan fits the model (its fit piece), else the fit of its
+    full-fit piece of the stage; either must be ok and unchanged."""
+    if model in plan.models:
+        return _stored_fit(run_dir, piece.animal, piece.fit_by, model)
+    source = rs.Piece("heldout", piece.animal, model=model, fit_by=piece.fit_by)
+    path = mrun.heldout_full_fit_path(run_dir, tag, source)
+    rs.require_source(run_dir, source, path, tag=tag)
+    fit = pd.read_pickle(path)
+    if not isinstance(fit, ms.DayFit) or fit.model.name != model:
+        raise ValueError(f"{path} is not a stored day fit of {model}")
+    return fit
+
+
+def heldout_full_fit_piece(
+    plan: rs.Plan, piece: rs.Piece, run_dir: Path, args
+) -> list[Path]:
+    """A full-fit piece of the ``heldout`` stage: a compared model's full-day
+    fit that the plan does not hold (module docstring)."""
+    settings, models, tag = rs.heldout_settings(args, FAMILY)
+    cohort = _cohort(run_dir, piece)
+    parent_name = mrun.heldout_full_parent(plan, piece.model, tag)
+    parent = (
+        None
+        if parent_name is None
+        else _full_fit(plan, run_dir, piece, parent_name, tag)
+    )
+    clock = time.perf_counter()
+    fit = ms.fit_day(
+        cmp.model_named(piece.model),
+        mrun.prepared_day(cohort),
+        parent=parent,
+        **mrun.fit_settings(plan),
+    )
+    seconds = time.perf_counter() - clock
+    path = mrun.heldout_full_fit_path(run_dir, tag, piece)
+    # a drop-one model is not in mpfc_series.ALL_MODELS, which
+    # mpfc_series_io.load_day_fit reads: the fit is pickled whole but its
+    # shared design matrix
+    rs.write_pickle(path, mio.stored_fit(fit))
+    rs.provenance(
+        plan,
+        piece,
+        path,
+        {
+            "heldout": settings.record(),
+            "parent": parent_name,
+            "fit_seconds": seconds,
+            "statuses": dict(collections.Counter(fit.status)),
+            "cohort": str(cohort),
+        },
+    )
+    return [path]
+
+
 def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
-    """One day's held-out scores (module docstring)."""
+    """A ``heldout`` piece: a full-fit piece (a model), or one day's and
+    fold's held-out scores (module docstring)."""
+    if piece.fold is None:
+        return heldout_full_fit_piece(plan, piece, run_dir, args)
     settings, models, tag = rs.heldout_settings(args, FAMILY)
     cohort = _cohort(run_dir, piece)
     day = pd.read_pickle(cohort)["day"]
     specs = [s for s in cmp.compared_models() if s.name in set(models)]
-    full_fits, fitted_here = {}, []
     # a fold's REML fit takes nothing from the full-day fit: only held
     # penalties read it
-    for spec in specs if settings.penalties == "held" else []:
-        if spec.name in plan.models:
-            full_fits[spec.name] = _stored_fit(
-                run_dir, piece.animal, piece.fit_by, spec.name
-            )
-        else:
-            full_fits[spec.name] = ms.fit_day(
-                spec,
-                mrun.prepared_day(cohort),
-                parent=full_fits.get(spec.parent),
-                **mrun.fit_settings(plan),
-            )
-            fitted_here.append(spec.name)
+    full_fits = (
+        None
+        if settings.penalties == "reml"
+        else {s.name: _full_fit(plan, run_dir, piece, s.name, tag) for s in specs}
+    )
     scores = cmp.heldout_scores(
         day,
         specs,
         heldout=settings,
-        full_fits=full_fits or None,
+        full_fits=full_fits,
         fit_settings=mrun.fit_settings(plan),
+        folds=[piece.fold],
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     rs.write_parquet(path, scores, plan)
@@ -148,8 +203,9 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
         {
             "heldout": settings.record(),
             "models": [s.name for s in specs],
-            "fitted_here": fitted_here,
+            "fold": piece.fold,
             "fold_offset": 0,
+            "fitted_here": mrun.heldout_full_models(plan, tag),
             "cohort": str(cohort),
         },
     )
@@ -170,6 +226,52 @@ def heldout_tables(scores: pd.DataFrame, *, n_draws: int, seed: int) -> dict:
     }
 
 
+def heldout_days_read(
+    run_dir: Path, plan: rs.Plan, read: Sequence[rs.Piece], tag: str
+) -> tuple[pd.DataFrame, dict]:
+    """The scores of each day of the ``heldout`` stage that enters the
+    summary whole, and the days left out with why: a day enters with every
+    one of its fold pieces read (``read``, from ``completeness``) or not at
+    all.
+
+    Returns
+    -------
+    scores : pd.DataFrame
+        The days' fold pieces' scores, in the order of the pieces (a day's
+        folds in fold order).
+    left_out : dict
+        Day piece name (``<animal>__<date>``) -> ``{"missing_fold_pieces":
+        [...]}``.
+
+    Raises
+    ------
+    RuntimeError
+        If no day has every fold piece read, naming the settings folder.
+    """
+    folder = Path(run_dir) / "heldout" / tag
+    by_day: dict[rs.Piece, list[rs.Piece]] = {}
+    for p in rs.pieces(plan, "heldout", tag):
+        if p.fold is not None:
+            by_day.setdefault(dataclasses.replace(p, fold=None), []).append(p)
+    parts, left_out = [], {}
+    for day, folds in by_day.items():
+        missing = [p.name for p in folds if p not in read]
+        if missing:
+            left_out[day.name] = {"missing_fold_pieces": missing}
+            continue
+        parts += [
+            rs.without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
+            for p in folds
+        ]
+    if not parts:
+        raise RuntimeError(
+            "no day of the heldout stage has every fold piece read (settings "
+            f"folder {folder}): {left_out}"
+        )
+    # a fold with no held-out row has an empty table
+    return pd.concat([p for p in parts if len(p)] or parts, ignore_index=True), left_out
+
+
 def heldout_summary_piece(
     plan: rs.Plan, piece: rs.Piece, run_dir: Path, args
 ) -> list[Path]:
@@ -179,13 +281,14 @@ def heldout_summary_piece(
     read, complete = rs.completeness(
         run_dir, plan, ("heldout",), args.allow_partial, tag
     )
-    scores = pd.concat(
-        [
-            rs.without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
-            for p in read
-        ],
-        ignore_index=True,
-    )
+    scores, left_out = heldout_days_read(run_dir, plan, read, tag)
+    if left_out:
+        kept = set(scores["animal"])
+        animals = complete["columns"]["animals_read"].split(",")
+        complete["columns"] |= {
+            "partial": True,
+            "animals_read": ",".join(a for a in animals if a in kept),
+        }
     outputs = []
     for name, table in heldout_tables(
         scores, n_draws=plan.n_draws, seed=plan.seed
@@ -201,6 +304,7 @@ def heldout_summary_piece(
                 "models": models,
                 "partial": complete["columns"]["partial"],
                 "pieces_not_read": complete["pieces_not_read"],
+                "days_left_out": left_out,
             },
         )
         outputs.append(path)

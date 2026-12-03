@@ -628,11 +628,11 @@ def _mpfc_load_fit(path: Path) -> object:
 
 
 def _mpfc_pieces(plan: Plan, stage: str, tag: str = "") -> list[Piece]:
-    # a piece of the mPFC series is a recording day (and a model), the same
-    # for every setting of a stage: the tag is not read
+    # a piece of the mPFC series is a recording day (and a model, or a fold of
+    # the held-out comparison, whose folds and full-fit pieces the tag sets)
     from scripts.replay_models.mpfc import _mpfc_run
 
-    return _mpfc_run.pieces(plan, stage)
+    return _mpfc_run.pieces(plan, stage, tag)
 
 
 def _content_scenarios() -> Mapping:

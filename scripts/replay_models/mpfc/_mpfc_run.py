@@ -19,7 +19,13 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
   once (:func:`prepared_day`);
 - ``read``: one day and model;
 - ``summarize``: the run;
-- ``heldout``: one day (the held-out scores of every compared model);
+- ``heldout``: one day and fold (``Piece("heldout", animal, fit_by=date,
+  fold=k)``, the held-out scores of every compared model in fold ``k``, the
+  number of folds read from the settings tag); under ``"held"`` penalties
+  also, first, one day and compared model that the plan does not fit
+  (``Piece("heldout", animal, model=model, fit_by=date)``: the model's
+  full-day fit, :func:`heldout_full_models`), which the day's fold pieces
+  depend on;
 - ``heldout_summary``: the run;
 - ``checks``: one day and checked model (the family's ``check_models`` among
   the plan's models);
@@ -36,6 +42,9 @@ from pathlib import Path
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_comparison as cmp,
+)
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from scripts.replay_models.rate import _rate_series_run as rs
 
@@ -65,18 +74,51 @@ def planned_parent(plan: rs.Plan, model: str) -> str | None:
     return parent if parent in plan.models else None
 
 
+def heldout_full_models(plan: rs.Plan, tag: str) -> list[str]:
+    """The compared models of a held-out settings tag whose full-day fits a
+    ``heldout`` piece of its own makes: under ``"held"`` penalties, those the
+    plan does not fit (the drop-one models, a model the plan leaves out), in
+    the order of the compared models (a parent before its children); under
+    ``"reml"`` none (a fold's fit reads no full-day fit)."""
+    if rs.tag_penalties(tag) == "reml":
+        return []
+    return [m for m in rs.tag_models(NAME, tag) if m not in plan.models]
+
+
+def heldout_full_parent(plan: rs.Plan, model: str, tag: str) -> str | None:
+    """The model whose full-day fit a full-fit piece of ``model`` starts its
+    search from: its parent when the parent is among the tag's models (the
+    plan's stored fit, or the parent's own full-fit piece), else None."""
+    parent = cmp.model_named(model).parent
+    return parent if parent in rs.tag_models(NAME, tag) else None
+
+
 def depends_on(plan: rs.Plan, piece: rs.Piece, tag: str = "") -> list[rs.Piece]:
     """The pieces a piece waits for (``Family.depends_on``): a ``fit``
     piece, its parent model's fit piece of the same day when the plan fits
-    the parent (:func:`planned_parent`); any other piece, none. The shared
-    worker loop (``_rate_series_run.run_stage``) runs the piece only when
-    those are ``ok``: it waits while one is still to run or runs in a live
-    worker, and fails the piece, naming the parent, when the parent failed,
-    has not run or its worker is gone."""
+    the parent (:func:`planned_parent`); a ``heldout`` fold piece, the
+    full-fit pieces of its day (:func:`heldout_full_models`; none under
+    ``"reml"``); a ``heldout`` full-fit piece, its parent's full-fit piece of
+    the same day when that is one (:func:`heldout_full_parent`); any other
+    piece, none. The shared worker loop (``_rate_series_run.run_stage``) runs
+    the piece only when those are ``ok``: it waits while one is still to run
+    or runs in a live worker, and fails the piece, naming the one it waits
+    for, when that failed, has not run or its worker is gone."""
     if piece.stage == "fit":
         parent = planned_parent(plan, piece.model)
         if parent is not None:
             return [rs.Piece("fit", piece.animal, model=parent, fit_by=piece.fit_by)]
+    if piece.stage == "heldout" and piece.fold is not None:
+        return [
+            rs.Piece("heldout", piece.animal, model=m, fit_by=piece.fit_by)
+            for m in heldout_full_models(plan, tag)
+        ]
+    if piece.stage == "heldout":
+        parent = heldout_full_parent(plan, piece.model, tag)
+        if parent is not None and parent not in plan.models:
+            return [
+                rs.Piece("heldout", piece.animal, model=parent, fit_by=piece.fit_by)
+            ]
     return []
 
 
@@ -85,12 +127,25 @@ def _depth(plan: rs.Plan, model: str) -> int:
     return 0 if parent is None else 1 + _depth(plan, parent)
 
 
-def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
-    """The pieces of a stage of an mPFC run (module docstring)."""
+def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[rs.Piece]:
+    """The pieces of a stage of an mPFC run (module docstring); ``tag``, the
+    held-out settings, sets the ``heldout`` stage's folds and full-fit
+    pieces."""
     if stage in ("summarize", "heldout_summary", "checks_summary"):
         return [rs.Piece(stage)]
-    if stage in ("cohort", "heldout"):
+    if stage == "cohort":
         return [rs.Piece(stage, a, fit_by=d) for a, d in days(plan)]
+    if stage == "heldout":
+        full = [
+            rs.Piece(stage, a, model=m, fit_by=d)
+            for a, d in days(plan)
+            for m in heldout_full_models(plan, tag)
+        ]
+        return full + [
+            rs.Piece(stage, a, fit_by=d, fold=k)
+            for a, d in days(plan)
+            for k in range(rs.tag_folds(tag))
+        ]
     order = list(ms.ALL_MODELS)
     models = sorted(plan.models, key=order.index)
     if stage == "fit":
@@ -152,6 +207,13 @@ def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") ->
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
     """A day and model's stored fit (``mpfc_series_io.save_day_fit``)."""
     return Path(run_dir) / "fits" / f"{rs.safe(animal)}__{date}__{rs.safe(model)}.pkl"
+
+
+def heldout_full_fit_path(run_dir: Path, tag: str, piece: rs.Piece) -> Path:
+    """Where a ``heldout`` full-fit piece stores its day fit:
+    ``heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl``."""
+    name = f"{rs.safe(piece.animal)}__{piece.fit_by}__{rs.safe(piece.model)}.pkl"
+    return Path(run_dir) / "heldout" / tag / "full_fits" / name
 
 
 # --- The prepared day a worker keeps ------------------------------------------------
@@ -455,6 +517,9 @@ __all__ = [
     "days",
     "depends_on",
     "fit_path",
+    "heldout_full_fit_path",
+    "heldout_full_models",
+    "heldout_full_parent",
     "inputs",
     "load_inputs",
     "pieces",
