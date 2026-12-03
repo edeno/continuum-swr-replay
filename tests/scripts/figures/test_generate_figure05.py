@@ -470,3 +470,10 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(tables
             assert gids.count(f"SWR|current|{state}|a2|off axis") == 1, name
     finally:
         plt.close(fig)
+
+
+def test_d_names_the_reward_states_once_where_the_lines_leave_room(drawn):
+    legends = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
+    (legend,) = legends
+    assert legend.axes is figure.panel_axes(drawn, "share_swr_previous")
+    assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]

@@ -256,12 +256,12 @@ def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(table
 
 
 def test_the_reward_states_are_named_once_off_the_data(drawn):
-    """One legend, in panel b (its upper left is empty): rewarded solid,
+    """One legend, in panel b's No SWR cell (its lower right): rewarded solid,
     unrewarded dashed."""
     legends = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
     assert len(legends) == 1
     (legend,) = legends
-    assert legend.axes is _ax(drawn, "swr_rates")
+    assert legend.axes is _ax(drawn, "no_swr_rates")
     assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
     assert [h.get_linestyle() for h in legend.legend_handles] == ["-", "--"]
 

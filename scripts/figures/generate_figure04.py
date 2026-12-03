@@ -385,7 +385,8 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     """Panel b's two cells (:data:`RATE_PANELS`) from the stored observed
     rates, close on one y axis from 0 to just above the means
     (``rate_series_panels.observed_axis``) labeled once, the reward states
-    named in its SWR cell, in its empty upper left."""
+    named in its No SWR cell's lower right (the axis is the means' range: no
+    corner of the cells is free of lines, and this one holds the fewest)."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for panel, kind in RATE_PANELS.items():
@@ -397,10 +398,10 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in STATE_STYLES.values()
     ]
-    axes["swr_rates"].legend(
+    axes["no_swr_rates"].legend(
         handles,
         [state.capitalize() for state in STATE_STYLES],
-        loc="upper left",
+        loc="lower right",
         frameon=False,
         fontsize=SMALL_SIZE,
         handlelength=2.0,

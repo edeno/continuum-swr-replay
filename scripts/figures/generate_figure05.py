@@ -444,7 +444,8 @@ def draw_reward_shares(
     same axes, each animal thin (a gap where it has no share) and the mean
     thick, both states alike; one y axis from 0 for the six cells that holds
     means drawn within the time axis (an animal's line that leaves it
-    marked), labeled at the first cell only; the states named once."""
+    marked), labeled at the first cell only; the states named once, in the
+    previous well's arm's SWR cell."""
     cells = []
     fig = axes["share_no_swr_current"].figure
     for klass, stem, title in REWARD_PAIRS:
@@ -484,7 +485,9 @@ def draw_reward_shares(
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in REWARD_STYLES.values()
     ]
-    axes["share_no_swr_current"].legend(
+    # the states named once, where the lines leave room: the previous well's
+    # arm's SWR cell (its shares lie low; the axis is the means' range)
+    axes["share_swr_previous"].legend(
         handles,
         ["Rewarded", "Unrewarded"],
         loc="upper left",
