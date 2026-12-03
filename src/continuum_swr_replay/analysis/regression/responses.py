@@ -1778,7 +1778,10 @@ def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
     """Each response's working weights at its intercept-only fit on its rows
     of weight above zero, 0 elsewhere, shape ``(c, n_pad)``: the Poisson's
     mean ``exp(aux) sum(y) / sum(exp(aux))``, the Bernoulli's ``p (1 - p)``
-    with ``p`` the mean of ``y``."""
+    with ``p`` the mean of ``y``.
+
+    These are not mgcv's weights (:func:`_initial_penalties` says how they
+    differ)."""
     W = jnp.broadcast_to(weight, Y.shape)
     if isinstance(lik, Poisson):
         exposure = W * jnp.exp(aux)[None, :]
@@ -1789,8 +1792,9 @@ def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
 
 
 def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
-    """mgcv's starting log penalties (``initial.sp``, as ``initial.spg``
-    calls it on the weighted design), pooled over the responses.
+    """mgcv's starting log penalties (``initial.sp``'s rule on the diagonal
+    of a weighted Gram), pooled over the responses, at weights that differ
+    from mgcv's (below).
 
     With ``xx_j`` the mean over the responses of the diagonal of
     ``D_b' W_b D_b`` (``D_b = [X | Z_b]`` as given, ``W_b`` the working
@@ -1809,6 +1813,24 @@ def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
     penalty ``exp(rho) S`` and mgcv's ``sp S`` enter the Hessian alike
     (``X'WX + exp(rho) S`` against ``2 (X'WX + sp S)``), so ``rho = log(sp)``,
     clipped to ``LOG_PENALTY_BOUNDS``.
+
+    The weights differ from mgcv's. mgcv weights the design at ``mustart``,
+    the means ``family$initialize`` sets row by row (``initial.spg`` for
+    ``gam``; ``bgam.fitd``'s first iteration, whose ``X'WX`` it gives to
+    ``initial.sp`` with ``XX = TRUE``, for ``bam``): ``w_i = mu_i`` at
+    ``mu_i = y_i + 0.1`` for the Poisson (log link; the offset is not used),
+    and ``w_i = mu_i (1 - mu_i)`` at ``mu_i = (y_i + 0.5) / 2``, that is
+    ``0.1875`` on every row, for the Bernoulli. Here the weights are those of
+    each response's intercept-only fit (:func:`_intercept_weights`): for the
+    Poisson ``exp(offset_i)`` times the response's mean rate on every row,
+    not ``y_i + 0.1`` (weight on the rows with events), and for the
+    Bernoulli ``p (1 - p)`` with ``p`` the response's mean, not ``0.1875``.
+    Only the start differs: the fixed point of the interleaved iteration and
+    the REML optimum are the same where they are unique, but a block whose
+    score is flat toward a bound stops at a value that depends on the start,
+    and a score with two optima can end in either. Matching mgcv would be a
+    change of these weights alone; it is not made because it would move
+    every start of the default path.
 
     Returns
     -------

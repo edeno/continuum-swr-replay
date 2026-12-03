@@ -1017,7 +1017,16 @@ its tolerance. What departs from `bgam.fitd`: the log penalties are bounded
 (the screen refuses a design that is not identified, and a response whose `A` cannot be
 factored stops the iteration); the convergence test is every response's relative change,
 not one deviance's (the same for one response); the first coefficients are the screen's
-fits, not `mustart`.
+fits, not `mustart`; and mgcv's starting log penalties are `initial.sp`'s rule on a
+design weighted otherwise than mgcv's. mgcv weights it at `mustart` (`family$initialize`,
+in `bgam.fitd`'s first iteration and in `initial.spg`): `w_i = y_i + 0.1` for the Poisson
+(log link, the offset not used) and `w_i = 0.1875` on every row for the Bernoulli
+(`mu_i = (y_i + 0.5) / 2`). Here each response's intercept-only fit gives them:
+`exp(offset_i)` times its mean rate (Poisson), `p (1 - p)` with `p` its mean (Bernoulli)
+(`responses._initial_penalties`). Only the start differs; a flat block's stopping value
+and, on a score with two optima, the optimum reached can depend on it. Matching mgcv is a
+change of the weights alone, not made because it would move every start of the default
+path.
 
 **When the iteration stops without converging** (`max_iterations = 200`; ten iterations
 in a row without a new smallest relative change, `"no progress"`; a deviance or working
