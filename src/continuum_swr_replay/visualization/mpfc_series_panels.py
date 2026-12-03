@@ -20,7 +20,10 @@ from matplotlib.axes import Axes
 from matplotlib.colors import ListedColormap, TwoSlopeNorm
 
 from continuum_swr_replay.analysis.replay_models.mpfc.event_rasters import EventRaster
-from continuum_swr_replay.visualization.heldout_gain_panels import draw_animal_gain
+from continuum_swr_replay.visualization.heldout_gain_panels import (
+    NEUTRAL_DOTS,
+    draw_animal_gain,
+)
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.raster_panels import OUTSIDE_COLOR
@@ -34,6 +37,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (
 
 __all__ = [
     "IMAGE_CMAP",
+    "KIND_COLORS",
+    "RIPPLE_ONLY",
     "LAG_TICKS_MS",
     "draw_animal_shares",
     "draw_kernel_image",
@@ -47,6 +52,14 @@ __all__ = [
     "image_norm",
     "lag_axis",
 ]
+
+#: The SWRs without a non-local event (``E_lfp_only``): their name and color.
+#: ``palettes.COLORS`` has no entry for them, so a neutral dark gray
+#: (``heldout_gain_panels.NEUTRAL_DOTS``).
+RIPPLE_ONLY = "SWR without a non-local event"
+RIPPLE_ONLY_COLOR = NEUTRAL_DOTS
+#: Every kind a panel may draw, by name: its color.
+KIND_COLORS = {**KINDS, RIPPLE_ONLY: RIPPLE_ONLY_COLOR}
 
 #: The lag axis' ticks (ms) and limits: the kernel's window.
 LAG_TICKS_MS = (-250, 0, 250)
@@ -87,8 +100,7 @@ def draw_raster(ax: Axes, rasters: Mapping[str, EventRaster]) -> None:
     gap = max(1.0, BLOCK_GAP * n_total)
     top = 0.0
     no_data = ListedColormap([OUTSIDE_COLOR])
-    for kind in KINDS:
-        raster = rasters[kind]
+    for kind, raster in rasters.items():
         n = len(raster.events)
         edges_ms = 1e3 * raster.lag_edges
         if n:
@@ -103,17 +115,17 @@ def draw_raster(ax: Axes, rasters: Mapping[str, EventRaster]) -> None:
             centers = 0.5 * (edges_ms[:-1] + edges_ms[1:])
             ax.scatter(
                 centers[lag], top + row + 0.5, marker="|", s=1.2, linewidths=0.35,
-                color=KINDS[kind], rasterized=True, zorder=2, gid=f"{kind}|spikes",
+                color=KIND_COLORS[kind], rasterized=True, zorder=2, gid=f"{kind}|spikes",
             )  # fmt: skip
         ax.plot(
             [-0.04, -0.04], [top, top + n], transform=ax.get_yaxis_transform(),
-            color=KINDS[kind], lw=2.0, clip_on=False, solid_capstyle="butt",
+            color=KIND_COLORS[kind], lw=1.5, clip_on=False, solid_capstyle="butt",
             gid=f"{kind}|block",
         )  # fmt: skip
         ax.text(
             -0.09, top + n / 2, f"{n}", transform=ax.get_yaxis_transform(),
-            rotation=90, ha="right", va="center", fontsize=SMALL_SIZE - 1,
-            color=KINDS[kind], gid=f"{kind}|events",
+            rotation=90, ha="right", va="center", fontsize=SMALL_SIZE,
+            color=KIND_COLORS[kind], gid=f"{kind}|events",
         )  # fmt: skip
         top += n + gap
     ax.set_ylim(top - gap, 0)
@@ -145,7 +157,7 @@ def draw_lag_rates(
         By kind: ``event_rasters.fitted_lag_rate`` (``point`` in s,
         ``fitted_hz``, ``low_hz``, ``high_hz``).
     """
-    for kind, color in KINDS.items():
+    for kind, color in ((k, KIND_COLORS[k]) for k in observed):
         bins = observed[kind]
         edges = 1e3 * np.append(bins["lo"].to_numpy(float), bins["hi"].iloc[-1])
         values = np.nan_to_num(bins["observed_hz"].to_numpy(float))
@@ -153,8 +165,8 @@ def draw_lag_rates(
             values, edges, fill=True, color=color, alpha=0.25, lw=0,
             gid=f"{kind}|observed",
         )  # fmt: skip
-        ax.stairs(values, edges, color=color, lw=0.4, alpha=0.7, gid=f"{kind}|bins")
-    for kind, color in KINDS.items():
+        ax.stairs(values, edges, color=color, lw=0.5, alpha=0.7, gid=f"{kind}|bins")
+    for kind, color in ((k, KIND_COLORS[k]) for k in fitted):
         table = fitted[kind]
         x = 1e3 * table["point"].to_numpy(dtype=float)
         ax.fill_between(
@@ -186,7 +198,7 @@ def draw_kernels(ax: Axes, curves: Mapping[str, pd.DataFrame]) -> None:
         By kind: the cell's rows of ``kernel_curves`` (``lag_s``,
         ``estimate``, ``low``, ``high``).
     """
-    for kind, color in KINDS.items():
+    for kind, color in ((k, KIND_COLORS[k]) for k in curves):
         table = curves[kind].sort_values("lag_s")
         x = 1e3 * table["lag_s"].to_numpy(dtype=float)
         ax.fill_between(
@@ -230,9 +242,7 @@ def draw_kernel_image(
         extent=(left, right, matrix.shape[0], 0),
     )  # fmt: skip
     image.set_rasterized(True)
-    ax.set_xlim(left, right)
-    ax.xaxis.set_major_locator(mticker.FixedLocator((-200, 0, 200)))
-    ax.set_xlabel("Time from event start (ms)")
+    lag_axis(ax)
     return image
 
 
@@ -244,7 +254,7 @@ def draw_peak_scatter(
     translucent), with the identity line and the lines at 1; ``note``
     written inside the axes at the top left."""
     x, y = np.exp(no_swr), np.exp(swr)
-    ax.scatter(x, y, s=1.5, lw=0, color="0.2", alpha=0.35, rasterized=True, gid="cells")
+    ax.scatter(x, y, s=1.5, lw=0, color="0.2", alpha=0.35, rasterized=True, gid="units")
     ax.set_xscale("log")
     ax.set_yscale("log")
     finite = np.concatenate([x[np.isfinite(x)], y[np.isfinite(y)]])
@@ -255,8 +265,8 @@ def draw_peak_scatter(
         [np.exp(-reach), np.exp(reach)], [np.exp(-reach), np.exp(reach)],
         color=REFERENCE_COLOR, lw=0.6, ls="--", gid="identity",
     )  # fmt: skip
-    ax.axhline(1, color=REFERENCE_COLOR, lw=0.4, zorder=0)
-    ax.axvline(1, color=REFERENCE_COLOR, lw=0.4, zorder=0)
+    ax.axhline(1, color=REFERENCE_COLOR, lw=0.5, zorder=0)
+    ax.axvline(1, color=REFERENCE_COLOR, lw=0.5, zorder=0)
     for axis in (ax.xaxis, ax.yaxis):
         axis.set_major_locator(mticker.FixedLocator([0.3, 1, 3]))
         axis.set_major_formatter(times_formatter())
@@ -307,6 +317,8 @@ def draw_population(
     animals: pd.DataFrame,
     reading: str,
     floor: str | None = None,
+    kinds: Sequence[str] = tuple(KINDS),
+    ratio: bool = False,
 ) -> None:
     """One reading of the kernels over the cells by lag, both kinds: a thin
     line per animal (the mean of its days), the mean over the animals thick
@@ -324,34 +336,46 @@ def draw_population(
         ``kernel_curves__spread_over_days`` of the same model, with
         ``kind_label``: ``animal``, ``reading``, ``lag_s``, ``day_mean``.
     reading, floor : str
+    kinds : sequence of str, optional
+        The kinds drawn, by ``kind_label`` (No SWR and SWR by default).
+    ratio : bool, optional
+        Draw ``exp`` of the values (a log rate change as the rate relative to
+        baseline) on a log axis with ``×`` ticks and the dashed line at 1.
     """
-    for kind, color in KINDS.items():
+    f = np.exp if ratio else np.asarray
+    for kind, color in ((k, KIND_COLORS[k]) for k in kinds):
         mine = animals[
             (animals["kind_label"] == kind) & (animals["reading"] == reading)
         ]
         for animal, rows in mine.groupby("animal"):
             rows = rows.sort_values("lag_s")
             ax.plot(
-                1e3 * rows["lag_s"], rows["day_mean"], color=color, lw=ANIMAL_LW,
+                1e3 * rows["lag_s"], f(rows["day_mean"]), color=color, lw=ANIMAL_LW,
                 alpha=ANIMAL_ALPHA, gid=f"{kind}|{animal}",
             )  # fmt: skip
         mean = over[(over["kind_label"] == kind) & (over["reading"] == reading)]
         mean = mean.sort_values("lag_s")
         x = 1e3 * mean["lag_s"]
         ax.fill_between(
-            x, mean["low"], mean["high"], color=color, alpha=BAND_ALPHA, lw=0,
+            x, f(mean["low"]), f(mean["high"]), color=color, alpha=BAND_ALPHA, lw=0,
             gid=f"{kind}|band",
         )  # fmt: skip
         ax.plot(
-            x, mean["estimate"], color=color, lw=MEAN_LW, gid=f"{kind}|over animals"
+            x, f(mean["estimate"]), color=color, lw=MEAN_LW, gid=f"{kind}|over animals"
         )
         if floor is not None:
             noise = over[(over["kind_label"] == kind) & (over["reading"] == floor)]
             noise = noise.sort_values("lag_s")
             ax.plot(
-                1e3 * noise["lag_s"], noise["estimate"], color=color, lw=0.7,
+                1e3 * noise["lag_s"], f(noise["estimate"]), color=color, lw=0.7,
                 ls="--", alpha=0.8, gid=f"{kind}|noise floor",
             )  # fmt: skip
+    if ratio:
+        ax.set_yscale("log")
+        ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
+        ax.yaxis.set_major_locator(mticker.FixedLocator([0.8, 0.9, 1, 1.1, 1.25]))
+        ax.yaxis.set_major_formatter(times_formatter())
+        ax.yaxis.set_minor_locator(mticker.NullLocator())
     lag_axis(ax)
 
 
@@ -379,17 +403,17 @@ def draw_peak_times(
         values = rows["share"].to_numpy(float)
         top = max(top, float(np.nanmax(values)))
         ax.stairs(
-            values, edges, fill=True, color=KINDS[kind], alpha=0.3, lw=0,
+            values, edges, fill=True, color=KIND_COLORS[kind], alpha=0.3, lw=0,
             gid=f"{kind}|peak times",
         )  # fmt: skip
-        ax.stairs(values, edges, color=KINDS[kind], lw=0.6, gid=f"{kind}|outline")
+        ax.stairs(values, edges, color=KIND_COLORS[kind], lw=0.6, gid=f"{kind}|outline")
     strip = {kind: top * (1.12 + 0.1 * k) for k, kind in enumerate(terms)}
     for kind, term in terms.items():
         mine = medians[medians["term"] == term]
         y = strip[kind]
         ax.scatter(
             1e3 * mine["median_peak_lag_s"], np.full(len(mine), y), s=5, lw=0,
-            color=KINDS[kind], zorder=3, gid=f"{kind}|animal medians",
+            color=KIND_COLORS[kind], zorder=3, gid=f"{kind}|animal medians",
         )  # fmt: skip
         if len(mine):
             ax.plot(

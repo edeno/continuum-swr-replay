@@ -1,11 +1,11 @@
 #!/usr/bin/env python
-"""Generate Figure 6: what mPFC cells do around SWR and No SWR events, from
+"""Generate Figure 6: what mPFC units do around SWR and No SWR events, from
 the stored tables of a run of the mPFC model series (``docs/mpfc_series.md``).
 A draft: the run is a draft run and none of its values is reported.
 
 The figure goes to ``paper/figures/figure06/`` (``figure06.png``, ``.pdf``
-and ``figure06.provenance.json``); a gallery of candidate example cells and
-the table of the chosen cells go to ``--gallery-dir`` (a research folder,
+and ``figure06.provenance.json``); a gallery of candidate example units and
+the table of the chosen units go to ``--gallery-dir`` (a research folder,
 not committed). This script replaced the older Figure 6 (the ``analysis/pfc``
 analysis) on 2026-12-03 (the lead).
 
@@ -21,66 +21,66 @@ reach a kept row of the day (the rows ``mpfc_series.prepare_day`` keeps;
 are read. A rate change is drawn as the firing rate relative to the
 baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
 
-    a — example cells (the lead's request), one column each, on one time
+    a — example units (the lead's request), one column each, on one time
         axis (-250 to +250 ms from the event's start, the kernel's window):
         a raster (one row per event, the No SWR events in one block and the
         SWR events in another, each in time order, a spike a tick in the
-        kind's color; a lag with no row of the cell's fit gray: no data;
-        each block's number of events beside it); the cell's observed firing
+        kind's color; a lag with no row of the unit's fit gray: no data;
+        each block's number of events beside it); the unit's observed firing
         rate around each kind's events as a histogram of 20 ms bins (two of
         the checks' 10 ms lag cells joined, ``event_rasters.joined_lag_rates``;
         their observed spikes over their seconds; a row is in the lag cell of
-        its nearest event of the set; the outer cells are 15 ms, so the last
-        bin is one 15 ms cell) under the model's smooth firing
+        its nearest event of the set; the outer units are 15 ms, so the last
+        bin is one 15 ms unit) under the model's smooth firing
         rate around each kind's events (``event_rasters.fitted_lag_rate``: a
         baseline times the kernel's rate change, the baseline the level that
         reproduces the ``Q-kinds`` checks' expected spikes over the lag
-        cells; the own history and the other terms are averaged into it),
+        units; the own history and the other terms are averaged into it),
         with the kernel's band carried onto it; the fitted kernel of each
         kind as the firing rate relative to baseline with its simultaneous
         band (``Q-kinds``). Every event is drawn (no subsampling). No titles:
-        the cells' identities are in the examples table and the provenance.
+        the units' identities are in the examples table and the provenance.
         The rows are :data:`EXAMPLE_ROWS`; any one can be left out.
-    b — every cell's kernel as a rate change, SWR and No SWR images on one
+    b — every unit's kernel as a rate change, SWR and No SWR images on one
         diverging scale centered at 1 (its ends hold the values beyond), the
-        cells in ONE order for both images: by the sign, then the lag of the
-        cell's SWR peak (``example_cells.image_order``). The order is taken
+        units in ONE order for both images: by the sign, then the lag of the
+        unit's SWR peak (``example_cells.image_order``). The order is taken
         from the SWR image, so its diagonal is made by the ordering; the No
         SWR image in the same order is the comparison.
-    c — how alike the kinds are per cell: each cell's peak log rate change
+    c — how alike the kinds are per unit: each unit's peak log rate change
         for SWR events against No SWR events (``peak_times``, ``Q-kinds``; a
-        point per cell; the peaks' rank correlation written on it: its mean
+        point per unit; the peaks' rank correlation written on it: its mean
         over the animals and its range over the animals' values), and per
-        animal the share of the cells responding to
+        animal the share of the units responding to
         both whose peaks have one sign and the rank correlation of the two
         peaks (``mpfc_series_statistics.kind_similarity_by_day``, a dot per
         animal: the mean of its days; the mean over the animals with its
-        interval, ``values_over_animals``). A cell responds when its
+        interval, ``values_over_animals``). A unit responds when its
         simultaneous band excludes zero at some lag (``responding_cells``
         on the stored ``kernel_curves``).
     d — the population, by lag (``kernel_curves__over_animals``, ``Q-kinds``):
-        the SD over cells of the log rate change (``cell_sd``) with its noise
+        the SD over units of the log rate change (``cell_sd``) with its noise
         floor (``cell_sd_noise_floor``, dashed in the kind's color), and the
-        mean over cells (``cell_mean``) with its band; a thin line per animal
+        mean over units (``cell_mean``) with its band; a thin line per animal
         (``kernel_curves__spread_over_days``' ``day_mean``); and when the
-        responding cells' responses peak: a histogram of each kind's peak
-        times (``peak_times``' ``peak_lag_s``) over the cells that respond to
-        that kind (band excludes zero somewhere; a cell without a response
+        responding units' responses peak: a histogram of each kind's peak
+        times (``peak_times``' ``peak_lag_s``) over the units that respond to
+        that kind (band excludes zero somewhere; a unit without a response
         has no peak time), in 20 ms bins (two points of the 10 ms reading
-        grid, :data:`PEAK_EDGES`), computed per animal (its days' cells
+        grid, :data:`PEAK_EDGES`), computed per animal (its days' units
         pooled) and averaged over the animals
         (``mpfc_series_statistics.peak_time_histogram``); above it a dot per
         animal at its median peak time and a bar at the mean of the medians.
-        The cells counted per kind are in the cell's title and the
+        The units counted per kind are in the cell's title and the
         provenance. The kernels are held at zero at -250 and +250 ms, so no
         peak sits at the window's edges. d has its own row; e, f and g the
         row below it.
-    e — the share of cells with a response (``responding_share``, a dot per
+    e — the share of units with a response (``responding_share``, a dot per
         animal from ``__spread_over_days``, the mean over the animals and its
         interval from ``__over_animals``): SWR events and No SWR events
         (``Q-kinds``), their difference (``k(E_swr) - k(E_noswr)``), and
         ripples without a non-local event (``k(E_lfp_only)``, ``Q-lfp-only``).
-    f — the share of cells whose response depends on the content on the
+    f — the share of units whose response depends on the content on the
         current arm and on reward on this visit, per kind (``joint``:
         ``k(E_swr:cur)``, ``k(E_noswr:cur)``, ``:rew``), drawn as e; the
         weights drawn are :data:`DEPENDENCE_PAIRS` (event length is in the
@@ -92,9 +92,9 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         values, ``day_gains``) and the mean over the animals with its
         interval (``gain_summary``).
 
-The example cells (rule in ``example_cells``; the chosen cells, the rule's
+The example units (rule in ``example_cells``; the chosen units, the rule's
 settings and why each was chosen are written beside the figure,
-``figure06_draft_examples.csv``): a cell is eligible when its ``Q-kinds``
+``figure06_draft_examples.csv``): a unit is eligible when its ``Q-kinds``
 fit is kept, it has at least ``example_cells.MIN_SPIKES`` spikes on its fit's
 rows and at least ``MIN_EVENTS`` events of each kind reach a row of its fit;
 it is put in the first pattern it matches of ``example_cells.PATTERNS``
@@ -108,7 +108,7 @@ provenance.
 
 The gallery (``figure06_draft_example_gallery.pdf``, a page per pattern, and
 the pages as PNG) draws the candidates exactly as panel a, labeled by animal,
-date, cell id, spikes and events.
+date, unit id, spikes and events.
 
 Usage
 -----
@@ -121,7 +121,7 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -156,6 +156,8 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E4
     NEUTRAL_DOTS,
 )
 from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E402
+    KIND_COLORS,
+    RIPPLE_ONLY,
     draw_animal_shares,
     draw_kernel_image,
     draw_kernels,
@@ -171,13 +173,13 @@ from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa:
 from continuum_swr_replay.visualization.panel_layout import place_letters  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     SMALL_SIZE,
+    check_journal_limits,
     check_placement,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     KINDS,
     check_complete,
-    draw_kind_legend,
     set_title,
 )
 
@@ -190,6 +192,16 @@ KINDS_MODEL, JOINT, LFP_ONLY_MODEL = "Q-kinds", "joint", "Q-lfp-only"
 KERNELS = {"No SWR": "k(E_noswr)", "SWR": "k(E_swr)"}
 EVENT_SETS = {"No SWR": "E_noswr", "SWR": "E_swr"}
 DIFFERENCE = "k(E_swr) - k(E_noswr)"
+#: The three kinds of the ripple-only examples (model ``joint``): each one's
+#: event set and kernel.
+RIPPLE_SETS = {**EVENT_SETS, RIPPLE_ONLY: "E_lfp_only"}
+RIPPLE_KERNELS = {**KERNELS, RIPPLE_ONLY: "k(E_lfp_only)"}
+#: The curves of panel d's spread: (model, term) -> kind.
+SPREAD_KINDS = {
+    (KINDS_MODEL, KERNELS["No SWR"]): "No SWR",
+    (KINDS_MODEL, KERNELS["SWR"]): "SWR",
+    (LFP_ONLY_MODEL, RIPPLE_KERNELS[RIPPLE_ONLY]): RIPPLE_ONLY,
+}
 
 #: The summary tables read whole, and those read for some models only.
 SUMMARY_TABLES = (
@@ -246,6 +258,7 @@ HELDOUT_ENTRIES = (
     ("Content", "Q-content", "Q-kinds"),
     ("Length", "Q-length", "Q-kinds"),
     ("Reward", "Q-reward", "Q-kinds"),
+    ("SWR without a\nnon-local event", "joint", "joint without Q-lfp-only"),
 )
 
 
@@ -263,21 +276,39 @@ def _read(
     return table.drop(columns=["response", "run_id"], errors="ignore")
 
 
+def _read_terms(
+    run_dir: Path, name: str, model: str, terms: Iterable[str]
+) -> pd.DataFrame:
+    """A summary table's rows of one model and some terms, checked whole."""
+    path = Path(run_dir) / "summaries" / f"{name}.parquet"
+    filters = [("model", "==", model), ("term", "in", list(terms))]
+    table = pd.read_parquet(path, filters=filters)
+    check_complete(table, name)
+    return table.drop(columns=["response", "run_id"], errors="ignore")
+
+
 def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
     """The run's summary tables the figure reads (:data:`SUMMARY_TABLES`)."""
     models = [KINDS_MODEL, JOINT, LFP_ONLY_MODEL]
     return {
         "cells": _read(run_dir, "cells", [KINDS_MODEL]),
+        "joint_cells": _read(run_dir, "cells", [JOINT]),
+        "joint_kernel_curves": _read_terms(
+            run_dir, "kernel_curves", JOINT, RIPPLE_KERNELS.values()
+        ),
+        "joint_peak_times": _read_terms(
+            run_dir, "peak_times", JOINT, RIPPLE_KERNELS.values()
+        ),
         "kernel_curves": _read(run_dir, "kernel_curves", [KINDS_MODEL]),
         "kernel_difference_curves": _read(
             run_dir, "kernel_difference_curves", [KINDS_MODEL]
         ),
         "peak_times": _read(run_dir, "peak_times", [KINDS_MODEL]),
         "kernel_curves__over_animals": _read(
-            run_dir, "kernel_curves__over_animals", [KINDS_MODEL]
+            run_dir, "kernel_curves__over_animals", [KINDS_MODEL, LFP_ONLY_MODEL]
         ),
         "kernel_curves__spread_over_days": _read(
-            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL]
+            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL, LFP_ONLY_MODEL]
         ),
         "responding_share__over_animals": _read(
             run_dir, "responding_share__over_animals", models
@@ -288,9 +319,9 @@ def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
     }
 
 
-def checks_dir(run_dir: Path, animal: str, date: str) -> Path:
-    """A day's ``Q-kinds`` checks piece."""
-    return Path(run_dir) / "checks" / f"{animal}__{KINDS_MODEL}__{date}"
+def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
+    """A day's checks piece of ``model``."""
+    return Path(run_dir) / "checks" / f"{animal}__{model}__{date}"
 
 
 def read_heldout(heldout_run: Path | None) -> dict[str, pd.DataFrame] | None:
@@ -358,7 +389,7 @@ def _event_counts(day: ms.PreparedDay, cells: pd.DataFrame) -> pd.DataFrame:
     silent in."""
     by_epoch = {
         kind: er.events_reaching_by_epoch(day.rows, day.events[s])
-        for kind, s in EVENT_SETS.items()
+        for kind, s in RIPPLE_SETS.items()
     }
     out = []
     for _, cell in cells.iterrows():
@@ -372,6 +403,7 @@ def _event_counts(day: ms.PreparedDay, cells: pd.DataFrame) -> pd.DataFrame:
                 "cell_id": int(cell["cell_id"]),
                 "n_events_swr": counts["SWR"],
                 "n_events_noswr": counts["No SWR"],
+                "n_events_lfp_only": counts[RIPPLE_ONLY],
             }
         )
     return pd.DataFrame(out)
@@ -425,10 +457,15 @@ def make_example(
     row: pd.Series,
     summaries: Mapping[str, pd.DataFrame],
     residuals: pd.DataFrame,
+    ripple: bool = False,
 ) -> Example:
-    """One cell's rasters, rates and kernels (:class:`Example`)."""
+    """One cell's rasters, rates and kernels (:class:`Example`): of the two
+    kinds and ``Q-kinds``, or with ``ripple`` of the three kinds and
+    ``joint`` (its cells, kernels and checks), one model for every row."""
     cell = int(row["cell_id"])
-    cells = summaries["cells"]
+    sets = RIPPLE_SETS if ripple else EVENT_SETS
+    kernels = RIPPLE_KERNELS if ripple else KERNELS
+    cells = summaries["joint_cells" if ripple else "cells"]
     info = cells[
         (cells["animal"] == row["animal"])
         & (cells["session_date"] == row["session_date"])
@@ -437,7 +474,7 @@ def make_example(
     keep = er.rows_in_cell_fit(day.rows, er.silent_epochs(info["silent_epochs"]))
     rows = day.rows.loc[keep]
     counts = np.asarray(day.counts)[keep, cell]
-    curves = summaries["kernel_curves"]
+    curves = summaries["joint_kernel_curves" if ripple else "kernel_curves"]
     mine = curves[
         (curves["animal"] == row["animal"])
         & (curves["session_date"] == row["session_date"])
@@ -452,19 +489,50 @@ def make_example(
         n_spikes=int(info["n_spikes"]),
         rasters={
             kind: er.event_raster(rows, counts, day.events[s])
-            for kind, s in EVENT_SETS.items()
+            for kind, s in sets.items()
         },
         observed={
             kind: er.joined_lag_rates(er.lag_rates(cell_residuals, s), HISTOGRAM_CELLS)
-            for kind, s in EVENT_SETS.items()
+            for kind, s in sets.items()
         },
         rates={
             kind: er.fitted_lag_rate(
-                er.lag_rates(cell_residuals, s), mine[mine["term"] == KERNELS[kind]]
+                er.lag_rates(cell_residuals, s), mine[mine["term"] == kernels[kind]]
             )
-            for kind, s in EVENT_SETS.items()
+            for kind, s in sets.items()
         },
-        curves={kind: mine[mine["term"] == t] for kind, t in KERNELS.items()},
+        curves={kind: mine[mine["term"] == t] for kind, t in kernels.items()},
+    )
+
+
+def ripple_table(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per cell, in ``example_cells.ripple_patterns``' columns, from
+    the ``joint`` fits."""
+    key = ["animal", "session_date", "cell_id"]
+    names = {"No SWR": "noswr", "SWR": "swr", RIPPLE_ONLY: "lfp_only"}
+    peaks = summaries["joint_peak_times"].pivot_table(
+        index=key, columns="term", values="peak_value", dropna=False
+    )
+    wide = calls.pivot_table(index=key, columns="term", values="call", aggfunc="first")
+    cells = summaries["joint_cells"]
+    table = cells[[*key, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=key, how="inner", validate="one_to_one"
+    )
+    for kind, term in RIPPLE_KERNELS.items():
+        table = table.merge(
+            peaks[term].rename(f"peak_{names[kind]}").reset_index(), on=key, how="left"
+        ).merge(
+            wide[term].rename(f"call_{names[kind]}").reset_index(), on=key, how="left"
+        )
+    table[[c for c in table if c.startswith("call_")]] = table[
+        [c for c in table if c.startswith("call_")]
+    ].fillna("")
+    return table.assign(fit_kept=table["why_no_value"] == "").drop(
+        columns="why_no_value"
     )
 
 
@@ -485,11 +553,11 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
         d for d in days if (checks_dir(run_dir, *d) / "residuals.parquet").exists()
     ]
     logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days)}")
-    events_by_kind = dict.fromkeys(KINDS, 0)
+    events_by_kind = dict.fromkeys(RIPPLE_SETS, 0)
     counts = []
     for animal, date in days:
         day = _load_day(run_dir, animal, date)
-        for kind, s in EVENT_SETS.items():
+        for kind, s in RIPPLE_SETS.items():
             events_by_kind[kind] += int(
                 er.events_reaching_by_epoch(day.rows, day.events[s]).sum()
             )
@@ -500,29 +568,46 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
                 _event_counts(day, mine).assign(animal=animal, session_date=date)
             )
         del day
-    table = example_table(summaries, calls, pd.concat(counts, ignore_index=True))
+    event_counts = pd.concat(counts, ignore_index=True)
+    table = example_table(summaries, calls, event_counts)
     chosen = ex.candidates(table, per_pattern=PER_PATTERN)
     figure_rows = ex.figure_examples(chosen)
-    gallery, examples = [], {}
-    for (animal, date), part in chosen.groupby(["animal", "session_date"], sort=True):
+    joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
+    ripples = ripple_table(summaries, joint_calls, event_counts)
+    ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
+    both = pd.concat(
+        [chosen.assign(_ripple=False), ripple_chosen.assign(_ripple=True)],
+        ignore_index=True,
+    )
+    examples = {}
+    for (animal, date), part in both.groupby(["animal", "session_date"], sort=True):
         day = _load_day(run_dir, animal, date)
-        residuals = pd.read_parquet(
-            checks_dir(run_dir, animal, date) / "residuals.parquet",
-            filters=[("axis", "in", [f"lag_{s}" for s in EVENT_SETS.values()])],
-        )
-        for _, row in part.iterrows():
-            examples[(animal, date, int(row["cell_id"]))] = make_example(
-                day, row, summaries, residuals
+        for ripple, rows in part.groupby("_ripple"):
+            model = JOINT if ripple else KINDS_MODEL
+            sets = RIPPLE_SETS if ripple else EVENT_SETS
+            residuals = pd.read_parquet(
+                checks_dir(run_dir, animal, date, model) / "residuals.parquet",
+                filters=[("axis", "in", [f"lag_{s}" for s in sets.values()])],
             )
+            for _, row in rows.iterrows():
+                examples[(bool(ripple), animal, date, int(row["cell_id"]))] = (
+                    make_example(day, row, summaries, residuals, ripple=bool(ripple))
+                )
         del day
+
+    def _pick(rows: pd.DataFrame, ripple: bool) -> list[Example]:
+        return [
+            examples[(ripple, r.animal, r.session_date, int(r.cell_id))]
+            for r in rows.itertuples()
+        ]
+
     order = chosen.sort_values(["pattern", "rank"], key=_pattern_order)
-    gallery = [
-        examples[(r.animal, r.session_date, int(r.cell_id))] for r in order.itertuples()
+    ripple_order = ripple_chosen.sort_values(["pattern", "rank"], key=_pattern_order)
+    gallery = _pick(order, False) + _pick(ripple_order, True)
+    ripple_figure = ripple_chosen[
+        (ripple_chosen["pattern"] == "non-local only") & (ripple_chosen["rank"] == 1)
     ]
-    figure = [
-        examples[(r.animal, r.session_date, int(r.cell_id))]
-        for r in figure_rows.itertuples()
-    ]
+    figure = _pick(figure_rows, False) + _pick(ripple_figure, True)
     record = {
         "days": [f"{a}/{d}" for a, d in days],
         "days_with_checks": [f"{a}/{d}" for a, d in with_checks],
@@ -538,8 +623,16 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
             "patterns": list(ex.PATTERNS),
             "per_pattern": PER_PATTERN,
         },
-        "candidates": chosen,
-        "figure": figure_rows,
+        "ripple_rule": {
+            "model": JOINT,
+            "min_spikes": ex.MIN_SPIKES,
+            "min_ripple_only_events": ex.MIN_RIPPLE_EVENTS,
+            "patterns": list(ex.RIPPLE_PATTERNS),
+        },
+        "ripple_pattern_counts": ex.ripple_pattern_counts(ripples).to_dict("records"),
+        "n_cells_ripple_eligible": int(ex.ripple_patterns(ripples)["eligible"].sum()),
+        "candidates": pd.concat([chosen, ripple_chosen], ignore_index=True),
+        "figure": pd.concat([figure_rows, ripple_figure], ignore_index=True),
     }
     return Inputs(
         summaries=summaries,
@@ -553,9 +646,12 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     )
 
 
+ALL_PATTERNS = (*ex.PATTERNS, *ex.RIPPLE_PATTERNS)
+
+
 def _pattern_order(column: pd.Series) -> pd.Series:
     if column.name == "pattern":
-        return column.map({p: k for k, p in enumerate(ex.PATTERNS)})
+        return column.map({p: k for k, p in enumerate(ALL_PATTERNS)})
     return column
 
 
@@ -563,8 +659,8 @@ def _pattern_order(column: pd.Series) -> pd.Series:
 
 #: The figure's width (in), its parts' heights and gaps (in).
 WIDTH = 6.5
-LEFT, RIGHT = 0.07, 0.99
-TOP_IN, BOTTOM_IN = 0.42, 0.42
+LEFT, RIGHT = 0.075, 0.975
+TOP_IN, BOTTOM_IN = 0.36, 0.42
 TITLE_IN = 0.42
 #: The room above panel a's columns: none in the figure (no titles), the
 #: gallery's labels there.
@@ -572,10 +668,10 @@ FIGURE_TITLE_IN = 0.05
 #: Panel a's rows, top to bottom, and each one's height (in): any one can be
 #: left out of :data:`EXAMPLE_ROWS` and the column is laid out without it.
 EXAMPLE_ROWS = ("raster", "rate", "kernel")
-ROW_HEIGHTS = {"raster": 1.15, "rate": 0.5, "kernel": 0.5}
-STACK_GAP = 0.07
-ROW_B_IN, ROW_C_IN, ROW_D_IN = 1.4, 1.0, 1.0
-GAP_AB, GAP_BC, GAP_CD = 0.8, 0.72, 0.72
+ROW_HEIGHTS = {"raster": 0.95, "rate": 0.42, "kernel": 0.42}
+STACK_GAP = 0.05
+ROW_B_IN, ROW_C_IN, ROW_D_IN = 1.1, 0.8, 0.75
+GAP_AB, GAP_BC, GAP_CD = 0.8, 0.74, 0.74
 #: Panel d's peak-time bins (s): two points of the 10 ms reading grid a bin
 #: (20 ms), the last bin holding the grid's last point alone.
 PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
@@ -630,7 +726,7 @@ def draw_example(
     for row, ax in axes.items():
         draw[row](ax)
         if first:
-            ax.set_ylabel(labels[row], labelpad=9 if row == "raster" else None)
+            ax.set_ylabel(labels[row], labelpad=14 if row == "raster" else None)
     top, last = axes[EXAMPLE_ROWS[0]], axes[EXAMPLE_ROWS[-1]]
     if title is not None:
         set_title(top, f"{title}\n{example.n_spikes:,} spikes")
@@ -639,12 +735,29 @@ def draw_example(
 
 
 def _example_title(example: Example) -> str:
-    return f"{example.animal} {example.session_date}\ncell {example.cell_id}"
+    return f"{example.animal} {example.session_date}\nunit {example.cell_id}"
 
 
 def _with_kind(table: pd.DataFrame) -> pd.DataFrame:
-    names = {term: kind for kind, term in KERNELS.items()}
-    return table.assign(kind_label=table["term"].map(names))
+    """Panel d's rows of :data:`SPREAD_KINDS`, each with its ``kind_label``."""
+    labels = [
+        SPREAD_KINDS.get(k) for k in zip(table["model"], table["term"], strict=True)
+    ]
+    return table.assign(kind_label=labels).dropna(subset=["kind_label"])
+
+
+def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
+    """The kinds in one strip above the panels with each kind's number of
+    events (``events``: over the days, the events reaching a kept row), as
+    ``rate_series_panels.draw_kind_legend`` draws two; the kinds present."""
+    kinds = [k for k in KIND_COLORS if k in events]
+    handles = [plt.Rectangle((0, 0), 1, 1, color=KIND_COLORS[k]) for k in kinds]
+    labels = [f"{k} (n = {events[k]:,})" for k in kinds]
+    fig.legend(
+        handles, labels, frameon=False, loc="upper center",
+        bbox_to_anchor=(0.5, 1.0), ncol=len(kinds), handlelength=0.8,
+        columnspacing=1.5,
+    )  # fmt: skip
 
 
 def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
@@ -658,7 +771,7 @@ def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
     limit = np.log(2.0)
     norm = image_norm(limit)
     image = None
-    for ax, kind in zip(axes[:2], ("SWR", "No SWR"), strict=True):
+    for ax, kind in zip(axes[:2], ("No SWR", "SWR"), strict=True):
         wide = curves[curves["term"] == KERNELS[kind]].pivot_table(
             index=key, columns="lag_s", values="estimate", dropna=False
         )
@@ -667,14 +780,14 @@ def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
         set_title(ax, f"{kind} events")
         ax.set_yticks([])
         ax.title.set_color(KINDS[kind])
-    axes[0].set_ylabel(f"Cells ({len(order):,}), by SWR peak")
+    axes[0].set_ylabel(f"Units ({len(order):,}), by SWR peak", labelpad=10)
     axes[1].set_xlabel("")
     bar = axes[0].figure.colorbar(image, cax=axes[2])
     ticks = np.log([0.5, 0.71, 1, 1.41, 2])
     bar.set_ticks(ticks, labels=["≤0.5×", "0.7×", "1×", "1.4×", "≥2×"])
     bar.ax.set_title(RELATIVE_LABEL, fontsize=SMALL_SIZE, pad=7, loc="left")
     bar.ax.tick_params(labelsize=SMALL_SIZE)
-    axes[0].xaxis.set_label_coords(1.04, -0.15)
+    axes[0].xaxis.set_label_coords(1.14, -0.15)
 
 
 def _per_animal(spread: pd.DataFrame) -> pd.Series:
@@ -701,10 +814,10 @@ def draw_similarity(axes: Sequence[Axes], inputs: Inputs) -> None:
         axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy(),
         note,
     )  # fmt: skip
-    set_title(axes[0], f"Each cell ({len(wide):,})")
+    set_title(axes[0], f"Each unit ({len(wide):,})")
     for ax, estimand, label, title in (
-        (axes[1], "same_sign_share", "Share, same sign", "Cells responding\nto both"),
-        (axes[2], "peak_rank_correlation", "Rank correlation", "All cells"),
+        (axes[1], "same_sign_share", "Share, same sign", "Units responding\nto both"),
+        (axes[2], "peak_rank_correlation", "Rank correlation", "All units"),
     ):
         summary = over[over["estimand_id"] == estimand].iloc[0]
         animals = _per_animal(spread[spread["estimand_id"] == estimand])
@@ -723,14 +836,16 @@ def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
     cells, by lag, both kinds."""
     over = _with_kind(inputs.summaries["kernel_curves__over_animals"])
     spread = _with_kind(inputs.summaries["kernel_curves__spread_over_days"])
-    draw_population(axes[0], over, spread, "cell_sd", floor="cell_sd_noise_floor")
-    axes[0].set_ylabel("SD over cells\n(log rate change)")
-    set_title(axes[0], "Spread over cells\n(dashed: noise floor)")
+    draw_population(
+        axes[0], over, spread, "cell_sd", floor="cell_sd_noise_floor",
+        kinds=tuple(dict.fromkeys(SPREAD_KINDS.values())),
+    )  # fmt: skip
+    axes[0].set_ylabel("Spread over units\n(SD of log firing-\nrate change)")
+    set_title(axes[0], "Spread over units\n(dashed: noise floor)")
     axes[0].set_ylim(bottom=0)
-    draw_population(axes[1], over, spread, "cell_mean")
-    axes[1].axhline(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
-    axes[1].set_ylabel("Mean over cells\n(log rate change)")
-    set_title(axes[1], "Mean over cells")
+    draw_population(axes[1], over, spread, "cell_mean", ratio=True)
+    axes[1].set_ylabel(RELATIVE_LABEL)
+    set_title(axes[1], "Mean over units\n(of the log change)")
     # one time label under the two curve cells
     axes[1].set_xlabel("")
     gap = axes[1].get_position().x0 - axes[0].get_position().x1
@@ -740,11 +855,11 @@ def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
         terms=tuple(KERNELS.values()),
     )  # fmt: skip
     draw_peak_times(axes[2], hist, medians, KERNELS)
-    axes[2].set_ylabel("Share of cells\n(mean over animals)")
+    axes[2].set_ylabel("Share of units\n(mean over animals)")
     counts = hist.groupby("term")["n_cells"].first()
     set_title(
         axes[2],
-        "When: cells with a response\n"
+        "When: units with a response\n"
         + ", ".join(f"{counts[KERNELS[k]]:,} {k}" for k in KINDS),
     )
     inputs.record["peak_time_cells"] = {k: int(counts[t]) for k, t in KERNELS.items()}
@@ -771,8 +886,8 @@ def draw_shares(ax: Axes, inputs: Inputs) -> None:
     draw_animal_shares(ax, groups)
     ax.tick_params(axis="x", labelsize=SMALL_SIZE)
     ax.set_ylim(0, 1)
-    ax.set_ylabel("Share of cells\nwith a response")
-    set_title(ax, "Cells with a response")
+    ax.set_ylabel("Share of units\nwith a response")
+    set_title(ax, "Units with a response")
 
 
 def draw_dependence(ax: Axes, inputs: Inputs) -> None:
@@ -791,7 +906,7 @@ def draw_dependence(ax: Axes, inputs: Inputs) -> None:
         fontsize=SMALL_SIZE,
     )
     ax.set_ylim(0, 1)
-    ax.set_ylabel("Share of cells")
+    ax.set_ylabel("Share of units")
     set_title(ax, "Response depends on")
 
 
@@ -853,7 +968,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     )
     row_b = grid[3].subgridspec(
         1, 11, wspace=0,
-        width_ratios=[0.8, 0.07, 0.8, 0.05, 0.06, 0.95, 1.3, 0.55, 0.42, 0.5, 0.42],
+        width_ratios=[0.8, 0.22, 0.8, 0.05, 0.06, 0.85, 1.3, 0.55, 0.42, 0.5, 0.42],
     )  # fmt: skip
     b = [
         fig.add_subplot(row_b[0]),
@@ -875,7 +990,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     draw_shares(e, inputs)
     draw_dependence(f, inputs)
     draw_heldout(g, inputs)
-    draw_kind_legend(fig, inputs.events_by_kind)
+    draw_legend(fig, inputs.events_by_kind)
     panels = {
         "a": [ax for column in a for ax in column.values()],
         "b": b,
@@ -903,7 +1018,7 @@ def _pull(ax: Axes, share: float) -> None:
 def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
     """The gallery: a page per pattern, its candidates drawn as panel a."""
     pages = []
-    for pattern in ex.PATTERNS:
+    for pattern in ALL_PATTERNS:
         mine = [e for e in examples if e.pattern == pattern]
         if not mine:
             continue
@@ -931,21 +1046,35 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
             va="top",
             fontsize=8,
         )
-        draw_kind_legend(
+        kinds = list(mine[0].rasters)
+        draw_legend(
             fig,
-            {kind: sum(len(e.rasters[kind].events) for e in mine) for kind in KINDS},
+            {kind: sum(len(e.rasters[kind].events) for e in mine) for kind in kinds},
         )
         fig.legends[-1].set_bbox_to_anchor((0.5, 1 - 0.3 / height))
         pages.append(fig)
     return pages
 
 
-def save(inputs: Inputs, output_dir: Path, run_dir: Path, gallery_dir: Path) -> None:
+def save(
+    inputs: Inputs,
+    output_dir: Path,
+    run_dir: Path,
+    gallery_dir: Path,
+    over_limit: bool = False,
+) -> None:
     """The figure (``save_figure``, as Figure 5's) and its provenance in
     ``output_dir``; the gallery and the examples table in ``gallery_dir``."""
     output_dir.mkdir(parents=True, exist_ok=True)
     gallery_dir.mkdir(parents=True, exist_ok=True)
     fig, _ = generate_figure(inputs)
+    if over_limit:
+        try:
+            check_journal_limits(fig)
+        except ValueError as error:
+            logging.warning(f"Drawn over the journal's limits (draft): {error}")
+    else:
+        check_journal_limits(fig)
     logging.info(f"Saving to {output_dir}...")
     save_figure(fig, FIGURE, base_dir=output_dir)
     plt.close(fig)
@@ -1004,12 +1133,19 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--gallery-dir",
         type=Path,
         default=Path(".claude/research/2026-12-03-mpfc-series/figure06_draft"),
-        help="Where the gallery of candidate example cells and the examples table go.",
+        help="Where the gallery of candidate example units and the examples table go.",
+    )
+    parser.add_argument(
+        "--draft-over-limit",
+        action="store_true",
+        help="Save a figure that fails the journal's limits "
+        "(publication_style.check_journal_limits), with a warning; by default "
+        "such a figure is refused.",
     )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     inputs = read_inputs(args.run_dir, args.heldout_run)
-    save(inputs, args.output_dir, args.run_dir, args.gallery_dir)
+    save(inputs, args.output_dir, args.run_dir, args.gallery_dir, args.draft_over_limit)
 
 
 if __name__ == "__main__":

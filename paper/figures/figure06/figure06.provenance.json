@@ -42,6 +42,54 @@
     ],
     "per_pattern": 5
   },
+  "ripple_rule": {
+    "model": "joint",
+    "min_spikes": 1000,
+    "min_ripple_only_events": 150,
+    "patterns": [
+      "non-local only",
+      "ripple-only too"
+    ]
+  },
+  "ripple_pattern_counts": [
+    {
+      "animal": "chimi",
+      "pattern": "non-local only",
+      "n_cells": 21,
+      "n_eligible": 127
+    },
+    {
+      "animal": "chimi",
+      "pattern": "ripple-only too",
+      "n_cells": 56,
+      "n_eligible": 127
+    },
+    {
+      "animal": "j16",
+      "pattern": "non-local only",
+      "n_cells": 50,
+      "n_eligible": 271
+    },
+    {
+      "animal": "j16",
+      "pattern": "ripple-only too",
+      "n_cells": 51,
+      "n_eligible": 271
+    },
+    {
+      "animal": "wilbur",
+      "pattern": "non-local only",
+      "n_cells": 394,
+      "n_eligible": 1147
+    },
+    {
+      "animal": "wilbur",
+      "pattern": "ripple-only too",
+      "n_cells": 44,
+      "n_eligible": 1147
+    }
+  ],
+  "n_cells_ripple_eligible": 1545,
   "peak_time_cells": {
     "No SWR": 1236,
     "SWR": 1561
@@ -52,6 +100,7 @@
   "heldout": "placeholder",
   "events_by_kind": {
     "No SWR": 7747,
-    "SWR": 7921
+    "SWR": 7921,
+    "SWR without a non-local event": 2161
   }
 }
