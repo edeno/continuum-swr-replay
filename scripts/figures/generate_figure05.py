@@ -384,7 +384,7 @@ def draw_shares(
     class of :data:`SHARE_CLASSES`, the share per arm (:data:`SHARE`), both
     kinds overlaid in their colors, on the clock's linear axis (no
     threshold: the lines run to the arrival and the leaving point), the even
-    share dashed, named in a's first cell; the cells returned."""
+    share dashed, named in a's middle cell; the cells returned."""
     cells = []
     for klass, title in SHARE_CLASSES.items():
         ax = axes[f"{axis}_{klass}"]
@@ -392,7 +392,8 @@ def draw_shares(
             draw_observed_shares(
                 ax, tables, kind, axis, [(klass, "all")], tinted=False, value=SHARE
             )
-        draw_even_share(ax, label=axis == "arrival" and not cells)
+        # named once, in a's middle cell: its lines lie below the even share
+        draw_even_share(ax, label=axis == "arrival" and len(cells) == 1)
         set_title(ax, title)
         visit_time_axis(ax, axis)
         cells.append(ax)

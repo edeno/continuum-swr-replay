@@ -216,7 +216,7 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
     """Recency, uncertainty and patch switch each apart, open alone and
     filled with every other term (decision C12)."""
     ax = _cell(second_page, "heldout_split")
-    for label in ("Recency", "Uncertainty", "Patch switch"):
+    for label in ("Recency", figure.UNCERTAINTY, "Patch switch"):
         entry = dict(figure.SPLIT_TERMS)[label]
         assert [hollow for _, hollow in entry] == [True, False]
         for comparison, _ in entry:
@@ -228,8 +228,8 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
 #: them: the uncertainty (with its alone reading), on the visited arms, the
 #: value as a smooth and the evidence count (the lead, 2026-12-03).
 VARIANT_ENTRIES = {
-    "joint:unc against joint": "Uncertainty",
-    "joint:unc-visited against joint": "Uncertainty, visited arms",
+    "joint:unc against joint": figure.UNCERTAINTY,
+    "joint:unc-visited against joint": figure.UNCERTAINTY_VISITED,
     "joint:value-smooth against joint": "Value as a smooth",
     "joint:evidence against joint": "Evidence count",
 }
@@ -280,9 +280,9 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
         labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
         assert labels == [label.replace("\n", " ") for label, _ in figure.SPLIT_TERMS]
         gids = [c.get_gid() or "" for c in ax.collections]
-        for label in [*VARIANT_ENTRIES.values(), "Arms not\nvisited\nrecently"]:
+        for label in [*VARIANT_ENTRIES.values(), "Arms not visited recently"]:
             drawn = [g for g in gids if g.startswith(f"{label}|")]
-            if label == "Uncertainty":
+            if label == figure.UNCERTAINTY:
                 assert {g.split("|")[2] for g in drawn} == {
                     "Q-uncertainty against Q-drift"
                 }
@@ -290,3 +290,16 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
                 assert drawn == [], label
     finally:
         plt.close(fig)
+
+
+def test_panel_h_labels_are_slanted_and_do_not_touch(second_page):
+    """Eighteen entries: each label on one line, slanted, none running into
+    the next."""
+    ax = _cell(second_page, "heldout_split")
+    renderer = second_page.canvas.get_renderer()
+    labels = ax.get_xticklabels()
+    assert {t.get_rotation() for t in labels} == {figure.SPLIT_LABEL_ROTATION}
+    assert not any("\n" in t.get_text() for t in labels)
+    boxes = [t.get_window_extent(renderer) for t in labels]
+    # parallel slanted labels: each one's right end left of the next one's
+    assert all(a.x1 < b.x1 for a, b in zip(boxes, boxes[1:], strict=False))

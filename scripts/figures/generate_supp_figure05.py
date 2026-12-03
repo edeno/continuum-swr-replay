@@ -507,9 +507,10 @@ CALIBRATION_AXIS = (1.0, 0.5)
 #: The first row's cells' relative widths: b's two cells, the block of its
 #: class names, c's two cells.
 FIRST_ROW_WIDTHS = (1.0, 1.0, 0.95, 1.0, 1.0)
-#: The room (in) h's labels of four lines take below its axis: added to the
-#: gap after h's row.
-SPLIT_LABELS_IN = 0.22
+#: The room (in) h's slanted labels take below its axis: added to the gap
+#: after h's row; their slant (deg).
+SPLIT_LABELS_IN = 0.62
+SPLIT_LABEL_ROTATION = 40
 #: The summary rows' axes height (in).
 SUMMARY_AXES_HEIGHT = 0.74
 #: The gap (in) between the summary rows.
@@ -739,10 +740,13 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 #: ``joint:unc-visited`` against ``joint``; the two other variants
 #: (``joint:value-smooth``, ``joint:evidence``) are at the end. A comparison
 #: the summary does not hold is left out (:func:`split_terms`).
+#: The uncertainty's entries' labels.
+UNCERTAINTY = "Uncertainty"
+UNCERTAINTY_VISITED = "Uncertainty, visited arms"
 SPLIT_TERMS = (
     ("Arm role", (("C1 against C0", True),)),
     ("Since arrival", (("C2 against C1", True),)),
-    ("Reward\non this\nvisit", (("C4 against C2", True),)),
+    ("Reward on this visit", (("C4 against C2", True),)),
     ("Until leaving", (("C5 against C4", True),)),
     ("Familiarity", (("C6 against C5", True),)),
     *(
@@ -761,10 +765,10 @@ SPLIT_TERMS = (
         )
     ),
     (
-        "Uncertainty",
+        UNCERTAINTY,
         (("Q-uncertainty against Q-drift", True), ("joint:unc against joint", False)),
     ),
-    ("Uncertainty, visited arms", (("joint:unc-visited against joint", False),)),
+    (UNCERTAINTY_VISITED, (("joint:unc-visited against joint", False),)),
     *(
         (
             label,
@@ -778,8 +782,7 @@ SPLIT_TERMS = (
             ("Rule change", "Q-rule-change", "C6"),
         )
     ),
-    # on three lines: the row of entries is narrow
-    ("Arms not\nvisited\nrecently", ((NOT_VISITED_RECENTLY[1], False),)),
+    ("Arms not visited recently", ((NOT_VISITED_RECENTLY[1], False),)),
     ("Previous event", (("joint:prev against joint", False),)),
     ("Event length", (("joint:len against joint", False),)),
     ("Value as a smooth", (("joint:value-smooth against joint", False),)),
@@ -811,6 +814,12 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     draw_term_gains(
         ax, gains, summary, split_terms(summary), planned.split(","),
         linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
+    )  # fmt: skip
+    # eighteen entries: each label on one line, slanted, so that none runs
+    # into the next
+    ax.set_xticklabels(
+        [label for label, _ in SPLIT_TERMS], rotation=SPLIT_LABEL_ROTATION,
+        ha="right", rotation_mode="anchor",
     )  # fmt: skip
     ax.set_ylabel("Held-out gain\n(nats per event)")
     handles = [

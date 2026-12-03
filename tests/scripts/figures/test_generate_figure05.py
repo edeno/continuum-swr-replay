@@ -203,7 +203,7 @@ def test_panel_a_draws_each_animal_and_the_summary_where_every_animal_has_one(
 def test_a_d_and_f_draw_the_even_share_per_arm_named_once(drawn):
     """Every cell of a, d and f has the dashed line at 1/9, the share per arm
     of content spread evenly over the nine arms; "even" is written once, in
-    a's first cell; a's and f's y labels, and d's, say the share is per arm."""
+    a's middle cell; a's and f's y labels, and d's, say the share is per arm."""
     cells = [
         f"{axis}_{klass}"
         for axis in ("arrival", "leaving")
@@ -222,7 +222,7 @@ def test_a_d_and_f_draw_the_even_share_per_arm_named_once(drawn):
         named += [t for t in ax.texts if t.get_gid() == "even share|label"]
     (label,) = named
     assert label.get_text() == "even"
-    assert label.axes is figure.panel_axes(drawn, "arrival_current")
+    assert label.axes is figure.panel_axes(drawn, "arrival_previous")
     for name in ("arrival_current", "leaving_current", "share_no_swr_current"):
         assert (
             figure.panel_axes(drawn, name).get_ylabel() == "Share of content\nper arm"
