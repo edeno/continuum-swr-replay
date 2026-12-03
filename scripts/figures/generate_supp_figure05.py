@@ -150,7 +150,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     CONTENT_RATES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
-    NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     draw_content_rates,
     draw_observed_shares,
@@ -404,8 +403,9 @@ PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 
 SUMMARY_LAYOUT = (
-    ("rates_no_swr", "rates_swr", None),
-    ("reward_history", "familiarity", None, None),
+    # b, its classes named in a narrower block to its right (the empty cell),
+    # then c's two cells
+    ("rates_no_swr", "rates_swr", None, "reward_history", "familiarity"),
     ("drift", "patch_switch", "rule_change"),
     (
         "calibration_no_swr",
@@ -499,10 +499,13 @@ CALIBRATION = "calibration"
 DRIFT_LAST_VISIT = 180
 #: Panel e's linear axes (share): end and tick step.
 CALIBRATION_AXIS = (1.0, 0.5)
+#: The first row's cells' relative widths: b's two cells, the block of its
+#: class names, c's two cells.
+FIRST_ROW_WIDTHS = (1.0, 1.0, 0.95, 1.0, 1.0)
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 0.66
+SUMMARY_AXES_HEIGHT = 0.78
 #: The gap (in) between the summary rows.
-SUMMARY_ROW_GAP = 0.56
+SUMMARY_ROW_GAP = 0.6
 
 
 def read_summary_inputs(
@@ -535,7 +538,7 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
             ax, tables, kind, "arrival", "rewarded", STACKED_CLASSES
         )
         visit_time_axis(ax, "arrival")
-        set_title(ax, f"{kind} events, rewarded")
+        set_title(ax, f"{kind}, rewarded")
     top = 1.08 * max(ax.get_ylim()[1] for ax in cells)
     for ax in cells:
         ax.set_ylim(0, top)
@@ -582,12 +585,12 @@ def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> N
     set_title(ax, "Current arm,\nover the session")
     ax = axes["patch_switch"]
     draw_both_kinds(ax, tables, PATCH_SWITCH, "visits_since_patch_entry")
-    ax.set_xlabel("Visits since a\npatch switch")
+    ax.set_xlabel("Visits since a patch switch")
     ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
     set_title(ax, "Arms of the\npatch just left")
     ax = axes["rule_change"]
     draw_both_kinds(ax, tables, RULE_CHANGE, "trials_since_block_change")
-    ax.set_xlabel("Trials since a\nrule change")
+    ax.set_xlabel("Trials since a rule change")
     ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
     set_title(ax, "Current arm,\nafter a rule change")
 
@@ -693,10 +696,7 @@ def draw_weighted_rates(
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
         ax.set_xlabel("")
-    cells[0].set_ylabel(
-        "Rate of content about the arm class\n(events per second)",
-        fontsize=SMALL_SIZE,
-    )
+    cells[0].set_ylabel("Rate of content\nabout the arm class\n(events per second)")
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in ("-", "--")
@@ -730,7 +730,7 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 SPLIT_TERMS = (
     ("Arm role", (("C1 against C0", True),)),
     ("Since arrival", (("C2 against C1", True),)),
-    ("Reward, this visit", (("C4 against C2", True),)),
+    ("Reward\non this\nvisit", (("C4 against C2", True),)),
     ("Until leaving", (("C5 against C4", True),)),
     ("Familiarity", (("C6 against C5", True),)),
     *(
@@ -767,7 +767,8 @@ def split_terms(summary: pd.DataFrame) -> tuple:
     if group is None:
         return SPLIT_TERMS
     at = [t[0] for t in SPLIT_TERMS].index("Rule change") + 1
-    entry = (NOT_VISITED_RECENTLY[0], ((group, False),))
+    # on three lines: the row of fifteen entries is narrow
+    entry = ("Arms not\nvisited\nrecently", ((group, False),))
     return (*SPLIT_TERMS[:at], entry, *SPLIT_TERMS[at:])
 
 
@@ -831,7 +832,8 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         above=KEY_ROOM,
         axes_height=SUMMARY_AXES_HEIGHT,
         row_gap=SUMMARY_ROW_GAP,
-        column_gaps={3: WIDE_GAP},
+        column_gaps={2: WIDE_GAP},
+        cell_widths={0: FIRST_ROW_WIDTHS},
         joined=CLOSE,
     )
     for draw in SUMMARY_DRAW:

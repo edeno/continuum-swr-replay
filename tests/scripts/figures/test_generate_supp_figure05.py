@@ -122,11 +122,11 @@ def test_the_second_page_is_lettered_b_to_i_by_row_inside_the_limits(second_page
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
     assert sorted(letters) == list("bcdefghi")
-    # the reward panel moved to Figure 5d
-    for row in ("efg",):
+    # b and c share the first row (b's classes named between them)
+    for row in ("bc", "efg"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "bcdehi"]
-    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 6
+    tops = [letters[k][1] for k in "bdehi"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     check_journal_limits(second_page)
 
 
@@ -159,7 +159,7 @@ def test_panel_i_draws_the_two_way_rates_by_reward_state(second_page, summary_ta
             assert ax.get_yscale() == "log" and ax.get_xlim() == (0, 8)
     assert len({ax.get_ylim() for ax in cells}) == 1
     assert cells[0].get_ylabel() == (
-        "Rate of content about the arm class\n(events per second)"
+        "Rate of content\nabout the arm class\n(events per second)"
     )
     gaps = [
         b.get_position().x0 - a.get_position().x1
