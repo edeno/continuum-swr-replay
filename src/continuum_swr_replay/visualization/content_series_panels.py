@@ -69,6 +69,7 @@ __all__ = [
     "draw_model_difference",
     "draw_reward_curve",
     "name_time_once",
+    "leaves_cue",
     "center_label",
     "CLASS_LABELS",
     "CLASS_TINTS",
@@ -851,3 +852,19 @@ def center_label(ax: Axes, left_cell: Axes, right_cell: Axes) -> None:
     left, right = left_cell.get_position(), right_cell.get_position()
     box = ax.get_position()
     ax.xaxis.label.set_x(((left.x0 + right.x1) / 2 - box.x0) / box.width)
+
+
+#: How far (pt) below the axis the reversed axis' "leaves" cue sits: under
+#: the tick labels.
+LEAVES_BELOW_PT = 14
+
+
+def leaves_cue(ax: Axes) -> None:
+    """The reversed time-until-leaving axis' cue, "leaves", under ``ax``'s
+    right end: the poke-out is at the right."""
+    ax.annotate(
+        "leaves \u2192", (1.0, 0.0), xycoords="axes fraction",
+        xytext=(0, -LEAVES_BELOW_PT), textcoords="offset points",
+        ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        gid="leaves",
+    )  # fmt: skip

@@ -211,6 +211,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_recency_shares,
     draw_reward_pair,
     events_in_fits,
+    leaves_cue,
     over_animals,
     read_heldout,
     stored_terms,
@@ -438,12 +439,7 @@ def draw_shares(
     if axis == "arrival":
         name_model(cells[-1], has_fitted(tables))
     if axis == "leaving":
-        # the reversed axis: the poke-out is at the right
-        cells[2].annotate(
-            "leaves \u2192", (1.0, 0.0), xycoords="axes fraction",
-            xytext=(0, -LEAVES_BELOW_PT), textcoords="offset points",
-            ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        )  # fmt: skip
+        leaves_cue(cells[2])
     return cells
 
 
@@ -468,10 +464,6 @@ def name_model(ax: Axes, fitted: bool) -> None:
         borderaxespad=0.2,
     )  # fmt: skip
 
-
-#: How far (pt) below the axis the reversed axis' "leaves" cue sits: under
-#: the tick labels.
-LEAVES_BELOW_PT = 14
 
 #: The shares a, d and f draw: per arm of the class
 #: (``plain_shares.observed_shares``' ``share_per_arm_<class>``), so that the

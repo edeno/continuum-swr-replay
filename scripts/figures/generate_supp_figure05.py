@@ -210,6 +210,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_stacked_rates,
     events_in_fits,
     label_points,
+    leaves_cue,
     name_time_once,
     over_animals,
     read_heldout,
@@ -961,7 +962,8 @@ def draw_previous_ratio(
 def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panels k, l and m: each curve, then its curve of SWR over No SWR, the
     two cells close on one odds axis, the y label once at the curve and the
-    time named once under the two; l on the reversed time until leaving."""
+    time named once under the two; l on the reversed time until leaving, its
+    time named under the curve and the "leaves" cue under the difference."""
     draw_current_curve(axes["current_curve"], tables)
     draw_model_difference(
         axes["current_difference"], tables, CURRENT_ARM_CURVES, "point",
@@ -976,8 +978,13 @@ def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     draw_model_difference(
         axes["reward_difference"], tables, REWARD_CURVES, "time_since_arrival_s"
     )
-    for curve, difference in CURVES_JOINED:
+    for curve, difference in (CURRENT_CELLS, REWARD_CELLS):
         name_time_once(axes[curve], axes[difference])
+    # l: the time named under its curve, the reversed axis' cue under its
+    # difference (the poke-out at the right), so the two do not meet
+    curve, difference = (axes[name] for name in LEAVING_CELLS)
+    difference.set_xlabel("")
+    leaves_cue(difference)
 
 
 def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
