@@ -159,7 +159,9 @@ def test_a_rows_own_columns_are_the_days_in_every_fold():
         train = folds != k
         training = mc._training_day(prepared, train)
         assert len(training.rows) == train.sum()
-        held = mc._HeldOut(prepared, training, ~train)
+        held = mc._HeldOut(
+            prepared, training, ~train, np.zeros(len(prepared.rows), bool)
+        )
         assert held.scored_rows.all()
         n_read += int((_read_by_training(prepared.rows, train) & ~train).sum())
         for b in range(3):
