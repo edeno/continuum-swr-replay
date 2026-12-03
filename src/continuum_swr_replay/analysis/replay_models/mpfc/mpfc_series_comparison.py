@@ -41,12 +41,15 @@ slope's scale (the base's ``Design``), and a weighted kernel's centering
 constant, the mean of the weight over the set's events that start in a
 training visit. A fold's fit has the full fit's choice (each cell its own log
 penalties, or the day's pooled ones) and search. The curves' log penalties
-are held at the values the full-day fit chose (``penalties="held"``, the
-default: each cell at its own; one fit at fixed penalties per fold and model;
-the full fit has seen the held-out rows, so the stiffness is not held out,
-and the leak favors the curve terms), or chosen again by REML on the training
-rows, each cell's search started at its full-fit values (``"reml"``; under
-the pooled choice, the day's search at the day's values).
+are chosen again by REML on the fold's training rows, each cell's search
+started at its full-fit values (``penalties="reml"``, this series' default,
+:data:`HELDOUT`, the project lead's decision M19; under the pooled choice,
+the day's search at the day's values), or held at the values the full-day
+fit chose (``"held"``, the rate and content series' default: each cell at its
+own; one fit at fixed penalties per fold and model). Under ``"held"`` the
+full fit has seen the held-out rows, so the stiffness is not held out, and
+with each cell's own smoothness the leak gives a positive gain where nothing
+is planted (docs/mpfc_series.md).
 
 **The score**: per cell, epoch and fold, the Poisson log likelihood of the
 cell's held-out rows with the offset (``log`` of the row's length; the full
@@ -156,6 +159,7 @@ __all__ = [
     "comparison_table",
     "compared_models",
     "day_folds",
+    "HELDOUT",
     "day_gains",
     "fold_boundary_counts",
     "gain_summary",
@@ -329,6 +333,10 @@ _TABLE = _comparisons()
 #: log likelihood less the second's).
 COMPARISONS: tuple[Comparison, ...] = tuple(c for c, _, _ in _TABLE)
 
+#: This series' held-out settings when none are given: the shared folds, and
+#: each fold's log penalties chosen again on its training rows (M19).
+HELDOUT = HeldoutSettings(penalties="reml")
+
 #: Each comparison's name -> its role in the reading (``"base step"``,
 #: ``"alone"``, ``"headline rival"``, ``"source: ..."``, ``"two kinds against
 #: one kernel"``, ``"second rival"``, ``"depends on, alone"``, ``"with every
@@ -397,7 +405,7 @@ def day_folds(
     -------
     np.ndarray of int, shape (n_rows,)
     """
-    heldout = heldout or HeldoutSettings()
+    heldout = heldout or HELDOUT
     epoch = pd.factorize(
         pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
     )[0]
@@ -741,7 +749,7 @@ def heldout_scores(
     settings : VisitRateSettings, optional
         The fit's settings (the defaults when None).
     heldout : HeldoutSettings, optional
-        ``HeldoutSettings()`` when None.
+        :data:`HELDOUT` when None.
     full_fits : mapping of str to DayFit, optional
         Each model's fit of the whole day (``mpfc_series.fit_day``, REML), by
         model name: the penalties a fold holds or starts from. None fits them
@@ -767,7 +775,7 @@ def heldout_scores(
         ``scored``, ``reason`` (empty when scored) and ``log_likelihood``
         (nats; NaN when not scored).
     """
-    heldout = heldout or HeldoutSettings()
+    heldout = heldout or HELDOUT
     settings = settings or sf.VisitRateSettings()
     specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
     prepared = ms.prepare_day(day, settings)

@@ -506,9 +506,9 @@ def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
 
 
 def _heldout_folder(run):
-    args = rs.stage_parser("x", ["heldout"])
-    rs.add_heldout_arguments(args)
-    parsed = args.parse_args(["heldout", "--run-dir", str(run), *HELDOUT])
+    parsed = assess_script.stage_parser().parse_args(
+        ["heldout", "--run-dir", str(run), *HELDOUT]
+    )
     return run / "heldout" / rs.heldout_settings(parsed, "mpfc")[2]
 
 

@@ -342,12 +342,14 @@ reference; in short:
   (`fit_day`). The design's constants come from the training rows and are applied unchanged to the held-out
   rows (`mpfc_series.design_at`): the curves' centering and constraints, a slope's scale, and a weighted
   kernel's centering constant, the mean of the weight over the set's events that start in a training visit.
-  A fold's fit has the full fit's choice and search. The curves' log penalties are held at the values the
-  full-day fit chose (`penalties="held"`, the default: each cell at its own; one fit at fixed penalties per fold
-  and model; on a synthetic day of 120,000 rows and 10 cells, with the pooled choice, 4 s against 21 s for a REML
-  fit of Q-event on B0, and 12 s against 188 s for Q-event), or chosen again by REML on the training rows, each
-  cell's search started at its full-fit values (`"reml"`). Under `"held"` the full fit has seen the held-out rows, so the stiffness is not held out and the
-  leak favors the kernels and curves.
+  A fold's fit has the full fit's choice and search. The curves' log penalties are chosen again by REML on the
+  fold's training rows, each cell's search started at its full-fit values (`penalties="reml"`, this series'
+  default, `mpfc_series_comparison.HELDOUT`; the project lead's decision M19, 2026-12-02), or held at the values
+  the full-day fit chose (`"held"`, the rate and content series' default: each cell at its own; one fit at fixed
+  penalties per fold and model; on a synthetic day of 120,000 rows and 10 cells, with the pooled choice and the
+  nested search, 4 s against 21 s for a REML fit of Q-event on B0, and 12 s against 188 s for Q-event). Under
+  `"held"` the full fit has seen the held-out rows, so the stiffness is not held out and the leak favors the
+  kernels and curves (measured below).
 - **The score.** Per cell, epoch and fold: the Poisson log likelihood of the cell's held-out rows with the
   offset (with `-log y!`), summed, at the training fit's linear predictor. The predictor includes the cell's
   own-history columns computed from its observed spikes: each held-out row is predicted given the cell's real
@@ -391,9 +393,13 @@ seeds 31 to 35; mean gain per held-out spike over the cells of the five days, it
 
 Every direction holds for the responders under both choices. With nothing planted, each cell's own choice
 leaves a small positive mean gain over the cells (+0.0006 nats per spike; on 2 of the 5 days above twice its
-SE over the day's 10 cells), where the pooled choice, which shrinks every kernel flat, leaves +0.0002. A
-likely cause, not established: under `"held"` each cell's log penalty was chosen on rows that include its
-held-out rows (the leak stated below), and a cell's own choice is less stiff than the day's. The gains of the responders are two orders larger.
+SE over the day's 10 cells), where the pooled choice, which shrinks every kernel flat, leaves +0.0002. The
+cause is the held penalties: each cell's log penalty was chosen on rows that include its held-out rows. With
+the penalties chosen again in each fold (`"reml"`, the same five days, Q-event on B0 against B0, each cell's
+own choice) the day means are +0.0003, -0.0001, -0.0004, -0.0006 and +0.0006 (mean -0.0001), against +0.0009,
++0.0005, +0.0005, +0.0005 and +0.0009 held (mean +0.0006), at about 1.6 times the time. This is why `"reml"`
+is this series' default. The table above was made with held penalties; the gains of the responders are two
+orders larger.
 
 What the comparison cannot say:
 
@@ -401,7 +407,7 @@ What the comparison cannot say:
   responds to the events (that is the kernel's reading) nor that the model would predict another day.
 - A rival's value says which of two descriptions predicts better; it is not the gain of a term, and the two
   models need not have the same flexibility.
-- Under `"held"` penalties the kernels' stiffness has seen the held-out rows.
+- Under `"held"` penalties (not the default here) the kernels' stiffness has seen the held-out rows.
 - Each cell's kernel is as smooth as that cell's own data allow: a weak responder's kernel can be shrunk flat,
   so a small gain for a cell is not evidence that the events do not matter for it.
 - The choices listed in the module docstring set what a gain means: events of other visits kept in a row's
@@ -426,7 +432,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent and the search (its choice, method, start, rounds and cells converged) |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
-| `heldout` | `assess_mpfc_series.py` | a day | `heldout/<settings>/<piece>.parquet`: `mpfc_series_comparison.heldout_scores` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5), `--block-visits` (5), `--penalties` `held` (default) or `reml`; each full-day fit is the run's stored fit when the plan fits the model, else fitted here (`fitted_here` in the provenance); the folds' rotation starts at 0 on every day |
+| `heldout` | `assess_mpfc_series.py` | a day | `heldout/<settings>/<piece>.parquet`: `mpfc_series_comparison.heldout_scores` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5), `--block-visits` (5), `--penalties` `reml` (this series' default) or `held`; each full-day fit is the run's stored fit when the plan fits the model, else fitted here (`fitted_here` in the provenance); the folds' rotation starts at 0 on every day |
 | `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores`, `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike) |
 | `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
 | `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |

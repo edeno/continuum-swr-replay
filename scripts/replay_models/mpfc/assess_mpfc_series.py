@@ -9,7 +9,7 @@ Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``):
   (``mpfc_series_comparison.heldout_scores`` on the day's stored rows and
   counts), with the settings ``--n-folds`` (default 5), ``--block-visits``
   (default 5 visits; ``none`` for one part of each epoch per fold),
-  ``--penalties`` (``held``, default, or ``reml``) and ``--models`` (default:
+  ``--penalties`` (``reml``, this series' default, or ``held``) and ``--models`` (default:
   every model a gain of ``mpfc_series_comparison.COMPARISONS`` reads). Each
   model's full-day fit, whose penalties a fold holds or starts from, is the
   run's stored fit where the plan fits the model (its fit piece must be ok
@@ -45,7 +45,7 @@ refuses when one is not ok, unless ``--allow-partial``.
 Usage::
 
     python scripts/replay_models/mpfc/assess_mpfc_series.py heldout --run-dir <run> \\
-        --block-visits 5 --penalties held
+        --block-visits 5 --penalties reml
     python scripts/replay_models/mpfc/assess_mpfc_series.py heldout_summary --run-dir <run>
     python scripts/replay_models/mpfc/assess_mpfc_series.py checks --run-dir <run>
     python scripts/replay_models/mpfc/assess_mpfc_series.py checks_summary --run-dir <run>
@@ -53,6 +53,7 @@ Usage::
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import sys
 from collections.abc import Sequence
@@ -301,11 +302,18 @@ WORK = {
 }
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    argv = sys.argv[1:] if argv is None else list(argv)
+def stage_parser() -> argparse.ArgumentParser:
+    """The stages' options: the shared held-out settings, with this series'
+    default for the folds' penalties (``mpfc_series_comparison.HELDOUT``)."""
     parser = rs.stage_parser(__doc__.splitlines()[0], STAGES)
     rs.add_heldout_arguments(parser)
-    args = parser.parse_args(argv)
+    parser.set_defaults(penalties=cmp.HELDOUT.penalties)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    args = stage_parser().parse_args(argv)
     tag = (
         rs.heldout_settings(args, FAMILY)[2] if args.stage.startswith("heldout") else ""
     )
