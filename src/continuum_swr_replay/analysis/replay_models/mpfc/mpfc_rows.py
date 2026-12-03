@@ -216,10 +216,23 @@ def epoch_codes(rows: pd.DataFrame) -> tuple[list[tuple], NDArray]:
         ``(animal, session_date, epoch)``.
     codes : np.ndarray of int, shape (n_rows,)
     """
-    codes, uniques = pd.factorize(
-        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
-    )
-    return [tuple(u) for u in uniques], codes.astype(np.int64)
+    # each column's codes, then the codes of their combination, both in the
+    # order of first appearance (a MultiIndex's factorize is slow on many rows)
+    key = np.zeros(len(rows), dtype=np.int64)
+    levels = []
+    for column in SESSION_COLUMNS:
+        codes, uniques = pd.factorize(rows[column].astype(str))
+        key = key * len(uniques) + codes
+        levels.append(uniques)
+    codes, combined = pd.factorize(key)
+    sessions = []
+    for value in combined.tolist():
+        parts = []
+        for uniques in reversed(levels):
+            value, i = divmod(value, len(uniques))
+            parts.append(str(uniques[i]))
+        sessions.append(tuple(reversed(parts)))
+    return sessions, codes.astype(np.int64)
 
 
 def event_epochs(events: pd.DataFrame, sessions: list[tuple]) -> NDArray:

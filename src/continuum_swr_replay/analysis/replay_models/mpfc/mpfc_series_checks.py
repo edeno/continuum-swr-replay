@@ -695,9 +695,9 @@ def _seed(seed: int, day: tuple[str, str], cell: int) -> np.random.Generator:
 
 
 def _framed(key: dict, table: pd.DataFrame, **extra) -> pd.DataFrame:
-    for name, value in reversed(list({**key, **extra}.items())):
-        table.insert(0, name, value)
-    return table
+    """The table with the key's and ``extra``'s columns first, one value each."""
+    head = pd.DataFrame({**key, **extra}, index=table.index)
+    return pd.concat([head, table], axis=1)
 
 
 def day_checks(fit: ms.DayFit, prepared: ms.PreparedDay, *, seed: int = 0) -> DayChecks:

@@ -606,44 +606,79 @@ def _cell_reason(fit: ms.DayFit, b: int) -> str:
     return f"{TRAINING_FIT_FAILED}: {fit.status[b]}" + (f"; {cause}" if cause else "")
 
 
-def _score_fold(
-    fit: ms.DayFit | None,
-    refused: str,
-    train: ms.PreparedDay,
-    prepared: ms.PreparedDay,
-    held: np.ndarray,
-) -> list[dict]:
+class _HeldOut:
+    """The held-out rows of one fold and what every model's score reads of
+    them, made once per fold: the rows, counts and offsets, each epoch's
+    rows and visits, the rows scored (those of an epoch in the training
+    fit), the shared columns' rows (``mpfc_series.RowsAt``) and each cell's
+    own-history columns there (they do not depend on the model)."""
+
+    def __init__(
+        self, prepared: ms.PreparedDay, train: ms.PreparedDay, held: np.ndarray
+    ) -> None:
+        self.train = train
+        self.rows = prepared.rows.loc[held].reset_index(drop=True)
+        self.counts = prepared.counts[held]
+        epoch_of = prepared.session_index[held]
+        self.length = (self.rows["bin_end_s"] - self.rows["bin_start_s"]).to_numpy(
+            dtype=float
+        )
+        self.offset = np.log(self.length)
+        self.cells = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
+        self.sessions = prepared.sessions
+        self.in_training = {key: i for i, key in enumerate(train.sessions)}
+        self.epochs = [
+            e for e in range(len(prepared.sessions)) if np.any(epoch_of == e)
+        ]
+        in_training = np.array(
+            [key in self.in_training for key in prepared.sessions], dtype=bool
+        )
+        self.scored_rows = in_training[epoch_of]
+        self.where = {e: epoch_of == e for e in self.epochs}
+        visit = self.rows[sf.UNIT]
+        self.n_visits = {e: int(visit[w].nunique()) for e, w in self.where.items()}
+        self.local = {
+            e: np.flatnonzero(w[self.scored_rows]) for e, w in self.where.items()
+        }
+        self.scored = self.rows.loc[self.scored_rows].reset_index(drop=True)
+        self._at: ms.RowsAt | None = None
+        self._own: ms.OwnHistory | None = None
+        self._own_columns: dict[int, np.ndarray] = {}
+
+    def rows_at(self) -> ms.RowsAt:
+        """The scored rows as the training designs read them, made once."""
+        if self._at is None:
+            self._at = ms.RowsAt(self.train, self.scored)
+        return self._at
+
+    def own_columns(self, b: int) -> np.ndarray:
+        """Cell position ``b``'s own-history columns on the scored rows
+        (``OwnHistory`` of those rows), made once per fold."""
+        if b not in self._own_columns:
+            if self._own is None:
+                self._own = ms.OwnHistory(self.scored, self.counts[self.scored_rows])
+            self._own_columns[b] = self._own.columns(b)
+        return self._own_columns[b]
+
+
+def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dict]:
     """The score rows of one model and fold: one per cell and epoch of the
     held-out rows (module docstring)."""
-    rows = prepared.rows.loc[held].reset_index(drop=True)
-    counts = prepared.counts[held]
-    epoch_of = prepared.session_index[held]
-    length = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
-    offset = np.log(length)
-    cells = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
-    in_training = {key: i for i, key in enumerate(train.sessions)}
     out = []
-    epochs = [e for e in range(len(prepared.sessions)) if np.any(epoch_of == e)]
-    scored_rows = np.array(
-        [prepared.sessions[e] in in_training for e in epoch_of], dtype=bool
-    )
-    eta = own = baseline_of = None
-    if fit is not None and scored_rows.any():
-        sub = rows.loc[scored_rows].reset_index(drop=True)
-        X = ms.design_at(fit.design, train, sub)
+    eta = baseline_of = None
+    if fit is not None and held.scored_rows.any():
+        X = ms.design_at(fit.design, held.train, held.rows_at())
         p = fit.design.n_shared
         beta = np.where(np.isfinite(fit.beta), fit.beta, 0.0)
-        eta = np.full((len(rows), cells.size), np.nan)
-        eta[scored_rows] = X @ beta[:, :p].T
-        if fit.design.n_own:
-            own = ms.OwnHistory(sub, counts[scored_rows])
-        baseline_of = ms.baseline_columns(fit.design, train)
-    for e in epochs:
-        where = epoch_of == e
-        key = prepared.sessions[e]
+        eta = np.full((len(held.rows), held.cells.size), np.nan)
+        eta[held.scored_rows] = X @ beta[:, :p].T
+        baseline_of = ms.baseline_columns(fit.design, held.train)
+    for e in held.epochs:
+        where = held.where[e]
+        key = held.sessions[e]
         n_rows = int(where.sum())
-        for b, cell in enumerate(cells.tolist()):
-            y = counts[where, b].astype(float)
+        for b, cell in enumerate(held.cells.tolist()):
+            y = held.counts[where, b].astype(float)
             entry = {
                 "animal": key[0],
                 "session_date": key[1],
@@ -651,30 +686,30 @@ def _score_fold(
                 mr.CELL: cell,
                 "n_rows": n_rows,
                 "n_spikes": float(y.sum()),
-                "held_out_s": float(length[where].sum()),
-                "n_visits": int(rows.loc[where, sf.UNIT].nunique()),
+                "held_out_s": float(held.length[where].sum()),
+                "n_visits": held.n_visits[e],
             }
             reason, ll = "", np.nan
             if fit is None:
                 reason = f"{TRAINING_FIT_FAILED}: {refused}"
-            elif key not in in_training:
+            elif key not in held.in_training:
                 reason = (
                     f"{NOT_SCORED}: the epoch is not in the training fit (its "
                     "baseline fails the support rule on the training rows)"
                 )
             elif fit.status[b] != newton.CONVERGED:
                 reason = _cell_reason(fit, b)
-            elif not np.isfinite(fit.beta[b, baseline_of[in_training[key]]]):
+            elif not np.isfinite(fit.beta[b, baseline_of[held.in_training[key]]]):
                 reason = f"{NOT_SCORED}: {ms.SILENT_EPOCH} (the training rows)"
             else:
                 values = eta[where, b]
-                if own is not None:
-                    local = np.flatnonzero(where[scored_rows])
+                if fit.design.n_own:
                     values = (
                         values
-                        + own.columns(b)[local] @ fit.beta[b, fit.design.n_shared :]
+                        + held.own_columns(b)[held.local[e]]
+                        @ fit.beta[b, fit.design.n_shared :]
                     )
-                ll = float(_LIK.log_likelihood(y, values, offset[where]).sum())
+                ll = float(_LIK.log_likelihood(y, values, held.offset[where]).sum())
             out.append(
                 entry | {"scored": not reason, "reason": reason, "log_likelihood": ll}
             )
@@ -738,15 +773,17 @@ def heldout_scores(
                 spec, prepared, parent=full_fits.get(spec.parent)
             )
     raw_folds = day_folds(day.rows, heldout, offset)
+    raw_sessions, raw_codes = mr.epoch_codes(day.rows)
     kept_epochs = set(prepared.sessions)
-    raw_keys = [
-        tuple(k)
-        for k in day.rows[list(SESSION_COLUMNS)]
-        .astype(str)
-        .itertuples(index=False, name=None)
-    ]
-    kept = np.array([k in kept_epochs for k in raw_keys], dtype=bool)
+    kept = np.array([k in kept_epochs for k in raw_sessions], dtype=bool)[raw_codes]
     folds = raw_folds[kept]
+    # epochs the day's support rule leaves out of every model, and their rows
+    not_common = {
+        key: raw_codes == i
+        for key, i in sorted(
+            (k, i) for i, k in enumerate(raw_sessions) if k not in kept_epochs
+        )
+    }
     common = {
         "fit_by": "day",
         "kind": ms.KIND,
@@ -761,6 +798,14 @@ def heldout_scores(
         if not held.any():
             continue
         train_day = _training_day(prepared, train, specs)
+        held_out = _HeldOut(prepared, train_day, held)
+        not_common_rows = {
+            key: (
+                int((rows & (raw_folds == k)).sum()),
+                int((rows & (raw_folds != k)).sum()),
+            )
+            for key, rows in not_common.items()
+        }
         for spec in specs:
             fit, refused = None, ""
             try:
@@ -789,16 +834,14 @@ def heldout_scores(
                 if fit is None
                 else dict(zip(fit.cell_ids.tolist(), fit.status, strict=True))
             )
-            for row in _score_fold(fit, refused, train_day, prepared, held):
+            for row in _score_fold(fit, refused, held_out):
                 out.append(
                     common
                     | fold_fields
                     | row
                     | {"fold_status": status.get(row[mr.CELL], "")}
                 )
-            # epochs the day's support rule leaves out of every model
-            for key in sorted(set(raw_keys) - kept_epochs):
-                in_epoch = np.array([r == key for r in raw_keys], dtype=bool)
+            for key, (n_held, n_train) in not_common_rows.items():
                 for cell in cells.tolist():
                     out.append(
                         common
@@ -812,12 +855,8 @@ def heldout_scores(
                             "n_spikes": 0.0,
                             "held_out_s": 0.0,
                             "n_visits": 0,
-                            "n_rows_not_common": int(
-                                (in_epoch & (raw_folds == k)).sum()
-                            ),
-                            "n_train_rows_not_common": int(
-                                (in_epoch & (raw_folds != k)).sum()
-                            ),
+                            "n_rows_not_common": n_held,
+                            "n_train_rows_not_common": n_train,
                             "scored": False,
                             "reason": f"{NOT_SCORED}: the epoch is left out of the day "
                             "(its baseline fails the support rule)",

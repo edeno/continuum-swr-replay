@@ -235,6 +235,24 @@ def test_the_held_out_design_has_the_training_rows_constants():
     assert np.abs(X_early[:, curve].sum(axis=0)).max() > 1.0
 
 
+def test_the_designs_of_a_fold_share_one_set_of_rows_and_are_unchanged(small_day):
+    prepared = ms.prepare_day(small_day)
+    folds = mc.day_folds(prepared.rows)
+    models = [ms.MODELS["joint"], ms.MODELS["Q-event"], ms.MODELS["B0"]]
+    train = mc._training_day(prepared, folds != 0, models)
+    held_rows = prepared.rows.loc[folds == 0].reset_index(drop=True)
+    at = ms.RowsAt(train, held_rows)
+    kernels = set()
+    for spec in models:
+        design = ms.build_day_design(spec, train)
+        np.testing.assert_array_equal(
+            ms.design_at(design, train, at), ms.design_at(design, train, held_rows)
+        )
+        kernels |= {k for k in design.kernel_counts if k not in design.left_out}
+    # each kernel's columns built once for the fold, whatever the models
+    assert len(at.kernels) == len(kernels) >= 2
+
+
 # --- The score -----------------------------------------------------------------------------
 
 
