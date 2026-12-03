@@ -2771,9 +2771,24 @@ def simple_values(fit: DayFit) -> pd.DataFrame:
             elif fit.status[b] != newton.CONVERGED:
                 why = fit.why_no_value(b)
             else:
-                estimate = float(c @ fit.beta[b])
-                se = float(np.sqrt(c @ fit.covariance[b] @ c))
-                why = ""
+                # the contrast on the columns it uses: a coefficient out of
+                # the cell's fit elsewhere (a silent epoch's baseline, NaN)
+                # does not reach it
+                used = np.flatnonzero(c)
+                beta = fit.beta[b, used]
+                cov = fit.covariance[b][np.ix_(used, used)]
+                if np.isfinite(beta).all() and np.isfinite(cov).all():
+                    estimate = float(c[used] @ beta)
+                    se = float(np.sqrt(c[used] @ cov @ c[used]))
+                    why = ""
+                else:
+                    why = sf.no_value(
+                        sf.COEFFICIENT_LEFT_OUT,
+                        ", ".join(
+                            d.coef_names[j] for j in used[~np.isfinite(beta)].tolist()
+                        )
+                        or "a covariance entry not finite",
+                    )
             rows.append(
                 {
                     **fit_key(fit, b),

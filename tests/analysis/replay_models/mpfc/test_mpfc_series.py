@@ -9,11 +9,19 @@ import pytest
 
 from continuum_swr_replay.analysis.regression import newton
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
+from continuum_swr_replay.analysis.regression.reml import (
+    PenaltyBlock,
+    SessionData,
+    select_penalties,
+)
+from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.regression.runtime import in_float64
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_statistics as mss,
+)
 from tests.analysis.replay_models.mpfc import mpfc_days as md
 
 BASELINE = float(np.log(20.0 * md.STEP))
@@ -692,6 +700,72 @@ def test_the_simple_values_read_rew_and_the_well_levels():
         "s(log_time_until_visit_end)",
     }
     assert set(clocks["why_no_value"]) == {""}
+
+
+def test_a_cell_silent_in_one_epoch_has_its_simple_values_and_its_day_summary():
+    """The model review's F1 (2026-12-02, its E1 day: seed 31, 2 epochs, 4
+    cells, cell 2's counts zero in epoch 2, Q-kinds on B5 at held penalties):
+    the silent epoch's baseline is NaN, and a contrast over the whole
+    coefficient vector made cell 2's ``rew`` and its 6 well levels NaN with
+    an empty ``why_no_value``; ``cell_values_by_day`` then refused the day.
+    Each contrast reads only its own columns: the values are those of the
+    same design fitted on the cell's active rows alone, without the silent
+    epoch's baseline column, at the same penalties."""
+    day = md.day_rows(31, n_visits=20, visit_s=1.0, events_per_visit=4)
+    rates = np.random.default_rng(1).uniform(10, 30, 4)
+    term = 0.4 * day.rows[sf.REWARD].to_numpy()
+    day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + term, 4, 5)
+    prepared = ms.prepare_day(day)
+    second = prepared.session_index == 1
+    prepared.counts[second, 2] = 0
+    design = ms.build_day_design("Q-kinds on B5", prepared)
+    held = {
+        n: 4.0 for n, h in zip(design.block_names, design.held, strict=True) if not h
+    }
+    fit = ms.fit_day("Q-kinds on B5", prepared, log_penalties=held)
+    assert fit.kept.all()
+    assert fit.silent_epochs == {2: {"/".join(prepared.sessions[1]): int(second.sum())}}
+    values = ms.simple_values(fit)
+    cell = values[values[mr.CELL] == 2].set_index("estimand_id")
+    assert len(cell) == 7
+    assert np.isfinite(cell["estimate"]).all() and np.isfinite(cell["se"]).all()
+    assert set(cell["why_no_value"]) == {""}
+    # the same design on the cell's active rows, the silent baseline left out
+    silent_baseline = ms.baseline_columns(design, prepared)[1]
+    keep = np.delete(np.arange(design.n_shared), silent_baseline)
+    new_of_old = {old: new for new, old in enumerate(keep.tolist())}
+    blocks = [
+        PenaltyBlock(np.array([new_of_old[j] for j in b.columns.tolist()]), b.S)
+        for b in design.blocks
+    ]
+    alone = in_float64(fit_responses)(
+        Poisson(),
+        design.X[~second][:, keep],
+        prepared.counts[~second][:, [2]].T.astype(float),
+        prepared.offset[~second],
+        blocks,
+        fit.rho[2],
+    )
+    beta, cov = alone.fits[0].beta, alone.covariance[0]
+    np.testing.assert_allclose(
+        np.delete(fit.beta[2], silent_baseline), beta, rtol=0, atol=1e-6
+    )
+    names = [n for j, n in enumerate(design.coef_names) if j != silent_baseline]
+    for estimand, row in cell.iterrows():
+        c = np.zeros(len(names))
+        if estimand == sf.REWARD:
+            c[names.index(sf.REWARD)] = 1.0
+        else:
+            w = int(estimand.rsplit("_", 1)[1])
+            for v in ms.WELLS:
+                c[names.index(ms.WELL_COLUMNS[v])] -= 1.0 / len(ms.WELLS)
+            c[names.index(ms.WELL_COLUMNS[w])] += 1.0
+        assert row["estimate"] == pytest.approx(float(c @ beta), abs=1e-6)
+        assert row["se"] == pytest.approx(float(np.sqrt(c @ cov @ c)), rel=1e-5)
+    # and the day's summary of simple values is made over the 4 cells
+    by_day = mss.cell_values_by_day(values)
+    assert (by_day["n_cells"] == 4).all()
+    assert (by_day["n_cells_without_value"] == 0).all()
 
 
 def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():
