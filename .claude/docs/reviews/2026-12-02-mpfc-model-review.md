@@ -32,7 +32,7 @@ with it the summary over animals, is not made for any cell of that day.
 ### F2. The support rule is judged on the day's shared design, not per cell: a cell whose rows hold none of a kernel's events gets a "value" of exactly zero with an enormous band, counts as a non-responding cell, and blows up the day's noise floor (wrong result, silent)
 
 `mpfc_series.py:1409` (`_kernel_support` on `prepared.unit`, all rows), with `_inactive_epochs` (`:1634`)
-removing a silent epoch's rows per cell afterwards. If a kernel's events reach rows only in epochs in which a cell is
+removing a silent epoch's rows per cell afterward. If a kernel's events reach rows only in epochs in which a cell is
 silent, the kernel's columns are zero on every row of that cell's fit. Its coefficients are then fixed by the
 penalty alone. The search put that cell's log penalty at the LOWER bound (-10; `at_boundary` and `in_null_space`
 True), the estimate is 0 at every lag, the standard error is about 1,900. Nothing says "no data for this kernel".
