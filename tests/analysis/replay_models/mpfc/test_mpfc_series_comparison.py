@@ -3,6 +3,7 @@ their reduction, on synthetic days."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import numpy as np
@@ -419,6 +420,32 @@ def test_a_fold_whose_smoothness_search_did_not_converge_gives_no_score(monkeypa
     assert set(gains["why_no_gain"]) == {sc.TRAINING_FIT_FAILED}
 
 
+def test_a_folds_reml_fit_takes_nothing_from_the_full_day_fit():
+    """The assessment review's F1: each fold's search started at the full-day
+    fit's log penalties, and the interleaved iteration does not move a block
+    in its penalty's null space, so a kernel the full fit (which saw the
+    held-out rows) shrank flat stayed flat in every fold. Under ``"reml"`` a
+    fold's fit now starts where a fit with no parent starts: the scores are
+    the same whatever log penalties the full-day fits hold, and with none."""
+    day = sim.draw_response(
+        md.day_rows(2, n_visits=20, visit_s=1.0, events_per_visit=3, n_cells=4),
+        "nonlocal_truth",
+        seed=2,
+    ).day
+    models = ["Q-event on B0"]
+    prepared = ms.prepare_day(day)
+    full = ms.fit_day("Q-event on B0", prepared)
+    rng = np.random.default_rng(0)
+    other = dataclasses.replace(full, rho=rng.uniform(-8.0, 8.0, full.rho.shape))
+    alone = mc.heldout_scores(day, models)
+    given = mc.heldout_scores(day, models, full_fits={"Q-event on B0": full})
+    moved = mc.heldout_scores(day, models, full_fits={"Q-event on B0": other})
+    pd.testing.assert_frame_equal(given, alone)
+    pd.testing.assert_frame_equal(moved, alone)
+    assert set(alone["fold_search"]) == {"initial start"}
+    assert alone["scored"].all()
+
+
 # --- Settings ---------------------------------------------------------------------------------
 
 
@@ -478,6 +505,7 @@ def _pivot(gains: pd.DataFrame) -> pd.DataFrame:
 
 
 _ALONE = "Q-event on B0 against B0"
+_ALONE_ONLY = [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
 _RIVAL = "Q-event on B0 against Q-lfp on B0"
 _CONTROL = "Q-control on B0 against Q-lfp on B0"
 
@@ -500,6 +528,33 @@ def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
             seed,
             x.round(4).tolist(),
         )
+
+
+@pytest.mark.slow
+def test_with_nothing_planted_the_folds_own_choice_gains_nothing():
+    """The assessment review's E5 (2026-12-02): nothing planted, 10 cells, 2
+    epochs of 40 visits of 1.5 s, seeds 31 to 35, Q-event on B0 against B0,
+    gain per held-out spike. With each fold's search started at the full
+    fit's log penalties the day means were +0.00031, +0.00048, -0.00035,
+    -0.00030, +0.00056 (mean +0.00014; every kernel the full fit shrank flat
+    stayed flat in all 140 fold fits); started at mgcv's initial values
+    +0.00031, -0.00013, -0.00225, -0.00062, +0.00055 (mean -0.00043). The
+    mean over the 50 cells is not above zero by more than its standard
+    error."""
+    gains = []
+    for seed in (31, 32, 33, 34, 35):
+        raw = md.day_rows(
+            seed, n_visits=40, visit_s=1.5, events_per_visit=4, n_cells=10
+        )
+        day = sim.draw_response(raw, "nothing", seed=seed).day
+        scores = mc.heldout_scores(day, mc.models_of(_ALONE_ONLY))
+        x = _pivot(mc.heldout_gains(scores, _ALONE_ONLY))[_ALONE]
+        assert x.notna().all()
+        gains.append(x.to_numpy())
+    x = np.concatenate(gains)
+    mean, se = x.mean(), x.std(ddof=1) / np.sqrt(x.size)
+    print(f"mean gain per held-out spike {mean:+.5f} (SE {se:.5f}, {x.size} cells)")
+    assert mean < se, (mean, se)
 
 
 @pytest.mark.slow

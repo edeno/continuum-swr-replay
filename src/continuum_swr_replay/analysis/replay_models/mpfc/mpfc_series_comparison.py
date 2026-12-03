@@ -39,17 +39,25 @@ rows and are applied unchanged to the held-out rows
 (``mpfc_series.design_at``): each curve's centering and constraints and a
 slope's scale (the base's ``Design``), and a weighted kernel's centering
 constant, the mean of the weight over the set's events that reach a kept
-training row. A fold's fit has the full fit's choice (each cell its own log
-penalties, or the day's pooled ones) and search. The curves' log penalties
-are chosen again by REML on the fold's training rows, each cell's search
-started at its full-fit values (``penalties="reml"``, this series' default,
-:data:`HELDOUT`, the project lead's decision M19; under the pooled choice,
-the day's search at the day's values), or held at the values the full-day
-fit chose (``"held"``, the rate and content series' default: each cell at its
-own; one fit at fixed penalties per fold and model). Under ``"held"`` the
-full fit has seen the held-out rows, so the stiffness is not held out, and
-with each cell's own smoothness the leak gives a positive gain where nothing
-is planted (docs/mpfc_series.md).
+training row. The curves' log penalties are chosen again by REML on the
+fold's training rows (``penalties="reml"``, this series' default,
+:data:`HELDOUT`, the project lead's decision M19), with the fit's settings
+(``fit_settings``: the choice, each cell its own log penalties or the day's
+pooled ones, the search and its finish): the fold's fit takes nothing from
+the full-day fit, which has seen the held-out rows. Each cell's search starts
+where a fit with no parent starts, at its own mgcv starting values (the
+pooled choice: mgcv's starting values pooled over the cells), the same in
+every fold. The earlier start at the full fit's log penalties carried the
+full fit's choice into the fold: the interleaved iteration does not move a
+block in its penalty's null space, so a kernel the full fit shrank flat
+stayed flat in every fold (the assessment review of 2026-12-02, F1). Or the
+log penalties are held at the values the full-day fit chose (``"held"``, the
+rate and content series' default: each cell at its own; one fit at fixed
+penalties per fold and model, with the full fit's choice and search). Under
+``"held"`` the full fit has seen the held-out rows, so the stiffness is not
+held out, and with each cell's own smoothness the leak gives a positive gain
+where nothing is planted (docs/mpfc_series.md). The full-day fits are read
+only under ``"held"``.
 
 **The score**: per cell, epoch and fold, the Poisson log likelihood of the
 cell's held-out rows with the offset (``log`` of the row's length; the full
@@ -524,23 +532,37 @@ def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
     return out
 
 
+#: The fit's settings of a fold's REML fit when none are given
+#: (``fit_day``'s defaults: each cell its own choice, the interleaved search
+#: alone).
+FIT_SETTINGS: dict = {
+    "choice": ms.PER_CELL,
+    "search": ms.INTERLEAVED_SEARCH,
+    "finish": False,
+}
+
+
 def _fold_fit(
     spec: ms.MpfcModel,
     train: ms.PreparedDay,
-    full_fit: ms.DayFit,
     penalties: str,
+    fit_settings: Mapping,
+    full_fit: ms.DayFit | None,
 ) -> ms.DayFit:
-    """One model's fit of a fold's training rows, with the full fit's choice
-    and search: the curves held at the full fit's REML choice (``"held"``:
-    each cell at its own log penalties under the per-cell choice), or chosen
-    again by REML on the training rows (``"reml"``: each cell's own search
-    started at its full-fit values, or the pooled search at the day's), the
-    full fit as the parent. A block the training design does not have is not
-    given; a free block the full fit did not choose is chosen by REML on the
-    training rows. A cell not fitted in the full fit (no spike, or own
-    columns zero on every row) is not fitted on the training rows either, so
-    its NaN log penalty is never read; any other NaN is filled with the
-    design's start, which the fit refuses only if it is read."""
+    """One model's fit of a fold's training rows: chosen again by REML on the
+    training rows with ``fit_settings`` and nothing of the full-day fit
+    (``"reml"``: each cell's search started at its own mgcv starting values,
+    as a fit with no parent), or held at the full fit's REML choice with the
+    full fit's choice and search (``"held"``: each cell at its own log
+    penalties under the per-cell choice). Under ``"held"`` a block the
+    training design does not have is not given; a free block the full fit
+    did not choose is chosen by REML on the training rows. A cell not fitted
+    in the full fit (no spike, or own columns zero on every row) is not
+    fitted on the training rows either, so its NaN log penalty is never read;
+    any other NaN is filled with the design's start, which the fit refuses
+    only if it is read."""
+    if penalties != "held":
+        return ms.fit_day(spec, train, **fit_settings)
     settings = {
         "choice": full_fit.search.choice,
         "search": full_fit.search.method
@@ -548,20 +570,18 @@ def _fold_fit(
         else ms.INTERLEAVED_SEARCH,
         "finish": full_fit.search.finish,
     }
-    if penalties == "held":
-        design = ms.build_day_design(spec, train)
-        held = {}
-        for name, value in _chosen(full_fit).items():
-            if name not in design.block_names:
-                continue
-            j = design.block_names.index(name)
-            held[name] = (
-                np.where(np.isfinite(value), value, design.log_penalties[j])
-                if isinstance(value, np.ndarray)
-                else value
-            )
-        return ms.fit_day(spec, train, log_penalties=held, **settings)
-    return ms.fit_day(spec, train, parent=full_fit, **settings)
+    design = ms.build_day_design(spec, train)
+    held = {}
+    for name, value in _chosen(full_fit).items():
+        if name not in design.block_names:
+            continue
+        j = design.block_names.index(name)
+        held[name] = (
+            np.where(np.isfinite(value), value, design.log_penalties[j])
+            if isinstance(value, np.ndarray)
+            else value
+        )
+    return ms.fit_day(spec, train, log_penalties=held, **settings)
 
 
 _LIK = Poisson()
@@ -698,6 +718,7 @@ def heldout_scores(
     heldout: HeldoutSettings | None = None,
     full_fits: Mapping[str, ms.DayFit] | None = None,
     offset: int = 0,
+    fit_settings: Mapping | None = None,
 ) -> pd.DataFrame:
     """The held-out log likelihood of each model, cell, epoch and fold of one
     recording day (module docstring).
@@ -712,11 +733,17 @@ def heldout_scores(
     heldout : HeldoutSettings, optional
         :data:`HELDOUT` when None.
     full_fits : mapping of str to DayFit, optional
-        Each model's fit of the whole day (``mpfc_series.fit_day``, REML), by
-        model name: the penalties a fold holds or starts from. None fits them
-        here (each started from its parent's fit when that is among them).
+        Under ``"held"`` penalties: each model's fit of the whole day
+        (``mpfc_series.fit_day``, REML), by model name, the penalties a fold
+        holds; None fits them here with ``fit_settings`` (each started from
+        its parent's fit when that is among them). Not read under
+        ``"reml"``: a fold's REML fit takes nothing from the full-day fit.
     offset : int
         The day's start of the folds' rotation (:func:`day_folds`).
+    fit_settings : mapping, optional
+        ``fit_day``'s ``choice``, ``search`` and ``finish`` (a run's plan's,
+        ``_mpfc_run.fit_settings``) of the folds' REML fits and of the
+        full-day fits fitted here; :data:`FIT_SETTINGS` when None.
 
     Returns
     -------
@@ -741,12 +768,15 @@ def heldout_scores(
     heldout = heldout or HELDOUT
     settings = settings or sf.VisitRateSettings()
     specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
+    fit_settings = dict(FIT_SETTINGS if fit_settings is None else fit_settings)
     prepared = ms.prepare_day(day, settings)
-    if full_fits is None:
+    if heldout.penalties != "held":
+        full_fits = {}
+    elif full_fits is None:
         full_fits = {}
         for spec in specs:
             full_fits[spec.name] = ms.fit_day(
-                spec, prepared, parent=full_fits.get(spec.parent)
+                spec, prepared, parent=full_fits.get(spec.parent), **fit_settings
             )
     raw_folds = day_folds(day.rows, heldout, offset)
     raw_sessions, raw_codes = mr.epoch_codes(day.rows)
@@ -786,7 +816,11 @@ def heldout_scores(
             fit, refused = None, ""
             try:
                 fit = _fold_fit(
-                    spec, train_day, full_fits[spec.name], heldout.penalties
+                    spec,
+                    train_day,
+                    heldout.penalties,
+                    fit_settings,
+                    full_fits.get(spec.name),
                 )
             except FOLD_FIT_REFUSALS as error:
                 refused = str(error)

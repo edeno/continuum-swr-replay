@@ -367,14 +367,22 @@ reference; in short:
   (`fit_day`). The design's constants come from the training rows and are applied unchanged to the held-out
   rows (`mpfc_series.design_at`): the curves' centering and constraints, a slope's scale, and a weighted
   kernel's centering constant, the mean of the weight over the set's events that reach a kept training row.
-  A fold's fit has the full fit's choice and search. The curves' log penalties are chosen again by REML on the
-  fold's training rows, each cell's search started at its full-fit values (`penalties="reml"`, this series'
-  default, `mpfc_series_comparison.HELDOUT`; the project lead's decision M19, 2026-12-02), or held at the values
-  the full-day fit chose (`"held"`, the rate and content series' default: each cell at its own; one fit at fixed
-  penalties per fold and model; on a synthetic day of 120,000 rows and 10 cells, with the pooled choice and the
-  nested search, 4 s against 21 s for a REML fit of Q-event on B0, and 12 s against 188 s for Q-event). Under
-  `"held"` the full fit has seen the held-out rows, so the stiffness is not held out and the leak favors the
-  kernels and curves (measured below).
+  The curves' log penalties are chosen again by REML on the fold's training rows (`penalties="reml"`, this
+  series' default, `mpfc_series_comparison.HELDOUT`; the project lead's decision M19, 2026-12-02) with the
+  run's choice and search (`heldout_scores(fit_settings=...)`), and the fold's fit takes nothing from the
+  full-day fit, which has seen the held-out rows: each cell's search starts where a fit with no parent starts,
+  at its own mgcv starting values, the same in every fold. (Until 2026-12-02 each fold's search started at the
+  cell's full-fit log penalties; the interleaved iteration does not move a curve shrunk to its penalty's null
+  space, so a kernel the full fit had shrunk flat stayed flat in every fold: in 140 of 140 fold fits on the
+  assessment review's five synthetic days, against 117 of 140 from mgcv's starting values.) Under `"reml"` no
+  full-day fit is read or fitted. Or the log penalties are held at the values the full-day fit chose (`"held"`,
+  the rate and content series' default: each cell at its own, with the full fit's choice and search; one fit at
+  fixed penalties per fold and model; on a synthetic day of 120,000 rows and 10 cells, with the pooled choice
+  and the nested search, 4 s against 21 s for a REML fit of Q-event on B0, and 12 s against 188 s for
+  Q-event). Under `"held"` the full fit has seen the held-out rows, so the stiffness is not held out and the
+  leak favors the kernels and curves (measured below). The time of one fold's REML fit (10 cells, nothing
+  planted, the e5 day of seed 31, fold 0, on 8 CPU cores): Q-event on B0 1.48 s from mgcv's starting values
+  against 1.23 s from the full fit's; Q-event 19.8 s against 12.9 s.
 - **The score.** Per cell, epoch and fold: the Poisson log likelihood of the cell's held-out rows with the
   offset (with `-log y!`), summed, at the training fit's linear predictor. The predictor includes the cell's
   own-history columns computed from its observed spikes: each held-out row is predicted given the cell's real
@@ -422,9 +430,14 @@ leaves a small positive mean gain over the cells (+0.0006 nats per spike; on 2 o
 SE over the day's 10 cells), where the pooled choice, which shrinks every kernel flat, leaves +0.0002. The
 cause is the held penalties: each cell's log penalty was chosen on rows that include its held-out rows. With
 the penalties chosen again in each fold (`"reml"`, the same five days, Q-event on B0 against B0, each cell's
-own choice) the day means are +0.0003, -0.0001, -0.0004, -0.0006 and +0.0006 (mean -0.0001), against +0.0009,
-+0.0005, +0.0005, +0.0005 and +0.0009 held (mean +0.0006), at about 1.6 times the time. This is why `"reml"`
-is this series' default. The table above was made with held penalties; the gains of the responders are two
+own choice) the day means were +0.0003, -0.0001, -0.0004, -0.0006 and +0.0006 (mean -0.0001) with each fold's
+search started at the full fit's log penalties, against +0.0009, +0.0005, +0.0005, +0.0005 and +0.0009 held
+(mean +0.0006), at about 1.6 times the time. This is why `"reml"` is this series' default. With each fold's
+search started at mgcv's starting values, as now (the assessment review's E5, 10 cells, seeds 31 to 35,
+nothing planted), the day means are +0.00031, -0.00013, -0.00225, -0.00062 and +0.00055 (mean -0.00043),
+against +0.00031, +0.00048, -0.00035, -0.00030 and +0.00056 (mean +0.00014) started at the full fit's
+(`test_with_nothing_planted_the_folds_own_choice_gains_nothing` checks the mean over the 50 cells is not above
+zero by more than its standard error). The table above was made with held penalties; the gains of the responders are two
 orders larger.
 
 What the comparison cannot say:
@@ -458,7 +471,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent, the search (its choice, method, start, rounds and cells converged) and the device's memory limit the fitter sizes its chunks to (`device_bytes_limit`, None on a CPU; the chunk sizes it chose are not recorded: the fit does not carry them) |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
-| `heldout` | `assess_mpfc_series.py` | a day | `heldout/<settings>/<piece>.parquet`: `mpfc_series_comparison.heldout_scores` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5), `--block-visits` (5), `--penalties` `reml` (this series' default) or `held`; each full-day fit is the run's stored fit when the plan fits the model, else fitted here (`fitted_here` in the provenance); the folds' rotation starts at 0 on every day |
+| `heldout` | `assess_mpfc_series.py` | a day | `heldout/<settings>/<piece>.parquet`: `mpfc_series_comparison.heldout_scores` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5), `--block-visits` (5), `--penalties` `reml` (this series' default: no full-day fit is read, each fold chooses with the plan's choice and search) or `held` (each full-day fit is the run's stored fit when the plan fits the model, else fitted here, `fitted_here` in the provenance); the folds' rotation starts at 0 on every day |
 | `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores`, `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike) |
 | `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
 | `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |

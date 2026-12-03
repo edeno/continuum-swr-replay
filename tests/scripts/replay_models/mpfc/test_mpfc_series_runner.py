@@ -547,19 +547,15 @@ def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
             pd.read_parquet(folder / f"{animal}__{date}.parquet")
         )
         specs = [s for s in cmp.compared_models() if s.name in HELDOUT_MODELS]
-        full = {
-            "Q-kinds on B0": fits["Q-kinds on B0"],
-            "Q-lfp-only on B0": fits["Q-lfp-only on B0"],
-            "Q-event on B0": ms.fit_day(
-                "Q-event on B0", ms.prepare_day(fits["day"].day)
-            ),
-        }
-        want = cmp.heldout_scores(fits["day"].day, specs, full_fits=full)
+        # under "reml" (the default) a fold takes nothing from the full-day
+        # fits: none is read or fitted
+        want = cmp.heldout_scores(fits["day"].day, specs)
         pd.testing.assert_frame_equal(stored, want, rtol=1e-8)
         record = json.loads(
             fit_provenance_path(folder / f"{animal}__{date}.parquet").read_text()
         )
-        assert record["fitted_here"] == ["Q-event on B0"]
+        assert record["heldout"]["penalties"] == "reml"
+        assert record["fitted_here"] == []
     scores = rs.without_labels(pd.read_parquet(folder / "summary" / "scores.parquet"))
     gains = rs.without_labels(pd.read_parquet(folder / "summary" / "gains.parquet"))
     present = set(HELDOUT_MODELS)
