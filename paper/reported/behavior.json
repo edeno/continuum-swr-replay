@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "cfedc0aceaf0",
+ "commit": "25e3e78ec65b",
  "code": {
-  "head": "cfedc0aceaf0d2ae3982ef88921bcfbf87c2c57f",
+  "head": "25e3e78ec65bb2b565960529ec98850584c382ed",
   "python": "3.11",
   "uv_lock_sha256": "3aba25954472135b20769d6131ca2884212754855403d9394eb5f836af641cf4",
   "uncommitted": [],
@@ -331,32 +331,32 @@
     "code_sha256": "090046389904857885649e8cf5c7594040e782c821cecf1fb1bd1b8075270963"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py": {
-    "sha256": "c3b8dfdd49bd91f9567aa90ced0af12a6029d327870f8211d199a698c1492d2f",
-    "code_sha256": "1eef7c4994a8845bcff4a4bda4a27aa947b9321467a59708d9842216a1dd9b56"
+    "sha256": "f73abbd991fe4a54ca3e22cc1d6904423440036d3972677efeea68c21f6f5edf",
+    "code_sha256": "624d49e8a57ef72bd7c1c2de51ed6e0c98316e1cd54f34978ef745e238caccf8"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py": {
     "sha256": "509b50a2b93b8ffddfef0e029381e76d8f99735b672285f1dbbe5edd690da27c",
     "code_sha256": "0a48236120438829efec2850c291c7d7dbfd32c6c79564f11bdff841e0446df5"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py": {
-    "sha256": "100d607fe1794309628442ff41b0ef64c119b9fd59b6b875bdebc7d63e1acd69",
-    "code_sha256": "8bdfaf63df09a7fdcc8e645b638de36055a762d9253f5e78e3c32fd8822a52bd"
+    "sha256": "2c7cf81660167f520c87d0c22d71f4d8d537d4dbb8ebac1f8cc426125d72e73f",
+    "code_sha256": "ffd4fe9ea62a8cd44427d5e2275b9a50ef7f5eb5ac5f430a04e05101ee991fea"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_comparison.py": {
-    "sha256": "b272c960d77d6c28b946b2928afa382fe63b3886a6c9fda80984520106b6bebf",
-    "code_sha256": "5e7711dba0273801c9e24315f56cf891e9134fc56e19b0df215264a3d924137a"
+    "sha256": "fb1b21f470535ef93291836f50d4a9f8afd81192d9612381c7dea89ce528de53",
+    "code_sha256": "300094309009b11a87ae154cb7773cc4441b2fb97aed0f5b3867338bedf174c7"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_form.py": {
-    "sha256": "76557a691ef3d1fb4a3ca073bd319b015dbc0e2139d72052a608fe982635973e",
-    "code_sha256": "f9d4fa071d8f6aeec2a4e19a9817ebfffd443166f85ea66fa3c3a1ed83fd3422"
+    "sha256": "b3119707cfa9aabc2d334eff271c0b4381baffc24f41d91a38da059d46bb5c49",
+    "code_sha256": "cdbcdee21c32e3c4dfc548f760cb922bddb96bf221cd52195994d33e3bc021d2"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_readings.py": {
-    "sha256": "1dbfc35138e75553d36d9a59f53beeeff131f6664847162de5a1339cfa097aaa",
-    "code_sha256": "c083a5c4b19b7ba4842e3c61ef6b49862dc4fd408af509c4bd48b9bd2129fc62"
+    "sha256": "e9967f964624c4f73f5110e4cc5971669724d2ebe56f1381c8ff538286f2f2d1",
+    "code_sha256": "252010e7acc73b22523b47643eedefe04b1488b98e4d051902e270b64c0f0196"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_covariates.py": {
-    "sha256": "1786966a32a11d817930db814379e4c56be21ac077c141a4d1ecd91d8b8a2e7f",
-    "code_sha256": "f3f2fb7309fee5765c1b2c8f3b9cf4ed26690dc4c1dabf87b7de023386224f26"
+    "sha256": "f004eca606f32f05694ddf3a719cfde5612c73f3be2460a6b236acecf7c5cedd",
+    "code_sha256": "59a16b95eacfdff25ed364984962a69e32ad19cb016827fc872b3bae271efd13"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_design.py": {
     "sha256": "54e9ba2a8ac4ecf4492299ab72d45c610628078198399714e94413a07d833ba3",
@@ -439,8 +439,8 @@
     "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "4b5a2a778da5536c2b81db6588beb20b888dc5a6afbbb9160c932e8a008853e9",
-    "code_sha256": "ffbb00d0cbdad04daf62138fb9af66384f03470a53ab9f5d8ac22957eb28ab4a"
+    "sha256": "cd1d568ddfab6f688bc6a5a931bbd1fa4ffba469f94284b9ccd49a0150369fac",
+    "code_sha256": "d676398953b424e64b60ce3e2854f6b449d03e3763c104e0cc0b1938b1a3414b"
    },
    "src/continuum_swr_replay/reported/behavior/content.py": {
     "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
@@ -455,8 +455,8 @@
     "code_sha256": "682b5731541b7fb4260fd7ade8bb87a5d1506922d268f57d410bc22bac0cd11f"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "3415ea700b3bb78d1b30361263d7784b18d2d3139a5318026bd03ef17f608442",
-    "code_sha256": "b619f2bb68333bda339f37bd430b045a7e70ed05b547b65ed6ac0ecc020e3355"
+    "sha256": "f2bcfc50c9c30ca5c3dbc4f9491c1eb1a2ae0b6d599c87a4f37bd01c3779e221",
+    "code_sha256": "5b7f9a918f764aacdfab98601a222a8cebea80afb72dce36e013183829d707b8"
    },
    "src/continuum_swr_replay/reported/behavior/stops.py": {
     "sha256": "b926f1e77bc78a597079c11860e064cc52e830fa5c0302fd6544e848801488cc",
@@ -6563,6 +6563,22 @@
    "function": "cohort_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
   },
+  "rate_coefficients_not_stored": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "coefficients of a variant of the joint model whose values the run does not hold (a run made before the variants existed): uncertainty (joint:unc)",
+   "questions": [
+    "3.19"
+   ],
+   "figures": [
+    "S4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
+   "function": "coefficient_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
   "rate_days": {
    "value": 42,
    "kind": "count",
@@ -8196,178 +8212,8 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "terms of Figure 4i whose gain the stored held-out summary does not hold: none",
+   "description": "terms of Figure 4j whose gain the stored held-out summary does not hold: none",
    "questions": [
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_no_swr": {
-   "value": -0.00040729275803960045,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "nats per held-out event",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_no_swr_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_no_swr_animals_positive": {
-   "value": 2,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_no_swr_high": {
-   "value": 0.0007452421751252049,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "nats per held-out event",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_no_swr_low": {
-   "value": -0.001559827691204406,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "nats per held-out event",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_swr": {
-   "value": -0.0001920673870169952,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "nats per held-out event",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_swr_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_swr_animals_positive": {
-   "value": 1,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_swr_high": {
-   "value": 0.0004216594832590546,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "nats per held-out event",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19",
-    "3.21"
-   ],
-   "figures": [
-    "4j"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
-   "function": "heldout_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_heldout_uncertainty_swr_low": {
-   "value": -0.000805794257293045,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "nats per held-out event",
-   "description": "held-out gain of uncertainty (joint against joint without Q-uncertainty; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19",
     "3.21"
    ],
    "figures": [
@@ -8702,6 +8548,22 @@
    ],
    "figures": [
     "4j"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_heldout_variants_not_stored": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "variants of the joint model of Figure S4i (none in a run made before the variants existed) whose gain the stored held-out summary does not hold: Uncertainty (joint:unc against joint), Value as a smooth (joint:value-smooth against joint), Evidence count (joint:evidence against joint)",
+   "questions": [
+    "3.21"
+   ],
+   "figures": [
+    "S4i"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/heldout/folds5_block5_held_models2e0ff8f0/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
@@ -13541,486 +13403,6 @@
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
    "function": "cohort_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_difference": {
-   "value": -0.013144220343730677,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the mean over the animals of the animal fits' values",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_difference_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the mean over the animals of the animal fits' values: animals with a value",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_difference_animals_same_sign": {
-   "value": 2,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the mean over the animals of the animal fits' values: animals whose own value has the estimate's sign",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_difference_high": {
-   "value": 0.03919988972428545,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the mean over the animals of the animal fits' values: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_difference_low": {
-   "value": -0.06548833041174681,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the mean over the animals of the animal fits' values: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_no_swr": {
-   "value": 0.019155075565203423,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the mean over the animals of the animal fits' values",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_no_swr_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the mean over the animals of the animal fits' values: animals with a value",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_no_swr_animals_same_sign": {
-   "value": 2,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the mean over the animals of the animal fits' values: animals whose own value has the estimate's sign",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_no_swr_high": {
-   "value": 0.07964434042914556,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the mean over the animals of the animal fits' values: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_no_swr_low": {
-   "value": -0.04133418929873871,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the mean over the animals of the animal fits' values: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_swr": {
-   "value": 0.00601085522147274,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the mean over the animals of the animal fits' values",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_swr_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the mean over the animals of the animal fits' values: animals with a value",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_swr_animals_same_sign": {
-   "value": 3,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the mean over the animals of the animal fits' values: animals whose own value has the estimate's sign",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_swr_high": {
-   "value": 0.03138455104682742,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the mean over the animals of the animal fits' values: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_animal_swr_low": {
-   "value": -0.019362840603881937,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the mean over the animals of the animal fits' values: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_difference": {
-   "value": -0.0030235530768430922,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the animal-balanced mean of the day fits' values",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_difference_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the animal-balanced mean of the day fits' values: animals with a value",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_difference_animals_same_sign": {
-   "value": 3,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the animal-balanced mean of the day fits' values: animals whose own value has the estimate's sign",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_difference_high": {
-   "value": 0.04633473544683341,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the animal-balanced mean of the day fits' values: upper bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_difference_low": {
-   "value": -0.0523818416005196,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR less No SWR (each animal's difference, then summarized); the animal-balanced mean of the day fits' values: lower bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_no_swr": {
-   "value": 0.007009324408441217,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the animal-balanced mean of the day fits' values",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_no_swr_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the animal-balanced mean of the day fits' values: animals with a value",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_no_swr_animals_same_sign": {
-   "value": 3,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the animal-balanced mean of the day fits' values: animals whose own value has the estimate's sign",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_no_swr_high": {
-   "value": 0.07206988538868032,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the animal-balanced mean of the day fits' values: upper bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_no_swr_low": {
-   "value": -0.058051236571797886,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; No SWR events; the animal-balanced mean of the day fits' values: lower bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_swr": {
-   "value": 0.00398577133159812,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the animal-balanced mean of the day fits' values",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_swr_animals": {
-   "value": 5,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the animal-balanced mean of the day fits' values: animals with a value",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_swr_animals_same_sign": {
-   "value": 3,
-   "kind": "count",
-   "style": "count",
-   "unit": "",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the animal-balanced mean of the day fits' values: animals whose own value has the estimate's sign",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_swr_high": {
-   "value": 0.06011104715296341,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the animal-balanced mean of the day fits' values: upper bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
-   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-  },
-  "rate_uncertainty_day_swr_low": {
-   "value": -0.05213950448976716,
-   "kind": "quantity",
-   "style": "sig2s",
-   "unit": "log rate ratio per SD of uncertainty over the visits",
-   "description": "the uncertainty slope (the uncertainty about the visited well) in the model with every term (joint): uncertainty beyond time in the patch, time since a rule change, drift, value and recent rewards; SWR events; the animal-balanced mean of the day fits' values: lower bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
-   "questions": [
-    "3.19"
-   ],
-   "figures": [
-    "S4e"
-   ],
-   "source": "Processed-Data/replay_content/models_rate_series/real-draft5__response-real/summaries (the rate series run's summaries)",
-   "function": "coefficient_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
   },
   "rate_unit_fits": {
