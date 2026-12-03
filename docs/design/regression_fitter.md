@@ -1222,6 +1222,19 @@ space and 6e-6 of the standard errors in the coefficients, with the same null-sp
 The nested search's rounds do not change (24, 7, 28, 18, 27, 25): its slowest responses walk
 no plateau; its work does, because finished responses leave the passes.
 
+**The control's cost** (timings, not results; synthetic: 500 responses, 1,000 rows, P = 235 (an
+intercept, 11 smooths of 20 columns, an own block of 14), 12 blocks, chunks of 50, four rounds; CPU, eight
+threads of a loaded machine; `bench_control.py`, `profile_control.py`, scratch scripts). The share of a
+search's time outside the device kernels (each kernel call timed to completion), warm: before the
+array control 6.4 % (nested) and 7.2 % (interleaved), after it 7.0 % and 7.9 %: no measurable change, the
+round's host time was not in the per-response control. The profile places it in making the penalty
+stacks on the host (6.6 s of 127 s; now made on the device) and, after that, in copying each fit's `A`
+(P x P per response, made on the host by `newton._fit`'s loop) back to the device for the derivatives
+(4.6 s of 130 s in `_evaluate_each`); removing that copy needs `newton._fit` to keep `A` on the device.
+Compilations per search: 4 (nested) and 3 (interleaved) before, 7 to 8 and 4 after, cold; none warm;
+the chunk sizes of a search are powers of two up to the call's, so the count is bounded by their number,
+not by the rounds.
+
 The per-response choice has not been timed at size (b) on a GPU yet.
 
 ## What is exact and what is not
