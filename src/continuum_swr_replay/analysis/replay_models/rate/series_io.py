@@ -16,6 +16,10 @@ later code can read. The family of a fit (``visit_rate.RATE_FAMILY``,
 ``event_kind_model.KIND_FAMILY``) is read back as the module's own object,
 since readers test it by identity, and only when the code's definition of
 that family has the digest the header recorded (:func:`family_digest`).
+A fit of another series (the content series' ``ContentSeriesFit``) is stored
+and read by the same two functions with its :class:`FitFamily`: the header
+names that family and the digest of its table of models
+(:func:`models_digest`), and the fit read back must be of its class.
 
 The kind model's rows (``event_kind_model.kind_cohort_rows``) are built from
 the stop, event and port tables, by the cohort step of each kind.
@@ -31,7 +35,9 @@ import dataclasses
 import hashlib
 import json
 import pickle
+from collections.abc import Mapping
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 
@@ -41,7 +47,15 @@ from continuum_swr_replay.tables.io import write_atomically
 from . import event_kind_model as ekm
 from . import visit_rate as vr
 
-__all__ = ["FIT_FORMAT", "family_digest", "kind_cohort_from", "load_fit", "save_fit"]
+__all__ = [
+    "FIT_FORMAT",
+    "FitFamily",
+    "family_digest",
+    "kind_cohort_from",
+    "load_fit",
+    "models_digest",
+    "save_fit",
+]
 
 #: The format of a stored fit; :func:`load_fit` refuses another.
 FIT_FORMAT = 2
@@ -77,14 +91,51 @@ def family_digest(family: vr.SeriesFamily) -> str:
     return hashlib.sha256(repr(defined).encode()).hexdigest()
 
 
-def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
+class FitFamily(NamedTuple):
+    """The family a stored fit of another series than the rate series'
+    belongs to: what its header names and :func:`load_fit` checks.
+
+    Attributes
+    ----------
+    name : str
+        The header's ``family``.
+    digest : str
+        The digest of the family's definition in the code now
+        (:func:`models_digest`).
+    fit_type : type
+        The class of its fits.
+    """
+
+    name: str
+    digest: str
+    fit_type: type
+
+
+def models_digest(name: str, models: Mapping) -> str:
+    """A digest of a family defined by its name and its table of models (each
+    model's terms and parent; ``series_form.BaseSeriesModel``)."""
+    defined = (
+        name,
+        tuple(
+            (model, tuple(spec.terms), spec.parent)
+            for model, spec in sorted(models.items())
+        ),
+    )
+    return hashlib.sha256(repr(defined).encode()).hexdigest()
+
+
+def save_fit(fit, path: Path, family: FitFamily | None = None) -> Path:
     """Store a fit whole, and its records as JSON lines beside it.
 
     Parameters
     ----------
-    fit : VisitRateFit
+    fit : VisitRateFit, or a fit of ``family``
+        A fit with ``records`` (``FitRecord``).
     path : Path
         The fit's file (``.pkl``); its folder must exist.
+    family : FitFamily, optional
+        The family of a fit that is not a ``VisitRateFit``; None for a
+        ``VisitRateFit``, whose header names its own family (``fit.family``).
 
     Returns
     -------
@@ -95,8 +146,8 @@ def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
     path = Path(path)
     header = {
         "format": FIT_FORMAT,
-        "family": fit.family.name,
-        "family_digest": family_digest(fit.family),
+        "family": fit.family.name if family is None else family.name,
+        "family_digest": family_digest(fit.family) if family is None else family.digest,
     }
     body = pickle.dumps(header, protocol=pickle.HIGHEST_PROTOCOL) + pickle.dumps(
         fit, protocol=pickle.HIGHEST_PROTOCOL
@@ -111,28 +162,47 @@ def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
     return records
 
 
-def load_fit(path: Path) -> vr.VisitRateFit:
+def load_fit(path: Path, family: FitFamily | None = None):
     """A fit stored by :func:`save_fit`.
+
+    Parameters
+    ----------
+    path : Path
+    family : FitFamily, optional
+        The family the fit must be of, for a fit that is not a
+        ``VisitRateFit``; None for a ``VisitRateFit`` (of a family of the rate
+        series, read back as the module's own family object).
 
     Raises
     ------
     ValueError
-        If the file is not a stored fit of :data:`FIT_FORMAT`, its family is
-        unknown or defined otherwise than in the code now
-        (:func:`family_digest`), or a class it names has moved or is gone.
+        If the file is not a stored fit of :data:`FIT_FORMAT` (a file written
+        without the header, as the content series' fits were before they
+        shared it, among them), its family is unknown, not ``family``, or
+        defined otherwise than in the code now (:func:`family_digest`,
+        :func:`models_digest`), or a class it names has moved or is gone.
     """
     with open(path, "rb") as handle:
         header = pickle.load(handle)
         if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
             raise ValueError(f"{path} is not a stored fit of format {FIT_FORMAT}")
-        family = _FAMILIES.get(header.get("family"))
         if family is None:
+            known = _FAMILIES.get(header.get("family"))
+            if known is None:
+                raise ValueError(
+                    f"{path}: a fit of an unknown family {header.get('family')!r}"
+                )
+            name, digest = known.name, family_digest(known)
+        elif header.get("family") != family.name:
             raise ValueError(
-                f"{path}: a fit of an unknown family {header.get('family')!r}"
+                f"{path}: a fit of the family {header.get('family')!r}, not "
+                f"{family.name!r}"
             )
-        if header.get("family_digest") != family_digest(family):
+        else:
+            name, digest = family.name, family.digest
+        if header.get("family_digest") != digest:
             raise ValueError(
-                f"{path}: the fit's family {family.name!r} is defined otherwise in "
+                f"{path}: the fit's family {name!r} is defined otherwise in "
                 "the code now (its digest differs); read it with the code of its "
                 "commit (its provenance), or fit it again"
             )
@@ -143,9 +213,9 @@ def load_fit(path: Path) -> vr.VisitRateFit:
                 f"{path}: a class the fit names has moved or is gone ({error}); read "
                 "it with the code of its commit (its provenance), or fit it again"
             ) from error
-    if not isinstance(fit, vr.VisitRateFit):
+    if not isinstance(fit, vr.VisitRateFit if family is None else family.fit_type):
         raise ValueError(f"{path} is not a stored fit of format {FIT_FORMAT}")
-    return _with_module_family(fit)
+    return _with_module_family(fit) if family is None else fit
 
 
 #: The families of the series, by name: a fit read back takes these objects.
