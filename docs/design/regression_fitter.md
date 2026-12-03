@@ -862,17 +862,38 @@ its first response so that a call compiles one shape. With `n` the padded rows, 
 responses of a chunk, `r` the rows of a row chunk, `P = p + q` and `m` the blocks, the
 device holds at most about
 
-    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] + K bytes:
+    8 [n p + c n (2 q + 9) + 4 c r P + c (m^2 + 8) P^2 + 3 B P] + K bytes:
 
 `K` the parts kept on the device (`8 n (q + 1)` bytes per response kept, at most
 `KeptChunks.device_bytes`; the chunk being fitted, stacked from them, is in the
-bracket); `8 c n` more for a chunk with an inactive row or
-column (each response's row weights); the shared design; a chunk's own blocks; eight arrays of one value per row and response
+bracket); `8 c n` more for a call with an inactive row or
+column (each response's row weights); the shared design; a chunk's own blocks (and the
+own blocks as `own_block` gives them while their parts are made); eight arrays of one value per row and response
 (the response, the linear predictor, the step's movement of it, the line search's trial
 and accepted values, and temporaries); four copies of a row chunk's design for the chunk
 (`[X | Z_b]`, its weighted copy in the Gram, the design times the covariance in the
-REML traces); and the REML derivatives' `m` matrices of `P^2` per response and their
-products. It is a bound, not a measurement: XLA's memory analysis of the iteration
+REML traces; a row chunk of `X`'s squares for mgcv's start values is smaller); the REML
+derivatives' `m` matrices of `P^2` per response and their products; eight `P^2` per
+response of the chunk for the interleaved small-matrix kernel (`H`, `A`, its factor, its
+inverse and their products); and three coefficient vectors per response of the call in
+the per-response iteration. Until 2026-12-02 four allocations of the default path (per
+response, interleaved, no finish) were outside it: the start values put `X`'s squares on
+the device whole (a second `n p`, 6.2 GB at 2,400,000 rows and `p = 325`) and made a
+weighted copy of the chunk's own blocks for their Gram (a second `c n q`: 10.0 GB at
+1,078,121 rows, `c = 128`, `q = 9`, where a run on an A100 ran out of memory); the own
+blocks' finite check made a `(c, n, q)` array of booleans; and the per-response iteration
+held every response's information `(B, P, P)` and ran its kernel on all of them at once
+(about six such arrays, 3 to 4 GB at `B = 510`, `P = 334`). All are now cut: the squares
+go to the device a row chunk at a time, the own blocks' Gram is summed over row-chunk
+slices, the finite check is made one response at a time, and the iteration takes
+each chunk through its pass, its stopping rule and its small-matrix kernel before the
+next chunk (each response's iteration is its own, so the order changes no number), so
+only one chunk's `(P, P)` arrays exist at once
+(`test_the_default_paths_largest_arrays_do_not_grow_with_the_responses`). The pooled
+interleaved iteration still keeps every chunk's information until its pooled step
+(`8 B P^2` more, not in the bound). `device_limit()` is the allocator's limit of the
+process, not the memory free on a card shared with another process: there, name
+`response_chunk` and `KeptChunks.device_bytes`. It is a bound, not a measurement: XLA's memory analysis of the iteration
 kernel (CPU, 40,960 padded rows, `p = 37`, `q = 6`, `c = 16`, `r = 8,192`) gives 55 MB
 of arguments, 93 MB of temporaries and 6 MB of outputs, and of the derivatives kernel
 45 and 112 MB, against 272 MB for the bound. The host holds `Y` as the caller gives it
@@ -1000,7 +1021,16 @@ its tolerance. What departs from `bgam.fitd`: the log penalties are bounded
 (the screen refuses a design that is not identified, and a response whose `A` cannot be
 factored stops the iteration); the convergence test is every response's relative change,
 not one deviance's (the same for one response); the first coefficients are the screen's
-fits, not `mustart`.
+fits, not `mustart`; and mgcv's starting log penalties are `initial.sp`'s rule on a
+design weighted otherwise than mgcv's. mgcv weights it at `mustart` (`family$initialize`,
+in `bgam.fitd`'s first iteration and in `initial.spg`): `w_i = y_i + 0.1` for the Poisson
+(log link, the offset not used) and `w_i = 0.1875` on every row for the Bernoulli
+(`mu_i = (y_i + 0.5) / 2`). Here each response's intercept-only fit gives them:
+`exp(offset_i)` times its mean rate (Poisson), `p (1 - p)` with `p` its mean (Bernoulli)
+(`responses._initial_penalties`). Only the start differs; a flat block's stopping value
+and, on a score with two optima, the optimum reached can depend on it. Matching mgcv is a
+change of the weights alone, not made because it would move every start of the default
+path.
 
 **When the iteration stops without converging** (`max_iterations = 200`; ten iterations
 in a row without a new smallest relative change, `"no progress"`; a deviance or working
@@ -1058,12 +1088,42 @@ The coefficients' difference in the table is over all of them; the coefficients 
 coefficient standard errors at size (b) are over the shared columns (the own block's
 coefficients differ by up to 0.33 of their standard error there, its curve not yet shrunk
 to its null space). On a curve in its null space the readings differ by at most 0.023 on
-the log scale (the mPFC cases). The working-model fixed point sits within about 0.01 (the
-first six cases) to 0.07 of the Laplace optimum in a log penalty, and every reading not
-in a null space within 0.034 of its standard error. A block whose score is flat toward
-the upper bound stops earlier: the deviance stops changing on that plateau before the log
-penalty reaches the bound, and twice (B6, size (b)) before the block's edf is within
-0.01 of its null space.
+the log scale (the mPFC cases). On these well-sampled cases the working-model fixed point
+sits within about 0.01 (the first six cases) to 0.07 of the Laplace optimum in a log
+penalty, and every reading not in a null space within 0.034 of its standard error. That
+holds for responses with many events informing each block, not for low counts (below). A
+block whose score is flat toward the upper bound stops earlier: the deviance stops
+changing on that plateau before the log penalty reaches the bound, and twice (B6, size
+(b)) before the block's edf is within 0.01 of its null space.
+
+**A measured limit: low-count responses** (synthetic; differences, not results; the
+review's experiment 4, rerun on the fixed fitter, `lowcount.py` in
+`.claude/research/2026-12-02-mpfc-series/fix-fitter/`, a scratch script). `_day(5,
+n_rows=3000, n_responses=8)` of `test_responses.py`, seven responses replaced by 1 to 40
+events at random rows, the eighth left with its 1,436 events; per-response choice. The
+largest difference over 300 rows in the smooth with a real effect (block 0's part of the
+linear predictor) between the interleaved answer alone and the exact optimum, in units of
+the exact fit's standard error:
+
+| events | 1 | 2 | 3 | 5 | 8 | 15 | 40 | 1,436 |
+|---|---|---|---|---|---|---|---|---|
+| against the answer with the finish | 0.70 | 0.56 | 0.77 | 0.16 | 0.14 | 0.009 | 0.13 | 0.001 |
+| against the nested search | 0.70 | 0.56 | 1.38 | 0.16 | 0.14 | 0.009 | 0.13 | 0.001 |
+
+Every response's iteration converged and reports `converged`; the log penalty of block 0
+differs by 0.26 at 40 events (2.41 against 2.15) and by 0.32 at 5. Below about 40 events
+in reach of a block, the answer alone can be several tenths of a standard error from the
+exact optimum (up to 0.77 here), and the 0.034 above does not apply; in the mPFC models a
+kernel is informed only by the events near rare task events and an own history by the
+cell's own spikes, so a block can be in this regime in a cell that fires thousands of
+times. With the finish the choice equals the nested search's on every response but the
+3-event one (log penalties off the null space within 3.4e-6, coefficients within 6e-8 of
+the largest): that response's score has two optima, and from mgcv's start the nested
+search stops in the worse one (score 19.108, every block at 20) while the iteration and
+the finish reach the better one (19.013), as `reml.select_penalties` does from its grid
+(`test_low_count_responses_return_finite_readings`). The per-response choice is a local
+search from mgcv's start with no grid, so "each response's choice equals
+`select_penalties` on it alone" holds where the score has one optimum.
 
 With the finish the answer equals the nested search's on every case: log penalties off
 the null space within 2e-7, coefficients within 2.3e-7 of the largest (1e-11 on the first
@@ -1119,6 +1179,15 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    mgcv's starting values computed for each response alone; held blocks are held for
    every response. Each response is fitted there; one without a
    finite maximum is set aside and fitted there (it enters no other response's choice).
+   mgcv's starting values (`initial.sp`, `responses._initial_penalties`) scale every
+   free block's penalty by 10 until the mean share `xx_j / (xx_j + s_j)` over the
+   penalized columns crosses 0.4. A held block is left out of that share (mgcv's rule has
+   no held block): its penalty does not scale, so its columns bounded the share away from
+   0.4 and the loops did not end (a block held at 20) or ran the scale to infinity and
+   every free block to the upper bound (a block held at -5). Each loop is also bounded
+   (`INITIAL_MAX_SCALINGS = 40` scalings, far past the 13 powers of 10 of the bounds);
+   with no held block the start is the one before (to `1e-13` relative,
+   `test_the_initial_start_without_a_held_block_is_unchanged`).
 2. With `search="interleaved"`, each response runs the interleaved iteration on its own:
    its own working-model step (the small-matrix kernel `vmap`-ed over the responses,
    nothing summed), its own step halving and its own convergence test. Each iteration is
@@ -1153,6 +1222,18 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    `finish=False` the exact search is not run: each response is fitted at its iteration's
    log penalties from its coefficients there, its score, covariance and edf made from
    `A` (no pass over the rows for the REML derivatives; `PerResponseFit.gradient` is NaN).
+   A response whose iteration stopped at its iteration limit or without progress is
+   fitted at the last log penalties its iteration reached, from its coefficients there,
+   and one whose iteration failed (a deviance or working score that is not finite, an `A`
+   that cannot be factored: the last log penalties are not a usable point) at its
+   reference from zero. Either is reported `converged = False`, its `reason` naming the
+   stop and where it was fitted: its fit is returned so that one response does not stop
+   the day, and is not an estimate (before 2026-12-02 such a response was fitted at its
+   reference with nothing in the fit to show it; the pooled choice raises
+   `PenaltySearchNotConverged` instead, since one stop there stops every response).
+   Under either search `converged` is True only where the search (or iteration) converged
+   and the final fit at the chosen log penalties has status `CONVERGED`; otherwise
+   `reason` names the fit's status.
 
 The result (`PerResponseFit`) has per response the log penalties, score, gradient,
 `at_boundary` and `in_null_space` per block, whether its search converged and why not,
@@ -1188,7 +1269,15 @@ alone runs no REML derivatives; a NaN start entry is the response's mgcv start;
 chunks of 2 against one chunk, and a response fitted alone against the same response in
 a batch, agree within 1e-9 in the log penalties and 1e-10 of the largest coefficient,
 with the same evaluations; one response's interleaved answer alone (refitted at its log
-penalties) equals `bam`'s as above. The mPFC mgcv fixture of each cell's own REML choice
+penalties) equals `bam`'s as above. The default path (`finish=False`) on five responses
+gives the same log penalties within 1e-10 and coefficients within 1e-10 of the largest
+whole, in chunks of 2 and each response alone, with an own block and with inactive rows and
+columns (`test_the_default_path_is_each_response_alone`); Bernoulli responses through both
+searches equal `select_penalties` on each alone, the answer alone within 0.05 off the null
+space and 0.25 of the standard errors (measured 0.03 and 0.17); low-count responses
+return finite readings (above); a response whose iteration stops is fitted where it
+stopped and reported not converged, the others bitwise unchanged; a final fit that does not
+converge is not `converged`. The mPFC mgcv fixture of each cell's own REML choice
 (`compare_mpfc_series_to_mgcv.py`, check 2) is compared through `fit_day`'s per-cell
 choice on the whole day (`test_mpfc_mgcv.py`).
 

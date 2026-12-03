@@ -26,10 +26,15 @@ upper bound is moved to the upper bound in one step instead of walked there
 With ``search="interleaved"`` each response first runs the interleaved
 iteration of :mod:`.interleaved` on its own (one working-model Newton step of
 its own log penalties per iteration, its own step control and convergence;
-one pass over the rows per iteration for the responses still iterating; the
-coefficients and the information stay on the device between the pass and the
-small-matrix kernel), then the search above from its answer. A response whose iteration stops
-without converging starts the search at its reference, with no warm start.
+one pass over the rows per iteration for the responses still iterating, a
+chunk at a time; a chunk's coefficients and information stay on the device
+from its pass to its small-matrix kernel, which runs on that chunk alone, so
+no ``(P, P)`` array of every response is held), then the search above from
+its answer. A response whose iteration stops without converging starts the
+search at its reference, with no warm start. Without the search
+(``finish=False``) such a response is fitted where its iteration stopped (at
+its reference after a failed iteration) and reported not converged: its fit
+is not an estimate (:class:`PerResponseFit`).
 
 The fits are in the penalties' eigenbasis, where every penalty is diagonal, so
 each response's penalty is ``diag(sum_j exp(rho_bj) d_j)`` (``d_j`` the
@@ -124,11 +129,24 @@ class PerResponseFit:
     """Each response's own log penalties, chosen by its own REML, and its fit
     there.
 
+    Only a response with ``converged[b]`` True has an estimate. For any other
+    response ``rho[b]`` and its fit (coefficients, covariance, edf, score) are
+    returned so that the call does not stop for one response, but they are
+    not the REML choice and a caller must not read them as an estimate: a
+    set-aside response is fitted at its reference; with ``finish=False`` a
+    response whose interleaved iteration stopped at its iteration limit or
+    without progress is fitted at the last log penalties its iteration
+    reached, and one whose iteration failed (a deviance or working score
+    that is not finite, an ``A`` that cannot be factored) at its reference;
+    a response whose final fit did not converge has that fit's status.
+    ``reason[b]`` says which.
+
     Attributes
     ----------
     rho : np.ndarray, shape (B, m)
         Each response's log penalties (held ones as given; a set-aside
-        response's at its reference).
+        response's at its reference; see above for a response that did not
+        converge).
     score : np.ndarray, shape (B,)
         Each response's Laplace REML score at its ``rho``; NaN for a fit that
         did not converge.
@@ -142,10 +160,13 @@ class PerResponseFit:
         dimension.
     held : np.ndarray of bool, shape (m,)
     converged : np.ndarray of bool, shape (B,)
-        True when the response's search stopped at a stationary point (False
-        for a set-aside response).
+        True when the response's search stopped at a stationary point (with
+        ``finish=False``: its interleaved iteration converged) and its fit at
+        ``rho[b]`` has status ``CONVERGED``; False for a set-aside response.
     reason : tuple of (str or None), length B
-        Why a search did not converge, or why a response was set aside.
+        Why a search or iteration did not converge (and where the response
+        was fitted then), why its final fit did not converge, or why it was
+        set aside; None for a converged response.
     n_evaluations : np.ndarray of int, shape (B,)
         The batched evaluations each response took part in until its search
         ended, the start included (0 for a set-aside response).
@@ -662,7 +683,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
     for the responses still iterating (a response that has stopped is in no
     later pass). Returns each response's stop (k,), iterations (k,), log
     penalties where it stopped (k, m) and coefficients (k, P)."""
-    m, P = len(o.blocks), o.n_columns
+    m = len(o.blocks)
     k = kept.size
     ranks = np.asarray(o.ranks, dtype=float)
     movable = np.zeros(m, dtype=bool)
@@ -680,9 +701,10 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
         del chunk
     rho = reference.astype(float).copy()
     step = np.zeros((k, m))
-    # each response's coefficients, the proposals and the information and
-    # score at the coefficients stay on the device between the pass and the
-    # small-matrix kernel; only values per response and block come to the host
+    # each response's coefficients and proposals stay on the device; the
+    # information and score of a chunk's responses stay there from its pass
+    # to its small-matrix kernel, one chunk at a time (no (k, P, P) array);
+    # only values per response and block come to the host
     beta = jnp.asarray(beta)
     proposed = beta
     stop = np.array([ITERATION_LIMIT_STOP] * k, dtype=object)
@@ -693,23 +715,21 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
     stalled = np.zeros(k, dtype=int)
     crit = np.full(k, np.nan)
     lo, hi = LOG_PENALTY_BOUNDS
-    H = jnp.zeros((k, P, P))
-    g = jnp.zeros((k, P))
     extra_all = o.inactive_columns(kept).astype(float)
 
     for iteration in range(1, control.max_iterations + 1):
         if not running.any():
             break
         s = np.exp(rho) @ o.units  # (k, P)
-        F = np.zeros(k)
-        # the positions (into kept) of the responses in this pass, by chunk
+        # the positions (into kept) of the responses in this pass, by chunk;
+        # each chunk's iteration is its responses' own, so a chunk is taken
+        # through the pass, the stopping rule and the step before the next
         cuts, size = _active_chunks(o, np.flatnonzero(running))
-        parts = []
         for c in cuts:
             chunk = o.chunk_of(kept[c], size)
             n = c.size
             filled = np.r_[c, np.repeat(c[:1], size - n)]
-            move = jnp.where(running[filled, None], proposed[filled], beta[filled])
+            pad = np.r_[np.arange(n), np.zeros(size - n, dtype=int)]  # into c
             out = _pass(
                 o.lik,
                 o.X,
@@ -721,73 +741,85 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
                 chunk.extra,
                 beta[filled],
                 loglik[filled],
-                move,
+                proposed[filled],
                 np.bool_(iteration > 1),
                 rows=o.rows,
             )
-            b_new, l_new, F_new, _, H_new, g_new = out
-            keep = running[c]
-            loglik[c] = np.where(keep, np.asarray(l_new)[:n], loglik[c])
-            F[c] = np.asarray(F_new)[:n]
-            parts.append((c, b_new[:n], H_new[:n], g_new[:n]))
             del chunk
-        # one scatter per iteration of the responses in the pass
-        c = np.concatenate([part[0] for part in parts])
-        keep = jnp.asarray(running[c])
-        b_new, H_new, g_new = (
-            jnp.concatenate([part[i] for part in parts]) for i in (1, 2, 3)
-        )
-        beta = beta.at[c].set(jnp.where(keep[:, None], b_new, beta[c]))
-        H = H.at[c].set(jnp.where(keep[:, None, None], H_new, H[c]))
-        g = g.at[c].set(jnp.where(keep[:, None], g_new, g[c]))
-        del parts, b_new, H_new, g_new
-        n_iter += running
-        deviance = 2.0 * (lsat + F)
-        bad = running & ~np.isfinite(deviance)
-        stop[bad], running = FAILED_STOP, running & ~bad
-        change = _relative_change(deviance, deviance_old)
-        deviance_old = np.where(running, deviance, deviance_old)
-        done, stuck, best, stalled = _stopped(
-            change, iteration, best, stalled, running, control
-        )
-        stop[done], running = CONVERGED_STOP, running & ~done
-        stop[stuck], running = NO_PROGRESS_STOP, running & ~stuck
-        if not running.any():
-            break
-        crit = np.where(np.isnan(crit), deviance, crit)
-        tol = np.abs(crit) * np.sqrt(np.finfo(float).eps)
-        trying = running.copy()
-        while True:
-            trial = np.clip(rho + step, lo, hi)
-            bw, *small = _working_each(
-                H, g, beta, extra_all, o.units, trial, ranks, o.masks
+            b_new, l_new, F_new, _, H, g = out
+            loglik[c] = np.asarray(l_new)[:n]
+            beta = beta.at[c].set(b_new[:n])
+            n_iter[c] += 1
+            run = np.ones(n, dtype=bool)
+            deviance = 2.0 * (lsat[c] + np.asarray(F_new)[:n])
+            bad = ~np.isfinite(deviance)
+            stop[c[bad]], run = FAILED_STOP, run & ~bad
+            change = _relative_change(deviance, deviance_old[c])
+            deviance_old[c] = np.where(run, deviance, deviance_old[c])
+            done, stuck, best[c], stalled[c] = _stopped(
+                change, iteration, best[c], stalled[c], run, control
             )
-            ok, score, grad, hess, log_det, edf = jax.device_get(small)
-            failed = trying & (
-                ~ok.astype(bool)
-                | ~np.isfinite(score)
-                | ~np.all(np.isfinite(grad), axis=1)
+            stop[c[done]], run = CONVERGED_STOP, run & ~done
+            stop[c[stuck]], run = NO_PROGRESS_STOP, run & ~stuck
+            if not run.any():
+                running[c] = run
+                continue
+            crit_c = np.where(np.isnan(crit[c]), deviance, crit[c])
+            tol = np.abs(crit_c) * np.sqrt(np.finfo(float).eps)
+            rho_c, step_c = rho[c], step[c]
+            trying = run.copy()
+            while True:
+                trial = np.clip(rho_c + step_c, lo, hi)
+                bw, *small = _working_each(
+                    H,
+                    g,
+                    beta[filled],
+                    extra_all[filled],
+                    o.units,
+                    trial[pad],
+                    ranks,
+                    o.masks,
+                )
+                ok, score, grad, hess, log_det, edf = (
+                    np.asarray(x)[:n] for x in jax.device_get(small)
+                )
+                failed = trying & (
+                    ~ok.astype(bool)
+                    | ~np.isfinite(score)
+                    | ~np.all(np.isfinite(grad), axis=1)
+                )
+                stop[c[failed]], run, trying = (
+                    FAILED_STOP,
+                    run & ~failed,
+                    trying & ~failed,
+                )
+                halve = trying & _to_halve(grad, step_c, deviance)
+                if not halve.any():
+                    break
+                step_c = np.where(halve[:, None], 0.5 * step_c, step_c)
+                trying = halve
+            del H, g
+            rho_c = np.where(run[:, None], trial, rho_c)
+            proposed = proposed.at[c].set(
+                jnp.where(jnp.asarray(run)[:, None], bw[:n], proposed[c])
             )
-            stop[failed], running, trying = (
-                FAILED_STOP,
-                running & ~failed,
-                trying & ~failed,
+            crit[c] = np.where(
+                run, 0.5 * (deviance + log_det - _log_pdets(o, rho_c)), crit_c
             )
-            halve = trying & _to_halve(grad, step, deviance)
-            if not halve.any():
-                break
-            step = np.where(halve[:, None], 0.5 * step, step)
-            trying = halve
-        rho = np.where(running[:, None], trial, rho)
-        proposed = jnp.where(jnp.asarray(running)[:, None], bw, proposed)
-        crit = np.where(running, 0.5 * (deviance + log_det - _log_pdets(o, rho)), crit)
-        in_null = (edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL
-        new_step = np.asarray(
-            _steps_each(
-                grad, hess, tol, rho, movable[None] & ~in_null, control.max_step
-            )
-        )
-        step = np.where(running[:, None], new_step, step)
+            in_null = (edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL
+            new_step = np.asarray(
+                _steps_each(
+                    grad[pad],
+                    hess[pad],
+                    tol[pad],
+                    rho_c[pad],
+                    (movable[None] & ~in_null)[pad],
+                    control.max_step,
+                )
+            )[:n]
+            rho[c] = rho_c
+            step[c] = np.where(run[:, None], new_step, step_c)
+            running[c] = run
     return stop, n_iter, rho, np.asarray(beta)
 
 
@@ -809,11 +841,13 @@ def select_per_response(
     log penalties (shape ``(m,)``) or one per response (shape ``(B, m)``), in
     which a NaN entry is that response's mgcv starting value for the block.
     With ``search="interleaved"`` and not ``finish``, each response is fitted
-    at the log penalties where its iteration converged, from its
-    coefficients there, with its score, covariance and edf from ``A`` (no
-    pass over the rows for the REML derivatives: ``gradient`` is NaN), and
-    its search is not run (``converged`` is the iteration's convergence,
-    ``n_steps`` 0)."""
+    at the log penalties where its iteration stopped, from its coefficients
+    there (at its reference, from zero, after a failed iteration), with its
+    score, covariance and edf from ``A`` (no pass over the rows for the REML
+    derivatives: ``gradient`` is NaN), and its search is not run
+    (``n_steps`` 0). ``converged`` is True only where the iteration converged
+    and the fit converged; :class:`PerResponseFit` says what the others
+    hold."""
     B, m = o.n_responses, len(o.blocks)
     if isinstance(start, str):
         reference = _initial_each(o, held)
@@ -836,8 +870,11 @@ def select_per_response(
             o, kept, rho0, free, fits, control
         )
         converged_it = stop == CONVERGED_STOP
-        rho0 = np.where(converged_it[:, None], rho_it, rho0)
-        starts = np.where(converged_it[:, None], beta_it, 0.0)
+        # the answer alone keeps where an iteration stopped by its limit or
+        # without progress; the search restarts it at its reference
+        taken = converged_it if finish else stop != FAILED_STOP
+        rho0 = np.where(taken[:, None], rho_it, rho0)
+        starts = np.where(taken[:, None], beta_it, 0.0)
         stops = np.full(B, "set aside", dtype=object)
         stops[kept] = stop
         iterations = np.zeros(B, dtype=int)
@@ -850,7 +887,13 @@ def select_per_response(
         rho_f = rho0[:, free]
         mode = np.where(converged_it, _DONE, _FAILED)
         reason_kept = [
-            None if c else f"its interleaved iteration stopped: {s_}"
+            None
+            if c
+            else f"its interleaved iteration stopped: {s_}; fitted at its "
+            "reference log penalties, not an estimate"
+            if s_ == FAILED_STOP
+            else f"its interleaved iteration stopped: {s_}; fitted at the last "
+            "log penalties it reached, not an estimate"
             for c, s_ in zip(converged_it, stop, strict=True)
         ]
         n_steps_kept = np.zeros(kept.size, dtype=int)
@@ -888,11 +931,17 @@ def select_per_response(
     gradient[kept[:, None], free[None, :]] = gradient_kept
     held_mask = np.ones(m, dtype=bool)
     held_mask[free] = False
+    # converged: the search (or the iteration) converged AND the final fit
+    fit_converged = np.array([score.fit.converged for score in current], dtype=bool)
     converged = np.zeros(B, dtype=bool)
-    converged[kept] = mode == _DONE
+    converged[kept] = (mode == _DONE) & fit_converged
     reason: list[str | None] = [None] * B
     for i, b in enumerate(kept.tolist()):
         reason[b] = reason_kept[i]
+        if reason[b] is None and not fit_converged[i]:
+            reason[b] = (
+                f"its fit at the chosen log penalties ended: {current[i].fit.status}"
+            )
     for b in set_aside.tolist():
         reason[b] = "no finite maximum at its reference log penalties: set aside"
     n_evaluations = np.zeros(B, dtype=int)

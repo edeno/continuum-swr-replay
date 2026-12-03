@@ -35,11 +35,21 @@ score is the Laplace one); the profiled Gaussian and the grouped softmax are
 refused.
 
 **Peak memory on the device** (float64, 8 bytes; ``n`` the padded rows, ``c``
-the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks):
+the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks,
+``B`` the responses of the call):
 
-    8 [n p + c n (2 q + 9) + 4 c r P + c m^2 P^2] + K bytes
+    8 [n p + c n (2 q + 9) + 4 c r P + c (m^2 + 8) P^2 + 3 B P] + K bytes
 
-(``_Responses.working_bytes`` and ``K``): ``n p`` the shared design;
+(``_Responses.working_bytes`` and ``K``). It covers the arrays of the fits,
+the nested searches (pooled and per response) and the per-response
+interleaved iteration, so the default path of the mPFC models (per
+response, interleaved, no finish): the start values put ``X``'s squares on
+the device a row chunk at a time and sum the own blocks' weighted Gram over
+row-chunk slices (both inside ``4 c r P``), and the per-response
+iteration holds the ``(P, P)`` information of one chunk of responses at a
+time, its small-matrix kernel run chunk by chunk. Not covered: the pooled
+interleaved iteration keeps every chunk's information until its pooled step
+(``8 B P^2`` more). ``n p`` the shared design;
 ``c n (q + 1)`` the chunk fitted (its responses and own blocks, padded and
 rotated, stacked from each response's part); ``c n q`` the own blocks as
 ``own_block`` gives them, held while their parts are made, or the parts of a
@@ -50,13 +60,19 @@ eight per-row arrays of a chunk (the response, its linear predictor, the
 step's movement of it, the line search's trial and its accepted value, and
 the kernels' temporaries); ``c r P`` each copy of a row chunk's design
 (``[X | Z_b]`` for the ``c`` responses, the weighted copy of the Gram, the
-design times the covariance in the REML traces); ``c m^2 P^2`` the REML
-derivatives' ``m`` matrices of size ``P^2`` and their products; ``8 c n``
-more for a chunk with an inactive row or column (:class:`Inactive`: each
-response's row weights). ``K`` is the responses' parts kept on the device
-beside the chunk fitted, ``8 n (q + 1)`` bytes per response, at most
-``KeptChunks.device_bytes``: by default a quarter of the device's limit, and
-no more than the limit leaves beside the bracket less a tenth of it. A call
+design times the covariance in the REML traces, a row chunk of ``X``'s
+squares for the start values); ``c m^2 P^2`` the REML derivatives' ``m``
+matrices of size ``P^2`` and their products; ``8 c P^2`` the chunk's
+information ``H``, ``A``, its factor, its inverse and the products of the
+interleaved small-matrix kernel; ``3 B P`` each response's coefficients,
+proposals and their scatter copy in the per-response interleaved iteration;
+``8 c n`` more for a call with an inactive row or column (:class:`Inactive`:
+each response's row weights). Not counted: ``own_block``'s own temporaries,
+and what XLA's allocator holds beyond the arrays. ``K`` is the responses'
+parts kept on the device beside the chunk fitted, ``8 n (q + 1)`` bytes per
+response, at most ``KeptChunks.device_bytes``: by default a quarter of the
+device's limit, and no more than the limit leaves beside the bracket less a
+tenth of it. A call
 that names no ``response_chunk`` takes the largest power of two whose bracket
 leaves that quarter and that tenth free; a call whose bracket alone exceeds
 nine tenths of the device's limit (a ``response_chunk`` the caller named, or
@@ -219,7 +235,15 @@ class KeptChunks:
 
 def device_limit() -> float | None:
     """The bytes the device's allocator may take (``memory_stats``'s
-    ``bytes_limit``); None on a device that reports none (a CPU)."""
+    ``bytes_limit``); None on a device that reports none (a CPU).
+
+    This is the allocator's limit of this process, not the memory free on
+    the card: on a card shared with another process (allowed with
+    preallocation off), the other process's memory is not subtracted, so the
+    automatic chunk and the kept parts' budget can exceed what is free and
+    the call can then run out of device memory. Name ``response_chunk`` and
+    ``KeptChunks.device_bytes`` on a shared card.
+    """
     stats = jax.devices()[0].memory_stats() or {}
     limit = stats.get("bytes_limit")
     return float(limit) if limit else None
@@ -806,6 +830,14 @@ def _check_family(lik: Likelihood) -> None:
         )
 
 
+def _finite_each(Z: Any) -> np.ndarray:
+    """Whether each response's own block (``Z`` of shape ``(k, n, q)``) is
+    finite, shape ``(k,)``: one response at a time, so that the booleans of
+    the test are ``(n, q)``, not ``(k, n, q)`` (XLA does not fuse the test
+    into its reduction on the CPU: measured)."""
+    return np.array([bool(jnp.all(jnp.isfinite(z))) for z in Z])
+
+
 @partial(jax.jit, static_argnames=("n_pad",))
 def _own_one(z: Any, Q: Any, n_pad: int) -> Any:
     """One response's own block ``z`` (shape ``(n, q)``) rotated by ``Q``
@@ -1006,6 +1038,7 @@ class _Responses:
             self.units[j, block.columns] = np.diag(block.S)
         self.checks: dict[int, _Check] = {}
         self.responses_checked: set[int] = set()
+        self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
         limit = device_limit()
         if response_chunk is None and limit is not None:
             fits = self.largest_chunk(limit, KEEP_DEVICE_SHARE)
@@ -1031,7 +1064,6 @@ class _Responses:
             )
         self.kept: dict[int, tuple[Any, Any]] = {}
         self.kept_bytes = (0, 0)
-        self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
         self.row_group = None
         if self.inactive is not None:
             group = np.zeros(self.n_pad, dtype=np.int64)
@@ -1041,16 +1073,19 @@ class _Responses:
     def working_bytes(self, chunk: int | None = None) -> float:
         """The device's peak for fits ``chunk`` responses at a time (this
         call's ``response_chunk`` when None), without the parts kept beside
-        the chunk fitted (the module docstring's formula, ``K`` aside)."""
+        the chunk fitted (the module docstring's formula, ``K`` aside, and
+        what it covers)."""
         c = self.chunk if chunk is None else chunk
         n, n_pad, p, q, P = self.n_rows, self.n_pad, self.p, self.q, self.n_columns
-        m, r = len(self.blocks), self.rows
+        m, r, B = len(self.blocks), self.rows, self.n_responses
+        per_row = q + 9 + (self.inactive is not None)
         return 8.0 * (
             n_pad * p
-            + c * n_pad * (q + 9)
+            + c * n_pad * per_row
             + c * n * q
             + 4 * c * r * P
-            + c * m * m * P * P
+            + c * (m * m + 8) * P * P
+            + 3 * B * P
         )
 
     def largest_chunk(self, limit: float, kept_share: float = 0.0) -> int:
@@ -1123,7 +1158,7 @@ class _Responses:
                 f"expected {(k, n, q)}"
             )
         Z = jnp.asarray(Z, dtype=jnp.float64)
-        finite = np.asarray(jnp.all(jnp.isfinite(Z), axis=(1, 2)))
+        finite = np.asarray(_finite_each(Z))
         if not finite.all():
             raise ValueError(
                 f"own block not finite for responses {indices[~finite].tolist()}"
@@ -1710,24 +1745,42 @@ PER_RESPONSE_CHOICE = "per_response"
 #: mgcv's target of the mean ``xx / (xx + s)`` over the penalized columns
 #: (``initial.sp``).
 INITIAL_SHARE = 0.4
+#: The most scalings by 10 of the free blocks' starting penalties in each
+#: direction (``initial.sp``'s two loops have no bound). Over the free blocks'
+#: columns the share falls from 1 to 0 as the scale grows, so the loops end
+#: long before this; were it reached, the scale stays at ``10^40`` (or
+#: ``10^-40``) and the free blocks start at their penalties at that scale,
+#: clipped to ``LOG_PENALTY_BOUNDS`` (whose width is 13 powers of 10).
+INITIAL_MAX_SCALINGS = 40
 
 
 def _weighted_diagonals(o: _Responses) -> np.ndarray:
     """Each response's diagonal of ``D_b' W_b D_b``, ``D_b = [X | Z_b]`` as
     given (not rotated), ``W_b`` its weights at its intercept-only fit
     (:func:`_intercept_weights`), shape ``(B, P)``; made on the device a
-    chunk at a time."""
-    B, n = o.n_responses, o.n_rows
-    X2 = jax.device_put(o.X_given**2)
+    chunk of responses at a time, its sums over the rows a row chunk at a
+    time: ``X``'s squares go to the device ``r`` rows at a time (no second
+    copy of the design), and the own blocks' weighted Gram is summed over
+    ``(c, r, q)`` slices (no weighted copy of the chunk's own blocks)."""
+    B, n, r = o.n_responses, o.n_rows, o.rows
     out = np.zeros((B, o.n_columns))
     groups, size = o.chunks(np.arange(B))
     for group in groups:
         chunk = o.chunk_of(group, size)
         w = _intercept_weights(o.lik, chunk.Y, o.aux_device, chunk.row_weight)
         k = group.size
-        out[group, : o.p] = np.asarray(w[:, :n] @ X2)[:k]
+        shared = jnp.zeros((size, o.p))
+        for start in range(0, n, r):
+            squares = jax.device_put(o.X_given[start : start + r] ** 2)
+            shared = shared + w[:, start : start + squares.shape[0]] @ squares
+        out[group, : o.p] = np.asarray(shared)[:k]
         if o.q:
-            gram = jnp.einsum("cnq,cn,cnr->cqr", chunk.Z, w, chunk.Z)
+            # in row chunks: no weighted copy of the chunk's own blocks
+            gram = jnp.zeros((size, o.q, o.q))
+            for start in range(0, n, r):
+                z = chunk.Z[:, start : start + r]
+                weighted = w[:, start : start + z.shape[1]]
+                gram = gram + jnp.einsum("cnq,cn,cnr->cqr", z, weighted, z)
             if o.Q_own is not None:  # back from the eigenbasis: diag(Q G Q')
                 own = jnp.einsum("qa,cab,qb->cq", o.Q_own, gram, o.Q_own)
             else:
@@ -1741,7 +1794,10 @@ def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
     """Each response's working weights at its intercept-only fit on its rows
     of weight above zero, 0 elsewhere, shape ``(c, n_pad)``: the Poisson's
     mean ``exp(aux) sum(y) / sum(exp(aux))``, the Bernoulli's ``p (1 - p)``
-    with ``p`` the mean of ``y``."""
+    with ``p`` the mean of ``y``.
+
+    These are not mgcv's weights (:func:`_initial_penalties` says how they
+    differ)."""
     W = jnp.broadcast_to(weight, Y.shape)
     if isinstance(lik, Poisson):
         exposure = W * jnp.exp(aux)[None, :]
@@ -1752,21 +1808,45 @@ def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
 
 
 def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
-    """mgcv's starting log penalties (``initial.sp``, as ``initial.spg``
-    calls it on the weighted design), pooled over the responses.
+    """mgcv's starting log penalties (``initial.sp``'s rule on the diagonal
+    of a weighted Gram), pooled over the responses, at weights that differ
+    from mgcv's (below).
 
     With ``xx_j`` the mean over the responses of the diagonal of
     ``D_b' W_b D_b`` (``D_b = [X | Z_b]`` as given, ``W_b`` the working
     weights of response ``b``'s intercept-only fit), block ``i``'s penalty is
     ``mean(xx_j) / mean(S_i,jj)`` over its penalized columns (those whose row,
     column and diagonal of ``|S_i|`` exceed ``eps^0.8 max|S_i|``); then every
-    free block's penalty is multiplied by 10 while the mean over the
-    penalized columns of ``xx_j / (xx_j + s_j)`` (``s_j`` the summed
-    ``penalty S_i,jj``) is above :data:`INITIAL_SHARE`, and divided by 10
-    while it is below. A held block keeps its penalty ``exp(held)``. Our
+    free block's penalty is multiplied by 10 while the mean over the free
+    blocks' penalized columns of ``xx_j / (xx_j + s_j)`` (``s_j`` the free
+    blocks' summed ``penalty S_i,jj``) is above :data:`INITIAL_SHARE`, and
+    divided by 10 while it is below, each at most
+    :data:`INITIAL_MAX_SCALINGS` times. A held block keeps its penalty
+    ``exp(held)`` and is left out of that share, even on columns it shares
+    with a free block: its penalty does not scale, so its columns would bound
+    the share away from 0 or 1 and the loops might not end. With no held
+    block this is ``initial.sp``'s rule. Our
     penalty ``exp(rho) S`` and mgcv's ``sp S`` enter the Hessian alike
     (``X'WX + exp(rho) S`` against ``2 (X'WX + sp S)``), so ``rho = log(sp)``,
     clipped to ``LOG_PENALTY_BOUNDS``.
+
+    The weights differ from mgcv's. mgcv weights the design at ``mustart``,
+    the means ``family$initialize`` sets row by row (``initial.spg`` for
+    ``gam``; ``bgam.fitd``'s first iteration, whose ``X'WX`` it gives to
+    ``initial.sp`` with ``XX = TRUE``, for ``bam``): ``w_i = mu_i`` at
+    ``mu_i = y_i + 0.1`` for the Poisson (log link; the offset is not used),
+    and ``w_i = mu_i (1 - mu_i)`` at ``mu_i = (y_i + 0.5) / 2``, that is
+    ``0.1875`` on every row, for the Bernoulli. Here the weights are those of
+    each response's intercept-only fit (:func:`_intercept_weights`): for the
+    Poisson ``exp(offset_i)`` times the response's mean rate on every row,
+    not ``y_i + 0.1`` (weight on the rows with events), and for the
+    Bernoulli ``p (1 - p)`` with ``p`` the response's mean, not ``0.1875``.
+    Only the start differs: the fixed point of the interleaved iteration and
+    the REML optimum are the same where they are unique, but a block whose
+    score is flat toward a bound stops at a value that depends on the start,
+    and a score with two optima can end in either. Matching mgcv would be a
+    change of these weights alone; it is not made because it would move
+    every start of the default path.
 
     Returns
     -------
@@ -1782,9 +1862,12 @@ def _initial_from_diagonal(
     of the weighted Gram it is given."""
     m, P = len(o.blocks), o.n_columns
     sp = np.zeros(m)
-    s_fixed, s_free = np.zeros(P), np.zeros(P)
+    s_free = np.zeros(P)
     penalized = np.zeros(P, dtype=bool)
     for i, block in enumerate(o.blocks):
+        if i in held:
+            sp[i] = np.exp(held[i])
+            continue
         S = np.abs(block.S)
         threshold = np.finfo(float).eps ** 0.8 * S.max()
         ind = (S.mean(axis=1) > threshold) & (S.mean(axis=0) > threshold)
@@ -1792,27 +1875,28 @@ def _initial_from_diagonal(
         diagonal = np.diag(block.S)
         columns = block.columns
         penalized[columns] |= ind
-        if i in held:
-            sp[i] = np.exp(held[i])
-            s_fixed[columns] += sp[i] * diagonal
-            continue
         size_s = np.mean(diagonal[ind])
         if not size_s > 0:
             raise ValueError(f"block {i}: its penalty's diagonal is not positive")
         sp[i] = np.mean(xx[columns][ind]) / size_s
         s_free[columns] += sp[i] * diagonal
-    use = (s_fixed + s_free > 0) & penalized & (xx > 0)
+    # the free blocks' penalized columns only: a held block's penalty does not
+    # scale, so its columns would bound the share away from 0 or 1
+    use = (s_free > 0) & penalized & (xx > 0)
     free = np.array([i not in held for i in range(m)])
     scale = 1.0
 
     def share(scale: float) -> float:
-        ss = s_fixed[use] + scale * s_free[use]
-        return float(np.mean(xx[use] / (xx[use] + ss)))
+        return float(np.mean(xx[use] / (xx[use] + scale * s_free[use])))
 
-    if use.any() and free.any():
-        while share(scale) > INITIAL_SHARE:
+    if use.any():
+        for _ in range(INITIAL_MAX_SCALINGS):
+            if not share(scale) > INITIAL_SHARE:
+                break
             scale *= 10.0
-        while share(scale) < INITIAL_SHARE:
+        for _ in range(INITIAL_MAX_SCALINGS):
+            if not share(scale) < INITIAL_SHARE:
+                break
             scale /= 10.0
     sp[free] *= scale
     lo, hi = LOG_PENALTY_BOUNDS

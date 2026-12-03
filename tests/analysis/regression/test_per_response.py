@@ -12,7 +12,7 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.constants import NULL_SPACE_EDF_TOL
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
-from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli, Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED, NO_FINITE_MAXIMUM
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
@@ -43,10 +43,11 @@ from tests.analysis.regression.test_responses import (
 SEARCHES = ("nested", "interleaved")
 
 
-def _alone(D, y, offset, blocks, **kwargs):
-    """``reml.select_penalties`` on one data set, and its blocks."""
+def _alone(D, y, offset, blocks, lik=None, **kwargs):
+    """``reml.select_penalties`` on one data set (the Poisson unless ``lik``),
+    and its blocks."""
     return select_penalties(
-        Poisson(), [SessionData(D, y, offset, **kwargs)], blocks
+        lik or Poisson(), [SessionData(D, y, offset, **kwargs)], blocks
     ), blocks
 
 
@@ -242,6 +243,34 @@ def test_a_start_per_response_and_a_held_block():
         np.testing.assert_allclose(ours.rho[b][off], theirs.rho[off], atol=1e-6)
 
 
+@pytest.mark.parametrize("value", [20.0, -5.0])
+def test_held_blocks_with_mgcvs_start_on_the_default_path(value):
+    """Both shared curves held (at 20, where they dominate the penalized
+    columns, or at -5) and mgcv's start for the own block: the default path
+    returns (it hung at 20 while the held columns were in the start's share),
+    the held blocks at their values and the own block's start inside the
+    bounds."""
+    X, Y, offset, blocks, Z = _day(3)
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        held={0: value, 1: value},
+        choice=PER_RESPONSE_CHOICE,
+        search="interleaved",
+        finish=False,
+    )
+    np.testing.assert_array_equal(ours.rho[:, :2], value)
+    assert np.all(
+        (ours.reference_rho[:, 2] > -10.0) & (ours.reference_rho[:, 2] < 20.0)
+    )
+    assert np.isfinite(ours.rho).all()
+
+
 def test_a_start_of_the_wrong_shape_is_refused():
     X, Y, offset, blocks, _ = _day(4, own=False)
     with pytest.raises(ValueError, match="one per response"):
@@ -395,6 +424,122 @@ def test_the_interleaved_answer_alone_runs_no_reml_derivatives(monkeypatch):
     assert np.isfinite(ours.responses.covariance).all()
 
 
+def _default_path(X, Y, offset, blocks, Z, **kwargs):
+    """The default path (each response's own choice, the interleaved
+    iteration, no finish)."""
+    return select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        choice=PER_RESPONSE_CHOICE,
+        search="interleaved",
+        finish=False,
+        **kwargs,
+    )
+
+
+def test_a_response_whose_iteration_stops_is_fitted_where_it_stopped(monkeypatch):
+    """With nine iterations at most, response 3 stops at the iteration limit
+    and the others converge. Response 3 is fitted at the last log penalties
+    its iteration reached (not at its reference, as before), from its
+    coefficients there, and is reported not converged with the iteration's
+    stop; the other responses are bitwise those of the call in which
+    response 3 converges (the default limit), and those of the call without
+    response 3 within rounding."""
+    from continuum_swr_replay.analysis.regression import per_response
+    from continuum_swr_replay.analysis.regression.per_response import (
+        fit_each_response,
+    )
+
+    X, Y, offset, blocks, Z = _day(5)
+    reached = {}
+    iterate = per_response._interleaved_each
+
+    def recorded(o, kept, *args):
+        out = iterate(o, kept, *args)
+        if o.n_responses == Y.shape[0]:
+            reached.update(zip(kept.tolist(), out[2], strict=True))
+        return out
+
+    monkeypatch.setattr(per_response, "_interleaved_each", recorded)
+    control = InterleavedControl(max_iterations=9)
+    short = _default_path(X, Y, offset, blocks, Z, control=control)
+    stop = short.interleaved.stop
+    assert stop[3] == "iteration limit"
+    assert all(stop[b] == "converged" for b in (0, 1, 2, 4))
+    assert not short.converged[3]
+    assert "iteration limit" in short.reason[3]
+    assert "not an estimate" in short.reason[3]
+    np.testing.assert_array_equal(short.rho[3], reached[3])
+    assert np.max(np.abs(short.rho[3] - short.reference_rho[3])) > 0.5
+    # its fit is the fit at those log penalties
+    at = fit_each_response(
+        Poisson(),
+        X,
+        Y[3:4],
+        offset,
+        blocks,
+        short.rho[3:4],
+        own_block=_own(Z[3:4]),
+        n_own=N_OWN,
+    )
+    assert short.responses.fits[3].status == at.fits[0].status == CONVERGED
+    scale = np.max(np.abs(at.beta[0]))
+    np.testing.assert_allclose(
+        short.responses.beta[3], at.beta[0], rtol=0, atol=1e-8 * scale
+    )
+    # the others: converged, and unchanged by response 3
+    others = np.array([0, 1, 2, 4])
+    assert short.converged[others].all()
+    assert all(short.reason[b] is None for b in others)
+    full = _default_path(X, Y, offset, blocks, Z)
+    assert full.converged.all()
+    np.testing.assert_array_equal(short.rho[others], full.rho[others])
+    np.testing.assert_array_equal(
+        short.responses.beta[others], full.responses.beta[others]
+    )
+    np.testing.assert_array_equal(short.score[others], full.score[others])
+    np.testing.assert_array_equal(
+        short.responses.covariance[others], full.responses.covariance[others]
+    )
+    without = _default_path(X, Y[others], offset, blocks, Z[others], control=control)
+    np.testing.assert_allclose(short.rho[others], without.rho, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(
+        short.responses.beta[others], without.responses.beta, rtol=0, atol=1e-10 * scale
+    )
+
+
+def test_a_final_fit_that_does_not_converge_is_not_converged(monkeypatch):
+    """Every iteration converges, but the fit at the iteration's log
+    penalties stops at Newton's step limit (one step from zero, forced
+    here): ``converged`` is False and the reason names the fit's status."""
+    from continuum_swr_replay.analysis.regression import newton, per_response
+
+    X, Y, offset, blocks, Z = _day(3)
+    fit_each = per_response._fit_each
+
+    def one_step(o, indices, rho, starts, summaries=False):
+        if not summaries:
+            return fit_each(o, indices, rho, starts, summaries)
+        with monkeypatch.context() as patch:
+            patch.setattr(newton, "NEWTON_MAX_STEPS", 1)
+            return fit_each(o, indices, rho, None, summaries)
+
+    monkeypatch.setattr(per_response, "_fit_each", one_step)
+    ours = _default_path(X, Y, offset, blocks, Z)
+    assert set(ours.interleaved.stop) == {"converged"}
+    assert not ours.converged.any()
+    for b in range(Y.shape[0]):
+        status = ours.responses.fits[b].status
+        assert status != CONVERGED
+        assert status in ours.reason[b]
+    assert np.isnan(ours.score).all()
+
+
 #: The flat response's coefficients and every response's evaluations when its
 #: block is walked to the upper bound by Newton steps instead of moved there
 #: at once. Recorded on 2026-12-02 from the fitter at commit 1af1d0629 with
@@ -535,4 +680,212 @@ def test_each_response_fitted_at_its_own_given_penalties():
             np.nan_to_num(ref),
             rtol=1e-6,
             atol=1e-8 * np.nanmax(np.abs(ref)),
+        )
+
+
+def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeypatch):
+    """On the default path no array of the start values or of the
+    interleaved iteration grows with the number of responses beyond the
+    chunk: the start values' squared design goes to the device a row chunk at
+    a time (not as a second copy of the design), their own blocks' weighted
+    Gram is summed over row-chunk slices (not over a weighted copy of the
+    chunk's own blocks: it ran out of memory on an A100 at 1,078,121 rows,
+    128 responses a chunk, q = 9), and the small-matrix kernel
+    takes the (P, P) information of one chunk of responses at a time (not of
+    every response at once). Five responses in chunks of 2, rows in chunks of
+    256."""
+    import jax
+    import jax.numpy as jnp
+
+    from continuum_swr_replay.analysis.regression import per_response
+
+    X, Y, offset, blocks, Z = _day(5, n_rows=1100)
+    p, row_chunk = X.shape[1], 256
+    put_shapes, kernel_batches = [], []
+    in_start = [False]
+    put = jax.device_put
+
+    def recorded_put(x, *args, **kwargs):
+        if in_start[0]:
+            put_shapes.extend(np.shape(leaf) for leaf in jax.tree_util.tree_leaves(x))
+        return put(x, *args, **kwargs)
+
+    diagonals = per_response._weighted_diagonals
+
+    def recorded_diagonals(o):
+        in_start[0] = True
+        try:
+            return diagonals(o)
+        finally:
+            in_start[0] = False
+
+    kernel = per_response._working_each
+
+    def recorded_kernel(H, *args):
+        kernel_batches.append(H.shape[0])
+        return kernel(H, *args)
+
+    einsum = jnp.einsum
+    einsum_rows = []
+
+    def recorded_einsum(spec, *operands, **kwargs):
+        if in_start[0]:
+            einsum_rows.extend(np.shape(x)[1] for x in operands if np.ndim(x) == 3)
+        return einsum(spec, *operands, **kwargs)
+
+    monkeypatch.setattr(jax, "device_put", recorded_put)
+    monkeypatch.setattr(jnp, "einsum", recorded_einsum)
+    monkeypatch.setattr(per_response, "_weighted_diagonals", recorded_diagonals)
+    monkeypatch.setattr(per_response, "_working_each", recorded_kernel)
+    ours = _default_path(X, Y, offset, blocks, Z, response_chunk=2, row_chunk=row_chunk)
+    assert ours.converged.all()
+    design_shaped = [s for s in put_shapes if len(s) == 2 and s[1] == p]
+    assert design_shaped, "the start values put no part of the design"
+    assert max(s[0] for s in design_shaped) <= row_chunk
+    # the own blocks' weighted Gram over (c, r, q) slices, not (c, n, q)
+    assert einsum_rows and max(einsum_rows) <= row_chunk
+    assert kernel_batches and max(kernel_batches) <= 2
+
+
+def _default_path_case(name):
+    """A day with an own block (``_day(5)``), or one with an own block and a
+    response with inactive rows and columns (``_two_epochs(19)``); returns
+    the data and a function giving the keywords of a subset of responses."""
+    if name == "own block":
+        X, Y, offset, blocks, Z = _day(5)
+        return X, Y, offset, blocks, Z, lambda idx: {}
+    X, Y, offset, blocks, Z, epoch = _two_epochs(19)
+    full = _silent_in_epoch_1(Y.shape[0], epoch, X.shape[1])
+
+    def inactive(idx):
+        return {
+            "inactive": type(full)(full.row_group, full.rows[idx], full.columns[idx])
+        }
+
+    return X, Y, offset, blocks, Z, inactive
+
+
+@pytest.mark.parametrize("name", ["own block", "inactive rows and columns"])
+def test_the_default_path_is_each_response_alone(name):
+    """The default path (per response, interleaved, no finish) on five
+    responses: the whole call, the call in chunks of 2, and each response
+    fitted alone give the same log penalties within 1e-10 and coefficients
+    within 1e-10 of the largest (the review's experiment 2)."""
+    X, Y, offset, blocks, Z, extra = _default_path_case(name)
+    B = Y.shape[0]
+    every = np.arange(B)
+    whole = _default_path(X, Y, offset, blocks, Z, **extra(every))
+    chunked = _default_path(X, Y, offset, blocks, Z, response_chunk=2, **extra(every))
+    assert whole.converged.all()
+    scale = np.nanmax(np.abs(whole.responses.beta))
+
+    def same(rho, beta, b):
+        np.testing.assert_allclose(rho, whole.rho[b], rtol=0, atol=1e-10)
+        np.testing.assert_array_equal(np.isnan(beta), np.isnan(whole.responses.beta[b]))
+        np.testing.assert_allclose(
+            np.nan_to_num(beta),
+            np.nan_to_num(whole.responses.beta[b]),
+            rtol=0,
+            atol=1e-10 * scale,
+        )
+
+    same(chunked.rho, chunked.responses.beta, every)
+    for b in range(B):
+        idx = np.array([b])
+        alone = _default_path(X, Y[idx], offset, blocks, Z[idx], **extra(idx))
+        assert alone.converged[0]
+        same(alone.rho[0], alone.responses.beta[0], b)
+
+
+def test_the_bernoulli_through_each_responses_searches():
+    """Bernoulli responses with an own block, in chunks of 2: each response's
+    choice by the nested search and by the interleaved search with the finish
+    is ``reml.select_penalties`` on it alone (log penalties within 1e-6 off
+    the null space, the same null-space state, coefficients within 1e-6 of
+    the largest); the answer alone is within 0.05 of it in a log penalty off
+    the null space and 0.25 of the standard error in each coefficient
+    (measured: 0.03 and 0.17; the review's experiment 7)."""
+    X, _, _, blocks, Z = _day(7, n_rows=2000, n_responses=4)
+    rng = np.random.default_rng(1)
+    eta = (
+        -1.0
+        + 1.5 * (X[:, 1:8] @ rng.normal(0, 0.5, 7))[None]
+        + np.einsum("bnq,bq->bn", Z, rng.normal(0, 0.3, (4, N_OWN)))
+    )
+    Y = (rng.uniform(size=eta.shape) < 1 / (1 + np.exp(-eta))).astype(float)
+    kwargs = {
+        "own_block": _own(Z),
+        "n_own": N_OWN,
+        "choice": PER_RESPONSE_CHOICE,
+        "response_chunk": 2,
+    }
+    runs = {
+        (search, finish): select_response_penalties(
+            Bernoulli(), X, Y, None, blocks, search=search, finish=finish, **kwargs
+        )
+        for search, finish in (
+            ("nested", True),
+            ("interleaved", True),
+            ("interleaved", False),
+        )
+    }
+    answer_alone = runs.pop(("interleaved", False))
+    for b in range(Y.shape[0]):
+        theirs = _alone(np.hstack([X, Z[b]]), Y[b], None, blocks, lik=Bernoulli())
+        for ours in runs.values():
+            _assert_same_as_alone(ours, b, theirs)
+        exact = runs[("nested", True)]
+        off = ~exact.in_null_space[b]
+        assert answer_alone.converged[b]
+        assert np.max(np.abs(answer_alone.rho[b] - exact.rho[b])[off]) < 0.05
+        se = np.sqrt(np.diag(exact.responses.covariance[b]))
+        difference = answer_alone.responses.beta[b] - exact.responses.beta[b]
+        assert np.max(np.abs(difference) / se) < 0.25
+
+
+def test_low_count_responses_return_finite_readings():
+    """Responses of 1, 2, 3, 5, 8, 15 and 40 events and one of about 1,400
+    (the review's experiment 4): the answer alone returns finite log
+    penalties, coefficients and covariances for every one (how far it is
+    from the exact optimum is measured, not asserted:
+    ``docs/design/regression_fitter.md``), and with the finish the choice is
+    the nested search's (log penalties within 1e-5 off the null space,
+    coefficients within 1e-6 of the largest, the same null-space state),
+    except on the 3-event response, whose score has two optima: there the
+    finish ends at a lower score than the nested search (19.013 against
+    19.108)."""
+    X, Y, offset, blocks, Z = _day(5, n_rows=3000, n_responses=8)
+    rng = np.random.default_rng(0)
+    Y = Y.copy()
+    for b, n_events in enumerate([1, 2, 3, 5, 8, 15, 40]):
+        Y[b] = 0.0
+        Y[b, rng.choice(Y.shape[1], n_events, replace=False)] = 1.0
+    alone = _default_path(X, Y, offset, blocks, Z)
+    assert np.isfinite(alone.rho).all()
+    assert np.isfinite(alone.responses.beta).all()
+    assert np.isfinite(alone.responses.covariance).all()
+    assert alone.converged.all()
+    kwargs = {"own_block": _own(Z), "n_own": N_OWN, "choice": PER_RESPONSE_CHOICE}
+    finished = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, search="interleaved", **kwargs
+    )
+    nested = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, search="nested", **kwargs
+    )
+    assert finished.converged.all() and nested.converged.all()
+    for b in range(Y.shape[0]):
+        if b == 2:
+            assert finished.score[b] < nested.score[b] - 0.05
+            continue
+        null = nested.in_null_space[b]
+        np.testing.assert_array_equal(finished.in_null_space[b], null)
+        np.testing.assert_allclose(
+            finished.rho[b][~null], nested.rho[b][~null], rtol=0, atol=1e-5
+        )
+        scale = np.max(np.abs(nested.responses.beta[b]))
+        np.testing.assert_allclose(
+            finished.responses.beta[b],
+            nested.responses.beta[b],
+            rtol=0,
+            atol=1e-6 * scale,
         )
