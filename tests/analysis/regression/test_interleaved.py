@@ -11,7 +11,7 @@ import jax
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.regression import interleaved, responses
+from continuum_swr_replay.analysis.regression import interleaved, responses, runtime
 from continuum_swr_replay.analysis.regression.interleaved import (
     InterleavedControl,
     _working_reml,
@@ -414,9 +414,13 @@ def test_an_iteration_that_stops_falls_back_to_the_reference_and_says_so() -> No
         )
 
 
-def test_the_kernels_compile_once_whatever_the_iterations() -> None:
+def test_the_kernels_compile_once_whatever_the_iterations(monkeypatch) -> None:
     """The iteration's two kernels are traced once for a chunk shape, not
-    once per iteration or per halving."""
+    once per iteration or per halving. The fitter's own clear of JAX's caches
+    (``runtime.LIVE_PROGRAM_LIMIT``, counted over the whole process) is off
+    here: after enough earlier tests it fired at the second fit's entry and
+    that fit traced both kernels again."""
+    monkeypatch.setattr(runtime, "LIVE_PROGRAM_LIMIT", 10**9)  # no clear here
     X, Y, offset, blocks, Z = _day(3)
     kwargs = {
         "own_block": _own(Z),
