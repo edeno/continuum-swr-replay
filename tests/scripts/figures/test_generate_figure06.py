@@ -262,3 +262,30 @@ def test_the_gallery_has_a_page_per_pattern(inputs):
     assert len(pages) == len(fig6.ex.PATTERNS)
     for page in pages:
         plt.close(page)
+
+
+def test_the_figure_is_inside_the_journals_limits_in_the_ci_font(inputs):
+    from continuum_swr_replay.visualization.publication_style import (
+        check_journal_limits,
+    )
+
+    with matplotlib.rc_context({"font.sans-serif": ["DejaVu Sans"]}):
+        fig, _ = fig6.generate_figure(inputs)
+    assert fig.get_figwidth() == pytest.approx(6.5)
+    check_journal_limits(fig)
+    plt.close(fig)
+
+
+def test_a_summary_not_read_whole_is_refused(tmp_path):
+    folder = tmp_path / "summaries"
+    folder.mkdir()
+    pd.DataFrame(
+        {
+            "model": ["Q-kinds"],
+            "partial": [True],
+            "animals_planned": ["a1"],
+            "animals_read": ["a1"],
+        }
+    ).to_parquet(folder / "cells.parquet")
+    with pytest.raises(ValueError, match="partial"):
+        fig6._read(tmp_path, "cells", ["Q-kinds"])

@@ -700,3 +700,60 @@ def test_the_peak_time_histogram_is_the_mean_of_the_animals_shares():
     assert (swr["n_animals"] == 2).all()
     assert (swr["n_cells"] == 4).all()
     assert medians["mean_over_animals"].tolist() == pytest.approx([0.05, 0.05])
+
+
+# --- How alike two kernels are over cells, lag by lag --------------------------------
+
+
+def test_the_kernels_resemblance_raw_and_corrected_for_noise_by_hand():
+    rows = []
+    # animal a, one lag, four cells: kernel A = [0, 1, 2, 3], B = [0, 2, 2, 4]
+    for cell, (va, vb) in enumerate([(0, 0), (1, 2), (2, 2), (3, 4)]):
+        for term, value, se in (("k(E_swr)", va, 0.5), ("k(E_lfp_only)", vb, 1.0)):
+            rows.append(
+                {
+                    "animal": "a",
+                    "session_date": "d1" if cell < 2 else "d2",
+                    "cell_id": cell,
+                    "model": "joint",
+                    "term": term,
+                    "lag_s": 0.0,
+                    "estimate": float(value),
+                    "se": se,
+                    "why_no_value": "",
+                }
+            )
+    curves = pd.DataFrame(rows)
+    out = mss.kernel_resemblance(curves, "k(E_swr)", "k(E_lfp_only)")
+    row = out.iloc[0]
+    a = np.array([0, 1, 2, 3.0])
+    b = np.array([0, 2, 2, 4.0])
+    cov = np.cov(a, b, ddof=1)
+    assert row["raw"] == pytest.approx(cov[0, 1] / np.sqrt(cov[0, 0] * cov[1, 1]))
+    # var a = 1.6667 - 0.25, var b = 2.9167 - 1.0
+    expected = cov[0, 1] / np.sqrt((cov[0, 0] - 0.25) * (cov[1, 1] - 1.0))
+    assert row["corrected"] == pytest.approx(expected)
+    assert row["n_cells"] == 4
+    assert row["animal"] == "a"
+
+
+def test_a_corrected_variance_not_positive_has_no_corrected_value():
+    rows = []
+    for cell, (va, vb) in enumerate([(0, 0), (1, 1), (0, 1)]):
+        for term, value, se in (("k(E_swr)", va, 5.0), ("k(E_lfp_only)", vb, 0.1)):
+            rows.append(
+                {
+                    "animal": "a",
+                    "session_date": "d1",
+                    "cell_id": cell,
+                    "model": "joint",
+                    "term": term,
+                    "lag_s": 0.01,
+                    "estimate": float(value),
+                    "se": se,
+                    "why_no_value": "",
+                }
+            )
+    out = mss.kernel_resemblance(pd.DataFrame(rows), "k(E_swr)", "k(E_lfp_only)")
+    assert np.isfinite(out["raw"].iloc[0])
+    assert np.isnan(out["corrected"].iloc[0])
