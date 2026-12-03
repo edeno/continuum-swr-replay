@@ -29,11 +29,12 @@ its own log penalties per iteration, its own step control and convergence;
 one pass over the rows per iteration for the responses still iterating, a
 chunk at a time; a chunk's coefficients and information stay on the device
 from its pass to its small-matrix kernel, which runs on that chunk alone, so
-no ``(P, P)`` array of every response is held), then the search above from its answer. A response whose iteration stops
-without converging starts the search at its reference, with no warm start. Without the
-search (``finish=False``) such a response is fitted where its iteration stopped (at its
-reference after a failed iteration) and reported not converged: its fit is not an
-estimate (:class:`PerResponseFit`).
+no ``(P, P)`` array of every response is held), then the search above from
+its answer. A response whose iteration stops without converging starts the
+search at its reference, with no warm start. Without the search
+(``finish=False``) such a response is fitted where its iteration stopped (at
+its reference after a failed iteration) and reported not converged: its fit
+is not an estimate (:class:`PerResponseFit`).
 
 The fits are in the penalties' eigenbasis, where every penalty is diagonal, so
 each response's penalty is ``diag(sum_j exp(rho_bj) d_j)`` (``d_j`` the

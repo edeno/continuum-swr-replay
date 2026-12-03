@@ -876,12 +876,16 @@ REML traces; a row chunk of `X`'s squares for mgcv's start values is smaller); t
 derivatives' `m` matrices of `P^2` per response and their products; eight `P^2` per
 response of the chunk for the interleaved small-matrix kernel (`H`, `A`, its factor, its
 inverse and their products); and three coefficient vectors per response of the call in
-the per-response iteration. Until 2026-12-02 two allocations of the default path (per
+the per-response iteration. Until 2026-12-02 four allocations of the default path (per
 response, interleaved, no finish) were outside it: the start values put `X`'s squares on
-the device whole (a second `n p`, 6.2 GB at 2,400,000 rows and `p = 325`), and the
-per-response iteration held every response's information `(B, P, P)` and ran its kernel
-on all of them at once (about six such arrays, 3 to 4 GB at `B = 510`, `P = 334`). Both
-are now cut: the squares go to the device a row chunk at a time, and the iteration takes
+the device whole (a second `n p`, 6.2 GB at 2,400,000 rows and `p = 325`) and made a
+weighted copy of the chunk's own blocks for their Gram (a second `c n q`: 10.0 GB at
+1,078,121 rows, `c = 128`, `q = 9`, where a run on an A100 ran out of memory); the own
+blocks' finite check made a `(c, n, q)` array of booleans; and the per-response iteration
+held every response's information `(B, P, P)` and ran its kernel on all of them at once
+(about six such arrays, 3 to 4 GB at `B = 510`, `P = 334`). All are now cut: the squares
+go to the device a row chunk at a time, the own blocks' Gram is summed over row-chunk
+slices, the finite check is made one response at a time, and the iteration takes
 each chunk through its pass, its stopping rule and its small-matrix kernel before the
 next chunk (each response's iteration is its own, so the order changes no number), so
 only one chunk's `(P, P)` arrays exist at once

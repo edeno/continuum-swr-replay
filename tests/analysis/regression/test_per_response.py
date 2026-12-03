@@ -687,11 +687,15 @@ def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeyp
     """On the default path no array of the start values or of the
     interleaved iteration grows with the number of responses beyond the
     chunk: the start values' squared design goes to the device a row chunk at
-    a time (not as a second copy of the design), and the small-matrix kernel
+    a time (not as a second copy of the design), their own blocks' weighted
+    Gram is summed over row-chunk slices (not over a weighted copy of the
+    chunk's own blocks: it ran out of memory on an A100 at 1,078,121 rows,
+    128 responses a chunk, q = 9), and the small-matrix kernel
     takes the (P, P) information of one chunk of responses at a time (not of
     every response at once). Five responses in chunks of 2, rows in chunks of
     256."""
     import jax
+    import jax.numpy as jnp
 
     from continuum_swr_replay.analysis.regression import per_response
 
@@ -721,7 +725,16 @@ def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeyp
         kernel_batches.append(H.shape[0])
         return kernel(H, *args)
 
+    einsum = jnp.einsum
+    einsum_rows = []
+
+    def recorded_einsum(spec, *operands, **kwargs):
+        if in_start[0]:
+            einsum_rows.extend(np.shape(x)[1] for x in operands if np.ndim(x) == 3)
+        return einsum(spec, *operands, **kwargs)
+
     monkeypatch.setattr(jax, "device_put", recorded_put)
+    monkeypatch.setattr(jnp, "einsum", recorded_einsum)
     monkeypatch.setattr(per_response, "_weighted_diagonals", recorded_diagonals)
     monkeypatch.setattr(per_response, "_working_each", recorded_kernel)
     ours = _default_path(X, Y, offset, blocks, Z, response_chunk=2, row_chunk=row_chunk)
@@ -729,6 +742,8 @@ def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeyp
     design_shaped = [s for s in put_shapes if len(s) == 2 and s[1] == p]
     assert design_shaped, "the start values put no part of the design"
     assert max(s[0] for s in design_shaped) <= row_chunk
+    # the own blocks' weighted Gram over (c, r, q) slices, not (c, n, q)
+    assert einsum_rows and max(einsum_rows) <= row_chunk
     assert kernel_batches and max(kernel_batches) <= 2
 
 

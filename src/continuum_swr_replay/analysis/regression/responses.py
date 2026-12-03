@@ -44,7 +44,8 @@ the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks,
 the nested searches (pooled and per response) and the per-response
 interleaved iteration, so the default path of the mPFC models (per
 response, interleaved, no finish): the start values put ``X``'s squares on
-the device a row chunk at a time (inside ``4 c r P``), and the per-response
+the device a row chunk at a time and sum the own blocks' weighted Gram over
+row-chunk slices (both inside ``4 c r P``), and the per-response
 iteration holds the ``(P, P)`` information of one chunk of responses at a
 time, its small-matrix kernel run chunk by chunk. Not covered: the pooled
 interleaved iteration keeps every chunk's information until its pooled step
@@ -67,10 +68,11 @@ interleaved small-matrix kernel; ``3 B P`` each response's coefficients,
 proposals and their scatter copy in the per-response interleaved iteration;
 ``8 c n`` more for a call with an inactive row or column (:class:`Inactive`:
 each response's row weights). Not counted: ``own_block``'s own temporaries,
-and what XLA's allocator holds beyond the arrays. ``K`` is the responses' parts kept on the device
-beside the chunk fitted, ``8 n (q + 1)`` bytes per response, at most
-``KeptChunks.device_bytes``: by default a quarter of the device's limit, and
-no more than the limit leaves beside the bracket less a tenth of it. A call
+and what XLA's allocator holds beyond the arrays. ``K`` is the responses'
+parts kept on the device beside the chunk fitted, ``8 n (q + 1)`` bytes per
+response, at most ``KeptChunks.device_bytes``: by default a quarter of the
+device's limit, and no more than the limit leaves beside the bracket less a
+tenth of it. A call
 that names no ``response_chunk`` takes the largest power of two whose bracket
 leaves that quarter and that tenth free; a call whose bracket alone exceeds
 nine tenths of the device's limit (a ``response_chunk`` the caller named, or
@@ -828,6 +830,14 @@ def _check_family(lik: Likelihood) -> None:
         )
 
 
+def _finite_each(Z: Any) -> np.ndarray:
+    """Whether each response's own block (``Z`` of shape ``(k, n, q)``) is
+    finite, shape ``(k,)``: one response at a time, so that the booleans of
+    the test are ``(n, q)``, not ``(k, n, q)`` (XLA does not fuse the test
+    into its reduction on the CPU: measured)."""
+    return np.array([bool(jnp.all(jnp.isfinite(z))) for z in Z])
+
+
 @partial(jax.jit, static_argnames=("n_pad",))
 def _own_one(z: Any, Q: Any, n_pad: int) -> Any:
     """One response's own block ``z`` (shape ``(n, q)``) rotated by ``Q``
@@ -1148,7 +1158,7 @@ class _Responses:
                 f"expected {(k, n, q)}"
             )
         Z = jnp.asarray(Z, dtype=jnp.float64)
-        finite = np.asarray(jnp.all(jnp.isfinite(Z), axis=(1, 2)))
+        finite = np.asarray(_finite_each(Z))
         if not finite.all():
             raise ValueError(
                 f"own block not finite for responses {indices[~finite].tolist()}"
@@ -1748,9 +1758,10 @@ def _weighted_diagonals(o: _Responses) -> np.ndarray:
     """Each response's diagonal of ``D_b' W_b D_b``, ``D_b = [X | Z_b]`` as
     given (not rotated), ``W_b`` its weights at its intercept-only fit
     (:func:`_intercept_weights`), shape ``(B, P)``; made on the device a
-    chunk of responses at a time, the shared columns' weighted sums of
-    squares a row chunk at a time (``X``'s squares go to the device ``r``
-    rows at a time, not as a second copy of the design)."""
+    chunk of responses at a time, its sums over the rows a row chunk at a
+    time: ``X``'s squares go to the device ``r`` rows at a time (no second
+    copy of the design), and the own blocks' weighted Gram is summed over
+    ``(c, r, q)`` slices (no weighted copy of the chunk's own blocks)."""
     B, n, r = o.n_responses, o.n_rows, o.rows
     out = np.zeros((B, o.n_columns))
     groups, size = o.chunks(np.arange(B))
@@ -1764,7 +1775,12 @@ def _weighted_diagonals(o: _Responses) -> np.ndarray:
             shared = shared + w[:, start : start + squares.shape[0]] @ squares
         out[group, : o.p] = np.asarray(shared)[:k]
         if o.q:
-            gram = jnp.einsum("cnq,cn,cnr->cqr", chunk.Z, w, chunk.Z)
+            # in row chunks: no weighted copy of the chunk's own blocks
+            gram = jnp.zeros((size, o.q, o.q))
+            for start in range(0, n, r):
+                z = chunk.Z[:, start : start + r]
+                weighted = w[:, start : start + z.shape[1]]
+                gram = gram + jnp.einsum("cnq,cn,cnr->cqr", z, weighted, z)
             if o.Q_own is not None:  # back from the eigenbasis: diag(Q G Q')
                 own = jnp.einsum("qa,cab,qb->cq", o.Q_own, gram, o.Q_own)
             else:
