@@ -100,6 +100,7 @@ __all__ = [
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
+    "quantile_cells",
     "resolve_animal_fit",
     "RESIDUAL_BAND",
     "REWARD",
@@ -804,6 +805,40 @@ def grid_cells(
         codes = np.where(where, len(labels), codes)
         labels.append((name, np.nan, np.nan, np.nan))
     return codes.astype(int), labels
+
+
+def quantile_cells(
+    x: np.ndarray, values: np.ndarray, missing: np.ndarray
+) -> tuple[np.ndarray, list]:
+    """Codes of ``x`` in the cells between the quantiles of ``values``
+    (:data:`N_QUANTILE_CELLS` cells, repeated edges merged; :func:`grid_cells`,
+    each point its cell's middle), and a cell ``"missing"`` for the rows of
+    ``missing``. With no value, every row has no cell (-1) but the missing
+    ones (the one cell ``"missing"``).
+
+    Parameters
+    ----------
+    x : np.ndarray, shape (n_rows,)
+        A finite value of a row that is not missing must not be below the
+        least of ``values`` (:func:`grid_cells` refuses it).
+    values : np.ndarray, shape (n_values,)
+        The values whose quantiles are the edges.
+    missing : np.ndarray of bool, shape (n_rows,)
+
+    Returns
+    -------
+    codes, labels
+        As :func:`grid_cells`.
+    """
+    values = np.asarray(values, dtype=float)
+    if not values.size:
+        return np.where(missing, 0, -1), [("missing", np.nan, np.nan, np.nan)]
+    edges = np.unique(np.quantile(values, np.linspace(0, 1, N_QUANTILE_CELLS + 1)))
+    if edges.size < 2:
+        edges = np.array([edges[0], edges[0]])
+    points = (edges[:-1] + edges[1:]) / 2
+    filled = np.where(missing, edges[0], x)
+    return grid_cells(filled, edges, points, {"missing": missing})
 
 
 def category_cells(values: np.ndarray, names: Sequence) -> tuple[np.ndarray, list]:

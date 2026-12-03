@@ -385,23 +385,6 @@ def _axis(on, name, where, in_model, codes_labels) -> CellAxis:
     )
 
 
-def _quantile_cells(
-    x: np.ndarray, on: np.ndarray, missing: np.ndarray
-) -> tuple[np.ndarray, list]:
-    """Deciles (``series_form.N_QUANTILE_CELLS``) of ``x`` over the rows
-    ``on`` without a missing value, and a cell for a missing value."""
-    values = x[on & ~missing]
-    if not values.size:
-        return np.where(missing, 0, -1), [("missing", np.nan, np.nan, np.nan)]
-    q = np.linspace(0, 1, sf.N_QUANTILE_CELLS + 1)
-    edges = np.unique(np.quantile(values, q))
-    if edges.size < 2:
-        edges = np.array([edges[0], edges[0]])
-    points = (edges[:-1] + edges[1:]) / 2
-    filled = np.where(missing | ~on, edges[0], x)
-    return sf.grid_cells(filled, edges, points, {"missing": missing})
-
-
 def residual_axes(
     rows: pd.DataFrame, terms: set[str], settings: sf.VisitRateSettings
 ) -> list[CellAxis]:
@@ -555,7 +538,11 @@ def residual_axes(
                 f"{column}_within_event",
                 "leaf",
                 key in terms,
-                _quantile_cells(deviation, on["leaf"], missing),
+                sf.quantile_cells(
+                    np.where(on["leaf"], deviation, np.nan),
+                    deviation[on["leaf"] & ~missing],
+                    missing,
+                ),
             )
         )
     points = np.asarray(cs.RECENCY_GRID, dtype=float)
