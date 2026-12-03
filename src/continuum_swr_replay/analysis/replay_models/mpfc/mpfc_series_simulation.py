@@ -109,6 +109,8 @@ __all__ = [
     "ARRIVAL_TAU_S",
     "LEAVING_TAU_S",
     "MAX_COUNT",
+    "MEASURED",
+    "NUISANCES",
     "Nuisance",
     "OVERLAP_RULE",
     "OwnHistoryShape",
@@ -266,6 +268,20 @@ class Nuisance:
         }
     )
 
+
+#: The nuisance values with the rate distribution measured on the real cells
+#: (DIAGNOSTIC counts of 2026-12-03, by the project lead's permission M24:
+#: each of the 2,648 day-cells' spikes per epoch on its analyzed rows, no
+#: model fitted; ``.claude/research/2026-12-03-mpfc-series/real_rates/``): the
+#: rate over the day's rows has median 1.68 Hz and its natural log an SD of
+#: 1.71 (394 cells under 1,000 spikes, 82 under 100), and a cell's log rate
+#: varies across its epochs with a median SD of 0.244. Every other value is
+#: the author's default: the lead ruled out setting the own history's shape
+#: from the real cells (2026-12-03).
+MEASURED = Nuisance(median_rate_hz=1.68, rate_log_sd=1.71, epoch_log_sd=0.244)
+
+#: The nuisance values a run can name (``fit_mpfc_series.py plan --nuisance``).
+NUISANCES: dict[str, Nuisance] = {"author": Nuisance(), "measured": MEASURED}
 
 # --- The scenarios ----------------------------------------------------------------------
 

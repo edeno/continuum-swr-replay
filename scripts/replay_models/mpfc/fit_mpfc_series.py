@@ -195,6 +195,13 @@ def plan_parser() -> argparse.ArgumentParser:
         "(default: the interleaved answer alone).",
     )
     parser.add_argument(
+        "--nuisance",
+        choices=sorted(sim.NUISANCES),
+        default="author",
+        help="A simulated response's cells: the author's values, or the rate "
+        "distribution measured on the real cells.",
+    )
+    parser.add_argument(
         "--output-root",
         type=Path,
         default=None,
@@ -223,11 +230,13 @@ def planned_days(
 
 def search_settings(args) -> dict:
     """The plan's settings of the smoothness choice and its search, as
-    ``mpfc_series.fit_day`` takes them."""
+    ``mpfc_series.fit_day`` takes them, and the name of a simulated
+    response's nuisance values (``mpfc_series_simulation.NUISANCES``)."""
     return {
         "choice": args.choice,
         "search": args.search,
         "finish": args.finish,
+        "nuisance": args.nuisance,
     }
 
 
@@ -357,7 +366,14 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pa
     outputs = []
     if response.simulated:
         clock = time.perf_counter()
-        drawn = sim.draw_response(day, response.scenario, seed=response.seed)
+        nuisance = plan.settings.get("nuisance", "author")
+        drawn = sim.draw_response(
+            day,
+            response.scenario,
+            seed=response.seed,
+            nuisance=sim.NUISANCES[nuisance],
+        )
+        stored["nuisance"] = nuisance
         seconds["draw"] = time.perf_counter() - clock
         day = drawn.day
         stored |= {"counts": "drawn", "n_at_max_count": drawn.n_at_max_count}

@@ -813,3 +813,24 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     )
     with pytest.raises(ValueError, match="earlier form"):
         mrun.fit_settings(old)
+
+
+def test_the_plan_names_the_simulated_cells_nuisance_values(setup):
+    """``--nuisance measured`` draws the cells with the rate distribution
+    measured on the real cells (``mpfc_series_simulation.MEASURED``); the
+    default is the author's values, and the plan and the cohort record which."""
+    default = rs.read_plan(_plan(models=("B1",)))
+    assert default.settings["nuisance"] == "author"
+    run_dir = _plan(
+        "--nuisance", "measured", models=("B1",), response="simulated:nothing:2"
+    )
+    assert rs.read_plan(run_dir).settings["nuisance"] == "measured"
+    _run(run_dir, fit_script, "cohort")
+    for (animal, date), _ in DAYS.items():
+        day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
+        stored = pd.read_pickle(mrun.cohort_path(run_dir, animal, date))
+        assert stored["nuisance"] == "measured"
+        want = sim.draw_response(day, "nothing", seed=2, nuisance=sim.MEASURED)
+        np.testing.assert_array_equal(stored["day"].counts, want.day.counts)
+        other = sim.draw_response(day, "nothing", seed=2)
+        assert not np.array_equal(stored["day"].counts, other.day.counts)
