@@ -54,11 +54,6 @@ from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENC
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
 )
-from continuum_swr_replay.analysis.replay_models.series_form import (
-    ARRIVAL,
-    LEAVING,
-    OBSERVED_CELLS,
-)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
@@ -102,6 +97,7 @@ __all__ = [
     "letter_panels",
     "linear_axis",
     "summaries_record",
+    "two_line_groups",
     "visit_time_axis",
     "mark_off_axis",
     "mark_support",
@@ -776,15 +772,17 @@ def mark_off_axis(ax: Axes) -> list[Line2D]:
     return marks
 
 
-#: The two visit clocks' axes: name -> (the clock's observed range's end (s),
-#: the label, the tick step (s)). Linear, from the arrival, or counting down
-#: to the final poke-out (the lead, 2026-12-02: a log time axis is not
-#: intuitive for readers); the range is the observed cells'
-#: (``series_form.OBSERVED_CELLS``), for the observed panels and the model
-#: curves alike.
+#: The two visit clocks' axes: name -> (the axis' end (s), the label, the
+#: tick step (s)). Linear, from the arrival, or counting down to the final
+#: poke-out (the lead, 2026-12-02: a log time axis is not intuitive for
+#: readers), for the observed panels and the model curves alike: 0 to 8 s
+#: after arrival (past 8 s an animal has a few SWR events per cell or none;
+#: the observed cells, ``series_form.OBSERVED_CELLS``, run to 10 s) and 3 s
+#: to 0 before leaving (the model's leaving curve ends near 2.8 s; the
+#: observed cells run to 5 s).
 VISIT_AXES: dict[str, tuple[float, str, float]] = {
-    "arrival": (OBSERVED_CELLS[ARRIVAL][0], "Time since arrival (s)", 2.0),
-    "leaving": (OBSERVED_CELLS[LEAVING][0], "Time until leaving (s)", 1.0),
+    "arrival": (8.0, "Time since arrival (s)", 2.0),
+    "leaving": (3.0, "Time until leaving (s)", 1.0),
 }
 
 
@@ -803,6 +801,19 @@ def summaries_record(folder: Path, names: Sequence[str]) -> dict:
             else None,
         }
     return out
+
+
+#: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
+#: on two lines, unrotated.
+GROUP_LABELS = ("No\nSWR", "SWR", "SWR ÷\nNo SWR")
+
+
+def two_line_groups(ax: Axes) -> None:
+    """The group labels of a ``draw_values`` panel unrotated, on two lines
+    (:data:`GROUP_LABELS`), so that they cost less height."""
+    ax.set_xticks(
+        ax.get_xticks(), GROUP_LABELS, rotation=0, ha="center", fontsize=SMALL_SIZE
+    )
 
 
 def visit_time_axis(ax: Axes, axis: str) -> None:

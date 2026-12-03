@@ -58,7 +58,6 @@ __all__ = [
     "draw_recency_shares",
     "draw_stacked_rates",
     "label_points",
-    "two_line_groups",
     "draw_observed_shares",
     "events_in_fits",
     "over_animals",
@@ -414,19 +413,6 @@ def draw_content_rates(
             gid=f"{kind}|{content}|{state}|mean",
         )  # fmt: skip
     return min(s[0] for s in spans), max(s[1] for s in spans)
-
-
-#: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
-#: on two lines, unrotated.
-GROUP_LABELS = ("No\nSWR", "SWR", "SWR ÷\nNo SWR")
-
-
-def two_line_groups(ax: Axes) -> None:
-    """The group labels of a ``draw_values`` panel unrotated, on two lines
-    (:data:`GROUP_LABELS`), so that they cost less height."""
-    ax.set_xticks(
-        ax.get_xticks(), GROUP_LABELS, rotation=0, ha="center", fontsize=SMALL_SIZE
-    )
 
 
 def draw_recency_shares(
