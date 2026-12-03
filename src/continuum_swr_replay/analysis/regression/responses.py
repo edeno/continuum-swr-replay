@@ -911,9 +911,11 @@ class _Responses:
     """The shared design and the responses, made ready once for a call.
 
     ``X`` (rotated into the penalties' eigenbasis when ``rotate``), its
-    offset and row weights are padded and moved to the device once; a chunk
-    of responses (:class:`_Chunk`) is made from ``Y`` and ``own_block`` when
-    it is fitted. The fits run in the basis of ``basis`` (the blocks, or the
+    offset and row weights are padded and moved to the device once; each
+    response's part is made from ``Y`` and ``own_block`` once and kept
+    within the budgets (:meth:`parts`), and a chunk of responses
+    (:class:`_Chunk`) is stacked from its responses' parts when it is
+    fitted. The fits run in the basis of ``basis`` (the blocks, or the
     blocks in their eigenbasis).
     """
 
