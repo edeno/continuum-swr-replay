@@ -2570,27 +2570,101 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     return [path]
 
 
+def heldout_units_read(
+    run_dir: Path, plan: Plan, read: Sequence[Piece], tag: str, allow_partial: bool
+) -> tuple[pd.DataFrame, dict]:
+    """The scores of each (animal, kind, unit) of the ``heldout`` stage that
+    enters the summary whole, and the units left out with why.
+
+    A unit enters with every one of its fold pieces or not at all: one with a
+    fold piece not read (``read``, from ``completeness``) is left out, with
+    its missing fold pieces. With ``allow_partial``, a unit in which every
+    training fit of a model was refused
+    (``series_comparison.refuse_models_never_fitted``) is left out too, with
+    the check's message; without it, the check refuses every unit's scores
+    at once.
+
+    Returns
+    -------
+    scores : pd.DataFrame
+        The units' fold pieces' scores, in the order of the pieces.
+    left_out : dict
+        Unit piece name (``<animal>__<kind>__<unit>``) ->
+        ``{"missing_fold_pieces": [...]}`` or ``{"reason": message}``.
+
+    Raises
+    ------
+    RuntimeError
+        If no fold piece was read, or no unit has every fold piece read (or,
+        with ``allow_partial``, is left), naming the settings folder.
+    ValueError
+        Without ``allow_partial``, if a model was never fitted in a unit.
+    """
+    folder = Path(run_dir) / "heldout" / tag
+    units: dict[Piece, list[Piece]] = {}
+    for p in pieces(plan, "heldout", tag):
+        if p.fold is not None:
+            units.setdefault(dataclasses.replace(p, fold=None), []).append(p)
+    parts, left_out = {}, {}
+    for unit, folds in units.items():
+        missing = [p.name for p in folds if p not in read]
+        if missing:
+            left_out[unit.name] = {"missing_fold_pieces": missing}
+            continue
+        parts[unit] = pd.concat(
+            [
+                without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
+                for p in folds
+            ],
+            ignore_index=True,
+        )
+    if not any(p.fold is not None for p in read):
+        raise RuntimeError(
+            "no fold piece of the heldout stage was read, so there is nothing to "
+            f"summarize (settings folder {folder})"
+        )
+    if not parts:
+        raise RuntimeError(
+            "no unit of the heldout stage has every fold piece read (settings "
+            f"folder {folder}): " + json.dumps(left_out)
+        )
+    if not allow_partial:
+        sc.refuse_models_never_fitted(pd.concat(parts.values(), ignore_index=True))
+    else:
+        for unit, part in list(parts.items()):
+            try:
+                sc.refuse_models_never_fitted(part)
+            except ValueError as error:
+                left_out[unit.name] = {"reason": str(error)}
+                del parts[unit]
+        if not parts:
+            raise RuntimeError(
+                f"no unit of the heldout stage is left to summarize (settings "
+                f"folder {folder}): " + json.dumps(left_out)
+            )
+    return pd.concat(parts.values(), ignore_index=True), left_out
+
+
 def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
-    """The ``heldout_summary`` piece of either family: the scores of every
-    fold piece of ``heldout`` read (``completeness``, which counts the
-    full-fit pieces too), refused when every training fit of a model was
-    refused in an animal (``series_comparison.refuse_models_never_fitted``),
-    the gains of the family's comparisons whose two models were scored,
-    their summary over animals and their spread over days:
-    ``heldout/<settings>/summary/``."""
+    """The ``heldout_summary`` piece of either family: the scores of each
+    (animal, kind, unit) whose fold pieces were all read, the others left out
+    whole (:func:`heldout_units_read`, after ``completeness``, which counts
+    the full-fit pieces too), the gains of the family's comparisons whose two
+    models were scored, their summary over animals and their spread over
+    days: ``heldout/<settings>/summary/``; the units left out, with why, in
+    the provenance (``units_left_out``)."""
     harness = FAMILIES[plan.family].hook("heldout")()
     settings, models, tag = heldout_settings(args, plan.family)
     folder = Path(run_dir) / "heldout" / tag
     read, complete = completeness(run_dir, plan, ("heldout",), args.allow_partial, tag)
-    scores = pd.concat(
-        [
-            without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
-            for p in read
-            if p.fold is not None
-        ],
-        ignore_index=True,
-    )
-    sc.refuse_models_never_fitted(scores)
+    scores, left_out = heldout_units_read(run_dir, plan, read, tag, args.allow_partial)
+    if left_out:
+        kept = set(scores["animal"])
+        animals = complete["columns"]["animals_read"].split(",")
+        complete["columns"] |= {
+            "partial": True,
+            "animals_read": ",".join(a for a in animals if a in kept),
+        }
     present = set(scores["model"])
     comparisons = [c for c in harness.comparisons if {c.model, c.against} <= present]
     gains = sc.heldout_gains(scores, comparisons, harness.columns)
@@ -2617,6 +2691,7 @@ def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list
                 "models": models,
                 "partial": complete["columns"]["partial"],
                 "pieces_not_read": complete["pieces_not_read"],
+                "units_left_out": left_out,
             },
         )
         outputs.append(path)
@@ -3000,6 +3075,7 @@ __all__ = [
     "heldout_settings",
     "heldout_summary_piece",
     "heldout_tag",
+    "heldout_units_read",
     "input_hashes",
     "lazy",
     "load_content_fit",

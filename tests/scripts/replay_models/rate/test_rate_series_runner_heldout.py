@@ -7,10 +7,12 @@ sessions (``tests/support``)."""
 from __future__ import annotations
 
 import dataclasses
+import re
 
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.sessions import NumericalFitFailure
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
@@ -202,3 +204,120 @@ def test_the_launcher_counts_the_full_fits_and_the_folds(
     launch.main(["--run-dir", str(run_dir), "--stages", "heldout", "--models", *MODELS])
     out = capsys.readouterr().out
     assert "heldout: 22 pieces (0 finished)" in out  # 2 full fits, 2 x 2 x 5 folds
+
+
+# --- The summary takes a unit with every fold or not at all -----------------------
+
+TWO_FOLDS = ["--n-folds", "2", "--penalties", "held"]
+
+
+def _fitted_run(tmp_path, models=("B0", "B1")):
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=models)
+    fit_script.main(["cohort", "--run-dir", str(run_dir)])
+    fit_script.main(["fit", "--run-dir", str(run_dir)])
+    return run_dir
+
+
+def _with_fit_series(monkeypatch, fit_series):
+    family = rs.FAMILIES["rate"]
+    harness = dataclasses.replace(rsc.RATE, fit_series=fit_series)
+    monkeypatch.setitem(
+        rs.FAMILIES, "rate", dataclasses.replace(family, heldout=lambda: harness)
+    )
+    return family
+
+
+def _summary_record(run_dir, tag):
+    import json
+
+    path = run_dir / "heldout" / tag / "summary" / "gains.provenance.json"
+    return json.loads(path.read_text())
+
+
+def test_a_unit_missing_a_fold_piece_is_left_out_whole(simulated, tmp_path):
+    """On the tiny simulated run: chimi's fold 1 piece is not run. Without
+    --allow-partial the summary refuses; with it, chimi's unit is left out
+    whole (its fold 0 is not read either) and listed with the missing piece."""
+    run_dir = _fitted_run(tmp_path)
+    models = ["--models", "B0", "B1", *TWO_FOLDS]
+    names = [f"{a}__swr__animal__fold{k}" for a in ("chimi", "j16") for k in (0, 1)]
+    names.remove("chimi__swr__animal__fold1")
+    assess.main(["heldout", "--run-dir", str(run_dir), *models, "--piece", *names])
+    with pytest.raises(SystemExit):
+        assess.main(["heldout_summary", "--run-dir", str(run_dir), *models])
+    assess.main(
+        ["heldout_summary", "--run-dir", str(run_dir), *models, "--allow-partial"]
+    )
+    tag = rs.heldout_tag(2, 5, "held", ["B0", "B1"])
+    folder = run_dir / "heldout" / tag / "summary"
+    scores = pd.read_parquet(folder / "scores.parquet")
+    assert set(scores["animal"]) == {"j16"} and set(scores["fold"]) == {0, 1}
+    gains = pd.read_parquet(folder / "gains.parquet")
+    assert set(gains["animal"]) == {"j16"} and gains["partial"].all()
+    assert set(gains["animals_read"]) == {"j16"}
+    left = _summary_record(run_dir, tag)["units_left_out"]
+    assert left == {
+        "chimi__swr__animal": {"missing_fold_pieces": ["chimi__swr__animal__fold1"]}
+    }
+
+
+def test_a_model_never_fitted_in_a_unit_leaves_it_out_only_when_partial(
+    simulated, tmp_path, monkeypatch
+):
+    """On the tiny simulated run: every B1 training fit of chimi is refused.
+    Without --allow-partial the summary refuses, naming it; with it, chimi's
+    unit is left out whole, listed with the check's message."""
+    run_dir = _fitted_run(tmp_path)
+    models = ["--models", "B0", "B1", *TWO_FOLDS]
+
+    def fit_series(train, **options):
+        unit = next(iter(train))[:1]
+        if options["model"].name == "B1" and unit == ("chimi",):
+            raise NumericalFitFailure(f"animal chimi: refused in {unit}", unit=unit)
+        return rsc.RATE.fit_series(train, **options)
+
+    _with_fit_series(monkeypatch, fit_series)
+    assess.main(["heldout", "--run-dir", str(run_dir), *models])
+    with pytest.raises(SystemExit):
+        assess.main(["heldout_summary", "--run-dir", str(run_dir), *models])
+    tag = rs.heldout_tag(2, 5, "held", ["B0", "B1"])
+    error = _status(run_dir, f"heldout_summary__{tag}")["all"]["error"]
+    assert re.search(r"every training fit .*animal SWR chimi.*'B1'", error)
+    assess.main(
+        ["heldout_summary", "--run-dir", str(run_dir), *models, "--allow-partial"]
+    )
+    tag = rs.heldout_tag(2, 5, "held", ["B0", "B1"])
+    gains = pd.read_parquet(run_dir / "heldout" / tag / "summary" / "gains.parquet")
+    assert set(gains["animal"]) == {"j16"} and gains["partial"].all()
+    assert set(gains["animals_read"]) == {"j16"}
+    record = _summary_record(run_dir, tag)
+    (reason,) = record["units_left_out"]["chimi__swr__animal"].values()
+    assert reason.startswith("every training fit of a model was refused")
+    assert record["pieces_not_read"] == []
+
+
+def test_a_summary_with_no_fold_piece_read_names_the_settings_folder(
+    simulated, tmp_path, monkeypatch
+):
+    """On the tiny simulated run: the full fit of B2 is ok, every fold piece
+    fails; the partial summary says no fold piece was read."""
+    run_dir = _fitted_run(tmp_path)
+    models = ["--models", "B0", "B1", "B2", *TWO_FOLDS]
+
+    def fit_series(train, **options):
+        if options.get("collinearity") is False:  # a fold's training fit
+            raise RuntimeError("no fold fit")
+        return rsc.RATE.fit_series(train, **options)
+
+    _with_fit_series(monkeypatch, fit_series)
+    with pytest.raises(SystemExit):
+        assess.main(["heldout", "--run-dir", str(run_dir), *models])
+    tag = rs.heldout_tag(2, 5, "held", ["B0", "B1", "B2"])
+    status = _status(run_dir, f"heldout__{tag}")
+    assert status["chimi__swr__B2__animal"]["status"] == "ok"
+    with pytest.raises(SystemExit):
+        assess.main(
+            ["heldout_summary", "--run-dir", str(run_dir), *models, "--allow-partial"]
+        )
+    error = _status(run_dir, f"heldout_summary__{tag}")["all"]["error"]
+    assert re.search(f"no fold piece of the heldout stage was read.*{tag}", error)
