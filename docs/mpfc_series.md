@@ -32,7 +32,12 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   REML search from its answer (`finish=True`) and the nested search of mgcv's `gam` (`search="nested"`)
   are one setting away, each with its tests. `DayFit.search` records the choice, the
   search, where it started and, per cell, whether its search converged and why not, its steps and
-  evaluations and its interleaved iteration's stop.
+  evaluations and its interleaved iteration's stop. A cell whose own search did not converge (each cell's
+  own choice) is not kept, whatever its Newton fit at the log penalties where the search stopped: its status
+  is `mpfc_series.SEARCH_NOT_CONVERGED`, its coefficients, covariance and edf are NaN (its log penalties stay
+  as the record of where the search stopped), every reading has `fit not kept` with the search's reason,
+  the summaries count it among the cells without a value, and the fit stage's provenance counts such cells
+  (`n_cells_search_not_converged`); a Newton failure keeps the Newton status.
 - The visit terms (`s(t_arr)`, `rew`, `s(t_arr, by = rew)`, `s(t_leave)`, `well`) are the rate series'
   terms on the shared definitions (`series_form`): the clocks on `log(t + 0.1 s)` over their bases, the
   weak penalty (a Normal prior of SD 2) on `rew` and on each well's level, one 0/1 column per well and no
@@ -375,7 +380,8 @@ reference; in short:
   own-history columns computed from its observed spikes: each held-out row is predicted given the cell's real
   spikes in the earlier rows of its piece. That is a one-step-ahead prediction, not a prediction of a whole
   held-out visit simulated from the model. A cell is not scored where its training fit is not kept ("training
-  fit failed", with the fitter's status: for example a cell with no spike on the training rows), where it has no
+  fit failed", with the fitter's status: for example a cell with no spike on the training rows, or a cell
+  whose smoothness search on the training rows did not converge, with the search's reason), where it has no
   spike in an epoch's training rows (no baseline there), or where the epoch is not in the training fit; a day fit
   the fitter refuses leaves that model and fold unscored for every cell. The other cells, models and folds go on.
 - **The gain** (`heldout_gains`): the larger (for a rival, the first) model's held-out log likelihood less the

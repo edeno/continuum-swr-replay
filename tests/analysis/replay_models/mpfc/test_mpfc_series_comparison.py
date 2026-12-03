@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 from scipy.special import gammaln
 
+from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
@@ -382,6 +383,40 @@ def test_a_kernel_without_data_on_a_cells_training_rows_gives_that_cell_no_gain(
         sc.TERM_NOT_FITTED,
     ]
     assert np.isfinite(gains.loc[[0, 1, 2], "gain_nats"]).all()
+
+
+def test_a_fold_whose_smoothness_search_did_not_converge_gives_no_score(monkeypatch):
+    """The assessment review's F2 (2026-12-02, its E1(a): with the
+    interleaved iteration cut to 2 steps, all 10 cells' fold searches stopped
+    at the iteration limit with their log penalties equal to the full fit's
+    and a converged Newton fit, so all 10 would be scored). A cell whose fold
+    search did not converge is not scored in that fold ("training fit
+    failed", with the search's reason); a model with no search (B0) is
+    scored."""
+    day = sim.draw_response(
+        md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=4),
+        "nonlocal_truth",
+        seed=41,
+    ).day
+    real = ms.fit_day
+
+    def cut_short(*args, **kwargs):
+        return real(*args, **kwargs, control=InterleavedControl(max_iterations=1))
+
+    monkeypatch.setattr(ms, "fit_day", cut_short)
+    scores = mc.heldout_scores(day, ["B0", "Q-event on B0"])
+    assert scores.loc[scores["model"] == "B0", "scored"].all()
+    fitted = scores[scores["model"] == "Q-event on B0"]
+    assert not fitted["scored"].any()
+    assert fitted["reason"].str.startswith(f"{sc.TRAINING_FIT_FAILED}: ").all()
+    assert fitted["reason"].str.contains(ms.SEARCH_NOT_CONVERGED).all()
+    assert fitted["reason"].str.contains("iteration limit").all()
+    assert set(fitted["fold_status"]) == {ms.SEARCH_NOT_CONVERGED}
+    gains = mc.heldout_gains(
+        scores, [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
+    )
+    assert gains["gain_nats"].isna().all()
+    assert set(gains["why_no_gain"]) == {sc.TRAINING_FIT_FAILED}
 
 
 # --- Settings ---------------------------------------------------------------------------------

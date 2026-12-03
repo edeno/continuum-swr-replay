@@ -438,6 +438,10 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
                 "start": fit.search.start,
                 "n_rounds": fit.search.n_rounds,
                 "n_cells_converged": int(fit.search.converged.sum()),
+                # fitted cells whose own search did not converge: not kept
+                "n_cells_search_not_converged": int(
+                    sum(s == ms.SEARCH_NOT_CONVERGED for s in fit.status)
+                ),
             },
             "fit_seconds": seconds,
             # the bytes the fitter's chunks are sized to (None on a CPU); the

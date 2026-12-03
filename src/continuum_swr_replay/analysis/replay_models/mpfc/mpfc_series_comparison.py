@@ -59,7 +59,9 @@ from its OBSERVED spikes: each held-out row is predicted given the cell's real
 spikes in the earlier rows of its piece, a one-step-ahead prediction, not a
 prediction of a whole held-out visit drawn from the model. A cell is not
 scored, with the reason, where its training fit is not kept (``"training fit
-failed"``, the fitter's status), where it had no spike in an epoch's training
+failed"``, the fitter's status, or ``mpfc_series.SEARCH_NOT_CONVERGED`` with
+the search's reason: a cell is never scored at the log penalties where a
+search that did not converge stopped), where it had no spike in an epoch's training
 rows (no baseline of that epoch in its fit), or where the epoch is not in the
 training fit (its baseline failed the support rule on the training rows); a
 whole day's training fit that the fitter refuses
@@ -566,8 +568,15 @@ _LIK = Poisson()
 
 
 def _cell_reason(fit: ms.DayFit, b: int) -> str:
+    """Why a cell's training fit is not kept: its status and cause (a cell
+    whose smoothness search did not converge is never scored at the log
+    penalties where its search stopped)."""
     cell = int(fit.cell_ids[b])
-    cause = fit.why_not_fitted.get(cell) or fit.set_aside.get(cell) or ""
+    cause = (
+        fit.why_not_fitted.get(cell)
+        or fit.set_aside.get(cell)
+        or (fit.search.reason[b] if fit.status[b] == ms.SEARCH_NOT_CONVERGED else "")
+    )
     return f"{TRAINING_FIT_FAILED}: {fit.status[b]}" + (f"; {cause}" if cause else "")
 
 

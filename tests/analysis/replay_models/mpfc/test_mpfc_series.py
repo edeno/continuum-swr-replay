@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression import newton
+from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
@@ -21,6 +22,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_io as mio,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_simulation as sim,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
@@ -937,6 +941,51 @@ def test_a_kernel_without_data_on_a_cells_rows_has_no_value_for_that_cell():
     assert fit.records()[3].model_settings["terms_left_out"] == {
         "k(E_lfp_only)": ms.KERNEL_ZERO_ON_CELL_ROWS
     }
+
+
+def test_a_cell_whose_smoothness_search_did_not_converge_is_not_read():
+    """The model review's F4 and the assessment review's F2: a cell whose own
+    smoothness search stopped short (here the interleaved iteration cut to 5
+    steps, ``InterleavedControl(max_iterations=5)``, on a day where the
+    default needs 5 to 10) had a converged Newton fit at the log penalties
+    where its search stopped and was read like any other cell. Its fit is not
+    kept now: status ``SEARCH_NOT_CONVERGED``, NaN coefficients, covariance
+    and edf, every reading NaN with the reason, counted among the cells
+    without a value; a cell whose search converged is read as before."""
+    day = md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=6)
+    day = sim.draw_response(day, "nonlocal_truth", seed=41).day
+    prepared = ms.prepare_day(day)
+    full = ms.fit_day("Q-event on B0", prepared)
+    assert full.search.converged.all() and full.kept.all()
+    cut = ms.fit_day(
+        "Q-event on B0", prepared, control=InterleavedControl(max_iterations=5)
+    )
+    stopped = ~cut.search.converged
+    assert stopped.sum() == 5 and not stopped[1]
+    assert set(np.array(cut.status)[stopped]) == {ms.SEARCH_NOT_CONVERGED}
+    assert cut.status[1] == newton.CONVERGED
+    assert np.isnan(cut.beta[stopped]).all()
+    assert np.isnan(cut.covariance[stopped]).all()
+    key = ms.kernel_key("E_nonlocal")
+    assert np.isnan(cut.edf[key][stopped]).all()
+    assert np.isfinite(cut.rho[stopped][:, ~cut.design.held]).all()
+    np.testing.assert_allclose(cut.beta[1], full.beta[1], rtol=0, atol=1e-6)
+    curves = ms.kernel_curves(cut)
+    for b in np.flatnonzero(stopped).tolist():
+        why = set(curves.loc[curves[mr.CELL] == b, "why_no_value"])
+        assert why == {cut.why_no_value(b)}
+        (entry,) = why
+        assert entry.startswith(sf.FIT_NOT_KEPT)
+        assert ms.SEARCH_NOT_CONVERGED in entry and "iteration limit" in entry
+    assert curves.loc[curves[mr.CELL] == 1, "estimate"].notna().all()
+    share = mss.responding_share_by_day(mss.responding_cells(curves))
+    assert (share["n_cells"] == 1).all()
+    assert (share["n_cells_without_value"] == 5).all()
+    cells = mio.cell_table(cut)
+    assert (cells["status"] == ms.SEARCH_NOT_CONVERGED).sum() == 5
+    assert not cells.loc[stopped, "search_converged"].any()
+    records = cut.records()
+    assert records[0].kept is False and records[1].kept is True
 
 
 def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():

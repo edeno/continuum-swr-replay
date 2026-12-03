@@ -1608,6 +1608,13 @@ OWN_ZERO = "own-history columns zero on every row"
 #: Why a cell with no spike on any row of the day is not given to the fitter
 #: (status ``newton.NO_FINITE_MAXIMUM``: every baseline would run away).
 NO_SPIKE = "no spike on the rows"
+#: The status of a cell whose own smoothness search did not converge
+#: (``per_response.PerResponseFit.converged`` False with a converged Newton
+#: fit at the log penalties the search stopped at): its fit is not kept, and
+#: its coefficients, covariance and edf are NaN (its log penalties are where
+#: the search stopped, for the record). A Newton failure keeps the Newton
+#: status.
+SEARCH_NOT_CONVERGED = "smoothness search not converged"
 #: Why a cell's baseline of an epoch is NaN: the cell has no spike on the
 #: epoch's rows, which are left out of its fit with that baseline (the exact
 #: limit of its fit as that baseline runs to minus infinity).
@@ -1786,7 +1793,9 @@ class DayFit:
         ``(H + S)^-1``; NaN for a fit that is not kept.
     status : tuple of str, length B
         ``newton`` statuses; ``"design not identified"`` for a cell not given
-        to the fitter (:attr:`why_not_fitted`).
+        to the fitter (:attr:`why_not_fitted`); :data:`SEARCH_NOT_CONVERGED`
+        for a cell whose own smoothness search did not converge (its reason
+        in ``search.reason``).
     edf : dict of str to np.ndarray, shape (B,)
         Term key -> each cell's effective degrees of freedom (a penalized
         term's; NaN for a fit not kept).
@@ -1898,8 +1907,10 @@ class DayFit:
         if self.status[b] == newton.CONVERGED:
             return ""
         detail = self.status[b]
-        cause = self.why_not_fitted.get(int(self.cell_ids[b])) or self.set_aside.get(
-            int(self.cell_ids[b])
+        cause = (
+            self.why_not_fitted.get(int(self.cell_ids[b]))
+            or self.set_aside.get(int(self.cell_ids[b]))
+            or (self.search.reason[b] if detail == SEARCH_NOT_CONVERGED else "")
         )
         return sf.no_value(sf.FIT_NOT_KEPT, detail + (f"; {cause}" if cause else ""))
 
@@ -2219,6 +2230,7 @@ def fit_day(
         "inactive": inactive,
     }
     if fitted.size:
+        not_converged = np.zeros(fitted.size, dtype=bool)
         Y_fit = Y[fitted]
         lik = Poisson()
         rows_fit = rho0[fitted]
@@ -2282,6 +2294,11 @@ def fit_day(
                 day_search = _per_cell_search(
                     day_search, found, fitted, label, search, finish
                 )
+                # a cell whose own search did not converge is not read as an
+                # estimate (a set-aside cell has no search and keeps its
+                # Newton status)
+                not_converged = ~np.asarray(found.converged, dtype=bool)
+                not_converged[found.set_aside] = False
                 for i in found.set_aside.tolist():
                     set_aside[int(cell_ids[fitted[i]])] = (
                         "no finite maximum at its starting log penalties: no search"
@@ -2324,11 +2341,13 @@ def fit_day(
             status[b] = fit.status
             n_iter[b] = fit.n_iter
             decrement[b] = fit.newton_decrement
-            if fit.converged:
+            if fit.converged and not not_converged[i]:
                 covariance[b] = fits.covariance[i]
                 edf_blocks[b] = fits.edf[i]
             else:
                 beta[b] = np.nan
+                if fit.converged:
+                    status[b] = SEARCH_NOT_CONVERGED
             if fit.status == newton.NO_FINITE_MAXIMUM and fit.running_away.size:
                 running = ", ".join(design.coef_names[j] for j in fit.running_away)
                 cell = int(cell_ids[b])
