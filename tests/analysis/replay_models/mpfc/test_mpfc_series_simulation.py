@@ -312,6 +312,23 @@ def _truth_of(table: pd.DataFrame, model: str, term: str) -> pd.DataFrame:
     return table[(table["model"] == model) & (table["term"] == term)]
 
 
+def test_lfp_truth_and_nonlocal_truth_plant_the_same_cells_responses(day):
+    """The assessment review's F9: the two scenarios drew their responders
+    from different streams, so different cells responded in each. They are
+    paired mirrors now: the same cells respond, with the same sign, size,
+    peak and width, on the LFP's SWRs in one and on the non-local events in
+    the other."""
+    lfp = sim.plant_day(day, "lfp_truth", seed=4).responses
+    nonlocal_ = sim.plant_day(day, "nonlocal_truth", seed=4).responses
+    (on_lfp,) = lfp.values()
+    (on_nonlocal,) = nonlocal_.values()
+    for field in ("size", "peak_s", "width_s"):
+        np.testing.assert_array_equal(
+            getattr(on_lfp, field), getattr(on_nonlocal, field)
+        )
+    assert (on_lfp.size != 0).any()
+
+
 def test_a_response_on_a_set_the_model_lacks_has_no_truth(day):
     for scenario, model, term, has in (
         ("nonlocal_truth", "Q-lfp", "k(E_lfp)", False),
@@ -403,12 +420,14 @@ def test_the_true_model_recovers_the_planted_kernel_for_most_cells():
     events, with no base and no own history planted, Q-kinds on the session
     base is the true model (it holds every planted term).
 
-    Measured on this seed (reported, not asserted): the simultaneous band
-    holds the whole planted SWR curve for 10 of the 20 cells (0.5). The
-    default bumps are 15 to 40 ms wide, and the penalized kernel (knots
-    every 50 ms) shrinks their peaks by about 40 %; with bumps 50 to 70 ms
-    wide the same check gives 0.9. Asserted: the band of the kernel with
-    nothing planted holds zero, and the sign at the planted peak."""
+    Measured on this seed (reported, not asserted; knots every 25 ms, each
+    cell's own smoothness, 2026-12-02): the simultaneous band holds the
+    whole planted SWR curve for 7 of the 20 cells (0.35), and the band of
+    the kernel with nothing planted holds zero for all 20. The default bumps
+    are 15 to 40 ms wide, and the penalized kernel shrinks their peaks
+    (``docs/mpfc_series.md``, "Each cell's own smoothness against the pooled
+    choice"). Asserted: the band of the kernel with nothing planted holds
+    zero, and the sign at the planted peak."""
     raw = md.day_rows(21, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
     nuisance = replace(
         QUIET, median_rate_hz=15.0, rate_log_sd=0.5, share_responding=1.0

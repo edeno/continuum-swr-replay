@@ -512,14 +512,14 @@ _CONTROL = "Q-control on B0 against Q-lfp on B0"
 
 @pytest.mark.slow
 def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
-    """Simulation numbers measured with the choice pooled over the day's cells
-    (``nothing``, the session base, 6 cells, held penalties; mean over cells
-    of Q-event's gain over B0 in nats per held-out spike, its SE over cells;
-    the test now runs each cell's own choice): seed 21 +0.0025 (SE 0.0037, one cell +0.020),
-    seed 22 0.0000 (0.0000), seed 23 -0.0001 (0.0001); seeds 24 and 25 (not
-    run here) 0.0000. The kernel was mostly shrunk to zero by its pooled
-    penalty; the session base lacks the planted visit terms, which a kernel
-    can partly take."""
+    """Simulation numbers (``nothing``, the session base, 6 cells, the default
+    held-out path: each cell's own REML choice in each fold, from mgcv's
+    starting values; mean over cells of Q-event's gain over B0 in nats per
+    held-out spike, its SE over cells; 2026-12-02): seed 21 +0.0004 (SE
+    0.0004), seed 22 -0.0001 (0.0003), seed 23 -0.0025 (0.0017, one cell
+    -0.0105); seeds 24 and 25 (not run here) -0.0002 (0.0001) and -0.0001
+    (0.0001). The session base lacks the planted visit terms, which a kernel
+    can partly take. One-sided: the mean is below twice its SE."""
     for seed in (21, 22, 23):
         gains, _ = _gains("nothing", seed, [_ALONE])
         x = _pivot(gains)[_ALONE].dropna()
@@ -656,8 +656,9 @@ def test_with_jittered_ripples_a_response_on_the_lfps_swrs_favors_q_lfp_start():
     """The assessment review's F3: with every ripple 20 ms before its event the
     timing comparison read about 0 under both truths. With each ripple's lead
     drawn over -40 to +80 ms (seed 31, every cell responding, B0; simulation
-    numbers): the gain of Q-kinds over Q-lfp-start per held-out spike, day
-    mean -0.040, 1 of 6 cells above 0 (-0.0005 with the constant lead)."""
+    numbers, ``lfp_truth`` paired with ``nonlocal_truth``): the gain of
+    Q-kinds over Q-lfp-start per held-out spike, day mean -0.017, 2 of 6
+    cells above 0 (+0.0001 with the constant lead)."""
     gains, drawn = _jittered_gains("lfp_truth", 31, [_TIMING])
     table = _pivot(gains)
     (response,) = drawn.planted.responses.values()

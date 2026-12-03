@@ -282,11 +282,18 @@ class PlantedResponse:
         One of ``mpfc_series.WEIGHTS``.
     width_range_s : tuple of float or None
         The widths (s) of this response's bumps; None for the nuisance's.
+    stream : str or None
+        The event set whose draw of each cell's response (whether it
+        responds, its sign, size, peak and width) this response takes; None
+        for its own set's. ``lfp_truth`` takes ``E_nonlocal``'s, so that it
+        and ``nonlocal_truth`` plant the same cells' responses on different
+        events (paired mirrors).
     """
 
     event_set: str
     weight: str | None = None
     width_range_s: tuple[float, float] | None = None
+    stream: str | None = None
 
     def __post_init__(self) -> None:
         ms.KernelTerm(self.event_set, self.weight)  # checks both
@@ -404,7 +411,8 @@ SCENARIOS: dict[str, Scenario] = {
         "nothing else: the held-out comparison of Q-event against Q-lfp must "
         "favor Q-lfp, and Q-lfp-start must beat Q-kinds",
         "Q-event preferred to Q-lfp, or Q-kinds to Q-lfp-start, on held-out data",
-        (PlantedResponse("E_lfp"),),
+        # the same cells' responses as nonlocal_truth's (its mirror)
+        (PlantedResponse("E_lfp", stream="E_nonlocal"),),
     ),
     "nonlocal_truth": Scenario(
         "the mirror: one response on every non-local event at its own start: "
@@ -615,7 +623,14 @@ def plant_day(
         )
         widths = response.width_range_s or nuisance.width_range_s
         for b, cell in enumerate(cell_ids.tolist()):
-            rng = _rng(seed, key, cell, "response", response.event_set, response.weight)
+            rng = _rng(
+                seed,
+                key,
+                cell,
+                "response",
+                response.stream or response.event_set,
+                response.weight,
+            )
             u_resp, u_sign, z_size, u_peak, u_width = (
                 rng.random(),
                 rng.random(),

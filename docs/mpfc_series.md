@@ -246,7 +246,8 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
 - **The scenarios** (`SCENARIOS`, each with what it tests and what would count as a failure): `nothing`;
   `every_effect`; each term alone (`swr_only`, `noswr_only`, `lfp_only_only`, `content_only`,
   `length_only`, `reward_only`); `lfp_truth` (one response on the LFP's SWRs at the ripple's start: Q-lfp
-  must beat Q-event, and Q-lfp-start Q-kinds, on held-out data) and its mirror `nonlocal_truth`;
+  must beat Q-event, and Q-lfp-start Q-kinds, on held-out data) and its mirror `nonlocal_truth` (paired: the
+  same cells respond, with the same sign, size, peak and width, drawn from one stream, `PlantedResponse.stream`);
   `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
   the full base); `own_history_only` (the same for a strong own history); `outside_basis` (a response 3 to 8
   ms wide); `low_rate` (cells at 0.1 to 1 Hz).
@@ -432,7 +433,8 @@ reference; in short:
   value counted by reason; then the shared summary at the day (each animal weighs once, the project's interval
   over the animals, the number of animals with a positive mean gain) and the spread over the days of an animal.
 
-The directions with a minority of responders (simulation numbers; `m17_evidence.py heldout`: 10 cells,
+The directions with a minority of responders (simulation numbers, made before `lfp_truth` was paired with
+`nonlocal_truth` and before each fold's search started at mgcv's starting values; `m17_evidence.py heldout`: 10 cells,
 each responding with probability 0.3, median size 1, Q-event, Q-lfp and Q-control on B0, held penalties,
 seeds 31 to 35; mean gain per held-out spike over the cells of the five days, its SE over cells):
 
@@ -449,10 +451,13 @@ event varies from event to event: with the synthetic days' constant 20 ms the ga
 both truths. With each SWR event's ripple lead drawn uniform over -40 to +80 ms
 (`mpfc_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
 numbers, `.claude/research/2026-12-02-mpfc-series/fix-family/timing_directions.py`), the day mean gain of
-Q-kinds over Q-lfp-start per held-out spike was -0.040 and -0.081 under `lfp_truth` (seeds 31 and 32; 1 of 6
-cells above 0 on each) and +0.010 and +0.002 under `nonlocal_truth` (4 of 6 cells above 0 on each); the
+Q-kinds over Q-lfp-start per held-out spike was -0.017 and -0.0015 under `lfp_truth` (seeds 31 and 32; 2 and
+1 of 6 cells above 0) and +0.010 and +0.002 under `nonlocal_truth` (4 of 6 cells above 0 on each); the
 headline rival on the full base B6 (constant lead), Q-event against Q-lfp, +0.047 and +0.011 under
-`nonlocal_truth` (6 and 5 of 6 cells above 0) and -0.116 and -0.170 under `lfp_truth` (0 of 6). The tests
+`nonlocal_truth` (6 and 5 of 6 cells above 0) and -0.037 and -0.0066 under `lfp_truth` (2 and 1 of 6). The
+`lfp_truth` numbers are with its responses paired with `nonlocal_truth`'s (the same cells, sizes, peaks and
+widths); before the pairing, with other cells responding, they were -0.040 and -0.081 (timing) and -0.116
+and -0.170 (B6). The tests
 `test_with_jittered_ripples_*` and `test_on_the_full_base_*` check these directions on seed 31. The real
 spread of a ripple's lead over its event is not measured yet.
 
