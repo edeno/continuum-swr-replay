@@ -212,11 +212,17 @@ def draw_kernels(ax: Axes, curves: Mapping[str, pd.DataFrame]) -> None:
     ax.set_yscale("log")
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
     low, high = ax.get_ylim()
-    # symmetric about 1x, at most 8x each way (a wider band is cut at the edge)
-    reach = min(max(np.log(high), -np.log(low), np.log(1.5)), np.log(KERNEL_REACH))
+    # symmetric about 1x; a band is cut at KERNEL_REACH each way, a kernel
+    # never: the axis always holds every kernel drawn, with a margin
+    curve = max(
+        float(np.nanmax(np.abs(np.asarray(table["estimate"], dtype=float))))
+        for table in curves.values()
+    )
+    band = min(max(np.log(high), -np.log(low)), np.log(KERNEL_REACH))
+    reach = max(band, 1.1 * curve, np.log(1.5))
     ax.set_ylim(np.exp(-reach), np.exp(reach))
     # at most three ticks: 1x and a power of 2 each way, clear of the ends
-    k = min(2, int(np.floor(0.8 * reach / np.log(2))))
+    k = min(3, int(np.floor(0.8 * reach / np.log(2))))
     ticks = [2.0**-k, 1.0, 2.0**k] if k >= 1 else [1.0]
     ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
     ax.yaxis.set_major_formatter(times_formatter())

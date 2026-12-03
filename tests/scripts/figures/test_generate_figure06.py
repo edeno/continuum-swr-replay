@@ -218,6 +218,13 @@ def test_the_draft_is_lettered_and_nothing_runs_into_anything(inputs):
     assert {"No SWR|observed", "SWR|observed"} <= {p.get_gid() for p in rate.patches}
     assert {"No SWR|fitted", "SWR|fitted"} <= {line.get_gid() for line in rate.lines}
     assert rate.get_ylim()[0] == 0
+    # every mean line of every example lies inside its axes (bands may be cut)
+    for ax in panels["a"]:
+        low, high = ax.get_ylim()
+        for line in ax.lines:
+            if (line.get_gid() or "").endswith(("|kernel", "|fitted")):
+                y = np.asarray(line.get_ydata(), dtype=float)
+                assert low <= np.nanmin(y) and np.nanmax(y) <= high, line.get_gid()
     # no bare "(×)" anywhere
     assert not any(
         "(\u00d7)" in t.get_text() for t in fig.findobj(matplotlib.text.Text)
