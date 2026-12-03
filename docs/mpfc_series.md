@@ -73,7 +73,11 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   in the earlier rows of its piece within 150 ms (a piece is a run of rows of consecutive bins of one epoch
   and visit, so no history crosses a gap between rows), on `log(lag + 2 ms)`, 10 basis functions, held at
   zero at 150 ms with a second-difference penalty (the rate series' event-history form). Its columns are
-  each cell's own, made for a chunk of cells when the fitter asks for them.
+  each cell's own, made for a chunk of cells when the fitter asks for them, on the device
+  (`mpfc_series.OwnHistory`): a causal filter of the cell's counts over lags of 1 to 75 rows that adds a
+  lag only when the earlier row is in the same piece (the lag is at most the row's place in its piece).
+  Only the counts are uploaded; the block, `(cells, rows, 9)` in float64, stays on the device for the
+  fitter, and `OwnHistory.columns` brings one cell's columns back to the host for the other readers.
 - The support rule reads the design, with the visits as the units (`support.MIN_UNITS`): an epoch with too
   few visits loses its rows in every model of the day; a term or kernel that fails is left out of the day's
   design and recorded. No cell is left out for few spikes.

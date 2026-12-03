@@ -3,6 +3,7 @@ day's cells and the readings of one fit, on synthetic days."""
 
 from __future__ import annotations
 
+import jax
 import numpy as np
 import pandas as pd
 import pytest
@@ -431,6 +432,36 @@ def test_the_own_block_by_chunks_is_the_block_of_each_cell():
     together = own(np.array([2, 0, 1]))
     for k, b in enumerate([2, 0, 1]):
         np.testing.assert_array_equal(together[k], own(np.array([b]))[0])
+
+
+def test_a_spike_on_the_last_row_of_a_piece_does_not_reach_the_next_piece():
+    # piece 0: bins 0-4; piece 1: bins 10-14 (a gap between them)
+    rows = _rows(np.r_[np.arange(5), np.arange(10, 15)])
+    counts = np.zeros((10, 1), dtype=np.uint16)
+    counts[0, 0] = 1  # first row of piece 0
+    counts[4, 0] = 2  # last row of piece 0: reaches no row
+    counts[6, 0] = 3  # second row of piece 1
+    own = ms.OwnHistory(rows, counts)
+    G = own.G
+    expected = np.zeros((10, own.q))
+    expected[1:5] = G[0:4]  # the spike of row 0 at lags 1 to 4
+    expected[7:10] = 3 * G[0:3]  # the spikes of row 6 at lags 1 to 3
+    columns = own.columns(0)
+    np.testing.assert_allclose(columns, expected, rtol=1e-12, atol=0)
+    assert not columns[5:7].any()
+    np.testing.assert_allclose(np.asarray(own(np.array([0])))[0], expected, rtol=1e-12)
+
+
+def test_the_own_block_is_made_on_the_device_and_equals_each_cells_columns():
+    rows, counts = _own_rows()
+    own = ms.OwnHistory(rows, counts)
+    block = own(np.array([2, 0]))
+    assert isinstance(block, jax.Array)
+    assert block.dtype == np.float64 and block.shape == (2, len(rows), own.q)
+    for k, b in enumerate([2, 0]):
+        np.testing.assert_allclose(
+            np.asarray(block[k]), own.columns(b), rtol=1e-12, atol=1e-15
+        )
 
 
 def test_the_own_curve_is_zero_at_its_far_end():

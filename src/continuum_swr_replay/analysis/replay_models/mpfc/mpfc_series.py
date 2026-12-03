@@ -111,6 +111,8 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
+import jax
+import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
@@ -142,6 +144,7 @@ from continuum_swr_replay.analysis.regression.responses import (
     fit_responses,
     select_response_penalties,
 )
+from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_float64
 from continuum_swr_replay.analysis.regression.support import (
     MIN_UNITS,
     Removed,
@@ -961,8 +964,8 @@ def kernel_columns(
 
 
 class OwnHistory:
-    """Each cell's own-history columns on a day's rows, made for a chunk of
-    cells at a time (the ``own_block`` of ``responses``).
+    """Each cell's own-history columns on a day's rows, made on the device
+    for a chunk of cells at a time (the ``own_block`` of ``responses``).
 
     Row ``j`` of cell ``b``'s block is ``sum_k y_b[j - k] G[k]`` over the
     lags ``k`` = 1 to ``K`` rows (``K`` rows of length ``step`` span
@@ -1017,9 +1020,12 @@ class OwnHistory:
             | (bins[1:] != bins[:-1] + 1)
         )
         self.piece = np.cumsum(new) - 1
-        # rows to the end of each row's piece (the row itself not counted)
-        piece_end = np.r_[np.flatnonzero(new)[1:], self.n_rows]
+        # rows to the end of each row's piece (the row itself not counted),
+        # and from its start (row j - k is in row j's piece when k <= since)
+        starts = np.flatnonzero(new)
+        piece_end = np.r_[starts[1:], self.n_rows]
         self.room = piece_end[self.piece] - np.arange(self.n_rows) - 1
+        self.since = (np.arange(self.n_rows) - starts[self.piece]).astype(np.int32)
         self._zero: np.ndarray | None = None
 
     def zero_on_every_row(self) -> np.ndarray:
@@ -1032,28 +1038,63 @@ class OwnHistory:
         return self._zero
 
     def columns(self, cell: int) -> np.ndarray:
-        """One cell's own columns, shape ``(n_rows, q)``."""
-        y = self.counts[:, cell]
-        spikes = np.flatnonzero(y)
-        k = np.arange(1, self.n_lags + 1)
-        reach = np.minimum(self.room[spikes], self.n_lags)
-        source = np.repeat(spikes, reach)
-        lag = np.concatenate([k[:r] for r in reach]) if spikes.size else k[:0]
-        target = source + lag
-        w = y[source].astype(float)
-        return np.column_stack(
-            [
-                np.bincount(
-                    target, weights=w * self.G[lag - 1, b], minlength=self.n_rows
-                )
-                for b in range(self.q)
-            ]
-        )
+        """One cell's own columns on the host, shape ``(n_rows, q)``: the
+        device's block of that cell (:meth:`__call__`), brought back."""
+        return np.asarray(self(np.array([cell]))[0])
 
-    def __call__(self, indices: np.ndarray) -> np.ndarray:
+    @in_float64
+    def __call__(self, indices: np.ndarray) -> jax.Array:
         """The own columns of the cells ``indices`` (int, shape ``(k,)``),
-        shape ``(k, n_rows, q)``."""
-        return np.stack([self.columns(int(b)) for b in np.asarray(indices)])
+        made on the device, shape ``(k, n_rows, q)``, float64
+        (:func:`_own_history_block`). Only the cells' counts (``(k, n_rows)``,
+        in their integer type) and the rows' places in their pieces
+        (``(n_rows,)``) are uploaded."""
+        y = np.ascontiguousarray(self.counts[:, np.asarray(indices, dtype=int)].T)
+        if not np.issubdtype(y.dtype, np.integer):
+            y = y.astype(float)
+        return _own_history_block(y, self.since, self.G)
+
+
+@float64_kernel
+def _own_history_block(counts: jax.Array, since: jax.Array, G: jax.Array) -> jax.Array:
+    """The own-history columns of ``k`` cells, a causal filter that restarts at
+    each piece.
+
+    Row ``j`` of cell ``b`` is ``sum_k counts[b, j - k] G[k - 1]`` over the
+    lags ``k`` = 1 to ``K`` with ``k <= since[j]``: the pieces are runs of
+    consecutive rows, so row ``j - k`` is in row ``j``'s piece exactly when
+    ``k`` is at most ``since[j]``, the rows from its piece's start to row
+    ``j``. A lag beyond that adds an exact zero, so a piece's first row is 0
+    and no spike reaches across a piece's start. The lags are added from
+    ``K`` down to 1, the order of the sources' rows.
+
+    The ``K`` terms are one sum of elementwise products, which XLA fuses into
+    one pass over the output (XLA's CPU compiler: measured). The arrays made
+    are the counts preceded by ``K`` zeros in their own type, shape
+    ``(k, n + K)``, and the output; no ``(k, n, K)`` array is made.
+
+    Parameters
+    ----------
+    counts : jax.Array, shape (k, n_rows)
+        The cells' counts on the rows (integer or float64).
+    since : jax.Array, shape (n_rows,)
+        Each row's place in its piece (0 at its first row), int.
+    G : jax.Array, shape (K, q)
+        The own basis at lags 1 to ``K`` rows times its constraint.
+
+    Returns
+    -------
+    jax.Array, shape (k, n_rows, q)
+    """
+    K = G.shape[0]
+    n = counts.shape[1]
+    padded = jnp.pad(counts, ((0, 0), (K, 0)))
+    out = jnp.zeros((*counts.shape, G.shape[1]))
+    for lag in range(K, 0, -1):
+        y = padded[:, K - lag : K - lag + n].astype(jnp.float64)
+        earlier = jnp.where(since >= lag, y, 0.0)
+        out = out + earlier[:, :, None] * G[lag - 1]
+    return out
 
 
 def _with_columns(rows: pd.DataFrame, settings: sf.VisitRateSettings) -> pd.DataFrame:
