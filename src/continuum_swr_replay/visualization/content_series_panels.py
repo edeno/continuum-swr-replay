@@ -251,11 +251,13 @@ def draw_observed_shares(
     lines: Sequence[tuple[str, str]],
     tinted: bool = True,
     banded: Sequence[str] = (),
+    table: str = OBSERVED_SHARES,
 ) -> tuple[float, float]:
     """One kind's observed share of an event's content on classes of arm,
     by the cells of ``axis``: for each (class, state) of ``lines``, each
-    animal's mean share thin and the mean over the animals thick, in the
-    class's tint of the kind's color and the state's style; for a state of
+    animal's mean share thin (a gap where it has none) and the mean over the
+    animals thick, in the class's tint of the kind's color and the state's
+    style; for a state of
     ``banded``, the mean and, in place of the animals' lines, a light band
     of the stored 95 % interval over the animals (``<column>_low`` to
     ``_high``, where it is defined: two animals or more).
@@ -277,6 +279,10 @@ def draw_observed_shares(
         (one class to an axes).
     banded : sequence of str, optional
         The states drawn as a mean and a band, not each animal.
+    table : str, optional
+        The shares' table (:data:`OBSERVED_SHARES` by default; one of the
+        same form in other cells, as ``observed_shares_by_second``) and its
+        summary over the animals.
 
     Raises
     ------
@@ -294,7 +300,7 @@ def draw_observed_shares(
     The lines carry ``gid`` ``"<kind>|<class>|<state>|<animal>"`` and
     ``"<kind>|<class>|<state>|mean"``, a band ``"<kind>|<class>|<state>|band"``.
     """
-    animals, summary = tables[OBSERVED_SHARES], tables[over_animals(OBSERVED_SHARES)]
+    animals, summary = tables[table], tables[over_animals(table)]
     spans = []
     for klass, state in lines:
         column = f"share_{klass}"
@@ -316,7 +322,11 @@ def draw_observed_shares(
             )  # fmt: skip
             drawn = drawn.iloc[:0]
         for animal, rows in drawn.groupby("animal"):
-            rows = rows.sort_values("point")
+            # on the drawn cells: a cell where the animal has no share is a
+            # gap in its line, not joined over
+            rows = over[["cell", "point"]].merge(
+                rows[["cell", column]], on="cell", how="left"
+            )
             ax.plot(
                 rows["point"], rows[column], ls=style, color=color, lw=ANIMAL_LW,
                 alpha=ANIMAL_ALPHA, gid=f"{kind}|{klass}|{state}|{animal}",
