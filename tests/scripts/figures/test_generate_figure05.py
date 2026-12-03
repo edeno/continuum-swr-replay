@@ -119,15 +119,21 @@ def test_panel_a_draws_each_animal_and_the_summary_where_every_animal_has_one(
 
 
 def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
-    """a: for the current arm and the other patches' well arms, a pair of
-    cells (No SWR, SWR) from the 1 s table: rewarded solid and unrewarded
-    dashed, each with every animal's line and the mean; an animal's missing
-    cell a gap in its line; each pair on one y axis from 0 holding every
-    line, labeled once; the time axis 0 to 8 s; a title over each pair."""
+    """a: for b's three classes, in b's order, a pair of cells (No SWR, SWR)
+    from the 1 s table: rewarded solid and unrewarded dashed, each with
+    every animal's line and the mean; an animal's missing cell a gap in its
+    line; one y axis from 0 for the six cells holding every line, labeled at
+    the first cell only; the time axis 0 to 8 s; a title over each pair, b's
+    title for the class."""
     from tests.support._content_series_summaries import GAP
 
     over = tables["observed_shares_by_second__over_animals__animal"]
+    assert [k for k, _, _ in figure.REWARD_PAIRS] == list(figure.SHARE_CLASSES)
+    every = []
     for klass, stem, title in figure.REWARD_PAIRS:
+        assert title.replace("\n", " ") == figure.SHARE_CLASSES[klass].replace(
+            "\n", " "
+        )
         cells = [
             figure.panel_axes(drawn, f"share_{k}_{stem}") for k in ("no_swr", "swr")
         ]
@@ -152,16 +158,19 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
             assert not any("band" in (a.get_gid() or "") for a in ax.get_children())
             assert ax.get_xlim() == (0, figure.REWARD_AXIS[0])
             assert ax.get_xscale() == "linear"
-        low, high = cells[0].get_ylim()
-        assert cells[1].get_ylim() == (low, high) and low == 0
-        for ax in cells:  # every point within the time axis is held
-            for line in ax.lines:
-                x = np.asarray(line.get_xdata(), dtype=float)
-                y = np.asarray(line.get_ydata(), dtype=float)
-                assert np.nanmax(y[x <= figure.REWARD_AXIS[0]]) <= high
-        assert cells[0].get_ylabel() == "Share of content"
-        assert not cells[1].yaxis.get_tick_params()["labelleft"]
         assert title in [t.get_text() for t in drawn.texts]
+        every += cells
+    low, high = every[0].get_ylim()
+    assert low == 0 and {ax.get_ylim() for ax in every} == {(low, high)}
+    for ax in every:  # every point within the time axis is held
+        for line in ax.lines:
+            x = np.asarray(line.get_xdata(), dtype=float)
+            y = np.asarray(line.get_ydata(), dtype=float)
+            assert np.nanmax(y[x <= figure.REWARD_AXIS[0]]) <= high
+    assert every[0].get_ylabel() == "Share of content"
+    for ax in every[1:]:
+        assert not ax.yaxis.get_tick_params()["labelleft"]
+        assert ax.get_ylabel() == ""
 
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):

@@ -27,14 +27,17 @@ panel order"):
 
     a — Figure 4 showed that reward raises the SWR rate: does reward change
         what the events are about? The observed share of an event's content
-        on the current arm (left pair) and on the other patches' well arms
-        (right pair) by the time since arrival, from 0 to 8 s (past 8 s an
+        on each class of b and c, in their order and with their titles (the
+        arm of the current well, the arm of the previous well, the arms of
+        wells in the other patches: :data:`SHARE_CLASSES`), a pair of cells
+        each, by the time since arrival, from 0 to 8 s (past 8 s an
         animal has a few SWR events in a cell or none), state rewarded or
         unrewarded (a rewarded visit from its pump onset on, an omission;
         ``series_form.STATES``), rewarded solid and unrewarded dashed on the
-        same axes, one cell per kind, a pair's cells close on one y axis
-        that holds every line (the lead, 2026-12-02: compared things on one
-        plot; a data panel before the models). Both states drawn alike, a
+        same axes, one cell per kind, a pair's cells close and the pairs
+        apart, one y axis for the six cells that holds every line (the lead,
+        2026-12-02: compared things on one plot, the scales the same; a data
+        panel before the models). Both states drawn alike, a
         thin line per animal and the mean (the lead: consistent in showing
         the animals). This panel's cells are of 1 s
         (``observed_shares_by_second``, ``plain_shares.WIDE_ARRIVAL_CELL_S``):
@@ -214,10 +217,12 @@ PREVIOUS_EVENT = "joint:prev"
 """The alternative full model with the previous event's columns (g)."""
 
 LAYOUT = (
-    # a: two pairs of cells, the current arm and the other patches' well arms
+    # a: a pair of cells (No SWR, SWR) for each class of b and c, in order
     (
         "share_no_swr_current",
         "share_swr_current",
+        "share_no_swr_previous",
+        "share_swr_previous",
         "share_no_swr_other",
         "share_swr_other",
     ),
@@ -249,11 +254,12 @@ JOINED = (
 
 CLOSE = (
     LAYOUT[0][:2],
-    LAYOUT[0][2:],
+    LAYOUT[0][2:4],
+    LAYOUT[0][4:],
     *JOINED[1:],
 )
-"""The cells that sit close, sharing a y axis labeled once
-(``rate_series_panels.JOINED_GAP``): each panel's, and a's two pairs apart."""
+"""The cells that sit close (``rate_series_panels.JOINED_GAP``): each
+panel's, and a's three pairs apart."""
 
 #: Panel a's shares: the time since arrival in cells of 1 s (the rates
 #: stage's ``observed_shares_by_second``).
@@ -280,10 +286,17 @@ RATE_TABLES = (
 #: Panels a and b's classes, each over every event, one to a cell, and the
 #: cells' titles.
 SHARE_CLASSES = {
-    "current": "Current arm",
-    "previous": "Previous arm",
-    "leaf_other_patches": "Well arms,\nother patches",
+    "current": "Arm of the\ncurrent well",
+    "previous": "Arm of the\nprevious well",
+    "leaf_other_patches": "Arms of wells in\nthe other patches",
 }
+"""The classes of rows a, b and c, in order, and their titles, the same in
+the three rows (``plain_shares.arm_classes``): the arm that leads to the
+current well; the arm of the previous well (the well of the trial before);
+the arms that lead to the wells of the other two patches, less the
+previous well's arm when it lies there (so three or four arms). Content is
+on arms, the track segments to the wells. They do not sum to one: the
+trunk arms and the other arm of the current patch are not shown."""
 
 
 def read_inputs(
@@ -352,8 +365,9 @@ LEAVES_BELOW_PT = 14
 REWARD_STYLES = {"rewarded": "-", "unrewarded": "--"}
 #: Panel a's pairs of cells: the class of arm, its cells' stem and its title.
 REWARD_PAIRS = (
-    ("current", "current", "Current arm"),
-    ("leaf_other_patches", "other", "Well arms, other patches"),
+    ("current", "current", SHARE_CLASSES["current"].replace("\n", " ")),
+    ("previous", "previous", SHARE_CLASSES["previous"].replace("\n", " ")),
+    ("leaf_other_patches", "other", SHARE_CLASSES["leaf_other_patches"]),
 )
 #: Panel a's time axis: its end (s) and tick step. Past 8 s an animal has a
 #: few SWR events in a cell or none.
@@ -365,18 +379,20 @@ PAIR_TITLE_PT = 16
 def draw_reward_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel a: for the current arm and for the other patches' well arms, a
+    """Panel a: for each class of :data:`SHARE_CLASSES`, in b's order, a
     pair of cells (No SWR, SWR) close together under the class's title: the
     observed share of an event's content on the class by the time since
     arrival in cells of 1 s (:data:`BY_SECOND`; the unrewarded visits hold
     few events per 0.5 s cell), rewarded solid and unrewarded dashed on the
     same axes, each animal thin (a gap where it has no share) and the mean
-    thick, both states alike; each pair on one y axis from 0 that holds
-    every line drawn within the time axis, labeled once; the states named
-    once."""
+    thick, both states alike; one y axis from 0 for the six cells that holds
+    every line drawn within the time axis, labeled at the first cell only;
+    the states named once."""
     end = REWARD_AXIS[0]
+    cells = []
+    fig = axes["share_no_swr_current"].figure
     for klass, stem, title in REWARD_PAIRS:
-        cells = []
+        pair = []
         for kind, key in zip(KINDS, ("no_swr", "swr"), strict=True):
             ax = axes[f"share_{key}_{stem}"]
             draw_observed_shares(
@@ -386,21 +402,9 @@ def draw_reward_shares(
             )  # fmt: skip
             linear_axis(ax, *REWARD_AXIS, "Time since arrival (s)")
             set_title(ax, f"{kind} events")
-            cells.append(ax)
-        top = max(
-            np.nanmax(
-                np.where(np.asarray(line.get_xdata()) <= end, line.get_ydata(), np.nan)
-            )
-            for ax in cells
-            for line in ax.lines
-        )
-        for ax in cells:
-            ax.set_ylim(0, HEADROOM * top)
-        cells[1].tick_params(labelleft=False)
-        cells[1].set_xlabel("")
-        cells[0].set_ylabel("Share of content")
-        fig = cells[0].figure
-        left, right = cells[0].get_position(), cells[1].get_position()
+            pair.append(ax)
+        pair[1].set_xlabel("")
+        left, right = pair[0].get_position(), pair[1].get_position()
         above = mtransforms.ScaledTranslation(
             0, PAIR_TITLE_PT / 72, fig.dpi_scale_trans
         )
@@ -409,6 +413,20 @@ def draw_reward_shares(
             transform=fig.transFigure + above, ha="center", va="bottom",
             fontsize=SMALL_SIZE, fontweight="bold", gid=f"{stem}|pair title",
         )  # fmt: skip
+        cells += pair
+    # one scale for the six cells, holding every line within the time axis
+    top = max(
+        np.nanmax(
+            np.where(np.asarray(line.get_xdata()) <= end, line.get_ydata(), np.nan)
+        )
+        for ax in cells
+        for line in ax.lines
+    )
+    for ax in cells:
+        ax.set_ylim(0, HEADROOM * top)
+    for ax in cells[1:]:
+        ax.tick_params(labelleft=False)
+    cells[0].set_ylabel("Share of content")
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in REWARD_STYLES.values()
