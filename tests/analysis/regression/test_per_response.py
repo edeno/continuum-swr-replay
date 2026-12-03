@@ -889,3 +889,57 @@ def test_low_count_responses_return_finite_readings():
             rtol=0,
             atol=1e-6 * scale,
         )
+
+
+def test_a_screen_fit_at_the_step_limit_is_continued_to_its_maximum(monkeypatch):
+    """The per-response choice: response 2's screen fit (its maximum beyond
+    the step limit's reach) is continued from where it stopped; its choice
+    and fit are those of an uncapped Newton, and the others are those of the
+    fit without it."""
+    from continuum_swr_replay.analysis.regression import responses
+    from tests.analysis.regression.test_responses import _far_maximum_day
+
+    X, Y, offset, blocks, Z = _far_maximum_day()
+    ours = _default_path(X, Y, offset, blocks, Z)
+    assert ours.set_aside.size == 0
+    assert ours.responses.fits[2].status == CONVERGED
+    others = np.array([0, 1, 3, 4])
+    without = _default_path(X, Y[others], offset, blocks, Z[others])
+    np.testing.assert_array_equal(ours.rho[others], without.rho)
+    np.testing.assert_array_equal(ours.responses.beta[others], without.responses.beta)
+    monkeypatch.setattr(responses, "MAX_STEP_LENGTH", np.inf)
+    free = _default_path(X, Y, offset, blocks, Z)
+    np.testing.assert_allclose(ours.rho[2], free.rho[2], atol=1e-5)
+    scale = np.max(np.abs(free.responses.beta[2]))
+    np.testing.assert_allclose(
+        ours.responses.beta[2], free.responses.beta[2], rtol=0, atol=1e-6 * scale
+    )
+
+
+def test_a_screen_fit_still_at_the_step_limit_is_set_aside_with_its_status(
+    monkeypatch,
+):
+    """With no continuation, response 2's screen fit stays at the step limit:
+    it is set aside with its status, its steps and its own row of reference
+    log penalties (not the matrix of every response's), not raised for the
+    whole fit; the others are those of the fit without it."""
+    from continuum_swr_replay.analysis.regression import newton, responses
+    from tests.analysis.regression.test_responses import _far_maximum_day
+
+    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    X, Y, offset, blocks, Z = _far_maximum_day()
+    ours = _default_path(X, Y, offset, blocks, Z)
+    np.testing.assert_array_equal(ours.set_aside, [2])
+    assert not ours.converged[2]
+    assert ours.responses.fits[2].status == newton.STEP_LIMIT
+    expected = f"{newton.STEP_LIMIT} after {newton.NEWTON_MAX_STEPS} Newton steps"
+    (reason,) = ours.set_aside_reasons
+    assert reason.startswith(expected)
+    assert ours.reason[2].startswith(expected) and "set aside" in ours.reason[2]
+    assert (
+        "[[" not in reason and str(np.round(ours.reference_rho[2, 0], 3))[:4] in reason
+    )
+    others = np.array([0, 1, 3, 4])
+    without = _default_path(X, Y[others], offset, blocks, Z[others])
+    np.testing.assert_array_equal(ours.rho[others], without.rho)
+    np.testing.assert_array_equal(ours.responses.beta[others], without.responses.beta)

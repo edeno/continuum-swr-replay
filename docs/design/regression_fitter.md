@@ -1253,6 +1253,35 @@ its evaluations and steps, the blocks parked, and the iteration's stop and itera
 per response. Each response fitted at its own given log penalties:
 `per_response.fit_each_response`.
 
+**Note, 2026-12-03: the screen's continuation and its set-aside rule.** The screen (each
+response's fit from zero at its reference log penalties, step 1 above; the pooled choice's
+`responses._screen` likewise) used to raise for the whole fit on any status other than
+converged, no finite maximum or a design not identified. An mPFC fold fit failed this
+way (j16 20210709, fold 3, cell 20, `Q-content` and `joint without Q-length`): a cell of
+5 training spikes whose weakly penalized `k(E_swr:cur)` kernel put a finite maximum about
+1010 from zero, beyond the 1000 that a fit from zero can travel in `NEWTON_MAX_STEPS`
+(100) steps of at most `MAX_STEP_LENGTH` (10). Newton reached it in 113 steps (135 for the
+other model), or in 23 uncapped. Two rules now:
+
+- A screen fit that ends at the step limit is continued from its coefficients, the same
+  problem, for at most `responses.SCREEN_CONTINUATION_ROUNDS = 5` more rounds of
+  `NEWTON_MAX_STEPS` (`responses._continued`), until it ends otherwise; its `n_iter` counts
+  every step. A fit that ends otherwise is not touched, so every result whose screen
+  converged is bit for bit what it was
+  (`test_a_screen_whose_fits_converge_is_unchanged_by_the_continuation`).
+- A response whose screen fit still did not converge (no finite maximum, the step limit
+  after the continuation, a step halving that failed, an information that is not
+  positive definite) is set aside, as one without a finite maximum was before: it enters
+  no choice, is fitted at its reference and is reported not converged, with the reason
+  "`<status>` after `<n>` Newton steps at its reference log penalties `<its row>`"
+  (`PerResponseFit.set_aside_reasons`, `PooledResponseFit.set_aside_reasons`). A design not
+  identified still raises: that is a design defect, not a response's sparsity. If no
+  response converges the call still raises.
+
+The nested search's grid (the pooled choice without a start) fits every grid point from
+zero and is not continued: a response whose maximum lies beyond the step limit's reach
+fails every point there, as before.
+
 Why not stop the flat block where it is. Stopping the search for that block at the first
 point where its edf is within `NULL_SPACE_EDF_TOL` of its null space, as mgcv's `newton`
 drops a converged direction, leaves the readings measurably off the limit: on the flat

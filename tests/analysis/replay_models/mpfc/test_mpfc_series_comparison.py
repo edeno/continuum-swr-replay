@@ -507,6 +507,62 @@ def test_a_cell_whose_training_fit_fails_in_a_fold_is_recorded_and_the_rest_scor
     )
 
 
+def test_a_cell_whose_screen_fit_stays_at_the_step_limit_is_set_aside_in_the_fold(
+    small_day, monkeypatch
+):
+    """The fold of 2026-12-03 (j16 20210709 fold 3, cell 20): one cell's fit
+    at its starting log penalties ends at Newton's step limit (forced here: a
+    one-step fit, with no continuation). The fold finishes: that cell is set
+    aside, its rows not scored with the status and steps in the reason, and
+    the other cells' scores are those of the fold without it."""
+    from continuum_swr_replay.analysis.regression import (
+        newton,
+        per_response,
+        responses,
+    )
+    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io
+
+    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    real = per_response._fit_each
+
+    def cell_2_at_the_step_limit(o, indices, rho, starts, summaries=False):
+        """Cell 2's fits from zero (its screen fit, and its fit as a set-aside
+        cell) take one Newton step."""
+        if o.n_responses != 3 or starts is not None:
+            return real(o, indices, rho, starts, summaries)
+        if list(indices) == [2]:
+            with monkeypatch.context() as patch:
+                patch.setattr(newton, "NEWTON_MAX_STEPS", 1)
+                return real(o, indices, rho, starts, summaries)
+        fits = real(o, indices, rho, starts, summaries)
+        fits[2] = cell_2_at_the_step_limit(o, np.array([2]), rho[[2]], None)[0]
+        return fits
+
+    monkeypatch.setattr(per_response, "_fit_each", cell_2_at_the_step_limit)
+    model = ["Q-event on B0"]
+    scores = mc.heldout_scores(small_day, model, folds=[2])
+    cell = scores[scores[mr.CELL] == 2]
+    assert not cell["scored"].any()
+    assert set(cell["fold_status"]) == {newton.STEP_LIMIT}
+    assert (
+        cell["reason"]
+        .str.startswith(
+            f"{sc.TRAINING_FIT_FAILED}: {newton.STEP_LIMIT}; {newton.STEP_LIMIT} after 1 "
+            "Newton steps at its reference log penalties ["
+        )
+        .all()
+    )
+    assert cell["reason"].str.endswith(": no search").all()
+    others = scores[scores[mr.CELL] != 2].reset_index(drop=True)
+    assert others["scored"].all()
+    without = mc.heldout_scores(
+        mpfc_series_io.subset_cells(small_day, [0, 1]), model, folds=[2]
+    )
+    np.testing.assert_allclose(
+        others["log_likelihood"], without["log_likelihood"], rtol=1e-9, atol=0
+    )
+
+
 def test_a_cell_silent_in_an_epochs_training_rows_is_not_scored_there(small_day):
     day = _cell_in_one_fold(small_day, fold=1, epoch_only=md.EPOCHS[0])
     scores = mc.heldout_scores(day, ["B0"])

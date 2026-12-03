@@ -114,6 +114,7 @@ from .likelihoods import Bernoulli, Likelihood, Poisson, _gram, _mirrored, _uppe
 from .newton import (
     NO_FINITE_MAXIMUM,
     NOT_IDENTIFIED,
+    STEP_LIMIT,
     NewtonFit,
     _factored,
     _Iteration,
@@ -173,6 +174,14 @@ __all__ = [
 OwnBlock = Callable[[np.ndarray], Any]
 #: ``then(chunk, fits, filled, S)`` of :meth:`_Responses.fit`.
 Then = Callable[[Any, list[NewtonFit], np.ndarray, Any], list[Any]]
+
+#: How many more rounds of ``newton.NEWTON_MAX_STEPS`` steps a screen fit
+#: that stopped at the step limit is continued from where it stopped
+#: (:func:`_continued`): from zero a fit travels at most ``MAX_STEP_LENGTH``
+#: times the steps (1000), and the farthest real maxima seen (an mPFC cell of 5
+#: spikes, 2026-12-03) needed 113 and 135 steps; 5 rounds (600 steps) leave a
+#: wide margin.
+SCREEN_CONTINUATION_ROUNDS = 5
 
 #: The share of the device's memory limit the kept parts may take by default
 #: (on a device that reports one; a CPU device does not).
@@ -343,9 +352,11 @@ class PooledResponseFit:
     in_choice : np.ndarray of int, shape (k,)
         The responses whose scores chose ``rho``.
     set_aside : np.ndarray of int, shape (B - k,)
-        The responses whose fit had no finite maximum at ``reference_rho``:
-        left out of the choice, and fitted at ``rho`` afterward (with every
-        column; their status says how that fit ended).
+        The responses whose screen fit at ``reference_rho`` did not converge
+        (no finite maximum, or a numerical failure such as the step limit
+        after :data:`SCREEN_CONTINUATION_ROUNDS` more rounds): left out of
+        the choice, and fitted at ``rho`` afterward (with every column; their
+        status says how that fit ended).
     reference_rho : np.ndarray, shape (m,)
         Where every response was fitted before the search.
     start_score : float
@@ -364,6 +375,9 @@ class PooledResponseFit:
     interleaved : InterleavedSearch or None
         The record of the interleaved iteration
         (``search="interleaved"``); None for the nested search.
+    set_aside_reasons : tuple of str
+        Why each of ``set_aside`` was set aside (in its order): its screen
+        fit's status, its Newton steps and the reference log penalties.
     """
 
     rho: np.ndarray
@@ -382,6 +396,7 @@ class PooledResponseFit:
     n_outer_steps: int
     grid_responses: np.ndarray
     interleaved: InterleavedSearch | None = None
+    set_aside_reasons: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -1952,54 +1967,93 @@ def _in_null_space(o: _Responses, edf: np.ndarray) -> np.ndarray:
 def _screen(
     responses: _Responses, reference: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, list[NewtonFit]]:
-    """Fit every response at ``reference`` from zero: the responses whose fit
-    converged, and those whose fit has no finite maximum, as
-    ``reml._screen`` sorts sessions; and every response's fit there (in the
-    fits' basis).
+    """Fit every response at ``reference`` from zero, a fit at the step limit
+    continued (:func:`_continued`): the responses whose fit converged, those
+    set aside and why (:func:`_sorted_by_fit`); and every response's fit
+    there (in the fits' basis).
 
     Raises
     ------
     ValueError
         If a response's design is not identified (naming it and the columns
-        that take part), its fit fails otherwise, or no response converges.
+        that take part), or no response converges.
     """
     o = responses
     S = _summed(_penalty_stack(o.basis, reference, o.n_columns))
-    fits = o.fit(np.arange(o.n_responses), S, None, lambda chunk, fits, *_: fits)
-    kept, set_aside = _sorted_by_fit(o, fits, reference)
-    return kept, set_aside, fits
+
+    def fit(indices, starts):
+        return o.fit(indices, S, starts, lambda chunk, fits, *_: fits)
+
+    fits = _continued(fit(np.arange(o.n_responses), None), fit)
+    kept, set_aside, reasons = _sorted_by_fit(o, fits, reference)
+    return kept, set_aside, reasons, fits
+
+
+def _continued(
+    fits: Sequence[NewtonFit],
+    refit: Callable[[np.ndarray, np.ndarray], list[NewtonFit]],
+) -> list[NewtonFit]:
+    """``fits`` (in the fits' basis) with each fit that stopped at the step
+    limit continued from its coefficients, the same problem, by
+    ``refit(indices, starts)`` (starts shape ``(k, P)``), for at most
+    :data:`SCREEN_CONTINUATION_ROUNDS` rounds, until it ends otherwise
+    (converged, no finite maximum, ...). A continued fit's ``n_iter`` is its
+    steps in all. The other fits are returned as they are: from zero a fit
+    travels at most ``MAX_STEP_LENGTH`` per step, and a finite maximum
+    farther than that times ``newton.NEWTON_MAX_STEPS`` is out of a single
+    fit's reach."""
+    fits = list(fits)
+    for _ in range(SCREEN_CONTINUATION_ROUNDS):
+        limited = np.array(
+            [b for b, fit in enumerate(fits) if fit.status == STEP_LIMIT], dtype=int
+        )
+        if not limited.size:
+            break
+        starts = np.stack([fits[b].beta for b in limited.tolist()])
+        for b, fit in zip(limited.tolist(), refit(limited, starts), strict=True):
+            fits[b] = replace(fit, n_iter=fits[b].n_iter + fit.n_iter)
+    return fits
 
 
 def _sorted_by_fit(
     o: _Responses, fits: Sequence[NewtonFit], reference: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """The responses whose fit at ``reference`` converged and those whose fit
-    has no finite maximum (:func:`_screen`'s rule and errors)."""
-    kept, set_aside = [], []
+) -> tuple[np.ndarray, np.ndarray, tuple[str, ...]]:
+    """The responses whose fit at ``reference`` (shape ``(m,)``, or one row
+    per response, ``(B, m)``) converged, those set aside (every other status
+    but a design not identified: no finite maximum, the step limit after the
+    continuation, a numerical failure), and why each was set aside: its
+    status, steps and reference log penalties.
+
+    Raises
+    ------
+    ValueError
+        If a response's design is not identified (naming it and the columns
+        that take part), or no response converges.
+    """
+    kept, set_aside, reasons = [], [], []
     for b, fit in enumerate(fits):
+        row = reference if reference.ndim == 1 else reference[b]
         if fit.converged:
             kept.append(b)
-        elif fit.status == NO_FINITE_MAXIMUM:
-            set_aside.append(b)
         elif fit.status == NOT_IDENTIFIED:
             columns = _named_coordinates(_rotate(o.blocks, fit.unidentified))
             raise ValueError(
                 f"response {b}: design not identified at the reference log "
-                f"penalties {reference} (the columns taking part: "
+                f"penalties {row} (the columns taking part: "
                 f"{columns.tolist()}); leave the response out or change its own block"
             )
         else:
-            raise ValueError(
-                f"response {b}: {fit.status} at the reference log penalties "
-                f"{reference} (a numerical failure of the fit, not a lack of support "
-                "in the data)"
+            set_aside.append(b)
+            reasons.append(
+                f"{fit.status} after {fit.n_iter} Newton steps at its reference "
+                f"log penalties {np.round(row, 3).tolist()}"
             )
     if not kept:
         raise ValueError(
             f"no response has a finite maximum at the reference log penalties "
             f"{reference}"
         )
-    return np.array(kept, dtype=int), np.array(set_aside, dtype=int)
+    return np.array(kept, dtype=int), np.array(set_aside, dtype=int), tuple(reasons)
 
 
 @in_float64
@@ -2170,7 +2224,7 @@ def select_response_penalties(
         reference = _check_rho(start, m, "start log penalties")
     for j, value in (held or {}).items():
         reference[j] = value
-    kept, set_aside, screen_fits = _screen(responses, reference)
+    kept, set_aside, reasons, screen_fits = _screen(responses, reference)
     inner = _ResponseEvaluator(responses, kept, free)
     evaluate = _HeldEvaluator(inner, reference, free)
     on_grid = np.zeros(0, dtype=int)
@@ -2182,7 +2236,7 @@ def select_response_penalties(
             responses, kept, reference, free, screen_fits, control
         )
         if not finish:
-            return state.result(set_aside)
+            return replace(state.result(set_aside), set_aside_reasons=reasons)
         if record.converged:
             rho0 = record.rho[free]
             inner.starts = state.starts
@@ -2217,7 +2271,7 @@ def select_response_penalties(
     rho = evaluate.expand(rho)
     gradient = np.full(m, np.nan)
     gradient[free] = pooled.gradient
-    return _pooled_result(
+    result = _pooled_result(
         responses,
         free,
         kept,
@@ -2234,6 +2288,7 @@ def select_response_penalties(
         on_grid,
         record,
     )
+    return replace(result, set_aside_reasons=reasons)
 
 
 def _pooled_result(

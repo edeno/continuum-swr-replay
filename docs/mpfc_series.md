@@ -137,6 +137,14 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   and that baseline is NaN (`mpfc_series.SILENT_EPOCH`). A cell with no spike on any row is not fitted
   (status "no finite maximum", reason `mpfc_series.NO_SPIKE`); a cell whose own-history columns are zero
   on every row is not fitted in a model with the own history. Both stay in every table with the reason.
+- A cell whose fit at its starting log penalties does not converge, after up to 5 more rounds of Newton
+  steps from where a fit at the step limit stopped (`regression.responses.SCREEN_CONTINUATION_ROUNDS`), is set
+  aside for that model (in a fold, for that model and fold): it has no search, its status is its fit's
+  ("no finite maximum", "step limit reached", ...), and its reason (`DayFit.set_aside`, the cells table's
+  `why_no_value`, the held-out scores' `training fit failed: <status>; <why>`) names the status, the
+  Newton steps and its starting log penalties. The rest of the fit goes on (since 2026-12-03; before, any
+  status but "no finite maximum" stopped the whole fit, which stopped one fold piece of the cross-validation
+  run `draft1cv`).
 - A kernel is judged per cell too: a kernel of the day's design whose columns are zero on every row of a
   cell's fit (its events, or its events with a centered weight other than zero, reach only rows of epochs
   in which the cell is silent) is out of that cell's fit (`DayFit.cell_terms_left_out`, reason
