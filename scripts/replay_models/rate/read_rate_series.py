@@ -83,14 +83,12 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     plain_rates as pr,
 )
-from continuum_swr_replay.analysis.replay_models.rate import series_io  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate_statistics as vst,
 )
-from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.tables.session_keys import (  # noqa: E402
     unit_fields,
     unit_key,
@@ -141,25 +139,6 @@ def reading_tables(
         if terms & set(keys):
             out[name] = make(fit, seed=seed)
     return out
-
-
-def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
-    path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
-    rs.require_source(
-        run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), path
-    )
-    fit = series_io.load_fit(path)
-    rows = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), rows)
-    cohort = pd.read_pickle(rows)["cohort"]
-    folder = Path(run_dir) / "readings" / piece.name
-    outputs = []
-    for name, table in reading_tables(fit, plan.seed, cohort).items():
-        path = folder / f"{name}.parquet"
-        rs.write_parquet(path, table, plan)
-        rs.provenance(plan, piece, path)
-        outputs.append(path)
-    return outputs
 
 
 def _units(cohort: dict, fit_by: str) -> dict[tuple, list[tuple]]:
@@ -268,49 +247,14 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
     return rs.summaries(tables, plan, CURVE_TABLES, plain_rates)
 
 
-def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
-    read, complete = rs.completeness(
-        run_dir, plan, ("read", "rates"), args.allow_partial
-    )
-    made, errors = summaries(rs.gathered(run_dir, read), plan)
-    folder = Path(run_dir) / "summaries"
-    outputs = []
-    for name, table in made.items():
-        path = folder / f"{name}.parquet"
-        rs.write_parquet(path, table.assign(**complete["columns"]), plan)
-        rs.provenance(
-            plan,
-            piece,
-            path,
-            {
-                "partial": complete["columns"]["partial"],
-                "pieces_not_read": complete["pieces_not_read"],
-            },
-        )
-        outputs.append(path)
-    write_json(folder / "errors.json", errors, indent=2)
-    rs.record_output(folder / "errors.json")
-    if errors:
-        raise RuntimeError(f"{len(errors)} summaries failed: {sorted(errors)}")
-    return outputs
-
-
-WORK = {"read": read_piece, "rates": rates_piece, "summarize": summarize_piece}
-
-
 def main(argv: Sequence[str] | None = None) -> None:
-    argv = sys.argv[1:] if argv is None else list(argv)
-    args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
-    rs.start_stage(args, "rate")
-    counts = rs.run_stage(
-        args.run_dir,
-        args.stage,
-        lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir, args),
-        only=args.piece,
-        overwrite=args.overwrite,
-        overwrite_before=args.overwrite_before,
+    rs.stage_main(
+        argv,
+        "rate",
+        STAGES,
+        {"rates": rates_piece},
+        description=__doc__.splitlines()[0],
     )
-    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":

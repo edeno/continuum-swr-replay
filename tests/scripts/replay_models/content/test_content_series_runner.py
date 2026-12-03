@@ -238,9 +238,13 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     assert other["reference_log_duration"] == stored["reference_log_duration"]
     # the day fits are of one day each (that they hold the animal fit's curve
     # penalties: test_a_tiny_run_goes_from_the_fits_to_the_checks_summary)
-    day = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "day"))
+    day = rs.FAMILIES["content"].load_fit(
+        rs.fit_path(run_dir, "chimi", "no_swr", "C1", "day")
+    )
     assert [r.fit_by for r in day.records] == ["day", "day"]
-    animal = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "animal"))
+    animal = rs.FAMILIES["content"].load_fit(
+        rs.fit_path(run_dir, "chimi", "no_swr", "C1", "animal")
+    )
     assert any(n.startswith("role[current]@") for n in animal.records[0].coef_names)
     values = pd.read_parquet(
         run_dir / "readings" / "chimi__no_swr__C1__animal" / "values.parquet"
@@ -418,16 +422,20 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
     run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
     _run(run_dir, fit_script, "cohort", "fit")
     # each day fit holds every curve penalty its animal's fit chose
-    (animal,) = pd.read_pickle(
-        rs.fit_path(run_dir, "chimi", "no_swr", "C6", "animal")
-    ).records
+    (animal,) = (
+        rs.FAMILIES["content"]
+        .load_fit(rs.fit_path(run_dir, "chimi", "no_swr", "C6", "animal"))
+        .records
+    )
     chosen = {
         term: animal.penalty(term).log_penalty
         for term in animal.log_penalty
         if animal.penalty(term).set == PenaltySet.REML
     }
     assert chosen  # C6's curves
-    days = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C6", "day"))
+    days = rs.FAMILIES["content"].load_fit(
+        rs.fit_path(run_dir, "chimi", "no_swr", "C6", "day")
+    )
     assert len(days.records) == 2
     for record in days.records:
         for term, value in chosen.items():
@@ -436,7 +444,7 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
             assert entry.log_penalty == value
     _run(run_dir, assess_script, "checks", "checks_summary")
     piece = run_dir / "checks" / "chimi__no_swr__C6__animal"
-    for name in assess_script.TABLES:
+    for name in rs.FAMILIES["content"].check_tables():
         table = pd.read_parquet(piece / f"{name}.parquet")
         assert set(table["run_id"]) == {"t"}
         assert (piece / f"{name}.provenance.json").exists()

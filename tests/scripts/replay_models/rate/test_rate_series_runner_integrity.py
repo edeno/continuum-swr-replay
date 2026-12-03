@@ -6,6 +6,7 @@ sessions (``tests/support``), so every fitted number is a simulation number."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import subprocess
@@ -45,14 +46,16 @@ def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
     _run(run_dir, "cohort", "fit", "read")
     day = rs.fit_path(run_dir, "chimi", "swr", "B0", "day")
     assert day.exists()
-    real_fit = fit_script.fit_one
+    real_fit = rs.FAMILIES["rate"].fit
 
-    def day_fails(cohort, kind, model, settings, *rest):
+    def day_fails(cohort, piece, settings, *rest):
         if settings.fit_by == "day":
             raise RuntimeError("the day fit failed")
-        return real_fit(cohort, kind, model, settings, *rest)
+        return real_fit(cohort, piece, settings, *rest)
 
-    monkeypatch.setattr(fit_script, "fit_one", day_fails)
+    monkeypatch.setitem(
+        rs.FAMILIES, "rate", dataclasses.replace(rs.FAMILIES["rate"], fit=day_fails)
+    )
     with pytest.raises(SystemExit):
         fit_script.main(["fit", "--run-dir", str(run_dir), "--overwrite"])
     assert not day.exists()  # the old day fit is gone, not left to be read
