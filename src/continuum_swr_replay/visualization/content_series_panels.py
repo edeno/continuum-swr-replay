@@ -376,8 +376,9 @@ def draw_observed_shares(
 #: .fitted_share_tables``): the model's predicted share in the observed
 #: shares' cells, each animal's and over the animals.
 FITTED_SHARES = "fitted_shares"
-#: The fitted line's width; its color and style are the caller's.
-MODEL_LW = 0.9
+#: The fitted line's width: thin, near the animals' lines', so that the
+#: data (color, thick) reads first; its color and style are the caller's.
+MODEL_LW = 0.7
 
 
 def draw_fitted_shares(
