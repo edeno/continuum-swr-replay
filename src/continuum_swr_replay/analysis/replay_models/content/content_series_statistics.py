@@ -7,7 +7,8 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
 - each simple coefficient of a unit (:func:`unit_estimands`): a role level
   against another leaf arm, ``rew:cur``, the value and uncertainty slopes
   (and ``joint:unc-visited``'s uncertainty slope on the visited other leaf
-  arms, ``uncert_visited_arm``),
+  arms, ``uncert_visited_arm``; ``joint:evidence``'s slope on the log
+  evidence count there, ``evidence_visited_arm``),
   the levels after a patch switch and after a rule change; with its
   variance, on one of :data:`SCALES`. And the reward effect at the times the
   unit's events start (:data:`REWARD_AT_EVENT_TIMES`, read with the cohort
@@ -24,8 +25,9 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
   arrival), :func:`drift_curves`, :func:`lag_curves` (the arm's
   reward history over lags 1 to 10), :func:`familiarity_curves` (whether the
   arm's visit k back exists, other-leaf rows), :func:`recency_curves` (trials since the
-  arm's last visit, visited other-leaf rows) and :func:`count_effect_curves` (the level
-  after the change plus the curve).
+  arm's last visit, visited other-leaf rows), :func:`count_effect_curves` (the level
+  after the change plus the curve) and :func:`value_curves` (the value as a
+  smooth, ``joint:value-smooth``, against value 0.5).
 - over the animals for each kind and for SWR less No SWR, and the spread over
   days: ``series_readings.summarize_estimands``,
   ``curve_over_animals`` and ``spread_over_days``, re-exported here.
@@ -87,6 +89,7 @@ __all__ = [
     "spread_over_days",
     "summarize_estimands",
     "unit_estimands",
+    "value_curves",
 ]
 
 REWARD_AT_EVENT_TIMES = sr.REWARD_AT_EVENT_TIMES
@@ -119,6 +122,14 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
         f"{cs.UNCERT_VISITED}:{cs.OTH_VISITED}=1",
         cs.UNCERT_VISITED,
         cs.UNCERTAINTY_VISITED_KEY,
+    ),
+    # joint:evidence only: the slope on the log evidence count on the visited
+    # other leaf arms, per SD of its deviation within the event over the
+    # unit's visited other-leaf rows (or per raw unit)
+    "evidence_visited_arm": (
+        f"{cs.EVIDENCE_VISITED}:{cs.OTH_VISITED}=1",
+        cs.EVIDENCE_VISITED,
+        cs.EVIDENCE_VISITED_KEY,
     ),
     "after_patch_switch": (
         cs.PATCH_SWITCH_APPLIES,
@@ -598,6 +609,27 @@ def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     grid = sf.drift_grid()
     return _curve_table(
         fit, cs.DRIFT_KEY, grid, grid, "point", cs.TRIAL, seed, cs.TRIAL
+    )
+
+
+def value_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+    """The value as a smooth (``joint:value-smooth``) in each unit, at each
+    value of ``series_form.VALUE_GRID`` against value 0.5
+    (``series_readings.value_curve_rows``): the log odds ratio of a leaf
+    arm's share at that value against one at 0.5 (the other terms equal),
+    with the leaf rows and events of each value's cell
+    (``content_series.VALUE_AXIS``); ``axis`` ``VALUE_ARM``. A straight line
+    of slope ``b`` per unit of value reads ``b (v - 0.5)``."""
+    term = sr.curve_name(cs.TERMS, cs.VALUE_SMOOTH_KEY)
+    return _curve_table(
+        fit,
+        cs.VALUE_SMOOTH_KEY,
+        lambda design: sr.value_curve_rows(design, term, _probe),
+        np.asarray(sf.VALUE_GRID, dtype=float),
+        "point",
+        cs.VALUE_AXIS,
+        seed,
+        cs.VALUE_ARM,
     )
 
 

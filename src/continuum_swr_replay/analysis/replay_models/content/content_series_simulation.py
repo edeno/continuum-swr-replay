@@ -208,6 +208,7 @@ ON_THE_LENGTH_ROWS: dict[str, frozenset[str] | None] = {
     ),
     "clock_curves": None,
     "reward_effect_curves": None,
+    "value_curves": None,
     "drift_curves": None,
     "count_effect_curves": None,
     "lag_curves": None,
@@ -360,8 +361,9 @@ SCENARIOS: dict[str, Scenario] = {
         "curve zero",
     ),
     "every_effect": Scenario(
-        tuple(k for k in EFFECTS if k != cs.UNCERTAINTY_VISITED_KEY),
-        "every term of the model table",
+        tuple(k for k in EFFECTS if k in cs.MODELS["joint"].terms),
+        "every term of the joint model (not the uncertainty: the lead's "
+        "decision of 2026-12-03)",
     ),
     "familiarity_only": Scenario(
         (cs.FAMILIARITY_KEY,),
@@ -411,7 +413,13 @@ SCENARIOS.update(
             f"{SCENARIOS[name].description} (no length term planted)",
             length=False,
         )
-        for name in ("nothing", "every_effect", "recency_only", "uncertainty_only")
+        for name in (
+            "nothing",
+            "every_effect",
+            "recency_only",
+            "uncertainty_only",
+            "value_only",
+        )
     }
 )
 
@@ -881,6 +889,9 @@ def _unit_truth(
             raw = np.nan
         unit_sd = _slope_sd([rows], key)
         values[estimand] = {"per_row_sd": raw * unit_sd, "per_raw_unit": raw}
+    # joint:evidence's slope: no scenario plants the evidence count; as for
+    # every term, its truth is the same in every model that has it
+    values["evidence_visited_arm"] = dict.fromkeys(css.SCALES, 0.0)
     for estimand, key in (
         ("after_patch_switch", cs.PATCH_SWITCH_KEY),
         ("after_rule_change", cs.RULE_CHANGE_KEY),
@@ -923,6 +934,16 @@ def _unit_truth(
         curve = _CENTERED[cs.REWARD_EFFECT_KEY][2]
         effect += curve(grid) - context.curve_center[cs.REWARD_EFFECT_KEY]
     add_on_length_rows("reward_effect_curves", cs.ARRIVAL, effect, grid)
+    # joint:value-smooth's curve against value 0.5: the planted value slope
+    # is a straight line on the value (its event's mean cancels)
+    value_grid = np.asarray(sf.VALUE_GRID, dtype=float)
+    value_slope = context.slope(cs.VALUE_KEY) if cs.VALUE_KEY in planted else 0.0
+    add_on_length_rows(
+        "value_curves",
+        cs.VALUE_ARM,
+        value_slope * (value_grid - sf.VALUE_REFERENCE),
+        value_grid,
+    )
     trials = sf.drift_grid()
     drift = np.zeros(trials.size)
     if cs.DRIFT_KEY in planted:
@@ -1014,6 +1035,11 @@ def truth_table(
       (name ``TRIAL``), ``recency_curves`` (name
       ``trials_since_last_visit``, point trials): the planted curve less its
       mean over the unit's rows where it applies (each sums to zero there).
+    - ``value_curves`` (name ``VALUE_ARM``, point the value;
+      ``joint:value-smooth``): the planted value slope per raw unit times
+      the value less 0.5, of the two variants as the value slope.
+    - ``evidence_visited_arm`` (a value; ``joint:evidence``): 0, as no
+      scenario plants the evidence count.
     - ``reward_effect_curves`` (name ``ARRIVAL``, point s): the planted
       ``rew:cur`` level plus the reward-effect curve centered over the
       animal's rows with ``rew:cur`` 1, on the arrival clock's grid (the

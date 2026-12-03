@@ -46,14 +46,27 @@ so far are drafts, and no value from them is a reported number.
 - The recency curve acts on the visited other leaf arms only (decision C11): `s(log(since_visit), by = visited:oth)`.
   An arm never visited in the session has no recency (the covariate holds a stand-in there, which no model
   reads); its level is the familiarity curve's.
-- A second alternative full model, `joint:unc-visited`, is the test of uncertainty beyond recency: every term of
-  `joint`, with the uncertainty slope acting on the visited other leaf arms only (`uncert_visited_arm`: the
+- Uncertainty is not in `joint` (the lead, 2026-12-03, decision C14; the rate series' D53): in the behavior model an
+  arm's uncertainty is exactly value (1 - value) / (n + 1), with n the belief's evidence count; value is in the
+  model and n is mostly recency (on the visited other arms the recency cells explain about 0.8 of the uncertainty
+  within a session and recency with value about 0.87; diagnostic counts on the fourth draft's rows).
+  `Q-uncertainty` stays as a question model read alone (`content_series.SUPPLEMENTAL`). Four variants of `joint`
+  (`content_series.VARIANTS`, built by `series_form.variant`), each compared with `joint` on held-out data
+  (`series_comparison.variant_comparisons`): `joint:unc` adds the uncertainty slope on every leaf row (the joint
+  model as it was until 2026-12-03); `joint:value-smooth` has `s(value_arm)` in place of the value slope (on
+  `value_arm_within_event`, so that the straight line is the curve's limit and the gain is read as nested);
+  `joint:evidence` adds a slope on the standardized log(n + 1) of the visited other leaf arms
+  (`visit_covariates.evidence_count`); the two last are experiments.
+- The variant `joint:unc-visited` is the test of uncertainty beyond recency: every term of
+  `joint`, and the uncertainty slope acting on the visited other leaf arms only (`uncert_visited_arm`: the
   deviation within the event over those rows, standardized over them). With the flexible recency curve and the
   familiarity curve in the model, that slope is the part of the uncertainty that the trials since the last visit
   and the visits' count do not give, so no residual covariate is built. In the behavioral model an arm's
   uncertainty is nearly a function of the trials since its last visit (the belief forgets by a fixed factor per
   trial), so the two may not be separable in this task: the power check
-  (`.claude/research/2026-12-02-uncertainty-against-recency/power_check.py`) measures that on simulated data.
+  (`.claude/research/2026-12-02-uncertainty-against-recency/power_check.py`, 10 simulated data sets per scenario,
+  made with the model table of 2026-12-02) found the planted slope in every data set and no gain with nothing or
+  only recency planted.
 - The content models analyze the events the rate models count (decision C9): an event that starts with no
   at-risk time before it is left out through the rate design's own list and counted per session and kind
   (`events_not_at_risk_left_out`); it stays available as a previous event.
@@ -61,7 +74,8 @@ so far are drafts, and no value from them is a reported number.
   earlier visit to the arm exists, on the other leaf arms only. The reward-history curve then compares
   rewarded with unrewarded visits among visits that happened; an arm never visited has no earlier visit at
   any lag.
-- Every model except C0, `joint:prev` and `joint:unc-visited` is fitted a second time with the event's length (`:len`: the log duration less the median over
+- Every model except C0 and the variants of `joint` (`joint:prev`, `joint:unc`, `joint:unc-visited`,
+  `joint:value-smooth`, `joint:evidence`) is fitted a second time with the event's length (`:len`: the log duration less the median over
   the cohort's events of both kinds) on each role level and slope; a reading of that variant is at the median
   duration.
 
@@ -128,8 +142,9 @@ arms); the role levels differ by day by the measured amount and depend on the ev
 one visit share a visit-level deviation. Scenarios: `nothing`, `every_effect`, and one member of the
 overlapping group planted alone (`familiarity_only`, `recency_only`, `patch_switch_only`, `history_only`,
 `value_only`, `reward_curve_only`, `uncertainty_only`: the slope on the visited other leaf arms, no recency curve).
-Each scenario has a variant without the planted length term (`nothing_no_length`, `every_effect_no_length`,
-`recency_only_no_length`, `uncertainty_only_no_length`). One rule for the truths: a reading of a model without
+`every_effect` plants the terms of `joint` (so not the uncertainty).
+Some scenarios have a variant without the planted length term (`nothing_no_length`, `every_effect_no_length`,
+`recency_only_no_length`, `uncertainty_only_no_length`, `value_only_no_length`). One rule for the truths: a reading of a model without
 the length terms, on a row where a length term is planted, has a known truth only when no length term is
 planted (the role levels included); so the main, unadjusted models are validated on the `_no_length`
 scenarios and the length-adjusted models on the others. The measuring command is `.claude/research/2026-12-01-content-series-validation/measures.py`:
@@ -159,12 +174,10 @@ reference; in short:
 - Readings, as in the rate series: each base step; each question alone against its parent (the base; for the uncertainty, the drift model); each question with
   every other term in the model; value against reward history (the rival reading); and groups: the reward
   level and curve together, the slow curves, the alternative model `joint:prev` against `joint`, and the
-  length terms `joint:len` against `joint`. For the three overlapping terms (the recency curve, the uncertainty
-  slope, the patch switch): the group "arms not visited recently" (decision C12: `joint` against `joint`
-  without the three, `NOT_VISITED_RECENTLY`), the rival reading of the uncertainty against the recency (`joint`
-  without the recency curve against `joint` without the uncertainty slope, `UNCERTAINTY_AGAINST_RECENCY`), and
-  the uncertainty beyond recency (`joint:unc-visited` against `joint` without the uncertainty slope,
-  `UNCERTAINTY_BEYOND_RECENCY`).
+  length terms `joint:len` against `joint`. The group "arms not visited recently" (decision C12, as changed by
+  C14) is the recency curve and the patch switch together: `joint` against `joint` without the two
+  (`NOT_VISITED_RECENTLY`). Each variant of `joint` is read against `joint`; `joint:unc-visited against joint` is
+  the uncertainty beyond recency.
 - A unit whose training fit in a fold the fitter refuses (`UnitFitRefused`: a numerical failure, a design
   that is not identified, a column with too little data, no row of a reference level, a failed penalty
   search) is not scored in that fold (reason "training fit failed", the fitter's message kept); the other

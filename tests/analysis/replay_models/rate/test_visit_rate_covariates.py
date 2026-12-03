@@ -153,9 +153,13 @@ def _unit_design(cohort: dict, model: str):
 def test_every_model_of_the_table_builds_on_a_synthetic_unit():
     """Every model of the table builds its design on one unit's rows. Each
     question's model is the base's columns and its own; the joint model is
-    the base's columns and every question term's, each once."""
+    the base's columns and every question term's but the uncertainty's
+    (``visit_rate.SUPPLEMENTAL``), each once; each variant of the joint model
+    builds too."""
     cohort = _history_cohort()
-    names = {model: list(_unit_design(cohort, model).coef_names) for model in vr.MODELS}
+    names = {
+        model: list(_unit_design(cohort, model).coef_names) for model in vr.ALL_MODELS
+    }
     base = names[vr.BASE]
     for model, spec in vr.MODELS.items():
         if spec.layer == "base":
@@ -165,9 +169,19 @@ def test_every_model_of_the_table_builds_on_a_synthetic_unit():
     assert len(joint) == len(set(joint))
     added = []
     for model, spec in vr.MODELS.items():
-        if spec.layer == "question" and spec.parent == vr.BASE:
+        if (
+            spec.layer == "question"
+            and spec.parent == vr.BASE
+            and model not in vr.SUPPLEMENTAL
+        ):
             added += [n for n in names[model][len(base) :] if n not in added]
     assert sorted(joint) == sorted(added)
+    assert sorted(names["joint:unc"]) == sorted([*names["joint"], UNCERTAINTY])
+    assert vr.EVIDENCE in names["joint:evidence"]
+    assert VALUE not in names["joint:value-smooth"]
+    assert any(
+        n.startswith(f"{vr.VALUE_SMOOTH_TERM}.") for n in names["joint:value-smooth"]
+    )
 
 
 @pytest.mark.slow
@@ -175,8 +189,8 @@ def test_the_joint_model_fits_on_a_small_synthetic_cohort():
     """One joint fit at the animal converges, and its record names every
     term of the model. Nothing is planted on a question's term (the events
     are drawn with a constant rate and no history): every read coefficient
-    (``rew``, ``value``, ``rew:value``, ``uncert`` and the two levels after a
-    change) is within 3 SE of 0."""
+    (``rew``, ``value``, ``rew:value`` and the two levels after a change) is
+    within 3 SE of 0."""
     fit = vr.fit_visit_rate(
         _history_cohort(n_visits=80), model="joint", kind="SWR", settings=NEUTRAL
     )
@@ -186,7 +200,7 @@ def test_the_joint_model_fits_on_a_small_synthetic_cohort():
     assert not record.model_settings["terms_left_out"]
     curves = vr.curve_terms(vr.model_terms("joint", NEUTRAL))
     assert set(curves) <= set(record.log_penalty)
-    read = (vr.REWARD, VALUE, vr.REW_X_VALUE, UNCERTAINTY, *vr.APPLIES.values())
+    read = (vr.REWARD, VALUE, vr.REW_X_VALUE, *vr.APPLIES.values())
     for column in read:
         j = record.coef_names.index(column)
         b, se = record.coef[j], np.sqrt(record.vcov[j][j])

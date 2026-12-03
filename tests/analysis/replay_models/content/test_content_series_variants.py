@@ -1,0 +1,238 @@
+"""The variants of the content series' joint model (``content_series.VARIANTS``):
+their columns, readings, held-out comparisons and simulated truths.
+
+The lead's decision (2026-12-03): the uncertainty slope leaves the joint
+model (``joint:unc`` keeps it, ``joint:unc-visited`` adds it on the visited
+other leaf arms), and two more variants are built for experiments: the value
+as a smooth (``joint:value-smooth``) and a slope on the log evidence count on
+the visited other leaf arms (``joint:evidence``). Every fitted number here is
+a simulation number.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as csc,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_statistics as css,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    evidence_count,
+)
+from tests.support._content_series_tables import draw_shares, synthetic_sessions
+
+KEYS = (("a1", "20200101", "02_r1"), ("a1", "20200101", "04_r2"))
+ANIMAL = vr.VisitRateSettings(fit_by="animal")
+ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
+#: A light model of the base's first levels: the arm effects and the roles.
+C1 = cs.MODELS["C1"].terms
+
+
+def _light(name: str, *added: str) -> cs.ContentModel:
+    return cs.ContentModel(name, "question", name, (*C1, *added), "C1")
+
+
+@pytest.fixture(scope="module")
+def cohort() -> cs.ContentCohort:
+    table, pe, visits = synthetic_sessions(KEYS, n_visits=80, swr_share=0.0, seed=11)
+    return cs.content_rows(table, pe, visits)
+
+
+def _drawn(cohort, eta_of=None, seed=11) -> dict:
+    rows = pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
+    eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()]
+    if eta_of is not None:
+        eta = eta + eta_of(rows)
+    return cs.session_rows(draw_shares(rows, eta, n_bins=1, seed=seed))
+
+
+# --- The columns ------------------------------------------------------------------
+
+
+def test_the_value_on_the_smooths_rows_by_hand():
+    rows = pd.DataFrame(
+        {
+            cs.UNIT: [1, 1, 1, 1, 2, 2],
+            cs.LEAF: [1, 1, 1, 0, 1, 0],
+            cs.VALUE_ARM: [0.2, 0.6, np.nan, 0.0, np.nan, 0.0],
+        }
+    )
+    # event 1: a leaf row's own value; its mean 0.4 on the leaf row without one
+    # and on the trunk row; event 2 has no value: 0.5 everywhere
+    np.testing.assert_allclose(
+        cs.value_within_event(rows), [0.2, 0.6, 0.4, 0.4, 0.5, 0.5]
+    )
+    # a straight line on it is the value slope's (the deviation within the
+    # event) plus a constant within each event: its limit is the value slope
+    line = 3.0 * cs.value_within_event(rows) - 3.0 * cs.within_event_deviation(
+        rows, cs.VALUE_ARM
+    )
+    spread = pd.Series(line).groupby(rows[cs.UNIT].to_numpy()).agg(np.ptp)
+    assert (spread < 1e-12).all()
+
+
+def test_the_log_evidence_count_is_on_the_visited_other_leaf_rows(cohort):
+    rows = cohort.rows
+    visited = rows[cs.OTH_VISITED].to_numpy() == 1
+    expected = np.log1p(
+        evidence_count(
+            rows.loc[visited, cs.VALUE_ARM], rows.loc[visited, cs.UNCERT_ARM]
+        )
+    )
+    np.testing.assert_allclose(rows.loc[visited, cs.EVIDENCE_ARM], expected)
+    assert (rows.loc[~visited, cs.EVIDENCE_ARM] == 0).all()
+    # the synthetic beliefs are Beta's: their counts are the visits plus the prior
+    assert np.isfinite(expected).all() and (expected > 0).all()
+    # joint:evidence reads its deviation within the event over those rows
+    out = cs.event_columns(rows, "joint:evidence", ANIMAL)
+    np.testing.assert_allclose(
+        out[cs.EVIDENCE_VISITED],
+        cs.within_event_deviation(rows, cs.EVIDENCE_ARM, cs.OTH_VISITED),
+    )
+    assert cs.VALUE_WITHIN_EVENT in cs.event_columns(rows, "joint:value-smooth", ANIMAL)
+
+
+# --- The fits and their readings --------------------------------------------------
+
+
+def test_the_smooth_of_a_planted_straight_line_holds_that_line(cohort):
+    slope = -4.0  # per unit of value, on the leaf rows
+
+    def eta_of(rows):
+        return slope * cs.within_event_deviation(rows, cs.VALUE_ARM)
+
+    sessions = _drawn(cohort, eta_of)
+    fit = cs.fit_content_series(
+        sessions,
+        model=_light("smooth", cs.VALUE_SMOOTH_KEY),
+        kind="No SWR",
+        settings=ANIMAL,
+    )
+    assert fit.records[0].status == "converged"
+    curve = css.value_curves(fit, seed=0)
+    assert curve["point"].tolist() == list(sf.VALUE_GRID)
+    assert (curve["axis"] == cs.VALUE_ARM).all()
+    truth = slope * (curve["point"] - sf.VALUE_REFERENCE)
+    with_rows = curve["rows"] > 0
+    assert with_rows.sum() >= 5
+    inside = (curve["low"] <= truth) & (truth <= curve["high"])
+    assert inside[with_rows].all()
+    # the counts are of the leaf rows: every leaf row in one cell
+    leaf = sum(int((r[cs.LEAF] == 1).sum()) for r in sessions.values())
+    assert curve["rows"].sum() == leaf
+
+
+def test_a_planted_evidence_slope_is_recovered_and_read(cohort):
+    slope = 3.0  # per unit of log(n + 1), on the visited other leaf rows
+
+    def eta_of(rows):
+        return slope * cs.within_event_deviation(rows, cs.EVIDENCE_ARM, cs.OTH_VISITED)
+
+    sessions = _drawn(cohort, eta_of)
+    fit = cs.fit_content_series(
+        sessions,
+        model=_light("evidence", cs.EVIDENCE_VISITED_KEY),
+        kind="No SWR",
+        settings=ANIMAL,
+    )
+    (raw,) = css.unit_estimands(
+        fit, "evidence_visited_arm", scale="per_raw_unit"
+    ).itertuples()
+    assert raw.why_no_value == ""
+    assert abs(raw.estimate - slope) < 2.576 * raw.se
+    assert abs(raw.estimate - slope / 2) > 2.576 * raw.se
+
+
+# --- (e) The comparisons of the variants against the joint model -------------------
+
+
+def test_the_comparisons_name_each_variant_against_the_joint_model():
+    names = {c.name: c for c in csc.COMPARISONS}
+    for variant in cs.VARIANTS.values():
+        comparison = names[f"{variant.name} against joint"]
+        assert comparison.reading == "adjusted"
+        assert (comparison.model, comparison.against) == (variant.name, "joint")
+    assert names["joint:value-smooth against joint"].replaced == (cs.VALUE_KEY,)
+    # the old forms of the uncertainty's readings are gone
+    assert "Q-uncertainty" not in csc.DROP_ONE
+    for gone in ("UNCERTAINTY_AGAINST_RECENCY", "UNCERTAINTY_BEYOND_RECENCY"):
+        assert not hasattr(csc, gone)
+    assert not any("without Q-uncertainty" in name for name in names)
+    # the arms not visited recently: the recency and patch-switch curves
+    assert csc.NOT_VISITED_RECENTLY_TERMS == (cs.RECENCY_KEY, cs.PATCH_SWITCH_KEY)
+    group = csc.NOT_VISITED_RECENTLY_MODEL
+    assert set(cs.MODELS["joint"].terms) - set(group.terms) == {
+        cs.RECENCY_KEY,
+        cs.PATCH_SWITCH_KEY,
+    }
+    assert names[csc.NOT_VISITED_RECENTLY].against == group.name
+    assert set(cs.VARIANTS) <= {m.name for m in csc.compared_models()}
+
+
+@pytest.mark.slow
+def test_each_variant_comparison_gives_a_gain_on_a_small_cohort(cohort):
+    sessions = _drawn(cohort)
+    scores = csc.heldout_scores(
+        sessions,
+        models=["joint", *cs.VARIANTS],
+        kind="No SWR",
+        settings=ANIMAL,
+        heldout=sc.HeldoutSettings(n_folds=2, penalties="reml"),
+    )
+    comparisons = [
+        c for c in csc.COMPARISONS if c.against == "joint" and c.model in cs.VARIANTS
+    ]
+    assert len(comparisons) == len(cs.VARIANTS)
+    gains = csc.heldout_gains(scores, comparisons)
+    assert len(gains) == len(cs.VARIANTS)
+    assert (gains["why_no_gain"] == "").all()
+    assert np.isfinite(gains["gain_nats"]).all()
+
+
+# --- (f) The simulation's scenarios and truths --------------------------------------
+
+
+def test_every_effect_plants_the_joint_models_terms_and_value_only_has_no_length():
+    planted = sim.SCENARIOS["every_effect"].planted
+    assert set(planted) == {k for k in sim.EFFECTS if k in cs.MODELS["joint"].terms}
+    assert cs.UNCERTAINTY_KEY not in planted
+    assert cs.UNCERTAINTY_VISITED_KEY not in planted
+    assert sim.SCENARIOS["every_effect_no_length"].planted == planted
+    value_only = sim.SCENARIOS["value_only_no_length"]
+    assert value_only.planted == (cs.VALUE_KEY,) and not value_only.length
+    assert sim.SCENARIOS["uncertainty_only"].planted == (cs.UNCERTAINTY_VISITED_KEY,)
+
+
+@pytest.mark.parametrize("scenario", ["value_only", "value_only_no_length", "nothing"])
+def test_the_truth_of_the_variants_readings(cohort, scenario):
+    sessions = cohort.kind_rows("No SWR")
+    truth = sim.truth_table(sessions, scenario, seed=1, settings=ANIMAL)
+    context = sim.animal_context(sessions, seed=1)
+    planted = sim.SCENARIOS[scenario]
+    slope = context.slope(cs.VALUE_KEY) if cs.VALUE_KEY in planted.planted else 0.0
+    curve = truth[(truth["reading"] == "value_curves") & (truth["fit_by"] == "animal")]
+    for variant, part in curve.groupby("variant"):
+        assert part["point"].tolist() == list(sf.VALUE_GRID)
+        assert (part["name"] == cs.VALUE_ARM).all()
+        expected = slope * (part["point"] - sf.VALUE_REFERENCE)
+        if variant == sim.VARIANTS[0] and planted.length:
+            assert part["truth"].isna().all()  # the module's truth rule
+        else:
+            np.testing.assert_allclose(part["truth"], expected)
+    evidence = truth[
+        (truth["reading"] == "values") & (truth["name"] == "evidence_visited_arm")
+    ]
+    assert set(evidence["scale"]) == set(css.SCALES)
+    assert (evidence["truth"] == 0.0).all()

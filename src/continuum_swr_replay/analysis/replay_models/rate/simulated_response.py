@@ -94,6 +94,7 @@ from scipy.interpolate import CubicSpline
 from continuum_swr_replay.intervals import subtract
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
 
+from .. import series_form as sf
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -131,6 +132,7 @@ __all__ = [
     "HISTORY_BAND_EDGES_S",
     "MODERATE_LOG_RATIO",
     "REWARD_LOG_RATIO",
+    "JOINT_EFFECTS",
     "SCENARIOS",
     "Scales",
     "Scenario",
@@ -405,22 +407,32 @@ EFFECT_NAMES: dict[str, str] = {
     vr.PATCH_SWITCH_KEY: "patch_switch",
 }
 
-#: The scenarios by name: nothing planted, every effect planted, each effect
-#: planted alone (``alone_<name>``, the rows of the confusion table), the
-#: first two with the event rule's drop off (``*_no_event_rule``), every
-#: effect planted for SWR only (``kind_difference``: the difference between
-#: the kinds and the kind model's terms have a truth), and the first two
-#: without history and visit term (``*_independent``; not in the core set:
-#: the lead keeps the visit variation). A later scenario is one more row.
+#: The planted effects of the scenarios that plant every effect: the terms of
+#: the joint model (``visit_rate.MODELS["joint"]``), so not the uncertainty
+#: (the lead's decision of 2026-12-03: it is not in the joint model; its
+#: scenario ``alone_uncertainty`` stays, read by ``joint:unc``).
+JOINT_EFFECTS: tuple[str, ...] = tuple(
+    k for k in EFFECTS if k in vr.MODELS["joint"].terms
+)
+
+#: The scenarios by name: nothing planted, every term of the joint model
+#: planted (:data:`JOINT_EFFECTS`), each effect planted alone
+#: (``alone_<name>``, the rows of the confusion table; the uncertainty among
+#: them), the first two with the event rule's drop off (``*_no_event_rule``),
+#: every term of the joint model planted for SWR only (``kind_difference``:
+#: the difference between the kinds and the kind model's terms have a truth),
+#: and the first two without history and visit term (``*_independent``; not
+#: in the core set: the lead keeps the visit variation). A later scenario is
+#: one more row.
 SCENARIOS: dict[str, Scenario] = {
     "nothing_planted": Scenario(()),
-    "all_planted": Scenario(tuple(EFFECTS)),
+    "all_planted": Scenario(JOINT_EFFECTS),
     **{f"alone_{name}": Scenario((key,)) for key, name in EFFECT_NAMES.items()},
     "nothing_planted_no_event_rule": Scenario((), event_rule=False),
-    "all_planted_no_event_rule": Scenario(tuple(EFFECTS), event_rule=False),
-    "kind_difference": Scenario(tuple(EFFECTS), kinds=("SWR",)),
+    "all_planted_no_event_rule": Scenario(JOINT_EFFECTS, event_rule=False),
+    "kind_difference": Scenario(JOINT_EFFECTS, kinds=("SWR",)),
     "nothing_planted_independent": Scenario((), "independent"),
-    "all_planted_independent": Scenario(tuple(EFFECTS), "independent"),
+    "all_planted_independent": Scenario(JOINT_EFFECTS, "independent"),
 }
 #: The controls without the visit term (the history stays): nothing planted,
 #: every effect planted and each effect alone, on the same random streams as
@@ -835,6 +847,9 @@ def _truth_rows(
     add("values", REWARD_AT_EVENT_TIMES, [np.nan], [rew])
     add("values", VALUE, [np.nan], [slope(vr.VALUE_KEY)])
     add("values", UNCERTAINTY, [np.nan], [slope(vr.UNCERTAINTY_KEY)])
+    # no scenario plants the evidence count (joint:evidence's slope); as for
+    # every term, its truth is the same in every model that has it
+    add("values", vr.EVIDENCE, [np.nan], [0.0])
     add("values", vr.REW_X_VALUE, [np.nan], [slope(vr.REW_X_VALUE_KEY)])
     add(
         "values",
@@ -862,6 +877,15 @@ def _truth_rows(
         vr.LAG_TERM,
         lags,
         history(lags) if vr.REWARD_HISTORY_KEY in planted else np.zeros(lags.size),
+    )
+    # the value as a smooth (joint:value-smooth) against value 0.5: the planted
+    # value slope is a straight line (rew:value stays a line beside it)
+    value_grid = np.asarray(sf.VALUE_GRID, dtype=float)
+    add(
+        "value_curves",
+        vr.VALUE_SMOOTH_TERM,
+        value_grid,
+        slope(vr.VALUE_KEY) * (value_grid - sf.VALUE_REFERENCE),
     )
     trials = vr.drift_grid()
     drift = np.zeros(trials.size)
@@ -967,6 +991,11 @@ def truth_table(
       it is the floor itself, to be compared with the SD's.
     - ``reward_effect_curves``: the reward effect at each time since arrival
       (constant: no timing of the reward effect is planted).
+    - ``value_curves``: the value as a smooth (``joint:value-smooth``) at
+      each value of ``series_form.VALUE_GRID`` against value 0.5: the planted
+      value slope times the value less 0.5 (a straight line; 0 where it is
+      not planted). The log evidence count's slope (``joint:evidence``,
+      ``visit_rate.EVIDENCE``) is 0: no scenario plants it.
     - ``lag_curves``: the reward-history coefficient at each lag.
     - ``drift_curves``: the planted drift less its mean over the unit's bins
       (the curve sums to zero over its unit's rows).

@@ -167,6 +167,7 @@ reward-fraction smooth, and the trial number defined as the number of visits arr
 | [10](phase-10-figure04.md) | Figure 4 | 9 (and 5a, 6a, 7) | L, ~1,000 |
 | [11](phase-11-history-models.md) | duration-aware and ridge cross-validated history models on the shared fitter; the old history models, `per_bin_design.py`, the stop-bin specs and constants removed | 10 | M, ~600 added, ~4,000 removed |
 | [12](phase-12-legacy-sweep.md) | final sweep: cross-cutting leftovers, the ASK list answered, five audits proving nothing replaced is left | 10, 11 | S to M, deletions and audits |
+| [13](phase-13-rebuild.md) | the rebuild: the canonical tables as one set (238 sessions, the loader fix, the 8-sample minimum, the noise rules, no full decode, the shared selection of events), then every fit, figure and summary; preparation only until the lead's yes for each step | the drafts of rate, content and mPFC settled | L, mostly compute |
 
 ```
 1 ──> 2 ──> 2b ──┬──> 5a ──> 5b      (5a and 6a beside 2c, twenty-third round)
