@@ -239,7 +239,7 @@ def test_kept_chunks_give_the_numbers_of_chunks_made_again(keep):
     np.testing.assert_allclose(
         chunked.responses.beta, whole.responses.beta, rtol=0, atol=1e-9 * scale
     )
-    # a search evaluates the pooled score many times: a chunk kept is made once
+    # a search evaluates the pooled score many times: a response kept is made once
     n_made = len(asked)
     n_chunks = 3
     n_evaluations = chunked.n_grid_points + chunked.n_outer_steps + 2
@@ -270,7 +270,7 @@ def test_a_chunks_own_blocks_are_rotated_into_the_penalties_eigenbasis():
     assert not out[1][:, n:].any()
 
 
-def test_kept_chunks_go_to_the_device_then_the_host_then_are_made_again():
+def test_kept_responses_go_to_the_device_then_the_host_then_are_made_again():
     X, Y, offset, blocks, Z = _day(26, n_rows=1100, n_responses=5)
     S = assemble_penalty(blocks, np.array([2.0, 3.0, 1.0]), X.shape[1] + N_OWN)
 
@@ -279,19 +279,21 @@ def test_kept_chunks_go_to_the_device_then_the_host_then_are_made_again():
         prepared = responses._Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, 256, False, keep
         )
-        one = prepared.chunk_of(np.array([0, 1]), 2).nbytes
-        prepared.keep = responses.KeptChunks(device_bytes=one, host_bytes=one)
+        chunk = prepared.chunk_of(np.array([0, 1]), 2)
+        two = chunk.Y.nbytes + chunk.Z.nbytes
+        prepared.drop([0, 1])
+        prepared.keep = responses.KeptChunks(device_bytes=two, host_bytes=two)
         fits = prepared.fit(np.arange(5), S, None, lambda chunk, fits: fits)
         kinds = {
-            key[1:]: "device" if isinstance(v, responses._Chunk) else "host"
-            for key, v in prepared.kept.items()
+            b: "device" if isinstance(v[0], jax.Array) else "host"
+            for b, v in prepared.kept.items()
         }
         return kinds, [f.beta for f in fits]
 
     kinds, betas = placement(None)
-    # three chunks of two responses: the first on the device, the second on
-    # the host, the third made again at each use
-    assert kinds == {(0, 1): "device", (2, 3): "host"}
+    # room for two responses on each: the first two on the device, the next
+    # two on the host, the fifth made again at each use
+    assert kinds == {0: "device", 1: "device", 2: "host", 3: "host"}
     _, again = placement(responses.KeptChunks(device_bytes=0.0, host_bytes=0.0))
     for ours, theirs in zip(betas, again, strict=True):
         np.testing.assert_array_equal(ours, theirs)

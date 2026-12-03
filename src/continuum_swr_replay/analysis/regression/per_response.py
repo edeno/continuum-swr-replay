@@ -271,7 +271,6 @@ def _fit_each(
     out: list = []
     P = o.n_columns
     groups, size = o.chunks(indices)
-    o.keep_only({(size, *c.tolist()) for c in groups})
     position = 0
     for group in groups:
         chunk = o.chunk_of(group, size)
@@ -368,7 +367,6 @@ def _evaluate_each(
     }
     P = o.n_columns
     groups, size = chunked
-    o.keep_only({(size, *c.tolist()) for c in groups})
     position = 0
     for group in groups:
         chunk = o.chunk_of(group, size)
@@ -689,6 +687,8 @@ class _ArraySearch:
         converged); their fits; the warm starts of ``which`` updated where
         the score is finite (as ``reml._Evaluator``)."""
         k, f = which.size, self.free.size
+        # a response out of ``which`` has ended its search: it is not fitted again
+        self.o.drop(self.kept[~which])
         full = self.full.copy()
         full[:, self.free] = rho_free
         fitted = which if _DROP_FINISHED else np.ones_like(which)
@@ -850,7 +850,6 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
     movable = np.zeros(m, dtype=bool)
     movable[free] = True
     groups, size = o.chunks(kept)
-    o.keep_only({(size, *c.tolist()) for c in groups})
     beta = np.stack([screen_fits[b].beta for b in kept.tolist()])
     loglik = np.array([screen_fits[b].loglik for b in kept.tolist()])
     lsat = np.zeros(k)
@@ -892,7 +891,6 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
         if _DROP_FINISHED:
             in_pass = np.flatnonzero(running)
             cuts, size = _active_chunks(o, in_pass)
-            o.keep_only({(size, *kept[c].tolist()) for c in cuts})
         else:
             cuts = [np.arange(pos[gi], pos[gi + 1]) for gi in range(len(groups))]
         parts = []

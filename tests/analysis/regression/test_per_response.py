@@ -332,6 +332,35 @@ def test_a_finished_response_leaves_the_pass_and_changes_nothing(search, monkeyp
     assert dropped.n_response_fits < kept.n_response_fits
 
 
+@pytest.mark.parametrize("finish", [False, True])
+def test_each_responses_own_block_is_made_once(finish):
+    """The responses end their iterations and searches at different rounds,
+    so the chunks of those still running are cut again and again: each
+    response's own block is asked for once, whatever the chunks it enters."""
+    X, Y, offset, blocks, Z = _day(5)
+    asked = []
+
+    def own_block(indices):
+        asked.extend(np.asarray(indices).tolist())
+        return Z[np.asarray(indices)]
+
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=own_block,
+        n_own=N_OWN,
+        choice=PER_RESPONSE_CHOICE,
+        search="interleaved",
+        finish=finish,
+        response_chunk=2,
+    )
+    assert len(set(ours.interleaved.n_iterations.tolist())) > 1
+    assert sorted(asked) == list(range(Y.shape[0]))
+
+
 def _flat_response_fits(search, monkeypatch, jump):
     from continuum_swr_replay.analysis.regression import per_response
 

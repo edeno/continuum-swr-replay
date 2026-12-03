@@ -616,7 +616,6 @@ def interleaved_search(
     movable = np.zeros(m, dtype=bool)
     movable[free] = True
     groups, size = o.chunks(kept)
-    o.keep_only({(size, *c.tolist()) for c in groups})
     chunks: list[_ChunkState] = []
     for indices in groups:
         chunk = o.chunk_of(indices, size)
