@@ -73,13 +73,13 @@ from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+from scripts.checks._mgcv_data_sets import RSCRIPT
 from tests.analysis.replay_models.mpfc import mpfc_days as md
 
 REPO = Path(__file__).resolve().parents[2]
 R_SCRIPT = Path(__file__).with_suffix(".R")
 FIXTURE_DIR = REPO / "tests" / "analysis" / "replay_models" / "mpfc" / "data" / "mgcv"
 FIXTURE = FIXTURE_DIR / "mgcv_fits.json"
-RSCRIPT = Path("/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript")
 
 SEED = 7
 N_VISITS = 24
