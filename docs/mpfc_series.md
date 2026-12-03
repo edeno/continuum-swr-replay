@@ -17,10 +17,22 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   the reach of excluded time (`mpfc_rows.day_rows`). The outcome is a cell's spikes in a row; the offset is
   the log of the row's length, so a baseline is a log rate per second.
 - One fit per cell and recording day, each epoch with its own baseline (`session`). The cells of a day
-  share one design; the smoothness of every curve (the clocks, each kernel, the own history) is chosen by
-  REML pooled over the day's cells, one log penalty per curve per day and model
-  (`regression.responses.select_response_penalties`); each cell keeps its own coefficients. Held penalties
-  (a fold, a rerun) fit every cell there (`responses.fit_responses`).
+  share one design; each cell chooses the smoothness of every curve of its model (the clocks, each kernel,
+  the own history) by its own REML, and keeps its own coefficients (`fit_day(choice="per_response")`, the
+  default; `regression.responses.select_response_penalties(choice="per_response")`): `DayFit.rho` has one
+  row of log penalties per cell. The project lead's decision (2026-12-02, replacing the choice pooled over
+  the day's cells): a kernel is held at zero at both ends, so its penalty pulls the whole kernel to zero,
+  and under the pooled choice the cells with no response set the day's value; on a simulated day of 10
+  cells with 3 weak responders the responders' kernels then read 4 to 21 % of their planted peaks. The
+  pooled choice stays one setting away (`choice="pooled"`: one log penalty per curve per day, repeated on
+  every cell's row of `rho`). Held penalties (a fold, a rerun) are one value per block for every cell
+  (`responses.fit_responses`) or one per cell (`per_response.fit_each_response`).
+- The search (`fit_day(search=..., finish=...)`, recorded in `DayFit.search`): the interleaved iteration of
+  mgcv's `bam` followed by the exact Laplace REML search from its answer is the default for now; the
+  interleaved answer alone (`finish=False`) and the nested search (`search="nested"`) are one setting
+  away, and the project lead has not chosen between the three. `DayFit.search` records the choice, the
+  search, where it started and, per cell, whether its search converged and why not, its steps and
+  evaluations and its interleaved iteration's stop.
 - The visit terms (`s(t_arr)`, `rew`, `s(t_arr, by = rew)`, `s(t_leave)`, `well`) are the rate series'
   terms on the shared definitions (`series_form`): the clocks on `log(t + 0.1 s)` over their bases, the
   weak penalty (a Normal prior of SD 2) on `rew` and on each well's level, one 0/1 column per well and no
@@ -51,14 +63,16 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   and that baseline is NaN (`mpfc_series.SILENT_EPOCH`). A cell with no spike on any row is not fitted
   (status "no finite maximum", reason `mpfc_series.NO_SPIKE`); a cell whose own-history columns are zero
   on every row is not fitted in a model with the own history. Both stay in every table with the reason.
-- Where the penalty search starts (`fit_day`): from the parent model's fit of the same day (`parent`; the
-  table's parent order is the order of a day's fits) for the curves the two share, a new curve at the
-  design's start; without a parent, from the best point of the grid evaluated on 16 cells spread over
-  their spike counts (`GRID_SUBSET`, `responses.grid_responses`), then the search over every cell. Both
-  end at the pooled optimum over the day's cells; a curve whose score is flat toward the upper bound
-  (shrunk to a straight line, its edf that of the penalty's null space) stops where the gain left is below
-  the tolerance, so its log penalty can differ between starts while its fit does not; `DayFit.in_null_space`
-  (and `in_null_space` in the record's `log_penalty` entry) marks such a curve the same way for both
+- Where each cell's search starts (`fit_day`): from that cell's log penalties in the parent model's fit of
+  the same day (`parent`; the table's parent order is the order of a day's fits) for the curves the two
+  share, and at the cell's own mgcv starting values for a new curve or without a parent. Every start ends
+  at the cell's own optimum. A curve shrunk to its penalty's null space in a cell (its edf that of the null
+  space: a straight line for a clock, and for a kernel, whose null space is empty, flat at zero) has a flat
+  score; the search moves it to the upper bound at once instead of walking there, and
+  `DayFit.in_null_space` (cells by blocks, and `in_null_space` in the record's `log_penalty` entry) marks
+  it. A flat kernel has a narrow band at zero; that is not evidence that the cell does not respond (the
+  share of such cells is read, below). Under the pooled choice the search starts from the parent's day
+  value, else mgcv's starting values pooled over the cells or the grid on 16 cells
   ([regression_fitter.md](design/regression_fitter.md), "Many responses on one design").
 
 The author's choices that change what a model is (each listed in the module docstring of
@@ -139,6 +153,8 @@ counts of days (`n_units`, `n_units_without_value`). No cell is left out for few
 | Peak time and sign (`peak_of_curve`, `peak_times`, `peak_times_by_day`), per kernel | each cell's lag of the largest absolute value of its curve on the grid, its sign and value, and an interval for the lag (2.5 and 97.5 % of the peak lag over 2,000 seeded draws of the curve from the fit's covariance); per day the median and quartiles of the peak lags and the share of positive peaks, over every cell and over the responding cells, both with counts | a cell with no response still has a peak (its interval is wide); on a 10 ms grid |
 | The simple values (`cell_values_by_day`): `rew` and the well levels | the mean over the day's cells with a value | as the mean curve, the mean of signed values cancels |
 
+| The cells' smoothness (`penalty_states_by_day`, from the penalty table), per curve chosen by REML | the share and count (`n_cells_flat`) of the day's cells whose curve is at its flat state (`in_null_space`), and the 25, 50 and 75 % points of the cells' log penalties | a flat kernel's band is narrow at zero, which is not evidence of no response: the count says how many cells' kernels were read in that state; a cell's bands are conditional on its own log penalties |
+
 A model fitted on two bases is read with `beside_variants`: each reading of a model beside the same reading
 of its variants (`Q-kinds` beside `Q-kinds on B0` and `Q-kinds on B5`), with the difference of each
 variant from the model; a reading only one of them has is kept, NaN for the other.
@@ -156,10 +172,10 @@ the fixture is compared by `tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py`
 constraints), the own history `s(Lo, by = Wo, bs = "ps", k = 10, m = c(2, 2), pc = log(0.150 + c))`, the
 reward-effect curve `s(la, by = rew)` with `pc`'s general linear constraint (its mean over the rows with `rew`
 1 is zero), `rew` and the wells by `paraPen`. At the same penalties the curves, standard errors, linear
-predictor, deviance, edf and REML score agree to rounding; each cell's REML choice alone agrees to the
-searches' tolerance; mgcv's fit of the cells stacked, each with its own copy of every term and the copies'
+predictor, deviance, edf and REML score agree to rounding; `fit_day`'s per-cell choice on the whole day
+agrees with mgcv's REML fit of each cell alone to the searches' tolerance; mgcv's fit of the cells stacked, each with its own copy of every term and the copies'
 smoothing parameters tied by `id`, makes the same pooled choice with the same curves and bands; and mgcv's
-REML scores summed over the cells are smallest at the pooled choice.
+REML scores summed over the cells are smallest at the pooled choice (`fit_day(choice="pooled")`).
 
 ## The validation
 
@@ -203,6 +219,26 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
 
 Every planted size is the author's default (`Nuisance`, the scenarios' scales), to be replaced by values
 measured on the real cells.
+
+**Each cell's own smoothness against the pooled choice** (simulation numbers;
+`.claude/research/2026-12-02-mpfc-series/percell/m17_evidence.py`, a scratch script; Q-event on B0,
+`nonlocal_truth`, 2 epochs of 40 visits of 1.5 s, 4 events per visit, seeds 1 to 5). Per responder: the
+estimate at the grid point nearest its planted peak over the truth there; whether its simultaneous band
+excludes zero somewhere; whether the band holds the whole planted curve, and the share of grid points it
+holds; per non-responder whether its band excludes zero (a false call).
+
+| case | choice | responders | peak / truth, median (quartiles) | band excludes 0 | holds the whole curve | grid points held | false calls | flat kernels, non-responders |
+|---|---|---|---|---|---|---|---|---|
+| 10 cells, each responding with probability 0.5, median size 1 | per cell | 20 | 0.63 (0.45-0.77) | 18 | 6 | 0.94 | 0 / 30 | 16 / 30 |
+| | pooled | 20 | 0.47 (0.34-0.73) | 16 | 4 | 0.85 | 0 / 30 | 0 / 30 |
+| 20 cells, the nuisance's defaults (30 % responders of either sign, median size 0.5, about 5 Hz) | per cell | 26 | 0.51 (0.31-0.79) | 18 | 7 | 0.91 | 3 / 74 | 40 / 74 |
+| | pooled | 26 | 0.33 (0.17-0.43) | 15 | 3 | 0.76 | 3 / 74 | 0 / 74 |
+
+On the case of the pooled-penalty scan (seed 1, 3 weak responders) the responders' peaks read 0.21, 0.57 and
+0.28 of the truth per cell (2 of 3 bands exclude zero) against 0.10, 0.21 and 0.04 pooled (none), the pooled
+log penalty 10.0. Both choices shrink a narrow peak: the whole planted curve is inside the band for a
+minority of responders either way. With each cell's own choice most non-responders' kernels are flat (their
+log penalty at the upper bound), a narrow band at zero.
 
 ## Goodness of fit
 
@@ -306,10 +342,11 @@ reference; in short:
   (`fit_day`). The design's constants come from the training rows and are applied unchanged to the held-out
   rows (`mpfc_series.design_at`): the curves' centering and constraints, a slope's scale, and a weighted
   kernel's centering constant, the mean of the weight over the set's events that start in a training visit.
-  The curves' log penalties are held at the values the full-day fit chose (`penalties="held"`, the default: one
-  fit at fixed penalties per fold and model; on a synthetic day of 120,000 rows and 10 cells, 4 s against 21 s
-  for a REML fit of Q-event on B0, and 12 s against 188 s for Q-event), or chosen again by REML pooled over the cells on the training rows, started at the full fit's values
-  (`"reml"`). Under `"held"` the full fit has seen the held-out rows, so the stiffness is not held out and the
+  A fold's fit has the full fit's choice and search. The curves' log penalties are held at the values the
+  full-day fit chose (`penalties="held"`, the default: each cell at its own; one fit at fixed penalties per fold
+  and model; on a synthetic day of 120,000 rows and 10 cells, with the pooled choice, 4 s against 21 s for a REML
+  fit of Q-event on B0, and 12 s against 188 s for Q-event), or chosen again by REML on the training rows, each
+  cell's search started at its full-fit values (`"reml"`). Under `"held"` the full fit has seen the held-out rows, so the stiffness is not held out and the
   leak favors the kernels and curves.
 - **The score.** Per cell, epoch and fold: the Poisson log likelihood of the cell's held-out rows with the
   offset (with `-log y!`), summed, at the training fit's linear predictor. The predictor includes the cell's
@@ -340,6 +377,24 @@ reference; in short:
   value counted by reason; then the shared summary at the day (each animal weighs once, the project's interval
   over the animals, the number of animals with a positive mean gain) and the spread over the days of an animal.
 
+The directions with a minority of responders (simulation numbers; `m17_evidence.py heldout`: 10 cells,
+each responding with probability 0.3, median size 1, Q-event, Q-lfp and Q-control on B0, held penalties,
+seeds 31 to 35; mean gain per held-out spike over the cells of the five days, its SE over cells):
+
+| scenario, comparison | per cell: responders | per cell: non-responders | pooled: responders | pooled: non-responders |
+|---|---|---|---|---|
+| `nothing`, Q-event against B0 | - | +0.0006 (0.0002, 50) | - | +0.0002 (0.0001, 50) |
+| `nonlocal_truth`, Q-event against B0 | +0.084 (0.023, 13; all > 0) | +0.0007 (0.0002, 37) | +0.079 (0.023, 13) | -0.0036 (0.0010, 37) |
+| `nonlocal_truth`, Q-event against Q-lfp | +0.057 (0.015, 13; 12 > 0) | +0.0005 (0.0002, 37) | +0.057 (0.016, 13) | -0.0012 (0.0012, 37) |
+| `lfp_truth`, Q-event against Q-lfp | -0.125 (0.066, 15; 14 < 0) | -0.0004 (0.0008, 35) | -0.125 (0.068, 15) | +0.0020 (0.0015, 35) |
+| `noswr_only`, Q-control against Q-lfp | +0.032 (0.011, 11; all > 0) | +0.0015 (0.0007, 39) | +0.027 (0.010, 11) | -0.0007 (0.0005, 39) |
+
+Every direction holds for the responders under both choices. With nothing planted, each cell's own choice
+leaves a small positive mean gain over the cells (+0.0006 nats per spike; on 2 of the 5 days above twice its
+SE over the day's 10 cells), where the pooled choice, which shrinks every kernel flat, leaves +0.0002. A
+likely cause, not established: under `"held"` each cell's log penalty was chosen on rows that include its
+held-out rows (the leak stated below), and a cell's own choice is less stiff than the day's. The gains of the responders are two orders larger.
+
 What the comparison cannot say:
 
 - A gain is a better one-step-ahead prediction of held-out visits of the same day. It does not say the cell
@@ -347,14 +402,12 @@ What the comparison cannot say:
 - A rival's value says which of two descriptions predicts better; it is not the gain of a term, and the two
   models need not have the same flexibility.
 - Under `"held"` penalties the kernels' stiffness has seen the held-out rows.
-- With the smoothness pooled over the day's cells, a kernel is as smooth as the day's cells together allow: in
-  the simulation, with 3 of 10 cells responding, the pooled choice was stiff, the kernels nearly flat and the
-  responding cells' gains near zero (a simulation number, one seed), so a small gain on a day where few cells
-  respond is not evidence that the events do not matter for those cells.
+- Each cell's kernel is as smooth as that cell's own data allow: a weak responder's kernel can be shrunk flat,
+  so a small gain for a cell is not evidence that the events do not matter for it.
 - The choices listed in the module docstring set what a gain means: events of other visits kept in a row's
   kernel; the training events' centering of a weighted kernel; the observed spikes in the own history; under
-  `"reml"`, a gain kept when the two models' pooled choices rest on different cells (each score carries
-  `n_cells_in_choice`); the day's value the plain mean over its cells.
+  `"reml"` with the pooled choice only, a gain kept when the two models' choices rest on different cells (each
+  score carries `n_cells_in_choice`); the day's value the plain mean over its cells.
 
 ## How to run
 
@@ -368,11 +421,11 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 
 | Stage | Script | One piece | Writes |
 | --- | --- | --- | --- |
-| `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
+| `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--no-finish` for the interleaved answer alone; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
 | `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: the day's `DayRows` (rows, cells, counts, event sets) restricted to the run's cells, with `counts` (`real` or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
-| `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); the search starts from the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain); the provenance records the parent and the search's start |
-| `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells`, `penalties`, `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
-| `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`; `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
+| `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent and the search (its choice, method, start, rounds and cells converged) |
+| `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
+| `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
 | `heldout` | `assess_mpfc_series.py` | a day | `heldout/<settings>/<piece>.parquet`: `mpfc_series_comparison.heldout_scores` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5), `--block-visits` (5), `--penalties` `held` (default) or `reml`; each full-day fit is the run's stored fit when the plan fits the model, else fitted here (`fitted_here` in the provenance); the folds' rotation starts at 0 on every day |
 | `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores`, `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike) |
 | `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
@@ -387,8 +440,9 @@ The cells. By default every cell of a day is fitted. `--cells-per-day N` fits N 
 over their firing rates (the cells ordered by their real spikes per second of the day's rows, cut into N runs
 of near-equal length, one cell drawn from each with `--cells-seed` and the day; `mpfc_series_io.choose_cells`),
 and `--cells <nwb>:<id>,<id>` the ids given. The choice is made once, at the cohort stage, recorded in the
-cohort file and its provenance, and every later stage reads those cells. The penalties are chosen by REML
-pooled over the fitted cells, so a run of fewer cells has its own penalties. A drawn cell's counts do not
+cohort file and its provenance, and every later stage reads those cells. Each cell chooses its own
+penalties, so a cell's fit does not depend on which other cells are fitted (under the pooled choice it
+does). A drawn cell's counts do not
 depend on which other cells are drawn.
 
 A small simulated run on the CPU (from the repository root, the data root set):
@@ -421,7 +475,8 @@ python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages re
 
 What is stored. A fit file is the `DayFit` whole but its shared design matrix (rows times shared columns),
 which no reading reads: each cell's coefficients and covariance (float64, cells x P x P), the statuses and
-reasons, the penalties with `at_boundary` and `in_null_space`, the cells in the choice and the grid, the
+reasons, each cell's log penalties with `at_boundary` and `in_null_space` (cells by blocks), the search
+(`DaySearch`), the cells in the choice and the grid, the
 silent epochs, the design's column names by term, its penalty blocks and the terms left out. Its size is
 about 0.4 MB plus 8 P^2 bytes per cell: P is 325 for the joint model on chimi 2020-02-23 (845 KB a cell, 140
 MB for the day's 166 cells), 4 to 220 for the others (`build_day_design` on the real rows). Summed over the
@@ -434,7 +489,9 @@ The cost of the cohort stage, measured on 2026-12-02 for chimi 2020-02-23 with 8
 units from the database 17.5 s, the epochs' inputs 4.7 s, `day_rows` 9.0 s, the draw 7.7 s, the truth of 27
 models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 
+A fit stored before each cell chose its own smoothness (format `mpfc_day_fit_1`, one vector of log penalties
+per day) is refused by `load_day_fit` with the reason: the day is fitted again.
+
 ## Not built yet
 
-The validation runs; a day's fit with each cell's own smoothness (the stored fits, the readings and the
-held-out stage carry one smoothness per day today).
+The validation runs.

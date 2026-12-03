@@ -10,9 +10,12 @@ second. Hundreds of cells share one design: the shared columns (the epochs'
 baselines, the visit's curves and levels, the event kernels) are built once
 for a day and model; each cell has a block of its own, its own spike history,
 made for a chunk of cells at a time. The fit is
-``regression.responses.select_response_penalties``: one log penalty per curve
-for the day, chosen by REML pooled over the day's cells, each cell with its
-own coefficients (:func:`fit_day`).
+``regression.responses.select_response_penalties`` (:func:`fit_day`): each
+cell chooses its own log penalty for every curve by its own REML and has its
+own coefficients (the project lead's decision of 2026-12-02: a kernel is held
+at zero at both ends, so its penalty pulls the whole kernel to zero, and a
+choice pooled over the day's cells is set by the cells with no response). The
+choice pooled over the day's cells is kept as an option (``choice="pooled"``).
 
 **The two bases.** Every question model and the joint model are in
 :data:`MODELS` on the full base ``B6``; :func:`on_base` gives the same model
@@ -113,7 +116,9 @@ from continuum_swr_replay.analysis.regression.bands import (
     simultaneous_band,
 )
 from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
+from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.per_response import fit_each_response
 from continuum_swr_replay.analysis.regression.pspline import (
     PSplineBasis,
     difference_penalty,
@@ -125,6 +130,8 @@ from continuum_swr_replay.analysis.regression.responses import (
     INITIAL_START,
     INTERLEAVED_SEARCH,
     NESTED_SEARCH,
+    PER_RESPONSE_CHOICE,
+    POOLED_CHOICE,
     Inactive,
     KeptChunks,
     fit_responses,
@@ -1402,8 +1409,16 @@ def design_at(
 
 
 #: The cells a day's grid of log penalties is evaluated on, spread over their
-#: spike counts, before the search over every cell (``fit_day``).
+#: spike counts, before the search over every cell (``fit_day`` with the pooled
+#: choice and the grid).
 GRID_SUBSET = 16
+
+#: ``fit_day(choice=PER_CELL)``, the default: each cell chooses its own log
+#: penalties by its own REML (``responses.PER_RESPONSE_CHOICE``).
+PER_CELL = PER_RESPONSE_CHOICE
+#: ``fit_day(choice=POOLED)``: one log penalty per block for the day, by REML
+#: pooled over its cells (``responses.POOLED_CHOICE``).
+POOLED = POOLED_CHOICE
 
 #: The status of a cell not given to the fitter: its own columns are zero on
 #: every row (``newton.NOT_IDENTIFIED``).
@@ -1451,6 +1466,82 @@ def _inactive_epochs(
 
 
 @dataclass(frozen=True)
+class DaySearch:
+    """How a day fit's log penalties were found, per cell.
+
+    Attributes
+    ----------
+    choice : str
+        :data:`PER_CELL` (each cell its own, by its own REML) or
+        :data:`POOLED` (one per block for the day, by REML pooled over the
+        cells): the setting of ``fit_day``.
+    method : str
+        ``"nested"`` or ``"interleaved"`` (``responses``' searches); ``"none"``
+        when every free block was given.
+    finish : bool
+        With ``"interleaved"``: whether the exact search ran from the
+        iteration's answer (False: the interleaved answer alone).
+    start : str
+        Where the search started: ``"initial start"`` (mgcv's starting values,
+        per cell for :data:`PER_CELL`), ``"parent start"``, ``"warm start"``
+        (the settings' ``start_log_penalties``), ``"grid"``, ``"grid on a
+        subset"`` (pooled only), or ``"none"``.
+    converged : np.ndarray of bool, shape (B,)
+        Per cell, True when its search ended at a stationary point (pooled:
+        the day's search, for every cell in the choice); False for a cell not
+        in a search.
+    reason : tuple of str, length B
+        Why a cell's search did not converge, or why the cell was in none
+        (``""`` otherwise).
+    n_steps : np.ndarray of int, shape (B,)
+        Accepted Newton steps of the cell's search (pooled: the day's).
+    n_evaluations : np.ndarray of int, shape (B,)
+        The cell's exact evaluations (:data:`PER_CELL`); -1 under
+        :data:`POOLED`, which does not count them per cell.
+    n_rounds : int
+        Batched evaluations of the search until the last cell ended
+        (:data:`PER_CELL`); the pooled search's steps under :data:`POOLED`.
+    interleaved_stop : tuple of str, length B
+        How each cell's interleaved iteration stopped (pooled: the day's);
+        ``""`` without one.
+    n_iterations : np.ndarray of int, shape (B,)
+        Its iterations (0 without one).
+    parked : np.ndarray of bool, shape (B, n_blocks)
+        A block shrunk to its limit and held where it was because moving it
+        to the upper bound raised the score (``per_response``); False under
+        :data:`POOLED`.
+    """
+
+    choice: str
+    method: str
+    finish: bool
+    start: str
+    converged: np.ndarray
+    reason: tuple[str, ...]
+    n_steps: np.ndarray
+    n_evaluations: np.ndarray
+    n_rounds: int
+    interleaved_stop: tuple[str, ...]
+    n_iterations: np.ndarray
+    parked: np.ndarray
+
+    def record(self, b: int) -> dict:
+        """Cell position ``b``'s search, JSON-ready."""
+        return {
+            "choice": self.choice,
+            "method": self.method,
+            "finish": bool(self.finish),
+            "start": self.start,
+            "converged": bool(self.converged[b]),
+            "reason": self.reason[b],
+            "n_steps": int(self.n_steps[b]),
+            "n_evaluations": int(self.n_evaluations[b]),
+            "interleaved_stop": self.interleaved_stop[b],
+            "n_iterations": int(self.n_iterations[b]),
+        }
+
+
+@dataclass(frozen=True)
 class DayFit:
     """One model's fit on one recording day: one fit per cell.
 
@@ -1474,24 +1565,30 @@ class DayFit:
         term's; NaN for a fit not kept).
     n_iter : np.ndarray of int, shape (B,)
     newton_decrement : np.ndarray, shape (B,)
-    rho : np.ndarray, shape (n_blocks,)
-        The log penalties (by block, :attr:`DayDesign.block_names`).
-    at_boundary : np.ndarray of bool, shape (n_blocks,)
-    in_null_space : np.ndarray of bool, shape (n_blocks,)
-        A curve chosen by REML that is a straight line in every cell of the
-        choice (``responses.PooledResponseFit.in_null_space``): its score is
-        flat toward the upper bound, and two searches that stop at different
-        log penalties of that plateau have this same state.
+    rho : np.ndarray, shape (B, n_blocks)
+        Each cell's log penalties (by block, :attr:`DayDesign.block_names`):
+        its own REML choice under :data:`PER_CELL` (NaN for a cell not given
+        to the fitter), the day's pooled choice repeated on every row under
+        :data:`POOLED`, the given values for held blocks. A cell's bands are
+        conditional on its row.
+    at_boundary : np.ndarray of bool, shape (B, n_blocks)
+        A log penalty chosen by REML within ``AT_BOUNDARY_MARGIN`` of a bound.
+    in_null_space : np.ndarray of bool, shape (B, n_blocks)
+        A curve chosen by REML shrunk to its penalty's null space in that
+        cell (its edf within ``NULL_SPACE_EDF_TOL`` of the null space's
+        dimension; for a kernel, held at zero at both ends, that dimension is
+        0: the kernel is flat at zero). The score is flat there, so the log
+        penalty's value says nothing more; a flat kernel's narrow band is
+        not evidence of no response. Under :data:`POOLED`, the day's state
+        (in every cell of the choice) repeated on every row.
     penalty_set : tuple of str, length n_blocks
-        How each was set (``record.PenaltySet``): ``"reml"`` (chosen by REML
-        pooled over the day's cells), ``"fixed"`` (a weak penalty),
-        ``"held_log_penalties"`` (given).
-    search : str
-        Where the search started (:func:`fit_day`): ``"grid"``, ``"grid on a
-        subset"``, ``"parent start"``, ``"warm start"``, or ``"none"`` (every
-        free block given).
+        How each was set (``record.PenaltySet``): ``"reml"``, ``"fixed"`` (a
+        weak penalty), ``"held_log_penalties"`` (given).
+    search : DaySearch
+        The choice, the search, where it started and how it ended per cell.
     in_choice : np.ndarray of int
-        The cells (positions) whose REML scores chose the penalties.
+        The cells (positions) with a search of their own (:data:`PER_CELL`),
+        or whose REML scores chose the penalties (:data:`POOLED`).
     grid_cells : np.ndarray of int
         The cells (positions) the grid was evaluated on; empty without a
         grid.
@@ -1528,7 +1625,7 @@ class DayFit:
     at_boundary: np.ndarray
     in_null_space: np.ndarray
     penalty_set: tuple[str, ...]
-    search: str
+    search: DaySearch
     in_choice: np.ndarray
     grid_cells: np.ndarray
     set_aside: dict[int, str]
@@ -1557,24 +1654,32 @@ class DayFit:
         )
         return sf.no_value(sf.FIT_NOT_KEPT, detail + (f"; {cause}" if cause else ""))
 
-    def records(self) -> list[FitRecord]:
-        """One ``FitRecord`` per cell, in the shared record's vocabulary
-        (``kind`` :data:`KIND`, the cell's id in ``model_settings``)."""
-        d = self.design
-        log_penalty = {}
-        for j, name in enumerate(d.block_names):
-            entry = {
-                "set": self.penalty_set[j],
-                "log_penalty": float(self.rho[j]),
-            }
+    def penalties_of(self, b: int) -> dict[str, dict]:
+        """Cell position ``b``'s penalty entries by block name, in the shared
+        record's vocabulary."""
+        chosen_by = (
+            "REML of the cell alone"
+            if self.search.choice == PER_CELL
+            else "REML pooled over the day's cells"
+        )
+        out = {}
+        for j, name in enumerate(self.design.block_names):
+            entry = {"set": self.penalty_set[j], "log_penalty": float(self.rho[b, j])}
             if self.penalty_set[j] == PenaltySet.REML:
                 entry |= {
-                    "at_boundary": bool(self.at_boundary[j]),
-                    "in_null_space": bool(self.in_null_space[j]),
-                    "search": self.search,
-                    "chosen_by": "REML pooled over the day's cells",
+                    "at_boundary": bool(self.at_boundary[b, j]),
+                    "in_null_space": bool(self.in_null_space[b, j]),
+                    "search": self.search.start,
+                    "chosen_by": chosen_by,
                 }
-            log_penalty[name] = entry
+            out[name] = entry
+        return out
+
+    def records(self) -> list[FitRecord]:
+        """One ``FitRecord`` per cell, in the shared record's vocabulary
+        (``kind`` :data:`KIND`, the cell's id and its search in
+        ``model_settings``)."""
+        d = self.design
         left = {name: Removed.SUPPORT for name, reason in d.left_out.items() if reason}
         out = []
         for b, cell in enumerate(self.cell_ids.tolist()):
@@ -1593,7 +1698,7 @@ class DayFit:
                     coef_names=list(d.coef_names),
                     coef=self.beta[b].tolist(),
                     vcov=self.covariance[b].tolist(),
-                    log_penalty=log_penalty,
+                    log_penalty=self.penalties_of(b),
                     edf={k: float(v[b]) for k, v in self.edf.items()},
                     status=self.status[b],
                     newton_decrement=float(self.newton_decrement[b]),
@@ -1618,110 +1723,182 @@ class DayFit:
                         "terms_left_out": dict(d.left_out),
                         "why_not_fitted": self.why_not_fitted.get(cell, ""),
                         "silent_epochs": dict(self.silent_epochs.get(cell, {})),
+                        "search": self.search.record(b),
                     },
                 )
             )
         return out
 
 
+def _per_cell_values(
+    given: Mapping[str, float | np.ndarray], n_cells: int
+) -> dict[str, np.ndarray]:
+    """Each given block's log penalty as one value per cell, shape
+    ``(n_cells,)``.
+
+    Raises
+    ------
+    ValueError
+        If a value is neither one number nor one per cell.
+    """
+    out = {}
+    for name, value in given.items():
+        v = np.asarray(value, dtype=float)
+        if v.ndim == 0:
+            v = np.full(n_cells, float(v))
+        if v.shape != (n_cells,):
+            raise ValueError(
+                f"log penalty of {name!r} of shape {v.shape}: one number, or one "
+                f"per cell of the day ({n_cells})"
+            )
+        out[name] = v
+    return out
+
+
+def _parent_rows(parent: DayFit, design: DayDesign, cell_ids: np.ndarray) -> np.ndarray:
+    """Each cell's log penalties of the parent's REML blocks that the design
+    shares (by block name), NaN elsewhere, shape ``(B, n_blocks)``; the cells
+    matched by id."""
+    out = np.full((cell_ids.size, len(design.blocks)), np.nan)
+    row_of = {int(c): i for i, c in enumerate(parent.cell_ids.tolist())}
+    for j, name in enumerate(design.block_names):
+        if name not in parent.design.block_names:
+            continue
+        k = parent.design.block_names.index(name)
+        if parent.penalty_set[k] != PenaltySet.REML:
+            continue
+        for b, cell in enumerate(cell_ids.tolist()):
+            if cell in row_of:
+                out[b, j] = parent.rho[row_of[cell], k]
+    return out
+
+
 def fit_day(
     model: str | MpfcModel,
     prepared: PreparedDay,
     *,
-    log_penalties: Mapping[str, float] | None = None,
+    log_penalties: Mapping[str, float | np.ndarray] | None = None,
     parent: DayFit | None = None,
+    choice: str = PER_CELL,
+    search: str = INTERLEAVED_SEARCH,
+    finish: bool = True,
+    control: InterleavedControl | None = None,
     grid_subset: int | None = GRID_SUBSET,
     first_start: str = INITIAL_START,
     response_chunk: int | None = None,
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
-    search: str = NESTED_SEARCH,
 ) -> DayFit:
     """Fit one model to every cell of a day.
 
     The free blocks' log penalties (the curves, the kernels, the own history)
-    are chosen by REML pooled over the cells
-    (``responses.select_response_penalties``; the weak penalties held); with
-    every free block given (``log_penalties``, or the settings'
-    ``held_log_penalties``), the cells are fitted there
-    (``responses.fit_responses``), for a fold or a rerun.
+    are chosen by REML: by each cell for itself (``choice=PER_CELL``, the
+    default; ``responses.select_response_penalties(choice="per_response")``),
+    or pooled over the day's cells (``choice=POOLED``), the weak penalties
+    held. With every free block given (``log_penalties``, or the settings'
+    ``held_log_penalties``), the cells are fitted there, for a fold or a
+    rerun: at one vector for every cell (``responses.fit_responses``) or at
+    each cell's own (``per_response.fit_each_response``).
 
-    Where the search starts: from the settings' ``start_log_penalties``
-    (``"warm start"``); else from ``parent``, the parent model's fit of the
-    same day, for the free blocks the two share (by block name), the other
-    free blocks at their design start (``"parent start"``); else from the
-    best point of the grid, evaluated on ``grid_subset`` cells spread over
-    their spike counts (``responses.grid_responses``) and followed by the
-    search over every cell (``"grid on a subset"``), or on every cell
-    (``"grid"``). Every start ends at the pooled optimum over the cells by
-    the same Newton search; a score with two optima can end at either. A cell whose own
-    columns are zero on every row is not given to the fitter (a model with
-    the own history): it is kept with the status ``"design not
-    identified"`` and its reason.
+    Where the search starts, :data:`PER_CELL`: from the settings'
+    ``start_log_penalties`` (``"warm start"``); else from ``parent``, the
+    parent model's fit of the same day: each cell from its own log penalties
+    there for the blocks the two share (``"parent start"``); else at mgcv's
+    starting values (``"initial start"``); a block with no value from either
+    starts at that cell's mgcv starting value. :data:`POOLED`: from the
+    settings' start, else the parent's (the day's one vector), the other free
+    blocks at their design start; else mgcv's starting values pooled over the
+    cells (``first_start="initial"``) or the grid on ``grid_subset`` cells
+    (``first_start="grid"``). A cell whose own columns are zero on every row
+    is not given to the fitter (a model with the own history): it is kept
+    with the status ``"design not identified"`` and its reason.
 
     Parameters
     ----------
     model : str or MpfcModel
     prepared : PreparedDay
-    log_penalties : mapping of str to float, optional
+    log_penalties : mapping of str to float or np.ndarray, optional
         Block name (:attr:`DayDesign.block_names`) -> a log penalty held
-        there; merged over the settings' ``held_log_penalties``.
+        there, one number for every cell or one per cell of the day (shape
+        ``(n_cells,)``, the order of the day's cells); merged over the
+        settings' ``held_log_penalties``. Per-cell values for some blocks
+        with other blocks free are refused (the fitter holds a block at one
+        value).
     parent : DayFit, optional
         The fit of this model's parent on the same day (the table's parent
-        order is the order of a day's fits).
+        order is the order of a day's fits), with the same ``choice``.
+    choice : {"per_response", "pooled"}
+        :data:`PER_CELL` or :data:`POOLED`.
+    search : {"nested", "interleaved"}
+        As ``responses.select_response_penalties``. The default for now is
+        the interleaved iteration followed by the exact search (``finish``);
+        the nested search and the interleaved answer alone are one setting
+        away. The interleaved search needs a start: under :data:`POOLED`,
+        without a warm or parent start, it starts at mgcv's starting values
+        whatever ``first_start`` says.
+    finish : bool
+        With ``search="interleaved"``: False takes the interleaved answer
+        alone.
+    control : InterleavedControl, optional
+        The interleaved iteration's settings.
     grid_subset : int or None
-        The cells the grid is evaluated on; None: every cell.
+        :data:`POOLED` with the grid: the cells the grid is evaluated on;
+        None: every cell. Not read under :data:`PER_CELL`.
     first_start : {"grid", "initial"}
-        Without a parent or a warm start: mgcv's starting values pooled
-        over the cells (``responses.INITIAL_START``, ``"initial start"``;
-        the default: on the synthetic reference cases it reaches the grid
-        search's optimum with 5 to 23 fits against 30 to 330), or the grid
-        (``grid_subset``).
+        :data:`POOLED` without a parent or a warm start: mgcv's starting
+        values pooled over the cells (``"initial"``) or the grid. Not read
+        under :data:`PER_CELL`, which starts each cell at its own mgcv
+        starting values.
     response_chunk, row_chunk : int, optional
         As ``responses.fit_responses``.
     keep : KeptChunks, optional
         As ``responses.fit_responses``.
-    search : {"nested", "interleaved"}
-        As ``responses.select_response_penalties``: the nested search, or
-        the interleaved iteration of mgcv's ``bam`` followed by the nested
-        search from its answer (same optimum). The interleaved iteration
-        needs a start: without a warm or parent start it starts at mgcv's
-        starting values whatever ``first_start`` says.
 
     Returns
     -------
     DayFit
+
+    Raises
+    ------
+    ValueError
+        For a block given that the design lacks, a held value of the wrong
+        shape or not allowed, per-cell held values beside free blocks or
+        under :data:`POOLED`, a parent of another day or choice, an unknown
+        ``choice``, ``search`` or ``first_start``; and as the fitter.
     """
+    if choice not in (PER_CELL, POOLED):
+        raise ValueError(f"choice must be {PER_CELL!r} or {POOLED!r}, not {choice!r}")
+    if search not in (NESTED_SEARCH, INTERLEAVED_SEARCH):
+        raise ValueError(
+            f"search must be {NESTED_SEARCH!r} or {INTERLEAVED_SEARCH!r}, not {search!r}"
+        )
+    if first_start not in ("grid", INITIAL_START):
+        raise ValueError(f"first_start must be 'grid' or {INITIAL_START!r}")
     design = build_day_design(model, prepared)
     settings = prepared.settings
+    cell_ids = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
+    B, P, m = len(cell_ids), design.n_columns, len(design.blocks)
     given = dict(settings.held_log_penalties or {}) | dict(log_penalties or {})
     unknown = sorted(set(given) - set(design.block_names))
     if unknown:
         raise ValueError(f"log penalties of blocks not in the design: {unknown}")
-    start_given = dict(settings.start_log_penalties or {})
-    search_start = "warm start" if start_given else "grid"
-    if not start_given and parent is not None:
+    given_rows = _per_cell_values(given, B)
+    if parent is not None:
         if parent.day != prepared.day:
             raise ValueError(f"the parent's fit is of {parent.day}, not {prepared.day}")
-        start_given = {
-            name: float(parent.rho[j])
-            for j, name in enumerate(parent.design.block_names)
-            if parent.penalty_set[j] == PenaltySet.REML
-        }
-        search_start = "parent start"
-    rho0 = design.log_penalties.copy()
+        if parent.search.choice != choice:
+            raise ValueError(
+                f"the parent's fit chose by {parent.search.choice!r}, this fit by "
+                f"{choice!r}"
+            )
+    start_given = dict(settings.start_log_penalties or {})
     held = design.held.copy()
     penalty_set = [PenaltySet.FIXED if h else PenaltySet.REML for h in held]
-    started = search_start == "warm start"
+    rho0 = np.tile(design.log_penalties, (B, 1))
     for j, name in enumerate(design.block_names):
-        if name in given:
-            rho0[j], held[j] = float(given[name]), True
+        if name in given_rows:
+            rho0[:, j], held[j] = given_rows[name], True
             penalty_set[j] = PenaltySet.HELD
-        elif name in start_given and not held[j]:
-            rho0[j] = float(start_given[name])
-            started = True
-    cell_ids = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
-    B, P = len(cell_ids), design.n_columns
     why_not_fitted: dict[int, str] = {}
     status = [newton.NOT_IDENTIFIED] * B
     silent = _silent_epochs(prepared)
@@ -1749,7 +1926,7 @@ def fit_day(
     covariance = np.full((B, P, P), np.nan)
     n_iter = np.zeros(B, dtype=int)
     decrement = np.full(B, np.nan)
-    edf_blocks = np.full((B, len(design.blocks)), np.nan)
+    edf_blocks = np.full((B, m), np.nan)
     Y = prepared.counts.T
     own_block = None
     if own is not None:
@@ -1757,72 +1934,128 @@ def fit_day(
         def own_block(indices: np.ndarray) -> np.ndarray:
             return own(fitted[indices])
 
-    at_boundary = np.zeros(len(design.blocks), dtype=bool)
-    in_null_space = np.zeros(len(design.blocks), dtype=bool)
-    search_label = "none"
+    rho = np.full((B, m), np.nan)
+    at_boundary = np.zeros((B, m), dtype=bool)
+    in_null_space = np.zeros((B, m), dtype=bool)
     in_choice = np.zeros(0, dtype=int)
     grid_cells = np.zeros(0, dtype=int)
     set_aside: dict[int, str] = {}
-    rho = rho0
+    searched = {
+        "method": "none",
+        "start": "none",
+        "converged": np.zeros(B, dtype=bool),
+        "reason": [why_not_fitted.get(int(c), "") for c in cell_ids.tolist()],
+        "n_steps": np.zeros(B, dtype=int),
+        "n_evaluations": np.zeros(B, dtype=int),
+        "n_rounds": 0,
+        "interleaved_stop": [""] * B,
+        "n_iterations": np.zeros(B, dtype=int),
+        "parked": np.zeros((B, m), dtype=bool),
+    }
+    common = {
+        "own_block": own_block,
+        "n_own": design.n_own,
+        "response_chunk": response_chunk,
+        "row_chunk": row_chunk,
+        "keep": keep,
+        "inactive": inactive,
+    }
     if fitted.size:
         Y_fit = Y[fitted]
         lik = Poisson()
+        rows_fit = rho0[fitted]
+        per_cell_held = [
+            j for j in np.flatnonzero(held) if np.ptp(rows_fit[:, j]) > 0.0
+        ]
+        if per_cell_held and not held.all():
+            raise ValueError(
+                "per-cell held log penalties of "
+                f"{[design.block_names[j] for j in per_cell_held]} beside free "
+                "blocks: give every free block, or one value per block"
+            )
         if held.all():
-            fits = fit_responses(
-                lik,
-                design.X,
-                Y_fit,
-                prepared.offset,
-                design.blocks,
-                rho0,
-                own_block=own_block,
-                n_own=design.n_own,
-                response_chunk=response_chunk,
-                row_chunk=row_chunk,
-                keep=keep,
-                inactive=inactive,
-            )
-            in_choice = fitted.copy()
-        else:
-            held_map = {j: float(rho0[j]) for j in np.flatnonzero(held)}
-            start = rho0 if started else None
-            if start is None and (
-                first_start == INITIAL_START or search == INTERLEAVED_SEARCH
-            ):
-                start, search_start = INITIAL_START, "initial start"
-            elif first_start not in ("grid", INITIAL_START):
-                raise ValueError(f"first_start must be 'grid' or {INITIAL_START!r}")
-            pooled = select_response_penalties(
-                lik,
-                design.X,
-                Y_fit,
-                prepared.offset,
-                design.blocks,
-                own_block=own_block,
-                n_own=design.n_own,
-                held=held_map or None,
-                start=start,
-                response_chunk=response_chunk,
-                row_chunk=row_chunk,
-                keep=keep,
-                grid_subset=grid_subset,
-                inactive=inactive,
-                search=search,
-            )
-            fits = pooled.responses
-            rho = pooled.rho
-            at_boundary = np.asarray(pooled.at_boundary, dtype=bool) & ~held
-            in_null_space = pooled.in_null_space & ~held
-            search_label = search_start if start is not None else "grid"
-            if start is None and pooled.grid_responses.size < pooled.in_choice.size:
-                search_label = "grid on a subset"
-            grid_cells = fitted[pooled.grid_responses]
-            in_choice = fitted[pooled.in_choice]
-            for i in pooled.set_aside.tolist():
-                set_aside[int(cell_ids[fitted[i]])] = (
-                    "no finite maximum at the reference log penalties: left out "
-                    "of the choice"
+            if per_cell_held:
+                fits = fit_each_response(
+                    lik,
+                    design.X,
+                    Y_fit,
+                    prepared.offset,
+                    design.blocks,
+                    rows_fit,
+                    **common,
                 )
+            else:
+                fits = fit_responses(
+                    lik,
+                    design.X,
+                    Y_fit,
+                    prepared.offset,
+                    design.blocks,
+                    rows_fit[0],
+                    **common,
+                )
+            in_choice = fitted.copy()
+            rho[fitted] = rows_fit
+        else:
+            held_map = {j: float(rows_fit[0, j]) for j in np.flatnonzero(held)}
+            if choice == PER_CELL:
+                start, label = _per_cell_start(
+                    design, held, start_given, parent, cell_ids[fitted]
+                )
+                found = select_response_penalties(
+                    lik,
+                    design.X,
+                    Y_fit,
+                    prepared.offset,
+                    design.blocks,
+                    held=held_map or None,
+                    start=start,
+                    search=search,
+                    finish=finish,
+                    control=control,
+                    choice=PER_RESPONSE_CHOICE,
+                    **common,
+                )
+                fits = found.responses
+                rho[fitted] = found.rho
+                at_boundary[fitted] = np.asarray(found.at_boundary, dtype=bool) & ~held
+                in_null_space[fitted] = found.in_null_space & ~held
+                in_choice = fitted[found.in_choice]
+                _per_cell_record(searched, found, fitted, label, search)
+                for i in found.set_aside.tolist():
+                    set_aside[int(cell_ids[fitted[i]])] = (
+                        "no finite maximum at its starting log penalties: no search"
+                    )
+            else:
+                found, label = _pooled_fit(
+                    lik,
+                    design,
+                    prepared,
+                    Y_fit,
+                    held,
+                    held_map,
+                    start_given,
+                    parent,
+                    rows_fit[0],
+                    grid_subset,
+                    first_start,
+                    search,
+                    finish,
+                    control,
+                    common,
+                )
+                fits = found.responses
+                rho[:] = found.rho
+                at_boundary[:] = np.asarray(found.at_boundary, dtype=bool) & ~held
+                in_null_space[:] = found.in_null_space & ~held
+                grid_cells = fitted[found.grid_responses]
+                in_choice = fitted[found.in_choice]
+                _pooled_record(searched, found, fitted, label, search, B)
+                for i in found.set_aside.tolist():
+                    set_aside[int(cell_ids[fitted[i]])] = (
+                        "no finite maximum at the reference log penalties: left out "
+                        "of the choice"
+                    )
         for i, b in enumerate(fitted.tolist()):
             fit = fits.fits[i]
             beta[b] = fit.beta
@@ -1840,6 +2073,8 @@ def fit_day(
                 set_aside[cell] = "; ".join(
                     filter(None, (set_aside.get(cell), f"running away: {running}"))
                 )
+    if held.all() and choice == POOLED:
+        rho[:] = rho0  # the given values, on every row as the pooled choice's
     edf: dict[str, np.ndarray] = {}
     for j, key in enumerate(design.block_terms):
         edf[key] = edf.get(key, np.zeros(B)) + edf_blocks[:, j]
@@ -1856,11 +2091,24 @@ def fit_day(
         edf=edf,
         n_iter=n_iter,
         newton_decrement=decrement,
-        rho=np.asarray(rho, dtype=float),
+        rho=rho,
         at_boundary=at_boundary,
         in_null_space=in_null_space,
         penalty_set=tuple(str(s) for s in penalty_set),
-        search=search_label,
+        search=DaySearch(
+            choice=choice,
+            method=searched["method"],
+            finish=bool(finish) if searched["method"] == INTERLEAVED_SEARCH else True,
+            start=searched["start"],
+            converged=searched["converged"],
+            reason=tuple(searched["reason"]),
+            n_steps=searched["n_steps"],
+            n_evaluations=searched["n_evaluations"],
+            n_rounds=int(searched["n_rounds"]),
+            interleaved_stop=tuple(searched["interleaved_stop"]),
+            n_iterations=searched["n_iterations"],
+            parked=searched["parked"],
+        ),
         in_choice=in_choice,
         grid_cells=grid_cells,
         set_aside=set_aside,
@@ -1873,6 +2121,123 @@ def fit_day(
         n_visits=int(prepared.unit.max() + 1) if prepared.unit.size else 0,
         n_spikes=prepared.counts.sum(axis=0, dtype=np.int64),
     )
+
+
+def _per_cell_start(
+    design: DayDesign,
+    held: np.ndarray,
+    start_given: Mapping[str, float],
+    parent: DayFit | None,
+    cell_ids: np.ndarray,
+) -> tuple[np.ndarray | str, str]:
+    """The per-cell search's start (``"initial"``, or one row per fitted cell
+    with NaN where that cell's mgcv starting value is taken) and its label."""
+    if start_given:
+        start = np.full((cell_ids.size, len(design.blocks)), np.nan)
+        for j, name in enumerate(design.block_names):
+            if name in start_given and not held[j]:
+                start[:, j] = float(start_given[name])
+        return start, "warm start"
+    if parent is not None:
+        start = _parent_rows(parent, design, cell_ids)
+        start[:, held] = np.nan
+        return start, "parent start"
+    return INITIAL_START, "initial start"
+
+
+def _per_cell_record(
+    searched: dict, found, fitted: np.ndarray, label: str, search: str
+):
+    """``searched`` filled from a ``per_response.PerResponseFit``."""
+    searched["method"], searched["start"] = search, label
+    searched["converged"][fitted] = found.converged
+    for i, b in enumerate(fitted.tolist()):
+        searched["reason"][b] = found.reason[i] or ""
+    searched["n_steps"][fitted] = found.n_steps
+    searched["n_evaluations"][fitted] = found.n_evaluations
+    searched["n_rounds"] = int(found.n_rounds)
+    searched["parked"][fitted] = found.parked
+    if found.interleaved is not None:
+        for i, b in enumerate(fitted.tolist()):
+            searched["interleaved_stop"][b] = found.interleaved.stop[i]
+        searched["n_iterations"][fitted] = found.interleaved.n_iterations
+
+
+def _pooled_fit(
+    lik,
+    design,
+    prepared,
+    Y_fit,
+    held,
+    held_map,
+    start_given,
+    parent,
+    rho0,
+    grid_subset,
+    first_start,
+    search,
+    finish,
+    control,
+    common,
+):
+    """The pooled choice (``responses.select_response_penalties``) and the
+    label of its start."""
+    rho0 = rho0.copy()
+    label = "grid"
+    started = False
+    if start_given:
+        label = "warm start"
+    elif parent is not None:
+        start_given = {
+            name: float(np.nanmax(parent.rho[:, j]))
+            for j, name in enumerate(parent.design.block_names)
+            if parent.penalty_set[j] == PenaltySet.REML
+            and np.isfinite(parent.rho[:, j]).any()
+        }
+        label = "parent start"
+    for j, name in enumerate(design.block_names):
+        if name in start_given and not held[j]:
+            rho0[j] = float(start_given[name])
+            started = True
+    if label == "warm start":
+        started = True
+    start = rho0 if started else None
+    if start is None and (first_start == INITIAL_START or search == INTERLEAVED_SEARCH):
+        start, label = INITIAL_START, "initial start"
+    found = select_response_penalties(
+        lik,
+        design.X,
+        Y_fit,
+        prepared.offset,
+        design.blocks,
+        held=held_map or None,
+        start=start,
+        grid_subset=grid_subset,
+        search=search,
+        finish=finish,
+        control=control,
+        **common,
+    )
+    if start is None:
+        label = "grid"
+        if found.grid_responses.size < found.in_choice.size:
+            label = "grid on a subset"
+    return found, label
+
+
+def _pooled_record(searched: dict, found, fitted, label, search, B):
+    """``searched`` filled from a ``responses.PooledResponseFit``, the day's
+    search on every cell of the choice."""
+    searched["method"], searched["start"] = search, label
+    kept = fitted[found.in_choice]
+    searched["converged"][kept] = True
+    searched["n_steps"][kept] = int(found.n_outer_steps)
+    searched["n_evaluations"][:] = -1
+    searched["n_rounds"] = int(found.n_outer_steps)
+    if found.interleaved is not None:
+        for b in kept.tolist():
+            searched["interleaved_stop"][b] = found.interleaved.stop
+        searched["n_iterations"][kept] = int(found.interleaved.n_iterations)
 
 
 # --- The readings of one fit -------------------------------------------------------------
@@ -1890,15 +2255,23 @@ def _unit_columns(fit: DayFit, b: int) -> dict:
     }
 
 
-def _penalty_of(fit: DayFit, name: str) -> dict:
-    """The penalty columns of a curve's rows."""
+def _penalty_of(fit: DayFit, name: str, b: int) -> dict:
+    """The penalty columns of cell position ``b``'s rows of a curve: how its
+    block was set, the cell's log penalty, ``at_boundary`` and
+    ``in_null_space`` (the curve shrunk to its limit: a flat kernel)."""
     if name not in fit.design.block_names:
-        return {"penalty_set": "", "log_penalty": np.nan, "at_boundary": None}
+        return {
+            "penalty_set": "",
+            "log_penalty": np.nan,
+            "at_boundary": None,
+            "in_null_space": None,
+        }
     j = fit.design.block_names.index(name)
     return {
         "penalty_set": fit.penalty_set[j],
-        "log_penalty": float(fit.rho[j]),
-        "at_boundary": bool(fit.at_boundary[j]),
+        "log_penalty": float(fit.rho[b, j]),
+        "at_boundary": bool(fit.at_boundary[b, j]),
+        "in_null_space": bool(fit.in_null_space[b, j]),
     }
 
 
@@ -1923,8 +2296,8 @@ def _curve_table(
     reason (``why_no_value``): the rate readings' columns. ``C`` None: the
     curve is left out of the day's design, for the reason ``left_out``."""
     rows = []
-    penalty = _penalty_of(fit, block_name or term)
     for b in range(fit.cell_ids.size):
+        penalty = _penalty_of(fit, block_name or term, b)
         estimate = se = low = high = np.full(grid.size, np.nan)
         critical = np.nan
         if C is None:

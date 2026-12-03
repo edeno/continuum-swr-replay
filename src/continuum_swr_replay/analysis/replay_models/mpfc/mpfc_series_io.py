@@ -70,8 +70,17 @@ __all__ = [
     "summary_tables",
 ]
 
-#: The format of a stored day fit (:func:`save_day_fit`).
-FIT_FORMAT = "mpfc_day_fit_1"
+#: The format of a stored day fit (:func:`save_day_fit`): each cell's own log
+#: penalties (``DayFit.rho`` of shape ``(n_cells, n_blocks)``) and its search.
+FIT_FORMAT = "mpfc_day_fit_2"
+
+#: Stored fits of an earlier format, refused with the reason.
+_OLD_FORMATS = {
+    "mpfc_day_fit_1": (
+        "one vector of log penalties for the day (the pooled form, before each "
+        "cell chose its own smoothness); fit the day again"
+    ),
+}
 
 #: The per-cell curve tables of a fit (:func:`reading_tables`).
 CURVE_TABLES: tuple[str, ...] = (
@@ -263,11 +272,17 @@ def load_day_fit(path: Path) -> ms.DayFit:
     Raises
     ------
     ValueError
-        If the file is not a stored fit of :data:`FIT_FORMAT`, or its model's
-        terms are not the model's in the code now.
+        If the file is not a stored fit of :data:`FIT_FORMAT` (a fit of an
+        earlier format is refused with the reason), or its model's terms are
+        not the model's in the code now.
     """
     with open(path, "rb") as handle:
         header = pickle.load(handle)
+        if isinstance(header, dict) and header.get("format") in _OLD_FORMATS:
+            raise ValueError(
+                f"{path} is a stored day fit of format {header['format']}: "
+                f"{_OLD_FORMATS[header['format']]}"
+            )
         if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
             raise ValueError(f"{path} is not a stored day fit of format {FIT_FORMAT}")
         now = list(ms.model_of(header["model"]).terms)
@@ -300,12 +315,15 @@ def _key(fit: ms.DayFit) -> dict:
 def cell_table(fit: ms.DayFit) -> pd.DataFrame:
     """One row per cell of a fit: its status and reason, spikes, the fit's
     rows and visits, the Newton search, whether it was in the penalties'
-    choice (and the grid), its silent epochs and edf (JSON), and where the
-    day's search started."""
+    choice (and the grid), its silent epochs and edf (JSON), and its
+    penalties' search (``DaySearch``: the choice, the search and its finish,
+    where it started, and for the cell whether it converged and why not, its
+    steps and evaluations, its interleaved stop and iterations)."""
     in_choice = set(fit.in_choice.tolist())
     grid = set(fit.grid_cells.tolist())
     rows = []
     for b, cell in enumerate(fit.cell_ids.tolist()):
+        searched = fit.search.record(b)
         rows.append(
             {
                 **_key(fit),
@@ -319,36 +337,44 @@ def cell_table(fit: ms.DayFit) -> pd.DataFrame:
                 "newton_decrement": float(fit.newton_decrement[b]),
                 "in_choice": b in in_choice,
                 "in_grid": b in grid,
-                "search": fit.search,
                 "silent_epochs": json.dumps(fit.silent_epochs.get(int(cell), {})),
                 "edf": json.dumps(
                     json_ready({k: float(v[b]) for k, v in fit.edf.items()})
                 ),
+                **{f"search_{k}": v for k, v in searched.items()},
             }
         )
     return pd.DataFrame(rows)
 
 
 def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
-    """One row per penalty block of a fit: its term, how it was set, its log
-    penalty, ``at_boundary`` and ``in_null_space`` (False for a block not
-    chosen by REML), and where the search started."""
+    """One row per cell and penalty block of a fit: the block's term, how it
+    was set, the cell's log penalty, ``at_boundary`` and ``in_null_space``
+    (False for a block not chosen by REML), the cell's edf of the block's
+    term, the choice (``per_response`` or ``pooled``) and where the search
+    started; ``why_no_value`` for a cell not fitted (its log penalty NaN)."""
     d = fit.design
-    return pd.DataFrame(
-        [
-            {
-                **_key(fit),
-                "block": name,
-                "term": d.block_terms[j],
-                "penalty_set": fit.penalty_set[j],
-                "log_penalty": float(fit.rho[j]),
-                "at_boundary": bool(fit.at_boundary[j]),
-                "in_null_space": bool(fit.in_null_space[j]),
-                "search": fit.search if fit.penalty_set[j] == PenaltySet.REML else "",
-            }
-            for j, name in enumerate(d.block_names)
-        ]
-    )
+    rows = []
+    for b, cell in enumerate(fit.cell_ids.tolist()):
+        for j, name in enumerate(d.block_names):
+            reml = fit.penalty_set[j] == PenaltySet.REML
+            rows.append(
+                {
+                    **_key(fit),
+                    mr.CELL: int(cell),
+                    "block": name,
+                    "term": d.block_terms[j],
+                    "penalty_set": fit.penalty_set[j],
+                    "log_penalty": float(fit.rho[b, j]),
+                    "at_boundary": bool(fit.at_boundary[b, j]),
+                    "in_null_space": bool(fit.in_null_space[b, j]),
+                    "edf": float(fit.edf[d.block_terms[j]][b]),
+                    "choice": fit.search.choice if reml else "",
+                    "search": fit.search.start if reml else "",
+                    "why_no_value": fit.why_no_value(b),
+                }
+            )
+    return pd.DataFrame(rows)
 
 
 def design_table(fit: ms.DayFit) -> pd.DataFrame:
@@ -449,6 +475,10 @@ def summary_tables(
       responding cells), ``__over_animals`` and ``__spread_over_days``;
     - ``simple_values__by_day`` (``cell_values_by_day``), ``__over_animals``
       and ``__spread_over_days``;
+    - ``penalty_states__by_day`` (``penalty_states_by_day``: per REML block,
+      the share and count of cells at the flat state and the quartiles of
+      the cells' log penalties), ``__over_animals`` and
+      ``__spread_over_days``;
     - for each model of ``mpfc_series.MODELS`` with a variant among the
       tables' models, each ``__by_day`` and ``__over_animals`` table beside
       its variants (``beside_variants``):
@@ -517,6 +547,12 @@ def summary_tables(
             lambda: mss.peak_times_by_day(
                 tables["peak_times"], mss.responding_cells(tables["kernel_curves"])
             ),
+            mss.values_over_animals,
+        )
+    if present("penalties"):
+        reduce(
+            "penalty_states",
+            lambda: mss.penalty_states_by_day(tables["penalties"]),
             mss.values_over_animals,
         )
     if present("simple_values"):

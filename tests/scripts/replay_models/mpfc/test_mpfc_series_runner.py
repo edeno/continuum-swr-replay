@@ -219,12 +219,15 @@ def test_the_stored_fit_is_the_fit_of_the_series_called_directly(run, direct):
             want = fits[model]
             assert fit.design.X.shape == (0, want.design.n_shared)
             assert fit.status == want.status
-            assert fit.search == want.search
+            assert fit.search.start == want.search.start
+            assert fit.search.choice == want.search.choice == ms.PER_CELL
+            assert fit.search.method == want.search.method == "interleaved"
             np.testing.assert_allclose(fit.beta, want.beta, rtol=1e-9, atol=1e-12)
             np.testing.assert_allclose(
                 fit.covariance, want.covariance, rtol=1e-9, atol=1e-12
             )
             np.testing.assert_allclose(fit.rho, want.rho, rtol=1e-9)
+            assert fit.rho.shape == (fit.cell_ids.size, len(fit.design.blocks))
             np.testing.assert_array_equal(fit.at_boundary, want.at_boundary)
             np.testing.assert_array_equal(fit.in_null_space, want.in_null_space)
             assert fit.design.coef_names == want.design.coef_names
@@ -235,7 +238,7 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
     plan = rs.read_plan(run)
     for animal, date in DAYS:
         child = mio.load_day_fit(mrun.fit_path(run, animal, date, "Q-lfp-only on B0"))
-        assert child.search == "parent start"
+        assert child.search.start == "parent start"
         record = json.loads(
             fit_provenance_path(
                 mrun.fit_path(run, animal, date, "Q-lfp-only on B0")
@@ -245,14 +248,15 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
         assert record["parent_fit"] == str(
             mrun.fit_path(run, animal, date, "Q-kinds on B0")
         )
-        assert record["search"] == "parent start"
+        assert record["search"]["start"] == "parent start"
+        assert record["search"]["choice"] == ms.PER_CELL
         # B6, Q-kinds' parent, is not in the plan: no parent
         assert mrun.planned_parent(plan, "Q-kinds") is None
         top = json.loads(
             fit_provenance_path(mrun.fit_path(run, animal, date, "Q-kinds")).read_text()
         )
         assert top["parent"] is None
-        assert top["search"] == "initial start"
+        assert top["search"]["start"] == "initial start"
     # the records beside each fit: one per cell, the covariance not repeated
     lines = (
         mrun.fit_path(run, "a1", "20200101", "Q-kinds")
@@ -582,3 +586,37 @@ def test_a_stored_fit_whose_design_is_built_otherwise_is_refused(run):
     other = mio.load_day_fit(mrun.fit_path(run, "a1", "20200101", "Q-kinds on B0"))
     with pytest.raises(ValueError, match="other columns"):
         assess_script.with_design(dataclasses.replace(fit, model=other.model), prepared)
+
+
+def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
+    default = rs.read_plan(_plan(models=("B1",)))
+    assert {k: default.settings[k] for k in ("choice", "search", "finish")} == {
+        "choice": ms.PER_CELL,
+        "search": "interleaved",
+        "finish": True,
+    }
+    run_dir = _plan(
+        "--choice",
+        "pooled",
+        "--search",
+        "nested",
+        models=("B1",),
+        response="simulated:nothing:2",
+    )
+    plan = rs.read_plan(run_dir)
+    assert mrun.fit_settings(plan) == {
+        "choice": ms.POOLED,
+        "search": "nested",
+        "finish": True,
+    }
+    _run(run_dir, fit_script, "cohort", "fit")
+    for animal, date in DAYS:
+        fit = mio.load_day_fit(mrun.fit_path(run_dir, animal, date, "B1"))
+        assert (fit.search.choice, fit.search.method) == (ms.POOLED, "nested")
+        # the pooled choice: one vector on every cell's row
+        np.testing.assert_array_equal(fit.rho, np.tile(fit.rho[0], (len(fit.rho), 1)))
+    old = dataclasses.replace(
+        plan, settings={k: v for k, v in plan.settings.items() if k != "choice"}
+    )
+    with pytest.raises(ValueError, match="earlier form"):
+        mrun.fit_settings(old)

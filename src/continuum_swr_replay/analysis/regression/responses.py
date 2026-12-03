@@ -1911,9 +1911,10 @@ def select_response_penalties(
         (:data:`PER_RESPONSE_CHOICE`): each response its own log penalties,
         by its own REML score (:mod:`.per_response`), with the same searches;
         ``start`` may then also be one vector per response (shape
-        ``(B, m)``), and without a start (or ``"initial"``) mgcv's starting
-        values are computed for each response alone; ``grid_subset`` is not
-        read. A response without a finite maximum at its start is set aside
+        ``(B, m)``), a NaN entry standing for that response's mgcv starting
+        value of the block, and without a start (or ``"initial"``) mgcv's
+        starting values are computed for each response alone; ``grid_subset``
+        is not read. A response without a finite maximum at its start is set aside
         and fitted there; it affects no other response.
 
     Returns
@@ -1975,7 +1976,7 @@ def select_response_penalties(
                     f"start of shape {per_start.shape}: one vector of {m} log "
                     f"penalties, or one per response, shape {(B, m)}"
                 )
-            for value in per_start.ravel():
+            for value in per_start[~np.isnan(per_start)]:
                 check_log_penalty(float(value), "start log penalties")
         return select_per_response(
             responses, free, held or {}, per_start, search, finish, control

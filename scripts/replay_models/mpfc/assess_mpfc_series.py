@@ -120,7 +120,10 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
             )
         else:
             full_fits[spec.name] = ms.fit_day(
-                spec, mrun.prepared_day(cohort), parent=full_fits.get(spec.parent)
+                spec,
+                mrun.prepared_day(cohort),
+                parent=full_fits.get(spec.parent),
+                **mrun.fit_settings(plan),
             )
             fitted_here.append(spec.name)
     scores = cmp.heldout_scores(day, specs, heldout=settings, full_fits=full_fits)

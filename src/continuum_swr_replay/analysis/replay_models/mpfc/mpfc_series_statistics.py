@@ -28,7 +28,14 @@ The readings:
   and quartiles over a day's cells (:func:`peak_times_by_day`);
 - the simple values over a day's cells (:func:`cell_values_by_day`);
 - a reading of a model beside the same reading of its variants on the other
-  bases (:func:`beside_variants`).
+  bases (:func:`beside_variants`);
+- the state of each curve's smoothness over a day's cells, from the penalty
+  table (:func:`penalty_states_by_day`): the share and count of cells whose
+  curve is at its flat state (shrunk to its penalty's null space: for a
+  kernel, flat at zero), and the quartiles of the cells' chosen log
+  penalties. A flat kernel has a narrow band at zero, which is not evidence
+  that the cell does not respond: the count says how many cells' kernels
+  were read in that state.
 
 A cell without a value is in every table with its ``why_no_value``
 (``series_form.NO_VALUE_REASONS``); each day row counts the day's cells with
@@ -74,6 +81,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression import newton
 from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL
+from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
@@ -93,6 +101,7 @@ __all__ = [
     "peak_of_curve",
     "peak_times",
     "peak_times_by_day",
+    "penalty_states_by_day",
     "responding_cells",
     "responding_share_by_day",
     "spread_of_days",
@@ -126,6 +135,7 @@ _CELL_COUNTS = (
     "n_cells",
     "n_cells_without_value",
     "n_cells_not_responding",
+    "n_cells_flat",
     *CELL_COUNT_COLUMNS.values(),
 )
 
@@ -746,6 +756,94 @@ def cell_values_by_day(values: pd.DataFrame) -> pd.DataFrame:
         why = "" if has.any() else _no_cell_why(reasons)
         named |= {"term": "", "cells": "all"}
         rows.append(_value_row(named, estimand, mean, counts, why, scale))
+    return pd.DataFrame(rows)
+
+
+# --- The cells' smoothness --------------------------------------------------------------
+
+
+#: The estimands of :func:`penalty_states_by_day`.
+PENALTY_STATES = (
+    "share_flat",
+    "log_penalty_q25",
+    "log_penalty_median",
+    "log_penalty_q75",
+)
+
+
+def penalty_states_by_day(penalties: pd.DataFrame) -> pd.DataFrame:
+    """Each REML-chosen curve's smoothness over the cells of a day.
+
+    Parameters
+    ----------
+    penalties : pd.DataFrame
+        ``mpfc_series_io.penalty_table`` of day fits (one row per cell and
+        block).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per day, model, block (``term`` the block's name, the kernel
+        ``k(E_x)``, a curve, the own history) and estimand
+        (:data:`PENALTY_STATES`): ``share_flat`` (the share of the day's cells
+        with a value whose curve is at its flat state, ``in_null_space``)
+        and the 25, 50 and 75 % points of the cells' log penalties
+        (``numpy.quantile``, linear), with ``n_cells`` (the cells with a
+        value), ``n_cells_flat``, ``n_cells_without_value`` and per reason,
+        ``choice`` and ``why_no_value``. A value table of days
+        (:func:`values_over_animals`). Blocks not chosen by REML (weak and
+        held penalties) are not read.
+
+    Notes
+    -----
+    Under the pooled choice every cell has the day's value, so the quartiles
+    are that value and the share flat is 0 or 1 (a curve flat in every cell
+    of the choice).
+    """
+    require_columns(
+        penalties,
+        [
+            *_DAY,
+            mr.CELL,
+            "kind",
+            "model",
+            "settings",
+            "block",
+            "penalty_set",
+            "log_penalty",
+            "in_null_space",
+            "choice",
+            "why_no_value",
+        ],
+        "a penalty table",
+    )
+    reml = penalties[penalties["penalty_set"] == PenaltySet.REML]
+    keys = ["kind", "model", "settings", "block", *_DAY]
+    rows = []
+    for name, day in reml.groupby(keys, sort=False, dropna=False):
+        named = dict(zip(keys, name, strict=True))
+        named["term"] = named.pop("block")
+        named |= {"cells": "all", "choice": ",".join(sorted(set(day["choice"])))}
+        why = day["why_no_value"].fillna("").astype(str)
+        has = (why == "") & np.isfinite(day["log_penalty"].to_numpy(dtype=float))
+        reasons = [sf.no_value_reason(w) or sf.VALUE_NOT_FINITE for w in why[~has]]
+        counts = _cell_counts(int(has.sum()), reasons)
+        flat = day.loc[has, "in_null_space"].astype(bool)
+        counts["n_cells_flat"] = int(flat.sum())
+        lam = day.loc[has, "log_penalty"].to_numpy(dtype=float)
+        no = _no_cell_why(reasons) if not has.any() else ""
+        values = {
+            "share_flat": float(flat.mean()) if has.any() else np.nan,
+            **dict(
+                zip(
+                    PENALTY_STATES[1:],
+                    np.quantile(lam, [0.25, 0.5, 0.75]) if lam.size else [np.nan] * 3,
+                    strict=True,
+                )
+            ),
+        }
+        for estimand, value in values.items():
+            rows.append(_value_row(named, estimand, value, counts, no))
     return pd.DataFrame(rows)
 
 

@@ -467,3 +467,99 @@ def test_the_peaks_of_a_fit_read_its_kernel_curves(planted_fit):
         mean["estimate"].to_numpy(),
         curves.groupby("lag_s")["estimate"].mean().to_numpy(),
     )
+
+
+def _penalty_rows(animal, day, cells) -> pd.DataFrame:
+    """A penalty table (``mpfc_series_io.penalty_table``'s columns) of one
+    day: ``cells`` is a list of (cell, block, log penalty, in null space,
+    why_no_value)."""
+    return pd.DataFrame(
+        [
+            {
+                "animal": animal,
+                "session_date": day,
+                "epoch": "",
+                "fit_by": "day",
+                "kind": ms.KIND,
+                "model": "Q-kinds",
+                "settings": "s",
+                mr.CELL: cell,
+                "block": block,
+                "term": block,
+                "penalty_set": "reml",
+                "log_penalty": lam,
+                "at_boundary": False,
+                "in_null_space": null,
+                "choice": ms.PER_CELL,
+                "search": "initial start",
+                "why_no_value": why,
+            }
+            for cell, block, lam, null, why in cells
+        ]
+    )
+
+
+def test_the_flat_kernels_and_penalty_quartiles_of_a_day_by_hand():
+    table = pd.concat(
+        [
+            _penalty_rows(
+                "a",
+                "d1",
+                [
+                    (0, "k(E_swr)", 2.0, False, ""),
+                    (1, "k(E_swr)", 20.0, True, ""),
+                    (2, "k(E_swr)", 4.0, False, ""),
+                    (3, "k(E_swr)", 20.0, True, ""),
+                    (4, "k(E_swr)", np.nan, False, NOT_KEPT),
+                ],
+            ),
+            _penalty_rows(
+                "a",
+                "d1",
+                [(0, "lam", 1.0, False, "")],
+            ).assign(penalty_set="fixed"),
+        ],
+        ignore_index=True,
+    )
+    day = mss.penalty_states_by_day(table)
+    # the weak penalty is not read
+    assert set(day["term"]) == {"k(E_swr)"}
+    value = day.set_index("estimand_id")["estimate"]
+    assert value["share_flat"] == 0.5
+    np.testing.assert_allclose(
+        [
+            value["log_penalty_q25"],
+            value["log_penalty_median"],
+            value["log_penalty_q75"],
+        ],
+        np.quantile([2.0, 20.0, 4.0, 20.0], [0.25, 0.5, 0.75]),
+    )
+    row = day.iloc[0]
+    assert (row["n_cells"], row["n_cells_flat"], row["n_cells_without_value"]) == (
+        4,
+        2,
+        1,
+    )
+
+
+def test_the_share_of_flat_kernels_over_animals_is_the_mean_of_day_means():
+    days = []
+    shares = {
+        ("a", "d1"): [True, False],
+        ("a", "d2"): [True, True],
+        ("b", "d1"): [False, False],
+    }
+    for (animal, day), nulls in shares.items():
+        days.append(
+            _penalty_rows(
+                animal,
+                day,
+                [(c, "k(E_swr)", 3.0 + 10 * n, n, "") for c, n in enumerate(nulls)],
+            )
+        )
+    by_day = mss.penalty_states_by_day(pd.concat(days, ignore_index=True))
+    flat = by_day[by_day["estimand_id"] == "share_flat"]
+    over = mss.values_over_animals(flat, n_draws=50, seed=0)
+    # animal a: days 0.5 and 1.0, mean 0.75; animal b: 0.0
+    np.testing.assert_allclose(over["estimate"].iloc[0], (0.75 + 0.0) / 2)
+    assert over["n_cells_flat"].iloc[0] == 3

@@ -21,7 +21,6 @@ from scripts.checks.compare_mpfc_series_to_mgcv import (
     fixed_agreement,
     job_id,
     make_day,
-    one_cell,
     pooled_lines,
     reml_agreement,
     stacked_agreement,
@@ -106,11 +105,12 @@ def test_at_fixed_penalties_the_fit_is_mgcvs(name, prepared, mgcv):
     "name", [name for name, (_, _, checks) in MODELS.items() if "reml" in checks]
 )
 def test_each_cells_reml_choice_alone_is_mgcvs(name, prepared, mgcv):
-    alone = [
-        ms.fit_day(MODELS[name][0], one_cell(prepared, b))
-        for b in range(prepared.counts.shape[1])
-    ]
-    differences = reml_agreement(name, alone, prepared, mgcv["jobs"])
+    """``fit_day``'s per-cell choice (the default) on the whole day: each
+    cell's log penalties, edf, score and curves are mgcv's REML fit of that
+    cell alone."""
+    fit = ms.fit_day(MODELS[name][0], prepared)
+    assert fit.search.choice == ms.PER_CELL
+    differences = reml_agreement(name, fit, prepared, mgcv["jobs"])
     assert set(differences) == set(REML_TOLERANCE)
     for key, value in differences.items():
         assert value < REML_TOLERANCE[key], f"{key}: {value:.2e}"
@@ -125,13 +125,13 @@ def test_the_pooled_choice_minimizes_mgcvs_summed_reml_score(name, prepared, mgc
     and on a line through our pooled log penalties for each block, mgcv's
     REML scores summed over the cells are smallest at our choice (or, for a
     block at the search's boundary, fall toward it), and equal ours."""
-    fit = ms.fit_day(MODELS[name][0], prepared)
+    fit = ms.fit_day(MODELS[name][0], prepared, choice=ms.POOLED)
     stacked = stacked_agreement(name, fit, prepared, mgcv["jobs"])
     assert set(stacked) == set(STACKED_TOLERANCE)
     for key, value in stacked.items():
         assert value < STACKED_TOLERANCE[key], f"{key}: {value:.2e}"
     given = mgcv["jobs"][job_id(name, 0, "fixed")]["log_penalty"]
-    for block, rho in zip(fit.design.block_names, fit.rho, strict=True):
+    for block, rho in zip(fit.design.block_names, fit.rho[0], strict=True):
         if block in given:
             assert rho == pytest.approx(given[block], abs=1e-6)
     for line in pooled_lines(name, fit, prepared, mgcv["jobs"]):

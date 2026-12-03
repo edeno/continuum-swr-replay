@@ -299,3 +299,148 @@ def test_the_iteration_record_per_response():
     np.testing.assert_array_equal(record.n_iterations, 2)
     # each search started at its reference and still converged
     assert ours.converged.all()
+
+
+@pytest.mark.parametrize("search", SEARCHES)
+def test_a_finished_response_leaves_the_pass_and_changes_nothing(search, monkeypatch):
+    """A response whose search has ended is not fitted again: the log
+    penalties, coefficients and evaluations are those of the search that keeps
+    every response in the pass, with fewer response fits."""
+    from continuum_swr_replay.analysis.regression import per_response
+
+    X, Y, offset, blocks, Z = _day(5)
+    kwargs = {
+        "own_block": _own(Z),
+        "n_own": N_OWN,
+        "choice": PER_RESPONSE_CHOICE,
+        "search": search,
+        "response_chunk": 2,
+    }
+    dropped = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    monkeypatch.setattr(per_response, "_DROP_FINISHED", False)
+    kept = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    np.testing.assert_allclose(dropped.rho, kept.rho, rtol=0, atol=1e-9)
+    scale = np.max(np.abs(kept.responses.beta))
+    np.testing.assert_allclose(
+        dropped.responses.beta, kept.responses.beta, rtol=0, atol=1e-10 * scale
+    )
+    np.testing.assert_array_equal(dropped.n_evaluations, kept.n_evaluations)
+    np.testing.assert_array_equal(dropped.in_null_space, kept.in_null_space)
+    assert dropped.n_rounds == kept.n_rounds
+    # the responses' evaluations differ, so some rounds fit fewer of them
+    assert len(set(kept.n_evaluations.tolist())) > 1
+    assert dropped.n_response_fits < kept.n_response_fits
+
+
+def _flat_response_fits(search, monkeypatch, jump):
+    from continuum_swr_replay.analysis.regression import per_response
+
+    monkeypatch.setattr(per_response, "_PLATEAU_JUMP", jump)
+    X, Y, offset, blocks = _different_day()
+    return X, select_response_penalties(
+        Poisson(), X, Y, offset, blocks, choice=PER_RESPONSE_CHOICE, search=search
+    )
+
+
+@pytest.mark.parametrize("search", SEARCHES)
+def test_a_flat_block_goes_to_its_limit_without_walking(search, monkeypatch):
+    """The flat response's curve (a straight line: edf at its null space's
+    dimension) is not walked to the upper bound in steps: it goes there at
+    once, with fewer evaluations, and its coefficients and curve are those of
+    the walk within 1e-4 of their standard errors; the other responses are
+    unchanged."""
+    X, walked = _flat_response_fits(search, monkeypatch, False)
+    _, ours = _flat_response_fits(search, monkeypatch, True)
+    assert ours.in_null_space[1, 0] and walked.in_null_space[1, 0]
+    assert ours.converged.all()
+    assert ours.n_evaluations[1] < walked.n_evaluations[1]
+    np.testing.assert_array_equal(
+        ours.n_evaluations[[0, 2]], walked.n_evaluations[[0, 2]]
+    )
+    for b in range(3):
+        se = np.sqrt(np.diag(walked.responses.covariance[b]))
+        difference = np.abs(ours.responses.beta[b] - walked.responses.beta[b])
+        assert np.max(difference / se) < 1e-4
+        curve_se = np.sqrt(
+            np.einsum("ij,jk,ik->i", X, walked.responses.covariance[b], X)
+        )
+        curve = np.abs(X @ (ours.responses.beta[b] - walked.responses.beta[b]))
+        assert np.max(curve / curve_se) < 1e-4
+
+
+def test_a_missing_start_entry_takes_mgcvs_start_of_that_response():
+    """A NaN in a per-response start is that response's mgcv starting value
+    for the block; the given entries are kept."""
+    X, Y, offset, blocks, Z = _day(6)
+    kwargs = {"own_block": _own(Z), "n_own": N_OWN, "choice": PER_RESPONSE_CHOICE}
+    initial = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, start="initial", **kwargs
+    ).reference_rho
+    start = np.full_like(initial, np.nan)
+    start[:, 1] = 3.0
+    start[2, 0] = 5.0
+    ours = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, start=start, **kwargs
+    )
+    np.testing.assert_array_equal(
+        ours.reference_rho, np.where(np.isnan(start), initial, start)
+    )
+
+
+def test_each_response_fitted_at_its_own_given_penalties():
+    """``fit_each_response`` at each response's own log penalties is
+    ``fit_responses`` of that response alone at them."""
+    from continuum_swr_replay.analysis.regression.per_response import (
+        fit_each_response,
+    )
+    from continuum_swr_replay.analysis.regression.responses import fit_responses
+
+    X, Y, offset, blocks, Z, epoch = _two_epochs(19)
+    B, p = Y.shape[0], X.shape[1]
+    rho = np.column_stack([np.linspace(1.0, 6.0, B), np.linspace(4.0, 0.0, B)])
+    inactive = _silent_in_epoch_1(B, epoch, p)
+    ours = fit_each_response(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        rho,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        inactive=inactive,
+        response_chunk=2,
+    )
+    for b in range(B):
+        alone = fit_responses(
+            Poisson(),
+            X,
+            Y[b : b + 1],
+            offset,
+            blocks,
+            rho[b],
+            own_block=_own(Z[b : b + 1]),
+            n_own=N_OWN,
+            inactive=type(inactive)(
+                inactive.row_group,
+                inactive.rows[b : b + 1],
+                inactive.columns[b : b + 1],
+            ),
+        )
+        assert ours.fits[b].status == alone.fits[0].status == CONVERGED
+        scale = np.nanmax(np.abs(alone.beta[0]))
+        np.testing.assert_array_equal(np.isnan(ours.beta[b]), np.isnan(alone.beta[0]))
+        np.testing.assert_allclose(
+            np.nan_to_num(ours.beta[b]),
+            np.nan_to_num(alone.beta[0]),
+            rtol=0,
+            atol=1e-8 * scale,
+        )
+        np.testing.assert_allclose(ours.edf[b], alone.edf[0], rtol=1e-7)
+        cov, ref = ours.covariance[b], alone.covariance[0]
+        np.testing.assert_allclose(
+            np.nan_to_num(cov),
+            np.nan_to_num(ref),
+            rtol=1e-6,
+            atol=1e-8 * np.nanmax(np.abs(ref)),
+        )
