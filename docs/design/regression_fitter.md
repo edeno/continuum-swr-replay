@@ -974,6 +974,18 @@ is how a cell with no spike in one epoch is fitted: that epoch's baseline would 
 minus infinity, and in that limit the epoch's rows carry nothing for the cell's other
 coefficients.
 
+**The chunk of responses on a device** (measured 2026-12-03 on an A100 with a limit of 76.6 GB; simulated
+responses on the rows of one real day: 1.08 million rows, 166 responses, an own block of 9 columns, 157 to 325
+columns). A call that names no `response_chunk` takes the largest power of two whose working bound
+(`_Responses.working_bytes`) is at most `AUTO_WORKING_SHARE` (0.3) of the device's limit. The bound is not the
+peak: the device runs each compiled step in one contiguous block of its temporaries, and beside the kept
+parts of many responses a free block of that size may not exist though the free bytes do. With the bound at
+33.6 GB (128 responses at a time, the earlier rule: all that left a quarter and a tenth of the limit free) the
+design check asked for one block of 16.5 GB with 32 GB in use and failed, in an order of allocations that had
+passed the day before. With the bound at 16.9 GB (64 at a time) the same models peaked at 37 to 40 GB, in the
+same time (121 s against 119 to 125 s for a model of 178 columns; 243 s for 325 columns, 264 s at 32 at a
+time).
+
 ### The interleaved search
 
 `select_response_penalties(..., search="interleaved")` (and `fit_day(...,

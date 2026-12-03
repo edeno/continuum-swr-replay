@@ -74,7 +74,8 @@ response, at most ``KeptChunks.device_bytes``: by default a quarter of the
 device's limit, and no more than the limit leaves beside the bracket less a
 tenth of it. A call
 that names no ``response_chunk`` takes the largest power of two whose bracket
-leaves that quarter and that tenth free; a call whose bracket alone exceeds
+is at most ``AUTO_WORKING_SHARE`` of the limit (the bracket is not the peak:
+see that constant); a call whose bracket alone exceeds
 nine tenths of the device's limit (a ``response_chunk`` the caller named, or
 one response too many) is refused before its first allocation, naming the
 largest ``response_chunk`` that fits.
@@ -176,6 +177,15 @@ Then = Callable[[Any, list[NewtonFit], np.ndarray, Any], list[Any]]
 #: The share of the device's memory limit the kept parts may take by default
 #: (on a device that reports one; a CPU device does not).
 KEEP_DEVICE_SHARE = 0.25
+#: The share of the device's memory limit the working bound may take when the
+#: call names no ``response_chunk``. The bound is not the peak: the device runs
+#: each compiled step in one contiguous block of its temporaries, and beside
+#: many kept parts a free block of that size may not exist though the bytes do.
+#: Measured on an A100 of 76.6 GB (1.08 million rows, 166 responses with an
+#: own block of 9 columns, 157 to 325 columns): a bound of 33.6 GB (128
+#: responses at a time) ran out of memory on a 16 GB block with 32 GB in use;
+#: 16.9 GB (64 at a time) peaked at 37 to 40 GB, in the same time.
+AUTO_WORKING_SHARE = 0.3
 #: The bytes the kept parts may take by default on a device that reports no
 #: memory limit (a CPU device: its arrays are in the host's memory).
 KEEP_DEVICE_BYTES_UNREPORTED = 4e9
@@ -1041,7 +1051,9 @@ class _Responses:
         self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
         limit = device_limit()
         if response_chunk is None and limit is not None:
-            fits = self.largest_chunk(limit, KEEP_DEVICE_SHARE)
+            fits = self.largest_chunk(
+                limit, 1.0 - KEEP_DEVICE_MARGIN - AUTO_WORKING_SHARE
+            )
             if fits < B:
                 # a power of two, as the chunks of a search that ends one
                 # response at a time are (``per_response._active_chunks``)
@@ -1627,9 +1639,8 @@ def fit_responses(
     response_chunk : int or None
         Responses fitted as one batch. When None: every response on a device
         that reports no memory limit (a CPU); else the largest power of two
-        whose working peak leaves ``KEEP_DEVICE_SHARE`` (the kept parts) and
-        ``KEEP_DEVICE_MARGIN`` of the limit free, or every response when all
-        fit. The last chunk is filled to this size with copies of its first
+        whose working bound is at most ``AUTO_WORKING_SHARE`` of the limit,
+        or every response when all fit within it. The last chunk is filled to this size with copies of its first
         response.
     row_chunk : int or None
         Rows summed at once; when None, the row bucket of the rows
