@@ -512,8 +512,8 @@ The cost of the cohort stage, measured on 2026-12-02 for chimi 2020-02-23 with 8
 units from the database 17.5 s, the epochs' inputs 4.7 s, `day_rows` 9.0 s, the draw 7.7 s, the truth of 27
 models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 
-A fit stored before each cell chose its own smoothness (format `mpfc_day_fit_1`, one vector of log penalties
-per day) is refused by `load_day_fit` with the reason: the day is fitted again.
+A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`) is refused by
+`load_day_fit`: the day is fitted again.
 
 ## Not built yet
 
