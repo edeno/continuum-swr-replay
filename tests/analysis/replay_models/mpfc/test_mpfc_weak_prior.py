@@ -6,6 +6,8 @@ and that the eigenbasis it is built in changes nothing but the prior."""
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -221,7 +223,14 @@ def _sparse_day() -> mr.DayRows:
     counts[np.sort(rng.choice(np.arange(0, n, 200), 40, replace=False)), 2] = 1
     cells = day.cells.copy()
     cells["n_spikes_day"] = counts.sum(axis=0)
-    return mr.DayRows(cells=cells, rows=day.rows, counts=counts, events=day.events)
+    # no spike in the bins before a stretch of rows either (the own history
+    # reads them): the sparse cell stays without a spike after a spike
+    return dataclasses.replace(
+        day,
+        cells=cells,
+        counts=counts,
+        lead_in_counts=np.zeros_like(day.lead_in_counts),
+    )
 
 
 @pytest.fixture(scope="module")
