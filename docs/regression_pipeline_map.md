@@ -1548,13 +1548,13 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 Not a script: what the mPFC series' family in the shared series runner (``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``) needs beside its entry: its pieces, where its outputs are, its real inputs and the prepared day a worker keeps; imported by the entry (its pieces) and by ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
 
-`all_models`, `days`, `day_keys`, `planned_parent`, `pieces`, `cohort_path`, `truth_path`, `fit_path`, `provenance`, `prepared_day`, `wait_while_running`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`
+`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`
 
 ### `scripts/replay_models/mpfc/assess_mpfc_series.py`
 
 Assess the stored fits of an mPFC series run: the held-out comparison and the goodness-of-fit checks.
 
-`heldout_piece`, `heldout_tables`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`, `stage_parser`, `main`
+`heldout_full_fit_piece`, `heldout_piece`, `heldout_tables`, `heldout_days_read`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`, `main`
 
 ### `scripts/replay_models/mpfc/fit_mpfc_series.py`
 
