@@ -75,6 +75,7 @@ from .newton import MAX_STEP_HALVINGS
 from .reml import RemlScore, _at_boundary
 from .responses import (
     ResponseFits,
+    _continued,
     _converged_parts,
     _derivatives,
     _initial_from_diagonal,
@@ -184,10 +185,15 @@ class PerResponseFit:
         columns.
     in_choice, set_aside : np.ndarray of int
         The responses with a converged fit at their reference, and those
-        without a finite maximum there (fitted at their reference, not
-        chosen).
+        whose fit there did not converge (no finite maximum, or a numerical
+        failure such as the step limit after
+        ``responses.SCREEN_CONTINUATION_ROUNDS`` more rounds; fitted at their
+        reference, not chosen).
     reference_rho : np.ndarray, shape (B, m)
     interleaved : PerResponseInterleaved or None
+    set_aside_reasons : tuple of str
+        Why each of ``set_aside`` was set aside (in its order): its fit's
+        status, its Newton steps and its reference log penalties.
     """
 
     rho: np.ndarray
@@ -207,6 +213,7 @@ class PerResponseFit:
     set_aside: np.ndarray
     reference_rho: np.ndarray
     interleaved: PerResponseInterleaved | None
+    set_aside_reasons: tuple[str, ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -859,8 +866,11 @@ def select_per_response(
             reference = np.where(missing, _initial_each(o, held), reference)
     for j, value in held.items():
         reference[:, j] = value
-    fits = _fit_each(o, np.arange(B), reference, None)
-    kept, set_aside = _sorted_by_fit(o, fits, reference)
+    fits = _continued(
+        _fit_each(o, np.arange(B), reference, None),
+        lambda indices, starts: _fit_each(o, indices, reference[indices], starts),
+    )
+    kept, set_aside, set_aside_reasons = _sorted_by_fit(o, fits, reference)
     rho0 = reference[kept]
     starts = None
     record = None
@@ -942,8 +952,8 @@ def select_per_response(
             reason[b] = (
                 f"its fit at the chosen log penalties ended: {current[i].fit.status}"
             )
-    for b in set_aside.tolist():
-        reason[b] = "no finite maximum at its reference log penalties: set aside"
+    for b, why in zip(set_aside.tolist(), set_aside_reasons, strict=True):
+        reason[b] = f"{why}: set aside"
     n_evaluations = np.zeros(B, dtype=int)
     n_evaluations[kept] = n_evaluations_kept
     n_steps = np.zeros(B, dtype=int)
@@ -969,6 +979,7 @@ def select_per_response(
         set_aside=set_aside,
         reference_rho=reference,
         interleaved=record,
+        set_aside_reasons=set_aside_reasons,
     )
 
 

@@ -2632,10 +2632,10 @@ def fit_day(
                 # Newton status)
                 not_converged = ~np.asarray(found.converged, dtype=bool)
                 not_converged[found.set_aside] = False
-                for i in found.set_aside.tolist():
-                    set_aside[int(cell_ids[fitted[i]])] = (
-                        "no finite maximum at its starting log penalties: no search"
-                    )
+                for i, why in zip(
+                    found.set_aside.tolist(), found.set_aside_reasons, strict=True
+                ):
+                    set_aside[int(cell_ids[fitted[i]])] = f"{why}: no search"
             else:
                 found, label = _pooled_fit(
                     lik,
@@ -2663,10 +2663,11 @@ def fit_day(
                 day_search = _pooled_search(
                     day_search, found, fitted, label, search, finish
                 )
-                for i in found.set_aside.tolist():
+                for i, why in zip(
+                    found.set_aside.tolist(), found.set_aside_reasons, strict=True
+                ):
                     set_aside[int(cell_ids[fitted[i]])] = (
-                        "no finite maximum at the reference log penalties: left out "
-                        "of the choice"
+                        f"{why}: left out of the choice"
                     )
         for i, b in enumerate(fitted.tolist()):
             fit = fits.fits[i]
