@@ -299,3 +299,70 @@ def test_the_iteration_record_per_response():
     np.testing.assert_array_equal(record.n_iterations, 2)
     # each search started at its reference and still converged
     assert ours.converged.all()
+
+
+@pytest.mark.parametrize("search", SEARCHES)
+def test_a_finished_response_leaves_the_pass_and_changes_nothing(search, monkeypatch):
+    """A response whose search has ended is not fitted again: the log
+    penalties, coefficients and evaluations are those of the search that keeps
+    every response in the pass, with fewer response fits."""
+    from continuum_swr_replay.analysis.regression import per_response
+
+    X, Y, offset, blocks, Z = _day(5)
+    kwargs = {
+        "own_block": _own(Z),
+        "n_own": N_OWN,
+        "choice": PER_RESPONSE_CHOICE,
+        "search": search,
+        "response_chunk": 2,
+    }
+    dropped = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    monkeypatch.setattr(per_response, "_DROP_FINISHED", False)
+    kept = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    np.testing.assert_allclose(dropped.rho, kept.rho, rtol=0, atol=1e-9)
+    scale = np.max(np.abs(kept.responses.beta))
+    np.testing.assert_allclose(
+        dropped.responses.beta, kept.responses.beta, rtol=0, atol=1e-10 * scale
+    )
+    np.testing.assert_array_equal(dropped.n_evaluations, kept.n_evaluations)
+    np.testing.assert_array_equal(dropped.in_null_space, kept.in_null_space)
+    assert dropped.n_rounds == kept.n_rounds
+    # the responses' evaluations differ, so some rounds fit fewer of them
+    assert len(set(kept.n_evaluations.tolist())) > 1
+    assert dropped.n_response_fits < kept.n_response_fits
+
+
+def _flat_response_fits(search, monkeypatch, jump):
+    from continuum_swr_replay.analysis.regression import per_response
+
+    monkeypatch.setattr(per_response, "_PLATEAU_JUMP", jump)
+    X, Y, offset, blocks = _different_day()
+    return X, select_response_penalties(
+        Poisson(), X, Y, offset, blocks, choice=PER_RESPONSE_CHOICE, search=search
+    )
+
+
+@pytest.mark.parametrize("search", SEARCHES)
+def test_a_flat_block_goes_to_its_limit_without_walking(search, monkeypatch):
+    """The flat response's curve (a straight line: edf at its null space's
+    dimension) is not walked to the upper bound in steps: it goes there at
+    once, with fewer evaluations, and its coefficients and curve are those of
+    the walk within 1e-4 of their standard errors; the other responses are
+    unchanged."""
+    X, walked = _flat_response_fits(search, monkeypatch, False)
+    _, ours = _flat_response_fits(search, monkeypatch, True)
+    assert ours.in_null_space[1, 0] and walked.in_null_space[1, 0]
+    assert ours.converged.all()
+    assert ours.n_evaluations[1] < walked.n_evaluations[1]
+    np.testing.assert_array_equal(
+        ours.n_evaluations[[0, 2]], walked.n_evaluations[[0, 2]]
+    )
+    for b in range(3):
+        se = np.sqrt(np.diag(walked.responses.covariance[b]))
+        difference = np.abs(ours.responses.beta[b] - walked.responses.beta[b])
+        assert np.max(difference / se) < 1e-4
+        curve_se = np.sqrt(
+            np.einsum("ij,jk,ik->i", X, walked.responses.covariance[b], X)
+        )
+        curve = np.abs(X @ (ours.responses.beta[b] - walked.responses.beta[b]))
+        assert np.max(curve / curve_se) < 1e-4
