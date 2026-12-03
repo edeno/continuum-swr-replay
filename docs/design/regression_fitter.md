@@ -1084,12 +1084,42 @@ The coefficients' difference in the table is over all of them; the coefficients 
 coefficient standard errors at size (b) are over the shared columns (the own block's
 coefficients differ by up to 0.33 of their standard error there, its curve not yet shrunk
 to its null space). On a curve in its null space the readings differ by at most 0.023 on
-the log scale (the mPFC cases). The working-model fixed point sits within about 0.01 (the
-first six cases) to 0.07 of the Laplace optimum in a log penalty, and every reading not
-in a null space within 0.034 of its standard error. A block whose score is flat toward
-the upper bound stops earlier: the deviance stops changing on that plateau before the log
-penalty reaches the bound, and twice (B6, size (b)) before the block's edf is within
-0.01 of its null space.
+the log scale (the mPFC cases). On these well-sampled cases the working-model fixed point
+sits within about 0.01 (the first six cases) to 0.07 of the Laplace optimum in a log
+penalty, and every reading not in a null space within 0.034 of its standard error. That
+holds for responses with many events informing each block, not for low counts (below). A
+block whose score is flat toward the upper bound stops earlier: the deviance stops
+changing on that plateau before the log penalty reaches the bound, and twice (B6, size
+(b)) before the block's edf is within 0.01 of its null space.
+
+**A measured limit: low-count responses** (synthetic; differences, not results; the
+review's experiment 4, rerun on the fixed fitter, `lowcount.py` in
+`.claude/research/2026-12-02-mpfc-series/fix-fitter/`, a scratch script). `_day(5,
+n_rows=3000, n_responses=8)` of `test_responses.py`, seven responses replaced by 1 to 40
+events at random rows, the eighth left with its 1,436 events; per-response choice. The
+largest difference over 300 rows in the smooth with a real effect (block 0's part of the
+linear predictor) between the interleaved answer alone and the exact optimum, in units of
+the exact fit's standard error:
+
+| events | 1 | 2 | 3 | 5 | 8 | 15 | 40 | 1,436 |
+|---|---|---|---|---|---|---|---|---|
+| against the answer with the finish | 0.70 | 0.56 | 0.77 | 0.16 | 0.14 | 0.009 | 0.13 | 0.001 |
+| against the nested search | 0.70 | 0.56 | 1.38 | 0.16 | 0.14 | 0.009 | 0.13 | 0.001 |
+
+Every response's iteration converged and reports `converged`; the log penalty of block 0
+differs by 0.26 at 40 events (2.41 against 2.15) and by 0.32 at 5. Below about 40 events
+in reach of a block, the answer alone can be several tenths of a standard error from the
+exact optimum (up to 0.77 here), and the 0.034 above does not apply; in the mPFC models a
+kernel is informed only by the events near rare task events and an own history by the
+cell's own spikes, so a block can be in this regime in a cell that fires thousands of
+times. With the finish the choice equals the nested search's on every response but the
+3-event one (log penalties off the null space within 3.4e-6, coefficients within 6e-8 of
+the largest): that response's score has two optima, and from mgcv's start the nested
+search stops in the worse one (score 19.108, every block at 20) while the iteration and
+the finish reach the better one (19.013), as `reml.select_penalties` does from its grid
+(`test_low_count_responses_return_finite_readings`). The per-response choice is a local
+search from mgcv's start with no grid, so "each response's choice equals
+`select_penalties` on it alone" holds where the score has one optimum.
 
 With the finish the answer equals the nested search's on every case: log penalties off
 the null space within 2e-7, coefficients within 2.3e-7 of the largest (1e-11 on the first
@@ -1235,7 +1265,15 @@ alone runs no REML derivatives; a NaN start entry is the response's mgcv start;
 chunks of 2 against one chunk, and a response fitted alone against the same response in
 a batch, agree within 1e-9 in the log penalties and 1e-10 of the largest coefficient,
 with the same evaluations; one response's interleaved answer alone (refitted at its log
-penalties) equals `bam`'s as above. The mPFC mgcv fixture of each cell's own REML choice
+penalties) equals `bam`'s as above. The default path (`finish=False`) on five responses
+gives the same log penalties within 1e-10 and coefficients within 1e-10 of the largest
+whole, in chunks of 2 and each response alone, with an own block and with inactive rows and
+columns (`test_the_default_path_is_each_response_alone`); Bernoulli responses through both
+searches equal `select_penalties` on each alone, the answer alone within 0.05 off the null
+space and 0.25 of the standard errors (measured 0.03 and 0.17); low-count responses
+return finite readings (above); a response whose iteration stops is fitted where it
+stopped and reported not converged, the others bitwise unchanged; a final fit that does not
+converge is not `converged`. The mPFC mgcv fixture of each cell's own REML choice
 (`compare_mpfc_series_to_mgcv.py`, check 2) is compared through `fit_day`'s per-cell
 choice on the whole day (`test_mpfc_mgcv.py`).
 
