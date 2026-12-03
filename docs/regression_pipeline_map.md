@@ -1776,7 +1776,7 @@ The visit rate series' scenario list for the simulation engine: step B2.
 
 The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
+`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 

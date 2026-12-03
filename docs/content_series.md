@@ -118,7 +118,7 @@ The planned sessions are the epochs the register analyzes (read from the registe
 and each cohort piece lists, per kind, the sessions with no event of that kind (`sessions_without_events`); a
 session without events is not an error.
 
-The observed shares (`plain_shares`) are per event and class of arm. An event has no `previous` class when it
+The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`), which Figure 5 draws against the even share 1/9. An event has no `previous` class when it
 has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
 other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
 events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
