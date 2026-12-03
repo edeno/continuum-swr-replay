@@ -108,6 +108,7 @@ __all__ = [
     "VISITS_TO_SESSION_END",
     "attach_visit_covariates",
     "check_in_visit_timing",
+    "evidence_count",
     "missing_counts",
     "scale_reference",
     "visit_covariates",
@@ -178,6 +179,41 @@ _QVALS_COLUMNS = (
     *QVALS_COVARIATES,
 )
 _KEYS = [*SESSION_COLUMNS, "well_visit_id"]
+
+
+def evidence_count(value: np.ndarray, variance: np.ndarray) -> np.ndarray:
+    """The evidence count ``n`` of a Beta belief from its mean and variance:
+    ``n = value (1 - value) / variance - 1`` (a Beta of mean ``m`` and
+    ``alpha + beta = n`` has the variance ``m (1 - m) / (n + 1)``), so the
+    uncertainty is ``value (1 - value) / (n + 1)`` (the lead's decision of
+    2026-12-03). A missing value or variance gives NaN.
+
+    Parameters
+    ----------
+    value, variance : np.ndarray, shape (n_rows,)
+        The belief's mean (a probability) and variance.
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows,)
+
+    Raises
+    ------
+    ValueError
+        If a value is outside ``(0, 1)`` or a variance is not above 0, with
+        the number of such rows.
+    """
+    value = np.asarray(value, dtype=float)
+    variance = np.asarray(variance, dtype=float)
+    bad_value = np.isfinite(value) & ((value <= 0) | (value >= 1))
+    bad_variance = np.isfinite(variance) & (variance <= 0)
+    if bad_value.any() or bad_variance.any():
+        raise ValueError(
+            f"an evidence count needs a value in (0, 1) and a variance above 0: "
+            f"{int(bad_value.sum())} rows with a value outside, "
+            f"{int(bad_variance.sum())} with a variance not above 0"
+        )
+    return value * (1.0 - value) / variance - 1.0
 
 
 def visits_since_patch_entry(patch: np.ndarray) -> np.ndarray:

@@ -680,7 +680,7 @@ FAMILIES: dict[str, Family] = {
         "rate",
         _SERIES_STAGES,
         tuple(KINDS),
-        lambda: {**vr.MODELS, **ekm.KIND_MODELS},
+        lambda: {**vr.ALL_MODELS, **ekm.KIND_MODELS},
         lambda: sr.SCENARIOS,
         lambda: rate_series_root(),
         "visit_rate_series",
@@ -688,8 +688,10 @@ FAMILIES: dict[str, Family] = {
         "events drawn forward on the real visits from a planted truth "
         "(simulated_response)",
         ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
-        kind_models=lambda kind: ekm.KIND_MODELS if kind == "kind" else vr.MODELS,
-        plan_models=lambda: vr.MODELS,
+        # the rate's table and the variants of its joint model; the kind model
+        # has the table's models only
+        kind_models=lambda kind: ekm.KIND_MODELS if kind == "kind" else vr.ALL_MODELS,
+        plan_models=lambda: vr.ALL_MODELS,
         heldout=lambda: rsc.RATE,
         load_fit=series_io.load_fit,
         scripts=stage_scripts("rate", "rate"),
@@ -773,7 +775,8 @@ class Plan:
         Animal -> its sessions, each ``[animal, session_date, epoch]``: the
         tables' sessions that the epoch register analyzes.
     kinds, models, fit_bys : list of str
-        The kinds (:data:`KINDS`), the models (of ``visit_rate.MODELS``; a
+        The kinds (:data:`KINDS`), the models (of the family's
+        :attr:`Family.plan_models`, for the rate ``visit_rate.ALL_MODELS``; a
         kind's pieces are those of its table, :func:`models_of`) and the units
         (:data:`FIT_BYS`).
     settings : dict

@@ -931,6 +931,8 @@ ON_THE_LENGTH_ROWS = {
     },
     "clock_curves": None,
     "reward_effect_curves": None,
+    # joint:value-smooth's curve acts on every leaf row (and its event's mean)
+    "value_curves": None,
     "drift_curves": None,
     "count_effect_curves": None,
     "lag_curves": None,
@@ -1014,8 +1016,9 @@ def test_with_no_length_term_planted_every_unadjusted_truth_is_known(cohort):
     """``every_effect_no_length``: each reading's unadjusted truth is its
     planted value, the length-adjusted one's (the role levels with no length
     correction); the only unknown truths are those unknown in either variant
-    (``prev_self_arm`` of No SWR, the restricted uncertainty when the leaf
-    one is planted)."""
+    (``prev_self_arm`` of No SWR; ``every_effect`` no longer plants the leaf
+    uncertainty slope, the lead's decision of 2026-12-03, so the restricted
+    one's truth is known)."""
     sessions = cohort.kind_rows("No SWR")
     truth = sim.truth_table(
         sessions, "every_effect_no_length", seed=0, settings=SETTINGS
@@ -1029,7 +1032,7 @@ def test_with_no_length_term_planted_every_unadjusted_truth_is_known(cohort):
         by_variant["unadjusted"], by_variant["length_adjusted"]
     )
     unknown = truth[truth["truth"].isna()]
-    assert set(unknown["name"]) == {cs.PREV_SELF, "uncert_visited_arm"}
+    assert set(unknown["name"]) == {cs.PREV_SELF}
     # and the same scenario with the length term: the unadjusted truths of the
     # readings on the length rows are not known
     with_length = sim.truth_table(sessions, "every_effect", seed=0, settings=SETTINGS)

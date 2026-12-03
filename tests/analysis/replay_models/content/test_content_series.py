@@ -372,12 +372,21 @@ def test_the_length_variant_adds_len_on_each_role_level_and_each_read_slope():
         if isinstance(t, Slope)
     }
     assert {*cs.LEN_X_ROLE.values()} <= names
-    # joint's read slopes (the previous event's are joint:prev's and the
-    # restricted uncertainty joint:unc-visited's, which have no length
-    # variant)
+    # joint's read slopes (the previous event's are joint:prev's, and the
+    # uncertainty slopes and the evidence count's are variants', which have
+    # no length variant; the lead's decision of 2026-12-03)
+    variants_only = (
+        cs.PREV_SELF,
+        cs.PREV_OTHER,
+        cs.UNCERT_ARM,
+        cs.UNCERT_VISITED,
+        cs.EVIDENCE_VISITED,
+    )
     for column in cs.READ_SLOPES:
-        if column not in (cs.PREV_SELF, cs.PREV_OTHER, cs.UNCERT_VISITED):
+        if column not in variants_only:
             assert f"{column}_x_len" in names
+        else:
+            assert f"{column}_x_len" not in names
     c3 = {
         t.column
         for t in cs.model_terms("C3:len", vr.VisitRateSettings())
@@ -429,7 +438,8 @@ def test_the_table_is_the_plans():
             "value_arm",
             "s(log(since_visit), by = visited:oth)",
             "s(trial, by = cur)",
-            "uncert_arm",
+            # not the uncertainty slope (the lead's decision of 2026-12-03:
+            # content_series.SUPPLEMENTAL; it is joint:unc's)
             "s(since_patch_switch, by = left_patch)",
             "s(since_rule_change, by = cur)",
         ),
@@ -603,10 +613,13 @@ def test_a_question_model_recovers_its_planted_slope():
 
 @pytest.mark.slow
 def test_the_joint_model_recovers_its_planted_slope_and_levels():
+    """On ``joint:unc``, the joint model as it was with the uncertainty
+    slope (the lead's decision of 2026-12-03; the same fit, term for term:
+    tests/analysis/replay_models/test_series_variants.py)."""
     settings = vr.VisitRateSettings(fit_by="animal")
     sessions = _simulated(_with_value_slope(settings), n_bins=ONE_DRAW)
     fit = cs.fit_content_series(
-        sessions, model="joint", kind="No SWR", settings=settings
+        sessions, model="joint:unc", kind="No SWR", settings=settings
     )
     assert fit.records[0].status == "converged"
     # beside the uncertainty slope the value slope's SE is about three times
@@ -1562,17 +1575,16 @@ def test_a_fit_without_the_axis_counts_is_the_same_fit():
 
 
 def test_joint_unc_visited_is_joint_with_the_uncertainty_slope_restricted():
-    """An alternative full model, not a change of joint: every term of joint,
-    the uncertainty slope replaced by its restriction to the visited other
-    leaf arms, in its place."""
+    """An alternative full model, not a change of joint: every term of joint
+    and the uncertainty slope restricted to the visited other leaf arms (since
+    the lead's decision of 2026-12-03 joint has no uncertainty slope of its
+    own to replace)."""
     (variant,) = cs.UNCERTAINTY_VISITED.values()
     assert list(cs.UNCERTAINTY_VISITED) == ["joint"]
     assert variant.name == "joint:unc-visited" and variant.parent == "joint"
     assert cs.ALL_MODELS["joint:unc-visited"] is variant
     joint = cs.MODELS["joint"].terms
-    assert variant.terms == tuple(
-        cs.UNCERTAINTY_VISITED_KEY if t == cs.UNCERTAINTY_KEY else t for t in joint
-    )
+    assert variant.terms == (*joint, cs.UNCERTAINTY_VISITED_KEY)
     assert "joint:unc-visited" not in cs.MODELS
     assert "joint:unc-visited" not in cs.LENGTH_ADJUSTED
     assert not any(cs.UNCERTAINTY_VISITED_KEY in m.terms for m in cs.MODELS.values())
@@ -1602,8 +1614,10 @@ def test_the_restricted_uncertainty_is_its_deviation_over_the_visited_other_arms
     assert np.abs(expected[visited]).max() > 0
     # the uncertainty column itself is not replaced (no leaf slope reads it)
     np.testing.assert_array_equal(prepared[cs.UNCERT_ARM], rows[cs.UNCERT_ARM])
-    # joint's own uncertainty column is the leaf deviation, as before
-    own = cs.event_columns(rows, "joint", vr.VisitRateSettings())
+    # joint:unc's uncertainty column is the leaf deviation, as before (the
+    # joint model has no uncertainty slope since the lead's decision of
+    # 2026-12-03)
+    own = cs.event_columns(rows, "joint:unc", vr.VisitRateSettings())
     assert cs.UNCERT_VISITED not in own
     np.testing.assert_allclose(
         own[cs.UNCERT_ARM], cs.within_event_deviation(rows, cs.UNCERT_ARM)

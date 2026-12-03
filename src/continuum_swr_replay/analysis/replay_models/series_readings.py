@@ -61,7 +61,9 @@ from .series_form import (
     NO_VISIT_SD,
     PAST_STATES,
     STATES,
+    VALUE_GRID,
     VALUE_NOT_FINITE,
+    VALUE_REFERENCE,
     TermDefinition,
     VisitRateSettings,
     coefficient_left_out,
@@ -101,6 +103,7 @@ __all__ = [
     "spread_over_days",
     "summarize_estimands",
     "unit_curve_rows",
+    "value_curve_rows",
 ]
 
 
@@ -454,6 +457,19 @@ def curve_rows(
         return term_rows(design, term, frame)
 
     return rows
+
+
+def value_curve_rows(
+    design: Design, term: str, probe: Callable[[Design, int], pd.DataFrame]
+) -> np.ndarray:
+    """The rows of the coefficient vector that give the value curve (a
+    smooth of a belief mean, ``series_form.value_smooth``) at each point of
+    ``series_form.VALUE_GRID``, against the curve at
+    ``series_form.VALUE_REFERENCE``: the log ratio at a value against value
+    0.5 (the other terms equal), shape ``(n_points, n_coef)``. A straight
+    line of slope ``b`` per unit of value reads ``b (v - 0.5)``."""
+    at = curve_rows(design, term, probe)
+    return at(np.asarray(VALUE_GRID, dtype=float)) - at(np.array([VALUE_REFERENCE]))
 
 
 def lag_curve_rows(

@@ -21,8 +21,9 @@ Every curve is read in the same four ways, in the same columns:
   end against none within 5 s), :func:`drift_curves` (the drift over the
   session) and :func:`count_effect_curves` (the level after the session's
   first real change plus the curve over the trials since the rule change or
-  the visits since the patch switch). Every row carries its unit's key,
-  ``kind``, ``model`` and ``term``.
+  the visits since the patch switch) and :func:`value_curves` (the value as
+  a smooth, ``joint:value-smooth``, against value 0.5). Every row carries
+  its unit's key, ``kind``, ``model`` and ``term``.
 - (b) The data counts along the axis, joined to each point: on a time,
   visit or count axis the ``visits_<state>``, ``bins_<state>`` and
   ``at_risk_s_<state>`` of ``visit_rate.STATES`` (on the lag axis of the
@@ -41,7 +42,8 @@ Every curve is read in the same four ways, in the same columns:
   number of days with a value, their mean, SD, smallest and largest.
 
 The simple coefficients that are read (``rew``, value, ``rew:value``,
-uncertainty and the levels after a change; ``visit_rate.READ_SLOPES``), the
+uncertainty, the log evidence count and the levels after a change;
+``visit_rate.READ_SLOPES``), the
 value slope in rewarded time, the sum of the value's and ``rew:value``'s
 (:data:`VALUE_IN_REWARDED_TIME`), each well's level (its deviation from the
 mean of the unit's wells, :data:`WELL_LEVEL_ESTIMANDS`) and the SD of the
@@ -96,6 +98,7 @@ from continuum_swr_replay.analysis.regression.contrasts import (
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 
+from .. import series_form as sf
 from ..series_form import PAST_OUTCOME_COLUMNS, WELL_COLUMNS, WELLS
 from ..series_readings import (
     COUNT_COLUMNS,
@@ -117,6 +120,7 @@ from ..series_readings import (
     spread_over_days,
     summarize_estimands,
     unit_curve_rows,
+    value_curve_rows,
 )
 from . import event_history as eh
 from .visit_rate import (
@@ -130,6 +134,8 @@ from .visit_rate import (
     COUNT_TERMS,
     DRIFT_KEY,
     DRIFT_TERM,
+    EVIDENCE,
+    EVIDENCE_KEY,
     HISTORY_OTHER_KEY,
     HISTORY_OTHER_TERM,
     HISTORY_SELF_KEY,
@@ -154,6 +160,8 @@ from .visit_rate import (
     VALUE,
     VALUE_KEY,
     VALUE_NOT_FINITE,
+    VALUE_SMOOTH_KEY,
+    VALUE_SMOOTH_TERM,
     WELL,
     WELL_KEY,
     CohortRows,
@@ -205,6 +213,7 @@ __all__ = [
     "summarize_estimands",
     "unit_curve_rows",
     "unit_estimands",
+    "value_curves",
 ]
 
 #: The estimand id of the coefficient of ``rew``.
@@ -278,6 +287,7 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     REWARD_AT_EVENT_TIMES: (REWARD, REWARD_EFFECT_KEY),
     VALUE: (VALUE, VALUE_KEY),
     UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
+    EVIDENCE: (EVIDENCE, EVIDENCE_KEY),
     REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
     **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
     VALUE_IN_REWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
@@ -904,6 +914,50 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         DRIFT_KEY,
     )
     return _with_axis_counts(table.assign(axis=TRIAL), fit, TRIAL, "point")
+
+
+def value_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
+    """The value as a smooth (``joint:value-smooth``) in each unit of the
+    fit, with its bands and the counts along its axis.
+
+    The curve over the visited well's value is read at each point of
+    ``series_form.VALUE_GRID`` against value 0.5
+    (``series_readings.value_curve_rows``): the log rate ratio of a bin at
+    that value against one at 0.5, the other terms equal. A straight line of
+    slope ``b`` per unit of value reads ``b (v - 0.5)``.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+        A fit of one kind of a model with the value as a smooth.
+    seed : int
+        The bands' seed, the same in every unit.
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`clock_curves`, with ``axis`` ``VALUE`` and ``point`` the
+        value, and the counts of the point's cell
+        (``series_form.value_cells``) in each state.
+
+    Raises
+    ------
+    ValueError
+        For a model without the value as a smooth.
+    """
+    if not _has(fit, VALUE_SMOOTH_KEY):
+        raise ValueError(f"model {fit.model} has no {VALUE_SMOOTH_TERM}")
+    grid = np.asarray(sf.VALUE_GRID, dtype=float)
+    table = unit_curve_rows(
+        fit,
+        lambda design: value_curve_rows(design, VALUE_SMOOTH_TERM, probe),
+        grid,
+        "point",
+        seed,
+        (VALUE_SMOOTH_TERM,),
+        VALUE_SMOOTH_KEY,
+    )
+    return _with_axis_counts(table.assign(axis=VALUE), fit, VALUE, "point")
 
 
 def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:

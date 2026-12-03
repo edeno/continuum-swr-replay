@@ -20,7 +20,8 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   start, ``REWARD_AT_EVENT_TIMES``, read from the cohort rows), and each curve
   table the model has: ``clock_curves``, ``reward_effect_curves``,
   ``lag_curves``, ``history_curves``, ``drift_curves``,
-  ``count_effect_curves_<count>``. Every table has ``why_no_value``; the kind
+  ``count_effect_curves_<count>``, ``value_curves`` (``joint:value-smooth``).
+  Every table has ``why_no_value``; the kind
   model's tables are made the same way.
 - ``rates``: per animal and rate kind, from the stored cohort rows: the plain
   rates (``plain_rates.plain_rates``) and the drop of the log rate before
@@ -108,6 +109,7 @@ CURVE_TABLES = {
         vst.history_curves,
     ),
     "drift_curves": ((vr.DRIFT_KEY,), vst.drift_curves),
+    "value_curves": ((vr.VALUE_SMOOTH_KEY,), vst.value_curves),
     **{
         f"count_effect_curves_{count}": (
             (key,),
