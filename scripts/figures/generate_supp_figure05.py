@@ -49,46 +49,40 @@ coefficient), a thin line or a dot per animal.
         (``plain_shares.ARM_CLASSES``), stacked, on rewarded visits from the
         pump onset, by the time since arrival, No SWR and SWR: the means over
         the animals (``content_weighted_rates__over_animals__animal``, the
-        ``rates`` stage), which add up to Figure 4a, b's rewarded rate; no
+        ``rates`` stage), which add up to Figure 4b's rewarded rate; no
         animal's line is drawn (six classes). The bands are parted by white
         lines and named right of the SWR cell in the stack's order, the
         lowest name for the lowest band (the names are moved apart, so they
         need not sit at their bands' heights).
-    c — reward on this visit on the current arm, from the model
-        (``joint``): the reward-effect curve over the time since arrival
-        (``reward_effect_curves``, ``rew:cur`` plus the curve), and the reward
-        effect averaged over the times the events start
-        (``rew_at_event_times``, per raw unit; ``values``), the reading the
-        text quotes (``docs/content_series.md``).
-    d — the reward on each of the ten earlier visits to an arm
+    c — the reward on each of the ten earlier visits to an arm
         (``lag_curves``) and whether an earlier visit to an arm exists, k
         visits back, on the other leaf arms (``familiarity_curves``).
-    e — over the session (``drift_curves``, to visit 180 as Figure 4e), after
+    d — over the session (``drift_curves``, to visit 180 as Figure 4i), after
         a patch switch, on the arms of the patch just left
         (``count_effect_curves_visits_since_patch_entry``), and after a rule
         change, on the current arm
         (``count_effect_curves_trials_since_block_change``).
-    f — calibration: each animal's observed share against the predicted
+    e — calibration: each animal's observed share against the predicted
         share, in cells of the predicted share, from the run's checks summary
         (``checks/summary/calibration.parquet``, ``assess_content_series.py
         checks_summary``; ``joint``, animal fits, every row), a thin line per
         animal, the line of equality dashed, both axes linear from 0 to 1
         (the lead, 2026-12-02). No summary over the animals.
 
-    g — the model's clocks on the current arm (``clock_curves``, ``joint``;
+    f — the model's clocks on the current arm (``clock_curves``, ``joint``;
         Figure 5e of the second draft): the time since arrival (left) and
         until leaving (right), at the stored curves' points joined, on the
         linear clocks (0 to 10 s; 5 s to 0: the stored leaving curve ends at
         2.8 s), as Figure 4 draws its curves; a band that leaves the axis is
         cut by it, a mean curve that leaves it is marked at its edge.
-    h — the observed share on the current arm by the event's length
+    g — the observed share on the current arm by the event's length
         (``observed_shares`` on the length axis; Figure 5f of the second
         draft), model free, in cells of 25 ms to 0.4 s on a linear axis
         (``plain_shares.LENGTH_CELLS``; past 0.4 s an animal has a few events
         of a kind or none per cell): the length-adjusted model's length terms
         have no stored reading.
 
-    i — the held-out gain of every term (the full split Figure 5g does not
+    h — the held-out gain of every term (the full split Figure 5h does not
         show): the base steps against their parents (open) and each
         question alone, against its parent (open; ``reading`` "alone"), and
         with every other term in the model (filled; "adjusted"), the
@@ -99,7 +93,7 @@ coefficient), a thin line or a dot per animal.
         (``gains.parquet``, ``gain_summary.parquet`` of the run's held-out
         stage; ``rate_series_panels.draw_term_gains``); the symmetric log
         axis linear within 0.001 nats per event of zero.
-    j — the rate of content about the current arm and the remote arms
+    i — the rate of content about the current arm and the remote arms
         (``content_weighted_rates``: the events' summed share on the class
         per at-risk second; Figure 5a of the seventh draft), each kind,
         rewarded solid and unrewarded dashed, four cells close on one log y
@@ -166,7 +160,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     not_visited_recently,
     over_animals,
     read_heldout,
-    two_line_groups,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
@@ -193,7 +186,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     draw_both_kinds,
     draw_kind_legend,
     draw_term_gains,
-    draw_values,
     grid_figure,
     letter_panels,
     linear_axis,
@@ -413,7 +405,7 @@ RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 
 SUMMARY_LAYOUT = (
     ("rates_no_swr", "rates_swr", None),
-    ("reward_curve", "reward_level", "reward_history", "familiarity"),
+    ("reward_history", "familiarity", None, None),
     ("drift", "patch_switch", "rule_change"),
     (
         "calibration_no_swr",
@@ -435,7 +427,6 @@ reading order, the cells of :data:`SUMMARY_JOINED` one panel."""
 
 SUMMARY_JOINED = (
     ("rates_no_swr", "rates_swr"),
-    ("reward_curve", "reward_level"),
     ("reward_history", "familiarity"),
     ("drift", "patch_switch", "rule_change"),
     ("calibration_no_swr", "calibration_swr"),
@@ -456,8 +447,7 @@ CLOSE = (
 )
 """The panels whose cells share one y axis, labeled once: they sit close
 (``rate_series_panels.JOINED_GAP``); a panel whose cells have their own y
-axes (the reward curve and level, the history, the slow changes, the
-clocks) keeps the row's gap."""
+axes (the history, the slow changes, the clocks) keeps the row's gap."""
 
 TABLES = (
     "units",
@@ -466,7 +456,6 @@ TABLES = (
     *(
         name
         for curve in (
-            "reward_effect_curves",
             "lag_curves",
             "familiarity_curves",
             "drift_curves",
@@ -487,10 +476,10 @@ RATE_TABLES = (
 )
 """The ``rates`` stage's tables panels b, c, g and h read (``--rates-dir``)."""
 
-#: Panel h's linear length axis (s): its end (the last closed cell's,
+#: Panel g's linear length axis (s): its end (the last closed cell's,
 #: ``plain_shares.LENGTH_CELLS``) and tick step.
 LENGTH_AXIS = (LENGTH_CELLS[0], 0.1)
-#: Panel g's odds ratio axis (limits and ticks), as Figure 5d's.
+#: Panel f's odds ratio axis (limits and ticks), as Figure 5b's.
 CLOCK_RATIO = (0.4, 4, [0.5, 1, 2, 4])
 
 #: Panel b's classes, in the order stacked from the bottom.
@@ -506,9 +495,9 @@ STACKED_CLASSES = (
 #: The table of panel f.
 CALIBRATION = "calibration"
 
-#: The last visit number panel e shows, as Figure 4e (the curves run to 300).
+#: The last visit number panel d shows, as Figure 4i (the curves run to 300).
 DRIFT_LAST_VISIT = 180
-#: Panel f's linear axes (share): end and tick step.
+#: Panel e's linear axes (share): end and tick step.
 CALIBRATION_AXIS = (1.0, 0.5)
 #: The summary rows' axes height (in).
 SUMMARY_AXES_HEIGHT = 0.66
@@ -565,27 +554,8 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     cells[1].set_xlabel("")  # the clock named once, under the first cell
 
 
-def draw_reward(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel c: the reward-effect curve over the range the stored curve
-    gives (as Figure 4's curves; y limits fixed, a mean curve off the axis
-    marked at its edge), and the reward effect at the times the events
-    start, on the current arm."""
-    ax = axes["reward_curve"]
-    draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
-    visit_time_axis(ax, "arrival")
-    ratio_axis(
-        ax, 0.25, 4, [0.25, 0.5, 1, 2, 4], "Odds ratio, current arm\n(rewarded vs not)"
-    )
-    set_title(ax, "Reward on this visit")
-    ax = axes["reward_level"]
-    draw_values(ax, tables, "rew_at_event_times", "per_raw_unit", JOINT)
-    two_line_groups(ax)
-    ratio_axis(ax, 0.5, 2, [0.5, 0.75, 1, 1.5, 2], "")
-    set_title(ax, "At the events' times")
-
-
 def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel d: the reward history and the familiarity curves."""
+    """Panel c: the reward history and the familiarity curves."""
     for name, table, title, low, high, ticks, label in (
         ("reward_history", "lag_curves", "Reward on earlier visits",
          0.8, 1.3, [0.8, 0.9, 1, 1.1, 1.2], "Odds ratio\n(rewarded vs not)"),
@@ -601,7 +571,7 @@ def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
 
 
 def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel e: the drift, the stay after a patch switch, and after a rule
+    """Panel d: the drift, the stay after a patch switch, and after a rule
     change."""
     ax = axes["drift"]
     draw_both_kinds(ax, tables, "drift_curves", "point")
@@ -625,7 +595,7 @@ def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> N
 def draw_calibration(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel f: each animal's observed against predicted share, by kind."""
+    """Panel e: each animal's observed against predicted share, by kind."""
     table = tables[CALIBRATION]
     rows = table[
         (table["model"] == JOINT)
@@ -658,7 +628,7 @@ def draw_calibration(
 
 
 def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel g: the current arm's arrival and leaving curves (Figure 5e of
+    """Panel f: the current arm's arrival and leaving curves (Figure 5e of
     the second draft), over the range the stored curves give (as Figure 4's
     curves; y limits fixed, a mean curve off the axis marked at its edge)."""
     for name, clock, axis in (
@@ -674,7 +644,7 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
 
 
 def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel h: the observed share on the current arm by the event's length,
+    """Panel g: the observed share on the current arm by the event's length,
     each kind, model-free (Figure 5f of the second draft)."""
     for kind in KINDS:
         draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
@@ -684,7 +654,7 @@ def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     ax.set_ylabel("Share on the\ncurrent arm")
 
 
-#: Panel j's states, its log y axis' lower limit (events per second; a cell
+#: Panel i's states, its log y axis' lower limit (events per second; a cell
 #: whose rate is 0 is not drawn on it) and the room above its highest line
 #: (a factor), for the key. On a linear axis the SWR current-arm cells (about
 #: 0.1 per second) leave reward's doubling a hairline gap; on the log axis
@@ -696,7 +666,7 @@ RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
 def draw_weighted_rates(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel j (Figure 5a of the seventh draft): four cells close together,
+    """Panel i (Figure 5a of the seventh draft): four cells close together,
     each kind's rate of content about the current arm and about the remote
     arms (``content_weighted_rates``: the events' summed share on the class
     per at-risk second), rewarded and unrewarded, by the time since arrival,
@@ -748,13 +718,13 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     draw_length(axes["length"], tables)
 
 
-#: Panel i's terms: each label and its comparisons, each with whether its
+#: Panel h's terms: each label and its comparisons, each with whether its
 #: dots are open: open, the term alone against its parent (the gain
 #: summary's ``reading`` "step", "group" for the reward level and curve, C4
 #: against C2, or "alone"); filled, the term with every other term of the
 #: model (``reading`` "adjusted", or "group" against ``joint``). The
 #: recency curve, the uncertainty slope and the patch switch are each here
-#: apart (decision C12: Figure 5g shows them as one group); the group is
+#: apart (decision C12: Figure 5h shows them as one group); the group is
 #: drawn after them when the summary has it
 #: (``content_series_panels.not_visited_recently``).
 SPLIT_TERMS = (
@@ -784,7 +754,7 @@ SPLIT_TERMS = (
     ("Previous event", (("joint:prev against joint", False),)),
     ("Event length", (("joint:len against joint", False),)),
 )
-#: Panel i's axis: linear within 0.001 nats per event of zero (tick labels
+#: Panel h's axis: linear within 0.001 nats per event of zero (tick labels
 #: at -0.001, 0 and 0.001, the linear range's edges), log beyond.
 GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
 GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
@@ -802,7 +772,7 @@ def split_terms(summary: pd.DataFrame) -> tuple:
 
 
 def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel i: every question term's held-out gain alone (open) and with
+    """Panel h: every question term's held-out gain alone (open) and with
     every other term (filled), No SWR then SWR, a dot per animal and the
     mean over the animals with its interval, the two readings named in a
     key above the axes."""
@@ -835,7 +805,6 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 
 SUMMARY_DRAW = (
     draw_stacked,
-    draw_reward,
     draw_history,
     draw_slow,
     draw_calibration,
@@ -847,7 +816,7 @@ SUMMARY_DRAW = (
 
 
 def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to j) from
+    """Draw the second page (panels b to i) from
     :func:`read_summary_inputs`'s tables, the kinds and the classes named
     above the panels, its letters placed from b and its placement checked.
 

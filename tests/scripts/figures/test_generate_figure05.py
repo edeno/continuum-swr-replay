@@ -62,25 +62,60 @@ def _letters(fig):
     }
 
 
-def test_seven_letters_one_per_panel_by_row_inside_the_limits(drawn):
-    """a to g in the lead's order, the cells of a joined panel under one
-    letter, g the held-out gains across the width; the letters of a row at
-    one height."""
+def test_eight_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
+    """a to h in the order of the six steps: a and b (across the visit, data
+    then model), c (reward, the data), d (reward, the model) and e (before
+    leaving), f and g (after a previous event, the longer history), h the
+    held-out gains across the width; the letters of a row at one height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefg")
+    assert sorted(letters) == list("abcdefgh")
     from continuum_swr_replay.reported.questions import FIGURES
 
-    assert FIGURES["5"].panels == "abcdefg"
-    for row in ("bc", "de"):
+    assert FIGURES["5"].panels == "abcdefgh"
+    for row in ("ab", "de", "fg"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "abdfg"]
+    tops = [letters[k][1] for k in "acdfh"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "abdfg"}) == 1
+    assert len({letters[k][0] for k in "acdfh"}) == 1
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
     assert heldout.x0 == pytest.approx(first.x0)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+
+
+def test_panel_d_draws_the_models_reward_effect(drawn, tables):
+    """d: the stored reward-effect curve of each kind (moved from the
+    supplement) on the arrival clock, 0 to 8 s, and the effect at the
+    events' times."""
+    from tests.support._rate_series_summaries import assert_curve, assert_values
+
+    ax = figure.panel_axes(drawn, "reward_curve")
+    for kind in ("No SWR", "SWR"):
+        assert_curve(ax, tables, "reward_effect_curves", "time_since_arrival_s", kind)
+    assert ax.get_xlim() == (0, 8)
+    assert_values(
+        figure.panel_axes(drawn, "reward_level"),
+        tables,
+        "rew_at_event_times",
+        "per_raw_unit",
+        "joint",
+    )
+
+
+def test_the_three_class_titles_are_the_same_in_every_row(drawn):
+    """The classes' titles of a, b (the model's levels) and e, and c's pair
+    titles, are :data:`SHARE_CLASSES`'."""
+    names = {k: v.replace("\n", " ") for k, v in figure.SHARE_CLASSES.items()}
+    for prefix in ("arrival", "leaving"):
+        for klass, name in names.items():
+            title = figure.panel_axes(drawn, f"{prefix}_{klass}").get_title()
+            assert title.replace("\n", " ") == name
+    for name, klass in (("role_current", "current"), ("role_previous", "previous")):
+        title = figure.panel_axes(drawn, name).get_title()
+        assert title.replace("\n", " ") == names[klass]
+    texts = {t.get_text().replace("\n", " ") for t in drawn.texts}
+    assert set(names.values()) <= texts
 
 
 def test_the_kinds_are_named_above_the_panels_and_each_class_has_its_cell(drawn):
