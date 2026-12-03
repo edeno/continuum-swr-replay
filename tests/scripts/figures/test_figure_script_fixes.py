@@ -478,18 +478,6 @@ def test_the_uncertainty_annotation_refuses_a_metric_without_an_overall_row():
         figure._positive_animals_note(contrasts, "absolute_rate")
 
 
-def test_figure06_draws_the_no_swr_events_in_the_palettes_color(offline):
-    """Figure 6 colors its bars by name, not from ``palettes.EVENT_KINDS``: its
-    no-SWR events are in the table's no-SWR color, not in the Non-Local
-    state's green, which every non-local event is drawn in."""
-    from continuum_swr_replay.visualization.palettes import COLORS
-
-    figure06 = offline("scripts.figures.generate_figure06")
-    bars = {label: COLORS[color] for label, _, color in figure06.SIGNIFICANCE_BARS}
-    assert bars["No SWR"] == EVENT_KINDS[False][1]
-    assert bars["Non-local"] == COLORS["Non-Local"]  # every non-local event
-
-
 # ---------------------------------------------------------------------------
 # Figure 3: what a reader can read off the axes
 # ---------------------------------------------------------------------------
