@@ -317,6 +317,9 @@ def read_decode(
     the states with a position, ``example_event_panels.summed_posterior``, as
     Figure 2a). No database is read.
     """
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        read_dot_with_swr_source,
+    )
     from continuum_swr_replay.decoding.files import decode_paths
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
     from continuum_swr_replay.decoding.results import open_results
@@ -328,7 +331,7 @@ def read_decode(
     identifier = format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
     files = decode_paths(identifier, paths.processed_data_dir())
     lo, hi = diagram.time_window(stretch)
-    frame = pd.read_pickle(files.data_over_time)
+    frame = read_dot_with_swr_source(files.data_over_time)
     environment = pd.read_pickle(files.environment)
     behavior = diagram.Behavior(
         position=frame.loc[lo:hi, ["linear_position", "head_speed"]],

@@ -248,6 +248,9 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     FileNotFoundError
         If the epoch's decode frame or environment is missing.
     """
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        read_dot_with_swr_source,
+    )
     from continuum_swr_replay.data_loaders.constants import (
         POKE_EVENT_TO_WELL,
         PUMP_EVENT_TO_WELL,
@@ -262,7 +265,9 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     identifier = format_epoch_identifier(nwb_file_name, str(first["epoch"]), "HPC")
     files = decode_paths(identifier, paths.processed_data_dir())
     lo, hi = diagram.time_window(stretch)
-    frame = pd.read_pickle(files.data_over_time)
+    # through the SWR source: the SWRs drawn are the analyses', not the
+    # decode's stored ripple labels
+    frame = read_dot_with_swr_source(files.data_over_time)
     position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
     decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
     decode = frame.loc[lo:hi, decode_columns]
