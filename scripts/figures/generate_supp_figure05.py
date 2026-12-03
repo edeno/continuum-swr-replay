@@ -502,8 +502,11 @@ CALIBRATION_AXIS = (1.0, 0.5)
 #: The first row's cells' relative widths: b's two cells, the block of its
 #: class names, c's two cells.
 FIRST_ROW_WIDTHS = (1.0, 1.0, 0.95, 1.0, 1.0)
+#: The room (in) h's labels of four lines take below its axis: added to the
+#: gap after h's row.
+SPLIT_LABELS_IN = 0.22
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 0.78
+SUMMARY_AXES_HEIGHT = 0.74
 #: The gap (in) between the summary rows.
 SUMMARY_ROW_GAP = 0.6
 
@@ -833,6 +836,7 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes_height=SUMMARY_AXES_HEIGHT,
         row_gap=SUMMARY_ROW_GAP,
         column_gaps={2: WIDE_GAP},
+        row_gaps={3: SUMMARY_ROW_GAP + SPLIT_LABELS_IN},
         cell_widths={0: FIRST_ROW_WIDTHS},
         joined=CLOSE,
     )
