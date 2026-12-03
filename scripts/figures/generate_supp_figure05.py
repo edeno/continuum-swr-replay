@@ -509,7 +509,7 @@ CALIBRATION_AXIS = (1.0, 0.5)
 FIRST_ROW_WIDTHS = (1.0, 1.0, 0.95, 1.0, 1.0)
 #: The room (in) h's slanted labels take below its axis: added to the gap
 #: after h's row; their slant (deg).
-SPLIT_LABELS_IN = 0.62
+SPLIT_LABELS_IN = 0.5
 SPLIT_LABEL_ROTATION = 40
 #: The summary rows' axes height (in).
 SUMMARY_AXES_HEIGHT = 0.74
