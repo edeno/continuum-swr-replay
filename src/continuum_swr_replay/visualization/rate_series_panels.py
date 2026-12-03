@@ -152,6 +152,10 @@ ROW_GAP = 0.75
 TOP = 0.58
 BOTTOM = 0.5
 LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
+#: The gap between the cells of one lettered panel (a share of a cell's
+#: width; :func:`grid_figure`'s ``joined``): they sit close, sharing a y
+#: axis, so that the gap between panels reads as larger.
+JOINED_GAP = 0.12
 
 #: The marks of a curve, as ``heldout_gain_panels.draw_cumulative_by_animal``
 #: draws an animal's line and the mean (Figure 3g), and the band's alpha, as
@@ -871,6 +875,7 @@ def grid_figure(
     axes_height: float = AXES_HEIGHT,
     row_gap: float = ROW_GAP,
     column_gaps: Mapping[int, float] | None = None,
+    joined: Sequence[Sequence[str]] = (),
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -889,6 +894,10 @@ def grid_figure(
     column_gaps : mapping of int to float, optional
         A row's gap between its panels (a share of a panel's width), by the
         row's index; :data:`COLUMN_GAP` for the others.
+    joined : sequence of sequence of str, optional
+        The cells that make one lettered panel (as ``letter_panels``
+        takes them): neighbors of one group sit :data:`JOINED_GAP` apart,
+        the row's gap separating the panels.
 
     Returns
     -------
@@ -914,13 +923,29 @@ def grid_figure(
         hspace=0,
         height_ratios=ratios,
     )
+    group = {name: k for k, names in enumerate(joined) for name in names}
     axes = {}
     for r, row in enumerate(layout):
         gap = (column_gaps or {}).get(r, COLUMN_GAP)
-        cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
+        if not any(panel in group for panel in row):
+            cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
+            places = list(range(len(row)))
+        else:
+            # each cell a column, a spacer column between neighbors
+            spacers = [
+                JOINED_GAP if left in group and group[left] == group.get(right) else gap
+                for left, right in zip(row[:-1], row[1:], strict=True)
+            ]
+            ratios = [1.0]
+            for spacer in spacers:
+                ratios += [spacer, 1.0]
+            cells = grid[2 * r].subgridspec(
+                1, len(ratios), wspace=0, width_ratios=ratios
+            )
+            places = [2 * c for c in range(len(row))]
         for c, panel in enumerate(row):
             if panel is not None:
-                axes[panel] = fig.add_subplot(cells[c])
+                axes[panel] = fig.add_subplot(cells[places[c]])
     return fig, axes
 
 

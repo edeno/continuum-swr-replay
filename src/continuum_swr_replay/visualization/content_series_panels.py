@@ -26,11 +26,15 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
 
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as csc,
+)
 from continuum_swr_replay.visualization.palettes import readable_text_color
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
+    BAND_ALPHA,
     BY_ANIMAL,
     KINDS,
     MEAN_LW,
@@ -246,11 +250,15 @@ def draw_observed_shares(
     axis: str,
     lines: Sequence[tuple[str, str]],
     tinted: bool = True,
+    banded: Sequence[str] = (),
 ) -> tuple[float, float]:
     """One kind's observed share of an event's content on classes of arm,
     by the cells of ``axis``: for each (class, state) of ``lines``, each
     animal's mean share thin and the mean over the animals thick, in the
-    class's tint of the kind's color and the state's style.
+    class's tint of the kind's color and the state's style; for a state of
+    ``banded``, the mean and, in place of the animals' lines, a light band
+    of the stored 95 % interval over the animals (``<column>_low`` to
+    ``_high``, where it is defined: two animals or more).
 
     Parameters
     ----------
@@ -267,6 +275,8 @@ def draw_observed_shares(
     tinted : bool, optional
         Each class in its tint (:data:`CLASS_TINTS`); else the kind's color
         (one class to an axes).
+    banded : sequence of str, optional
+        The states drawn as a mean and a band, not each animal.
 
     Raises
     ------
@@ -282,7 +292,7 @@ def draw_observed_shares(
     Notes
     -----
     The lines carry ``gid`` ``"<kind>|<class>|<state>|<animal>"`` and
-    ``"<kind>|<class>|<state>|mean"``.
+    ``"<kind>|<class>|<state>|mean"``, a band ``"<kind>|<class>|<state>|band"``.
     """
     animals, summary = tables[OBSERVED_SHARES], tables[over_animals(OBSERVED_SHARES)]
     spans = []
@@ -297,6 +307,14 @@ def draw_observed_shares(
         spans.append(_span(over))
         color = tint(KINDS[kind], CLASS_TINTS[klass] if tinted else 1.0)
         style = STATE_STYLES[state]
+        if state in banded:
+            low = over[f"{column}_low"].to_numpy(dtype=float)
+            high = over[f"{column}_high"].to_numpy(dtype=float)
+            ax.fill_between(
+                over["point"], low, high, where=np.isfinite(low) & np.isfinite(high),
+                color=color, alpha=BAND_ALPHA, lw=0, gid=f"{kind}|{klass}|{state}|band",
+            )  # fmt: skip
+            drawn = drawn.iloc[:0]
         for animal, rows in drawn.groupby("animal"):
             rows = rows.sort_values("point")
             ax.plot(
@@ -487,16 +505,12 @@ def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
 
 #: The group comparison of the three overlapping terms (the recency curve,
 #: the uncertainty slope and the patch switch together; decision C12): its
-#: label, and the part of its name it is found by (``joint`` against it
-#: without the three), when the summary has it.
-NOT_VISITED_RECENTLY = ("Arms not visited recently", "not visited recently")
+#: label and its comparison (``content_series_comparison``).
+NOT_VISITED_RECENTLY = ("Arms not visited recently", csc.NOT_VISITED_RECENTLY)
 
 
 def not_visited_recently(summary: pd.DataFrame) -> str | None:
-    """The comparison of :data:`NOT_VISITED_RECENTLY` in ``summary``, or None
-    when the summary has none (the draft run)."""
-    part = NOT_VISITED_RECENTLY[1]
-    found = sorted(
-        c for c in summary["comparison"].unique() if part in c and c.startswith("joint")
-    )
-    return found[0] if found else None
+    """The comparison of :data:`NOT_VISITED_RECENTLY` when ``summary`` has
+    it, else None (a run made before the group was stored)."""
+    name = NOT_VISITED_RECENTLY[1]
+    return name if (summary["comparison"] == name).any() else None
