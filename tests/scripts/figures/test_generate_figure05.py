@@ -667,12 +667,11 @@ def test_a_and_c_draw_the_model_s_fitted_share_beside_the_data(drawn, tables):
             ].sort_values("point")
             line = _model_line(ax, f"{kind}|{klass}|all|model")
             np.testing.assert_allclose(line.get_ydata(), rows[f"share_per_arm_{klass}"])
-            # thin and dashed in the kind's color, over the thick solid mean
-            assert (
-                line.get_linewidth()
-                < artist(ax, f"{kind}|{klass}|all|mean").get_linewidth()
-            )
-            assert line.get_linestyle() != "-"
+            # thin, in a darker shade of the kind's color: data color and
+            # thick, model thin
+            mean = artist(ax, f"{kind}|{klass}|all|mean")
+            assert line.get_linewidth() < mean.get_linewidth() / 1.5
+            assert line.get_color() == figure.model_shade(figure.KINDS[kind])
     by_second = tables["fitted_shares_by_second__over_animals__animal"]
     for klass, stem, _ in figure.REWARD_PAIRS:
         for key, kind in (("no_swr", "No SWR"), ("swr", "SWR")):
@@ -690,6 +689,7 @@ def test_a_and_c_draw_the_model_s_fitted_share_beside_the_data(drawn, tables):
                 )
                 assert line.get_linestyle() == style
                 assert line.get_color() == figure.MODEL_COLOR
+                assert line.get_linewidth() < 1.0
     texts = [
         t.get_text()
         for ax in drawn.axes

@@ -398,13 +398,23 @@ def read_inputs(
 #: The model's fitted shares a and c draw beside the data (the ``read``
 #: stage's, ``read_content_series.fitted_share_tables``; the lead,
 #: 2026-12-03), read when the run has them, and the fitted line's color in
-#: c (a draws each kind's in its color, dotted).
+#: c (a draws each kind's in a darker shade of its color).
 FITTED_BY_SECOND = f"{FITTED_SHARES}_by_second"
 FITTED_TABLES = tuple(
     name for t in (FITTED_SHARES, FITTED_BY_SECOND) for name in (t, over_animals(t))
 )
-MODEL_COLOR = "#333333"
-MODEL_DOTS = (0, (1, 1))
+MODEL_COLOR = "#555555"
+#: How much of the kind's color a's model line keeps (the rest black): a
+#: darker shade of the kind, so that a's two kinds stay apart while the
+#: model reads as model (thin), legible on the low cells.
+MODEL_SHADE = 0.6
+
+
+def model_shade(color: str) -> str:
+    """The kind's ``color`` darkened for its model line (:data:`MODEL_SHADE`)."""
+    from matplotlib.colors import to_hex, to_rgb
+
+    return to_hex(tuple(MODEL_SHADE * c for c in to_rgb(color)))
 
 
 def has_fitted(tables: Mapping[str, pd.DataFrame]) -> bool:
@@ -417,17 +427,6 @@ def has_fitted(tables: Mapping[str, pd.DataFrame]) -> bool:
 HEADROOM = 1.05
 
 
-#: :data:`SHARE_CLASSES`' titles on four lines, for a's narrow cells (the
-#: first row holds a and b's four cells), and the room (in) they take above
-#: the rows' usual top.
-NARROW_TITLES = {
-    "current": "Arm of\nthe\ncurrent\nwell",
-    "previous": "Arm of\nthe\nprevious\nwell",
-    "leaf_other_patches": "Arms of\nwells in\nthe other\npatches",
-}
-TITLES_ABOVE_IN = 0.2
-
-
 def draw_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame], axis: str
 ) -> list[Axes]:
@@ -438,8 +437,6 @@ def draw_shares(
     share dashed, named in a's middle cell; the cells returned."""
     cells = []
     for klass, title in SHARE_CLASSES.items():
-        if axis == "arrival":  # a's narrow cells: the same words on more lines
-            title = NARROW_TITLES[klass]
         ax = axes[f"{axis}_{klass}"]
         for kind in KINDS:
             draw_observed_shares(
@@ -448,7 +445,7 @@ def draw_shares(
             if axis == "arrival" and has_fitted(tables):
                 draw_fitted_shares(
                     ax, tables, kind, axis, [(klass, "all")], table=FITTED_SHARES,
-                    value=SHARE, color=KINDS[kind], styles={"all": MODEL_DOTS},
+                    value=SHARE, color=model_shade(KINDS[kind]), styles={"all": "-"},
                 )  # fmt: skip
         # named once, in a's middle cell: its lines lie below the even share
         draw_even_share(ax, label=axis == "arrival" and len(cells) == 1)
@@ -472,7 +469,7 @@ def draw_shares(
 
 def name_model(ax: Axes, fitted: bool) -> None:
     """a's key, in its last cell's upper right (its shares lie low): the
-    observed mean (thick) and the model's fitted share (dotted); or, for a
+    observed mean (thick) and the model's fitted share (thin, dark); or, for a
     run without the fitted shares, a note there."""
     if not fitted:
         ax.text(
@@ -483,7 +480,7 @@ def name_model(ax: Axes, fitted: bool) -> None:
         return
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, lw=MEAN_LW),
-        Line2D([], [], color=REFERENCE_COLOR, lw=MODEL_LW, ls=MODEL_DOTS),
+        Line2D([], [], color=MODEL_COLOR, lw=MODEL_LW),
     ]
     ax.legend(
         handles, ["Data", "Model"], loc="upper right", frameon=False,
@@ -869,7 +866,7 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 #: Each row's axes height and the gap between rows (in): five rows fill the
 #: page, the gaps room for a two-line tick label, an x label, a title and c's
 #: pairs' titles.
-AXES_HEIGHT, ROW_GAP = 0.74, 0.69
+AXES_HEIGHT, ROW_GAP = 0.74, 0.72
 #: The gap between the panels of the first row, a and b (a share of a cell's
 #: width): a panel's cells sit close (``rate_series_panels.JOINED_GAP``), the
 #: panels clearly apart, with room for b's y label.
@@ -877,13 +874,17 @@ PANELS_GAP = 0.9
 #: The gap between a and b's curve (a share of a cell's width): room for
 #: b's two-line y label and its tick labels.
 A_B_GAP = 1.0
-#: The first two rows' cells' relative widths: a's three clocks, b's
-#: curve, its difference and its two level cells (three groups each); c's
-#: six cells, d's curve, its difference and its dots, as wide as b's.
+#: The first two rows' cells' relative widths: a's three clocks (wide
+#: enough for their two-line titles), b's curve, its difference and its two
+#: level cells (three points each, narrow); c's six cells, d's curve, its
+#: difference and its dots.
 ROW_WIDTHS = {
-    0: (0.62,) * 3 + (0.92, 0.92, 1.1, 1.1),
+    0: (0.8,) * 3 + (0.66, 0.66, 1.15, 1.15),
     1: (0.52,) * 6 + (0.9, 0.9, 1.35),
 }
+#: The gap between the two cells of each of c's pairs (a share of a cell's
+#: width): room between one cell's last tick label and the next's first.
+PAIR_INNER_GAP = 0.22
 #: The room (in) the pair titles of d take above its cells' titles: added to
 #: the gap above c's row, so the rows look evenly spaced.
 PAIR_TITLES_IN = 0.2
@@ -908,7 +909,6 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     rows, joined, close = LAYOUT, JOINED, CLOSE
     fig, axes = grid_figure(
         rows,
-        above=TITLES_ABOVE_IN,
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
         column_gaps={0: PANELS_GAP, 1: PAIRS_GAP, 2: PANELS_GAP, 3: PANELS_GAP},
@@ -916,6 +916,9 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         pair_gaps={
             (_A_CELLS[-1], rows[0][3]): A_B_GAP,
             (_C_CELLS[-1], rows[1][6]): C_D_GAP,
+            **dict.fromkeys(
+                zip(_C_CELLS[::2], _C_CELLS[1::2], strict=True), PAIR_INNER_GAP
+            ),
         },
         cell_widths=ROW_WIDTHS,
         joined=close,
