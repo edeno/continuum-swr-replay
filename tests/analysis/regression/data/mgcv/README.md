@@ -30,3 +30,14 @@ these files and prints the agreement. The R script tightens mgcv's convergence c
 (`gam.control(epsilon = 1e-12, newton = list(conv.tol = 1e-10))`): with the defaults
 mgcv's outer search stops early, and on these data sets its log penalty and edf move by
 up to 4e-5 and its curve by up to 4e-6 (Bernoulli set).
+
+`bam_<variant>.json` are mgcv's `bam(method = "fREML")` fits of the two Poisson sets,
+made by `scripts/checks/compare_interleaved_to_bam.py` (with its `.R` script) for
+`tests/analysis/regression/test_interleaved.py::test_the_answer_alone_is_bams`: the
+smoothing parameters `sp` and each smooth's `S.scale` (the log penalty on the shared
+fitter's matrix is `log(sp / S.scale)`), the edf, the 0/1 coefficient `rew` and its
+standard error, and the linear predictor and its standard error on the grid at
+`rew = 0` and unit exposure (`predict(type = "link")`), with bam's tolerance `epsilon`
+(`default` 1e-7, `tight` 1e-10), `discrete`, its iterations and `converged`. `bam` is
+called with `chunk.size` equal to the rows, so it sets up the smooths on every row as
+`gam` does.

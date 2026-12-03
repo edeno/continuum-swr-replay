@@ -35,26 +35,33 @@ refused.
 **Peak memory on the device** (float64, 8 bytes; ``n`` the padded rows, ``c``
 the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks):
 
-    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] + K bytes
+    8 [n p + c n (2 q + 9) + 4 c r P + c m^2 P^2] + K bytes
 
-``K`` the chunks kept on the device, ``8 n (q + 1)`` bytes per response kept,
-at most ``KeptChunks.device_bytes`` (the chunk being fitted is counted in the
-bracket: with one chunk of every response ``K`` adds nothing), and ``8 c n``
-more for a chunk with an inactive row or column (:class:`Inactive`: each
-response's row weights);
-``n p`` the shared design; ``c n q`` a chunk's own blocks; ``c n`` each of the
+(``_Responses.working_bytes`` and ``K``): ``n p`` the shared design;
+``c n (q + 1)`` the chunk fitted (its responses and own blocks, padded and
+rotated); ``c n q`` the own blocks as ``own_block`` gives them, held while the
+chunk is made (it is made one response at a time into one output, so no
+padded, repeated or rotated copy of the whole chunk is made; ``own_block``'s
+own temporaries are the caller's and are not counted); ``c n`` each of the
 eight per-row arrays of a chunk (the response, its linear predictor, the
 step's movement of it, the line search's trial and its accepted value, and
 the kernels' temporaries); ``c r P`` each copy of a row chunk's design
 (``[X | Z_b]`` for the ``c`` responses, the weighted copy of the Gram, the
 design times the covariance in the REML traces); ``c m^2 P^2`` the REML
-derivatives' ``m`` matrices of size ``P^2`` and their products. The host holds
-``Y`` as the caller gives it, ``X`` (and, for REML, ``X`` in the penalties'
-eigenbasis), the chunks kept on the host (at most ``KeptChunks.host_bytes``),
-one chunk's responses as given while it is made, and per response ``P^2`` for
-``A`` and the covariance. While a chunk is made, the device holds its own
-blocks twice (as given and padded, then padded and rotated), three times for
-a chunk filled with copies of its first response.
+derivatives' ``m`` matrices of size ``P^2`` and their products; ``8 c n``
+more for a chunk with an inactive row or column (:class:`Inactive`: each
+response's row weights). ``K`` is the chunks kept on the device beside the
+one fitted, ``8 n (q + 1)`` bytes per response, at most
+``KeptChunks.device_bytes``: by default a quarter of the device's limit, and
+no more than the limit leaves beside the bracket less a tenth of it. A call
+whose bracket alone exceeds nine tenths of the device's limit is refused
+before its first allocation, naming the largest ``response_chunk`` that fits.
+The bracket is a bound: the measured peaks are in
+``docs/design/regression_fitter.md``. The host holds ``Y`` as the caller
+gives it, ``X`` (and, for REML, ``X`` in the penalties' eigenbasis), the
+chunks kept on the host (at most ``KeptChunks.host_bytes``), one chunk's
+responses as given while it is made, and per response ``P^2`` for ``A`` and
+the covariance.
 """
 
 from __future__ import annotations
@@ -63,7 +70,8 @@ import weakref
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
+from functools import partial
+from typing import TYPE_CHECKING, Any
 
 import jax
 import jax.numpy as jnp
@@ -115,14 +123,23 @@ from .reml import (
 )
 from .runtime import float64_kernel, in_float64
 
+if TYPE_CHECKING:
+    from .interleaved import InterleavedControl, InterleavedSearch
+    from .per_response import PerResponseFit
+
 __all__ = [
     "Inactive",
     "KeptChunks",
+    "device_limit",
     "OwnBlock",
     "PooledResponseFit",
     "ResponseFits",
     "fit_responses",
     "INITIAL_START",
+    "INTERLEAVED_SEARCH",
+    "NESTED_SEARCH",
+    "PER_RESPONSE_CHOICE",
+    "POOLED_CHOICE",
     "grid_responses",
     "select_response_penalties",
 ]
@@ -138,6 +155,10 @@ KEEP_DEVICE_SHARE = 0.25
 #: The bytes the kept chunks may take by default on a device that reports no
 #: memory limit (a CPU device: its arrays are in the host's memory).
 KEEP_DEVICE_BYTES_UNREPORTED = 4e9
+#: The share of the device's memory limit left free beside the working peak
+#: and the kept chunks (the allocator's fragmentation, a caller's own
+#: temporaries).
+KEEP_DEVICE_MARGIN = 0.1
 #: The bytes of chunks kept on the host by default, beyond the device's share.
 KEEP_HOST_BYTES = 16e9
 
@@ -155,9 +176,11 @@ class KeptChunks:
     Attributes
     ----------
     device_bytes : float or None
-        None: ``KEEP_DEVICE_SHARE`` of the device's memory limit, or
-        ``KEEP_DEVICE_BYTES_UNREPORTED`` on a device that reports none. 0
-        keeps nothing on the device.
+        None: ``KEEP_DEVICE_SHARE`` of the device's memory limit, at most
+        what the limit leaves beside the working peak (:func:`device_limit`,
+        ``_Responses.working_bytes``) less ``KEEP_DEVICE_MARGIN`` of the
+        limit; ``KEEP_DEVICE_BYTES_UNREPORTED`` on a device that reports no
+        limit. 0 keeps nothing on the device.
     host_bytes : float
         0 keeps nothing on the host.
     """
@@ -165,16 +188,26 @@ class KeptChunks:
     device_bytes: float | None = None
     host_bytes: float = KEEP_HOST_BYTES
 
-    def resolved(self) -> KeptChunks:
-        """These budgets with the device's default filled in."""
+    def resolved(self, working: float, limit: float | None) -> KeptChunks:
+        """These budgets with the device's default filled in, beside a
+        working peak of ``working`` bytes on a device of ``limit`` bytes
+        (None: not reported)."""
         if self.device_bytes is not None:
             return self
-        stats = jax.devices()[0].memory_stats() or {}
-        limit = stats.get("bytes_limit")
-        device = (
-            KEEP_DEVICE_SHARE * float(limit) if limit else KEEP_DEVICE_BYTES_UNREPORTED
+        if not limit:
+            return replace(self, device_bytes=KEEP_DEVICE_BYTES_UNREPORTED)
+        room = (1.0 - KEEP_DEVICE_MARGIN) * limit - working
+        return replace(
+            self, device_bytes=max(0.0, min(KEEP_DEVICE_SHARE * limit, room))
         )
-        return replace(self, device_bytes=device)
+
+
+def device_limit() -> float | None:
+    """The bytes the device's allocator may take (``memory_stats``'s
+    ``bytes_limit``); None on a device that reports none (a CPU)."""
+    stats = jax.devices()[0].memory_stats() or {}
+    limit = stats.get("bytes_limit")
+    return float(limit) if limit else None
 
 
 @dataclass(frozen=True)
@@ -279,6 +312,9 @@ class PooledResponseFit:
         The responses whose pooled score chose the grid point the search
         started from (``grid_subset``): all of ``in_choice`` unless a subset
         was asked for; empty from a start.
+    interleaved : InterleavedSearch or None
+        The record of the interleaved iteration
+        (``search="interleaved"``); None for the nested search.
     """
 
     rho: np.ndarray
@@ -296,6 +332,7 @@ class PooledResponseFit:
     grid_failures: dict[str, int]
     n_outer_steps: int
     grid_responses: np.ndarray
+    interleaved: InterleavedSearch | None = None
 
 
 @dataclass(frozen=True)
@@ -417,7 +454,10 @@ def _penalties(S: Any, extra: Any) -> tuple[Any, Any]:
     """Each response's penalty and its ``vmap`` axis: ``S`` (axis None) when
     ``extra`` is None, else ``S + diag(extra_b)``, shape ``(c, P, P)`` (axis
     0): the identity on a response's inactive columns, which holds their
-    coefficients at zero (their gradient and information are zero)."""
+    coefficients at zero (their gradient and information are zero). ``S``
+    of shape ``(c, P, P)`` is each response's own penalty (axis 0)."""
+    if S.ndim == 3:
+        return (S if extra is None else S + jax.vmap(jnp.diag)(extra)), 0
     if extra is None:
         return S, None
     return S[None] + jax.vmap(jnp.diag)(extra), 0
@@ -452,7 +492,9 @@ def _evaluate(lik, X, Z, Y, aux, weight, S, beta):
         loglik = jax.vmap(lambda e, y: lik._jax_loglik(e, y, aux, weight))(eta, Y)
     else:
         loglik = jax.vmap(lambda e, y, w: lik._jax_loglik(e, y, aux, w))(eta, Y, weight)
-    penalty = jax.vmap(lambda b: b @ S @ b)(beta)
+    penalty = jax.vmap(
+        lambda b, S_b: b @ S_b @ b, in_axes=(0, 0 if S.ndim == 3 else None)
+    )(beta, S)
     return jnp.stack([-loglik + 0.5 * penalty, loglik]), eta
 
 
@@ -486,6 +528,35 @@ def _search_one(lik, y, aux, weight, S, beta, eta, F, step, eta_step, cap, n_hal
     return scale0, try_scale, untried
 
 
+def _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows):
+    """Each response's information ``D_b' W_b D_b`` (shape ``(c, P, P)``) and
+    score ``D_b' (y_b - mu_b)`` (shape ``(c, P)``) at ``eta`` (shape
+    ``(c, n)``), summed over row chunks: one pass over the rows. ``weight``
+    and ``extra`` as in :func:`_iterate` (inactive columns zero)."""
+    c, P = Y.shape[0], X.shape[1] + Z.shape[2]
+    shared = weight.ndim == 1
+
+    def sums(start):
+        D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
+        e, y = _slice(eta, start, rows, 1), _slice(Y, start, rows, 1)
+        a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
+        if shared:
+            H = jax.vmap(lambda d, e_, y_: lik._jax_information(d, e_, y_, a, w))(
+                D, e, y
+            )
+            g = jax.vmap(lambda d, e_, y_: lik._jax_score(e_, y_, a, w) @ d)(D, e, y)
+        else:
+            H = jax.vmap(lambda d, e_, y_, w_: lik._jax_information(d, e_, y_, a, w_))(
+                D, e, y, w
+            )
+            g = jax.vmap(lambda d, e_, y_, w_: lik._jax_score(e_, y_, a, w_) @ d)(
+                D, e, y, w
+            )
+        return H, g
+
+    return _over_rows(X, rows, sums, (jnp.zeros((c, P, P)), jnp.zeros((c, P))))
+
+
 @float64_kernel(static_argnames=("lik", "rows"))
 def _iterate(
     lik,
@@ -512,26 +583,7 @@ def _iterate(
     response's inactive columns (:func:`_penalties`)."""
     c, P = beta.shape
     shared = weight.ndim == 1
-
-    def sums(start):
-        D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
-        e, y = _slice(eta, start, rows, 1), _slice(Y, start, rows, 1)
-        a, w = _slice(aux, start, rows, 0), _rows_of(weight, start, rows)
-        if shared:
-            H = jax.vmap(lambda d, e_, y_: lik._jax_information(d, e_, y_, a, w))(
-                D, e, y
-            )
-            g = jax.vmap(lambda d, e_, y_: lik._jax_score(e_, y_, a, w) @ d)(D, e, y)
-        else:
-            H = jax.vmap(lambda d, e_, y_, w_: lik._jax_information(d, e_, y_, a, w_))(
-                D, e, y, w
-            )
-            g = jax.vmap(lambda d, e_, y_, w_: lik._jax_score(e_, y_, a, w_) @ d)(
-                D, e, y, w
-            )
-        return H, g
-
-    H, score = _over_rows(X, rows, sums, (jnp.zeros((c, P, P)), jnp.zeros((c, P))))
+    H, score = _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows)
     S_c, S_axis = _penalties(S, extra)
 
     def solve(H_b, score_b, beta_b, S_b):
@@ -654,19 +706,22 @@ def _derivatives(
     ``(c, P, P)``, ``b`` shape ``(c, P)``; the derivatives of the
     information are made for the blocks ``free`` only (the entries of the
     others are not derivatives). ``weight``, ``extra`` and ``n_null`` as in
-    :func:`_iterate` and :func:`_summaries`."""
+    :func:`_iterate` and :func:`_summaries`. ``S_j`` of shape
+    ``(c, m, P, P)`` and ``S`` of shape ``(c, P, P)`` are each response's
+    own penalties."""
     c, P = b.shape
-    m = S_j.shape[0]
+    m = S_j.shape[-3]
     S_c, S_axis = _penalties(S, extra)
+    S_j_axis = 0 if S_j.ndim == 4 else None
 
-    def factored_parts(A_b, b_b, l_b, n_b, S_b):
+    def factored_parts(A_b, b_b, l_b, n_b, S_b, S_j_own):
         factor, summary = _laplace_summary(A_b, S_b, b_b, masks, l_b, log_pdet, n_b)
-        S_j_b, b_j = _coefficient_derivatives(S_j, b_b, factor)
+        S_j_b, b_j = _coefficient_derivatives(S_j_own, b_b, factor)
         return factor[0], summary, _factored(A_b, factor), S_j_b, b_j
 
     L, summary, factored, S_j_b, b_j = jax.vmap(
-        factored_parts, in_axes=(0, 0, 0, 0, S_axis)
-    )(A, b, loglik, n_null, S_c)
+        factored_parts, in_axes=(0, 0, 0, 0, S_axis, S_j_axis)
+    )(A, b, loglik, n_null, S_c, S_j)
     covariance = summary[1]
 
     def made_sums(start):
@@ -685,7 +740,7 @@ def _derivatives(
     made = _over_rows(X, rows, made_sums, jnp.zeros((c, free.size, P, P)))
     j, k, diagonal = _upper_pairs(m)
 
-    def first_part(L_b, made_b, S_j_b_b, b_j_b, b_b, cov_b):
+    def first_part(L_b, made_b, S_j_b_b, b_j_b, b_b, cov_b, S_j):
         factor = (L_b, True)
         A_j = S_j + jnp.zeros_like(S_j).at[free].set(made_b)
         Ainv_A_j = jax.vmap(lambda M: jax.scipy.linalg.cho_solve(factor, M))(A_j)
@@ -706,7 +761,9 @@ def _derivatives(
         )
         return gradient, b_jk, partial
 
-    gradient, b_jk, partial = jax.vmap(first_part)(L, made, S_j_b, b_j, b, covariance)
+    gradient, b_jk, partial = jax.vmap(
+        first_part, in_axes=(0, 0, 0, 0, 0, 0, S_j_axis)
+    )(L, made, S_j_b, b_j, b, covariance, S_j)
 
     def trace_sums(start):
         D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
@@ -753,6 +810,29 @@ def _padded(array: Any, repeat: np.ndarray | None, n_pad: int) -> Any:
     widths = [(0, 0)] * array.ndim
     widths[1] = (0, n_pad - array.shape[1])
     return jnp.pad(array, widths)
+
+
+@partial(jax.jit, static_argnames=("n_pad",))
+def _own_chunk(Z: Any, order: Any, Q: Any, n_pad: int) -> Any:
+    """A chunk's own blocks: response ``order[i]`` of ``Z`` (shape
+    ``(k, n, q)``) rotated by ``Q`` (None: not rotated) in place ``i``, its
+    rows padded with zeros to ``n_pad``, shape ``(len(order), n_pad, q)``.
+
+    Made one response at a time into one output, so the device holds ``Z``,
+    the output and one response's rows: no padded or repeated copy of the
+    whole chunk. (One product of all of a chunk's rows by ``Q``, 64
+    responses of 3,000,000 rows, also found no GPU matrix-product
+    configuration.)"""
+    _, n, q = Z.shape
+    out = jnp.zeros((order.shape[0], n_pad, q), dtype=Z.dtype)
+
+    def place(i, out):
+        z = Z[order[i]]
+        if Q is not None:
+            z = z @ Q
+        return jax.lax.dynamic_update_slice(out, z[None], (i, 0, 0))
+
+    return jax.lax.fori_loop(0, order.shape[0], place, out)
 
 
 class _Chunk:
@@ -803,9 +883,11 @@ class _Chunk:
         owner.check_responses(indices, Y)
         self.Y = _padded(jax.device_put(Y).astype(jnp.float64), repeat, n_pad)
         del Y
-        self.Z = _padded(owner.own(indices), repeat, n_pad)
-        if owner.Q_own is not None:
-            self.Z = self.Z @ owner.Q_own
+        Z = owner.own(indices)
+        order = np.arange(k) if repeat is None else repeat
+        Q = None if owner.Q_own is None else jnp.asarray(owner.Q_own)
+        self.Z = _own_chunk(Z, jnp.asarray(order), Q, n_pad=n_pad)
+        del Z
 
     @property
     def nbytes(self) -> int:
@@ -958,7 +1040,23 @@ class _Responses:
         self.n_null = _null_dimension(self.basis, P)
         self.checks: dict[int, _Check] = {}
         self.responses_checked: set[int] = set()
-        self.keep = (keep or KeptChunks()).resolved()
+        limit = device_limit()
+        working = self.working_bytes()
+        if limit is not None and working > (1.0 - KEEP_DEVICE_MARGIN) * limit:
+            raise ValueError(
+                f"the fit of {self.chunk} responses at a time needs about "
+                f"{working / 1e9:.1f} GB on the device ({n} rows, {P} columns, "
+                f"row_chunk {self.rows}; the module docstring's formula), more "
+                f"than {1.0 - KEEP_DEVICE_MARGIN:.0%} of its {limit / 1e9:.1f} GB: "
+                f"response_chunk {self.largest_chunk(limit)} fits"
+            )
+        self.keep = (keep or KeptChunks()).resolved(working, limit)
+        if limit is not None and working + self.keep.device_bytes > limit:
+            raise ValueError(
+                f"kept chunks of {self.keep.device_bytes / 1e9:.1f} GB beside a "
+                f"working peak of {working / 1e9:.1f} GB exceed the device's "
+                f"{limit / 1e9:.1f} GB"
+            )
         self.kept: dict[tuple[int, ...], _Chunk | tuple[np.ndarray, np.ndarray]] = {}
         self.kept_bytes = (0, 0)
         self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
@@ -967,6 +1065,28 @@ class _Responses:
             group = np.zeros(self.n_pad, dtype=np.int64)
             group[:n] = self.inactive.row_group
             self.row_group = jax.device_put(group)
+
+    def working_bytes(self, chunk: int | None = None) -> float:
+        """The device's peak for fits ``chunk`` responses at a time (this
+        call's ``response_chunk`` when None), without the chunks kept beside
+        the one fitted (the module docstring's formula, ``K`` aside)."""
+        c = self.chunk if chunk is None else chunk
+        n, n_pad, p, q, P = self.n_rows, self.n_pad, self.p, self.q, self.n_columns
+        m, r = len(self.blocks), self.rows
+        return 8.0 * (
+            n_pad * p
+            + c * n_pad * (q + 9)
+            + c * n * q
+            + 4 * c * r * P
+            + c * m * m * P * P
+        )
+
+    def largest_chunk(self, limit: float) -> int:
+        """The most responses at a time whose working peak fits
+        ``1 - KEEP_DEVICE_MARGIN`` of ``limit`` bytes (0 if none does)."""
+        room = (1.0 - KEEP_DEVICE_MARGIN) * limit
+        per_response = self.working_bytes(1) - self.working_bytes(0)
+        return max(0, int((room - self.working_bytes(0)) // per_response))
 
     def inactive_columns(self, indices: Sequence[int]) -> np.ndarray:
         """The inactive columns of the responses ``indices``, shape
@@ -1452,8 +1572,10 @@ class _ResponseEvaluator:
     def __init__(self, responses: _Responses, indices: np.ndarray, free: np.ndarray):
         self.responses, self.indices, self.free = responses, indices, free
         self.starts: np.ndarray | None = None
+        self.n_calls = 0
 
     def __call__(self, rho: np.ndarray, derivatives: bool) -> PooledScore:
+        self.n_calls += 1
         o = self.responses
         S_j = _penalty_stack(o.basis, rho, o.n_columns)
         S = _summed(S_j)
@@ -1486,6 +1608,18 @@ class _ResponseEvaluator:
 #: ``select_response_penalties(start=INITIAL_START)``: start the search at
 #: :func:`_initial_penalties`, without a grid.
 INITIAL_START = "initial"
+#: ``select_response_penalties(search=NESTED_SEARCH)``: every evaluation of
+#: the search fits every response to convergence (the default).
+NESTED_SEARCH = "nested"
+#: ``select_response_penalties(search=INTERLEAVED_SEARCH)``: mgcv's ``bam``
+#: iteration pooled over the responses, then the nested search from there.
+INTERLEAVED_SEARCH = "interleaved"
+#: ``select_response_penalties(choice=POOLED_CHOICE)``: one log penalty per
+#: block for all the responses (the default).
+POOLED_CHOICE = "pooled"
+#: ``select_response_penalties(choice=PER_RESPONSE_CHOICE)``: each response
+#: its own log penalties.
+PER_RESPONSE_CHOICE = "per_response"
 #: mgcv's target of the mean ``xx / (xx + s)`` over the penalized columns
 #: (``initial.sp``).
 INITIAL_SHARE = 0.4
@@ -1553,7 +1687,14 @@ def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
     grams, w_mean = _own_grams(o)
     xx_shared = (o.X_given**2).T @ w_mean
     xx_own = np.einsum("bjj->j", grams) / o.n_responses
-    xx = np.r_[xx_shared, xx_own]
+    return _initial_from_diagonal(o, np.r_[xx_shared, xx_own], held)
+
+
+def _initial_from_diagonal(
+    o: _Responses, xx: np.ndarray, held: dict[int, float]
+) -> np.ndarray:
+    """:func:`_initial_penalties` from ``xx``, shape ``(P,)``, the diagonal
+    of the weighted Gram it is given."""
     m, P = len(o.blocks), o.n_columns
     sp = np.zeros(m)
     s_fixed, s_free = np.zeros(P), np.zeros(P)
@@ -1631,10 +1772,11 @@ def _in_null_space(blocks: Sequence[PenaltyBlock], edf: np.ndarray) -> np.ndarra
 
 def _screen(
     responses: _Responses, reference: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, list[NewtonFit]]:
     """Fit every response at ``reference`` from zero: the responses whose fit
     converged, and those whose fit has no finite maximum, as
-    ``reml._screen`` sorts sessions.
+    ``reml._screen`` sorts sessions; and every response's fit there (in the
+    fits' basis).
 
     Raises
     ------
@@ -1645,6 +1787,15 @@ def _screen(
     o = responses
     S = _summed(_penalty_stack(o.basis, reference, o.n_columns))
     fits = o.fit(np.arange(o.n_responses), S, None, lambda chunk, fits: fits)
+    kept, set_aside = _sorted_by_fit(o, fits, reference)
+    return kept, set_aside, fits
+
+
+def _sorted_by_fit(
+    o: _Responses, fits: Sequence[NewtonFit], reference: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The responses whose fit at ``reference`` converged and those whose fit
+    has no finite maximum (:func:`_screen`'s rule and errors)."""
     kept, set_aside = [], []
     for b, fit in enumerate(fits):
         if fit.converged:
@@ -1689,7 +1840,11 @@ def select_response_penalties(
     keep: KeptChunks | None = None,
     grid_subset: int | None = None,
     inactive: Inactive | None = None,
-) -> PooledResponseFit:
+    search: str = NESTED_SEARCH,
+    finish: bool = True,
+    control: InterleavedControl | None = None,
+    choice: str = POOLED_CHOICE,
+) -> PooledResponseFit | PerResponseFit:
     """One log penalty per block, shared by the responses, by REML pooled over
     them; each response keeps its own coefficients.
 
@@ -1729,10 +1884,42 @@ def select_response_penalties(
         choice from the grid's best point; the log penalties found are the
         pooled optimum over all of them (Newton's stopping rule), reached
         from another start. None: the grid over every response.
+    search : {"nested", "interleaved"}
+        ``"nested"`` (:data:`NESTED_SEARCH`): every evaluation of the search
+        fits every response to convergence. ``"interleaved"``
+        (:data:`INTERLEAVED_SEARCH`): first the interleaved iteration of
+        mgcv's ``bam`` pooled over the responses
+        (:func:`.interleaved.interleaved_search`; one pass over the rows per
+        iteration), then, with ``finish``, the nested search from its log
+        penalties and coefficients, to the same optimum. Without a start it
+        starts at ``"initial"`` (as ``bam``), and ``grid_subset`` is not
+        read. If the iteration stops without converging, the nested search
+        starts at the reference log penalties, as without it, and
+        ``interleaved.fallback`` says why.
+    finish : bool
+        With ``search="interleaved"``: False returns the interleaved answer
+        alone (its log penalties, each response's coefficients, ``A`` at
+        them, the covariance, edf and Laplace score there; ``gradient`` is
+        the working model's pooled REML gradient, not the Laplace score's),
+        and raises ``reml.PenaltySearchNotConverged`` when the iteration
+        does not converge. Not read by the nested search.
+    control : InterleavedControl, optional
+        The interleaved iteration's settings (the defaults when None).
+    choice : {"pooled", "per_response"}
+        ``"pooled"`` (:data:`POOLED_CHOICE`): one log penalty per block for
+        all the responses, by their summed REML score. ``"per_response"``
+        (:data:`PER_RESPONSE_CHOICE`): each response its own log penalties,
+        by its own REML score (:mod:`.per_response`), with the same searches;
+        ``start`` may then also be one vector per response (shape
+        ``(B, m)``), and without a start (or ``"initial"``) mgcv's starting
+        values are computed for each response alone; ``grid_subset`` is not
+        read. A response without a finite maximum at its start is set aside
+        and fitted there; it affects no other response.
 
     Returns
     -------
-    PooledResponseFit
+    PooledResponseFit or PerResponseFit
+        The second for ``choice="per_response"``.
 
     Raises
     ------
@@ -1765,6 +1952,34 @@ def select_response_penalties(
     initial = isinstance(start, str)
     if initial and start != INITIAL_START:
         raise ValueError(f"start must be log penalties or {INITIAL_START!r}")
+    if search not in (NESTED_SEARCH, INTERLEAVED_SEARCH):
+        raise ValueError(
+            f"search must be {NESTED_SEARCH!r} or {INTERLEAVED_SEARCH!r}, not {search!r}"
+        )
+    if search == INTERLEAVED_SEARCH and start is None:
+        start, initial = INITIAL_START, True
+    if choice not in (POOLED_CHOICE, PER_RESPONSE_CHOICE):
+        raise ValueError(
+            f"choice must be {POOLED_CHOICE!r} or {PER_RESPONSE_CHOICE!r}, not {choice!r}"
+        )
+    if choice == PER_RESPONSE_CHOICE:
+        from .per_response import select_per_response
+
+        if start is None or initial:
+            per_start: np.ndarray | str = INITIAL_START
+        else:
+            per_start = np.asarray(start, dtype=float)
+            B = responses.n_responses
+            if per_start.shape not in ((m,), (B, m)):
+                raise ValueError(
+                    f"start of shape {per_start.shape}: one vector of {m} log "
+                    f"penalties, or one per response, shape {(B, m)}"
+                )
+            for value in per_start.ravel():
+                check_log_penalty(float(value), "start log penalties")
+        return select_per_response(
+            responses, free, held or {}, per_start, search, finish, control
+        )
     if start is None:
         reference = np.full(m, REML_GRID_CENTER)
     elif initial:
@@ -1773,12 +1988,34 @@ def select_response_penalties(
         reference = _check_rho(start, m, "start log penalties")
     for j, value in (held or {}).items():
         reference[j] = value
-    kept, set_aside = _screen(responses, reference)
-    evaluate = _HeldEvaluator(
-        _ResponseEvaluator(responses, kept, free), reference, free
-    )
+    kept, set_aside, screen_fits = _screen(responses, reference)
+    inner = _ResponseEvaluator(responses, kept, free)
+    evaluate = _HeldEvaluator(inner, reference, free)
     on_grid = np.zeros(0, dtype=int)
-    if start is None:
+    record = None
+    if search == INTERLEAVED_SEARCH:
+        from .interleaved import interleaved_search
+
+        record, state = interleaved_search(
+            responses, kept, reference, free, screen_fits, control
+        )
+        if not finish:
+            return state.result(set_aside)
+        if record.converged:
+            rho0 = record.rho[free]
+            inner.starts = state.starts
+        else:
+            rho0 = reference[free]
+            record = replace(
+                record,
+                fallback=(
+                    f"the interleaved iteration stopped ({record.stop}: "
+                    f"{record.reason}); the exact search started at the reference "
+                    "log penalties"
+                ),
+            )
+        n_points, failures = 0, Counter()
+    elif start is None:
         on_grid = kept
         if grid_subset is not None and grid_subset < kept.size:
             on_grid = kept[grid_responses(Y, kept, grid_subset)]
@@ -1791,11 +2028,54 @@ def select_response_penalties(
     else:
         rho0, n_points, failures = reference[free], 0, Counter()
     rho, pooled, start_score, n_steps = _search(evaluate, rho0)
+    if record is not None:
+        record = replace(
+            record, finished=record.converged, n_exact_evaluations=inner.n_calls
+        )
     rho = evaluate.expand(rho)
     gradient = np.full(m, np.nan)
     gradient[free] = pooled.gradient
+    return _pooled_result(
+        responses,
+        free,
+        kept,
+        set_aside,
+        reference,
+        rho,
+        pooled.sessions,
+        pooled.score,
+        gradient,
+        start_score,
+        n_steps,
+        n_points,
+        failures,
+        on_grid,
+        record,
+    )
+
+
+def _pooled_result(
+    responses: _Responses,
+    free: np.ndarray,
+    kept: np.ndarray,
+    set_aside: np.ndarray,
+    reference: np.ndarray,
+    rho: np.ndarray,
+    kept_scores: Sequence[RemlScore],
+    score: float,
+    gradient: np.ndarray,
+    start_score: float,
+    n_steps: int,
+    n_points: int,
+    failures: Counter[tuple[int, str]],
+    on_grid: np.ndarray,
+    record: InterleavedSearch | None,
+) -> PooledResponseFit:
+    """The :class:`PooledResponseFit` at ``rho`` (shape ``(m,)``): the
+    responses in the choice with their scores ``kept_scores`` (in the fits'
+    basis), the set-aside ones fitted there now; every fit rotated back."""
     by_response: dict[int, RemlScore] = dict(
-        zip(kept.tolist(), pooled.sessions, strict=True)
+        zip(kept.tolist(), kept_scores, strict=True)
     )
     if set_aside.size:
         S_j = _penalty_stack(responses.basis, rho, responses.n_columns)
@@ -1805,15 +2085,16 @@ def select_response_penalties(
         by_response.update(zip(set_aside.tolist(), scores, strict=True))
     ordered = [by_response[b] for b in range(responses.n_responses)]
     final = _response_fits(responses, ordered, rotate_back=True)
+    m = len(responses.blocks)
     held_mask = np.ones(m, dtype=bool)
     held_mask[free] = False
     return PooledResponseFit(
         rho=rho,
-        score=pooled.score,
+        score=score,
         gradient=gradient,
         at_boundary=_at_boundary(rho),
         held=held_mask,
-        in_null_space=_in_null_space(blocks, final.edf[kept]),
+        in_null_space=_in_null_space(responses.blocks, final.edf[kept]),
         responses=final,
         in_choice=kept,
         set_aside=set_aside,
@@ -1823,4 +2104,5 @@ def select_response_penalties(
         grid_failures=_by_status(failures),
         n_outer_steps=n_steps,
         grid_responses=on_grid,
+        interleaved=record,
     )

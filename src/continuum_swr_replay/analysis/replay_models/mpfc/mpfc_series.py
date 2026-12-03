@@ -123,6 +123,8 @@ from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySe
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.responses import (
     INITIAL_START,
+    INTERLEAVED_SEARCH,
+    NESTED_SEARCH,
     Inactive,
     KeptChunks,
     fit_responses,
@@ -1633,6 +1635,7 @@ def fit_day(
     response_chunk: int | None = None,
     row_chunk: int | None = None,
     keep: KeptChunks | None = None,
+    search: str = NESTED_SEARCH,
 ) -> DayFit:
     """Fit one model to every cell of a day.
 
@@ -1678,6 +1681,12 @@ def fit_day(
         As ``responses.fit_responses``.
     keep : KeptChunks, optional
         As ``responses.fit_responses``.
+    search : {"nested", "interleaved"}
+        As ``responses.select_response_penalties``: the nested search, or
+        the interleaved iteration of mgcv's ``bam`` followed by the nested
+        search from its answer (same optimum). The interleaved iteration
+        needs a start: without a warm or parent start it starts at mgcv's
+        starting values whatever ``first_start`` says.
 
     Returns
     -------
@@ -1750,7 +1759,7 @@ def fit_day(
 
     at_boundary = np.zeros(len(design.blocks), dtype=bool)
     in_null_space = np.zeros(len(design.blocks), dtype=bool)
-    search = "none"
+    search_label = "none"
     in_choice = np.zeros(0, dtype=int)
     grid_cells = np.zeros(0, dtype=int)
     set_aside: dict[int, str] = {}
@@ -1777,7 +1786,9 @@ def fit_day(
         else:
             held_map = {j: float(rho0[j]) for j in np.flatnonzero(held)}
             start = rho0 if started else None
-            if start is None and first_start == INITIAL_START:
+            if start is None and (
+                first_start == INITIAL_START or search == INTERLEAVED_SEARCH
+            ):
                 start, search_start = INITIAL_START, "initial start"
             elif first_start not in ("grid", INITIAL_START):
                 raise ValueError(f"first_start must be 'grid' or {INITIAL_START!r}")
@@ -1796,14 +1807,15 @@ def fit_day(
                 keep=keep,
                 grid_subset=grid_subset,
                 inactive=inactive,
+                search=search,
             )
             fits = pooled.responses
             rho = pooled.rho
             at_boundary = np.asarray(pooled.at_boundary, dtype=bool) & ~held
             in_null_space = pooled.in_null_space & ~held
-            search = search_start if start is not None else "grid"
+            search_label = search_start if start is not None else "grid"
             if start is None and pooled.grid_responses.size < pooled.in_choice.size:
-                search = "grid on a subset"
+                search_label = "grid on a subset"
             grid_cells = fitted[pooled.grid_responses]
             in_choice = fitted[pooled.in_choice]
             for i in pooled.set_aside.tolist():
@@ -1848,7 +1860,7 @@ def fit_day(
         at_boundary=at_boundary,
         in_null_space=in_null_space,
         penalty_set=tuple(str(s) for s in penalty_set),
-        search=search,
+        search=search_label,
         in_choice=in_choice,
         grid_cells=grid_cells,
         set_aside=set_aside,
