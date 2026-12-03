@@ -78,7 +78,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghi"
+    assert FIGURES["S5"].panels == "abcdefghij"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -115,17 +115,18 @@ def _cell(fig, name):
     return cell_axes(fig, figure.SUMMARY_LAYOUT, name)
 
 
-def test_the_second_page_is_lettered_b_to_i_by_row_inside_the_limits(second_page):
+def test_the_second_page_is_lettered_b_to_j_by_row_inside_the_limits(second_page):
     letters = {
         t.get_text(): t.get_position()
         for t in second_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("bcdefghi")
-    # b and c share the first row (b's classes named between them)
-    for row in ("bc", "efg"):
+    assert sorted(letters) == list("bcdefghij")
+    # b and c share the first row (b's classes named between them); d and e
+    # the second (e, Figure 5c until 2026-12-03, beside the slow curves)
+    for row in ("bc", "de", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "bdehi"]
+    tops = [letters[k][1] for k in "bdfij"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     check_journal_limits(second_page)
 
@@ -351,3 +352,36 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(
         assert gids.count("SWR|current|all|a2|off axis") == 1
     finally:
         plt.close(fig)
+
+
+def test_panel_e_draws_the_previous_arm_ratio_as_figure_5_did(
+    second_page, summary_tables
+):
+    """e (Figure 5c until the lead moved it here, 2026-12-03): each kind's
+    stored ratio, a line per animal and the mean, on a log axis from the
+    floor, the dashed line at 1; a1's first SWR value (0.01, below the
+    floor) marked by a triangle at the floor; the title it had."""
+    import numpy as np
+
+    from tests.support._rate_series_summaries import artist
+
+    ax = _cell(second_page, "previous_ratio")
+    over = summary_tables["previous_arm_ratio__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
+            "point"
+        )
+        np.testing.assert_allclose(
+            artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
+        )
+    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATIO_FLOOR
+    marks = artist(ax, "SWR|a1|below the floor")
+    np.testing.assert_allclose(marks.get_ydata(), [figure.RATIO_FLOOR])
+    assert ax.get_xlim() == (0, 8)
+    assert ax.get_ylabel() == "Share relative to\nanother well arm"
+    assert ax.get_title() == "Arm of the previous well,\nover the visit"
+    assert any(
+        line.get_linestyle() == "--" and list(line.get_ydata()) == [1, 1]
+        for line in ax.lines
+    )
+    assert figure.PREVIOUS_RATIO in figure.RATE_TABLES

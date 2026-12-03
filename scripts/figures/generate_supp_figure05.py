@@ -2,8 +2,8 @@
 """Generate Supplementary Figure S5, the supplement to Figure 5 (the content
 models), on two pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
-(``supp_figure05``); panels b to i, read from the stored summaries of the
-content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5j since the lead's decision),
+(``supp_figure05``); panels b to j, read from the stored summaries of the
+content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5i since the lead's decision),
 because panel a leaves no room for them within the page height. A draft: the
 run is a draft run and none of its values is reported. Nothing is fitted
 here.
@@ -62,27 +62,36 @@ coefficient), a thin line or a dot per animal.
         (``count_effect_curves_visits_since_patch_entry``), and after a rule
         change, on the current arm
         (``count_effect_curves_trials_since_block_change``).
-    e — calibration: each animal's observed share against the predicted
+    e — the previous well's arm over the visit, the data (Figure 5c until
+        the lead moved it here, 2026-12-03, drawn as it was there): the
+        share on the arm of the previous well against the share per arm on
+        another well arm (the other leaf arms), over the events with a
+        previous well, by the time since arrival in cells of 1 s
+        (``plain_shares.previous_arm_ratio``; the mean over the animals of
+        the log ratio, back as a ratio), 0 to 8 s, the two kinds overlaid, a
+        thin line per animal and the mean, on a log axis with the dashed
+        line at 1; the axis holds every drawn value down to
+        :data:`RATIO_FLOOR`, a value below it a triangle at the axis' edge.
+    f — calibration: each animal's observed share against the predicted
         share, in cells of the predicted share, from the run's checks summary
         (``checks/summary/calibration.parquet``, ``assess_content_series.py
         checks_summary``; ``joint``, animal fits, every row), a thin line per
         animal, the line of equality dashed, both axes linear from 0 to 1
         (the lead, 2026-12-02). No summary over the animals.
 
-    f — the model's clocks on the current arm (``clock_curves``, ``joint``;
+    g — the model's clocks on the current arm (``clock_curves``, ``joint``;
         Figure 5e of the second draft): the time since arrival (left) and
         until leaving (right), at the stored curves' points joined, on the
         linear clocks (0 to 10 s; 5 s to 0: the stored leaving curve ends at
         2.8 s), as Figure 4 draws its curves; a band that leaves the axis is
         cut by it, a mean curve that leaves it is marked at its edge.
-    g — the observed share on the current arm by the event's length
+    h — the observed share on the current arm by the event's length
         (``observed_shares`` on the length axis; Figure 5f of the second
         draft), model free, in cells of 25 ms to 0.4 s on a linear axis
         (``plain_shares.LENGTH_CELLS``; past 0.4 s an animal has a few events
         of a kind or none per cell): the length-adjusted model's length terms
         have no stored reading.
-
-    h — the held-out gain of every term (the full split Figure 5j does not
+    i — the held-out gain of every term (the full split Figure 5i does not
         show): the base steps against their parents (open) and each
         question alone, against its parent (open; ``reading`` "alone"), and
         with every other term in the model (filled; "adjusted"), the
@@ -103,7 +112,7 @@ coefficient), a thin line or a dot per animal.
         (``gains.parquet``, ``gain_summary.parquet`` of the run's held-out
         stage; ``rate_series_panels.draw_term_gains``); the symmetric log
         axis linear within 0.001 nats per event of zero.
-    i — the rate of content about the current arm and the remote arms
+    j — the rate of content about the current arm and the remote arms
         (``content_weighted_rates``: the events' summed share on the class
         per at-risk second; Figure 5a of the seventh draft), each kind,
         rewarded solid and unrewarded dashed, four cells close on one log y
@@ -163,6 +172,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     draw_content_rates,
+    draw_kinds_over_cells,
     draw_observed_shares,
     draw_stacked_rates,
     events_in_fits,
@@ -403,7 +413,7 @@ def generate_figure(
     return fig
 
 
-# --- The second page: panels b to i ------------------------------------------
+# --- The second page: panels b to j ------------------------------------------
 
 PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
@@ -412,7 +422,7 @@ SUMMARY_LAYOUT = (
     # b, its classes named in a narrower block to its right (the empty cell),
     # then c's two cells
     ("rates_no_swr", "rates_swr", None, "reward_history", "familiarity"),
-    ("drift", "patch_switch", "rule_change"),
+    ("drift", "patch_switch", "rule_change", "previous_ratio"),
     (
         "calibration_no_swr",
         "calibration_swr",
@@ -474,18 +484,24 @@ TABLES = (
 )
 """The summary tables of the run the second page reads."""
 
+#: Panel e's table (the rates stage's) and the room above its highest
+#: drawn value, as a share of it (as in Figure 5).
+PREVIOUS_RATIO, RATIO_HEADROOM = "previous_arm_ratio", 1.05
+
 RATE_TABLES = (
     CONTENT_RATES,
     over_animals(CONTENT_RATES),
     OBSERVED_SHARES,
     over_animals(OBSERVED_SHARES),
+    PREVIOUS_RATIO,
+    over_animals(PREVIOUS_RATIO),
 )
-"""The ``rates`` stage's tables panels b, c, g and h read (``--rates-dir``)."""
+"""The ``rates`` stage's tables panels b, e, h and j read (``--rates-dir``)."""
 
-#: Panel g's linear length axis (s): its end (the last closed cell's,
+#: Panel h's linear length axis (s): its end (the last closed cell's,
 #: ``plain_shares.LENGTH_CELLS``) and tick step.
 LENGTH_AXIS = (LENGTH_CELLS[0], 0.1)
-#: Panel f's odds ratio axis (limits and ticks), as Figure 5b's.
+#: Panel g's odds ratio axis (limits and ticks).
 CLOCK_RATIO = (0.4, 4, [0.5, 1, 2, 4])
 
 #: Panel b's classes, in the order stacked from the bottom.
@@ -498,12 +514,12 @@ STACKED_CLASSES = (
     "trunk_other_patches",
 )
 
-#: The table of panel f.
+#: The table of panel g.
 CALIBRATION = "calibration"
 
 #: The last visit number panel d shows, as Figure 4i (the curves run to 300).
 DRIFT_LAST_VISIT = 180
-#: Panel e's linear axes (share): end and tick step.
+#: Panel f's linear axes (share): end and tick step.
 CALIBRATION_AXIS = (1.0, 0.5)
 #: The first row's cells' relative widths: b's two cells, the block of its
 #: class names, c's two cells.
@@ -609,7 +625,7 @@ def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> N
 def draw_calibration(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel e: each animal's observed against predicted share, by kind."""
+    """Panel f: each animal's observed against predicted share, by kind."""
     table = tables[CALIBRATION]
     rows = table[
         (table["model"] == JOINT)
@@ -642,7 +658,7 @@ def draw_calibration(
 
 
 def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel f: the current arm's arrival and leaving curves (Figure 5e of
+    """Panel g: the current arm's arrival and leaving curves (Figure 5e of
     the second draft), over the range the stored curves give (as Figure 4's
     curves; y limits fixed, a mean curve off the axis marked at its edge)."""
     for name, clock, axis in (
@@ -657,12 +673,12 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     axes["clock_leaving"].set_ylabel("")
 
 
-#: The room above panel g's highest mean, as a share of it.
+#: The room above panel h's highest mean, as a share of it.
 LENGTH_HEADROOM = 1.05
 
 
 def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel g: the observed share on the current arm by the event's length,
+    """Panel h: the observed share on the current arm by the event's length,
     each kind, model-free (Figure 5f of the second draft)."""
     for kind in KINDS:
         draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
@@ -671,7 +687,7 @@ def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     ax.set_ylabel("Share on the\ncurrent arm")
 
 
-#: Panel i's states, its log y axis' lower limit (events per second; a cell
+#: Panel j's states, its log y axis' lower limit (events per second; a cell
 #: whose rate is 0 is not drawn on it) and the room above its highest line
 #: (a factor), for the key. On a linear axis the SWR current-arm cells (about
 #: 0.1 per second) leave reward's doubling a hairline gap; on the log axis
@@ -683,7 +699,7 @@ RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
 def draw_weighted_rates(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel i (Figure 5a of the seventh draft): four cells close together,
+    """Panel j (Figure 5a of the seventh draft): four cells close together,
     each kind's rate of content about the current arm and about the remote
     arms (``content_weighted_rates``: the events' summed share on the class
     per at-risk second), rewarded and unrewarded, by the time since arrival,
@@ -732,13 +748,13 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     draw_length(axes["length"], tables)
 
 
-#: Panel h's terms: each label and its comparisons, each with whether its
+#: Panel i's terms: each label and its comparisons, each with whether its
 #: dots are open: open, the term alone against its parent (the gain
 #: summary's ``reading`` "step", "group" for the reward level and curve, C4
 #: against C2, or "alone"); filled, the term with every other term of the
 #: model (``reading`` "adjusted", or "group" against ``joint``; a variant of
 #: the joint model against it). The recency curve and the patch switch are
-#: each here apart, their group after them (decision C12: Figure 5j shows
+#: each here apart, their group after them (decision C12: Figure 5i shows
 #: the group). The uncertainty is not in the joint model (the lead,
 #: 2026-12-03): its filled readings are the variants ``joint:unc`` and
 #: ``joint:unc-visited`` against ``joint``; the two other variants
@@ -792,7 +808,7 @@ SPLIT_TERMS = (
     ("Value as a smooth", (("joint:value-smooth against joint", False),)),
     ("Evidence count", (("joint:evidence against joint", False),)),
 )
-#: Panel h's axis: linear within 0.001 nats per event of zero (tick labels
+#: Panel i's axis: linear within 0.001 nats per event of zero (tick labels
 #: at -0.001, 0 and 0.001, the linear range's edges), log beyond.
 GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
 GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
@@ -806,7 +822,7 @@ def split_terms(summary: pd.DataFrame) -> tuple:
 
 
 def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel h: every question term's held-out gain alone (open) and with
+    """Panel i: every question term's held-out gain alone (open) and with
     every other term (filled), No SWR then SWR, a dot per animal and the
     mean over the animals with its interval, the two readings named in a
     key above the axes."""
@@ -843,12 +859,60 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     )  # fmt: skip
 
 
+#: Panel e's y axis floor: a value below it is marked at the axis' edge.
+RATIO_FLOOR = 0.05
+#: Panel e's x axis: its end (s) and tick step.
+RATIO_AXIS = (8.0, 2.0)
+
+
+def draw_previous_ratio(
+    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
+) -> None:
+    """Panel e (Figure 5c until the lead moved it here, 2026-12-03; drawn as
+    it was there): the share on the arm of the previous well against the share
+    per arm on another well arm, by the time since arrival, the two kinds
+    overlaid, a thin line per animal and the mean, on a log axis with the
+    dashed line at 1 (``plain_shares.previous_arm_ratio``); the y axis holds
+    every drawn value down to :data:`RATIO_FLOOR`, a value below it marked
+    by a triangle at the axis' edge in the kind's color."""
+    ax = axes["previous_ratio"]
+    animals, summary = tables[PREVIOUS_RATIO], tables[over_animals(PREVIOUS_RATIO)]
+    draw_kinds_over_cells(ax, animals, summary, "ratio", "ratio", PREVIOUS_RATIO)
+    end = RATIO_AXIS[0]
+    values = [
+        y
+        for line in ax.lines
+        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+        if np.isfinite(y) and x <= end and y > 0
+    ]
+    ax.set_yscale("log", nonpositive="mask")
+    ax.set_ylim(RATIO_FLOOR, RATIO_HEADROOM * max(values))
+    for line in list(ax.lines):
+        x = np.asarray(line.get_xdata(), dtype=float)
+        y = np.asarray(line.get_ydata(), dtype=float)
+        low = np.isfinite(y) & (y < RATIO_FLOOR) & (x <= end)
+        if low.any():
+            ax.plot(
+                x[low], np.full(low.sum(), RATIO_FLOOR), marker="v", ls="none",
+                ms=3, color=line.get_color(), clip_on=False,
+                gid=f"{line.get_gid()}|below the floor",
+            )  # fmt: skip
+    ax.axhline(1, color=REFERENCE_COLOR, ls="--", lw=0.6)
+    ax.yaxis.set_major_locator(mticker.FixedLocator([0.1, 0.3, 1, 3]))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    linear_axis(ax, *RATIO_AXIS, "Time since arrival (s)")
+    ax.set_ylabel("Share relative to\nanother well arm")
+    set_title(ax, "Arm of the previous well,\nover the visit")
+
+
 SUMMARY_DRAW = (
     draw_stacked,
     draw_history,
     draw_slow,
     draw_calibration,
     draw_moved,
+    draw_previous_ratio,
     draw_split,
     draw_weighted_rates,
 )
@@ -856,7 +920,7 @@ SUMMARY_DRAW = (
 
 
 def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to i) from
+    """Draw the second page (panels b to j) from
     :func:`read_summary_inputs`'s tables, the kinds and the classes named
     above the panels, its letters placed from b and its placement checked.
 
@@ -900,7 +964,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--run-dir",
         type=Path,
         default=None,
-        help="The content series run of panels b to i "
+        help="The content series run of panels b to j "
         "(default: paths.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(

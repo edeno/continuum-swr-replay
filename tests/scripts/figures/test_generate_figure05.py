@@ -64,48 +64,30 @@ def _letters(fig):
     }
 
 
-def test_ten_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
-    """a to j in the order of the six steps: a, b, c (across the visit: the
-    shares, the model's levels, the previous well's arm over the visit), d
-    (reward, the data), e (reward, the model) and f (before leaving), g, h
-    and i (successive events, the previous event's model, the longer
-    history), j the held-out gains across the width; the letters of a row
-    at one height."""
+def test_nine_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
+    """a to i in the order of the six steps: a, b (across the visit: the
+    shares, the model's curve and levels; the previous well's arm over the
+    visit, c before, is the supplement's e since 2026-12-03), c (reward,
+    the data), d (reward, the model) and e (before leaving), f, g and h
+    (successive events, the previous event's model, the longer history), i
+    the held-out gains across the width; the letters of a row at one
+    height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefghij")
+    assert sorted(letters) == list("abcdefghi")
     from continuum_swr_replay.reported.questions import FIGURES
 
-    assert FIGURES["5"].panels == "abcdefghij"
-    for row in ("abc", "ef", "ghi"):
+    assert FIGURES["5"].panels == "abcdefghi"
+    for row in ("ab", "de", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "adegj"]
+    tops = [letters[k][1] for k in "acdfi"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "adegj"}) == 1
+    assert len({letters[k][0] for k in "acdfi"}) == 1
+    assert "previous_ratio" not in [c for row in figure.LAYOUT for c in row]
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
     assert heldout.x0 == pytest.approx(first.x0)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
-
-
-def test_panel_c_draws_the_previous_arm_ratio_with_the_floor_marked(drawn, tables):
-    """c: each kind's stored ratio, a line per animal and the mean, on a log
-    axis from the floor, the dashed line at 1; a1's first SWR value (0.01,
-    below the floor) marked by a triangle at the floor."""
-    ax = figure.panel_axes(drawn, "previous_ratio")
-    over = tables["previous_arm_ratio__over_animals__animal"]
-    for kind in ("No SWR", "SWR"):
-        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
-            "point"
-        )
-        np.testing.assert_allclose(
-            artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
-        )
-    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATIO_FLOOR
-    marks = artist(ax, "SWR|a1|below the floor")
-    np.testing.assert_allclose(marks.get_ydata(), [figure.RATIO_FLOOR])
-    assert ax.get_xlim() == (0, 8)
-    assert ax.get_ylabel() == "Share relative to\nanother well arm"
 
 
 def test_panel_g_draws_successive_events_against_chance(drawn, tables):
@@ -506,9 +488,9 @@ def test_panel_b_draws_the_current_arm_curve_before_its_dots(drawn, tables):
     assert ax.get_ylabel() == figure.ODDS_LABEL
     for name in ("role_current", "role_previous"):
         assert figure.panel_axes(drawn, name).get_ylabel() == ""
-    # the letters stay a, b, c in the first row
+    # a and b share the first row
     letters = _letters(drawn)
-    assert letters["a"][1] == letters["b"][1] == letters["c"][1]
+    assert letters["a"][1] == letters["b"][1]
 
 
 def test_a_run_without_the_current_arm_curve_draws_its_cell_empty(tables, tmp_path):
