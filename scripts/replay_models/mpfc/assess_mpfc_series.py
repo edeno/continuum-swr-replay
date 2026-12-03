@@ -323,22 +323,7 @@ def stage_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    argv = sys.argv[1:] if argv is None else list(argv)
-    args = stage_parser().parse_args(argv)
-    tag = (
-        rs.heldout_settings(args, FAMILY)[2] if args.stage.startswith("heldout") else ""
-    )
-    rs.start_stage(args, FAMILY)
-    counts = rs.run_stage(
-        args.run_dir,
-        args.stage,
-        lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir, args),
-        only=args.piece,
-        overwrite=args.overwrite,
-        overwrite_before=args.overwrite_before,
-        tag=tag,
-    )
-    rs.exit_on_failure(counts)
+    rs.stage_main(argv, FAMILY, STAGES, WORK, description=__doc__.splitlines()[0])
 
 
 if __name__ == "__main__":

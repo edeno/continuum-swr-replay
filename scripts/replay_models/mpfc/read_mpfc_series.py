@@ -46,7 +46,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_io as mio,
 )
-from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
@@ -135,47 +134,23 @@ def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list
             made.update(truth_tables(made, truth_of(run_dir, read)))
         except Exception as error:  # listed with the others
             errors["truth"] = f"{type(error).__name__}: {error}"
+    columns = dict(complete["columns"])
+    if response.simulated:
+        columns |= {"scenario": response.scenario, "seed": response.seed}
     folder = Path(run_dir) / "summaries"
-    outputs = []
-    for name, table in made.items():
-        path = folder / f"{name}.parquet"
-        columns = dict(complete["columns"])
-        if response.simulated:
-            columns |= {"scenario": response.scenario, "seed": response.seed}
-        rs.write_parquet(path, table.assign(**columns), plan)
-        rs.provenance(
-            plan,
-            piece,
-            path,
-            {
-                "partial": complete["columns"]["partial"],
-                "pieces_not_read": complete["pieces_not_read"],
-            },
-        )
-        outputs.append(path)
-    write_json(folder / "errors.json", errors, indent=2)
-    rs.record_output(folder / "errors.json")
-    if errors:
-        raise RuntimeError(f"{len(errors)} summaries failed: {sorted(errors)}")
-    return outputs
-
-
-WORK = {"read": read_piece, "summarize": summarize_piece}
+    return rs.write_summaries(
+        plan, piece, folder, made, errors, {**complete, "columns": columns}
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    argv = sys.argv[1:] if argv is None else list(argv)
-    args = rs.stage_parser(__doc__.splitlines()[0], STAGES).parse_args(argv)
-    rs.start_stage(args, FAMILY)
-    counts = rs.run_stage(
-        args.run_dir,
-        args.stage,
-        lambda plan, piece: WORK[args.stage](plan, piece, args.run_dir, args),
-        only=args.piece,
-        overwrite=args.overwrite,
-        overwrite_before=args.overwrite_before,
+    rs.stage_main(
+        argv,
+        FAMILY,
+        STAGES,
+        {"read": read_piece, "summarize": summarize_piece},
+        description=__doc__.splitlines()[0],
     )
-    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":

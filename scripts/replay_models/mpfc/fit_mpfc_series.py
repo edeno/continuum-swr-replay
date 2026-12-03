@@ -338,7 +338,7 @@ def cell_choice(plan: rs.Plan, day, nwb: str) -> mio.CellChoice:
     return mio.choose_cells(day, n, seed=settings["cells_seed"])
 
 
-def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
+def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     """One day's rows, cells, counts and event sets (module docstring)."""
     inputs = mrun.inputs()
     all_keys = [tuple(k) for keys in plan.sessions.values() for k in keys]
@@ -456,39 +456,15 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
     return [path]
 
 
-WORK = {"cohort": cohort_piece, "fit": fit_piece}
-
-
 def main(argv: Sequence[str] | None = None) -> None:
-    argv = sys.argv[1:] if argv is None else list(argv)
-    if argv and argv[0] == "plan":
-        make_plan(argv)
-        return
-    if rs.run_admin(argv):
-        return
-    parser = rs.stage_parser(__doc__.splitlines()[0], STAGES)
-    parser.add_argument(
-        "--collinearity",
-        choices=("measure", "skip"),
-        default="measure",
-        help="Not read by this family (its records hold no collinearity); taken "
-        "for the shared launcher, which passes it to every fit stage.",
+    rs.stage_main(
+        argv,
+        FAMILY,
+        STAGES,
+        {"cohort": cohort_piece, "fit": fit_piece},
+        description=__doc__.splitlines()[0],
+        make_plan=make_plan,
     )
-    args = parser.parse_args(argv)
-    rs.start_stage(args, FAMILY)
-    if args.stage == "cohort":
-        work = partial(cohort_piece, run_dir=args.run_dir)
-    else:
-        work = partial(fit_piece, run_dir=args.run_dir, args=args)
-    counts = rs.run_stage(
-        args.run_dir,
-        args.stage,
-        work,
-        only=args.piece,
-        overwrite=args.overwrite,
-        overwrite_before=args.overwrite_before,
-    )
-    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":
