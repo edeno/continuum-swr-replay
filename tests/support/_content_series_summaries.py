@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as checks,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.analysis.replay_models.rate import (
     content_weighted_rates as cwr,
 )
@@ -309,6 +310,24 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             cwr.summarize_content_weighted_rates(rates)
         ),
     }
+    # the curve of SWR minus No SWR over the animals, as curve_over_animals
+    # adds it: the difference of the kinds' means (the made-up animals'
+    # differences average to it), the band -0.2 to +0.3 about it
+    for name in ("current_arm_clock_curves", "reward_effect_curves"):
+        over = tables[f"{name}__over_animals__animal"]
+        joint = over[over["model"] == "joint"]
+        point = "point" if "point" in joint else "time_since_arrival_s"
+        keys = [c for c in ("axis", point) if c in joint]
+        swr = joint[joint["kind"] == "SWR"].set_index(keys)
+        no_swr = joint[joint["kind"] == "No SWR"].set_index(keys)
+        difference = swr.assign(
+            kind=DIFFERENCE, estimate=swr["estimate"] - no_swr["estimate"]
+        ).reset_index()
+        difference["low"] = difference["estimate"] - 0.2
+        difference["high"] = difference["estimate"] + 0.3
+        tables[f"{name}__over_animals__animal"] = pd.concat(
+            [over, difference], ignore_index=True
+        )
     for name, table in tables.items():
         table["partial"] = False
         table["animals_planned"] = table["animals_read"] = ",".join(ANIMALS)
