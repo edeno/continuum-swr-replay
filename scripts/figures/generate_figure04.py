@@ -75,8 +75,10 @@ drawn at its stored points, joined, and the axis' limits cut it.
         axis, linear within 0.01 of zero. The reward on this visit is B3
         against B1 (the reward step and its change with the time since
         arrival together); the slow changes are the three slow curves
-        together, alone; the uncertainty is read adjusted, in the joint
-        model. One animal's negative gain for the reward on this visit
+        together, alone. The uncertainty is not among the terms (the lead's
+        decision of 2026-12-03: it left the joint model); its gain, as the
+        variant ``joint:unc`` against ``joint``, is in the supplement (S4i)
+        with the other variants'. One animal's negative gain for the reward on this visit
         (chimi, SWR) comes from one visit of 18 minutes at one well (the
         lead's decision D52: the long stays are kept).
 
@@ -85,7 +87,8 @@ The run is :data:`paths.RATE_SERIES_RUN`; panel j reads the held-out stage
 run's fits differ, ``rate_series_panels.check_same_fits``). The figure saves
 beside itself what it read (``figure04.provenance.json``). The model's reward effect curve and
 time course of a visit, and the change of the rate with value, uncertainty,
-the rule change, the stay in a patch and the well, are the supplement's
+the rule change, the stay in a patch and the well, and the held-out gains of
+the variants of the joint model, are the supplement's
 (``generate_supp_figure04.py``).
 
 Usage
@@ -237,11 +240,18 @@ def heldout_dir() -> Path:
 
 
 def heldout_tables(
-    scores: pd.DataFrame, n_draws: int, seed: int
+    scores: pd.DataFrame,
+    n_draws: int,
+    seed: int,
+    terms: Sequence[tuple[str, str]] | None = None,
 ) -> dict[str, pd.DataFrame]:
-    """The gains of :data:`HELDOUT_TERMS`' comparisons in each animal unit
-    (``rate_series_comparison.heldout_gains``) and over the animals
-    (``gain_summary``).
+    """The gains of the comparisons of ``terms`` (by default
+    :data:`HELDOUT_TERMS`) whose two models the scores hold, in each animal
+    unit (``rate_series_comparison.heldout_gains``) and over the animals
+    (``gain_summary``). A comparison of a model the run did not score (a
+    variant of the joint model in a run made before 2026-12-03) has no row:
+    panel j refuses its term, the supplement's held-out panel draws it
+    empty.
 
     Parameters
     ----------
@@ -250,25 +260,38 @@ def heldout_tables(
         day units are left out.
     n_draws, seed : int
         The held-out run's (``run.json``), for ``gain_summary``.
+    terms : sequence of (str, str), optional
+        Each term's label and comparison.
 
     Returns
     -------
     dict[str, pd.DataFrame]
-        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY`.
+        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY` (with no row when
+        no comparison's models are scored).
 
     Raises
     ------
     ValueError
         If a term's comparison is not one of the series'.
     """
+    terms = HELDOUT_TERMS if terms is None else terms
     declared = {c.name: c for c in rsc.COMPARISONS}
-    unknown = [name for _, name in HELDOUT_TERMS if name not in declared]
+    unknown = [name for _, name in terms if name not in declared]
     if unknown:
         raise ValueError(
-            f"Panel j names comparisons the series does not have: {unknown}"
+            f"The figure names comparisons the series does not have: {unknown}"
         )
-    comparisons = [declared[name] for _, name in HELDOUT_TERMS]
-    gains = rsc.heldout_gains(scores[scores["fit_by"] == BY_ANIMAL], comparisons)
+    animal = scores[scores["fit_by"] == BY_ANIMAL]
+    scored = set(animal["model"])
+    comparisons = [
+        declared[name]
+        for _, name in terms
+        if {declared[name].model, declared[name].against} <= scored
+    ]
+    if not comparisons:
+        empty = pd.DataFrame(columns=["comparison", "fit_by", "kind"])
+        return {HELDOUT_GAINS: empty, HELDOUT_SUMMARY: empty}
+    gains = rsc.heldout_gains(animal, comparisons)
     summary = rsc.gain_summary(gains, n_draws=n_draws, seed=seed)
     return {HELDOUT_GAINS: gains, HELDOUT_SUMMARY: summary}
 

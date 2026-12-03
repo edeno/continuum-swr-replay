@@ -24,22 +24,52 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
 )
+from scripts.figures import generate_figure04  # noqa: E402
 from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
 from tests.support._covariate_rows import session_behavior, session_rows  # noqa: E402
 from tests.support._covariate_rows import stretch as made_up_stretch  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
+    ANIMALS,
+    HELDOUT_SETTINGS,
+    RUN_PLAN,
     assert_curve,
     assert_support,
     assert_values,
     assert_wells,
+    errorbar,
+    heldout_scores,
     summary_tables,
+    write_heldout,
+    write_plan,
     write_run,
 )
+
+#: The supplement's held-out terms: each variant of the joint model against it.
+VARIANTS = figure.SUPPLEMENT_HELDOUT_TERMS
+
+
+def _variant_gains(scores):
+    return generate_figure04.heldout_tables(scores, 0, 0, VARIANTS)
+
+
+def _without_variants(scores):
+    """The scores of a run made before 2026-12-03: no variant was fitted."""
+    return scores[~scores["model"].isin(vr.VARIANTS)]
 
 
 @pytest.fixture(scope="module")
 def tables():
-    return summary_tables()
+    """A run with the variants of the joint model."""
+    return summary_tables() | _variant_gains(heldout_scores())
+
+
+@pytest.fixture(scope="module")
+def old_tables():
+    """A run made before 2026-12-03: no ``joint:unc`` values, no variant
+    scored."""
+    tables = summary_tables() | _variant_gains(_without_variants(heldout_scores()))
+    del tables[figure.values_over_animals(figure.UNCERTAINTY_MODEL)]
+    return tables
 
 
 @pytest.fixture(scope="module")
@@ -68,16 +98,16 @@ def drawn(tables, stretch, behavior):
 def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     drawn,
 ):
-    """The diagram across the top, then a row of four panels and a row of
-    three across the full width (no empty cell): the letters of a row at one
-    height; the rows' first letters at one left edge."""
+    """The diagram across the top, then two rows of four panels across the
+    full width (no empty cell): the letters of a row at one height; the
+    rows' first letters at one left edge."""
     letters = {
         t.get_text(): t.get_position()
         for t in drawn.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("abcdefgh")
-    for row in ("bcde", "fgh"):
+    assert sorted(letters) == list("abcdefghi")
+    for row in ("bcde", "fghi"):
         assert len({letters[k][1] for k in row}) == 1, row
     assert letters["a"][1] > letters["b"][1] > letters["f"][1]
     assert letters["b"][0] == letters["f"][0]
@@ -91,10 +121,11 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     check_journal_limits(drawn)
 
 
-def test_a_row_of_four_and_a_row_of_three_each_of_one_width(drawn):
-    """No empty cell: four panels, then three across the full width, the
-    panels of a row of one width."""
-    assert [len(row) for row in figure.LAYOUT] == [4, 3]
+def test_two_rows_of_four_each_of_one_width(drawn):
+    """No empty cell: two rows of four panels across the full width, the
+    panels of a row of one width; the held-out panel last."""
+    assert [len(row) for row in figure.LAYOUT] == [4, 4]
+    assert figure.LAYOUT[-1][-1] == "heldout"
     assert all(panel for row in figure.LAYOUT for panel in row)
     assert [row[0] for row in figure.LAYOUT] == ["reward", "rule_change"]
     for row in figure.LAYOUT:
@@ -179,21 +210,101 @@ def test_the_value_panel_draws_the_value_only_model(drawn, tables):
     )
 
 
-def test_the_uncertainty_panel_draws_the_model_with_every_term(drawn, tables):
-    assert_values(
-        figure.panel_axes(drawn, "uncertainty"),
-        tables,
-        vr.UNCERTAINTY,
-        "per_visit_sd",
-        "joint",
-    )
+def test_the_uncertainty_panel_draws_the_joint_model_with_it(drawn, tables):
+    """e: the uncertainty slope of ``joint:unc`` (the uncertainty left the
+    joint model, the lead's decision of 2026-12-03), titled so."""
+    ax = figure.panel_axes(drawn, "uncertainty")
+    assert_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint:unc")
+    assert ax.get_title() == "Uncertainty\n(joint model with it)"
+    assert "joint:unc" in vr.VARIANTS
+
+
+def _held_out_labels(ax):
+    return [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+
+
+def test_the_heldout_panel_draws_each_variant_against_joint(drawn, tables):
+    """i: for each variant, No SWR then SWR, a dot per animal at its gain and
+    the mean over the animals from ``low`` to ``high``, on Figure 4j's axis."""
+    ax = figure.panel_axes(drawn, "heldout")
+    assert [c for _, c in VARIANTS] == [f"{name} against joint" for name in vr.VARIANTS]
+    assert _held_out_labels(ax) == [label for label, _ in VARIANTS]
+    gains = tables["heldout_gains"]
+    summary = tables["heldout_gain_summary"]
+    for label, comparison in VARIANTS:
+        for kind in ("No SWR", "SWR"):
+            rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
+            (collection,) = [
+                c for c in ax.collections if c.get_gid() == f"{label}|{kind}|animals"
+            ]
+            assert sorted(collection.get_offsets()[:, 1]) == pytest.approx(
+                sorted(rows["gain_per_event"])
+            )
+            assert len(rows) == len(ANIMALS)
+            (row,) = summary[
+                (summary["comparison"] == comparison) & (summary["kind"] == kind)
+            ].itertuples()
+            assert errorbar(ax, f"{label}|{kind}|over animals") == pytest.approx(
+                (row.estimate, row.low, row.high)
+            )
+    assert ax.get_yscale() == "symlog"
+    assert list(ax.get_yticks()) == list(generate_figure04.GAIN_TICKS)
+
+
+def test_a_run_without_the_variants_draws_their_places_empty(
+    old_tables, stretch, behavior
+):
+    """A run made before 2026-12-03: e keeps its axes and title with a note
+    and no dot; i keeps every variant's place and label with no dot."""
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(old_tables, stretch, behavior)
+    try:
+        e = figure.panel_axes(fig, "uncertainty")
+        assert not e.collections
+        assert [t.get_text() for t in e.texts if t.get_gid() == "not in this run"] == [
+            "Not in this run\n(no joint:unc fit)"
+        ]
+        assert e.get_title() == "Uncertainty\n(joint model with it)"
+        i = figure.panel_axes(fig, "heldout")
+        assert _held_out_labels(i) == [label for label, _ in VARIANTS]
+        assert not i.collections
+    finally:
+        plt.close(fig)
+
+
+def _heldout(tmp_path, scores):
+    return write_heldout(write_plan(tmp_path / "heldout"), scores)
 
 
 def test_a_missing_table_is_refused_by_name(tmp_path, tables):
     name = "values__over_animals__animal__Q-value"
     run = write_run(tmp_path / "run", {k: v for k, v in tables.items() if k != name})
+    write_plan(run)
     with pytest.raises(FileNotFoundError, match=f"'{name}'"):
-        figure.read_inputs(run)
+        figure.read_inputs(run, _heldout(tmp_path, heldout_scores()))
+
+
+def test_the_inputs_read_the_variants_when_the_run_has_them(tmp_path, tables):
+    """The ``joint:unc`` values are read when stored, not required; the
+    gains are those of the variants the held-out stage scored; a held-out
+    stage of other fits is refused."""
+    name = figure.values_over_animals(figure.UNCERTAINTY_MODEL)
+    whole = {k: v for k, v in tables.items() if not k.startswith("heldout")}
+    run = write_plan(write_run(tmp_path / "run", whole))
+    read = figure.read_inputs(run, _heldout(tmp_path, heldout_scores()))
+    assert name in read
+    assert set(read["heldout_gains"]["comparison"]) == {c for _, c in VARIANTS}
+    old = write_plan(
+        write_run(tmp_path / "old", {k: v for k, v in whole.items() if k != name})
+    )
+    read = figure.read_inputs(
+        old,
+        write_heldout(write_plan(tmp_path / "h2"), _without_variants(heldout_scores())),
+    )
+    assert name not in read and read["heldout_gains"].empty
+    other = write_plan(tmp_path / "other", {**RUN_PLAN, "models": ["B0"]})
+    with pytest.raises(ValueError, match="differ in models"):
+        figure.read_inputs(run, write_heldout(other, heldout_scores()))
 
 
 def write_cohorts(run, animals=("aa",)) -> None:
@@ -226,7 +337,7 @@ def test_the_diagram_draws_the_stretch_above_the_summaries(drawn, stretch):
     assert top.y0 > bottom.y1 > figure.panel_axes(drawn, "reward").get_position().y1
     assert top.width > 0.7
     texts = [t.get_text() for t in drawn.findobj(matplotlib.text.Text)]
-    assert not [t for t in texts if "held" in t.lower()]
+    assert not [t for t in texts if "held at" in t.lower()]
 
 
 def test_the_stretch_is_read_from_the_runs_cohorts_in_animal_order(tmp_path):
@@ -246,9 +357,12 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     processed_data_root, monkeypatch, tmp_path, tables
 ):
     run = paths.rate_series_root() / "trial__response-real"
-    write_run(run, tables)
+    write_plan(write_run(run, tables))
     write_cohorts(run)
     monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    heldout = paths.rate_series_root() / "trial-heldout__response-real"
+    write_heldout(write_plan(heldout), heldout_scores())
+    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
     monkeypatch.setattr(
         figure, "read_behavior", lambda stretch: (session_behavior(), {"made": "up"})
     )
@@ -260,7 +374,12 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
         (tmp_path / "out" / "supp_figure04.provenance.json").read_text()
     )
     assert record["produced_by"] == "scripts/figures/generate_supp_figure04.py"
-    assert set(record["tables"]) == set(figure.TABLES)
+    assert set(record["tables"]) == set(figure.TABLES) | {
+        figure.values_over_animals(figure.UNCERTAINTY_MODEL)
+    }
+    assert record["heldout"]["run"] == heldout.name
+    assert record["heldout"]["scores"]["git_hash"] == "commit-of-scores"
+    assert record["heldout"]["comparisons"] == sorted(c for _, c in VARIANTS)
     assert record["stretch"]["visit_indices"] == list(range(30, 42))
     assert set(record["cohorts"]) == {"aa__swr.pkl", "aa__no_swr.pkl"}
     assert record["behavior"] == {"made": "up"}
@@ -281,15 +400,16 @@ def second_page(tables):
 
 
 def test_the_second_page_draws_the_stored_rasters(second_page, tables):
-    """i and j: each kind's stored density (rewarded block above unrewarded,
-    the gap between) as an image, NaN where no visit is at risk; k: the
-    rule's session, a line at each of its starts; letters i, j, k."""
+    """j and k: each kind's stored density (rewarded block above unrewarded,
+    the gap between) as an image, NaN where no visit is at risk; l: the
+    rule's session, a line at each of its starts; letters j, k, l (the
+    first page ends at i)."""
     import numpy as np
 
     from continuum_swr_replay.analysis.replay_models.rate import event_rasters as er
 
     letters = {t.get_text() for t in second_page.texts if len(t.get_text()) == 1}
-    assert letters == {"i", "j", "k"}
+    assert letters == {"j", "k", "l"}
     images = [im for ax in second_page.axes for im in ax.get_images()]
     assert len(images) == 4  # two clocks by two kinds
     density = tables["raster_density__arrival"]

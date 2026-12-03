@@ -61,8 +61,11 @@ The summary panels follow:
         (the lead, 2026-12-02), the curves at their stored points joined.
     d — value, per SD of value over the visits (the value-only model,
         ``Q-value``).
-    e — uncertainty, per SD of uncertainty over the visits (the model with
-        every term).
+    e — uncertainty, per SD of uncertainty over the visits, in the joint
+        model with the uncertainty slope (``joint:unc``: the uncertainty left
+        the joint model, the lead's decision of 2026-12-03); a run without
+        that variant (made before 2026-12-03) has its axes and title and a
+        note in place of the dots.
     f — after a rule change, by the trials since it (the model with every
         term).
     g — during a stay in a patch, by the visits since the patch switch (the
@@ -73,13 +76,25 @@ The summary panels follow:
         wells then SWR's side by side. No summary over the animals: the docs do not establish that a
         well number is the same place in every animal's rig
         (``docs/rate_series.md``, "The well").
+    i — prediction of held-out visits by the variants of the joint model
+        (``rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS``): the gain of
+        each variant against ``joint`` (the uncertainty slope,
+        ``joint:unc``; the value as a smooth in place of its straight line,
+        ``joint:value-smooth``; the slope on the log evidence count,
+        ``joint:evidence``), in nats per held-out event, No SWR then SWR, a
+        dot per animal and the mean over the animals with its interval, on
+        Figure 4j's axis and from its held-out stage
+        (``generate_figure04.heldout_tables``,
+        ``rate_series_panels.draw_term_gains``); a variant the stage did not
+        score (a run made before 2026-12-03) keeps its place and label with
+        nothing drawn.
 
 A second page (``supp_figure04_page2``) shows the events themselves, the
 way spike rasters are drawn (the lead, 2026-12-02: "put them in the
 supplement for now"; Mallory et al. 2025 draw replay counts by trial and
 time this way), from the run's ``rates`` stage (``event_rasters``):
 
-    i — every visit of every animal aligned to arrival, kinds in their own
+    j — every visit of every animal aligned to arrival, kinds in their own
         cells (No SWR, SWR): the rewarded visits above the unrewarded ones,
         each block sorted by the visit's length and pooled into 200
         row-bins of equal numbers of visits, the time in cells of 0.25 s; a
@@ -87,13 +102,13 @@ time this way), from the run's ``rates`` stage (``event_rasters``):
         visits still at the well at the cell's start, per second
         (``raster_density__arrival``, ``event_rasters.pool_density``), gray
         where no visit is at risk, white to the kind's color (one scale per
-        kind, to its 99th percentile, the color bars under k); the row-bins'
+        kind, to its 99th percentile, the color bars under l); the row-bins'
         mean visit length a thin line (the leaving edge). Under each, the
         observed rate over the animals (rewarded solid, unrewarded dashed;
         ``observed_rates__over_animals__animal``). The unrewarded visits are
         short (median under about 1 s; under one in ten lasts beyond 2 s).
-    j — the same aligned to leaving, 3 s to 0 (the line: the arrival edge).
-    k — one session, by the time since arrival, kinds in their own cells: a
+    k — the same aligned to leaving, 3 s to 0 (the line: the arrival edge).
+    l — one session, by the time since arrival, kinds in their own cells: a
         row per visit (rewarded above unrewarded, each by length), a short
         line at each start, the time after the visit's end gray, a light
         mark at each pump onset (``raster_visits``, ``raster_events``). The
@@ -127,12 +142,16 @@ from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
     choose_example_session,
 )
+from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    SUPPLEMENT_HELDOUT_TERMS,
+)
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
@@ -141,14 +160,19 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
+    BY_ANIMAL,
     JOINT,
     KINDS,
     LEFT,
     RIGHT,
+    SUMMARIES,
+    VALUE_GROUPS,
     cell_axes,
+    check_same_fits,
     decade_ratio_axis,
     draw_both_kinds,
     draw_kind_legend,
+    draw_term_gains,
     draw_values,
     draw_wells,
     events_by_kind,
@@ -158,6 +182,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     mark_support,
     over_animals,
     ratio_axis,
+    read_heldout_scores,
     read_summaries,
     set_title,
     summaries_record,
@@ -166,6 +191,15 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     visit_time_axis,
 )
 from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
+from scripts.figures.generate_figure04 import (  # noqa: E402
+    GAIN_LIMITS,
+    GAIN_LINEAR,
+    GAIN_TICKS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    heldout_dir,
+    heldout_tables,
+)
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -173,17 +207,20 @@ set_publication_style()
 VALUE_ONLY = "Q-value"
 """The value-only model, whose value panel d draws."""
 
+UNCERTAINTY_MODEL = "joint:unc"
+"""The joint model with the uncertainty slope (``visit_rate.VARIANTS``),
+whose uncertainty panel e draws."""
+
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
 
 LAYOUT = (
     ("reward", "arrival", "value", "uncertainty"),
-    ("rule_change", "patch_stay", "wells"),
+    ("rule_change", "patch_stay", "wells", "heldout"),
 )
-"""The figure's rows, each its panels left to right, a row of four and a row
-of three across the full width (no empty cell); the panels are lettered in
-reading order. A panel is added by naming
-it in a row and in :data:`DRAW`."""
+"""The figure's rows, each its panels left to right, two rows of four
+across the full width (no empty cell); the panels are lettered in reading
+order. A panel is added by naming it in a row and in :data:`DRAW`."""
 
 RASTER_TABLES = (
     "raster_density__arrival",
@@ -221,12 +258,30 @@ DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
 SUMMARY_AXES_HEIGHT = 1.05
 
 
-def read_inputs(run_dir: Path | None = None) -> dict[str, pd.DataFrame]:
+def read_inputs(
+    run_dir: Path | None = None, heldout: Path | None = None
+) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the run ``run_dir`` (by default
-    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``)."""
+    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``),
+    the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
+    made before 2026-12-03 has not), and panel i's gains of
+    ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
+    default Figure 4j's, ``generate_figure04.heldout_dir``), whose run must
+    have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
         run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    return read_summaries(run_dir, TABLES)
+    if heldout is None:
+        heldout = heldout_dir()
+    uncertainty = values_over_animals(UNCERTAINTY_MODEL)
+    stored = (Path(run_dir) / SUMMARIES / f"{uncertainty}.parquet").is_file()
+    tables = read_summaries(run_dir, (*TABLES, *([uncertainty] if stored else [])))
+    heldout_run = Path(heldout).parents[1]
+    check_same_fits(run_dir, heldout_run)
+    plan = json.loads((heldout_run / "run.json").read_text())
+    scores = read_heldout_scores(heldout)
+    return tables | heldout_tables(
+        scores, plan["n_draws"], plan["seed"], SUPPLEMENT_HELDOUT_TERMS
+    )
 
 
 def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
@@ -352,10 +407,27 @@ def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", JOINT)
+    """Panel e: the uncertainty slope of :data:`UNCERTAINTY_MODEL`; without
+    its values (a run made before 2026-12-03), the axes, the groups and the
+    title with a note in place of the dots."""
+    if values_over_animals(UNCERTAINTY_MODEL) in tables:
+        draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", UNCERTAINTY_MODEL)
+    else:
+        ax.set_xticks(
+            range(len(VALUE_GROUPS)),
+            [label for *_, label in VALUE_GROUPS],
+            rotation=30,
+            ha="right",
+        )
+        ax.set_xlim(-0.5, len(VALUE_GROUPS) - 0.4)
+        ax.text(
+            0.5, 0.5, f"Not in this run\n(no {UNCERTAINTY_MODEL} fit)",
+            transform=ax.transAxes, ha="center", va="center", fontsize=SMALL_SIZE,
+            color=REFERENCE_COLOR, gid="not in this run",
+        )  # fmt: skip
     two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
-    set_title(ax, "Uncertainty\n(model with every term)")
+    set_title(ax, "Uncertainty\n(joint model with it)")
 
 
 def draw_rule_change(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -378,6 +450,25 @@ def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Wells")
 
 
+def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel i: each variant's held-out gain against ``joint``
+    (``SUPPLEMENT_HELDOUT_TERMS``), No SWR then SWR, a dot per animal and
+    the mean over the animals with its interval, on Figure 4j's axis; a
+    variant with no gain stored is an empty entry with its label."""
+    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
+    stored = set(gains["comparison"])
+    (planned,) = tables["plain_rates"]["animals_planned"].unique()
+    draw_term_gains(
+        ax, gains[gains["fit_by"] == BY_ANIMAL],
+        summary[summary["fit_by"] == BY_ANIMAL],
+        tuple((label, c if c in stored else ()) for label, c in SUPPLEMENT_HELDOUT_TERMS),
+        sorted(planned.split(",")),
+        linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
+    )  # fmt: skip
+    ax.set_ylabel("Held-out gain\n(nats per event)")
+    set_title(ax, "Variants against\nthe joint model")
+
+
 DRAW = {
     "reward": draw_reward,
     "arrival": draw_arrival,
@@ -386,6 +477,7 @@ DRAW = {
     "rule_change": draw_rule_change,
     "patch_stay": draw_patch_stay,
     "wells": draw_well_levels,
+    "heldout": draw_heldout,
 }
 """Each panel's drawing."""
 
@@ -439,9 +531,9 @@ PAGE2_HSPACE, BAR_HEIGHT = 0.1, 0.07
 
 
 def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """The second page: panels i (arrival density) and j (leaving density),
+    """The second page: panels j (arrival density) and k (leaving density),
     each kind's color bar above its own image column, the rates under them,
-    and k (one session) across the page's width; letters from i, its
+    and l (one session) across the page's width; letters from j, its
     placement checked.
 
     Raises
@@ -460,7 +552,7 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     }
     summary = tables[over_animals("observed_rates")]
     panels = {}
-    for col, (letter, clock) in enumerate((("i", "arrival"), ("j", "leaving"))):
+    for col, (letter, clock) in enumerate((("j", "arrival"), ("k", "leaving"))):
         top = outer[0, col].subgridspec(1, 2, wspace=0.08)
         low = outer[1, col].subgridspec(1, 2, wspace=0.08)
         axes = []
@@ -512,9 +604,9 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         ax.set_title(kind, fontsize=SMALL_SIZE)
         axes.append(ax)
     axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
-    panels["k"] = axes
+    panels["l"] = axes
     fig.draw_without_rendering()
-    place_letters(fig, panels, ["ij", "k"], ["ik"])
+    place_letters(fig, panels, ["jk", "l"], ["jl"])
     check_placement(fig, panels)
     return fig
 
@@ -538,13 +630,27 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+    heldout = heldout_dir()
     stretch, cohorts = read_stretch(run_dir)
     behavior, behavior_record = read_behavior(stretch)
-    fig = generate_figure(read_inputs(run_dir), stretch, behavior)
+    tables = read_inputs(run_dir, heldout)
+    fig = generate_figure(tables, stretch, behavior)
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure04", base_dir=args.output_dir)
-    record = figure_record(run_dir, TABLES, produced_by(__file__))
+    uncertainty = values_over_animals(UNCERTAINTY_MODEL)
+    read = (*TABLES, *([uncertainty] if uncertainty in tables else []))
+    record = figure_record(run_dir, read, produced_by(__file__))
+    scores = heldout / "summary" / "scores.parquet"
+    record["heldout"] = {
+        "run": heldout.parents[1].name,
+        "settings": heldout.name,
+        "scores": {
+            "sha256": sha256_file(scores),
+            "git_hash": json.loads(fit_provenance_path(scores).read_text())["git_hash"],
+        },
+        "comparisons": sorted(set(tables[HELDOUT_GAINS]["comparison"])),
+    }
     record["stretch"] = stretch.record()
     record["behavior"] = behavior_record
     record["cohorts"] = {
