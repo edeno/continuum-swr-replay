@@ -106,7 +106,8 @@ def fake_inputs() -> mrun.Inputs:
 def _setup(monkeypatch, register_path):
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register_path))
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    monkeypatch.setattr(mrun, "_INPUTS", [fake_inputs()])
+    inputs = fake_inputs()
+    monkeypatch.setattr(mrun, "inputs", lambda: inputs)
     mrun._PREPARED.clear()
 
 
@@ -250,6 +251,8 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
         )
         assert record["search"]["start"] == "parent start"
         assert record["search"]["choice"] == ms.PER_CELL
+        # a CPU reports no memory limit
+        assert record["device_bytes_limit"] is None
         # B6, Q-kinds' parent, is not in the plan: no parent
         assert mrun.planned_parent(plan, "Q-kinds") is None
         top = json.loads(
