@@ -16,7 +16,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_checks as checks,
+)
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.rate import (
     content_weighted_rates as cwr,
@@ -93,6 +97,55 @@ def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
                                 "events_without_clock": 0,
                             }
                         )  # fmt: skip
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
+def _previous_ratio() -> pd.DataFrame:
+    """The previous-arm ratio of each animal: ``0.3 + 0.1 j`` in cell ``j``
+    of 1 s, times ``1 + 0.1 i`` for animal ``i``, SWR at half; a1's first SWR
+    cell 0.01 (below the panel's floor); the open cell has no ratio."""
+    points, edges, labels = ps.share_cells("arrival", ps.PREVIOUS_RATIO_CELL_S)
+    rows = []
+    for kind, scale in (("No SWR", 1.0), ("SWR", 0.5)):
+        for i, animal in enumerate(ANIMALS):
+            for j, label in enumerate(labels):
+                ratio = scale * (0.3 + 0.1 * j) * (1 + 0.1 * i)
+                if (kind, animal, j) == ("SWR", "a1", 0):
+                    ratio = 0.01
+                open_cell = not np.isfinite(points[j])
+                rows.append(
+                    {
+                        "animal": animal, "kind": kind, "cell": label,
+                        "point": points[j], "cell_start_s": edges[j],
+                        "cell_end_s": edges[j + 1], "events": 20,
+                        "share_previous": 0.1, "share_other_per_arm": 0.1 / ratio,
+                        "ratio": np.nan if open_cell else ratio,
+                        "why_no_value": "open" if open_cell else "",
+                    }
+                )  # fmt: skip
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
+def _successive() -> pd.DataFrame:
+    """The successive overlap of each animal: No SWR above chance (0.05 less
+    0.01 per cell), SWR below (-0.03), animal ``i`` shifted by 0.005 i."""
+    points, edges = sf.even_cells(*checks.SUCCESSIVE_CELLS)
+    rows = []
+    for kind in ("No SWR", "SWR"):
+        for i, animal in enumerate(ANIMALS):
+            for c, point in enumerate(points):
+                difference = (
+                    0.05 - 0.01 * c if kind == "No SWR" else -0.03
+                ) + 0.005 * i
+                rows.append(
+                    {
+                        "animal": animal, "kind": kind, "cell": c, "point": point,
+                        "cell_start_s": edges[c], "cell_end_s": edges[c + 1],
+                        "n_pairs": 30, "n_visits": 10, "overlap": 0.2 + difference,
+                        "reference": 0.2, "n_reference_pairs": 400,
+                        "difference": difference,
+                    }
+                )  # fmt: skip
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 
@@ -177,6 +230,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         clocks[name] = pd.concat([clocks[name], table], ignore_index=True)
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
     by_second = _observed_shares(("arrival",), ps.WIDE_ARRIVAL_CELL_S)
+    ratio, overlap = _previous_ratio(), _successive()
     tables = {
         "units": _units(),
         **clocks,
@@ -205,6 +259,14 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         "observed_shares": shares,
         "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
         "observed_shares_by_second": by_second,
+        "previous_arm_ratio": ratio,
+        "previous_arm_ratio__over_animals__animal": ps.summarize_previous_arm_ratio(
+            ratio
+        ),
+        "successive_overlap": overlap,
+        "successive_overlap__over_animals__animal": (
+            checks.summarize_successive_overlap(overlap)
+        ),
         "observed_shares_by_second__over_animals__animal": (
             ps.summarize_observed_shares(by_second)
         ),

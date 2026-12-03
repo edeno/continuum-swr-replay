@@ -62,26 +62,66 @@ def _letters(fig):
     }
 
 
-def test_eight_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
-    """a to h in the order of the six steps: a and b (across the visit, data
-    then model), c (reward, the data), d (reward, the model) and e (before
-    leaving), f and g (after a previous event, the longer history), h the
-    held-out gains across the width; the letters of a row at one height."""
+def test_ten_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
+    """a to j in the order of the six steps: a, b, c (across the visit: the
+    shares, the model's levels, the previous well's arm over the visit), d
+    (reward, the data), e (reward, the model) and f (before leaving), g, h
+    and i (successive events, the previous event's model, the longer
+    history), j the held-out gains across the width; the letters of a row
+    at one height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefgh")
+    assert sorted(letters) == list("abcdefghij")
     from continuum_swr_replay.reported.questions import FIGURES
 
-    assert FIGURES["5"].panels == "abcdefgh"
-    for row in ("ab", "de", "fg"):
+    assert FIGURES["5"].panels == "abcdefghij"
+    for row in ("abc", "ef", "ghi"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "acdfh"]
+    tops = [letters[k][1] for k in "adegj"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "acdfh"}) == 1
+    assert len({letters[k][0] for k in "adegj"}) == 1
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
     assert heldout.x0 == pytest.approx(first.x0)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+
+
+def test_panel_c_draws_the_previous_arm_ratio_with_the_floor_marked(drawn, tables):
+    """c: each kind's stored ratio, a line per animal and the mean, on a log
+    axis from the floor, the dashed line at 1; a1's first SWR value (0.01,
+    below the floor) marked by a triangle at the floor."""
+    ax = figure.panel_axes(drawn, "previous_ratio")
+    over = tables["previous_arm_ratio__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
+            "point"
+        )
+        np.testing.assert_allclose(
+            artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
+        )
+    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATIO_FLOOR
+    marks = artist(ax, "SWR|a1|below the floor")
+    np.testing.assert_allclose(marks.get_ydata(), [figure.RATIO_FLOOR])
+    assert ax.get_xlim() == (0, 8)
+    assert ax.get_ylabel() == "Share relative to\nanother well arm"
+
+
+def test_panel_g_draws_successive_events_against_chance(drawn, tables):
+    """g: each kind's stored overlap less chance, 0 to 2 s, the dashed line
+    at 0; h the model's two cells beside it."""
+    ax = figure.panel_axes(drawn, "successive")
+    over = tables["successive_overlap__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
+            "point"
+        )
+        np.testing.assert_allclose(
+            artist(ax, f"{kind}|mean").get_ydata(), rows["difference"]
+        )
+    assert ax.get_xlim() == (0, 2)
+    assert ax.get_ylabel() == "Content overlap with the\nprevious event, less chance"
+    for name in ("previous_same", "previous_other"):
+        figure.panel_axes(drawn, name)  # both model cells stay in Figure 5
 
 
 def test_panel_d_draws_the_models_reward_effect(drawn, tables):
@@ -237,27 +277,25 @@ def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
         np.testing.assert_allclose(line.get_ydata(), rows.sort_values("point")["share"])
 
 
+#: The prefixes of the rates stage's tables.
+RATES = ("observed", "content", "previous_arm_ratio", "successive_overlap")
+
+
 def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
-    run = {
-        k: v
-        for k, v in tables.items()
-        if not k.startswith(("observed", "content", "heldout"))
-    }
+    run = {k: v for k, v in tables.items() if not k.startswith(RATES + ("heldout",))}
     run_dir = write_run(tmp_path / "run", run)
     folder = run_dir / "heldout" / "settings" / "summary"
     folder.mkdir(parents=True)
     tables["heldout_gains"].to_parquet(folder / "gains.parquet")
     tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
-    rates = {
-        k: v.copy() for k, v in tables.items() if k.startswith(("observed", "content"))
-    }
+    rates = {k: v.copy() for k, v in tables.items() if k.startswith(RATES)}
     rates["observed_shares"]["partial"] = True
     rates_dir = write_run(tmp_path / "rates", rates)
     read = figure.read_inputs(
         run_dir,
         write_run(
             tmp_path / "whole",
-            {k: v for k, v in tables.items() if k.startswith(("observed", "content"))},
+            {k: v for k, v in tables.items() if k.startswith(RATES)},
         ),
     )
     assert set(figure.TABLES) | set(figure.RATE_TABLES) | {

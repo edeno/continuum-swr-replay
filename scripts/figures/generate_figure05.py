@@ -47,7 +47,16 @@ arm of the current patch are not shown.
         ``role_previous``; an animal's level is the mean of its day copies),
         for No SWR, SWR and SWR over No SWR (``rate_series_panels
         .draw_values``; the groups on two lines, ``two_line_groups``).
-    c — reward, the data: for each class a pair of cells (No SWR, SWR), the
+    c — across the visit, the data: the share on the arm of the previous
+        well against the share per arm on another well arm (the other leaf
+        arms), over the events with a previous well, by the time since
+        arrival in cells of 1 s (``plain_shares.previous_arm_ratio``; the
+        mean over the animals of the log ratio, back as a ratio), 0 to 8 s,
+        the two kinds overlaid, a thin line per animal and the mean, on a log
+        axis with the dashed line at 1; the axis holds every drawn value down
+        to :data:`RATIO_FLOOR`, a value below it a triangle at the axis'
+        edge (one animal's first-second SWR cell rests on a single event).
+    d — reward, the data: for each class a pair of cells (No SWR, SWR), the
         observed share by the time since arrival, 0 to 8 s, rewarded (a
         rewarded visit from its pump onset on) solid and unrewarded (an
         omission) dashed on the same axes, a thin line per animal and the
@@ -55,31 +64,43 @@ arm of the current patch are not shown.
         ``plain_shares.WIDE_ARRIVAL_CELL_S``: the unrewarded visits hold few
         events per 0.5 s cell); a cell where an animal has no event of the
         state is a gap in its line; one y axis for the six cells that holds
-        every line (the scales the same). Nothing fitted.
-    d — reward, the model: the reward effect on the arm of the current well
+        every line (the scales the same). Nothing fitted. After about 2 s the
+        unrewarded lines rest on the few unrewarded visits that last that
+        long (an unrewarded visit's median length is under about 1 s).
+    e — reward, the model: the reward effect on the arm of the current well
         (``joint``): the stored reward-effect curve (``reward_effect_curves``,
         ``rew:cur`` plus the curve) by the time since arrival, the two kinds
         overlaid (y limits fixed, a mean curve off the axis marked at its
         edge), and the effect at the events' times (``rew_at_event_times``,
         per raw unit), a dot per animal (the supplement's panel c before).
-    e — before leaving: the observed share by the time until leaving, 3 s to
+    f — before leaving: the observed share by the time until leaving, 3 s to
         0 (the poke-out at the right, "leaves"), cells of 0.25 s, the classes
         and kinds as a. In the last tenth of a second few events start, SWR
         events fewer than No SWR events, and the lines there swing widely.
-    f — after a previous event (``joint:prev``): the odds ratio for an arm
+    g — after a previous event, the data: the overlap of an event's content
+        with the previous event of its kind in the visit (the sum over arms
+        of the product of the two events' shares), less chance (the same
+        overlap over pairs of events of different visits of the session at
+        the same well: ``content_series_checks.event_dependence``'s
+        reference), by the time from the previous event's end to this
+        event's start in cells of 0.25 s, 0 to 2 s (past 2 s each animal has
+        15 to 45 pairs per cell) (``content_series_checks.successive_overlap``),
+        the two kinds overlaid, a thin line per animal and the mean, the
+        dashed line at 0.
+    h — after a previous event, the model (``joint:prev``): the odds ratio for an arm
         that held all of the visit's previous event's content against an
         arm that held none of it, for the previous event of the same kind
         (left) and of the other kind (right) (``prev_self_arm``,
         ``prev_other_arm``, per raw unit;
         ``values__over_animals__animal__joint:prev``).
-    g — the longer history, nothing fitted: the share of an event's content
+    i — the longer history, nothing fitted: the share of an event's content
         on one other leaf arm whose well was visited before (the lead's
         decision C11: visited arms only), by the trials since that well's
         last visit, 0 to 50 trials, in cells of 5 trials
         (``plain_shares.observed_recency_shares``,
         ``summarize_observed_recency_shares``: no threshold), both kinds
         overlaid, a thin line per animal and the mean thick.
-    h — prediction of held-out events, across the figure's width (the lead,
+    j — prediction of held-out events, across the figure's width (the lead,
         2026-12-02: the cross validation lives in the main figure): each
         entry's gain in nats per held-out event (5 folds of blocks of 5
         visits), No SWR then SWR, one dot per animal (the animal fit's gain,
@@ -138,6 +159,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import matplotlib.transforms as mtransforms
 import numpy as np
 import pandas as pd
@@ -162,6 +184,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
+    draw_kinds_over_cells,
     draw_observed_shares,
     draw_recency_shares,
     events_in_fits,
@@ -219,6 +242,7 @@ LAYOUT = (
         "arrival_leaf_other_patches",
         "role_current",
         "role_previous",
+        "previous_ratio",
     ),
     (
         "share_no_swr_current",
@@ -235,7 +259,7 @@ LAYOUT = (
         "leaving_previous",
         "leaving_leaf_other_patches",
     ),
-    ("previous_same", "previous_other", "recency"),
+    ("successive", "previous_same", "previous_other", "recency"),
     ("heldout",),
 )
 """The figure's rows, each its cells left to right, in the order of the six
@@ -246,30 +270,32 @@ lettered in reading order, the cells of :data:`JOINED` one panel."""
 
 JOINED = (
     LAYOUT[0][:3],
-    LAYOUT[0][3:],
+    LAYOUT[0][3:5],
     LAYOUT[1],
     LAYOUT[2][:2],
     LAYOUT[2][2:],
-    LAYOUT[3][:2],
+    LAYOUT[3][1:3],
 )
 """The cells that make one lettered panel."""
 
 CLOSE = (
     LAYOUT[0][:3],
-    LAYOUT[0][3:],
+    LAYOUT[0][3:5],
     LAYOUT[1][:2],
     LAYOUT[1][2:4],
     LAYOUT[1][4:],
     LAYOUT[2][2:],
-    LAYOUT[3][:2],
+    LAYOUT[3][1:3],
 )
 """The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``):
 each panel's, c's three pairs apart; d's curve and its dots have their own
 y axes."""
 
-#: Panel c's shares: the time since arrival in cells of 1 s (the rates
+#: Panel d's shares: the time since arrival in cells of 1 s (the rates
 #: stage's ``observed_shares_by_second``).
 BY_SECOND = "observed_shares_by_second"
+#: Panel c's and g's tables (the rates stage's).
+PREVIOUS_RATIO, SUCCESSIVE = "previous_arm_ratio", "successive_overlap"
 
 TABLES = (
     "units",
@@ -288,6 +314,10 @@ RATE_TABLES = (
     over_animals(RECENCY_SHARES),
     BY_SECOND,
     over_animals(BY_SECOND),
+    PREVIOUS_RATIO,
+    over_animals(PREVIOUS_RATIO),
+    SUCCESSIVE,
+    over_animals(SUCCESSIVE),
 )
 """The ``rates`` stage's summary tables (``--rates-dir``)."""
 
@@ -339,7 +369,7 @@ def share_axis(cells: Sequence[Axes]) -> None:
 def draw_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame], axis: str
 ) -> list[Axes]:
-    """Panel a (``axis`` ``"arrival"``) or e (``"leaving"``): one cell per
+    """Panel a (``axis`` ``"arrival"``) or f (``"leaving"``): one cell per
     class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, on
     the clock's linear axis (no threshold: the lines run to the arrival and
     the leaving point); the cells returned."""
@@ -368,16 +398,16 @@ def draw_shares(
 #: the tick labels.
 LEAVES_BELOW_PT = 14
 
-#: Panel c's reward states and their line styles (``plain_shares.STATES``:
+#: Panel d's reward states and their line styles (``plain_shares.STATES``:
 #: rewarded from the pump onset on, an omission): the same axes for both.
 REWARD_STYLES = {"rewarded": "-", "unrewarded": "--"}
-#: Panel c's pairs of cells: the class of arm, its cells' stem and its title.
+#: Panel d's pairs of cells: the class of arm, its cells' stem and its title.
 REWARD_PAIRS = (
     ("current", "current", SHARE_CLASSES["current"].replace("\n", " ")),
     ("previous", "previous", SHARE_CLASSES["previous"].replace("\n", " ")),
     ("leaf_other_patches", "other", SHARE_CLASSES["leaf_other_patches"]),
 )
-#: Panel c's time axis: its end (s) and tick step. Past 8 s an animal has a
+#: Panel d's time axis: its end (s) and tick step. Past 8 s an animal has a
 #: few SWR events in a cell or none.
 REWARD_AXIS = (8.0, 2.0)
 #: How far (pt) above its cells' tops a pair's title sits: above their titles.
@@ -387,7 +417,7 @@ PAIR_TITLE_PT = 16
 def draw_reward_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel c: for each class of :data:`SHARE_CLASSES`, in a's order, a
+    """Panel d: for each class of :data:`SHARE_CLASSES`, in a's order, a
     pair of cells (No SWR, SWR) close together under the class's title: the
     observed share of an event's content on the class by the time since
     arrival in cells of 1 s (:data:`BY_SECOND`; the unrewarded visits hold
@@ -453,7 +483,7 @@ def draw_reward_shares(
 def draw_reward_model(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel d: the model's reward effect on the arm of the current well:
+    """Panel e: the model's reward effect on the arm of the current well:
     the stored reward-effect curve by the time since arrival, the two kinds
     overlaid (as Figure 4 draws its curves: y limits fixed, a mean curve off
     the axis marked at its edge), and the effect at the events' times, a dot
@@ -492,19 +522,19 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     axes["role_previous"].tick_params(labelleft=False)  # one y axis, labeled once
 
 
-#: Panel g's x axis: its end (trials) and tick step. The cells run to 100
+#: Panel i's x axis: its end (trials) and tick step. The cells run to 100
 #: trials (``plain_shares.RECENCY_CELLS``); past 50 an animal has fewer rows
 #: per cell and the lines are flat.
 RECENCY_AXIS = (50.0, 10.0)
 
 
 def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel g: the observed share on a visited other well arm, per arm, by
+    """Panel i: the observed share on a visited other well arm, per arm, by
     the trials since its last visit, both kinds overlaid, on a linear axis
     (:data:`RECENCY_AXIS`)."""
     for kind in KINDS:
         draw_recency_shares(ax, tables, kind)
-    linear_axis(ax, *RECENCY_AXIS, "Trials since the arm's last visit")
+    linear_axis(ax, *RECENCY_AXIS, "Trials since the\narm's last visit")
     share_axis([ax])
     ax.set_ylabel("Share of content\non the arm")
     set_title(ax, "Another well arm")
@@ -513,25 +543,90 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 def draw_previous_event(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel f: an arm that held the visit's previous event, of the same
-    kind and of the other kind (``joint:prev``)."""
+    """Panel h: the model's odds ratio for an arm that held all of the
+    visit's previous event's content, against an arm that held none of it,
+    for the previous event of the same kind (left) and of the other kind
+    (right) (``joint:prev``); one y axis, labeled once."""
     for name, estimand, title in (
-        ("previous_same", cs.PREV_SELF, "Previous event of the same kind"),
-        ("previous_other", cs.PREV_OTHER, "Previous event of the other kind"),
+        ("previous_same", cs.PREV_SELF, "Previous event,\nsame kind"),
+        ("previous_other", cs.PREV_OTHER, "Previous event,\nother kind"),
     ):
         ax = axes[name]
         draw_values(ax, tables, estimand, "per_raw_unit", PREVIOUS_EVENT)
         two_line_groups(ax)
         ratio_axis(
             ax, 0.4, 2.5, [0.5, 1, 2],
-            "Odds ratio, arm that held the\nprevious event's content",
+            "Odds ratio, arm of the\nprevious event",
         )  # fmt: skip
         set_title(ax, title)
     axes["previous_other"].set_ylabel("")
     axes["previous_other"].tick_params(labelleft=False)  # one y axis, labeled once
 
 
-#: Panel h's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): each
+#: Panel c's y axis floor: a value below it is marked at the axis' edge.
+RATIO_FLOOR = 0.05
+#: Panel c's x axis: its end (s) and tick step.
+RATIO_AXIS = (8.0, 2.0)
+
+
+def draw_previous_ratio(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel c: the share on the arm of the previous well against the share
+    per arm on another well arm, by the time since arrival, the two kinds
+    overlaid, a thin line per animal and the mean, on a log axis with the
+    dashed line at 1 (``plain_shares.previous_arm_ratio``); the y axis holds
+    every drawn value down to :data:`RATIO_FLOOR`, a value below it marked
+    by a triangle at the axis' edge in the kind's color."""
+    animals, summary = tables[PREVIOUS_RATIO], tables[over_animals(PREVIOUS_RATIO)]
+    draw_kinds_over_cells(ax, animals, summary, "ratio", "ratio", PREVIOUS_RATIO)
+    end = RATIO_AXIS[0]
+    values = [
+        y
+        for line in ax.lines
+        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+        if np.isfinite(y) and x <= end and y > 0
+    ]
+    ax.set_yscale("log", nonpositive="mask")
+    ax.set_ylim(RATIO_FLOOR, HEADROOM * max(values))
+    for line in list(ax.lines):
+        x = np.asarray(line.get_xdata(), dtype=float)
+        y = np.asarray(line.get_ydata(), dtype=float)
+        low = np.isfinite(y) & (y < RATIO_FLOOR) & (x <= end)
+        if low.any():
+            ax.plot(
+                x[low], np.full(low.sum(), RATIO_FLOOR), marker="v", ls="none",
+                ms=3, color=line.get_color(), clip_on=False,
+                gid=f"{line.get_gid()}|below the floor",
+            )  # fmt: skip
+    ax.axhline(1, color=REFERENCE_COLOR, ls="--", lw=0.6)
+    ax.yaxis.set_major_locator(mticker.FixedLocator([0.1, 0.3, 1, 3]))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    linear_axis(ax, *RATIO_AXIS, "Time since arrival (s)")
+    ax.set_ylabel("Share relative to\nanother well arm")
+    set_title(ax, "Arm of the previous well,\nover the visit")
+
+
+#: Panel g's x axis: its end (s) and tick step. Past 2 s each animal has 15 to
+#: 45 pairs in a cell.
+SUCCESSIVE_AXIS = (2.0, 0.5)
+
+
+def draw_successive(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel g: the overlap of an event's content with the previous event of
+    its kind in the visit, less chance (the overlap of pairs of events of
+    different visits of the session at the same well), by the time from the
+    previous event's end to this event's start
+    (``content_series_checks.successive_overlap``), the two kinds overlaid, a
+    thin line per animal and the mean, the dashed line at 0."""
+    animals, summary = tables[SUCCESSIVE], tables[over_animals(SUCCESSIVE)]
+    draw_kinds_over_cells(ax, animals, summary, "difference", "difference", SUCCESSIVE)
+    ax.axhline(0, color=REFERENCE_COLOR, ls="--", lw=0.6)
+    linear_axis(ax, *SUCCESSIVE_AXIS, "Time from the previous\nevent's end (s)")
+    ax.set_ylabel("Content overlap with the\nprevious event, less chance")
+    set_title(ax, "Successive events\nof a kind")
+
+
+#: Panel j's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): each
 #: label and the stored comparison it reads, one marker per animal and kind.
 #: "Arms not visited recently" (decision C12) reads the group comparison
 #: ``content_series_panels.not_visited_recently`` finds; without it the
@@ -550,7 +645,7 @@ HELDOUT_ENTRIES = (
 )
 #: The entries after which a group ends.
 HELDOUT_GROUP_ENDS = (3, 7)
-#: Panel h's axis: linear within 0.001 nats per event of zero (its tick
+#: Panel j's axis: linear within 0.001 nats per event of zero (its tick
 #: labels at the linear range's edges, -0.001 and 0.001, and at 0), log
 #: beyond; its limits and ticks.
 GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
@@ -569,7 +664,7 @@ def heldout_terms(summary: pd.DataFrame) -> tuple:
 
 
 def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel h: each entry's held-out gain, No SWR then SWR, a dot per
+    """Panel j: each entry's held-out gain, No SWR then SWR, a dot per
     animal and the mean over the animals with its interval
     (``rate_series_panels.draw_term_gains``), in its groups."""
     gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
@@ -602,6 +697,8 @@ def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     draw_reward_model(axes, tables)
     draw_roles(axes, tables)
     draw_recency(axes["recency"], tables)
+    draw_previous_ratio(axes["previous_ratio"], tables)
+    draw_successive(axes["successive"], tables)
     draw_previous_event(axes, tables)
     draw_heldout(axes["heldout"], tables)
 
@@ -619,6 +716,9 @@ AXES_HEIGHT, ROW_GAP = 0.77, 0.75
 #: width): a panel's cells sit close (``rate_series_panels.JOINED_GAP``), the
 #: panels clearly apart, with room for b's y label.
 PANELS_GAP = 0.9
+#: The first row's cells' relative widths: a's three clocks narrower, b's
+#: two level cells wider (three groups each), c's one cell.
+FIRST_ROW_WIDTHS = (0.85, 0.85, 0.85, 1.2, 1.2, 1.15)
 #: The gap between c's three pairs (a share of a cell's width).
 PAIRS_GAP = 0.6
 
@@ -638,7 +738,8 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         LAYOUT,
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
-        column_gaps={0: PANELS_GAP, 1: PAIRS_GAP},
+        column_gaps={0: PANELS_GAP, 1: PAIRS_GAP, 3: PANELS_GAP},
+        cell_widths={0: FIRST_ROW_WIDTHS},
         joined=CLOSE,
     )
     draw_panels(axes, tables)
