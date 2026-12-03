@@ -29,6 +29,8 @@ The readings:
 - how alike two kernels are over a day's cells (:func:`kind_similarity_by_day`):
   the share of the cells responding to both whose peaks have one sign, and
   the rank correlation of the two peaks;
+- the distribution of the responding cells' peak times, balanced over the
+  animals (:func:`peak_time_histogram`);
 - the simple values over a day's cells (:func:`cell_values_by_day`);
 - a reading of a model beside the same reading of its variants on the other
   bases (:func:`beside_variants`);
@@ -104,6 +106,7 @@ __all__ = [
     "curves_over_animals",
     "kind_similarity_by_day",
     "peak_of_curve",
+    "peak_time_histogram",
     "peak_times",
     "peak_times_by_day",
     "penalty_states_by_day",
@@ -870,6 +873,106 @@ def kind_similarity_by_day(
             )
         )
     return pd.DataFrame(rows)
+
+
+# --- When the responding cells' peaks fall -------------------------------------------
+
+
+def peak_time_histogram(
+    peaks: pd.DataFrame,
+    responding: pd.DataFrame,
+    edges: np.ndarray,
+    terms: Sequence[str] = KIND_KERNELS,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The distribution of the responding cells' peak times, balanced over
+    the animals.
+
+    A cell has a peak time for a kernel only when it responds to it (its
+    ``call`` is ``above``, ``below`` or ``both``): a cell with no response
+    has a peak that is noise or a flat curve. Per animal, the share of its
+    responding cells (its days' cells pooled) whose peak lag falls in each
+    bin; the histogram is the mean of those shares over the animals, so the
+    animal with the most cells does not set the shape. Beside it, each
+    animal's median peak lag and the mean of those medians. A kernel held at
+    zero at both ends of its window cannot peak at the ends.
+
+    Parameters
+    ----------
+    peaks : pd.DataFrame
+        :func:`peak_times` rows: the day's key, ``cell_id``, ``model``,
+        ``settings``, ``term``, ``peak_lag_s``.
+    responding : pd.DataFrame
+        :func:`responding_cells` of the same fits (``call``).
+    edges : np.ndarray, shape (n_bins + 1,)
+        The bins' edges (s), increasing; a bin holds ``lo <= lag < hi``.
+    terms : sequence of str, optional
+
+    Returns
+    -------
+    hist : pd.DataFrame
+        One row per term and bin: ``term``, ``lo``, ``hi``, ``share`` (the
+        mean over the animals), ``n_animals``, ``n_cells`` (the responding
+        cells with a peak, summed over the animals).
+    medians : pd.DataFrame
+        One row per term and animal: ``term``, ``animal``,
+        ``median_peak_lag_s``, ``n_cells``, and ``mean_over_animals`` (the
+        mean of the term's animal medians).
+    """
+    keys = [
+        "animal",
+        "session_date",
+        "epoch",
+        "fit_by",
+        mr.CELL,
+        "model",
+        "settings",
+        "term",
+    ]
+    require_columns(peaks, [*keys, "peak_lag_s"], "the peaks")
+    require_columns(responding, [*keys, "call"], "the responding cells")
+    merged = peaks[[*keys, "peak_lag_s"]].merge(
+        responding[[*keys, "call"]], on=keys, how="left", validate="one_to_one"
+    )
+    edges = np.asarray(edges, dtype=float)
+    lo, hi = edges[:-1], edges[1:]
+    hists, medians = [], []
+    for term in terms:
+        mine = merged[
+            (merged["term"] == term)
+            & merged["call"].isin(_SHARES["share_responding"])
+            & np.isfinite(merged["peak_lag_s"].to_numpy(float))
+        ]
+        shares, rows = [], []
+        for animal, part in mine.groupby("animal", sort=True):
+            lags = part["peak_lag_s"].to_numpy(float)
+            counts = np.histogram(lags, bins=edges)[0]
+            shares.append(counts / lags.size)
+            rows.append(
+                {
+                    "term": term,
+                    "animal": animal,
+                    "median_peak_lag_s": float(np.median(lags)),
+                    "n_cells": int(lags.size),
+                }
+            )
+        mean = np.mean(shares, axis=0) if shares else np.full(lo.size, np.nan)
+        hists.append(
+            pd.DataFrame(
+                {
+                    "term": term,
+                    "lo": lo,
+                    "hi": hi,
+                    "share": mean,
+                    "n_animals": len(shares),
+                    "n_cells": int(len(mine)),
+                }
+            )
+        )
+        table = pd.DataFrame(rows)
+        if len(table):
+            table["mean_over_animals"] = table["median_peak_lag_s"].mean()
+        medians.append(table)
+    return pd.concat(hists, ignore_index=True), pd.concat(medians, ignore_index=True)
 
 
 # --- Simple values ---------------------------------------------------------------------

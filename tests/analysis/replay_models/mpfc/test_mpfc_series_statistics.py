@@ -664,3 +664,39 @@ def test_the_kinds_similarity_without_cells_has_a_reason_and_reduces_by_animal()
     spread = mss.spread_of_days(day)
     a = spread[(spread["animal"] == "a") & (spread["estimand_id"] == "same_sign_share")]
     assert a["day_mean"].iloc[0] == pytest.approx(1.0)
+
+
+# --- When the responding cells' peaks fall ------------------------------------------
+
+
+def test_the_peak_time_histogram_is_the_mean_of_the_animals_shares():
+    peaks, calls = _kind_rows(
+        [
+            ("a", "d1", 0, 0.5, "above", 0.1, "none"),
+            ("a", "d1", 1, -0.5, "below", 0.1, "none"),
+            ("a", "d2", 0, 0.5, "both", 0.1, "none"),
+            ("a", "d2", 1, 0.5, "none", 0.1, "none"),  # no response: no peak time
+            ("b", "d1", 0, 0.5, "above", 0.1, "none"),
+            ("b", "d1", 1, None, "", None, ""),  # no value
+        ]
+    )
+    lags = {("a", "d1", 0): -0.1, ("a", "d1", 1): 0.0, ("a", "d2", 0): 0.0}
+    lags |= {("a", "d2", 1): -0.1, ("b", "d1", 0): 0.1, ("b", "d1", 1): np.nan}
+    peaks["peak_lag_s"] = [
+        lags[(a, d, c)] for a, d, c in peaks[["animal", "session_date", mr.CELL]].values
+    ]
+    edges = np.array([-0.15, -0.05, 0.05, 0.15])
+    hist, medians = mss.peak_time_histogram(peaks, calls, edges, terms=("k(E_swr)",))
+    swr = hist[hist["term"] == "k(E_swr)"]
+    # a: its three responding cells (the days pooled): 1/3, 2/3, 0; b: 0, 0, 1
+    assert swr["share"].tolist() == pytest.approx([1 / 6, 1 / 3, 1 / 2])
+    assert swr["lo"].tolist() == pytest.approx([-0.15, -0.05, 0.05])
+    assert swr["hi"].tolist() == pytest.approx([-0.05, 0.05, 0.15])
+    by_animal = medians.set_index("animal")
+    assert by_animal.loc["a", "median_peak_lag_s"] == pytest.approx(0.0)
+    assert by_animal.loc["a", "n_cells"] == 3
+    assert by_animal.loc["b", "median_peak_lag_s"] == pytest.approx(0.1)
+    assert by_animal.loc["b", "n_cells"] == 1
+    assert (swr["n_animals"] == 2).all()
+    assert (swr["n_cells"] == 4).all()
+    assert medians["mean_over_animals"].tolist() == pytest.approx([0.05, 0.05])
