@@ -118,6 +118,15 @@ The planned sessions are the epochs the register analyzes (read from the registe
 and each cohort piece lists, per kind, the sessions with no event of that kind (`sessions_without_events`); a
 session without events is not an error.
 
+The current arm against another well arm over the visit (`current_arm_clock_curves`, in the `read` stage for every model with a
+clock curve; Figure 5b draws it): the current role's level plus the current arm's curve over each clock (column `axis`), one
+contrast with its covariance and the bands of every curve; for a time with no reward (`rew:cur` 0: the reward's addition is
+`reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over the unit's
+current-arm rows, the rule change where it does not apply, `len` 0; in an animal's fit the level is the mean of its kept day
+copies, as `role_current`. Its mean over the unit's events is `role_current`: the role level is the current arm's level
+averaged over the visit, not its value at a reference time. In the simulation its truth is the role level's plus the clock
+curve's (on the length rows).
+
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`), which Figure 5 draws against the even share 1/9. An event has no `previous` class when it
 has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
 other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the

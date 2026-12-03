@@ -352,7 +352,7 @@ trunk arms and the other arm of the current patch are not shown."""
 #: the clock's curve), each unit's and over the animals, and the column
 #: naming the clock. A run made before it was stored has none: the cell is
 #: drawn empty with a note.
-CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "clock"
+CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "axis"
 
 
 def read_inputs(
@@ -549,7 +549,7 @@ def draw_current_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     without the table (a run made before it was stored), the axes and the
     title with a note."""
     if CURRENT_ARM_CURVES in tables:
-        draw_both_kinds(ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: "arrival"})
+        draw_both_kinds(ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: cs.ARRIVAL})
     else:
         ax.text(
             0.5, 0.8, "Not in\nthis run",

@@ -1608,7 +1608,7 @@ A simulated response for the content series: each event's nine shares drawn on t
 
 The content series' values and curves, per unit of the fit and over units.
 
-`unit_estimands`, `day_levels`, `clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
+`unit_estimands`, `day_levels`, `clock_curves`, `current_arm_clock_rows`, `current_arm_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py`
 

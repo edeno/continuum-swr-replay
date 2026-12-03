@@ -481,7 +481,7 @@ def test_panel_b_draws_the_current_arm_curve_before_its_dots(drawn, tables):
     ax = figure.panel_axes(drawn, "current_curve")
     for kind in ("No SWR", "SWR"):
         assert_curve(
-            ax, tables, figure.CURRENT_ARM_CURVES, "point", kind, clock="arrival"
+            ax, tables, figure.CURRENT_ARM_CURVES, "point", kind, axis=figure.cs.ARRIVAL
         )
     assert ax.get_yscale() == "log" and ax.get_xlim() == (0, 8)
     assert ax.get_title() == "Model: current arm,\nover the visit"
