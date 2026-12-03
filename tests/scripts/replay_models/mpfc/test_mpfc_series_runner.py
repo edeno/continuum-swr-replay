@@ -394,9 +394,7 @@ def test_a_finished_piece_is_skipped(run):
     assert after == before
 
 
-def test_a_worker_makes_each_day_ready_once_per_depth_of_the_parent_chain(
-    setup, monkeypatch
-):
+def test_a_worker_makes_each_day_ready_once(setup, monkeypatch):
     run_dir = _plan(models=MODELS)
     _run(run_dir, fit_script, "cohort")
     days_made = []
@@ -408,15 +406,10 @@ def test_a_worker_makes_each_day_ready_once_per_depth_of_the_parent_chain(
 
     monkeypatch.setattr(ms, "prepare_day", counted)
     _run(run_dir, fit_script, "fit")
-    # Q-kinds and Q-kinds on B0 start the chain (their parents are not
-    # planned), Q-lfp-only on B0 is one below: one day made ready per depth
-    # and day, not one per model and day
-    assert days_made == [
-        ("a1", "20200101"),
-        ("a2", "20200102"),
-        ("a1", "20200101"),
-        ("a2", "20200102"),
-    ]
+    # the pieces are ordered by depth (Q-lfp-only on B0 below Q-kinds on B0),
+    # and a worker takes next a free piece of the day it holds
+    # (Family.affinity): one day made ready per day, not one per depth and day
+    assert days_made == [("a1", "20200101"), ("a2", "20200102")]
 
 
 def test_a_child_fit_depends_on_its_parents_fit_and_fails_naming_it(setup):

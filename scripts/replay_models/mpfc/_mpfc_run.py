@@ -12,9 +12,11 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 - ``cohort``: one recording day (``Piece("cohort", animal, fit_by=date)``);
 - ``fit``: one day and model (``Piece("fit", animal, model=model,
   fit_by=date)``), ordered by the model's depth in the plan's parent chain,
-  then the day, then the table's order, so that a model's piece is taken after
-  its parent's of the same day, and a worker that takes the pieces in turn
-  makes each day ready once per depth (:func:`prepared_day`);
+  then the day, then the table's order, so that a model's piece comes after
+  its parent's of the same day; a piece depends on its parent's
+  (:func:`depends_on`), and a worker takes next a free piece of the day it
+  holds (the entry's ``affinity``), so that one worker makes each day ready
+  once (:func:`prepared_day`);
 - ``read``: one day and model;
 - ``summarize``: the run;
 - ``heldout``: one day (the held-out scores of every compared model);

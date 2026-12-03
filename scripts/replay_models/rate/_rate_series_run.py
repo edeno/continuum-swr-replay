@@ -807,6 +807,8 @@ FAMILIES: dict[str, Family] = {
         depends_on=lazy("scripts.replay_models.mpfc._mpfc_run", "depends_on"),
         # the three truth files of the piece's day
         truth_files=lazy("scripts.replay_models.mpfc._mpfc_run", "truth_files"),
+        # a worker keeps the last day it made ready (_mpfc_run.prepared_day)
+        affinity=lambda piece: (piece.animal, piece.fit_by),
         scripts=stage_scripts("mpfc", "mpfc"),
         compared_models=lazy(
             "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison",
