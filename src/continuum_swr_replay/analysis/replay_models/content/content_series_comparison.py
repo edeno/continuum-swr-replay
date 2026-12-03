@@ -83,7 +83,8 @@ scored are named by a digest (``events_scored``): a session-fold where the
 two models of a gain scored different events has no gain. A gain per event
 is per held-out event scored.
 
-The terms a unit's fit does not have for a session (:func:`terms_left_out`)
+The terms a unit's fit does not have for a session
+(``series_comparison.terms_left_out``)
 are those its design leaves out, and those with a coefficient the fitter
 left out that the session's rows read: a copy of another session or another
 day does not count.
@@ -102,8 +103,6 @@ import pandas as pd
 from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import (
-    Category,
-    design_names,
     term_reads,
 )
 from continuum_swr_replay.tables.session_keys import SessionKey
@@ -137,7 +136,6 @@ __all__ = [
     "heldout_gains",
     "heldout_scores",
     "score_events",
-    "terms_left_out",
 ]
 
 
@@ -535,60 +533,6 @@ def _score(
     return sc.Scored(None if scores is None else float(scores.sum()), reason, counts)
 
 
-def terms_left_out(
-    fit: ContentSeriesFit, record: FitRecord, session: SessionKey
-) -> dict[str, str]:
-    """The terms of the fit's model that one unit's fit does not have for
-    one session, with why, in the model's term order.
-
-    A term is not in the fit for the session when the unit's design leaves
-    it out (``model_settings["terms_left_out"]``), or when the fitter left
-    out a coefficient of it that the session's rows read (``record.left_out``;
-    a copy of another session or another day is not read): the reason is
-    ``coefficient <name> left out: <the fitter's reason>``, for the first
-    such coefficient.
-
-    Parameters
-    ----------
-    fit : ContentSeriesFit
-    record : FitRecord
-        One unit's record of ``fit``.
-    session : (animal, session_date, epoch)
-
-    Returns
-    -------
-    dict of str to str
-        Term key -> why.
-    """
-    left = dict(record.model_settings["terms_left_out"])
-    if record.left_out and fit.design_of(record) is not None:
-        plain = replace(fit.settings, held_log_penalties=None, start_log_penalties=None)
-        owner, category = {}, {}
-        built: list = []
-        for i, key in enumerate(fit.spec.terms):
-            prefix = replace(fit.spec, terms=fit.spec.terms[: i + 1])
-            terms = cs.model_terms(prefix, plain)
-            for t in terms[len(built) :]:
-                for name in design_names(t):
-                    owner[name] = key
-                if isinstance(t, Category):
-                    category[t.column] = key
-            built = terms
-        session = tuple(session)
-        full = fit.design_of(record).for_sessions(record.session_keys)
-        for coef, term in zip(full.coef_names, full.column_terms, strict=True):
-            if coef not in record.left_out:
-                continue
-            if term.is_copy and term.group != session[: len(term.group)]:
-                continue
-            key = category.get(term.term) if term.kind == "level" else None
-            key = key or owner.get(term.name)
-            if key is not None and key not in left:
-                why = record.left_out[coef]
-                left[key] = f"coefficient {coef} left out: {getattr(why, 'value', why)}"
-    return {key: left[key] for key in fit.spec.terms if key in left}
-
-
 # --- The family ----------------------------------------------------------------------
 
 
@@ -634,7 +578,9 @@ CONTENT = sc.HeldoutFamily(
     is_own_fit=lambda fit: isinstance(fit, ContentSeriesFit),
     score=_score,
     counts=_not_scored,
-    terms_left_out=terms_left_out,
+    terms_left_out=lambda fit, record, key: sc.terms_left_out(
+        fit, record, key, cs.model_term_pairs
+    ),
 )
 
 

@@ -1194,13 +1194,16 @@ def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
     (record,) = fit.records
     assert record.model_settings["terms_left_out"] == {}
     assert vr.APPLIES[SINCE_RULE_CHANGE] in record.left_out
-    assert rc.terms_left_out(fit, record) == {
+    assert rc.RATE.terms_left_out(fit, record, record.session_keys[0]) == {
         vr.RULE_CHANGE_KEY: (
             f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
         )
     }
     full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
-    assert rc.terms_left_out(full, full.records[0]) == {}
+    assert (
+        rc.RATE.terms_left_out(full, full.records[0], full.records[0].session_keys[0])
+        == {}
+    )
 
 
 def test_terms_left_out_of_a_fit_with_held_penalties():
@@ -1215,7 +1218,7 @@ def test_terms_left_out_of_a_fit_with_held_penalties():
     fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=held)
     (record,) = fit.records
     assert record.log_penalty[arrival]["log_penalty"] == 2.0
-    assert rc.terms_left_out(fit, record) == {
+    assert rc.RATE.terms_left_out(fit, record, record.session_keys[0]) == {
         vr.RULE_CHANGE_KEY: (
             f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
         )

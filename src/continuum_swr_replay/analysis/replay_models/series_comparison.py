@@ -64,6 +64,11 @@ from continuum_swr_replay.analysis.regression.sessions import (
     UnitFitRefused,
     held_from,
 )
+from continuum_swr_replay.analysis.regression.terms import (
+    Category,
+    Term,
+    design_names,
+)
 from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
@@ -103,6 +108,7 @@ __all__ = [
     "refused_fold_fits",
     "series_comparisons",
     "session_folds",
+    "terms_left_out",
     "visit_folds",
     "with_needing",
 ]
@@ -579,6 +585,66 @@ class GainColumns:
     def no_gain_reasons(self) -> tuple[str, ...]:
         """Why a unit has no value in :func:`gain_summary`, in order."""
         return (*self.no_gain_kinds, NO_HELD_OUT_EVENT, GAIN_NOT_FINITE)
+
+
+def terms_left_out(
+    fit: Any,
+    record: FitRecord,
+    session: SessionKey,
+    model_terms: Callable[[Model, sf.VisitRateSettings], Sequence[tuple[str, Term]]],
+) -> dict[str, str]:
+    """The terms of the fit's model that one unit's fit does not have for
+    one session, with why, in the model's term order.
+
+    A term is not in the fit for the session when the unit's design leaves
+    it out (``model_settings["terms_left_out"]``), or when the fitter left
+    out a coefficient of it that the session's rows read (``record.left_out``;
+    a copy of another session or another day is not read): the reason is
+    ``coefficient <name> left out: <the fitter's reason>``, for the first
+    such coefficient. A coefficient is the term's whose regression term
+    (by its design names; a category's levels by its column) the family's
+    ``model_terms`` builds for that key.
+
+    Parameters
+    ----------
+    fit : fit
+        A family's fit (``spec``, ``settings``, ``design_of``).
+    record : FitRecord
+        One unit's record of ``fit``.
+    session : (animal, session_date, epoch)
+    model_terms : callable
+        ``(model, settings) -> [(term key, regression term), ...]``: the
+        family's terms of a model, each with the key of the model's term
+        that builds it.
+
+    Returns
+    -------
+    dict of str to str
+        Term key -> why.
+    """
+    left = dict(record.model_settings["terms_left_out"])
+    if record.left_out and fit.design_of(record) is not None:
+        # the settings' penalties do not change a name
+        plain = replace(fit.settings, held_log_penalties=None, start_log_penalties=None)
+        owner, category = {}, {}
+        for key, t in model_terms(fit.spec, plain):
+            for name in design_names(t):
+                owner[name] = key
+            if isinstance(t, Category):
+                category[t.column] = key
+        session = tuple(session)
+        full = fit.design_of(record).for_sessions(record.session_keys)
+        for coef, term in zip(full.coef_names, full.column_terms, strict=True):
+            if coef not in record.left_out:
+                continue
+            if term.is_copy and term.group != session[: len(term.group)]:
+                continue
+            key = category.get(term.term) if term.kind == "level" else None
+            key = key or owner.get(term.name)
+            if key is not None and key not in left:
+                why = record.left_out[coef]
+                left[key] = f"coefficient {coef} left out: {getattr(why, 'value', why)}"
+    return {key: left[key] for key in fit.spec.terms if key in left}
 
 
 @dataclass(frozen=True)

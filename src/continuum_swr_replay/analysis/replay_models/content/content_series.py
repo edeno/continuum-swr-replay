@@ -273,6 +273,7 @@ __all__ = [
     "content_rows",
     "fit_content_series",
     "length_adjusted",
+    "model_term_pairs",
     "model_terms",
     "previous_event_shares",
     "leave_out_not_at_risk",
@@ -657,22 +658,6 @@ class ContentModel(sf.BaseSeriesModel):
     name, layer, question, terms, parent), its terms keys of :data:`TERMS`
     (and :data:`LEN_KEY`), ``arm:session`` first."""
 
-    def __post_init__(self) -> None:
-        super().__post_init__()
-        # ``model_terms`` builds the table's terms, then the previous event's
-        # (in :data:`PREV_TERM_KEYS` order), then the length terms; the
-        # comparison's prefix rule (``terms_left_out``) needs the keys in
-        # that order.
-        prev = [k for k in PREV_TERM_KEYS.values() if k in self.terms]
-        table = [k for k in self.terms if k not in (*prev, LEN_KEY)]
-        order = [*table, *prev, *([LEN_KEY] if LEN_KEY in self.terms else [])]
-        if list(self.terms) != order:
-            raise ValueError(
-                f"{self.name}: the terms must be in the order of the table's "
-                f"terms, then {list(PREV_TERM_KEYS.values())} (those present), "
-                f"then {LEN_KEY!r}: {self.terms}"
-            )
-
     def known_terms(self) -> set[str]:
         return {*TERMS, LEN_KEY, *PREV_TERM_KEYS.values()}
 
@@ -912,12 +897,14 @@ def _length_terms(built: Sequence[Term], settings: sf.VisitRateSettings) -> list
     return out
 
 
-def model_terms(
+def model_term_pairs(
     model: str | ContentModel, settings: sf.VisitRateSettings
-) -> list[Term]:
-    """A model's regression terms (:data:`TERMS` of each key, in order; the
-    length terms last), with a curve of ``settings.held_log_penalties`` at
-    its held log penalty and one of ``settings.start_log_penalties`` at its
+) -> list[tuple[str, Term]]:
+    """A model's regression terms, each with the key of the model's term that
+    builds it: :data:`TERMS` of each key, in order, then the previous event's
+    slopes (:data:`PREV_TERM_KEYS`, in its order), then the length terms
+    (:data:`LEN_KEY`); a curve of ``settings.held_log_penalties`` at its
+    held log penalty and one of ``settings.start_log_penalties`` at its
     start.
 
     Raises
@@ -926,17 +913,29 @@ def model_terms(
         If a held or start penalty names no curve of the model.
     """
     spec = _model(model)
+    keys: list[str] = []
     out: list[Term] = []
     for key in spec.terms:
         if key not in (LEN_KEY, *PREV_TERM_KEYS.values()):
-            out += TERMS[key].build(settings)
-    out += [
-        Slope(c, settings.weak_log_penalty, support=PREV_HAS[c])
-        for c in _previous_event_columns(spec)
-    ]
+            built = TERMS[key].build(settings)
+            keys += [key] * len(built)
+            out += built
+    for c in _previous_event_columns(spec):
+        keys.append(PREV_TERM_KEYS[c])
+        out.append(Slope(c, settings.weak_log_penalty, support=PREV_HAS[c]))
     if LEN_KEY in spec.terms:
-        out += _length_terms(out, settings)
-    return sf.with_given_penalties(out, settings)
+        length = _length_terms(out, settings)
+        keys += [LEN_KEY] * len(length)
+        out += length
+    return list(zip(keys, sf.with_given_penalties(out, settings), strict=True))
+
+
+def model_terms(
+    model: str | ContentModel, settings: sf.VisitRateSettings
+) -> list[Term]:
+    """A model's regression terms (:func:`model_term_pairs` without the
+    keys)."""
+    return [t for _, t in model_term_pairs(model, settings)]
 
 
 #: The columns of the read slopes (besides the role levels): the read slopes,
