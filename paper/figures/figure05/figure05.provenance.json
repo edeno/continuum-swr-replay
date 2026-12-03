@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure05.py",
-  "git_commit": "fe4d3c8382fd-dirty",
+  "git_commit": "9db91bda20ac-dirty",
   "tables": {
     "units": {
       "sha256": "6492298632c1c0e6d85d23cb06167c381ed3a5f14c8deb813f0d74dae09939b6",
@@ -53,6 +53,22 @@
       },
       "observed_shares_by_second__over_animals__animal": {
         "sha256": "abaf0ee489ac71f9427a2591091f6eaaba24365e50b998b88b892e1b9eeef344",
+        "git_hash": null
+      },
+      "previous_arm_ratio": {
+        "sha256": "4a5834aecaef7c4fd6c3a59c4304fc74c6ef0ecd78bad24336f1fd23eba7b7c2",
+        "git_hash": null
+      },
+      "previous_arm_ratio__over_animals__animal": {
+        "sha256": "f2629aeadfcf8428688f5680ecc655ecef5a685575ccd49892648806aa0ea907",
+        "git_hash": null
+      },
+      "successive_overlap": {
+        "sha256": "819ae693d780b2440c2f07bb96e441a231bff23edd353602a7b1441b86aaecb8",
+        "git_hash": null
+      },
+      "successive_overlap__over_animals__animal": {
+        "sha256": "d402179e2afb988244e22cdef8d1d686de29fdb821487a1a302e2e8f4af6dcdc",
         "git_hash": null
       }
     }
