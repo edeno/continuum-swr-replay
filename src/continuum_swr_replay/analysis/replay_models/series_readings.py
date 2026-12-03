@@ -699,6 +699,8 @@ def unit_curve_rows(
     seed: int,
     terms: Sequence[str],
     key: str,
+    *,
+    active_copies: bool = False,
 ) -> pd.DataFrame:
     """One row per unit and grid point of the curve ``C @ beta`` (``C`` from
     the unit's design, ``C_of(design)``) with its simultaneous band (``low``,
@@ -717,6 +719,12 @@ def unit_curve_rows(
     form (the content series): any fit with ``records``, ``design_of``,
     ``kind``, ``model`` and ``settings``.
 
+    With ``active_copies``, an entry of ``C`` on a per-day level copied in an
+    animal's fit reads the plain mean of its copies the fitter kept
+    (``terms.Design.contrast_on`` with the record's ``left_out``), as a role
+    level's value is read; by default every copy is read (a copy left out
+    makes the curve NaN).
+
     The bands of a unit are conditional on the penalties REML chose: they
     do not include the uncertainty of the choice of the smoothing parameters
     (no such correction is implemented)."""
@@ -730,8 +738,9 @@ def unit_curve_rows(
             why = term_left_out(record, key, missing[0])
         else:
             beta = np.asarray(record.coef, dtype=float)
+            left = record.left_out if active_copies else ()
             C_fit = np.stack(
-                [design.contrast_on(c, record.coef_names) for c in C_of(design)]
+                [design.contrast_on(c, record.coef_names, left) for c in C_of(design)]
             )
             used = np.any(C_fit != 0.0, axis=0)
             if np.isfinite(beta[used]).all():
