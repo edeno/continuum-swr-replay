@@ -136,3 +136,56 @@ def test_the_image_order_is_by_the_sign_then_the_time_of_the_swr_peak():
     # positive peaks by time (1 at -0.05, 0 at 0.1), then negative (3, 2);
     # the cell without a peak is left out
     assert order["cell_id"].tolist() == [1, 0, 3, 2]
+
+
+def _ripple_table(rows: list[tuple]) -> pd.DataFrame:
+    """(animal, cell, peak SWR, call, peak No SWR, call, peak ripple-only,
+    call, ripple-only events), 5,000 spikes, a kept fit."""
+    return pd.DataFrame(
+        [
+            {
+                "animal": animal,
+                "session_date": "d1",
+                "cell_id": cell,
+                "n_spikes": 5000,
+                "n_events_lfp_only": n_lfp,
+                "peak_swr": p1,
+                "call_swr": c1,
+                "peak_noswr": p2,
+                "call_noswr": c2,
+                "peak_lfp_only": p3,
+                "call_lfp_only": c3,
+                "fit_kept": True,
+            }
+            for animal, cell, p1, c1, p2, c2, p3, c3, n_lfp in rows
+        ]
+    )
+
+
+def test_the_ripple_patterns_and_their_scores():
+    table = _ripple_table(
+        [
+            # non-local only: min(0.8, 0.6) - 0.1 = 0.5
+            ("a", 0, 0.8, "above", 0.6, "above", 0.1, "none", 200),
+            # opposite signs: not non-local only
+            ("a", 1, 0.8, "above", -0.6, "below", 0.1, "none", 200),
+            # ripple-only too: score its |peak| 0.7
+            ("a", 2, 0.5, "above", 0.1, "none", -0.7, "below", 200),
+            # too few ripple-only events
+            ("a", 3, 0.8, "above", 0.6, "above", 0.1, "none", ex.MIN_RIPPLE_EVENTS - 1),
+        ]
+    )
+    chosen = ex.ripple_candidates(table, per_pattern=5)
+    got = {(r.pattern, r.cell_id): r.score for r in chosen.itertuples(index=False)}
+    assert got == pytest.approx(
+        {("non-local only", 0): 0.5, ("ripple-only too", 2): 0.7}
+    )
+    found = ex.ripple_patterns(table)
+    assert found.loc[3, "why_not_eligible"] == (
+        f"fewer than {ex.MIN_RIPPLE_EVENTS} SWRs without a non-local event"
+    )
+    counts = ex.ripple_pattern_counts(table)
+    assert counts.set_index(["animal", "pattern"])["n_cells"].to_dict() == {
+        ("a", "non-local only"): 1,
+        ("a", "ripple-only too"): 1,
+    }
