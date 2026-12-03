@@ -1045,3 +1045,50 @@ def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():
     )
     with pytest.raises(ValueError, match="chose by"):
         ms.fit_day("Q-control on B0", prepared, parent=parent, choice=ms.POOLED)
+
+
+# --- A cell that never fires within 150 ms of its own spike (plan row M27) -----------
+
+
+def _sparse_day() -> mr.DayRows:
+    """A synthetic day with two well-sampled cells (8 and 4 Hz) and one cell
+    of 40 spikes, each at least 400 ms after the one before it: the sparse
+    cell has no spike within :data:`ms.OWN_MAX_LAG_S` of its own spike."""
+    day = md.day_rows(0, n_visits=30, n_cells=3)
+    n = len(day.rows)
+    rng = np.random.default_rng(1)
+    counts = np.zeros((n, 3), dtype=np.uint16)
+    counts[:, 0] = rng.poisson(8.0 * md.STEP, n)
+    counts[:, 1] = rng.poisson(4.0 * md.STEP, n)
+    counts[np.sort(rng.choice(np.arange(0, n, 200), 40, replace=False)), 2] = 1
+    cells = day.cells.copy()
+    cells["n_spikes_day"] = counts.sum(axis=0)
+    return mr.DayRows(cells=cells, rows=day.rows, counts=counts, events=day.events)
+
+
+def test_a_cell_never_firing_within_the_own_history_has_no_finite_maximum():
+    """Without a prior on the own history's straight-line part (its penalty's
+    null space), the likelihood of a cell that never fires within 150 ms of
+    its own spike rises without bound along it: the cell has no fit in a
+    model with the own history, and has one without it."""
+    prepared = ms.prepare_day(_sparse_day())
+    fit = ms.fit_day("B6", prepared)
+    assert fit.status[:2] == (newton.CONVERGED, newton.CONVERGED)
+    assert fit.status[2] == newton.NO_FINITE_MAXIMUM
+    assert "running away: h(own_spikes)" in fit.set_aside[2]
+    assert ms.fit_day("B5", prepared).status[2] == newton.CONVERGED
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "plan row M27 (a fixed ridge beside each REML block) is not built: the "
+        "fitter refuses penalty blocks that share columns (reml._check_blocks) "
+        "and an inactive column in a penalty block (responses._checked_inactive)"
+    ),
+)
+def test_with_the_ridge_the_sparse_cell_has_a_finite_fit():
+    """With the light ridge of plan row M27 (prior SD 3 on every coefficient)
+    the sparse cell's fit is finite."""
+    prepared = ms.prepare_day(_sparse_day(), sf.VisitRateSettings(weak_prior_sd=3.0))
+    assert ms.fit_day("B6", prepared).status[2] == newton.CONVERGED
