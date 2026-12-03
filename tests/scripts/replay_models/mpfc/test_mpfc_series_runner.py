@@ -658,6 +658,13 @@ def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
         assert record["heldout"]["penalties"] == "reml"
         assert record["fold"] == 3
         assert record["fitted_here"] == []
+        # each model's fold fit and score, timed, in the order they ran
+        timed = record["model_seconds"]
+        assert [(r["model"], r["place"], r["fold"]) for r in timed] == [
+            (s.name, i, 3) for i, s in enumerate(specs, start=1)
+        ]
+        assert all(r["fit_s"] >= 0 and r["score_s"] >= 0 for r in timed)
+        assert {r["n_cells"] for r in timed} == {4}
     assert not (folder / "full_fits").exists()
     _check_gains(folder)
 
@@ -733,6 +740,58 @@ def test_a_day_enters_the_heldout_summary_with_every_fold_or_not_at_all(run, tmp
     assert record["days_left_out"] == {
         "a2__20200102": {"missing_fold_pieces": ["a2__20200102__fold2"]}
     }
+
+
+def test_a_heldout_summary_refuses_fold_pieces_of_another_fold_start(run):
+    """The run's fold pieces were made cold (the default): a summary asked
+    for parent starts refuses them before it writes anything."""
+    scores = pd.read_parquet(_heldout_folder(run) / "a1__20200101__fold0.parquet")
+    assert set(scores["fold_starts"]) == {"cold"}
+    args = rs.command_parser("", assess_script.STAGES).parse_args(
+        ["heldout_summary", "--run-dir", str(run), *HELDOUT]
+    )
+    assess_script.FOLD_STARTS["value"] = "parent"
+    try:
+        with pytest.raises(ValueError, match="fold starts"):
+            assess_script.heldout_summary_piece(
+                rs.read_plan(run), rs.Piece("heldout_summary"), run, args
+            )
+    finally:
+        assess_script.FOLD_STARTS["value"] = "cold"
+
+
+def test_a_fold_piece_with_parent_starts_records_them(setup):
+    """``--fold-starts parent``: the fold piece starts each child's search
+    from its parent's fit in the same fold and records the start (scores and
+    provenance); the next command without the option is cold again."""
+    run_dir = _plan(response="simulated:every_effect:3", models=("B0",))
+    _run(run_dir, fit_script, "cohort")
+    models = ("--models", "Q-kinds on B0", "Q-lfp-only on B0")
+    piece = "a1__20200101__fold0"
+    assess_script.main(
+        ["heldout", "--run-dir", str(run_dir), *models, "--fold-starts", "parent"]
+        + ["--piece", piece]
+    )
+    assert assess_script.FOLD_STARTS["value"] == "parent"
+    folder = _heldout_folder(run_dir, models)
+    scores = pd.read_parquet(folder / f"{piece}.parquet")
+    assert set(scores["fold_starts"]) == {"parent"}
+    search = scores.groupby("model")["fold_search"].unique()
+    assert list(search["Q-lfp-only on B0"]) == ["parent start"]
+    assert list(search["Q-kinds on B0"]) == ["initial start"]
+    record = json.loads(fit_provenance_path(folder / f"{piece}.parquet").read_text())
+    assert record["fold_starts"] == "parent"
+    assert [r["model"] for r in record["model_seconds"]] == [
+        "Q-kinds on B0",
+        "Q-lfp-only on B0",
+    ]
+    assess_script.main(
+        ["heldout", "--run-dir", str(run_dir), *models]
+        + ["--piece", "a1__20200101__fold1"]
+    )
+    assert assess_script.FOLD_STARTS["value"] == "cold"
+    scores = pd.read_parquet(folder / "a1__20200101__fold1.parquet")
+    assert set(scores["fold_starts"]) == {"cold"}
 
 
 def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):

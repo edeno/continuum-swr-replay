@@ -159,7 +159,9 @@ def test_a_rows_own_columns_are_the_days_in_every_fold():
         train = folds != k
         training = mc._training_day(prepared, train)
         assert len(training.rows) == train.sum()
-        held = mc._HeldOut(prepared, training, ~train)
+        held = mc._HeldOut(
+            prepared, training, ~train, np.zeros(len(prepared.rows), bool)
+        )
         assert held.scored_rows.all()
         n_read += int((_read_by_training(prepared.rows, train) & ~train).sum())
         for b in range(3):
@@ -371,6 +373,80 @@ def test_the_score_is_the_poisson_log_likelihood_at_the_training_baselines(small
     assert scores["scored"].all()
 
 
+def test_the_event_window_is_the_rows_within_any_kernels_reach_of_any_event():
+    """A hand-made epoch of four rows and one event at 1.0 s (``E_swr``, its
+    ripple, ``E_swr@lfp``, at 3.0 s): a row whose center is strictly within
+    250 ms of the event's start (0.9 s) or of the ripple's start (3.1 s) is in
+    the window; one 300 ms away (1.3 s) and one far away (2.0 s) are
+    not; an event of another epoch reaches no row."""
+    key = {"animal": "a1", "session_date": "20200101"}
+    centers = np.array([0.9, 1.3, 2.0, 3.1])
+    rows = pd.DataFrame(
+        {**key, "epoch": "02_r1", "bin_start_s": centers - 0.001}
+    ).assign(bin_end_s=lambda f: f["bin_start_s"] + 0.002)
+    event = pd.DataFrame(
+        {**key, "epoch": ["02_r1", "04_r2"], "event_start_s": [1.0, 2.0]}
+    ).assign(lfp_start_s=[3.0, 2.0])
+    events = dict.fromkeys(mr.EVENT_SETS, event.iloc[:0])
+    events["E_swr"] = events["E_swr@lfp"] = event
+    np.testing.assert_array_equal(
+        mc.event_window(rows, events), [True, False, False, True]
+    )
+    with pytest.raises(KeyError):
+        mc.event_window(rows, {"E_swr": event})
+
+
+def test_the_event_window_and_the_rest_add_up_to_the_scores_totals(small_day):
+    """Each score row's two regions add up to its totals (rows and spikes
+    exactly, seconds and log likelihood to rounding); the window's rows are
+    those within 250 ms of an event of any set (counted by brute force); and
+    the regions' gains add up to the gain."""
+    scores = mc.heldout_scores(small_day, ["B0", "Q-event on B0"])
+    a, b = "_event_window", "_outside_event_window"
+    for c in ("n_rows", "n_spikes"):
+        assert (scores[c + a] + scores[c + b] == scores[c]).all()
+    for c in ("held_out_s", "log_likelihood"):
+        np.testing.assert_allclose(scores[c + a] + scores[c + b], scores[c], rtol=1e-12)
+    rows = small_day.rows
+    center = ((rows["bin_start_s"] + rows["bin_end_s"]) / 2).to_numpy()
+    near = np.zeros(len(rows), dtype=bool)
+    for name, ev in small_day.events.items():
+        for e, t in zip(ev["epoch"], ev[ms.start_column_of(name)], strict=True):
+            near |= (rows["epoch"].to_numpy() == e) & (np.abs(center - t) < 0.25)
+    assert 0 < near.sum() < len(rows)
+    folds = mc.day_folds(rows)
+    one = scores[(scores["model"] == "B0") & (scores[mr.CELL] == 0)]
+    for epoch, fold, n in zip(
+        one["epoch"], one["fold"], one["n_rows_event_window"], strict=True
+    ):
+        held = (rows["epoch"].to_numpy() == epoch) & (folds == fold)
+        assert n == (near & held).sum()
+    comparison = [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
+    gains = mc.heldout_gains(scores, comparison)
+    np.testing.assert_allclose(
+        gains["gain_nats" + a] + gains["gain_nats" + b], gains["gain_nats"], rtol=1e-9
+    )
+    np.testing.assert_allclose(
+        gains["gain_per_spike" + a],
+        gains["gain_nats" + a] / gains["n_events" + a],
+    )
+    assert (gains["n_events" + a] + gains["n_events" + b] == gains["n_events"]).all()
+    days = mc.day_gains(gains)
+    np.testing.assert_allclose(
+        days["gain_per_spike" + a], gains["gain_per_spike" + a].mean()
+    )
+    np.testing.assert_allclose(
+        days["gain_per_spike" + b], gains["gain_per_spike" + b].mean()
+    )
+    summary = mc.gain_summary(gains, n_draws=50, seed=0)
+    for region in (a, b):
+        for c in ("estimate", "low", "high", "n_animals_positive"):
+            assert f"gain_per_spike{region}_{c}" in summary
+    assert summary["gain_per_spike" + a + "_estimate"].iloc[0] == pytest.approx(
+        days["gain_per_spike" + a].iloc[0]
+    )
+
+
 def _cell_in_one_fold(day: mr.DayRows, fold: int, epoch_only: str | None) -> mr.DayRows:
     """The day with a 4th cell that fires only in the visits of one fold
     (of one epoch when ``epoch_only``)."""
@@ -543,6 +619,132 @@ def test_a_folds_reml_fit_takes_nothing_from_the_full_day_fit():
     assert alone["scored"].all()
 
 
+def _recorded_fits(monkeypatch) -> list[dict]:
+    """Every ``fit_day`` call: the model, the training day, the parent given
+    and the fit returned."""
+    calls = []
+    real = ms.fit_day
+
+    def recorded(model, prepared, **kwargs):
+        fit = real(model, prepared, **kwargs)
+        calls.append(
+            {
+                "model": fit.model.name,
+                "day": prepared,
+                "parent": kwargs.get("parent"),
+                "fit": fit,
+            }
+        )
+        return fit
+
+    monkeypatch.setattr(ms, "fit_day", recorded)
+    return calls
+
+
+def _parent_day():
+    return sim.draw_response(
+        md.day_rows(2, n_visits=20, visit_s=1.0, events_per_visit=3, n_cells=4),
+        "nonlocal_truth",
+        seed=2,
+    ).day
+
+
+def test_with_parent_starts_each_fold_fit_starts_from_its_parents_fit_in_the_fold(
+    monkeypatch,
+):
+    """``fold_starts="parent"``: a fold's fits are made parents first, and
+    each child's search starts from its parent's fit of the SAME fold (the
+    fit on the same training rows), never from another fold's or a full-day
+    fit; a model with no parent (B0) or whose parent is not compared starts
+    cold. Under ``"cold"`` (the default) no fit is given a parent. The scores
+    and every table record the start."""
+    day = _parent_day()
+    models = ["Q-lfp-only on B0", "Q-kinds on B0", "B0"]
+    calls = _recorded_fits(monkeypatch)
+    scores = mc.heldout_scores(day, models, folds=[0, 2], fold_starts="parent")
+    assert [c["model"] for c in calls] == [
+        "B0",
+        "Q-kinds on B0",
+        "Q-lfp-only on B0",
+    ] * 2
+    for fold in range(2):
+        b0, kinds, lfp_only = calls[3 * fold : 3 * fold + 3]
+        assert b0["parent"] is None
+        assert kinds["parent"] is b0["fit"] and lfp_only["parent"] is kinds["fit"]
+        assert b0["day"] is kinds["day"] is lfp_only["day"]  # the fold's rows
+    assert calls[0]["day"] is not calls[3]["day"]
+    search = scores.groupby("model")["fold_search"].unique()
+    assert list(search["Q-lfp-only on B0"]) == ["parent start"]
+    assert set(scores["fold_starts"]) == {"parent"}
+    # a model whose parent is not compared starts cold
+    calls.clear()
+    alone = mc.heldout_scores(
+        day, ["Q-lfp-only on B0"], folds=[0], fold_starts="parent"
+    )
+    assert calls[0]["parent"] is None
+    assert set(alone["fold_search"]) == {"initial start"}
+    # the default: cold, in the order given
+    calls.clear()
+    cold = mc.heldout_scores(day, models, folds=[0])
+    assert [c["model"] for c in calls] == models
+    assert all(c["parent"] is None for c in calls)
+    assert set(cold["fold_starts"]) == {"cold"}
+    comparison = [
+        c for c in mc.COMPARISONS if c.name == "Q-lfp-only on B0 against Q-kinds on B0"
+    ]
+    gains = mc.heldout_gains(scores, comparison)
+    for table in (
+        gains,
+        mc.day_gains(gains),
+        mc.gain_summary(gains, n_draws=20, seed=0),
+    ):
+        assert set(table["fold_starts"]) == {"parent"}
+    with pytest.raises(ValueError, match="fold_starts"):
+        mc.heldout_gains(pd.concat([scores, cold], ignore_index=True), comparison)
+
+
+def test_a_fold_start_is_refused_unless_cold_or_parent_and_parent_under_held():
+    day = _parent_day()
+    with pytest.raises(ValueError, match="fold_starts"):
+        mc.heldout_scores(day, ["B0"], fold_starts="full")
+    with pytest.raises(ValueError, match="held"):
+        mc.heldout_scores(
+            day,
+            ["B0"],
+            heldout=sc.HeldoutSettings(penalties="held"),
+            fold_starts="parent",
+        )
+
+
+@pytest.mark.parametrize("fold_starts", ["cold", "parent"])
+def test_with_either_fold_start_a_folds_reml_fit_takes_nothing_from_full_day_fits(
+    fold_starts,
+):
+    """Under ``"reml"`` the full-day fits are not read with either start:
+    arbitrary log penalties in them change no score."""
+    day = _parent_day()
+    models = ["Q-kinds on B0", "Q-lfp-only on B0"]
+    prepared = ms.prepare_day(day)
+    full = {"Q-kinds on B0": ms.fit_day("Q-kinds on B0", prepared)}
+    full["Q-lfp-only on B0"] = ms.fit_day(
+        "Q-lfp-only on B0", prepared, parent=full["Q-kinds on B0"]
+    )
+    rng = np.random.default_rng(1)
+    other = {
+        k: dataclasses.replace(f, rho=rng.uniform(-8.0, 8.0, f.rho.shape))
+        for k, f in full.items()
+    }
+
+    def scores(full_fits):
+        return mc.heldout_scores(
+            day, models, folds=[1], full_fits=full_fits, fold_starts=fold_starts
+        )
+
+    alone = scores(None)
+    pd.testing.assert_frame_equal(scores(full), alone)
+    pd.testing.assert_frame_equal(scores(other), alone)
+
+
 @pytest.mark.parametrize("penalties", ["reml", "held"])
 def test_the_folds_scored_apart_put_together_are_the_whole_days_scores(
     small_day, penalties
@@ -572,6 +774,62 @@ def test_the_folds_scored_apart_put_together_are_the_whole_days_scores(
     )
     with pytest.raises(ValueError, match="fold"):
         scores([heldout.n_folds])
+
+
+# --- Progress ---------------------------------------------------------------------------------
+
+
+def test_each_models_fold_fit_reports_its_progress_as_it_finishes(
+    small_day, monkeypatch
+):
+    """``progress`` is called once per model and fold, right after that
+    model's fold fit and score (before the next fit starts), with the day,
+    the fold, the model, its place, the seconds of the fit and of the score,
+    and the cells fitted and not converged; the scores are those of a call
+    without it."""
+    models = ["B0", "Q-event on B0"]
+    plain = mc.heldout_scores(small_day, models, folds=[1, 3])
+    fits = []
+    real = ms.fit_day
+
+    def counted(*args, **kwargs):
+        fits.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ms, "fit_day", counted)
+    seen = []
+
+    def progress(record):
+        seen.append(record | {"fits_so_far": len(fits)})
+
+    scores = mc.heldout_scores(small_day, models, folds=[1, 3], progress=progress)
+    pd.testing.assert_frame_equal(scores, plain)
+    assert [
+        (r["fold"], r["model"], r["place"], r["n_models"], r["fits_so_far"])
+        for r in seen
+    ] == [
+        (1, "B0", 1, 2, 1),
+        (1, "Q-event on B0", 2, 2, 2),
+        (3, "B0", 1, 2, 3),
+        (3, "Q-event on B0", 2, 2, 4),
+    ]
+    for r in seen:
+        assert (r["animal"], r["session_date"]) == md.DAY
+        assert r["fit_s"] >= 0 and r["score_s"] >= 0
+        assert (r["n_cells"], r["n_cells_fitted"], r["n_cells_not_converged"]) == (
+            3,
+            3,
+            0,
+        )
+        assert r["refused"] == ""
+    # a cell not converged is counted
+    day = _cell_in_one_fold(small_day, fold=2, epoch_only=None)
+    seen.clear()
+    mc.heldout_scores(day, ["B0"], folds=[2], progress=progress)
+    assert (seen[0]["n_cells"], seen[0]["n_cells_fitted"]) == (4, 3)
+    assert mc.progress_line(seen[0]).startswith(
+        f"{md.DAY[0]}/{md.DAY[1]} fold 2: model 1/1 B0: fit "
+    )
 
 
 # --- Settings ---------------------------------------------------------------------------------
@@ -659,7 +917,8 @@ def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
 
 
 @pytest.mark.slow
-def test_with_nothing_planted_the_folds_own_choice_gains_nothing():
+@pytest.mark.parametrize("fold_starts", ["cold", "parent"])
+def test_with_nothing_planted_the_folds_own_choice_gains_nothing(fold_starts):
     """The assessment review's E5 (2026-12-02): nothing planted, 10 cells, 2
     epochs of 40 visits of 1.5 s, seeds 31 to 35, Q-event on B0 against B0,
     gain per held-out spike. With each fold's search started at the full
@@ -668,20 +927,28 @@ def test_with_nothing_planted_the_folds_own_choice_gains_nothing():
     stayed flat in all 140 fold fits); started at mgcv's initial values
     +0.00031, -0.00013, -0.00225, -0.00062, +0.00055 (mean -0.00043). The
     mean over the 50 cells is not above zero by more than its standard
-    error."""
+    error, with each fold's search started cold (the default) and from the
+    parent's fit in the same fold (``fold_starts="parent"``; B0, Q-event on
+    B0's parent, has no smoothness of its own, so the kernel starts at its
+    mgcv starting values under both)."""
     gains = []
     for seed in (31, 32, 33, 34, 35):
         raw = md.day_rows(
             seed, n_visits=40, visit_s=1.5, events_per_visit=4, n_cells=10
         )
         day = sim.draw_response(raw, "nothing", seed=seed).day
-        scores = mc.heldout_scores(day, mc.models_of(_ALONE_ONLY))
+        scores = mc.heldout_scores(
+            day, mc.models_of(_ALONE_ONLY), fold_starts=fold_starts
+        )
         x = _pivot(mc.heldout_gains(scores, _ALONE_ONLY))[_ALONE]
         assert x.notna().all()
         gains.append(x.to_numpy())
     x = np.concatenate(gains)
     mean, se = x.mean(), x.std(ddof=1) / np.sqrt(x.size)
-    print(f"mean gain per held-out spike {mean:+.5f} (SE {se:.5f}, {x.size} cells)")
+    print(
+        f"{fold_starts}: mean gain per held-out spike {mean:+.5f} (SE {se:.5f}, "
+        f"{x.size} cells)"
+    )
     assert mean < se, (mean, se)
 
 
