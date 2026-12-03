@@ -316,8 +316,9 @@ def test_observed_rates_by_hand() -> None:
     assert (last["events"], last["at_risk_s"]) == (3, 30)
     assert last["why_no_rate"] == "open-ended cell" and np.isnan(last["rate"])
     assert np.isinf(last["cell_end_s"]) and np.isnan(last["point"])
-    # 2 animals x 3 states x 21 cells (20 of 0.5 s to 10 s, one open-ended)
-    assert len(rates) == 2 * 3 * 21
+    # 2 animals x 4 states (3 and every visit) x 21 cells (20 of 0.5 s to 10 s,
+    # one open-ended)
+    assert len(rates) == 2 * 4 * 21
     assert set(rates["kind"]) == {"SWR"} and set(rates["axis"]) == {"arrival"}
 
 
@@ -330,7 +331,7 @@ def test_the_leaving_clock_counts_down_in_cells_of_a_quarter_second() -> None:
     assert rates.loc[("a2", "rewarded", 4), "rate"] == pytest.approx(0.3)
     assert rates.loc[("a2", "rewarded", 4), "point"] == pytest.approx(1.125)
     assert rates.loc[("a1", "rewarded", 20), "why_no_rate"] == "open-ended cell"
-    assert len(rates) == 2 * 3 * 21
+    assert len(rates) == 2 * 4 * 21
 
 
 def test_the_threshold_is_the_one_setting() -> None:
@@ -377,7 +378,7 @@ def test_the_mean_over_animals_is_over_the_animals_with_a_rate() -> None:
     assert np.isnan(none["estimate"]) and none["animals_without_rate"] == "a1,a2"
     open_ended = summary.loc[("rewarded", 20)]
     assert np.isnan(open_ended["estimate"]) and np.isnan(open_ended["point"])
-    assert len(summary) == 3 * 21
+    assert len(summary) == 4 * 21
 
 
 def test_observed_rates_refuse_rows_that_are_not_one_event_kind() -> None:
@@ -408,3 +409,22 @@ def test_the_observed_cells_are_equal_on_a_linear_axis() -> None:
         assert np.isinf(edges[-1]) and edges.size == n + 2
         np.testing.assert_allclose(points[:-1], (np.arange(n) + 0.5) * width)
         assert np.isnan(points[-1])
+
+
+def test_every_visit_together_pools_the_states_counting_each_visit_once() -> None:
+    """The state ``all``: an animal's starts over its at-risk seconds of
+    every state in the cell. a1's first cell: the omission visit's 2 starts in
+    20 s and the rewarded visit's 0 in 5 s before its pump, 2 in 25 s, two
+    visits; a2's first cell: 3 starts in 10 s over two sessions' visits."""
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        ALL_VISITS,
+    )
+
+    rates = _observed().set_index(["animal", "state", "cell"])
+    first = rates.loc[("a1", ALL_VISITS, 0)]
+    assert (first["events"], first["at_risk_s"], first["visits"]) == (2, 25, 2)
+    assert first["rate"] == pytest.approx(0.08)
+    assert rates.loc[("a1", ALL_VISITS, 1), "rate"] == pytest.approx(0.2)
+    second = rates.loc[("a2", ALL_VISITS, 0)]
+    assert (second["events"], second["at_risk_s"], second["visits"]) == (3, 10, 2)
+    assert rates.loc[("a1", ALL_VISITS, 20), "why_no_rate"] == "open-ended cell"
