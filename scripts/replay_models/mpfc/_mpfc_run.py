@@ -12,8 +12,9 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 - ``cohort``: one recording day (``Piece("cohort", animal, fit_by=date)``);
 - ``fit``: one day and model (``Piece("fit", animal, model=model,
   fit_by=date)``), ordered by the model's depth in the plan's parent chain,
-  then the table's order, then the day, so that a model's piece is taken after
-  its parent's of the same day;
+  then the day, then the table's order, so that a model's piece is taken after
+  its parent's of the same day, and a worker that takes the pieces in turn
+  makes each day ready once per depth (:func:`prepared_day`);
 - ``read``: one day and model;
 - ``summarize``: the run;
 - ``heldout``: one day (the held-out scores of every compared model);
@@ -90,9 +91,13 @@ def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
     order = list(all_models())
     models = sorted(plan.models, key=order.index)
     if stage == "fit":
-        models = sorted(models, key=lambda m: (_depth(plan, m), order.index(m)))
+        depths = sorted({_depth(plan, m) for m in models})
         return [
-            rs.Piece(stage, a, model=m, fit_by=d) for m in models for a, d in days(plan)
+            rs.Piece(stage, a, model=m, fit_by=d)
+            for depth in depths
+            for a, d in days(plan)
+            for m in models
+            if _depth(plan, m) == depth
         ]
     if stage == "checks":
         checked = rs.FAMILIES[plan.family].check_models

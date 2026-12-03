@@ -437,10 +437,13 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
 | `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |
 
-The pieces. The fit pieces are ordered by the model's depth in the plan's parent chain, then the table's
-order, then the day, so that the workers of a stage take a model's pieces after its parent's; a fit piece
+The pieces. The fit pieces are ordered by the model's depth in the plan's parent chain, then the day, then
+the table's order, so that the workers of a stage take a model's pieces after its parent's; a fit piece
 whose parent piece another worker runs waits for it, and fails, naming it, when the parent is not `ok`. Each
-worker keeps the last day it made ready (`prepare_day`) for its next model of that day.
+worker keeps the last day it made ready (`prepare_day`) for its next model of that day: a worker that takes
+the pieces in turn makes each day ready once per depth (9 depths for the 28 models: 99 times for 11 days,
+not 308). With several workers the next free piece is often of another day; a worker does not prefer the
+pieces of the day it holds.
 
 The cells. By default every cell of a day is fitted. `--cells-per-day N` fits N cells of each day spread
 over their firing rates (the cells ordered by their real spikes per second of the day's rows, cut into N runs

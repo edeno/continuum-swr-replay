@@ -386,6 +386,31 @@ def test_a_finished_piece_is_skipped(run):
     assert after == before
 
 
+def test_a_worker_makes_each_day_ready_once_per_depth_of_the_parent_chain(
+    setup, monkeypatch
+):
+    run_dir = _plan(models=MODELS)
+    _run(run_dir, fit_script, "cohort")
+    days_made = []
+    prepare_day = ms.prepare_day
+
+    def counted(day, *args, **kwargs):
+        days_made.append(tuple(day.rows[["animal", "session_date"]].iloc[0]))
+        return prepare_day(day, *args, **kwargs)
+
+    monkeypatch.setattr(ms, "prepare_day", counted)
+    _run(run_dir, fit_script, "fit")
+    # Q-kinds and Q-kinds on B0 start the chain (their parents are not
+    # planned), Q-lfp-only on B0 is one below: one day made ready per depth
+    # and day, not one per model and day
+    assert days_made == [
+        ("a1", "20200101"),
+        ("a2", "20200102"),
+        ("a1", "20200101"),
+        ("a2", "20200102"),
+    ]
+
+
 def test_a_failed_day_stops_neither_the_other_day_nor_the_stage(setup, tmp_path):
     run_dir = _plan(models=("B0", "B1"))
     _run(run_dir, fit_script, "cohort")
