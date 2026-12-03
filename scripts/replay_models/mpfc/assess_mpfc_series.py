@@ -176,7 +176,7 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
         return heldout_full_fit_piece(plan, piece, run_dir, args)
     settings, models, tag = rs.heldout_settings(args, FAMILY)
     cohort = _cohort(run_dir, piece)
-    day = pd.read_pickle(cohort)["day"]
+    day = mrun.cohort_file(cohort)["day"]
     specs = [s for s in cmp.compared_models() if s.name in set(models)]
     # a fold's REML fit takes nothing from the full-day fit: only held
     # penalties read it

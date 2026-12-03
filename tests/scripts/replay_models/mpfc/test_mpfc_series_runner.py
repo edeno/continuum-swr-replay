@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import dataclasses
 import json
+import pickle
 
 import numpy as np
 import pandas as pd
@@ -89,9 +90,20 @@ def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
         name: frame.assign(animal=animal, session_date=date)
         for name, frame in day.events.items()
     }
-    day = mr.DayRows(cells=day.cells, rows=rows, counts=day.counts, events=events)
+    day = mr.DayRows(
+        cells=day.cells,
+        rows=rows,
+        counts=day.counts,
+        events=events,
+        **mpfc_days.spikeless_lead_in(rows, N_CELLS),
+    )
     log_rates = np.log([0.002, 0.01, 0.03, 0.06])
-    return mpfc_days.with_counts(day, lambda b: log_rates[b], N_CELLS, seed + 10), {
+    day = mpfc_days.with_counts(day, lambda b: log_rates[b], N_CELLS, seed + 10)
+    # the real spikes on the lead-in bins, at the cells' rates
+    lead = np.random.default_rng(seed + 20).poisson(
+        np.exp(log_rates), (len(day.lead_in), N_CELLS)
+    )
+    return dataclasses.replace(day, lead_in_counts=lead.astype(np.uint16)), {
         "synthetic": True
     }
 
@@ -551,6 +563,29 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     day, _ = synthetic_day([("a1", "20200101", e) for e in EPOCHS])
     np.testing.assert_array_equal(stored["day"].counts, day.counts)
     assert not (run_dir / "truth").exists()
+    # the real spikes on the lead-in bins are stored with the rows' (M22)
+    assert stored["format"] == mrun.COHORT_FORMAT
+    pd.testing.assert_frame_equal(stored["day"].lead_in, day.lead_in)
+    np.testing.assert_array_equal(stored["day"].lead_in_counts, day.lead_in_counts)
+    assert stored["day"].lead_in_counts.sum() > 0
+
+
+def test_a_cohort_file_made_before_the_lead_in_is_refused(setup, tmp_path):
+    """Test 7 of M22: a cohort file of the earlier format (no ``format``; its
+    day has no lead-in) is refused by every stage that reads it, with what to
+    do."""
+    run_dir = _plan(models=("B0",))
+    _run(run_dir, fit_script, "cohort")
+    path = mrun.cohort_path(run_dir, "a1", "20200101")
+    stored = pd.read_pickle(path)
+    assert stored["format"] == mrun.COHORT_FORMAT
+    del stored["format"]
+    with open(path, "wb") as f:
+        pickle.dump(stored, f)
+    with pytest.raises(ValueError, match="run the cohort stage again"):
+        mrun.cohort_file(path)
+    with pytest.raises(ValueError, match="not mpfc_cohort_2"):
+        mrun.prepared_day(path)
 
 
 def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
