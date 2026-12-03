@@ -194,6 +194,16 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   the arrival or leaving point like I asked before. We can just note in the text that it might be related to
   theta sequences starting and the cutoff."
 
+- The uncertainty of the represented arm (relayed by the session `continuum-swr-regression`, 2026-12-03 02:38,
+  as the lead's decision of 02:36 for the rate and content series and, by the lead's earlier word, for every
+  behavior family; not said to this session by the lead): the uncertainty slope is not in the main (`joint`)
+  model; it is a supplemental variant against `joint`. The reasons shown to the lead there: uncertainty is
+  value (1 - value) / (evidence count + 1), value is in the models, and the evidence count is mostly recency;
+  the slope beside its ingredients was unstable; the held-out test of uncertainty beyond recency read no gain.
+  Here: no model of this series has an uncertainty term (M5 deferred value and uncertainty as weights), so
+  nothing changes now; if the deferred item is taken up, uncertainty comes as a supplemental variant, not in
+  `joint`, and that is asked of the lead first.
+
 ## Order of work
 
 1. The rows, the cells with a day identity and the event sets (branch `mpfc-rows`); the shared fitter's entry
