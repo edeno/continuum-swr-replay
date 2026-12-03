@@ -99,6 +99,12 @@ coefficient), a thin line or a dot per animal.
         (``gains.parquet``, ``gain_summary.parquet`` of the run's held-out
         stage; ``rate_series_panels.draw_term_gains``); the symmetric log
         axis linear within 0.001 nats per event of zero.
+    j — the rate of content about the current arm and the remote arms
+        (``content_weighted_rates``: the events' summed share on the class
+        per at-risk second; Figure 5a of the seventh draft), each kind,
+        rewarded solid and unrewarded dashed, four cells close on one log y
+        axis from 0.005 (a cell whose rate is 0 not drawn): on a linear axis
+        reward's doubling of the low SWR current-arm cells does not show.
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
@@ -118,6 +124,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -151,6 +158,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     HELDOUT_SUMMARY,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
+    draw_content_rates,
     draw_observed_shares,
     draw_stacked_rates,
     events_in_fits,
@@ -179,6 +187,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     BY_ANIMAL,
     JOINT,
     KINDS,
+    MEAN_LW,
     check_complete,
     check_finite,
     draw_both_kinds,
@@ -414,6 +423,12 @@ SUMMARY_LAYOUT = (
         "length",
     ),
     ("heldout_split",),
+    (
+        "weighted_no_swr_current",
+        "weighted_no_swr_remote",
+        "weighted_swr_current",
+        "weighted_swr_remote",
+    ),
 )
 """The second page's rows, each its cells left to right, lettered from b in
 reading order, the cells of :data:`SUMMARY_JOINED` one panel."""
@@ -425,8 +440,24 @@ SUMMARY_JOINED = (
     ("drift", "patch_switch", "rule_change"),
     ("calibration_no_swr", "calibration_swr"),
     ("clock_arrival", "clock_leaving"),
+    (
+        "weighted_no_swr_current",
+        "weighted_no_swr_remote",
+        "weighted_swr_current",
+        "weighted_swr_remote",
+    ),
 )
 """The cells that make one lettered panel."""
+
+CLOSE = (
+    ("rates_no_swr", "rates_swr"),
+    ("calibration_no_swr", "calibration_swr"),
+    SUMMARY_JOINED[-1],
+)
+"""The panels whose cells share one y axis, labeled once: they sit close
+(``rate_series_panels.JOINED_GAP``); a panel whose cells have their own y
+axes (the reward curve and level, the history, the slow changes, the
+clocks) keeps the row's gap."""
 
 TABLES = (
     "units",
@@ -480,9 +511,9 @@ DRIFT_LAST_VISIT = 180
 #: Panel f's linear axes (share): end and tick step.
 CALIBRATION_AXIS = (1.0, 0.5)
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 0.76
+SUMMARY_AXES_HEIGHT = 0.66
 #: The gap (in) between the summary rows.
-SUMMARY_ROW_GAP = 0.66
+SUMMARY_ROW_GAP = 0.56
 
 
 def read_summary_inputs(
@@ -623,6 +654,7 @@ def draw_calibration(
         ax.set_yticks(ax.get_xticks())
         set_title(ax, f"{kind} events")
     axes["calibration_no_swr"].set_ylabel("Observed share")
+    axes["calibration_swr"].tick_params(labelleft=False)  # one y axis
 
 
 def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -650,6 +682,64 @@ def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     top = 1.05 * max(max(line.get_ydata()) for line in ax.lines)
     ax.set_ylim(0, top)
     ax.set_ylabel("Share on the\ncurrent arm")
+
+
+#: Panel j's states, its log y axis' lower limit (events per second; a cell
+#: whose rate is 0 is not drawn on it) and the room above its highest line
+#: (a factor), for the key. On a linear axis the SWR current-arm cells (about
+#: 0.1 per second) leave reward's doubling a hairline gap; on the log axis
+#: equal ratios are equal heights.
+RATE_STATES = ("rewarded", "unrewarded")
+RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
+
+
+def draw_weighted_rates(
+    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
+) -> None:
+    """Panel j (Figure 5a of the seventh draft): four cells close together,
+    each kind's rate of content about the current arm and about the remote
+    arms (``content_weighted_rates``: the events' summed share on the class
+    per at-risk second), rewarded and unrewarded, by the time since arrival,
+    on one log y axis from :data:`RATE_FLOOR`, labeled once; the states
+    named in the first cell."""
+    cells, tops = [], []
+    for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
+        for content, name in (("current", "current arm"), ("remote", "remote arms")):
+            ax = axes[f"weighted_{stem}_{content}"]
+            draw_content_rates(
+                ax, tables, kind, "arrival", "two_way",
+                [(content, state) for state in RATE_STATES], tinted=False,
+            )  # fmt: skip
+            set_title(ax, f"{kind}, {name}")
+            cells.append(ax)
+            tops += [max(line.get_ydata()) for line in ax.lines]
+    for ax in cells:
+        visit_time_axis(ax, "arrival")
+        ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
+        ax.set_ylim(RATE_FLOOR, RATE_HEADROOM * max(tops))
+        ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1]))
+        ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+        ax.yaxis.set_minor_locator(mticker.NullLocator())
+    for ax in cells[1:]:
+        ax.tick_params(labelleft=False)
+        ax.set_xlabel("")
+    cells[0].set_ylabel(
+        "Rate of content about the arm class\n(events per second)",
+        fontsize=SMALL_SIZE,
+    )
+    handles = [
+        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
+        for style in ("-", "--")
+    ]
+    cells[0].legend(
+        handles,
+        ["Rewarded", "Unrewarded"],
+        loc="upper left",
+        frameon=False,
+        fontsize=SMALL_SIZE,
+        handlelength=1.6,
+        borderaxespad=0.2,
+    )
 
 
 def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -751,12 +841,13 @@ SUMMARY_DRAW = (
     draw_calibration,
     draw_moved,
     draw_split,
+    draw_weighted_rates,
 )
 """The drawings of the second page's panels."""
 
 
 def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to i) from
+    """Draw the second page (panels b to j) from
     :func:`read_summary_inputs`'s tables, the kinds and the classes named
     above the panels, its letters placed from b and its placement checked.
 
@@ -772,6 +863,7 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes_height=SUMMARY_AXES_HEIGHT,
         row_gap=SUMMARY_ROW_GAP,
         column_gaps={3: WIDE_GAP},
+        joined=CLOSE,
     )
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
