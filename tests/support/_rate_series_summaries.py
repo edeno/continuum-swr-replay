@@ -247,6 +247,7 @@ def _observed_rates() -> pd.DataFrame:
                     ("rewarded", 2.0),
                     ("unrewarded", 1.0),
                     ("rewarded before the pump", 1.0),
+                    (pr.ALL_VISITS, 1.5),
                 ):
                     for cell, point in enumerate(points):
                         at_risk = 50.0
@@ -281,6 +282,56 @@ def _observed_rates() -> pd.DataFrame:
                             }
                         )
     return pd.DataFrame(rows).assign(fit_by="animal")
+
+
+def _raster_tables() -> dict[str, pd.DataFrame]:
+    """The event rasters' tables (``event_rasters.visit_events`` of made-up
+    rows, two sessions of each animal; and ``pool_density`` on both
+    clocks): rewarded visits of 2 to 9 s with starts from 1.5 s, unrewarded
+    visits of 0.5 to 3 s with a start at 0.3 s."""
+    from continuum_swr_replay.analysis.replay_models.rate import event_rasters as er
+    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+
+    rng = np.random.default_rng(0)
+    visits, events = [], []
+    for kind in ("SWR", "No SWR"):
+        cohort = {}
+        for animal in ANIMALS:
+            for day in ("20200101", "20200102"):
+                rows = []
+                for v in range(12):
+                    rewarded = v % 2 == 0
+                    length = (
+                        2 + 7 * rng.random() if rewarded else 0.5 + 2.5 * rng.random()
+                    )
+                    for t in np.arange(0, length, 0.25):
+                        rew = int(rewarded and t >= 0.2)
+                        starts = int(
+                            (rewarded and t >= 1.5 and rng.random() < 0.15)
+                            or (not rewarded and abs(t - 0.25) < 1e-9)
+                        )
+                        rows.append((v, t, length - t, rew, int(rewarded), starts))
+                columns = [
+                    vr.UNIT, vr.ARRIVAL, vr.LEAVING, vr.REWARD, vr.VISIT_REWARDED,
+                    vr.RESPONSE,
+                ]  # fmt: skip
+                cohort[(animal, day, "02_r1")] = vr.CohortRows(
+                    kind, pd.DataFrame(rows, columns=columns), {}
+                )
+        v, e = er.visit_events(cohort)
+        visits.append(v)
+        events.append(e)
+    visits = pd.concat(visits, ignore_index=True).assign(fit_by="animal")
+    events = pd.concat(events, ignore_index=True).assign(fit_by="animal")
+    unique = visits.drop_duplicates(["animal", "session_date", "epoch", "visit"])
+    return {
+        "raster_visits": visits,
+        "raster_events": events,
+        **{
+            f"raster_density__{clock}": er.pool_density(unique, events, clock, n_rows=8)
+            for clock in er.CLOCKS
+        },
+    }
 
 
 def summary_tables() -> dict[str, pd.DataFrame]:
@@ -342,6 +393,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             [
                 (vr.VALUE, "per_visit_sd", "Q-value"),
                 (vr.UNCERTAINTY, "per_visit_sd", "joint"),
+                ("rew_at_event_times", "per_raw_unit", "joint"),
                 *[(f"well_level_{w}", "per_raw_unit", "joint") for w in range(6)],
             ]
         ),
@@ -352,6 +404,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     tables["observed_rates__over_animals__animal"] = summarize_observed_rates(
         tables["observed_rates"]
     )
+    tables |= _raster_tables()
     _reward_event_counts(tables["reward_effect_curves"], "time_since_arrival_s")
     # The leaving clock's curves, in the same table as the arrival clock's.
     leaving_tables = _curve_tables(

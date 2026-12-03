@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure05.py",
-  "git_commit": "915127de9482-dirty",
+  "git_commit": "fe4d3c8382fd-dirty",
   "tables": {
     "units": {
       "sha256": "6492298632c1c0e6d85d23cb06167c381ed3a5f14c8deb813f0d74dae09939b6",
@@ -12,6 +12,14 @@
     },
     "values__over_animals__animal__joint": {
       "sha256": "f90c726e06e6c1a64bda36bfc894b6b23b9d888475c83014d13a6d89c9e5e065",
+      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+    },
+    "reward_effect_curves": {
+      "sha256": "22aa2b6d541956e4a7d4978bb4049c64cc4799257a548c6f6176cef13e4e2d90",
+      "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
+    },
+    "reward_effect_curves__over_animals__animal": {
+      "sha256": "55433589cc6f2870fc9b05ba852c302bc76eca70c1daceb7805d75b82f270582",
       "git_hash": "7a889981bf7ea85755ed739c084d7488281ccad9"
     },
     "values__over_animals__animal__joint:prev": {
@@ -31,20 +39,20 @@
         "sha256": "3492e15ba08a84c08bfc2e48ff6827e9a92d198844e54d0e7a2f568a6d0469e6",
         "git_hash": null
       },
-      "content_weighted_rates": {
-        "sha256": "f75d854099f47fb75b4abc0ecb7815d768045ee58610083d9850dd22d462e0d3",
-        "git_hash": null
-      },
-      "content_weighted_rates__over_animals__animal": {
-        "sha256": "300162ecf6ccb94865fc08f72dfbf73f9e68098fc53fb6dc45b1b58b1189237c",
-        "git_hash": null
-      },
       "observed_recency_shares": {
         "sha256": "844a6086f12c6a71b8347896433aaa16ed7782157fe1aecbc2b21abfb7c626ab",
         "git_hash": null
       },
       "observed_recency_shares__over_animals__animal": {
         "sha256": "ed8590a54b5d8dd230ae15df8d26078dd370ea24fda480e311483d4673d6a0e8",
+        "git_hash": null
+      },
+      "observed_shares_by_second": {
+        "sha256": "c706b8c1f912f1ccba53c2ff811eb0e04c4dd46f4db86f2534d6ae40c5f4f99c",
+        "git_hash": null
+      },
+      "observed_shares_by_second__over_animals__animal": {
+        "sha256": "abaf0ee489ac71f9427a2591091f6eaaba24365e50b998b88b892e1b9eeef344",
         "git_hash": null
       }
     }

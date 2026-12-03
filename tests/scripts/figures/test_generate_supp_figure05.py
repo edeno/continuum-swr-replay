@@ -115,33 +115,64 @@ def _cell(fig, name):
     return cell_axes(fig, figure.SUMMARY_LAYOUT, name)
 
 
-def test_the_second_page_is_lettered_b_to_g_by_row_inside_the_limits(second_page):
+def test_the_second_page_is_lettered_b_to_i_by_row_inside_the_limits(second_page):
     letters = {
         t.get_text(): t.get_position()
         for t in second_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
     assert sorted(letters) == list("bcdefghi")
-    for row in ("cd", "fgh"):
+    # the reward panel moved to Figure 5d
+    for row in ("efg",):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "bcefi"]
-    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
+    tops = [letters[k][1] for k in "bcdehi"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 6
     check_journal_limits(second_page)
+
+
+def test_panel_i_draws_the_two_way_rates_by_reward_state(second_page, summary_tables):
+    """i (Figure 5a of the seventh draft): each kind's rate of content about
+    the current arm and the remote arms, rewarded solid, unrewarded dashed,
+    four cells close on one log y axis labeled once."""
+    import numpy as np
+
+    from tests.support._rate_series_summaries import artist
+
+    over = summary_tables["content_weighted_rates__over_animals__animal"]
+    cells = []
+    for stem, kind in (("no_swr", "No SWR"), ("swr", "SWR")):
+        for content in ("current", "remote"):
+            ax = _cell(second_page, f"weighted_{stem}_{content}")
+            cells.append(ax)
+            for state in ("rewarded", "unrewarded"):
+                rows = over[
+                    (over["kind"] == kind)
+                    & (over["axis"] == "arrival")
+                    & (over["grouping"] == "two_way")
+                    & (over["content"] == content)
+                    & (over["state"] == state)
+                    & np.isfinite(over["estimate"])
+                ].sort_values("point")
+                line = artist(ax, f"{kind}|{content}|{state}|mean")
+                np.testing.assert_allclose(line.get_ydata(), rows["estimate"])
+                assert line.get_linestyle() == ("-" if state == "rewarded" else "--")
+            assert ax.get_yscale() == "log" and ax.get_xlim() == (0, 8)
+    assert len({ax.get_ylim() for ax in cells}) == 1
+    assert cells[0].get_ylabel() == (
+        "Rate of content about the arm class\n(events per second)"
+    )
+    gaps = [
+        b.get_position().x0 - a.get_position().x1
+        for a, b in zip(cells[:-1], cells[1:], strict=True)
+    ]
+    assert max(gaps) < 0.03  # close together
 
 
 def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
     from tests.support._rate_series_summaries import (
         assert_curve,
-        assert_values,
     )
 
-    assert_values(
-        _cell(second_page, "reward_level"),
-        summary_tables,
-        "rew_at_event_times",
-        "per_raw_unit",
-        "joint",
-    )
     for kind in ("No SWR", "SWR"):
         assert_curve(
             _cell(second_page, "familiarity"),
