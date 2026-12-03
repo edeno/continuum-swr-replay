@@ -64,7 +64,12 @@ penalties per fold and model, with the full fit's choice and search). Under
 ``"held"`` the full fit has seen the held-out rows, so the stiffness is not
 held out, and with each cell's own smoothness the leak gives a positive gain
 where nothing is planted (docs/mpfc_series.md). The full-day fits are read
-only under ``"held"``.
+only under ``"held"``. An option, off by default
+(``heldout_scores(fold_starts="parent")``, :data:`FOLD_STARTS`): the fold's
+models are fitted parents first and each child's search starts from its
+parent's fit on the same fold's training rows (never a full-day fit or
+another fold's); a shared curve flat in the parent's fold fit then stays
+flat in the child's.
 
 **The score**: per cell, epoch and fold, the Poisson log likelihood of the
 cell's held-out rows with the offset (``log`` of the row's length; the full
@@ -72,7 +77,10 @@ probability, with ``-log y!``), summed, at the training fit's linear
 predictor. The predictor includes the cell's own-history columns computed
 from its OBSERVED spikes: each held-out row is predicted given the cell's real
 spikes in the 150 ms before it (rows or lead-in bins), a one-step-ahead
-prediction, not a prediction of a whole held-out visit drawn from the model. A cell is not
+prediction, not a prediction of a whole held-out visit drawn from the model.
+Each score is also split in two regions, the held-out rows in the event
+window (:func:`event_window`: within 250 ms of an event of any set) and the
+others, which add up to it. A cell is not
 scored, with the reason, where its training fit is not kept (``"training fit
 failed"``, the fitter's status, or ``mpfc_series.SEARCH_NOT_CONVERGED`` with
 the search's reason: a cell is never scored at the log penalties where a

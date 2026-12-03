@@ -478,6 +478,78 @@ reference; in short:
   leak favors the kernels and curves (measured below). The time of one fold's REML fit (10 cells, nothing
   planted, the e5 day of seed 31, fold 0, on 8 CPU cores): Q-event on B0 1.48 s from mgcv's starting values
   against 1.23 s from the full fit's; Q-event 19.8 s against 12.9 s.
+- **Where a fold's search starts** (`heldout_scores(fold_starts=...)`, `FOLD_STARTS`; the heldout stage's
+  `--fold-starts`). `"cold"`, the default: as above, each cell at its own mgcv starting values. `"parent"`, an
+  option, off by default: the fold's models are fitted parents first and each child's search starts, cell by
+  cell, at its log penalties in the fit of its parent model on the SAME fold's training rows, for the curves
+  the two share (`fit_day(parent=...)`, the chain of the fit stage: B1's parent is B0, ..., Q-kinds' is B6,
+  the joint model's is Q-kinds, a "joint without ..." model's is the joint model). Never from a full-day fit
+  or another fold's, so nothing of the held-out rows passes through it (tested: arbitrary full-day fits change
+  no score under either start). A model with no parent (B0), a model whose parent is not among the compared
+  models (with `--models` a subset; with every compared model only B0), or one whose parent's fold fit the
+  fitter refused, starts cold. Its known cost: the interleaved search does not move a curve that starts in
+  its penalty's null space, so a shared curve that is flat in the parent's fold fit stays flat in the child's;
+  the child's new terms start at their mgcv starting values and are free. Every score, gain, day gain and
+  summary row carries `fold_starts`, `heldout_gains` refuses scores of two starts, and the heldout summary
+  refuses fold pieces made with another start than its own `--fold-starts`; the settings tag (the folder) does
+  not hold it, so a run folder holds one start's fold pieces at a time.
+- **Progress.** As each model's fold fit and score finish, `heldout_scores` calls its `progress` with the
+  day, the fold, the model, its place (k of N), the seconds of the fit and of the score (the fold's first
+  model's score also builds the shared columns at the held-out rows), the cells fitted and those not
+  converged; the heldout stage prints it as one line of the worker's log as it happens (`progress_line`, for
+  example `a1/20200101 fold 0: model 9/10 joint: fit 315.5 s, score 0.5 s, 30 of 30 cells fitted, 0 not
+  converged`) and stores the records in the fold piece's provenance (`model_seconds`), from which the cost per
+  model is read afterward.
+- **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `mpfc_days.day_rows(7, n_visits=30,
+  visit_s=1.5, epochs=3, events_per_visit=4, n_cells=30)` with `every_effect` drawn, 67,500 rows, 30 cells;
+  ten compared models; one CPU process on 8 shared cores, the machine under other load, so a model's seconds
+  vary by about 30 % between runs; `.claude/research/2026-12-03-mpfc-series/cvspeed/measure.py`). Seconds of
+  the fold fit, cold and parent start (the score took 0.2 to 1.6 s a model):
+
+  | model | cold | parent | curves (cells x free blocks) | flat, cold | flat, parent | flat state differs |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | B5 (starts cold in both) | 79 | 106 | 90 | 72 | 72 | 0 |
+  | B6 | 87 | 88 | 120 | 74 | 78 | 4 |
+  | Q-event | 89 | 95 | 150 | 87 | 90 | 7 |
+  | Q-lfp | 92 | 93 | 150 | 92 | 95 | 7 |
+  | Q-control | 138 | 111 | 180 | 111 | 114 | 7 |
+  | Q-kinds | 118 | 106 | 180 | 109 | 113 | 8 |
+  | Q-lfp-only | 143 | 116 | 210 | 129 | 136 | 7 |
+  | Q-content | 183 | 117 | 240 | 147 | 150 | 7 |
+  | joint | 316 | 239 | 390 | 236 | 244 | 10 |
+  | joint without Q-content | 272 | 131 | 330 | 200 | 209 | 11 |
+  | the fold | 1521 | 1205 | | | | |
+
+  Under cold starts the joint model and the one "joint without" model took 39 % of the fold (588 of 1521 s);
+  a "joint without" model costs about as much as the joint model (272 against 316 s), so the 8 of the full
+  set (4 on each base) are a large share of a fold (on the full base about four joint fits; not measured on
+  the full set of 35 models). The parent start saved 21 % of this fold (most on the larger models: the "joint
+  without" model 131 against 272 s), within the run-to-run noise for the small ones (B5, which starts cold
+  under both, took 79 and 106 s). It left more curves flat (the known cost above): of the curves whose flat
+  state differs, 56 were flat only under the parent start and 12 only under the cold one. The comparisons'
+  cell gains moved little: per comparison, the median over the 30 cells of the absolute difference of a cell's
+  gain per held-out spike between the two starts was 0.0001 to 0.008 standard errors of the mean gain over
+  cells, the largest 0.03 to 1.1 (Q-lfp-only against Q-kinds); the means over cells differed by at most 0.05
+  standard errors. In the window regions the largest differences were up to 2.2 standard errors outside
+  the window and 8.2 for the joint model against the joint model without Q-content (one cell; that
+  comparison's outside-window gain has an SE of 0.0004). On this day 83 % of the held-out rows are in the
+  event window (4 events a visit of 1.5 s), so its two regions are less distinct than on the real days,
+  where the events are sparser. The planted-leak guard (nothing planted, 10 cells, seeds 31 to 35, Q-event
+  on B0 against B0; `test_with_nothing_planted_the_folds_own_choice_gains_nothing`) gave -0.00043 (SE
+  0.00042, 50 cells) under both starts: B0 has no smoothness, so the kernel starts at its mgcv starting
+  values under both. On the full base, where Q-event's parent B6 shares every curve (seeds 31 to 33,
+  `guard.py`), the mean gain of Q-event over B6 was -0.00127 (SE 0.00114, 30 cells) cold and -0.00126 (SE
+  0.00114) parent.
+- **What a fold computes and the score does not read.** A fold fit's final step fits each cell at the chosen
+  log penalties (needed: the score reads its coefficients) and, from that fit's `A`, the covariance, the edf
+  per block and the REML score (`responses._summarized`, no pass over the rows), then rotates the covariance
+  back (`_response_fits`) and keeps `in_null_space` and `at_boundary`. The score reads none of these. On the
+  day above they took 10.7 s (summaries, 10 calls, the first with the compilation) and 0.8 s (the rotation)
+  of the 1521 s fold, under 1 %. Neither `fit_day` nor the fitter has a way to skip them; an option
+  (`summaries=False` through `fit_day`, `select_response_penalties` and `per_response.select_per_response`'s
+  final `_fit_each`) would save about that share on the CPU; it is not built. On the card the covariance
+  array is cells x P x P (the joint model, P = 325, 166 cells: 140 MB), small beside the fit's working
+  memory.
 - **The score.** Per cell, epoch and fold: the Poisson log likelihood of the cell's held-out rows with the
   offset (with `-log y!`), summed, at the training fit's linear predictor. The predictor includes the cell's
   own-history columns computed from its observed spikes: each held-out row is predicted given the cell's real
@@ -487,6 +559,28 @@ reference; in short:
   whose smoothness search on the training rows did not converge, with the search's reason), where it has no
   spike in an epoch's training rows (no baseline there), or where the epoch is not in the training fit; a day fit
   the fitter refuses leaves that model and fold unscored for every cell. The other cells, models and folds go on.
+- **The event window** (`event_window`, the columns `..._event_window` and `..._outside_event_window`). Each
+  score is also split in two regions: the held-out rows whose center lies strictly within 250 ms (the kernels'
+  reach, `KERNEL_HALF_WIDTH_S`, the rule of `kernel_pairs`) of the start of at least one event of any set of
+  `mpfc_rows.EVENT_SETS` (their union, each set at its own start column: `E_swr@lfp` at its ripple), and the
+  other held-out rows. Per cell, epoch, fold and model the scores hold each region's rows, held-out spikes,
+  held-out seconds and log likelihood (`n_rows_event_window`, `n_spikes_event_window`,
+  `held_out_s_event_window`, `log_likelihood_event_window`, and the same `..._outside_event_window`); the two
+  add up to the totals (rows and spikes exactly, seconds and log likelihood to rounding; tested). From them
+  `heldout_gains` gives each region's gain in nats, per held-out spike in the region
+  (`gain_per_spike_event_window`, `gain_per_spike_outside_event_window`) and per second; `day_gains` the day
+  mean over the cells with a value in the region, the share above zero and the cells, beside the day's value;
+  `gain_summary` their summary over days and animals (`gain_per_spike_event_window_estimate`, `_low`, `_high`,
+  `_n_animals_positive`, `_n_units`, and outside). The present columns keep their names and values. What the
+  window is: fixed by the kernels' reach, not chosen after looking at the gains; defined from the event times,
+  which are covariates, never from the spikes; the same rows for every model and comparison of a day (a
+  model's own kernels may reach only part of it: Q-event's reach is the `E_nonlocal` events', inside the
+  window of the LFP's events too); a row counts once however many events are near. What it says: for two
+  models that differ only by event kernels, the gain in the window is the gain where a kernel can act, per
+  held-out spike there (not diluted, as the gain per spike over all rows is, by the spikes no kernel
+  reaches); the gain outside it should be near zero, a check that a kernel does not disturb the rest
+  of the model (through the shared curves' fit). It is not a test of a response at a given lag, and with
+  per-spike scaling a cell with few spikes in the window has a noisy value.
 - **The gain** (`heldout_gains`): the larger (for a rival, the first) model's held-out log likelihood less the
   other's, per cell, summed over its session-folds (one epoch, one fold) that have a gain under the shared rule:
   both models scored, the larger model's training fit has each own term (for a rival, each model each of its
@@ -582,7 +676,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent, the search (its choice, method, start, rounds and cells converged) and the device's memory limit the fitter sizes its chunks to (`device_bytes_limit`, None on a CPU; the chunk sizes it chose are not recorded: the fit does not carry them) |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
-| `heldout` | `assess_mpfc_series.py` | a day and fold; under `held` also a day and compared model the plan does not fit | a fold piece: `heldout/<settings>/<animal>__<date>__fold<k>.parquet`, `mpfc_series_comparison.heldout_scores(..., folds=[k])` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5, the number of fold pieces per day), `--block-visits` (5) and `--penalties` `reml` (the default: no full-day fit is read, each fold chooses with the plan's choice and search) or `held`; the folds are cut from the whole day with the same rotation (starting at 0 on every day) whichever fold a piece scores, so the day's fold files put together are the day's scores. Under `held` each full-day fit, whose penalties the folds hold, is the run's stored fit where the plan fits the model, else made once per day by a full-fit piece, `heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl` (the drop-one models, a model the plan leaves out; started from its parent's full-day fit when the parent is compared), which the day's fold pieces wait for; the fold piece's provenance lists those models (`fitted_here`) |
+| `heldout` | `assess_mpfc_series.py` | a day and fold; under `held` also a day and compared model the plan does not fit | a fold piece: `heldout/<settings>/<animal>__<date>__fold<k>.parquet`, `mpfc_series_comparison.heldout_scores(..., folds=[k])` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5, the number of fold pieces per day), `--block-visits` (5) and `--penalties` `reml` (the default: no full-day fit is read, each fold chooses with the plan's choice and search) or `held`, and `--fold-starts` `cold` (the default) or `parent` (this script's own option; recorded in the scores and the provenance); the folds are cut from the whole day with the same rotation (starting at 0 on every day) whichever fold a piece scores, so the day's fold files put together are the day's scores. One log line per model as its fold fit and score finish, and the per-model seconds in the provenance (`model_seconds`). Under `held` each full-day fit, whose penalties the folds hold, is the run's stored fit where the plan fits the model, else made once per day by a full-fit piece, `heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl` (the drop-one models, a model the plan leaves out; started from its parent's full-day fit when the parent is compared), which the day's fold pieces wait for; the fold piece's provenance lists those models (`fitted_here`) |
 | `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores` (the fold pieces' scores, a day's folds in fold order), `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike); a day enters with every fold piece read or not at all (with `--allow-partial`, a day with a fold piece not ok is left out whole, `partial` set, and named in the provenance's `days_left_out`) |
 | `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
 | `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |
@@ -635,8 +729,14 @@ python $L --run-dir $R --stages cohort --workers 4 --cores-per-worker 4 --go
 python $L --run-dir $R --stages fit --gpus 2 3 --workers-per-gpu 2 --go
 python $L --run-dir $R --stages read summarize checks checks_summary \
     --workers 8 --cores-per-worker 4 --go
-python $L --run-dir $R --stages heldout heldout_summary --gpus 2 3 --workers-per-gpu 2 --go
+python $L --run-dir $R --stages heldout heldout_summary --gpus 2 3 --workers-per-gpu 2 \
+    --mem-fraction 0.45 --go
 ```
+
+The held-out stage with two workers a card: `--workers-per-gpu 2 --mem-fraction 0.45` (the measured peak of one
+fold worker on an A100 was 30 GB of 80). The launcher does not pass `--fold-starts`, so its workers run the
+default cold starts; a run with parent starts calls `assess_mpfc_series.py heldout ... --fold-starts parent`
+(and `heldout_summary` with the same option) directly.
 
 The fit and held-out stages' workers take the launcher's `--device gpu --gpu <card> --mem-fraction` (and
 `--workers-per-gpu`), and each stage sets its worker's device from them (`start_stage`); the summary stages,
