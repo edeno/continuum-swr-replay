@@ -204,6 +204,7 @@ ON_THE_LENGTH_ROWS: dict[str, frozenset[str] | None] = {
             "after_rule_change",
             "value_arm",
             "uncert_arm",
+            css.LEAVING_CONTRAST,
         }
     ),
     "clock_curves": None,
@@ -911,6 +912,10 @@ def _unit_truth(
     values[cs.PREV_SELF] = dict.fromkeys(
         css.SCALES, 0.0 if VISIT_SD[context.kind] == 0 else np.nan
     )
+    # the leaving contrast: the planted leaving curve at the two times (its
+    # centering cancels), as the clock curves on the length rows
+    late, early = _leaving(np.asarray(css.LEAVING_CONTRAST_TIMES_S, dtype=float))
+    values[css.LEAVING_CONTRAST] = dict.fromkeys(css.SCALES, float(late - early))
     for estimand in css.ESTIMANDS:
         if estimand in ("role_current", "role_previous"):
             continue

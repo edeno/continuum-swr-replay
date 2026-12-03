@@ -72,6 +72,8 @@ from . import content_series as cs
 
 __all__ = [
     "ESTIMANDS",
+    "LEAVING_CONTRAST",
+    "LEAVING_CONTRAST_TIMES_S",
     "RECENCY_GRID",
     "REWARD_AT_EVENT_TIMES",
     "SCALES",
@@ -107,6 +109,13 @@ def _slope_name(column: str) -> str:
     return f"{column}:{cs.LEAF}=1"
 
 
+#: The leaving contrast (Figure 5f; the lead, 2026-12-03): the current arm's
+#: odds against another well arm in the last 0.25 s before leaving over the
+#: same odds 2 s before leaving, the two times (s before the poke-out) named
+#: here once.
+LEAVING_CONTRAST = "leaving_quarter_s_vs_2_s"
+LEAVING_CONTRAST_TIMES_S: tuple[float, float] = (0.25, 2.0)
+
 #: Each simple coefficient that is read: its estimand id -> its coefficient's
 #: name, the column it is per SD of, and the key of its term.
 ESTIMANDS: dict[str, tuple[str, str, str]] = {
@@ -116,6 +125,9 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     # read on rew:cur's scales (a 0/1 column: both the coefficient), from the
     # coefficient and the reward-effect curve (:func:`_event_time_estimands`)
     REWARD_AT_EVENT_TIMES: (cs.REW_X_CUR, cs.REW_X_CUR, cs.REWARD_EFFECT_KEY),
+    # the leaving clock's curve at two times (:func:`_leaving_contrast`): a
+    # log odds ratio, the same on both scales
+    LEAVING_CONTRAST: ("", "", cs.LEAVING_KEY),
     "value_arm": (_slope_name(cs.VALUE_ARM), cs.VALUE_ARM, cs.VALUE_KEY),
     "uncert_arm": (_slope_name(cs.UNCERT_ARM), cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
     # joint:unc-visited only: the uncertainty slope on the visited other leaf
@@ -217,6 +229,8 @@ def unit_estimands(
         raise ValueError(f"model {fit.model} has no coefficient of {key}")
     if estimand == REWARD_AT_EVENT_TIMES:
         return _event_time_estimands(fit, scale, cohort)
+    if estimand == LEAVING_CONTRAST:
+        return _leaving_contrast(fit, scale)
     rows = []
     for record in fit.records:
         design = fit.design_of(record)
@@ -260,6 +274,53 @@ def unit_estimands(
                 "se": float(np.sqrt(variance)),
                 "why_no_value": why,
                 "copies_left_out": len(left),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _leaving_contrast(fit: cs.ContentSeriesFit, scale: str) -> pd.DataFrame:
+    """:func:`unit_estimands` of :data:`LEAVING_CONTRAST` in each unit: the
+    current arm's leaving curve at the first time of
+    :data:`LEAVING_CONTRAST_TIMES_S` less the curve at the second (the rows of
+    :func:`current_arm_clock_rows`: the level and every other term cancel),
+    the log odds ratio of the current arm against another well arm 0.25 s
+    before leaving over 2 s before, with its variance from the fit's
+    covariance; the same on both scales."""
+    rows = []
+    times = np.asarray(LEAVING_CONTRAST_TIMES_S, dtype=float)
+    term = sr.curve_name(cs.TERMS, cs.LEAVING_KEY)
+    for record in fit.records:
+        design = fit.design_of(record)
+        estimate = variance = np.nan
+        if design is None or not record.kept:
+            why = sf.fit_not_kept(record)
+        elif term not in design.by_name:
+            why = sf.term_left_out(record, cs.LEAVING_KEY, term)
+        else:
+            late, early = current_arm_clock_rows(
+                design, cs.LEAVING, times, fit.settings
+            )
+            value = evaluate_contrast(
+                design.contrast_on(late - early, record.coef_names, record.left_out),
+                np.asarray(record.coef, dtype=float),
+                np.asarray(record.vcov, dtype=float),
+            )
+            estimate, variance = value.estimate, value.variance
+            why = "" if np.isfinite(estimate) else sf.no_value(sf.VALUE_NOT_FINITE)
+        rows.append(
+            {
+                **sf.unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": sr.settings_id(fit.settings),
+                "estimand_id": LEAVING_CONTRAST,
+                "scale": scale,
+                "estimate": estimate,
+                "variance": variance,
+                "se": float(np.sqrt(variance)),
+                "why_no_value": why,
+                "copies_left_out": 0,
             }
         )
     return pd.DataFrame(rows)
