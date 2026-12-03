@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "671e5ea18c0e",
+  "git_commit": "ee0acda9008b-dirty",
   "rate_series_run": "real-draft4__response-real",
   "stretch": {
     "animal": "chimi",
