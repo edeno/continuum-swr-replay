@@ -52,6 +52,7 @@ __all__ = [
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
     "draw_content_rates",
+    "draw_kinds_over_cells",
     "heldout_dir",
     "not_visited_recently",
     "read_heldout",
@@ -510,3 +511,55 @@ def not_visited_recently(summary: pd.DataFrame) -> str | None:
     it, else None (a run made before the group was stored)."""
     name = NOT_VISITED_RECENTLY[1]
     return name if (summary["comparison"] == name).any() else None
+
+
+def draw_kinds_over_cells(
+    ax: Axes,
+    animals: pd.DataFrame,
+    summary: pd.DataFrame,
+    value: str,
+    mean: str,
+    name: str,
+) -> None:
+    """Each kind's stored value by cell, the two kinds overlaid in their
+    colors: a thin line per animal over the drawn cells (a gap where it has
+    no value) and the mean over the animals thick, at the cells with a
+    finite point and mean (the open cell is not drawn).
+
+    Parameters
+    ----------
+    ax : Axes
+    animals, summary : pd.DataFrame
+        A table of one row per animal, kind and cell (``value``), and its
+        summary over the animals (``mean``), both with ``kind``, ``cell``
+        and ``point``.
+    value, mean : str
+    name : str
+        The table's name, for errors.
+
+    Raises
+    ------
+    ValueError
+        If a kind has no cell with a mean.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<animal>"`` and ``"<kind>|mean"``.
+    """
+    for kind, color in KINDS.items():
+        over = summary[
+            (summary["kind"] == kind)
+            & np.isfinite(summary["point"].to_numpy(dtype=float))
+            & np.isfinite(summary[mean].to_numpy(dtype=float))
+        ].sort_values("point")
+        if over.empty:
+            raise ValueError(f"No cell of {name} has a mean ({kind}).")
+        for animal, rows in animals[animals["kind"] == kind].groupby("animal"):
+            rows = over[["cell", "point"]].merge(
+                rows[["cell", value]], on="cell", how="left"
+            )
+            ax.plot(
+                rows["point"], rows[value], color=color, lw=ANIMAL_LW,
+                alpha=ANIMAL_ALPHA, gid=f"{kind}|{animal}",
+            )  # fmt: skip
+        ax.plot(over["point"], over[mean], color=color, lw=MEAN_LW, gid=f"{kind}|mean")

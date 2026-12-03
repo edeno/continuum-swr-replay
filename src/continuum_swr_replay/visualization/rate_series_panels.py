@@ -887,6 +887,7 @@ def grid_figure(
     row_gap: float = ROW_GAP,
     column_gaps: Mapping[int, float] | None = None,
     joined: Sequence[Sequence[str]] = (),
+    cell_widths: Mapping[int, Sequence[float]] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -909,6 +910,9 @@ def grid_figure(
         The cells that make one lettered panel (as ``letter_panels``
         takes them): neighbors of one group sit :data:`JOINED_GAP` apart,
         the row's gap separating the panels.
+    cell_widths : mapping of int to sequence of float, optional
+        A row's cells' relative widths, by the row's index (1 each by
+        default); the gaps stay shares of the mean cell width.
 
     Returns
     -------
@@ -938,7 +942,8 @@ def grid_figure(
     axes = {}
     for r, row in enumerate(layout):
         gap = (column_gaps or {}).get(r, COLUMN_GAP)
-        if not any(panel in group for panel in row):
+        widths = list((cell_widths or {}).get(r, [1.0] * len(row)))
+        if not any(panel in group for panel in row) and r not in (cell_widths or {}):
             cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
             places = list(range(len(row)))
         else:
@@ -947,9 +952,9 @@ def grid_figure(
                 JOINED_GAP if left in group and group[left] == group.get(right) else gap
                 for left, right in zip(row[:-1], row[1:], strict=True)
             ]
-            ratios = [1.0]
-            for spacer in spacers:
-                ratios += [spacer, 1.0]
+            ratios = [widths[0]]
+            for spacer, width in zip(spacers, widths[1:], strict=True):
+                ratios += [spacer, width]
             cells = grid[2 * r].subgridspec(
                 1, len(ratios), wspace=0, width_ratios=ratios
             )
