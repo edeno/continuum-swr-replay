@@ -590,6 +590,114 @@ def test_a_response_on_the_no_swr_events_alone_gives_q_control_a_gain_over_q_lfp
     )
 
 
+#: Each SWR event's ripple lead over its start (s), drawn per event: the
+#: timing comparison (Q-kinds against Q-lfp-start) reads something only when
+#: the lead varies from event to event (a constant lead shifts the kernel).
+_JITTER = (-0.04, 0.08)
+_TIMING = "Q-kinds on B0 against Q-lfp-start on B0"
+_HEADLINE_B6 = "Q-event against Q-lfp"
+
+
+def test_a_jittered_ripple_lead_moves_only_the_ripples():
+    """``mpfc_days.day_rows(ripple_lead_s=(low, high))`` draws each SWR
+    event's ripple lead from a stream of its own: the rows, the non-local
+    events and the LFP-only ripples are those of the constant day (whose
+    default is the 20 ms of the earlier days), and only the SWR events'
+    ripples move, by a lead within the range."""
+    plain = md.day_rows(31, n_visits=6, visit_s=1.5, events_per_visit=4)
+    same = md.day_rows(
+        31, n_visits=6, visit_s=1.5, events_per_visit=4, ripple_lead_s=0.02
+    )
+    moved = md.day_rows(
+        31, n_visits=6, visit_s=1.5, events_per_visit=4, ripple_lead_s=_JITTER
+    )
+    for name in plain.events:
+        pd.testing.assert_frame_equal(plain.events[name], same.events[name])
+    pd.testing.assert_frame_equal(plain.rows, moved.rows)
+    keep = [c for c in plain.events["E_swr"] if c != "lfp_start_s"]
+    pd.testing.assert_frame_equal(
+        plain.events["E_swr"][keep], moved.events["E_swr"][keep]
+    )
+    pd.testing.assert_frame_equal(
+        plain.events["E_lfp_only"], moved.events["E_lfp_only"]
+    )
+    swr = moved.events["E_swr"]
+    lead = (swr["event_start_s"] - swr["lfp_start_s"]).to_numpy()
+    assert lead.min() >= _JITTER[0] - 1e-9 and lead.max() <= _JITTER[1] + 1e-9
+    assert np.ptp(lead) > 0.05
+    ripples = moved.events["E_lfp"].merge(
+        swr[["epoch", "lfp_start_s"]],
+        left_on=["epoch", "event_start_s"],
+        right_on=["epoch", "lfp_start_s"],
+    )
+    assert len(ripples) == len(swr)
+    np.testing.assert_allclose(
+        ripples["event_end_s"] - ripples["event_start_s"], 0.08, atol=1e-9
+    )
+
+
+def _jittered_gains(scenario: str, seed: int, names: list[str]):
+    day = md.day_rows(
+        seed,
+        n_visits=40,
+        visit_s=1.5,
+        events_per_visit=4,
+        n_cells=6,
+        ripple_lead_s=_JITTER,
+    )
+    drawn = sim.draw_response(day, scenario, seed=seed, nuisance=_NUISANCE)
+    comparisons = [c for c in mc.COMPARISONS if c.name in names]
+    scores = mc.heldout_scores(drawn.day, mc.models_of(comparisons))
+    return mc.heldout_gains(scores, comparisons), drawn
+
+
+@pytest.mark.slow
+def test_with_jittered_ripples_a_response_on_the_lfps_swrs_favors_q_lfp_start():
+    """The assessment review's F3: with every ripple 20 ms before its event the
+    timing comparison read about 0 under both truths. With each ripple's lead
+    drawn over -40 to +80 ms (seed 31, every cell responding, B0; simulation
+    numbers): the gain of Q-kinds over Q-lfp-start per held-out spike, day
+    mean -0.040, 1 of 6 cells above 0 (-0.0005 with the constant lead)."""
+    gains, drawn = _jittered_gains("lfp_truth", 31, [_TIMING])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert table.loc[responding, _TIMING].mean() < 0
+    assert (
+        mc.day_gains(gains).set_index("comparison").loc[_TIMING, "gain_per_spike"] < 0
+    )
+
+
+@pytest.mark.slow
+def test_with_jittered_ripples_a_response_on_the_nonlocal_events_favors_q_kinds():
+    """The mirror (seed 31, as above): the gain of Q-kinds over Q-lfp-start,
+    day mean +0.010, 4 of 6 cells above 0 (+0.0001 with the constant lead)."""
+    gains, drawn = _jittered_gains("nonlocal_truth", 31, [_TIMING])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert table.loc[responding, _TIMING].mean() > 0
+    assert (
+        mc.day_gains(gains).set_index("comparison").loc[_TIMING, "gain_per_spike"] > 0
+    )
+
+
+@pytest.mark.slow
+def test_on_the_full_base_a_response_on_the_nonlocal_events_favors_q_event():
+    """The headline rival on the full base B6 (the other direction tests are
+    on B0; seed 31, every cell responding): the gain of Q-event over Q-lfp,
+    day mean +0.047, 6 of 6 cells above 0 (simulation numbers)."""
+    gains, drawn = _gains("nonlocal_truth", 31, [_HEADLINE_B6])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert table.loc[responding, _HEADLINE_B6].mean() > 0
+    assert (
+        mc.day_gains(gains).set_index("comparison").loc[_HEADLINE_B6, "gain_per_spike"]
+        > 0
+    )
+
+
 #: The minority case: 10 cells, each responding with probability 0.3 (median
 #: size 1), each cell its own smoothness.
 _MINORITY = sim.Nuisance(response_median=1.0, share_responding=0.3)

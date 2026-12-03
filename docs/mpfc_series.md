@@ -444,6 +444,18 @@ seeds 31 to 35; mean gain per held-out spike over the cells of the five days, it
 | `lfp_truth`, Q-event against Q-lfp | -0.125 (0.066, 15; 14 < 0) | -0.0004 (0.0008, 35) | -0.125 (0.068, 15) | +0.0020 (0.0015, 35) |
 | `noswr_only`, Q-control against Q-lfp | +0.032 (0.011, 11; all > 0) | +0.0015 (0.0007, 39) | +0.027 (0.010, 11) | -0.0007 (0.0005, 39) |
 
+The timing source (Q-kinds against Q-lfp-start) reads something only when the lead of a ripple over its
+event varies from event to event: with the synthetic days' constant 20 ms the gain was within +/-0.0005 under
+both truths. With each SWR event's ripple lead drawn uniform over -40 to +80 ms
+(`mpfc_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
+numbers, `.claude/research/2026-12-02-mpfc-series/fix-family/timing_directions.py`), the day mean gain of
+Q-kinds over Q-lfp-start per held-out spike was -0.040 and -0.081 under `lfp_truth` (seeds 31 and 32; 1 of 6
+cells above 0 on each) and +0.010 and +0.002 under `nonlocal_truth` (4 of 6 cells above 0 on each); the
+headline rival on the full base B6 (constant lead), Q-event against Q-lfp, +0.047 and +0.011 under
+`nonlocal_truth` (6 and 5 of 6 cells above 0) and -0.116 and -0.170 under `lfp_truth` (0 of 6). The tests
+`test_with_jittered_ripples_*` and `test_on_the_full_base_*` check these directions on seed 31. The real
+spread of a ripple's lead over its event is not measured yet.
+
 Every direction holds for the responders under both choices. With nothing planted, each cell's own choice
 leaves a small positive mean gain over the cells (+0.0006 nats per spike; on 2 of the 5 days above twice its
 SE over the day's 10 cells), where the pooled choice, which shrinks every kernel flat, leaves +0.0002. The
