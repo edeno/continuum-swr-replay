@@ -12,12 +12,20 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 - ``cohort``: one recording day (``Piece("cohort", animal, fit_by=date)``);
 - ``fit``: one day and model (``Piece("fit", animal, model=model,
   fit_by=date)``), ordered by the model's depth in the plan's parent chain,
-  then the day, then the table's order, so that a model's piece is taken after
-  its parent's of the same day, and a worker that takes the pieces in turn
-  makes each day ready once per depth (:func:`prepared_day`);
+  then the day, then the table's order, so that a model's piece comes after
+  its parent's of the same day; a piece depends on its parent's
+  (:func:`depends_on`), and a worker takes next a free piece of the day it
+  holds (the entry's ``affinity``), so that one worker makes each day ready
+  once (:func:`prepared_day`);
 - ``read``: one day and model;
 - ``summarize``: the run;
-- ``heldout``: one day (the held-out scores of every compared model);
+- ``heldout``: one day and fold (``Piece("heldout", animal, fit_by=date,
+  fold=k)``, the held-out scores of every compared model in fold ``k``, the
+  number of folds read from the settings tag); under ``"held"`` penalties
+  also, first, one day and compared model that the plan does not fit
+  (``Piece("heldout", animal, model=model, fit_by=date)``: the model's
+  full-day fit, :func:`heldout_full_models`), which the day's fold pieces
+  depend on;
 - ``heldout_summary``: the run;
 - ``checks``: one day and checked model (the family's ``check_models`` among
   the plan's models);
@@ -27,7 +35,6 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 from __future__ import annotations
 
 import functools
-import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -36,19 +43,13 @@ from pathlib import Path
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
+    mpfc_series_comparison as cmp,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from scripts.replay_models.rate import _rate_series_run as rs
 
 #: The family's name, the plan's ``family``.
 NAME = "mpfc"
-
-
-def all_models() -> dict[str, ms.MpfcModel]:
-    """Every model a plan can name: ``mpfc_series.MODELS`` and ``VARIANTS``,
-    in the table's order (a parent before its children)."""
-    return {**ms.MODELS, **ms.VARIANTS}
 
 
 # --- The days and pieces -------------------------------------------------------------
@@ -73,18 +74,79 @@ def planned_parent(plan: rs.Plan, model: str) -> str | None:
     return parent if parent in plan.models else None
 
 
+def heldout_full_models(plan: rs.Plan, tag: str) -> list[str]:
+    """The compared models of a held-out settings tag whose full-day fits a
+    ``heldout`` piece of its own makes: under ``"held"`` penalties, those the
+    plan does not fit (the drop-one models, a model the plan leaves out), in
+    the order of the compared models (a parent before its children); under
+    ``"reml"`` none (a fold's fit reads no full-day fit)."""
+    if rs.tag_penalties(tag) == "reml":
+        return []
+    return [m for m in rs.tag_models(NAME, tag) if m not in plan.models]
+
+
+def heldout_full_parent(plan: rs.Plan, model: str, tag: str) -> str | None:
+    """The model whose full-day fit a full-fit piece of ``model`` starts its
+    search from: its parent when the parent is among the tag's models (the
+    plan's stored fit, or the parent's own full-fit piece), else None."""
+    parent = cmp.model_named(model).parent
+    return parent if parent in rs.tag_models(NAME, tag) else None
+
+
+def depends_on(plan: rs.Plan, piece: rs.Piece, tag: str = "") -> list[rs.Piece]:
+    """The pieces a piece waits for (``Family.depends_on``): a ``fit``
+    piece, its parent model's fit piece of the same day when the plan fits
+    the parent (:func:`planned_parent`); a ``heldout`` fold piece, the
+    full-fit pieces of its day (:func:`heldout_full_models`; none under
+    ``"reml"``); a ``heldout`` full-fit piece, its parent's full-fit piece of
+    the same day when that is one (:func:`heldout_full_parent`); any other
+    piece, none. The shared worker loop (``_rate_series_run.run_stage``) runs
+    the piece only when those are ``ok``: it waits while one is still to run
+    or runs in a live worker, and fails the piece, naming the one it waits
+    for, when that failed, has not run or its worker is gone."""
+    if piece.stage == "fit":
+        parent = planned_parent(plan, piece.model)
+        if parent is not None:
+            return [rs.Piece("fit", piece.animal, model=parent, fit_by=piece.fit_by)]
+    if piece.stage == "heldout" and piece.fold is not None:
+        return [
+            rs.Piece("heldout", piece.animal, model=m, fit_by=piece.fit_by)
+            for m in heldout_full_models(plan, tag)
+        ]
+    if piece.stage == "heldout":
+        parent = heldout_full_parent(plan, piece.model, tag)
+        if parent is not None and parent not in plan.models:
+            return [
+                rs.Piece("heldout", piece.animal, model=parent, fit_by=piece.fit_by)
+            ]
+    return []
+
+
 def _depth(plan: rs.Plan, model: str) -> int:
     parent = planned_parent(plan, model)
     return 0 if parent is None else 1 + _depth(plan, parent)
 
 
-def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
-    """The pieces of a stage of an mPFC run (module docstring)."""
+def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[rs.Piece]:
+    """The pieces of a stage of an mPFC run (module docstring); ``tag``, the
+    held-out settings, sets the ``heldout`` stage's folds and full-fit
+    pieces."""
     if stage in ("summarize", "heldout_summary", "checks_summary"):
         return [rs.Piece(stage)]
-    if stage in ("cohort", "heldout"):
+    if stage == "cohort":
         return [rs.Piece(stage, a, fit_by=d) for a, d in days(plan)]
-    order = list(all_models())
+    if stage == "heldout":
+        full = [
+            rs.Piece(stage, a, model=m, fit_by=d)
+            for a, d in days(plan)
+            for m in heldout_full_models(plan, tag)
+        ]
+        return full + [
+            rs.Piece(stage, a, fit_by=d, fold=k)
+            for a, d in days(plan)
+            for k in range(rs.tag_folds(tag))
+        ]
+    order = list(ms.ALL_MODELS)
     models = sorted(plan.models, key=order.index)
     if stage == "fit":
         depths = sorted({_depth(plan, m) for m in models})
@@ -121,14 +183,25 @@ TRUTH_PARTS: dict[str, str] = {
 }
 
 
+def truth_files(piece: rs.Piece) -> list[Path]:
+    """The planted truth of a piece's day, relative to the run folder
+    (``Family.truth_files``, the provenance's ``truth``): its ``readings``,
+    ``cells`` and ``population`` tables,
+    ``truth/<animal>__<session_date>{,.cells,.population}.parquet``; a piece
+    of the whole run names the pattern."""
+    animal = "<animal>" if piece.animal is None else rs.safe(piece.animal)
+    date = piece.fit_by or "<session_date>"
+    return [
+        Path("truth") / f"{animal}__{date}{suffix}.parquet"
+        for suffix in TRUTH_PARTS.values()
+    ]
+
+
 def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") -> Path:
     """A simulated day's planted truth (``mpfc_series_simulation.truth_table``):
-    its ``readings``, ``cells`` or ``population`` table."""
-    return (
-        Path(run_dir)
-        / "truth"
-        / f"{rs.safe(animal)}__{date}{TRUTH_PARTS[part]}.parquet"
-    )
+    its ``readings``, ``cells`` or ``population`` table (:func:`truth_files`)."""
+    files = truth_files(rs.Piece("cohort", animal, fit_by=date))
+    return Path(run_dir) / files[list(TRUTH_PARTS).index(part)]
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
@@ -136,23 +209,11 @@ def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
     return Path(run_dir) / "fits" / f"{rs.safe(animal)}__{date}__{rs.safe(model)}.pkl"
 
 
-def provenance(plan: rs.Plan, piece: rs.Piece, output: Path, extra=None) -> None:
-    """The shared runner's sidecar and record of an output
-    (``_rate_series_run.provenance``), with the truth's files named as this
-    family stores them (per day)."""
-    extra = dict(extra or {})
-    response = plan.parsed_response
-    if response.simulated:
-        import dataclasses
-
-        extra["simulated"] = {
-            "scenario": response.scenario,
-            "seed": response.seed,
-            **dataclasses.asdict(sim.SCENARIOS[response.scenario]),
-            "truth": "truth/<animal>__<session_date>{,.cells,.population}.parquet",
-            "drawn_by": rs.FAMILIES[NAME].drawn_by,
-        }
-    rs.provenance(plan, piece, output, extra)
+def heldout_full_fit_path(run_dir: Path, tag: str, piece: rs.Piece) -> Path:
+    """Where a ``heldout`` full-fit piece stores its day fit:
+    ``heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl``."""
+    name = f"{rs.safe(piece.animal)}__{piece.fit_by}__{rs.safe(piece.model)}.pkl"
+    return Path(run_dir) / "heldout" / tag / "full_fits" / name
 
 
 # --- The prepared day a worker keeps ------------------------------------------------
@@ -172,45 +233,6 @@ def prepared_day(path: Path) -> ms.PreparedDay:
         _PREPARED.clear()
         _PREPARED[key] = ms.prepare_day(pd.read_pickle(path)["day"])
     return _PREPARED[key]
-
-
-# --- A running parent ---------------------------------------------------------------------
-
-#: Seconds between two looks at a parent fit piece that another worker runs.
-PARENT_POLL_S = 5.0
-
-
-def _claim_alive(claim: Path) -> bool:
-    """Whether a claim's process may still run: True for a claim of another
-    host (which cannot be checked from here) or of a live process here."""
-    try:
-        parts = claim.read_text().split()
-    except FileNotFoundError:
-        return False
-    if len(parts) != 2 or not parts[1].isdigit():
-        return False
-    return parts[0] != os.uname().nodename or rs._process_alive(int(parts[1]))
-
-
-def wait_while_running(
-    run_dir: Path, source: rs.Piece, poll_s: float = PARENT_POLL_S
-) -> None:
-    """Wait while another worker runs ``source`` (its status ``running`` and
-    its claim's process alive); return as soon as it is not running, whatever
-    its status (the caller's ``require_source`` then refuses one that is not
-    ``ok``)."""
-    import json
-
-    status_file = rs.status_path(run_dir, source)
-    while True:
-        if not status_file.exists():
-            return
-        status = json.loads(status_file.read_text())
-        if status.get("status") != "running":
-            return
-        if not _claim_alive(rs.claim_path(run_dir, source)):
-            return
-        time.sleep(poll_s)
 
 
 # --- The real inputs -----------------------------------------------------------------------
@@ -489,24 +511,25 @@ def inputs() -> Inputs:
 __all__ = [
     "Inputs",
     "NAME",
-    "PARENT_POLL_S",
     "TRUTH_PARTS",
-    "all_models",
     "cohort_path",
     "day_keys",
     "days",
+    "depends_on",
     "fit_path",
+    "heldout_full_fit_path",
+    "heldout_full_models",
+    "heldout_full_parent",
     "inputs",
     "load_inputs",
     "pieces",
     "planned_parent",
     "prepared_day",
-    "provenance",
     "real_day_rows",
     "fit_settings",
     "source_record",
+    "truth_files",
     "truth_path",
-    "wait_while_running",
 ]
 
 

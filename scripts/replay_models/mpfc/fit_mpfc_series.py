@@ -40,9 +40,11 @@ Commands:
   response, ``n_at_max_count``.
 - ``fit``: per day and model, ``mpfc_series.fit_day`` over the day's cells,
   the search started from the parent model's stored fit of the same day when
-  the plan fits the parent, with the plan's choice and search (a variant's parent is in its own chain: ``Q-kinds
-  on B0`` after ``B0``); a parent piece another worker runs is waited for,
-  and one that is not ``ok`` fails the piece. Stored as
+  the plan fits the parent, with the plan's choice and search (a variant's
+  parent is in its own chain: ``Q-kinds on B0`` after ``B0``). The piece
+  depends on the parent's fit piece (``_mpfc_run.depends_on``): the shared
+  worker loop waits while another worker runs the parent, and fails the
+  piece, naming the parent, when the parent is not ``ok``. Stored as
   ``fits/<animal>__<date>__<model>.pkl`` (``mpfc_series_io.save_day_fit``:
   the fit without its shared design matrix) and its records as JSON lines
   beside it (without the covariance); the provenance records the parent,
@@ -143,7 +145,7 @@ def plan_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--models",
         nargs="+",
-        default=list(mrun.all_models()),
+        default=list(ms.ALL_MODELS),
         help="Models of MODELS and VARIANTS (default: all).",
     )
     cells = parser.add_mutually_exclusive_group()
@@ -233,7 +235,7 @@ def make_plan(argv: Sequence[str]) -> Path:
     """Write an mPFC series run's plan; returns the run folder."""
     args = plan_parser().parse_args(argv)
     rs.require_response_allowed(args.response, args.allow_real_response)
-    table = mrun.all_models()
+    table = ms.ALL_MODELS
     unknown = sorted(set(args.models) - set(table))
     if unknown:
         raise SystemExit(f"models not in the mPFC series' table: {unknown}")
@@ -336,7 +338,7 @@ def cell_choice(plan: rs.Plan, day, nwb: str) -> mio.CellChoice:
     return mio.choose_cells(day, n, seed=settings["cells_seed"])
 
 
-def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
+def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     """One day's rows, cells, counts and event sets (module docstring)."""
     inputs = mrun.inputs()
     all_keys = [tuple(k) for keys in plan.sessions.values() for k in keys]
@@ -375,13 +377,13 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         for part in mrun.TRUTH_PARTS:
             path = mrun.truth_path(run_dir, piece.animal, piece.fit_by, part)
             rs.write_parquet(path, getattr(truth, part), plan)
-            mrun.provenance(plan, piece, path)
+            rs.provenance(plan, piece, path)
             outputs.append(path)
     path = mrun.cohort_path(run_dir, piece.animal, piece.fit_by)
     clock = time.perf_counter()
     rs.write_pickle(path, {"day": day, **stored})
     seconds["write"] = time.perf_counter() - clock
-    mrun.provenance(
+    rs.provenance(
         plan,
         piece,
         path,
@@ -411,12 +413,11 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
     parent_name = mrun.planned_parent(plan, piece.model)
     parent, parent_path = None, None
     if parent_name is not None:
+        # the worker loop ran this piece only after its parent's was ok
+        # (_mpfc_run.depends_on)
         source = rs.Piece("fit", piece.animal, model=parent_name, fit_by=piece.fit_by)
-        mrun.wait_while_running(run_dir, source)
         parent_path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
-        rs.require_source(
-            run_dir, source, parent_path, started=datetime.now(UTC).isoformat()
-        )
+        rs.require_source(run_dir, source, parent_path)
         parent = mio.load_day_fit(parent_path)
     prepared = mrun.prepared_day(cohort)
     clock = time.perf_counter()
@@ -424,7 +425,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
     seconds = time.perf_counter() - clock
     path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
     mio.save_day_fit(fit, path)
-    mrun.provenance(
+    rs.provenance(
         plan,
         piece,
         path,
@@ -455,39 +456,15 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
     return [path]
 
 
-WORK = {"cohort": cohort_piece, "fit": fit_piece}
-
-
 def main(argv: Sequence[str] | None = None) -> None:
-    argv = sys.argv[1:] if argv is None else list(argv)
-    if argv and argv[0] == "plan":
-        make_plan(argv)
-        return
-    if rs.run_admin(argv):
-        return
-    parser = rs.stage_parser(__doc__.splitlines()[0], STAGES)
-    parser.add_argument(
-        "--collinearity",
-        choices=("measure", "skip"),
-        default="measure",
-        help="Not read by this family (its records hold no collinearity); taken "
-        "for the shared launcher, which passes it to every fit stage.",
+    rs.stage_main(
+        argv,
+        FAMILY,
+        STAGES,
+        {"cohort": cohort_piece, "fit": fit_piece},
+        description=__doc__.splitlines()[0],
+        make_plan=make_plan,
     )
-    args = parser.parse_args(argv)
-    rs.start_stage(args, FAMILY)
-    if args.stage == "cohort":
-        work = partial(cohort_piece, run_dir=args.run_dir)
-    else:
-        work = partial(fit_piece, run_dir=args.run_dir, args=args)
-    counts = rs.run_stage(
-        args.run_dir,
-        args.stage,
-        work,
-        only=args.piece,
-        overwrite=args.overwrite,
-        overwrite_before=args.overwrite_before,
-    )
-    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":

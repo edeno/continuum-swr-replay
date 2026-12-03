@@ -628,11 +628,11 @@ def _mpfc_load_fit(path: Path) -> object:
 
 
 def _mpfc_pieces(plan: Plan, stage: str, tag: str = "") -> list[Piece]:
-    # a piece of the mPFC series is a recording day (and a model), the same
-    # for every setting of a stage: the tag is not read
+    # a piece of the mPFC series is a recording day (and a model, or a fold of
+    # the held-out comparison, whose folds and full-fit pieces the tag sets)
     from scripts.replay_models.mpfc import _mpfc_run
 
-    return _mpfc_run.pieces(plan, stage)
+    return _mpfc_run.pieces(plan, stage, tag)
 
 
 def _content_scenarios() -> Mapping:
@@ -803,6 +803,12 @@ FAMILIES: dict[str, Family] = {
         # holds every cell of the day), on this runner's pieces, claims,
         # status and provenance
         pieces=_mpfc_pieces,
+        # a child model's fit piece waits for its parent's of the same day
+        depends_on=lazy("scripts.replay_models.mpfc._mpfc_run", "depends_on"),
+        # the three truth files of the piece's day
+        truth_files=lazy("scripts.replay_models.mpfc._mpfc_run", "truth_files"),
+        # a worker keeps the last day it made ready (_mpfc_run.prepared_day)
+        affinity=lambda piece: (piece.animal, piece.fit_by),
         scripts=stage_scripts("mpfc", "mpfc"),
         compared_models=lazy(
             "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison",

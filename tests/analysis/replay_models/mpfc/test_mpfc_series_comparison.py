@@ -446,6 +446,37 @@ def test_a_folds_reml_fit_takes_nothing_from_the_full_day_fit():
     assert alone["scored"].all()
 
 
+@pytest.mark.parametrize("penalties", ["reml", "held"])
+def test_the_folds_scored_apart_put_together_are_the_whole_days_scores(
+    small_day, penalties
+):
+    """A fold is cut from the whole day with the same rotation whichever
+    folds are scored: the folds scored one at a time, put together in fold
+    order, are the scores of every fold at once."""
+    heldout = sc.HeldoutSettings(penalties=penalties)
+    models = ["B0", "Q-event on B0"]
+    prepared = ms.prepare_day(small_day)
+    full = {"B0": ms.fit_day("B0", prepared)}
+    full["Q-event on B0"] = ms.fit_day("Q-event on B0", prepared, parent=full["B0"])
+
+    def scores(folds=None):
+        return mc.heldout_scores(
+            small_day, models, heldout=heldout, full_fits=full, offset=1, folds=folds
+        )
+
+    whole = scores()
+    parts = [scores([k]) for k in range(heldout.n_folds)]
+    for k, part in enumerate(parts):
+        assert set(part["fold"]) == {k}
+    pd.testing.assert_frame_equal(pd.concat(parts, ignore_index=True), whole)
+    # several folds: their rows of the whole call, in its order
+    pd.testing.assert_frame_equal(
+        scores([3, 1]), whole[whole["fold"].isin([1, 3])].reset_index(drop=True)
+    )
+    with pytest.raises(ValueError, match="fold"):
+        scores([heldout.n_folds])
+
+
 # --- Settings ---------------------------------------------------------------------------------
 
 
