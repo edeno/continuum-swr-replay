@@ -70,7 +70,9 @@ def draw_density(
         lengths = block.groupby("row_bin")["mean_length_s"].first()
         n_visits = int(block.groupby("row_bin")["n_visits"].first().sum())
         images.append(image.to_numpy())
-        edge_x += list(np.minimum(lengths.to_numpy(), end)) + [np.nan]
+        # the edge only where it lies inside the window
+        inside = lengths.to_numpy() < end
+        edge_x += list(np.where(inside, lengths.to_numpy(), np.nan)) + [np.nan]
         edge_y += list(y + np.arange(len(lengths)) + 0.5) + [np.nan]
         names.append((y, y + len(lengths), f"{name}\n({n_visits:,} visits)"))
         y += len(lengths)

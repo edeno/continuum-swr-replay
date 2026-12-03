@@ -888,6 +888,8 @@ def grid_figure(
     column_gaps: Mapping[int, float] | None = None,
     joined: Sequence[Sequence[str]] = (),
     cell_widths: Mapping[int, Sequence[float]] | None = None,
+    row_gaps: Mapping[int, float] | None = None,
+    pair_gaps: Mapping[tuple[str, str], float] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -913,6 +915,12 @@ def grid_figure(
     cell_widths : mapping of int to sequence of float, optional
         A row's cells' relative widths, by the row's index (1 each by
         default); the gaps stay shares of the mean cell width.
+    row_gaps : mapping of int to float, optional
+        The gap (in) after a row, by the row's index, in place of
+        ``row_gap`` (a row whose titles rise above its axes needs more).
+    pair_gaps : mapping of (str, str) to float, optional
+        The gap between two neighboring cells, by their names (a share of a
+        cell's width), in place of the row's or the joined gap.
 
     Returns
     -------
@@ -921,7 +929,7 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    gaps = [row_gap] * (n_rows - 1)
+    gaps = [(row_gaps or {}).get(r, row_gap) for r in range(n_rows - 1)]
     height = above + TOP + n_rows * axes_height + sum(gaps) + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     # the rows and, between them, spacer rows of each gap's height
@@ -943,13 +951,25 @@ def grid_figure(
     for r, row in enumerate(layout):
         gap = (column_gaps or {}).get(r, COLUMN_GAP)
         widths = list((cell_widths or {}).get(r, [1.0] * len(row)))
-        if not any(panel in group for panel in row) and r not in (cell_widths or {}):
+        named = any(
+            (a, b) in (pair_gaps or {}) for a, b in zip(row[:-1], row[1:], strict=True)
+        )
+        if (
+            not any(panel in group for panel in row)
+            and r not in (cell_widths or {})
+            and not named
+        ):
             cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
             places = list(range(len(row)))
         else:
             # each cell a column, a spacer column between neighbors
             spacers = [
-                JOINED_GAP if left in group and group[left] == group.get(right) else gap
+                (pair_gaps or {}).get(
+                    (left, right),
+                    JOINED_GAP
+                    if left in group and group[left] == group.get(right)
+                    else gap,
+                )
                 for left, right in zip(row[:-1], row[1:], strict=True)
             ]
             ratios = [widths[0]]
