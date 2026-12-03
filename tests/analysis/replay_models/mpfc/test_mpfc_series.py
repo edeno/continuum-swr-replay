@@ -121,11 +121,15 @@ def test_each_models_design_has_exactly_its_terms_columns(prepared, name):
             design.term_columns[ms.OWN_KEY],
             np.arange(design.n_shared, design.n_columns),
         )
-    # every block is one term's; the weak penalties are held, curves free
+    # every block is one term's; the weak priors (a simple coefficient, a
+    # curve's null space) are held, the curves' penalized directions free
     for block, key in zip(design.blocks, design.block_terms, strict=True):
         assert set(block.columns) <= set(design.term_columns[key])
     for name_, held in zip(design.block_names, design.held, strict=True):
-        assert held == (not name_.startswith(("s(", "k(", "h(")))
+        assert held == (
+            not name_.startswith(("s(", "k(", "h("))
+            or name_.endswith(ms.NULL_SPACE_SUFFIX)
+        )
 
 
 def test_the_two_bases_share_the_kernels_columns(prepared):
@@ -583,9 +587,15 @@ def test_each_cells_penalties_are_select_penalties_on_that_cell_alone():
     assert fit.search.start == "initial start"
     assert fit.search.converged.all()
     assert fit.rho.shape == (3, len(fit.design.blocks))
+    # the own history's null-space block is held at the weak prior
+    held = {
+        int(j): float(fit.design.log_penalties[j])
+        for j in np.flatnonzero(fit.design.held)
+    }
+    assert held
     for b, session in enumerate(_cell_sessions(fit, prepared)):
         theirs = in_float64(select_penalties)(
-            Poisson(), [session], list(fit.design.blocks)
+            Poisson(), [session], list(fit.design.blocks), held=held
         )
         off = ~fit.in_null_space[b]
         np.testing.assert_allclose(fit.rho[b][off], theirs.rho[off], rtol=0, atol=1e-5)
@@ -637,7 +647,10 @@ def test_the_days_penalties_are_select_penalties_over_its_cells():
         )
         for b in range(prepared.counts.shape[1])
     ]
-    theirs = in_float64(select_penalties)(Poisson(), sessions, list(design.blocks))
+    held = {int(j): float(design.log_penalties[j]) for j in np.flatnonzero(design.held)}
+    theirs = in_float64(select_penalties)(
+        Poisson(), sessions, list(design.blocks), held=held
+    )
     # the day's one vector, on every cell's row
     np.testing.assert_array_equal(fit.rho, np.tile(fit.rho[0], (3, 1)))
     np.testing.assert_allclose(fit.rho[0], theirs.rho, rtol=0, atol=1e-5)

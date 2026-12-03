@@ -36,6 +36,12 @@ Three checks, each printed as a table:
 
 mgcv scales each penalty matrix, so its ``sp`` multiplies its own matrix: the
 log penalty on the shared fitter's matrix is ``log(sp tr(S_mgcv) / tr(S))``.
+The weak prior on a curve's null space (the shared fitter's held block on the
+null-space coordinate, :data:`mpfc_series.NULL_SPACE_SUFFIX`) is mgcv's
+``select = TRUE`` penalty ``U U'`` with its ``sp`` fixed at the weak sp: both
+are the squared length of the B-spline coefficients' projection on the null
+space (the constraints of both are orthonormal and remove the same
+direction), which :func:`null_checks` checks on test vectors.
 The shared fitter's REML score leaves out ``sum(log y!)``, which mgcv's
 ``gcv.ubre`` keeps. The script writes mgcv's outputs (the linear predictor on
 every :data:`FIXTURE_ROW_STEP`-th row only) to
@@ -66,6 +72,10 @@ from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.pspline import (
+    PSplineBasis,
+    sum_to_zero_constraint,
+)
 from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
@@ -396,9 +406,71 @@ def export(prepared: ms.PreparedDay, work: Path) -> None:
         ).to_csv(work / file, index=False, float_format="%.17g")
 
 
+#: The seed of the null-space checks' test vectors.
+NULL_CHECK_SEED = 3
+
+
+def null_checks(prepared: ms.PreparedDay) -> list[dict]:
+    """For each curve of Q-kinds with a null-space block, a test vector ``b``
+    of B-spline coefficients in the curve's constrained space and our weak
+    prior's quadratic form there at unit strength, ``ours``.
+
+    ``b`` is the curve with random coordinates ``gamma`` (seed
+    :data:`NULL_CHECK_SEED`) in the design's eigenbasis, ``b = U gamma``,
+    with ``U`` the curve's columns in B-spline coefficients (the own history:
+    ``own_basis``'s ``Z``; a clock curve: its sum-to-zero constraint over
+    its rows, ``pspline.sum_to_zero_constraint``, times the design's
+    rotation, checked to give the design's columns). Our quadratic form
+    is ``gamma' P gamma`` with ``P`` the null-space block's matrix embedded
+    in the curve's coordinates (the null coordinate's ``gamma_0^2``).
+    """
+    design = ms.build_day_design("Q-kinds", prepared)
+    settings = prepared.settings
+    rng = np.random.default_rng(NULL_CHECK_SEED)
+    out = []
+    clocks = {
+        ms.ARRIVAL_KEY: (sf.ARRIVAL, None),
+        ms.REWARD_EFFECT_KEY: (sf.ARRIVAL, sf.REWARD),
+        ms.LEAVING_KEY: (sf.LEAVING, None),
+    }
+    for j, name in enumerate(design.block_names):
+        if not name.endswith(ms.NULL_SPACE_SUFFIX):
+            continue
+        label = name[: -len(ms.NULL_SPACE_SUFFIX)]
+        key = design.block_terms[j]
+        cols = design.term_columns[key]
+        if key == ms.OWN_KEY:
+            _, U, _ = ms.own_basis()
+        else:
+            clock, by = clocks[key]
+            lo, hi, k = sf.CLOCK_BASES[clock]
+            lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
+            basis = PSplineBasis(float(lo_axis), float(hi_axis), k)
+            rows = np.ones(len(prepared.rows), dtype=bool)
+            if by is not None:
+                rows = prepared.rows[by].to_numpy() == 1
+            B = basis.design(prepared.rows[sf.LOG_CLOCK[clock]].to_numpy()[rows])
+            U = sum_to_zero_constraint(B) @ design.rotations[label][1]
+            if np.max(np.abs(B @ U - design.X[rows][:, cols])) > 1e-9:
+                raise ValueError(f"{label}: the columns are not B Z V")
+        gamma = rng.normal(size=cols.size)
+        P = np.zeros((cols.size, cols.size))
+        null = np.isin(cols, design.blocks[j].columns)
+        P[np.ix_(null, null)] = design.blocks[j].S
+        out.append(
+            {
+                "label": label,
+                "b": (U @ gamma).tolist(),
+                "ours": float(gamma @ P @ gamma),
+            }
+        )
+    return out
+
+
 def setup(prepared: ms.PreparedDay, jobs: list[dict]) -> dict:
     """The R script's ``setup.json``: the bases, the weak penalty, each
-    smooth's block name and penalty trace, the readings' grids, the jobs."""
+    smooth's block name and penalty trace, the readings' grids, the
+    null-space checks' test vectors (:func:`null_checks`), the jobs."""
     kernel, _, _ = ms.kernel_basis()
     own, _, _ = ms.own_basis()
     full = ms.build_day_design("Q-kinds", prepared)
@@ -436,6 +508,7 @@ def setup(prepared: ms.PreparedDay, jobs: list[dict]) -> dict:
             "arrival_axis": settings.axis(sf.clock_grid(sf.ARRIVAL, settings)).tolist(),
             "leaving_axis": settings.axis(sf.clock_grid(sf.LEAVING, settings)).tolist(),
         },
+        "null_checks": null_checks(prepared),
         "jobs": jobs,
     }
 
@@ -759,6 +832,14 @@ def fixture(mgcv: dict, prepared: ms.PreparedDay) -> dict:
         "r_version": mgcv["r_version"],
         "mgcv_version": mgcv["mgcv_version"],
         "kernel_pairs": mgcv["kernel_pairs"],
+        "weak_prior_sd": prepared.settings.weak_prior_sd,
+        "null_checks": [
+            check | {"mgcv": theirs["value"], "residual": theirs["residual"]}
+            for check, theirs in zip(
+                null_checks(prepared), mgcv["null_penalty"]["checks"], strict=True
+            )
+        ],
+        "with_null_penalty": mgcv["null_penalty"]["with_null_penalty"],
         "n_rows": len(prepared.rows),
         "y_sums": prepared.counts.sum(axis=0).tolist(),
         "jobs": jobs,
@@ -812,6 +893,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         "mgcv's median seconds per fit: "
         + ", ".join(f"{k} {v:.1f}" for k, v in seconds.items())
     )
+    print("0. the null-space penalty's quadratic form at test vectors (ours, mgcv's)")
+    for check in out["null_checks"]:
+        print(
+            f"  {check['label']}: {check['ours']:.12g}, {check['mgcv']:.12g} "
+            f"(relative {abs(check['mgcv'] / check['ours'] - 1):.1e}; b's part on "
+            f"the constraint {check['residual']:.1e})"
+        )
     _table(
         "1. at fixed penalties (largest over the cells)",
         {

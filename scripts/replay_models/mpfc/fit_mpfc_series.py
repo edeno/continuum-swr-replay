@@ -300,7 +300,7 @@ def make_plan(argv: Sequence[str]) -> Path:
             "cells_per_day": args.cells_per_day,
             "cells": given,
             "cells_seed": args.cells_seed,
-            "visit_settings": srd.settings_id(ms.sf.VisitRateSettings()),
+            "visit_settings": srd.settings_id(ms.default_settings()),
             "peak_draws": mio.mss.PEAK_DRAWS,
             "likelihood": "poisson",
             **search_settings(args),

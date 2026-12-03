@@ -1143,7 +1143,7 @@ def _unweighted_kernels(model: ms.MpfcModel) -> set[str]:
     return {
         p.event_set
         for key in model.terms
-        for p in ms.TERMS[key].build(sf.VisitRateSettings())
+        for p in ms.TERMS[key].build(ms.default_settings())
         if isinstance(p, ms.KernelTerm) and p.weight is None
     }
 
@@ -1265,7 +1265,7 @@ def truth_table(
     -------
     TruthTables
     """
-    settings = sf.VisitRateSettings() if settings is None else settings
+    settings = ms.default_settings() if settings is None else settings
     rows = day.rows if rows is None else rows
     if models is None:
         models = [*ms.MODELS, *ms.VARIANTS]

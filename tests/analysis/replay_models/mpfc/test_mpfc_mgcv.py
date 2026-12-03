@@ -27,6 +27,7 @@ from scripts.checks.compare_mpfc_series_to_mgcv import (
     job_id,
     linear_predictor,
     make_day,
+    null_checks,
     pooled_lines,
     reml_agreement,
     stacked_agreement,
@@ -86,6 +87,30 @@ def _held_fit(name: str, prepared: ms.PreparedDay, mgcv: dict) -> ms.DayFit:
     """Our fit of ``name`` at the log penalties mgcv's fixed jobs were given."""
     rho = mgcv["jobs"][job_id(name, 0, "fixed")]["log_penalty"]
     return ms.fit_day(MODELS[name][0], prepared, log_penalties=rho)
+
+
+def test_mgcv_has_the_same_weak_prior_on_each_curves_null_space(prepared, mgcv):
+    """mgcv's ``select = TRUE`` penalty on a smooth's null space, its sp the
+    weak sp, is our null-space block: the fixture was made at the series'
+    prior SD, mgcv added the penalty to the same curves we split (the kernels
+    have none), and at each split curve's test vector ``b`` (in the curve's
+    constrained space: its part on mgcv's constraint is rounding) the two
+    quadratic forms at unit strength agree to rounding."""
+    assert mgcv["weak_prior_sd"] == prepared.settings.weak_prior_sd
+    assert prepared.settings.weak_prior_sd == ms.MPFC_WEAK_PRIOR_SD
+    design = ms.build_day_design("Q-kinds", prepared)
+    split = [
+        name[: -len(ms.NULL_SPACE_SUFFIX)]
+        for name in design.block_names
+        if name.endswith(ms.NULL_SPACE_SUFFIX)
+    ]
+    assert sorted(mgcv["with_null_penalty"]) == sorted(split)
+    ours = null_checks(prepared)
+    assert [c["label"] for c in ours] == [c["label"] for c in mgcv["null_checks"]]
+    for mine, theirs in zip(ours, mgcv["null_checks"], strict=True):
+        assert mine["ours"] == pytest.approx(theirs["ours"], rel=1e-12)
+        assert theirs["mgcv"] == pytest.approx(mine["ours"], rel=1e-10)
+        assert theirs["residual"] < 1e-10 * np.linalg.norm(mine["b"])
 
 
 def test_mgcv_built_the_kernels_from_the_same_row_event_pairs(prepared, mgcv):

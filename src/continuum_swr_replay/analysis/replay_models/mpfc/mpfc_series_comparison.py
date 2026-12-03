@@ -778,7 +778,7 @@ def heldout_scores(
     outside = [k for k in scored_folds if not 0 <= k < heldout.n_folds]
     if outside:
         raise ValueError(f"folds outside 0 .. {heldout.n_folds - 1}: {outside}")
-    settings = settings or sf.VisitRateSettings()
+    settings = settings or ms.default_settings()
     specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
     fit_settings = dict(FIT_SETTINGS if fit_settings is None else fit_settings)
     prepared = ms.prepare_day(day, settings)
