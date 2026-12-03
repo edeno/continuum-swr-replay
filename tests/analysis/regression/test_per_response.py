@@ -361,6 +361,32 @@ def test_each_responses_own_block_is_made_once(finish):
     assert sorted(asked) == list(range(Y.shape[0]))
 
 
+def test_the_interleaved_answer_alone_runs_no_reml_derivatives(monkeypatch):
+    """The answer alone is each response's fit at its iteration's log
+    penalties with its score, covariance and edf from ``A``: the kernel of
+    the REML derivatives is not run, and the gradient is NaN."""
+    from continuum_swr_replay.analysis.regression import per_response
+
+    X, Y, offset, blocks, Z = _day(3)
+    kwargs = {
+        "own_block": _own(Z),
+        "n_own": N_OWN,
+        "choice": PER_RESPONSE_CHOICE,
+        "search": "interleaved",
+        "finish": False,
+    }
+
+    def refused(*args, **kwargs):
+        raise AssertionError("the REML derivatives were run")
+
+    monkeypatch.setattr(per_response, "_derivatives", refused)
+    ours = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    assert ours.converged.all()
+    assert np.isnan(ours.gradient).all()
+    assert np.isfinite(ours.score).all()
+    assert np.isfinite(ours.responses.covariance).all()
+
+
 def _flat_response_fits(search, monkeypatch, jump):
     from continuum_swr_replay.analysis.regression import per_response
 

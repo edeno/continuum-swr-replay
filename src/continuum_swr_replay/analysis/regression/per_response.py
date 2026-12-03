@@ -155,8 +155,9 @@ class PerResponseFit:
         Each response's Laplace REML score at its ``rho``; NaN for a fit that
         did not converge.
     gradient : np.ndarray, shape (B, m)
-        Its gradient there; NaN at the held blocks and for a set-aside
-        response.
+        Its gradient there; NaN at the held blocks, for a set-aside response,
+        and everywhere for the interleaved answer alone (``finish=False``:
+        the REML derivatives are not computed).
     at_boundary, in_null_space : np.ndarray of bool, shape (B, m)
         Per response and block: a log penalty within ``AT_BOUNDARY_MARGIN`` of
         a bound; an edf within ``NULL_SPACE_EDF_TOL`` of the null space's
@@ -1009,8 +1010,10 @@ def select_per_response(
     which a NaN entry is that response's mgcv starting value for the block.
     With ``search="interleaved"`` and not ``finish``, each response is fitted
     at the log penalties where its iteration converged, from its
-    coefficients there, and its search is not run (``converged`` is the
-    iteration's convergence, ``n_steps`` 0)."""
+    coefficients there, with its score, covariance and edf from ``A`` (no
+    pass over the rows for the REML derivatives: ``gradient`` is NaN), and
+    its search is not run (``converged`` is the iteration's convergence,
+    ``n_steps`` 0)."""
     B, m = o.n_responses, len(o.blocks)
     units = _units(o)
     if isinstance(start, str):
@@ -1045,11 +1048,11 @@ def select_per_response(
         record = PerResponseInterleaved(
             tuple(stops), rho_all, iterations, n_passes, n_resp
         )
-    search_ = _ArraySearch(o, kept, free, units, reference[kept], starts)
     if record is not None and not finish:
-        found = search_.evaluate(rho0[:, free], np.ones(kept.size, dtype=bool))
+        # the answer alone: each response's fit at its iteration's log
+        # penalties, its score, covariance and edf from ``A``; no derivatives
+        current = _fit_each(o, kept, rho0, starts, units, summaries=True)
         rho_f = rho0[:, free]
-        fits_kept = found["fits"]
         mode = np.where(converged_it, _DONE, _FAILED)
         reason_kept = [
             None if c else f"its interleaved iteration stopped: {s_}"
@@ -1057,8 +1060,10 @@ def select_per_response(
         ]
         n_steps_kept = np.zeros(kept.size, dtype=int)
         parked_kept = np.zeros((kept.size, free.size), dtype=bool)
-        gradient_kept = np.where(found["finite"][:, None], found["gradient"], np.nan)
+        gradient_kept = np.full((kept.size, free.size), np.nan)
+        n_evaluations_kept, n_rounds, n_response_fits = 1, 1, 0
     else:
+        search_ = _ArraySearch(o, kept, free, units, reference[kept], starts)
         rho_f = search_.run(rho0[:, free])
         fits_kept = search_.fits
         mode, n_steps_kept, parked_kept = (
@@ -1073,9 +1078,11 @@ def select_per_response(
             )
         finite = np.isfinite(search_.state["score"])
         gradient_kept = np.where(finite[:, None], search_.state["gradient"], np.nan)
-    full_kept = reference[kept].copy()
-    full_kept[:, free] = rho_f
-    current = _final_scores(o, kept, fits_kept, full_kept, units)
+        n_evaluations_kept = search_.n_evaluations
+        n_rounds, n_response_fits = search_.n_rounds, search_.n_response_fits
+        full_kept = reference[kept].copy()
+        full_kept[:, free] = rho_f
+        current = _final_scores(o, kept, fits_kept, full_kept, units)
     rho = reference.copy()
     rho[kept[:, None], free[None, :]] = rho_f
     by_response: dict[int, RemlScore] = dict(zip(kept.tolist(), current, strict=True))
@@ -1099,7 +1106,7 @@ def select_per_response(
     for b in set_aside.tolist():
         reason[b] = "no finite maximum at its reference log penalties: set aside"
     n_evaluations = np.zeros(B, dtype=int)
-    n_evaluations[kept] = search_.n_evaluations
+    n_evaluations[kept] = n_evaluations_kept
     n_steps = np.zeros(B, dtype=int)
     n_steps[kept] = n_steps_kept
     parked = np.zeros((B, m), dtype=bool)
@@ -1116,8 +1123,8 @@ def select_per_response(
         reason=tuple(reason),
         n_evaluations=n_evaluations,
         n_steps=n_steps,
-        n_rounds=search_.n_rounds,
-        n_response_fits=search_.n_response_fits,
+        n_rounds=n_rounds,
+        n_response_fits=n_response_fits,
         parked=parked,
         responses=final,
         in_choice=kept,

@@ -1912,7 +1912,8 @@ def select_response_penalties(
         With ``search="interleaved"``: False returns the interleaved answer
         alone (its log penalties, each response's coefficients, ``A`` at
         them, the covariance, edf and Laplace score there; ``gradient`` is
-        the working model's pooled REML gradient, not the Laplace score's),
+        the working model's pooled REML gradient, not the Laplace score's,
+        and NaN under ``choice="per_response"``),
         and raises ``reml.PenaltySearchNotConverged`` when the iteration
         does not converge. Not read by the nested search.
     control : InterleavedControl, optional
