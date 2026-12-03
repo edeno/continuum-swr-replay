@@ -14,7 +14,7 @@ import pytest
 from continuum_swr_replay.analysis.regression import interleaved, responses
 from continuum_swr_replay.analysis.regression.interleaved import (
     InterleavedControl,
-    working_reml,
+    _working_reml,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import NO_FINITE_MAXIMUM
@@ -26,7 +26,7 @@ from continuum_swr_replay.analysis.regression.reml import (
 from continuum_swr_replay.analysis.regression.responses import (
     select_response_penalties,
 )
-from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG
+from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG, in_float64
 from scripts.checks._mgcv_data_sets import make_data
 from scripts.checks.compare_interleaved_to_bam import (
     VARIANTS,
@@ -93,6 +93,70 @@ def test_the_answer_alone_is_bams(variant: str) -> None:
 
 
 # --- The working model's derivatives ---------------------------------------------
+
+
+@in_float64
+def working_reml(
+    H: np.ndarray,
+    g: np.ndarray,
+    beta: np.ndarray,
+    units: np.ndarray,
+    rho: np.ndarray,
+    ranks: np.ndarray,
+    extra: np.ndarray | None = None,
+) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
+    """The working model's REML score summed over responses, its gradient
+    and Hessian in ``rho``, and each response's solution, in a basis where
+    every penalty is diagonal.
+
+    Parameters
+    ----------
+    H : np.ndarray, shape (B, P, P)
+        Each response's ``D_b' W_b D_b``.
+    g : np.ndarray, shape (B, P)
+        Each response's score ``D_b' (y_b - mu_b)`` at ``beta``.
+    beta : np.ndarray, shape (B, P)
+        The coefficients ``H`` and ``g`` were formed at.
+    units : np.ndarray, shape (m, P)
+        Each penalty's diagonal at unit strength (zero off its block).
+    rho : np.ndarray, shape (m,)
+    ranks : np.ndarray, shape (m,)
+        Each penalty's rank.
+    extra : np.ndarray or None, shape (B, P)
+        1 at each response's inactive columns.
+
+    Returns
+    -------
+    score : float
+        ``sum_b V_b(rho)``, up to a constant in ``rho``.
+    gradient : np.ndarray, shape (m,)
+    hessian : np.ndarray, shape (m, m)
+    solution : np.ndarray, shape (B, P)
+        Each ``(H_b + S)^-1 (H_b beta_b + g_b)``.
+    """
+    B, P = beta.shape
+    m = units.shape[0]
+    extra = np.zeros((B, P)) if extra is None else np.asarray(extra, dtype=float)
+    masks = (units != 0).astype(float)
+    bw, _, score, gradient, hessian, _, _ = jax.device_get(
+        _working_reml(
+            np.asarray(H, dtype=float),
+            np.asarray(g, dtype=float),
+            np.asarray(beta, dtype=float),
+            extra,
+            np.asarray(units, dtype=float),
+            np.asarray(rho, dtype=float),
+            np.asarray(ranks, dtype=float),
+            masks,
+            np.zeros(m),
+            np.ones(B),
+        )
+    )
+    return float(score), np.asarray(gradient), np.asarray(hessian), np.asarray(bw)
+
+
+# ---------------------------------------------------------------------------
+# The host loop.
 
 
 def _small_case(seed: int = 3):
@@ -254,7 +318,7 @@ def test_with_the_finish_it_is_the_nested_search(name: str) -> None:
     _assert_same_optimum(ours, nested)
     assert nested.interleaved is None
     assert record.converged and record.finished and record.fallback is None
-    assert record.n_passes == record.n_iterations > 2
+    assert record.n_iterations > 2
     assert 0 < record.n_exact_evaluations
     if name == "set aside":
         np.testing.assert_array_equal(ours.set_aside, [2])

@@ -42,6 +42,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -67,7 +68,7 @@ from .responses import (
     _Responses,
     _summaries,
 )
-from .runtime import float64_kernel, in_float64
+from .runtime import float64_kernel
 
 __all__ = [
     "CONVERGED_STOP",
@@ -77,7 +78,6 @@ __all__ = [
     "InterleavedControl",
     "InterleavedSearch",
     "interleaved_search",
-    "working_reml",
 ]
 
 #: ``InterleavedSearch.stop``: every response's penalized deviance changed by
@@ -98,6 +98,8 @@ COEFFICIENT_HALVINGS = 30
 #: proposed in the last iteration is halved while ``grad . step`` exceeds this
 #: share of the penalized deviance.
 STEP_HALVING_SHARE = 1e-7
+#: The pooled iteration as the one running iteration of :func:`_stopped`.
+_POOLED_RUNNING = np.ones(1, dtype=bool)
 
 
 @dataclass(frozen=True)
@@ -140,11 +142,8 @@ class InterleavedSearch:
     rho : np.ndarray, shape (m,)
         The log penalties where it stopped (the held ones as given).
     n_iterations : int
-        Iterations made.
-    n_passes : int
-        Passes over the rows: one weighted Gram and score per iteration
-        (each pass also forms the linear predictor at two coefficient
-        vectors, a product of the design by a vector).
+        Iterations made, each one pass over the rows (one weighted Gram and
+        score, and the linear predictor at two coefficient vectors).
     deviance : np.ndarray, shape (n_iterations,)
         The penalized deviance summed over the responses, at each
         iteration's coefficients and log penalties.
@@ -171,7 +170,6 @@ class InterleavedSearch:
     reason: str | None
     rho: np.ndarray
     n_iterations: int
-    n_passes: int
     deviance: np.ndarray
     relative_change: np.ndarray
     rho_history: np.ndarray
@@ -224,10 +222,7 @@ def _pass(
     """
     eta_old = _linear_predictor(X, Z, beta_old)
     eta_new = _linear_predictor(X, Z, beta_new)
-    if s.ndim == 2:  # each response's own penalties
-        s_c = s if extra is None else s + extra
-    else:
-        s_c = s if extra is None else s[None, :] + extra
+    s_c = s if extra is None else s + extra  # (P,) shared, (c, P) each response's
     shared = weight.ndim == 1
 
     def step_one(y, w, e0, e1, b0, b1, l0, s_b):
@@ -330,104 +325,82 @@ def _working_reml(H, g, beta, extra, units, rho, ranks, masks, null_dim, count):
     )
 
 
-@in_float64
-def working_reml(
-    H: np.ndarray,
-    g: np.ndarray,
-    beta: np.ndarray,
-    units: np.ndarray,
-    rho: np.ndarray,
-    ranks: np.ndarray,
-    extra: np.ndarray | None = None,
-) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
-    """The working model's REML score summed over responses, its gradient
-    and Hessian in ``rho``, and each response's solution, in a basis where
-    every penalty is diagonal.
-
-    Parameters
-    ----------
-    H : np.ndarray, shape (B, P, P)
-        Each response's ``D_b' W_b D_b``.
-    g : np.ndarray, shape (B, P)
-        Each response's score ``D_b' (y_b - mu_b)`` at ``beta``.
-    beta : np.ndarray, shape (B, P)
-        The coefficients ``H`` and ``g`` were formed at.
-    units : np.ndarray, shape (m, P)
-        Each penalty's diagonal at unit strength (zero off its block).
-    rho : np.ndarray, shape (m,)
-    ranks : np.ndarray, shape (m,)
-        Each penalty's rank.
-    extra : np.ndarray or None, shape (B, P)
-        1 at each response's inactive columns.
-
-    Returns
-    -------
-    score : float
-        ``sum_b V_b(rho)``, up to a constant in ``rho``.
-    gradient : np.ndarray, shape (m,)
-    hessian : np.ndarray, shape (m, m)
-    solution : np.ndarray, shape (B, P)
-        Each ``(H_b + S)^-1 (H_b beta_b + g_b)``.
-    """
-    B, P = beta.shape
-    m = units.shape[0]
-    extra = np.zeros((B, P)) if extra is None else np.asarray(extra, dtype=float)
-    masks = (units != 0).astype(float)
-    bw, _, score, gradient, hessian, _, _ = jax.device_get(
-        _working_reml(
-            np.asarray(H, dtype=float),
-            np.asarray(g, dtype=float),
-            np.asarray(beta, dtype=float),
-            extra,
-            np.asarray(units, dtype=float),
-            np.asarray(rho, dtype=float),
-            np.asarray(ranks, dtype=float),
-            masks,
-            np.zeros(m),
-            np.ones(B),
-        )
-    )
-    return float(score), np.asarray(gradient), np.asarray(hessian), np.asarray(bw)
-
-
-# ---------------------------------------------------------------------------
-# The host loop.
-
-
-def _step(
-    gradient: np.ndarray,
-    hessian: np.ndarray,
-    tol: float,
-    rho: np.ndarray,
-    movable: np.ndarray,
-    max_step: float,
-) -> np.ndarray:
-    """``Sl.fitChol``'s step: on the directions not converged
-    (``|g_j| > tol`` or ``|H_jj| > tol``) among ``movable``, ``-H~^-1 g``
-    with the Hessian's eigenvalues made positive and floored at
-    ``sqrt(eps)`` of the largest, its largest element capped at
-    ``max_step``; a direction at a bound whose gradient points out of it is
-    left out (held by the bound). Zero elsewhere."""
+def _step_one(gradient, hessian, tol, rho, movable, max_step):
+    """``Sl.fitChol``'s step for one response (or the pooled sums): on the
+    directions not converged (``|g_j| > tol`` or ``|H_jj| > tol``) among
+    ``movable``, ``-H~^-1 g`` with the Hessian's eigenvalues made positive
+    and floored at ``sqrt(eps)`` of the largest, its largest element capped
+    at ``max_step``; a direction at a bound whose gradient points out of it
+    is left out (held by the bound). Zero elsewhere. The directions left out
+    enter the eigendecomposition as the identity, apart from the others."""
     lo, hi = LOG_PENALTY_BOUNDS
     at_bound = ((rho <= lo) & (gradient > 0)) | ((rho >= hi) & (gradient < 0))
-    use = (
-        movable
-        & ~at_bound
-        & ((np.abs(gradient) > tol) | (np.abs(np.diag(hessian)) > tol))
+    diag = jnp.abs(jnp.diagonal(hessian))
+    use = movable & ~at_bound & ((jnp.abs(gradient) > tol) | (diag > tol))
+    both = use[:, None] & use[None, :]
+    H = jnp.where(both, hessian, jnp.eye(rho.shape[0]) * ~use[:, None])
+    eigenvalues, vectors = jnp.linalg.eigh(H)
+    on_use = (vectors**2).T @ use.astype(float) > 0.5
+    eigenvalues = jnp.abs(eigenvalues)
+    largest = jnp.max(jnp.where(on_use, eigenvalues, 0.0))
+    eigenvalues = jnp.maximum(
+        eigenvalues, largest * jnp.sqrt(jnp.finfo(jnp.float64).eps)
     )
-    step = np.zeros_like(gradient)
-    if not use.any():
-        return step
-    eigenvalues, vectors = np.linalg.eigh(hessian[np.ix_(use, use)])
-    eigenvalues = np.abs(eigenvalues)
-    eigenvalues = np.maximum(
-        eigenvalues, eigenvalues.max() * np.sqrt(np.finfo(float).eps)
+    g = jnp.where(use, gradient, 0.0)
+    step = -vectors @ ((vectors.T @ g) / eigenvalues)
+    step = jnp.where(use, step, 0.0)
+    biggest = jnp.max(jnp.abs(step))
+    factor = jnp.where(biggest > max_step, max_step / jnp.maximum(biggest, 1e-300), 1.0)
+    return step * factor
+
+
+@float64_kernel
+def _steps_each(gradient, hessian, tol, rho, movable, max_step):
+    """:func:`_step_one` of each row: ``gradient`` (k, m), ``hessian``
+    (k, m, m), ``tol`` (k,), ``rho`` and ``movable`` (k, m)."""
+    return jax.vmap(_step_one, in_axes=(0, 0, 0, 0, 0, None))(
+        gradient, hessian, tol, rho, movable, max_step
     )
-    step[use] = -vectors @ ((vectors.T @ gradient[use]) / eigenvalues)
-    largest = np.max(np.abs(step))
-    if largest > max_step:
-        step *= max_step / largest
-    return step
+
+
+def _relative_change(deviance: np.ndarray, deviance_old: np.ndarray) -> np.ndarray:
+    """``|dev - dev_old| / (0.1 + |dev|)``, elementwise (``bgam.fitd``)."""
+    return np.abs(deviance - deviance_old) / (0.1 + np.abs(deviance))
+
+
+def _stopped(
+    change: np.ndarray,
+    iteration: int,
+    best: np.ndarray,
+    stalled: np.ndarray,
+    running: np.ndarray,
+    control: InterleavedControl,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Of the iterations ``running`` (bool, shape ``(k,)``), those that
+    converged (a relative ``change`` below ``epsilon`` after the second
+    iteration) and those that stalled (``stall_iterations`` iterations in a
+    row without a new smallest change), and the smallest changes ``best``
+    and stall counts ``stalled`` updated. Returns ``(converged, stuck, best,
+    stalled)``."""
+    converged = running & (iteration > 2) & (change < control.epsilon)
+    stuck = np.zeros_like(running)
+    if iteration > 2:
+        going = running & ~converged
+        better = going & (change < best)
+        best = np.where(better, change, best)
+        stalled = np.where(better, 0, stalled + going)
+        stuck = going & (stalled >= control.stall_iterations)
+    return converged, stuck, best, stalled
+
+
+def _to_halve(gradient: np.ndarray, step: np.ndarray, deviance: Any) -> np.ndarray:
+    """``bgam.fitd``'s halving rule of the log penalties' step: halve a step
+    that moves while ``gradient . step`` exceeds :data:`STEP_HALVING_SHARE`
+    of the penalized ``deviance``; ``gradient`` and ``step`` of shape
+    ``(..., m)``."""
+    moves = np.any(step != 0, axis=-1)
+    slope = np.einsum("...m,...m->...", gradient, step)
+    return moves & (slope > deviance * STEP_HALVING_SHARE)
 
 
 @dataclass
@@ -608,15 +581,11 @@ def interleaved_search(
     """
     control = control or InterleavedControl()
     m, P = len(o.blocks), o.n_columns
-    units = np.zeros((m, P))
-    for j, block in enumerate(o.basis):
-        units[j, block.columns] = np.diag(block.S)
+    units, null_dim = o.units, o.null_dim
     ranks = np.asarray(o.ranks, dtype=float)
-    null_dim = np.array([b.columns.size - b.rank for b in o.basis], dtype=float)
     movable = np.zeros(m, dtype=bool)
     movable[free] = True
     groups, size = o.chunks(kept)
-    o.keep_only({(size, *c.tolist()) for c in groups})
     chunks: list[_ChunkState] = []
     for indices in groups:
         chunk = o.chunk_of(indices, size)
@@ -646,7 +615,7 @@ def interleaved_search(
     deviances, changes, history = [], [], []
     deviance_old: np.ndarray | None = None
     crit: float | None = None
-    best_change, stalled = np.inf, 0
+    best_change, stalled = np.full(1, np.inf), np.zeros(1, dtype=int)
     n_step_halvings = n_coefficient_halvings = 0
     stop, reason = ITERATION_LIMIT_STOP, f"{control.max_iterations} iterations"
     gradient = np.full(m, np.nan)
@@ -710,28 +679,29 @@ def interleaved_search(
         change = (
             np.inf
             if deviance_old is None
-            else float(
-                np.max(np.abs(deviance - deviance_old) / (0.1 + np.abs(deviance)))
-            )
+            else float(np.max(_relative_change(deviance, deviance_old)))
         )
         changes.append(change)
         deviance_old = deviance
-        if iteration > 2 and change < control.epsilon:
+        converged, stuck, best_change, stalled = _stopped(
+            np.array([change]),
+            iteration,
+            best_change,
+            stalled,
+            _POOLED_RUNNING,
+            control,
+        )
+        if converged[0]:
             stop, reason = CONVERGED_STOP, None
             break
-        if iteration > 2:
-            if change < best_change:
-                best_change, stalled = change, 0
-            else:
-                stalled += 1
-                if stalled >= control.stall_iterations:
-                    stop = NO_PROGRESS_STOP
-                    reason = (
-                        f"the largest relative change of the deviance, {change:.3g}, "
-                        f"had no new low for {stalled} iterations (lowest "
-                        f"{best_change:.3g}, epsilon {control.epsilon:g})"
-                    )
-                    break
+        if stuck[0]:
+            stop = NO_PROGRESS_STOP
+            reason = (
+                f"the largest relative change of the deviance, {change:.3g}, "
+                f"had no new low for {int(stalled[0])} iterations (lowest "
+                f"{float(best_change[0]):.3g}, epsilon {control.epsilon:g})"
+            )
+            break
         total = float(deviance.sum())
         if crit is None:
             crit = total
@@ -745,7 +715,7 @@ def interleaved_search(
                 or not np.all(np.isfinite(totals[1]))
             ):
                 break
-            if not np.any(step) or totals[1] @ step <= total * STEP_HALVING_SHARE:
+            if not _to_halve(totals[1], step, total):
                 break
             step = 0.5 * step
             n_step_halvings += 1
@@ -769,15 +739,21 @@ def interleaved_search(
             c.proposed = bw
         crit = 0.5 * (total + totals[3] - len(kept) * _log_pdet(o.basis, rho))
         in_null = excess <= NULL_SPACE_EDF_TOL
-        step = _step(
-            totals[1], totals[2], tol, rho, movable & ~in_null, control.max_step
-        )
+        step = np.asarray(
+            _steps_each(
+                totals[1][None],
+                totals[2][None],
+                np.array([tol]),
+                rho[None],
+                (movable & ~in_null)[None],
+                control.max_step,
+            )
+        )[0]
     record = InterleavedSearch(
         stop=stop,
         reason=reason,
         rho=rho.copy(),
         n_iterations=n_iterations,
-        n_passes=n_iterations,
         deviance=np.array(deviances),
         relative_change=np.array(changes),
         rho_history=np.array(history),

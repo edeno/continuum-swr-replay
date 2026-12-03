@@ -295,77 +295,169 @@ def test_the_iteration_record_per_response():
     )
     record = ours.interleaved
     assert set(record.stop) == {"iteration limit"}
-    assert record.n_passes == 2
     np.testing.assert_array_equal(record.n_iterations, 2)
     # each search started at its reference and still converged
     assert ours.converged.all()
 
 
 @pytest.mark.parametrize("search", SEARCHES)
-def test_a_finished_response_leaves_the_pass_and_changes_nothing(search, monkeypatch):
-    """A response whose search has ended is not fitted again: the log
-    penalties, coefficients and evaluations are those of the search that keeps
-    every response in the pass, with fewer response fits."""
+def test_a_finished_response_leaves_the_passes(search, monkeypatch):
+    """A response whose iteration or search has ended is in no later chunk:
+    each response enters one chunk for its start values, one for the screen
+    (and, interleaved, one for its saturated likelihood), one per iteration
+    and one per evaluation of its search; the responses end at different
+    rounds. (That the other responses change nothing is
+    ``test_chunks_and_the_other_responses_change_nothing``.)"""
+    from continuum_swr_replay.analysis.regression.responses import _Responses
+
+    entered = []
+    chunk_of = _Responses.chunk_of
+
+    def counted(self, indices, size):
+        entered.extend(np.asarray(indices).tolist())
+        return chunk_of(self, indices, size)
+
+    monkeypatch.setattr(_Responses, "chunk_of", counted)
+    X, Y, offset, blocks, Z = _day(5)
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        choice=PER_RESPONSE_CHOICE,
+        search=search,
+        response_chunk=2,
+    )
+    counts = np.bincount(entered, minlength=Y.shape[0])
+    expected = 2 + ours.n_evaluations
+    if search == "interleaved":
+        expected = expected + 1 + ours.interleaved.n_iterations
+        assert len(set(ours.interleaved.n_iterations.tolist())) > 1
+    assert len(set(ours.n_evaluations.tolist())) > 1
+    np.testing.assert_array_equal(counts, expected)
+
+
+@pytest.mark.parametrize("finish", [False, True])
+def test_each_responses_own_block_is_made_once(finish):
+    """The responses end their iterations and searches at different rounds,
+    so the chunks of those still running are cut again and again: each
+    response's own block is asked for once, whatever the chunks it enters."""
+    X, Y, offset, blocks, Z = _day(5)
+    asked = []
+
+    def own_block(indices):
+        asked.extend(np.asarray(indices).tolist())
+        return Z[np.asarray(indices)]
+
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=own_block,
+        n_own=N_OWN,
+        choice=PER_RESPONSE_CHOICE,
+        search="interleaved",
+        finish=finish,
+        response_chunk=2,
+    )
+    assert len(set(ours.interleaved.n_iterations.tolist())) > 1
+    assert sorted(asked) == list(range(Y.shape[0]))
+
+
+def test_the_interleaved_answer_alone_runs_no_reml_derivatives(monkeypatch):
+    """The answer alone is each response's fit at its iteration's log
+    penalties with its score, covariance and edf from ``A``: the kernel of
+    the REML derivatives is not run, and the gradient is NaN."""
     from continuum_swr_replay.analysis.regression import per_response
 
-    X, Y, offset, blocks, Z = _day(5)
+    X, Y, offset, blocks, Z = _day(3)
     kwargs = {
         "own_block": _own(Z),
         "n_own": N_OWN,
         "choice": PER_RESPONSE_CHOICE,
-        "search": search,
-        "response_chunk": 2,
+        "search": "interleaved",
+        "finish": False,
     }
-    dropped = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
-    monkeypatch.setattr(per_response, "_DROP_FINISHED", False)
-    kept = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
-    np.testing.assert_allclose(dropped.rho, kept.rho, rtol=0, atol=1e-9)
-    scale = np.max(np.abs(kept.responses.beta))
-    np.testing.assert_allclose(
-        dropped.responses.beta, kept.responses.beta, rtol=0, atol=1e-10 * scale
-    )
-    np.testing.assert_array_equal(dropped.n_evaluations, kept.n_evaluations)
-    np.testing.assert_array_equal(dropped.in_null_space, kept.in_null_space)
-    assert dropped.n_rounds == kept.n_rounds
-    # the responses' evaluations differ, so some rounds fit fewer of them
-    assert len(set(kept.n_evaluations.tolist())) > 1
-    assert dropped.n_response_fits < kept.n_response_fits
+
+    def refused(*args, **kwargs):
+        raise AssertionError("the REML derivatives were run")
+
+    monkeypatch.setattr(per_response, "_derivatives", refused)
+    ours = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    assert ours.converged.all()
+    assert np.isnan(ours.gradient).all()
+    assert np.isfinite(ours.score).all()
+    assert np.isfinite(ours.responses.covariance).all()
 
 
-def _flat_response_fits(search, monkeypatch, jump):
-    from continuum_swr_replay.analysis.regression import per_response
-
-    monkeypatch.setattr(per_response, "_PLATEAU_JUMP", jump)
-    X, Y, offset, blocks = _different_day()
-    return X, select_response_penalties(
-        Poisson(), X, Y, offset, blocks, choice=PER_RESPONSE_CHOICE, search=search
-    )
+#: The flat response's coefficients and every response's evaluations when its
+#: block is walked to the upper bound by Newton steps instead of moved there
+#: at once. Recorded on 2026-12-02 from the fitter at commit 1af1d0629 with
+#: the walk switched on (``per_response._PLATEAU_JUMP = False``, a switch
+#: since removed), on ``_different_day()``, CPU, float64.
+WALKED = {
+    "nested": (
+        [7, 18, 7],
+        [
+            -6.9417852730011143e-01,
+            -1.0034262377171917e-02,
+            -3.4144749761698488e-03,
+            9.7594041348206457e-04,
+            4.7097426392272339e-03,
+            8.5683439279852294e-03,
+            1.2669300984200559e-02,
+            1.6276140099062104e-02,
+            1.6938749890776372e-02,
+            1.7600402588238275e-02,
+        ],
+    ),
+    "interleaved": (
+        [3, 12, 7],
+        [
+            -6.9417852730011143e-01,
+            -1.0034262377171798e-02,
+            -3.4144749761698080e-03,
+            9.7594041348205297e-04,
+            4.7097426392271784e-03,
+            8.5683439279851271e-03,
+            1.2669300984200408e-02,
+            1.6276140099061913e-02,
+            1.6938749890776171e-02,
+            1.7600402588238067e-02,
+        ],
+    ),
+}
 
 
 @pytest.mark.parametrize("search", SEARCHES)
-def test_a_flat_block_goes_to_its_limit_without_walking(search, monkeypatch):
+def test_a_flat_block_goes_to_its_limit_without_walking(search):
     """The flat response's curve (a straight line: edf at its null space's
     dimension) is not walked to the upper bound in steps: it goes there at
-    once, with fewer evaluations, and its coefficients and curve are those of
-    the walk within 1e-4 of their standard errors; the other responses are
-    unchanged."""
-    X, walked = _flat_response_fits(search, monkeypatch, False)
-    _, ours = _flat_response_fits(search, monkeypatch, True)
-    assert ours.in_null_space[1, 0] and walked.in_null_space[1, 0]
-    assert ours.converged.all()
-    assert ours.n_evaluations[1] < walked.n_evaluations[1]
-    np.testing.assert_array_equal(
-        ours.n_evaluations[[0, 2]], walked.n_evaluations[[0, 2]]
+    once, with fewer evaluations than the walk (:data:`WALKED`), and its
+    coefficients and curve are the walk's within 1e-4 of their standard
+    errors; the other responses take the walk's evaluations (the same
+    path)."""
+    X, Y, offset, blocks = _different_day()
+    ours = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, choice=PER_RESPONSE_CHOICE, search=search
     )
-    for b in range(3):
-        se = np.sqrt(np.diag(walked.responses.covariance[b]))
-        difference = np.abs(ours.responses.beta[b] - walked.responses.beta[b])
-        assert np.max(difference / se) < 1e-4
-        curve_se = np.sqrt(
-            np.einsum("ij,jk,ik->i", X, walked.responses.covariance[b], X)
-        )
-        curve = np.abs(X @ (ours.responses.beta[b] - walked.responses.beta[b]))
-        assert np.max(curve / curve_se) < 1e-4
+    walked_evaluations, walked_beta = WALKED[search]
+    assert ours.in_null_space[1, 0]
+    assert ours.converged.all()
+    assert ours.n_evaluations[1] < walked_evaluations[1]
+    np.testing.assert_array_equal(
+        ours.n_evaluations[[0, 2]], np.array(walked_evaluations)[[0, 2]]
+    )
+    covariance = ours.responses.covariance[1]
+    difference = ours.responses.beta[1] - np.array(walked_beta)
+    assert np.max(np.abs(difference) / np.sqrt(np.diag(covariance))) < 1e-4
+    curve_se = np.sqrt(np.einsum("ij,jk,ik->i", X, covariance, X))
+    assert np.max(np.abs(X @ difference) / curve_se) < 1e-4
 
 
 def test_a_missing_start_entry_takes_mgcvs_start_of_that_response():

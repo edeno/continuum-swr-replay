@@ -791,12 +791,12 @@ the build).
 ## Many responses on one design
 
 `responses.py` fits many responses that share one design, each with its own
-coefficients: the cells of a recording day, which share the session baselines, the
-curves over the visit covariates and the peri-event kernels, each with a few columns of
-its own (its spike history). Response `b` is fitted on `[X | Z_b]`: `X`, shape
+coefficients (in the mPFC models, the cells of a recording day, which share the session
+baselines, the curves over the visit covariates and the peri-event kernels, each with a
+few columns of its own spike history). Response `b` is fitted on `[X | Z_b]`: `X`, shape
 `(n_rows, p)`, is shared; `Z_b`, shape `(n_rows, q)`, is made by the caller's
-`own_block(indices)` for one chunk of responses at a time, so that the own blocks of
-every response are never held at once. The penalty blocks are `reml.PenaltyBlock`s over
+`own_block(indices)` for at most one chunk of responses at a time, and kept per response
+within a memory budget (below). The penalty blocks are `reml.PenaltyBlock`s over
 the `p + q` columns, each within `X`'s columns or within the own block's; every block has
 one log penalty for all the responses. The family is the Poisson or the Bernoulli (a
 diagonal information and the Laplace score); the profiled Gaussian and the grouped
@@ -864,9 +864,9 @@ device holds at most about
 
     8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] + K bytes:
 
-`K` the chunks kept on the device (`8 n (q + 1)` bytes per response kept, at most
-`KeptChunks.device_bytes`; the chunk being fitted is in the bracket, so with one chunk of
-every response `K` adds nothing); `8 c n` more for a chunk with an inactive row or
+`K` the parts kept on the device (`8 n (q + 1)` bytes per response kept, at most
+`KeptChunks.device_bytes`; the chunk being fitted, stacked from them, is in the
+bracket); `8 c n` more for a chunk with an inactive row or
 column (each response's row weights); the shared design; a chunk's own blocks; eight arrays of one value per row and response
 (the response, the linear predictor, the step's movement of it, the line search's trial
 and accepted values, and temporaries); four copies of a row chunk's design for the chunk
@@ -899,16 +899,21 @@ second size, one pooled score of a day of mPFC cells (3,000,000 rows, `P = 110`,
 cells) would take about 450 times as long on these four CPU threads (about two hours);
 it has not been run on a GPU.
 
-**Kept chunks.** A chunk of responses (its responses and own blocks, padded and, for
-REML, rotated) does not depend on the log penalties. It is made once per call and kept
-for every fit of the call (the screen, each grid point, each step of the search): on the
-device while the kept chunks fit `KeptChunks.device_bytes` (by default a quarter of the
-device's memory limit), else on the host while they fit `KeptChunks.host_bytes` (16 GB
-by default; a next use only uploads it), else made again at each use (`keep`). So
-`own_block` is called once per chunk in a call when the chunks are kept, and at every fit
-otherwise. It may return a JAX array: one made on the device stays there; its finite
-check, rotation, repetition and padding are done on the device, and each response is
-checked on the host once. The design check of each response (`newton._unidentified` on
+**Kept parts.** A response's part (its counts and own block, padded and, for REML,
+rotated) does not depend on the log penalties. It is made once per call and kept by
+response for every fit of the call (the screen, each grid point, each step or round of a
+search): on the device while the kept parts fit `KeptChunks.device_bytes` (by default a
+quarter of the device's memory limit), else on the host while they fit
+`KeptChunks.host_bytes` (16 GB by default; a next use only uploads it), else made again
+at each use (`keep`). A chunk is stacked from its responses' parts, so cutting the
+responses into other chunks (the per-response searches cut those still running into
+smaller chunks round after round) makes nothing again: `own_block` is called once per
+response in a call while the parts fit the budgets (and once more for a response whose fit
+has no finite maximum, to name its columns running away on its own block as given), and
+at each use for the responses whose parts do not fit. A part is dropped when the call will
+not fit its response again (a response whose per-response search has ended). `own_block`
+may return a JAX array: one made on the device stays there; its finite check, rotation and
+padding are done on the device, and each response is checked on the host once. The design check of each response (`newton._unidentified` on
 the Gram of its free columns, computed on the device, and each column's reach for the
 columns running away) is made once in a call. A kept chunk gives the numbers of a chunk
 made again (`test_kept_chunks_give_the_numbers_of_chunks_made_again`); a call's chunks of
@@ -975,7 +980,9 @@ search's optimum with fewer passes over the rows. It is mgcv's `bam` iteration
    halved, the dispersion 1; the weights held fixed) give the next step: eigenvalues made
    positive and floored at `sqrt(eps)` of the largest, the largest element capped at 4,
    the directions already converged left out (`|g_j|` and `|H_jj|` at most
-   `sqrt(eps) |crit|`), and also the held blocks, a block held at a bound by a gradient
+   `sqrt(eps) |crit|`; one compiled step, `interleaved._steps_each`, shared with the
+   per-response iteration, the directions left out entering its eigendecomposition as
+   the identity), and also the held blocks, a block held at a bound by a gradient
    pointing out of it, and a block whose edf is that of its penalty's null space in every
    kept response (as a converged direction).
 5. Unless `finish=False`: the nested search (`reml._search`) from the iteration's log
@@ -1001,8 +1008,8 @@ score that is not finite, or an `A` that cannot be factored, `"failed"`), the ne
 search starts from the reference point with no warm start, exactly where it starts
 without the iteration, and `PooledResponseFit.interleaved.fallback` says why. With
 `finish=False` such a stop raises `PenaltySearchNotConverged`. No such stop was seen on
-the cases below. The record (`InterleavedSearch`) keeps the iterations, the passes, the
-summed deviance, the largest relative change and the log penalties at each iteration,
+the cases below. The record (`InterleavedSearch`) keeps the iterations (one pass over the
+rows each), the summed deviance, the largest relative change and the log penalties at each iteration,
 the halvings, and the evaluations of the nested search after it.
 
 **Checks** (`tests/analysis/regression/test_interleaved.py`). For one response with no
@@ -1142,14 +1149,16 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    where it is (`PerResponseFit.parked`). A search stops not converged after `REML_MAX_STEPS` accepted steps,
    when no halving lowers its score, or after `MAX_ROUNDS = 400` rounds; its reason is
    recorded and no other response is affected. After an interleaved iteration that did
-   not converge, the response's search starts at its reference with no warm start.
+   not converge, the response's search starts at its reference with no warm start. With
+   `finish=False` the exact search is not run: each response is fitted at its iteration's
+   log penalties from its coefficients there, its score, covariance and edf made from
+   `A` (no pass over the rows for the REML derivatives; `PerResponseFit.gradient` is NaN).
 
 The result (`PerResponseFit`) has per response the log penalties, score, gradient,
 `at_boundary` and `in_null_space` per block, whether its search converged and why not,
 its evaluations and steps, the blocks parked, and the iteration's stop and iterations
-per response; and the response fits made by the search's rounds (`n_response_fits`) and
-the responses in the iteration's passes (`n_response_passes`), the work. Each response
-fitted at its own given log penalties: `per_response.fit_each_response`.
+per response. Each response fitted at its own given log penalties:
+`per_response.fit_each_response`.
 
 Why not stop the flat block where it is. Stopping the search for that block at the first
 point where its edf is within `NULL_SPACE_EDF_TOL` of its null space, as mgcv's `newton`
@@ -1169,11 +1178,12 @@ the null space, the same null-space state, coefficients within 1e-6 of the large
 both searches, with and without an own block, for a masked response (against its
 reduced rows and active columns), and for three responses that differ strongly (a clear
 curve, no effect, a low count); a set-aside response changes no other number (bitwise);
-a response left out of the passes once its search ended gives the numbers of the search
-that keeps it in the pass (log penalties within 1e-9, coefficients within 1e-10 of the
-largest, the same evaluations) with fewer response fits; the flat block moved to its
-limit gives the walk's coefficients and curve within 1e-4 of their standard errors with
-fewer evaluations; a NaN start entry is the response's mgcv start;
+a response enters no chunk once its iteration or search has ended (each response's
+chunks counted against its iterations and evaluations); the flat block moved to its limit
+gives the walk's coefficients and curve within 1e-4 of their standard errors with fewer
+evaluations (the walk's recorded from the walking search, since removed); each
+response's own block is asked for once in a call however its chunks are cut; the answer
+alone runs no REML derivatives; a NaN start entry is the response's mgcv start;
 `fit_each_response` is `fit_responses` of each response alone at its log penalties;
 chunks of 2 against one chunk, and a response fitted alone against the same response in
 a batch, agree within 1e-9 in the log penalties and 1e-10 of the largest coefficient,
@@ -1236,6 +1246,42 @@ the chunk sizes of a search are powers of two up to the call's, so the count is 
 not by the rounds.
 
 The per-response choice has not been timed at size (b) on a GPU yet.
+
+**Note, 2026-12-02: own blocks kept by response, and smaller cleanups** (timings, not
+results; synthetic data; CPU, eight threads of a loaded machine, warm, best of three;
+`.claude/research/2026-12-02-mpfc-series/simplify-fitter/`, scratch scripts). Before
+(commit `cb0eaae84`) and after, on a day of 40,000 rows, 24 responses, three smooths and
+an own block of four columns, chunks of 8 responses and 4,096 rows:
+
+| search | `own_block` calls (most per response) | chunk passes | derivative kernels | s |
+|---|---|---|---|---|
+| per response, interleaved alone | 82 (5) -> 24 (1) | 72 -> 66 | 3 -> 0 | 4.3 -> 3.8 |
+| per response, interleaved with the finish | 82 (5) -> 24 (1) | 99 -> 99 | 9 -> 9 | 6.4 -> 6.5 |
+| pooled, interleaved alone | 24 (1) -> 24 (1) | 60 -> 60 | 0 -> 0 | 3.1 -> 3.2 |
+
+The seconds differ by about their noise here (half a second); the gain at size (b) is the
+host's own-block builds (0.2 s per cell at 1,100,000 rows, measured in the efficiency
+review) and the derivative evaluation the answer alone no longer makes (about 10 s at
+size (b), extrapolated from the table above). The per-response start values (200,000
+rows, 32 responses, chunks of 16) take 0.46 to 0.51 s against 0.72 to 0.77 s (each
+response's own Gram made on the device); each response's summed penalty no longer builds
+the dense `(c, m, P, P)` stack (0.65 GB at `c = 64`, `m = 12`, `P = 325`; 0.027 s against
+0.195 s). Rotating only the penalized columns of `X` on the host was not done: in NumPy it
+is slower (7.5 s against 0.8 s at 1,000,000 by 325, a strided gather and scatter of
+columns), and rotating on the device moved one pooled answer alone by 2.7e-8 relative in
+its coefficients for a gain under a second per call.
+
+The numbers are bitwise those before on fixed synthetic cases (pooled and per response;
+nested, interleaved with and without the finish; with an own block, a held block and a
+start, a response set aside, inactive rows and columns), except: the per-response
+gradient of the answer alone is NaN; the per-response start values move in the last bits
+(log penalties 2.5e-14 relative); and the pooled interleaved iteration now takes the
+per-response step function, which moves the pooled answer alone by at most 2.0e-10 in the
+linear predictor on the `bam` fixtures (every agreement within its tolerance as before)
+and by 2.7e-8 relative in the coefficients of one synthetic case (a held block and a
+start; the step's eigendecomposition of the masked full matrix against the sub-block,
+through the iteration's accept-or-halve test); the other fits move at most 1.4e-14
+relative.
 
 ## What is exact and what is not
 
