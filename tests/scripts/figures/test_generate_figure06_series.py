@@ -1,0 +1,249 @@
+"""The Figure 6 draft (``generate_figure06_series.py``): drawn from small
+synthetic tables in the run's columns, its letters placed and nothing
+running into anything; the held-out panel a placeholder without a summary
+and filled with one."""
+
+from __future__ import annotations
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import pytest  # noqa: E402
+
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    event_rasters as er,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series_statistics as mss,
+)
+from scripts.figures import generate_figure06_series as fig6  # noqa: E402
+
+LAGS = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
+ANIMALS = ("a1", "a2", "a3")
+TERMS = ("k(E_swr)", "k(E_noswr)")
+
+
+def _kernel_curves(rng) -> pd.DataFrame:
+    rows = []
+    for animal in ANIMALS:
+        for cell in range(4):
+            for term in TERMS:
+                height = rng.normal(0, 0.5)
+                curve = height * np.exp(-0.5 * ((LAGS - 0.05) / 0.04) ** 2)
+                for lag, value in zip(LAGS, curve, strict=True):
+                    rows.append(
+                        {
+                            "animal": animal,
+                            "session_date": "20200101",
+                            "epoch": "",
+                            "fit_by": "day",
+                            "cell_id": cell,
+                            "kind": "mPFC cell",
+                            "model": "Q-kinds",
+                            "settings": "s",
+                            "term": term,
+                            "event_set": term[2:-1],
+                            "weight": "",
+                            "lag_s": lag,
+                            "estimate": value,
+                            "se": 0.1,
+                            "low": value - 0.3,
+                            "high": value + 0.3,
+                            "why_no_value": "",
+                        }
+                    )
+    return pd.DataFrame(rows)
+
+
+def _peaks(curves: pd.DataFrame) -> pd.DataFrame:
+    key = [
+        c for c in curves.columns if c not in ("lag_s", "estimate", "se", "low", "high")
+    ]
+    top = curves.loc[curves.groupby(key)["estimate"].apply(lambda s: s.abs().idxmax())]
+    return top.rename(columns={"lag_s": "peak_lag_s", "estimate": "peak_value"})[
+        [*key, "peak_lag_s", "peak_value"]
+    ]
+
+
+def _over_and_spread() -> tuple[pd.DataFrame, pd.DataFrame]:
+    over, spread = [], []
+    for term in TERMS:
+        for reading, level in (
+            ("cell_sd", 0.3),
+            ("cell_sd_noise_floor", 0.1),
+            ("cell_mean", 0.0),
+        ):
+            for lag in LAGS:
+                over.append(
+                    {
+                        "model": "Q-kinds",
+                        "term": term,
+                        "reading": reading,
+                        "lag_s": lag,
+                        "estimate": level,
+                        "low": level - 0.05,
+                        "high": level + 0.05,
+                    }
+                )
+                for k, animal in enumerate(ANIMALS):
+                    spread.append(
+                        {
+                            "model": "Q-kinds",
+                            "term": term,
+                            "reading": reading,
+                            "lag_s": lag,
+                            "animal": animal,
+                            "day_mean": level + 0.02 * k,
+                        }
+                    )
+    return pd.DataFrame(over), pd.DataFrame(spread)
+
+
+def _shares() -> tuple[pd.DataFrame, pd.DataFrame]:
+    terms = [(m, t) for _, m, t, _ in fig6.SHARE_GROUPS] + [
+        (fig6.JOINT, f"k({s}:{w})")
+        for _, w in fig6.DEPENDENCE_PAIRS
+        for s in ("E_swr", "E_noswr")
+    ]
+    over = pd.DataFrame(
+        [
+            {
+                "model": m,
+                "term": t,
+                "estimand_id": "share_responding",
+                "estimate": 0.4,
+                "low": 0.3,
+                "high": 0.5,
+            }
+            for m, t in terms
+        ]
+    )
+    spread = pd.DataFrame(
+        [
+            {
+                "model": m,
+                "term": t,
+                "estimand_id": "share_responding",
+                "animal": a,
+                "day_mean": 0.3 + 0.1 * k,
+            }
+            for m, t in terms
+            for k, a in enumerate(ANIMALS)
+        ]
+    )
+    return over, spread
+
+
+def _example(rng, pattern: str, cell: int) -> fig6.Example:
+    edges = np.linspace(-0.25, 0.25, 251)
+    rasters = {}
+    for kind, n in (("No SWR", 40), ("SWR", 30)):
+        has_row = np.ones((n, 250), dtype=bool)
+        has_row[:5, :60] = False  # no data before some events
+        spikes = (rng.random((n, 250)) < 0.02) & has_row
+        events = pd.DataFrame({"event_id": range(n), "event_start_s": np.arange(n)})
+        rasters[kind] = er.EventRaster(events, edges, spikes.astype(int), has_row, 0)
+    points = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
+    rates = {
+        kind: pd.DataFrame(
+            {
+                "point": points,
+                "observed_hz": 5 + rng.normal(0, 1, points.size),
+                "expected_hz": np.full(points.size, 5.0),
+            }
+        )
+        for kind in fig6.KINDS
+    }
+    curves = {
+        kind: pd.DataFrame(
+            {
+                "lag_s": LAGS,
+                "estimate": 0.2 * np.sin(10 * LAGS),
+                "low": -0.3,
+                "high": 0.4,
+            }
+        )
+        for kind in fig6.KINDS
+    }
+    return fig6.Example("a1", "20200101", cell, pattern, 1234, rasters, rates, curves)
+
+
+@pytest.fixture(scope="module")
+def inputs():
+    rng = np.random.default_rng(0)
+    curves = _kernel_curves(rng)
+    peaks = _peaks(curves)
+    calls = mss.responding_cells(curves)
+    over, spread = _over_and_spread()
+    share_over, share_spread = _shares()
+    examples = [_example(rng, p, k) for k, p in enumerate(fig6.ex.PATTERNS)]
+    return fig6.Inputs(
+        summaries={
+            "kernel_curves": curves,
+            "peak_times": peaks,
+            "kernel_curves__over_animals": over,
+            "kernel_curves__spread_over_days": spread,
+            "responding_share__over_animals": share_over,
+            "responding_share__spread_over_days": share_spread,
+        },
+        calls=calls,
+        similarity_days=mss.kind_similarity_by_day(peaks, calls),
+        figure_examples=examples,
+        gallery=examples,
+        events_by_kind={"No SWR": 120, "SWR": 90},
+    )
+
+
+def test_the_draft_is_lettered_and_nothing_runs_into_anything(inputs):
+    fig, panels = fig6.generate_figure(inputs)
+    assert list(panels) == list("abcdefg")
+    letters = {t.get_text() for t in fig.texts if t.get_text() in panels}
+    assert letters == set(panels)
+    # every example's raster shows its spikes, each kind in its block
+    raster = panels["a"][0]
+    gids = {c.get_gid() for c in raster.collections}
+    assert {"No SWR|spikes", "SWR|spikes"} <= gids
+    plt.close(fig)
+
+
+def test_without_a_heldout_summary_panel_g_says_so(inputs):
+    fig, panels = fig6.generate_figure(inputs)
+    texts = [t.get_text() for t in panels["g"][0].texts]
+    assert any("running" in t for t in texts)
+    plt.close(fig)
+
+
+def test_with_a_heldout_summary_panel_g_draws_each_comparison(inputs):
+    summary = pd.DataFrame(
+        [
+            {"model": m, "against": a, "estimate": 0.01, "low": 0.0, "high": 0.02}
+            for _, m, a in fig6.HELDOUT_ENTRIES
+        ]
+    )
+    days = pd.DataFrame(
+        [
+            {"model": m, "against": a, "unit": f"{animal}/20200101", "value": 0.01}
+            for _, m, a in fig6.HELDOUT_ENTRIES
+            for animal in ANIMALS
+        ]
+    )
+    filled = fig6.Inputs(
+        **{**inputs.__dict__, "heldout": {"gain_summary": summary, "day_gains": days}}
+    )
+    fig, panels = fig6.generate_figure(filled)
+    ax = panels["g"][0]
+    assert [t.get_text() for t in ax.get_xticklabels()] == [
+        label for label, *_ in fig6.HELDOUT_ENTRIES
+    ]
+    plt.close(fig)
+
+
+def test_the_gallery_has_a_page_per_pattern(inputs):
+    pages = fig6.gallery_pages(inputs.gallery)
+    assert len(pages) == len(fig6.ex.PATTERNS)
+    for page in pages:
+        plt.close(page)

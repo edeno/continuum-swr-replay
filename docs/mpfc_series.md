@@ -775,6 +775,32 @@ models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`) is refused by
 `load_day_fit`: the day is fitted again.
 
+## Figure 6, the draft
+
+`scripts/figures/generate_figure06_series.py` draws a first draft of Figure 6 from a run's stored tables
+(by default `draft1__response-real`) into `.claude/research/2026-12-03-mpfc-series/figure06_draft/`, every
+file named "draft"; nothing is written to `paper/`. It is to replace `generate_figure06.py` (the older
+analysis) when the project lead agrees. Nothing is fitted: it reads the summaries, the checks and the
+cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is
+`visualization/mpfc_series_panels.py`. Panels (the script's docstring has the details):
+
+| Panel | What it reads |
+| --- | --- |
+| a, example cells | per cell: the raster from the cohort file's 2 ms counts on the rows of the cell's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data), the observed and expected rates per 10 ms lag cell from the `Q-kinds` checks' `residuals` (`lag_rates`; a row is in the lag cell of its nearest event of the set), the `Q-kinds` kernels and simultaneous bands from `kernel_curves` |
+| b | `kernel_curves` (`Q-kinds`), every cell, both kinds in the order of the SWR peak (`example_cells.image_order`) |
+| c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
+| d | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days` |
+| e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels) |
+| g | the held-out summary of the cross-validation run, a placeholder while it does not exist |
+
+The example cells are chosen by the rule in `example_cells` (eligibility: a kept fit, at least
+`MIN_SPIKES` spikes and `MIN_EVENTS` events of each kind reaching the fit's rows; patterns increase for
+both, decrease for both, larger for SWR events, larger for No SWR events, similar for both, neither; a
+cell in the first pattern it matches; ranked by score on the stored peaks and calls, taken round the
+animals; no randomness), only on the days whose `Q-kinds` checks exist. The chosen cells and why are in
+`figure06_draft_examples.csv`; the gallery `figure06_draft_example_gallery.pdf` draws five candidates per
+pattern as panel a draws them.
+
 ## Not built yet
 
 The validation runs.
