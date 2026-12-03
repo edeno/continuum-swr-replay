@@ -330,6 +330,7 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
         figure.HELDOUT_GAINS,
         figure.HELDOUT_SUMMARY,
         *figure.FITTED_TABLES,
+        *figure.FITTED_RECENCY_TABLES,
     } == set(read)
     with pytest.raises(ValueError, match="partial"):
         figure.read_inputs(run_dir, rates_dir)
@@ -582,7 +583,7 @@ def test_a_c_and_e_draw_the_model_s_fitted_share_beside_the_data(drawn, tables):
 
 
 def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
-    old = {k: v for k, v in tables.items() if not k.startswith("fitted_shares")}
+    old = {k: v for k, v in tables.items() if not k.startswith("fitted_")}
     with matplotlib.rc_context():
         fig = figure.generate_figure(old)
     try:
@@ -591,6 +592,32 @@ def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
         ax = figure.panel_axes(fig, "arrival_leaf_other_patches")
         assert [t.get_gid() for t in ax.texts if t.get_gid()] == [
             "model not in this run"
+        ]
+    finally:
+        plt.close(fig)
+
+
+def test_h_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables):
+    """h: each kind's fitted share over the animals in the observed recency
+    cells (``fitted_recency_shares``), thin in a darker shade of the kind;
+    a run without the table draws the data alone."""
+    ax = figure.panel_axes(drawn, "recency")
+    over = tables["fitted_recency_shares__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[
+            (over["kind"] == kind) & over["share"].notna() & over["point"].notna()
+        ].sort_values("point")
+        line = artist(ax, f"{kind}|model")
+        np.testing.assert_allclose(line.get_ydata(), rows["share"])
+        assert line.get_color() == figure.model_shade(figure.KINDS[kind])
+        assert line.get_linewidth() < artist(ax, f"{kind}|mean").get_linewidth() / 1.5
+    old = {k: v for k, v in tables.items() if not k.startswith("fitted_recency")}
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(old)
+    try:
+        ax = figure.panel_axes(fig, "recency")
+        assert not [
+            line for line in ax.lines if (line.get_gid() or "").endswith("model")
         ]
     finally:
         plt.close(fig)

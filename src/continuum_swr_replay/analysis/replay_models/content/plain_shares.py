@@ -555,7 +555,10 @@ def _too_few_rows(min_events: int) -> str:
 
 
 def observed_recency_shares(
-    cohort: Mapping[SessionKey, pd.DataFrame], *, min_events: int = MIN_EVENTS
+    cohort: Mapping[SessionKey, pd.DataFrame],
+    *,
+    min_events: int = MIN_EVENTS,
+    share: str = cs.RESPONSE,
 ) -> pd.DataFrame:
     """Each animal's observed mean share of an event's content on another
     well arm, per arm, by the trials since that arm's last visit
@@ -573,6 +576,11 @@ def observed_recency_shares(
         The content rows of one kind or both (the cohort stage's).
     min_events : int
         The fewest rows in a cell for an animal's mean.
+    share : str, optional
+        The rows' column read: the observed share (``content_series
+        .RESPONSE``, by default) or another of the same form, as the model's
+        predicted share (``content_series_checks.PREDICTED``), in the same
+        cells.
 
     Returns
     -------
@@ -596,7 +604,7 @@ def observed_recency_shares(
             cs.OTH,
             cs.NEVER_X_OTH,
             cs.SINCE_VISIT,
-            cs.RESPONSE,
+            share,
         ],
         "the content rows",
     )
@@ -613,7 +621,7 @@ def observed_recency_shares(
                     "visit": [(*key, v) for v in other[cs.VISIT]],
                     "never": other[cs.NEVER_X_OTH].to_numpy(dtype=float) == 1,
                     "trials": np.exp(other[cs.SINCE_VISIT].to_numpy(dtype=float)),
-                    "share": other[cs.RESPONSE].to_numpy(dtype=float),
+                    "share": other[share].to_numpy(dtype=float),
                 }
             )
         )

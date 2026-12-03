@@ -82,6 +82,8 @@ __all__ = [
     "NOT_VISITED_RECENTLY",
     "EVEN_SHARE",
     "FITTED_SHARES",
+    "FITTED_RECENCY",
+    "draw_fitted_recency_shares",
     "MODEL_LW",
     "draw_content_rates",
     "draw_fitted_shares",
@@ -570,6 +572,35 @@ def draw_recency_shares(
     return float(over["cell_start"].iloc[0]), float(end)
 
 
+#: The model's fitted share on another well arm in the recency cells (the
+#: ``read`` stage's, ``read_content_series.fitted_share_tables``).
+FITTED_RECENCY = "fitted_recency_shares"
+
+
+def draw_fitted_recency_shares(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str, color: str
+) -> None:
+    """One kind's fitted share on a visited other well arm, per arm, over the
+    animals (:data:`FITTED_RECENCY`, the model's predicted share made in the
+    observed recency cells), at the cells with a point and a mean, a thin
+    line in ``color`` on top of the data (as :func:`draw_fitted_shares`).
+
+    Notes
+    -----
+    The line carries ``gid`` ``"<kind>|model"``.
+    """
+    summary = tables[over_animals(FITTED_RECENCY)]
+    over = summary[
+        (summary["kind"] == kind)
+        & np.isfinite(summary["share"].to_numpy(dtype=float))
+        & np.isfinite(summary["point"].to_numpy(dtype=float))
+    ].sort_values("point")
+    ax.plot(
+        over["point"], over["share"], color=color, lw=MODEL_LW, zorder=5,
+        gid=f"{kind}|model",
+    )  # fmt: skip
+
+
 #: The tables of the held-out gains (:func:`read_heldout`).
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 
@@ -817,7 +848,7 @@ def draw_model_difference(
     tables: Mapping[str, pd.DataFrame],
     name: str,
     point: str,
-    clock: str = "arrival",
+    clock: str | None = "arrival",
     odds: tuple = CURVE_ODDS,
     **where: object,
 ) -> None:
@@ -827,13 +858,14 @@ def draw_model_difference(
     2026-12-03) on the curve's odds axis, the dashed line at 1, no y label
     of its own. A run whose summaries lack the difference (summarized before
     ``curve_over_animals`` made it) or the table has the cell's axes and
-    title with a note. ``clock`` is the cell's visit clock, ``odds`` the
-    curve's axis."""
+    title with a note. ``clock`` is the cell's visit clock (None: the caller
+    sets the x axis), ``odds`` the curve's axis."""
     if name in tables and has_difference(tables, name):
         draw_difference_curve(ax, tables, name, point, **where)
     else:
         _not_in_run(ax)
-    visit_time_axis(ax, clock)
+    if clock is not None:
+        visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, "")
     ax.tick_params(labelleft=False)
     set_title(ax, "SWR \u00f7\nNo SWR")

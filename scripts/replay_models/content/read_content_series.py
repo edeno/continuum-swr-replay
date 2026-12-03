@@ -182,7 +182,9 @@ def fitted_share_tables(
     predicted share (``content_series_checks.PREDICTED``) in its place:
     ``fitted_shares`` (the two clocks and the length) and
     ``fitted_shares_by_second`` (the time since arrival in cells of
-    ``plain_shares.WIDE_ARRIVAL_CELL_S``), every class of arm, ``fit_by``
+    ``plain_shares.WIDE_ARRIVAL_CELL_S``), every class of arm, and
+    ``fitted_recency_shares`` (``plain_shares.observed_recency_shares``' cells
+    of the trials since another well arm's last visit), ``fit_by``
     ``"animal"``. The events are those of the fit's rows; none without them.
     """
     sessions = {
@@ -204,6 +206,9 @@ def fitted_share_tables(
         ).assign(fit_by=RATES_FIT_BY),
         "fitted_shares_by_second": ps.observed_shares(
             sessions, "arrival", width=ps.WIDE_ARRIVAL_CELL_S, **share
+        ).assign(fit_by=RATES_FIT_BY),
+        "fitted_recency_shares": ps.observed_recency_shares(
+            sessions, share=checks.PREDICTED
         ).assign(fit_by=RATES_FIT_BY),
     }
 
@@ -327,6 +332,7 @@ RATE_SUMMARIES = {
     "observed_shares_by_second": ps.summarize_observed_shares,
     "fitted_shares": ps.summarize_observed_shares,
     "fitted_shares_by_second": ps.summarize_observed_shares,
+    "fitted_recency_shares": ps.summarize_observed_recency_shares,
     "previous_arm_ratio": ps.summarize_previous_arm_ratio,
     "successive_overlap": checks.summarize_successive_overlap,
     "content_weighted_rates": cwr.summarize_content_weighted_rates,

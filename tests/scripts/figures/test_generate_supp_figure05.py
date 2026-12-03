@@ -78,7 +78,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghijklm"
+    assert FIGURES["S5"].panels == "abcdefghijklmn"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -416,8 +416,10 @@ def test_the_third_page_is_lettered_k_to_m_on_one_row_inside_the_limits(third_pa
         for t in third_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("klm")
-    assert len({y for _, y in letters.values()}) == 1
+    assert sorted(letters) == list("klmn")
+    assert len({letters[k][1] for k in "klm"}) == 1
+    assert letters["n"][1] < letters["k"][1]
+    assert letters["n"][0] == pytest.approx(letters["k"][0])
     check_journal_limits(third_page)
 
 
@@ -434,6 +436,10 @@ _CURVES = (
     (
         "reward_curve", "reward_difference", "reward_effect_curves",
         "time_since_arrival_s", {}, (0, 8), (0.25, 4),
+    ),
+    (
+        "recency_curve", "recency_difference", "recency_curves", "point", {},
+        (0, 50), (0.25, 4),
     ),
 )  # fmt: skip
 

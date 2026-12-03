@@ -194,6 +194,7 @@ from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
     CURVE_ODDS,
+    FITTED_RECENCY,
     FITTED_SHARES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
@@ -205,6 +206,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     REWARD_ODDS_LABEL,
     center_label,
     draw_even_share,
+    draw_fitted_recency_shares,
     draw_fitted_shares,
     draw_kinds_over_cells,
     draw_observed_shares,
@@ -364,11 +366,14 @@ def read_inputs(
     a partial stage is drawn and named so)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    fitted = all(
-        (Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in FITTED_TABLES
-    )
+    optional = [
+        name
+        for names in (FITTED_TABLES, FITTED_RECENCY_TABLES)
+        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
+        for name in names
+    ]
     return (
-        read_summaries(run_dir, (*TABLES, *(FITTED_TABLES if fitted else ())))
+        read_summaries(run_dir, (*TABLES, *optional))
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
         | read_heldout(run_dir)
     )
@@ -394,6 +399,11 @@ def model_shade(color: str) -> str:
     from matplotlib.colors import to_hex, to_rgb
 
     return to_hex(tuple(MODEL_SHADE * c for c in to_rgb(color)))
+
+
+#: Panel h's fitted share (a run read before it was made has none: h draws
+#: the data alone).
+FITTED_RECENCY_TABLES = (FITTED_RECENCY, over_animals(FITTED_RECENCY))
 
 
 def has_fitted(tables: Mapping[str, pd.DataFrame]) -> bool:
@@ -605,9 +615,14 @@ RECENCY_AXIS = (50.0, 10.0)
 def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel h: the observed share on a visited other well arm, per arm, by
     the trials since its last visit, both kinds overlaid, on a linear axis
-    (:data:`RECENCY_AXIS`)."""
+    (:data:`RECENCY_AXIS`), and the model's fitted share in the same cells,
+    thin in a darker shade of each kind (as a and e; the lead, 2026-12-03),
+    when the run has it."""
+    fitted = all(name in tables for name in FITTED_RECENCY_TABLES)
     for kind in KINDS:
         draw_recency_shares(ax, tables, kind)
+        if fitted:
+            draw_fitted_recency_shares(ax, tables, kind, model_shade(KINDS[kind]))
     linear_axis(ax, *RECENCY_AXIS, "Trials since the\narm's last visit")
     observed_axis([ax], HEADROOM)
     ax.set_ylabel("Share of content\non the arm")
