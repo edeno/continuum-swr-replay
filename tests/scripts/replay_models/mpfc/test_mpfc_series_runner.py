@@ -604,7 +604,7 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
         response="simulated:nothing:2",
     )
     plan = rs.read_plan(run_dir)
-    assert fit_script.fit_settings(plan) == {
+    assert mrun.fit_settings(plan) == {
         "choice": ms.POOLED,
         "search": "nested",
         "finish": True,
@@ -619,4 +619,4 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
         plan, settings={k: v for k, v in plan.settings.items() if k != "choice"}
     )
     with pytest.raises(ValueError, match="earlier form"):
-        fit_script.fit_settings(old)
+        mrun.fit_settings(old)

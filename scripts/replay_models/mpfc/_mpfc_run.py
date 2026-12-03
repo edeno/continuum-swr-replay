@@ -518,7 +518,26 @@ __all__ = [
     "prepared_day",
     "provenance",
     "real_day_rows",
+    "fit_settings",
     "source_record",
     "truth_path",
     "wait_while_running",
 ]
+
+
+def fit_settings(plan) -> dict:
+    """The ``fit_day`` settings a plan records (``choice``, ``search``,
+    ``finish``).
+
+    Raises
+    ------
+    ValueError
+        If the plan does not record them (a plan of an earlier form).
+    """
+    missing = [k for k in ("choice", "search", "finish") if k not in plan.settings]
+    if missing:
+        raise ValueError(
+            f"the plan records no {missing}: a plan of an earlier form; plan the "
+            "run again"
+        )
+    return {k: plan.settings[k] for k in ("choice", "search", "finish")}

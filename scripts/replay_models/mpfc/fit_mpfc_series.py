@@ -227,24 +227,6 @@ def search_settings(args) -> dict:
     }
 
 
-def fit_settings(plan: rs.Plan) -> dict:
-    """The ``fit_day`` settings a plan records (``choice``, ``search``,
-    ``finish``).
-
-    Raises
-    ------
-    ValueError
-        If the plan does not record them (a plan of an earlier form).
-    """
-    missing = [k for k in ("choice", "search", "finish") if k not in plan.settings]
-    if missing:
-        raise ValueError(
-            f"the plan records no {missing}: a plan of an earlier form; plan the "
-            "run again"
-        )
-    return {k: plan.settings[k] for k in ("choice", "search", "finish")}
-
-
 def make_plan(argv: Sequence[str]) -> Path:
     """Write an mPFC series run's plan; returns the run folder."""
     args = plan_parser().parse_args(argv)
@@ -436,7 +418,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
         parent = mio.load_day_fit(parent_path)
     prepared = mrun.prepared_day(cohort)
     clock = time.perf_counter()
-    fit = ms.fit_day(piece.model, prepared, parent=parent, **fit_settings(plan))
+    fit = ms.fit_day(piece.model, prepared, parent=parent, **mrun.fit_settings(plan))
     seconds = time.perf_counter() - clock
     path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
     mio.save_day_fit(fit, path)
