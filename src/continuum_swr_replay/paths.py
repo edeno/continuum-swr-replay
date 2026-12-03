@@ -258,15 +258,19 @@ real event starts (``<run id>__response-<response>``). The figures read only
 its ``summaries/`` tables (``read_rate_series.py summarize``). A draft run:
 its results are not reported."""
 
-CONTENT_SERIES_RUN = "real-draft3__response-real"
+CONTENT_SERIES_RUN = "real-draft4__response-real"
 """The content series run, under :func:`content_series_root`, that Figure 5
 and its supplement draw (``scripts/figures/generate_figure05.py``,
 ``scripts/figures/generate_supp_figure05.py``): the folder of the run
-``real-draft3`` of ``scripts/replay_models/content/fit_content_series.py`` on
-the real shares. The figures read its ``summaries/`` tables
-(``read_content_series.py summarize``), its checks summary and its held-out
-stage. A draft run, made before the ``rates`` stage existed: its results are
-not reported."""
+``real-draft4`` of ``scripts/replay_models/content/fit_content_series.py`` on
+the real shares (its held-out stage is complete and holds the group
+comparison of the arms not visited recently, decision C12). The figures read
+its ``summaries/`` tables (``read_content_series.py summarize``), its checks
+summary and its held-out stage. A draft run, made by code older than the
+``rates`` stage's present tables (the 1 s shares, the previous arm's ratio,
+the successive overlap): the figures read those through ``--rates-dir`` from
+tables made by the stage's functions on its cohorts. Its results are not
+reported."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
     "real-draft3__response-real",
