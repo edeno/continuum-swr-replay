@@ -501,3 +501,25 @@ def test_the_per_arm_share_is_each_events_class_share_over_its_arms():
     over = summary[(summary["state"] == "rewarded") & (summary["events"] == 2)]
     np.testing.assert_allclose(over["share_per_arm_leaf_other_patches"], 0.25 / 4 / 2)
     np.testing.assert_allclose(over["arms_leaf_other_patches"], 4.0)
+
+
+def test_the_shares_of_another_column_are_made_as_the_observed_ones():
+    """``share`` names the rows' column read (the model's predicted share in
+    place of the observed one, ``content_series_checks.PREDICTED``): the same
+    cells and classes; the table equals the observed one when the column
+    equals the response, and a uniform predicted share is 1/9 per arm."""
+    key = ("a1", "20200101", "02_r1")
+    rows = _hand_session()
+    observed = ps.observed_shares({key: rows}, "arrival", min_events=1)
+    same = ps.observed_shares(
+        {key: rows.assign(predicted=rows[cs.RESPONSE])},
+        "arrival",
+        min_events=1,
+        share="predicted",
+    )
+    pd.testing.assert_frame_equal(observed, same)
+    uniform = ps.observed_shares(
+        {key: rows.assign(predicted=1 / 9)}, "arrival", min_events=1, share="predicted"
+    )
+    per_arm = uniform[[f"share_per_arm_{c}" for c in ps.ARM_CLASSES]].to_numpy()
+    np.testing.assert_allclose(per_arm[np.isfinite(per_arm)], 1 / 9)

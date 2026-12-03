@@ -70,7 +70,7 @@ Usage::
 from __future__ import annotations
 
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -100,6 +100,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate import (  # noq
 from continuum_swr_replay.runs.io import (
     sha256_file,  # noqa: E402
 )
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = "content"
@@ -160,7 +161,51 @@ def reading_tables(
     for name, (keys, make) in CURVE_TABLES.items():
         if terms & set(keys):
             out[name] = make(fit, seed=seed)
+    if fit.model == FITTED_MODEL and (out["units"]["fit_by"] == FITTED_FIT_BY).all():
+        out.update(fitted_share_tables(checks.fitted_rows(fit, cohort)))
     return out
+
+
+#: The fit whose predicted shares the ``read`` stage makes into the observed
+#: shares' cells (:func:`fitted_share_tables`): the model with every term,
+#: fit per animal (Figure 5a and c draw it beside the data).
+FITTED_MODEL, FITTED_FIT_BY = "joint", "animal"
+
+
+def fitted_share_tables(
+    fitted: Mapping[tuple, pd.DataFrame],
+) -> dict[str, pd.DataFrame]:
+    """The model's fitted shares in the observed shares' cells: each unit's
+    rows of the fit with their predicted share (``content_series_checks
+    .fitted_rows``) read by ``plain_shares.observed_shares`` exactly as the
+    ``rates`` stage reads the observed share (:func:`rate_tables`), with the
+    predicted share (``content_series_checks.PREDICTED``) in its place:
+    ``fitted_shares`` (the two clocks and the length) and
+    ``fitted_shares_by_second`` (the time since arrival in cells of
+    ``plain_shares.WIDE_ARRIVAL_CELL_S``), every class of arm, ``fit_by``
+    ``"animal"``. The events are those of the fit's rows; none without them.
+    """
+    sessions = {
+        tuple(key): rows
+        for frame in fitted.values()
+        if len(frame)
+        for key, rows in frame.groupby(list(SESSION_COLUMNS), sort=True)
+    }
+    if not sessions:
+        return {}
+    share = {"share": checks.PREDICTED}
+    return {
+        "fitted_shares": pd.concat(
+            [
+                ps.observed_shares(sessions, axis, **share)
+                for axis in (*ps.AXES, ps.LENGTH)
+            ],
+            ignore_index=True,
+        ).assign(fit_by=RATES_FIT_BY),
+        "fitted_shares_by_second": ps.observed_shares(
+            sessions, "arrival", width=ps.WIDE_ARRIVAL_CELL_S, **share
+        ).assign(fit_by=RATES_FIT_BY),
+    }
 
 
 def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
@@ -280,6 +325,8 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
 RATE_SUMMARIES = {
     "observed_shares": ps.summarize_observed_shares,
     "observed_shares_by_second": ps.summarize_observed_shares,
+    "fitted_shares": ps.summarize_observed_shares,
+    "fitted_shares_by_second": ps.summarize_observed_shares,
     "previous_arm_ratio": ps.summarize_previous_arm_ratio,
     "successive_overlap": checks.summarize_successive_overlap,
     "content_weighted_rates": cwr.summarize_content_weighted_rates,
