@@ -25,24 +25,19 @@ cell not drawn. Nothing is fitted or computed here. The figure refuses a run, or
 One question per panel, in the lead's order (2026-12-02, "do your figure
 panel order"):
 
-    a — more SWR events after reward: about what? Content-weighted rates
-        (``content_weighted_rates``, ``summarize_content_weighted_rates``):
-        events per at-risk second weighted by each event's share of content,
-        by the time since arrival, in four cells: No SWR about the current
-        arm, No SWR about the remote arms (every other arm), SWR about the
-        current arm, SWR about the remote arms; rewarded (from the pump
-        onset) solid and unrewarded dashed, a thin line per animal and the
-        mean thick. Every cell where an animal has at-risk time is drawn
-        (no threshold: the lines run to the arrival point, the lead,
-        2026-12-02); each animal over its own cells, the mean over the
-        animals that have a rate, in cells of 0.5 s on the linear time axis.
-        One log y axis for the four cells, from :data:`RATE_FLOOR` (a cell
-        whose rate is 0 is not drawn): tried linear first (the lead,
-        2026-12-02), where the SWR current-arm cells, about 0.1 per second,
-        left reward's doubling a hairline gap; on the log axis reward
-        raising SWR content about the current arm and about the remote arms
-        by a similar factor reads as a similar gap. In each cell of the clock a kind's two contents add
-        up to Figure 4a, b's observed rate.
+    a — Figure 4 showed that reward raises the SWR rate: does reward change
+        what the events are about? The observed share of an event's content
+        on the current arm by the time since arrival (``observed_shares``,
+        state rewarded or unrewarded: a rewarded visit from its pump onset
+        on, an omission; ``series_form.STATES``), rewarded solid and
+        unrewarded dashed on the same axes, one cell per kind, the two cells
+        close on one y axis (the lead, 2026-12-02: compared things on one
+        plot; a data panel before the models). Nothing fitted, no threshold.
+        Each animal's line for the rewarded state; an animal's unrewarded
+        cells hold few events (SWR lines swing from 0 to 1), so the
+        unrewarded state is its mean and a light band, the stored 95 %
+        interval over the animals (cut by the axis). The content-weighted
+        rates that were this panel are the supplement's panel j.
     b — the observed share of an event's content by the time since arrival,
         one cell per class: the current arm, the previous arm (the well of
         the trial before) and the well arms of the other two patches
@@ -144,7 +139,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -162,13 +156,11 @@ from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
-    CONTENT_RATES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
-    draw_content_rates,
     draw_observed_shares,
     draw_recency_shares,
     events_in_fits,
@@ -216,12 +208,8 @@ PREVIOUS_EVENT = "joint:prev"
 """The alternative full model with the previous event's columns (g)."""
 
 LAYOUT = (
-    (
-        "rates_no_swr_current",
-        "rates_no_swr_remote",
-        "rates_swr_current",
-        "rates_swr_remote",
-    ),
+    # a is two cells of a three-cell row, as f: two clocks need no more width
+    ("share_no_swr", "share_swr", None),
     (
         "arrival_current",
         "arrival_previous",
@@ -240,7 +228,7 @@ in reading order, the cells of :data:`JOINED` one panel. A panel is moved by
 moving its cells here."""
 
 JOINED = (
-    LAYOUT[0],
+    ("share_no_swr", "share_swr"),
     LAYOUT[1][:3],
     LAYOUT[1][3:],
     ("role_current", "role_previous"),
@@ -259,8 +247,6 @@ TABLES = (
 RATE_TABLES = (
     OBSERVED_SHARES,
     over_animals(OBSERVED_SHARES),
-    CONTENT_RATES,
-    over_animals(CONTENT_RATES),
     RECENCY_SHARES,
     over_animals(RECENCY_SHARES),
 )
@@ -273,9 +259,6 @@ SHARE_CLASSES = {
     "previous": "Previous arm",
     "leaf_other_patches": "Well arms,\nother patches",
 }
-
-#: Panel c's states.
-RATE_STATES = ("rewarded", "unrewarded")
 
 
 def read_inputs(
@@ -339,48 +322,40 @@ def draw_shares(
 #: the tick labels.
 LEAVES_BELOW_PT = 14
 
-#: Panel a's log y axis: its lower limit (events per second; a cell whose
-#: rate is 0 is not drawn on it) and the room above the highest line (a
-#: factor), for the key. On a linear axis the SWR current-arm cells (about
-#: 0.1 per second) left reward's doubling a hairline gap (the seventh draft's
-#: trial); on the log axis equal ratios are equal heights.
-RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
+#: Panel a's reward states and their line styles (``plain_shares.STATES``:
+#: rewarded from the pump onset on, an omission): the same axes for both.
+REWARD_STYLES = {"rewarded": "-", "unrewarded": "--"}
 
 
-def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel a: four cells, each kind's content-weighted rate about the
-    current arm and about the remote arms, rewarded and unrewarded, by the
-    time since arrival, on the clock's linear axis and one log y axis for
-    the four cells, from :data:`RATE_FLOOR`; the states named in the first
-    cell."""
-    cells, tops = [], []
+def draw_reward_shares(
+    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
+) -> None:
+    """Panel a: the observed share of an event's content on the current arm
+    by the time since arrival, rewarded solid and unrewarded dashed on the
+    same axes, one cell per kind, the two cells close on one y axis from 0
+    labeled once; the states named in the first cell. Each animal's line is
+    drawn for the rewarded state only: an animal's unrewarded cells hold few
+    events and swing from 0 to 1 (SWR), so the unrewarded state is its mean
+    and a light band, the stored 95 % interval over the animals."""
+    cells = []
     for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
-        for content, name in (("current", "current arm"), ("remote", "remote arms")):
-            ax = axes[f"rates_{stem}_{content}"]
-            draw_content_rates(
-                ax, tables, kind, "arrival", "two_way",
-                [(content, state) for state in RATE_STATES], tinted=False,
-            )  # fmt: skip
-            set_title(ax, f"{kind}, {name}")
-            cells.append(ax)
-            tops += [max(line.get_ydata()) for line in ax.lines]
-    for ax in cells:
+        ax = axes[f"share_{stem}"]
+        draw_observed_shares(
+            ax, tables, kind, "arrival",
+            [("current", state) for state in REWARD_STYLES], tinted=False,
+            banded=("unrewarded",),
+        )  # fmt: skip
         visit_time_axis(ax, "arrival")
-        ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
-        ax.set_ylim(RATE_FLOOR, RATE_HEADROOM * max(tops))
-        ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1]))
-        ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-        ax.yaxis.set_minor_locator(mticker.NullLocator())
-    for ax in cells[1:]:
-        ax.tick_params(labelleft=False)
-    axes["rates_no_swr_current"].set_ylabel(
-        "Events per second,\nweighted by content share", fontsize=SMALL_SIZE
-    )
+        set_title(ax, f"{kind} events")
+        cells.append(ax)
+    share_axis(cells)
+    cells[1].tick_params(labelleft=False)
+    cells[0].set_ylabel("Share of content\non the current arm")
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in ("-", "--")
+        for style in REWARD_STYLES.values()
     ]
-    axes["rates_no_swr_current"].legend(
+    cells[0].legend(
         handles,
         ["Rewarded", "Unrewarded"],
         loc="upper left",
@@ -404,6 +379,7 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         ratio_axis(ax, 0.4, 4, [0.5, 1, 2, 4], "Odds ratio vs\nanother well arm")
         set_title(ax, title)
     axes["role_previous"].set_ylabel("")
+    axes["role_previous"].tick_params(labelleft=False)  # one y axis, labeled once
 
 
 #: Panel e's x axis: its end (trials, the last closed cell's end,
@@ -441,6 +417,7 @@ def draw_previous_event(
         )  # fmt: skip
         set_title(ax, title)
     axes["previous_other"].set_ylabel("")
+    axes["previous_other"].tick_params(labelleft=False)  # one y axis, labeled once
 
 
 #: Panel g's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): each
@@ -508,7 +485,7 @@ def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     for ax in cells[1:]:
         ax.set_ylabel("")
         ax.tick_params(labelleft=False)
-    draw_rates(axes, tables)
+    draw_reward_shares(axes, tables)
     draw_roles(axes, tables)
     draw_recency(axes["recency"], tables)
     draw_previous_event(axes, tables)
@@ -523,9 +500,9 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 #: Each row's axes height and the gap between rows (in): four rows fill the
 #: page, the gaps room for a two-line tick label, an x label and a title.
 AXES_HEIGHT, ROW_GAP = 0.8, 0.65
-#: The second row's gap between its cells (a share of a cell's width): its six
-#: cells share one y axis, labeled at the first only.
-SHARES_GAP = 0.3
+#: The gap between b and c (a share of a cell's width): a panel's cells sit
+#: close (``rate_series_panels.JOINED_GAP``), the panels clearly apart.
+SHARES_GAP = 0.45
 
 
 def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
@@ -544,6 +521,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
         column_gaps={1: SHARES_GAP},
+        joined=JOINED,
     )
     draw_panels(axes, tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))

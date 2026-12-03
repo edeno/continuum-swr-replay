@@ -118,27 +118,34 @@ def test_panel_a_draws_each_animal_and_the_summary_where_every_animal_has_one(
         assert len(drawn_line.get_xdata()) == len(rows)
 
 
-def test_panel_c_draws_the_two_way_rates_by_reward_state(drawn, tables):
-    over = tables["content_weighted_rates__over_animals__animal"]
-    for content in ("current", "remote"):
-        ax = figure.panel_axes(drawn, f"rates_no_swr_{content}")
-        # linear, from the arrival (the lead, 2026-12-02); the rate on a log
-        # axis from the floor (linear tried first: reward's doubling of the
-        # low current-arm cells did not show)
-        assert ax.get_xlim() == (0, 10) and ax.get_xscale() == "linear"
-        assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATE_FLOOR
-        for state in ("rewarded", "unrewarded"):
+def test_panel_a_draws_the_current_arm_share_rewarded_and_unrewarded(drawn, tables):
+    """a: per kind, the stored share on the current arm, rewarded solid with
+    each animal's line, unrewarded dashed as its mean and the stored interval
+    as a band (no animal's line); the two cells on one y axis from 0, the
+    second's tick labels off, the arrival clock linear from 0 to 10 s."""
+    over = tables["observed_shares__over_animals__animal"]
+    cells = [figure.panel_axes(drawn, f"share_{s}") for s in ("no_swr", "swr")]
+    for ax, kind in zip(cells, ("No SWR", "SWR"), strict=True):
+        for state, style in (("rewarded", "-"), ("unrewarded", "--")):
             rows = over[
-                (over["kind"] == "No SWR")
+                (over["kind"] == kind)
                 & (over["axis"] == "arrival")
-                & (over["grouping"] == "two_way")
-                & (over["content"] == content)
                 & (over["state"] == state)
-                & np.isfinite(over["estimate"])
+                & over["point"].notna()
+                & over["share_current"].notna()
             ].sort_values("point")
-            line = artist(ax, f"No SWR|{content}|{state}|mean")
-            np.testing.assert_allclose(line.get_ydata(), rows["estimate"])
-            assert line.get_linestyle() == ("-" if state == "rewarded" else "--")
+            line = artist(ax, f"{kind}|current|{state}|mean")
+            np.testing.assert_allclose(line.get_xdata(), rows["point"])
+            np.testing.assert_allclose(line.get_ydata(), rows["share_current"])
+            assert line.get_linestyle() == style
+        gids = {a.get_gid() for a in ax.get_children()}
+        assert f"{kind}|current|rewarded|{ANIMALS[0]}" in gids
+        assert f"{kind}|current|unrewarded|{ANIMALS[0]}" not in gids
+        assert f"{kind}|current|unrewarded|band" in gids
+        assert ax.get_xlim() == (0, 10) and ax.get_xscale() == "linear"
+    assert cells[0].get_ylim() == cells[1].get_ylim() and cells[0].get_ylim()[0] == 0
+    assert cells[0].get_ylabel() == "Share of content\non the current arm"
+    assert not cells[1].yaxis.get_tick_params()["labelleft"]
 
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
@@ -244,6 +251,6 @@ def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
         figure.heldout_terms(pd.DataFrame({"comparison": ["C1 against C0"]}))
     )
     assert without["Arms not visited recently"] == ()
-    name = "joint against joint without the arms not visited recently"
+    name = "joint against joint without arms not visited recently"
     terms = dict(figure.heldout_terms(pd.DataFrame({"comparison": [name]})))
     assert terms["Arms not visited recently"] == ((name, False),)
