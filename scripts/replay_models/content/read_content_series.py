@@ -33,8 +33,10 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   event of the
   cohort must match a start the bins count. And ``observed_recency_shares``,
   each visited other well arm's share per arm by the trials since its last
-  visit (``plain_shares.observed_recency_shares``). Every table carries
-  ``fit_by`` ``"animal"``.
+  visit (``plain_shares.observed_recency_shares``). And
+  ``observed_shares_by_second``, the shares by the time since arrival in
+  cells of ``plain_shares.WIDE_ARRIVAL_CELL_S`` (Figure 5a). Every table
+  carries ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``_rate_series_run.summaries``): every unit table of every piece in one
   table; each curve over the animals and its spread over days; the values
@@ -193,8 +195,10 @@ def rate_tables(
     -------
     dict of str to pd.DataFrame
         ``observed_shares`` (both clocks and the length) and
-        ``content_weighted_rates`` (both clocks), and
-        ``observed_recency_shares``, with ``fit_by`` ``"animal"``.
+        ``content_weighted_rates`` (both clocks),
+        ``observed_recency_shares``, and ``observed_shares_by_second`` (the
+        time since arrival in cells of ``plain_shares.WIDE_ARRIVAL_CELL_S``),
+        with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
     return {
@@ -212,6 +216,9 @@ def rate_tables(
         "observed_recency_shares": ps.observed_recency_shares(cohort).assign(
             fit_by=RATES_FIT_BY
         ),
+        "observed_shares_by_second": ps.observed_shares(
+            cohort, "arrival", width=ps.WIDE_ARRIVAL_CELL_S
+        ).assign(fit_by=RATES_FIT_BY),
     }
 
 
@@ -271,6 +278,7 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
 #: animals.
 RATE_SUMMARIES = {
     "observed_shares": ps.summarize_observed_shares,
+    "observed_shares_by_second": ps.summarize_observed_shares,
     "content_weighted_rates": cwr.summarize_content_weighted_rates,
     "observed_recency_shares": ps.summarize_observed_recency_shares,
 }

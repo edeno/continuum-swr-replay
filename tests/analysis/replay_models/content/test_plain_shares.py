@@ -374,3 +374,26 @@ def test_the_recency_summary_is_given_only_where_every_animal_has_a_value():
     assert np.isnan(summary.loc[10, "share"])
     assert summary.loc[10, "n_animals_without_value"] == 2
     assert summary.loc[0, "rows"] == 4
+
+
+def test_a_width_gives_wider_cells_over_the_same_range():
+    """With ``width`` 1 s the time since arrival is in cells of 1 s from 0 to
+    10 s, each point its middle, and the open cell; an event at 0.7 s and one
+    at 1.2 s fall in cells 0 and 1."""
+    points, edges, labels = ps.share_cells("arrival", ps.WIDE_ARRIVAL_CELL_S)
+    np.testing.assert_allclose(edges[:-1], np.arange(11.0))
+    np.testing.assert_allclose(points[:-1], np.arange(10) + 0.5)
+    assert np.isinf(edges[-1]) and labels[-1] == ps.OPEN_CELL
+    key = ("a1", "20200101", "02_r1")
+    one = np.eye(9)
+    rows = pd.concat(
+        [
+            _event(0, 0, 0, None, one[0], 0.7, 2.0, 0, 0),
+            _event(1, 0, 0, None, one[3], 1.2, 1.5, 0, 0),
+        ],
+        ignore_index=True,
+    )
+    table = ps.observed_shares({key: rows}, "arrival", width=1.0)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    assert of_all["cell"].tolist() == ["0", "1"]
+    np.testing.assert_allclose(of_all["share_current"], [1.0, 0.0])

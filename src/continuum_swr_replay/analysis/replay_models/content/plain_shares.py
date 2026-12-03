@@ -100,6 +100,7 @@ __all__ = [
     "MIN_EVENTS",
     "OPEN_CELL",
     "RECENCY_CELLS",
+    "WIDE_ARRIVAL_CELL_S",
     "STATES",
     "arm_classes",
     "event_class_shares",
@@ -132,6 +133,12 @@ AXES: dict[str, str] = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
 LENGTH = "length"
 EVENT_DURATION = "event_duration_s"
 LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
+#: The width (s) of the wider cells of the time since arrival, for the
+#: comparison of rewarded and unrewarded visits (Figure 5a; the rates stage's
+#: ``observed_shares_by_second``): an unrewarded visit holds few events in a
+#: 0.5 s cell, so each animal's unrewarded line is read in cells of 1 s (the
+#: lead, 2026-12-02: every animal drawn, both states alike).
+WIDE_ARRIVAL_CELL_S = 1.0
 #: The trials since an arm's last visit: the range's end and the cells' width
 #: (trials), equal cells on a linear axis from 0, the last cell open (more
 #: than 100 trials: about 5 % of the rows). The lead, 2026-12-02.
@@ -284,11 +291,14 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([out, shares.reset_index(drop=True)], axis=1)
 
 
-def share_cells(axis: str) -> tuple[np.ndarray, np.ndarray, list[str]]:
+def share_cells(
+    axis: str, width: float | None = None
+) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """The cells of an axis: a visit clock's observed cells
     (``series_form.observed_cells``, those of the observed rates) or the
     length's (:data:`LENGTH_CELLS`): equal cells on a linear axis, each point
-    its cell's middle, and the open cell beyond the range.
+    its cell's middle, and the open cell beyond the range; with ``width``,
+    cells of that width over the same range (``series_form.even_cells``).
 
     Returns
     -------
@@ -301,10 +311,8 @@ def share_cells(axis: str) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """
     if axis not in _COLUMNS:
         raise ValueError(f"axis must be one of {sorted(_COLUMNS)}: {axis!r}")
-    if axis == LENGTH:
-        points, edges = sf.even_cells(*LENGTH_CELLS)
-    else:
-        points, edges = sf.observed_cells(AXES[axis])
+    end, default = LENGTH_CELLS if axis == LENGTH else sf.OBSERVED_CELLS[AXES[axis]]
+    points, edges = sf.even_cells(end, default if width is None else width)
     labels = [str(j) for j in range(points.size - 1)] + [OPEN_CELL]
     return points, edges, labels
 
@@ -314,6 +322,7 @@ def observed_shares(
     axis: str,
     *,
     min_events: int = MIN_EVENTS,
+    width: float | None = None,
 ) -> pd.DataFrame:
     """Each animal's observed mean share on each class of arm, by kind,
     reward state and cell of the axis. Nothing is modeled.
@@ -329,6 +338,8 @@ def observed_shares(
     min_events : int
         The fewest events in a cell for an animal's mean (:data:`MIN_EVENTS`
         by default).
+    width : float, optional
+        The cells' width (:func:`share_cells`); by default the axis'.
 
     Returns
     -------
@@ -352,7 +363,7 @@ def observed_shares(
     """
     if min_events < 1:
         raise ValueError("min_events must be at least 1")
-    points, edges, labels = share_cells(axis)
+    points, edges, labels = share_cells(axis, width)
     clock = _COLUMNS[axis]
     parts = []
     for key, rows in cohort.items():
