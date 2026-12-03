@@ -524,3 +524,58 @@ def test_a_run_without_the_current_arm_curve_draws_its_cell_empty(tables, tmp_pa
     for suffix in ("", "__over_animals__animal"):
         (run_dir / "summaries" / f"{name}{suffix}.parquet").unlink()
     assert name not in figure.read_inputs(run_dir, rates)
+
+
+# --- the reward row's layouts (the lead, 2026-12-03) ---------------------------------
+
+
+def test_the_default_reward_row_is_the_present_layout():
+    layout = figure.figure_layout()
+    assert figure.REWARD_ROW == "present"
+    assert layout.rows is figure.LAYOUT and layout.joined is figure.JOINED
+    assert layout.pairs == figure.REWARD_PAIRS
+    with pytest.raises(ValueError, match="reward_row"):
+        figure.figure_layout("C")
+
+
+def test_d_follows_b_s_form(drawn):
+    """d: the curve first, then the dots, on the curve's odds axis, the y
+    label once and the dots without tick labels, the two cells close."""
+    curve = figure.panel_axes(drawn, "reward_curve")
+    dots = figure.panel_axes(drawn, "reward_level")
+    assert curve.get_ylim() == dots.get_ylim() == (0.25, 4)
+    assert curve.get_ylabel() and dots.get_ylabel() == ""
+    assert not dots.yaxis.get_tick_params()["labelleft"]
+    assert ("reward_curve", "reward_level") in figure.CLOSE
+    assert dots.get_position().x0 > curve.get_position().x1
+
+
+@pytest.mark.parametrize("reward_row", ["A", "B"])
+def test_each_reward_row_variant_builds_with_c_and_d_on_one_row(tables, reward_row):
+    """A and B: c's pairs (all three in A; the current arm's and the other
+    patches' in B) and d on one row, the letters a to i in reading order,
+    inside the journal's limits; ``generate_figure`` checks the placement."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_figure(tables, reward_row)
+    try:
+        layout = figure.figure_layout(reward_row)
+        stems = ["current", "previous", "other"] if reward_row == "A" else [
+            "current", "other"
+        ]  # fmt: skip
+        assert layout.rows[1] == (
+            *(f"share_{k}_{s}" for s in stems for k in ("no_swr", "swr")),
+            "reward_curve",
+            "reward_level",
+        )
+        letters = _letters(fig)
+        assert sorted(letters) == list("abcdefghi")
+        assert letters["c"][1] == letters["d"][1]
+        assert letters["e"][1] == letters["f"][1]
+        check_journal_limits(fig)
+        for name in layout.rows[1]:
+            figure.panel_axes(fig, name, reward_row)
+    finally:
+        plt.close(fig)

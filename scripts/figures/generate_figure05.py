@@ -167,9 +167,9 @@ import logging
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 import matplotlib.pyplot as plt
-import matplotlib.transforms as mtransforms
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -196,6 +196,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_kinds_over_cells,
     draw_observed_shares,
     draw_recency_shares,
+    draw_reward_pair,
     events_in_fits,
     over_animals,
     read_heldout,
@@ -295,13 +296,100 @@ CLOSE = (
     LAYOUT[1][:2],
     LAYOUT[1][2:4],
     LAYOUT[1][4:],
+    LAYOUT[2][:2],
     LAYOUT[2][2:],
     LAYOUT[3][1:3],
 )
 """The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``):
-each panel's (b's curve and its two level cells on the curve's odds
-axis), c's three pairs apart; d's curve and its dots have their own y
-axes."""
+each panel's (b's curve and its two level cells on the curve's odds axis,
+d's curve and its dots on theirs), c's three pairs apart."""
+
+#: The reward row's layouts, for the lead to choose from (2026-12-03: "Can
+#: we do the same data and model pairing as the first row?"): ``"present"``,
+#: the layout of :data:`LAYOUT` (c's six cells on their own row, d beside e);
+#: ``"A"``, c's six cells narrower with d beside them, e beside f on the row
+#: below, g and h on the next; ``"B"``, c's current-arm and other-patches
+#: pairs with d beside them (the previous well's arm's pair is the
+#: supplement's, ``generate_supp_figure05.py --reward-row B``), the rows
+#: below as in ``"A"``. The letters are those of the reading order in each.
+REWARD_ROWS = ("present", "A", "B")
+#: The layout drawn (:data:`REWARD_ROWS`; ``--reward-row``): the present one
+#: until the lead chooses.
+REWARD_ROW = "present"
+
+_C_CELLS = {
+    stem: (f"share_no_swr_{stem}", f"share_swr_{stem}")
+    for stem in ("current", "previous", "other")
+}
+_D_CELLS = ("reward_curve", "reward_level")
+_E_CELLS = ("leaving_current", "leaving_previous", "leaving_leaf_other_patches")
+_G_CELLS = ("previous_same", "previous_other")
+
+
+class Layout(NamedTuple):
+    """One layout of the figure: its rows (as :data:`LAYOUT`), the cells of
+    each lettered panel (:data:`JOINED`), the cells that sit close
+    (:data:`CLOSE`), the reward data's pairs (:data:`REWARD_PAIRS`) and
+    ``grid_figure``'s other settings."""
+
+    rows: tuple
+    joined: tuple
+    close: tuple
+    pairs: tuple
+    grid: dict
+
+
+def figure_layout(reward_row: str = REWARD_ROW) -> Layout:
+    """The layout of ``reward_row`` (:data:`REWARD_ROWS`).
+
+    Raises
+    ------
+    ValueError
+        If ``reward_row`` is not one of :data:`REWARD_ROWS`.
+    """
+    if reward_row not in REWARD_ROWS:
+        raise ValueError(f"reward_row must be one of {REWARD_ROWS}: {reward_row!r}")
+    first_gap = {("arrival_leaf_other_patches", "current_curve"): A_B_GAP}
+    if reward_row == "present":
+        return Layout(
+            LAYOUT, JOINED, CLOSE, REWARD_PAIRS,
+            {
+                "column_gaps": {0: PANELS_GAP, 1: PAIRS_GAP, 3: PANELS_GAP},
+                "row_gaps": {0: ROW_GAP + PAIR_TITLES_IN},
+                "pair_gaps": first_gap,
+                "cell_widths": {0: FIRST_ROW_WIDTHS},
+            },
+        )  # fmt: skip
+    stems = ("current", "previous", "other") if reward_row == "A" else (
+        "current", "other"
+    )  # fmt: skip
+    c_cells = tuple(cell for stem in stems for cell in _C_CELLS[stem])
+    rows = (
+        LAYOUT[0],
+        (*c_cells, *_D_CELLS),
+        (*_E_CELLS, "successive"),
+        (*_G_CELLS, "recency"),
+        ("heldout",),
+    )
+    pairs = tuple(p for p in REWARD_PAIRS if p[1] in stems)
+    widths = REWARD_ROW_WIDTHS[reward_row]
+    return Layout(
+        rows,
+        (LAYOUT[0][:3], LAYOUT[0][3:6], c_cells, _D_CELLS, _E_CELLS, _G_CELLS),
+        (
+            LAYOUT[0][:3], LAYOUT[0][3:6],
+            *(_C_CELLS[stem] for stem in stems),
+            _D_CELLS, _E_CELLS, _G_CELLS,
+        ),
+        pairs,
+        {
+            "column_gaps": {0: PANELS_GAP, 1: PAIRS_GAP, 2: PANELS_GAP, 3: PANELS_GAP},
+            "row_gaps": {0: ROW_GAP + PAIR_TITLES_IN},
+            "pair_gaps": {**first_gap, (c_cells[-1], "reward_curve"): C_D_GAP},
+            "cell_widths": {0: FIRST_ROW_WIDTHS, 1: widths},
+        },
+    )  # fmt: skip
+
 
 #: Panel c's shares: the time since arrival in cells of 1 s (the rates
 #: stage's ``observed_shares_by_second``).
@@ -439,53 +527,37 @@ REWARD_PAIRS = (
 #: Panel c's time axis: its end (s) and tick step. Past 8 s an animal has a
 #: few SWR events in a cell or none.
 REWARD_AXIS = (8.0, 2.0)
-#: How far (pt) above its cells' tops a pair's title sits: above their titles.
-PAIR_TITLE_PT = 16
 
 
 def draw_reward_shares(
-    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
+    axes: Mapping[str, Axes],
+    tables: Mapping[str, pd.DataFrame],
+    pairs: Sequence[tuple[str, str, str]] = REWARD_PAIRS,
+    cell_title: str = "{kind} events",
+    axis: tuple[float, float] = REWARD_AXIS,
 ) -> None:
-    """Panel c: for each class of :data:`SHARE_CLASSES`, in a's order, a
-    pair of cells (No SWR, SWR) close together under the class's title: the
-    observed share of an event's content per arm of the class (:data:`SHARE`;
-    the even share dashed) by the time since arrival in cells of 1 s (:data:`BY_SECOND`; the unrewarded visits hold
-    few events per 0.5 s cell), rewarded solid and unrewarded dashed on the
-    same axes, each animal thin (a gap where it has no share) and the mean
-    thick, both states alike; one y axis from 0 for the six cells that holds
-    means drawn within the time axis (an animal's line that leaves it
-    marked), labeled at the first cell only; the states named once, in the
-    previous well's arm's SWR cell."""
+    """Panel c: for each class of ``pairs`` (by default :data:`SHARE_CLASSES`,
+    in a's order), a pair of cells (No SWR, SWR) close together under the
+    class's title (``content_series_panels.draw_reward_pair``): the observed
+    share of an event's content per arm of the class (:data:`SHARE`; the even
+    share dashed) by the time since arrival in cells of 1 s
+    (:data:`BY_SECOND`; the unrewarded visits hold few events per 0.5 s
+    cell), rewarded solid and unrewarded dashed on the same axes, each
+    animal thin (a gap where it has no share) and the mean thick, both
+    states alike; one y axis from 0 for the cells that holds the means drawn
+    within the time axis (an animal's line that leaves it marked), labeled
+    at the first cell only; the states named once, in the SWR cell of the
+    previous well's arm (its shares lie low), or of the other patches' arms
+    when the previous well's arm is not drawn."""
     cells = []
-    fig = axes["share_no_swr_current"].figure
-    for klass, stem, title in REWARD_PAIRS:
-        pair = []
-        for kind, key in zip(KINDS, ("no_swr", "swr"), strict=True):
-            ax = axes[f"share_{key}_{stem}"]
-            draw_observed_shares(
-                ax, tables, kind, "arrival",
-                [(klass, state) for state in REWARD_STYLES], tinted=False,
-                table=BY_SECOND, value=SHARE,
-            )  # fmt: skip
-            draw_even_share(ax)
-            linear_axis(ax, *REWARD_AXIS, "Time since arrival (s)")
-            set_title(ax, f"{kind} events")
-            pair.append(ax)
-        pair[1].set_xlabel("")
-        left, right = pair[0].get_position(), pair[1].get_position()
-        above = mtransforms.ScaledTranslation(
-            0, PAIR_TITLE_PT / 72, fig.dpi_scale_trans
-        )
-        # on the pair's first cell, so that the title is part of the panel
-        # (the letter sits above it)
-        pair[0].text(
-            (left.x0 + right.x1) / 2, left.y1, title,
-            transform=fig.transFigure + above, ha="center", va="bottom",
-            fontsize=SMALL_SIZE, fontweight="bold", gid=f"{stem}|pair title",
-            clip_on=False,
+    for klass, stem, title in pairs:
+        pair = [axes[f"share_{key}_{stem}"] for key in ("no_swr", "swr")]
+        draw_reward_pair(
+            pair, tables, klass, title, stem, table=BY_SECOND, value=SHARE,
+            styles=tuple(REWARD_STYLES), axis=axis, cell_title=cell_title,
         )  # fmt: skip
         cells += pair
-    # one scale for the six cells, to just above their means within the time
+    # one scale for the cells, to just above their means within the time
     # axis; an animal's line that leaves it is marked
     observed_axis(cells, HEADROOM)
     for ax in cells[1:]:
@@ -495,15 +567,16 @@ def draw_reward_shares(
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in REWARD_STYLES.values()
     ]
-    # the states named once, where the lines leave room: the previous well's
-    # arm's SWR cell (its shares lie low; the axis is the means' range)
-    axes["share_swr_previous"].legend(
+    stems = [stem for _, stem, _ in pairs]
+    key_cell = "share_swr_previous" if "previous" in stems else "share_swr_other"
+    axes[key_cell].legend(
         handles,
         ["Rewarded", "Unrewarded"],
         loc="upper left",
         frameon=False,
         fontsize=SMALL_SIZE,
-        handlelength=1.6,
+        handlelength=1.6 if key_cell == "share_swr_previous" else 1.2,
+        handletextpad=0.4,
         borderaxespad=0.2,
     )
 
@@ -511,11 +584,13 @@ def draw_reward_shares(
 def draw_reward_model(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel d: the model's reward effect on the arm of the current well:
-    the stored reward-effect curve by the time since arrival, the two kinds
-    overlaid (as Figure 4 draws its curves: y limits fixed, a mean curve off
-    the axis marked at its edge), and the effect at the events' times, a dot
-    per animal (``rew_at_event_times``; the supplement's panel c before)."""
+    """Panel d, in b's form: the model's reward effect on the arm of the
+    current well, first the stored reward-effect curve by the time since
+    arrival, the two kinds overlaid (as Figure 4 draws its curves: y limits
+    fixed, a mean curve off the axis marked at its edge), then the effect
+    at the events' times, a dot per animal (``rew_at_event_times``; the
+    supplement's panel c before), the dots on the curve's odds axis, the y
+    label once."""
     ax = axes["reward_curve"]
     draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
     visit_time_axis(ax, "arrival")
@@ -530,8 +605,9 @@ def draw_reward_model(
     ax = axes["reward_level"]
     draw_values(ax, tables, REWARD_AT_EVENT_TIMES, "per_raw_unit", JOINT)
     two_line_groups(ax)
-    ratio_axis(ax, 0.5, 2, [0.5, 0.75, 1, 1.5, 2], "")
-    set_title(ax, "At the events' times")
+    ratio_axis(ax, 0.25, 4, [0.25, 0.5, 1, 2, 4], "")
+    ax.tick_params(labelleft=False)  # the curve's y axis, labeled once
+    set_title(ax, "At the\nevents' times")
 
 
 #: Panel b's odds axis: the curve's limits and ticks, and the label, once.
@@ -696,19 +772,33 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Prediction of held-out events" + partial)
 
 
-def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Every panel of :data:`LAYOUT`."""
+def draw_panels(
+    axes: Mapping[str, Axes],
+    tables: Mapping[str, pd.DataFrame],
+    pairs: Sequence[tuple[str, str, str]] = REWARD_PAIRS,
+    narrow: bool = False,
+) -> None:
+    """Every panel of a layout (:func:`figure_layout`), c's pairs ``pairs``;
+    with ``narrow`` (variant A's narrow cells) c's cells name the kind alone
+    and their time axis has a tick every 4 s."""
+    cell_title = "{kind}" if narrow else "{kind} events"
     draw_shares(axes, tables, "arrival")
     draw_shares(axes, tables, "leaving")
-    # a and f on one scale, each labeled at its first cell only
-    a, e = ([axes[n] for n in names] for names in (JOINED[0], JOINED[4]))
+    # a and e on one scale, each labeled at its first cell only
+    a, e = ([axes[n] for n in names] for names in (LAYOUT[0][:3], _E_CELLS))
     observed_axis(a + e, HEADROOM)
     for ax in a[1:] + e[1:]:
         ax.set_ylabel("")
         ax.tick_params(labelleft=False)
     for ax in (a[0], e[0]):
         ax.set_ylabel(SHARE_LABEL)
-    draw_reward_shares(axes, tables)
+    draw_reward_shares(
+        axes,
+        tables,
+        pairs,
+        cell_title,
+        (REWARD_AXIS[0], 4.0) if narrow else REWARD_AXIS,
+    )
     draw_reward_model(axes, tables)
     draw_roles(axes, tables)
     draw_recency(axes["recency"], tables)
@@ -717,9 +807,10 @@ def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     draw_heldout(axes["heldout"], tables)
 
 
-def panel_axes(fig: Figure, panel: str) -> Axes:
-    """A cell's axes of a figure :func:`generate_figure` made."""
-    return cell_axes(fig, LAYOUT, panel)
+def panel_axes(fig: Figure, panel: str, reward_row: str = REWARD_ROW) -> Axes:
+    """A cell's axes of a figure :func:`generate_figure` made with
+    ``reward_row``."""
+    return cell_axes(fig, figure_layout(reward_row).rows, panel)
 
 
 #: Each row's axes height and the gap between rows (in): five rows fill the
@@ -739,17 +830,26 @@ FIRST_ROW_WIDTHS = (0.85, 0.85, 0.85, 1.0, 1.15, 1.15)
 #: The room (in) the pair titles of d take above its cells' titles: added to
 #: the gap above c's row, so the rows look evenly spaced.
 PAIR_TITLES_IN = 0.2
-#: The gap between d's curve and its dots (a share of a cell's width): room
-#: for the dots' tick labels and no more.
-CURVE_DOTS_GAP = 0.32
+#: Variants A and B (:data:`REWARD_ROWS`): the gap between c and d's curve
+#: (a share of a cell's width; room for d's two-line y label and its ticks)
+#: and the reward row's cells' relative widths (c's cells, d's curve and
+#: its dots).
+C_D_GAP = 1.0
+REWARD_ROW_WIDTHS = {
+    "A": (0.6,) * 6 + (1.05, 1.25),
+    "B": (0.8,) * 4 + (1.1, 1.25),
+}
 #: The gap between c's three pairs (a share of a cell's width).
 PAIRS_GAP = 0.6
 
 
-def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
+def generate_figure(
+    tables: Mapping[str, pd.DataFrame], reward_row: str = REWARD_ROW
+) -> Figure:
     """Draw the figure from :func:`read_inputs`'s tables, laid out by
-    :data:`LAYOUT`, the kinds named above the panels, its letters placed and
-    its placement checked.
+    :func:`figure_layout` (``reward_row``; :data:`LAYOUT` by default), the
+    kinds named above the panels, its letters placed and its placement
+    checked.
 
     Raises
     ------
@@ -757,22 +857,19 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         If a text runs into another or a panel into another
         (``check_placement``), or a table lacks a line a panel draws.
     """
+    layout = figure_layout(reward_row)
     fig, axes = grid_figure(
-        LAYOUT,
+        layout.rows,
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
-        column_gaps={0: PANELS_GAP, 1: PAIRS_GAP, 3: PANELS_GAP},
-        row_gaps={0: ROW_GAP + PAIR_TITLES_IN},
-        pair_gaps={
-            ("reward_curve", "reward_level"): CURVE_DOTS_GAP,
-            ("arrival_leaf_other_patches", "current_curve"): A_B_GAP,
-        },
-        cell_widths={0: FIRST_ROW_WIDTHS},
-        joined=CLOSE,
+        joined=layout.close,
+        **layout.grid,
     )
-    draw_panels(axes, tables)
+    draw_panels(axes, tables, layout.pairs, narrow=reward_row == "A")
+    if reward_row != "present":  # beside c, d's x label clears its dots' labels
+        axes["reward_curve"].set_xlabel("Time since\narrival (s)")
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
-    letter_panels(fig, axes, LAYOUT, joined=JOINED)
+    letter_panels(fig, axes, layout.rows, joined=layout.joined)
     return fig
 
 
@@ -797,11 +894,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure05")
     )
+    parser.add_argument(
+        "--reward-row",
+        choices=REWARD_ROWS,
+        default=REWARD_ROW,
+        help="The reward row's layout (default: the present one).",
+    )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     run_dir = args.run_dir or paths.content_series_root() / paths.CONTENT_SERIES_RUN
     rates_dir = args.rates_dir or run_dir
-    fig = generate_figure(read_inputs(run_dir, rates_dir))
+    fig = generate_figure(read_inputs(run_dir, rates_dir), args.reward_row)
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure05", base_dir=args.output_dir)

@@ -385,3 +385,55 @@ def test_panel_e_draws_the_previous_arm_ratio_as_figure_5_did(
         for line in ax.lines
     )
     assert figure.PREVIOUS_RATIO in figure.RATE_TABLES
+
+
+def test_the_default_reward_row_keeps_the_second_page(summary_tables):
+    assert figure.REWARD_ROW == "present"
+    assert figure.summary_layout() == (
+        figure.SUMMARY_LAYOUT,
+        figure.SUMMARY_JOINED,
+        figure.CLOSE,
+    )
+
+
+def test_variant_b_draws_the_previous_arm_s_reward_pair_as_k(summary_tables):
+    """With Figure 5's variant B the previous well's arm's reward pair is the
+    last panel, k, beside j: the share per arm by the time since arrival in
+    1 s cells, rewarded and unrewarded, its title the class's; the other
+    letters stay."""
+    import numpy as np
+
+    from continuum_swr_replay.visualization.rate_series_panels import cell_axes
+    from tests.support._rate_series_summaries import artist
+
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_summary_figure(summary_tables, "B")
+    try:
+        letters = {
+            t.get_text(): t.get_position()
+            for t in fig.texts
+            if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+        }
+        assert sorted(letters) == list("bcdefghijk")
+        assert letters["j"][1] == letters["k"][1]
+        rows, _, _ = figure.summary_layout("B")
+        ax = cell_axes(fig, rows, "share_swr_previous")
+        over = summary_tables["observed_shares_by_second__over_animals__animal"]
+        rows_ = over[
+            (over["kind"] == "SWR")
+            & (over["state"] == "rewarded")
+            & over["point"].notna()
+            & over["share_per_arm_previous"].notna()
+        ].sort_values("point")
+        np.testing.assert_allclose(
+            artist(ax, "SWR|previous|rewarded|mean").get_ydata(),
+            rows_["share_per_arm_previous"],
+        )
+        first = cell_axes(fig, rows, "share_no_swr_previous")
+        assert "Arm of the previous well" in [t.get_text() for t in first.texts]
+        check_journal_limits(fig)
+    finally:
+        plt.close(fig)
