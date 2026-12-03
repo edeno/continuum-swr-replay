@@ -397,3 +397,63 @@ def test_a_width_gives_wider_cells_over_the_same_range():
     of_all = table[(table["state"] == "all") & (table["events"] > 0)]
     assert of_all["cell"].tolist() == ["0", "1"]
     np.testing.assert_allclose(of_all["share_current"], [1.0, 0.0])
+
+
+def _with_oth(rows: pd.DataFrame) -> pd.DataFrame:
+    """The ``oth`` column of the hand rows: the other leaf arms."""
+    return rows.assign(**{cs.OTH: (rows[cs.ROLE] == "other_leaf").astype(float)})
+
+
+def test_the_previous_arm_ratio_by_hand():
+    """Over the events with a previous well, in a cell of 1 s: the mean share
+    on the previous well's arm over the mean share per arm on the other leaf
+    arms. Event 1: 0.1 on the previous arm, 0.2 on each of the four other
+    leaf arms; event 2: 0.3, and 0.4 on one of four (0.1 per arm): (0.1 +
+    0.3) / 2 over (0.2 + 0.1) / 2 = 4 / 3. An event with no previous well is
+    left out; a cell whose other arms hold nothing has no ratio and says
+    why. Over the animals: the geometric mean of the ratios."""
+    one = np.eye(9)
+    a1 = pd.concat(
+        [
+            _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0),
+            _event(
+                1,
+                1,
+                1,
+                0,
+                0.1 * one[0] + 0.1 * one[1] + 0.2 * one[2:6].sum(0),
+                0.5,
+                2.0,
+                0,
+                0,
+            ),  # fmt: skip
+            _event(
+                2, 1, 1, 0, 0.3 * one[0] + 0.3 * one[1] + 0.4 * one[2], 0.7, 1.8, 0, 0
+            ),
+            _event(3, 1, 1, 0, one[1], 1.5, 1.0, 0, 0),
+        ],
+        ignore_index=True,
+    )
+    a2 = _event(0, 0, 1, 0, 0.1 * one[0] + 0.2 * one[2:6].sum(0) + 0.1 * one[1],
+                0.2, 2.0, 0, 0)  # fmt: skip
+    a2.loc[a2[cs.ARM] == 0, cs.RESPONSE] = 0.1
+    a2.loc[a2[cs.ARM].isin([2, 3, 4, 5]), cs.RESPONSE] = [0.2, 0.2, 0.2, 0.2]
+    cohort = {
+        ("a1", "20200101", "02_r1"): _with_oth(a1),
+        ("a2", "20200101", "02_r1"): _with_oth(a2),
+    }
+    table = ps.previous_arm_ratio(cohort).set_index(["animal", "cell"])
+    first = table.loc[("a1", "0")]
+    assert first["events"] == 2
+    assert first["share_previous"] == pytest.approx(0.2)
+    assert first["share_other_per_arm"] == pytest.approx(0.15)
+    assert first["ratio"] == pytest.approx(4 / 3)
+    second = table.loc[("a1", "1")]
+    assert second["events"] == 1 and np.isnan(second["ratio"])
+    assert second["why_no_value"] == "no share on the other arms"
+    assert table.loc[("a1", "2"), "why_no_value"] == "no event with a previous well"
+    assert table.loc[("a2", "0"), "ratio"] == pytest.approx(0.5)
+    summary = ps.summarize_previous_arm_ratio(ps.previous_arm_ratio(cohort))
+    cell = summary.set_index("cell").loc["0"]
+    assert cell["ratio"] == pytest.approx(np.sqrt(4 / 3 * 0.5))
+    assert cell["n_animals_with_value"] == 2
