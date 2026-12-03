@@ -283,7 +283,7 @@ def test_kept_responses_go_to_the_device_then_the_host_then_are_made_again():
         two = chunk.Y.nbytes + chunk.Z.nbytes
         prepared.drop([0, 1])
         prepared.keep = responses.KeptChunks(device_bytes=two, host_bytes=two)
-        fits = prepared.fit(np.arange(5), S, None, lambda chunk, fits: fits)
+        fits = prepared.fit(np.arange(5), S, None, lambda chunk, fits, *_: fits)
         kinds = {
             b: "device" if isinstance(v[0], jax.Array) else "host"
             for b, v in prepared.kept.items()

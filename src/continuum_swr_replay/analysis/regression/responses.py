@@ -154,6 +154,8 @@ __all__ = [
 #: (int, shape ``(k,)``), shape ``(k, n_rows, q)``, a NumPy array or a JAX
 #: array (one made on the device stays there).
 OwnBlock = Callable[[np.ndarray], Any]
+#: ``then(chunk, fits, filled, S)`` of :meth:`_Responses.fit`.
+Then = Callable[[Any, list[NewtonFit], np.ndarray, Any], list[Any]]
 
 #: The share of the device's memory limit the kept parts may take by default
 #: (on a device that reports one; a CPU device does not).
@@ -867,8 +869,7 @@ class _Chunk:
     @property
     def n_null(self) -> np.ndarray:
         """Each response's ``M_p`` less its inactive columns, shape ``(c,)``."""
-        n_null = np.full(self.size, float(self.owner.n_null))
-        return n_null if self.extra is None else n_null - self.extra.sum(axis=1)
+        return _n_null(self.owner, self.extra, self.size)
 
     def evaluate(self, S_device: Any, beta: np.ndarray) -> tuple[Any, Any, Any]:
         """``F`` and ``l`` at ``beta`` (c, P), each shape ``(c,)``, and
@@ -1236,37 +1237,46 @@ class _Responses:
     def fit(
         self,
         indices: Sequence[int],
-        S: np.ndarray,
+        penalty: np.ndarray | Callable[[np.ndarray], Any],
         starts: np.ndarray | None,
-        then: Callable[[_Chunk, list[NewtonFit]], Any],
+        then: Then,
+        chunks: tuple[list[np.ndarray], int] | None = None,
     ) -> list[Any]:
-        """Fit the responses ``indices`` at the penalty ``S`` from ``starts``
-        (shape ``(len(indices), P)``; zeros when None), a chunk at a time, by
-        ``newton._fit``; ``then(chunk, fits)`` on each chunk while it is on
-        the device. Returns the concatenation of what ``then`` returns."""
+        """Fit the responses ``indices`` from ``starts`` (shape
+        ``(len(indices), P)``; zeros when None), a chunk at a time (``chunks``,
+        or :meth:`chunks` when None), by ``newton._fit``, and call ``then``
+        on each chunk while it is on the device. ``penalty`` is the summed
+        penalty shared by every response, shape ``(P, P)``, or
+        ``penalty(filled)``, each response's of a chunk, shape
+        ``(size, P, P)``. ``filled`` (int, shape ``(size,)``) is the
+        positions in ``indices`` of the chunk's responses, filled to its size
+        with copies of the first; ``then(chunk, fits, filled, S)`` receives
+        the chunk's fits and penalty. Returns the concatenation of what
+        ``then`` returns."""
         out: list[Any] = []
-        S_device = jax.device_put(S)
+        shared = None if callable(penalty) else jax.device_put(penalty)
         position = 0
-        chunks, size = self.chunks(indices)
-        for indices_chunk in chunks:
-            chunk = self.chunk_of(indices_chunk, size)
-            if any(b not in self.checks for b in indices_chunk.tolist()):
+        groups, size = self.chunks(indices) if chunks is None else chunks
+        for group in groups:
+            chunk = self.chunk_of(group, size)
+            if any(b not in self.checks for b in group.tolist()):
                 self.check(chunk)
-            k = indices_chunk.size
+            k = group.size
+            filled = position + np.r_[np.arange(k), np.zeros(size - k, dtype=int)]
             beta0 = np.zeros((size, self.n_columns))
             if starts is not None:
                 beta0[:k] = np.where(
-                    self.inactive_columns(indices_chunk),
-                    0.0,
-                    starts[position : position + k],
+                    self.inactive_columns(group), 0.0, starts[position : position + k]
                 )
                 beta0[k:] = beta0[0]
-            position += k
+            S = penalty if shared is not None else penalty(filled)
             fits = newton._fit(
                 chunk, S, beta0, newton.NEWTON_MAX_STEPS, MAX_STEP_LENGTH
             )[:k]
+            S_device = shared if shared is not None else jax.device_put(S)
             fits = self._named(chunk, S_device, beta0, fits)
-            out.extend(then(chunk, fits))
+            out.extend(then(chunk, fits, filled, S))
+            position += k
             del chunk
         return out
 
@@ -1319,75 +1329,139 @@ def _no_fit(fit: NewtonFit) -> RemlScore:
     return RemlScore(np.inf, None, None, fit, 1.0)
 
 
+def _n_null(o: _Responses, extra: np.ndarray | None, size: int) -> np.ndarray:
+    """Each response's ``M_p`` less its inactive columns (``extra`` 1, shape
+    ``(size, P)``, or None), shape ``(size,)``."""
+    n_null = np.full(size, float(o.n_null))
+    return n_null if extra is None else n_null - extra.sum(axis=1)
+
+
+def _converged_parts(
+    fits: Sequence[NewtonFit], size: int, P: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """``A`` (shape ``(size, P, P)``), coefficients (``(size, P)``) and
+    log-likelihood (``(size,)``) of each converged fit; the identity and
+    zeros for a fit that did not converge and for the places past ``fits``."""
+    A = np.tile(np.eye(P), (size, 1, 1))
+    b = np.zeros((size, P))
+    loglik = np.zeros(size)
+    for i, fit in enumerate(fits):
+        if fit.converged:
+            A[i], b[i], loglik[i] = fit.A, fit.beta, fit.loglik
+    return A, b, loglik
+
+
+def _summarized(
+    o: _Responses,
+    fits: Sequence[NewtonFit],
+    S: Any,
+    extra: np.ndarray | None,
+    size: int,
+    log_pdet: Any,
+) -> list[RemlScore]:
+    """Each fit's Laplace score, covariance and edf from its ``A`` (no pass
+    over the rows; :func:`_summaries`), as :class:`.reml.RemlScore` without
+    gradient and Hessian; a fit that did not converge has score inf.
+
+    ``S`` is the summed penalty, shared (shape ``(P, P)``) or each response's
+    (shape ``(size, P, P)``); ``extra`` each response's inactive columns, as
+    in :func:`_iterate`; ``log_pdet`` the penalty's ``log|S|_+``, a float, or
+    one per response (shape ``(size,)``) subtracted from the kernel's
+    scores."""
+    A, b, loglik = _converged_parts(fits, size, o.n_columns)
+    each = np.ndim(log_pdet) == 1
+    outputs = jax.device_get(
+        _summaries(
+            A,
+            S,
+            extra,
+            b,
+            o.masks,
+            loglik,
+            np.float64(0.0) if each else log_pdet,
+            _n_null(o, extra, size),
+        )
+    )
+    score = np.asarray(outputs[0])
+    if each:
+        score = score - 0.5 * np.asarray(log_pdet)
+    out = []
+    for i, fit in enumerate(fits):
+        if not fit.converged:
+            out.append(_no_fit(fit))
+            continue
+        out.append(
+            RemlScore(
+                float(score[i]),
+                None,
+                None,
+                fit,
+                1.0,
+                covariance=np.array(outputs[1][i]),
+                edf=np.array(outputs[2][i]),
+                edf_total=float(outputs[3][i]),
+            )
+        )
+    return out
+
+
 def _scored(
     responses: _Responses,
-    rho: np.ndarray,
-    S_j: np.ndarray,
-    S: np.ndarray,
-    derivatives: bool,
-    free: np.ndarray,
-) -> Callable[[_Chunk, list[NewtonFit]], list[RemlScore]]:
-    """The REML score of each fit of a chunk (with its gradient and Hessian
-    over the blocks ``free`` when ``derivatives``), in the fits' basis."""
+    log_pdet: Any,
+    S_j: np.ndarray | None = None,
+    free: np.ndarray | None = None,
+) -> Then:
+    """``then`` of :meth:`_Responses.fit`: the REML score of each fit of a
+    chunk, in the fits' basis, with its gradient and Hessian over the blocks
+    ``free`` when the penalty stack ``S_j`` (shape ``(m, P, P)``) is given.
+    ``log_pdet`` is ``log|S|_+``: a float, or one per response of the fit
+    (shape ``(len(indices),)``, read at ``filled``)."""
     o = responses
-    log_pdet = np.float64(_log_pdet(o.basis, rho))
 
-    def then(chunk: _Chunk, fits: list[NewtonFit]) -> list[RemlScore]:
-        c, k, P = chunk.size, len(fits), o.n_columns
-        A = np.tile(np.eye(P), (c, 1, 1))
-        b = np.zeros((c, P))
-        loglik = np.zeros(c)
-        for i, fit in enumerate(fits):
-            if fit.converged:
-                A[i], b[i], loglik[i] = fit.A, fit.beta, fit.loglik
-        if derivatives:
-            outputs = jax.device_get(
-                _derivatives(
-                    o.lik,
-                    o.X,
-                    chunk.Z,
-                    chunk.Y,
-                    o.aux_device,
-                    chunk.row_weight,
-                    S_j,
-                    A,
-                    S,
-                    chunk.extra,
-                    b,
-                    o.masks,
-                    loglik,
-                    log_pdet,
-                    chunk.n_null,
-                    o.ranks,
-                    free,
-                    rows=o.rows,
-                )
+    def then(
+        chunk: _Chunk, fits: list[NewtonFit], filled: np.ndarray, S: Any
+    ) -> list[RemlScore]:
+        lp = log_pdet if np.ndim(log_pdet) == 0 else np.asarray(log_pdet)[filled]
+        if S_j is None:
+            return _summarized(o, fits, S, chunk.extra, chunk.size, lp)
+        A, b, loglik = _converged_parts(fits, chunk.size, o.n_columns)
+        outputs = jax.device_get(
+            _derivatives(
+                o.lik,
+                o.X,
+                chunk.Z,
+                chunk.Y,
+                o.aux_device,
+                chunk.row_weight,
+                S_j,
+                A,
+                S,
+                chunk.extra,
+                b,
+                o.masks,
+                loglik,
+                lp,
+                chunk.n_null,
+                o.ranks,
+                free,
+                rows=o.rows,
             )
-        else:
-            outputs = jax.device_get(
-                _summaries(
-                    A, S, chunk.extra, b, o.masks, loglik, log_pdet, chunk.n_null
-                )
-            )
+        )
         scores = []
-        for i, fit in enumerate(fits[:k]):
+        for i, fit in enumerate(fits):
             if not fit.converged:
                 scores.append(_no_fit(fit))
                 continue
-            gradient = hessian = None
-            if derivatives:
-                if not bool(outputs[6][i]):
-                    raise np.linalg.LinAlgError(
-                        f"response {chunk.indices[i]}: A = H + S is not positive "
-                        "definite at the converged fit"
-                    )
-                gradient = np.array(outputs[4][i])[free]
-                hessian = np.array(outputs[5][i])[np.ix_(free, free)]
+            if not bool(outputs[6][i]):
+                raise np.linalg.LinAlgError(
+                    f"response {chunk.indices[i]}: A = H + S is not positive "
+                    "definite at the converged fit"
+                )
             scores.append(
                 RemlScore(
                     float(outputs[0][i]),
-                    gradient,
-                    hessian,
+                    np.array(outputs[4][i])[free],
+                    np.array(outputs[5][i])[np.ix_(free, free)],
                     fit,
                     1.0,
                     covariance=np.array(outputs[1][i]),
@@ -1568,9 +1642,8 @@ def fit_responses(
             raise ValueError(
                 f"starts of shape {beta0.shape}, or not finite, for {(B, P)}"
             )
-    S_j = _penalty_stack(blocks, rho, P)
-    S = _summed(S_j)
-    then = _scored(responses, rho, S_j, S, False, np.arange(m))
+    S = _summed(_penalty_stack(blocks, rho, P))
+    then = _scored(responses, np.float64(_log_pdet(blocks, rho)))
     scores = responses.fit(np.arange(B), S, beta0, then)
     return _response_fits(responses, scores, rotate_back=False)
 
@@ -1589,9 +1662,12 @@ class _ResponseEvaluator:
         self.n_calls += 1
         o = self.responses
         S_j = _penalty_stack(o.basis, rho, o.n_columns)
-        S = _summed(S_j)
-        then = _scored(o, rho, S_j, S, derivatives, self.free)
-        scores = o.fit(self.indices, S, self.starts, then)
+        log_pdet = np.float64(_log_pdet(o.basis, rho))
+        if derivatives:
+            then = _scored(o, log_pdet, S_j, self.free)
+        else:
+            then = _scored(o, log_pdet)
+        scores = o.fit(self.indices, _summed(S_j), self.starts, then)
         for index, session in zip(self.indices.tolist(), scores, strict=True):
             if not np.isfinite(session.score):
                 return PooledScore(np.inf, None, None, (), index, session)
@@ -1797,7 +1873,7 @@ def _screen(
     """
     o = responses
     S = _summed(_penalty_stack(o.basis, reference, o.n_columns))
-    fits = o.fit(np.arange(o.n_responses), S, None, lambda chunk, fits: fits)
+    fits = o.fit(np.arange(o.n_responses), S, None, lambda chunk, fits, *_: fits)
     kept, set_aside = _sorted_by_fit(o, fits, reference)
     return kept, set_aside, fits
 
@@ -2092,9 +2168,8 @@ def _pooled_result(
         zip(kept.tolist(), kept_scores, strict=True)
     )
     if set_aside.size:
-        S_j = _penalty_stack(responses.basis, rho, responses.n_columns)
-        S = _summed(S_j)
-        then = _scored(responses, rho, S_j, S, False, free)
+        S = _summed(_penalty_stack(responses.basis, rho, responses.n_columns))
+        then = _scored(responses, np.float64(_log_pdet(responses.basis, rho)))
         scores = responses.fit(set_aside, S, None, then)
         by_response.update(zip(set_aside.tolist(), scores, strict=True))
     ordered = [by_response[b] for b in range(responses.n_responses)]

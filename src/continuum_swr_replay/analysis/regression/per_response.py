@@ -39,16 +39,13 @@ eigenvalues of block ``j`` at its columns).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 
-from . import newton
 from .constants import (
     LOG_PENALTY_BOUNDS,
-    MAX_STEP_LENGTH,
     NULL_SPACE_EDF_TOL,
     REML_DECREMENT_TOL,
     REML_EIGEN_FLOOR,
@@ -66,18 +63,19 @@ from .interleaved import (
     _saturated,
     _working_each,
 )
-from .newton import MAX_STEP_HALVINGS, NewtonFit
+from .newton import MAX_STEP_HALVINGS
 from .reml import RemlScore, _at_boundary
 from .responses import (
     ResponseFits,
-    _Chunk,
+    _converged_parts,
     _derivatives,
     _initial_from_diagonal,
     _intercept_weights,
     _response_fits,
     _Responses,
+    _scored,
     _sorted_by_fit,
-    _summaries,
+    _summarized,
 )
 from .runtime import float64_kernel, in_float64
 
@@ -253,74 +251,16 @@ def _fit_each(
     list of :class:`NewtonFit`; with ``summaries``, each fit's score,
     covariance and edf from its ``A`` (no pass over the rows), as
     :class:`.reml.RemlScore`."""
-    out: list = []
-    P = o.n_columns
-    groups, size = o.chunks(indices)
-    position = 0
-    for group in groups:
-        chunk = o.chunk_of(group, size)
-        if any(b not in o.checks for b in group.tolist()):
-            o.check(chunk)
-        k = group.size
-        rho_c = np.zeros((size, rho.shape[1]))
-        rho_c[:k] = rho[position : position + k]
-        rho_c[k:] = rho_c[0]
-        beta0 = np.zeros((size, P))
-        if starts is not None:
-            beta0[:k] = np.where(
-                o.inactive_columns(group), 0.0, starts[position : position + k]
-            )
-            beta0[k:] = beta0[0]
-        S = _summed_penalties(units, rho_c)
-        fits = newton._fit(chunk, S, beta0, newton.NEWTON_MAX_STEPS, MAX_STEP_LENGTH)[
-            :k
-        ]
-        fits = o._named(chunk, jax.device_put(S), beta0, fits)
-        if summaries:
-            out.extend(_summarized(o, chunk, fits, S, rho_c))
-        else:
-            out.extend(fits)
-        position += k
-        del chunk
-    return out
+    if summaries:
+        then = _scored(o, _log_pdets(o, rho))
+    else:
 
+        def then(chunk, fits, filled, S):
+            return fits
 
-def _summarized(
-    o: _Responses, chunk: _Chunk, fits: list[NewtonFit], S: np.ndarray, rho: np.ndarray
-) -> list[RemlScore]:
-    """Each fit's Laplace score, covariance and edf at its own penalty ``S``
-    (``responses._summaries``; the log determinant of each response's own
-    penalty subtracted after), as :class:`.reml.RemlScore` without gradient
-    and Hessian; a fit that did not converge has score inf."""
-    c, P = S.shape[0], o.n_columns
-    A = np.tile(np.eye(P), (c, 1, 1))
-    b = np.zeros((c, P))
-    loglik = np.zeros(c)
-    for i, fit in enumerate(fits):
-        if fit.converged:
-            A[i], b[i], loglik[i] = fit.A, fit.beta, fit.loglik
-    outputs = jax.device_get(
-        _summaries(A, S, chunk.extra, b, o.masks, loglik, np.float64(0.0), chunk.n_null)
+    return o.fit(
+        indices, lambda filled: _summed_penalties(units, rho[filled]), starts, then
     )
-    score = np.asarray(outputs[0]) - 0.5 * _log_pdets(o, rho)
-    out = []
-    for i, fit in enumerate(fits):
-        if not fit.converged:
-            out.append(RemlScore(np.inf, None, None, fit, 1.0))
-            continue
-        out.append(
-            RemlScore(
-                float(score[i]),
-                None,
-                None,
-                fit,
-                1.0,
-                covariance=np.array(outputs[1][i]),
-                edf=np.array(outputs[2][i]),
-                edf_total=float(outputs[3][i]),
-            )
-        )
-    return out
 
 
 def _evaluate_each(
@@ -333,51 +273,31 @@ def _evaluate_each(
     chunked: tuple[list[np.ndarray], int],
 ) -> dict:
     """Each response of ``indices`` fitted at its own log penalties ``rho``
-    (shape ``(k, m)``) from ``starts``, with its Laplace score and its
-    gradient, Hessian and edf over the blocks ``free``, as arrays: ``score``
-    (k,; inf for a fit that did not converge or whose ``A`` is not positive
-    definite), ``gradient`` (k, f), ``hessian`` (k, f, f), ``edf`` (k, f),
-    ``finite`` (k,), ``beta`` (k, P) and ``fits`` (object array of
-    :class:`NewtonFit`). The covariance is not brought to the host (the
-    final fits' is made once, :func:`_final_scores`)."""
-    k, f = indices.size, free.size
+    (shape ``(k, m)``) from ``starts``, a chunk at a time (``chunked``), with
+    its Laplace score and its gradient, Hessian and edf over the blocks
+    ``free``, as arrays: ``score`` (k,; inf for a fit that did not converge
+    or whose ``A`` is not positive definite), ``gradient`` (k, f),
+    ``hessian`` (k, f, f), ``edf`` (k, f), ``finite`` (k,), ``beta`` (k, P)
+    and ``fits`` (object array of :class:`NewtonFit`). The covariance is not
+    brought to the host (the final fits' is made once,
+    :func:`_final_scores`)."""
+    k, f, P = indices.size, free.size, o.n_columns
     out = {
         "score": np.full(k, np.inf),
         "gradient": np.zeros((k, f)),
         "hessian": np.zeros((k, f, f)),
         "edf": np.zeros((k, f)),
         "finite": np.zeros(k, dtype=bool),
-        "beta": np.zeros((k, o.n_columns)),
+        "beta": np.zeros((k, P)),
         "fits": np.empty(k, dtype=object),
     }
-    P = o.n_columns
-    groups, size = chunked
-    position = 0
-    for group in groups:
-        chunk = o.chunk_of(group, size)
-        if any(b not in o.checks for b in group.tolist()):
-            o.check(chunk)
-        n = group.size
-        rows = slice(position, position + n)
-        rho_c = np.zeros((size, rho.shape[1]))
-        rho_c[:n] = rho[rows]
-        rho_c[n:] = rho_c[0]
-        beta0 = np.zeros((size, P))
-        if starts is not None:
-            beta0[:n] = np.where(o.inactive_columns(group), 0.0, starts[rows])
-            beta0[n:] = beta0[0]
-        stack, S = _penalty_matrices(units, rho_c)
-        fits = newton._fit(chunk, S, beta0, newton.NEWTON_MAX_STEPS, MAX_STEP_LENGTH)[
-            :n
-        ]
-        fits = o._named(chunk, jax.device_put(S), beta0, fits)
-        A = np.tile(np.eye(P), (size, 1, 1))
-        b = np.zeros((size, P))
-        loglik = np.zeros(size)
-        converged = np.array([fit.converged for fit in fits])
-        for i, fit in enumerate(fits):
-            if fit.converged:
-                A[i], b[i], loglik[i] = fit.A, fit.beta, fit.loglik
+    log_pdets = _log_pdets(o, rho)
+
+    def then(chunk, fits, filled, S):
+        n = len(fits)
+        rows = filled[:n]
+        stack, _ = _penalty_matrices(units, rho[filled])
+        A, b, loglik = _converged_parts(fits, chunk.size, P)
         outputs = _derivatives(
             o.lik,
             o.X,
@@ -402,7 +322,8 @@ def _evaluate_each(
             (outputs[0], outputs[2], outputs[4], outputs[5], outputs[6])
         )
         # the score's log|S|_+ term, left out of the kernel (each response has its own)
-        score = np.asarray(score)[:n] - 0.5 * _log_pdets(o, rho_c[:n])
+        score = np.asarray(score)[:n] - 0.5 * log_pdets[rows]
+        converged = np.array([fit.converged for fit in fits])
         finite = converged & np.asarray(ok, dtype=bool)[:n]
         out["score"][rows] = np.where(finite, score, np.inf)
         out["gradient"][rows] = np.where(
@@ -415,8 +336,15 @@ def _evaluate_each(
         out["finite"][rows] = finite
         out["beta"][rows] = b[:n]
         out["fits"][rows] = fits
-        position += n
-        del chunk
+        return []
+
+    o.fit(
+        indices,
+        lambda filled: _summed_penalties(units, rho[filled]),
+        starts,
+        then,
+        chunked,
+    )
     return out
 
 
@@ -425,25 +353,19 @@ def _final_scores(
 ) -> list[RemlScore]:
     """The score, covariance and edf of each fit of the responses ``indices``
     at its log penalties ``rho`` (shape ``(k, m)``), from its ``A`` (no pass
-    over the rows; ``responses._summaries``), as :class:`.reml.RemlScore`."""
+    over the rows; ``responses._summarized``), as :class:`.reml.RemlScore`."""
     out: list[RemlScore] = []
     groups, size = o.chunks(indices)
+    log_pdets = _log_pdets(o, rho)
     position = 0
     for group in groups:
         n = group.size
-        rho_c = np.zeros((size, rho.shape[1]))
-        rho_c[:n] = rho[position : position + n]
-        rho_c[n:] = rho_c[0]
-        S = _summed_penalties(units, rho_c)
-        repeat = None if n == size else np.r_[np.arange(n), np.zeros(size - n, int)]
+        filled = position + np.r_[np.arange(n), np.zeros(size - n, dtype=int)]
+        repeat = None if n == size else filled - position
         extra = o.inactive_parts(group, repeat)[1]
-        chunk = SimpleNamespace(
-            extra=extra,
-            n_null=np.full(size, float(o.n_null))
-            - (0.0 if extra is None else extra.sum(axis=1)),
-        )
+        S = _summed_penalties(units, rho[filled])
         group_fits = list(fits[position : position + n])
-        out.extend(_summarized(o, chunk, group_fits, S, rho_c)[:n])
+        out.extend(_summarized(o, group_fits, S, extra, size, log_pdets[filled]))
         position += n
     return out
 
