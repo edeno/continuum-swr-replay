@@ -55,15 +55,26 @@ def noswr_days() -> list[ms.PreparedDay]:
 
 @pytest.fixture(scope="module")
 def correct_checks(noswr_days) -> list[mc.DayChecks]:
-    """Q-kinds on B0 (it holds the planted No SWR kernel) on each day."""
-    return [mc.day_checks(ms.fit_day("Q-kinds on B0", p), p) for p in noswr_days]
+    """Q-kinds on B0 (it holds the planted No SWR kernel) on each day, with
+    the pooled choice. With each cell's own choice (simulation, day 0) the
+    largest |Pearson residual| on the No SWR lags is, for Q-kinds and Q-lfp:
+    [2.14 1.93 3.30 2.28 2.15 2.32] and [8.27 4.14 3.03 19.35 2.15 4.59]:
+    cells 2 and 4 chose a smoother No SWR kernel alone (log penalty 6.2 and
+    7.4 against the pooled 3.0), so the right model's residual there is as
+    large as the wrong model's, and the missing kernel shows in 4 of 6 cells
+    (pooled: 6 of 6)."""
+    return [
+        mc.day_checks(ms.fit_day("Q-kinds on B0", p, choice=ms.POOLED), p)
+        for p in noswr_days
+    ]
 
 
 @pytest.fixture(scope="module")
 def wrong_checks(noswr_days) -> mc.DayChecks:
-    """Q-lfp on B0 (no No SWR kernel) on the first day."""
+    """Q-lfp on B0 (no No SWR kernel) on the first day, with the pooled
+    choice (see :func:`correct_checks`)."""
     p = noswr_days[0]
-    return mc.day_checks(ms.fit_day("Q-lfp on B0", p), p)
+    return mc.day_checks(ms.fit_day("Q-lfp on B0", p, choice=ms.POOLED), p)
 
 
 def _all_state(table: pd.DataFrame, axis: str) -> pd.DataFrame:

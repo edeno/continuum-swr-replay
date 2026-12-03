@@ -364,13 +364,9 @@ def test_held_and_reml_penalties_run_and_every_table_records_the_settings(penalt
 #: The simulated day of the direction tests: 2 epochs of 40 visits of 1.5 s,
 #: 4 events per visit (alternately SWR and No SWR; each SWR event's ripple
 #: 20 ms before it; one LFP-only ripple per visit), 6 cells, every cell
-#: responding to the planted response (median size 1, log rate ratio). With
-#: a minority of cells responding (3 of 10, each with probability 1/2, seed 1) the
-#: smoothness chosen by REML pooled over the day's cells was large and the
-#: kernels nearly flat (Q-lfp's at a log penalty of 15 under
-#: ``nonlocal_truth``, seed 1), so the held-out gains of the responding
-#: cells were near zero; that is a property of the pooled choice, read in the
-#: validation, not of the comparison.
+#: responding to the planted response (median size 1, log rate ratio). Each
+#: cell chooses its own smoothness (``fit_day``'s default); the same
+#: directions with a minority of responders are the ``_minority`` tests below.
 _NUISANCE = sim.Nuisance(response_median=1.0, share_responding=1.0)
 
 
@@ -399,11 +395,12 @@ _CONTROL = "Q-control on B0 against Q-lfp on B0"
 
 @pytest.mark.slow
 def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
-    """Simulation numbers (``nothing``, the session base, 6 cells, held
-    penalties; mean over cells of Q-event's gain over B0 in nats per held-out
-    spike, its SE over cells): seed 21 +0.0025 (SE 0.0037, one cell +0.020),
+    """Simulation numbers measured with the choice pooled over the day's cells
+    (``nothing``, the session base, 6 cells, held penalties; mean over cells
+    of Q-event's gain over B0 in nats per held-out spike, its SE over cells;
+    the test now runs each cell's own choice): seed 21 +0.0025 (SE 0.0037, one cell +0.020),
     seed 22 0.0000 (0.0000), seed 23 -0.0001 (0.0001); seeds 24 and 25 (not
-    run here) 0.0000. The kernel is mostly shrunk to zero by its pooled
+    run here) 0.0000. The kernel was mostly shrunk to zero by its pooled
     penalty; the session base lacks the planted visit terms, which a kernel
     can partly take."""
     for seed in (21, 22, 23):
@@ -447,3 +444,42 @@ def test_a_response_on_the_no_swr_events_alone_gives_q_control_a_gain_over_q_lfp
     assert (
         mc.day_gains(gains).set_index("comparison").loc[_CONTROL, "gain_per_spike"] > 0
     )
+
+
+#: The minority case: 10 cells, each responding with probability 0.3 (median
+#: size 1), each cell its own smoothness.
+_MINORITY = sim.Nuisance(response_median=1.0, share_responding=0.3)
+
+
+def _minority_gains(scenario: str, seed: int, names: list[str]):
+    day = md.day_rows(seed, n_visits=40, visit_s=1.5, events_per_visit=4, n_cells=10)
+    drawn = sim.draw_response(day, scenario, seed=seed, nuisance=_MINORITY)
+    comparisons = [c for c in mc.COMPARISONS if c.name in names]
+    scores = mc.heldout_scores(drawn.day, mc.models_of(comparisons))
+    table = _pivot(mc.heldout_gains(scores, comparisons))
+    responding = np.zeros(table.shape[0], dtype=bool)
+    for response in drawn.planted.responses.values():
+        responding |= response.size != 0
+    return table, responding
+
+
+@pytest.mark.slow
+def test_minority_a_response_on_the_nonlocal_events_favors_q_event():
+    table, responding = _minority_gains("nonlocal_truth", 31, [_ALONE, _RIVAL])
+    assert responding.sum() >= 2
+    assert (table.loc[responding, _ALONE] > 0).mean() > 0.5
+    assert table.loc[responding, _RIVAL].mean() > 0
+
+
+@pytest.mark.slow
+def test_minority_a_response_on_the_lfps_swrs_favors_q_lfp():
+    table, responding = _minority_gains("lfp_truth", 31, [_RIVAL])
+    assert responding.sum() >= 2
+    assert table.loc[responding, _RIVAL].mean() < 0
+
+
+@pytest.mark.slow
+def test_minority_a_response_on_the_no_swr_events_gives_q_control_a_gain():
+    table, responding = _minority_gains("noswr_only", 31, [_CONTROL])
+    assert responding.sum() >= 2
+    assert (table.loc[responding, _CONTROL] > 0).mean() > 0.5

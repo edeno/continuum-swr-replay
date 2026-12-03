@@ -292,9 +292,9 @@ def fixed_log_penalties(pooled: dict[str, ms.DayFit], name: str) -> dict[str, fl
     of :data:`OWN_MODEL` and :data:`CLOCK_LOG_PENALTY` on the clocks."""
     if name in pooled:
         fit = pooled[name]
-        return dict(zip(fit.design.block_names, fit.rho.tolist(), strict=True))
+        return dict(zip(fit.design.block_names, fit.rho[0].tolist(), strict=True))
     own = pooled[OWN_MODEL.name]
-    rho = dict(zip(own.design.block_names, own.rho.tolist(), strict=True))
+    rho = dict(zip(own.design.block_names, own.rho[0].tolist(), strict=True))
     for key in (ms.ARRIVAL_KEY, ms.REWARD_EFFECT_KEY, ms.LEAVING_KEY):
         rho[key] = CLOCK_LOG_PENALTY
     return rho
@@ -312,17 +312,17 @@ def _by_block_name(prepared: ms.PreparedDay, name: str, rho: dict) -> dict:
 
 def fit_ours(prepared: ms.PreparedDay) -> dict:
     """The shared fitter's fits: ``pooled`` (model -> the REML choice pooled
-    over the cells), ``fixed`` (model -> the fit at :func:`fixed_log_penalties`)
-    and ``alone`` (model -> each cell's REML fit alone)."""
+    over the cells, by the nested search: the fixture's), ``fixed`` (model ->
+    the fit at :func:`fixed_log_penalties`) and ``alone`` (model -> the day's
+    fit with each cell's own REML choice, ``fit_day``'s default)."""
     pooled, fixed, alone = {}, {}, {}
     for name, (model, _, checks) in MODELS.items():
         if "score" in checks or "reml" in checks:
-            pooled[name] = ms.fit_day(model, prepared)
+            pooled[name] = ms.fit_day(
+                model, prepared, choice=ms.POOLED, search="nested"
+            )
         if "reml" in checks:
-            alone[name] = [
-                ms.fit_day(model, one_cell(prepared, b))
-                for b in range(prepared.counts.shape[1])
-            ]
+            alone[name] = ms.fit_day(model, prepared)
     for name, (model, _, _) in MODELS.items():
         rho = _by_block_name(prepared, name, fixed_log_penalties(pooled, name))
         fixed[name] = ms.fit_day(model, prepared, log_penalties=rho)
@@ -444,7 +444,7 @@ def jobs_of(prepared: ms.PreparedDay, ours: dict) -> list[dict]:
         rho = {
             block: float(r)
             for block, r, held in zip(
-                fit.design.block_names, fit.rho, fit.design.held, strict=True
+                fit.design.block_names, fit.rho[0], fit.design.held, strict=True
             )
             if not held
         }
@@ -544,7 +544,7 @@ def fixed_agreement(
     eta = linear_predictor(fit, prepared)
     dev = deviance(prepared.counts.T.astype(float), eta)
     d = fit.design
-    rho = np.asarray(fit.rho)
+    rho = np.asarray(fit.rho[0])  # held: one vector for every cell
     scores = scores_at(fit.model, prepared, rho)
     out: dict[str, float] = {}
 
@@ -580,10 +580,11 @@ def fixed_agreement(
 
 
 def reml_agreement(
-    name: str, alone: Sequence[ms.DayFit], prepared: ms.PreparedDay, mgcv: dict
+    name: str, fit: ms.DayFit, prepared: ms.PreparedDay, mgcv: dict
 ) -> dict[str, float]:
-    """The differences between each cell's REML fit alone and mgcv's
-    ``method = "REML"`` fit, the largest over the cells: ``log_penalty`` and
+    """The differences between the day's fit with each cell's own REML
+    choice (``fit_day``'s per-cell choice) and mgcv's ``method = "REML"`` fit
+    of each cell alone, the largest over the cells: ``log_penalty`` and
     ``edf`` (absolute, per curve), ``reml`` (absolute), ``curve`` and ``se``
     (relative, as :func:`fixed_agreement`)."""
     out: dict[str, float] = {}
@@ -591,25 +592,25 @@ def reml_agreement(
     def worst(key: str, value: float) -> None:
         out[key] = max(out.get(key, 0.0), value)
 
-    for b, fit in enumerate(alone):
+    d = fit.design
+    keys = {v: k for k, v in block_names(d).items()}
+    curves = readings(fit)
+    for b in range(fit.cell_ids.size):
         job = mgcv[job_id(name, b, "reml")]
-        d = fit.design
         theirs = mgcv_log_penalties(job, d)
-        mine = dict(zip(d.block_names, fit.rho, strict=True))
-        keys = {v: k for k, v in block_names(d).items()}
+        mine = dict(zip(d.block_names, fit.rho[b], strict=True))
         for label, edf in zip(job["labels"], job["edf"], strict=True):
             worst("log_penalty", abs(mine[label] - theirs[label]))
-            worst("edf", abs(fit.edf[keys[label]][0] - edf))
+            worst("edf", abs(fit.edf[keys[label]][b] - edf))
         cell = one_cell(prepared, b)
         worst(
             "reml",
-            abs(scores_at(fit.model, cell, np.asarray(fit.rho))[0] - job["reml"]),
+            abs(scores_at(fit.model, cell, np.asarray(fit.rho[b]))[0] - job["reml"]),
         )
-        curves = readings(fit)
         for label, curve in job["curves"].items():
-            worst("curve", _relative(curves[label]["estimate"][0], curve["estimate"]))
+            worst("curve", _relative(curves[label]["estimate"][b], curve["estimate"]))
             se = np.asarray(curve["se"])
-            worst("se", float(np.max(np.abs(curves[label]["se"][0] / se - 1.0))))
+            worst("se", float(np.max(np.abs(curves[label]["se"][b] / se - 1.0))))
     return out
 
 
@@ -639,7 +640,7 @@ def pooled_lines(
         ``|ours - mgcv|``).
     """
     d = fit.design
-    rho = np.asarray(fit.rho)
+    rho = np.asarray(fit.rho[0])  # the pooled choice: one vector
     n_cells = fit.cell_ids.size
     out = []
     for j, block in enumerate(d.block_names):
@@ -660,7 +661,7 @@ def pooled_lines(
             {
                 "block": block,
                 "rho": float(rho[j]),
-                "at_boundary": bool(fit.at_boundary[j]),
+                "at_boundary": bool(fit.at_boundary[0, j]),
                 "steps": steps,
                 "mgcv": theirs_a,
                 "ours": mine_a,
@@ -692,7 +693,7 @@ def stacked_agreement(
     """
     job = mgcv[job_id(name, -1, "pooled")]
     d = fit.design
-    mine = dict(zip(d.block_names, fit.rho, strict=True))
+    mine = dict(zip(d.block_names, fit.rho[0], strict=True))
     keys = {v: k for k, v in block_names(d).items()}
     curves = readings(fit)
     out = {"log_penalty": 0.0, "edf": 0.0, "curve": 0.0, "se": 0.0}
@@ -708,7 +709,7 @@ def stacked_agreement(
             se = np.asarray(curve["se"])
             ratio = float(np.max(np.abs(curves[label]["se"][b] / se - 1.0)))
             out["se"] = max(out["se"], ratio)
-    pooled = float(scores_at(fit.model, prepared, np.asarray(fit.rho)).sum())
+    pooled = float(scores_at(fit.model, prepared, np.asarray(fit.rho[0])).sum())
     out["reml"] = abs(pooled - job["reml"])
     scale = np.asarray(job["S_scale"]).reshape(len(job["labels"]), -1)
     out["S_scale_spread"] = float(np.max(np.ptp(scale, axis=1) / scale.mean(axis=1)))
@@ -793,7 +794,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         },
     )
     _table(
-        "2. REML for each cell alone (largest over the cells)",
+        "2. each cell's own REML choice in the day's fit (largest over the cells)",
         {
             name: reml_agreement(name, ours["alone"][name], prepared, by_id)
             for name in ours["alone"]
@@ -810,7 +811,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         job = by_id[job_id(name, -1, "pooled")]
         print(
             f"  {name}: at the boundary, ours "
-            f"{dict(zip(fit.design.block_names, fit.at_boundary.tolist(), strict=True))}; "
+            f"{dict(zip(fit.design.block_names, fit.at_boundary[0].tolist(), strict=True))}; "
             f"mgcv's stacked fit {job['n_rows']} rows in {job['seconds']:.0f} s"
         )
     print("3b. the pooled choice: summed REML scores on a line through it")

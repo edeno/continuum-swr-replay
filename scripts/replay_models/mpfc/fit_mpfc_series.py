@@ -19,7 +19,10 @@ Commands:
   ``VARIANTS``, with their terms), the cells (``--cells-per-day N``: N cells
   of each day spread over their firing rates, chosen at the cohort stage with
   ``--cells-seed``; ``--cells <nwb>:<id>,<id>``: the ids given; default every
-  cell), the input tables' hashes, the session cache's and decode frames'
+  cell), the smoothness choice and search (``--choice``: each cell's own,
+  the default, or pooled over the day's cells; ``--search``: interleaved,
+  the default, or nested; ``--no-finish``: the interleaved answer alone),
+  the input tables' hashes, the session cache's and decode frames'
   record, and the code. The run folder is
   ``<data root>/replay_content/models_mpfc_series/<run id>__response-<...>``.
 - ``cohort``: per recording day, the day's rows, cells, counts and event sets
@@ -36,7 +39,7 @@ Commands:
   response, ``n_at_max_count``.
 - ``fit``: per day and model, ``mpfc_series.fit_day`` over the day's cells,
   the search started from the parent model's stored fit of the same day when
-  the plan fits the parent (a variant's parent is in its own chain: ``Q-kinds
+  the plan fits the parent, with the plan's choice and search (a variant's parent is in its own chain: ``Q-kinds
   on B0`` after ``B0``); a parent piece another worker runs is waited for,
   and one that is not ``ok`` fails the piece. Stored as
   ``fits/<animal>__<date>__<model>.pkl`` (``mpfc_series_io.save_day_fit``:
@@ -166,6 +169,25 @@ def plan_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--n-draws", type=int, default=2000, help="Bootstrap draws.")
     parser.add_argument(
+        "--choice",
+        choices=(ms.PER_CELL, ms.POOLED),
+        default=ms.PER_CELL,
+        help="Each cell's own smoothness by its own REML (default), or one per "
+        "curve pooled over the day's cells.",
+    )
+    parser.add_argument(
+        "--search",
+        choices=(ms.NESTED_SEARCH, ms.INTERLEAVED_SEARCH),
+        default=ms.INTERLEAVED_SEARCH,
+        help="The smoothness search (default: the interleaved iteration).",
+    )
+    parser.add_argument(
+        "--no-finish",
+        action="store_true",
+        help="With the interleaved search: take its answer alone, without the "
+        "exact search after it.",
+    )
+    parser.add_argument(
         "--output-root",
         type=Path,
         default=None,
@@ -193,6 +215,34 @@ def planned_days(
         else:
             not_analyzed.setdefault(str(entry["reason"]), []).append(list(key))
     return sorted(keys), {r: sorted(k) for r, k in sorted(not_analyzed.items())}
+
+
+def search_settings(args) -> dict:
+    """The plan's settings of the smoothness choice and its search, as
+    ``mpfc_series.fit_day`` takes them."""
+    return {
+        "choice": args.choice,
+        "search": args.search,
+        "finish": not args.no_finish,
+    }
+
+
+def fit_settings(plan: rs.Plan) -> dict:
+    """The ``fit_day`` settings a plan records (``choice``, ``search``,
+    ``finish``).
+
+    Raises
+    ------
+    ValueError
+        If the plan does not record them (a plan of an earlier form).
+    """
+    missing = [k for k in ("choice", "search", "finish") if k not in plan.settings]
+    if missing:
+        raise ValueError(
+            f"the plan records no {missing}: a plan of an earlier form; plan the "
+            "run again"
+        )
+    return {k: plan.settings[k] for k in ("choice", "search", "finish")}
 
 
 def make_plan(argv: Sequence[str]) -> Path:
@@ -258,6 +308,7 @@ def make_plan(argv: Sequence[str]) -> Path:
             "visit_settings": srd.settings_id(ms.sf.VisitRateSettings()),
             "peak_draws": mio.mss.PEAK_DRAWS,
             "likelihood": "poisson",
+            **search_settings(args),
         },
         seed=args.seed
         if args.seed is not None
@@ -385,7 +436,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
         parent = mio.load_day_fit(parent_path)
     prepared = mrun.prepared_day(cohort)
     clock = time.perf_counter()
-    fit = ms.fit_day(piece.model, prepared, parent=parent)
+    fit = ms.fit_day(piece.model, prepared, parent=parent, **fit_settings(plan))
     seconds = time.perf_counter() - clock
     path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
     mio.save_day_fit(fit, path)
@@ -396,7 +447,14 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
         {
             "parent": parent_name,
             "parent_fit": None if parent_path is None else str(parent_path),
-            "search": fit.search,
+            "search": {
+                "choice": fit.search.choice,
+                "method": fit.search.method,
+                "finish": fit.search.finish,
+                "start": fit.search.start,
+                "n_rounds": fit.search.n_rounds,
+                "n_cells_converged": int(fit.search.converged.sum()),
+            },
             "fit_seconds": seconds,
             "n_cells": int(fit.cell_ids.size),
             "statuses": dict(collections.Counter(fit.status)),

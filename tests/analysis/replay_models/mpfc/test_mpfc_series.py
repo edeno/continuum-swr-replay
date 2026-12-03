@@ -376,9 +376,70 @@ def _small_day(seed: int = 21, n_cells: int = 3) -> ms.PreparedDay:
     return ms.prepare_day(day)
 
 
-def test_the_days_penalties_are_select_penalties_over_its_cells():
+def _cell_sessions(fit, prepared):
+    own = prepared.own_history()
+    return [
+        SessionData(
+            np.column_stack([fit.design.X, own.columns(b)]),
+            prepared.counts[:, b].astype(float),
+            prepared.offset,
+        )
+        for b in range(prepared.counts.shape[1])
+    ]
+
+
+def test_each_cells_penalties_are_select_penalties_on_that_cell_alone():
     prepared = _small_day()
     fit = ms.fit_day(_SMALL, prepared, response_chunk=2)
+    assert fit.search.choice == ms.PER_CELL
+    assert fit.search.method == "interleaved" and fit.search.finish
+    assert fit.search.start == "initial start"
+    assert fit.search.converged.all()
+    assert fit.rho.shape == (3, len(fit.design.blocks))
+    for b, session in enumerate(_cell_sessions(fit, prepared)):
+        theirs = in_float64(select_penalties)(
+            Poisson(), [session], list(fit.design.blocks)
+        )
+        off = ~fit.in_null_space[b]
+        np.testing.assert_allclose(fit.rho[b][off], theirs.rho[off], rtol=0, atol=1e-5)
+        np.testing.assert_allclose(
+            fit.beta[b],
+            theirs.sessions[0].fit.beta,
+            atol=1e-5 * np.abs(theirs.sessions[0].fit.beta).max(),
+        )
+    # the cells chose differently: the choice is not one vector for the day
+    assert np.ptp(fit.rho[:, ~fit.design.held], axis=0).max() > 0.1
+    # held at each cell's own penalties, the cells' coefficients are the same
+    held = ms.fit_day(
+        _SMALL,
+        prepared,
+        log_penalties=dict(zip(fit.design.block_names, fit.rho.T, strict=True)),
+    )
+    assert held.search.start == "none"
+    assert set(held.penalty_set) == {"held_log_penalties"}
+    np.testing.assert_array_equal(held.rho, fit.rho)
+    np.testing.assert_allclose(held.beta, fit.beta, rtol=0, atol=1e-6)
+    records = fit.records()
+    assert records[1].log_penalty[ms.OwnHistoryTerm().name]["chosen_by"] == (
+        "REML of the cell alone"
+    )
+    assert records[1].model_settings["search"]["choice"] == ms.PER_CELL
+
+
+def test_per_cell_held_penalties_beside_free_blocks_are_refused():
+    prepared = _small_day()
+    design = ms.build_day_design(_SMALL, prepared)
+    name = design.block_names[0]
+    with pytest.raises(ValueError, match="beside free blocks"):
+        ms.fit_day(_SMALL, prepared, log_penalties={name: np.array([1.0, 2.0, 3.0])})
+    with pytest.raises(ValueError, match="one per cell"):
+        ms.fit_day(_SMALL, prepared, log_penalties={name: np.array([1.0, 2.0])})
+
+
+def test_the_days_penalties_are_select_penalties_over_its_cells():
+    prepared = _small_day()
+    fit = ms.fit_day(_SMALL, prepared, response_chunk=2, choice=ms.POOLED)
+    assert fit.search.choice == ms.POOLED
     design = fit.design
     own = prepared.own_history()
     sessions = [
@@ -390,7 +451,9 @@ def test_the_days_penalties_are_select_penalties_over_its_cells():
         for b in range(prepared.counts.shape[1])
     ]
     theirs = in_float64(select_penalties)(Poisson(), sessions, list(design.blocks))
-    np.testing.assert_allclose(fit.rho, theirs.rho, rtol=0, atol=1e-5)
+    # the day's one vector, on every cell's row
+    np.testing.assert_array_equal(fit.rho, np.tile(fit.rho[0], (3, 1)))
+    np.testing.assert_allclose(fit.rho[0], theirs.rho, rtol=0, atol=1e-5)
     for b, session in enumerate(theirs.sessions):
         np.testing.assert_allclose(
             fit.beta[b], session.fit.beta, atol=1e-5 * np.abs(session.fit.beta).max()
@@ -399,9 +462,10 @@ def test_the_days_penalties_are_select_penalties_over_its_cells():
     held = ms.fit_day(
         _SMALL,
         prepared,
-        log_penalties=dict(zip(design.block_names, fit.rho, strict=True)),
+        log_penalties=dict(zip(design.block_names, fit.rho[0], strict=True)),
+        choice=ms.POOLED,
     )
-    assert held.search == "none"
+    assert held.search.start == "none"
     assert set(held.penalty_set) == {"held_log_penalties"}
     np.testing.assert_allclose(held.beta, fit.beta, rtol=0, atol=1e-6)
     # entries near zero are compared on the covariance's own scale
@@ -470,8 +534,8 @@ def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
     cell = curves[curves[mr.CELL] == 4]
     assert set(cell["why_no_value"]) == {""}
     assert cell["estimate"].notna().all()
-    # the cell's fit is its fit on the first epoch's rows alone, at the
-    # day's penalties
+    # the cell's fit is its fit on the first epoch's rows alone, at its
+    # penalties
     first = ~second
     alone = ms.fit_day(
         "Q-event on B0",
@@ -483,7 +547,7 @@ def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
                 events=day.events,
             )
         ),
-        log_penalties=dict(zip(fit.design.block_names, fit.rho, strict=True)),
+        log_penalties=dict(zip(fit.design.block_names, fit.rho[4], strict=True)),
     )
     kernel = fit.design.term_columns[ms.kernel_key("E_nonlocal")]
     np.testing.assert_allclose(
@@ -498,13 +562,20 @@ def test_every_start_of_the_search_ends_at_the_grids_optimum():
     f = md.bump(0.05, 0.04, 0.8)
     day = _planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=8)
     prepared = ms.prepare_day(day)
-    parent = ms.fit_day("Q-lfp on B0", prepared, grid_subset=None, first_start="grid")
-    grid = ms.fit_day("Q-control on B0", prepared, grid_subset=None, first_start="grid")
-    started = ms.fit_day("Q-control on B0", prepared, parent=parent)
-    subset = ms.fit_day("Q-control on B0", prepared, grid_subset=3, first_start="grid")
+    pooled = {"choice": ms.POOLED, "search": "nested"}
+    parent = ms.fit_day(
+        "Q-lfp on B0", prepared, grid_subset=None, first_start="grid", **pooled
+    )
+    grid = ms.fit_day(
+        "Q-control on B0", prepared, grid_subset=None, first_start="grid", **pooled
+    )
+    started = ms.fit_day("Q-control on B0", prepared, parent=parent, **pooled)
+    subset = ms.fit_day(
+        "Q-control on B0", prepared, grid_subset=3, first_start="grid", **pooled
+    )
     # the default without a parent: the starting values of mgcv's rule
-    initial = ms.fit_day("Q-control on B0", prepared)
-    assert (grid.search, started.search, subset.search, initial.search) == (
+    initial = ms.fit_day("Q-control on B0", prepared, **pooled)
+    assert tuple(f.search.start for f in (grid, started, subset, initial)) == (
         "grid",
         "parent start",
         "grid on a subset",
@@ -569,3 +640,28 @@ def test_the_simple_values_read_rew_and_the_well_levels():
         "s(log_time_until_visit_end)",
     }
     assert set(clocks["why_no_value"]) == {""}
+
+
+def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():
+    """Per cell: the parent's log penalties of each cell start that cell's
+    search for the blocks the two models share (mgcv's start of the cell for
+    the new block), and the search ends where the start from mgcv's values
+    ends."""
+    f = md.bump(0.05, 0.04, 0.8)
+    day = _planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=6)
+    prepared = ms.prepare_day(day)
+    parent = ms.fit_day("Q-lfp on B0", prepared)
+    started = ms.fit_day("Q-control on B0", prepared, parent=parent)
+    initial = ms.fit_day("Q-control on B0", prepared)
+    assert (started.search.start, initial.search.start) == (
+        "parent start",
+        "initial start",
+    )
+    off = ~initial.in_null_space
+    np.testing.assert_array_equal(started.in_null_space, initial.in_null_space)
+    np.testing.assert_allclose(started.rho[off], initial.rho[off], rtol=0, atol=1e-5)
+    np.testing.assert_allclose(
+        started.beta, initial.beta, rtol=0, atol=1e-5 * np.abs(initial.beta).max()
+    )
+    with pytest.raises(ValueError, match="chose by"):
+        ms.fit_day("Q-control on B0", prepared, parent=parent, choice=ms.POOLED)

@@ -77,6 +77,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
+from scripts.replay_models.mpfc.fit_mpfc_series import fit_settings  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = mrun.NAME
@@ -120,7 +121,10 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
             )
         else:
             full_fits[spec.name] = ms.fit_day(
-                spec, mrun.prepared_day(cohort), parent=full_fits.get(spec.parent)
+                spec,
+                mrun.prepared_day(cohort),
+                parent=full_fits.get(spec.parent),
+                **fit_settings(plan),
             )
             fitted_here.append(spec.name)
     scores = cmp.heldout_scores(day, specs, heldout=settings, full_fits=full_fits)

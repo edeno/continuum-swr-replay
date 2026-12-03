@@ -7,15 +7,17 @@ Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``):
 - ``read``: per recording day and model, from the stored fit, every reading
   of ``mpfc_series_io.reading_tables`` (``readings/<piece>/<table>.parquet``):
   ``cells`` (each cell's status and reason, spikes, search, silent epochs,
-  edf), ``penalties`` (each block's log penalty, how it was set,
-  ``at_boundary``, ``in_null_space``), ``design`` (each term's columns, the
+  edf), ``penalties`` (each cell's log penalty of each block, how it was
+  set, ``at_boundary``, ``in_null_space``, the choice), ``design`` (each term's columns, the
   terms left out), and those the model has of ``kernel_curves``,
   ``kernel_difference_curves``, ``own_history_curves``, ``clock_curves``,
   ``simple_values`` and ``peak_times``; every table with ``why_no_value``. A
   fit piece that is not ``ok`` is refused.
 - ``summarize``: the whole run (``summaries/``): every reading table of every
   piece in one table, the readings over cells, days and animals with each
-  model beside its variants (``mpfc_series_io.summary_tables``), the cells'
+  model beside its variants (``mpfc_series_io.summary_tables``; among them
+  ``penalty_states__by_day`` and ``__over_animals``: per curve, the cells
+  whose curve is flat and the quartiles of their log penalties), the cells'
   counts by model, day and status (``cell_counts``) and, for a simulated
   response, the readings joined to their planted truth
   (``truth__cells``: each cell's estimate, bands and truth;

@@ -39,12 +39,14 @@ rows and are applied unchanged to the held-out rows
 (``mpfc_series.design_at``): each curve's centering and constraints and a
 slope's scale (the base's ``Design``), and a weighted kernel's centering
 constant, the mean of the weight over the set's events that start in a
-training visit. The curves' log penalties are held at the values the full-day
-fit chose (``penalties="held"``, the default: one fit at fixed penalties per
-fold and model; the full fit has seen the held-out rows, so the stiffness is
-not held out, and the leak favors the curve terms), or chosen again by REML
-pooled over the cells on the training rows, the search started at the full
-fit's values (``"reml"``).
+training visit. A fold's fit has the full fit's choice (each cell its own log
+penalties, or the day's pooled ones) and search. The curves' log penalties
+are held at the values the full-day fit chose (``penalties="held"``, the
+default: each cell at its own; one fit at fixed penalties per fold and model;
+the full fit has seen the held-out rows, so the stiffness is not held out,
+and the leak favors the curve terms), or chosen again by REML on the training
+rows, each cell's search started at its full-fit values (``"reml"``; under
+the pooled choice, the day's search at the day's values).
 
 **The score**: per cell, epoch and fold, the Poisson log likelihood of the
 cell's held-out rows with the offset (``log`` of the row's length; the full
@@ -95,13 +97,15 @@ with the rate series; the alternative named):
   mean, which has seen the held-out events' weights).
 - The own history of a held-out row reads the cell's observed spikes (a
   one-step-ahead score; alternative: spikes drawn forward from the model).
-- Under ``"reml"`` the pooled choice of a model can rest on other cells than
-  its partner's (a cell set aside from the choice in one model only); the
-  gain is kept, and each score carries the number of cells in its model's
-  choice (``n_cells_in_choice``). The rate series refuses a gain whose
-  penalties were chosen on other rows (``PENALTY_ROWS_DIFFER``), which here
-  would drop every cell of the day-fold for one cell set aside; the reason is
-  in the vocabulary of the tables and never given.
+- Only with the pooled choice under ``"reml"``: the day's choice of a model
+  can rest on other cells than its partner's (a cell set aside from the
+  choice in one model only); the gain is kept, and each score carries the
+  number of cells in its model's choice (``n_cells_in_choice``). The rate
+  series refuses a gain whose penalties were chosen on other rows
+  (``PENALTY_ROWS_DIFFER``), which here would drop every cell of the day-fold
+  for one cell set aside; the reason is in the vocabulary of the tables and
+  never given. Under the per-cell choice (the default) each cell's penalties
+  rest on that cell alone.
 - The day's value is the plain mean over its cells (not the ratio of the
   summed gain to the summed spikes, which would weigh cells by their spikes).
 """
@@ -110,7 +114,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -566,13 +569,19 @@ def _training_day(
     )
 
 
-def _chosen(fit: ms.DayFit) -> dict[str, float]:
-    """The log penalties a fit chose by REML, by block name."""
-    return {
-        name: float(fit.rho[j])
-        for j, name in enumerate(fit.design.block_names)
-        if fit.penalty_set[j] == PenaltySet.REML
-    }
+def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
+    """The log penalties a fit chose by REML, by block name: one per cell of
+    the day (``DayFit.rho``'s column) under the per-cell choice, the day's one
+    value under the pooled choice."""
+    out: dict[str, float | np.ndarray] = {}
+    for j, name in enumerate(fit.design.block_names):
+        if fit.penalty_set[j] != PenaltySet.REML:
+            continue
+        column = fit.rho[:, j]
+        out[name] = (
+            column.copy() if fit.search.choice == ms.PER_CELL else float(column[0])
+        )
+    return out
 
 
 def _fold_fit(
@@ -581,28 +590,38 @@ def _fold_fit(
     full_fit: ms.DayFit,
     penalties: str,
 ) -> ms.DayFit:
-    """One model's fit of a fold's training rows: the curves held at the full
-    fit's REML choice (``"held"``), or chosen again by REML pooled over the
-    cells, started there (``"reml"``). A block the training design does not
-    have is not given; a free block the full fit did not choose is chosen by
-    REML on the training rows."""
-    chosen = _chosen(full_fit)
+    """One model's fit of a fold's training rows, with the full fit's choice
+    and search: the curves held at the full fit's REML choice (``"held"``:
+    each cell at its own log penalties under the per-cell choice), or chosen
+    again by REML on the training rows (``"reml"``: each cell's own search
+    started at its full-fit values, or the pooled search at the day's), the
+    full fit as the parent. A block the training design does not have is not
+    given; a free block the full fit did not choose is chosen by REML on the
+    training rows. A cell not fitted in the full fit (no spike, or own
+    columns zero on every row) is not fitted on the training rows either, so
+    its NaN log penalty is never read; any other NaN is filled with the
+    design's start, which the fit refuses only if it is read."""
+    settings = {
+        "choice": full_fit.search.choice,
+        "search": full_fit.search.method
+        if full_fit.search.method != "none"
+        else ms.INTERLEAVED_SEARCH,
+        "finish": full_fit.search.finish,
+    }
     if penalties == "held":
-        names = set(ms.build_day_design(spec, train).block_names)
-        return ms.fit_day(
-            spec, train, log_penalties={n: v for n, v in chosen.items() if n in names}
-        )
-    started = replace(
-        train,
-        settings=replace(
-            train.settings,
-            start_log_penalties={
-                **chosen,
-                **dict(train.settings.start_log_penalties or {}),
-            },
-        ),
-    )
-    return ms.fit_day(spec, started)
+        design = ms.build_day_design(spec, train)
+        held = {}
+        for name, value in _chosen(full_fit).items():
+            if name not in design.block_names:
+                continue
+            j = design.block_names.index(name)
+            held[name] = (
+                np.where(np.isfinite(value), value, design.log_penalties[j])
+                if isinstance(value, np.ndarray)
+                else value
+            )
+        return ms.fit_day(spec, train, log_penalties=held, **settings)
+    return ms.fit_day(spec, train, parent=full_fit, **settings)
 
 
 def _baseline_column_of(
@@ -801,7 +820,7 @@ def heldout_scores(
                 if fit is None
                 else int(sum(s == PenaltySet.REML for s in fit.penalty_set)),
                 "n_cells_in_choice": 0 if fit is None else int(fit.in_choice.size),
-                "fold_search": "" if fit is None else fit.search,
+                "fold_search": "" if fit is None else fit.search.start,
                 "n_rows_not_common": 0,
                 "n_train_rows_not_common": 0,
             }
