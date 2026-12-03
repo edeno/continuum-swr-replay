@@ -1,0 +1,57 @@
+{
+  "days": [
+    "chimi/20200223",
+    "j16/20210706",
+    "j16/20210708",
+    "j16/20210709",
+    "j16/20210710",
+    "peanut/20201128",
+    "senor/20201030",
+    "senor/20201101",
+    "wilbur/20210329",
+    "wilbur/20210330",
+    "wilbur/20210331"
+  ],
+  "days_with_checks": [
+    "chimi/20200223",
+    "j16/20210706",
+    "j16/20210708",
+    "j16/20210709",
+    "j16/20210710",
+    "peanut/20201128",
+    "senor/20201030",
+    "senor/20201101",
+    "wilbur/20210329",
+    "wilbur/20210330",
+    "wilbur/20210331"
+  ],
+  "days_without_checks": [],
+  "n_cells_in_example_table": 2648,
+  "n_cells_eligible": 2252,
+  "rule": {
+    "min_spikes": 1000,
+    "min_events_each_kind": 50,
+    "similar_ratio": 1.5,
+    "patterns": [
+      "increase for both",
+      "decrease for both",
+      "larger for SWR events",
+      "larger for No SWR events",
+      "similar for both",
+      "neither"
+    ],
+    "per_pattern": 5
+  },
+  "peak_time_cells": {
+    "No SWR": 1236,
+    "SWR": 1561
+  },
+  "mpfc_series_run": "draft1__response-real",
+  "examples_table": ".claude/research/2026-12-03-mpfc-series/figure06_draft/figure06_draft_examples.csv",
+  "produced_by": "scripts/figures/generate_figure06.py",
+  "heldout": "placeholder",
+  "events_by_kind": {
+    "No SWR": 7747,
+    "SWR": 7921
+  }
+}

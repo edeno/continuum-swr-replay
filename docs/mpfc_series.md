@@ -245,7 +245,7 @@ counts of days (`n_units`, `n_units_without_value`). No cell is left out for few
 | Reading | Per day | What it cannot say |
 | --- | --- | --- |
 | The mean curve (`cell_curves_by_day`) of each kernel, the kernel difference SWR less No SWR, the own history and the clock curves | the plain mean over the day's cells with a value at every grid point, each cell once (no weighting by rate or precision) | cells respond with either sign, so the mean cancels responses of opposite sign: a flat mean is not "no response". It is read with the two readings below. An absolute curve is not built: noise alone makes it positive |
-| The share of responding cells (`responding_cells`, `responding_share_by_day`), per kernel and for the kernel difference | a cell responds when its simultaneous band excludes zero somewhere on the grid; it is `above` (above zero somewhere, never below), `below` or `both`; the shares of the cells with a value, with the band's nominal level (`band_level`) | the share of cells called with nothing planted is not the band's nominal 5 %: it is measured in the simulation, and the share is read against it |
+| The share of responding cells (`responding_cells`, `responding_share_by_day`), per kernel and for the kernel difference | a cell responds when its simultaneous band excludes zero somewhere on the grid; its `call` is `above` (above zero somewhere, never below), `below`, `both` or `none` (the column is `call`, not `response`, which every stored table holds as the run's label); the shares of the cells with a value, with the band's nominal level (`band_level`) | the share of cells called with nothing planted is not the band's nominal 5 %: it is measured in the simulation, and the share is read against it |
 | The SD over cells (`cell_sd_by_day`), per kernel | the sample SD (ddof 1) over the day's cells at each lag, with its noise floor `sqrt(mean(se^2))` beside it, not subtracted (the rate series' SD over the wells and its floor, [rate_series.md](rate_series.md), "The well") | the SD is biased upward by estimation noise: E[SD^2] is the true curves' variance plus the floor squared, so an SD near its floor says the cells' responses do not differ more than their noise; NaN with fewer than two cells |
 | Peak time and sign (`peak_of_curve`, `peak_times`, `peak_times_by_day`), per kernel | each cell's lag of the largest absolute value of its curve on the grid, its sign and value, and an interval for the lag (2.5 and 97.5 % of the peak lag over 2,000 seeded draws of the curve from the fit's covariance); per day the median and quartiles of the peak lags and the share of positive peaks, over every cell and over the responding cells, both with counts | a cell with no response still has a peak (its interval is wide); on a 10 ms grid |
 | The simple values (`cell_values_by_day`): `rew` and the well levels | the mean over the day's cells with a value | as the mean curve, the mean of signed values cancels |
@@ -774,6 +774,32 @@ models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 
 A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`) is refused by
 `load_day_fit`: the day is fitted again.
+
+## Figure 6, the draft
+
+`scripts/figures/generate_figure06.py` draws Figure 6 from a run's stored tables (by default
+`draft1__response-real`, a draft run: none of its values is reported) into `paper/figures/figure06/`; the
+gallery and the examples table go to `.claude/research/2026-12-03-mpfc-series/figure06_draft/`. It replaced
+the older Figure 6 (the `analysis/pfc` analysis) on 2026-12-03. Nothing is fitted: it reads the summaries, the checks and the
+cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is
+`visualization/mpfc_series_panels.py`. Panels (the script's docstring has the details):
+
+| Panel | What it reads |
+| --- | --- |
+| a, example cells (no titles; the identities in the examples table) | per cell: the raster from the cohort file's 2 ms counts on the rows of the cell's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data); the observed rate as a histogram of 20 ms bins (two of the `Q-kinds` checks' 10 ms lag cells joined, `joined_lag_rates`; a row is in the lag cell of its nearest event of the set) under the model's smooth rate (`fitted_lag_rate`: a baseline times the kernel's rate change, the baseline reproducing the checks' expected spikes over the lag cells, the own history and the other terms averaged into it); the `Q-kinds` kernels and simultaneous bands from `kernel_curves`, as the firing rate relative to baseline (ticks 0.5×, 1×, 2×) |
+| b | `kernel_curves` (`Q-kinds`), every cell, both kinds in the order of the SWR peak (`example_cells.image_order`) |
+| c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
+| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding cells' peak times (`peak_times`, cells whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
+| e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
+| g | the held-out summary of the cross-validation run, a placeholder while it does not exist |
+
+The example cells are chosen by the rule in `example_cells` (eligibility: a kept fit, at least
+`MIN_SPIKES` spikes and `MIN_EVENTS` events of each kind reaching the fit's rows; patterns increase for
+both, decrease for both, larger for SWR events, larger for No SWR events, similar for both, neither; a
+cell in the first pattern it matches; ranked by score on the stored peaks and calls, taken round the
+animals; no randomness), only on the days whose `Q-kinds` checks exist. The chosen cells and why are in
+`figure06_draft_examples.csv`; the gallery `figure06_draft_example_gallery.pdf` draws five candidates per
+pattern as panel a draws them.
 
 ## Not built yet
 
