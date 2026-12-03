@@ -122,7 +122,11 @@ def test_panel_c_draws_the_two_way_rates_by_reward_state(drawn, tables):
     over = tables["content_weighted_rates__over_animals__animal"]
     for content in ("current", "remote"):
         ax = figure.panel_axes(drawn, f"rates_no_swr_{content}")
-        assert ax.get_xlim()[0] > 0
+        # linear, from the arrival (the lead, 2026-12-02); the rate on a log
+        # axis from the floor (linear tried first: reward's doubling of the
+        # low current-arm cells did not show)
+        assert ax.get_xlim() == (0, 10) and ax.get_xscale() == "linear"
+        assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATE_FLOOR
         for state in ("rewarded", "unrewarded"):
             rows = over[
                 (over["kind"] == "No SWR")
@@ -155,7 +159,12 @@ def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
     # e: each kind's observed recency share, the mean where every animal has one
     over = tables["observed_recency_shares__over_animals__animal"]
     for kind in ("No SWR", "SWR"):
-        rows = over[(over["kind"] == kind) & np.isfinite(over["share"])]
+        # the open last cell (no point) is not drawn
+        rows = over[
+            (over["kind"] == kind)
+            & np.isfinite(over["share"])
+            & np.isfinite(over["point"])
+        ]
         line = artist(figure.panel_axes(drawn, "recency"), f"{kind}|mean")
         np.testing.assert_allclose(line.get_xdata(), rows.sort_values("point")["point"])
         np.testing.assert_allclose(line.get_ydata(), rows.sort_values("point")["share"])
@@ -238,27 +247,3 @@ def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
     name = "joint against joint without the arms not visited recently"
     terms = dict(figure.heldout_terms(pd.DataFrame({"comparison": [name]})))
     assert terms["Arms not visited recently"] == ((name, False),)
-
-
-def test_each_cell_of_b_has_its_strip_of_its_class_in_the_fewest_animal(drawn, tables):
-    """Under every cell of b, its own class's events in the animal with the
-    fewest, the share rule's minimum dotted; the y label on the first only."""
-    from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
-        MIN_EVENTS,
-    )
-
-    animals = tables["observed_shares"]
-    for k, klass in enumerate(figure.SHARE_CLASSES):
-        (strip,) = figure.panel_axes(drawn, f"arrival_{klass}").child_axes
-        rows = animals[
-            (animals["kind"] == "SWR")
-            & (animals["axis"] == "arrival")
-            & (animals["state"] == "all")
-            & np.isfinite(animals["point"])
-        ]
-        fewest = rows.groupby("point")[f"events_with_{klass}"].min()
-        (line,) = [ln for ln in strip.lines if ln.get_gid() == "SWR|counts"]
-        np.testing.assert_allclose(line.get_ydata(), fewest[fewest > 0])
-        (minimum,) = [ln for ln in strip.lines if ln.get_gid() == "minimum"]
-        assert minimum.get_ydata()[0] == MIN_EVENTS
-        assert bool(strip.get_ylabel()) == (k == 0)

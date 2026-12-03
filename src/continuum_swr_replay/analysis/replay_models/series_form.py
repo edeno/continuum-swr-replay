@@ -54,6 +54,9 @@ __all__ = [
     "cell_index",
     "CLOCK_BASES",
     "clock_cells",
+    "observed_cells",
+    "even_cells",
+    "OBSERVED_CELLS",
     "clock_grid",
     "CLOCK_GRID_POINTS",
     "COEFFICIENT_LEFT_OUT",
@@ -503,6 +506,43 @@ def clock_cells(
     edges[0], edges[-1] = lo, hi
     points = np.exp((on_axis[:-1] + on_axis[1:]) / 2) - c
     return points, edges
+
+
+#: The observed (model-free) cells of each clock: its range's end (s) and the
+#: cells' width (s). Cells of equal width on a linear axis from 0 (the
+#: arrival, or the final poke-out), each point its cell's middle, and one
+#: open-ended cell beyond the range. The lead, 2026-12-02: the time axes of
+#: the observed panels are linear ("I don't think [the log scale] is
+#: intuitive for readers"); the wide cells merge the sparse first and last
+#: moments of a visit. Not the model's grid (:func:`clock_cells`).
+OBSERVED_CELLS: dict[str, tuple[float, float]] = {
+    ARRIVAL: (10.0, 0.5),
+    LEAVING: (5.0, 0.25),
+}
+
+
+def observed_cells(clock: str) -> tuple[np.ndarray, np.ndarray]:
+    """A clock's observed cells (:data:`OBSERVED_CELLS`): even cells from 0
+    to the range's end, then one open-ended cell.
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_cells,)
+        Each cell's middle (s); NaN for the open-ended last cell, which has
+        no defined width or place on the axis.
+    edges : np.ndarray, shape (n_cells + 1,)
+        Cell ``j`` is ``[edges[j], edges[j + 1])``; ``edges[-1]`` is ``inf``.
+    """
+    return even_cells(*OBSERVED_CELLS[clock])
+
+
+def even_cells(end: float, width: float) -> tuple[np.ndarray, np.ndarray]:
+    """Cells of equal ``width`` from 0 to ``end``, then one open-ended cell:
+    each point its cell's middle (NaN for the open cell), the last edge
+    ``inf``. The observed panels' cells on a linear axis."""
+    edges = np.arange(round(end / width) + 1) * width
+    points = np.append((edges[:-1] + edges[1:]) / 2, np.nan)
+    return points, np.append(edges, np.inf)
 
 
 def clock_grid(clock: str, settings: VisitRateSettings) -> np.ndarray:

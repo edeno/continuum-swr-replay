@@ -39,33 +39,35 @@ from its pump onset on (``rew:cur`` 1), ``unrewarded`` a visit with no reward
 (an omission), ``rewarded before the pump`` a rewarded visit before its pump
 onset (kept, not drawn), and ``all`` every event.
 
-The cells are the clock's (``series_form.clock_cells``) and one more, open
-cell for the events beyond the clock's range (more than 20 s after arrival, or
-more than 3 s before leaving), kept and labeled (:data:`OPEN_CELL`); its point
-is NaN. An animal's mean in a cell is given only with at least
-``min_events`` events there (:data:`MIN_EVENTS`); a cell with fewer keeps its
-counts and says why (``why_no_value``). A class's mean is over the cell's
+The cells of the two clocks are those of the observed rates
+(``series_form.observed_cells``: equal cells on a linear axis, the lead,
+2026-12-02), the last one open for the events beyond the clock's range (more
+than 10 s after arrival, or more than 5 s before leaving), kept and labeled
+(:data:`OPEN_CELL`); its point is NaN. An animal's mean in a cell is given only with at least
+``min_events`` events there (:data:`MIN_EVENTS`: by default one, no threshold,
+so the lines run to the arrival and the leaving point; the lead, 2026-12-02);
+a cell with fewer keeps its counts and says why (``why_no_value``). A class's mean is over the cell's
 events that have the class and is given only with at least ``min_events`` of
 them; the counts of the events with and without the class are kept. An event
 whose clock has no value is in no cell and is counted
 (``events_without_clock``). Nothing is dropped.
 
 The same table is read over the event's length (:data:`LENGTH`): its
-duration, end less start, in half-octave cells from 10 ms
-(:data:`LENGTH_EDGES_S`; the event rule's shortest event is 7 samples, 12 ms),
-with an open cell below the first edge (:data:`SHORT_CELL`) and one beyond the
-last. It shows how an event's content
+duration, end less start, in equal cells on a linear axis
+(:data:`LENGTH_CELLS`; the event rule's shortest event is 7 samples, 12 ms),
+with an open cell beyond the last. It shows how an event's content
 changes with its length, beside the length terms of the content series'
 ``:len`` variants, with nothing modeled.
 
 :func:`observed_recency_shares` reads another well arm per arm, not by class:
 each event's row for one other leaf arm whose well was visited before
 (``oth`` 1, ``never_visited_x_oth`` 0; the lead's decision C11: visited arms
-only), its share, by the trials since that well's last visit, in the cells
-of the content series' recency curve (:func:`recency_cells`). The model-free
+only), its share, by the trials since that well's last visit, in equal
+cells on a linear axis (:func:`recency_cells`). The model-free
 companion of the recency curve. Over the animals
-(:func:`summarize_observed_shares`) the mean of the animals' means with the t
-interval over the animals, given only where every animal has a value.
+(:func:`summarize_observed_shares`, :func:`summarize_observed_recency_shares`)
+the mean of the means of the animals that have one, with the t interval over
+them and their number.
 """
 
 from __future__ import annotations
@@ -94,10 +96,10 @@ __all__ = [
     "AXES",
     "EVENT_DURATION",
     "LENGTH",
-    "LENGTH_EDGES_S",
+    "LENGTH_CELLS",
     "MIN_EVENTS",
     "OPEN_CELL",
-    "SHORT_CELL",
+    "RECENCY_CELLS",
     "STATES",
     "arm_classes",
     "event_class_shares",
@@ -123,22 +125,30 @@ ARM_CLASSES: tuple[str, ...] = (
 AXES: dict[str, str] = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
 
 #: The event's length axis (module docstring), its column (s, end less start)
-#: and its cells' edges (s): half octaves from 10 ms, the last cell open.
+#: and its cells: the range's end and the cells' width (s), equal cells on a
+#: linear axis from 0 (``series_form.even_cells``), the last cell open. The
+#: lead, 2026-12-02 ("show me everything linear"); past 0.4 s an animal has
+#: a few events of a kind or none in a cell of 25 ms.
 LENGTH = "length"
 EVENT_DURATION = "event_duration_s"
-LENGTH_EDGES_S: tuple[float, ...] = tuple(float(0.01 * 2 ** (k / 2)) for k in range(12))
+LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
+#: The trials since an arm's last visit: the range's end and the cells' width
+#: (trials), equal cells on a linear axis from 0, the last cell open (more
+#: than 100 trials: about 5 % of the rows). The lead, 2026-12-02.
+RECENCY_CELLS: tuple[float, float] = (100.0, 5.0)
 
 #: Each axis' column in :func:`event_class_shares`' table.
 _COLUMNS: dict[str, str] = {**AXES, LENGTH: EVENT_DURATION}
 
 #: The fewest events of a kind in a cell for an animal's mean there (the one
-#: setting of :func:`observed_shares`).
-MIN_EVENTS = 20
+#: setting of :func:`observed_shares` and :func:`observed_recency_shares`).
+#: By default none: one event with the class gives a share, so the lines run
+#: to the arrival and the leaving point (the lead, 2026-12-02); a caller that
+#: wants a threshold passes one.
+MIN_EVENTS = 1
 
 #: The label of the open cell beyond the clock's range.
 OPEN_CELL = "beyond the clock's range"
-#: The label of the length's open cell below its first edge.
-SHORT_CELL = "below the first edge"
 
 #: The reward states: name -> its place in ``series_form.STATES`` (None for
 #: every event).
@@ -274,13 +284,11 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
     return pd.concat([out, shares.reset_index(drop=True)], axis=1)
 
 
-def share_cells(
-    axis: str, settings: sf.VisitRateSettings | None = None
-) -> tuple[np.ndarray, np.ndarray, list[str]]:
-    """The cells of an axis: the clock's (``series_form.clock_cells``), or
-    the length's (:data:`LENGTH_EDGES_S`, each point the geometric middle of
-    its cell, after an open cell from 0, :data:`SHORT_CELL`), and the open
-    cell beyond its range.
+def share_cells(axis: str) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """The cells of an axis: a visit clock's observed cells
+    (``series_form.observed_cells``, those of the observed rates) or the
+    length's (:data:`LENGTH_CELLS`): equal cells on a linear axis, each point
+    its cell's middle, and the open cell beyond the range.
 
     Returns
     -------
@@ -294,16 +302,10 @@ def share_cells(
     if axis not in _COLUMNS:
         raise ValueError(f"axis must be one of {sorted(_COLUMNS)}: {axis!r}")
     if axis == LENGTH:
-        edges = np.asarray(LENGTH_EDGES_S)
-        points = np.r_[np.nan, np.sqrt(edges[:-1] * edges[1:])]
-        edges = np.r_[0.0, edges]
+        points, edges = sf.even_cells(*LENGTH_CELLS)
     else:
-        points, edges = sf.clock_cells(AXES[axis], settings or sf.VisitRateSettings())
-    points = np.append(points, np.nan)
-    edges = np.append(edges, np.inf)
+        points, edges = sf.observed_cells(AXES[axis])
     labels = [str(j) for j in range(points.size - 1)] + [OPEN_CELL]
-    if axis == LENGTH:
-        labels = [SHORT_CELL] + [str(j) for j in range(points.size - 2)] + [OPEN_CELL]
     return points, edges, labels
 
 
@@ -312,7 +314,6 @@ def observed_shares(
     axis: str,
     *,
     min_events: int = MIN_EVENTS,
-    settings: sf.VisitRateSettings | None = None,
 ) -> pd.DataFrame:
     """Each animal's observed mean share on each class of arm, by kind,
     reward state and cell of the axis. Nothing is modeled.
@@ -328,8 +329,6 @@ def observed_shares(
     min_events : int
         The fewest events in a cell for an animal's mean (:data:`MIN_EVENTS`
         by default).
-    settings : VisitRateSettings, optional
-        The clock's axis constant (the series' default).
 
     Returns
     -------
@@ -353,7 +352,7 @@ def observed_shares(
     """
     if min_events < 1:
         raise ValueError("min_events must be at least 1")
-    points, edges, labels = share_cells(axis, settings)
+    points, edges, labels = share_cells(axis)
     clock = _COLUMNS[axis]
     parts = []
     for key, rows in cohort.items():
@@ -415,9 +414,10 @@ def observed_shares(
 
 def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
     """The observed shares over the animals at each kind, state and cell: for
-    each class the mean of the animals' means with the t interval over the
-    animals (``shared_statistics.animal_mean_interval``), given only where
-    every animal of ``shares`` has a value of that class there.
+    each class the mean of the means of the animals that have one, with the t
+    interval over them (``shared_statistics.animal_mean_interval``; NaN with
+    fewer than two) and their number (``n_animals_with_value_<class>``): no
+    animal's missing cell hides the mean (the lead, 2026-12-02).
 
     Parameters
     ----------
@@ -430,9 +430,11 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
         One row per kind, state and cell: ``kind``, ``state``, ``axis``,
         ``cell``, ``point``, ``cell_start_s``, ``cell_end_s``, for each class
         ``share_<class>``, ``share_<class>_low``, ``share_<class>_high`` (NaN
-        where an animal has no value), ``n_animals``,
-        ``n_animals_without_value``, ``animals_without_value``
-        (comma-separated; about the cell's events), and ``events``,
+        where no animal has a value), ``n_animals_with_value_<class>``,
+        ``n_animals`` and ``n_animals_with_value`` (the animals with enough
+        events in the cell), ``n_animals_without_value``,
+        ``animals_without_value`` (comma-separated; about the cell's events),
+        and ``events``,
         ``visits``, ``events_with_<class>``, ``events_without_<class>`` and
         ``events_without_clock`` summed over the animals.
     """
@@ -450,14 +452,14 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
         }
         for c in ARM_CLASSES:
             column = f"share_{c}"
-            summary = dict.fromkeys(("estimate", "low", "high"), np.nan)
-            if not without and rows[column].notna().all():
-                summary = animal_mean_interval(rows[column])
+            summary = animal_mean_interval(rows[column])
             entry[column] = summary["estimate"]
             entry[f"{column}_low"] = summary["low"]
             entry[f"{column}_high"] = summary["high"]
+            entry[f"n_animals_with_value_{c}"] = int(rows[column].notna().sum())
         entry.update(
             n_animals=len(animals) - len(without),
+            n_animals_with_value=len(animals) - len(without),
             n_animals_without_value=len(without),
             animals_without_value=",".join(without),
             events=int(rows["events"].sum()),
@@ -474,20 +476,16 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
 
 
 def recency_cells() -> tuple[np.ndarray, np.ndarray]:
-    """The cells of the trials since an arm's last visit: the recency
-    curve's (``content_series.axis_counts``): its points
-    (``content_series.RECENCY_GRID``), each cell's edges half way between
-    points on the log axis, the first edge 1 and the last open (the trials
-    are clipped to ``content_series.RECENCY_TRIALS``).
+    """The cells of the trials since an arm's last visit
+    (:data:`RECENCY_CELLS`): equal cells on a linear axis from 0, each point
+    its cell's middle (NaN for the open last cell, past the range).
 
     Returns
     -------
     points : np.ndarray, shape (n_cells,)
     edges : np.ndarray, shape (n_cells + 1,)
     """
-    points = np.asarray(cs.RECENCY_GRID, dtype=float)
-    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
-    return points, np.r_[1.0, middle, np.inf]
+    return sf.even_cells(*RECENCY_CELLS)
 
 
 def _too_few_rows(min_events: int) -> str:
@@ -558,7 +556,10 @@ def observed_recency_shares(
             )
         )
     rows = pd.concat(parts, ignore_index=True)
-    rows["cell"] = np.searchsorted(edges, rows["trials"].to_numpy(), "right") - 1
+    # the trials are whole numbers, read back from their log
+    rows["cell"] = (
+        np.searchsorted(edges, np.rint(rows["trials"].to_numpy()), "right") - 1
+    )
     out = []
     for (animal, kind), mine in rows.groupby(["animal", "kind"], sort=True):
         visited = mine[~mine["never"]]
@@ -587,16 +588,17 @@ def observed_recency_shares(
 
 def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
     """The recency shares over the animals at each kind and cell: the mean of
-    the animals' means with the t interval over the animals
-    (``shared_statistics.animal_mean_interval``), given only where every
-    animal of ``shares`` has a value.
+    the means of the animals that have one, with the t interval over them
+    (``shared_statistics.animal_mean_interval``; NaN with fewer than two) and
+    their number (``n_animals_with_value``).
 
     Returns
     -------
     pd.DataFrame
         One row per kind and cell: ``kind``, ``axis``, ``cell``, ``point``,
         ``cell_start``, ``cell_end``, ``share``, ``share_low``,
-        ``share_high``, ``n_animals``, ``n_animals_without_value``,
+        ``share_high``, ``n_animals``, ``n_animals_with_value``,
+        ``n_animals_without_value``,
         ``animals_without_value``, and ``rows``, ``events``, ``visits``
         summed over the animals.
     """
@@ -606,9 +608,7 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
         rows = rows.set_index("animal")
         has = rows.index[rows["why_no_value"] == ""]
         without = sorted(set(animals) - set(has))
-        summary = dict.fromkeys(("estimate", "low", "high"), np.nan)
-        if not without:
-            summary = animal_mean_interval(rows["share"])
+        summary = animal_mean_interval(rows["share"])
         out.append(
             {
                 "kind": kind,
@@ -619,6 +619,7 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
                 "share_low": summary["low"],
                 "share_high": summary["high"],
                 "n_animals": len(animals) - len(without),
+                "n_animals_with_value": len(animals) - len(without),
                 "n_animals_without_value": len(without),
                 "animals_without_value": ",".join(without),
                 **{c: int(rows[c].sum()) for c in ("rows", "events", "visits")},

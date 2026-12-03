@@ -26,7 +26,10 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   rates (``plain_rates.plain_rates``) and the drop of the log rate before
   leaving that the event rule gives (``event_rule_drop.expected_drop`` on the
   leaving curve's cells, at each unit of the plan, plain and centered), both
-  design counts of the rows with the run's response.
+  design counts of the rows with the run's response; and each animal's
+  observed rates by reward state on both visit clocks
+  (``plain_rates.observed_rates``: equal cells on a linear axis,
+  ``fit_by`` ``"animal"``).
 - ``summarize``: the whole run (``summaries/``): every unit table of every
   piece in one table (``<table>.parquet``); each curve over the animals
   (``<table>__over_animals__<unit>.parquet``, ``curve_over_animals``) and
@@ -34,7 +37,9 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   over the animals for each kind and their difference
   (``values__over_animals__<unit>.parquet``, ``summarize_estimands``, per
   model; the rate kinds only, as it needs both) and their spread over days;
-  the plain rates over the animals (``plain_rates__over_animals__<unit>``).
+  the plain rates over the animals (``plain_rates__over_animals__<unit>``)
+  and the observed rates (``observed_rates__over_animals__animal``,
+  ``summarize_observed_rates``).
   The curves of every kind, the kind model's among them, are read over the
   animals and over days; the kind model's simple coefficients have no value
   over the animals (``summarize_estimands`` is of the two rate kinds). It
@@ -194,6 +199,10 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
     folder = Path(run_dir) / "readings" / piece.name
     tables = {
         "plain_rates": pr.plain_rates(stored["cohort"]),
+        "observed_rates": pd.concat(
+            [pr.observed_rates(stored["cohort"], axis=axis) for axis in pr.AXES],
+            ignore_index=True,
+        ).assign(fit_by="animal"),
         "event_rule_drop": pd.concat(
             [
                 drop_table(stored, rs.KINDS[piece.kind], plan.visit_settings(f))
@@ -218,6 +227,12 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
     draws = {"n_draws": plan.n_draws, "seed": plan.seed}
 
     def plain_rates(name, fit_by, part, table):
+        if name == "observed_rates":
+            return {
+                f"observed_rates__over_animals__{fit_by}": lambda: (
+                    pr.summarize_observed_rates(part)
+                )
+            }
         if name != "plain_rates":
             return {}
         return {

@@ -364,6 +364,7 @@ def _row_sets(rows: pd.DataFrame) -> dict[str, np.ndarray]:
         "current": role == "current",
         "previous": role == "previous",
         "other_leaf": role == cs.REFERENCE_ROLE,
+        "other_leaf_visited": rows[cs.OTH_VISITED].to_numpy() == 1,
         "trunk": role == "trunk",
         "leaf": rows[cs.LEAF].to_numpy() == 1,
         "patch_switch_applies": rows[cs.PATCH_SWITCH_APPLIES].to_numpy() == 1,
@@ -418,10 +419,13 @@ def residual_axes(
       uncertainty as each leaf row's deviation within its event (what the
       model reads, ``content_series.within_event_deviation``) in deciles over
       the unit's leaf rows with a value, and a cell for a missing value;
-    - on the other-leaf rows: the trials since the arm's last visit
-      (``content_series.RECENCY_GRID``'s cells, and ``never`` for an arm not
-      visited yet) and the number of earlier visits to the arm that exist
-      among the last ten (0 to 10; the familiarity curve's columns summed);
+    - on the other-leaf rows of an arm visited before
+      (``content_series.OTH_VISITED``, the rows the recency curve acts on,
+      decision C11): the trials since the arm's last visit
+      (``content_series.RECENCY_GRID``'s cells); on the other-leaf rows: the
+      number of earlier visits to the arm that exist among the last ten (0 to
+      10; the familiarity curve's columns summed; 0 for an arm not visited
+      yet, whose level is the familiarity curve's);
     - on the leaf rows of the patch just left: the visits since the patch
       switch (``COUNT_GRID``);
     - ``len`` (:data:`LENGTH_EDGES`) on each role's rows, and the recording
@@ -552,19 +556,19 @@ def residual_axes(
         )
     points = np.asarray(cs.RECENCY_GRID, dtype=float)
     middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
-    never = rows[cs.NEVER_X_OTH].to_numpy() == 1
-    trials = np.where(never, np.nan, np.exp(rows[cs.SINCE_VISIT].to_numpy(dtype=float)))
+    visited = on["other_leaf_visited"]
+    trials = np.exp(rows[cs.SINCE_VISIT].to_numpy(dtype=float))
     out.append(
         _axis(
             on,
             "trials_since_last_visit",
-            "other_leaf",
+            "other_leaf_visited",
             cs.RECENCY_KEY in terms,
             sf.grid_cells(
-                np.where(on["other_leaf"], trials, np.nan),
+                np.where(visited, trials, np.nan),
                 np.r_[1.0, middle, np.inf],
                 points,
-                {"never": never & on["other_leaf"]},
+                {},
             ),
         )
     )

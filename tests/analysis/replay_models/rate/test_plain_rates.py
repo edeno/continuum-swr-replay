@@ -232,183 +232,179 @@ def test_the_plain_rate_on_the_decode_grid_is_unbiased_with_one_sample_of_dead_t
         assert abs(rates[2 * dt][0] - target) < 3 * rates[2 * dt][1]
 
 
-# --- Observed rates by reward state, from the stored counts ---------------------
-
-#: A three-cell grid for the hand tables: cell j is [EDGES[j], EDGES[j + 1]),
-#: the last open-ended.
-POINTS, EDGES = np.array([1.0, 2.0, 3.0]), np.array([0.5, 1.5, 2.5, np.inf])
-
-#: The at-risk seconds of each animal and state by cell, and the events of each
-#: kind and state by cell (made up).
-_AT_RISK = {
-    "a1": {"omission": [40, 50, 1000], "rewarded_after_pump": [100, 100, 500]},
-    "a2": {"omission": [60, 20, 900], "rewarded_after_pump": [30, 40, 400]},
-}
-_EVENTS = {
-    ("a1", "swr_events"): {"omission": [4, 5, 1], "rewarded_after_pump": [10, 20, 5]},
-    ("a2", "swr_events"): {"omission": [6, 2, 9], "rewarded_after_pump": [6, 8, 4]},
-    ("a1", "no_swr_events"): {"omission": [8, 5, 1], "rewarded_after_pump": [1, 2, 5]},
-    ("a2", "no_swr_events"): {"omission": [3, 0, 9], "rewarded_after_pump": [3, 4, 4]},
-}
+# --- Observed rates by reward state, from the cohort rows ----------------------
 
 
-def _count_table(animals=("a1", "a2")) -> pd.DataFrame:
-    """The columns of ``reward_effect_curves`` the observed rates read: the
-    at-risk seconds on the SWR and No SWR rows, the events on the rows of the
-    kind given an event, NaN elsewhere; and a day fit and another model, far
-    off, that must not be read. No second before the pump but 10 s at cell 0
-    with one SWR event there."""
-    rows = []
-    for animal in animals:
-        for kind in ("SWR", "No SWR", vr.KIND_GIVEN_AN_EVENT):
-            for fit_by, model, scale in (
-                ("animal", "joint", 1.0),
-                ("day", "joint", 7.0),
-                ("animal", "B3", 7.0),
-            ):
-                for j, point in enumerate(POINTS):
-                    row = {
-                        "animal": animal,
-                        "fit_by": fit_by,
-                        "model": model,
-                        "kind": kind,
-                        "time_since_arrival_s": point,
-                        "animals_planned": ",".join(animals),
-                    }
-                    for state in vr.STATES:
-                        at_risk = _AT_RISK[animal].get(state, [10, 0, 0])[j]
-                        on_bins = kind != vr.KIND_GIVEN_AN_EVENT
-                        row[f"at_risk_s_{state}"] = (
-                            at_risk * scale if on_bins else np.nan
-                        )
-                        for prefix in ("swr_events", "no_swr_events"):
-                            events = _EVENTS[(animal, prefix)].get(state, [1, 0, 0])[j]
-                            row[f"{prefix}_{state}"] = (
-                                np.nan if on_bins else events * scale
-                            )
-                    rows.append(row)
-    return pd.DataFrame(rows)
+def _bins(rows: list[tuple]) -> pd.DataFrame:
+    """Cohort rows (bins) from tuples (time since arrival, time until
+    leaving, ``rew``, visit rewarded, at-risk seconds, starts, visit)."""
+    columns = [
+        vr.ARRIVAL,
+        vr.LEAVING,
+        vr.REWARD,
+        vr.VISIT_REWARDED,
+        vr.EXPOSURE,
+        vr.RESPONSE,
+        vr.UNIT,
+    ]
+    return pd.DataFrame(rows, columns=columns)
 
 
-def _observed(table=None, **kwargs):
+def _observed_cohort(kind: str = "SWR") -> dict:
+    """a1: an omission visit's two bins in the first arrival cell (0 to
+    0.5 s; 2 starts in 20 s), a rewarded visit's bin after the pump in the
+    second (4 starts in 20 s, 0.1 s before leaving) and before the pump in
+    the first (no start in 5 s), and a bin past both clocks' ranges (the
+    open-ended cells). a2, in two sessions: a rewarded bin after the pump in
+    the first arrival cell (3 starts in 10 s, 1.1 s before leaving)."""
+    a1 = _bins(
+        [
+            (0.2, 4.0, 0, 0, 10.0, 1, 0),
+            (0.3, 3.9, 0, 0, 10.0, 1, 0),
+            (0.7, 0.1, 1, 1, 20.0, 4, 1),
+            (0.4, 0.3, 0, 1, 5.0, 0, 1),
+            (12.0, 6.0, 1, 1, 30.0, 3, 2),
+        ]
+    )
+    a2 = _bins([(0.2, 1.1, 1, 1, 6.0, 2, 0)])
+    a2b = _bins([(0.1, 1.2, 1, 1, 4.0, 1, 0)])
+    rows = {
+        ("a1", "20200101", "02_r1"): a1,
+        ("a2", "20200101", "02_r1"): a2,
+        ("a2", "20200102", "02_r1"): a2b,
+    }
+    return {key: vr.CohortRows(kind, r, {}) for key, r in rows.items()}
+
+
+def _observed(**kwargs):
     from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
         observed_rates,
     )
 
-    table = _count_table() if table is None else table
-    return observed_rates(table, cells=(POINTS, EDGES), **kwargs)
+    return observed_rates(_observed_cohort(), **kwargs)
 
 
 def test_observed_rates_by_hand() -> None:
-    """A rate is the events of a kind over the at-risk seconds of its state
-    in the cell: rewarded is after the pump, unrewarded an omission, and the
-    time before the pump is its own state. Below 30 at-risk seconds (a2's
-    unrewarded cell 1, 20 s) there is no rate and the reason is kept; the
-    last, open-ended cell has no rate."""
-    rates = _observed().set_index(["animal", "kind", "state", "cell"])
+    """A rate is the starts over the at-risk seconds of a state in a cell of
+    0.5 s after arrival: rewarded is after the pump, unrewarded an omission,
+    and the time before the pump is its own state (0 starts in 5 s: a rate
+    of 0). No threshold by default; a cell with no at-risk time has none and
+    says why; the open-ended last cell has no rate, its counts kept. Each
+    point is its cell's middle."""
+    rates = _observed().set_index(["animal", "state", "cell"])
     expected = {
-        ("a1", "SWR", "rewarded", 0): (10, 100, 0.1),
-        ("a2", "SWR", "rewarded", 0): (6, 30, 0.2),
-        ("a1", "SWR", "rewarded", 1): (20, 100, 0.2),
-        ("a1", "SWR", "unrewarded", 0): (4, 40, 0.1),
-        ("a2", "SWR", "unrewarded", 1): (2, 20, np.nan),
-        ("a1", "No SWR", "unrewarded", 0): (8, 40, 0.2),
-        ("a2", "No SWR", "unrewarded", 0): (3, 60, 0.05),
-        ("a1", "SWR", "rewarded before the pump", 0): (1, 10, np.nan),
-        ("a1", "SWR", "rewarded", 2): (5, 500, np.nan),
+        ("a1", "unrewarded", 0): (2, 20, 0.1, 1),
+        ("a1", "rewarded", 1): (4, 20, 0.2, 1),
+        ("a1", "rewarded before the pump", 0): (0, 5, 0.0, 1),
+        ("a2", "rewarded", 0): (3, 10, 0.3, 2),
     }
-    for key, (events, at_risk, rate) in expected.items():
+    for key, (events, at_risk, rate, visits) in expected.items():
         row = rates.loc[key]
-        assert row["events"] == events and row["at_risk_s"] == at_risk, key
-        np.testing.assert_allclose(row["rate"], rate, err_msg=str(key))
-    assert rates.loc[("a2", "SWR", "unrewarded", 1), "why_no_rate"] == (
-        "fewer than 30 at-risk seconds"
-    )
-    assert rates.loc[("a1", "SWR", "rewarded", 2), "why_no_rate"] == ("open-ended cell")
-    assert rates.loc[("a1", "SWR", "rewarded", 0), "why_no_rate"] == ""
-    row = rates.loc[("a1", "SWR", "rewarded", 1)]
-    assert (row["cell_start_s"], row["cell_end_s"]) == (1.5, 2.5)
-    assert row["time_since_arrival_s"] == 2.0
-    assert np.isinf(rates.loc[("a1", "SWR", "rewarded", 2), "cell_end_s"])
-    # 2 animals x 2 kinds x 3 states x 3 cells; no day fit, no other model.
-    assert len(rates) == 36
+        assert (row["events"], row["at_risk_s"], row["visits"]) == (
+            events,
+            at_risk,
+            visits,
+        ), key
+        assert row["rate"] == pytest.approx(rate), key
+        assert row["why_no_rate"] == "", key
+    gap = rates.loc[("a1", "rewarded", 0)]
+    assert gap["at_risk_s"] == 0 and np.isnan(gap["rate"])
+    assert gap["why_no_rate"] == "no at-risk time"
+    row = rates.loc[("a1", "rewarded", 1)]
+    assert (row["cell_start_s"], row["cell_end_s"], row["point"]) == (0.5, 1.0, 0.75)
+    last = rates.loc[("a1", "rewarded", 20)]
+    assert (last["events"], last["at_risk_s"]) == (3, 30)
+    assert last["why_no_rate"] == "open-ended cell" and np.isnan(last["rate"])
+    assert np.isinf(last["cell_end_s"]) and np.isnan(last["point"])
+    # 2 animals x 3 states x 21 cells (20 of 0.5 s to 10 s, one open-ended)
+    assert len(rates) == 2 * 3 * 21
+    assert set(rates["kind"]) == {"SWR"} and set(rates["axis"]) == {"arrival"}
+
+
+def test_the_leaving_clock_counts_down_in_cells_of_a_quarter_second() -> None:
+    """On the time until leaving: a1's rewarded bin 0.1 s before leaving is
+    in the first cell, a2's 1.1 and 1.2 s in the fifth (1 to 1.25 s), the
+    bin 6 s before leaving in the open-ended cell beyond 5 s."""
+    rates = _observed(axis="leaving").set_index(["animal", "state", "cell"])
+    assert rates.loc[("a1", "rewarded", 0), "rate"] == pytest.approx(0.2)
+    assert rates.loc[("a2", "rewarded", 4), "rate"] == pytest.approx(0.3)
+    assert rates.loc[("a2", "rewarded", 4), "point"] == pytest.approx(1.125)
+    assert rates.loc[("a1", "rewarded", 20), "why_no_rate"] == "open-ended cell"
+    assert len(rates) == 2 * 3 * 21
 
 
 def test_the_threshold_is_the_one_setting() -> None:
-    """At 15 s a2's 20 s cell has a rate; at 50 s a1's 40 s cell has none."""
-    low = _observed(min_at_risk_s=15).set_index(["animal", "kind", "state", "cell"])
-    assert low.loc[("a2", "SWR", "unrewarded", 1), "rate"] == pytest.approx(0.1)
-    high = _observed(min_at_risk_s=50).set_index(["animal", "kind", "state", "cell"])
-    assert np.isnan(high.loc[("a1", "SWR", "unrewarded", 0), "rate"])
-    assert high.loc[("a1", "SWR", "unrewarded", 0), "why_no_rate"] == (
-        "fewer than 50 at-risk seconds"
+    """At 8 s every animal's 10 s and 20 s cells have a rate; at 15 s a2's
+    10 s cell has none, and says why."""
+    low = _observed(min_at_risk_s=8).set_index(["animal", "state", "cell"])
+    assert low.loc[("a2", "rewarded", 0), "rate"] == pytest.approx(0.3)
+    high = _observed(min_at_risk_s=15).set_index(["animal", "state", "cell"])
+    assert np.isnan(high.loc[("a2", "rewarded", 0), "rate"])
+    assert high.loc[("a2", "rewarded", 0), "why_no_rate"] == (
+        "fewer than 15 at-risk seconds"
     )
 
 
-def test_the_mean_over_animals_is_given_only_where_every_animal_has_a_rate() -> None:
-    """The mean of the animals' rates with the t interval over the animals;
-    where an animal has no rate the cell has no mean, and the animal is
-    counted and named."""
+def test_the_mean_over_animals_is_over_the_animals_with_a_rate() -> None:
+    """The mean of the rates of the animals that have one, with the t
+    interval over them (none with one animal); the animals without a rate
+    counted and named; no mean where no animal has a rate; the open-ended
+    cell kept, with no mean."""
     from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        observed_rates,
         summarize_observed_rates,
     )
 
-    summary = summarize_observed_rates(_observed()).set_index(["kind", "state", "cell"])
-    row = summary.loc[("SWR", "rewarded", 0)]
-    half = student_t.ppf(0.975, 1) * np.std([0.1, 0.2], ddof=1) / np.sqrt(2)
-    assert row["estimate"] == pytest.approx(0.15)
-    assert row["low"] == pytest.approx(0.15 - half)
-    assert row["high"] == pytest.approx(0.15 + half)
-    assert row["n_animals"] == 2 and row["n_animals_without_rate"] == 0
-    assert row["events"] == 16 and row["at_risk_s"] == 130
-    gap = summary.loc[("SWR", "unrewarded", 1)]
-    assert np.isnan(gap["estimate"]) and np.isnan(gap["low"])
-    assert gap["n_animals_without_rate"] == 1
-    assert gap["animals_without_rate"] == "a2"
-    open_ended = summary.loc[("No SWR", "rewarded", 2)]
-    assert np.isnan(open_ended["estimate"])
-    assert open_ended["animals_without_rate"] == "a1,a2"
-    assert len(summary) == 18
+    cohort = _observed_cohort()
+    # a second animal's omission bin beside a1's in the first cell
+    cohort[("a2", "20200103", "02_r1")] = vr.CohortRows(
+        "SWR", _bins([(0.25, 2.0, 0, 0, 10.0, 3, 0)]), {}
+    )
+    summary = summarize_observed_rates(observed_rates(cohort)).set_index(
+        ["state", "cell"]
+    )
+    row = summary.loc[("unrewarded", 0)]  # a1 0.1, a2 0.3
+    half = student_t.ppf(0.975, 1) * np.std([0.1, 0.3], ddof=1) / np.sqrt(2)
+    assert row["estimate"] == pytest.approx(0.2)
+    assert row["low"] == pytest.approx(0.2 - half)
+    assert row["high"] == pytest.approx(0.2 + half)
+    assert row["n_animals_with_value"] == 2 and row["n_animals_without_rate"] == 0
+    assert row["events"] == 5 and row["at_risk_s"] == 30
+    one = summary.loc[("rewarded", 0)]  # a2 only: a1 has no at-risk time
+    assert one["estimate"] == pytest.approx(0.3) and np.isnan(one["low"])
+    assert one["n_animals_with_value"] == 1 and one["animals_without_rate"] == "a1"
+    none = summary.loc[("rewarded", 5)]
+    assert np.isnan(none["estimate"]) and none["animals_without_rate"] == "a1,a2"
+    open_ended = summary.loc[("rewarded", 20)]
+    assert np.isnan(open_ended["estimate"]) and np.isnan(open_ended["point"])
+    assert len(summary) == 3 * 21
 
 
-def test_observed_rates_refuse_unequal_at_risk_seconds() -> None:
-    """The SWR and No SWR rows hold the same at-risk seconds (the shared risk
-    set); a table where they differ is refused."""
-    table = _count_table()
-    table.loc[
-        (table["kind"] == "No SWR") & (table["fit_by"] == "animal"),
-        "at_risk_s_omission",
-    ] += 1.0
-    with pytest.raises(ValueError, match="at-risk seconds.*differ"):
-        _observed(table)
-
-
-def test_observed_rates_refuse_a_missing_animal() -> None:
-    table = _count_table()
-    table = table[
-        ~((table["animal"] == "a2") & (table["kind"] == vr.KIND_GIVEN_AN_EVENT))
-    ]
-    with pytest.raises(ValueError, match="a2"):
-        _observed(table)
-
-
-def test_observed_rates_refuse_a_grid_other_than_the_cells() -> None:
-    table = _count_table()
-    table["time_since_arrival_s"] *= 1.1
-    with pytest.raises(ValueError, match="grid"):
-        _observed(table)
-
-
-def test_the_default_cells_are_the_arrival_clocks() -> None:
-    """With no cells given, the arrival clock's cells of the series' settings
-    (``visit_rate.clock_cells``), whose last cell also holds the time beyond
-    the clock's range."""
+def test_observed_rates_refuse_rows_that_are_not_one_event_kind() -> None:
     from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
-        arrival_cells,
+        observed_rates,
     )
 
-    points, edges = arrival_cells()
-    expected_points, expected_edges = vr.clock_cells(vr.ARRIVAL, vr.VisitRateSettings())
-    np.testing.assert_array_equal(points, expected_points)
-    np.testing.assert_array_equal(edges[:-1], expected_edges[:-1])
-    assert np.isinf(edges[-1])
+    cohort = _observed_cohort()
+    cohort[("a3", "20200101", "02_r1")] = vr.CohortRows(
+        "No SWR", _bins([(0.2, 1.0, 0, 0, 1.0, 0, 0)]), {}
+    )
+    with pytest.raises(ValueError, match="one event kind"):
+        observed_rates(cohort)
+    with pytest.raises(ValueError, match="axis"):
+        observed_rates(_observed_cohort(), axis="length")
+
+
+def test_the_observed_cells_are_equal_on_a_linear_axis() -> None:
+    """``series_form.observed_cells``: 0.5 s to 10 s after arrival and 0.25 s
+    to 5 s before leaving, each point its cell's middle, and one open-ended
+    cell with no point."""
+    from continuum_swr_replay.analysis.replay_models import series_form as sf
+
+    for clock, end, width in ((vr.ARRIVAL, 10.0, 0.5), (vr.LEAVING, 5.0, 0.25)):
+        points, edges = sf.observed_cells(clock)
+        n = round(end / width)
+        np.testing.assert_allclose(edges[:-1], np.arange(n + 1) * width)
+        assert np.isinf(edges[-1]) and edges.size == n + 2
+        np.testing.assert_allclose(points[:-1], (np.arange(n) + 0.5) * width)
+        assert np.isnan(points[-1])
