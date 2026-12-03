@@ -193,6 +193,30 @@ def test_a_real_run_refuses_a_dirty_tree_or_another_commit(
         fit_script.main(["cohort", "--run-dir", str(run_dir), rs.ALLOW_REAL])
 
 
+def test_a_real_run_s_stored_fits_may_be_read_at_a_later_clean_commit(
+    simulated, tmp_path, monkeypatch, capsys
+):
+    """The stages that only read what a run stored (the readings, the observed
+    tables, the summaries, the checks) run at a later clean commit, said on
+    stderr; the stages that make the fits, and any stage on a dirty tree, do
+    not (the lead, 2026-12-03: a new reading must not force a refit of a
+    draft)."""
+    monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
+    plan = rs.read_plan(_plan(tmp_path, rs.ALLOW_REAL, response="real"))
+    later = {"commit": "f" * 40, "dirty": False}
+    for stage in rs.STAGES_OF_STORED_OUTPUTS:
+        rs.require_code(plan, later, stage)
+        assert "not the plan's" in capsys.readouterr().err
+    assert set(rs.STAGES_OF_STORED_OUTPUTS) == {
+        "read", "rates", "summarize", "checks", "checks_summary", "heldout_summary"
+    }  # fmt: skip
+    for stage in ("cohort", "fit", "heldout", None):
+        with pytest.raises(SystemExit, match="commit"):
+            rs.require_code(plan, later, stage)
+    with pytest.raises(SystemExit, match="dirty"):
+        rs.require_code(plan, {"commit": "f" * 40, "dirty": True}, "read")
+
+
 def test_untracked_files_under_src_or_scripts_make_the_tree_dirty(tmp_path):
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)

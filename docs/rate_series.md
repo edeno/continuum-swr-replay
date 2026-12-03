@@ -975,8 +975,12 @@ The rules of resume and failure, as the runner applies them:
   held-out summary leaves out, whole, an animal, kind and unit with a fold piece not read or with a model
   never fitted, and lists it with why (`units_left_out`): a gain is always over every fold of its unit.
 - The plan records the code it was written with (`code`). A run of the real response refuses a dirty
-  tree, at the plan and at every stage, and a commit other than the plan's; any other response warns
-  and records. `manifest.json` lists the distinct code states of the pieces (`code`) beside the plan's.
+  tree, at the plan and at every stage, and, in the stages that make fits (`cohort`, `fit`, `heldout`), a
+  commit other than the plan's; any other response warns and records. The stages that only read what a
+  run stored (`read`, `rates`, `summarize`, `checks`, `checks_summary`, `heldout_summary`:
+  `STAGES_OF_STORED_OUTPUTS`) may run at a later clean commit, so that a new reading does not force a
+  refit (the lead, 2026-12-03); the stage says so and each piece records its commit. `manifest.json`
+  lists the distinct code states of the pieces (`code`) beside the plan's.
 - A cohort piece refuses input tables or a session cache whose record differs from the plan's.
 - Every reading and summary table carries `response` and `run_id`, so that a table copied out of its
   folder still says what it is. The readings are made from the stored fits only.
