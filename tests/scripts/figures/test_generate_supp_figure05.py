@@ -78,7 +78,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghij"
+    assert FIGURES["S5"].panels == "abcdefghijklm"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -385,3 +385,142 @@ def test_panel_e_draws_the_previous_arm_ratio_as_figure_5_did(
         for line in ax.lines
     )
     assert figure.PREVIOUS_RATIO in figure.RATE_TABLES
+
+
+# --- the third page: the model's curves Figure 5 b and d drew until the lead
+# moved them here (2026-12-03) -----------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def third_page(summary_tables):
+    """The third page drawn once, as the others; ``generate_curves_figure``
+    runs ``check_placement``."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_curves_figure(summary_tables)
+        yield fig
+    plt.close(fig)
+
+
+def _curve_cell(fig, name):
+    from continuum_swr_replay.visualization.rate_series_panels import cell_axes
+
+    return cell_axes(fig, figure.CURVES_LAYOUT, name)
+
+
+def test_the_third_page_is_lettered_k_to_m_on_one_row_inside_the_limits(third_page):
+    letters = {
+        t.get_text(): t.get_position()
+        for t in third_page.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+    }
+    assert sorted(letters) == list("klm")
+    assert len({y for _, y in letters.values()}) == 1
+    check_journal_limits(third_page)
+
+
+_CURVES = (
+    # cell, its difference, table, point, where, clock, x limits, y limits
+    (
+        "current_curve", "current_difference", "current_arm_clock_curves", "point",
+        {"axis": "time_since_visit_start_s"}, (0, 8), (0.25, 4),
+    ),
+    (
+        "leaving_curve", "leaving_difference", "current_arm_clock_curves", "point",
+        {"axis": "time_until_visit_end_s"}, (3, 0), (0.25, 16),
+    ),
+    (
+        "reward_curve", "reward_difference", "reward_effect_curves",
+        "time_since_arrival_s", {}, (0, 8), (0.25, 4),
+    ),
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("cell", "difference", "name", "point", "where", "xlim", "ylim"), _CURVES
+)
+def test_each_curve_is_drawn_beside_its_swr_over_no_swr(
+    third_page, summary_tables, cell, difference, name, point, where, xlim, ylim
+):
+    """k, l and m: each kind's stored curve (animals, mean, band), then each
+    animal's SWR curve less its No SWR curve and the stored difference
+    (``kind`` "SWR minus No SWR"), as ratios on one log axis, the y label
+    once, the time named once; l on the reversed time until leaving."""
+    import numpy as np
+
+    from tests.support._rate_series_summaries import artist, assert_curve
+
+    ax = _curve_cell(third_page, cell)
+    for kind in ("No SWR", "SWR"):
+        assert_curve(ax, summary_tables, name, point, kind, **where)
+    over = summary_tables[f"{name}__over_animals__animal"]
+    over = over[(over["kind"] == "SWR minus No SWR") & (over["model"] == "joint")]
+    for k, v in where.items():
+        over = over[over[k] == v]
+    other = _curve_cell(third_page, difference)
+    np.testing.assert_allclose(
+        artist(other, "SWR minus No SWR|over animals").get_ydata(),
+        np.exp(over.sort_values(point)["estimate"]),
+    )
+    for a in (ax, other):
+        assert a.get_xlim() == xlim and a.get_ylim() == ylim
+        assert a.get_yscale() == "log"
+    assert ax.get_ylabel() and not other.get_ylabel()
+    assert ax.get_xlabel() and not other.get_xlabel()
+    assert other.get_title() == "SWR \u00f7\nNo SWR"
+
+
+def test_a_run_without_the_current_arm_curve_or_the_difference_draws_notes(
+    summary_tables,
+):
+    """A run made before the current arm's curve was stored: its cells keep
+    their axes and titles with a note; a run summarized before the
+    difference existed: the difference cells too."""
+    name = "current_arm_clock_curves"
+    old = {k: v for k, v in summary_tables.items() if not k.startswith(name)}
+    over = old["reward_effect_curves__over_animals__animal"]
+    old["reward_effect_curves__over_animals__animal"] = over[
+        over["kind"] != "SWR minus No SWR"
+    ]
+    with matplotlib.rc_context():
+        fig = figure.generate_curves_figure(old)
+    try:
+        for cell in (*figure.CURRENT_CELLS, *figure.LEAVING_CELLS, "reward_difference"):
+            ax = _curve_cell(fig, cell)
+            assert [
+                t.get_text() for t in ax.texts if t.get_gid() == "not in this run"
+            ] == ["Not in\nthis run"], cell
+    finally:
+        plt.close(fig)
+
+
+def test_the_current_arm_curve_is_read_only_when_the_run_has_it(
+    summary_tables, tmp_path
+):
+    from tests.support._rate_series_summaries import write_run
+
+    name = "current_arm_clock_curves"
+    run = {
+        k: v
+        for k, v in summary_tables.items()
+        if k in figure.TABLES or k.startswith(name)
+    }
+    run_dir = write_run(tmp_path / "run", run)
+    folder = run_dir / "checks" / "summary"
+    folder.mkdir(parents=True)
+    summary_tables[figure.CALIBRATION].to_parquet(
+        folder / f"{figure.CALIBRATION}.parquet"
+    )
+    held = run_dir / "heldout" / "settings" / "summary"
+    held.mkdir(parents=True)
+    summary_tables["heldout_gains"].to_parquet(held / "gains.parquet")
+    summary_tables["heldout_gain_summary"].to_parquet(held / "gain_summary.parquet")
+    rates = write_run(
+        tmp_path / "rates", {k: summary_tables[k] for k in figure.RATE_TABLES}
+    )
+    assert name in figure.read_summary_inputs(run_dir, rates)
+    for suffix in ("", "__over_animals__animal"):
+        (run_dir / "summaries" / f"{name}{suffix}.parquet").unlink()
+    assert name not in figure.read_summary_inputs(run_dir, rates)

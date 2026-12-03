@@ -4,7 +4,10 @@ models), on two pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
 (``supp_figure05``); panels b to j, read from the stored summaries of the
 content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5i since the lead's decision),
-because panel a leaves no room for them within the page height. A draft: the
+because panel a leaves no room for them within the page height; the
+model's curves by the visit clocks, k to m, moved from Figure 5 by the
+lead (2026-12-03, "lets move the time course plots to supplemental"), are
+a third page (``supp_figure05_page3``), because the second is full. A draft: the
 run is a draft run and none of its values is reported. Nothing is fitted
 here.
 
@@ -118,6 +121,29 @@ coefficient), a thin line or a dot per animal.
         rewarded solid and unrewarded dashed, four cells close on one log y
         axis from 0.005 (a cell whose rate is 0 not drawn): on a linear axis
         reward's doubling of the low SWR current-arm cells does not show.
+    k — the model's odds that content is on the arm of the current well
+        against another well arm by the time since arrival
+        (``current_arm_clock_curves``: the role's level plus the arrival
+        clock's curve, ``joint``, animal fits; each animal, the mean and its
+        simultaneous band; a run without that table has the cell's axes,
+        title and a note), then that curve of SWR over No SWR (the stored
+        difference curve, ``kind`` "SWR minus No SWR" of
+        ``series_readings.curve_over_animals``: each animal's SWR curve less
+        its No SWR curve, the mean over the animals and its simultaneous
+        band; a run summarized before it existed has the cell's axes, title
+        and a note). Figure 5b's first two cells until the lead moved them
+        here; g's arrival cell is the clock's curve alone, without the
+        level.
+    l — as k by the time until leaving, 3 s to 0 (the poke-out at the
+        right): the role's level plus the leaving clock's curve, the arrival
+        clock's curve at its mean over the unit's current-arm rows (it sums
+        to zero there; ``current_arm_clock_curves``), on a wider odds axis
+        (0.25 to 16: the odds reach about 11 and 15 at the poke-out); g's
+        leaving cell is that clock's curve alone.
+    m — the model's reward effect on the arm of the current well by the
+        time since arrival (``reward_effect_curves``: ``rew:cur`` plus the
+        curve), the two kinds overlaid, then that curve of SWR over No SWR,
+        as k. Figure 5d's first two cells until the same move.
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
@@ -166,17 +192,25 @@ from continuum_swr_replay.visualization import (  # noqa: E402
 )
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
     CLASS_LABELS,
+    CLOCK,
     CONTENT_RATES,
+    CURRENT_ARM_CURVES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
+    LEAVING_ODDS,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
+    REWARD_CURVES,
     draw_content_rates,
+    draw_current_curve,
     draw_kinds_over_cells,
+    draw_model_difference,
     draw_observed_shares,
+    draw_reward_curve,
     draw_stacked_rates,
     events_in_fits,
     label_points,
+    name_time_once,
     over_animals,
     read_heldout,
     stored_terms,
@@ -201,6 +235,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     JOINT,
     KINDS,
     MEAN_LW,
+    SUMMARIES,
     check_complete,
     check_finite,
     draw_both_kinds,
@@ -418,6 +453,16 @@ def generate_figure(
 PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 
+#: The third page's panels k, l and m: the model's curves of the current arm
+#: by the time since arrival and by the time until leaving, and of the
+#: reward effect, each with its curve of SWR over No SWR (Figure 5b's and
+#: d's first cells before the lead's move, 2026-12-03).
+CURRENT_CELLS = ("current_curve", "current_difference")
+LEAVING_CELLS = ("leaving_curve", "leaving_difference")
+REWARD_CELLS = ("reward_curve", "reward_difference")
+CURVES_LAYOUT = ((*CURRENT_CELLS, *LEAVING_CELLS, *REWARD_CELLS),)
+CURVES_JOINED = (CURRENT_CELLS, LEAVING_CELLS, REWARD_CELLS)
+
 SUMMARY_LAYOUT = (
     # b, its classes named in a narrower block to its right (the empty cell),
     # then c's two cells
@@ -478,6 +523,7 @@ TABLES = (
             PATCH_SWITCH,
             RULE_CHANGE,
             "clock_curves",
+            REWARD_CURVES,
         )
         for name in (curve, curve_over_animals(curve))
     ),
@@ -538,15 +584,21 @@ def read_summary_inputs(
     run_dir: Path | None = None, rates_dir: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The second page's tables: :data:`TABLES` of the run ``run_dir`` (by
-    default ``paths.CONTENT_SERIES_RUN``), :data:`RATE_TABLES` from
+    default ``paths.CONTENT_SERIES_RUN``), the current arm's curves
+    (``content_series_panels.CURRENT_ARM_CURVES``) when the run has them,
+    :data:`RATE_TABLES` from
     ``rates_dir`` (by default the run), the checks summary's calibration
     (refused when partial) and the held-out gains and their summary
     (``content_series_panels.read_heldout``)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    tables = read_summaries(run_dir, TABLES) | read_summaries(
-        rates_dir or run_dir, RATE_TABLES
+    current = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
+    has_current = all(
+        (Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in current
     )
+    tables = read_summaries(
+        run_dir, (*TABLES, *(current if has_current else ()))
+    ) | read_summaries(rates_dir or run_dir, RATE_TABLES)
     calibration = pd.read_parquet(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
     )
@@ -906,6 +958,46 @@ def draw_previous_ratio(
     set_title(ax, "Arm of the previous well,\nover the visit")
 
 
+def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panels k, l and m: each curve, then its curve of SWR over No SWR, the
+    two cells close on one odds axis, the y label once at the curve and the
+    time named once under the two; l on the reversed time until leaving."""
+    draw_current_curve(axes["current_curve"], tables)
+    draw_model_difference(
+        axes["current_difference"], tables, CURRENT_ARM_CURVES, "point",
+        **{CLOCK: cs.ARRIVAL},
+    )  # fmt: skip
+    draw_current_curve(axes["leaving_curve"], tables, "leaving", LEAVING_ODDS)
+    draw_model_difference(
+        axes["leaving_difference"], tables, CURRENT_ARM_CURVES, "point",
+        "leaving", LEAVING_ODDS, **{CLOCK: cs.LEAVING},
+    )  # fmt: skip
+    draw_reward_curve(axes["reward_curve"], tables)
+    draw_model_difference(
+        axes["reward_difference"], tables, REWARD_CURVES, "time_since_arrival_s"
+    )
+    for curve, difference in CURVES_JOINED:
+        name_time_once(axes[curve], axes[difference])
+
+
+def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
+    """Draw the third page (panels k to m, :data:`CURVES_LAYOUT`) from
+    :func:`read_summary_inputs`'s tables, the kinds named above, its letters
+    placed from k and its placement checked."""
+    fig, axes = grid_figure(
+        CURVES_LAYOUT,
+        above=KEY_ROOM,
+        axes_height=SUMMARY_AXES_HEIGHT,
+        row_gap=SUMMARY_ROW_GAP,
+        column_gaps={0: WIDE_GAP},
+        joined=CURVES_JOINED,
+    )
+    draw_curves(axes, tables)
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
+    letter_panels(fig, axes, CURVES_LAYOUT, joined=CURVES_JOINED, start="k")
+    return fig
+
+
 SUMMARY_DRAW = (
     draw_stacked,
     draw_history,
@@ -920,7 +1012,7 @@ SUMMARY_DRAW = (
 
 
 def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to j) from
+    """Draw the second page (panels b to l) from
     :func:`read_summary_inputs`'s tables, the kinds and the classes named
     above the panels, its letters placed from b and its placement checked.
 
@@ -981,8 +1073,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     content_run = args.run_dir or paths.content_series_root() / paths.CONTENT_SERIES_RUN
     rates_dir = args.rates_dir or content_run
-    summary = generate_summary_figure(read_summary_inputs(content_run, rates_dir))
+    summary_tables = read_summary_inputs(content_run, rates_dir)
+    summary = generate_summary_figure(summary_tables)
     check_journal_limits(summary)
+    curves = generate_curves_figure(summary_tables)
+    check_journal_limits(curves)
 
     run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
     near, _ = read_stretch(run_dir)
@@ -999,6 +1094,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure05", base_dir=args.output_dir)
     save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
+    save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": commit,
@@ -1024,6 +1120,18 @@ def main(argv: Sequence[str] | None = None) -> None:
                 content_run / "checks" / "summary" / f"{CALIBRATION}.parquet"
             ),
         },
+        "page3": {
+            "content_series_run": content_run.name,
+            "tables": summaries_record(
+                content_run,
+                tuple(
+                    name
+                    for curve in (CURRENT_ARM_CURVES, REWARD_CURVES)
+                    for name in (curve, curve_over_animals(curve))
+                    if name in summary_tables
+                ),
+            ),
+        },
     }
     write_json(
         args.output_dir / "supp_figure05.provenance.json",
@@ -1033,6 +1141,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     plt.close(fig)
     plt.close(summary)
+    plt.close(curves)
 
 
 if __name__ == "__main__":
