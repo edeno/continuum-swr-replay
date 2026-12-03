@@ -29,7 +29,10 @@ its own log penalties per iteration, its own step control and convergence;
 one pass over the rows per iteration for the responses still iterating; the
 coefficients and the information stay on the device between the pass and the
 small-matrix kernel), then the search above from its answer. A response whose iteration stops
-without converging starts the search at its reference, with no warm start.
+without converging starts the search at its reference, with no warm start. Without the
+search (``finish=False``) such a response is fitted where its iteration stopped (at its
+reference after a failed iteration) and reported not converged: its fit is not an
+estimate (:class:`PerResponseFit`).
 
 The fits are in the penalties' eigenbasis, where every penalty is diagonal, so
 each response's penalty is ``diag(sum_j exp(rho_bj) d_j)`` (``d_j`` the
@@ -124,11 +127,24 @@ class PerResponseFit:
     """Each response's own log penalties, chosen by its own REML, and its fit
     there.
 
+    Only a response with ``converged[b]`` True has an estimate. For any other
+    response ``rho[b]`` and its fit (coefficients, covariance, edf, score) are
+    returned so that the call does not stop for one response, but they are
+    not the REML choice and a caller must not read them as an estimate: a
+    set-aside response is fitted at its reference; with ``finish=False`` a
+    response whose interleaved iteration stopped at its iteration limit or
+    without progress is fitted at the last log penalties its iteration
+    reached, and one whose iteration failed (a deviance or working score
+    that is not finite, an ``A`` that cannot be factored) at its reference;
+    a response whose final fit did not converge has that fit's status.
+    ``reason[b]`` says which.
+
     Attributes
     ----------
     rho : np.ndarray, shape (B, m)
         Each response's log penalties (held ones as given; a set-aside
-        response's at its reference).
+        response's at its reference; see above for a response that did not
+        converge).
     score : np.ndarray, shape (B,)
         Each response's Laplace REML score at its ``rho``; NaN for a fit that
         did not converge.
@@ -142,10 +158,13 @@ class PerResponseFit:
         dimension.
     held : np.ndarray of bool, shape (m,)
     converged : np.ndarray of bool, shape (B,)
-        True when the response's search stopped at a stationary point (False
-        for a set-aside response).
+        True when the response's search stopped at a stationary point (with
+        ``finish=False``: its interleaved iteration converged) and its fit at
+        ``rho[b]`` has status ``CONVERGED``; False for a set-aside response.
     reason : tuple of (str or None), length B
-        Why a search did not converge, or why a response was set aside.
+        Why a search or iteration did not converge (and where the response
+        was fitted then), why its final fit did not converge, or why it was
+        set aside; None for a converged response.
     n_evaluations : np.ndarray of int, shape (B,)
         The batched evaluations each response took part in until its search
         ended, the start included (0 for a set-aside response).
@@ -809,11 +828,13 @@ def select_per_response(
     log penalties (shape ``(m,)``) or one per response (shape ``(B, m)``), in
     which a NaN entry is that response's mgcv starting value for the block.
     With ``search="interleaved"`` and not ``finish``, each response is fitted
-    at the log penalties where its iteration converged, from its
-    coefficients there, with its score, covariance and edf from ``A`` (no
-    pass over the rows for the REML derivatives: ``gradient`` is NaN), and
-    its search is not run (``converged`` is the iteration's convergence,
-    ``n_steps`` 0)."""
+    at the log penalties where its iteration stopped, from its coefficients
+    there (at its reference, from zero, after a failed iteration), with its
+    score, covariance and edf from ``A`` (no pass over the rows for the REML
+    derivatives: ``gradient`` is NaN), and its search is not run
+    (``n_steps`` 0). ``converged`` is True only where the iteration converged
+    and the fit converged; :class:`PerResponseFit` says what the others
+    hold."""
     B, m = o.n_responses, len(o.blocks)
     if isinstance(start, str):
         reference = _initial_each(o, held)
@@ -836,8 +857,11 @@ def select_per_response(
             o, kept, rho0, free, fits, control
         )
         converged_it = stop == CONVERGED_STOP
-        rho0 = np.where(converged_it[:, None], rho_it, rho0)
-        starts = np.where(converged_it[:, None], beta_it, 0.0)
+        # the answer alone keeps where an iteration stopped by its limit or
+        # without progress; the search restarts it at its reference
+        taken = converged_it if finish else stop != FAILED_STOP
+        rho0 = np.where(taken[:, None], rho_it, rho0)
+        starts = np.where(taken[:, None], beta_it, 0.0)
         stops = np.full(B, "set aside", dtype=object)
         stops[kept] = stop
         iterations = np.zeros(B, dtype=int)
@@ -850,7 +874,13 @@ def select_per_response(
         rho_f = rho0[:, free]
         mode = np.where(converged_it, _DONE, _FAILED)
         reason_kept = [
-            None if c else f"its interleaved iteration stopped: {s_}"
+            None
+            if c
+            else f"its interleaved iteration stopped: {s_}; fitted at its "
+            "reference log penalties, not an estimate"
+            if s_ == FAILED_STOP
+            else f"its interleaved iteration stopped: {s_}; fitted at the last "
+            "log penalties it reached, not an estimate"
             for c, s_ in zip(converged_it, stop, strict=True)
         ]
         n_steps_kept = np.zeros(kept.size, dtype=int)
@@ -888,11 +918,17 @@ def select_per_response(
     gradient[kept[:, None], free[None, :]] = gradient_kept
     held_mask = np.ones(m, dtype=bool)
     held_mask[free] = False
+    # converged: the search (or the iteration) converged AND the final fit
+    fit_converged = np.array([score.fit.converged for score in current], dtype=bool)
     converged = np.zeros(B, dtype=bool)
-    converged[kept] = mode == _DONE
+    converged[kept] = (mode == _DONE) & fit_converged
     reason: list[str | None] = [None] * B
     for i, b in enumerate(kept.tolist()):
         reason[b] = reason_kept[i]
+        if reason[b] is None and not fit_converged[i]:
+            reason[b] = (
+                f"its fit at the chosen log penalties ended: {current[i].fit.status}"
+            )
     for b in set_aside.tolist():
         reason[b] = "no finite maximum at its reference log penalties: set aside"
     n_evaluations = np.zeros(B, dtype=int)

@@ -423,6 +423,122 @@ def test_the_interleaved_answer_alone_runs_no_reml_derivatives(monkeypatch):
     assert np.isfinite(ours.responses.covariance).all()
 
 
+def _default_path(X, Y, offset, blocks, Z, **kwargs):
+    """The default path (each response's own choice, the interleaved
+    iteration, no finish)."""
+    return select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        choice=PER_RESPONSE_CHOICE,
+        search="interleaved",
+        finish=False,
+        **kwargs,
+    )
+
+
+def test_a_response_whose_iteration_stops_is_fitted_where_it_stopped(monkeypatch):
+    """With nine iterations at most, response 3 stops at the iteration limit
+    and the others converge. Response 3 is fitted at the last log penalties
+    its iteration reached (not at its reference, as before), from its
+    coefficients there, and is reported not converged with the iteration's
+    stop; the other responses are bitwise those of the call in which
+    response 3 converges (the default limit), and those of the call without
+    response 3 within rounding."""
+    from continuum_swr_replay.analysis.regression import per_response
+    from continuum_swr_replay.analysis.regression.per_response import (
+        fit_each_response,
+    )
+
+    X, Y, offset, blocks, Z = _day(5)
+    reached = {}
+    iterate = per_response._interleaved_each
+
+    def recorded(o, kept, *args):
+        out = iterate(o, kept, *args)
+        if o.n_responses == Y.shape[0]:
+            reached.update(zip(kept.tolist(), out[2], strict=True))
+        return out
+
+    monkeypatch.setattr(per_response, "_interleaved_each", recorded)
+    control = InterleavedControl(max_iterations=9)
+    short = _default_path(X, Y, offset, blocks, Z, control=control)
+    stop = short.interleaved.stop
+    assert stop[3] == "iteration limit"
+    assert all(stop[b] == "converged" for b in (0, 1, 2, 4))
+    assert not short.converged[3]
+    assert "iteration limit" in short.reason[3]
+    assert "not an estimate" in short.reason[3]
+    np.testing.assert_array_equal(short.rho[3], reached[3])
+    assert np.max(np.abs(short.rho[3] - short.reference_rho[3])) > 0.5
+    # its fit is the fit at those log penalties
+    at = fit_each_response(
+        Poisson(),
+        X,
+        Y[3:4],
+        offset,
+        blocks,
+        short.rho[3:4],
+        own_block=_own(Z[3:4]),
+        n_own=N_OWN,
+    )
+    assert short.responses.fits[3].status == at.fits[0].status == CONVERGED
+    scale = np.max(np.abs(at.beta[0]))
+    np.testing.assert_allclose(
+        short.responses.beta[3], at.beta[0], rtol=0, atol=1e-8 * scale
+    )
+    # the others: converged, and unchanged by response 3
+    others = np.array([0, 1, 2, 4])
+    assert short.converged[others].all()
+    assert all(short.reason[b] is None for b in others)
+    full = _default_path(X, Y, offset, blocks, Z)
+    assert full.converged.all()
+    np.testing.assert_array_equal(short.rho[others], full.rho[others])
+    np.testing.assert_array_equal(
+        short.responses.beta[others], full.responses.beta[others]
+    )
+    np.testing.assert_array_equal(short.score[others], full.score[others])
+    np.testing.assert_array_equal(
+        short.responses.covariance[others], full.responses.covariance[others]
+    )
+    without = _default_path(X, Y[others], offset, blocks, Z[others], control=control)
+    np.testing.assert_allclose(short.rho[others], without.rho, rtol=0, atol=1e-10)
+    np.testing.assert_allclose(
+        short.responses.beta[others], without.responses.beta, rtol=0, atol=1e-10 * scale
+    )
+
+
+def test_a_final_fit_that_does_not_converge_is_not_converged(monkeypatch):
+    """Every iteration converges, but the fit at the iteration's log
+    penalties stops at Newton's step limit (one step from zero, forced
+    here): ``converged`` is False and the reason names the fit's status."""
+    from continuum_swr_replay.analysis.regression import newton, per_response
+
+    X, Y, offset, blocks, Z = _day(3)
+    fit_each = per_response._fit_each
+
+    def one_step(o, indices, rho, starts, summaries=False):
+        if not summaries:
+            return fit_each(o, indices, rho, starts, summaries)
+        with monkeypatch.context() as patch:
+            patch.setattr(newton, "NEWTON_MAX_STEPS", 1)
+            return fit_each(o, indices, rho, None, summaries)
+
+    monkeypatch.setattr(per_response, "_fit_each", one_step)
+    ours = _default_path(X, Y, offset, blocks, Z)
+    assert set(ours.interleaved.stop) == {"converged"}
+    assert not ours.converged.any()
+    for b in range(Y.shape[0]):
+        status = ours.responses.fits[b].status
+        assert status != CONVERGED
+        assert status in ours.reason[b]
+    assert np.isnan(ours.score).all()
+
+
 #: The flat response's coefficients and every response's evaluations when its
 #: block is walked to the upper bound by Newton steps instead of moved there
 #: at once. Recorded on 2026-12-02 from the fitter at commit 1af1d0629 with

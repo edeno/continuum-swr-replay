@@ -1162,6 +1162,18 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    `finish=False` the exact search is not run: each response is fitted at its iteration's
    log penalties from its coefficients there, its score, covariance and edf made from
    `A` (no pass over the rows for the REML derivatives; `PerResponseFit.gradient` is NaN).
+   A response whose iteration stopped at its iteration limit or without progress is
+   fitted at the last log penalties its iteration reached, from its coefficients there,
+   and one whose iteration failed (a deviance or working score that is not finite, an `A`
+   that cannot be factored: the last log penalties are not a usable point) at its
+   reference from zero. Either is reported `converged = False`, its `reason` naming the
+   stop and where it was fitted: its fit is returned so that one response does not stop
+   the day, and is not an estimate (before 2026-12-02 such a response was fitted at its
+   reference with nothing in the fit to show it; the pooled choice raises
+   `PenaltySearchNotConverged` instead, since one stop there stops every response).
+   Under either search `converged` is True only where the search (or iteration) converged
+   and the final fit at the chosen log penalties has status `CONVERGED`; otherwise
+   `reason` names the fit's status.
 
 The result (`PerResponseFit`) has per response the log penalties, score, gradient,
 `at_boundary` and `in_null_space` per block, whether its search converged and why not,
