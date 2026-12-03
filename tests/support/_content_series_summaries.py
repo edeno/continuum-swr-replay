@@ -56,18 +56,26 @@ def _units() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def _observed_shares() -> pd.DataFrame:
+#: The animal, state and cell (in cells of 1 s) with no share in
+#: ``observed_shares_by_second``: a gap in that animal's line.
+GAP = ("a1", "unrewarded", 2)
+
+
+def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
     """Each animal's observed shares: animal ``i``'s share on class ``c`` in
     cell ``j`` is ``0.02 (c + 1) + 0.01 i + 0.01 j``; every cell of every
-    axis has 30 events with every class but the first cell (5 events)."""
+    axis has 30 events with every class but the first cell (5 events). With
+    ``width`` (cells of that width), :data:`GAP` has no event."""
     rows = []
-    for axis in (*ps.AXES, ps.LENGTH):
-        points, edges, labels = ps.share_cells(axis)
+    for axis in axes:
+        points, edges, labels = ps.share_cells(axis, width)
         for kind in KINDS:
             for state in ps.STATES:
                 for i, animal in enumerate(ANIMALS):
                     for j, label in enumerate(labels):
                         n = 5 if j == 0 else 30
+                        if width is not None and (animal, state, j) == GAP:
+                            n = 0
                         rows.append(
                             {
                                 "animal": animal, "kind": kind, "state": state,
@@ -168,6 +176,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     ).items():
         clocks[name] = pd.concat([clocks[name], table], ignore_index=True)
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
+    by_second = _observed_shares(("arrival",), ps.WIDE_ARRIVAL_CELL_S)
     tables = {
         "units": _units(),
         **clocks,
@@ -195,6 +204,10 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         ),
         "observed_shares": shares,
         "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
+        "observed_shares_by_second": by_second,
+        "observed_shares_by_second__over_animals__animal": (
+            ps.summarize_observed_shares(by_second)
+        ),
         "content_weighted_rates": rates,
         "observed_recency_shares": recency,
         "observed_recency_shares__over_animals__animal": (

@@ -118,34 +118,50 @@ def test_panel_a_draws_each_animal_and_the_summary_where_every_animal_has_one(
         assert len(drawn_line.get_xdata()) == len(rows)
 
 
-def test_panel_a_draws_the_current_arm_share_rewarded_and_unrewarded(drawn, tables):
-    """a: per kind, the stored share on the current arm, rewarded solid with
-    each animal's line, unrewarded dashed as its mean and the stored interval
-    as a band (no animal's line); the two cells on one y axis from 0, the
-    second's tick labels off, the arrival clock linear from 0 to 10 s."""
-    over = tables["observed_shares__over_animals__animal"]
-    cells = [figure.panel_axes(drawn, f"share_{s}") for s in ("no_swr", "swr")]
-    for ax, kind in zip(cells, ("No SWR", "SWR"), strict=True):
-        for state, style in (("rewarded", "-"), ("unrewarded", "--")):
-            rows = over[
-                (over["kind"] == kind)
-                & (over["axis"] == "arrival")
-                & (over["state"] == state)
-                & over["point"].notna()
-                & over["share_current"].notna()
-            ].sort_values("point")
-            line = artist(ax, f"{kind}|current|{state}|mean")
-            np.testing.assert_allclose(line.get_xdata(), rows["point"])
-            np.testing.assert_allclose(line.get_ydata(), rows["share_current"])
-            assert line.get_linestyle() == style
-        gids = {a.get_gid() for a in ax.get_children()}
-        assert f"{kind}|current|rewarded|{ANIMALS[0]}" in gids
-        assert f"{kind}|current|unrewarded|{ANIMALS[0]}" not in gids
-        assert f"{kind}|current|unrewarded|band" in gids
-        assert ax.get_xlim() == (0, 10) and ax.get_xscale() == "linear"
-    assert cells[0].get_ylim() == cells[1].get_ylim() and cells[0].get_ylim()[0] == 0
-    assert cells[0].get_ylabel() == "Share of content\non the current arm"
-    assert not cells[1].yaxis.get_tick_params()["labelleft"]
+def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
+    """a: for the current arm and the other patches' well arms, a pair of
+    cells (No SWR, SWR) from the 1 s table: rewarded solid and unrewarded
+    dashed, each with every animal's line and the mean; an animal's missing
+    cell a gap in its line; each pair on one y axis from 0 holding every
+    line, labeled once; the time axis 0 to 8 s; a title over each pair."""
+    from tests.support._content_series_summaries import GAP
+
+    over = tables["observed_shares_by_second__over_animals__animal"]
+    for klass, stem, title in figure.REWARD_PAIRS:
+        cells = [
+            figure.panel_axes(drawn, f"share_{k}_{stem}") for k in ("no_swr", "swr")
+        ]
+        for ax, kind in zip(cells, ("No SWR", "SWR"), strict=True):
+            for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+                rows = over[
+                    (over["kind"] == kind)
+                    & (over["state"] == state)
+                    & over["point"].notna()
+                    & over[f"share_{klass}"].notna()
+                ].sort_values("point")
+                line = artist(ax, f"{kind}|{klass}|{state}|mean")
+                np.testing.assert_allclose(line.get_xdata(), rows["point"])
+                np.testing.assert_allclose(line.get_ydata(), rows[f"share_{klass}"])
+                assert line.get_linestyle() == style
+                for animal in ANIMALS:
+                    thin = artist(ax, f"{kind}|{klass}|{state}|{animal}")
+                    assert thin.get_linestyle() == style
+            # the gap: a1's unrewarded third cell has no share, not joined over
+            gap = artist(ax, f"{kind}|{klass}|{GAP[1]}|{GAP[0]}")
+            assert np.isnan(np.asarray(gap.get_ydata(), dtype=float)[GAP[2]])
+            assert not any("band" in (a.get_gid() or "") for a in ax.get_children())
+            assert ax.get_xlim() == (0, figure.REWARD_AXIS[0])
+            assert ax.get_xscale() == "linear"
+        low, high = cells[0].get_ylim()
+        assert cells[1].get_ylim() == (low, high) and low == 0
+        for ax in cells:  # every point within the time axis is held
+            for line in ax.lines:
+                x = np.asarray(line.get_xdata(), dtype=float)
+                y = np.asarray(line.get_ydata(), dtype=float)
+                assert np.nanmax(y[x <= figure.REWARD_AXIS[0]]) <= high
+        assert cells[0].get_ylabel() == "Share of content"
+        assert not cells[1].yaxis.get_tick_params()["labelleft"]
+        assert title in [t.get_text() for t in drawn.texts]
 
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
