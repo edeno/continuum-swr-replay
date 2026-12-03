@@ -106,7 +106,8 @@ def fake_inputs() -> mrun.Inputs:
 def _setup(monkeypatch, register_path):
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register_path))
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    monkeypatch.setattr(mrun, "_INPUTS", [fake_inputs()])
+    inputs = fake_inputs()
+    monkeypatch.setattr(mrun, "inputs", lambda: inputs)
     mrun._PREPARED.clear()
 
 
@@ -250,6 +251,8 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
         )
         assert record["search"]["start"] == "parent start"
         assert record["search"]["choice"] == ms.PER_CELL
+        # a CPU reports no memory limit
+        assert record["device_bytes_limit"] is None
         # B6, Q-kinds' parent, is not in the plan: no parent
         assert mrun.planned_parent(plan, "Q-kinds") is None
         top = json.loads(
@@ -384,6 +387,31 @@ def test_a_finished_piece_is_skipped(run):
     assert counts["skipped"] == len(before) and counts["ok"] == 0
     after = {name: _status(run, "fit", name)["finished"] for name in before}
     assert after == before
+
+
+def test_a_worker_makes_each_day_ready_once_per_depth_of_the_parent_chain(
+    setup, monkeypatch
+):
+    run_dir = _plan(models=MODELS)
+    _run(run_dir, fit_script, "cohort")
+    days_made = []
+    prepare_day = ms.prepare_day
+
+    def counted(day, *args, **kwargs):
+        days_made.append(tuple(day.rows[["animal", "session_date"]].iloc[0]))
+        return prepare_day(day, *args, **kwargs)
+
+    monkeypatch.setattr(ms, "prepare_day", counted)
+    _run(run_dir, fit_script, "fit")
+    # Q-kinds and Q-kinds on B0 start the chain (their parents are not
+    # planned), Q-lfp-only on B0 is one below: one day made ready per depth
+    # and day, not one per model and day
+    assert days_made == [
+        ("a1", "20200101"),
+        ("a2", "20200102"),
+        ("a1", "20200101"),
+        ("a2", "20200102"),
+    ]
 
 
 def test_a_failed_day_stops_neither_the_other_day_nor_the_stage(setup, tmp_path):
@@ -550,6 +578,33 @@ def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
         pd.read_parquet(folder / "summary" / "gain_summary.parquet")
     )
     assert set(summary["comparison"]) == {c.name for c in comparisons}
+
+
+def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
+    import shlex
+
+    from scripts.replay_models.rate import launch_rate_series as launch
+
+    argv = ["--run-dir", str(run), "--stages", "heldout", "--gpus", "2", "3"]
+    args = launch.parser().parse_args([*argv, "--penalties", "reml", *HELDOUT])
+    args.started = "2026-01-01T00:00:00+00:00"
+    tag = _heldout_folder(run).name
+    commands = launch.worker_commands(args, "heldout", tag)
+    assert len(commands) == 2
+    for card, command in zip((2, 3), commands, strict=True):
+        words = shlex.split(command.split(" > ")[0])
+        script = next(i for i, w in enumerate(words) if w.endswith(".py"))
+        assert words[script].endswith("mpfc/assess_mpfc_series.py")
+        # the mPFC script takes every option the launcher passes, and its
+        # stage sets the device from them (start_stage -> setup_device)
+        parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
+        assert (parsed.stage, parsed.device, parsed.gpu) == ("heldout", "gpu", card)
+        assert rs.heldout_settings(parsed, "mpfc")[2] == tag
+    # without --penalties the launcher passes the shared default, held
+    held = launch.worker_commands(
+        launch.parser().parse_args([*argv, *HELDOUT]), "heldout", tag
+    )
+    assert "--penalties held" in held[0]
 
 
 def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):

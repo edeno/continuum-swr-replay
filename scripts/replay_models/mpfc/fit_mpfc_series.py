@@ -45,8 +45,9 @@ Commands:
   and one that is not ``ok`` fails the piece. Stored as
   ``fits/<animal>__<date>__<model>.pkl`` (``mpfc_series_io.save_day_fit``:
   the fit without its shared design matrix) and its records as JSON lines
-  beside it (without the covariance); the provenance records the parent and
-  the search's start.
+  beside it (without the covariance); the provenance records the parent,
+  the search's start and the device's memory limit (``device_bytes_limit``,
+  ``responses.device_limit``; None on a CPU).
 - ``manifest``, ``clear-claims``: as the shared runner's.
 
 The real response is refused unless ``--allow-real-response`` is given too,
@@ -76,6 +77,9 @@ from types import SimpleNamespace
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.regression.responses import (  # noqa: E402
+    device_limit,
+)
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_readings as srd,
 )
@@ -89,10 +93,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_simulation as sim,
 )
 from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
-    Status,
     read_register,
 )
 from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
+    nwb_file_name,
     parse_nwb_filename,
 )
 from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
@@ -202,20 +206,17 @@ def planned_days(
 ) -> tuple[list[tuple[str, str, str]], dict[str, list[list[str]]]]:
     """The epoch register's analyzed epochs of the NWB files with cortical
     sorting, as session keys, and those files' other epochs by register
-    reason."""
-    register = read_register()
+    reason, the reasons in sorted order (the register's split,
+    ``_rate_series_run.analyzed_sessions``, of every epoch the register lists
+    for those files)."""
     sorted_names = set(sorted_names)
-    keys, not_analyzed = [], {}
-    for (nwb, epoch), entry in register.iterrows():
-        if nwb not in sorted_names:
-            continue
-        animal, date = parse_nwb_filename(nwb)
-        key = (animal, str(date), str(epoch))
-        if entry["status"] == Status.ANALYZED:
-            keys.append(key)
-        else:
-            not_analyzed.setdefault(str(entry["reason"]), []).append(list(key))
-    return sorted(keys), {r: sorted(k) for r, k in sorted(not_analyzed.items())}
+    keys = []
+    for nwb, epoch in read_register().index:
+        if nwb in sorted_names:
+            animal, date = parse_nwb_filename(nwb)
+            keys.append((animal, str(date), str(epoch)))
+    analyzed, not_analyzed = rs.analyzed_sessions(keys)
+    return analyzed, dict(sorted(not_analyzed.items()))
 
 
 def search_settings(args) -> dict:
@@ -249,19 +250,19 @@ def make_plan(argv: Sequence[str]) -> Path:
     inputs = mrun.inputs()
     keys, not_analyzed = planned_days(inputs.sorted_nwb_file_names())
     if args.days is not None:
-        known = {mrun.nwb_of(k[0], k[1]) for k in keys}
+        known = {nwb_file_name(k[0], k[1]) for k in keys}
         missing = sorted(set(args.days) - known)
         if missing:
             raise SystemExit(
                 f"days with no analyzed epoch and cortical sorting: {missing}"
             )
-        keys = [k for k in keys if mrun.nwb_of(k[0], k[1]) in set(args.days)]
+        keys = [k for k in keys if nwb_file_name(k[0], k[1]) in set(args.days)]
     if args.animals is not None:
         missing = sorted(set(args.animals) - {k[0] for k in keys})
         if missing:
             raise SystemExit(f"animals with no planned day: {missing}")
         keys = [k for k in keys if k[0] in set(args.animals)]
-    planned = {mrun.nwb_of(k[0], k[1]) for k in keys}
+    planned = {nwb_file_name(k[0], k[1]) for k in keys}
     given = dict(args.cells or [])
     if set(given) - planned:
         raise SystemExit(
@@ -277,9 +278,9 @@ def make_plan(argv: Sequence[str]) -> Path:
             for a in sorted({k[0] for k in keys})
         },
         not_analyzed={
-            reason: [k for k in left if mrun.nwb_of(k[0], k[1]) in planned]
+            reason: [k for k in left if nwb_file_name(k[0], k[1]) in planned]
             for reason, left in not_analyzed.items()
-            if any(mrun.nwb_of(k[0], k[1]) in planned for k in left)
+            if any(nwb_file_name(k[0], k[1]) in planned for k in left)
         },
         kinds=[],
         models=models,
@@ -343,7 +344,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         plan, SimpleNamespace(inputs=inputs.inputs, source=inputs.source_of(all_keys))
     )
     keys = mrun.day_keys(plan, piece.animal, piece.fit_by)
-    nwb = mrun.nwb_of(piece.animal, piece.fit_by)
+    nwb = nwb_file_name(piece.animal, piece.fit_by)
     clock = time.perf_counter()
     day, read = inputs.day_rows(keys)
     seconds = {"day_rows": time.perf_counter() - clock}
@@ -439,6 +440,9 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
                 "n_cells_converged": int(fit.search.converged.sum()),
             },
             "fit_seconds": seconds,
+            # the bytes the fitter's chunks are sized to (None on a CPU); the
+            # chunk sizes it chose are not on the fit
+            "device_bytes_limit": device_limit(),
             "n_cells": int(fit.cell_ids.size),
             "statuses": dict(collections.Counter(fit.status)),
             "cohort": str(cohort),

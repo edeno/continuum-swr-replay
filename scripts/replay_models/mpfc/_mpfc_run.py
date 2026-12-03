@@ -12,8 +12,9 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 - ``cohort``: one recording day (``Piece("cohort", animal, fit_by=date)``);
 - ``fit``: one day and model (``Piece("fit", animal, model=model,
   fit_by=date)``), ordered by the model's depth in the plan's parent chain,
-  then the table's order, then the day, so that a model's piece is taken after
-  its parent's of the same day;
+  then the day, then the table's order, so that a model's piece is taken after
+  its parent's of the same day, and a worker that takes the pieces in turn
+  makes each day ready once per depth (:func:`prepared_day`);
 - ``read``: one day and model;
 - ``summarize``: the run;
 - ``heldout``: one day (the held-out scores of every compared model);
@@ -25,11 +26,11 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 
 from __future__ import annotations
 
+import functools
 import os
-import re
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
@@ -37,6 +38,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_simulation as sim,
 )
+from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from scripts.replay_models.rate import _rate_series_run as rs
 
 #: The family's name, the plan's ``family``.
@@ -64,11 +66,6 @@ def day_keys(plan: rs.Plan, animal: str, date: str) -> list[tuple[str, str, str]
     )
 
 
-def nwb_of(animal: str, date: str) -> str:
-    """The NWB file of a recording day."""
-    return f"{animal}{date}_.nwb"
-
-
 def planned_parent(plan: rs.Plan, model: str) -> str | None:
     """The model's parent when the plan fits it, else None (the fit then
     starts without a parent)."""
@@ -90,9 +87,13 @@ def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
     order = list(all_models())
     models = sorted(plan.models, key=order.index)
     if stage == "fit":
-        models = sorted(models, key=lambda m: (_depth(plan, m), order.index(m)))
+        depths = sorted({_depth(plan, m) for m in models})
         return [
-            rs.Piece(stage, a, model=m, fit_by=d) for m in models for a, d in days(plan)
+            rs.Piece(stage, a, model=m, fit_by=d)
+            for depth in depths
+            for a, d in days(plan)
+            for m in models
+            if _depth(plan, m) == depth
         ]
     if stage == "checks":
         checked = rs.FAMILIES[plan.family].check_models
@@ -107,13 +108,9 @@ def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
 # --- Where the outputs are -------------------------------------------------------------
 
 
-def _safe(text: str) -> str:
-    return re.sub(r"[^A-Za-z0-9._-]", "_", text)
-
-
 def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
     """A day's rows, cells, counts and event sets."""
-    return Path(run_dir) / "cohorts" / f"{_safe(animal)}__{date}.pkl"
+    return Path(run_dir) / "cohorts" / f"{rs._safe(animal)}__{date}.pkl"
 
 
 #: The truth tables of a simulated day, by name: the file's suffix.
@@ -128,13 +125,15 @@ def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") ->
     """A simulated day's planted truth (``mpfc_series_simulation.truth_table``):
     its ``readings``, ``cells`` or ``population`` table."""
     return (
-        Path(run_dir) / "truth" / f"{_safe(animal)}__{date}{TRUTH_PARTS[part]}.parquet"
+        Path(run_dir)
+        / "truth"
+        / f"{rs._safe(animal)}__{date}{TRUTH_PARTS[part]}.parquet"
     )
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
     """A day and model's stored fit (``mpfc_series_io.save_day_fit``)."""
-    return Path(run_dir) / "fits" / f"{_safe(animal)}__{date}__{_safe(model)}.pkl"
+    return Path(run_dir) / "fits" / f"{rs._safe(animal)}__{date}__{rs._safe(model)}.pkl"
 
 
 def provenance(plan: rs.Plan, piece: rs.Piece, output: Path, extra=None) -> None:
@@ -190,15 +189,7 @@ def _claim_alive(claim: Path) -> bool:
         return False
     if len(parts) != 2 or not parts[1].isdigit():
         return False
-    if parts[0] != os.uname().nodename:
-        return True
-    try:
-        os.kill(int(parts[1]), 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return parts[0] != os.uname().nodename or rs._process_alive(int(parts[1]))
 
 
 def wait_while_running(
@@ -248,7 +239,6 @@ class Inputs:
     source_of: Callable[[Sequence[tuple]], dict]
     sorted_nwb_file_names: Callable[[], Sequence[str]]
     day_rows: Callable[[Sequence[tuple]], tuple[mr.DayRows, dict]]
-    cache: dict = field(default_factory=dict)
 
 
 def _decode_frame_record(keys: Sequence[tuple]) -> dict:
@@ -259,7 +249,7 @@ def _decode_frame_record(keys: Sequence[tuple]) -> dict:
 
     out = {}
     for key in keys:
-        path = session_data_over_time_path(nwb_of(key[0], key[1]), key[2])
+        path = session_data_over_time_path(nwb_file_name(key[0], key[1]), key[2])
         stat = path.stat()
         out["/".join(key)] = {
             "path": str(path),
@@ -275,7 +265,9 @@ def source_record(keys: Sequence[tuple]) -> dict:
     from continuum_swr_replay.analysis.event_tables import prepare_data
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 
-    ids = [format_epoch_identifier(nwb_of(k[0], k[1]), k[2], "HPC") for k in keys]
+    ids = [
+        format_epoch_identifier(nwb_file_name(k[0], k[1]), k[2], "HPC") for k in keys
+    ]
     return {
         "session_cache": prepare_data.session_cache_record(ids),
         "session_data_over_time": _decode_frame_record(keys),
@@ -310,7 +302,7 @@ def _tables(cache: dict) -> dict:
     sessions = arm[list(SESSION_COLUMNS)].drop_duplicates()
     sessions = sessions[
         [
-            format_epoch_identifier(nwb_of(a, d), e, "HPC") in analyzed
+            format_epoch_identifier(nwb_file_name(a, d), e, "HPC") in analyzed
             for a, d, e in sessions.itertuples(index=False)
         ]
     ]
@@ -386,7 +378,7 @@ def real_day_rows(
             mask &= (frame[column] == value).to_numpy()
         return frame.loc[mask]
 
-    nwb = nwb_of(keys[0][0], keys[0][1])
+    nwb = nwb_file_name(keys[0][0], keys[0][1])
     clock = time.perf_counter()
     units = get_pfc_units(nwb, brain_area)
     seconds["units"] = time.perf_counter() - clock
@@ -476,28 +468,22 @@ def load_inputs() -> Inputs:
     from continuum_swr_replay.data_loaders.spikes import pfc_sorted_nwb_file_names
     from continuum_swr_replay.paths import table_path
 
-    inputs = Inputs(
+    cache: dict = {}  # the tables, read by the first day
+    return Inputs(
         inputs={
             name: table_path(name)
             for name in ("stop_table", "event_table", "event_arm_table", "qvals_table")
         },
         source_of=source_record,
         sorted_nwb_file_names=lambda: [str(n) for n in pfc_sorted_nwb_file_names()],
-        day_rows=lambda keys: None,
+        day_rows=functools.partial(real_day_rows, cache=cache),
     )
-    inputs.day_rows = lambda keys: real_day_rows(keys, inputs.cache)
-    return inputs
 
 
-#: This process's inputs (made once).
-_INPUTS: list = []
-
-
+@functools.cache
 def inputs() -> Inputs:
     """This process's inputs (:func:`load_inputs`, made once)."""
-    if not _INPUTS:
-        _INPUTS.append(load_inputs())
-    return _INPUTS[0]
+    return load_inputs()
 
 
 __all__ = [
@@ -512,7 +498,6 @@ __all__ = [
     "fit_path",
     "inputs",
     "load_inputs",
-    "nwb_of",
     "pieces",
     "planned_parent",
     "prepared_day",
