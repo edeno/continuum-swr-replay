@@ -93,10 +93,30 @@ terms is; the builder refuses the others and names what each missing term needs.
 | Q-uncertainty-drift | question | Q-drift | `uncert` | yes | Are events more frequent when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | question | B7 | `s(since_rule_change)` | yes | Does the rate change after the reward rule changes? |
 | Q-patch-switch | question | B7 | `s(since_patch_switch)` | yes | Does the rate differ just after the animal moves to a new patch? |
-| joint | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
+| joint | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
 
 The three layers: the base (B0 to B7, a chain), one model for each question (the base and that
-question's term), and the joint model (the base and every question's term). The base model is B7.
+question's term), and the joint model (the base and every question's term, less the uncertainty). The base model is B7.
+
+Uncertainty is not in the joint model (the lead, 2026-12-03, decision D53 of the plan, C14 of the content
+plan: one decision for both families). In the behavior model a well's uncertainty, the variance of its reward
+belief, is exactly value (1 - value) / (n + 1), with n the belief's evidence count; value is in the model, and
+for the visited well n follows the visits since the patch switch (which alone explain about 0.83 of the
+uncertainty within a session on the fifth draft's rows, a diagnostic count). `Q-uncertainty` and
+`Q-uncertainty-drift` stay as question models read alone (`visit_rate.SUPPLEMENTAL` names them:
+`series_form.series_models` leaves the terms that only they add out of `joint`). Three variants of `joint`
+(`visit_rate.VARIANTS`, built by `series_form.variant`; `ALL_MODELS` holds the table and the variants), each
+compared with `joint` on held-out data (`series_comparison.variant_comparisons`,
+`rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS`):
+
+| Variant | Against `joint` | Question |
+| --- | --- | --- |
+| `joint:unc` | adds `uncert` (the joint model as it was until 2026-12-03) | Does the uncertainty of the visited well add prediction beyond value and the slow curves? |
+| `joint:value-smooth` | `s(value)` in place of `value` (a penalized curve whose limit is the straight line, so the gain is read as nested: `Comparison.replaced`) | Is the effect of value a straight line? |
+| `joint:evidence` | adds a slope on the standardized log(n + 1) (`visit_covariates.evidence_count`) | Does the evidence count, the one part of uncertainty that is not value, add prediction? |
+
+The two last are experiments (the lead: "for the variants let's do some experiments there and maybe it'll go in
+the supplemental"). The kind model has no variants.
 
 ## The event history
 
@@ -556,8 +576,9 @@ question's own term:
 - `adjusted`: the joint model with the question's own terms against the joint model without them
   (`DROP_ONE`). Value adjusted is the joint model without `rew:value` against the joint model without
   `value` and `rew:value` (no product without its main effect); surprise adjusted is the joint model
-  against the joint model without `rew:value`; the uncertainty is read adjusted in the joint model,
-  where the drift is. The drop-one models are not models of the table above.
+  against the joint model without `rew:value`. A question none of whose terms is in the joint model
+  (the uncertainty) has no adjusted reading; each variant of `joint` is read against `joint`
+  (`joint:unc against joint`, and so on). The drop-one models are not models of the table above.
 - `rival`: Q-value against Q-history (the lead, 2026-12-01, D39: the arm's value and the reward history
   are two descriptions of the same rewards, compared as models on held-out data). The two models are not
   nested, so the gain is the first model's held-out log likelihood less the second's: a positive gain
@@ -796,7 +817,7 @@ gam(is_swr ~ <terms>, family = binomial)
 | Q-uncertainty-drift | Q-drift | `uncert` | Is the share of SWR events different when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | B7 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
 | Q-patch-switch | B7 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
-| joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + uncert + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
+| joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
 
 ## Goodness of fit
 
@@ -891,9 +912,9 @@ differ only where their rates differ.
 
 No scenario plants a well effect: each well's level and their SD have the truth 0, so that the
 measures count how often a level looks real with nothing planted. The scenarios are
-`simulated_response.SCENARIOS`: `nothing_planted`; `all_planted` (every question's
-effect at a rate ratio of 1.25, both kinds); `alone_<term>` (one effect; the rows of the confusion
-table); `nothing_planted_no_event_rule` and `all_planted_no_event_rule`; `kind_difference` (every effect
+`simulated_response.SCENARIOS`: `nothing_planted`; `all_planted` (the effect of every term of the joint model, so not the uncertainty,
+at a rate ratio of 1.25, both kinds; `simulated_response.JOINT_EFFECTS`); `alone_<term>` (one effect; the rows of the confusion
+table); `nothing_planted_no_event_rule` and `all_planted_no_event_rule`; `kind_difference` (the joint model's effects
 for SWR only, so that the difference between the kinds and the kind model's terms have a truth); and
 `nothing_planted_independent` and `all_planted_independent` (no history and no visit term; not in the
 core set); and the controls `<scenario>_no_visit_term` of `nothing_planted`, `all_planted` and each
@@ -1081,7 +1102,8 @@ checked on simulated data, so `make release-check` fails if the manuscript cites
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
 those of the simultaneous band. The held-out terms of Figure 4's panel j are declared once
-(`rate_series_comparison.HELDOUT_TERMS`), for the figure and the summary. Two numbers the text will need are
+(`rate_series_comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
+`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary. Two numbers the text will need are
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
 written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the
 stored one predates that comparison; `rate_heldout_terms_not_stored` names it).
