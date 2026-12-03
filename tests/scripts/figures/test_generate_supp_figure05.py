@@ -303,3 +303,51 @@ def test_panel_h_labels_are_slanted_and_do_not_touch(second_page):
     boxes = [t.get_window_extent(renderer) for t in labels]
     # parallel slanted labels: each one's right end left of the next one's
     assert all(a.x1 < b.x1 for a, b in zip(boxes, boxes[1:], strict=False))
+
+
+def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(
+    summary_tables,
+):
+    """g and i: an animal's value far above the means in one cell does not
+    raise the axis (from 0, or i's log floor, to the means' largest value
+    times the headroom); its line is marked once where it leaves (the lead,
+    2026-12-03)."""
+    import numpy as np
+
+    shares = summary_tables["observed_shares"].copy()
+    where = (
+        (shares["animal"] == "a2")
+        & (shares["kind"] == "SWR")
+        & (shares["axis"] == "length")
+        & (shares["state"] == "all")
+        & (shares["point"] > 0.1)
+        & (shares["point"] < 0.15)
+    )
+    shares.loc[where, "share_current"] = 5.0
+    with matplotlib.rc_context():
+        fig = figure.generate_summary_figure(
+            {**summary_tables, "observed_shares": shares}
+        )
+    try:
+        cells = {
+            "g": ["length"],
+            "i": list(figure.SUMMARY_LAYOUT[-1]),
+        }
+        for letter, names in cells.items():
+            axes = [_cell(fig, n) for n in names]
+            top = max(
+                y
+                for ax in axes
+                for line in ax.lines
+                if (line.get_gid() or "").endswith("|mean")
+                for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+                if np.isfinite(y) and x <= ax.get_xlim()[1]
+            )
+            headroom = figure.LENGTH_HEADROOM if letter == "g" else figure.RATE_HEADROOM
+            low = 0 if letter == "g" else figure.RATE_FLOOR
+            for ax in axes:
+                assert ax.get_ylim() == (low, pytest.approx(headroom * top)), letter
+        gids = [line.get_gid() or "" for line in _cell(fig, "length").lines]
+        assert gids.count("SWR|current|all|a2|off axis") == 1
+    finally:
+        plt.close(fig)

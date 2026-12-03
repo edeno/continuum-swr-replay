@@ -199,6 +199,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     grid_figure,
     letter_panels,
     linear_axis,
+    observed_axis,
     ratio_axis,
     read_summaries,
     set_title,
@@ -656,14 +657,17 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     axes["clock_leaving"].set_ylabel("")
 
 
+#: The room above panel g's highest mean, as a share of it.
+LENGTH_HEADROOM = 1.05
+
+
 def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel g: the observed share on the current arm by the event's length,
     each kind, model-free (Figure 5f of the second draft)."""
     for kind in KINDS:
         draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
     linear_axis(ax, *LENGTH_AXIS, "Event length (s)")
-    top = 1.05 * max(max(line.get_ydata()) for line in ax.lines)
-    ax.set_ylim(0, top)
+    observed_axis([ax], LENGTH_HEADROOM)
     ax.set_ylabel("Share on the\ncurrent arm")
 
 
@@ -685,7 +689,7 @@ def draw_weighted_rates(
     per at-risk second), rewarded and unrewarded, by the time since arrival,
     on one log y axis from :data:`RATE_FLOOR`, labeled once; the states
     named in the first cell."""
-    cells, tops = [], []
+    cells = []
     for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
         for content, name in (("current", "current arm"), ("remote", "remote arms")):
             ax = axes[f"weighted_{stem}_{content}"]
@@ -695,14 +699,14 @@ def draw_weighted_rates(
             )  # fmt: skip
             set_title(ax, f"{kind}, {name}")
             cells.append(ax)
-            tops += [max(line.get_ydata()) for line in ax.lines]
     for ax in cells:
         visit_time_axis(ax, "arrival")
         ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
-        ax.set_ylim(RATE_FLOOR, RATE_HEADROOM * max(tops))
         ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1]))
         ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
         ax.yaxis.set_minor_locator(mticker.NullLocator())
+    # from the floor to the means (a factor above them: room for the key)
+    observed_axis(cells, RATE_HEADROOM, low=RATE_FLOOR)
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
         ax.set_xlabel("")

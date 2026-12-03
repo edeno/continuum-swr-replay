@@ -162,6 +162,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     heldout_tables,
     letter_panels,
     name_kinds,
+    observed_axis,
     over_animals,
     rate_ratio,
     ratio_axis,
@@ -267,7 +268,7 @@ def read_inputs(
 #: solid, unrewarded dashed (``plain_rates.OBSERVED_STATES``).
 STATE_STYLES = {"rewarded": "-", "unrewarded": "--"}
 
-#: The room above the highest drawn rate, as a share of it.
+#: The room above the highest mean rate drawn, as a share of it.
 RATE_HEADROOM = 1.08
 
 
@@ -356,12 +357,14 @@ def draw_all_rates(
     """Panel a (``axis`` ``"arrival"``) or d's first cell (``"leaving"``):
     each kind's observed events per second over every visit together, the
     two kinds overlaid, a thin line per animal and the mean thick, on a
-    linear y axis from 0."""
+    linear y axis from 0 to just above the means
+    (``rate_series_panels.observed_axis``: an animal's line that leaves it
+    marked)."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for kind in KINDS:
         draw_observed_rates(ax, rates, summary, kind, axis, ALL_STYLE)
-    ax.set_ylim(0, RATE_HEADROOM * max(max(line.get_ydata()) for line in ax.lines))
+    observed_axis([ax], RATE_HEADROOM)
     set_title(ax, title)
 
 
@@ -380,17 +383,14 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel b's two cells (:data:`RATE_PANELS`) from the stored observed
-    rates, close on one y axis from 0 labeled once, the reward states named
-    in its SWR cell, in its empty upper left."""
+    rates, close on one y axis from 0 to just above the means
+    (``rate_series_panels.observed_axis``) labeled once, the reward states
+    named in its SWR cell, in its empty upper left."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for panel, kind in RATE_PANELS.items():
         draw_observed_rates(axes[panel], rates, summary, kind)
-    top = RATE_HEADROOM * max(
-        max(line.get_ydata()) for panel in RATE_PANELS for line in axes[panel].lines
-    )
-    for panel in RATE_PANELS:
-        axes[panel].set_ylim(0, top)
+    observed_axis([axes[panel] for panel in RATE_PANELS], RATE_HEADROOM)
     axes["swr_rates"].tick_params(labelleft=False)
     axes["swr_rates"].set_ylabel("")
     handles = [

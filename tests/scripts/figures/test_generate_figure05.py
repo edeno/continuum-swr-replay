@@ -275,11 +275,8 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
         every += cells
     low, high = every[0].get_ylim()
     assert low == 0 and {ax.get_ylim() for ax in every} == {(low, high)}
-    for ax in every:  # every point within the time axis is held
-        for line in ax.lines:
-            x = np.asarray(line.get_xdata(), dtype=float)
-            y = np.asarray(line.get_ydata(), dtype=float)
-            assert np.nanmax(y[x <= figure.REWARD_AXIS[0]]) <= high
+    # to just above the means within the time axis (the lead, 2026-12-03)
+    assert high == pytest.approx(figure.HEADROOM * _mean_top(every))
     assert every[0].get_ylabel() == "Share of content\nper arm"
     for ax in every[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
@@ -415,5 +412,61 @@ def test_a_run_without_the_group_draws_its_entry_empty_with_its_label(tables):
         assert not any(
             (c.get_gid() or "").startswith(f"{label}|") for c in ax.collections
         )
+    finally:
+        plt.close(fig)
+
+
+def _mean_top(axes) -> float:
+    """The largest value of the axes' mean lines within their x limits."""
+    return max(
+        y
+        for ax in axes
+        for line in ax.lines
+        if (line.get_gid() or "").endswith("|mean")
+        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+        if np.isfinite(y) and x <= ax.get_xlim()[1]
+    )
+
+
+def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(tables):
+    """a and f (one axis) and d: an animal's share far above the means in one
+    cell does not raise the axis (the means' largest value times the
+    headroom); its line is marked once where it leaves (the lead,
+    2026-12-03)."""
+    shares = tables["observed_shares"].copy()
+    by_second = tables["observed_shares_by_second"].copy()
+    for table, state in ((shares, "all"), (by_second, "rewarded")):
+        where = (
+            (table["animal"] == "a2")
+            & (table["kind"] == "SWR")
+            & (table["axis"] == "arrival")
+            & (table["state"] == state)
+            & (table["point"] > 3)
+            & (table["point"] < 4)
+        )
+        table.loc[where, "share_per_arm_current"] = 5.0
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(
+            {
+                **tables,
+                "observed_shares": shares,
+                "observed_shares_by_second": by_second,
+            }
+        )
+    try:
+        a_f = [
+            figure.panel_axes(fig, n) for n in (*figure.JOINED[0], *figure.JOINED[4])
+        ]
+        d = [figure.panel_axes(fig, n) for n in figure.JOINED[2]]
+        for cells, name, state in (
+            (a_f, "arrival_current", "all"),
+            (d, "share_swr_current", "rewarded"),
+        ):
+            top = figure.HEADROOM * _mean_top(cells)
+            for ax in cells:
+                assert ax.get_ylim() == (0, pytest.approx(top))
+            ax = figure.panel_axes(fig, name)
+            gids = [line.get_gid() or "" for line in ax.lines]
+            assert gids.count(f"SWR|current|{state}|a2|off axis") == 1, name
     finally:
         plt.close(fig)

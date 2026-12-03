@@ -38,7 +38,7 @@ name added to a row of its layout.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -108,7 +108,11 @@ __all__ = [
     "summaries_record",
     "two_line_groups",
     "visit_time_axis",
+    "animal_lines",
+    "mark_lines_off_axis",
     "mark_off_axis",
+    "observed_axis",
+    "observed_means",
     "mark_support",
     "name_kinds",
     "over_animals",
@@ -740,45 +744,147 @@ def decade_ratio_axis(
     return low, high
 
 
+def _mark_excursions(
+    ax: Axes,
+    lines: Sequence[Line2D],
+    size: float,
+    alpha: float | None,
+    name: Callable[[Line2D], str],
+    below: bool = True,
+) -> list[Line2D]:
+    """For each stretch of each of ``lines`` below (above) the y axis of
+    ``ax`` within its x limits, a triangle pointing down (up) on the axis'
+    edge at the stretch's lowest (highest) point, in the line's color, of
+    marker size ``size`` and opacity ``alpha``, not clipped; ``gid``
+    ``"<name(line)>|off axis"``. On a log axis a value of 0 or less is not
+    drawn, and not marked. Without ``below``, only the stretches above the
+    axis are marked."""
+    y_low, y_high = sorted(ax.get_ylim())
+    marks = []
+    for line in lines:
+        x, y = _in_x_range(ax, line)
+        if ax.get_yscale() == "log":
+            # a value of 0 or less is not drawn on a log axis: not an excursion
+            y = np.where(y > 0, y, np.nan)
+        sides = [(y_high, y > y_high, "^", np.argmax)]
+        if below:
+            sides.insert(0, (y_low, y < y_low, "v", np.argmin))
+        for edge, outside, marker, extreme in sides:
+            starts = np.flatnonzero(np.diff(np.r_[0, outside.astype(int)]) == 1)
+            ends = np.flatnonzero(np.diff(np.r_[outside.astype(int), 0]) == -1) + 1
+            for start, end in zip(starts, ends, strict=True):
+                at = start + int(extreme(y[start:end]))
+                (mark,) = ax.plot(
+                    [x[at]], [edge], ls="none", marker=marker, ms=size, mew=0,
+                    color=line.get_color(), alpha=alpha, clip_on=False, zorder=4,
+                    gid=f"{name(line)}|off axis",
+                )  # fmt: skip
+                marks.append(mark)
+    return marks
+
+
 def mark_off_axis(ax: Axes) -> list[Line2D]:
     """Mark where a mean curve of ``ax`` (:data:`MEAN_CURVES`) leaves its y
     axis within its x limits: for each stretch of the curve below (above) the
     axis, a triangle pointing down (up) on the axis' edge, at the stretch's
     lowest (highest) point, in the curve's color and not clipped. A band or
-    an animal's line is not marked.
+    an animal's line is not marked (:func:`mark_lines_off_axis` marks an
+    observed panel's animals' lines).
 
     Returns
     -------
     list[Line2D]
         The marks, ``gid`` ``"<kind>|off axis"``.
     """
-    y_low, y_high = sorted(ax.get_ylim())
-    marks = []
-    for line in _mean_lines(ax):
-        x, y = _in_x_range(ax, line)
-        kind = line.get_gid().split("|")[0]
-        for edge, outside, marker, extreme in (
-            (y_low, y < y_low, "v", np.argmin),
-            (y_high, y > y_high, "^", np.argmax),
-        ):
-            starts = np.flatnonzero(np.diff(np.r_[0, outside.astype(int)]) == 1)
-            ends = np.flatnonzero(np.diff(np.r_[outside.astype(int), 0]) == -1) + 1
-            for start, end in zip(starts, ends, strict=True):
-                at = start + int(extreme(y[start:end]))
-                (mark,) = ax.plot(
-                    [x[at]],
-                    [edge],
-                    ls="none",
-                    marker=marker,
-                    ms=OFF_AXIS_MARKER_SIZE,
-                    mew=0,
-                    color=line.get_color(),
-                    clip_on=False,
-                    zorder=4,
-                    gid=f"{kind}|off axis",
-                )
-                marks.append(mark)
-    return marks
+    return _mark_excursions(
+        ax,
+        _mean_lines(ax),
+        OFF_AXIS_MARKER_SIZE,
+        None,
+        lambda line: line.get_gid().split("|")[0],
+    )
+
+
+#: The marker size of an animal's line where it leaves an observed panel's
+#: axis (:func:`mark_lines_off_axis`): smaller than a mean curve's.
+ANIMAL_OFF_AXIS_MARKER_SIZE = 2.2
+
+
+def observed_means(ax: Axes) -> list[Line2D]:
+    """An observed panel's mean lines over the animals (``gid`` ending in
+    ``"|mean"``)."""
+    return [line for line in ax.lines if (line.get_gid() or "").endswith("|mean")]
+
+
+def animal_lines(ax: Axes) -> list[Line2D]:
+    """An observed panel's thin lines, one per animal (drawn with
+    :data:`ANIMAL_LW` and :data:`ANIMAL_ALPHA`)."""
+    return [
+        line
+        for line in ax.lines
+        if line.get_linewidth() == ANIMAL_LW and line.get_alpha() == ANIMAL_ALPHA
+    ]
+
+
+def mark_lines_off_axis(ax: Axes) -> list[Line2D]:
+    """Mark where an animal's line of an observed panel (:func:`animal_lines`)
+    rises above the y axis within its x limits: one small triangle per
+    excursion on the axis' top edge, in the line's color and opacity (the
+    line itself is clipped by the axis). The axis' lower end is 0, or a log
+    axis' fixed floor below which a line was cut before
+    (:func:`observed_axis`), and is not marked. Call it after both axes'
+    limits are set.
+
+    Returns
+    -------
+    list[Line2D]
+        The marks, ``gid`` ``"<line's gid>|off axis"``.
+    """
+    return _mark_excursions(
+        ax,
+        animal_lines(ax),
+        ANIMAL_OFF_AXIS_MARKER_SIZE,
+        ANIMAL_ALPHA,
+        Line2D.get_gid,
+        below=False,
+    )
+
+
+def observed_axis(
+    cells: Sequence[Axes], headroom: float, low: float = 0.0
+) -> tuple[float, float]:
+    """One y axis for the observed panel's ``cells`` (the lead, 2026-12-03:
+    "set the y axis to the range of the mean lines"): from ``low`` (0, or a
+    log axis' floor) to ``headroom`` times the largest value of the mean
+    lines (:func:`observed_means`) within each cell's x limits; an animal's
+    line that leaves it is marked where it does (:func:`mark_lines_off_axis`).
+    Call it after the lines are drawn and the x limits are set.
+
+    Returns
+    -------
+    low, high : float
+        The axis' limits.
+
+    Raises
+    ------
+    ValueError
+        If no cell has a finite mean value.
+    """
+    values = [
+        y
+        for ax in cells
+        for line in observed_means(ax)
+        for y in _in_x_range(ax, line)[1]
+        if np.isfinite(y)
+    ]
+    if not values:
+        raise ValueError("The observed panel has no mean value to set its axis from.")
+    high = headroom * max(values)
+    for ax in cells:
+        ax.set_ylim(low, high)
+    for ax in cells:
+        mark_lines_off_axis(ax)
+    return low, high
 
 
 #: The two visit clocks' axes: name -> (the axis' end (s), the label, the

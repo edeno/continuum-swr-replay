@@ -228,6 +228,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     grid_figure,
     letter_panels,
     linear_axis,
+    observed_axis,
     ratio_axis,
     read_summaries,
     set_title,
@@ -366,15 +367,9 @@ def read_inputs(
     )
 
 
-#: The room above the highest drawn share or rate, as a share of it.
+#: The room above the highest mean drawn on an observed panel's axis, as a
+#: share of it (``rate_series_panels.observed_axis``).
 HEADROOM = 1.05
-
-
-def share_axis(cells: Sequence[Axes]) -> None:
-    """One y axis from 0 for ``cells``, to just above their highest line."""
-    top = HEADROOM * max(max(line.get_ydata()) for ax in cells for line in ax.lines)
-    for ax in cells:
-        ax.set_ylim(0, top)
 
 
 def draw_shares(
@@ -448,9 +443,8 @@ def draw_reward_shares(
     few events per 0.5 s cell), rewarded solid and unrewarded dashed on the
     same axes, each animal thin (a gap where it has no share) and the mean
     thick, both states alike; one y axis from 0 for the six cells that holds
-    every line drawn within the time axis, labeled at the first cell only;
-    the states named once."""
-    end = REWARD_AXIS[0]
+    means drawn within the time axis (an animal's line that leaves it
+    marked), labeled at the first cell only; the states named once."""
     cells = []
     fig = axes["share_no_swr_current"].figure
     for klass, stem, title in REWARD_PAIRS:
@@ -480,16 +474,9 @@ def draw_reward_shares(
             clip_on=False,
         )  # fmt: skip
         cells += pair
-    # one scale for the six cells, holding every line within the time axis
-    top = max(
-        np.nanmax(
-            np.where(np.asarray(line.get_xdata()) <= end, line.get_ydata(), np.nan)
-        )
-        for ax in cells
-        for line in ax.lines
-    )
-    for ax in cells:
-        ax.set_ylim(0, HEADROOM * top)
+    # one scale for the six cells, to just above their means within the time
+    # axis; an animal's line that leaves it is marked
+    observed_axis(cells, HEADROOM)
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
     cells[0].set_ylabel(SHARE_LABEL)
@@ -563,7 +550,7 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     for kind in KINDS:
         draw_recency_shares(ax, tables, kind)
     linear_axis(ax, *RECENCY_AXIS, "Trials since the\narm's last visit")
-    share_axis([ax])
+    observed_axis([ax], HEADROOM)
     ax.set_ylabel("Share of content\non the arm")
     set_title(ax, "Another well arm")
 
@@ -714,7 +701,7 @@ def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     draw_shares(axes, tables, "leaving")
     # a and f on one scale, each labeled at its first cell only
     a, e = ([axes[n] for n in names] for names in (JOINED[0], JOINED[4]))
-    share_axis(a + e)
+    observed_axis(a + e, HEADROOM)
     for ax in a[1:] + e[1:]:
         ax.set_ylabel("")
         ax.tick_params(labelleft=False)
