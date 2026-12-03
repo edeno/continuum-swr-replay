@@ -28,14 +28,19 @@ Commands:
   ``<data root>/replay_content/models_mpfc_series/<run id>__response-<...>``.
 - ``cohort``: per recording day, the day's rows, cells, counts and event sets
   (``mpfc_rows.day_rows`` on the real inputs, ``_mpfc_run.real_day_rows``),
+  with each cell's real spikes on the rows and on the lead-in bins (the bins
+  within 150 ms before each stretch of rows that the own history reads),
   restricted to the plan's cells (``mpfc_series_io.choose_cells`` or
   ``given_cells``, recorded). With ``simulated:<scenario>:<seed>`` each cell's
-  counts are drawn on the real rows (``mpfc_series_simulation.draw_response``)
-  and the planted truth of every planned model's readings is stored beside
+  counts are drawn on the real rows and lead-in bins
+  (``mpfc_series_simulation.draw_response``) and the planted truth of every
+  planned model's readings is stored beside
   (``truth/<animal>__<date>.parquet``, ``.cells.parquet``,
   ``.population.parquet``; ``truth_table`` over the rows the fit keeps).
-  Stored as ``cohorts/<animal>__<date>.pkl``: a dict with ``day`` (the
-  ``DayRows``, with the real or drawn counts), ``counts`` (``"real"`` or
+  Stored as ``cohorts/<animal>__<date>.pkl``: a dict with ``format``
+  (``_mpfc_run.COHORT_FORMAT``; a file of another format is refused by every
+  stage that reads it), ``day`` (the ``DayRows``, with the real or drawn
+  counts on the rows and the lead-in bins), ``counts`` (``"real"`` or
   ``"drawn"``), ``cell_choice``, ``read`` (the units read) and, for a drawn
   response, ``n_at_max_count``.
 - ``fit``: per day and model, ``mpfc_series.fit_day`` over the day's cells,
@@ -397,7 +402,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pa
             outputs.append(path)
     path = mrun.cohort_path(run_dir, piece.animal, piece.fit_by)
     clock = time.perf_counter()
-    rs.write_pickle(path, {"day": day, **stored})
+    rs.write_pickle(path, {"format": mrun.COHORT_FORMAT, "day": day, **stored})
     seconds["write"] = time.perf_counter() - clock
     rs.provenance(
         plan,
@@ -405,6 +410,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pa
         path,
         {
             "n_rows": int(len(day.rows)),
+            "n_lead_in": int(len(day.lead_in)),
             "n_cells": int(len(day.cells)),
             "cell_ids": choice.record["cell_ids"],
             "counts": stored["counts"],

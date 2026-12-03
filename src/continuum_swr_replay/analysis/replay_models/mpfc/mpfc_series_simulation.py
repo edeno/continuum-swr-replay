@@ -16,8 +16,8 @@ and :func:`forward_counts`), in log spikes per row::
       + sum over the planted responses r of
             sum over r's events e within 250 ms of the row's center
                 w_e f_r,c(center - start_e)                    (the events)
-      + sum over the cell's own spikes in the earlier rows of the row's piece
-            within 150 ms of h(lag)                            (own history)
+      + sum over the cell's own spikes in the bins within 150 ms before
+            the row (rows or lead-in bins) of h(lag)           (own history)
 
 - ``g_arr``, ``g_rc``, ``g_leave``: fixed shapes over the clocks (s), held
   flat beyond each clock's basis range (``series_form.CLOCK_BASES``), as the
@@ -43,12 +43,20 @@ and :func:`forward_counts`), in log spikes per row::
 - ``h``: the own-history curve (:class:`OwnHistoryShape`: a refractory dip,
   an optional burst bump, an optional hard refractory period), read at the
   lags the model's own-history columns use (``mpfc_series.OwnHistory``: lag
-  ``k`` rows of one row length, ``k`` = 1 to ``OwnHistory.n_lags``, within the
-  row's piece).
+  ``k`` bins of one row length, ``k`` = 1 to ``OwnHistory.n_lags``, over the
+  history support: the rows and the day's lead-in bins,
+  ``mpfc_rows.lead_in_bins``, never before the epoch's first bin).
+- On a lead-in bin (not a row) the planted log rate is the log of its length,
+  the cell's log rate of the epoch and the own history: the visit terms and
+  the responses are defined on the rows only, so they are not planted there.
 
 THE DRAW (:func:`draw_response`), forward in time: the own history reads the
-cell's DRAWN spikes, so the rows of a cell are drawn in order, all cells of a
-chunk at once (a JAX ``lax.scan`` over rows on the CPU, :func:`forward_counts`);
+cell's DRAWN spikes, so the bins of the history support of a cell (its rows
+and the lead-in bins, in time order within each epoch,
+:func:`history_support`) are drawn in order, all cells of a chunk at once (a
+JAX ``lax.scan`` over the support on the CPU, :func:`forward_counts`); the
+counts drawn on the lead-in bins feed the history of the bins after them as
+the model reads them, and are stored with the day (``lead_in_counts``);
 cells are independent given the planted rates, so chunks of cells are drawn
 apart (in threads). A row's count is the Poisson quantile of a uniform
 (:func:`poisson_quantile`) at its expected count (the model's likelihood), or,
@@ -68,7 +76,11 @@ memory grows with ``cell_chunk`` times ``n_threads``.
 
 THE RANDOM STREAMS are keyed by the data set's seed, the recording day, the
 cell's id and a purpose (the cell's rates, its base, each planted response,
-its spikes), never by the scenario: two scenarios that plant the same term
+its spikes on the rows, its spikes on the lead-in bins), never by the
+scenario. The rows' uniforms are one stream and the lead-in bins' another
+(:func:`spike_uniforms`, :func:`lead_in_uniforms`), so drawing the lead-in
+takes no number of the rows' stream: without an own history the rows' counts
+are those drawn without a lead-in. Two scenarios that plant the same term
 give each cell the same parameters of it, and a cell's uniforms are the same
 in every scenario, so where two scenarios' rates agree on a row their counts
 agree (common random numbers).
@@ -126,7 +138,9 @@ __all__ = [
     "draw_response",
     "forward_counts",
     "log_rate_without_history",
-    "own_history_lags",
+    "HistorySupport",
+    "history_support",
+    "lead_in_uniforms",
     "plant_day",
     "poisson_quantile",
     "spike_uniforms",
@@ -491,6 +505,15 @@ def spike_uniforms(
     return _rng(seed, day, cell, "spikes").random(n_rows)
 
 
+def lead_in_uniforms(
+    seed: int, day: tuple[str, str], cell: int, n_lead_in: int
+) -> np.ndarray:
+    """The uniforms a cell's counts on the lead-in bins are drawn from, one
+    per bin in the day's order of ``lead_in``, shape ``(n_lead_in,)``: a
+    stream of its own, apart from the rows' (:func:`spike_uniforms`)."""
+    return _rng(seed, day, cell, "lead-in spikes").random(n_lead_in)
+
+
 @dataclass(frozen=True)
 class ResponseCells:
     """One planted response's bump in each cell.
@@ -574,7 +597,13 @@ def _kept_rows(day: mr.DayRows) -> pd.DataFrame:
     """The rows a fit of the day keeps (``mpfc_series.prepare_day``: the
     support rule of the epochs' baselines), over which the model centers a
     weighted kernel."""
-    return ms.prepare_day(dataclasses.replace(day, counts=day.counts[:, :0])).rows
+    return ms.prepare_day(
+        dataclasses.replace(
+            day,
+            counts=day.counts[:, :0],
+            lead_in_counts=np.asarray(day.lead_in_counts)[:, :0],
+        )
+    ).rows
 
 
 def plant_day(
@@ -839,21 +868,70 @@ def _quantile_count(u, mu, max_count: int, xp):
     return y
 
 
-def own_history_lags(rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """The lags (s) of the own history and where each row's piece starts,
+@dataclass(frozen=True)
+class HistorySupport:
+    """The bins a day's forward draw runs over (:func:`history_support`).
+
+    Attributes
+    ----------
+    lags : np.ndarray, shape (n_lags,)
+        ``k * step`` (s) for ``k`` = 1 to ``OwnHistory.n_lags``.
+    new_run : np.ndarray of bool, shape (n_support,)
+        True on the first bin of a run of the support (consecutive bins of
+        one epoch): no earlier bin's spike reaches it.
+    row_position : np.ndarray of int, shape (n_rows,)
+        Each row's position in the support.
+    lead_in_position : np.ndarray of int, shape (n_lead_in,)
+        Each lead-in bin's position in the support.
+    lead_in_epoch : np.ndarray of int, shape (n_lead_in,)
+        Each lead-in bin's epoch among the rows' epochs (``epoch_codes``).
+    lead_in_offset : np.ndarray, shape (n_lead_in,)
+        The log of each lead-in bin's length (s).
+    """
+
+    lags: np.ndarray
+    new_run: np.ndarray
+    row_position: np.ndarray
+    lead_in_position: np.ndarray
+    lead_in_epoch: np.ndarray
+    lead_in_offset: np.ndarray
+
+    @property
+    def n_support(self) -> int:
+        return int(self.new_run.size)
+
+
+def history_support(day: mr.DayRows) -> HistorySupport:
+    """The history support of a day in time order and the own history's lags,
     from ``mpfc_series.OwnHistory`` (the model's own rule).
 
-    Returns
-    -------
-    lags : np.ndarray, shape (n_lags,)
-        ``k * step`` for ``k`` = 1 to ``OwnHistory.n_lags``.
-    new_piece : np.ndarray of bool, shape (n_rows,)
-        True on the first row of a piece: no earlier row's spike reaches it.
+    Raises
+    ------
+    ValueError
+        If a lead-in bin's epoch has no row.
     """
-    own = ms.OwnHistory(rows, np.zeros((len(rows), 0), dtype=np.uint8))
-    new_piece = np.ones(len(rows), dtype=bool)
-    new_piece[1:] = own.piece[1:] != own.piece[:-1]
-    return np.arange(1, own.n_lags + 1) * own.step, new_piece
+    n_rows, n_lead = len(day.rows), len(day.lead_in)
+    own = ms.OwnHistory(
+        day.rows,
+        np.zeros((n_rows, 0), dtype=np.uint8),
+        day.lead_in,
+        np.zeros((n_lead, 0), dtype=np.uint8),
+    )
+    sessions, _ = mr.epoch_codes(day.rows)
+    epoch = mr.event_epochs(day.lead_in, sessions)
+    if (epoch < 0).any():
+        raise ValueError("a lead-in bin's epoch has no row")
+    length = (day.lead_in["bin_end_s"] - day.lead_in["bin_start_s"]).to_numpy(
+        dtype=float
+    )
+    return HistorySupport(
+        lags=np.arange(1, own.n_lags + 1) * own.step,
+        new_run=own.reach == 0,
+        row_position=own.row_position,
+        lead_in_position=own.lead_in_position,
+        lead_in_epoch=epoch,
+        lead_in_offset=np.log(length),
+    )
 
 
 @float64_kernel(static_argnames=("n_hard", "bernoulli", "max_count", "keep_history"))
@@ -895,21 +973,23 @@ def forward_counts(
     return_history: bool = False,
     max_count: int = MAX_COUNT,
 ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
-    """Draw counts row by row, the own history read from the drawn counts.
+    """Draw counts bin by bin, the own history read from the drawn counts.
 
-    Row ``j``'s expected count is ``exp(eta[j] + sum_k history[k - 1]
-    y[j - k])`` over ``k`` = 1 to ``n_lags`` with row ``j - k`` in row ``j``'s
-    piece (no earlier row of another piece); a ``-inf`` value of ``history``
-    makes the expected count zero while a spike is at that lag (a hard
-    refractory period, the leading lags only).
+    Bin ``j``'s expected count is ``exp(eta[j] + sum_k history[k - 1]
+    y[j - k])`` over ``k`` = 1 to ``n_lags`` with bin ``j - k`` in bin ``j``'s
+    run (``new_piece`` starts a run: no earlier bin's spike reaches it); a
+    ``-inf`` value of ``history`` makes the expected count zero while a spike
+    is at that lag (a hard refractory period, the leading lags only). The bins
+    are a day's history support in time order (:func:`history_support`) or
+    any run of bins.
 
     Parameters
     ----------
-    eta : np.ndarray, shape (n_rows, n_cells)
+    eta : np.ndarray, shape (n_bins, n_cells)
         The log expected count without the own history.
-    u : np.ndarray, shape (n_rows, n_cells)
+    u : np.ndarray, shape (n_bins, n_cells)
         The uniforms.
-    new_piece : np.ndarray of bool, shape (n_rows,)
+    new_piece : np.ndarray of bool, shape (n_bins,)
     history : np.ndarray, shape (n_lags,)
         ``h`` at lag ``k`` rows, ``k`` = 1 to ``n_lags``.
     likelihood : {"poisson", "bernoulli"}
@@ -920,8 +1000,8 @@ def forward_counts(
 
     Returns
     -------
-    counts : np.ndarray of uint8, shape (n_rows, n_cells)
-    own : np.ndarray, shape (n_rows, n_cells)
+    counts : np.ndarray of uint8, shape (n_bins, n_cells)
+    own : np.ndarray, shape (n_bins, n_cells)
         With ``return_history``.
     """
     if likelihood not in ("poisson", "bernoulli"):
@@ -969,8 +1049,9 @@ class SimulatedDay:
     Attributes
     ----------
     day : mpfc_rows.DayRows
-        The real rows and events with the drawn counts; ``cells``'
-        ``n_spikes_day`` the drawn spikes on the rows.
+        The real rows, lead-in bins and events with the drawn counts on the
+        rows and the lead-in bins; ``cells``' ``n_spikes_day`` the drawn
+        spikes on the rows.
     planted : PlantedDay
     likelihood : str
     n_at_max_count : int
@@ -1005,12 +1086,13 @@ def draw_response(
     n_threads: int = 1,
     return_history: bool = False,
 ) -> SimulatedDay:
-    """Draw every cell's spikes on a day's rows from a scenario's planted truth.
+    """Draw every cell's spikes on a day's rows and lead-in bins from a
+    scenario's planted truth (module docstring, THE DRAW).
 
     Parameters
     ----------
     day : mpfc_rows.DayRows
-        The real rows and event sets; its counts are not read.
+        The real rows, lead-in bins and event sets; its counts are not read.
     scenario : Scenario or str
     seed : int
         The data set's seed.
@@ -1032,39 +1114,59 @@ def draw_response(
     planted = plant_day(day, scenario, seed=seed, nuisance=nuisance)
     inputs = _day_inputs(day, planted)
     n_rows, n_cells = len(day.rows), planted.cell_ids.size
-    lags, new_piece = own_history_lags(day.rows)
-    history = _history_values(planted.own_history, lags)
+    support = history_support(day)
+    n_lead = support.lead_in_position.size
+    history = _history_values(planted.own_history, support.lags)
     forward = bool(np.any(history != 0))
     counts = np.zeros((n_rows, n_cells), dtype=np.uint8)
+    lead_in_counts = np.zeros((n_lead, n_cells), dtype=np.uint8)
     own = np.zeros((n_rows, n_cells)) if return_history else None
 
     def chunk(cells: np.ndarray) -> int:
+        ids = [int(planted.cell_ids[b]) for b in cells]
         eta = _log_rate_block(inputs, planted, cells, 0, n_rows)
-        u = np.column_stack(
-            [
-                spike_uniforms(seed, planted.day, int(planted.cell_ids[b]), n_rows)
-                for b in cells
-            ]
+        u = np.column_stack([spike_uniforms(seed, planted.day, c, n_rows) for c in ids])
+        # a lead-in bin: the epoch's rate and the own history only
+        eta_lead = (
+            support.lead_in_offset[:, None]
+            + planted.log_rate_hz[cells][:, support.lead_in_epoch].T
         )
+        u_lead = np.column_stack(
+            [lead_in_uniforms(seed, planted.day, c, n_lead) for c in ids]
+        ).reshape(n_lead, cells.size)
         if forward:
+            # the support in time order: rows and lead-in bins in one draw
+            e = np.empty((support.n_support, cells.size))
+            uu = np.empty_like(e)
+            e[support.row_position], e[support.lead_in_position] = eta, eta_lead
+            uu[support.row_position], uu[support.lead_in_position] = u, u_lead
+            del eta, eta_lead, u, u_lead
             out = forward_counts(
-                eta,
-                u,
-                new_piece,
+                e,
+                uu,
+                support.new_run,
                 history,
                 likelihood=likelihood,
                 return_history=return_history,
             )
             y, hist = out if return_history else (out, None)
+            y_lead = y[support.lead_in_position]
+            y = y[support.row_position]
+            hist = None if hist is None else hist[support.row_position]
         else:
-            mu = np.exp(eta)
-            y = (
-                poisson_quantile(u, mu)
-                if likelihood == "poisson"
-                else (u > np.exp(-mu)).astype(np.int64)
-            ).astype(np.uint8)
+
+            def drawn(u: np.ndarray, eta: np.ndarray) -> np.ndarray:
+                mu = np.exp(eta)
+                return (
+                    poisson_quantile(u, mu)
+                    if likelihood == "poisson"
+                    else (u > np.exp(-mu)).astype(np.int64)
+                ).astype(np.uint8)
+
+            y, y_lead = drawn(u, eta), drawn(u_lead, eta_lead)
             hist = np.zeros_like(eta) if return_history else None
         counts[:, cells] = y
+        lead_in_counts[:, cells] = y_lead
         if return_history:
             own[:, cells] = hist
         return int((y == MAX_COUNT).sum())
@@ -1085,6 +1187,8 @@ def draw_response(
         rows=day.rows,
         counts=counts,
         events=day.events,
+        lead_in=day.lead_in,
+        lead_in_counts=lead_in_counts,
         left_out=day.left_out,
         event_counts=day.event_counts,
     )

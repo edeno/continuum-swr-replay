@@ -3,6 +3,8 @@ theta-phase modulation, on synthetic days."""
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -90,7 +92,7 @@ def test_an_event_without_a_legal_window_is_counted(capsys):
     events = dict(crowded.events)
     stray = events["E_noswr"].iloc[:1].assign(**{sf.UNIT: 999, "event_id": 10_000})
     events["E_noswr"] = pd.concat([events["E_noswr"], stray], ignore_index=True)
-    day = mr.DayRows(crowded.cells, crowded.rows, crowded.counts, events)
+    day = dataclasses.replace(crowded, events=events)
     found = pr.matched_windows(day, seed=0)
     counts = found.counts.set_index("event_set")
     with capsys.disabled():
@@ -173,7 +175,7 @@ def _tiny_day() -> mr.DayRows:
     cells = pd.DataFrame(
         {mr.CELL: [0, 1], "sort_group_id": 0, "unit_id": [0, 1], "n_spikes_day": 0}
     )
-    return mr.DayRows(cells, rows, counts, sets)
+    return mr.DayRows(cells, rows, counts, sets, **md.spikeless_lead_in(rows, 2))
 
 
 def test_the_rates_around_events_by_hand():

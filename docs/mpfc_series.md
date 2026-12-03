@@ -15,7 +15,14 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 
 - The rows: the rate series' in-visit stop time of each epoch of the day at the decode's 2 ms bins, outside
   the reach of excluded time (`mpfc_rows.day_rows`). The outcome is a cell's spikes in a row; the offset is
-  the log of the row's length, so a baseline is a log rate per second.
+  the log of the row's length, so a baseline is a log rate per second. Rows come in pieces (runs of rows of
+  consecutive bins); before each piece the day also stores each cell's spikes on the up to 75 bins of the
+  epoch's time axis that are not rows (the lead-in, `mpfc_rows.lead_in_bins`: the animal moving between two
+  stops, the time before a visit; about 10 % more bins on a real day), counted by the same function as a
+  row's (`mpfc_rows.spike_counts`), for the own history only (`DayRows.lead_in`, `lead_in_counts`). No
+  lead-in bin is in excluded time, and no rule is added for it: a row's left edge is more than 250 ms from
+  excluded time, so the 150 ms before it are outside it (`mpfc_rows.day_rows` refuses a day where a lead-in
+  bin comes within one bin of excluded time).
 - One fit per cell and recording day, each epoch with its own baseline (`session`). The cells of a day
   share one design; each cell chooses the smoothness of every curve of its model (the clocks, each kernel,
   the own history) by its own REML, and keeps its own coefficients (`fit_day(choice="per_response")`, the
@@ -102,14 +109,23 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   of `m` leaves that weighted kernel only, and is counted. The weights are one function too,
   `mpfc_series.centered_weights`, read by the design, the simulation and the folds' training constants.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
-  in the earlier rows of its piece within 150 ms (a piece is a run of rows of consecutive bins of one epoch
-  and visit, so no history crosses a gap between rows), on `log(lag + 2 ms)`, 10 basis functions, held at
-  zero at 150 ms with a second-difference penalty (the rate series' event-history form). Its columns are
-  each cell's own, made for a chunk of cells when the fitter asks for them, on the device
-  (`mpfc_series.OwnHistory`): a causal filter of the cell's counts over lags of 1 to 75 rows that adds a
-  lag only when the earlier row is in the same piece (the lag is at most the row's place in its piece).
-  Only the counts are uploaded; the block, `(cells, rows, 9)` in float64, stays on the device for the
-  fitter, and `OwnHistory.columns` brings one cell's columns back to the host for the other readers.
+  in the 75 bins of the epoch's time axis before the row (bins `t - 75` to `t - 1`, 2 to 150 ms back),
+  whatever those bins are: rows of the same piece, rows of another piece, or lead-in bins that are not rows.
+  It never reaches before the epoch's first bin (the history is shorter there) and never reads another epoch
+  (the project lead's decision M22, 2026-12-03; the convention of the nemos package: the history is made on
+  the continuous counts, then the rows are selected). Until M22 it read only the earlier rows of the row's
+  piece, so the 10 % of a real day's rows within 150 ms of a piece's start had a history cut short though
+  the cell's spikes before the piece were recorded. The curve is on `log(lag + 2 ms)`, 10 basis functions,
+  held at zero at 150 ms with a second-difference penalty (the rate series' event-history form). Its
+  columns are each cell's own, made for a chunk of cells when the fitter asks for them, on the device
+  (`mpfc_series.OwnHistory`): the day's history support (its rows and lead-in bins) is laid out in time
+  order, and a causal filter of the cell's counts there over lags of 1 to 75 bins adds a lag only when the
+  bins between are all in the support (the support holds them for every row; `OwnHistory` refuses a day
+  where it does not); the columns are gathered at the rows inside the device function. A row's columns do
+  not depend on which rows a fit holds. Only the counts on the support are uploaded; the block, `(cells,
+  rows, 9)` in float64, stays on the device for the fitter, and `OwnHistory.columns` brings one cell's
+  columns at any rows back to the host for the other readers (the checks, the held-out score, the mgcv
+  script).
 - The support rule reads the design, with the visits as the units (`support.MIN_UNITS`): an epoch with too
   few visits loses its rows in every model of the day; a term or kernel that fails is left out of the day's
   design and recorded. No cell is left out for few spikes.
@@ -284,13 +300,19 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
   the mean over the set's events that reach a row the fit keeps (the model's centering); and the own history, a curve over the lag
   (a refractory dip, optionally a burst bump or a hard refractory period). The events reached and the lags
   are the model's kernel's; responses to overlapping events add on the log scale.
-- **The draw**, forward in time: the own history reads the cell's drawn spikes in the earlier rows of the
-  row's piece, at the lags of the model's own-history columns (`mpfc_series.OwnHistory`), so each cell's
-  rows are drawn in order (a JAX scan over the rows, the cells of a chunk at once; chunks of cells in
-  threads). A count is the Poisson quantile of a uniform at the row's expected count, or, as an option, at
-  most one spike per row (`1 - exp(-rate dt)`, the same uniform). The random streams are keyed by the data
-  set's seed, the day, the cell and a purpose, never by the scenario, so scenarios that plant the same term
-  share its draw, and where two scenarios' rates agree on a row their counts agree.
+- **The draw**, forward in time: the own history reads the cell's drawn spikes in the 75 bins before a bin,
+  at the lags of the model's own-history columns (`mpfc_series.OwnHistory`), so each cell's bins of the
+  history support, its rows and the lead-in bins, are drawn in order within each epoch
+  (`mpfc_series_simulation.history_support`; a JAX scan over them, the cells of a chunk at once; chunks of
+  cells in threads), and the counts drawn on the lead-in bins feed the history of the bins after them as
+  the model reads them and are stored with the day. On a lead-in bin the planted rate is the cell's rate of
+  the epoch times its own-history effect: the visit terms and the kernels are defined on the rows only. A
+  count is the Poisson quantile of a uniform at the bin's expected count, or, as an option, at most one
+  spike per bin (`1 - exp(-rate dt)`, the same uniform). The random streams are keyed by the data set's
+  seed, the day, the cell and a purpose, never by the scenario, so scenarios that plant the same term share
+  its draw, and where two scenarios' rates agree on a row their counts agree. The rows' uniforms and the
+  lead-in bins' are two streams (`spike_uniforms`, `lead_in_uniforms`): without an own history the rows'
+  counts are those drawn before the lead-in was drawn. The planted truth of every reading is unchanged.
 - **The scenarios** (`SCENARIOS`, each with what it tests and what would count as a failure): `nothing`;
   `every_effect`; each term alone (`swr_only`, `noswr_only`, `lfp_only_only`, `content_only`,
   `length_only`, `reward_only`); `lfp_truth` (one response on the LFP's SWRs at the ripple's start: Q-lfp
@@ -344,7 +366,7 @@ kept has one row in every table, with `why_no_check` and NaN statistics.
 
 | Table | What it holds | Its assumption | What it cannot say |
 | --- | --- | --- | --- |
-| `residuals` | observed and expected spikes, rows, seconds and visits in the cells of each axis, the Pearson residual of a cell `(O - E) / sqrt(E)` against +/- 1.96, `in_model` where the model has a term on the axis. The axes: the lag from the nearest event of EVERY event set in the kernel's reach (on the kernel's 10 ms reading grid, one cell for the rows out of reach; the rows near two or more events counted), so a set the model has no kernel for shows its misfit; the two clocks on the series' clock cells, also by reward state; the reward state; the well; the epoch; the lag since the cell's own last spike (1 to 75 rows, one cell for none). Every row of the cell's fit is in one cell of each axis or counted in `rows_in_no_cell` | independent rows and Poisson counts | which term is missing: a missing term shows on its own axis and on the axes that go with it |
+| `residuals` | observed and expected spikes, rows, seconds and visits in the cells of each axis, the Pearson residual of a cell `(O - E) / sqrt(E)` against +/- 1.96, `in_model` where the model has a term on the axis. The axes: the lag from the nearest event of EVERY event set in the kernel's reach (on the kernel's 10 ms reading grid, one cell for the rows out of reach; the rows near two or more events counted), so a set the model has no kernel for shows its misfit; the two clocks on the series' clock cells, also by reward state; the reward state; the well; the epoch; the lag since the cell's own last spike in the bins its own history reads (1 to 75 bins, rows or lead-in, one cell for none). Every row of the cell's fit is in one cell of each axis or counted in `rows_in_no_cell` | independent rows and Poisson counts | which term is missing: a missing term shows on its own axis and on the axes that go with it |
 | `calibration` | observed against expected in the deciles of the cell's predicted rate | as above | a misfit that is the same at every predicted rate |
 | `cells`: dispersion | the Pearson statistic over the rows against `n_rows`, with the SD `sqrt(sum(1 / mu + 2))`; the rows with two or more spikes against the Poisson expectation `sum(1 - exp(-mu)(1 + mu))` | rows independent, `mu` known (the edf not subtracted); at 2 ms the Pearson terms are heavy-tailed, so the band is approximate | the second comparison shows the cost of a Poisson count per 2 ms row for a sorted cell, which has a refractory period: fewer double rows than the model allows |
 | `cells`, `autocorrelation`: dependence | the time-rescaling test over the cell's rows joined end to end (KS statistic and its band `1.36 / sqrt(n)`, the rescaled intervals' autocorrelation at lags 1 to 50); the autocorrelation of the Pearson residuals over the pairs of rows of one piece at lags 1 to 75 rows (2 to 150 ms), band `1.96 / sqrt(n_pairs)` per lag and a Sidak band for the largest | the model is a Poisson count per row with a mean that depends on earlier rows, a point process whose intensity is constant over a row; each spike is placed at a seeded uniform draw within its row, so for a correct model the rescaled spikes are a unit-rate Poisson process at any rate and count per row (the rate series' bins are cut at each start and need no draw; the Haslinger correction is for at most one spike per bin) | a misfit within a row; the draw adds noise to the statistic |
@@ -423,9 +445,14 @@ reference; in short:
 - **Folds** (`day_folds`): in each epoch of a day the visits, in their order in time, are cut into blocks of 5
   consecutive visits and the blocks are dealt to 5 folds in turn; every row of a visit is in one fold, and an
   epoch of 5 visits or more has rows in every fold.
-- **What a training row reads of a held-out visit.** The own history is counted within a piece of rows of one
-  visit, so a training row's own-history columns never read a held-out row, and a held-out row's own history is
-  the same on all the day's rows as on the held-out rows alone (tested). A kernel's columns read the events of
+- **What a training row reads of a held-out visit.** The own history of every row reads the cell's observed
+  spikes in the 150 ms before it on the day's history support, whatever fold those bins are in: a fold's
+  training day holds the day's other rows as lead-in bins with their counts (`mpfc_rows.keep_rows`), and a
+  held-out row's columns are the day's (`OwnHistory.columns` at those rows), so a row's own history is the
+  same on the whole day, on the training rows and on the held-out rows (tested). Only the outcome on the
+  held-out rows is held out: a training row within 150 ms after a held-out visit's rows (visits that close
+  are rare) reads their spikes as its history, as a kernel reads an event of a held-out visit; replacing the
+  held-out counts that no training row reads leaves the training fit unchanged (tested). A kernel's columns read the events of
   the row's epoch within 250 ms, whatever their visit: a training row near a visit's edge can read an event that
   starts in a held-out visit. The events are observed covariates and are kept, as the rate series keeps the
   outcomes of earlier visits; only the cell's spikes are held out. `fold_boundary_counts` counts these pairs in
@@ -454,7 +481,7 @@ reference; in short:
 - **The score.** Per cell, epoch and fold: the Poisson log likelihood of the cell's held-out rows with the
   offset (with `-log y!`), summed, at the training fit's linear predictor. The predictor includes the cell's
   own-history columns computed from its observed spikes: each held-out row is predicted given the cell's real
-  spikes in the earlier rows of its piece. That is a one-step-ahead prediction, not a prediction of a whole
+  spikes in the 150 ms before it (rows or lead-in bins). That is a one-step-ahead prediction, not a prediction of a whole
   held-out visit simulated from the model. A cell is not scored where its training fit is not kept ("training
   fit failed", with the fitter's status: for example a cell with no spike on the training rows, or a cell
   whose smoothness search on the training rows did not converge, with the search's reason), where it has no
@@ -551,7 +578,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | Stage | Script | One piece | Writes |
 | --- | --- | --- | --- |
 | `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; for a simulated response, the cells' nuisance values (`settings.nuisance`: `--nuisance author`, the default, the author's values of `mpfc_series_simulation.Nuisance`, or `measured`, `mpfc_series_simulation.MEASURED`: the rate distribution measured on the 2,648 real day-cells, median 1.68 Hz, SD of the log rate 1.71, SD across a cell's epochs 0.244); the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--finish` for the exact search after the interleaved one, whose answer alone is the default; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
-| `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: the day's `DayRows` (rows, cells, counts, event sets) restricted to the run's cells, with `counts` (`real` or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
+| `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: `format` (`_mpfc_run.COHORT_FORMAT`, `mpfc_cohort_2` since the lead-in; a file of another format is refused by every stage that reads it, and the cohort stage is run again), the day's `DayRows` (rows, cells, counts on the rows and on the lead-in bins, event sets) restricted to the run's cells, with `counts` (`real`: the units' spikes counted on the rows and the lead-in bins from the one read of the units; or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows and lead-in bins (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
 | `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent, the search (its choice, method, start, rounds and cells converged) and the device's memory limit the fitter sizes its chunks to (`device_bytes_limit`, None on a CPU; the chunk sizes it chose are not recorded: the fit does not carry them) |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
@@ -637,7 +664,8 @@ about 0.4 MB plus 8 P^2 bytes per cell: P is 325 for the joint model on chimi 20
 MB for the day's 166 cells), 4 to 220 for the others (`build_day_design` on the real rows). Summed over the
 28 models, a full run of the 11 days' 2,650 cells is about 12.7 GB of covariances (the covariances in float32
 would halve it; not done). A cohort file of chimi 2020-02-23 (1.08 million rows) with 8 cells is 263 MB and
-is read in 1.9 s; the counts add one byte per row and cell (178 MB for its 166 cells).
+is read in 1.9 s; the counts add one byte per row and cell (178 MB for its 166 cells), and the lead-in about
+10 % more bins and their counts (measured before the lead-in was stored; not measured since).
 
 The cost of the cohort stage, measured on 2026-12-02 for chimi 2020-02-23 with 8 cells and
 `simulated:nothing:0` on 8 shared CPU cores: 59 s and 3.6 GB peak memory (the canonical tables 5.6 s, the

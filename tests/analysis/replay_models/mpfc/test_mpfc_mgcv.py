@@ -198,6 +198,8 @@ def test_the_scripts_predictor_leaves_a_silent_epoch_out_and_a_nan_is_not_agreem
         rows=day.rows,
         counts=counts.astype(np.uint16),
         events=day.events,
+        lead_in=day.lead_in,
+        lead_in_counts=np.zeros((len(day.lead_in), 3), dtype=np.uint16),
     )
     prepared = ms.prepare_day(day)
     fit = ms.fit_day("B0", prepared)

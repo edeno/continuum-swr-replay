@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import pickle
 
@@ -129,7 +130,7 @@ def test_a_partly_kept_term_reads_the_same_in_the_design_records_and_scores():
     lone = (rows["epoch"] == mpfc_days.EPOCHS[0]) & (rows[sf.UNIT] == 5)
     rows.loc[(rows[sf.WELL] == 5) & ~lone, sf.WELL] = 4
     day = mpfc_days.with_counts(
-        mr.DayRows(cells=day.cells, rows=rows, counts=day.counts, events=day.events),
+        dataclasses.replace(day, rows=rows),
         lambda b: np.full(1, np.log(20.0 * mpfc_days.STEP)),
         3,
         seed=3,

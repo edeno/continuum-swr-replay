@@ -57,13 +57,17 @@ content series derives its length-adjusted variant from a model of the table.
   of the weighted kernel only, and counted.
 - ``s(lag, by = own_spikes)``: the cell's own spike history, the last step
   of the base (``B6``). A row's term is the sum of a curve ``g`` over the
-  cell's spikes in the earlier rows of its piece within :data:`OWN_MAX_LAG_S`
-  (a piece: the rows of consecutive bins of one epoch and visit, so no
-  history crosses a gap between rows), on the log axis
-  ``log(lag + OWN_AXIS_CONSTANT_S)``, held at zero at :data:`OWN_MAX_LAG_S`
-  with a second-difference penalty: the form of the rate series' event
-  history (``rate.event_history``). Its columns are each cell's own
-  (:class:`OwnHistory`), made for a chunk of cells when the fitter asks.
+  cell's spikes in the bins of the epoch's time axis within
+  :data:`OWN_MAX_LAG_S` before the row, whatever those bins are: rows of the
+  same piece or of another, or bins that are not rows (the lead-in the day
+  stores, ``mpfc_rows.lead_in_bins``: the animal moving between two stops,
+  the time before a visit); never a bin before the epoch's first, nor of
+  another epoch (the project lead's decision M22, 2026-12-03). It is on the
+  log axis ``log(lag + OWN_AXIS_CONSTANT_S)``, held at zero at
+  :data:`OWN_MAX_LAG_S` with a second-difference penalty: the form of the
+  rate series' event history (``rate.event_history``). Its columns are each
+  cell's own (:class:`OwnHistory`), made for a chunk of cells when the fitter
+  asks; a row's columns do not depend on which rows a fit holds.
 
 **The weak prior** (the project lead's decision, plan row M27: "a weak prior
 on every direction that no smoothness penalty touches, plus reward and wells,
@@ -105,9 +109,9 @@ lead; each is a setting a later decision can change):
   kernel (counted), not placed at its own start;
 - a cell with no spike on the rows is not fitted, and is kept with the
   status ``"no finite maximum"`` and the reason :data:`NO_SPIKE`; a cell
-  whose own-history columns are zero on every row (no spike with a later row
-  in its piece) is not fitted in a model with the own history, and is kept
-  with the status ``"design not identified"``.
+  whose own-history columns are zero on every row (no spike in a bin within
+  150 ms before a row) is not fitted in a model with the own history, and is
+  kept with the status ``"design not identified"``.
 
 A cell silent in one epoch of the day (the project lead's decision): its
 epoch's baseline would run to minus infinity, and in that limit the epoch's
@@ -278,8 +282,9 @@ def lag_cells() -> tuple[np.ndarray, np.ndarray]:
 
 
 #: The own history's longest lag (s): a spike more than 150 ms before a row
-#: has no effect in the model.
-OWN_MAX_LAG_S = 0.150
+#: has no effect in the model (``mpfc_rows.OWN_HISTORY_REACH_S``, the reach
+#: of the lead-in the day stores).
+OWN_MAX_LAG_S = mr.OWN_HISTORY_REACH_S
 #: The constant ``c`` of the own history's log axis ``log(lag + c)`` (s): one
 #: row (the rate history's form, whose constant is one of its bins).
 OWN_AXIS_CONSTANT_S = 0.002
@@ -570,7 +575,7 @@ TERMS: dict[str, sf.TermDefinition] = {
         ),
         sf.TermDefinition(
             OWN_KEY,
-            "the cell's own spikes in the earlier rows of its piece, 2 to 150 ms "
+            "the cell's own spikes in the 75 bins before the row on its epoch's time axis, 2 to 150 ms "
             "back: a curve over log(lag + 2 ms), zero at 150 ms (each cell's own "
             "columns)",
             reads=("bin", "bin_start_s", "bin_end_s", sf.UNIT),
@@ -1048,11 +1053,23 @@ class OwnHistory:
     """Each cell's own-history columns on a day's rows, made on the device
     for a chunk of cells at a time (the ``own_block`` of ``responses``).
 
-    Row ``j`` of cell ``b``'s block is ``sum_k y_b[j - k] G[k]`` over the
-    lags ``k`` = 1 to ``K`` rows (``K`` rows of length ``step`` span
-    :data:`OWN_MAX_LAG_S`) with row ``j - k`` in the same piece as row ``j``;
-    ``G[k]`` is the own basis at ``log(k step + c)`` times its constraint. A
-    piece is a run of rows of consecutive bins of one epoch and visit.
+    The history support of an epoch is its rows and its lead-in bins
+    (``mpfc_rows.lead_in_bins``), laid out in time order, the epochs in the
+    order of the rows. A run is a stretch of support bins of consecutive bins
+    of one epoch. Row ``j`` (at support position ``p``) of cell ``b``'s block
+    is ``sum_k y_b[p - k] G[k]`` over the lags ``k`` = 1 to ``K`` bins (``K``
+    bins of length ``step`` span :data:`OWN_MAX_LAG_S`) with position ``p -
+    k`` in ``p``'s run: the cell's spikes in the ``K`` bins of the epoch's
+    time axis before the row, whatever those bins are (rows of the same piece
+    or of another, or lead-in bins), and never a bin before the epoch's first
+    (where the run starts). ``G[k]`` is the own basis at ``log(k step + c)``
+    times its constraint. The support must hold, for every row at bin ``t``,
+    the bins ``max(0, t - K)`` to ``t - 1``.
+
+    The columns of a row do not depend on which other rows are rows: a row
+    that is not among them is a lead-in bin with its counts
+    (``mpfc_rows.keep_rows``), so the rows of a fold read the day's spikes
+    (:meth:`columns` at any rows).
 
     Parameters
     ----------
@@ -1061,107 +1078,224 @@ class OwnHistory:
         ``well_visit_id``), each epoch's together in time order.
     counts : np.ndarray, shape (n_rows, n_cells)
         The spike counts on the rows.
+    lead_in : pd.DataFrame
+        The lead-in bins (``mpfc_rows.LEAD_IN_COLUMNS``), any order; none a
+        row.
+    lead_in_counts : np.ndarray, shape (n_lead_in, n_cells)
+        The spike counts on the lead-in bins.
+
+    Attributes
+    ----------
+    step : float
+        The rows' median length (s).
+    n_lags : int
+        ``K``.
+    row_position, lead_in_position : np.ndarray of int, shape (n_rows,), (n_lead_in,)
+        Each row's and lead-in bin's position in the support.
+    reach : np.ndarray of int32, shape (n_support,)
+        Each support position's distance from its run's first position: lag
+        ``k`` is read at position ``p`` when ``k <= reach[p]``.
+    piece : np.ndarray of int, shape (n_rows,)
+        Each row's piece among the rows (a run of rows of consecutive bins of
+        one epoch and visit), for the readers of the rows' residuals.
 
     Raises
     ------
     ValueError
-        If the rows' lengths differ from their median by more than 1 %.
+        If the rows' or the lead-in bins' lengths differ from the rows'
+        median by more than 1 %, a lead-in bin is a row or listed twice, or a
+        row's ``K`` bins before it (from the epoch's first bin) are not all in
+        the support.
     """
 
-    def __init__(self, rows: pd.DataFrame, counts: np.ndarray) -> None:
+    def __init__(
+        self,
+        rows: pd.DataFrame,
+        counts: np.ndarray,
+        lead_in: pd.DataFrame,
+        lead_in_counts: np.ndarray,
+    ) -> None:
         require_columns(
             rows,
             [*SESSION_COLUMNS, "bin", "bin_start_s", "bin_end_s", sf.UNIT],
             "the rows",
         )
+        require_columns(lead_in, list(mr.LEAD_IN_COLUMNS), "the lead-in")
         counts = np.asarray(counts)
+        lead_in_counts = np.asarray(lead_in_counts)
         if counts.ndim != 2 or counts.shape[0] != len(rows):
             raise ValueError(f"counts of shape {counts.shape} for {len(rows)} rows")
+        if lead_in_counts.shape != (len(lead_in), counts.shape[1]):
+            raise ValueError(
+                f"lead-in counts of shape {lead_in_counts.shape} for "
+                f"{len(lead_in)} bins and {counts.shape[1]} cells"
+            )
         self.counts = counts
+        self.lead_in_counts = lead_in_counts
         self.n_rows = len(rows)
         length = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
         step = float(np.median(length)) if length.size else 0.002
-        if length.size and np.any(np.abs(length - step) > _STEP_TOLERANCE * step):
-            raise ValueError("the rows are not of one length: the lags need one step")
+        lead_length = (lead_in["bin_end_s"] - lead_in["bin_start_s"]).to_numpy(
+            dtype=float
+        )
+        for what, lengths in (("rows", length), ("lead-in bins", lead_length)):
+            if np.any(np.abs(lengths - step) > _STEP_TOLERANCE * step):
+                raise ValueError(
+                    f"the {what} are not of the rows' length: the lags need one step"
+                )
         self.step = step
         self.n_lags = int(np.floor(OWN_MAX_LAG_S / step + 1e-9))
         basis, Z, _ = own_basis()
         lags = np.arange(1, self.n_lags + 1) * step
         self.G = basis.design(np.log(lags + OWN_AXIS_CONSTANT_S)) @ Z
         self.q = Z.shape[1]
-        # the piece of each row: a new piece where the epoch, the visit or
+        # the support in time order: by epoch (in the order of the rows) and bin
+        keys = pd.concat(
+            [rows[list(SESSION_COLUMNS)], lead_in[list(SESSION_COLUMNS)]],
+            ignore_index=True,
+        )
+        _, epoch = mr.epoch_codes(keys)
+        bins = np.r_[
+            rows["bin"].to_numpy(dtype=np.int64),
+            lead_in["bin"].to_numpy(dtype=np.int64),
+        ]
+        order = np.lexsort((bins, epoch))
+        epoch_s, bins_s = epoch[order], bins[order]
+        same = (epoch_s[1:] == epoch_s[:-1]) & (bins_s[1:] == bins_s[:-1])
+        if same.any():
+            raise ValueError("a bin of the support is listed twice (a row or lead-in)")
+        position = np.empty(order.size, dtype=np.int64)
+        position[order] = np.arange(order.size)
+        self.row_position = position[: self.n_rows]
+        self.lead_in_position = position[self.n_rows :]
+        self.n_support = int(order.size)
+        new_run = np.ones(order.size, dtype=bool)
+        new_run[1:] = (epoch_s[1:] != epoch_s[:-1]) | (bins_s[1:] != bins_s[:-1] + 1)
+        index = np.arange(order.size)
+        run_start = np.maximum.accumulate(np.where(new_run, index, 0))
+        self.reach = (index - run_start).astype(np.int32)
+        row_bins = bins[: self.n_rows]
+        short = self.reach[self.row_position] < np.minimum(self.n_lags, row_bins)
+        if short.any():
+            j = int(np.flatnonzero(short)[0])
+            raise ValueError(
+                f"{int(short.sum())} rows lack some of the {self.n_lags} bins before "
+                f"them in the history support (the first: bin {int(row_bins[j])} of "
+                f"{'/'.join(map(str, keys.iloc[j]))}): the day's lead-in is missing"
+            )
+        # the pieces of the rows: a new piece where the epoch, the visit or
         # the bin's succession breaks
-        _, epoch = mr.epoch_codes(rows)
         visit = rows[sf.UNIT].to_numpy(dtype=np.int64)
-        bins = rows["bin"].to_numpy(dtype=np.int64)
+        row_epoch = epoch[: self.n_rows]
         new = np.ones(self.n_rows, dtype=bool)
         new[1:] = (
-            (epoch[1:] != epoch[:-1])
+            (row_epoch[1:] != row_epoch[:-1])
             | (visit[1:] != visit[:-1])
-            | (bins[1:] != bins[:-1] + 1)
+            | (row_bins[1:] != row_bins[:-1] + 1)
         )
         self.piece = np.cumsum(new) - 1
-        # rows to the end of each row's piece (the row itself not counted),
-        # and from its start (row j - k is in row j's piece when k <= since)
-        starts = np.flatnonzero(new)
-        piece_end = np.r_[starts[1:], self.n_rows]
-        self.room = piece_end[self.piece] - np.arange(self.n_rows) - 1
-        self.since = (np.arange(self.n_rows) - starts[self.piece]).astype(np.int32)
         self._zero: np.ndarray | None = None
 
+    def _read(self) -> np.ndarray:
+        """True at a support position that some row's history reads, shape
+        ``(n_support,)``: a later row of its run within ``K`` positions."""
+        rows = np.sort(self.row_position)
+        index = np.arange(self.n_support)
+        after = np.searchsorted(rows, index, side="right")
+        has = after < rows.size
+        nxt = rows[np.minimum(after, rows.size - 1)] if rows.size else index
+        gap = nxt - index
+        return has & (gap <= self.n_lags) & (gap <= self.reach[nxt])
+
     def zero_on_every_row(self) -> np.ndarray:
-        """True for a cell whose own columns are zero on every row: no
-        spike on a row with a later row in its piece, shape ``(n_cells,)``
+        """True for a cell whose own columns are zero on every row: no spike
+        in a support bin some row's history reads, shape ``(n_cells,)``
         (computed once)."""
         if self._zero is None:
-            self._zero = ~(self.counts[self.room > 0] > 0).any(axis=0)
+            read = self._read()
+            fires = (self.counts[read[self.row_position]] > 0).any(axis=0) | (
+                self.lead_in_counts[read[self.lead_in_position]] > 0
+            ).any(axis=0)
+            self._zero = ~fires
             self._zero.flags.writeable = False
         return self._zero
 
-    def columns(self, cell: int) -> np.ndarray:
-        """One cell's own columns on the host, shape ``(n_rows, q)``: the
-        device's block of that cell (:meth:`__call__`), brought back."""
-        return np.asarray(self(np.array([cell]))[0])
-
-    @in_float64
-    def __call__(self, indices: np.ndarray) -> jax.Array:
-        """The own columns of the cells ``indices`` (int, shape ``(k,)``),
-        made on the device, shape ``(k, n_rows, q)``, float64
-        (:func:`_own_history_block`). Only the cells' counts (``(k, n_rows)``,
-        in their integer type) and the rows' places in their pieces
-        (``(n_rows,)``) are uploaded."""
-        y = np.ascontiguousarray(self.counts[:, np.asarray(indices, dtype=int)].T)
+    def support_counts(self, indices: np.ndarray) -> np.ndarray:
+        """The cells' counts on the support in time order, shape ``(k,
+        n_support)``, in the counts' integer type (cells ``indices``)."""
+        indices = np.asarray(indices, dtype=int)
+        dtype = np.result_type(self.counts.dtype, self.lead_in_counts.dtype)
+        y = np.empty((indices.size, self.n_support), dtype=dtype)
+        y[:, self.row_position] = self.counts[:, indices].T
+        y[:, self.lead_in_position] = self.lead_in_counts[:, indices].T
         if not np.issubdtype(y.dtype, np.integer):
             y = y.astype(float)
-        return _own_history_block(y, self.since, self.G)
+        return y
+
+    def columns(self, cell: int, at: np.ndarray | None = None) -> np.ndarray:
+        """One cell's own columns on the host, shape ``(n_at, q)``: the
+        device's block of that cell (:meth:`__call__`) at the rows ``at``
+        (positions among the rows; every row when None), brought back."""
+        return np.asarray(self(np.array([cell]), at)[0])
+
+    @in_float64
+    def __call__(self, indices: np.ndarray, at: np.ndarray | None = None) -> jax.Array:
+        """The own columns of the cells ``indices`` (int, shape ``(k,)``) at
+        the rows ``at`` (positions among the rows, shape ``(n_at,)``; every
+        row when None), made on the device, shape ``(k, n_at, q)``, float64
+        (:func:`_own_history_block`). Only the cells' counts on the support
+        (``(k, n_support)``, in their integer type), the support's reach
+        (``(n_support,)``, int32) and the rows' positions (``(n_at,)``, int32)
+        are uploaded; the block is computed at those rows only."""
+        position = (
+            self.row_position
+            if at is None
+            else self.row_position[np.asarray(at, dtype=np.int64)]
+        )
+        return _own_history_block(
+            self.support_counts(indices),
+            self.reach,
+            position.astype(np.int32),
+            self.G,
+        )
 
 
 @float64_kernel
-def _own_history_block(counts: jax.Array, since: jax.Array, G: jax.Array) -> jax.Array:
-    """The own-history columns of ``k`` cells, a causal filter that restarts at
-    each piece.
+def _own_history_block(
+    counts: jax.Array, reach: jax.Array, rows: jax.Array, G: jax.Array
+) -> jax.Array:
+    """The own-history columns of ``k`` cells at some positions of the
+    history support, a causal filter over the support's runs.
 
-    Row ``j`` of cell ``b`` is ``sum_k counts[b, j - k] G[k - 1]`` over the
-    lags ``k`` = 1 to ``K`` with ``k <= since[j]``: the pieces are runs of
-    consecutive rows, so row ``j - k`` is in row ``j``'s piece exactly when
-    ``k`` is at most ``since[j]``, the rows from its piece's start to row
-    ``j``. A lag beyond that adds an exact zero, so a piece's first row is 0
-    and no spike reaches across a piece's start. The lags are added from
-    ``K`` down to 1, the order of the sources' rows.
+    Row ``j`` (at position ``p = rows[j]``) of cell ``b`` is ``sum_k counts[b,
+    p - k] G[k - 1]`` over the lags ``k`` = 1 to ``K`` with ``k <= reach[p]``:
+    the runs are stretches of consecutive bins, so position ``p - k`` is the
+    bin ``k`` bins before ``p``'s exactly when ``k`` is at most ``reach[p]``.
+    A lag beyond that adds an exact zero, so no spike reaches across a gap in
+    the support or an epoch's start. The lags are added from ``K`` down to 1,
+    the order of the sources' bins.
 
-    The ``K`` terms are one sum of elementwise products, which XLA fuses into
-    one pass over the output (XLA's CPU compiler: measured). The arrays made
-    are the counts preceded by ``K`` zeros in their own type, shape
-    ``(k, n + K)``, and the output; no ``(k, n, K)`` array is made.
+    The filter is written over the whole support (the ``K`` terms one sum of
+    elementwise products of shifted counts) and gathered at ``rows`` in the
+    same program; XLA fuses the filter into the gather, so only the rows'
+    values are computed and no ``(k, n_support, q)`` array is made. The arrays
+    made are the counts preceded by ``K`` zeros in their own type, shape ``(k,
+    n_support + K)``, and the output. XLA's CPU compiler, measured (2026-12-03,
+    4 cells, 120,000 support bins, 100,000 rows): 0.48 MB of temporaries for a
+    28.8 MB output (``test_the_own_blocks_program_holds_no_array_larger_than_its_output``);
+    the same filter written as 75 gathers of the rows kept a second
+    output-sized buffer (30.4 MB). The GPU compiler's fusion is not measured.
 
     Parameters
     ----------
-    counts : jax.Array, shape (k, n_rows)
-        The cells' counts on the rows (integer or float64).
-    since : jax.Array, shape (n_rows,)
-        Each row's place in its piece (0 at its first row), int.
+    counts : jax.Array, shape (k, n_support)
+        The cells' counts on the support in time order (integer or float64).
+    reach : jax.Array, shape (n_support,)
+        Each position's distance from its run's first position, int.
+    rows : jax.Array, shape (n_rows,)
+        The positions of the rows wanted, int.
     G : jax.Array, shape (K, q)
-        The own basis at lags 1 to ``K`` rows times its constraint.
+        The own basis at lags 1 to ``K`` bins times its constraint.
 
     Returns
     -------
@@ -1173,9 +1307,9 @@ def _own_history_block(counts: jax.Array, since: jax.Array, G: jax.Array) -> jax
     out = jnp.zeros((*counts.shape, G.shape[1]))
     for lag in range(K, 0, -1):
         y = padded[:, K - lag : K - lag + n].astype(jnp.float64)
-        earlier = jnp.where(since >= lag, y, 0.0)
+        earlier = jnp.where(reach >= lag, y, 0.0)
         out = out + earlier[:, :, None] * G[lag - 1]
-    return out
+    return jnp.take(out, rows, axis=1)
 
 
 def _with_columns(rows: pd.DataFrame, settings: sf.VisitRateSettings) -> pd.DataFrame:
@@ -1234,6 +1368,9 @@ class PreparedDay:
     rows_dropped : dict of str to int
         A baseline copy that failed the support rule -> its epoch's rows.
     settings : VisitRateSettings
+    lead_in : pd.DataFrame
+        The lead-in bins of the epochs kept (``mpfc_rows.DayRows.lead_in``).
+    lead_in_counts : np.ndarray, shape (n_lead_in, n_cells)
     cache : DesignCache
         The shared terms' pieces, reused by every model of the day.
     kernels : dict of KernelTerm to KernelColumns
@@ -1254,6 +1391,8 @@ class PreparedDay:
     offset: np.ndarray
     rows_dropped: dict[str, int]
     settings: sf.VisitRateSettings
+    lead_in: pd.DataFrame
+    lead_in_counts: np.ndarray
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
@@ -1268,9 +1407,12 @@ class PreparedDay:
         return self.kernels[term]
 
     def own_history(self) -> OwnHistory:
-        """The cells' own history on the kept rows, made once."""
+        """The cells' own history on the kept rows, read from their counts on
+        the rows and the lead-in bins, made once."""
         if self.own is None:
-            self.own = OwnHistory(self.rows, self.counts)
+            self.own = OwnHistory(
+                self.rows, self.counts, self.lead_in, self.lead_in_counts
+            )
         return self.own
 
 
@@ -1296,8 +1438,8 @@ def prepare_day(
 
     The epochs' baselines (one intercept copy per epoch) are judged by the
     support rule on the design (``support.design_support``, the visits as the
-    units): an epoch whose copy fails has too few visits, and its rows leave
-    every model of the day, counted.
+    units): an epoch whose copy fails has too few visits, and its rows and
+    lead-in bins leave every model of the day, counted.
 
     Parameters
     ----------
@@ -1335,11 +1477,21 @@ def prepare_day(
             drop |= where
     if drop.all():
         raise ValueError(f"no row of {'/'.join(key)} is left after the support rule")
+    lead_in = day.lead_in.reset_index(drop=True)
+    lead_in_counts = np.asarray(day.lead_in_counts)
+    if lead_in_counts.shape != (len(lead_in), counts.shape[1]):
+        raise ValueError(
+            f"lead-in counts of shape {lead_in_counts.shape} for {len(lead_in)} "
+            f"bins and {counts.shape[1]} cells"
+        )
     if drop.any():
         rows = rows.loc[~drop].reset_index(drop=True)
         counts = counts[~drop]
         sessions, session, slices = _sessions(rows)
         unit = _visit_units(rows)
+        kept = mr.event_epochs(lead_in, sessions) >= 0
+        lead_in = lead_in.loc[kept].reset_index(drop=True)
+        lead_in_counts = lead_in_counts[kept]
     offset = np.log((rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float))
     return PreparedDay(
         day=key,
@@ -1354,6 +1506,8 @@ def prepare_day(
         offset=offset,
         rows_dropped=rows_dropped,
         settings=settings,
+        lead_in=lead_in,
+        lead_in_counts=lead_in_counts,
     )
 
 

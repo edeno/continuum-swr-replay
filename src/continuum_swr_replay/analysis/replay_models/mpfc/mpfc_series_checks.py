@@ -31,10 +31,11 @@ statistic, its usual band and the counts:
      the last cell holds the rows beyond the range), also split by reward
      state (``state``), as the rate series' checks split them;
    - the reward state (``series_form.STATES``), the well, the epoch;
-   - ``own_last_spike_lag``: the lag (in rows of 2 ms, 1 to
+   - ``own_last_spike_lag``: the lag (in bins of 2 ms, 1 to
      ``OwnHistory.n_lags``) since the cell's own most recent spike in the
-     earlier rows of the row's piece, and one cell (``none``) for no such
-     spike within reach: the own history's own axis.
+     bins the row's own history reads (the rows and lead-in bins within 150
+     ms before it, ``OwnHistory``), and one cell (``none``) for no such spike
+     within reach: the own history's own axis.
 
    Each cell holds ``rows``, ``seconds``, ``visits``, ``observed`` and
    ``expected`` spikes, ``residual`` (observed less expected) and
@@ -349,26 +350,32 @@ def _states(rows: pd.DataFrame) -> np.ndarray:
     return np.asarray(sf.STATES, dtype=object)[sf.state_index(rows)]
 
 
-def own_lag_axis(own: ms.OwnHistory, y: np.ndarray, in_model: bool) -> Axis:
-    """The lag (rows) since the cell's most recent earlier spike in the row's
-    piece, 1 to ``own.n_lags`` rows, and ``none`` beyond or with none.
+def own_lag_axis(own: ms.OwnHistory, b: int, in_model: bool) -> Axis:
+    """The lag (bins) since the cell's most recent earlier spike in the bins
+    its own history reads at each row (the history support,
+    ``OwnHistory``), 1 to ``own.n_lags`` bins, and ``none`` beyond or with
+    none.
 
     Parameters
     ----------
     own : mpfc_series.OwnHistory
-        The day's pieces and lags.
-    y : np.ndarray, shape (n_rows,)
-        The cell's counts.
+        The day's history support, counts and lags.
+    b : int
+        The cell's position among the day's cells.
     in_model : bool
+
+    Returns
+    -------
+    Axis
+        One code per row of the day.
     """
-    n = y.size
-    index = np.arange(n)
+    y = own.support_counts(np.array([b]))[0]
+    index = np.arange(y.size)
     last = np.maximum.accumulate(np.where(y > 0, index, -1))
-    previous = np.r_[-1, last[:-1]]  # the last spike row before each row
+    previous = np.r_[-1, last[:-1]]  # the last spike before each bin
     k = index - previous
-    ok = (previous >= 0) & (k <= own.n_lags)
-    ok[ok] = own.piece[previous[ok]] == own.piece[ok.nonzero()[0]]
-    codes = np.where(ok, k - 1, own.n_lags)
+    ok = (previous >= 0) & (k <= np.minimum(own.n_lags, own.reach))
+    codes = np.where(ok, k - 1, own.n_lags)[own.row_position]
     lags = np.arange(1, own.n_lags + 1)
     labels = [
         (int(j), (j - 0.5) * own.step, (j + 0.5) * own.step, j * own.step) for j in lags
@@ -791,7 +798,7 @@ def day_checks(fit: ms.DayFit, prepared: ms.PreparedDay, *, seed: int = 0) -> Da
         }
         cells.append(row)
         acf.append(_framed(key, autocorrelation))
-        axes = [*shared, own_lag_axis(own, y, own_in_model)]
+        axes = [*shared, own_lag_axis(own, b, own_in_model)]
         for axis in axes:
             for state in ("all", *(sf.STATES if axis.by_state else ())):
                 where = in_fit & (states == state if state != "all" else True)

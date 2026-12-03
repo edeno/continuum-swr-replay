@@ -175,6 +175,35 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
     return Path(run_dir) / "cohorts" / f"{rs.safe(animal)}__{date}.pkl"
 
 
+#: The format of a cohort file (``fit_mpfc_series.py``'s cohort stage): 2
+#: since the day holds each cell's spikes on the lead-in bins (the bins within
+#: 150 ms before each stretch of rows the own history reads, M22). A file of
+#: another format is refused (:func:`cohort_file`): the cohort stage is run
+#: again.
+COHORT_FORMAT = "mpfc_cohort_2"
+
+
+def cohort_file(path: Path) -> dict:
+    """A cohort file's contents (``day``, ``counts``, ``cell_choice``, ...).
+
+    Raises
+    ------
+    ValueError
+        If the file is not a cohort file of :data:`COHORT_FORMAT`.
+    """
+    import pandas as pd
+
+    stored = pd.read_pickle(path)
+    if not (isinstance(stored, dict) and stored.get("format") == COHORT_FORMAT):
+        found = stored.get("format") if isinstance(stored, dict) else None
+        raise ValueError(
+            f"{path} is a cohort file of format {found or 'none (before the lead-in)'}"
+            f", not {COHORT_FORMAT}: its day has no spikes on the lead-in bins the "
+            "own history reads; run the cohort stage again (--overwrite)"
+        )
+    return stored
+
+
 #: The truth tables of a simulated day, by name: the file's suffix.
 TRUTH_PARTS: dict[str, str] = {
     "readings": "",
@@ -226,12 +255,10 @@ _PREPARED: dict = {}
 def prepared_day(path: Path) -> ms.PreparedDay:
     """The day of a cohort file made ready (``mpfc_series.prepare_day``),
     kept for the next piece of the same day."""
-    import pandas as pd
-
     key = (str(path), Path(path).stat().st_mtime_ns)
     if key not in _PREPARED:
         _PREPARED.clear()
-        _PREPARED[key] = ms.prepare_day(pd.read_pickle(path)["day"])
+        _PREPARED[key] = ms.prepare_day(cohort_file(path)["day"])
     return _PREPARED[key]
 
 
@@ -509,9 +536,11 @@ def inputs() -> Inputs:
 
 
 __all__ = [
+    "COHORT_FORMAT",
     "Inputs",
     "NAME",
     "TRUTH_PARTS",
+    "cohort_file",
     "cohort_path",
     "day_keys",
     "days",

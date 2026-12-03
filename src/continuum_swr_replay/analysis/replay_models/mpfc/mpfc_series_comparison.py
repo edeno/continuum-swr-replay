@@ -18,11 +18,17 @@ one fold, and an epoch of ``n_folds`` visits or more has rows in every fold.
 **What a training row reads of a held-out visit** (the rules at the fold
 boundary, :func:`fold_boundary_counts` counts them):
 
-- The own history is counted within a piece of rows (consecutive bins of one
-  epoch and visit, ``mpfc_series.OwnHistory``), so a row's own-history
-  columns read only the rows of its own visit: those of a training row never
-  read a held-out row, and a held-out row's own history is the same whether
-  it is built on all the day's rows or on the held-out rows alone.
+- The own history of a row reads the cell's OBSERVED spikes in the 150 ms
+  before it on the day's history support (its rows and lead-in bins,
+  ``mpfc_series.OwnHistory``), whatever fold those bins belong to: a fold's
+  training rows and its held-out rows take their own-history columns from
+  the day's counts (``mpfc_rows.keep_rows`` makes the other fold's rows
+  lead-in bins of the training day), so a row's columns are the same on the
+  whole day, on the training rows and on the held-out rows. Only the outcome
+  on the held-out rows is held out: a training row's history can read a spike
+  in a held-out visit's time (a held-out row or a lead-in bin within 150 ms
+  before it), as a kernel reads an event of a held-out visit (the project
+  lead's decision M22, 2026-12-03).
 - A kernel's columns read the events of the row's epoch within 250 ms of the
   row, whatever their visit (``mpfc_series.kernel_columns``): a training row
   near the edge of a visit can read an event that starts in a held-out visit,
@@ -65,8 +71,8 @@ cell's held-out rows with the offset (``log`` of the row's length; the full
 probability, with ``-log y!``), summed, at the training fit's linear
 predictor. The predictor includes the cell's own-history columns computed
 from its OBSERVED spikes: each held-out row is predicted given the cell's real
-spikes in the earlier rows of its piece, a one-step-ahead prediction, not a
-prediction of a whole held-out visit drawn from the model. A cell is not
+spikes in the 150 ms before it (rows or lead-in bins), a one-step-ahead
+prediction, not a prediction of a whole held-out visit drawn from the model. A cell is not
 scored, with the reason, where its training fit is not kept (``"training fit
 failed"``, the fitter's status, or ``mpfc_series.SEARCH_NOT_CONVERGED`` with
 the search's reason: a cell is never scored at the log penalties where a
@@ -503,14 +509,18 @@ def _training_day(prepared: ms.PreparedDay, train: np.ndarray) -> ms.PreparedDay
     """The training rows of a fold made ready as a day (the support rule of
     the epochs' baselines on them; the day's events; a weighted kernel
     centered over the events that reach a kept training row,
-    ``mpfc_series.centered_weights``)."""
+    ``mpfc_series.centered_weights``). The day's other rows are lead-in bins
+    of the training day with their counts (``mpfc_rows.keep_rows``), so a
+    training row's own history is its history on the whole day."""
     day = mr.DayRows(
         cells=prepared.cells,
-        rows=prepared.rows.loc[train].reset_index(drop=True),
-        counts=prepared.counts[train],
+        rows=prepared.rows,
+        counts=prepared.counts,
         events=prepared.events,
+        lead_in=prepared.lead_in,
+        lead_in_counts=prepared.lead_in_counts,
     )
-    return ms.prepare_day(day, prepared.settings)
+    return ms.prepare_day(mr.keep_rows(day, train), prepared.settings)
 
 
 def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
@@ -601,12 +611,14 @@ class _HeldOut:
     them, made once per fold: the rows, counts and offsets, each epoch's
     rows and visits, the rows scored (those of an epoch in the training
     fit), the shared columns' rows (``mpfc_series.RowsAt``) and each cell's
-    own-history columns there (they do not depend on the model)."""
+    own-history columns there (the day's, ``prepared.own_history()`` at those
+    rows: they depend neither on the model nor on the fold)."""
 
     def __init__(
         self, prepared: ms.PreparedDay, train: ms.PreparedDay, held: np.ndarray
     ) -> None:
         self.train = train
+        self.prepared = prepared
         self.rows = prepared.rows.loc[held].reset_index(drop=True)
         self.counts = prepared.counts[held]
         epoch_of = prepared.session_index[held]
@@ -631,8 +643,9 @@ class _HeldOut:
             e: np.flatnonzero(w[self.scored_rows]) for e, w in self.where.items()
         }
         self.scored = self.rows.loc[self.scored_rows].reset_index(drop=True)
+        # the scored rows' places among the day's rows
+        self.scored_index = np.flatnonzero(held)[self.scored_rows]
         self._at: ms.RowsAt | None = None
-        self._own: ms.OwnHistory | None = None
         self._own_columns: dict[int, np.ndarray] = {}
 
     def rows_at(self) -> ms.RowsAt:
@@ -642,12 +655,12 @@ class _HeldOut:
         return self._at
 
     def own_columns(self, b: int) -> np.ndarray:
-        """Cell position ``b``'s own-history columns on the scored rows
-        (``OwnHistory`` of those rows), made once per fold."""
+        """Cell position ``b``'s own-history columns on the scored rows: the
+        day's (``OwnHistory`` of the day at those rows), made once per fold."""
         if b not in self._own_columns:
-            if self._own is None:
-                self._own = ms.OwnHistory(self.scored, self.counts[self.scored_rows])
-            self._own_columns[b] = self._own.columns(b)
+            self._own_columns[b] = self.prepared.own_history().columns(
+                b, self.scored_index
+            )
         return self._own_columns[b]
 
 

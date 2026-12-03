@@ -36,7 +36,8 @@ def day_rows(
     ``(low, high)`` from which each SWR event draws its own lead, uniform, from
     a stream of its own (keyed by ``seed``; the day's other draws do not
     change). ``E_lfp`` is those ripples and one ripple of no event per visit.
-    The counts are zero (:func:`with_counts` draws them)."""
+    The counts are zero (:func:`with_counts` draws them), and the lead-in
+    (:func:`lead_in`) holds no spike."""
     rng = np.random.default_rng(seed)
     if np.ndim(ripple_lead_s) == 0:
         lead_of = lambda: float(ripple_lead_s)  # noqa: E731
@@ -137,7 +138,49 @@ def day_rows(
         }
     )
     counts = np.zeros((len(frame), n_cells), dtype=np.uint8)
-    return mr.DayRows(cells=cells, rows=frame, counts=counts, events=sets)
+    lead = lead_in(frame)
+    return mr.DayRows(
+        cells=cells,
+        rows=frame,
+        counts=counts,
+        events=sets,
+        lead_in=lead,
+        lead_in_counts=np.zeros((len(lead), n_cells), dtype=np.uint8),
+    )
+
+
+def spikeless_lead_in(rows: pd.DataFrame, n_cells: int) -> dict:
+    """``lead_in`` and ``lead_in_counts`` of a ``DayRows`` on ``rows``: the
+    rows' lead-in bins (:func:`lead_in`) with no spike of any of ``n_cells``
+    cells."""
+    lead = lead_in(rows)
+    return {
+        "lead_in": lead,
+        "lead_in_counts": np.zeros((len(lead), n_cells), dtype=np.uint8),
+    }
+
+
+def lead_in(rows: pd.DataFrame) -> pd.DataFrame:
+    """The lead-in bins of rows on an axis of :data:`STEP` bins from 0 s
+    (``mpfc_rows.lead_in_bins`` of each epoch's rows, bin ``i`` starting at
+    ``i STEP``), in ``mpfc_rows.LEAD_IN_COLUMNS``."""
+    n_lags = mr.history_lags(STEP)
+    frames = []
+    for key, of_epoch in rows.groupby(["animal", "session_date", "epoch"], sort=False):
+        bins = mr.lead_in_bins(of_epoch["bin"].to_numpy(), n_lags)
+        frames.append(
+            pd.DataFrame(
+                {
+                    "animal": key[0],
+                    "session_date": key[1],
+                    "epoch": key[2],
+                    "bin": bins,
+                    "bin_start_s": bins * STEP,
+                    "bin_end_s": bins * STEP + STEP,
+                }
+            )
+        )
+    return pd.concat(frames, ignore_index=True)
 
 
 def bump(
@@ -178,7 +221,8 @@ def with_counts(
     seed: int,
 ) -> mr.DayRows:
     """The day with ``n_cells`` cells whose counts are Poisson of
-    ``exp(eta(cell))`` on each row (``eta`` the log mean per row)."""
+    ``exp(eta(cell))`` on each row (``eta`` the log mean per row), and no
+    spike on the lead-in bins."""
     rng = np.random.default_rng(seed)
     n = len(day.rows)
     counts = np.column_stack(
@@ -193,5 +237,38 @@ def with_counts(
         }
     )
     return mr.DayRows(
-        cells=cells, rows=day.rows, counts=counts.astype(np.uint16), events=day.events
+        cells=cells,
+        rows=day.rows,
+        counts=counts.astype(np.uint16),
+        events=day.events,
+        lead_in=day.lead_in,
+        lead_in_counts=np.zeros((len(day.lead_in), n_cells), dtype=np.uint16),
+    )
+
+
+def close_visits(day: mr.DayRows, gap_s: float) -> mr.DayRows:
+    """The day with each epoch's visits ``gap_s`` apart instead of 3 s
+    (visit ``v`` moved ``v (3 - gap_s)`` s earlier, its events with it) and
+    the lead-in bins of the moved rows, with no spike; each visit's rows keep
+    their clocks. With ``gap_s`` below 150 ms, a piece's lead-in holds the
+    end of the visit before."""
+    shift = day.rows[sf.UNIT].to_numpy() * (3.0 - gap_s)
+    rows = day.rows.copy()
+    rows["bin"] = rows["bin"].to_numpy() - np.round(shift / STEP).astype(int)
+    rows["bin_start_s"] = rows["bin"] * STEP
+    rows["bin_end_s"] = rows["bin_start_s"] + STEP
+    events = {}
+    for name, frame in day.events.items():
+        frame = frame.copy()
+        moved = frame[sf.UNIT].to_numpy() * (3.0 - gap_s)
+        for column in ("event_start_s", "event_end_s", "lfp_start_s"):
+            if column in frame:
+                frame[column] = frame[column] - moved
+        events[name] = frame
+    return mr.DayRows(
+        cells=day.cells,
+        rows=rows,
+        counts=day.counts,
+        events=events,
+        **spikeless_lead_in(rows, len(day.cells)),
     )

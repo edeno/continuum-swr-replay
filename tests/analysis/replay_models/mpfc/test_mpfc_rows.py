@@ -11,6 +11,7 @@ from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.intervals import interval_mask
 from tests.support._content_series_tables import (
     event_arm_rows,
     port_experiences,
@@ -494,3 +495,72 @@ def test_a_bin_that_straddles_the_final_poke_out_has_no_negative_leaving_clock()
     assert float(straddling[sf.LEAVING].iloc[0]) == 0.0
     assert (rows[sf.LEAVING] >= 0.0).all()
     assert (rows[sf.ARRIVAL] > 0.0).all()
+
+
+def test_the_lead_in_is_counted_and_lies_outside_excluded_time():
+    """Test 8 of M22, on a 2 ms axis: a row's left edge is more than 250 ms
+    from excluded time, so the 150 ms of bins before each piece (the
+    lead-in) are outside it; each cell's spikes there are counted as on the
+    rows."""
+    time = np.arange(0.0, 6.0, 0.002)
+    speed = np.full(time.size, 1.0)
+    # the second interval ends 252 ms before visit 1's stop starts (3.0 s)
+    excluded = pd.DataFrame({"start_time": [1.7, 2.6], "end_time": [1.8, 2.748]})
+    pe = _experiences()
+    _, _, content = _nonlocal_session()
+    swrs = pd.DataFrame({"SWR_event": [1], "start_time": [1.2], "end_time": [1.3]})
+    units = pd.DataFrame(
+        {
+            "sort_group_id": [1, 1],
+            "unit_id": [0, 1],
+            "spike_times": [np.array([0.9, 0.95, 1.1, 2.9]), np.array([2.99])],
+        }
+    )
+    day = mr.day_rows(
+        units, [_epoch(KEY, pe, time, speed, excluded, content, swrs, _visit_bins())]
+    )
+    rows, lead = day.rows, day.lead_in
+    assert list(lead.columns) == list(mr.LEAD_IN_COLUMNS)
+    # one piece per visit's stop: 75 bins before each
+    starts = rows["bin_start_s"].to_numpy()
+    first = starts[np.r_[True, np.diff(rows["bin"].to_numpy()) != 1]]
+    np.testing.assert_allclose(first, [1.0, 3.0], atol=1e-9)
+    assert len(lead) == 150
+    assert not np.isin(lead["bin"], rows["bin"]).any()
+    # no lead-in bin touches excluded time; the nearest is 102 ms from it
+    for edge in ("bin_start_s", "bin_end_s"):
+        assert not interval_mask(lead[edge].to_numpy(), excluded).any()
+    gap = lead["bin_start_s"].to_numpy()[:, None] - excluded["end_time"].to_numpy()
+    assert gap[gap > 0].min() == pytest.approx(0.102, abs=1e-6)
+    # the counts on the lead-in are the cells' spikes in those bins
+    np.testing.assert_array_equal(
+        day.lead_in_counts,
+        mr.spike_counts(list(units["spike_times"]), time, lead["bin"].to_numpy()),
+    )
+    assert day.lead_in_counts.sum(axis=0).tolist() == [3, 1]
+    assert day.counts.sum(axis=0).tolist() == [1, 0]
+
+
+def test_a_lead_in_bin_near_excluded_time_is_refused():
+    """The check behind the rule: with a kernel half-width below the own
+    history's reach, a lead-in bin can reach excluded time, and the day is
+    refused."""
+    time = np.arange(0.0, 6.0, 0.002)
+    excluded = pd.DataFrame({"start_time": [2.95], "end_time": [2.96]})
+    _, _, content = _nonlocal_session()
+    swrs = pd.DataFrame({"SWR_event": [1], "start_time": [1.2], "end_time": [1.3]})
+    units = pd.DataFrame(
+        {"sort_group_id": [1], "unit_id": [0], "spike_times": [np.array([1.1])]}
+    )
+    epoch = _epoch(
+        KEY,
+        _experiences(),
+        time,
+        np.full(time.size, 1.0),
+        excluded,
+        content,
+        swrs,
+        _visit_bins(),
+    )
+    with pytest.raises(ValueError, match="lead-in bin"):
+        mr.day_rows(units, [epoch], half_width_s=0.01)

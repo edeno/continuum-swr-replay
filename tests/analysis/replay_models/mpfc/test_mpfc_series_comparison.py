@@ -111,24 +111,115 @@ def test_every_row_of_a_visit_is_in_one_fold_and_every_fold_has_every_epoch(smal
         assert (f[:25].reshape(5, 5) == f[:25].reshape(5, 5)[:, :1]).all()
 
 
-def test_no_training_rows_own_history_reads_a_held_out_row(small_day):
-    rows, counts = small_day.rows, small_day.counts
-    folds = mc.day_folds(rows)
-    every = ms.OwnHistory(rows, counts)
+def _close_day(seed: int = 5) -> mr.DayRows:
+    """Two epochs of 15 visits of 0.4 s, 0.1 s apart (so each visit's
+    lead-in holds the last 25 rows of the visit before, whatever its fold),
+    three cells near 20 Hz, Poisson spikes on the rows and the lead-in bins."""
+    day = md.close_visits(
+        md.day_rows(seed, n_visits=15, visit_s=0.4, events_per_visit=2, n_cells=3),
+        0.1,
+    )
+    rng = np.random.default_rng(seed)
+    p = 20.0 * md.STEP
+    return dataclasses.replace(
+        day,
+        counts=rng.poisson(p, day.counts.shape).astype(np.uint16),
+        lead_in_counts=rng.poisson(p, day.lead_in_counts.shape).astype(np.uint16),
+    )
+
+
+#: The session baselines and the own history alone.
+_OWN = ms.MpfcModel("own", "question", "x", (ms.SESSION_KEY, ms.OWN_KEY), None)
+
+
+def _read_by_training(rows: pd.DataFrame, train: np.ndarray) -> np.ndarray:
+    """True on a row some training row's own history reads (a training row
+    of its epoch within 75 bins after it)."""
+    out = np.zeros(len(rows), dtype=bool)
+    for _, where in rows.groupby("epoch").groups.items():
+        where = np.asarray(where)
+        bins = rows.loc[where, "bin"].to_numpy()
+        later = np.sort(bins[train[where]])
+        after = np.searchsorted(later, bins, side="right")
+        nxt = later[np.minimum(after, later.size - 1)]
+        out[where] = (after < later.size) & (nxt - bins <= 75)
+    return out
+
+
+def test_a_rows_own_columns_are_the_days_in_every_fold():
+    """Test 4 of M22: the own columns of a fold's training rows (on the
+    training day, ``_training_day``) and of its held-out rows (``_HeldOut``)
+    are those of the whole day at those rows."""
+    day = _close_day()
+    prepared = ms.prepare_day(day)
+    whole = prepared.own_history()
+    folds = mc.day_folds(prepared.rows)
+    n_read = 0
     for k in range(sc.N_FOLDS):
         train = folds != k
-        alone = ms.OwnHistory(rows.loc[train].reset_index(drop=True), counts[train])
-        held = ms.OwnHistory(rows.loc[~train].reset_index(drop=True), counts[~train])
-        for b in range(counts.shape[1]):
-            # to rounding: the row length (the lags' step) is the median of
-            # the rows given
+        training = mc._training_day(prepared, train)
+        assert len(training.rows) == train.sum()
+        held = mc._HeldOut(prepared, training, ~train)
+        assert held.scored_rows.all()
+        n_read += int((_read_by_training(prepared.rows, train) & ~train).sum())
+        for b in range(3):
             np.testing.assert_allclose(
-                alone.columns(b), every.columns(b)[train], rtol=0, atol=1e-9
+                training.own_history().columns(b),
+                whole.columns(b)[train],
+                rtol=0,
+                atol=1e-12,
             )
             np.testing.assert_allclose(
-                held.columns(b), every.columns(b)[~train], rtol=0, atol=1e-9
+                held.own_columns(b), whole.columns(b)[~train], rtol=0, atol=1e-12
             )
-        assert np.abs(every.columns(0)).max() > 0.1
+    # held-out rows that training rows read (25 rows before each training
+    # visit that follows a held-out one)
+    assert n_read > 0
+
+
+def test_a_folds_training_fit_holds_out_the_outcome_not_the_spikes_before_it():
+    """Test 4 of M22, the stated rule: replacing the held-out rows' counts
+    that no training row's history reads changes the fold's scores, not its
+    training fit; a held-out spike within 150 ms before a training row
+    enters that row's own columns (only the outcome is held out; the spikes
+    before a row are an observed covariate, as a kernel's events are)."""
+    day = _close_day()
+    prepared = ms.prepare_day(day)
+    folds = mc.day_folds(prepared.rows)
+    train = folds != 0
+    read = _read_by_training(prepared.rows, train)
+    replace = ~train & ~read
+    counts = day.counts.copy()
+    counts[replace] = np.random.default_rng(99).poisson(0.2, counts[replace].shape)
+    other = dataclasses.replace(day, counts=counts)
+    fits = [
+        ms.fit_day(_OWN, mc._training_day(ms.prepare_day(d), train))
+        for d in (day, other)
+    ]
+    np.testing.assert_array_equal(fits[0].beta, fits[1].beta)
+    scores = [mc.heldout_scores(d, [_OWN], folds=[0]) for d in (day, other)]
+    assert not np.allclose(
+        scores[0]["log_likelihood"], scores[1]["log_likelihood"], rtol=0, atol=1e-6
+    )
+    # a spike on a held-out row read by a training row enters its columns
+    assert len(prepared.rows) == len(day.rows)
+    j = int(np.flatnonzero(~train & read)[-1])  # a held-out visit's last row
+    nxt = j + 1  # the first row of the training visit 0.1 s later
+    bins = prepared.rows["bin"].to_numpy()
+    assert train[nxt] and bins[nxt] - bins[j] == 51
+    counts = day.counts.copy()
+    counts[j, 0] += 1
+    moved = mc._training_day(
+        ms.prepare_day(dataclasses.replace(day, counts=counts)), train
+    ).own_history()
+    before = mc._training_day(prepared, train).own_history()
+    at = int(train[:nxt].sum())
+    np.testing.assert_allclose(
+        moved.columns(0)[at] - before.columns(0)[at],
+        before.G[50],
+        rtol=1e-9,
+        atol=1e-12,
+    )
 
 
 def _brute_force_crossings(rows, events, folds, start_column):
@@ -298,7 +389,13 @@ def _cell_in_one_fold(day: mr.DayRows, fold: int, epoch_only: str | None) -> mr.
             "n_spikes_day": counts.sum(axis=0),
         }
     )
-    return mr.DayRows(cells=cells, rows=day.rows, counts=counts, events=day.events)
+    return mr.DayRows(
+        cells=cells,
+        rows=day.rows,
+        counts=counts,
+        events=day.events,
+        **md.spikeless_lead_in(day.rows, counts.shape[1]),
+    )
 
 
 def test_a_cell_whose_training_fit_fails_in_a_fold_is_recorded_and_the_rest_scored(
@@ -361,12 +458,12 @@ def test_a_kernel_without_data_on_a_cells_training_rows_gives_that_cell_no_gain(
     events = dict(day.events)
     lo = events["E_lfp_only"]
     events["E_lfp_only"] = lo[lo["epoch"] == md.EPOCHS[1]].reset_index(drop=True)
-    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    day = dataclasses.replace(day, events=events)
     rates = np.random.default_rng(2).uniform(10, 30, 4)
     day = md.with_counts(day, lambda b: np.full(1, np.log(rates[b] * md.STEP)), 4, 9)
     counts = day.counts.copy()
     counts[day.rows["epoch"].to_numpy() == md.EPOCHS[1], 3] = 0
-    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=counts, events=events)
+    day = dataclasses.replace(day, counts=counts, events=events)
     comparison = [
         c for c in mc.COMPARISONS if c.name == "Q-lfp-only on B0 against Q-kinds on B0"
     ]
