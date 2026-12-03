@@ -397,6 +397,12 @@ def test_every_reading_row_has_a_truth_or_a_reason(run):
     assert population["truth"].notna().any()
     responses = _summary(run, "truth__responses")
     assert len(responses) == len(_summary(run, "responding_cells"))
+    # each cell's call survives the run's label column ``response``
+    for name in ("truth__responses", "responding_cells"):
+        table = pd.read_parquet(run / "summaries" / f"{name}.parquet")
+        assert set(table["call"]) <= set(mss.RESPONSES) | {""}
+        assert (table["call"] != "").any()
+        assert set(table["response"]) == {"simulated:every_effect:3"}
 
 
 def test_a_finished_piece_is_skipped(run):

@@ -769,7 +769,7 @@ def response_truth(
     Returns
     -------
     pd.DataFrame
-        One row per cell, model and curve: ``response`` and its
+        One row per cell, model and curve: ``call`` and its
         ``why_no_value``, the estimated peak (``peak_lag_s``, ``peak_sign``,
         ``peak_lag_low``, ``peak_lag_high``; NaN for a kernel difference),
         and the truth's ``responds``, ``true_peak_lag_s``, ``true_peak_sign``,
@@ -781,7 +781,7 @@ def response_truth(
         If a cell's curve has no row in the truth.
     """
     keys = ["animal", "session_date", "model", "term", mr.CELL]
-    left = responding[[*keys, "response", "why_no_value"]].assign(
+    left = responding[[*keys, "call", "why_no_value"]].assign(
         session_date=lambda t: t["session_date"].astype(str)
     )
     if peaks is not None and len(peaks):

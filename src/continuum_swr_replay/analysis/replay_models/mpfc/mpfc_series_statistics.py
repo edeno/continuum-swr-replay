@@ -388,14 +388,17 @@ def responding_cells(curves: pd.DataFrame) -> pd.DataFrame:
     -------
     pd.DataFrame
         One row per cell and curve: the day's key, ``cell_id``, the curve's
-        identity and labels, ``response`` (:data:`RESPONSES`: ``"above"``
+        identity and labels, ``call`` (:data:`RESPONSES`: ``"above"``
         when the band is above zero at some point and never below,
         ``"below"`` the reverse, ``"both"`` when it is above at one point and
         below at another, ``"none"`` when it holds zero everywhere; ``""``
         for a cell without a value at some point), ``band_level`` (the band's
         nominal level, ``regression.bands.BAND_LEVEL``) and ``why_no_value``.
         The rate at which this rule calls a cell with no response is not the
-        band's nominal level: it is measured in simulation.
+        band's nominal level: it is measured in simulation. The column is
+        ``call``, not ``response``: a stored table carries the run's label
+        ``response`` (the real or simulated response), which overwrote a
+        per-cell column of that name.
     """
     require_columns(
         curves,
@@ -411,16 +414,16 @@ def responding_cells(curves: pd.DataFrame) -> pd.DataFrame:
         reasons = cell["_reason"][cell["_reason"] != ""]
         if finite and reasons.empty:
             above, below = bool((low > 0).any()), bool((high < 0).any())
-            response = RESPONSES[int(above) + 2 * int(below)]
+            call = RESPONSES[int(above) + 2 * int(below)]
             why = ""
         else:
-            response = ""
+            call = ""
             first = cell.loc[cell["_reason"] != "", "why_no_value"]
             why = first.iloc[0] if len(first) else sf.no_value(sf.VALUE_NOT_FINITE)
         rows.append(
             {
                 **dict(zip(keys, name, strict=True)),
-                "response": response,
+                "call": call,
                 "band_level": BAND_LEVEL,
                 "why_no_value": why,
             }
@@ -478,22 +481,20 @@ def responding_share_by_day(responding: pd.DataFrame) -> pd.DataFrame:
     """
     require_columns(
         responding,
-        [*_DAY, mr.CELL, *sr.CURVE_IDENTITY_COLUMNS, "response", "why_no_value"],
+        [*_DAY, mr.CELL, *sr.CURVE_IDENTITY_COLUMNS, "call", "why_no_value"],
         "the responding cells",
     )
     identity = [*sr.CURVE_IDENTITY_COLUMNS, *_curve_labels(responding)]
     rows = []
     for name, day in responding.groupby([*identity, *_DAY], sort=False, dropna=False):
         named = dict(zip([*identity, *_DAY], name, strict=True)) | {"cells": "all"}
-        has = day["response"] != ""
+        has = day["call"] != ""
         reasons = [sf.no_value_reason(w) for w in day.loc[~has, "why_no_value"]]
         counts = _cell_counts(int(has.sum()), reasons)
         why = _no_cell_why(reasons) if not has.any() else ""
         levels = sorted(set(day["band_level"]))
         for estimand, classes in _SHARES.items():
-            share = (
-                day.loc[has, "response"].isin(classes).mean() if has.any() else np.nan
-            )
+            share = day.loc[has, "call"].isin(classes).mean() if has.any() else np.nan
             row = _value_row(named, estimand, share, counts, why)
             rows.append(row | {"band_level": levels[0] if len(levels) == 1 else np.nan})
     return pd.DataFrame(rows)
@@ -664,7 +665,7 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
         :func:`peak_times`.
     responding : pd.DataFrame
         :func:`responding_cells` of the same fits' kernel curves (its
-        ``response`` is joined on the day, cell, model, settings and term).
+        ``call`` is joined on the day, cell, model, settings and term).
 
     Returns
     -------
@@ -684,10 +685,10 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
     """
     keys = ["animal", "session_date", mr.CELL, "model", "settings", "term"]
     merged = peaks.merge(
-        responding[[*keys, "response"]], on=keys, how="left", validate="one_to_one"
+        responding[[*keys, "call"]], on=keys, how="left", validate="one_to_one"
     )
     has = np.isfinite(merged["peak_lag_s"].to_numpy(dtype=float))
-    if merged.loc[has, "response"].isna().any():
+    if merged.loc[has, "call"].isna().any():
         raise ValueError("a cell with a peak has no row in the responding cells")
     merged = merged.assign(_has=has)
     identity = [*sr.CURVE_IDENTITY_COLUMNS, *_curve_labels(merged)]
@@ -700,7 +701,7 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
             ("all", with_peak),
             (
                 "responding",
-                with_peak[with_peak["response"].isin(_SHARES["share_responding"])],
+                with_peak[with_peak["call"].isin(_SHARES["share_responding"])],
             ),
         ):
             counts = _cell_counts(len(chosen), reasons)

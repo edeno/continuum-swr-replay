@@ -169,8 +169,11 @@ def test_the_responding_share_splits_above_below_and_both():
         _cell("a", "d1", 4, None),
     ]
     per_cell = mss.responding_cells(_curves(cells))
-    response = per_cell.set_index(mr.CELL)["response"].to_dict()
-    assert response == {0: "above", 1: "below", 2: "both", 3: "none", 4: ""}
+    call = per_cell.set_index(mr.CELL)["call"].to_dict()
+    assert call == {0: "above", 1: "below", 2: "both", 3: "none", 4: ""}
+    # the per-cell call is not named ``response``: the run's label column of
+    # that name (``_rate_series_run.LABEL_COLUMNS``) overwrote it when stored
+    assert "response" not in per_cell
     assert per_cell.set_index(mr.CELL).loc[4, "why_no_value"] == NOT_KEPT
     shares = mss.responding_share_by_day(per_cell).set_index("estimand_id")
     assert shares.loc["share_responding", "estimate"] == pytest.approx(3 / 4)
@@ -340,7 +343,7 @@ def test_the_peaks_of_a_day_for_every_cell_and_for_the_responding_cells():
         ]
     )
     responding = peaks[["animal", "session_date", mr.CELL, "model", "settings", "term"]]
-    responding = responding.assign(response=["above", "none", "both", "below", ""])
+    responding = responding.assign(call=["above", "none", "both", "below", ""])
     by_day = mss.peak_times_by_day(peaks, responding)
     every = by_day[by_day["cells"] == "all"].set_index("estimand_id")
     assert every.loc["peak_lag_median", "estimate"] == pytest.approx(0.025)
@@ -459,7 +462,7 @@ def test_the_peaks_of_a_fit_read_its_kernel_curves(planted_fit):
     pd.testing.assert_frame_equal(peaks, again)
     # the day's readings run on the fit's tables
     responding = mss.responding_cells(curves)
-    assert (responding["response"] != "none").all()
+    assert (responding["call"] != "none").all()
     by_day = mss.peak_times_by_day(peaks, responding)
     assert set(by_day["cells"]) == {"all", "responding"}
     mean = mss.cell_curves_by_day(curves)
