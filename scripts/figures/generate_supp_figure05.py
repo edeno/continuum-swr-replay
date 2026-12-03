@@ -525,7 +525,8 @@ def read_summary_inputs(
 def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel b: each kind's stacked class rates on rewarded visits, one y
     axis from 0, each band of the SWR cell named at its last point, in the
-    order of the stack, in the empty cell to its right."""
+    order of the stack, in the empty cell to its right (in the text's color:
+    the names are both kinds' bands)."""
     cells = [axes["rates_no_swr"], axes["rates_swr"]]
     for ax, kind in zip(cells, KINDS, strict=True):
         means = draw_stacked_rates(
@@ -542,7 +543,7 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
         cells[1],
         [
             (means.index[-1], middles[c], CLASS_LABELS[c].replace("\n", " "),
-             KINDS["SWR"])
+             plt.rcParams["text.color"])
             for c in STACKED_CLASSES
         ],
     )  # fmt: skip
