@@ -1328,11 +1328,6 @@ def content_checks(
     -------
     ContentChecks
     """
-    frames = {
-        record.unit_key: _unit_frame(fit, cohort, record)
-        for record in fit.records
-        if record.kept
-    }
     terms = set(fit.spec.terms)
     units = []
     tables: dict[str, list] = {name: [] for name in CHECK_TABLES[1:]}
@@ -1347,13 +1342,13 @@ def content_checks(
             "n_events_without_fitted_rows": np.nan,
             "why_no_check": "",
         }
-        if record.unit_key not in frames:
+        if not record.kept:
             row["why_no_check"] = (
                 f"fit not kept: status {record.status!r}, no_fit {record.no_fit!r}"
             )
             units.append(row | dict.fromkeys(_SUMMARY_KEYS, np.nan))
             continue
-        rows, skipped = frames[record.unit_key]
+        rows, skipped = _unit_frame(fit, cohort, record)
         row |= skipped
         if rows.empty:
             row["why_no_check"] = _NO_FITTED_ROWS
