@@ -877,3 +877,49 @@ def test_an_inactive_column_in_a_penalty_block_is_refused():
             n_own=N_OWN,
             inactive=inactive,
         )
+
+
+def test_without_a_response_chunk_the_largest_that_fits_the_device_is_taken(
+    monkeypatch,
+):
+    """No ``response_chunk``: every response on a device that reports no
+    limit, else the largest power of two whose working peak leaves the kept
+    chunks' default share and the margin free (a day of 166 cells by a
+    million rows was refused whole before this). No ``row_chunk``: the rows'
+    bucket, at most ``ROW_CHUNK`` rows."""
+    X, Y, offset, blocks, Z = _day(27, n_rows=1100, n_responses=12)
+
+    @in_float64
+    def prepared(limit, response_chunk=None, row_chunk=256):
+        monkeypatch.setattr(responses, "device_limit", lambda: limit)
+        return responses._Responses(
+            Poisson(),
+            X,
+            Y,
+            offset,
+            blocks,
+            _own(Z),
+            N_OWN,
+            response_chunk,
+            row_chunk,
+            True,
+        )
+
+    on_cpu = prepared(None)
+    assert on_cpu.chunk == 12
+    limit = on_cpu.working_bytes(7) / (
+        1.0 - responses.KEEP_DEVICE_MARGIN - responses.KEEP_DEVICE_SHARE
+    )
+    tight = prepared(1.0001 * limit)
+    assert tight.chunk == 4  # 7 fit: the power of two below
+    assert tight.keep.device_bytes == pytest.approx(
+        responses.KEEP_DEVICE_SHARE * 1.0001 * limit
+    )
+    assert prepared(1000.0 * limit).chunk == 12
+    # a chunk the caller names is taken as it is, and refused when too large
+    with pytest.raises(ValueError, match="fits"):
+        prepared(0.5 * on_cpu.working_bytes(12), response_chunk=12)
+
+    assert prepared(None, row_chunk=None).rows == 2048
+    monkeypatch.setattr(responses, "ROW_CHUNK", 512)
+    assert prepared(None, row_chunk=None).rows == 512

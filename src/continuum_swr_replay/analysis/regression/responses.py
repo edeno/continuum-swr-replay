@@ -54,8 +54,11 @@ response's row weights). ``K`` is the chunks kept on the device beside the
 one fitted, ``8 n (q + 1)`` bytes per response, at most
 ``KeptChunks.device_bytes``: by default a quarter of the device's limit, and
 no more than the limit leaves beside the bracket less a tenth of it. A call
-whose bracket alone exceeds nine tenths of the device's limit is refused
-before its first allocation, naming the largest ``response_chunk`` that fits.
+that names no ``response_chunk`` takes the largest power of two whose bracket
+leaves that quarter and that tenth free; a call whose bracket alone exceeds
+nine tenths of the device's limit (a ``response_chunk`` the caller named, or
+one response too many) is refused before its first allocation, naming the
+largest ``response_chunk`` that fits.
 The bracket is a bound: the measured peaks are in
 ``docs/design/regression_fitter.md``. The host holds ``Y`` as the caller
 gives it, ``X`` (and, for REML, ``X`` in the penalties' eigenbasis), the
@@ -161,6 +164,10 @@ KEEP_DEVICE_BYTES_UNREPORTED = 4e9
 KEEP_DEVICE_MARGIN = 0.1
 #: The bytes of chunks kept on the host by default, beyond the device's share.
 KEEP_HOST_BYTES = 16e9
+#: The most rows summed at once when the caller gives no ``row_chunk``: the
+#: working peak grows with ``c r P`` (the module docstring), and one chunk of
+#: a million rows leaves room for a few responses only.
+ROW_CHUNK = 16384
 
 
 @dataclass(frozen=True)
@@ -1016,7 +1023,9 @@ class _Responses:
         if row_chunk is not None and row_chunk < 1:
             raise ValueError(f"row_chunk {row_chunk} is below 1")
         self.chunk = max(1, min(response_chunk or B, B))
-        self.rows = row_chunk or bucket_size(n, ROW_BUCKET, SMALLEST_ROW_BUCKET)
+        self.rows = row_chunk or min(
+            ROW_CHUNK, bucket_size(n, ROW_BUCKET, SMALLEST_ROW_BUCKET)
+        )
         self.n_pad = -(-n // self.rows) * self.rows
         if rotate:
             self.basis = [block.in_eigenbasis for block in blocks]
@@ -1041,6 +1050,12 @@ class _Responses:
         self.checks: dict[int, _Check] = {}
         self.responses_checked: set[int] = set()
         limit = device_limit()
+        if response_chunk is None and limit is not None:
+            fits = self.largest_chunk(limit, KEEP_DEVICE_SHARE)
+            if fits < B:
+                # a power of two, as the chunks of a search that ends one
+                # response at a time are (``per_response._active_chunks``)
+                self.chunk = max(1, 1 << (max(fits, 1).bit_length() - 1))
         working = self.working_bytes()
         if limit is not None and working > (1.0 - KEEP_DEVICE_MARGIN) * limit:
             raise ValueError(
@@ -1081,10 +1096,11 @@ class _Responses:
             + c * m * m * P * P
         )
 
-    def largest_chunk(self, limit: float) -> int:
+    def largest_chunk(self, limit: float, kept_share: float = 0.0) -> int:
         """The most responses at a time whose working peak fits
-        ``1 - KEEP_DEVICE_MARGIN`` of ``limit`` bytes (0 if none does)."""
-        room = (1.0 - KEEP_DEVICE_MARGIN) * limit
+        ``1 - KEEP_DEVICE_MARGIN - kept_share`` of ``limit`` bytes (0 if none
+        does)."""
+        room = (1.0 - KEEP_DEVICE_MARGIN - kept_share) * limit
         per_response = self.working_bytes(1) - self.working_bytes(0)
         return max(0, int((room - self.working_bytes(0)) // per_response))
 
@@ -1510,12 +1526,17 @@ def fit_responses(
     beta0 : np.ndarray or None, shape (B, P)
         Starts; zeros when None.
     response_chunk : int or None
-        Responses fitted as one batch; every response when None. The last
-        chunk is filled to this size with copies of its first response.
+        Responses fitted as one batch. When None: every response on a device
+        that reports no memory limit (a CPU); else the largest power of two
+        whose working peak leaves ``KEEP_DEVICE_SHARE`` (the kept chunks) and
+        ``KEEP_DEVICE_MARGIN`` of the limit free, or every response when all
+        fit. The last chunk is filled to this size with copies of its first
+        response.
     row_chunk : int or None
         Rows summed at once; when None, the row bucket of the rows
-        (``padding.bucket_size``), one chunk. The rows are padded to a
-        multiple of it. The memory on the device is in the module docstring.
+        (``padding.bucket_size``), at most :data:`ROW_CHUNK`. The rows are
+        padded to a multiple of it. The memory on the device is in the
+        module docstring.
     keep : KeptChunks or None
         Where the chunks of responses are kept between fits (the defaults
         when None).
