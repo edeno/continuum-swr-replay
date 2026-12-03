@@ -1100,36 +1100,68 @@ seven programs for a search with the interleaved iteration, four for the nested 
 
 ### Each response's own log penalties
 
-`select_response_penalties(..., choice="per_response")` (the default stays
-`choice="pooled"`; `fit_day` is not changed) gives every response its own vector of log
-penalties, chosen by its own Laplace REML score alone (`per_response.py`), with
-`search="nested"` or `"interleaved"`:
+`select_response_penalties(..., choice="per_response")` (the default of
+`select_response_penalties` stays `choice="pooled"`; the mPFC series' `fit_day` uses the
+per-response choice by default) gives every response its own vector of log penalties,
+chosen by its own Laplace REML score alone (`per_response.py`), with `search="nested"` or
+`"interleaved"`:
 
-1. The start is one vector for every response, one per response (shape `(B, m)`), or,
-   without a start, mgcv's starting values computed for each response alone; held
-   blocks are held for every response. Each response is fitted there; one without a
+1. The start is one vector for every response, one per response (shape `(B, m)`; a NaN
+   entry is that response's mgcv starting value for the block, so a model can start each
+   response from its parent's values for the blocks they share), or, without a start,
+   mgcv's starting values computed for each response alone; held blocks are held for
+   every response. Each response is fitted there; one without a
    finite maximum is set aside and fitted there (it enters no other response's choice).
 2. With `search="interleaved"`, each response runs the interleaved iteration on its own:
    its own working-model step (the small-matrix kernel `vmap`-ed over the responses,
    nothing summed), its own step halving and its own convergence test. Each iteration is
-   one pass over the rows for every chunk; a response that has stopped is frozen (its
-   coefficients proposed as they are, its outputs discarded).
+   one pass over the rows for the responses still iterating: a response that has stopped
+   is left out of the following passes. Each response's coefficients, proposals and the
+   information and score at its coefficients stay on the device between the pass and the
+   small-matrix kernel; the step (eigenvalues made positive and floored, the cap) is one
+   compiled function over the responses.
 3. The exact search: each response runs `reml._search`'s rules (the same curvature,
    eigenvalue floor, halvings, last step, probes along negative curvature and stopping
    rule) on its own score, the responses side by side. Every round is one batched
    evaluation (each response's Newton fit at its own penalty, then its own score,
    gradient and Hessian: one pass per chunk for the fits' iterations and two for the
    derivatives); each response then accepts, halves or ends. A response whose search has
-   ended is frozen: its log penalties, coefficients and outputs do not change afterward;
-   it is still fitted in the pass with its chunk (the simple version: its outputs there
-   are discarded). A search stops not converged after `REML_MAX_STEPS` accepted steps,
+   ended is left out of the following rounds (the responses still searching are cut into
+   chunks again, the chunk size a power of two below the call's so that few shapes
+   compile); its log penalties, coefficients and outputs are final. The state of every
+   search is a set of arrays over the responses (log penalties, score, gradient, Hessian,
+   edf of each block, step, halvings, probe, a mode code, a failure code), and a round's
+   control (acceptance, halving, freeze, the next Newton step or probe and the candidate)
+   is one compiled function `vmap`-ed over them (`per_response._control`, float64); a
+   round brings to the host the scores, gradients, Hessians and edf per block (small),
+   not the covariance, which is made once from the final fits (`_final_scores`). A block
+   whose curve has shrunk to its null space (its edf within `NULL_SPACE_EDF_TOL` of the
+   null space's dimension, 0 for a kernel held at zero at both ends) while the score still
+   falls toward the upper bound moves to the upper bound in one step instead of walking
+   there by Newton steps on a flat score; a move that raises the score holds the block
+   where it is (`PerResponseFit.parked`). A search stops not converged after `REML_MAX_STEPS` accepted steps,
    when no halving lowers its score, or after `MAX_ROUNDS = 400` rounds; its reason is
    recorded and no other response is affected. After an interleaved iteration that did
    not converge, the response's search starts at its reference with no warm start.
 
 The result (`PerResponseFit`) has per response the log penalties, score, gradient,
 `at_boundary` and `in_null_space` per block, whether its search converged and why not,
-its evaluations and steps, and the iteration's stop and iterations per response.
+its evaluations and steps, the blocks parked, and the iteration's stop and iterations
+per response; and the response fits made by the search's rounds (`n_response_fits`) and
+the responses in the iteration's passes (`n_response_passes`), the work. Each response
+fitted at its own given log penalties: `per_response.fit_each_response`.
+
+Why not stop the flat block where it is. Stopping the search for that block at the first
+point where its edf is within `NULL_SPACE_EDF_TOL` of its null space, as mgcv's `newton`
+drops a converged direction, leaves the readings measurably off the limit: on the flat
+response of `test_per_response._different_day` (a smooth with a straight-line null
+space) the first such point is at log penalty 11.25, edf 1.0099, where the coefficients
+differ from those at the bound by up to 0.072 of their standard errors and the curve by
+0.009 (edf within 1e-3: 0.006 and 7e-4; within 1e-5: 5e-5 and 7e-6;
+`.claude/research/2026-12-02-mpfc-series/percell/plateau_probe.py`, a scratch script).
+Moving to the bound gives the walk's readings (within 6e-6 of the standard errors on the
+reference cases; the walk itself can stop short of the bound, 18.6 to 20, where the score
+left is below its tolerance) without the walk's evaluations.
 
 **Checks** (`tests/analysis/regression/test_per_response.py`): each response's choice
 equals `reml.select_penalties` on that response alone (log penalties within 1e-6 off
@@ -1137,13 +1169,18 @@ the null space, the same null-space state, coefficients within 1e-6 of the large
 both searches, with and without an own block, for a masked response (against its
 reduced rows and active columns), and for three responses that differ strongly (a clear
 curve, no effect, a low count); a set-aside response changes no other number (bitwise);
+a response left out of the passes once its search ended gives the numbers of the search
+that keeps it in the pass (log penalties within 1e-9, coefficients within 1e-10 of the
+largest, the same evaluations) with fewer response fits; the flat block moved to its
+limit gives the walk's coefficients and curve within 1e-4 of their standard errors with
+fewer evaluations; a NaN start entry is the response's mgcv start;
+`fit_each_response` is `fit_responses` of each response alone at its log penalties;
 chunks of 2 against one chunk, and a response fitted alone against the same response in
 a batch, agree within 1e-9 in the log penalties and 1e-10 of the largest coefficient,
 with the same evaluations; one response's interleaved answer alone (refitted at its log
 penalties) equals `bam`'s as above. The mPFC mgcv fixture of each cell's own REML choice
-(`compare_mpfc_series_to_mgcv.py`, check 2) is not compared directly: it needs `fit_day`'s
-inputs (its held blocks, inactive epochs and own history), which `fit_day` does not pass
-to the per-response choice yet.
+(`compare_mpfc_series_to_mgcv.py`, check 2) is compared through `fit_day`'s per-cell
+choice on the whole day (`test_mpfc_mgcv.py`).
 
 **Cost** (timings, not results; synthetic data; CPU as above, warm runs). Rounds are the
 batched evaluations of the exact search until the last response ended; "median" the
@@ -1160,11 +1197,30 @@ already frozen (they are still in the pass).
 | a response set aside | 129, 27, 9.5, 0.46 | 9, 77, 15, 3, 0.26 | 0.65 / 0.80, 0.52 / 0.67 |
 | inactive rows and columns | 198, 25, 10, 0.61 | 9, 31, 3, 3, 0.11 | 0.60 / 0, 0.46 / 0 |
 
-The slow tail is the responses with a curve shrunk to its null space: their score is flat
-toward the upper bound and their search walks there in steps; the median response needs 3
+The slow tail was the responses with a curve shrunk to its null space: their score is flat
+toward the upper bound and their search walked there in steps; the median response needs 3
 exact evaluations after its interleaved iteration (6 to 15 without it). Per round every
-response is in the pass, so up to 80 % of the work is on frozen responses; dropping them
-from their chunk is the next saving.
+response was in the pass, so up to 80 % of the work was on frozen responses.
+
+Both are removed (a finished response leaves the passes; a flat block moves to its limit at
+once). The same cases before and after, counted on the CPU (the work: response passes, a
+response's Newton iteration, interleaved pass or design check one, an exact evaluation's
+derivatives two, the copies that fill a chunk included; the exact evaluations summed over
+the responses; rounds; `bench_each.py` in `.claude/research/2026-12-02-mpfc-series/percell/`,
+a scratch script). The numbers are the same within 2.5e-8 in the log penalties off the null
+space and 6e-6 of the standard errors in the coefficients, with the same null-space states.
+
+| case | nested: response passes, evaluations | interleaved: response passes, evaluations, rounds |
+|---|---|---|
+| two smooths, own block, 7 responses | 1,437 -> 922, 119 -> 107 | 765 -> 284, 33 -> 22, 15 -> 4 |
+| two smooths, 7 responses | 450 -> 418, 43 -> 43 | 264 -> 261, 21 -> 21, 3 -> 3 |
+| four blocks, 20 responses | 4,640 -> 2,393, 234 -> 222 | 2,040 -> 826, 77 -> 67, 14 -> 5 |
+| one held, from a start | 969 -> 584, 61 -> 61 | 273 -> 270, 21 -> 21, 3 -> 3 |
+| a response set aside | 1,102 -> 611, 77 -> 65 | 640 -> 298, 30 -> 19, 15 -> 4 |
+| inactive rows and columns | 990 -> 580, 67 -> 67 | 155 -> 151, 15 -> 15, 3 -> 3 |
+
+The nested search's rounds do not change (24, 7, 28, 18, 27, 25): its slowest responses walk
+no plateau; its work does, because finished responses leave the passes.
 
 The per-response choice has not been timed at size (b) on a GPU yet.
 

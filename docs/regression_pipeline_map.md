@@ -614,7 +614,7 @@ Rows padded to a few bucket sizes, so that a jitted kernel compiles once per buc
 
 Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.responses.select_response_penalties` with ``choice="per_response"``).
 
-`PerResponseInterleaved`, `PerResponseFit`, `select_per_response`
+`PerResponseInterleaved`, `PerResponseFit`, `select_per_response`, `fit_each_response`
 
 ### `src/continuum_swr_replay/analysis/regression/pspline.py`
 
@@ -1560,7 +1560,7 @@ Assess the stored fits of an mPFC series run: the held-out comparison and the go
 
 Fit the models of the mPFC series, and store the fits.
 
-`plan_parser`, `planned_days`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`, `main`
+`plan_parser`, `planned_days`, `search_settings`, `fit_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`, `main`
 
 ### `scripts/replay_models/mpfc/read_mpfc_series.py`
 
@@ -1728,7 +1728,7 @@ The rows, the cells and the event sets of the mPFC series, for one recording day
 
 The mPFC series: one Poisson model per cell and recording day, one model for each question.
 
-`kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_at`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+`kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_at`, `DaySearch`, `DayFit`, `fit_day`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_checks.py`
 
@@ -1758,7 +1758,7 @@ A simulated response for the mPFC series: each cell's spikes drawn on the real r
 
 The readings of the mPFC series over cells, recording days and animals.
 
-`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `cell_values_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
 
