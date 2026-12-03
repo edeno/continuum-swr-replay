@@ -235,7 +235,9 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
         ``series_form.STATES``) and one column per class
         (:data:`ARM_CLASSES`), the event's summed share on its arms, NaN for
         a class with no arm for the event (the shares of its classes sum to
-        one).
+        one), and ``arms_<class>``, the number of the event's arms in the
+        class (0 for a class with no arm: the current and the previous arm
+        1, the arms of wells in the other patches 3 or 4).
 
     Raises
     ------
@@ -273,11 +275,16 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
     klass = np.array(
         [lookup[e][int(a)] for e, a in zip(rows[cs.UNIT], rows[cs.ARM], strict=True)]
     )
+    by_class = pd.DataFrame({cs.UNIT: rows[cs.UNIT].to_numpy(), "class": klass})
     shares = (
-        pd.DataFrame({cs.UNIT: rows[cs.UNIT].to_numpy(), "class": klass})
-        .assign(share=rows[cs.RESPONSE].to_numpy(dtype=float))
+        by_class.assign(share=rows[cs.RESPONSE].to_numpy(dtype=float))
         .pivot_table(index=cs.UNIT, columns="class", values="share", aggfunc="sum")
         .reindex(index=events, columns=list(ARM_CLASSES))
+    )
+    arms = (
+        pd.crosstab(by_class[cs.UNIT], by_class["class"])
+        .reindex(index=events, columns=list(ARM_CLASSES), fill_value=0)
+        .add_prefix("arms_")
     )
     out = pd.DataFrame(
         {
@@ -291,7 +298,9 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
             "state": sf.state_index(current),
         }
     )
-    return pd.concat([out, shares.reset_index(drop=True)], axis=1)
+    return pd.concat(
+        [out, shares.reset_index(drop=True), arms.reset_index(drop=True)], axis=1
+    )
 
 
 def share_cells(
@@ -353,7 +362,13 @@ def observed_shares(
         ``cell_end_s``, ``events``, ``visits`` (each session's visits apart),
         for each class ``share_<class>`` (the mean over the cell's events
         that have the class; NaN with fewer than ``min_events`` of them or
-        fewer than ``min_events`` events in the cell), ``events_with_<class>``
+        fewer than ``min_events`` events in the cell),
+        ``share_per_arm_<class>`` (the same mean of each event's share on the
+        class divided by its arms in the class, ``arms_<class>`` of
+        :func:`event_class_shares`: the share per arm, against the even
+        share 1/9 of the nine arms), ``arms_<class>`` (the mean of those
+        arms over the same events; NaN where the share is),
+        ``events_with_<class>``
         and ``events_without_<class>``, ``why_no_value`` (about the cell's
         events; empty with enough) and ``events_without_clock``: the events
         of the animal, kind and state whose clock has no value (NaN), in no
@@ -397,6 +412,14 @@ def observed_shares(
                 enough = n >= min_events
                 has = cell[list(ARM_CLASSES)].notna().sum()
                 means = cell[list(ARM_CLASSES)].mean()
+                # each event's arms in a class it has (NaN where it has none)
+                arms = cell[[f"arms_{c}" for c in ARM_CLASSES]].set_axis(
+                    list(ARM_CLASSES), axis=1
+                )
+                arms = arms.where(cell[list(ARM_CLASSES)].notna())
+                per_arm = (cell[list(ARM_CLASSES)] / arms).mean()
+                arms = arms.mean()
+                kept = {c: enough and has[c] >= min_events for c in ARM_CLASSES}
                 out.append(
                     {
                         "animal": animal,
@@ -410,12 +433,20 @@ def observed_shares(
                         "events": n,
                         "visits": int(cell["visit_key"].nunique()),
                         **{
-                            column: float(means[c])
-                            if enough and has[c] >= min_events
-                            else np.nan
+                            column: float(means[c]) if kept[c] else np.nan
                             for column, c in zip(
                                 share_columns, ARM_CLASSES, strict=True
                             )
+                        },
+                        **{
+                            f"share_per_arm_{c}": float(per_arm[c])
+                            if kept[c]
+                            else np.nan
+                            for c in ARM_CLASSES
+                        },
+                        **{
+                            f"arms_{c}": float(arms[c]) if kept[c] else np.nan
+                            for c in ARM_CLASSES
                         },
                         **{f"events_with_{c}": int(has[c]) for c in ARM_CLASSES},
                         **{f"events_without_{c}": n - int(has[c]) for c in ARM_CLASSES},
@@ -444,7 +475,9 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
         One row per kind, state and cell: ``kind``, ``state``, ``axis``,
         ``cell``, ``point``, ``cell_start_s``, ``cell_end_s``, for each class
         ``share_<class>``, ``share_<class>_low``, ``share_<class>_high`` (NaN
-        where no animal has a value), ``n_animals_with_value_<class>``,
+        where no animal has a value), the same of ``share_per_arm_<class>``,
+        ``arms_<class>`` (the mean of the animals' means),
+        ``n_animals_with_value_<class>``,
         ``n_animals`` and ``n_animals_with_value`` (the animals with enough
         events in the cell), ``n_animals_without_value``,
         ``animals_without_value`` (comma-separated; about the cell's events),
@@ -471,6 +504,11 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
             entry[f"{column}_low"] = summary["low"]
             entry[f"{column}_high"] = summary["high"]
             entry[f"n_animals_with_value_{c}"] = int(rows[column].notna().sum())
+            per_arm = animal_mean_interval(rows[f"share_per_arm_{c}"])
+            entry[f"share_per_arm_{c}"] = per_arm["estimate"]
+            entry[f"share_per_arm_{c}_low"] = per_arm["low"]
+            entry[f"share_per_arm_{c}_high"] = per_arm["high"]
+            entry[f"arms_{c}"] = rows[f"arms_{c}"].mean()
         entry.update(
             n_animals=len(animals) - len(without),
             n_animals_with_value=len(animals) - len(without),
