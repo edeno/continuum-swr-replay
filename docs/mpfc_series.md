@@ -40,7 +40,9 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 - A kernel `s(lag, by = E_x)`: a row's term is the sum of a curve over the events of the set whose start is
   within 250 ms of the row's center, at the lag from the event's start. The curve is a cubic P-spline with
   knots every 25 ms over -250 to 250 ms, held at zero at both ends, with a second-difference penalty, one
-  penalty block per kernel; with both ends held, every shape of a kernel is penalized. The curve at a lag
+  penalty block per kernel; with both ends held, every shape of a kernel is penalized. The knots are 25 ms
+  apart because with the 50 ms spacing of the earlier peri-event design a simulated response 15 to 40 ms wide
+  was read about 40 % too small at its peak; the penalty, chosen by REML, does the smoothing. The curve at a lag
   is the log rate ratio of a row with one event of the set at that lag against a row with none within
   250 ms; two events add. `E_swr@lfp` places each `E_swr` event at its matched ripple's start. Which rows
   an event reaches is one function, `mpfc_series.kernel_pairs`: the design, the simulation's planted truth,
@@ -110,7 +112,8 @@ table are on the full base B6.
 
 The variants that are fitted beside the table (`mpfc_series.VARIANTS`, made by `on_base`): every question
 model and the joint model on the session base, named `<model> on B0` (B0's terms and the terms the model adds
-to B6), and `Q-kinds on B5` (the visit terms without the own history).
+to B6), and `Q-kinds on B5` (the visit terms without the own history). Every model that is fitted, the table's
+and the variants, is in `mpfc_series.ALL_MODELS`.
 
 ## The code
 

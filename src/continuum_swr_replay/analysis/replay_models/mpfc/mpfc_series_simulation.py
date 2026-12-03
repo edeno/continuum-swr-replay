@@ -761,14 +761,20 @@ def poisson_quantile(
     ``0 .. max_count - 1`` whose CDF is below ``u`` (the count, capped at
     ``max_count``). Broadcasts; integer counts."""
     u, mu = np.broadcast_arrays(np.asarray(u, dtype=float), np.asarray(mu, dtype=float))
-    p = np.exp(-mu)
-    cdf = p.copy()
-    out = np.zeros(u.shape, dtype=np.int64)
+    return _quantile_count(u, mu, max_count, np).astype(np.int64)
+
+
+def _quantile_count(u, mu, max_count: int, xp):
+    """:func:`poisson_quantile`'s count with the array module ``xp`` (NumPy,
+    or ``jax.numpy`` inside the forward draw), as floats of ``mu``'s type."""
+    p = xp.exp(-mu)
+    cdf = p
+    y = xp.zeros_like(mu)
     for k in range(max_count):
-        out += u > cdf
+        y = y + (u > cdf)
         p = p * mu / (k + 1)
         cdf = cdf + p
-    return out
+    return y
 
 
 def own_history_lags(rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
@@ -804,13 +810,7 @@ def _scan(buffer, eta, u, new, history, *, n_hard, bernoulli, max_count, keep_hi
         if bernoulli:
             y = (uu > jnp.exp(-mu)).astype(jnp.float64)
         else:
-            p = jnp.exp(-mu)
-            cdf = p
-            y = jnp.zeros_like(mu)
-            for k in range(max_count):
-                y = y + (uu > cdf)
-                p = p * mu / (k + 1)
-                cdf = cdf + p
+            y = _quantile_count(uu, mu, max_count, jnp)
         buf = jnp.concatenate([y[None], buf[:-1]], axis=0)
         return buf, ((y, hist) if keep_history else y)
 

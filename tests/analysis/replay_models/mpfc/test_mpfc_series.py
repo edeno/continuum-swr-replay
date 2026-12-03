@@ -72,6 +72,14 @@ def test_a_variant_differs_from_its_model_only_in_the_base(name):
     assert set(variant.terms) & full == set(ms.MODELS[base].terms)
 
 
+def test_every_fitted_model_is_in_one_table():
+    assert list(ms.ALL_MODELS) == [*ms.MODELS, *ms.VARIANTS]
+    for name, spec in ms.ALL_MODELS.items():
+        assert ms.model_of(name) is spec
+    with pytest.raises(ValueError, match="model must be one of"):
+        ms.model_of("Q-kinds on B4")
+
+
 # --- The design of a day -------------------------------------------------------------
 
 

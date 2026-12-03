@@ -31,6 +31,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import pickle
+import re
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -72,14 +73,6 @@ __all__ = [
 #: The format of a stored day fit (:func:`save_day_fit`): each cell's own log
 #: penalties (``DayFit.rho`` of shape ``(n_cells, n_blocks)``) and its search.
 FIT_FORMAT = "mpfc_day_fit_2"
-
-#: Stored fits of an earlier format, refused with the reason.
-_OLD_FORMATS = {
-    "mpfc_day_fit_1": (
-        "one vector of log penalties for the day (the pooled form, before each "
-        "cell chose its own smoothness); fit the day again"
-    ),
-}
 
 #: The per-cell curve tables of a fit (:func:`reading_tables`).
 CURVE_TABLES: tuple[str, ...] = (
@@ -264,17 +257,11 @@ def load_day_fit(path: Path) -> ms.DayFit:
     Raises
     ------
     ValueError
-        If the file is not a stored fit of :data:`FIT_FORMAT` (a fit of an
-        earlier format is refused with the reason), or its model's terms are
-        not the model's in the code now.
+        If the file is not a stored fit of :data:`FIT_FORMAT`, or its model's
+        terms are not the model's in the code now.
     """
     with open(path, "rb") as handle:
         header = pickle.load(handle)
-        if isinstance(header, dict) and header.get("format") in _OLD_FORMATS:
-            raise ValueError(
-                f"{path} is a stored day fit of format {header['format']}: "
-                f"{_OLD_FORMATS[header['format']]}"
-            )
         if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
             raise ValueError(f"{path} is not a stored day fit of format {FIT_FORMAT}")
         now = list(ms.model_of(header["model"]).terms)
@@ -427,7 +414,9 @@ def reading_tables(
 
 
 def _safe(text: str) -> str:
-    return "".join(c if c.isalnum() or c in "._-" else "_" for c in text)
+    """The text with every character but an ASCII letter, digit, ``.``,
+    ``_`` and ``-`` replaced by ``_`` (the run scripts' file-name rule)."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", text)
 
 
 def summary_tables(

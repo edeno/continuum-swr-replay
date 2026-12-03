@@ -102,6 +102,7 @@ other cells.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -163,6 +164,7 @@ from ..series_readings import settings_id
 from . import mpfc_rows as mr
 
 __all__ = [
+    "ALL_MODELS",
     "BASE",
     "DayDesign",
     "DayFit",
@@ -223,10 +225,9 @@ KIND = "mPFC cell"
 #: (``mpfc_rows.KERNEL_HALF_WIDTH_S``, the rows' margin from excluded time).
 KERNEL_HALF_WIDTH_S = mr.KERNEL_HALF_WIDTH_S
 #: The kernel's knot spacing (s): 20 intervals over the lags, 23 cubic basis
-#: functions, 21 coefficients after the two ends are held at zero. With the
-#: 50 ms spacing of the earlier peri-event design a simulated response 15 to
-#: 40 ms wide was read about 40 % too small at its peak; the penalty, chosen
-#: by REML, does the smoothing.
+#: functions, 21 coefficients after the two ends are held at zero; the
+#: penalty, chosen by REML, does the smoothing (the reason for the spacing:
+#: ``docs/mpfc_series.md``, "The form").
 KERNEL_KNOT_SPACING_S = 0.025
 #: The kernel's grid (s): every 10 ms from -240 to 240 ms. The ends, where
 #: every kernel is zero by construction (no standard error), are not on it.
@@ -668,8 +669,12 @@ VARIANTS: dict[str, MpfcModel] = {
 }
 
 
+#: Every model that is fitted, by name: :data:`MODELS`, then :data:`VARIANTS`.
+ALL_MODELS: dict[str, MpfcModel] = {**MODELS, **VARIANTS}
+
+
 def model_of(model: str | MpfcModel) -> MpfcModel:
-    """A model of :data:`MODELS` or :data:`VARIANTS` by name, or given whole.
+    """A model of :data:`ALL_MODELS` by name, or given whole.
 
     Raises
     ------
@@ -678,10 +683,9 @@ def model_of(model: str | MpfcModel) -> MpfcModel:
     """
     if isinstance(model, MpfcModel):
         return model
-    table = {**MODELS, **VARIANTS}
-    if model not in table:
-        raise ValueError(f"model must be one of {list(table)}: {model!r}")
-    return table[model]
+    if model not in ALL_MODELS:
+        raise ValueError(f"model must be one of {list(ALL_MODELS)}: {model!r}")
+    return ALL_MODELS[model]
 
 
 def model_terms(model: str | MpfcModel, settings: sf.VisitRateSettings) -> list[object]:
@@ -1080,8 +1084,6 @@ class PreparedDay:
         ``log`` of each row's length (s).
     rows_dropped : dict of str to int
         A baseline copy that failed the support rule -> its epoch's rows.
-    support_dropped : dict of str to dict
-        Its support entry.
     settings : VisitRateSettings
     cache : DesignCache
         The shared terms' pieces, reused by every model of the day.
@@ -1106,7 +1108,6 @@ class PreparedDay:
     unit: np.ndarray
     offset: np.ndarray
     rows_dropped: dict[str, int]
-    support_dropped: dict[str, dict]
     settings: sf.VisitRateSettings
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
@@ -1190,13 +1191,12 @@ def prepare_day(
     built = design.build(rows, session=session)
     support = design_support(design, built.X, built.level_rows, unit)
     drop = np.zeros(len(rows), dtype=bool)
-    rows_dropped, support_dropped = {}, {}
+    rows_dropped = {}
     for name, entry in support.items():
         if not entry.passes:
             term = design.by_name[name]
             where = built.level_rows[term.level]
             rows_dropped[name] = int(where.sum())
-            support_dropped[name] = entry.record()
             drop |= where
     if drop.all():
         raise ValueError(f"no row of {'/'.join(key)} is left after the support rule")
@@ -1218,7 +1218,6 @@ def prepare_day(
         unit=unit,
         offset=offset,
         rows_dropped=rows_dropped,
-        support_dropped=support_dropped,
         settings=settings,
         weight_means=dict(weight_means or {}),
     )
@@ -1689,10 +1688,6 @@ class DaySearch:
         ``""`` without one.
     n_iterations : np.ndarray of int, shape (B,)
         Its iterations (0 without one).
-    parked : np.ndarray of bool, shape (B, n_blocks)
-        A block shrunk to its limit and held where it was because moving it
-        to the upper bound raised the score (``per_response``); False under
-        :data:`POOLED`.
     """
 
     choice: str
@@ -1706,7 +1701,6 @@ class DaySearch:
     n_rounds: int
     interleaved_stop: tuple[str, ...]
     n_iterations: np.ndarray
-    parked: np.ndarray
 
     def record(self, b: int) -> dict:
         """Cell position ``b``'s search, JSON-ready."""
@@ -2124,18 +2118,19 @@ def fit_day(
     in_choice = np.zeros(0, dtype=int)
     grid_cells = np.zeros(0, dtype=int)
     set_aside: dict[int, str] = {}
-    searched = {
-        "method": "none",
-        "start": "none",
-        "converged": np.zeros(B, dtype=bool),
-        "reason": [why_not_fitted.get(int(c), "") for c in cell_ids.tolist()],
-        "n_steps": np.zeros(B, dtype=int),
-        "n_evaluations": np.zeros(B, dtype=int),
-        "n_rounds": 0,
-        "interleaved_stop": [""] * B,
-        "n_iterations": np.zeros(B, dtype=int),
-        "parked": np.zeros((B, m), dtype=bool),
-    }
+    day_search = DaySearch(
+        choice=choice,
+        method="none",
+        finish=True,
+        start="none",
+        converged=np.zeros(B, dtype=bool),
+        reason=tuple(why_not_fitted.get(int(c), "") for c in cell_ids.tolist()),
+        n_steps=np.zeros(B, dtype=int),
+        n_evaluations=np.zeros(B, dtype=int),
+        n_rounds=0,
+        interleaved_stop=("",) * B,
+        n_iterations=np.zeros(B, dtype=int),
+    )
     common = {
         "own_block": own_block,
         "n_own": design.n_own,
@@ -2205,7 +2200,9 @@ def fit_day(
                 at_boundary[fitted] = np.asarray(found.at_boundary, dtype=bool) & ~held
                 in_null_space[fitted] = found.in_null_space & ~held
                 in_choice = fitted[found.in_choice]
-                _per_cell_record(searched, found, fitted, label, search)
+                day_search = _per_cell_search(
+                    day_search, found, fitted, label, search, finish
+                )
                 for i in found.set_aside.tolist():
                     set_aside[int(cell_ids[fitted[i]])] = (
                         "no finite maximum at its starting log penalties: no search"
@@ -2216,17 +2213,17 @@ def fit_day(
                     design,
                     prepared,
                     Y_fit,
-                    held,
-                    held_map,
-                    start_given,
-                    parent,
                     rows_fit[0],
-                    grid_subset,
-                    first_start,
-                    search,
-                    finish,
-                    control,
-                    common,
+                    held=held,
+                    held_map=held_map,
+                    start_given=start_given,
+                    parent=parent,
+                    grid_subset=grid_subset,
+                    first_start=first_start,
+                    search=search,
+                    finish=finish,
+                    control=control,
+                    common=common,
                 )
                 fits = found.responses
                 rho[:] = found.rho
@@ -2234,7 +2231,9 @@ def fit_day(
                 in_null_space[:] = found.in_null_space & ~held
                 grid_cells = fitted[found.grid_responses]
                 in_choice = fitted[found.in_choice]
-                _pooled_record(searched, found, fitted, label, search, B)
+                day_search = _pooled_search(
+                    day_search, found, fitted, label, search, finish
+                )
                 for i in found.set_aside.tolist():
                     set_aside[int(cell_ids[fitted[i]])] = (
                         "no finite maximum at the reference log penalties: left out "
@@ -2279,20 +2278,7 @@ def fit_day(
         at_boundary=at_boundary,
         in_null_space=in_null_space,
         penalty_set=tuple(str(s) for s in penalty_set),
-        search=DaySearch(
-            choice=choice,
-            method=searched["method"],
-            finish=bool(finish) if searched["method"] == INTERLEAVED_SEARCH else True,
-            start=searched["start"],
-            converged=searched["converged"],
-            reason=tuple(searched["reason"]),
-            n_steps=searched["n_steps"],
-            n_evaluations=searched["n_evaluations"],
-            n_rounds=int(searched["n_rounds"]),
-            interleaved_stop=tuple(searched["interleaved_stop"]),
-            n_iterations=searched["n_iterations"],
-            parked=searched["parked"],
-        ),
+        search=day_search,
         in_choice=in_choice,
         grid_cells=grid_cells,
         set_aside=set_aside,
@@ -2329,64 +2315,85 @@ def _per_cell_start(
     return INITIAL_START, "initial start"
 
 
-def _per_cell_record(
-    searched: dict, found, fitted: np.ndarray, label: str, search: str
-):
-    """``searched`` filled from a ``per_response.PerResponseFit``."""
-    searched["method"], searched["start"] = search, label
-    searched["converged"][fitted] = found.converged
+def _per_cell_search(
+    none: DaySearch,
+    found,
+    fitted: np.ndarray,
+    label: str,
+    search: str,
+    finish: bool,
+) -> DaySearch:
+    """The day's search from a ``per_response.PerResponseFit`` of the cells
+    ``fitted``; the other cells keep their entries of ``none``."""
+    converged = none.converged.copy()
+    converged[fitted] = found.converged
+    reason = list(none.reason)
     for i, b in enumerate(fitted.tolist()):
-        searched["reason"][b] = found.reason[i] or ""
-    searched["n_steps"][fitted] = found.n_steps
-    searched["n_evaluations"][fitted] = found.n_evaluations
-    searched["n_rounds"] = int(found.n_rounds)
-    searched["parked"][fitted] = found.parked
+        reason[b] = found.reason[i] or ""
+    n_steps, n_evaluations = none.n_steps.copy(), none.n_evaluations.copy()
+    n_steps[fitted] = found.n_steps
+    n_evaluations[fitted] = found.n_evaluations
+    stop, n_iterations = list(none.interleaved_stop), none.n_iterations.copy()
     if found.interleaved is not None:
         for i, b in enumerate(fitted.tolist()):
-            searched["interleaved_stop"][b] = found.interleaved.stop[i]
-        searched["n_iterations"][fitted] = found.interleaved.n_iterations
+            stop[b] = found.interleaved.stop[i]
+        n_iterations[fitted] = found.interleaved.n_iterations
+    return dataclasses.replace(
+        none,
+        method=search,
+        finish=bool(finish) if search == INTERLEAVED_SEARCH else True,
+        start=label,
+        converged=converged,
+        reason=tuple(reason),
+        n_steps=n_steps,
+        n_evaluations=n_evaluations,
+        n_rounds=int(found.n_rounds),
+        interleaved_stop=tuple(stop),
+        n_iterations=n_iterations,
+    )
 
 
 def _pooled_fit(
-    lik,
-    design,
-    prepared,
-    Y_fit,
-    held,
-    held_map,
-    start_given,
-    parent,
-    rho0,
-    grid_subset,
-    first_start,
-    search,
-    finish,
-    control,
-    common,
+    lik: Poisson,
+    design: DayDesign,
+    prepared: PreparedDay,
+    Y_fit: np.ndarray,
+    rho0: np.ndarray,
+    *,
+    held: np.ndarray,
+    held_map: dict[int, float],
+    start_given: Mapping[str, float],
+    parent: DayFit | None,
+    grid_subset: int | None,
+    first_start: str,
+    search: str,
+    finish: bool,
+    control: InterleavedControl | None,
+    common: dict,
 ):
     """The pooled choice (``responses.select_response_penalties``) and the
-    label of its start."""
-    rho0 = rho0.copy()
-    label = "grid"
-    started = False
-    if start_given:
-        label = "warm start"
-    elif parent is not None:
-        start_given = {
+    label of its start: the settings' start (``"warm start"``), else the
+    parent's day value of each free block it has (``"parent start"``), each
+    other block at ``rho0``; without either, mgcv's starting values pooled
+    over the cells, or the grid."""
+    given, label = dict(start_given), "warm start"
+    if not given and parent is not None:
+        given = {
             name: float(np.nanmax(parent.rho[:, j]))
             for j, name in enumerate(parent.design.block_names)
             if parent.penalty_set[j] == PenaltySet.REML
             and np.isfinite(parent.rho[:, j]).any()
         }
         label = "parent start"
-    for j, name in enumerate(design.block_names):
-        if name in start_given and not held[j]:
-            rho0[j] = float(start_given[name])
-            started = True
-    if label == "warm start":
-        started = True
-    start = rho0 if started else None
-    if start is None and (first_start == INITIAL_START or search == INTERLEAVED_SEARCH):
+    free = [
+        j for j, name in enumerate(design.block_names) if name in given and not held[j]
+    ]
+    start: np.ndarray | str | None = None
+    if start_given or free:
+        start = rho0.copy()
+        for j in free:
+            start[j] = float(given[design.block_names[j]])
+    elif first_start == INITIAL_START or search == INTERLEAVED_SEARCH:
         start, label = INITIAL_START, "initial start"
     found = select_response_penalties(
         lik,
@@ -2409,19 +2416,38 @@ def _pooled_fit(
     return found, label
 
 
-def _pooled_record(searched: dict, found, fitted, label, search, B):
-    """``searched`` filled from a ``responses.PooledResponseFit``, the day's
-    search on every cell of the choice."""
-    searched["method"], searched["start"] = search, label
+def _pooled_search(
+    none: DaySearch,
+    found,
+    fitted: np.ndarray,
+    label: str,
+    search: str,
+    finish: bool,
+) -> DaySearch:
+    """The day's search from a ``responses.PooledResponseFit``: the day's
+    search on every cell of the choice; the other cells keep their entries
+    of ``none``."""
     kept = fitted[found.in_choice]
-    searched["converged"][kept] = True
-    searched["n_steps"][kept] = int(found.n_outer_steps)
-    searched["n_evaluations"][:] = -1
-    searched["n_rounds"] = int(found.n_outer_steps)
+    converged, n_steps = none.converged.copy(), none.n_steps.copy()
+    converged[kept] = True
+    n_steps[kept] = int(found.n_outer_steps)
+    stop, n_iterations = list(none.interleaved_stop), none.n_iterations.copy()
     if found.interleaved is not None:
         for b in kept.tolist():
-            searched["interleaved_stop"][b] = found.interleaved.stop
-        searched["n_iterations"][kept] = int(found.interleaved.n_iterations)
+            stop[b] = found.interleaved.stop
+        n_iterations[kept] = int(found.interleaved.n_iterations)
+    return dataclasses.replace(
+        none,
+        method=search,
+        finish=bool(finish) if search == INTERLEAVED_SEARCH else True,
+        start=label,
+        converged=converged,
+        n_steps=n_steps,
+        n_evaluations=np.full_like(none.n_evaluations, -1),
+        n_rounds=int(found.n_outer_steps),
+        interleaved_stop=tuple(stop),
+        n_iterations=n_iterations,
+    )
 
 
 # --- The readings of one fit -------------------------------------------------------------
@@ -2542,11 +2568,11 @@ def _kernel_rows(design: DayDesign, key: str, grid: np.ndarray) -> np.ndarray | 
     return out
 
 
-def _kernels_of(model: MpfcModel) -> list[tuple[str, KernelTerm]]:
+def _kernels_of(fit: DayFit) -> list[tuple[str, KernelTerm]]:
     return [
         (key, piece)
-        for key in model.terms
-        for piece in TERMS[key].build(sf.VisitRateSettings())
+        for key in fit.model.terms
+        for piece in TERMS[key].build(fit.settings)
         if isinstance(piece, KernelTerm)
     ]
 
@@ -2561,7 +2587,7 @@ def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
     A kernel left out of the day's design has NaN and ``term left out``.
     """
     tables = []
-    for key, piece in _kernels_of(fit.model):
+    for key, piece in _kernels_of(fit):
         C = _kernel_rows(fit.design, key, KERNEL_GRID_S)
         tables.append(
             _curve_table(
