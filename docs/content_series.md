@@ -146,8 +146,10 @@ reference; in short:
 
 - Folds: 5 folds of blocks of 5 visits within a session, over the visits that have an event of the kind; every
   event of a visit is in one fold.
-- Fit: each compared model on the training events of the unit, the curve penalties held at the full fit's
-  values (or chosen again with `--penalties reml`).
+- Fit: each compared model on the training events of the unit, the curve penalties chosen again by REML in
+  each fold (the lead's decision C13, the default from the next draft; `--penalties held` holds them at the
+  full fit's values, as the drafts up to `real-draft4` did). The fold fits do not compute the counts along
+  the curves' axes, which only the readings use.
 - Score: for a held-out event, the sum over its nine arms of the observed share times the log of the fitted
   share (the series' one-draw likelihood). An event that reads an arm level of its session or a role level of
   its day that the training fit left out is not scored, and is counted with the reason.
@@ -166,7 +168,8 @@ reference; in short:
   that is not identified, a column with too little data, no row of a reference level, a failed penalty
   search) is not scored in that fold (reason "training fit failed", the fitter's message kept); the other
   units are fitted and scored, and the refused fits are counted by model and fold (`fold_fits_refused` in the
-  stage's provenance). A piece stops when every training fit of a model is refused. A full fit still stops on
+  stage's provenance). The summary refuses when every training fit of a model was refused in an animal, kind
+  and unit (with `--allow-partial` it leaves that unit out whole and lists it, `units_left_out`). A full fit still stops on
   each refusal. With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
   whose day fit was refused chooses its penalties without that day while its partner keeps it: those gains
   are not given (reason "penalties chosen on other rows"). The summary's counts of held-out and unscored

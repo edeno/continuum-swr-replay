@@ -656,16 +656,18 @@ bins, visits), where a value can exist.
   without one are counted. `day_spread` gives the spread over the days inside each animal. Every score
   and gain carries the settings that made it (`n_folds`, `block_visits`, `penalties`).
 
-The author's choices, not the lead's (settings, `HeldoutSettings`; R18 and R19 of the plan): 5 folds;
-the score in nats per held-out event; the penalties of the curves in a training fit. With
-`penalties="held"` (the default) each is held at the value the full-data fit of the unit's animal chose:
+The settings (`HeldoutSettings`; R18 and R19 of the plan): 5 folds and the score in nats per held-out event
+are the author's choices; the penalties of the curves in a training fit are the lead's (2026-12-02, decision
+C13 of the content plan, for rate, content and mPFC from the next draft of each): REML chooses them again in
+each fold, `penalties="reml"`, the default. The drafts up to `real-draft5` were made with
+`penalties="held"`, which stays available: each is held at the value the full-data fit of the unit's animal chose:
 one penalized fit per fold, but the full-data fit has seen the held-out rows, so the stiffness is not held
 out, and the leak favors the curve terms (simulation of the review, paired null runs with nothing planted:
 the drift curve's gain -0.16 nats held against -0.72 with REML in each fold, a paired difference of +0.56
 with SE 0.16 over 10 seeds; the value slope's +0.02;
 `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/heldout/p3_null.py`, outputs
 `p3_*.log`; run on the code of the held-out review, before the folds of blocks of 5 visits, so its
-size is to be measured again in the validation study). With `penalties="reml"` REML chooses them in each fold,
+size is to be measured again in the validation study). With `penalties="reml"` (the default) REML chooses them in each fold,
 the search started at the full-data fit's values (`VisitRateSettings.start_log_penalties`); at a day the
 day holds its animal's fit on the fold's training rows. `n_curves_reml_in_unit_fit` counts the curves
 whose penalty REML chose in the unit's own fold fit (0 at a day under both settings).
@@ -910,8 +912,8 @@ The stages, in order (each piece is one process step; many workers can run one s
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
 | `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and the day) |
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
-| `heldout` | `assess_rate_series.py` | an animal, rate kind and unit | `heldout/<settings>/<piece>.parquet`: the held-out scores (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `held`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
-| `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the gains, their summary over animals and their spread over days |
+| `heldout` | `assess_rate_series.py` | two kinds of piece: the full-data animal fit of a compared model that the plan does not hold (an animal, rate kind and model), made once; and an animal, rate kind, unit and fold, which waits for its animal's and kind's full fits (`Family.depends_on`) | `heldout/<settings>/full_fits/<animal>__<kind>__<model>.pkl`; `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
+| `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the scores of every fold, the gains, their summary over animals and their spread over days. An animal, kind and unit enters with every one of its folds or not at all; a model with no training fit in any fold of one (`series_comparison.refuse_models_never_fitted`) refuses the summary |
 | `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test and the residual tables |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
 
@@ -942,7 +944,9 @@ The rules of resume and failure, as the runner applies them:
 - A summary (`summarize`, `heldout_summary`, `checks_summary`) reads every planned piece of the stages
   it summarizes and refuses when one is not `ok`, with the list. `--allow-partial` makes a partial
   summary: every summary table then has `partial` true, `animals_planned` and `animals_read` (the
-  animals all of whose planned pieces are read), and its provenance lists the pieces not read.
+  animals all of whose planned pieces are read), and its provenance lists the pieces not read. A partial
+  held-out summary leaves out, whole, an animal, kind and unit with a fold piece not read or with a model
+  never fitted, and lists it with why (`units_left_out`): a gain is always over every fold of its unit.
 - The plan records the code it was written with (`code`). A run of the real response refuses a dirty
   tree, at the plan and at every stage, and a commit other than the plan's; any other response warns
   and records. `manifest.json` lists the distinct code states of the pieces (`code`) beside the plan's.
