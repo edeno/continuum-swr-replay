@@ -35,7 +35,10 @@ drawn at its stored points, joined, and the axis' limits cut it.
         rewarded (a rewarded visit from its pump onset on) solid and
         unrewarded (an omission) dashed, a thin line per animal and the mean
         over the animals that have a rate; the time of a rewarded visit
-        before its pump onset is not drawn.
+        before its pump onset is not drawn. After about 2 s the unrewarded
+        lines rest on the few unrewarded visits that last that long (an
+        unrewarded visit's median length is under about 1 s; under one in
+        ten lasts beyond 2 s; the supplement's density images show it).
     c — reward, the model: the reward effect at the events' times
         (``rew_at_event_times``, the model with every term, animal fits: the
         rows of the reported ``rate_reward_at_events_joint_animal_*``
