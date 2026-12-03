@@ -57,10 +57,13 @@ from .interleaved import (
     FAILED_STOP,
     ITERATION_LIMIT_STOP,
     NO_PROGRESS_STOP,
-    STEP_HALVING_SHARE,
     InterleavedControl,
     _pass,
+    _relative_change,
     _saturated,
+    _steps_each,
+    _stopped,
+    _to_halve,
     _working_each,
 )
 from .newton import MAX_STEP_HALVINGS
@@ -70,12 +73,12 @@ from .responses import (
     _converged_parts,
     _derivatives,
     _initial_from_diagonal,
-    _intercept_weights,
     _response_fits,
     _Responses,
     _scored,
     _sorted_by_fit,
     _summarized,
+    _weighted_diagonals,
 )
 from .runtime import float64_kernel, in_float64
 
@@ -363,24 +366,9 @@ def _initial_each(o: _Responses, held: dict[int, float]) -> np.ndarray:
     """mgcv's starting log penalties computed for each response alone
     (:func:`.responses._initial_penalties` with one response), shape
     ``(B, m)``."""
-    B, q = o.n_responses, o.q
-    X2 = jax.device_put(o.X_given**2)
-    out = np.zeros((B, len(o.blocks)))
-    groups, size = o.chunks(np.arange(B))
-    for group in groups:
-        chunk = o.chunk_of(group, size)
-        w = _intercept_weights(o.lik, chunk.Y, o.aux_device, chunk.row_weight)
-        k = group.size
-        xx_shared = np.asarray(w[:, : o.n_rows] @ X2)[:k]
-        xx_own = np.zeros((k, q))
-        if q:
-            # back from the eigenbasis: diag(Q G Q'), G = Z' W Z on the device
-            gram = jnp.einsum("cnq,cn,cnr->cqr", chunk.Z, w, chunk.Z)
-            xx_own = np.asarray(jnp.einsum("qa,cab,qb->cq", o.Q_own, gram, o.Q_own))[:k]
-        for i, b in enumerate(group.tolist()):
-            out[b] = _initial_from_diagonal(o, np.r_[xx_shared[i], xx_own[i]], held)
-        del chunk
-    return out
+    return np.stack(
+        [_initial_from_diagonal(o, xx, held) for xx in _weighted_diagonals(o)]
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -671,40 +659,6 @@ class _ArraySearch:
 # The interleaved iteration, per response.
 
 
-def _step_one(gradient, hessian, tol, rho, movable, max_step):
-    """``interleaved._step`` for one response: the directions not converged
-    among ``movable`` and not held at a bound, eigenvalues made positive and
-    floored at ``sqrt(eps)`` of the largest, the largest element capped."""
-    lo, hi = LOG_PENALTY_BOUNDS
-    at_bound = ((rho <= lo) & (gradient > 0)) | ((rho >= hi) & (gradient < 0))
-    diag = jnp.abs(jnp.diagonal(hessian))
-    use = movable & ~at_bound & ((jnp.abs(gradient) > tol) | (diag > tol))
-    both = use[:, None] & use[None, :]
-    H = jnp.where(both, hessian, jnp.eye(rho.shape[0]) * ~use[:, None])
-    eigenvalues, vectors = jnp.linalg.eigh(H)
-    on_use = (vectors**2).T @ use.astype(float) > 0.5
-    eigenvalues = jnp.abs(eigenvalues)
-    largest = jnp.max(jnp.where(on_use, eigenvalues, 0.0))
-    eigenvalues = jnp.maximum(
-        eigenvalues, largest * jnp.sqrt(jnp.finfo(jnp.float64).eps)
-    )
-    g = jnp.where(use, gradient, 0.0)
-    step = -vectors @ ((vectors.T @ g) / eigenvalues)
-    step = jnp.where(use, step, 0.0)
-    biggest = jnp.max(jnp.abs(step))
-    factor = jnp.where(biggest > max_step, max_step / jnp.maximum(biggest, 1e-300), 1.0)
-    return step * factor
-
-
-@float64_kernel
-def _steps_each(gradient, hessian, tol, rho, movable, max_step):
-    """:func:`_step_one` of each response (rows; ``tol`` (k,), ``movable``
-    (k, m))."""
-    return jax.vmap(_step_one, in_axes=(0, 0, 0, 0, 0, None))(
-        gradient, hessian, tol, rho, movable, max_step
-    )
-
-
 def _interleaved_each(o, kept, reference, free, screen_fits, control):
     """Each response's interleaved iteration (``interleaved.interleaved_search``
     for one response), side by side: every iteration one pass over the rows
@@ -794,16 +748,13 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
         deviance = 2.0 * (lsat + F)
         bad = running & ~np.isfinite(deviance)
         stop[bad], running = FAILED_STOP, running & ~bad
-        change = np.abs(deviance - deviance_old) / (0.1 + np.abs(deviance))
+        change = _relative_change(deviance, deviance_old)
         deviance_old = np.where(running, deviance, deviance_old)
-        done = running & (iteration > 2) & (change < control.epsilon)
+        done, stuck, best, stalled = _stopped(
+            change, iteration, best, stalled, running, control
+        )
         stop[done], running = CONVERGED_STOP, running & ~done
-        if iteration > 2:
-            better = running & (change < best)
-            best = np.where(better, change, best)
-            stalled = np.where(better, 0, stalled + running)
-            stuck = running & (stalled >= control.stall_iterations)
-            stop[stuck], running = NO_PROGRESS_STOP, running & ~stuck
+        stop[stuck], running = NO_PROGRESS_STOP, running & ~stuck
         if not running.any():
             break
         crit = np.where(np.isnan(crit), deviance, crit)
@@ -825,11 +776,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
                 running & ~failed,
                 trying & ~failed,
             )
-            halve = (
-                trying
-                & np.any(step != 0, axis=1)
-                & (np.einsum("km,km->k", grad, step) > deviance * STEP_HALVING_SHARE)
-            )
+            halve = trying & _to_halve(grad, step, deviance)
             if not halve.any():
                 break
             step = np.where(halve[:, None], 0.5 * step, step)

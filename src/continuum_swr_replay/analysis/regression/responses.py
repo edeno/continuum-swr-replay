@@ -1710,28 +1710,29 @@ PER_RESPONSE_CHOICE = "per_response"
 INITIAL_SHARE = 0.4
 
 
-def _own_grams(o: _Responses) -> tuple[np.ndarray, np.ndarray]:
-    """Each response's ``Z_b' W_b Z_b`` of its own block as given (not
-    rotated), ``W_b`` its weights at its intercept-only fit
-    (:func:`_intercept_weights`), shape ``(B, q, q)``; also returns the mean
-    of the weights over the responses, shape ``(n_rows,)``."""
-    B, q, n = o.n_responses, o.q, o.n_rows
-    grams = np.zeros((B, q, q))
-    total = np.zeros(o.n_pad)
-    indices_all, size = o.chunks(np.arange(B))
-    for indices in indices_all:
-        chunk = o.chunk_of(indices, size)
+def _weighted_diagonals(o: _Responses) -> np.ndarray:
+    """Each response's diagonal of ``D_b' W_b D_b``, ``D_b = [X | Z_b]`` as
+    given (not rotated), ``W_b`` its weights at its intercept-only fit
+    (:func:`_intercept_weights`), shape ``(B, P)``; made on the device a
+    chunk at a time."""
+    B, n = o.n_responses, o.n_rows
+    X2 = jax.device_put(o.X_given**2)
+    out = np.zeros((B, o.n_columns))
+    groups, size = o.chunks(np.arange(B))
+    for group in groups:
+        chunk = o.chunk_of(group, size)
         w = _intercept_weights(o.lik, chunk.Y, o.aux_device, chunk.row_weight)
-        k = indices.size
-        total += np.asarray(jnp.sum(w[:k], axis=0))
-        if q:
-            gram = np.asarray(
-                jax.lax.map(lambda zw: (zw[0] * zw[1][:, None]).T @ zw[0], (chunk.Z, w))
-            )[:k]
-            if o.Q_own is not None:  # back from the eigenbasis: Q G Q'
-                gram = o.Q_own @ gram @ o.Q_own.T
-            grams[indices] = gram
-    return grams, total[:n] / B
+        k = group.size
+        out[group, : o.p] = np.asarray(w[:, :n] @ X2)[:k]
+        if o.q:
+            gram = jnp.einsum("cnq,cn,cnr->cqr", chunk.Z, w, chunk.Z)
+            if o.Q_own is not None:  # back from the eigenbasis: diag(Q G Q')
+                own = jnp.einsum("qa,cab,qb->cq", o.Q_own, gram, o.Q_own)
+            else:
+                own = jnp.diagonal(gram, axis1=1, axis2=2)
+            out[group, o.p :] = np.asarray(own)[:k]
+        del chunk
+    return out
 
 
 def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
@@ -1769,10 +1770,7 @@ def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
     -------
     np.ndarray, shape (m,)
     """
-    grams, w_mean = _own_grams(o)
-    xx_shared = (o.X_given**2).T @ w_mean
-    xx_own = np.einsum("bjj->j", grams) / o.n_responses
-    return _initial_from_diagonal(o, np.r_[xx_shared, xx_own], held)
+    return _initial_from_diagonal(o, _weighted_diagonals(o).mean(axis=0), held)
 
 
 def _initial_from_diagonal(
