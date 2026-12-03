@@ -147,8 +147,9 @@ reference; in short:
 - Folds: 5 folds of blocks of 5 visits within a session, over the visits that have an event of the kind; every
   event of a visit is in one fold.
 - Fit: each compared model on the training events of the unit, the curve penalties chosen again by REML in
-  each fold (the lead's decision C13, the default from the next draft; `--penalties held` holds them at the
-  full fit's values, as the drafts up to `real-draft4` did). The fold fits do not compute the counts along
+  each fold (the lead's decision C13, the default from the next draft; a fold's fit then takes nothing from
+  the full-data fit; `--penalties held` holds them at the full fit's values, as the drafts up to `real-draft4`
+  did). The fold fits do not compute the counts along
   the curves' axes, which only the readings use.
 - Score: for a held-out event, the sum over its nine arms of the observed share times the log of the fitted
   share (the series' one-draw likelihood). An event that reads an arm level of its session or a role level of

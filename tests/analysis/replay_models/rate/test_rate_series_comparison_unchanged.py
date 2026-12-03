@@ -13,6 +13,11 @@ The cohort: four synthetic sessions of one animal on two days (25 visits
 each, two visits without a value), the models B0, B1, B4 and the value on
 B4, at the animal and the day, under held and REML penalties, and a day of
 one visit (a session-fold without training rows).
+
+Under REML penalties the folds of the expected tables started their search
+at the full-data fit's log penalties; a fold now takes nothing from the full
+fit. The rows agree to :data:`TOLERANCE`, which is also the evidence that
+the start did not change these gains.
 """
 
 from __future__ import annotations
@@ -31,6 +36,12 @@ from tests.support._visit_rate_cohorts import planted_cohort
 DATA = Path(__file__).parent / "data" / "heldout_aed5a2ea"
 KEYS = [("rat", d, e) for d in ("20200101", "20200102") for e in ("02_r1", "04_r2")]
 TABLES = ("scores", "gains", "gain_summary", "day_spread")
+#: The largest difference allowed, by the folds' penalties. Held: the same
+#: fits. REML: since 2026-12-02 a fold's search starts at the terms' own
+#: start, not at the full-data fit's values (the expected tables' rule), so
+#: the two agree only to the search's precision (the largest difference seen
+#: was 1.6e-9, in a gain).
+TOLERANCE = {"held": 1e-10, "reml": 1e-7}
 
 
 def _cohort() -> dict:
@@ -102,11 +113,16 @@ def test_the_held_out_tables_are_those_of_the_code_before_the_shared_harness(
         expected = pd.read_parquet(DATA / f"{name}.parquet")
         # the same round trip as the expected tables
         got[name].to_parquet(tmp_path / f"{name}.parquet")
-        pd.testing.assert_frame_equal(
-            pd.read_parquet(tmp_path / f"{name}.parquet"),
-            expected,
-            check_exact=False,
-            rtol=0.0,
-            atol=1e-10,
-            obj=name,
-        )
+        made = pd.read_parquet(tmp_path / f"{name}.parquet")
+        assert made["penalties"].tolist() == expected["penalties"].tolist()
+        for penalties, atol in TOLERANCE.items():
+            rows = expected["penalties"] == penalties
+            assert rows.any()
+            pd.testing.assert_frame_equal(
+                made[rows],
+                expected[rows],
+                check_exact=False,
+                rtol=0.0,
+                atol=atol,
+                obj=f"{name}, {penalties}",
+            )

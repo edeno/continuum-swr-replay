@@ -199,12 +199,15 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     assert [p.name for p in rs.pieces(plan, "rates")] == [
         f"{a}__{k}" for a in ("chimi", "j16") for k in ("swr", "no_swr")
     ]
-    # the held-out stage with the default models: a full-data fit piece per
-    # animal, kind and compared model the plan does not hold, then the scores
-    # of each animal, kind, unit and fold
+    # the held-out stage with the default models and penalties ("reml"): the
+    # scores of each animal, kind, unit and fold; under "held" first a
+    # full-data fit piece per animal, kind and compared model the plan does
+    # not hold
+    assert len(rs.pieces(plan, "heldout")) == 2 * 2 * 2 * 5
     planned = {"C1", "C1:len"}
     n_full = sum(m.name not in planned for m in cs_comparison.compared_models())
-    assert len(rs.pieces(plan, "heldout")) == 2 * 2 * n_full + 2 * 2 * 2 * 5
+    held = rs.heldout_tag(5, 5, "held", None, "content")
+    assert len(rs.pieces(plan, "heldout", held)) == 2 * 2 * n_full + 2 * 2 * 2 * 5
     with pytest.raises(SystemExit, match="models not in the content"):
         _plan(tmp_path, models=("B0",))
 

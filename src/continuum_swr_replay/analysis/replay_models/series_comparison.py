@@ -23,7 +23,8 @@ What is shared:
   folds, so a whole visit is in one fold;
 - the loop (:func:`heldout_scores`): for each animal and fold, each compared
   model is fitted on the training rows (:func:`fold_fit`: the curves'
-  penalties held at the full-data animal fit's, or chosen again by REML)
+  penalties held at the full-data animal fit's, or chosen again by REML
+  on the training rows alone)
   and each unit's fit scores its sessions' held-out rows (a unit whose
   training fit is refused, :data:`FOLD_FIT_REFUSALS`, is not scored in that
   fold, with the fitter's message, :data:`TRAINING_FIT_FAILED`); all the
@@ -378,8 +379,9 @@ class HeldoutSettings:
         contiguous part of each session per fold.
     penalties : {"reml", "held"}
         ``"reml"`` (default, the lead's decision C13): chosen by REML in each
-        fold, started at the value the full-data fit of the unit's animal
-        chose; ``"held"``: each curve's penalty held at that value.
+        fold on its training rows, nothing taken from the full-data fit;
+        ``"held"``: each curve's penalty held at the value the full-data fit
+        of the unit's animal chose.
     """
 
     n_folds: int = N_FOLDS
@@ -805,41 +807,40 @@ def fold_fit(
     kind: str,
     settings: sf.VisitRateSettings,
     penalties: Literal["held", "reml"],
-    full_fit: Any,
+    full_fit: Any | None,
     family: HeldoutFamily,
 ) -> Any:
     """One model's fit of one fold's training rows (one animal's sessions).
 
     ``"held"``: at the animal, each curve held at the value ``full_fit``'s
     record of the animal chose (``sessions.held_from``); at a day, the days
-    hold ``full_fit``'s values (the fit's ``animal_fit``). ``"reml"``: at the
-    animal, REML on the training rows, each search started at ``full_fit``'s
-    values; at a day, the animal is fitted so on the training rows and its
-    days hold its values. The fit is the family's (``family.fit``), made
-    without the collinearity: the score never reads it.
+    hold ``full_fit``'s values (the fit's ``animal_fit``). ``"reml"``: the
+    fold takes nothing from the full-data fit (which has seen the held-out
+    rows): the family's fit of the training rows with the run's own
+    ``settings``, each curve's search from the term's own start; at a day,
+    the animal is fitted so on the training rows and its days hold its
+    values. ``full_fit`` is not read under ``"reml"`` (None is fine). The
+    fit is the family's (``family.fit``), made without the collinearity: the
+    score never reads it.
 
     Raises
     ------
     ValueError
-        If ``penalties`` is not ``"held"`` or ``"reml"``, or ``full_fit`` is
-        of another model, kind or settings.
+        If ``penalties`` is not ``"held"`` or ``"reml"``, or under ``"held"``
+        ``full_fit`` is of another model, kind or settings.
     """
     check_penalties(penalties)
+    if penalties == "reml":
+        return family.fit(train, spec, kind, settings, None)
     family.check_full_fit(full_fit, spec, kind, settings)
     (animal,) = {key[0] for key in train}
     (record,) = [r for r in full_fit.records if r.animal == animal]
     chosen, _ = held_from(record, family.curves(spec, settings))
     user = dict(settings.held_log_penalties or {})
     chosen = {c: v for c, v in chosen.items() if c not in user}
-    if (
-        penalties == "held"
-        and PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL
-    ):
+    if PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL:
         return family.fit(train, spec, kind, settings, full_fit)
-    if penalties == "held":
-        fold_settings = replace(settings, held_log_penalties={**chosen, **user})
-    else:
-        fold_settings = replace(settings, start_log_penalties=chosen)
+    fold_settings = replace(settings, held_log_penalties={**chosen, **user})
     return family.fit(train, spec, kind, fold_settings, None)
 
 
@@ -891,14 +892,17 @@ def _prepared(
 ) -> tuple[list[Model], dict, dict, Mapping[str, Any], dict[str, list[SessionKey]]]:
     """What every fold of :func:`heldout_scores` reads: the models, each
     session's folds and common rows, each model's full-data animal fit
-    (fitted here when ``full_fits`` is None) and each animal's sessions."""
+    (under ``"held"``, fitted here when ``full_fits`` is None; under
+    ``"reml"`` none is read, and each is None) and each animal's sessions."""
     specs = [family.resolve(m) for m in models]
     folds = session_folds(cohort, heldout, family)
     common = {
         key: family.common(family.rows_of(key, c), specs, settings)
         for key, c in cohort.items()
     }
-    if full_fits is None:
+    if heldout.penalties == "reml":
+        full_fits = dict.fromkeys((spec.name for spec in specs), None)
+    elif full_fits is None:
         animal_settings = replace(settings, fit_by="animal")
         full_fits = {
             spec.name: family.fit_full(cohort, spec, kind, animal_settings)
@@ -918,7 +922,7 @@ def _animal_fold_scores(
     kind: str,
     settings: sf.VisitRateSettings,
     heldout: HeldoutSettings,
-    full_fits: Mapping[str, Any],
+    full_fits: Mapping[str, Any | None],
     family: HeldoutFamily,
     folds: Mapping[SessionKey, np.ndarray],
     common: Mapping[SessionKey, np.ndarray],
@@ -970,8 +974,9 @@ def heldout_scores(
     heldout : HeldoutSettings, optional
         None: ``HeldoutSettings()``.
     full_fits : mapping of str to fit, optional
-        Each model's fit at the animal on all the rows, by model name. None
-        fits them here (``family.fit_full``).
+        Under ``"held"``, each model's fit at the animal on all the rows, by
+        model name; None fits them here (``family.fit_full``). Not read under
+        ``"reml"`` (:func:`fold_fit`).
 
     Returns
     -------
@@ -1026,7 +1031,7 @@ def heldout_fold_scores(
     kind: str,
     settings: sf.VisitRateSettings,
     heldout: HeldoutSettings,
-    full_fits: Mapping[str, Any],
+    full_fits: Mapping[str, Any] | None,
     fold: int,
 ) -> pd.DataFrame:
     """The rows of :func:`heldout_scores` of one fold (each animal's in
@@ -1040,8 +1045,9 @@ def heldout_fold_scores(
     ----------
     cohort, family, models, kind, settings, heldout
         As :func:`heldout_scores`.
-    full_fits : mapping of str to fit
-        Each model's fit at the animal on all the rows, by model name.
+    full_fits : mapping of str to fit, or None
+        Under ``"held"``, each model's fit at the animal on all the rows, by
+        model name; None fits them here. Not read under ``"reml"``.
     fold : int
         In ``range(heldout.n_folds)``.
 
@@ -1141,7 +1147,7 @@ def _fold_fit_or_failed(
     kind: str,
     settings: sf.VisitRateSettings,
     penalties: Literal["held", "reml"],
-    full_fit: Any,
+    full_fit: Any | None,
     family: HeldoutFamily,
 ) -> tuple[Any, dict[tuple[str, ...], str]]:
     """:func:`fold_fit`, less the units whose fit the fitter refuses.

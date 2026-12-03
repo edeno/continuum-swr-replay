@@ -668,8 +668,14 @@ with SE 0.16 over 10 seeds; the value slope's +0.02;
 `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/heldout/p3_null.py`, outputs
 `p3_*.log`; run on the code of the held-out review, before the folds of blocks of 5 visits, so its
 size is to be measured again in the validation study). With `penalties="reml"` (the default) REML chooses them in each fold,
-the search started at the full-data fit's values (`VisitRateSettings.start_log_penalties`); at a day the
-day holds its animal's fit on the fold's training rows. `n_curves_reml_in_unit_fit` counts the curves
+and the fold's fit takes nothing from the full-data fit: its search starts where any fit starts (each curve
+at `series_form.START_LOG_PENALTY`), so no full-data fit is made or read; at a day the
+day holds its animal's fit on the fold's training rows. Until 2026-12-02 a fold's search started at the
+full-data fit's values, to save steps. The fitter does not let such a start hold a curve flat against the
+training rows (a warm start that ends at the upper bound with the score rising toward it is rejected and the
+grid is searched, `sessions._choose_penalties`), and on the pinned cohort the two starts give the same gains to
+1.6e-9 (`test_rate_series_comparison_unchanged.py`); the start was removed so that the claim does not rest on
+that rule (the mPFC family's review found the leak in a search without it). `n_curves_reml_in_unit_fit` counts the curves
 whose penalty REML chose in the unit's own fold fit (0 at a day under both settings).
 
 ## The kind given an event
@@ -912,7 +918,7 @@ The stages, in order (each piece is one process step; many workers can run one s
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
 | `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and the day) |
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
-| `heldout` | `assess_rate_series.py` | two kinds of piece: the full-data animal fit of a compared model that the plan does not hold (an animal, rate kind and model), made once; and an animal, rate kind, unit and fold, which waits for its animal's and kind's full fits (`Family.depends_on`) | `heldout/<settings>/full_fits/<animal>__<kind>__<model>.pkl`; `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
+| `heldout` | `assess_rate_series.py` | an animal, rate kind, unit and fold; under `--penalties held` only, also the full-data animal fit of each compared model that the plan does not hold (an animal, rate kind and model), made once, for which the fold pieces wait (`Family.depends_on`) | `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; under `held`, `heldout/<settings>/full_fits/<animal>__<kind>__<model>.pkl`; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
 | `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the scores of every fold, the gains, their summary over animals and their spread over days. An animal, kind and unit enters with every one of its folds or not at all; a model with no training fit in any fold of one (`series_comparison.refuse_models_never_fitted`) refuses the summary |
 | `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test and the residual tables |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |

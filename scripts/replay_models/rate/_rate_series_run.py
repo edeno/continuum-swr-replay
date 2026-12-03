@@ -489,7 +489,8 @@ def heldout_parents(plan: Plan, piece: Piece, tag: str = "") -> list[Piece]:
     """The pieces a piece of the rate and content series depends on
     (:attr:`Family.depends_on`): a ``heldout`` fold piece, the full-data
     fits of its animal and kind that the plan does not hold
-    (:func:`heldout_full_fit_pieces`); any other piece, none."""
+    (:func:`heldout_full_fit_pieces`; none under ``"reml"`` penalties); any
+    other piece, none."""
     if piece.stage != "heldout" or piece.fold is None:
         return []
     return heldout_full_fit_pieces(plan, piece.animal, piece.kind, tag)
@@ -2203,6 +2204,12 @@ def tag_models(family: str, tag: str) -> list[str]:
     )
 
 
+def tag_penalties(tag: str) -> str:
+    """The folds' penalties a held-out settings tag names (:func:`heldout_tag`);
+    the default (``HeldoutSettings.penalties``) with no tag."""
+    return tag.split("_")[2] if tag else sc.HeldoutSettings.penalties
+
+
 def tag_folds(tag: str) -> int:
     """The folds a held-out settings tag names (:func:`heldout_tag`);
     ``series_comparison.N_FOLDS`` with no tag."""
@@ -2518,9 +2525,13 @@ def heldout_full_fit_pieces(
 ) -> list[Piece]:
     """The ``heldout`` pieces of one animal and kind that each make a
     compared model's full-data animal fit (:func:`heldout_full_fit_piece`):
-    one per model of the settings (:func:`tag_models`) that the plan does
-    not hold (a model not planned, or a plan without the animal unit; the
-    drop-one and the group's models)."""
+    under ``"held"`` penalties, one per model of the settings
+    (:func:`tag_models`) that the plan does not hold (a model not planned,
+    or a plan without the animal unit; the drop-one and the group's models);
+    under ``"reml"`` none (a fold's fit reads no full-data fit,
+    ``series_comparison.fold_fit``)."""
+    if tag_penalties(tag) == "reml":
+        return []
     return [
         Piece("heldout", animal, kind, name, "animal")
         for name in tag_models(plan.family, tag)
@@ -2606,8 +2617,8 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     """The ``heldout`` piece of either family: a full-fit piece (a model,
     :func:`heldout_full_fit_piece`), or one animal's, kind's, unit's and
     fold's held-out scores (``series_comparison.heldout_fold_scores`` on the
-    family's part, from the stored full-data fits),
-    ``heldout/<settings>/<piece>.parquet``."""
+    family's part; under ``"held"`` from the stored full-data fits, under
+    ``"reml"`` from none), ``heldout/<settings>/<piece>.parquet``."""
     if piece.model is not None:
         return heldout_full_fit_piece(plan, piece, run_dir, args)
     harness = FAMILIES[plan.family].hook("heldout")()
@@ -2622,7 +2633,9 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
         kind=KINDS[piece.kind],
         settings=plan.visit_settings(piece.fit_by),
         heldout=settings,
-        full_fits=heldout_full_fits(plan, run_dir, piece, models, tag),
+        full_fits=None
+        if settings.penalties == "reml"
+        else heldout_full_fits(plan, run_dir, piece, models, tag),
         fold=piece.fold,
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
@@ -3191,6 +3204,7 @@ __all__ = [
     "summarize_checks",
     "summarize_piece",
     "tag_folds",
+    "tag_penalties",
     "tag_models",
     "truth_path",
     "units_table",
