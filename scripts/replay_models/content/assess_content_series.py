@@ -12,9 +12,11 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``--n-folds`` (default 5), ``--block-visits`` (default 5 visits; ``none``
   for one part of each session per fold), ``--penalties`` (``reml``,
   default, or ``held``) and ``--models`` (default: every model a gain reads,
-  ``content_series_comparison.compared_models``). Each model's full-data
-  animal fit is the run's stored fit where there is one, else the fit of a
-  piece of its own per animal and kind (the drop-one and the group's
+  ``content_series_comparison.compared_models``). Under ``reml`` a fold's fit
+  reads no full-data fit (its penalties are chosen on its training rows
+  alone). Under ``held`` each model's full-data animal fit, whose penalties
+  the folds hold, is the run's stored fit where there is one, else the fit
+  of a piece of its own per animal and kind (the drop-one and the group's
   models: ``heldout/<settings>/full_fits/``), which the fold pieces of that
   animal and kind wait for. The scores are
   ``heldout/<settings>/<piece>.parquet``.

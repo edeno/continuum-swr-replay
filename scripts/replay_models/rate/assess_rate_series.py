@@ -13,9 +13,11 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   the lead's decision C13, or ``held``). The models are ``--models``
   (default: every model a gain reads,
   ``rate_series_comparison.compared_models``: the series and the joint
-  model's drop-one models). Each model's full-data animal fit is the run's
-  stored fit where there is one, else the fit of a piece of its own per
-  animal and kind (the drop-one models: ``heldout/<settings>/full_fits/``),
+  model's drop-one models). Under ``reml`` a fold's fit reads no full-data
+  fit (its penalties are chosen on its training rows alone). Under ``held``
+  each model's full-data animal fit, whose penalties the folds hold, is the
+  run's stored fit where there is one, else the fit of a piece of its own
+  per animal and kind (the drop-one models: ``heldout/<settings>/full_fits/``),
   which the fold pieces of that animal and kind wait for. The scores are
   ``heldout/<settings>/<piece>.parquet``; ``<settings>`` names the folds, the
   block and the penalties, and a run can hold several.
