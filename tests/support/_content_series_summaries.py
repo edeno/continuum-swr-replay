@@ -65,11 +65,19 @@ def _units() -> pd.DataFrame:
 GAP = ("a1", "unrewarded", 2)
 
 
+#: Each class's arms in the made-up shares (the per-arm share is the share
+#: over them): the arms of wells in the other patches 4, so that a panel
+#: that reads the summed share in place of the per-arm one shows.
+ARMS = {c: 4.0 if c == "leaf_other_patches" else 1.0 for c in ps.ARM_CLASSES}
+ARMS["trunk_other_patches"] = 2.0
+
+
 def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
     """Each animal's observed shares: animal ``i``'s share on class ``c`` in
-    cell ``j`` is ``0.02 (c + 1) + 0.01 i + 0.01 j``; every cell of every
-    axis has 30 events with every class but the first cell (5 events). With
-    ``width`` (cells of that width), :data:`GAP` has no event."""
+    cell ``j`` is ``0.02 (c + 1) + 0.01 i + 0.01 j``, its share per arm that
+    over :data:`ARMS`; every cell of every axis has 30 events with every
+    class but the first cell (5 events). With ``width`` (cells of that
+    width), :data:`GAP` has no event."""
     rows = []
     for axis in axes:
         points, edges, labels = ps.share_cells(axis, width)
@@ -90,6 +98,17 @@ def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
                                     f"share_{c}": 0.02 * (k + 1) + 0.01 * (i + j)
                                     if n >= ps.MIN_EVENTS else np.nan
                                     for k, c in enumerate(ps.ARM_CLASSES)
+                                },
+                                **{
+                                    f"share_per_arm_{c}":
+                                    (0.02 * (k + 1) + 0.01 * (i + j)) / ARMS[c]
+                                    if n >= ps.MIN_EVENTS else np.nan
+                                    for k, c in enumerate(ps.ARM_CLASSES)
+                                },
+                                **{
+                                    f"arms_{c}": ARMS[c] if n >= ps.MIN_EVENTS
+                                    else np.nan
+                                    for c in ps.ARM_CLASSES
                                 },
                                 **{f"events_with_{c}": n for c in ps.ARM_CLASSES},
                                 **{f"events_without_{c}": 0 for c in ps.ARM_CLASSES},
@@ -290,8 +309,14 @@ def summary_tables() -> dict[str, pd.DataFrame]:
 def heldout_tables(terms) -> dict[str, pd.DataFrame]:
     """The held-out gains of each comparison of ``terms`` (label and its
     comparisons, each with its marker), each animal's ``0.002 (i + 1)`` nats
-    per event, and their summary over the animals; the stage marked
-    partial."""
+    per event, and their summary over the animals with the question the
+    series declares for it (``content_series_comparison.COMPARISONS``); the
+    stage marked partial."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series_comparison as csc,
+    )
+
+    questions = {c.name: c.question for c in csc.COMPARISONS}
     gains, summary = [], []
     for comparison in [c for _, entry in terms for c, _ in entry]:
         for kind in KINDS:
@@ -306,6 +331,7 @@ def heldout_tables(terms) -> dict[str, pd.DataFrame]:
             summary.append(
                 {
                     "comparison": comparison, "kind": kind, "fit_by": "animal",
+                    "question": questions[comparison],
                     "estimate": values.mean(), "low": values.mean() - 0.001,
                     "high": values.mean() + 0.001, "n_animals": len(ANIMALS),
                     "n_units_without_value": 0,

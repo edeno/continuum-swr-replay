@@ -86,9 +86,19 @@ coefficient), a thin line or a dot per animal.
         show): the base steps against their parents (open) and each
         question alone, against its parent (open; ``reading`` "alone"), and
         with every other term in the model (filled; "adjusted"), the
-        recency curve, the uncertainty slope and the patch switch each apart
-        (decision C12; their group, when stored, after them), the previous
-        event and the length against ``joint`` (filled); No SWR then SWR, a
+        recency curve and the patch switch each apart and their group after
+        them (decision C12); the uncertainty alone (open) and, since it left
+        the joint model (the lead, 2026-12-03), the variants of the joint
+        model against it (filled; ``content_series.VARIANTS``): ``joint:unc``
+        (the uncertainty slope on every leaf arm) beside its alone reading,
+        ``joint:unc-visited`` (on the visited other well arms) after it,
+        ``joint:value-smooth`` (the value as a smooth) and ``joint:evidence``
+        (the log evidence count) at the end; the previous event and the
+        length against ``joint`` (filled); a comparison the summary does not
+        hold with the series' question is not drawn, an entry left with none
+        empty with its label (``content_series_panels.stored_terms``: a run
+        made before 2026-12-03 has no variant, and its group held the
+        uncertainty slope); No SWR then SWR, a
         dot per animal and the mean over the animals with its interval
         (``gains.parquet``, ``gain_summary.parquet`` of the run's held-out
         stage; ``rate_series_panels.draw_term_gains``); the symmetric log
@@ -150,15 +160,16 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     CONTENT_RATES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
+    NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     draw_content_rates,
     draw_observed_shares,
     draw_stacked_rates,
     events_in_fits,
     label_points,
-    not_visited_recently,
     over_animals,
     read_heldout,
+    stored_terms,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
@@ -720,11 +731,14 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 #: dots are open: open, the term alone against its parent (the gain
 #: summary's ``reading`` "step", "group" for the reward level and curve, C4
 #: against C2, or "alone"); filled, the term with every other term of the
-#: model (``reading`` "adjusted", or "group" against ``joint``). The
-#: recency curve, the uncertainty slope and the patch switch are each here
-#: apart (decision C12: Figure 5h shows them as one group); the group is
-#: drawn after them when the summary has it
-#: (``content_series_panels.not_visited_recently``).
+#: model (``reading`` "adjusted", or "group" against ``joint``; a variant of
+#: the joint model against it). The recency curve and the patch switch are
+#: each here apart, their group after them (decision C12: Figure 5j shows
+#: the group). The uncertainty is not in the joint model (the lead,
+#: 2026-12-03): its filled readings are the variants ``joint:unc`` and
+#: ``joint:unc-visited`` against ``joint``; the two other variants
+#: (``joint:value-smooth``, ``joint:evidence``) are at the end. A comparison
+#: the summary does not hold is left out (:func:`split_terms`).
 SPLIT_TERMS = (
     ("Arm role", (("C1 against C0", True),)),
     ("Since arrival", (("C2 against C1", True),)),
@@ -744,13 +758,32 @@ SPLIT_TERMS = (
             ("Value", "Q-value", "C6"),
             ("Recency", "Q-recency", "C6"),
             ("Drift", "Q-drift", "C6"),
-            ("Uncertainty", "Q-uncertainty", "Q-drift"),
+        )
+    ),
+    (
+        "Uncertainty",
+        (("Q-uncertainty against Q-drift", True), ("joint:unc against joint", False)),
+    ),
+    ("Uncertainty, visited arms", (("joint:unc-visited against joint", False),)),
+    *(
+        (
+            label,
+            (
+                (f"{q} against {parent}", True),
+                (f"joint against joint without {q}", False),
+            ),
+        )
+        for label, q, parent in (
             ("Patch switch", "Q-patch-switch", "C6"),
             ("Rule change", "Q-rule-change", "C6"),
         )
     ),
+    # on three lines: the row of entries is narrow
+    ("Arms not\nvisited\nrecently", ((NOT_VISITED_RECENTLY[1], False),)),
     ("Previous event", (("joint:prev against joint", False),)),
     ("Event length", (("joint:len against joint", False),)),
+    ("Value as a smooth", (("joint:value-smooth against joint", False),)),
+    ("Evidence count", (("joint:evidence against joint", False),)),
 )
 #: Panel h's axis: linear within 0.001 nats per event of zero (tick labels
 #: at -0.001, 0 and 0.001, the linear range's edges), log beyond.
@@ -759,15 +792,10 @@ GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
 
 
 def split_terms(summary: pd.DataFrame) -> tuple:
-    """:data:`SPLIT_TERMS`, with the group of the three after "Rule change"
-    when the summary has it (filled)."""
-    group = not_visited_recently(summary)
-    if group is None:
-        return SPLIT_TERMS
-    at = [t[0] for t in SPLIT_TERMS].index("Rule change") + 1
-    # on three lines: the row of fifteen entries is narrow
-    entry = ("Arms not\nvisited\nrecently", ((group, False),))
-    return (*SPLIT_TERMS[:at], entry, *SPLIT_TERMS[at:])
+    """:data:`SPLIT_TERMS` with the comparisons ``summary`` holds
+    (``content_series_panels.stored_terms``): an entry with none is drawn
+    empty, with its label."""
+    return stored_terms(summary, SPLIT_TERMS)
 
 
 def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:

@@ -29,7 +29,11 @@ from matplotlib.colors import to_hex, to_rgb
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
-from continuum_swr_replay.visualization.palettes import readable_text_color
+from continuum_swr_replay.data_loaders.constants import ALL_ARMS
+from continuum_swr_replay.visualization.palettes import (
+    REFERENCE_COLOR,
+    readable_text_color,
+)
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
@@ -51,10 +55,12 @@ __all__ = [
     "HELDOUT_GAINS",
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
+    "EVEN_SHARE",
     "draw_content_rates",
+    "draw_even_share",
     "draw_kinds_over_cells",
     "heldout_dir",
-    "not_visited_recently",
+    "stored_terms",
     "read_heldout",
     "draw_recency_shares",
     "draw_stacked_rates",
@@ -93,6 +99,22 @@ CLASS_TINTS = {
     "trunk_other_patches": 0.15,
     "remote": 0.45,
 }
+
+#: The share per arm of content spread evenly over the nine arms.
+EVEN_SHARE = 1 / len(ALL_ARMS)
+
+
+def draw_even_share(ax: Axes, label: bool = False) -> None:
+    """The dashed line at :data:`EVEN_SHARE` (``gid`` ``"even share"``), and
+    with ``label`` its name, "even", at the axes' right end above it."""
+    ax.axhline(EVEN_SHARE, color=REFERENCE_COLOR, ls="--", lw=0.6, gid="even share")
+    if label:
+        ax.annotate(
+            "even", (1.0, EVEN_SHARE), xycoords=ax.get_yaxis_transform(),
+            xytext=(-1, 1), textcoords="offset points", ha="right", va="bottom",
+            fontsize=SMALL_SIZE, color=REFERENCE_COLOR, gid="even share|label",
+        )  # fmt: skip
+
 
 #: The reward states drawn and their line styles, as Figure 4a, b: rewarded
 #: (a rewarded visit from its pump onset on) solid, unrewarded dashed.
@@ -252,6 +274,7 @@ def draw_observed_shares(
     tinted: bool = True,
     banded: Sequence[str] = (),
     table: str = OBSERVED_SHARES,
+    value: str = "share",
 ) -> tuple[float, float]:
     """One kind's observed share of an event's content on classes of arm,
     by the cells of ``axis``: for each (class, state) of ``lines``, each
@@ -283,6 +306,10 @@ def draw_observed_shares(
         The shares' table (:data:`OBSERVED_SHARES` by default; one of the
         same form in other cells, as ``observed_shares_by_second``) and its
         summary over the animals.
+    value : str, optional
+        The columns' stem: ``"share"``, the class's summed share (by
+        default), or ``"share_per_arm"``, its share per arm of the class
+        (``plain_shares.observed_shares``; against :data:`EVEN_SHARE`).
 
     Raises
     ------
@@ -303,7 +330,7 @@ def draw_observed_shares(
     animals, summary = tables[table], tables[over_animals(table)]
     spans = []
     for klass, state in lines:
-        column = f"share_{klass}"
+        column = f"{value}_{klass}"
         where = {"kind": kind, "axis": axis, "state": state}
         over, drawn = _drawn(
             _rows(animals, where), _rows(summary, where), column, column, kind
@@ -500,17 +527,47 @@ def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
     }
 
 
-#: The group comparison of the three overlapping terms (the recency curve,
-#: the uncertainty slope and the patch switch together; decision C12): its
-#: label and its comparison (``content_series_comparison``).
+#: The group comparison of the overlapping terms (decision C12: the recency
+#: curve and the patch-switch curve together; the uncertainty slope, the
+#: group's third term before, left the joint model on 2026-12-03): its label
+#: and its comparison (``content_series_comparison``).
 NOT_VISITED_RECENTLY = ("Arms not visited recently", csc.NOT_VISITED_RECENTLY)
 
+#: The question of each comparison of the content series, by its name.
+_QUESTIONS = {c.name: c.question for c in csc.COMPARISONS}
 
-def not_visited_recently(summary: pd.DataFrame) -> str | None:
-    """The comparison of :data:`NOT_VISITED_RECENTLY` when ``summary`` has
-    it, else None (a run made before the group was stored)."""
-    name = NOT_VISITED_RECENTLY[1]
-    return name if (summary["comparison"] == name).any() else None
+
+def stored_terms(
+    summary: pd.DataFrame,
+    entries: Sequence[tuple[str, Sequence[tuple[str, bool]]]],
+) -> tuple[tuple[str, tuple[tuple[str, bool], ...]], ...]:
+    """``entries`` as ``draw_term_gains`` reads them: each label with those of
+    its comparisons (each with whether its dots are open) that ``summary``
+    holds with the question the series declares for it now
+    (``content_series_comparison.COMPARISONS``). A run made before a
+    comparison existed (a variant of the joint model) or before its terms
+    changed (the group of the arms not visited recently held the
+    uncertainty slope until 2026-12-03) has none of it: an entry left with
+    no comparison is drawn empty, with its label.
+
+    Raises
+    ------
+    ValueError
+        If an entry names a comparison the series does not have.
+    """
+    unknown = [c for _, readings in entries for c, _ in readings if c not in _QUESTIONS]
+    if unknown:
+        raise ValueError(f"Comparisons the content series does not have: {unknown}")
+    stored = set(zip(summary["comparison"], summary["question"], strict=True))
+    return tuple(
+        (
+            label,
+            tuple(
+                (c, hollow) for c, hollow in readings if (c, _QUESTIONS[c]) in stored
+            ),
+        )
+        for label, readings in entries
+    )
 
 
 def draw_kinds_over_cells(
