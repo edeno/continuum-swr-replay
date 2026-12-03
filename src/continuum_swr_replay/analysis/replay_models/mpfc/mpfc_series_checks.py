@@ -137,12 +137,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-
 from .. import series_form as sf
-from ..series_readings import settings_id
 from . import mpfc_rows as mr
 from . import mpfc_series as ms
+from .mpfc_series import lag_cells
 
 __all__ = [
     "Axis",
@@ -212,37 +210,6 @@ _CELL_COLUMNS = (
 # --- The cells ---------------------------------------------------------------------
 
 
-def lag_cells() -> tuple[np.ndarray, np.ndarray]:
-    """The kernel's reading grid as cells (s).
-
-    Returns
-    -------
-    points : np.ndarray, shape (n_points,)
-        ``mpfc_series.KERNEL_GRID_S``.
-    edges : np.ndarray, shape (n_points + 1,)
-        The middles between the points, and +/- the kernel's half-width at
-        the two ends.
-    """
-    points = ms.KERNEL_GRID_S
-    h = ms.KERNEL_HALF_WIDTH_S
-    edges = np.concatenate([[-h], (points[:-1] + points[1:]) / 2, [h]])
-    return points, edges
-
-
-def _row_centers(rows: pd.DataFrame) -> np.ndarray:
-    return (
-        rows["bin_start_s"].to_numpy(dtype=float)
-        + rows["bin_end_s"].to_numpy(dtype=float)
-    ) / 2
-
-
-def _epoch_codes(rows: pd.DataFrame) -> tuple[list[tuple], np.ndarray]:
-    codes, uniques = pd.factorize(
-        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
-    )
-    return [tuple(u) for u in uniques], codes.astype(np.int64)
-
-
 def nearest_event_lags(
     rows: pd.DataFrame, events: pd.DataFrame, start_column: str = "event_start_s"
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -269,15 +236,11 @@ def nearest_event_lags(
         The events of the set in reach of the row.
     """
     h = ms.KERNEL_HALF_WIDTH_S
-    center = _row_centers(rows)
+    center = mr.row_centers(rows)
     lag = np.full(len(rows), np.nan)
     n_near = np.zeros(len(rows), dtype=np.int64)
-    sessions, codes = _epoch_codes(rows)
-    keys = events[list(SESSION_COLUMNS)].astype(str).itertuples(index=False)
-    event_epoch = np.array(
-        [sessions.index(tuple(k)) if tuple(k) in sessions else -1 for k in keys],
-        dtype=np.int64,
-    )
+    sessions, codes = mr.epoch_codes(rows)
+    event_epoch = mr.event_epochs(events, sessions)
     start = events[start_column].to_numpy(dtype=float)
     for e in range(len(sessions)):
         mine = np.flatnonzero(codes == e)
@@ -324,10 +287,6 @@ class Axis(NamedTuple):
     near: np.ndarray | None = None
 
 
-def _start_column(event_set: str) -> str:
-    return ms.KernelTerm(event_set).start_column
-
-
 def day_axes(fit: ms.DayFit, prepared: ms.PreparedDay) -> list[Axis]:
     """The axes shared by the day's cells (module docstring): a lag axis per
     event set, the two clocks, the reward state, the well and the epoch, each
@@ -335,12 +294,12 @@ def day_axes(fit: ms.DayFit, prepared: ms.PreparedDay) -> list[Axis]:
     rows = prepared.rows
     columns = fit.design.term_columns
     out = []
-    points, edges = lag_cells()
+    points, edges = ms.lag_cells()
     for event_set in mr.EVENT_SETS:
         events = prepared.events.get(event_set)
         if events is None:
             continue
-        lag, near = nearest_event_lags(rows, events, _start_column(event_set))
+        lag, near = nearest_event_lags(rows, events, ms.start_column_of(event_set))
         codes, labels = sf.grid_cells(
             lag, edges, points, {OUT_OF_REACH: ~np.isfinite(lag)}
         )
@@ -726,17 +685,7 @@ class DayChecks(NamedTuple):
 
 
 def _key(fit: ms.DayFit, b: int, why: str) -> dict:
-    return {
-        "animal": fit.day[0],
-        "session_date": fit.day[1],
-        "epoch": "",
-        "fit_by": "day",
-        mr.CELL: int(fit.cell_ids[b]),
-        "kind": ms.KIND,
-        "model": fit.model.name,
-        "settings": settings_id(fit.settings),
-        "why_no_check": why,
-    }
+    return {**ms.fit_key(fit, b), "why_no_check": why}
 
 
 def _seed(seed: int, day: tuple[str, str], cell: int) -> np.random.Generator:

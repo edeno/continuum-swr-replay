@@ -406,9 +406,7 @@ def day_folds(
     np.ndarray of int, shape (n_rows,)
     """
     heldout = heldout or HELDOUT
-    epoch = pd.factorize(
-        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
-    )[0]
+    _, epoch = mr.epoch_codes(rows)
     out = np.empty(len(rows), dtype=np.int64)
     for i in range(int(epoch.max()) + 1 if len(rows) else 0):
         where = np.flatnonzero(epoch == i)
@@ -458,17 +456,10 @@ def fold_boundary_counts(
         ``n_pairs_event_visit_without_rows`` (the event's visit has no row).
     """
     of_visit = _visit_folds_of(rows, folds)
-    center = (
-        rows["bin_start_s"].to_numpy(float) + rows["bin_end_s"].to_numpy(float)
-    ) / 2
-    keys = rows[list(SESSION_COLUMNS)].astype(str)
-    epoch_codes, epochs = pd.factorize(pd.MultiIndex.from_frame(keys))
-    epochs = [tuple(e) for e in epochs]
-    h = ms.KERNEL_HALF_WIDTH_S
     n_folds = int(folds.max()) + 1 if folds.size else 0
     out = []
     for name, ev in events.items():
-        start = ev[ms.KernelTerm(name).start_column].to_numpy(dtype=float)
+        start = ev[ms.start_column_of(name)].to_numpy(dtype=float)
         ev_keys = (
             ev[[*SESSION_COLUMNS, sf.UNIT]]
             .astype(str)
@@ -477,31 +468,8 @@ def fold_boundary_counts(
         ev_fold = np.array(
             [of_visit.get(tuple(k), -1) for k in ev_keys], dtype=np.int64
         )
-        ev_epoch = [
-            tuple(k)
-            for k in ev[list(SESSION_COLUMNS)]
-            .astype(str)
-            .itertuples(index=False, name=None)
-        ]
-        row_fold_parts, event_fold_parts = [], []
-        for i, key in enumerate(epochs):
-            where = np.flatnonzero(epoch_codes == i)
-            t = center[where]
-            mine = np.flatnonzero(
-                np.array([k == key for k in ev_epoch], dtype=bool) & np.isfinite(start)
-            )
-            lo = np.searchsorted(t, start[mine] - h, side="right")
-            hi = np.searchsorted(t, start[mine] + h, side="left")
-            width = hi - lo
-            k = np.arange(width.sum()) - np.repeat(np.cumsum(width) - width, width)
-            row_fold_parts.append(folds[where[np.repeat(lo, width) + k]])
-            event_fold_parts.append(np.repeat(ev_fold[mine], width))
-        row_fold = (
-            np.concatenate(row_fold_parts) if row_fold_parts else np.zeros(0, int)
-        )
-        event_fold = (
-            np.concatenate(event_fold_parts) if event_fold_parts else np.zeros(0, int)
-        )
+        row, event, _ = ms.kernel_pairs(rows, ev, start)
+        row_fold, event_fold = folds[row], ev_fold[event]
         for k in range(n_folds):
             known = event_fold >= 0
             out.append(
@@ -551,10 +519,7 @@ def _training_weight_means(
                     ],
                     dtype=bool,
                 )
-                m = pd.to_numeric(ev[piece.weight], errors="coerce").to_numpy(float)
-                start = ev[piece.start_column].to_numpy(float)
-                use = in_training & np.isfinite(m) & np.isfinite(start)
-                out[piece] = float(np.mean(m[use])) if use.any() else float("nan")
+                _, _, out[piece] = ms.centered_weights(ev, piece, among=in_training)
     return out
 
 
@@ -632,19 +597,6 @@ def _fold_fit(
     return ms.fit_day(spec, train, parent=full_fit, **settings)
 
 
-def _baseline_column_of(
-    design: ms.DayDesign, prepared: ms.PreparedDay
-) -> dict[int, int]:
-    """Each epoch's place in ``prepared.sessions`` -> its baseline column."""
-    out = {}
-    for j in design.term_columns[ms.SESSION_KEY].tolist():
-        epochs = np.unique(prepared.session_index[design.X[:, j] != 0.0])
-        if epochs.size != 1:
-            raise ValueError(f"baseline column {j} is not one epoch's")
-        out[int(epochs[0])] = j
-    return out
-
-
 _LIK = Poisson()
 
 
@@ -685,7 +637,7 @@ def _score_fold(
         eta[scored_rows] = X @ beta[:, :p].T
         if fit.design.n_own:
             own = ms.OwnHistory(sub, counts[scored_rows])
-        baseline_of = _baseline_column_of(fit.design, train)
+        baseline_of = ms.baseline_columns(fit.design, train)
     for e in epochs:
         where = epoch_of == e
         key = prepared.sessions[e]

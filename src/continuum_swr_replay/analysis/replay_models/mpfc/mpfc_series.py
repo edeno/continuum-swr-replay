@@ -188,15 +188,20 @@ __all__ = [
     "TERMS",
     "VARIANTS",
     "WELL_COLUMNS",
+    "baseline_columns",
     "build_day_design",
+    "centered_weights",
     "design_at",
     "clock_curves",
     "fit_day",
+    "fit_key",
     "kernel_basis",
     "kernel_columns",
     "kernel_curves",
     "kernel_difference_curves",
     "kernel_key",
+    "kernel_pairs",
+    "lag_cells",
     "model_of",
     "model_terms",
     "on_base",
@@ -204,6 +209,7 @@ __all__ = [
     "own_history_curves",
     "prepare_day",
     "simple_values",
+    "start_column_of",
 ]
 
 #: The family's label in the records and tables (the rate and content
@@ -224,6 +230,24 @@ KERNEL_KNOT_SPACING_S = 0.025
 #: The kernel's grid (s): every 10 ms from -240 to 240 ms. The ends, where
 #: every kernel is zero by construction (no standard error), are not on it.
 KERNEL_GRID_S: np.ndarray = np.round(np.arange(-24, 25) * 0.01, 10)
+
+
+def lag_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The kernel's reading grid as cells (s).
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+        :data:`KERNEL_GRID_S`.
+    edges : np.ndarray, shape (n_points + 1,)
+        The middles between the points, and +/- the kernel's half-width at
+        the two ends.
+    """
+    points = KERNEL_GRID_S
+    h = KERNEL_HALF_WIDTH_S
+    edges = np.concatenate([[-h], (points[:-1] + points[1:]) / 2, [h]])
+    return points, edges
+
 
 #: The own history's longest lag (s): a spike more than 150 ms before a row
 #: has no effect in the model.
@@ -247,6 +271,12 @@ _STEP_TOLERANCE = 0.01
 _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
 #: The weights of a weighted kernel (``mpfc_rows.nonlocal_event_sets``).
 WEIGHTS: tuple[str, ...] = ("cur", "len", "rew")
+
+
+def start_column_of(event_set: str) -> str:
+    """The column of an event set's events that a kernel's lags are measured
+    from: ``lfp_start_s`` for ``E_swr@lfp``, ``event_start_s`` otherwise."""
+    return _START_COLUMN.get(event_set, "event_start_s")
 
 
 def kernel_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
@@ -322,8 +352,9 @@ class KernelTerm:
 
     @property
     def start_column(self) -> str:
-        """The events' column the lags are measured from."""
-        return _START_COLUMN.get(self.event_set, "event_start_s")
+        """The events' column the lags are measured from
+        (:func:`start_column_of`)."""
+        return start_column_of(self.event_set)
 
 
 @dataclass(frozen=True)
@@ -710,6 +741,119 @@ def _epoch_slices(rows: pd.DataFrame) -> dict[tuple, slice]:
     return out
 
 
+def kernel_pairs(
+    rows: pd.DataFrame,
+    events: pd.DataFrame,
+    starts: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The (row, event) pairs within a kernel's reach: the rows of the event's
+    epoch whose center lies strictly within :data:`KERNEL_HALF_WIDTH_S` of
+    the event's start. The one rule of which rows an event reaches, read by
+    the model's design (:func:`kernel_columns`), the simulation's planted
+    truth, the observed rates and the folds' boundary counts.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The session columns, ``bin_start_s`` and ``bin_end_s``; each epoch's
+        rows together, in time order.
+    events : pd.DataFrame
+        The session columns (each event's epoch).
+    starts : np.ndarray, shape (n_events,)
+        Each event's start (s); an event with no finite start reaches no
+        row.
+
+    Returns
+    -------
+    row, event : np.ndarray of int, shape (n_pairs,)
+        In the order of the epochs' rows, then of the events, then of the
+        rows.
+    lag : np.ndarray, shape (n_pairs,)
+        The row's center less the event's start (s).
+
+    Raises
+    ------
+    ValueError
+        If an epoch's rows do not lie together or are not in time order.
+    """
+    slices = _epoch_slices(rows)
+    center = mr.row_centers(rows)
+    starts = np.asarray(starts, dtype=float)
+    epoch = mr.event_epochs(events, list(slices))
+    h = KERNEL_HALF_WIDTH_S
+    row_parts, event_parts = [], []
+    for k, s in enumerate(slices.values()):
+        es = np.flatnonzero((epoch == k) & np.isfinite(starts))
+        t = center[s]
+        lo = s.start + np.searchsorted(t, starts[es] - h, side="right")
+        hi = s.start + np.searchsorted(t, starts[es] + h, side="left")
+        width = hi - lo
+        within = np.arange(width.sum()) - np.repeat(np.cumsum(width) - width, width)
+        row_parts.append(np.repeat(lo, width) + within)
+        event_parts.append(np.repeat(es, width))
+    if not row_parts:
+        empty = np.zeros(0, dtype=np.int64)
+        return empty, empty, np.zeros(0)
+    row = np.concatenate(row_parts).astype(np.int64)
+    event = np.concatenate(event_parts).astype(np.int64)
+    return row, event, center[row] - starts[event]
+
+
+def centered_weights(
+    events: pd.DataFrame,
+    term: KernelTerm,
+    weight_mean: float | None = None,
+    among: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Each event's ``w_e`` in a kernel: the one rule of a weighted kernel's
+    centering, read by the model (:func:`kernel_columns`), the simulation's
+    planted truth and the folds' training constants.
+
+    An event is in the kernel when its start (``term.start_column``) is
+    finite and, for a weighted kernel, its weight too. Unweighted, ``w_e`` is
+    1. Weighted, ``w_e`` is the weight less the centering constant (the mean
+    of the weight over the events in the kernel, or ``weight_mean``); every
+    ``w_e`` is 0 when the weights in the kernel are all equal, when no event
+    is in it, or when the constant is not finite.
+
+    Parameters
+    ----------
+    events : pd.DataFrame
+        The set's events: the term's start column and, for a weighted
+        kernel, its weight.
+    term : KernelTerm
+    weight_mean : float, optional
+        The centering constant, given.
+    among : np.ndarray of bool, shape (n_events,), optional
+        Without ``weight_mean``: the mean is over the events in the kernel
+        that are also among these (a fold's training events).
+
+    Returns
+    -------
+    weight : np.ndarray, shape (n_events,)
+        ``w_e``; 0 for an event not in the kernel.
+    use : np.ndarray of bool, shape (n_events,)
+        The events in the kernel.
+    mean : float
+        The centering constant (NaN unweighted, and with no event to take a
+        mean over).
+    """
+    start = events[term.start_column].to_numpy(dtype=float)
+    use = np.isfinite(start)
+    if term.weight is None:
+        return np.where(use, 1.0, 0.0), use, np.nan
+    m = pd.to_numeric(events[term.weight], errors="coerce").to_numpy(dtype=float)
+    use &= np.isfinite(m)
+    if weight_mean is not None:
+        mean = float(weight_mean)
+    else:
+        over = use if among is None else use & among
+        mean = float(np.mean(m[over])) if over.any() else np.nan
+    if not use.any() or np.ptp(m[use]) == 0 or not np.isfinite(mean):
+        return np.zeros(len(events)), use, mean
+    return np.where(use, m - mean, 0.0), use, mean
+
+
 def kernel_columns(
     rows: pd.DataFrame,
     events: pd.DataFrame,
@@ -746,63 +890,25 @@ def kernel_columns(
     require_columns(events, needed, f"the events of {term.event_set}")
     basis, Z, _ = kernel_basis()
     n = len(rows)
-    center = (
-        rows["bin_start_s"].to_numpy(dtype=float)
-        + rows["bin_end_s"].to_numpy(dtype=float)
-    ) / 2
     start = events[term.start_column].to_numpy(dtype=float)
     has_start = np.isfinite(start)
+    weight, use, mean = centered_weights(events, term, weight_mean)
     counts: dict = {
         "n_events": int(len(events)),
         "n_without_start": int((~has_start).sum()),
+        "n_without_weight": int((has_start & ~use).sum()),
     }
-    weight = np.ones(len(events))
-    use = has_start.copy()
     if term.weight is not None:
-        m = pd.to_numeric(events[term.weight], errors="coerce").to_numpy(dtype=float)
-        has_weight = np.isfinite(m)
-        counts["n_without_weight"] = int((has_start & ~has_weight).sum())
-        use &= has_weight
-        if weight_mean is not None:
-            mean = float(weight_mean)
-        else:
-            mean = float(np.mean(m[use])) if use.any() else np.nan
         counts["weight_mean"] = mean
-        # all weights equal: every centered weight is exactly zero
-        weight = (
-            np.zeros(len(events))
-            if not use.any() or np.ptp(m[use]) == 0 or not np.isfinite(mean)
-            else np.where(use, m - mean, 0.0)
-        )
-    else:
-        counts["n_without_weight"] = 0
     counts["n_used"] = int(use.sum())
-    slices = _epoch_slices(rows)
-    event_keys = events[list(SESSION_COLUMNS)].astype(str).itertuples(index=False)
-    lo = np.zeros(len(events), dtype=np.int64)
-    hi = np.zeros(len(events), dtype=np.int64)
-    h = KERNEL_HALF_WIDTH_S
-    for e, key in enumerate(event_keys):
-        s = slices.get(tuple(key))
-        if s is None or not use[e]:
-            continue
-        t = center[s]
-        lo[e] = s.start + np.searchsorted(t, start[e] - h, side="right")
-        hi[e] = s.start + np.searchsorted(t, start[e] + h, side="left")
-    width = hi - lo
-    total = int(width.sum())
-    event = np.repeat(np.arange(len(events)), width)
-    first = np.repeat(lo, width)
-    within = np.arange(total) - np.repeat(np.cumsum(width) - width, width)
-    row = first + within
-    lag = center[row] - start[event]
+    row, event, lag = kernel_pairs(rows, events, np.where(use, start, np.nan))
     values = np.asarray(basis.sparse_design(lag) @ Z) * weight[event][:, None]
     out = np.column_stack(
         [np.bincount(row, weights=values[:, b], minlength=n) for b in range(Z.shape[1])]
     )
     reach = np.bincount(row, weights=weight[event], minlength=n)
-    counts["n_reaching_a_row"] = int(np.count_nonzero(width[use]))
-    counts["n_pairs"] = total
+    counts["n_reaching_a_row"] = int(np.unique(event).size)
+    counts["n_pairs"] = int(row.size)
     return KernelColumns(out, reach, counts)
 
 
@@ -853,9 +959,7 @@ class OwnHistory:
         self.q = Z.shape[1]
         # the piece of each row: a new piece where the epoch, the visit or
         # the bin's succession breaks
-        epoch = pd.factorize(
-            pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
-        )[0]
+        _, epoch = mr.epoch_codes(rows)
         visit = rows[sf.UNIT].to_numpy(dtype=np.int64)
         bins = rows["bin"].to_numpy(dtype=np.int64)
         new = np.ones(self.n_rows, dtype=bool)
@@ -913,6 +1017,16 @@ def _with_columns(rows: pd.DataFrame, settings: sf.VisitRateSettings) -> pd.Data
     for w, column in WELL_COLUMNS.items():
         out[column] = (well == w).astype(float)
     return out
+
+
+def _sessions(rows: pd.DataFrame) -> tuple[list[tuple], np.ndarray]:
+    """The epochs of the rows in the order of their rows, and each row's
+    place among them, shape ``(n_rows,)`` (:func:`_epoch_slices`)."""
+    slices = _epoch_slices(rows)
+    session = np.repeat(
+        np.arange(len(slices)), [s.stop - s.start for s in slices.values()]
+    )
+    return list(slices), session
 
 
 def _visit_units(rows: pd.DataFrame) -> np.ndarray:
@@ -1046,15 +1160,8 @@ def prepare_day(
     counts = np.asarray(day.counts)
     if counts.shape[0] != len(rows):
         raise ValueError(f"counts of shape {counts.shape} for {len(rows)} rows")
-    days = rows[["animal", "session_date"]].astype(str).drop_duplicates()
-    if len(days) != 1:
-        raise ValueError(f"the rows of one recording day, not {len(days)}")
-    key = tuple(days.iloc[0])
-    sessions = list(_epoch_slices(rows))
-    session = np.repeat(
-        np.arange(len(sessions)),
-        [s.stop - s.start for s in _epoch_slices(rows).values()],
-    )
+    key = mr.day_of(rows)
+    sessions, session = _sessions(rows)
     unit = _visit_units(rows)
     design, _ = _base_design([], rows, sessions, DesignCache())
     built = design.build(rows, session=session)
@@ -1073,11 +1180,7 @@ def prepare_day(
     if drop.any():
         rows = rows.loc[~drop].reset_index(drop=True)
         counts = counts[~drop]
-        sessions = list(_epoch_slices(rows))
-        session = np.repeat(
-            np.arange(len(sessions)),
-            [s.stop - s.start for s in _epoch_slices(rows).values()],
-        )
+        sessions, session = _sessions(rows)
         unit = _visit_units(rows)
     offset = np.log((rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float))
     return PreparedDay(
@@ -1443,6 +1546,24 @@ def _silent_epochs(prepared: PreparedDay) -> np.ndarray:
     return spikes == 0
 
 
+def baseline_columns(design: DayDesign, prepared: PreparedDay) -> dict[int, int]:
+    """Each epoch's place in ``prepared.sessions`` -> its baseline column in
+    ``design`` (built on ``prepared``).
+
+    Raises
+    ------
+    ValueError
+        If a baseline column is not one epoch's.
+    """
+    out = {}
+    for j in design.term_columns[SESSION_KEY].tolist():
+        epochs = np.unique(prepared.session_index[design.X[:, j] != 0.0])
+        if epochs.size != 1:
+            raise ValueError(f"baseline column {j} is not one epoch's")
+        out[int(epochs[0])] = j
+    return out
+
+
 def _inactive_epochs(
     design: DayDesign, prepared: PreparedDay, silent: np.ndarray
 ) -> Inactive | None:
@@ -1451,14 +1572,8 @@ def _inactive_epochs(
     in an epoch. ``silent`` has shape ``(n_fitted, n_epochs)``."""
     if not silent.any():
         return None
-    baseline_of = {}
-    for j in design.term_columns[SESSION_KEY].tolist():
-        epochs = np.unique(prepared.session_index[design.X[:, j] != 0.0])
-        if epochs.size != 1:
-            raise ValueError(f"baseline column {j} is not one epoch's")
-        baseline_of[int(epochs[0])] = j
     columns = np.zeros((silent.shape[0], design.n_shared), dtype=bool)
-    for e, j in baseline_of.items():
+    for e, j in baseline_columns(design, prepared).items():
         columns[:, j] = silent[:, e]
     return Inactive(
         row_group=prepared.session_index.astype(np.int64), rows=silent, columns=columns
@@ -2244,15 +2359,22 @@ def _pooled_record(searched: dict, found, fitted, label, search, B):
 # --- The readings of one fit -------------------------------------------------------------
 
 
-def _unit_columns(fit: DayFit, b: int) -> dict:
-    return {
+def fit_key(fit: DayFit, b: int | None = None) -> dict:
+    """The key columns of a fit's table rows: the day (``epoch`` empty,
+    ``fit_by`` ``"day"``), the cell id of position ``b`` (none when None),
+    ``kind``, ``model`` and ``settings`` (``series_readings.settings_id``)."""
+    out: dict = {
         "animal": fit.day[0],
         "session_date": fit.day[1],
         "epoch": "",
         "fit_by": "day",
-        mr.CELL: int(fit.cell_ids[b]),
+    }
+    if b is not None:
+        out[mr.CELL] = int(fit.cell_ids[b])
+    return out | {
         "kind": KIND,
         "model": fit.model.name,
+        "settings": settings_id(fit.settings),
     }
 
 
@@ -2313,8 +2435,7 @@ def _curve_table(
         for j, x in enumerate(grid):
             rows.append(
                 {
-                    **_unit_columns(fit, b),
-                    "settings": settings_id(fit.settings),
+                    **fit_key(fit, b),
                     "term": term,
                     **(extra or {}),
                     **penalty,
@@ -2556,8 +2677,7 @@ def simple_values(fit: DayFit) -> pd.DataFrame:
                 why = ""
             rows.append(
                 {
-                    **_unit_columns(fit, b),
-                    "settings": settings_id(fit.settings),
+                    **fit_key(fit, b),
                     "estimand_id": estimand,
                     "scale": "raw",
                     "estimate": estimate,

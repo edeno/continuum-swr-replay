@@ -42,11 +42,14 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   knots every 25 ms over -250 to 250 ms, held at zero at both ends, with a second-difference penalty, one
   penalty block per kernel; with both ends held, every shape of a kernel is penalized. The curve at a lag
   is the log rate ratio of a row with one event of the set at that lag against a row with none within
-  250 ms; two events add. `E_swr@lfp` places each `E_swr` event at its matched ripple's start.
+  250 ms; two events add. `E_swr@lfp` places each `E_swr` event at its matched ripple's start. Which rows
+  an event reaches is one function, `mpfc_series.kernel_pairs`: the design, the simulation's planted truth,
+  the observed rates around events and the folds' boundary counts all read it.
 - A weighted kernel `s(lag, by = E_x:m)`: the same with each event weighted by its `m` (`cur`, `len`,
   `rew`) less the mean of `m` over the day's events of the set with a value, so the unweighted kernel is
   the response at the mean `m` and the weighted one the change per unit of `m`. An event without a value
-  of `m` leaves that weighted kernel only, and is counted.
+  of `m` leaves that weighted kernel only, and is counted. The weights are one function too,
+  `mpfc_series.centered_weights`, read by the design, the simulation and the folds' training constants.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
   in the earlier rows of its piece within 150 ms (a piece is a run of rows of consecutive bins of one epoch
   and visit, so no history crosses a gap between rows), on `log(lag + 2 ms)`, 10 basis functions, held at

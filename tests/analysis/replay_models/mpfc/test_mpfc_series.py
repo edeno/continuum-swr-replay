@@ -224,6 +224,50 @@ def test_a_weighted_kernel_is_centered_and_an_event_without_a_weight_is_left_out
     assert kc.counts["weight_mean"] == pytest.approx(0.4)
 
 
+def test_the_kernel_pairs_are_the_rows_of_the_events_epoch_strictly_in_reach():
+    day = md.day_rows(4, n_visits=6, visit_s=0.8, events_per_visit=3)
+    rows, events = day.rows, day.events["E_nonlocal"].copy()
+    events.loc[0, "event_start_s"] = np.nan
+    events.loc[1, "epoch"] = "06_r3"  # an epoch with no row
+    start = events["event_start_s"].to_numpy()
+    row, event, lag = ms.kernel_pairs(rows, events, start)
+    center = ((rows["bin_start_s"] + rows["bin_end_s"]) / 2).to_numpy()
+    expected = set()
+    for e, ev in enumerate(events.itertuples(index=False)):
+        near = (rows["epoch"].to_numpy() == ev.epoch) & (
+            np.abs(center - ev.event_start_s) < ms.KERNEL_HALF_WIDTH_S
+        )
+        expected |= {(int(j), e) for j in np.flatnonzero(near)}
+    assert set(zip(row.tolist(), event.tolist(), strict=True)) == expected
+    assert len(expected) == row.size  # each pair once
+    assert not np.isin(event, [0, 1]).any()
+    np.testing.assert_array_equal(lag, center[row] - start[event])
+    # the model's columns are built on these pairs
+    kc = ms.kernel_columns(rows, events, ms.KernelTerm("E_nonlocal"))
+    np.testing.assert_array_equal(kc.reach, np.bincount(row, minlength=len(rows)))
+
+
+def test_a_weighted_kernels_weights_are_centered_over_its_events_or_a_subset():
+    events = _events([0.4, 1.2, 1.6, np.nan], cur=[0.2, 0.6, np.nan, 0.9])
+    term = ms.KernelTerm("E_swr", "cur")
+    weight, use, mean = ms.centered_weights(events, term)
+    np.testing.assert_array_equal(use, [True, True, False, False])
+    assert mean == pytest.approx(0.4)
+    np.testing.assert_allclose(weight, [-0.2, 0.2, 0.0, 0.0])
+    # the mean over a subset (a fold's training events), or given
+    _, _, among = ms.centered_weights(events, term, among=np.array([0, 1, 1, 1], bool))
+    assert among == pytest.approx(0.6)
+    weight, _, given = ms.centered_weights(events, term, weight_mean=0.3)
+    assert given == 0.3
+    np.testing.assert_allclose(weight, [-0.1, 0.3, 0.0, 0.0])
+    # equal weights: every weight zero; unweighted: 1 for an event with a start
+    equal = ms.centered_weights(events.assign(cur=0.5), term)[0]
+    assert not equal.any()
+    weight, use, mean = ms.centered_weights(events, ms.KernelTerm("E_swr"))
+    np.testing.assert_array_equal(weight, [1.0, 1.0, 1.0, 0.0])
+    assert np.isnan(mean)
+
+
 def test_a_weighted_kernel_with_equal_weights_is_left_out_not_fitted():
     day = md.day_rows(0)
     for name in ("E_swr", "E_noswr", "E_nonlocal"):

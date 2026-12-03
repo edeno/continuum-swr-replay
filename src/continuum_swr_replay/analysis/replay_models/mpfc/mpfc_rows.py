@@ -106,8 +106,12 @@ __all__ = [
     "KERNEL_HALF_WIDTH_S",
     "LEFT_OUT_REASONS",
     "day_cells",
+    "day_of",
     "day_rows",
+    "epoch_codes",
     "epoch_rows",
+    "event_epochs",
+    "row_centers",
     "lfp_event_sets",
     "nonlocal_event_sets",
     "spike_counts",
@@ -174,6 +178,66 @@ _EVENT_COLUMNS = (
     sf.UNIT,
     "visit_context",
 )
+
+
+# --- The rows of a day ---------------------------------------------------------------
+
+
+def day_of(rows: pd.DataFrame) -> tuple[str, str]:
+    """The recording day of the rows, ``(animal, session_date)``.
+
+    Raises
+    ------
+    ValueError
+        If the rows are of more than one day, or of none.
+    """
+    days = rows[["animal", "session_date"]].astype(str).drop_duplicates()
+    if len(days) != 1:
+        raise ValueError(f"the rows of one recording day, not {len(days)}")
+    return tuple(days.iloc[0])
+
+
+def row_centers(rows: pd.DataFrame) -> NDArray:
+    """Each row's center (s), ``(bin_start_s + bin_end_s) / 2``, shape
+    ``(n_rows,)``: the time a kernel's lag is measured to."""
+    return (
+        rows["bin_start_s"].to_numpy(dtype=float)
+        + rows["bin_end_s"].to_numpy(dtype=float)
+    ) / 2
+
+
+def epoch_codes(rows: pd.DataFrame) -> tuple[list[tuple], NDArray]:
+    """The epochs of the rows in the order they first appear, and each row's
+    epoch as a code into them.
+
+    Returns
+    -------
+    sessions : list of tuple of str
+        ``(animal, session_date, epoch)``.
+    codes : np.ndarray of int, shape (n_rows,)
+    """
+    codes, uniques = pd.factorize(
+        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
+    )
+    return [tuple(u) for u in uniques], codes.astype(np.int64)
+
+
+def event_epochs(events: pd.DataFrame, sessions: list[tuple]) -> NDArray:
+    """Each event's epoch as its place in ``sessions`` (-1 for an epoch not
+    among them), shape ``(n_events,)``.
+
+    Parameters
+    ----------
+    events : pd.DataFrame
+        The session columns.
+    sessions : list of tuple of str
+        ``(animal, session_date, epoch)``, each once.
+    """
+    if not len(events) or not sessions:
+        return np.full(len(events), -1, dtype=np.int64)
+    keys = pd.MultiIndex.from_frame(events[list(SESSION_COLUMNS)].astype(str))
+    places = pd.MultiIndex.from_tuples(sessions, names=keys.names)
+    return places.get_indexer(keys).astype(np.int64)
 
 
 # --- Cells ------------------------------------------------------------------------

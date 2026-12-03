@@ -98,7 +98,6 @@ from scipy.special import ndtr
 
 from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_float64
 from continuum_swr_replay.analysis.regression.terms import term_name
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
 from . import mpfc_rows as mr
@@ -528,37 +527,13 @@ class PlantedDay:
     weight_means: dict[PlantedResponse, float]
 
 
-def _day_key(rows: pd.DataFrame) -> tuple[str, str]:
-    days = rows[["animal", "session_date"]].astype(str).drop_duplicates()
-    if len(days) != 1:
-        raise ValueError(f"the rows of one recording day, not {len(days)}")
-    return tuple(days.iloc[0])
-
-
-def _sessions(rows: pd.DataFrame) -> tuple[list[tuple], np.ndarray]:
-    """The epochs in the order of their rows and each row's epoch index."""
-    codes, uniques = pd.factorize(
-        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
-    )
-    return [tuple(u) for u in uniques], codes.astype(np.int64)
-
-
 def _weights(
     events: pd.DataFrame, response: PlantedResponse
 ) -> tuple[np.ndarray, float]:
-    """Each event's ``w_e`` and the centering constant, as
-    ``mpfc_series.kernel_columns`` centers a weighted kernel."""
-    start = events[response.term.start_column].to_numpy(dtype=float)
-    if response.weight is None:
-        return np.where(np.isfinite(start), 1.0, 0.0), np.nan
-    m = pd.to_numeric(events[response.weight], errors="coerce").to_numpy(dtype=float)
-    use = np.isfinite(start) & np.isfinite(m)
-    if not use.any():
-        return np.zeros(len(events)), np.nan
-    mean = float(np.mean(m[use]))
-    if np.ptp(m[use]) == 0:
-        return np.zeros(len(events)), mean
-    return np.where(use, m - mean, 0.0), mean
+    """Each event's ``w_e`` and the centering constant: the model's rule
+    (``mpfc_series.centered_weights``)."""
+    weight, _, mean = ms.centered_weights(events, response.term)
+    return weight, mean
 
 
 def plant_day(
@@ -585,8 +560,8 @@ def plant_day(
     """
     scenario = SCENARIOS[scenario] if isinstance(scenario, str) else scenario
     nuisance = Nuisance() if nuisance is None else nuisance
-    key = _day_key(day.rows)
-    sessions, _ = _sessions(day.rows)
+    key = mr.day_of(day.rows)
+    sessions, _ = mr.epoch_codes(day.rows)
     cell_ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
     n, n_epochs = cell_ids.size, len(sessions)
     log_rate = np.zeros((n, n_epochs))
@@ -671,42 +646,15 @@ class _Pairs:
 def _pairs(
     rows: pd.DataFrame, events: pd.DataFrame, response: PlantedResponse
 ) -> _Pairs:
-    """The (row, event) pairs of a response: the events of the row's epoch
-    whose start lies strictly within the kernel's half-width of the row's
-    center (``mpfc_series.kernel_columns``' reach)."""
-    center = (
-        rows["bin_start_s"].to_numpy(dtype=float)
-        + rows["bin_end_s"].to_numpy(dtype=float)
-    ) / 2
-    sessions, codes = _sessions(rows)
+    """The (row, event) pairs of a response: the model's reach
+    (``mpfc_series.kernel_pairs``), less the events of weight zero."""
     start = events[response.term.start_column].to_numpy(dtype=float)
     w, _ = _weights(events, response)
-    event_codes = pd.MultiIndex.from_frame(events[list(SESSION_COLUMNS)].astype(str))
-    position = {s: i for i, s in enumerate(sessions)}
-    h = ms.KERNEL_HALF_WIDTH_S
-    out_row, out_lag, out_w = [], [], []
-    for i in range(len(sessions)):
-        where = np.flatnonzero(codes == i)
-        t = center[where]
-        if np.any(np.diff(t) <= 0):
-            raise ValueError("an epoch's rows are not in time order")
-        mine = np.array([position.get(tuple(e)) == i for e in event_codes], dtype=bool)
-        mine &= np.isfinite(start) & (w != 0)
-        e = np.flatnonzero(mine)
-        lo = np.searchsorted(t, start[e] - h, side="right")
-        hi = np.searchsorted(t, start[e] + h, side="left")
-        width = hi - lo
-        k = np.arange(width.sum()) - np.repeat(np.cumsum(width) - width, width)
-        local = np.repeat(lo, width) + k
-        event = np.repeat(e, width)
-        out_row.append(where[local])
-        out_lag.append(t[local] - start[event])
-        out_w.append(w[event])
-    row = np.concatenate(out_row) if out_row else np.zeros(0, dtype=np.int64)
-    lag = np.concatenate(out_lag) if out_lag else np.zeros(0)
-    weight = np.concatenate(out_w) if out_w else np.zeros(0)
+    row, event, lag = ms.kernel_pairs(rows, events, start)
+    keep = w[event] != 0
+    row, event, lag = row[keep], event[keep], lag[keep]
     order = np.argsort(row, kind="stable")
-    return _Pairs(row[order].astype(np.int64), lag[order], weight[order])
+    return _Pairs(row[order], lag[order], w[event][order])
 
 
 @dataclass
@@ -725,7 +673,7 @@ class _DayInputs:
 
 def _day_inputs(day: mr.DayRows, planted: PlantedDay) -> _DayInputs:
     rows = day.rows
-    sessions, epoch = _sessions(rows)
+    sessions, epoch = mr.epoch_codes(rows)
     if sessions != planted.sessions:
         raise ValueError("the planted day is of other epochs")
     t_arr = rows[sf.ARRIVAL].to_numpy(dtype=float)
