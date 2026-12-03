@@ -85,8 +85,8 @@ arm of the current patch are not shown.
     e — before leaving: the observed share per arm by the time until
         leaving, 3 s to 0 (the poke-out at the right, "leaves"), cells of
         0.25 s, the classes, kinds, even share and the model's fitted share
-        as a (the lead, 2026-12-03), alone on its row, its cells under a's
-        at a's size. In the last tenth of a second few events start, SWR
+        as a (the lead, 2026-12-03), alone on its row, its three cells
+        across it. In the last tenth of a second few events start, SWR
         events fewer than No SWR events, and the lines there swing widely.
         The model's curve of the current arm by the time until leaving is
         the supplement's (S5l).
@@ -229,7 +229,6 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 )
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     BY_ANIMAL,
-    JOINED_GAP,
     JOINT,
     KINDS,
     MEAN_LW,
@@ -278,9 +277,9 @@ def figure_layout() -> tuple[tuple, tuple, tuple]:
     previous event; the longer history; the held-out summary; the lead,
     2026-12-02), each data panel beside its model (the lead's choice of
     2026-12-03, "I think I prefer A"): a and b; c's three pairs and d; e
-    alone, its cells under a's at a's size (the empty cell keeps the rest of
-    the row); f and g, the previous event's data and model, close, then h;
-    i across the width (the lead, 2026-12-03: f moved down beside g). The
+    alone, its three cells across the row; f and g, the previous event's
+    data and model, close, then h, the row filled; i across the width (the
+    lead, 2026-12-03: f moved down beside g; the sizes a proposal). The
     panels are lettered in reading order. b's two level cells sit close on one odds axis; d is one cell.
     The model's curves by the time since arrival (b's and d's first two
     cells before) are the supplement's (the lead, 2026-12-03: "lets move the
@@ -290,7 +289,7 @@ def figure_layout() -> tuple[tuple, tuple, tuple]:
     rows = (
         (*_A_CELLS, *b),
         (*_C_CELLS, "reward_level"),
-        (*_E_CELLS, None),
+        _E_CELLS,
         ("successive", *_G_CELLS, "recency"),
         ("heldout",),
     )
@@ -757,14 +756,15 @@ _A_WIDTHS, _B_WIDTHS = (1.25,) * 3, (1.15, 1.15)
 ROW_WIDTHS = {
     0: _A_WIDTHS + _B_WIDTHS,
     1: (0.72,) * 6 + (1.35,),
-    # e's cells as a's, under them; the empty cell as b with its gap
-    2: _A_WIDTHS + (sum(_B_WIDTHS) + JOINED_GAP,),
-    # f, g's two cells, h
-    3: (0.95, 1.05, 1.05, 0.95),
+    # e's three cells across the row, equal
+    2: (1.0,) * 3,
+    # f, g's two cells, h, filling the row
+    3: (1.25, 1.0, 1.0, 1.25),
 }
 #: The gaps of row 4 (shares of a cell's width): f and g close, as a pair
-#: (room for g's y label), g and h clearly apart.
-F_G_GAP, G_H_GAP = 1.0, 1.6
+#: (room for g's y label), g and h an ordinary panel gap (room for h's y
+#: label).
+F_G_GAP, G_H_GAP = 0.85, 1.1
 #: The gap between the two cells of each of c's pairs (a share of a cell's
 #: width): room between one cell's last tick label and the next's first.
 PAIR_INNER_GAP = 0.22
@@ -799,7 +799,6 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         pair_gaps={
             (_A_CELLS[-1], rows[0][3]): A_B_GAP,
             (_C_CELLS[-1], rows[1][6]): C_D_GAP,
-            (_E_CELLS[-1], None): A_B_GAP,
             ("successive", _G_CELLS[0]): F_G_GAP,
             (_G_CELLS[-1], "recency"): G_H_GAP,
             **dict.fromkeys(
