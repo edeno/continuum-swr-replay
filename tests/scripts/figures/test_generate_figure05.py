@@ -122,8 +122,11 @@ def test_panel_c_draws_the_two_way_rates_by_reward_state(drawn, tables):
     over = tables["content_weighted_rates__over_animals__animal"]
     for content in ("current", "remote"):
         ax = figure.panel_axes(drawn, f"rates_no_swr_{content}")
-        # linear, from the arrival (the lead, 2026-12-02)
+        # linear, from the arrival (the lead, 2026-12-02); the rate on a log
+        # axis from the floor (linear tried first: reward's doubling of the
+        # low current-arm cells did not show)
         assert ax.get_xlim() == (0, 10) and ax.get_xscale() == "linear"
+        assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATE_FLOOR
         for state in ("rewarded", "unrewarded"):
             rows = over[
                 (over["kind"] == "No SWR")

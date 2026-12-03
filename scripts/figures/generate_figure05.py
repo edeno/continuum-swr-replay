@@ -35,9 +35,13 @@ panel order"):
         mean thick. Every cell where an animal has at-risk time is drawn
         (no threshold: the lines run to the arrival point, the lead,
         2026-12-02); each animal over its own cells, the mean over the
-        animals that have a rate. One linear y axis from 0 for the four
-        cells (the lead, 2026-12-02: linear first), in cells of 0.5 s on the
-        linear time axis. In each cell of the clock a kind's two contents add
+        animals that have a rate, in cells of 0.5 s on the linear time axis.
+        One log y axis for the four cells, from :data:`RATE_FLOOR` (a cell
+        whose rate is 0 is not drawn): tried linear first (the lead,
+        2026-12-02), where the SWR current-arm cells, about 0.1 per second,
+        left reward's doubling a hairline gap; on the log axis reward
+        raising SWR content about the current arm and about the remote arms
+        by a similar factor reads as a similar gap. In each cell of the clock a kind's two contents add
         up to Figure 4a, b's observed rate.
     b — the observed share of an event's content by the time since arrival,
         one cell per class: the current arm, the previous arm (the well of
@@ -140,6 +144,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -334,15 +339,20 @@ def draw_shares(
 #: the tick labels.
 LEAVES_BELOW_PT = 14
 
-#: Panel a's room above its highest line (a share of it), for the key.
-RATE_HEADROOM = 1.25
+#: Panel a's log y axis: its lower limit (events per second; a cell whose
+#: rate is 0 is not drawn on it) and the room above the highest line (a
+#: factor), for the key. On a linear axis the SWR current-arm cells (about
+#: 0.1 per second) left reward's doubling a hairline gap (the seventh draft's
+#: trial); on the log axis equal ratios are equal heights.
+RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
 
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel a: four cells, each kind's content-weighted rate about the
     current arm and about the remote arms, rewarded and unrewarded, by the
-    time since arrival, on the clock's linear axis and one linear y axis
-    from 0 for the four cells; the states named in the first cell."""
+    time since arrival, on the clock's linear axis and one log y axis for
+    the four cells, from :data:`RATE_FLOOR`; the states named in the first
+    cell."""
     cells, tops = [], []
     for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
         for content, name in (("current", "current arm"), ("remote", "remote arms")):
@@ -356,7 +366,11 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
             tops += [max(line.get_ydata()) for line in ax.lines]
     for ax in cells:
         visit_time_axis(ax, "arrival")
-        ax.set_ylim(0, RATE_HEADROOM * max(tops))
+        ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
+        ax.set_ylim(RATE_FLOOR, RATE_HEADROOM * max(tops))
+        ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1]))
+        ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+        ax.yaxis.set_minor_locator(mticker.NullLocator())
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
     axes["rates_no_swr_current"].set_ylabel(
