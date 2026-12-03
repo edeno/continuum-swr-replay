@@ -55,7 +55,10 @@ TAGS = {
     "rate_heldout_slow": Tags(("3.17", "3.21"), ("4j",)),
     "rate_heldout_reward_history": Tags(("3.3", "3.21"), ("4j",)),
     "rate_heldout_value": Tags(("3.18", "3.21"), ("4j",)),
-    "rate_heldout_uncertainty": Tags(("3.19", "3.21"), ("4j",)),
+    "rate_heldout_uncertainty": Tags(("3.19", "3.21"), ("S4i",)),
+    "rate_heldout_value_smooth": Tags(("3.18", "3.21"), ("S4i",)),
+    "rate_heldout_evidence": Tags(("3.19", "3.21"), ("S4i",)),
+    "rate_heldout_variants": Tags(("3.21",), ("S4i",)),
     "rate_heldout_rival": Tags(("3.3", "3.18", "3.21")),
 }
 """Each group of values: the questions it answers and the figures that show it."""

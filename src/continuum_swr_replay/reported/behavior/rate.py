@@ -14,12 +14,20 @@ module only selects rows and counts its inputs; it computes no statistic.
 - :func:`cohort_values`: the cohort of the fits, their health and the plain
   rates;
 - :func:`coefficient_values`: the reward on this visit at the events' times,
-  the value, the uncertainty and the wells, over the animals of the animal fits
-  and of the day fits;
+  the value, the uncertainty (of ``joint:unc``, the joint model with the
+  uncertainty slope, which left the joint model on 2026-12-03) and the wells,
+  over the animals of the animal fits and of the day fits;
 - :func:`curve_values`: each curve the figures draw, over the animals of the
   animal fits, at the reading points :data:`CURVES` declares;
-- :func:`heldout_values`: the held-out gains of Figure 4i's terms
-  (``rate_series_comparison.HELDOUT_TERMS``) and the rival reading.
+- :func:`heldout_values`: the held-out gains of Figure 4j's terms
+  (``rate_series_comparison.HELDOUT_TERMS``), the rival reading and the
+  gains of the variants of the joint model against it (Figure S4i,
+  ``SUPPLEMENT_HELDOUT_TERMS``).
+
+A coefficient of a variant of the joint model, or a variant's gain, that the
+run does not hold (a run made before 2026-12-03 has no variant) is not read:
+it is counted and named (``rate_coefficients_not_stored``,
+``rate_heldout_variants_not_stored``).
 
 Every value is pending (:data:`DRAFT_NOTE`): the run is a draft. A value read
 from a table made on other tables than the current ones is pending as well
@@ -40,7 +48,9 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     HELDOUT_TERMS,
+    SUPPLEMENT_HELDOUT_TERMS,
 )
+from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
@@ -56,6 +66,8 @@ fitted and the held-out comparison is validated on simulated data."""
 
 BY_ANIMAL, BY_DAY = "animal", "day"
 JOINT, BASE, VALUE_ONLY = "joint", "B7", "Q-value"
+UNCERTAINTY_MODEL = "joint:unc"
+"""The joint model with the uncertainty slope (``visit_rate.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind`` in the curve tables (``visit_rate.KIND_GIVEN_AN_EVENT``)."""
 
@@ -195,13 +207,14 @@ COEFFICIENTS: tuple[Coefficient, ...] = (
     ),
     Coefficient(
         "uncertainty",
-        JOINT,
+        UNCERTAINTY_MODEL,
         "reward_belief_variance_chosen_arm_preoutcome",
         "per_visit_sd",
         TAGS["rate_uncertainty"],
         "the uncertainty slope (the uncertainty about the visited well) in the "
-        "model with every term (joint): uncertainty beyond time in the patch, time "
-        "since a rule change, drift, value and recent rewards",
+        "joint model with the uncertainty slope (joint:unc; the uncertainty left "
+        "the joint model on 2026-12-03): uncertainty beyond time in the patch, "
+        "time since a rule change, drift, value and recent rewards",
         "log rate ratio per SD of uncertainty over the visits",
     ),
     Coefficient(
@@ -421,7 +434,8 @@ CURVES: tuple[Curve, ...] = (
 """The curves read, each from the model with every term (joint), fit per
 animal, at its declared reading points."""
 
-#: The key word and tags of each term of Figure 4i, by its comparison.
+#: The key word and tags of each term of Figure 4j and of each variant of
+#: Figure S4i, by its comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "B1 against B0": ("visit_time", TAGS["rate_heldout_visit_time"]),
     "B3 against B1": ("reward", TAGS["rate_heldout_reward"]),
@@ -432,10 +446,12 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "B7 with the slow curves against B7": ("slow_changes", TAGS["rate_heldout_slow"]),
     "Q-history against B7": ("reward_history", TAGS["rate_heldout_reward_history"]),
     "Q-value against B7": ("value", TAGS["rate_heldout_value"]),
-    "joint against joint without Q-uncertainty": (
-        "uncertainty",
-        TAGS["rate_heldout_uncertainty"],
+    "joint:unc against joint": ("uncertainty", TAGS["rate_heldout_uncertainty"]),
+    "joint:value-smooth against joint": (
+        "value_smooth",
+        TAGS["rate_heldout_value_smooth"],
     ),
+    "joint:evidence against joint": ("evidence", TAGS["rate_heldout_evidence"]),
 }
 RIVAL = "Q-value against Q-history"
 """The rival reading (D39 of the plan): the value-only model against the
@@ -478,22 +494,34 @@ class RateRun:
     heldout_source: str
 
 
+def _values_tables(models: set[str]) -> list[str]:
+    return sorted(
+        {
+            f"values__over_animals__{fit_by}__{c.model}"
+            for c in COEFFICIENTS
+            if c.model in models
+            for fit_by in FIT_BYS.values()
+        }
+    )
+
+
 def table_names() -> list[str]:
-    """Every summary table the builder reads."""
+    """Every summary table the builder needs (:func:`variant_table_names`
+    are read when stored)."""
     names = [
         "units",
         "plain_rates__over_animals__animal",
         "plain_rates__over_animals__session",
     ]
-    names += sorted(
-        {
-            f"values__over_animals__{fit_by}__{c.model}"
-            for c in COEFFICIENTS
-            for fit_by in FIT_BYS.values()
-        }
-    )
+    names += _values_tables({c.model for c in COEFFICIENTS} - set(VARIANTS))
     names += list(dict.fromkeys(f"{c.table}__over_animals__animal" for c in CURVES))
     return names
+
+
+def variant_table_names() -> list[str]:
+    """The values tables of the variants of the joint model
+    (``visit_rate.VARIANTS``) the builder reads when the run holds them."""
+    return _values_tables(set(VARIANTS))
 
 
 def _require_whole(table: pd.DataFrame, name: str) -> None:
@@ -542,6 +570,7 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     folder = run_dir / "summaries"
     names = table_names()
     files = {name: folder / f"{name}.parquet" for name in names}
+    variants = {name: folder / f"{name}.parquet" for name in variant_table_names()}
     gains_path = heldout_dir / "summary" / "gain_summary.parquet"
     heldout_run = heldout_dir.parents[1]
     needed = [
@@ -570,7 +599,8 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
             f"{run_dir.name!r} differ in {', '.join(differ)}: they are not the same "
             "fits."
         )
-    tables = {name: pd.read_parquet(path) for name, path in files.items()}
+    stored = {name: path for name, path in variants.items() if path.is_file()}
+    tables = {name: pd.read_parquet(path) for name, path in {**files, **stored}.items()}
     gains = pd.read_parquet(gains_path)
     for name, table in [*tables.items(), ("gain_summary", gains)]:
         _require_whole(table, name)
@@ -579,7 +609,7 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
         manifest=json.loads((run_dir / "manifest.json").read_text()),
         tables=tables,
         gains=gains,
-        paths=tuple(needed),
+        paths=(*needed, *stored.values()),
         source=f"{rel(folder)} (the rate series run's summaries)",
         heldout_source=f"{rel(gains_path)} (the held-out gains over the animals)",
     )
@@ -822,10 +852,33 @@ def cohort_values(run: RateRun) -> list[Value]:
 
 def coefficient_values(run: RateRun) -> list[Value]:
     """Each coefficient of :data:`COEFFICIENTS` over the animals, of the animal
-    fits and of the day fits, for SWR, No SWR and SWR less No SWR."""
+    fits and of the day fits, for SWR, No SWR and SWR less No SWR. A
+    coefficient of a variant of the joint model whose values the run does
+    not hold is counted and named in ``rate_coefficients_not_stored``."""
     make = value_factory(coefficient_values, run.source, TAGS["rate_reward"])
-    values = []
+    missing = [
+        c
+        for c in COEFFICIENTS
+        if any(
+            f"values__over_animals__{fit_by}__{c.model}" not in run.tables
+            for fit_by in FIT_BYS.values()
+        )
+    ]
+    values = [
+        make(
+            "rate_coefficients_not_stored",
+            len(missing),
+            "count",
+            "count",
+            "coefficients of a variant of the joint model whose values the run "
+            "does not hold (a run made before the variants existed): "
+            + (", ".join(f"{c.word} ({c.model})" for c in missing) or "none"),
+            tags=TAGS["rate_uncertainty"],
+        )
+    ]
     for c in COEFFICIENTS:
+        if c in missing:
+            continue
         for fit_word, fit_by in FIT_BYS.items():
             name = f"values__over_animals__{fit_by}__{c.model}"
             table = run.tables[name]
@@ -922,32 +975,45 @@ def curve_values(run: RateRun) -> list[Value]:
 
 
 def heldout_values(run: RateRun) -> list[Value]:
-    """The held-out gain of each term of ``rate_series_comparison.HELDOUT_TERMS``
-    and of the rival reading, for each kind: the mean over the animals of the
-    animal fits' gains, its interval, the animals with a positive gain and the
-    animals. A term whose comparison the stored summary does not hold is
-    counted and named in ``rate_heldout_terms_not_stored``."""
+    """The held-out gain of each term of ``rate_series_comparison.HELDOUT_TERMS``,
+    of the rival reading and of each variant of the joint model against it
+    (``SUPPLEMENT_HELDOUT_TERMS``), for each kind: the mean over the animals
+    of the animal fits' gains, its interval, the animals with a positive gain
+    and the animals. A term whose comparison the stored summary does not hold
+    is counted and named in ``rate_heldout_terms_not_stored``, a variant in
+    ``rate_heldout_variants_not_stored``."""
     make = value_factory(heldout_values, run.heldout_source, TAGS["rate_heldout"])
     gains = run.gains[run.gains["fit_by"] == BY_ANIMAL]
     settings = "5 folds of blocks of 5 visits in a row, every held-out visit scored"
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
     unit = "nats per held-out event"
     stored = set(gains["comparison"])
-    not_stored = [(label, c) for label, c in HELDOUT_TERMS if c not in stored]
-    values = [
-        make(
-            "rate_heldout_terms_not_stored",
-            len(not_stored),
-            "count",
-            "count",
-            "terms of Figure 4i whose gain the stored held-out summary does not "
-            "hold: "
-            + (", ".join(f"{label} ({c})" for label, c in not_stored) or "none"),
+    values = []
+    for key, terms_of, what, tags in (
+        ("terms", HELDOUT_TERMS, "terms of Figure 4j", TAGS["rate_heldout"]),
+        (
+            "variants",
+            SUPPLEMENT_HELDOUT_TERMS,
+            "variants of the joint model of Figure S4i (none in a run made before "
+            "the variants existed)",
+            TAGS["rate_heldout_variants"],
+        ),
+    ):
+        not_stored = [(label, c) for label, c in terms_of if c not in stored]
+        values.append(
+            make(
+                f"rate_heldout_{key}_not_stored",
+                len(not_stored),
+                "count",
+                "count",
+                f"{what} whose gain the stored held-out summary does not hold: "
+                + (", ".join(f"{label} ({c})" for label, c in not_stored) or "none"),
+                tags=tags,
+            )
         )
-    ]
     terms = [
         (HELDOUT_WORDS[c][0], label, c, HELDOUT_WORDS[c][1])
-        for label, c in HELDOUT_TERMS
+        for label, c in (*HELDOUT_TERMS, *SUPPLEMENT_HELDOUT_TERMS)
         if c in stored
     ]
     terms.append(
