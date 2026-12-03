@@ -110,15 +110,12 @@ class PerResponseInterleaved:
         ``interleaved.CONVERGED_STOP``, ``ITERATION_LIMIT_STOP``,
         ``NO_PROGRESS_STOP`` or ``FAILED_STOP``; ``"set aside"`` for a
         response set aside.
-    rho : np.ndarray, shape (B, m)
-        Where each response's iteration stopped.
     n_iterations : np.ndarray of int, shape (B,)
         Its iterations (a response whose iteration has stopped is not in the
         next pass over the rows).
     """
 
     stop: tuple[str, ...]
-    rho: np.ndarray
     n_iterations: np.ndarray
 
 
@@ -843,11 +840,9 @@ def select_per_response(
         starts = np.where(converged_it[:, None], beta_it, 0.0)
         stops = np.full(B, "set aside", dtype=object)
         stops[kept] = stop
-        rho_all = reference.copy()
-        rho_all[kept] = rho_it
         iterations = np.zeros(B, dtype=int)
         iterations[kept] = n_iter
-        record = PerResponseInterleaved(tuple(stops), rho_all, iterations)
+        record = PerResponseInterleaved(tuple(stops), iterations)
     if record is not None and not finish:
         # the answer alone: each response's fit at its iteration's log
         # penalties, its score, covariance and edf from ``A``; no derivatives

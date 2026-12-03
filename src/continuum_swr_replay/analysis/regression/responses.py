@@ -1,10 +1,10 @@
 """Many responses on one shared design, each with its own coefficients, and a
 pooled REML choice of the penalties over them, in float64.
 
-Response ``b`` (a cell of a recording day) is fitted on the design
-``D_b = [X | Z_b]``: ``X``, shape ``(n_rows, p)``, is shared by every response
-(the session baselines, the curves, the kernels); ``Z_b``, shape
-``(n_rows, q)``, is the response's own (its spike history), made by the
+Response ``b`` is fitted on the design ``D_b = [X | Z_b]``: ``X``, shape
+``(n_rows, p)``, is shared by every response; ``Z_b``, shape ``(n_rows, q)``,
+is the response's own (in the mPFC models, a cell's columns of its own spike
+history beside the day's shared columns), made by the
 caller's ``own_block(indices)`` for a chunk of responses at a time, so that no
 more than one chunk of own blocks is held at once. The penalty blocks are those
 of :mod:`.reml`, over the ``P = p + q`` columns of ``D_b``: a block lies within
@@ -360,14 +360,14 @@ class Inactive:
     held at zero, is left out of its penalty, score, edf and covariance, and
     its coefficient, ``A`` and covariance rows and columns are NaN. The
     other responses' fits do not change. A response with no event on some
-    rows of a free unpenalized column (a cell silent in one epoch, whose
-    baseline runs away) has the exact limit of its fit as the fit without
-    those rows and that column.
+    rows of a free unpenalized column (one whose coefficient runs away) has
+    the exact limit of its fit as the fit without those rows and that
+    column.
 
     Attributes
     ----------
     row_group : np.ndarray of int, shape (n_rows,)
-        Each row's group, ``0`` to ``G - 1`` (an epoch).
+        Each row's group, ``0`` to ``G - 1``.
     rows : np.ndarray of bool, shape (B, G)
         True: response ``b``'s rows of group ``g`` are inactive.
     columns : np.ndarray of bool, shape (B, p)
@@ -1937,7 +1937,7 @@ def select_response_penalties(
     session of design ``[X | Z_b]``, by the same search functions: every
     response is fitted at the reference point (every log penalty at
     ``REML_GRID_CENTER``, or ``start``; a held one at its value). A response
-    whose fit there has no finite maximum (a cell without spikes: its
+    whose fit there has no finite maximum (a response without events: its
     intercept runs away) is set aside: it does not enter the pooled score at
     any point of the search, and it is fitted at the chosen log penalties
     afterward, with every column, its status recorded. Unlike
@@ -1949,8 +1949,8 @@ def select_response_penalties(
     ----------
     lik, X, Y, aux, blocks, own_block, n_own, response_chunk, row_chunk, keep, inactive
         As :func:`fit_responses`; at least one block. A response with
-        inactive rows or columns (a cell silent in one epoch, without that
-        epoch) enters the screen and the pooled score with its reduced data.
+        inactive rows or columns enters the screen and the pooled score with
+        its reduced data.
         Each response's part is made once for the screen, the grid and the
         search (``keep``).
     held : mapping of int to float, optional

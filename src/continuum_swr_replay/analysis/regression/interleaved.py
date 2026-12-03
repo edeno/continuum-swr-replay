@@ -68,7 +68,7 @@ from .responses import (
     _Responses,
     _summaries,
 )
-from .runtime import float64_kernel, in_float64
+from .runtime import float64_kernel
 
 __all__ = [
     "CONVERGED_STOP",
@@ -78,7 +78,6 @@ __all__ = [
     "InterleavedControl",
     "InterleavedSearch",
     "interleaved_search",
-    "working_reml",
 ]
 
 #: ``InterleavedSearch.stop``: every response's penalized deviance changed by
@@ -143,11 +142,8 @@ class InterleavedSearch:
     rho : np.ndarray, shape (m,)
         The log penalties where it stopped (the held ones as given).
     n_iterations : int
-        Iterations made.
-    n_passes : int
-        Passes over the rows: one weighted Gram and score per iteration
-        (each pass also forms the linear predictor at two coefficient
-        vectors, a product of the design by a vector).
+        Iterations made, each one pass over the rows (one weighted Gram and
+        score, and the linear predictor at two coefficient vectors).
     deviance : np.ndarray, shape (n_iterations,)
         The penalized deviance summed over the responses, at each
         iteration's coefficients and log penalties.
@@ -174,7 +170,6 @@ class InterleavedSearch:
     reason: str | None
     rho: np.ndarray
     n_iterations: int
-    n_passes: int
     deviance: np.ndarray
     relative_change: np.ndarray
     rho_history: np.ndarray
@@ -328,70 +323,6 @@ def _working_reml(H, g, beta, extra, units, rho, ranks, masks, null_dim, count):
         count @ log_det,
         excess,
     )
-
-
-@in_float64
-def working_reml(
-    H: np.ndarray,
-    g: np.ndarray,
-    beta: np.ndarray,
-    units: np.ndarray,
-    rho: np.ndarray,
-    ranks: np.ndarray,
-    extra: np.ndarray | None = None,
-) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
-    """The working model's REML score summed over responses, its gradient
-    and Hessian in ``rho``, and each response's solution, in a basis where
-    every penalty is diagonal.
-
-    Parameters
-    ----------
-    H : np.ndarray, shape (B, P, P)
-        Each response's ``D_b' W_b D_b``.
-    g : np.ndarray, shape (B, P)
-        Each response's score ``D_b' (y_b - mu_b)`` at ``beta``.
-    beta : np.ndarray, shape (B, P)
-        The coefficients ``H`` and ``g`` were formed at.
-    units : np.ndarray, shape (m, P)
-        Each penalty's diagonal at unit strength (zero off its block).
-    rho : np.ndarray, shape (m,)
-    ranks : np.ndarray, shape (m,)
-        Each penalty's rank.
-    extra : np.ndarray or None, shape (B, P)
-        1 at each response's inactive columns.
-
-    Returns
-    -------
-    score : float
-        ``sum_b V_b(rho)``, up to a constant in ``rho``.
-    gradient : np.ndarray, shape (m,)
-    hessian : np.ndarray, shape (m, m)
-    solution : np.ndarray, shape (B, P)
-        Each ``(H_b + S)^-1 (H_b beta_b + g_b)``.
-    """
-    B, P = beta.shape
-    m = units.shape[0]
-    extra = np.zeros((B, P)) if extra is None else np.asarray(extra, dtype=float)
-    masks = (units != 0).astype(float)
-    bw, _, score, gradient, hessian, _, _ = jax.device_get(
-        _working_reml(
-            np.asarray(H, dtype=float),
-            np.asarray(g, dtype=float),
-            np.asarray(beta, dtype=float),
-            extra,
-            np.asarray(units, dtype=float),
-            np.asarray(rho, dtype=float),
-            np.asarray(ranks, dtype=float),
-            masks,
-            np.zeros(m),
-            np.ones(B),
-        )
-    )
-    return float(score), np.asarray(gradient), np.asarray(hessian), np.asarray(bw)
-
-
-# ---------------------------------------------------------------------------
-# The host loop.
 
 
 def _step_one(gradient, hessian, tol, rho, movable, max_step):
@@ -823,7 +754,6 @@ def interleaved_search(
         reason=reason,
         rho=rho.copy(),
         n_iterations=n_iterations,
-        n_passes=n_iterations,
         deviance=np.array(deviances),
         relative_change=np.array(changes),
         rho_history=np.array(history),
