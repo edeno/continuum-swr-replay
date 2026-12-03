@@ -183,6 +183,7 @@ from continuum_swr_replay.tables.session_keys import (
 )
 
 from .. import series_form as sf
+from .. import series_readings as sr
 from ..covariate_timing import assert_predictor_timing
 from ..series_form import (
     ARRIVAL,
@@ -339,19 +340,18 @@ __all__ = [
     "coefficient_left_out",
     "cohort_rows",
     "count_effect_rows",
-    "curve_rows",
     "curve_terms",
     "drift_grid",
     "fit_not_kept",
     "fit_visit_rate",
     "history_curve_rows",
-    "lag_curve_rows",
     "model_reads",
     "model_rows",
     "model_terms",
     "no_value",
     "no_value_reason",
     "on_b4",
+    "probe",
     "outcome_columns",
     "reward_effect_rows",
     "slope_readings",
@@ -586,13 +586,6 @@ TERMS: dict[str, TermDefinition] = {
 }
 
 
-def _curve_name(key: str) -> str:
-    """The design name of the one curve a term of :data:`TERMS` builds
-    (``terms.term_name``), at the default settings."""
-    (name,) = curve_terms(TERMS[key].build(VisitRateSettings()))
-    return name
-
-
 # --- The table of models -------------------------------------------------------
 
 
@@ -752,15 +745,15 @@ def on_b4(question: str) -> SeriesModel:
 
 #: The curves' names in a design (``terms.term_name`` of the term each key
 #: builds).
-ARRIVAL_TERM = _curve_name(ARRIVAL_KEY)
-REWARD_EFFECT_TERM = _curve_name(REWARD_EFFECT_KEY)
-LEAVING_TERM = _curve_name(LEAVING_KEY)
-LAG_TERM = _curve_name(REWARD_HISTORY_KEY)
-DRIFT_TERM = _curve_name(DRIFT_KEY)
+ARRIVAL_TERM = sr.curve_name(TERMS, ARRIVAL_KEY)
+REWARD_EFFECT_TERM = sr.curve_name(TERMS, REWARD_EFFECT_KEY)
+LEAVING_TERM = sr.curve_name(TERMS, LEAVING_KEY)
+LAG_TERM = sr.curve_name(TERMS, REWARD_HISTORY_KEY)
+DRIFT_TERM = sr.curve_name(TERMS, DRIFT_KEY)
 #: The history curves' names (``terms.SmoothSum``): of the same kind, of the
 #: other kind.
-HISTORY_SELF_TERM = _curve_name(HISTORY_SELF_KEY)
-HISTORY_OTHER_TERM = _curve_name(HISTORY_OTHER_KEY)
+HISTORY_SELF_TERM = sr.curve_name(TERMS, HISTORY_SELF_KEY)
+HISTORY_OTHER_TERM = sr.curve_name(TERMS, HISTORY_OTHER_KEY)
 #: Each count curve's name, by the count's column (its level is the slope on
 #: :data:`APPLIES`).
 COUNT_CURVE_TERMS: dict[str, str] = {
@@ -924,46 +917,13 @@ def build_visit_rate_design(
 # --- The curves on the model's own terms ---------------------------------------
 
 
-def _probe(design: Design, n: int) -> pd.DataFrame:
-    """Rows at which every column the design reads is 0 (a history column:
-    no past event), the exposure 1."""
-    frame = pd.DataFrame(0.0, index=np.arange(n), columns=list(design.columns))
+def probe(design: Design, n: int) -> pd.DataFrame:
+    """The rate family's probe rows (``series_readings.curve_rows``): every
+    column the design reads 0 (a history column: no past event), the
+    exposure 1."""
+    frame = sr.probe_frame(design, n)
     frame[EXPOSURE] = 1.0
     return eh.with_empty_history(frame)
-
-
-def curve_rows(design: Design, term: str) -> Callable[[np.ndarray], np.ndarray]:
-    """The map from a smooth's variable, on its own axis (the log axis for a
-    clock), to the rows of the coefficient vector that give the curve there.
-
-    Parameters
-    ----------
-    design : Design
-    term : str
-        A smooth term of the design.
-
-    Returns
-    -------
-    callable
-        ``x`` of shape ``(n_points,)`` -> shape ``(n_points, n_coef)``, zero
-        outside the term's columns.
-    """
-    designed = design.by_name[term]
-    if designed.kind != "smooth":
-        raise ValueError(f"{term!r} is not a smooth term of the design")
-    columns = designed.columns
-
-    def rows(x: np.ndarray) -> np.ndarray:
-        x = np.asarray(x, dtype=float)
-        frame = _probe(design, x.size)
-        frame[designed.covariate] = x
-        if designed.level is not None:
-            frame[designed.level[0]] = designed.level[1]
-        out = np.zeros((x.size, len(design.coef_names)))
-        out[:, columns] = design.build(frame).X[:, columns]
-        return out
-
-    return rows
 
 
 def reward_effect_rows(
@@ -989,19 +949,8 @@ def reward_effect_rows(
     np.ndarray, shape (n_points, n_coef)
     """
     level = contrasts.coefficient_contrast(design.coef_names, (REWARD,))
-    curve = curve_rows(design, REWARD_EFFECT_TERM)(settings.axis(grid_s))
+    curve = sr.curve_rows(design, REWARD_EFFECT_TERM, probe)(settings.axis(grid_s))
     return level[None, :] + curve
-
-
-def lag_curve_rows(design: Design) -> np.ndarray:
-    """The rows of the coefficient vector that give the reward-history curve
-    ``f(log l)`` at each lag ``l`` of :data:`LAGS`, shape ``(n_lags, n_coef)``."""
-    columns = design.by_name[LAG_TERM].columns
-    frame = _probe(design, len(LAGS))
-    frame[list(PAST_OUTCOME_COLUMNS)] = np.eye(len(LAGS))
-    out = np.zeros((len(LAGS), len(design.coef_names)))
-    out[:, columns] = design.build(frame).X[:, columns]
-    return out
 
 
 def history_curve_rows(
@@ -1027,19 +976,16 @@ def history_curve_rows(
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    designed = design.by_name[term]
     column = {
         HISTORY_SELF_TERM: eh.LOG_SAME_KIND,
         HISTORY_OTHER_TERM: eh.LOG_OTHER_KIND,
     }[term]
     grid_s = np.asarray(grid_s, dtype=float)
-    frame = _probe(design, grid_s.size)
+    frame = probe(design, grid_s.size)
     frame[column] = eh.lag_lists(
         np.log(grid_s + settings.history_axis_constant_s), np.ones(grid_s.size, int)
     )
-    out = np.zeros((grid_s.size, len(design.coef_names)))
-    out[:, designed.columns] = design.build(frame).X[:, designed.columns]
-    return out
+    return sr.term_rows(design, term, frame)
 
 
 def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
@@ -1151,7 +1097,7 @@ def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarra
     np.ndarray, shape (n_points, n_coef)
     """
     applies = APPLIES[count]
-    curve = curve_rows(design, COUNT_CURVE_TERMS[count])(
+    curve = sr.curve_rows(design, COUNT_CURVE_TERMS[count], probe)(
         np.log1p(np.asarray(grid, dtype=float))
     )
     level = contrasts.coefficient_contrast(design.coef_names, (applies,))

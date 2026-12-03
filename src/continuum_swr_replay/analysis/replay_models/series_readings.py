@@ -41,7 +41,10 @@ from continuum_swr_replay.analysis.regression.bands import (
     across_session_band,
     simultaneous_band,
 )
-from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
+from continuum_swr_replay.analysis.regression.contrasts import (
+    coefficient_contrast,
+    evaluate_contrast,
+)
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import (
@@ -55,11 +58,14 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, FitBy
 from .declared_tests import DIFFERENCE, KINDS
 from .series_form import (
     NO_VALUE_REASONS,
+    NO_VISIT_SD,
     PAST_STATES,
     STATES,
     VALUE_NOT_FINITE,
+    TermDefinition,
     VisitRateSettings,
     coefficient_left_out,
+    curve_terms,
     fit_not_kept,
     no_value,
     no_value_reason,
@@ -81,9 +87,16 @@ __all__ = [
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
     "FitOfASeries",
+    "curve_name",
     "curve_over_animals",
+    "curve_rows",
     "event_averaged_value",
+    "event_time_estimands",
     "fit_records",
+    "lag_curve_rows",
+    "point_column",
+    "probe_frame",
+    "reasons",
     "settings_id",
     "spread_over_days",
     "summarize_estimands",
@@ -292,6 +305,172 @@ def fit_records(fit: FitOfASeries) -> list[FitRecord]:
     return list(fit.records)
 
 
+def event_time_estimands(
+    fit: FitOfASeries,
+    scale: str,
+    *,
+    level: str,
+    key: str,
+    term: str,
+    events: Callable[[FitRecord], tuple[np.ndarray, np.ndarray]],
+    probe: Callable[[Design, int], pd.DataFrame],
+    factor: Callable[[Design, FitRecord], float],
+    extra: Mapping[str, Any] | None = None,
+) -> pd.DataFrame:
+    """A family's reading of :data:`REWARD_AT_EVENT_TIMES` in each unit: the
+    level plus the reward-effect curve averaged over the unit's events
+    (:func:`event_averaged_value`), on ``scale``.
+
+    Parameters
+    ----------
+    fit : FitOfASeries
+    scale : str
+        The scale's name (recorded; ``"per_visit_sd"`` is the scale whose
+        missing SD has its own reason, ``NO_VISIT_SD``).
+    level : str
+        The coefficient of the reward level (its contrast is read).
+    key : str
+        The reward-effect curve's term key (for a unit whose design leaves
+        it out).
+    term : str
+        The reward-effect curve's design name.
+    events : callable
+        ``record -> (x, n)``: the unit's events on the curve's own axis and
+        each one's weight (its events; 1 for a row that is one event).
+    probe : callable
+        The family's probe rows (:func:`curve_rows`).
+    factor : callable
+        ``(design, record) -> float``: the factor that takes the value to
+        ``scale``.
+    extra : mapping, optional
+        Columns added to every row, last.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit, the columns of a family's ``unit_estimands``.
+    """
+    rows = []
+    for record in fit_records(fit):
+        design = fit.design_of(record)
+        estimate = variance = np.nan
+        if design is None or not record.kept:
+            why = fit_not_kept(record)
+        elif term not in design.by_name:
+            why = term_left_out(record, key, term)
+        else:
+            x, n = events(record)
+            estimate, variance, why = event_averaged_value(
+                record,
+                design,
+                coefficient_contrast(design.coef_names, (level,)),
+                curve_rows(design, term, probe)(x),
+                n,
+            )
+            if not why:
+                f = factor(design, record)
+                estimate = estimate * f
+                variance = variance * f**2
+                if scale == "per_visit_sd" and not np.isfinite(f):
+                    why = no_value(NO_VISIT_SD, level)
+                elif not np.isfinite(estimate):
+                    why = no_value(VALUE_NOT_FINITE)
+        rows.append(
+            {
+                **unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": settings_id(fit.settings),
+                "estimand_id": REWARD_AT_EVENT_TIMES,
+                "scale": scale,
+                "estimate": estimate,
+                "variance": variance,
+                "se": float(np.sqrt(variance)),
+                "why_no_value": why,
+                **dict(extra or {}),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+# --- The curves on a design's own terms ------------------------------------------
+
+
+def curve_name(terms: Mapping[str, TermDefinition], key: str) -> str:
+    """The design name of the one curve the term ``key`` of a family's table
+    of terms builds (``terms.term_name``), at the default settings."""
+    (name,) = curve_terms(terms[key].build(VisitRateSettings()))
+    return name
+
+
+def probe_frame(design: Design, n: int) -> pd.DataFrame:
+    """``n`` rows at which every column the design reads is 0: the start of
+    a family's probe rows (each family sets its own columns on it)."""
+    return pd.DataFrame(0.0, index=np.arange(n), columns=list(design.columns))
+
+
+def term_rows(design: Design, term: str, frame: pd.DataFrame) -> np.ndarray:
+    """The rows of the coefficient vector that give the term ``term`` at the
+    probe rows ``frame``, shape ``(n, n_coef)``, zero outside its columns."""
+    columns = design.by_name[term].columns
+    out = np.zeros((len(frame), len(design.coef_names)))
+    out[:, columns] = design.build(frame).X[:, columns]
+    return out
+
+
+def curve_rows(
+    design: Design, term: str, probe: Callable[[Design, int], pd.DataFrame]
+) -> Callable[[np.ndarray], np.ndarray]:
+    """The map from a smooth's variable, on its own axis (the log axis for a
+    clock), to the rows of the coefficient vector that give the curve there,
+    its ``by`` set to the level it is fitted for.
+
+    Parameters
+    ----------
+    design : Design
+    term : str
+        A smooth term of the design.
+    probe : callable
+        ``(design, n) -> n probe rows``: the family's rows at which every
+        other term is at its reference (:func:`probe_frame` and the family's
+        own columns).
+
+    Returns
+    -------
+    callable
+        ``x`` of shape ``(n_points,)`` -> shape ``(n_points, n_coef)``, zero
+        outside the term's columns.
+    """
+    designed = design.by_name[term]
+    if designed.kind != "smooth":
+        raise ValueError(f"{term!r} is not a smooth term of the design")
+
+    def rows(x: np.ndarray) -> np.ndarray:
+        x = np.asarray(x, dtype=float)
+        frame = probe(design, x.size)
+        frame[designed.covariate] = x
+        if designed.level is not None:
+            frame[designed.level[0]] = designed.level[1]
+        return term_rows(design, term, frame)
+
+    return rows
+
+
+def lag_curve_rows(
+    design: Design,
+    term: str,
+    columns: Sequence[str],
+    probe: Callable[[Design, int], pd.DataFrame],
+) -> np.ndarray:
+    """The rows of the coefficient vector that give a lag functional's curve
+    ``f(log k)`` at each lag ``k`` of its lag ``columns`` (lag 1 first): the
+    probe sets the column of lag ``k`` to 1 and the others to 0, shape
+    ``(n_lags, n_coef)``."""
+    frame = probe(design, len(columns))
+    frame[list(columns)] = np.eye(len(columns))
+    return term_rows(design, term, frame)
+
+
 def _canonical(value: object) -> object:
     """A value in one form for each meaning: a number as a float, a mapping
     as a tuple of its items sorted by key, a sequence as a tuple, a dataclass
@@ -337,7 +516,7 @@ def _fit_by(values: pd.DataFrame) -> FitBy:
     return units[0]
 
 
-def _reasons(table: pd.DataFrame) -> np.ndarray:
+def reasons(table: pd.DataFrame) -> np.ndarray:
     """Each row's reason for no value (``visit_rate.no_value_reason`` of its
     ``why_no_value``; ``""`` for a row with a value).
 
@@ -353,15 +532,15 @@ def _reasons(table: pd.DataFrame) -> np.ndarray:
     """
     finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
     why = table["why_no_value"].fillna("").astype(str)
-    reasons = np.array([no_value_reason(w) for w in why], dtype=object)
-    if (~finite & (reasons == "")).any():
+    out = np.array([no_value_reason(w) for w in why], dtype=object)
+    if (~finite & (out == "")).any():
         raise ValueError(
-            f"{int((~finite & (reasons == '')).sum())} row(s) without a value have "
+            f"{int((~finite & (out == '')).sum())} row(s) without a value have "
             "no reason in why_no_value: no unit is left out without its reason"
         )
-    if (finite & (reasons != "")).any():
+    if (finite & (out != "")).any():
         raise ValueError("a row with a value has a reason for no value")
-    return reasons
+    return out
 
 
 def _summary(
@@ -444,15 +623,15 @@ def summarize_estimands(
         raise ValueError(
             "a unit has more than one value of an estimand, scale and kind"
         )
-    unit_values = unit_values.assign(_reason=_reasons(unit_values))
+    unit_values = unit_values.assign(_reason=reasons(unit_values))
     out = []
     grouped = unit_values.groupby(["estimand_id", "scale"], sort=False)
     for (estimand_id, scale), values in grouped:
         named = {"estimand_id": estimand_id, "scale": scale}
         for kind in KINDS:
             of_kind = values[values["kind"] == kind]
-            reasons = of_kind["_reason"][of_kind["_reason"] != ""]
-            summary = _summary(of_kind, fit_by, n_draws, seed, list(reasons))
+            without = of_kind["_reason"][of_kind["_reason"] != ""]
+            summary = _summary(of_kind, fit_by, n_draws, seed, list(without))
             out.append({**named, "tested": kind, **summary})
         index = list(UNIT_KEY_COLUMNS)
         estimate = values.pivot(index=index, columns="kind", values="estimate")
@@ -588,7 +767,7 @@ _POINTWISE_Z = float(norm.ppf(0.5 + BAND_LEVEL / 2))
 # --- The readings over the units of one curve table ------------------------------
 
 
-def _point_column(table: pd.DataFrame) -> str | None:
+def point_column(table: pd.DataFrame) -> str | None:
     """The one point column of a table (:data:`POINT_COLUMNS`); None for a
     table of values.
 
@@ -621,7 +800,7 @@ def _curve_contract(curves: pd.DataFrame) -> tuple[str, list[str], list[str]]:
         [*UNIT_KEY_COLUMNS, *CURVE_IDENTITY_COLUMNS, *VALUE_COLUMNS],
         "a curve table",
     )
-    point = _point_column(curves)
+    point = point_column(curves)
     if point is None:
         raise ValueError(f"a curve table has one point column of {POINT_COLUMNS}")
     labels = [c for c in CURVE_LABEL_COLUMNS if c in curves.columns]
@@ -756,7 +935,7 @@ def curve_over_animals(
     point, labels, counted = _curve_contract(curves)
     fit_by = _fit_by(curves)
     identity = [*CURVE_IDENTITY_COLUMNS, *labels]
-    curves = curves.assign(_reason=_reasons(curves))
+    curves = curves.assign(_reason=reasons(curves))
     out = []
     for name, group in curves.groupby(identity, sort=False, dropna=False):
         named = dict(zip(identity, name, strict=True))
@@ -777,9 +956,9 @@ def curve_over_animals(
         keys = wide.index.to_frame(index=False)
         without = group[group["_reason"] != ""].sort_values(point)
         first = without.groupby(list(UNIT_KEY_COLUMNS))["_reason"].first()
-        reasons = first.reindex(wide.index[~with_value]).tolist()
+        missing = first.reindex(wide.index[~with_value]).tolist()
         summaries = [
-            _summary(keys.assign(estimate=values[:, j]), fit_by, n_draws, seed, reasons)
+            _summary(keys.assign(estimate=values[:, j]), fit_by, n_draws, seed, missing)
             for j in range(points.size)
         ]
         estimate = np.array([s["estimate"] for s in summaries], dtype=float)
@@ -851,7 +1030,7 @@ def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:
         If the table lacks a column of its contract, is not of day fits, or
         a day without a value has no reason.
     """
-    if _point_column(table) is None:
+    if point_column(table) is None:
         require_columns(
             table,
             [*UNIT_KEY_COLUMNS, *VALUE_IDENTITY_COLUMNS, *VALUE_COLUMNS],
@@ -864,7 +1043,7 @@ def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:
     fit_by = _fit_by(table)
     if fit_by != "day":
         raise ValueError(f"the spread over days reads day fits, not {fit_by!r} fits")
-    grouped = table.assign(_reason=_reasons(table)).groupby(
+    grouped = table.assign(_reason=reasons(table)).groupby(
         [*by, "animal"], sort=False, dropna=False
     )
     out = grouped["estimate"].agg(

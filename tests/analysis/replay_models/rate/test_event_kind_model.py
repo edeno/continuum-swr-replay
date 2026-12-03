@@ -18,6 +18,7 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
@@ -792,7 +793,7 @@ def centering_identities(fit, cohort) -> dict[str, tuple[float, float, float]]:
         return _on_fit(design, C, record) @ beta
 
     def arrival(t):
-        C = vr.curve_rows(design, vr.ARRIVAL_TERM)(settings.axis(t))
+        C = sr.curve_rows(design, vr.ARRIVAL_TERM, vr.probe)(settings.axis(t))
         return _on_fit(design, C, record) @ beta
 
     applies = vr.APPLIES[vr.SINCE_RULE_CHANGE]

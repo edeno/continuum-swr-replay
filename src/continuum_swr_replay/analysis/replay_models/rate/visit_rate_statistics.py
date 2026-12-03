@@ -96,7 +96,7 @@ from continuum_swr_replay.analysis.regression.contrasts import (
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 
-from ..series_form import WELL_COLUMNS, WELLS
+from ..series_form import PAST_OUTCOME_COLUMNS, WELL_COLUMNS, WELLS
 from ..series_readings import (
     COUNT_COLUMNS,
     CURVE_IDENTITY_COLUMNS,
@@ -109,8 +109,10 @@ from ..series_readings import (
     VALUE_COLUMNS,
     VALUE_IDENTITY_COLUMNS,
     curve_over_animals,
-    event_averaged_value,
+    curve_rows,
+    event_time_estimands,
     fit_records,
+    lag_curve_rows,
     settings_id,
     spread_over_days,
     summarize_estimands,
@@ -159,13 +161,12 @@ from .visit_rate import (
     clock_grid,
     coefficient_left_out,
     count_effect_rows,
-    curve_rows,
     drift_grid,
     fit_not_kept,
     history_curve_rows,
-    lag_curve_rows,
     model_rows,
     no_value,
+    probe,
     reward_effect_rows,
     term_left_out,
     unit_columns,
@@ -676,7 +677,7 @@ def _event_time_estimands(
     In each unit the reading is the contrast ``c = e_rew + sum_e n_e r(x_e) /
     sum_e n_e`` of the fit's coefficients: ``e_rew`` picks ``rew``'s
     coefficient, ``r(x)`` is the row of the reward-effect curve's basis at
-    the log time since arrival ``x`` (``visit_rate.curve_rows``), and the sum
+    the log time since arrival ``x`` (``series_readings.curve_rows``), and the sum
     runs over the bins of the unit's fitted rows with ``n_e`` events of the
     fitted kind (:func:`_unit_events`). It is ``rew + f(t)`` averaged over
     the events. Its variance is ``c' V c`` from the fit's covariance: the
@@ -695,46 +696,16 @@ def _event_time_estimands(
         raise ValueError(
             f"{REWARD_AT_EVENT_TIMES} needs the cohort rows the fit was made from"
         )
-    rows = []
-    for record in fit_records(fit):
-        design = fit.design_of(record)
-        estimate = variance = np.nan
-        if design is None or not record.kept:
-            why = fit_not_kept(record)
-        elif REWARD_EFFECT_TERM not in design.by_name:
-            why = term_left_out(record, REWARD_EFFECT_KEY, REWARD_EFFECT_TERM)
-        else:
-            x, n = _unit_events(fit, record, cohort)
-            estimate, variance, why = event_averaged_value(
-                record,
-                design,
-                coefficient_contrast(design.coef_names, (REWARD,)),
-                curve_rows(design, REWARD_EFFECT_TERM)(x),
-                n,
-            )
-            if not why:
-                factor = _scale_factor(design, record, REWARD, scale)
-                estimate = estimate * factor
-                variance = variance * factor**2
-                if scale == "per_visit_sd" and not np.isfinite(factor):
-                    why = no_value(NO_VISIT_SD, REWARD)
-                elif not np.isfinite(estimate):
-                    why = no_value(VALUE_NOT_FINITE)
-        rows.append(
-            {
-                **unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": settings_id(fit.settings),
-                "estimand_id": REWARD_AT_EVENT_TIMES,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-            }
-        )
-    return pd.DataFrame(rows)
+    return event_time_estimands(
+        fit,
+        scale,
+        level=REWARD,
+        key=REWARD_EFFECT_KEY,
+        term=REWARD_EFFECT_TERM,
+        events=lambda record: _unit_events(fit, record, cohort),
+        probe=probe,
+        factor=lambda design, record: _scale_factor(design, record, REWARD, scale),
+    )
 
 
 def _well_estimands(fit: VisitRateFit, estimand: str, scale: str) -> pd.DataFrame:
@@ -878,7 +849,7 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         axis = fit.settings.axis(grid)
         table = unit_curve_rows(
             fit,
-            lambda design, t=term, x=axis: curve_rows(design, t)(x),
+            lambda design, t=term, x=axis: curve_rows(design, t, probe)(x),
             grid,
             "point",
             seed,
@@ -925,7 +896,7 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     grid = drift_grid()
     table = unit_curve_rows(
         fit,
-        lambda design: curve_rows(design, DRIFT_TERM)(grid),
+        lambda design: curve_rows(design, DRIFT_TERM, probe)(grid),
         grid,
         "point",
         seed,
@@ -964,7 +935,13 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         raise ValueError(f"model {fit.model} has no {LAG_TERM}")
     grid = np.asarray(LAGS)
     table = unit_curve_rows(
-        fit, lag_curve_rows, grid, "lag", seed, (LAG_TERM,), REWARD_HISTORY_KEY
+        fit,
+        lambda design: lag_curve_rows(design, LAG_TERM, PAST_OUTCOME_COLUMNS, probe),
+        grid,
+        "lag",
+        seed,
+        (LAG_TERM,),
+        REWARD_HISTORY_KEY,
     )
     return _with_axis_counts(table, fit, LAG_TERM, "lag")
 

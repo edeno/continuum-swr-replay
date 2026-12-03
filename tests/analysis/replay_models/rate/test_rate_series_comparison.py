@@ -28,6 +28,7 @@ from continuum_swr_replay.analysis.regression.terms import (
 )
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
@@ -1209,7 +1210,7 @@ def test_terms_left_out_of_a_fit_with_held_penalties():
     cohort = _rule_change_cohort(
         lambda key, visit: (key == KEYS[0]) & np.isin(visit, [3, 4, 5])
     )
-    arrival = vr._curve_name(vr.ARRIVAL_KEY)
+    arrival = sr.curve_name(vr.TERMS, vr.ARRIVAL_KEY)
     held = dataclasses.replace(ANIMAL, held_log_penalties={arrival: 2.0})
     fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=held)
     (record,) = fit.records
