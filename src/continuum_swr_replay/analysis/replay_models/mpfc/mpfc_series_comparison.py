@@ -719,6 +719,7 @@ def heldout_scores(
     full_fits: Mapping[str, ms.DayFit] | None = None,
     offset: int = 0,
     fit_settings: Mapping | None = None,
+    folds: Sequence[int] | None = None,
 ) -> pd.DataFrame:
     """The held-out log likelihood of each model, cell, epoch and fold of one
     recording day (module docstring).
@@ -744,6 +745,12 @@ def heldout_scores(
         ``fit_day``'s ``choice``, ``search`` and ``finish`` (a run's plan's,
         ``_mpfc_run.fit_settings``) of the folds' REML fits and of the
         full-day fits fitted here; :data:`FIT_SETTINGS` when None.
+    folds : sequence of int, optional
+        Fit and score only these folds (each of ``0 .. n_folds - 1``); every
+        fold when None. The folds are cut from the whole day whichever are
+        scored (:func:`day_folds` with ``offset``), so the rows of fold ``k``
+        are those of fold ``k`` in a call of every fold, in the same order;
+        several folds are given in fold order.
 
     Returns
     -------
@@ -764,8 +771,17 @@ def heldout_scores(
         when the day's support rule leaves the epoch out of every model),
         ``scored``, ``reason`` (empty when scored) and ``log_likelihood``
         (nats; NaN when not scored).
+
+    Raises
+    ------
+    ValueError
+        If ``folds`` names a fold outside ``0 .. n_folds - 1``.
     """
     heldout = heldout or HELDOUT
+    scored_folds = range(heldout.n_folds) if folds is None else sorted(set(folds))
+    outside = [k for k in scored_folds if not 0 <= k < heldout.n_folds]
+    if outside:
+        raise ValueError(f"folds outside 0 .. {heldout.n_folds - 1}: {outside}")
     settings = settings or sf.VisitRateSettings()
     specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
     fit_settings = dict(FIT_SETTINGS if fit_settings is None else fit_settings)
@@ -782,7 +798,7 @@ def heldout_scores(
     raw_sessions, raw_codes = mr.epoch_codes(day.rows)
     kept_epochs = set(prepared.sessions)
     kept = np.array([k in kept_epochs for k in raw_sessions], dtype=bool)[raw_codes]
-    folds = raw_folds[kept]
+    row_folds = raw_folds[kept]
     # epochs the day's support rule leaves out of every model, and their rows
     not_common = {
         key: raw_codes == i
@@ -798,8 +814,8 @@ def heldout_scores(
     }
     cells = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
     out = []
-    for k in range(heldout.n_folds):
-        held = folds == k
+    for k in scored_folds:
+        held = row_folds == k
         train = ~held
         if not held.any():
             continue
