@@ -283,15 +283,17 @@ HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Before leaving", "B4 against B3"),
     ("Clustering, same kind", "B5 against B4"),
     ("Other kind's events", "B6 against B5"),
-    ("Wells", "B7 against B6"),
-    ("Slow changes, group", "B7 with the slow curves against B7"),
     ("Reward history", "Q-history against B7"),
+    ("Slow changes, group", "B7 with the slow curves against B7"),
+    ("Wells", "B7 against B6"),
     ("Value", "Q-value against B7"),
     ("Uncertainty", "joint against joint without Q-uncertainty"),
 )
-"""The terms whose held-out gains Figure 4i draws and the behavior summary
+"""The terms whose held-out gains Figure 4j draws and the behavior summary
 reports (``scripts/figures/generate_figure04.py``,
-``reported/behavior/rate.py``), left to right: each term's label and the name
+``reported/behavior/rate.py``), left to right in the order of the figure's
+steps (across the visit, reward, before leaving, after a past event, then
+the longer history; the lead, 2026-12-02): each term's label and the name
 of the comparison of :data:`COMPARISONS` whose gain is that term's. The
 reward on this visit is B3 against B1 (the reward step and its change with
 the time since arrival together); the slow changes are the group's ``alone``
