@@ -161,6 +161,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     read_summaries,
     set_title,
     summaries_record,
+    two_line_groups,
     values_over_animals,
     visit_time_axis,
 )
@@ -177,11 +178,11 @@ PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
 
 LAYOUT = (
     ("reward", "arrival", "value", "uncertainty"),
-    ("rule_change", "patch_stay", "wells", None),
+    ("rule_change", "patch_stay", "wells"),
 )
 """The figure's rows, each its panels left to right, a row of four and a row
-of three, left-aligned (None is an empty cell, so every panel has one
-width); the panels are lettered in reading order. A panel is added by naming
+of three across the full width (no empty cell); the panels are lettered in
+reading order. A panel is added by naming
 it in a row and in :data:`DRAW`."""
 
 RASTER_TABLES = (
@@ -340,12 +341,14 @@ def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_values(ax, tables, vr.VALUE, "per_visit_sd", VALUE_ONLY)
+    two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.12, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of value")
     set_title(ax, "Value\n(value-only model)")
 
 
 def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", JOINT)
+    two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
     set_title(ax, "Uncertainty\n(model with every term)")
 
@@ -423,14 +426,18 @@ def generate_figure(
 
 
 #: The second page's height (in), its rows' heights (in: the densities, the
-#: rates under them, the gap, the session raster) and its column gap.
-PAGE2_HEIGHT = 7.3
-PAGE2_ROWS = (2.6, 0.75, 0.75, 2.0)
+#: rates under them, the gap between i, j and k, the session raster), the
+#: gap between a panel's rows and the color bars' height (in).
+PAGE2_HEIGHT = 7.1
+PAGE2_ROWS = (2.5, 0.75, 0.62, 2.2)
+PAGE2_HSPACE, BAR_HEIGHT = 0.1, 0.07
 
 
 def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """The second page: panels i (arrival density), j (leaving density) and
-    k (one session), letters from i, its placement checked.
+    """The second page: panels i (arrival density) and j (leaving density),
+    each kind's color bar above its own image column, the rates under them,
+    and k (one session) across the page's width; letters from i, its
+    placement checked.
 
     Raises
     ------
@@ -440,37 +447,46 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     """
     fig = plt.figure(figsize=(6.5, PAGE2_HEIGHT), layout="none")
     outer = fig.add_gridspec(
-        len(PAGE2_ROWS), 2, height_ratios=PAGE2_ROWS, left=LEFT, right=RIGHT - 0.12,
-        top=0.95, bottom=0.07, hspace=0.12, wspace=0.28,
+        len(PAGE2_ROWS), 2, height_ratios=PAGE2_ROWS, left=LEFT, right=RIGHT,
+        top=0.93, bottom=0.07, hspace=PAGE2_HSPACE, wspace=0.28,
     )  # fmt: skip
     densities = {
         clock: tables[f"raster_density__{clock}"] for clock in ("arrival", "leaving")
     }
     summary = tables[over_animals("observed_rates")]
-    panels, mappables = {}, {}
+    panels = {}
     for col, (letter, clock) in enumerate((("i", "arrival"), ("j", "leaving"))):
         top = outer[0, col].subgridspec(1, 2, wspace=0.08)
         low = outer[1, col].subgridspec(1, 2, wspace=0.08)
         axes = []
         for k, kind in enumerate(KINDS):
             ax = fig.add_subplot(top[k])
-            mappables[kind] = rp.draw_density(
+            image = rp.draw_density(
                 ax, densities[clock], kind, rp.density_vmax(densities, kind),
                 label_blocks=(k == 0 and clock == "arrival"),
             )  # fmt: skip
             ax.set_xlabel("")
             ax.tick_params(labelbottom=False)
-            ax.set_title(f"{kind}", fontsize=SMALL_SIZE)
+            # the kind's color bar directly above its image, its unit the label
+            height = BAR_HEIGHT / ax.get_position().height / PAGE2_HEIGHT
+            cax = ax.inset_axes([0.0, 1.06, 1.0, height])
+            bar = fig.colorbar(image, cax=cax, orientation="horizontal")
+            cax.xaxis.set_ticks_position("top")
+            cax.xaxis.set_label_position("top")
+            bar.set_label(
+                f"{kind}: events per s\nper visit at risk", fontsize=SMALL_SIZE
+            )
+            bar.ax.tick_params(labelsize=SMALL_SIZE, pad=1)
             under = fig.add_subplot(low[k], sharex=ax)
             rp.draw_observed_rate(under, summary, kind, clock)
             if k:
                 under.tick_params(labelleft=False)
                 under.set_xlabel("")
-            axes += [ax, under]
+            axes += [ax, under, cax]
         axes[0].set_ylabel("Visits, by length")
         axes[1].set_ylabel("Events\nper second")
         panels[letter] = axes
-        lows = axes[1::2]
+        lows = axes[1::3]
         top_rate = max(max(line.get_ydata()) for a in lows for line in a.lines)
         for a in lows:
             a.set_ylim(0, 1.05 * top_rate)
@@ -482,7 +498,8 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     keys = ["animal", "session_date", "epoch"]
     one = visits[(visits[keys] == pd.Series(key, index=keys)).all(axis=1)]
     one_events = events[(events[keys] == pd.Series(key, index=keys)).all(axis=1)]
-    session = outer[3, 0].subgridspec(1, 2, wspace=0.08)
+    # k across the page: its two cells wide, room at the right for the blocks
+    session = outer[3, :].subgridspec(1, 3, width_ratios=[1, 1, 0.22], wspace=0.06)
     axes = []
     for k, kind in enumerate(KINDS):
         ax = fig.add_subplot(session[k])
@@ -491,15 +508,6 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes.append(ax)
     axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
     panels["k"] = axes
-    bars = outer[3, 1].subgridspec(
-        5, 1, height_ratios=[1, 0.16, 1.4, 0.16, 1], hspace=0
-    )
-    for k, kind in enumerate(KINDS):
-        cax = fig.add_subplot(bars[2 * k + 1])
-        bar = fig.colorbar(mappables[kind], cax=cax, orientation="horizontal")
-        bar.set_label(f"{kind}: events per second\nper visit at risk (i, j)",
-                      fontsize=SMALL_SIZE)  # fmt: skip
-        bar.ax.tick_params(labelsize=SMALL_SIZE)
     fig.draw_without_rendering()
     place_letters(fig, panels, ["ij", "k"], ["ik"])
     check_placement(fig, panels)

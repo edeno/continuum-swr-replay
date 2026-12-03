@@ -69,8 +69,8 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     drawn,
 ):
     """The diagram across the top, then a row of four panels and a row of
-    three, left-aligned: the letters of a row at one height, of a column at
-    one left edge."""
+    three across the full width (no empty cell): the letters of a row at one
+    height; the rows' first letters at one left edge."""
     letters = {
         t.get_text(): t.get_position()
         for t in drawn.texts
@@ -80,8 +80,7 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     for row in ("bcde", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
     assert letters["a"][1] > letters["b"][1] > letters["f"][1]
-    for column in ("bf", "cg", "dh"):
-        assert len({letters[k][0] for k in column}) == 1, column
+    assert letters["b"][0] == letters["f"][0]
     assert letters["b"][0] < letters["c"][0] < letters["d"][0] < letters["e"][0]
     assert drawn.get_figwidth() == 6.5
     (legend,) = drawn.legends
@@ -92,16 +91,18 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     check_journal_limits(drawn)
 
 
-def test_a_row_of_four_and_a_row_of_three_panels_of_one_width(drawn):
-    panels = [[panel for panel in row if panel] for row in figure.LAYOUT]
-    assert [len(row) for row in panels] == [4, 3]
+def test_a_row_of_four_and_a_row_of_three_each_of_one_width(drawn):
+    """No empty cell: four panels, then three across the full width, the
+    panels of a row of one width."""
+    assert [len(row) for row in figure.LAYOUT] == [4, 3]
+    assert all(panel for row in figure.LAYOUT for panel in row)
     assert [row[0] for row in figure.LAYOUT] == ["reward", "rule_change"]
-    widths = {
-        round(figure.panel_axes(drawn, panel).get_position().width, 6)
-        for row in panels
-        for panel in row
-    }
-    assert len(widths) == 1, widths
+    for row in figure.LAYOUT:
+        widths = {
+            round(figure.panel_axes(drawn, panel).get_position().width, 6)
+            for panel in row
+        }
+        assert len(widths) == 1, widths
 
 
 def test_the_reward_panel_draws_the_models_reward_effect_curve(drawn, tables):
