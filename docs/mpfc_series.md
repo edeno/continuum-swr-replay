@@ -429,7 +429,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | --- | --- | --- | --- |
 | `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--finish` for the exact search after the interleaved one, whose answer alone is the default; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
 | `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: the day's `DayRows` (rows, cells, counts, event sets) restricted to the run's cells, with `counts` (`real` or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
-| `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent and the search (its choice, method, start, rounds and cells converged) |
+| `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent, the search (its choice, method, start, rounds and cells converged) and the device's memory limit the fitter sizes its chunks to (`device_bytes_limit`, None on a CPU; the chunk sizes it chose are not recorded: the fit does not carry them) |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
 | `heldout` | `assess_mpfc_series.py` | a day | `heldout/<settings>/<piece>.parquet`: `mpfc_series_comparison.heldout_scores` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5), `--block-visits` (5), `--penalties` `reml` (this series' default) or `held`; each full-day fit is the run's stored fit when the plan fits the model, else fitted here (`fitted_here` in the provenance); the folds' rotation starts at 0 on every day |
@@ -479,8 +479,16 @@ python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages co
     --workers 2 --cores-per-worker 4 --go
 python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages fit --gpus 2 3 --go
 python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages read summarize \
-    heldout heldout_summary checks checks_summary --workers 4 --cores-per-worker 4 --go
+    checks checks_summary --workers 4 --cores-per-worker 4 --go
+python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages heldout heldout_summary \
+    --penalties reml --gpus 2 3 --go
 ```
+
+The held-out stage's workers take the launcher's `--device gpu --gpu <card> --mem-fraction` (and
+`--workers-per-gpu`), and the stage sets each worker's device from them as the fit stage does
+(`start_stage`); `heldout_summary`, one piece, runs on the CPU. Give the launcher `--penalties reml`: its
+default is the shared `held`, which it passes to every held-out worker, so without it the stage runs with
+held penalties, not this series' default.
 
 What is stored. A fit file is the `DayFit` whole but its shared design matrix (rows times shared columns),
 which no reading reads: each cell's coefficients and covariance (float64, cells x P x P), the statuses and

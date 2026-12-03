@@ -580,6 +580,33 @@ def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
     assert set(summary["comparison"]) == {c.name for c in comparisons}
 
 
+def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
+    import shlex
+
+    from scripts.replay_models.rate import launch_rate_series as launch
+
+    argv = ["--run-dir", str(run), "--stages", "heldout", "--gpus", "2", "3"]
+    args = launch.parser().parse_args([*argv, "--penalties", "reml", *HELDOUT])
+    args.started = "2026-01-01T00:00:00+00:00"
+    tag = _heldout_folder(run).name
+    commands = launch.worker_commands(args, "heldout", tag)
+    assert len(commands) == 2
+    for card, command in zip((2, 3), commands, strict=True):
+        words = shlex.split(command.split(" > ")[0])
+        script = next(i for i, w in enumerate(words) if w.endswith(".py"))
+        assert words[script].endswith("mpfc/assess_mpfc_series.py")
+        # the mPFC script takes every option the launcher passes, and its
+        # stage sets the device from them (start_stage -> setup_device)
+        parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
+        assert (parsed.stage, parsed.device, parsed.gpu) == ("heldout", "gpu", card)
+        assert rs.heldout_settings(parsed, "mpfc")[2] == tag
+    # without --penalties the launcher passes the shared default, held
+    held = launch.worker_commands(
+        launch.parser().parse_args([*argv, *HELDOUT]), "heldout", tag
+    )
+    assert "--penalties held" in held[0]
+
+
 def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
     plan = rs.read_plan(run)
     assert [p.name for p in rs.pieces(plan, "checks")] == [
