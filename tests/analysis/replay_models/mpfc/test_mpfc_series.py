@@ -3,7 +3,10 @@ day's cells and the readings of one fit, on synthetic days."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import jax
+import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 import pytest
@@ -317,6 +320,7 @@ def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
         rows=rows.loc[keep].reset_index(drop=True),
         counts=day.counts[keep.to_numpy()],
         events=events,
+        **md.spikeless_lead_in(rows.loc[keep], len(day.cells)),
     )
     prepared = ms.prepare_day(day)
     assert prepared.sessions == [(*md.DAY, md.EPOCHS[0])]
@@ -353,7 +357,7 @@ def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean
     gaps["len"] = 3.0
     events = dict(day.events)
     events["E_swr"] = pd.concat([swr, gaps], ignore_index=True)
-    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    day = replace(day, events=events)
     rows = day.rows
     start = events["E_swr"]["event_start_s"].to_numpy()
     row, event, lag = ms.kernel_pairs(rows, events["E_swr"], start)
@@ -398,63 +402,148 @@ def test_a_weighted_kernel_with_equal_weights_is_left_out_not_fitted():
 # --- The own history --------------------------------------------------------------------
 
 
-def _own_rows() -> tuple[pd.DataFrame, np.ndarray]:
+def _by_hand(rows, counts, lead, lead_counts, cell: int) -> np.ndarray:
+    """A row's own columns by brute force: ``sum G[k - 1] y[t - k]`` over the
+    bins ``t - k`` (k = 1 to 75, ``t - k >= 0``) of the row's epoch, read from
+    the rows and the lead-in bins (a bin in neither is an error), shape
+    ``(n_rows, q)``."""
+    basis, Z, _ = ms.own_basis()
+    y = {}
+    for frame, c in ((rows, counts), (lead, lead_counts)):
+        for (epoch, b), value in zip(
+            zip(frame["epoch"], frame["bin"], strict=True), c[:, cell], strict=True
+        ):
+            y[(epoch, int(b))] = int(value)
+    out = np.zeros((len(rows), Z.shape[1]))
+    for j, (epoch, t) in enumerate(zip(rows["epoch"], rows["bin"], strict=True)):
+        for k in range(1, 76):
+            if t - k < 0:
+                break
+            g = basis.design(np.log([k * md.STEP + ms.OWN_AXIS_CONSTANT_S])) @ Z
+            out[j] += y[(epoch, int(t - k))] * g[0]
+    return out
+
+
+def _own_rows() -> tuple[pd.DataFrame, np.ndarray, pd.DataFrame, np.ndarray]:
     """Three pieces: bins 0-199 of visit 0, bins 210-329 of visit 0 (after a
-    gap), bins 330-429 of visit 1 (no gap in time, another visit)."""
+    gap of 10 bins, its lead-in), bins 330-429 of visit 1 (no gap in time,
+    another visit); spikes on the rows and the lead-in bins."""
     bins = np.r_[np.arange(200), np.arange(210, 330), np.arange(330, 430)]
     rows = _rows(bins)
     rows[sf.UNIT] = np.r_[np.zeros(320, int), np.ones(100, int)]
     rng = np.random.default_rng(7)
     counts = rng.poisson(0.15, size=(len(rows), 3))
-    return rows, counts
+    lead = md.lead_in(rows)
+    assert lead["bin"].tolist() == list(range(200, 210))
+    lead_counts = rng.poisson(0.5, size=(len(lead), 3))
+    return rows, counts, lead, lead_counts
 
 
-def test_the_own_block_is_a_convolution_of_the_cells_counts_within_its_piece():
-    rows, counts = _own_rows()
-    own = ms.OwnHistory(rows, counts)
-    basis, Z, _ = ms.own_basis()
-    piece = np.r_[np.zeros(200, int), np.ones(120, int), np.full(100, 2)]
-    expected = np.zeros((len(rows), Z.shape[1]))
-    for j in range(len(rows)):
-        for i in range(max(0, j - 75), j):
-            if piece[i] == piece[j]:
-                lag = (j - i) * md.STEP
-                g = basis.design(np.log([lag + ms.OWN_AXIS_CONSTANT_S])) @ Z
-                expected[j] += counts[i, 1] * g[0]
-    np.testing.assert_allclose(own.columns(1), expected, atol=1e-12)
-    # no history across the gap or into the next visit
-    assert not own.columns(1)[[200, 320]].any()
+def test_the_own_block_reads_the_cells_counts_in_the_bins_before_each_row():
+    rows, counts, lead, lead_counts = _own_rows()
+    own = ms.OwnHistory(rows, counts, lead, lead_counts)
+    for b in range(3):
+        np.testing.assert_allclose(
+            own.columns(b), _by_hand(rows, counts, lead, lead_counts, b), atol=1e-12
+        )
+    # the first row (the epoch's first bin) has none; the rows after the gap
+    # read the lead-in and the rows before it; the next visit continues
+    assert not own.columns(1)[0].any()
+    assert own.reach[own.row_position[[200, 320]]].tolist() == [210, 330]
+
+
+def test_two_stops_60_ms_apart_the_gap_and_the_first_stop_reach_the_second():
+    """Test 1 of M22: stop 1 at bins 1000-1099, a 60 ms gap (bins 1100-1129,
+    the animal moving), stop 2 from bin 1130, one visit. A spike in the gap
+    (bin 1110) and one on the last row of stop 1 (bin 1099) both reach the
+    first rows of stop 2, at lags 20 and 31 bins at its first row. (Before
+    M22 the history of stop 2's first rows was empty: zero.)"""
+    rows = _rows(np.r_[np.arange(1000, 1100), np.arange(1130, 1230)])
+    lead = md.lead_in(rows)
+    assert lead["bin"].tolist() == [*range(925, 1000), *range(1100, 1130)]
+    counts = np.zeros((len(rows), 1), dtype=np.uint8)
+    counts[99, 0] = 1  # bin 1099, the last row of stop 1
+    lead_counts = np.zeros((len(lead), 1), dtype=np.uint8)
+    lead_counts[lead["bin"].to_numpy() == 1110, 0] = 2  # in the gap
+    own = ms.OwnHistory(rows, counts, lead, lead_counts)
+    G = own.G
+    columns = own.columns(0)
+    first = 100  # bin 1130
+    np.testing.assert_allclose(columns[first], 2 * G[19] + G[30], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(
+        columns[first + 1], 2 * G[20] + G[31], rtol=1e-12, atol=0
+    )
+    # bin 1099 reaches the rows up to bin 1174 (lag 75, where the curve is
+    # held at zero), not bin 1175
+    np.testing.assert_allclose(
+        columns[first + 43], 2 * G[62] + G[73], rtol=1e-12, atol=0
+    )
+    np.testing.assert_allclose(columns[first + 45], 2 * G[64], rtol=1e-12, atol=0)
+    np.testing.assert_allclose(
+        columns, _by_hand(rows, counts, lead, lead_counts, 0), atol=1e-12
+    )
+
+
+def test_the_history_stops_at_the_epochs_first_bin():
+    """Test 2 of M22: an epoch's first row at bin 10 reads at most 10 lags,
+    the bins 0 to 9; no bin before the epoch's first exists or is read."""
+    rows = _rows(np.arange(10, 60))
+    lead = md.lead_in(rows)
+    assert lead["bin"].tolist() == list(range(10))
+    counts = np.zeros((len(rows), 1), dtype=np.uint8)
+    lead_counts = np.zeros((10, 1), dtype=np.uint8)
+    lead_counts[[0, 9], 0] = 1
+    own = ms.OwnHistory(rows, counts, lead, lead_counts)
+    assert own.reach[own.row_position[0]] == 10
+    np.testing.assert_allclose(
+        own.columns(0)[0], own.G[0] + own.G[9], rtol=1e-12, atol=0
+    )
+    # a support without the bins before the first row is refused
+    with pytest.raises(ValueError, match="lack some of the 75 bins"):
+        ms.OwnHistory(rows, counts, lead.iloc[1:], lead_counts[1:])
+
+
+def test_a_lead_in_that_overlaps_an_earlier_piece_counts_each_spike_once():
+    """Test 3 of M22: a gap of 3 bins between two pieces; the second's 75
+    bins before it are the gap, rows of the first piece and the first's own
+    lead-in. Each bin is in the support once and each spike counted once."""
+    rows = _rows(np.r_[np.arange(1000, 1050), np.arange(1053, 1100)])
+    lead = md.lead_in(rows)
+    assert lead["bin"].tolist() == [*range(925, 1000), 1050, 1051, 1052]
+    counts = np.zeros((len(rows), 1), dtype=np.uint8)
+    counts[40, 0] = 1  # bin 1040, a row of piece 1
+    lead_counts = np.zeros((len(lead), 1), dtype=np.uint8)
+    lead_counts[lead["bin"].to_numpy() == 990, 0] = 1  # both pieces' lead-in
+    lead_counts[lead["bin"].to_numpy() == 1051, 0] = 1  # the gap
+    own = ms.OwnHistory(rows, counts, lead, lead_counts)
+    G = own.G
+    np.testing.assert_allclose(
+        own.columns(0)[50], G[12] + G[62] + G[1], rtol=1e-12, atol=0
+    )
+    np.testing.assert_allclose(
+        own.columns(0), _by_hand(rows, counts, lead, lead_counts, 0), atol=1e-12
+    )
+    # a bin listed twice (a lead-in bin that is a row) is refused
+    twice = pd.concat([lead, rows.iloc[[3]][list(mr.LEAD_IN_COLUMNS)]])
+    with pytest.raises(ValueError, match="listed twice"):
+        ms.OwnHistory(rows, counts, twice, np.zeros((len(twice), 1), np.uint8))
 
 
 def test_the_own_block_by_chunks_is_the_block_of_each_cell():
-    rows, counts = _own_rows()
-    own = ms.OwnHistory(rows, counts)
+    own = ms.OwnHistory(*_own_rows())
     together = own(np.array([2, 0, 1]))
     for k, b in enumerate([2, 0, 1]):
         np.testing.assert_array_equal(together[k], own(np.array([b]))[0])
-
-
-def test_a_spike_on_the_last_row_of_a_piece_does_not_reach_the_next_piece():
-    # piece 0: bins 0-4; piece 1: bins 10-14 (a gap between them)
-    rows = _rows(np.r_[np.arange(5), np.arange(10, 15)])
-    counts = np.zeros((10, 1), dtype=np.uint16)
-    counts[0, 0] = 1  # first row of piece 0
-    counts[4, 0] = 2  # last row of piece 0: reaches no row
-    counts[6, 0] = 3  # second row of piece 1
-    own = ms.OwnHistory(rows, counts)
-    G = own.G
-    expected = np.zeros((10, own.q))
-    expected[1:5] = G[0:4]  # the spike of row 0 at lags 1 to 4
-    expected[7:10] = 3 * G[0:3]  # the spikes of row 6 at lags 1 to 3
-    columns = own.columns(0)
-    np.testing.assert_allclose(columns, expected, rtol=1e-12, atol=0)
-    assert not columns[5:7].any()
-    np.testing.assert_allclose(np.asarray(own(np.array([0])))[0], expected, rtol=1e-12)
+    # at some rows: those rows of the block
+    at = np.array([5, 250, 201, 0])
+    np.testing.assert_array_equal(
+        own(np.array([1, 2]), at), np.asarray(together)[[2, 0]][:, at]
+    )
 
 
 def test_the_own_block_is_made_on_the_device_and_equals_each_cells_columns():
-    rows, counts = _own_rows()
-    own = ms.OwnHistory(rows, counts)
+    rows, counts, lead, lead_counts = _own_rows()
+    own = ms.OwnHistory(rows, counts, lead, lead_counts)
     block = own(np.array([2, 0]))
     assert isinstance(block, jax.Array)
     assert block.dtype == np.float64 and block.shape == (2, len(rows), own.q)
@@ -462,6 +551,29 @@ def test_the_own_block_is_made_on_the_device_and_equals_each_cells_columns():
         np.testing.assert_allclose(
             np.asarray(block[k]), own.columns(b), rtol=1e-12, atol=1e-15
         )
+
+
+def test_the_own_blocks_program_holds_no_array_larger_than_its_output():
+    """The device function's compiled temporary memory (XLA's memory
+    analysis on the CPU) is small against its output: the lags are summed in
+    one pass, with no ``(k, n_support, q)`` or ``(k, n_rows, K)`` array."""
+    k, n_support, n_rows = 4, 120_000, 100_000
+    rows = np.sort(np.random.default_rng(0).choice(n_support, n_rows, replace=False))
+    G = ms.OwnHistory(*_own_rows()).G
+    with jax.enable_x64(True):
+        compiled = (
+            ms._own_history_block.lower(
+                jnp.zeros((k, n_support), jnp.uint8),
+                jnp.zeros(n_support, jnp.int32),
+                jnp.asarray(rows, jnp.int32),
+                jnp.asarray(G),
+            )
+            .compile()
+            .memory_analysis()
+        )
+    output = k * n_rows * G.shape[1] * 8
+    assert compiled.output_size_in_bytes == output
+    assert compiled.temp_size_in_bytes < 0.25 * output
 
 
 def test_the_own_curve_is_zero_at_its_far_end():
@@ -671,9 +783,9 @@ def test_the_days_penalties_are_select_penalties_over_its_cells():
 def test_a_silent_cell_is_kept_with_its_status_and_does_not_break_the_day():
     prepared = _small_day(seed=22, n_cells=4)
     prepared.counts[:, 2] = 0
-    # cell 3's one spike is on the last row of a piece: its own history is
-    # zero on every row
-    last = int(np.flatnonzero(prepared.own_history().room == 0)[0])
+    # cell 3's one spike is on the last row of a piece, 3 s before the next
+    # row: its own history is zero on every row
+    last = int(np.flatnonzero(np.diff(prepared.own_history().piece))[0])
     prepared.counts[:, 3] = 0
     prepared.counts[last, 3] = 1
     prepared.own = None
@@ -732,6 +844,7 @@ def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
                 rows=day.rows.loc[first].reset_index(drop=True),
                 counts=prepared.counts[first][:, [4]],
                 events=day.events,
+                **md.spikeless_lead_in(day.rows.loc[first], 1),
             )
         ),
         log_penalties=dict(zip(fit.design.block_names, fit.rho[4], strict=True)),
@@ -786,6 +899,7 @@ def test_an_epoch_with_too_few_visits_leaves_every_model_of_the_day():
         rows=rows.loc[keep].reset_index(drop=True),
         counts=day.counts[keep.to_numpy()],
         events=day.events,
+        **md.spikeless_lead_in(rows.loc[keep], len(day.cells)),
     )
     prepared = ms.prepare_day(day)
     name = f"(Intercept)@{'/'.join((*md.DAY, md.EPOCHS[1]))}"
@@ -907,7 +1021,7 @@ def _kernel_in_one_epoch_day() -> tuple[ms.PreparedDay, ms.MpfcModel]:
     events = dict(day.events)
     lo = events["E_lfp_only"]
     events["E_lfp_only"] = lo[lo["epoch"] == md.EPOCHS[1]].reset_index(drop=True)
-    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    day = replace(day, events=events)
     planted = md.summed_kernel(day, "E_lfp_only", md.bump(0.05, 0.04, 1.0))
     rates = np.random.default_rng(2).uniform(10, 30, 4)
     day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + planted, 4, 9)

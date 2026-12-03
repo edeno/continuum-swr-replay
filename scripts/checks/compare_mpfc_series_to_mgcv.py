@@ -159,7 +159,12 @@ def pieces(rows: pd.DataFrame) -> np.ndarray:
 def make_day(seed: int = SEED) -> mr.DayRows:
     """The synthetic day: :data:`RATES_HZ` cells over ``2 x N_VISITS`` visits,
     each spike count drawn row by row (Poisson) given the cell's own earlier
-    counts in the row's piece.
+    counts in the row's piece. The visits are 3 s apart and the lead-in bins
+    (``mpfc_days.lead_in``) hold no spike, so the earlier rows of the piece
+    are every bin with a spike that the model's own history
+    (``mpfc_series.OwnHistory``, which builds the columns here) reads, and
+    mgcv's own-history columns, counted within the piece
+    (``compare_mpfc_series_to_mgcv.R``), are the model's.
 
     The log mean of row ``j`` of cell ``b`` is ``log(rate_b 2 ms)``, the
     planted kernels summed over the events within 250 ms
@@ -196,7 +201,14 @@ def make_day(seed: int = SEED) -> mr.DayRows:
         history = OWN_PLANTED[:m] @ y[j - m : j][::-1] if m else 0.0
         y[j] = rng.poisson(np.exp(eta[j] + history))
     cells = day.cells.assign(n_spikes_day=y.sum(axis=0))
-    return mr.DayRows(cells=cells, rows=rows, counts=y, events=day.events)
+    return mr.DayRows(
+        cells=cells,
+        rows=rows,
+        counts=y,
+        events=day.events,
+        lead_in=day.lead_in,
+        lead_in_counts=np.zeros((len(day.lead_in), y.shape[1]), dtype=np.int64),
+    )
 
 
 # --- The shared fitter's fits -------------------------------------------------------------
@@ -305,6 +317,7 @@ def one_cell(prepared: ms.PreparedDay, b: int) -> ms.PreparedDay:
     return dataclasses.replace(
         prepared,
         counts=prepared.counts[:, [b]],
+        lead_in_counts=prepared.lead_in_counts[:, [b]],
         cells=prepared.cells.iloc[[b]].reset_index(drop=True),
         own=None,
     )

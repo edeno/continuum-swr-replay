@@ -46,6 +46,21 @@ A visit with no row in that table (no in-visit bin in the rate series' stops)
 keeps its rows with those columns missing, counted. Every bin left out is
 counted by its first reason (:data:`LEFT_OUT_REASONS`).
 
+**The lead-in** (:func:`lead_in_bins`). A cell's own history at a row reads
+the cell's spikes in the :func:`history_lags` bins of the epoch's time axis
+before the row (75 bins of 2 ms, :data:`OWN_HISTORY_REACH_S`), whatever those
+bins are: rows of the same piece or of another, or bins that are not rows
+(the animal moving between two stops, the time before a visit), and never a
+bin before the epoch's first. The history support of an epoch is its rows and,
+for each piece (a run of rows of consecutive bins), the up to that many bins
+before its first row that are not rows: the lead-in. The day stores each
+cell's spikes on the lead-in bins (:attr:`DayRows.lead_in_counts`) beside its
+spikes on the rows, counted by the same function (:func:`spike_counts`). No
+lead-in bin lies in excluded time, and none is left out for it: a row's left
+edge is more than ``half_width_s`` (250 ms) from excluded time, so the bins
+that start within 150 ms before it are outside it (checked by
+:func:`day_rows`).
+
 **Event sets** (:data:`EVENT_SETS`), each one row per event with its start,
 end and id:
 
@@ -74,6 +89,7 @@ end and id:
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -106,13 +122,18 @@ __all__ = [
     "EVENT_SETS",
     "EpochInputs",
     "KERNEL_HALF_WIDTH_S",
+    "LEAD_IN_COLUMNS",
     "LEFT_OUT_REASONS",
+    "OWN_HISTORY_REACH_S",
     "day_cells",
     "day_of",
     "day_rows",
     "epoch_codes",
     "epoch_rows",
     "event_epochs",
+    "history_lags",
+    "keep_rows",
+    "lead_in_bins",
     "row_centers",
     "lfp_event_sets",
     "nonlocal_event_sets",
@@ -126,6 +147,14 @@ CELL = "cell_id"
 #: The kernel's half-width (s): a row's kernel window is its left edge plus
 #: or minus this, and no row's window touches excluded time.
 KERNEL_HALF_WIDTH_S = 0.25
+
+#: The own history's reach (s): a row's own history reads the cell's spikes
+#: in the bins that start up to this before the row's
+#: (``mpfc_series.OWN_MAX_LAG_S``).
+OWN_HISTORY_REACH_S = 0.150
+
+#: The columns of a lead-in bin (:attr:`DayRows.lead_in`).
+LEAD_IN_COLUMNS: tuple[str, ...] = (*SESSION_COLUMNS, "bin", "bin_start_s", "bin_end_s")
 
 #: Why a bin of an epoch is not a row, in the order the rules are applied: a
 #: bin outside every visit (before the first poke-in, between two visits, at
@@ -358,6 +387,41 @@ def spike_counts(
         if largest <= np.iinfo(dtype).max:
             return counts.astype(dtype)
     raise ValueError(f"a bin holds {largest} spikes")
+
+
+def history_lags(step: float) -> int:
+    """The own history's lags in bins of ``step`` seconds: the bins that
+    start within :data:`OWN_HISTORY_REACH_S` before a bin's start (75 at 2
+    ms)."""
+    return int(np.floor(OWN_HISTORY_REACH_S / step + 1e-9))
+
+
+def lead_in_bins(bins: NDArray, n_lags: int) -> NDArray[np.int64]:
+    """An epoch's lead-in: the bins before each piece of rows that its own
+    history reads and that are not rows.
+
+    Parameters
+    ----------
+    bins : NDArray of int, shape (n_rows,)
+        The epoch's rows (positions on its time axis), increasing.
+    n_lags : int
+        The own history's lags in bins (:func:`history_lags`).
+
+    Returns
+    -------
+    NDArray of int, shape (n_lead_in,)
+        Increasing: for each piece (a run of consecutive ``bins``), the
+        ``n_lags`` bins before its first, less those before bin 0 (the
+        epoch's first bin) and those that are rows.
+    """
+    bins = np.asarray(bins, dtype=np.int64)
+    if not bins.size or n_lags <= 0:
+        return np.zeros(0, dtype=np.int64)
+    if np.any(np.diff(bins) <= 0):
+        raise ValueError("the rows' bins must increase")
+    first = bins[np.r_[True, np.diff(bins) != 1]]
+    span = (first[:, None] - np.arange(1, n_lags + 1)[None, :]).ravel()
+    return np.setdiff1d(span[span >= 0], bins)
 
 
 def epoch_rows(
@@ -800,6 +864,12 @@ class DayRows:
     events : dict of str to pd.DataFrame
         Each of :data:`EVENT_SETS` over the day's epochs, with the session
         columns.
+    lead_in : pd.DataFrame
+        The bins of the own history's support that are not rows
+        (:func:`lead_in_bins`; module docstring), one row per bin:
+        :data:`LEAD_IN_COLUMNS`. No bin is both a row and a lead-in bin.
+    lead_in_counts : NDArray, shape (n_lead_in, n_cells)
+        Each cell's spikes on each lead-in bin (:func:`spike_counts`).
     left_out : dict
         Session key -> :func:`epoch_rows`' counts.
     event_counts : dict
@@ -811,8 +881,46 @@ class DayRows:
     rows: pd.DataFrame
     counts: NDArray
     events: dict[str, pd.DataFrame]
+    lead_in: pd.DataFrame
+    lead_in_counts: NDArray
     left_out: dict = field(default_factory=dict)
     event_counts: dict = field(default_factory=dict)
+
+
+def keep_rows(day: DayRows, keep: NDArray) -> DayRows:
+    """The day with only the rows ``keep``; the others become lead-in bins
+    with their counts, so the own history of a kept row reads what it read on
+    the whole day (``mpfc_series.OwnHistory``).
+
+    Parameters
+    ----------
+    day : DayRows
+    keep : NDArray of bool, shape (n_rows,)
+
+    Returns
+    -------
+    DayRows
+        ``rows`` and ``counts`` of the kept rows, in their order; ``lead_in``
+        the day's lead-in bins followed by the rows not kept.
+    """
+    keep = np.asarray(keep, dtype=bool)
+    if keep.shape != (len(day.rows),):
+        raise ValueError(f"keep of shape {keep.shape} for {len(day.rows)} rows")
+    columns = list(LEAD_IN_COLUMNS)
+    lead_in = pd.concat(
+        [day.lead_in[columns], day.rows.loc[~keep, columns]], ignore_index=True
+    )
+    counts = np.asarray(day.counts)
+    lead_in_counts = np.concatenate(
+        [np.asarray(day.lead_in_counts), counts[~keep]], axis=0
+    )
+    return dataclasses.replace(
+        day,
+        rows=day.rows.loc[keep].reset_index(drop=True),
+        counts=counts[keep],
+        lead_in=lead_in,
+        lead_in_counts=lead_in_counts,
+    )
 
 
 def day_rows(
@@ -836,18 +944,23 @@ def day_rows(
     Returns
     -------
     DayRows
+        With each cell's spikes on the rows and on the lead-in bins, which
+        reach :func:`history_lags` bins of the rows' median length before each
+        piece.
 
     Raises
     ------
     ValueError
-        If an epoch is given twice or its content rows hold another session.
+        If an epoch is given twice or its content rows hold another session,
+        or a lead-in bin lies within one bin of excluded time (the rows'
+        margin from it rules that out).
     """
     cells = day_cells(units)
     spikes = list(units["spike_times"])
     sessions = [tuple(e.session) for e in epochs]
     if len(set(sessions)) != len(sessions):
         raise ValueError("an epoch is given twice")
-    all_rows, all_counts, left_out, event_counts = [], [], {}, {}
+    all_rows, left_out, event_counts = [], {}, {}
     sets: dict[str, list[pd.DataFrame]] = {name: [] for name in EVENT_SETS}
     for epoch in epochs:
         key = tuple(epoch.session)
@@ -863,7 +976,6 @@ def day_rows(
             immobility_threshold=immobility_threshold,
         )
         all_rows.append(rows)
-        all_counts.append(spike_counts(spikes, epoch.time, rows["bin"].to_numpy()))
 
         content = epoch.content_rows
         other = content[list(SESSION_COLUMNS)].astype(str).drop_duplicates()
@@ -898,6 +1010,43 @@ def day_rows(
             **{f"E_swr@lfp_{k}": v for k, v in at_lfp_counts.items()},
             "n_E_lfp_only": int(len(lfp_sets["E_lfp_only"])),
         }
+    # the own history's lags in bins of the day's rows' median length (the
+    # lags of mpfc_series.OwnHistory), then each epoch's lead-in, counted
+    # with its rows in one pass over each cell's spikes
+    lengths = np.concatenate(
+        [(r["bin_end_s"] - r["bin_start_s"]).to_numpy(dtype=float) for r in all_rows]
+    )
+    n_lags = history_lags(float(np.median(lengths))) if lengths.size else 0
+    all_counts, all_lead, all_lead_counts = [], [], []
+    for epoch, rows in zip(epochs, all_rows, strict=True):
+        bins = rows["bin"].to_numpy(dtype=np.int64)
+        lead = lead_in_bins(bins, n_lags)
+        edges = _bin_edges(epoch.time)
+        start, end = edges[lead], edges[lead + 1]
+        excluded = epoch.excluded_intervals
+        if len(excluded) and lead.size:
+            near = pad_intervals(excluded, float(np.median(np.diff(edges))))
+            if interval_mask(start, near).any() or interval_mask(end, near).any():
+                raise ValueError(
+                    f"a lead-in bin of {'/'.join(epoch.session)} lies within one "
+                    "bin of excluded time"
+                )
+        counts = spike_counts(spikes, epoch.time, np.r_[bins, lead])
+        all_counts.append(counts[: bins.size])
+        all_lead_counts.append(counts[bins.size :])
+        all_lead.append(
+            pd.DataFrame(
+                {
+                    **{
+                        c: np.full(lead.size, s, dtype=object)
+                        for c, s in zip(SESSION_COLUMNS, epoch.session, strict=True)
+                    },
+                    "bin": lead,
+                    "bin_start_s": start,
+                    "bin_end_s": end,
+                }
+            )
+        )
     return DayRows(
         cells=cells,
         rows=pd.concat(all_rows, ignore_index=True),
@@ -905,6 +1054,8 @@ def day_rows(
         events={
             name: pd.concat(frames, ignore_index=True) for name, frames in sets.items()
         },
+        lead_in=pd.concat(all_lead, ignore_index=True),
+        lead_in_counts=np.vstack(all_lead_counts),
         left_out=left_out,
         event_counts=event_counts,
     )

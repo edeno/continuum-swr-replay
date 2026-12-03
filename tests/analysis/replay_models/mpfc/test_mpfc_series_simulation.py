@@ -57,11 +57,26 @@ def test_with_no_own_history_the_draw_is_the_quantile_of_the_cells_stream(day):
         ]
     )
     independent = poisson.ppf(u, np.exp(eta))
+    # the rows' counts are the quantiles of the rows' stream (as before the
+    # lead-in was drawn: it has a stream of its own), the lead-in's of its own
     np.testing.assert_array_equal(drawn.day.counts, independent)
+    support = sim.history_support(day)
+    u_lead = np.column_stack(
+        [
+            sim.lead_in_uniforms(3, md.DAY, int(c), len(day.lead_in))
+            for c in drawn.planted.cell_ids
+        ]
+    )
+    rate = np.exp(
+        support.lead_in_offset[:, None]
+        + drawn.planted.log_rate_hz[:, support.lead_in_epoch].T
+    )
+    np.testing.assert_array_equal(drawn.day.lead_in_counts, poisson.ppf(u_lead, rate))
     # the forward scan with a zero own history gives the same counts
-    lags, new_piece = sim.own_history_lags(day.rows)
+    support = sim.history_support(day)
+    new_run = support.new_run[support.row_position]
     np.testing.assert_array_equal(
-        sim.forward_counts(eta, u, new_piece, np.zeros(lags.size)), independent
+        sim.forward_counts(eta, u, new_run, np.zeros(support.lags.size)), independent
     )
 
 
@@ -84,13 +99,17 @@ def test_a_hard_refractory_period_leaves_no_two_spikes_closer_than_it(day):
         nuisance=sim.Nuisance(own_history=hard, median_rate_hz=100.0, rate_log_sd=0.3),
         likelihood="bernoulli",
     )
-    _, new_piece = sim.own_history_lags(day.rows)
-    piece = np.cumsum(new_piece)
+    # over the history support (the rows and the lead-in bins), in each run
+    support = sim.history_support(day)
+    run = np.cumsum(support.new_run)
     n_close = 0
     for b in range(drawn.day.counts.shape[1]):
-        spikes = np.flatnonzero(drawn.day.counts[:, b])
-        same_piece = piece[spikes[1:]] == piece[spikes[:-1]]
-        gaps = np.diff(spikes)[same_piece] * md.STEP
+        y = np.zeros(support.n_support, dtype=np.uint8)
+        y[support.row_position] = drawn.day.counts[:, b]
+        y[support.lead_in_position] = drawn.day.lead_in_counts[:, b]
+        spikes = np.flatnonzero(y)
+        same_run = run[spikes[1:]] == run[spikes[:-1]]
+        gaps = np.diff(spikes)[same_run] * md.STEP
         n_close += int((gaps <= 0.006 + 1e-9).sum())
         assert gaps.size > 100
     assert n_close == 0
@@ -120,12 +139,80 @@ def test_the_own_history_the_draw_used_is_the_models_own_columns(day):
         nuisance=sim.Nuisance(own_history=in_basis, median_rate_hz=30.0),
         return_history=True,
     )
-    own = ms.OwnHistory(day.rows, drawn.day.counts)
+    own = ms.OwnHistory(
+        day.rows, drawn.day.counts, day.lead_in, drawn.day.lead_in_counts
+    )
+    assert drawn.day.lead_in_counts.sum() > 100
     assert drawn.day.counts.sum() > 1000
     for b in range(drawn.day.counts.shape[1]):
         np.testing.assert_allclose(
             own.columns(b) @ theta, drawn.own_history[:, b], atol=1e-9
         )
+
+
+def _reference_draw(day, planted, b: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """One cell's draw in plain NumPy, bin by bin over the epoch's bins in
+    time order (the rows and the lead-in bins): the planted log rate without
+    the own history (the rows': ``log_rate_without_history``; a lead-in
+    bin's: its length and the epoch's rate), plus ``h(k STEP)`` for each
+    spike ``k`` = 1 to 75 bins before in the same epoch, at the cell's two
+    streams' uniforms; returns its counts on the rows and the lead-in bins."""
+    cell = int(planted.cell_ids[b])
+    sessions = planted.sessions
+    eta_rows = sim.log_rate_without_history(day, planted, [b])[:, 0]
+    u_rows = sim.spike_uniforms(seed, md.DAY, cell, len(day.rows))
+    u_lead = sim.lead_in_uniforms(seed, md.DAY, cell, len(day.lead_in))
+    bins = []
+    for j, r in enumerate(day.rows[["epoch", "bin"]].itertuples(index=False)):
+        bins.append((r.epoch, int(r.bin), eta_rows[j], u_rows[j], "row", j))
+    for j, r in enumerate(day.lead_in.itertuples(index=False)):
+        e = sessions.index((r.animal, r.session_date, r.epoch))
+        eta = np.log(r.bin_end_s - r.bin_start_s) + planted.log_rate_hz[b, e]
+        bins.append((r.epoch, int(r.bin), eta, u_lead[j], "lead", j))
+    order = {key[2]: i for i, key in enumerate(sessions)}
+    bins.sort(key=lambda x: (order[x[0]], x[1]))
+    h = planted.own_history(np.arange(1, 76) * md.STEP)
+    drawn: dict[tuple, int] = {}
+    rows = np.zeros(len(day.rows), dtype=np.int64)
+    lead = np.zeros(len(day.lead_in), dtype=np.int64)
+    for epoch, t, eta, u, kind, j in bins:
+        history = sum(h[k - 1] * drawn.get((epoch, t - k), 0) for k in range(1, 76))
+        y = int(poisson.ppf(u, np.exp(eta + history)))
+        drawn[(epoch, t)] = y
+        (rows if kind == "row" else lead)[j] = y
+    return rows, lead
+
+
+def test_the_forward_draw_over_the_support_is_a_plain_draw_bin_by_bin():
+    """Test 5 of M22: on a day whose visits are 60 ms apart (each visit's
+    lead-in holds the gap and the end of the visit before), the forward draw
+    of one cell equals a plain NumPy draw bin by bin, on the rows and on the
+    lead-in bins."""
+    day = md.close_visits(
+        md.day_rows(3, n_visits=6, visit_s=0.4, events_per_visit=2, n_cells=3), 0.06
+    )
+    nuisance = replace(QUIET, own_history=sim.STRONG_OWN_HISTORY, median_rate_hz=40.0)
+    drawn = sim.draw_response(day, "swr_only", seed=4, nuisance=nuisance)
+    rows, lead = _reference_draw(day, drawn.planted, 1, seed=4)
+    assert rows.sum() > 50 and lead.sum() > 5
+    np.testing.assert_array_equal(drawn.day.counts[:, 1], rows)
+    np.testing.assert_array_equal(drawn.day.lead_in_counts[:, 1], lead)
+    # a cell's draw does not depend on the other cells drawn
+    alone = sim.draw_response(
+        _with_cells(day, [1]), "swr_only", seed=4, nuisance=nuisance
+    )
+    np.testing.assert_array_equal(alone.day.counts[:, 0], rows)
+    np.testing.assert_array_equal(alone.day.lead_in_counts[:, 0], lead)
+
+
+def _with_cells(day: mr.DayRows, keep: list[int]) -> mr.DayRows:
+    """The day with only the cells at positions ``keep``."""
+    return replace(
+        day,
+        cells=day.cells.iloc[keep].reset_index(drop=True),
+        counts=day.counts[:, keep],
+        lead_in_counts=day.lead_in_counts[:, keep],
+    )
 
 
 def test_the_rate_around_events_is_the_planted_response():
@@ -237,7 +324,7 @@ def test_a_weighted_response_is_centered_as_the_model_centers_its_kernel(day):
     gaps["event_start_s"] += 1.5  # in the 3 s between visits of 1.2 s
     gaps["cur"] = 2.0
     events["E_swr"] = pd.concat([events["E_swr"], gaps], ignore_index=True)
-    far = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    far = replace(day, events=events)
     response = sim.PlantedResponse("E_swr", "cur")
     planted = sim.plant_day(
         far, sim.Scenario("test", "test", (response,)), seed=1, nuisance=QUIET
@@ -454,3 +541,35 @@ def test_the_true_model_recovers_the_planted_kernel_for_most_cells():
     at_peak = swr.loc[swr["truth"].abs().groupby(swr[mr.CELL]).idxmax()]
     same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
     assert same_sign.mean() >= 0.8
+
+
+@pytest.mark.slow
+def test_reading_the_lead_in_removes_the_own_curves_bias_on_short_stops(capsys):
+    """Test 6 of M22: 2 epochs of 200 stops of 0.35 s (the real days' median
+    stretch; 43 % of these rows are within 150 ms of a stretch's start), 20
+    cells near 20 Hz with a slow planted suppression (-1.5 exp(-lag / 30 ms)),
+    the epochs' baselines and the own history fitted. Read without the
+    lead-in (its counts set to zero: on these days, whose stretches are 3 s
+    apart, that is the rule before M22) the curve is biased upward over 2 to
+    60 ms (+0.054 on this seed; +0.034 to +0.054 on seeds 1 to 5), with it
+    not (-0.002; -0.018 to +0.000). Simulation numbers,
+    ``.claude/research/2026-12-03-mpfc-series/leadin/recovery.py``; for the
+    author's default and the strong own history (4 and 6 ms) the error at
+    short lags did not differ beyond the seeds' spread."""
+    shape = sim.OwnHistoryShape(refractory_size=-1.5, refractory_tau_s=0.03)
+    nuisance = replace(QUIET, own_history=shape, rate_log_sd=0.3, epoch_log_sd=0.2)
+    base = md.day_rows(2, n_visits=200, visit_s=0.35, events_per_visit=1, n_cells=20)
+    drawn = sim.draw_response(base, "nothing", seed=2, nuisance=nuisance).day
+    before = replace(drawn, lead_in_counts=np.zeros_like(drawn.lead_in_counts))
+    model = ms.MpfcModel("own", "question", "x", (ms.SESSION_KEY, ms.OWN_KEY), None)
+    mid = ms.OWN_GRID_S <= 0.060 + 1e-9
+    bias = {}
+    for rule, day in (("lead_in", drawn), ("before", before)):
+        fit = ms.fit_day(model, ms.prepare_day(day))
+        assert fit.kept.all()
+        est = ms.own_history_curves(fit)["estimate"].to_numpy().reshape(20, -1)
+        bias[rule] = float(np.mean(est[:, mid] - shape(ms.OWN_GRID_S[mid])))
+    with capsys.disabled():
+        print(f"\nown curve's bias over 2-60 ms: {bias}")
+    assert bias["before"] > 0.03
+    assert abs(bias["lead_in"]) < 0.015

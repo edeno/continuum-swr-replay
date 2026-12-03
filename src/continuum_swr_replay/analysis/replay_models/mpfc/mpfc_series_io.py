@@ -202,13 +202,15 @@ def given_cells(day: mr.DayRows, cell_ids: Iterable[int]) -> CellChoice:
 
 def subset_cells(day: mr.DayRows, cell_ids: Sequence[int]) -> mr.DayRows:
     """The day with only the given cells (their rows of ``cells`` and columns
-    of ``counts``, in the day's order); rows and events unchanged."""
+    of ``counts`` and ``lead_in_counts``, in the day's order); rows, lead-in
+    bins and events unchanged."""
     ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
     keep = np.flatnonzero(np.isin(ids, np.asarray(cell_ids, dtype=np.int64)))
     return dataclasses.replace(
         day,
         cells=day.cells.iloc[keep].reset_index(drop=True),
         counts=np.asarray(day.counts)[:, keep],
+        lead_in_counts=np.asarray(day.lead_in_counts)[:, keep],
     )
 
 
