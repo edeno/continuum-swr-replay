@@ -120,8 +120,9 @@ def _visit_bins(key=KEY, shift=0.0) -> pd.DataFrame:
     ).rows
 
 
-def _rows(half_width_s=0.25, visits=None, speed=None):
+def _rows(half_width_s=0.25, visits=None, speed=None, time_shift=0.0):
     time, default_speed, excluded = _axis()
+    time = time + time_shift
     pe = _experiences()
     return mr.epoch_rows(
         KEY,
@@ -478,3 +479,18 @@ def test_an_e_swr_event_missing_from_the_matched_table_is_refused():
     swr = mr.nonlocal_event_sets(_nonlocal_session()[2])["E_swr"]
     with pytest.raises(ValueError, match="matched"):
         _at_lfp(_matched(swr).iloc[:2])
+
+
+def test_a_bin_that_straddles_the_final_poke_out_has_no_negative_leaving_clock():
+    """A decode bin is a row when its LEFT edge is inside the visit; its center
+    can lie past the final poke-out (by up to half a bin: 1 ms on the 2 ms
+    axis; 93 of 1.08 million rows on a real day had a negative clock, which
+    the checks' cells refuse). The time until leaving is then 0."""
+    rows, _ = _rows(half_width_s=0.05, time_shift=0.4)
+    # the bins start at 0.4, 0.9, 1.4, 1.9, ...: [1.9, 2.4) starts inside visit
+    # 0 (1.0 to 2.0) and its center, 2.15, is past the poke-out
+    straddling = rows[rows["bin_start_s"] == 1.9]
+    assert len(straddling) == 1
+    assert float(straddling[sf.LEAVING].iloc[0]) == 0.0
+    assert (rows[sf.LEAVING] >= 0.0).all()
+    assert (rows[sf.ARRIVAL] > 0.0).all()

@@ -35,7 +35,9 @@ bin is ``[time[i], time[i + 1])``, the last one a step long) that is
 Each row carries its epoch (the ``session`` of the models), its bin, the
 visit's id and the rate series' visit covariates: the two clocks at the
 bin's center (``time_since_visit_start_s``, ``time_until_visit_end_s``, as
-``visit_design.visit_timebins`` makes them for its bins), the outcome columns
+``visit_design.visit_timebins`` makes them for its bins; a bin that starts
+inside the visit and whose center lies past the final poke-out, by at most
+half a bin, has 0 until leaving, not a negative time), the outcome columns
 of ``series_form.outcome_columns`` (``rew``, the visit's outcome, the reward
 history, the visit index and the well), and the rate series' visit table
 (``visit_covariates.visit_covariates`` of the rate series' bins of the
@@ -474,9 +476,11 @@ def epoch_rows(
             "bin_start_s": start,
             "bin_end_s": end,
             sf.UNIT: v.astype(np.int64),
-            # the clocks at the bin's center, from differences of nearby times
+            # the clocks at the bin's center, from differences of nearby times;
+            # a bin whose left edge is inside the visit and whose center is
+            # past the final poke-out (by at most half a bin) leaves at 0
             sf.ARRIVAL: (start - arrival[v]) + half,
-            sf.LEAVING: (departure[v] - start) - half,
+            sf.LEAVING: np.maximum((departure[v] - start) - half, 0.0),
         }
     )
     rows = pd.concat([rows, sf.outcome_columns(rows, port_experiences)], axis=1)
