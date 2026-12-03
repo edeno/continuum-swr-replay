@@ -174,8 +174,9 @@ set_publication_style()
 LAYOUT = (
     ("all_rates", "no_swr_rates", "swr_rates", "reward_events"),
     ("leaving_observed", "leaving", "after_swr", "after_no_swr"),
-    # g closes step 4 on the next row: its odds axis needs a cell's width
-    ("next_kind", "reward_history", "drift", None),
+    # g closes step 4 on the next row (its odds axis needs a cell's width);
+    # the row's three panels share its full width
+    ("next_kind", "reward_history", "drift"),
     ("heldout",),
 )
 """The figure's rows, each its cells left to right, in the order of the six
@@ -630,7 +631,7 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 #: Each row's axes height and the gap between rows (in): four rows within the
 #: journal's height.
-AXES_HEIGHT, ROW_GAP = 1.1, 0.72
+AXES_HEIGHT, ROW_GAP = 1.08, 0.8
 
 
 def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
