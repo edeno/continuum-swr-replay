@@ -1756,3 +1756,60 @@ def test_a_planted_reward_curve_is_recovered_at_the_events_times() -> None:
         fit, vst.REWARD_AT_EVENT_TIMES, scale="per_raw_unit", cohort=cohort
     ).itertuples()
     assert abs(row.estimate - truth) < 3 * row.se, (row.estimate, truth, row.se)
+
+
+def test_the_curve_over_animals_has_the_swr_less_no_swr_curve():
+    """Both kinds on one grid: a third curve, ``kind`` "SWR minus No SWR",
+    each unit's SWR curve less its No SWR curve, summarized as a kind's curve
+    is (the mean over the animals, the t interval, a simultaneous band at
+    least as wide); a unit with one kind only has no difference and is
+    counted, as the scalar difference counts it (``NO_ROW_OF_A_KIND``)."""
+    from scipy.stats import t as student_t
+
+    from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
+    from continuum_swr_replay.analysis.replay_models.series_readings import (
+        NO_ROW_OF_A_KIND,
+        NO_VALUE_COUNT_COLUMNS,
+    )
+
+    swr = _made_up_curves("animal", FIVE)
+    difference = np.array([0.5, -0.25, 1.0])
+    no_swr_values = {
+        key: list(np.asarray(curve) - difference)
+        for key, curve in FIVE.items()
+        if key != ("rat4", "")
+    }
+    no_swr = _made_up_curves("animal", no_swr_values).assign(kind="No SWR")
+    over = curve_over_animals(pd.concat([swr, no_swr]), n_draws=500, seed=0)
+    assert set(over["kind"]) == {"SWR", "No SWR", DIFFERENCE}
+    rows = over[over["kind"] == DIFFERENCE].sort_values("point")
+    # every animal with both kinds differs by exactly ``difference``
+    np.testing.assert_allclose(rows["estimate"], difference)
+    np.testing.assert_allclose(rows["pointwise_low"], difference)
+    assert (rows["n_animals"] == 4).all()
+    assert (rows["n_units_without_value"] == 1).all()
+    assert (rows[NO_VALUE_COUNT_COLUMNS[NO_ROW_OF_A_KIND]] == 1).all()
+    # a varying difference: the t interval over the animals, the band wider
+    varied = {
+        key: list(np.asarray(c) - difference * (1 + 0.1 * i))
+        for i, (key, c) in enumerate(FIVE.items())
+    }
+    no_swr = _made_up_curves("animal", varied).assign(kind="No SWR")
+    over = curve_over_animals(pd.concat([swr, no_swr]), n_draws=500, seed=0)
+    rows = over[over["kind"] == DIFFERENCE].sort_values("point")
+    diffs = np.array([difference * (1 + 0.1 * i) for i in range(5)])
+    half = student_t.ppf(0.975, 4) * diffs.std(axis=0, ddof=1) / np.sqrt(5)
+    np.testing.assert_allclose(rows["estimate"], diffs.mean(axis=0))
+    np.testing.assert_allclose(rows["pointwise_high"], diffs.mean(axis=0) + half)
+    assert (rows["low"] <= rows["pointwise_low"] + 1e-12).all()
+    assert (rows["high"] >= rows["pointwise_high"] - 1e-12).all()
+
+
+def test_no_difference_curve_without_both_kinds_on_one_grid():
+    swr = _made_up_curves("animal", FIVE)
+    other = _made_up_curves("animal", FIVE, points=(0.5, 1.0, 3.0)).assign(
+        kind="No SWR"
+    )
+    for table in (swr, pd.concat([swr, other])):
+        over = curve_over_animals(table, n_draws=200, seed=0)
+        assert "SWR minus No SWR" not in set(over["kind"])
