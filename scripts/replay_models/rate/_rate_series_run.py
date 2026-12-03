@@ -78,7 +78,11 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     register_entry,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
-from continuum_swr_replay.paths import content_series_root, rate_series_root
+from continuum_swr_replay.paths import (
+    content_series_root,
+    mpfc_series_root,
+    rate_series_root,
+)
 from continuum_swr_replay.runs.cli import parse_run_id
 from continuum_swr_replay.runs.fit_provenance import (
     fit_provenance_path,
@@ -332,6 +336,10 @@ class Family:
         path -> a stored fit of the ``fit`` stage.
     plan_script : str
         The script whose ``plan`` command writes a run's plan.
+    pieces : callable or None
+        (plan, stage) -> the pieces of one of its stages, for a family whose
+        pieces are not :func:`pieces`' (animals, kinds, models, units); None
+        for those.
 
     Raises
     ------
@@ -357,6 +365,7 @@ class Family:
     heldout: Callable[[], sc.HeldoutFamily] | None = None
     load_fit: Callable[[Path], object] = pd.read_pickle
     plan_script: str = "fit_rate_series.py"
+    pieces: Callable[[Plan, str], list[Piece]] | None = None
 
     def __post_init__(self) -> None:
         if "heldout" in self.stages and self.heldout is None:
@@ -392,6 +401,43 @@ def _content_scenarios() -> Mapping:
     )
 
     return content_series_simulation.SCENARIOS
+
+
+def _mpfc_models() -> Mapping:
+    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+
+    return {**ms.MODELS, **ms.VARIANTS}
+
+
+def _mpfc_scenarios() -> Mapping:
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        mpfc_series_simulation,
+    )
+
+    return mpfc_series_simulation.SCENARIOS
+
+
+def _mpfc_heldout():
+    # the mPFC comparison is a day fit of many cells, not a HeldoutFamily: its
+    # stages are its own (assess_mpfc_series.py); heldout_tag and
+    # heldout_settings read its compared_models()
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        mpfc_series_comparison,
+    )
+
+    return mpfc_series_comparison
+
+
+def _mpfc_load_fit(path: Path) -> object:
+    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io
+
+    return mpfc_series_io.load_day_fit(path)
+
+
+def _mpfc_pieces(plan: Plan, stage: str) -> list[Piece]:
+    from scripts.replay_models.mpfc import _mpfc_run
+
+    return _mpfc_run.pieces(plan, stage)
 
 
 #: The families a run can be of, by the plan's ``family``.
@@ -452,6 +498,37 @@ FAMILIES: dict[str, Family] = {
         pins_model_terms=True,
         heldout=_content_heldout,
         plan_script="fit_content_series.py",
+    ),
+    "mpfc": Family(
+        "mpfc",
+        (
+            "cohort",
+            "fit",
+            "read",
+            "summarize",
+            "heldout",
+            "heldout_summary",
+            "checks",
+            "checks_summary",
+        ),
+        (),
+        _mpfc_models,
+        _mpfc_scenarios,
+        lambda: mpfc_series_root(),
+        "mpfc_series",
+        "mpfc_series_simulation.draw_response",
+        "each cell's spikes drawn on the real rows of its day from a planted "
+        "truth (mpfc_series_simulation)",
+        (),
+        kind_models=lambda kind: _mpfc_models(),
+        plan_models=_mpfc_models,
+        # the base and the model with every term, Q-kinds and joint on both bases
+        check_models=("B6", "Q-kinds", "Q-kinds on B0", "joint", "joint on B0"),
+        pins_model_terms=True,
+        heldout=_mpfc_heldout,
+        load_fit=_mpfc_load_fit,
+        plan_script="fit_mpfc_series.py",
+        pieces=_mpfc_pieces,
     ),
 }
 
@@ -734,6 +811,8 @@ def pieces(plan: Plan, stage: str) -> list[Piece]:
         raise ValueError(f"stage must be one of {list(STAGES)}: {stage!r}")
     if stage not in FAMILIES[plan.family].stages:
         return []
+    if FAMILIES[plan.family].pieces is not None:
+        return FAMILIES[plan.family].pieces(plan, stage)
     rate = [k for k in plan.kinds if k in RATE_KINDS]
     if stage == "cohort":
         return [Piece(stage, a) for a in plan.animals]

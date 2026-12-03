@@ -1520,6 +1520,30 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 `build_parser`, `main`
 
+### `scripts/replay_models/mpfc/_mpfc_run.py`
+
+Not a script: what the mPFC series' family in the shared series runner (``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``) needs beside its entry: its pieces, where its outputs are, its real inputs and the prepared day a worker keeps; imported by the entry (its pieces) and by ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
+
+`all_models`, `days`, `day_keys`, `nwb_of`, `planned_parent`, `pieces`, `cohort_path`, `truth_path`, `fit_path`, `provenance`, `prepared_day`, `wait_while_running`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`
+
+### `scripts/replay_models/mpfc/assess_mpfc_series.py`
+
+Assess the stored fits of an mPFC series run: the held-out comparison and the goodness-of-fit checks.
+
+`heldout_piece`, `heldout_tables`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`, `main`
+
+### `scripts/replay_models/mpfc/fit_mpfc_series.py`
+
+Fit the models of the mPFC series, and store the fits.
+
+`plan_parser`, `planned_days`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`, `main`
+
+### `scripts/replay_models/mpfc/read_mpfc_series.py`
+
+Read the stored fits of an mPFC series run: the per-cell readings and the readings over cells, days and animals, without a new fit.
+
+`read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece`, `main`
+
 ### `scripts/replay_models/rate/_rate_series_run.py`
 
 Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``), and the content series runner's (``scripts/replay_models/content/``) with them: a plan names its family (:data:`FAMILIES`), which sets its stages, its models, its simulated scenarios and its root; everything else is the same code.
@@ -1693,6 +1717,12 @@ The goodness of fit of a day fit of the mPFC series.
 The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
 
 `model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `heldout_scores`, `refused_cells`, `heldout_gains`, `day_gains`, `gain_summary`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_io.py`
+
+What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth.
+
+`CellChoice`, `cell_rates_hz`, `choose_cells`, `given_cells`, `subset_cells`, `stored_fit`, `save_day_fit`, `load_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `summary_tables`, `cell_truth`, `population_truth`, `response_truth`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
 
