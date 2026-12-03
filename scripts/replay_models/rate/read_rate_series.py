@@ -29,7 +29,9 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   design counts of the rows with the run's response; and each animal's
   observed rates by reward state on both visit clocks
   (``plain_rates.observed_rates``: equal cells on a linear axis,
-  ``fit_by`` ``"animal"``).
+  ``fit_by`` ``"animal"``); and each visit and each counted start for the
+  event rasters (``event_rasters.visit_events``: ``raster_visits``,
+  ``raster_events``).
 - ``summarize``: the whole run (``summaries/``): every unit table of every
   piece in one table (``<table>.parquet``); each curve over the animals
   (``<table>__over_animals__<unit>.parquet``, ``curve_over_animals``) and
@@ -39,7 +41,9 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   model; the rate kinds only, as it needs both) and their spread over days;
   the plain rates over the animals (``plain_rates__over_animals__<unit>``)
   and the observed rates (``observed_rates__over_animals__animal``,
-  ``summarize_observed_rates``).
+  ``summarize_observed_rates``); every visit of every animal pooled into
+  the density images of the event rasters, on both clocks
+  (``raster_density__<clock>``, ``event_rasters.pool_density``).
   The curves of every kind, the kind model's among them, are read over the
   animals and over days; the kind model's simple coefficients have no value
   over the animals (``summarize_estimands`` is of the two rate kinds). It
@@ -70,6 +74,9 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    event_rasters as er,
+)
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     event_rule_drop as erd,
 )
@@ -203,6 +210,13 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
             [pr.observed_rates(stored["cohort"], axis=axis) for axis in pr.AXES],
             ignore_index=True,
         ).assign(fit_by="animal"),
+        **dict(
+            zip(
+                ("raster_visits", "raster_events"),
+                (t.assign(fit_by="animal") for t in er.visit_events(stored["cohort"])),
+                strict=True,
+            )
+        ),
         "event_rule_drop": pd.concat(
             [
                 drop_table(stored, rs.KINDS[piece.kind], plan.visit_settings(f))
@@ -227,6 +241,16 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
     draws = {"n_draws": plan.n_draws, "seed": plan.seed}
 
     def plain_rates(name, fit_by, part, table):
+        if name == "raster_events":
+            visits = tables["raster_visits"].drop_duplicates(
+                ["animal", "session_date", "epoch", "visit"]
+            )
+            return {
+                f"raster_density__{clock}": lambda c=clock: er.pool_density(
+                    visits, part, c
+                )
+                for clock in er.CLOCKS
+            }
         if name == "observed_rates":
             return {
                 f"observed_rates__over_animals__{fit_by}": lambda: (
