@@ -339,3 +339,55 @@ def test_the_truth_of_the_variants_readings(scenario):
     # the kind model's truth has them too, as SWR's less No SWR's
     kind = truth[truth["kind"] == vr.KIND_GIVEN_AN_EVENT]
     assert (kind["reading"] == "value_curves").sum() == len(sf.VALUE_GRID)
+
+
+# --- The value's readings in a model whose value is a smooth ----------------------
+
+
+def test_a_smooth_value_beside_rew_value_gives_only_the_rew_value_readings():
+    """``joint:value-smooth`` keeps ``rew:value`` and has no straight-line
+    value slope: of the value's three summed readings it gives the
+    difference between rewarded and unrewarded time only (the ``rew:value``
+    slope per unit of value), on the raw and the visit scale; per SD of the
+    value over the bins it has no value (no SD of the value in the design).
+    The two that need the straight-line slope are not its readings."""
+    spec = _model("smooth+surprise", vr.VALUE_SMOOTH_KEY, vr.REW_X_VALUE_KEY)
+    cohort = planted_cohort(
+        KEYS, n_visits=80, total=2500.0, seed=6, covariates={}, bin_s=0.1
+    )
+    fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
+    names = vst.model_estimands(fit)
+    assert vst.VALUE_REWARDED_LESS_UNREWARDED in names and vr.REW_X_VALUE in names
+    for absent in (vst.VALUE_IN_REWARDED_TIME, vst.VALUE_IN_UNREWARDED_TIME, VALUE):
+        assert absent not in names
+    with pytest.raises(ValueError, match="its value is a smooth") as error:
+        vst.unit_estimands(fit, vst.VALUE_IN_REWARDED_TIME)
+    assert "without rew:value" not in str(error.value)
+    reading = {
+        scale: vst.unit_estimands(
+            fit, vst.VALUE_REWARDED_LESS_UNREWARDED, scale=scale
+        ).iloc[0]
+        for scale in vst.SCALES
+    }
+    product = vst.unit_estimands(fit, vr.REW_X_VALUE, scale="per_raw_unit").iloc[0]
+    (record,) = fit.records
+    design = fit.design_of(record)
+    # rew:value per raw unit of the product: rew times (value - center), so
+    # per raw unit of value in rewarded time
+    raw = reading["per_raw_unit"]
+    assert raw["why_no_value"] == "" and raw["estimate"] == pytest.approx(
+        product["estimate"]
+    )
+    assert raw["se"] == pytest.approx(product["se"])
+    visit_sd = record.model_settings["covariate_scale"][VALUE]["visit_sd"]
+    visit = reading["per_visit_sd"]
+    assert visit["estimate"] == pytest.approx(raw["estimate"] * visit_sd)
+    assert visit["why_no_value"] == ""
+    per_bin = reading["per_bin_sd"]
+    assert np.isnan(per_bin["estimate"])
+    assert per_bin["why_no_value"].startswith("not in the model: ")
+    assert VALUE not in design.coef_names
+    # a model with the straight-line slope and no rew:value keeps its message
+    line = vr.fit_visit_rate(cohort, model=LINE, kind="SWR", settings=ANIMAL)
+    with pytest.raises(ValueError, match="without rew:value"):
+        vst.unit_estimands(line, vst.VALUE_IN_REWARDED_TIME)

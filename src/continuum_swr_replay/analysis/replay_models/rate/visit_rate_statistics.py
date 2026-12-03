@@ -147,6 +147,7 @@ from .visit_rate import (
     LEAVING_TERM,
     LOG_ARRIVAL,
     NO_VISIT_SD,
+    NOT_IN_MODEL,
     REW_X_VALUE,
     REW_X_VALUE_KEY,
     REWARD,
@@ -212,6 +213,7 @@ __all__ = [
     "spread_over_days",
     "summarize_estimands",
     "unit_curve_rows",
+    "model_estimands",
     "unit_estimands",
     "value_curves",
 ]
@@ -428,16 +430,37 @@ def _estimand(fit: VisitRateFit, estimand: str) -> str:
     if estimand not in ESTIMANDS:
         raise ValueError(f"estimand must be one of {sorted(ESTIMANDS)}: {estimand!r}")
     column, term = ESTIMANDS[estimand]
-    for key in [term, *(k for _, k in _SUMMED.get(estimand, ()))]:
+    for key in _keys_of(estimand):
         if not _has(fit, key):
-            why = (
-                f": without {REW_X_VALUE_KEY} its value slope is one slope for all "
-                f"time, read as {VALUE}"
-                if estimand in _SUMMED
-                else ""
-            )
+            why = ""
+            if estimand in _SUMMED and key == REW_X_VALUE_KEY:
+                why = (
+                    f": without {REW_X_VALUE_KEY} its value slope is one slope for "
+                    f"all time, read as {VALUE}"
+                )
+            elif key == VALUE_KEY and _has(fit, VALUE_SMOOTH_KEY):
+                why = (
+                    f": its value is a smooth ({VALUE_SMOOTH_KEY}), with no "
+                    "straight-line value slope"
+                )
             raise ValueError(f"model {fit.model} has no coefficient of {key}{why}")
     return column
+
+
+def _keys_of(estimand: str) -> list[str]:
+    """The term keys a simple coefficient's reading reads: its term's and,
+    for a reading of :data:`_SUMMED`, each summed coefficient's."""
+    return [ESTIMANDS[estimand][1], *(k for _, k in _SUMMED.get(estimand, ()))]
+
+
+def model_estimands(fit: VisitRateFit) -> list[str]:
+    """The simple coefficients of :data:`ESTIMANDS` the fit's model can give
+    (:func:`unit_estimands`): those whose every term key the model has. A
+    model with ``rew:value`` and the value as a smooth (``joint:value-smooth``)
+    has no straight-line value slope, so of the value's three readings it
+    gives :data:`VALUE_REWARDED_LESS_UNREWARDED` only; the others are not its
+    readings (no row), as any term a model lacks."""
+    return [e for e in ESTIMANDS if all(_has(fit, k) for k in _keys_of(e))]
 
 
 def _scale_factor(design: Design, record: FitRecord, column: str, scale: str) -> float:
@@ -473,6 +496,29 @@ def _reading_contrast(design: Design, column: str, names: Sequence[str]) -> np.n
     for name in names:
         contrast[design.coef_names.index(name)] = sd / design.column_sd(name)
     return contrast
+
+
+def _raw_reading(
+    design: Design,
+    record: FitRecord,
+    summed: Sequence[tuple[str, str]],
+    scale: str,
+) -> tuple[np.ndarray, float]:
+    """A summed reading per raw unit of the value, in a model with no slope
+    of the value itself (the value as a smooth): each coefficient over the
+    SD of its own column (``Design.column_sd``), and the factor of ``scale``:
+    1 per raw unit, the value's SD over the unit's visits per visit SD
+    (``covariate_scale``), NaN per SD over the bins (the design has no SD of
+    the value)."""
+    contrast = np.zeros(len(design.coef_names))
+    for name, _ in summed:
+        contrast[design.coef_names.index(name)] = 1.0 / design.column_sd(name)
+    if scale == "per_raw_unit":
+        return contrast, 1.0
+    if scale == "per_visit_sd":
+        visit = record.model_settings.get("covariate_scale", {}).get(VALUE, {})
+        return contrast, float(visit.get("visit_sd", np.nan))
+    return contrast, np.nan
 
 
 def _not_finite(record: FitRecord, summed: Sequence[tuple[str, str]]) -> list[str]:
@@ -586,17 +632,30 @@ def unit_estimands(
         elif absent:
             why = term_left_out(record, absent[0][1], absent[0][0])
         else:
-            contrast = _reading_contrast(design, column, [n for n, _ in summed])
+            # a reading on the value's scales in a model whose value is not a
+            # straight line (no slope of the value, no SD of it over the bins):
+            # read per raw unit of the value
+            raw = column not in design.coef_names
+            if raw:
+                contrast, factor = _raw_reading(design, record, summed, scale)
+            else:
+                contrast = _reading_contrast(design, column, [n for n, _ in summed])
+                factor = _scale_factor(design, record, column, scale)
             on_fit = design.contrast_on(contrast, record.coef_names)
             value = evaluate_contrast(
                 on_fit,
                 np.asarray(record.coef, dtype=float),
                 np.asarray(record.vcov, dtype=float),
             )
-            factor = _scale_factor(design, record, column, scale)
             estimate = value.estimate * factor
             variance = value.variance * factor**2
-            if not np.isfinite(value.estimate):
+            if raw and scale == "per_bin_sd":
+                why = no_value(
+                    NOT_IN_MODEL,
+                    f"{column}: no straight-line slope of it, so no SD of it over "
+                    "the bins",
+                )
+            elif not np.isfinite(value.estimate):
                 why = coefficient_left_out(record, _not_finite(record, summed))
             elif scale == "per_visit_sd" and not np.isfinite(factor):
                 why = no_value(NO_VISIT_SD, column)
