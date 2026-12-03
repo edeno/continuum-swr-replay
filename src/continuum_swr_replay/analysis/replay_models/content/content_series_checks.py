@@ -385,23 +385,6 @@ def _axis(on, name, where, in_model, codes_labels) -> CellAxis:
     )
 
 
-def _quantile_cells(
-    x: np.ndarray, on: np.ndarray, missing: np.ndarray
-) -> tuple[np.ndarray, list]:
-    """Deciles (``series_form.N_QUANTILE_CELLS``) of ``x`` over the rows
-    ``on`` without a missing value, and a cell for a missing value."""
-    values = x[on & ~missing]
-    if not values.size:
-        return np.where(missing, 0, -1), [("missing", np.nan, np.nan, np.nan)]
-    q = np.linspace(0, 1, sf.N_QUANTILE_CELLS + 1)
-    edges = np.unique(np.quantile(values, q))
-    if edges.size < 2:
-        edges = np.array([edges[0], edges[0]])
-    points = (edges[:-1] + edges[1:]) / 2
-    filled = np.where(missing | ~on, edges[0], x)
-    return sf.grid_cells(filled, edges, points, {"missing": missing})
-
-
 def residual_axes(
     rows: pd.DataFrame, terms: set[str], settings: sf.VisitRateSettings
 ) -> list[CellAxis]:
@@ -471,7 +454,7 @@ def residual_axes(
             sf.category_cells(rows[cs.ARM].to_numpy(), WELL_ARMS),
         ),
     ]
-    for column, key in ((cs.ARRIVAL, cs.ARRIVAL_KEY), (cs.LEAVING, cs.LEAVING_KEY)):
+    for key, column in cs.CLOCK_CURVES:
         points, edges = sf.clock_cells(column, settings)
         x = rows[column].to_numpy(dtype=float)
         out.append(
@@ -543,10 +526,7 @@ def residual_axes(
             sf.category_cells(names, ("omission", "none", "reward")),
         )
     )
-    for column, key in (
-        (cs.VALUE_ARM, cs.VALUE_KEY),
-        (cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
-    ):
+    for key, column in cs.BELIEF_SLOPES:
         deviation = cs.within_event_deviation(rows, column)
         missing = on["leaf"] & rows[column].isna().to_numpy()
         out.append(
@@ -555,7 +535,11 @@ def residual_axes(
                 f"{column}_within_event",
                 "leaf",
                 key in terms,
-                _quantile_cells(deviation, on["leaf"], missing),
+                sf.quantile_cells(
+                    np.where(on["leaf"], deviation, np.nan),
+                    deviation[on["leaf"] & ~missing],
+                    missing,
+                ),
             )
         )
     points = np.asarray(cs.RECENCY_GRID, dtype=float)
@@ -1344,11 +1328,6 @@ def content_checks(
     -------
     ContentChecks
     """
-    frames = {
-        record.unit_key: _unit_frame(fit, cohort, record)
-        for record in fit.records
-        if record.kept
-    }
     terms = set(fit.spec.terms)
     units = []
     tables: dict[str, list] = {name: [] for name in CHECK_TABLES[1:]}
@@ -1363,13 +1342,13 @@ def content_checks(
             "n_events_without_fitted_rows": np.nan,
             "why_no_check": "",
         }
-        if record.unit_key not in frames:
+        if not record.kept:
             row["why_no_check"] = (
                 f"fit not kept: status {record.status!r}, no_fit {record.no_fit!r}"
             )
             units.append(row | dict.fromkeys(_SUMMARY_KEYS, np.nan))
             continue
-        rows, skipped = frames[record.unit_key]
+        rows, skipped = _unit_frame(fit, cohort, record)
         row |= skipped
         if rows.empty:
             row["why_no_check"] = _NO_FITTED_ROWS

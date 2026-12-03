@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import NOT_FITTED
 from continuum_swr_replay.analysis.regression.terms import build_design
 from continuum_swr_replay.analysis.regression.units import unit_summary
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
@@ -176,7 +177,7 @@ def test_the_lag_curve_rows_by_hand(make_visit_rows) -> None:
     rows = vr.model_rows(rows, "B4", SETTINGS)[0]
     terms = vr.terms_of((*vr.MODELS["B4"].terms, "s(log(lag), by = R_past)"), SETTINGS)
     design = build_design(terms, rows, intercept=True, baseline=vr.BASELINE)
-    C = vr.lag_curve_rows(design)
+    C = sr.lag_curve_rows(design, vr.LAG_TERM, vr.PAST_OUTCOME_COLUMNS, vr.probe)
     columns = design.by_name[vr.LAG_TERM].columns
     assert C.shape == (len(vr.LAGS), len(design.coef_names))
     assert not np.delete(C, columns, axis=1).any()

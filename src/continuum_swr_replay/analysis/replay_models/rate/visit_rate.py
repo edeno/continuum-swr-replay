@@ -95,8 +95,8 @@ columns on the unit's rows):
   does, as ``rew`` and the reward-effect curve.
 
 The well (B7, the last step of the base; lead, 2026-12-01, D46): one level
-for each well (:data:`WELLS`), the visit's well (:data:`WELL`, the port of
-its port experience), as one 0/1 column per well (:data:`WELL_COLUMNS`), each
+for each well (``series_form.WELLS``), the visit's well (:data:`WELL`, the port of
+its port experience), as one 0/1 column per well (``series_form.WELL_COLUMNS``), each
 with the weak penalty and no reference well. With each session's own
 baseline the six columns sum to the baselines' columns, so the likelihood
 does not see the levels' mean: the weak penalty, the same on every level,
@@ -155,13 +155,9 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
 from continuum_swr_replay.analysis.regression import contrasts
-from continuum_swr_replay.analysis.regression.constants import (
-    REML_GRID_CENTER,
-)
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
-from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
+from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
-    PENALTY_RULES,
     SessionKey,
     UnitDesign,
     UnitNotFitted,
@@ -179,15 +175,15 @@ from continuum_swr_replay.analysis.regression.terms import (
     Term,
     build_design,
     term_reads,
-    with_penalty,
 )
-from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     unit_key,
 )
 
+from .. import series_form as sf
+from .. import series_readings as sr
 from ..covariate_timing import assert_predictor_timing
 from ..series_form import (
     ARRIVAL,
@@ -238,7 +234,6 @@ from ..series_form import (
     no_value_reason,
     outcome_columns,
     state_index,
-    term_curve_names,
     term_left_out,
     unit_columns,
 )
@@ -336,8 +331,6 @@ __all__ = [
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
     "WELL",
-    "WELLS",
-    "WELL_COLUMNS",
     "WELL_KEY",
     "axis_counts",
     "build_visit_rate_design",
@@ -347,19 +340,18 @@ __all__ = [
     "coefficient_left_out",
     "cohort_rows",
     "count_effect_rows",
-    "curve_rows",
     "curve_terms",
     "drift_grid",
     "fit_not_kept",
     "fit_visit_rate",
     "history_curve_rows",
-    "lag_curve_rows",
     "model_reads",
     "model_rows",
     "model_terms",
     "no_value",
     "no_value_reason",
     "on_b4",
+    "probe",
     "outcome_columns",
     "reward_effect_rows",
     "slope_readings",
@@ -387,11 +379,6 @@ NEUTRAL_FILLED: tuple[str, ...] = (
     SINCE_RULE_CHANGE,
     AFTER_RULE_CHANGE,
 )
-#: The wells, in order (``data_loaders.constants.WELL_ARMS``).
-WELLS: tuple[int, ...] = tuple(WELL_ARMS)
-#: Each well's 0/1 column: 1 on the bins of a visit at that well
-#: (:func:`model_rows` makes them); each is a level of the well term.
-WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 #: The bin's at-risk seconds, the Poisson offset's column.
 EXPOSURE = "exposure"
 #: The bin's event starts of the kind, the response.
@@ -435,9 +422,6 @@ COUNT_TERMS: dict[str, str] = {
     PATCH_SWITCH_KEY: SINCE_PATCH_SWITCH,
 }
 
-#: The log penalty a curve starts its fit at, before REML chooses its own.
-_START_LOG_PENALTY = REML_GRID_CENTER
-
 
 def _kind(kind: str) -> str:
     if kind not in EVENT_KINDS:
@@ -447,43 +431,6 @@ def _kind(kind: str) -> str:
 
 class NotBuiltError(ValueError):
     """A model has a term whose covariate or design is not built yet."""
-
-
-def _count_smooth(count: str, settings: VisitRateSettings) -> list[Term]:
-    """A count curve on ``log(1 + n)``, zero where it does not apply
-    (``by`` :data:`APPLIES`, the curve summing to zero over the rows where it
-    applies), at the REML start penalty, after a level: a 0/1 slope on
-    :data:`APPLIES` (after the session's first real change or switch) with the
-    weak penalty, so a lasting step after the change is the level, and the
-    curve is how the effect changes with the count (as ``rew`` and the
-    reward-effect curve)."""
-    lo, hi, n_basis = COUNT_BASES[count]
-    return [
-        Slope(APPLIES[count], settings.weak_log_penalty),
-        Smooth(
-            LOG_COUNT[count],
-            float(np.log1p(lo)),
-            float(np.log1p(hi)),
-            n_basis,
-            _START_LOG_PENALTY,
-            by=Category(APPLIES[count], (0, 1), 0, "none"),
-            levels=(1,),
-        ),
-    ]
-
-
-def _clock_smooth(clock: str, settings: VisitRateSettings, **by) -> Smooth:
-    """A clock's smooth on the log axis, at the REML start penalty."""
-    lo, hi, n_basis = CLOCK_BASES[clock]
-    lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
-    return Smooth(
-        LOG_CLOCK[clock],
-        float(lo_axis),
-        float(hi_axis),
-        n_basis,
-        _START_LOG_PENALTY,
-        **by,
-    )
 
 
 #: ``rew`` as the ``by`` of the reward-effect curve (a category used only as
@@ -508,7 +455,7 @@ TERMS: dict[str, TermDefinition] = {
             ARRIVAL_KEY,
             "a curve over time since the first poke-in, shared by both outcomes",
             reads=(ARRIVAL,),
-            build=lambda settings: [_clock_smooth(ARRIVAL, settings)],
+            build=lambda settings: [sf.clock_smooth(ARRIVAL, settings)],
         ),
         TermDefinition(
             REWARD_KEY,
@@ -524,14 +471,14 @@ TERMS: dict[str, TermDefinition] = {
             "where rew is 1)",
             reads=(ARRIVAL, REWARD),
             build=lambda settings: [
-                _clock_smooth(ARRIVAL, settings, by=_REW, levels=(1,))
+                sf.clock_smooth(ARRIVAL, settings, by=_REW, levels=(1,))
             ],
         ),
         TermDefinition(
             LEAVING_KEY,
             "a curve over time until the final poke-out",
             reads=(LEAVING,),
-            build=lambda settings: [_clock_smooth(LEAVING, settings)],
+            build=lambda settings: [sf.clock_smooth(LEAVING, settings)],
             descriptive=True,
         ),
         TermDefinition(
@@ -544,7 +491,7 @@ TERMS: dict[str, TermDefinition] = {
                 eh.history_smooth(
                     eh.LOG_SAME_KIND,
                     settings.history_axis_constant_s,
-                    _START_LOG_PENALTY,
+                    sf.START_LOG_PENALTY,
                 )
             ],
         ),
@@ -558,7 +505,7 @@ TERMS: dict[str, TermDefinition] = {
                 eh.history_smooth(
                     eh.LOG_OTHER_KIND,
                     settings.history_axis_constant_s,
-                    _START_LOG_PENALTY,
+                    sf.START_LOG_PENALTY,
                 )
             ],
         ),
@@ -570,9 +517,7 @@ TERMS: dict[str, TermDefinition] = {
             "to zero (a well left out by the support rule becomes the "
             "reference)",
             reads=(WELL,),
-            build=lambda settings: [
-                Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS
-            ],
+            build=sf.well_terms,
         ),
         TermDefinition(
             REWARD_HISTORY_KEY,
@@ -585,7 +530,7 @@ TERMS: dict[str, TermDefinition] = {
                     0.0,
                     float(np.log(LAGS[-1])),
                     LAG_N_BASIS,
-                    _START_LOG_PENALTY,
+                    sf.START_LOG_PENALTY,
                 )
             ],
         ),
@@ -610,7 +555,7 @@ TERMS: dict[str, TermDefinition] = {
             "session's port experiences",
             reads=(TRIAL,),
             build=lambda settings: [
-                Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], _START_LOG_PENALTY)
+                Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], sf.START_LOG_PENALTY)
             ],
         ),
         TermDefinition(
@@ -624,24 +569,21 @@ TERMS: dict[str, TermDefinition] = {
             RULE_CHANGE_KEY,
             "a curve over the trials since the reward rule changed, on log(1 + n)",
             reads=(SINCE_RULE_CHANGE, AFTER_RULE_CHANGE),
-            build=lambda settings: _count_smooth(SINCE_RULE_CHANGE, settings),
+            build=lambda settings: sf.count_smooth(
+                SINCE_RULE_CHANGE, APPLIES[SINCE_RULE_CHANGE], settings
+            ),
         ),
         TermDefinition(
             PATCH_SWITCH_KEY,
             "a curve over the visits since the animal entered the present patch, "
             "on log(1 + n)",
             reads=(SINCE_PATCH_SWITCH, AFTER_PATCH_SWITCH),
-            build=lambda settings: _count_smooth(SINCE_PATCH_SWITCH, settings),
+            build=lambda settings: sf.count_smooth(
+                SINCE_PATCH_SWITCH, APPLIES[SINCE_PATCH_SWITCH], settings
+            ),
         ),
     )
 }
-
-
-def _curve_name(key: str) -> str:
-    """The design name of the one curve a term of :data:`TERMS` builds
-    (``terms.term_name``), at the default settings."""
-    (name,) = curve_terms(TERMS[key].build(VisitRateSettings()))
-    return name
 
 
 # --- The table of models -------------------------------------------------------
@@ -729,32 +671,14 @@ _QUESTIONS = (
 )
 
 
-def _series() -> dict[str, SeriesModel]:
-    """The table: the base's steps, the questions' models, the joint model."""
-    out: dict[str, SeriesModel] = {}
-    terms: tuple[str, ...] = ()
-    parent = None
-    for name, term, question in _BASE_STEPS:
-        terms = (*terms, term)
-        out[name] = SeriesModel(name, "base", question, terms, parent)
-        parent = name
-    base = out[BASE].terms
-    every: list[str] = []
-    for name, added, question, of in _QUESTIONS:
-        out[name] = SeriesModel(name, "question", question, (*base, *added), of)
-        every += [t for t in added if t not in every]
-    out["joint"] = SeriesModel(
-        "joint",
-        "joint",
-        "What is each question's effect with every other question's term in the model?",
-        (*base, *every),
-        BASE,
-    )
-    return out
-
-
 #: The models of the series, by name, in the order of the layers.
-MODELS: dict[str, SeriesModel] = _series()
+MODELS: dict[str, SeriesModel] = sf.series_models(
+    SeriesModel,
+    _BASE_STEPS,
+    BASE,
+    _QUESTIONS,
+    "What is each question's effect with every other question's term in the model?",
+)
 
 
 def _model(
@@ -821,15 +745,15 @@ def on_b4(question: str) -> SeriesModel:
 
 #: The curves' names in a design (``terms.term_name`` of the term each key
 #: builds).
-ARRIVAL_TERM = _curve_name(ARRIVAL_KEY)
-REWARD_EFFECT_TERM = _curve_name(REWARD_EFFECT_KEY)
-LEAVING_TERM = _curve_name(LEAVING_KEY)
-LAG_TERM = _curve_name(REWARD_HISTORY_KEY)
-DRIFT_TERM = _curve_name(DRIFT_KEY)
+ARRIVAL_TERM = sr.curve_name(TERMS, ARRIVAL_KEY)
+REWARD_EFFECT_TERM = sr.curve_name(TERMS, REWARD_EFFECT_KEY)
+LEAVING_TERM = sr.curve_name(TERMS, LEAVING_KEY)
+LAG_TERM = sr.curve_name(TERMS, REWARD_HISTORY_KEY)
+DRIFT_TERM = sr.curve_name(TERMS, DRIFT_KEY)
 #: The history curves' names (``terms.SmoothSum``): of the same kind, of the
 #: other kind.
-HISTORY_SELF_TERM = _curve_name(HISTORY_SELF_KEY)
-HISTORY_OTHER_TERM = _curve_name(HISTORY_OTHER_KEY)
+HISTORY_SELF_TERM = sr.curve_name(TERMS, HISTORY_SELF_KEY)
+HISTORY_OTHER_TERM = sr.curve_name(TERMS, HISTORY_OTHER_KEY)
 #: Each count curve's name, by the count's column (its level is the slope on
 #: :data:`APPLIES`).
 COUNT_CURVE_TERMS: dict[str, str] = {
@@ -850,7 +774,7 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
     eh.LOG_SAME_KIND: (eh.SAME_KIND_LAGS,),
     eh.LOG_OTHER_KIND: (eh.OTHER_KIND_LAGS,),
-    **dict.fromkeys(WELL_COLUMNS.values(), (WELL,)),
+    **dict.fromkeys(sf.WELL_COLUMNS.values(), (WELL,)),
 }
 
 
@@ -919,18 +843,7 @@ def terms_of(
             timing_atoms(built), in_visit_bin=True, descriptive=TERMS[key].descriptive
         )
         out += built
-    names = term_curve_names(out)
-    held = dict(settings.held_log_penalties or {})
-    start = dict(settings.start_log_penalties or {})
-    for what, given in (("held_log_penalties", held), ("start_log_penalties", start)):
-        unknown_given = sorted(set(given) - {n for n in names if n is not None})
-        if unknown_given:
-            raise ValueError(f"{what} of curves not in the model: {unknown_given}")
-    given = start | held
-    return [
-        with_penalty(t, float(given[name])) if name in given else t
-        for t, name in zip(out, names, strict=True)
-    ]
+    return sf.with_given_penalties(out, settings)
 
 
 def model_terms(model: str | SeriesModel, settings: VisitRateSettings) -> list[Term]:
@@ -969,7 +882,7 @@ READ_SLOPES: tuple[str, ...] = (
     UNCERTAINTY,
     REW_X_VALUE,
     *APPLIES.values(),
-    *WELL_COLUMNS.values(),
+    *sf.WELL_COLUMNS.values(),
 )
 
 
@@ -1004,46 +917,13 @@ def build_visit_rate_design(
 # --- The curves on the model's own terms ---------------------------------------
 
 
-def _probe(design: Design, n: int) -> pd.DataFrame:
-    """Rows at which every column the design reads is 0 (a history column:
-    no past event), the exposure 1."""
-    frame = pd.DataFrame(0.0, index=np.arange(n), columns=list(design.columns))
+def probe(design: Design, n: int) -> pd.DataFrame:
+    """The rate family's probe rows (``series_readings.curve_rows``): every
+    column the design reads 0 (a history column: no past event), the
+    exposure 1."""
+    frame = sr.probe_frame(design, n)
     frame[EXPOSURE] = 1.0
     return eh.with_empty_history(frame)
-
-
-def curve_rows(design: Design, term: str) -> Callable[[np.ndarray], np.ndarray]:
-    """The map from a smooth's variable, on its own axis (the log axis for a
-    clock), to the rows of the coefficient vector that give the curve there.
-
-    Parameters
-    ----------
-    design : Design
-    term : str
-        A smooth term of the design.
-
-    Returns
-    -------
-    callable
-        ``x`` of shape ``(n_points,)`` -> shape ``(n_points, n_coef)``, zero
-        outside the term's columns.
-    """
-    designed = design.by_name[term]
-    if designed.kind != "smooth":
-        raise ValueError(f"{term!r} is not a smooth term of the design")
-    columns = designed.columns
-
-    def rows(x: np.ndarray) -> np.ndarray:
-        x = np.asarray(x, dtype=float)
-        frame = _probe(design, x.size)
-        frame[designed.covariate] = x
-        if designed.level is not None:
-            frame[designed.level[0]] = designed.level[1]
-        out = np.zeros((x.size, len(design.coef_names)))
-        out[:, columns] = design.build(frame).X[:, columns]
-        return out
-
-    return rows
 
 
 def reward_effect_rows(
@@ -1069,19 +949,8 @@ def reward_effect_rows(
     np.ndarray, shape (n_points, n_coef)
     """
     level = contrasts.coefficient_contrast(design.coef_names, (REWARD,))
-    curve = curve_rows(design, REWARD_EFFECT_TERM)(settings.axis(grid_s))
+    curve = sr.curve_rows(design, REWARD_EFFECT_TERM, probe)(settings.axis(grid_s))
     return level[None, :] + curve
-
-
-def lag_curve_rows(design: Design) -> np.ndarray:
-    """The rows of the coefficient vector that give the reward-history curve
-    ``f(log l)`` at each lag ``l`` of :data:`LAGS`, shape ``(n_lags, n_coef)``."""
-    columns = design.by_name[LAG_TERM].columns
-    frame = _probe(design, len(LAGS))
-    frame[list(PAST_OUTCOME_COLUMNS)] = np.eye(len(LAGS))
-    out = np.zeros((len(LAGS), len(design.coef_names)))
-    out[:, columns] = design.build(frame).X[:, columns]
-    return out
 
 
 def history_curve_rows(
@@ -1107,19 +976,16 @@ def history_curve_rows(
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    designed = design.by_name[term]
     column = {
         HISTORY_SELF_TERM: eh.LOG_SAME_KIND,
         HISTORY_OTHER_TERM: eh.LOG_OTHER_KIND,
     }[term]
     grid_s = np.asarray(grid_s, dtype=float)
-    frame = _probe(design, grid_s.size)
+    frame = probe(design, grid_s.size)
     frame[column] = eh.lag_lists(
         np.log(grid_s + settings.history_axis_constant_s), np.ones(grid_s.size, int)
     )
-    out = np.zeros((grid_s.size, len(design.coef_names)))
-    out[:, designed.columns] = design.build(frame).X[:, designed.columns]
-    return out
+    return sr.term_rows(design, term, frame)
 
 
 def slope_readings(fit: VisitRateFit, column: str) -> pd.DataFrame:
@@ -1231,7 +1097,7 @@ def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarra
     np.ndarray, shape (n_points, n_coef)
     """
     applies = APPLIES[count]
-    curve = curve_rows(design, COUNT_CURVE_TERMS[count])(
+    curve = sr.curve_rows(design, COUNT_CURVE_TERMS[count], probe)(
         np.log1p(np.asarray(grid, dtype=float))
     )
     level = contrasts.coefficient_contrast(design.coef_names, (applies,))
@@ -1329,7 +1195,7 @@ def axis_counts(
     ``bins_not_applied``. For the reward history, at each lag
     of :data:`LAGS`, the same measures for each state of the past outcome
     (:data:`PAST_STATES`: an omission, a reward, or unknown). For the well
-    term, at each well of :data:`WELLS`, the same measures by state.
+    term, at each well of ``series_form.WELLS``, the same measures by state.
 
     Parameters
     ----------
@@ -1419,17 +1285,17 @@ def _count_curve_counts(sessions: Sequence[pd.DataFrame], count: str) -> dict:
 
 
 def _well_counts(sessions: Sequence[pd.DataFrame]) -> dict:
-    """The counts at each well (:data:`WELLS`), by state."""
+    """The counts at each well (``series_form.WELLS``), by state."""
 
     def cell(rows: pd.DataFrame) -> np.ndarray:
-        index = pd.Index(WELLS).get_indexer(rows[WELL].to_numpy(dtype=np.int64))
+        index = pd.Index(sf.WELLS).get_indexer(rows[WELL].to_numpy(dtype=np.int64))
         if np.any(index < 0):
-            raise ValueError(f"a value of {WELL} is not a well of {WELLS}")
+            raise ValueError(f"a value of {WELL} is not a well of {sf.WELLS}")
         return index
 
     return {
-        "grid": list(WELLS),
-        **_counts_on(sessions, cell, state_index, STATES, len(WELLS)),
+        "grid": list(sf.WELLS),
+        **_counts_on(sessions, cell, state_index, STATES, len(sf.WELLS)),
     }
 
 
@@ -1780,7 +1646,7 @@ def model_rows(
         The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING` for
         the clocks the model reads (and, for a model with a history curve,
         its lags on the log axis, ``event_history.LOG_COLUMNS``; for a model
-        with the well term, each well's 0/1 column, :data:`WELL_COLUMNS`).
+        with the well term, each well's 0/1 column, ``series_form.WELL_COLUMNS``).
     counts : dict
         ``bins_missing`` (each column's missing values), the bins and their
         event starts ``missing_any`` (dropped: a missing column other than
@@ -1810,9 +1676,7 @@ def model_rows(
         if lags in read:
             kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
     if WELL in read:
-        well = kept[WELL].to_numpy(dtype=float)
-        for w, column in WELL_COLUMNS.items():
-            kept[column] = (well == w).astype(float)
+        kept = sf.well_columns(kept)
     counts |= _counted(kept, "model", family.event_count)
     visits = kept.groupby(UNIT)[VISIT_REWARDED].first()
     counts["visits_rewarded"] = int((visits == 1).sum())
@@ -2125,7 +1989,7 @@ class VisitRateFit(NamedTuple):
         given; ``cohort_counts`` holds the cohort step's counts too, summed
         over the unit's sessions, the model's counts and the counts along
         each curve's axis (:data:`AXIS_COUNTS`); ``model_settings``
-        (:func:`_model_settings`, the same keys for every unit) names the
+        (``series_form.model_settings``, the same keys for every unit) names the
         model, its layer, parent and terms, the axis and its constant, the
         penalty rule (and, at a day or a session, the animal fit the
         penalties are held from), the held and start penalties, the weak
@@ -2182,100 +2046,17 @@ def _fitted_rows(
     return out
 
 
-def _unit_keys(
-    spec: SeriesModel, sessions: Sequence[pd.DataFrame]
-) -> tuple[tuple[str, ...], dict]:
-    """The term keys of a unit's design and the terms it leaves out, with
-    why: the reward-effect curve leaves a unit with no row of ``rew`` 1, a
-    count curve a unit with no row where it applies (neither can be
-    centered on the unit's rows, and neither has data there). ``sessions``:
-    the rows of the unit's sessions the design is built on."""
-
-    def none_is_one(column: str) -> bool:
-        return not any((rows[column] == 1).any() for rows in sessions)
-
-    keys = spec.terms
-    left = {}
-    if REWARD_EFFECT_KEY in keys and none_is_one(REWARD):
-        left[REWARD_EFFECT_KEY] = "the unit has no row with rew 1"
-    for key, count in COUNT_TERMS.items():
-        if key in keys and none_is_one(APPLIES[count]):
-            left[key] = "the unit has no row where the curve applies"
-    return tuple(k for k in keys if k not in left), left
-
-
-def _model_settings(
-    spec: SeriesModel,
-    settings: VisitRateSettings,
-    *,
-    left: Mapping[str, str],
-    from_animal: dict | None,
-    start: Mapping[str, float],
-    covariate_scale: Mapping,
-) -> dict:
-    """A record's ``model_settings``, the same keys for a fitted unit and
-    one not fitted: the model (its name, layer, parent and terms), the terms
-    the unit's design leaves out (``terms_left_out``), the axis and its
-    constant, the penalty rule (``sessions.PENALTY_RULES``) and, at a day or a
-    session, the animal fit the penalties are held from (``animal_fit``,
-    ``sessions.held_from``'s record; None at the animal or for a unit not
-    fitted), the held penalties of the settings, the start penalties the
-    unit used, the weak prior SD and the unit step's constants
-    (``covariate_scale``)."""
-    return {
-        "model": spec.name,
-        "layer": spec.layer,
-        "parent": spec.parent,
-        "terms": list(spec.terms),
-        "terms_left_out": dict(left),
-        "axis": "log(t + c)",
-        "axis_constant_s": settings.axis_constant_s,
-        "penalty_rule": PENALTY_RULES[settings.fit_by],
-        "animal_fit": from_animal,
-        "held_log_penalties": dict(settings.held_log_penalties or {}),
-        "start_log_penalties": dict(start),
-        "weak_prior_sd": settings.weak_prior_sd,
-        "covariate_scale": dict(covariate_scale),
-    }
-
-
-def _animal_fit(
-    cohort: Mapping[SessionKey, CohortRows],
-    spec: SeriesModel,
-    kind: str,
-    settings: VisitRateSettings,
-    table_sha256: Mapping[str, str] | None,
-    animal_fit: VisitRateFit | None,
-    family: SeriesFamily,
-) -> VisitRateFit:
-    """The animal fit whose penalties a held unit holds: ``animal_fit``,
-    checked, or the fit at the animal of the same sessions.
-
-    Raises
-    ------
-    ValueError
-        If ``animal_fit`` is of another model, kind, settings or family.
-    """
-    animal_settings = replace(settings, fit_by="animal")
-    if animal_fit is None:
-        animal_fit = fit_visit_rate(
-            cohort,
-            model=spec,
-            kind=kind,
-            settings=animal_settings,
-            table_sha256=table_sha256,
-            family=family,
-        )
-    if (
-        animal_fit.spec,
-        animal_fit.kind,
-        animal_fit.settings,
-        animal_fit.family,
-    ) != (spec, kind, animal_settings, family):
-        raise ValueError(
-            "animal_fit must be the animal fit of the same model, kind and settings"
-        )
-    return animal_fit
+#: The rules by which a unit's design leaves a term out
+#: (``series_form.unit_keys``): the reward-effect curve leaves a unit with no
+#: row of ``rew`` 1, a count curve a unit with no row where it applies
+#: (neither can be centered on the unit's rows, and neither has data there).
+_UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
+    (REWARD_EFFECT_KEY, REWARD, "the unit has no row with rew 1"),
+    *(
+        (key, APPLIES[count], "the unit has no row where the curve applies")
+        for key, count in COUNT_TERMS.items()
+    ),
+)
 
 
 def _session_rows(
@@ -2445,10 +2226,20 @@ def fit_visit_rate(
     model_terms(spec, settings)
     if kind not in family.kinds:
         raise ValueError(f"kind must be one of {list(family.kinds)}: {kind!r}")
-    animal_fit = (
-        _animal_fit(cohort, spec, kind, settings, table_sha256, animal_fit, family)
-        if PENALTY_RULES[settings.fit_by] == PenaltySet.HELD_FROM_ANIMAL
-        else None
+    animal_fit = sf.resolve_animal_fit(
+        animal_fit,
+        spec,
+        kind,
+        settings,
+        lambda animal_settings: fit_visit_rate(
+            cohort,
+            model=spec,
+            kind=kind,
+            settings=animal_settings,
+            table_sha256=table_sha256,
+            family=family,
+        ),
+        family=family,
     )
     # The prepared cohort's cache; else one for this call: the pooled design
     # check and each unit's fit read each design column once.
@@ -2479,7 +2270,9 @@ def fit_visit_rate(
             family,
             unit_counts,
         )
-        keys_of_unit, left = _unit_keys(spec, list(design_own.values()))
+        keys_of_unit, left = sf.unit_keys(
+            spec, list(design_own.values()), _UNIT_KEY_RULES
+        )
         built[unit] = (unit_counts, prepared, left)
         terms = terms_of(keys_of_unit, plain, offset=family.offset)
         # the columns the design reads, of every session of the unit
@@ -2514,7 +2307,7 @@ def fit_visit_rate(
             record = replace(
                 record,
                 cohort_counts={**record.cohort_counts, **unit_counts, AXIS_COUNTS: {}},
-                model_settings=_model_settings(
+                model_settings=sf.model_settings(
                     spec,
                     settings,
                     left={},
@@ -2534,7 +2327,7 @@ def fit_visit_rate(
                         _fitted_rows(record, fit.sessions), spec, settings
                     ),
                 },
-                model_settings=_model_settings(
+                model_settings=sf.model_settings(
                     spec,
                     settings,
                     left=left,

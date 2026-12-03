@@ -27,6 +27,8 @@ from continuum_swr_replay.analysis.regression.terms import (
     copy_name,
 )
 from continuum_swr_replay.analysis.regression.units import without_value_column
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
@@ -1176,7 +1178,7 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
     assert n == 2
     assert reason == (
         f"{rc.TERM_NOT_FITTED}: {vr.WELL_KEY}: coefficient "
-        f"{vr.WELL_COLUMNS[5]} left out: support"
+        f"{sf.WELL_COLUMNS[5]} left out: support"
     )
     assert question.n_session_folds_with_gain == 6
     assert question.why_no_gain == "" and np.isfinite(question.gain_nats)
@@ -1192,13 +1194,16 @@ def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
     (record,) = fit.records
     assert record.model_settings["terms_left_out"] == {}
     assert vr.APPLIES[SINCE_RULE_CHANGE] in record.left_out
-    assert rc.terms_left_out(fit, record) == {
+    assert rc.RATE.terms_left_out(fit, record, record.session_keys[0]) == {
         vr.RULE_CHANGE_KEY: (
             f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
         )
     }
     full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
-    assert rc.terms_left_out(full, full.records[0]) == {}
+    assert (
+        rc.RATE.terms_left_out(full, full.records[0], full.records[0].session_keys[0])
+        == {}
+    )
 
 
 def test_terms_left_out_of_a_fit_with_held_penalties():
@@ -1208,12 +1213,12 @@ def test_terms_left_out_of_a_fit_with_held_penalties():
     cohort = _rule_change_cohort(
         lambda key, visit: (key == KEYS[0]) & np.isin(visit, [3, 4, 5])
     )
-    arrival = vr._curve_name(vr.ARRIVAL_KEY)
+    arrival = sr.curve_name(vr.TERMS, vr.ARRIVAL_KEY)
     held = dataclasses.replace(ANIMAL, held_log_penalties={arrival: 2.0})
     fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=held)
     (record,) = fit.records
     assert record.log_penalty[arrival]["log_penalty"] == 2.0
-    assert rc.terms_left_out(fit, record) == {
+    assert rc.RATE.terms_left_out(fit, record, record.session_keys[0]) == {
         vr.RULE_CHANGE_KEY: (
             f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
         )

@@ -96,7 +96,7 @@ with the counts (held-out events, at-risk seconds, bins, visits). A
 session-fold has a gain when both models are scored there, the larger
 model's training fit has each of the comparison's own terms, and each term
 of the smaller model is in both fits or in neither (the scores carry the
-terms each fit does not have, :func:`terms_left_out`: those the unit's
+terms each fit does not have, ``series_comparison.terms_left_out``: those the unit's
 design leaves out and those whose coefficients the fitter leaves out). For
 a rival (two models not nested), each model's own terms are those the other
 does not have: a session-fold has a value when both models are scored
@@ -136,7 +136,7 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     Poisson,
 )
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.terms import Design, design_names
+from continuum_swr_replay.analysis.regression.terms import Design, Term
 from continuum_swr_replay.tables.session_keys import SessionKey
 
 from .. import series_comparison as sc
@@ -196,7 +196,6 @@ __all__ = [
     "heldout_scores",
     "score_rows",
     "session_folds",
-    "terms_left_out",
     "fold_fit",
     "fold_rows",
     "visit_folds",
@@ -488,46 +487,16 @@ def _score(
     )
 
 
-def terms_left_out(fit: VisitRateFit, record: FitRecord) -> dict[str, str]:
-    """The terms of the fit's model that one unit's fit does not have, with
-    why, in the model's term order.
-
-    A term is not in the unit's fit when the unit's design leaves it out
-    (``model_settings["terms_left_out"]``, with its reason), or when the
-    fitter left out a coefficient of it (``record.left_out``; the reason is
-    ``coefficient <name> left out: <the fitter's reason>``, for the first
-    such coefficient). A term with one coefficient left out is not in the
-    fit: the fit has only a part of it.
-
-    Parameters
-    ----------
-    fit : VisitRateFit
-    record : FitRecord
-        One unit's record of ``fit``.
-
-    Returns
-    -------
-    dict of str to str
-        Term key (``visit_rate.TERMS``) -> why.
-    """
-    left = dict(record.model_settings["terms_left_out"])
-    if record.left_out:
-        # one term at a time: the penalties given for the model's other
-        # curves would be refused, and a penalty does not change a name
-        named = replace(fit.settings, held_log_penalties=None, start_log_penalties=None)
-        owner = {
-            name: key
-            for key in fit.spec.terms
-            for t in vr.terms_of([key], named, offset=False)
-            for name in design_names(t)
-        }
-        full = fit.design_of(record).for_sessions(record.session_keys)
-        for coef in record.coef_names:
-            key = owner.get(full.term_of(coef).name)
-            if coef in record.left_out and key is not None and key not in left:
-                why = record.left_out[coef]
-                left[key] = f"coefficient {coef} left out: {getattr(why, 'value', why)}"
-    return {key: left[key] for key in fit.spec.terms if key in left}
+def _term_pairs(
+    spec: SeriesModel, settings: VisitRateSettings
+) -> list[tuple[str, Term]]:
+    """A model's regression terms (without the offset), each with its key
+    (``series_comparison.terms_left_out``)."""
+    return [
+        (key, t)
+        for key in spec.terms
+        for t in vr.terms_of([key], settings, offset=False)
+    ]
 
 
 #: The rate's columns: the held-out bins, events (the counts), at-risk
@@ -565,7 +534,9 @@ RATE = sc.HeldoutFamily(
     is_own_fit=lambda fit: fit.family == vr.RATE_FAMILY,
     score=_score,
     counts=_counts,
-    terms_left_out=lambda fit, record, key: terms_left_out(fit, record),
+    terms_left_out=lambda fit, record, key: sc.terms_left_out(
+        fit, record, key, _term_pairs
+    ),
 )
 
 

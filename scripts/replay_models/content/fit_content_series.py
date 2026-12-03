@@ -217,45 +217,39 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         pd.concat([tables.event_arms[k] for k in present], ignore_index=True)
     )
     keys = [k for k in plan.session_keys(piece.animal) if k in tables.event_arms]
-    cohort = cs.content_rows(
+    response = plan.parsed_response
+    outputs, truths = [], []
+    contexts = {}
+
+    def draw(kind: str, rows: dict) -> dict:
+        # every kind is drawn (each from its own random streams, so a kind's
+        # draw does not depend on which kinds are planned): the previous
+        # event's columns read both kinds' fitted shares; the draw's context,
+        # of every event, is kept (the truth reads it below)
+        contexts[kind] = sim.animal_context(rows, seed=response.seed)
+        return sim.draw_response(
+            rows,
+            response.scenario,
+            seed=response.seed,
+            reference_log_duration=reference,
+        )
+
+    fitted = cs.fitted_cohort(
         pd.concat([tables.event_arms[k] for k in keys], ignore_index=True),
         {k: tables.experiences_of(k) for k in keys},
         pd.concat([tables.visits_of(k) for k in keys], ignore_index=True),
+        tables.not_at_risk_of,
+        kinds=[rs.KINDS[kind] for kind in plan.kinds],
         reference_log_duration=reference,
+        draw=draw if response.simulated else None,
     )
-    response = plan.parsed_response
-    outputs, truths = [], []
-    by_kind, contexts = {}, {}
-    # every kind is drawn (each from its own random streams, so a kind's
-    # draw does not depend on which kinds are planned): the previous event's
-    # columns read both kinds' fitted shares
-    for kind in (rs.KINDS[k] for k in rs.RATE_KINDS):
-        rows = cohort.kind_rows(kind)
-        if response.simulated and rows:
-            # the draw's context, of every event (the truth reads it below)
-            contexts[kind] = sim.animal_context(rows, seed=response.seed)
-            rows = sim.draw_response(
-                rows,
-                response.scenario,
-                seed=response.seed,
-                reference_log_duration=reference,
-            )
-        by_kind[kind] = rows
-    # every event is an earlier event of its visit, those left out below too
-    by_kind = cs.with_previous_events(by_kind)
+    cohort = fitted.cohort
     for kind in plan.kinds:
+        rows = fitted.rows[rs.KINDS[kind]]
+        left_out = fitted.left_out[rs.KINDS[kind]]
         without = [
-            "/".join(k)
-            for k in plan.session_keys(piece.animal)
-            if k not in by_kind[rs.KINDS[kind]]
+            "/".join(k) for k in plan.session_keys(piece.animal) if k not in rows
         ]
-        rows, left_out = cs.leave_out_not_at_risk(
-            by_kind[rs.KINDS[kind]],
-            {
-                k: tables.not_at_risk_of(k, rs.KINDS[kind])
-                for k in by_kind[rs.KINDS[kind]]
-            },
-        )
         if rs.KINDS[kind] in contexts and rows:
             # the truth of the fitted rows, with the draw's context
             truths.append(
