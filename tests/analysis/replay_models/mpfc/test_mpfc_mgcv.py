@@ -13,18 +13,26 @@ import json
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks import (
+    expected_counts,
+)
 from scripts.checks.compare_mpfc_series_to_mgcv import (
     FIXTURE,
     MODELS,
     SEED,
+    deviance,
     fixed_agreement,
     job_id,
+    linear_predictor,
     make_day,
     pooled_lines,
     reml_agreement,
     stacked_agreement,
+    worse,
 )
+from tests.analysis.replay_models.mpfc import mpfc_days as md
 
 pytestmark = pytest.mark.slow
 
@@ -145,3 +153,42 @@ def test_the_pooled_choice_minimizes_mgcvs_summed_reml_score(name, prepared, mgc
             assert line["curvature_ours"] == pytest.approx(
                 line["curvature_mgcv"], rel=1e-4
             )
+
+
+def test_the_scripts_predictor_leaves_a_silent_epoch_out_and_a_nan_is_not_agreement():
+    """The assessment review's F4 (2026-12-02, its E2: cell 2 silent in the
+    second epoch, B0): the script's linear predictor was NaN on all 20,000
+    rows of the cell, its deviance NaN, and its ``worst`` helper read a NaN
+    difference as agreement (``max(1e-9, nan)`` is ``1e-9``). The predictor
+    is now the cell's on the rows of its fit (its active epoch), NaN on the
+    silent epoch's rows as the model treats them, equal to the checks'
+    expected counts there; the deviance is over those rows; and a NaN
+    difference stays NaN."""
+    day = md.day_rows(5, n_visits=20, visit_s=1.0, events_per_visit=2, n_cells=3)
+    counts = np.random.default_rng(0).poisson(0.02, (len(day.rows), 3))
+    silent = day.rows["epoch"].to_numpy() == md.EPOCHS[1]
+    counts[silent, 2] = 0
+    day = mr.DayRows(
+        cells=day.cells.assign(n_spikes_day=counts.sum(0)),
+        rows=day.rows,
+        counts=counts.astype(np.uint16),
+        events=day.events,
+    )
+    prepared = ms.prepare_day(day)
+    fit = ms.fit_day("B0", prepared)
+    assert fit.silent_epochs == {
+        2: {"/".join((*md.DAY, md.EPOCHS[1])): int(silent.sum())}
+    }
+    eta = linear_predictor(fit, prepared)
+    assert np.isnan(eta[2, silent]).all() and np.isfinite(eta[2, ~silent]).all()
+    assert np.isfinite(eta[:2]).all()
+    mu, in_fit = expected_counts(fit, prepared, 2)
+    np.testing.assert_array_equal(in_fit, ~silent)
+    np.testing.assert_allclose(np.exp(eta[2, ~silent]), mu[~silent], rtol=1e-12)
+    y = prepared.counts.T.astype(float)
+    dev = deviance(y, eta)
+    assert np.isfinite(dev).all()
+    alone = deviance(y[2:, ~silent], eta[2:, ~silent])
+    assert dev[2] == pytest.approx(float(alone[0]), rel=1e-12)
+    assert np.isnan(worse(1e-9, float("nan"))) and np.isnan(worse(float("nan"), 0.0))
+    assert worse(1e-9, 2e-9) == 2e-9

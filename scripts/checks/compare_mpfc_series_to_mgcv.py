@@ -236,24 +236,48 @@ def readings(fit: ms.DayFit) -> dict[str, dict[str, np.ndarray]]:
 
 
 def linear_predictor(fit: ms.DayFit, prepared: ms.PreparedDay) -> np.ndarray:
-    """``X beta + Z_b beta_own + offset`` of each cell, shape
-    ``(n_cells, n_rows)``."""
+    """``X beta + Z_b beta_own + offset`` of each cell on the rows of its fit,
+    shape ``(n_cells, n_rows)``: NaN on the rows of an epoch in which the cell
+    is silent (out of its fit with that epoch's baseline, as the model treats
+    them; ``DayFit.silent_epochs``), and on every row of a cell whose fit is
+    not kept. A coefficient out of a kept fit (a silent epoch's baseline, a
+    term out of the cell's fit) is zero on the cell's rows and is read as
+    zero."""
     d = fit.design
-    out = d.X @ fit.beta[:, : d.n_shared].T
+    beta = np.where(np.isfinite(fit.beta), fit.beta, 0.0)
+    out = d.X @ beta[:, : d.n_shared].T
     if d.n_own:
         own = prepared.own_history()
         for b in range(fit.cell_ids.size):
-            out[:, b] += own.columns(b) @ fit.beta[b, d.n_shared :]
-    return (out + prepared.offset[:, None]).T
+            out[:, b] += own.columns(b) @ beta[b, d.n_shared :]
+    out = (out + prepared.offset[:, None]).T
+    labels = ["/".join(key) for key in prepared.sessions]
+    for b, cell in enumerate(fit.cell_ids.tolist()):
+        if not fit.kept[b]:
+            out[b] = np.nan
+        for epoch in fit.silent_epochs.get(int(cell), {}):
+            out[b, prepared.session_index == labels.index(epoch)] = np.nan
+    return out
 
 
 def deviance(y: np.ndarray, eta: np.ndarray) -> np.ndarray:
-    """The Poisson deviance of each cell, ``y`` and ``eta`` of shape
+    """The Poisson deviance of each cell over the rows of its fit (those with
+    a finite ``eta``; NaN for a cell with none), ``y`` and ``eta`` of shape
     ``(n_cells, n_rows)``."""
     mu = np.exp(eta)
     with np.errstate(divide="ignore", invalid="ignore"):
-        term = np.where(y > 0, y * np.log(y / mu), 0.0)
-    return 2.0 * np.sum(term - (y - mu), axis=1)
+        term = np.where(y > 0, y * np.log(y / mu), 0.0) - (y - mu)
+    rows = np.isfinite(eta)
+    total = 2.0 * np.sum(np.where(rows, term, 0.0), axis=1)
+    return np.where(rows.any(axis=1), total, np.nan)
+
+
+def worse(current: float, value: float) -> float:
+    """The larger of two differences, NaN when either is NaN: a difference
+    that cannot be computed is never read as agreement."""
+    if np.isnan(current) or np.isnan(value):
+        return np.nan
+    return max(current, value)
 
 
 def scores_at(
@@ -549,7 +573,7 @@ def fixed_agreement(
     out: dict[str, float] = {}
 
     def worst(key: str, value: float) -> None:
-        out[key] = max(out.get(key, 0.0), value)
+        out[key] = worse(out.get(key, 0.0), value)
 
     for b in range(fit.cell_ids.size):
         job = mgcv[job_id(name, b, "fixed")]
@@ -590,7 +614,7 @@ def reml_agreement(
     out: dict[str, float] = {}
 
     def worst(key: str, value: float) -> None:
-        out[key] = max(out.get(key, 0.0), value)
+        out[key] = worse(out.get(key, 0.0), value)
 
     d = fit.design
     keys = {v: k for k, v in block_names(d).items()}
@@ -700,15 +724,17 @@ def stacked_agreement(
     for label, sp, trace in zip(job["labels"], job["sp"], job["trace_S"], strict=True):
         S = d.blocks[d.block_names.index(label)].S
         theirs = float(np.log(sp * trace / np.trace(S)))
-        out["log_penalty"] = max(out["log_penalty"], abs(mine[label] - theirs))
+        out["log_penalty"] = worse(out["log_penalty"], abs(mine[label] - theirs))
         edf = np.asarray(job["edf"][label])
-        out["edf"] = max(out["edf"], float(np.max(np.abs(fit.edf[keys[label]] - edf))))
+        out["edf"] = worse(
+            out["edf"], float(np.max(np.abs(fit.edf[keys[label]] - edf)))
+        )
         for b, curve in enumerate(job["curves"][label]):
             estimate = curves[label]["estimate"][b]
-            out["curve"] = max(out["curve"], _relative(estimate, curve["estimate"]))
+            out["curve"] = worse(out["curve"], _relative(estimate, curve["estimate"]))
             se = np.asarray(curve["se"])
             ratio = float(np.max(np.abs(curves[label]["se"][b] / se - 1.0)))
-            out["se"] = max(out["se"], ratio)
+            out["se"] = worse(out["se"], ratio)
     pooled = float(scores_at(fit.model, prepared, np.asarray(fit.rho[0])).sum())
     out["reml"] = abs(pooled - job["reml"])
     scale = np.asarray(job["S_scale"]).reshape(len(job["labels"]), -1)
