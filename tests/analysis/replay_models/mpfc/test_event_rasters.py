@@ -147,3 +147,41 @@ def test_the_events_reaching_a_row_are_counted_per_epoch():
     )
     counts = er.events_reaching_by_epoch(rows, events)
     assert counts.to_dict() == {("a", "d", "e1"): 1, ("a", "d", "e2"): 0}
+
+
+def test_the_fitted_rate_is_a_baseline_times_the_kernel_by_hand():
+    rates = pd.DataFrame(
+        {
+            "point": [-0.01, 0.0],
+            "seconds": [1.0, 2.0],
+            "expected": [3.0, 6.0],
+        }
+    )
+    curve = pd.DataFrame(
+        {
+            "lag_s": [0.0, -0.01, 0.01],
+            "estimate": [np.log(2.0), 0.0, 5.0],
+            "low": [0.0, -1.0, 4.0],
+            "high": [np.log(4.0), 1.0, 6.0],
+        }
+    )
+    fitted = er.fitted_lag_rate(rates, curve)
+    # baseline: 9 expected spikes over 1 * exp(0) + 2 * exp(log 2) = 5 s
+    assert fitted["baseline_hz"].tolist() == pytest.approx([1.8, 1.8])
+    assert fitted["point"].tolist() == [-0.01, 0.0]
+    assert fitted["fitted_hz"].tolist() == pytest.approx([1.8, 3.6])
+    assert fitted["low_hz"].tolist() == pytest.approx([1.8 * np.exp(-1.0), 1.8])
+    assert fitted["high_hz"].tolist() == pytest.approx([1.8 * np.e, 7.2])
+    # the expected spikes summed over the lag cells are kept
+    assert (fitted["fitted_hz"] * rates["seconds"]).sum() == pytest.approx(9.0)
+
+
+def test_the_fitted_rate_needs_the_kernel_at_every_lag_cell():
+    rates = pd.DataFrame(
+        {"point": [0.0, 0.02], "seconds": [1.0, 1.0], "expected": [1.0, 1.0]}
+    )
+    curve = pd.DataFrame(
+        {"lag_s": [0.0], "estimate": [0.0], "low": [0.0], "high": [0.0]}
+    )
+    with pytest.raises(ValueError, match="no kernel value"):
+        er.fitted_lag_rate(rates, curve)

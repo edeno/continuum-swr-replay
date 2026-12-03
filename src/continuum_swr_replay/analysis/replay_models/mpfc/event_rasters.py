@@ -18,6 +18,9 @@ Figure 6's example rasters draw (``scripts/figures/generate_figure06_series.py``
   residual table (``mpfc_series_checks``: a row is in the lag cell of its
   NEAREST event of the set, so a row near two events counts once).
 
+- :func:`fitted_lag_rate`: the model's smooth rate around a kind's events, a
+  baseline times the kernel's rate change.
+
 Nothing here is fitted.
 """
 
@@ -40,6 +43,7 @@ __all__ = [
     "EventRaster",
     "event_raster",
     "events_reaching_by_epoch",
+    "fitted_lag_rate",
     "lag_rates",
     "rows_in_cell_fit",
     "silent_epochs",
@@ -270,4 +274,58 @@ def lag_rates(residuals: pd.DataFrame, event_set: str) -> pd.DataFrame:
         .assign(observed_hz=observed, expected_hz=expected)
         .sort_values("point")
         .reset_index(drop=True)
+    )
+
+
+def fitted_lag_rate(rates: pd.DataFrame, curve: pd.DataFrame) -> pd.DataFrame:
+    """The model's smooth firing rate around a kind's events: one baseline
+    (Hz) times the fitted kernel's rate change, ``baseline * exp(k(lag))``.
+
+    The baseline is the one level that reproduces the model's expected spikes
+    summed over the lag cells: ``sum(expected) / sum(seconds * exp(k(point)))``.
+    So the curve's shape is the kernel's alone; everything else the model
+    holds (the visit clocks, reward, the well, the epoch's level, the cell's
+    own history, which follows its observed spikes) is averaged into the
+    baseline over the rows near the events and does not shape the curve.
+    The kernel's band is carried the same way (``baseline * exp(low)``,
+    ``baseline * exp(high)``); the baseline's own uncertainty is not in it.
+
+    Parameters
+    ----------
+    rates : pd.DataFrame
+        :func:`lag_rates` of one cell and set: ``point`` (s), ``seconds``,
+        ``expected`` (the model's expected spikes in the lag cell).
+    curve : pd.DataFrame
+        The same cell's kernel of that set (``kernel_curves`` rows):
+        ``lag_s``, ``estimate``, ``low``, ``high`` (log rate change).
+
+    Returns
+    -------
+    pd.DataFrame
+        By ``point``: ``baseline_hz``, ``fitted_hz``, ``low_hz``, ``high_hz``.
+
+    Raises
+    ------
+    ValueError
+        If the kernel has no value at a lag cell's point.
+    """
+    at = curve.assign(_ms=np.round(1e3 * curve["lag_s"].to_numpy(float)).astype(int))
+    at = at.set_index("_ms")
+    rates = rates.sort_values("point").reset_index(drop=True)
+    points = np.round(1e3 * rates["point"].to_numpy(float)).astype(int)
+    missing = sorted(set(points) - set(at.index))
+    if missing:
+        raise ValueError(f"no kernel value at the lag cells {missing} ms")
+    kernel = at.loc[points]
+    seconds = rates["seconds"].to_numpy(float)
+    change = np.exp(kernel["estimate"].to_numpy(float))
+    baseline = float(rates["expected"].sum() / np.sum(seconds * change))
+    return pd.DataFrame(
+        {
+            "point": rates["point"].to_numpy(float),
+            "baseline_hz": baseline,
+            "fitted_hz": baseline * change,
+            "low_hz": baseline * np.exp(kernel["low"].to_numpy(float)),
+            "high_hz": baseline * np.exp(kernel["high"].to_numpy(float)),
+        }
     )
