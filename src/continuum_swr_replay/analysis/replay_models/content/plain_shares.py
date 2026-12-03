@@ -137,7 +137,7 @@ LENGTH = "length"
 EVENT_DURATION = "event_duration_s"
 LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
 #: The width (s) of the wider cells of the time since arrival, for the
-#: comparison of rewarded and unrewarded visits (Figure 5a; the rates stage's
+#: comparison of rewarded and unrewarded visits (Figure 5c; the rates stage's
 #: ``observed_shares_by_second``): an unrewarded visit holds few events in a
 #: 0.5 s cell, so each animal's unrewarded line is read in cells of 1 s (the
 #: lead, 2026-12-02: every animal drawn, both states alike).
@@ -681,7 +681,7 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
 
 
 #: The width (s) of the cells of :func:`previous_arm_ratio` on the time since
-#: arrival: 1 s, as Figure 5c's (at 0.5 s an animal's ratio in a cell rests
+#: arrival: 1 s, as Figure S5e's (at 0.5 s an animal's ratio in a cell rests
 #: on few events with a previous well and swings by an order of magnitude).
 PREVIOUS_RATIO_CELL_S = 1.0
 

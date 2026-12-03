@@ -64,48 +64,30 @@ def _letters(fig):
     }
 
 
-def test_ten_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
-    """a to j in the order of the six steps: a, b, c (across the visit: the
-    shares, the model's levels, the previous well's arm over the visit), d
-    (reward, the data), e (reward, the model) and f (before leaving), g, h
-    and i (successive events, the previous event's model, the longer
-    history), j the held-out gains across the width; the letters of a row
-    at one height."""
+def test_nine_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
+    """a to i in the order of the six steps: a, b (across the visit: the
+    shares, the model's curve and levels; the previous well's arm over the
+    visit, c before, is the supplement's e since 2026-12-03), c (reward,
+    the data), d (reward, the model) and e (before leaving), f, g and h
+    (successive events, the previous event's model, the longer history), i
+    the held-out gains across the width; the letters of a row at one
+    height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefghij")
+    assert sorted(letters) == list("abcdefghi")
     from continuum_swr_replay.reported.questions import FIGURES
 
-    assert FIGURES["5"].panels == "abcdefghij"
-    for row in ("abc", "ef", "ghi"):
+    assert FIGURES["5"].panels == "abcdefghi"
+    for row in ("ab", "de", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "adegj"]
+    tops = [letters[k][1] for k in "acdfi"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "adegj"}) == 1
+    assert len({letters[k][0] for k in "acdfi"}) == 1
+    assert "previous_ratio" not in [c for row in figure.LAYOUT for c in row]
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
     assert heldout.x0 == pytest.approx(first.x0)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
-
-
-def test_panel_c_draws_the_previous_arm_ratio_with_the_floor_marked(drawn, tables):
-    """c: each kind's stored ratio, a line per animal and the mean, on a log
-    axis from the floor, the dashed line at 1; a1's first SWR value (0.01,
-    below the floor) marked by a triangle at the floor."""
-    ax = figure.panel_axes(drawn, "previous_ratio")
-    over = tables["previous_arm_ratio__over_animals__animal"]
-    for kind in ("No SWR", "SWR"):
-        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
-            "point"
-        )
-        np.testing.assert_allclose(
-            artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
-        )
-    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATIO_FLOOR
-    marks = artist(ax, "SWR|a1|below the floor")
-    np.testing.assert_allclose(marks.get_ydata(), [figure.RATIO_FLOOR])
-    assert ax.get_xlim() == (0, 8)
-    assert ax.get_ylabel() == "Share relative to\nanother well arm"
 
 
 def test_panel_g_draws_successive_events_against_chance(drawn, tables):
@@ -171,7 +153,10 @@ def test_the_kinds_are_named_above_the_panels_and_each_class_has_its_cell(drawn)
             figure.panel_axes(drawn, f"{axis}_{klass}").get_title()
             for klass in figure.SHARE_CLASSES
         ]
-        assert titles == list(figure.SHARE_CLASSES.values())
+        # the same words (a's narrow cells break them over more lines)
+        assert [t.replace("\n", " ") for t in titles] == [
+            t.replace("\n", " ") for t in figure.SHARE_CLASSES.values()
+        ]
 
 
 @pytest.mark.parametrize("klass", ["current", "leaf_other_patches"])
@@ -275,11 +260,8 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
         every += cells
     low, high = every[0].get_ylim()
     assert low == 0 and {ax.get_ylim() for ax in every} == {(low, high)}
-    for ax in every:  # every point within the time axis is held
-        for line in ax.lines:
-            x = np.asarray(line.get_xdata(), dtype=float)
-            y = np.asarray(line.get_ydata(), dtype=float)
-            assert np.nanmax(y[x <= figure.REWARD_AXIS[0]]) <= high
+    # to just above the means within the time axis (the lead, 2026-12-03)
+    assert high == pytest.approx(figure.HEADROOM * _mean_top(every))
     assert every[0].get_ylabel() == "Share of content\nper arm"
     for ax in every[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
@@ -339,6 +321,8 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
     assert set(figure.TABLES) | set(figure.RATE_TABLES) | {
         figure.HELDOUT_GAINS,
         figure.HELDOUT_SUMMARY,
+        figure.CURRENT_ARM_CURVES,
+        f"{figure.CURRENT_ARM_CURVES}__over_animals__animal",
     } == set(read)
     with pytest.raises(ValueError, match="partial"):
         figure.read_inputs(run_dir, rates_dir)
@@ -417,3 +401,126 @@ def test_a_run_without_the_group_draws_its_entry_empty_with_its_label(tables):
         )
     finally:
         plt.close(fig)
+
+
+def _mean_top(axes) -> float:
+    """The largest value of the axes' mean lines within their x limits."""
+    return max(
+        y
+        for ax in axes
+        for line in ax.lines
+        if (line.get_gid() or "").endswith("|mean")
+        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+        if np.isfinite(y) and x <= ax.get_xlim()[1]
+    )
+
+
+def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(tables):
+    """a and f (one axis) and d: an animal's share far above the means in one
+    cell does not raise the axis (the means' largest value times the
+    headroom); its line is marked once where it leaves (the lead,
+    2026-12-03)."""
+    shares = tables["observed_shares"].copy()
+    by_second = tables["observed_shares_by_second"].copy()
+    for table, state in ((shares, "all"), (by_second, "rewarded")):
+        where = (
+            (table["animal"] == "a2")
+            & (table["kind"] == "SWR")
+            & (table["axis"] == "arrival")
+            & (table["state"] == state)
+            & (table["point"] > 3)
+            & (table["point"] < 4)
+        )
+        table.loc[where, "share_per_arm_current"] = 5.0
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(
+            {
+                **tables,
+                "observed_shares": shares,
+                "observed_shares_by_second": by_second,
+            }
+        )
+    try:
+        a_f = [
+            figure.panel_axes(fig, n) for n in (*figure.JOINED[0], *figure.JOINED[4])
+        ]
+        d = [figure.panel_axes(fig, n) for n in figure.JOINED[2]]
+        for cells, name, state in (
+            (a_f, "arrival_current", "all"),
+            (d, "share_swr_current", "rewarded"),
+        ):
+            top = figure.HEADROOM * _mean_top(cells)
+            for ax in cells:
+                assert ax.get_ylim() == (0, pytest.approx(top))
+            ax = figure.panel_axes(fig, name)
+            gids = [line.get_gid() or "" for line in ax.lines]
+            assert gids.count(f"SWR|current|{state}|a2|off axis") == 1, name
+    finally:
+        plt.close(fig)
+
+
+def test_d_names_the_reward_states_once_where_the_lines_leave_room(drawn):
+    legends = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
+    (legend,) = legends
+    assert legend.axes is figure.panel_axes(drawn, "share_swr_previous")
+    assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
+
+
+# --- panel b's curve of the current arm ---------------------------------------------
+
+
+def test_panel_b_draws_the_current_arm_curve_before_its_dots(drawn, tables):
+    """b: a curve cell first (the current arm's odds against another well
+    arm by the time since arrival, each kind's animals, mean and band, on a
+    log axis with the line at 1), titled in the row's style, the panel's y
+    label once; then the two dot cells as before, unlabeled."""
+    from tests.support._rate_series_summaries import assert_curve
+
+    assert figure.LAYOUT[0][3:6] == ("current_curve", "role_current", "role_previous")
+    assert figure.JOINED[1] == figure.LAYOUT[0][3:6]
+    ax = figure.panel_axes(drawn, "current_curve")
+    for kind in ("No SWR", "SWR"):
+        assert_curve(
+            ax, tables, figure.CURRENT_ARM_CURVES, "point", kind, clock="arrival"
+        )
+    assert ax.get_yscale() == "log" and ax.get_xlim() == (0, 8)
+    assert ax.get_title() == "Model: current arm,\nover the visit"
+    assert ax.get_ylabel() == figure.ODDS_LABEL
+    for name in ("role_current", "role_previous"):
+        assert figure.panel_axes(drawn, name).get_ylabel() == ""
+    # a and b share the first row
+    letters = _letters(drawn)
+    assert letters["a"][1] == letters["b"][1]
+
+
+def test_a_run_without_the_current_arm_curve_draws_its_cell_empty(tables, tmp_path):
+    """A run made before the curve was stored: read without it, and the cell
+    keeps its axes and title with a note."""
+    name = figure.CURRENT_ARM_CURVES
+    old = {k: v for k, v in tables.items() if not k.startswith(name)}
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(old)
+    try:
+        ax = figure.panel_axes(fig, "current_curve")
+        assert not ax.lines[:-1] or all(
+            (line.get_gid() or "").startswith("not") or line.get_linestyle() == "--"
+            for line in ax.lines
+        )
+        assert [t.get_text() for t in ax.texts if t.get_gid() == "not in this run"] == [
+            "Not in\nthis run"
+        ]
+        assert ax.get_title() == "Model: current arm,\nover the visit"
+    finally:
+        plt.close(fig)
+    # read_inputs reads it only when the run has it
+    run = {k: v for k, v in tables.items() if k in figure.TABLES or k.startswith(name)}
+    run_dir = write_run(tmp_path / "run", run)
+    folder = run_dir / "heldout" / "settings" / "summary"
+    folder.mkdir(parents=True)
+    tables["heldout_gains"].to_parquet(folder / "gains.parquet")
+    tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
+    rates = write_run(tmp_path / "rates", {k: tables[k] for k in figure.RATE_TABLES})
+    assert name in figure.read_inputs(run_dir, rates)
+    for suffix in ("", "__over_animals__animal"):
+        (run_dir / "summaries" / f"{name}{suffix}.parquet").unlink()
+    assert name not in figure.read_inputs(run_dir, rates)
