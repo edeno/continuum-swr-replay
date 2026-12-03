@@ -18,6 +18,8 @@ Figure 6's example rasters draw (``scripts/figures/generate_figure06_series.py``
   residual table (``mpfc_series_checks``: a row is in the lag cell of its
   NEAREST event of the set, so a row near two events counts once).
 
+- :func:`joined_lag_rates`: the observed rate in bins of neighboring lag
+  cells (a peri-event histogram).
 - :func:`fitted_lag_rate`: the model's smooth rate around a kind's events, a
   baseline times the kernel's rate change.
 
@@ -44,6 +46,7 @@ __all__ = [
     "event_raster",
     "events_reaching_by_epoch",
     "fitted_lag_rate",
+    "joined_lag_rates",
     "lag_rates",
     "rows_in_cell_fit",
     "silent_epochs",
@@ -329,3 +332,38 @@ def fitted_lag_rate(rates: pd.DataFrame, curve: pd.DataFrame) -> pd.DataFrame:
             "high_hz": baseline * np.exp(kernel["high"].to_numpy(float)),
         }
     )
+
+
+def joined_lag_rates(rates: pd.DataFrame, n: int) -> pd.DataFrame:
+    """The observed rate in bins of ``n`` neighboring stored lag cells: their
+    spikes summed over their seconds (nothing recomputed from spikes).
+
+    Parameters
+    ----------
+    rates : pd.DataFrame
+        :func:`lag_rates` of one cell and set: ``lo``, ``hi``, ``point``,
+        ``seconds``, ``observed``.
+    n : int
+        Lag cells per bin, joined from the first cell; the last bin holds
+        the cells left (fewer than ``n`` when their number does not divide).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per bin: ``lo`` and ``hi`` (s, the first cell's ``lo`` and
+        the last's ``hi``), ``n_cells``, ``seconds``, ``observed``,
+        ``observed_hz`` (NaN with no second).
+    """
+    rates = rates.sort_values("point").reset_index(drop=True)
+    group = np.arange(len(rates)) // n
+    joined = rates.groupby(group).agg(
+        lo=("lo", "first"),
+        hi=("hi", "last"),
+        n_cells=("point", "size"),
+        seconds=("seconds", "sum"),
+        observed=("observed", "sum"),
+    )
+    seconds = joined["seconds"].to_numpy(float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        hz = np.where(seconds > 0, joined["observed"] / seconds, np.nan)
+    return joined.assign(observed_hz=hz).reset_index(drop=True)

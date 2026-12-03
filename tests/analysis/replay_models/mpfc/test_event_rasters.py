@@ -185,3 +185,26 @@ def test_the_fitted_rate_needs_the_kernel_at_every_lag_cell():
     )
     with pytest.raises(ValueError, match="no kernel value"):
         er.fitted_lag_rate(rates, curve)
+
+
+def test_joined_lag_cells_sum_spikes_and_seconds():
+    rates = pd.DataFrame(
+        {
+            "lo": [-0.025, -0.015, -0.005, 0.005, 0.015],
+            "hi": [-0.015, -0.005, 0.005, 0.015, 0.025],
+            "point": [-0.02, -0.01, 0.0, 0.01, 0.02],
+            "seconds": [1.0, 3.0, 2.0, 2.0, 0.5],
+            "observed": [2.0, 6.0, 0.0, 4.0, 1.0],
+        }
+    )
+    joined = er.joined_lag_rates(rates, 2)
+    # pairs from the first cell; the last bin is the one cell left
+    assert joined["lo"].tolist() == pytest.approx([-0.025, -0.005, 0.015])
+    assert joined["hi"].tolist() == pytest.approx([-0.005, 0.015, 0.025])
+    assert joined["observed"].tolist() == [8.0, 4.0, 1.0]
+    assert joined["seconds"].tolist() == [4.0, 4.0, 0.5]
+    assert joined["observed_hz"].tolist() == pytest.approx([2.0, 1.0, 2.0])
+    assert joined["n_cells"].tolist() == [2, 2, 1]
+    # one cell a bin: the stored cells' rates
+    same = er.joined_lag_rates(rates, 1)
+    assert same["observed_hz"].tolist() == pytest.approx([2.0, 2.0, 0.0, 2.0, 2.0])
