@@ -4907,7 +4907,7 @@ Panel h: `\BehaviorRateWellSdAnimalDifferenceAnimalsSameSign`, `\BehaviorRateWel
 
 Panel i: `\BehaviorRateHeldoutVariantsNotStored`
 
-### Figure S5: The content models' outcome and covariates over a stretch of one session; the content-weighted rates by class of arm, the reward history, familiarity and slow curves, the calibration, the model's clocks on the current arm, the share by event length, the held-out gain of every term alone and with every other term, and the rates of content about the arm classes by reward
+### Figure S5: The content models' outcome and covariates over a stretch of one session; the content-weighted rates by class of arm, the reward history, familiarity and slow curves, the calibration, the model's clocks on the current arm, the share by event length, the share on the previous well's arm against another well arm over the visit, the held-out gain of every term alone and with every other term, and the rates of content about the arm classes by reward
 
 Script: `scripts/figures/generate_supp_figure05.py`. Questions: none.
 
