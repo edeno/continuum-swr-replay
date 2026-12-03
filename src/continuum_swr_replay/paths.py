@@ -113,6 +113,12 @@ def content_series_root() -> Path:
     return replay_content_dir() / "models_content_series"
 
 
+def mpfc_series_root() -> Path:
+    """Where the mPFC series runner writes its run folders, one per run id
+    and response (``scripts/replay_models/mpfc/fit_mpfc_series.py``)."""
+    return replay_content_dir() / "models_mpfc_series"
+
+
 def contfrag_replay_content_dir() -> Path:
     """The ContFrag (SWR- and MUA-labeled) replay-content tables and their fits."""
     return processed_data_dir() / "contfrag_replay_content"

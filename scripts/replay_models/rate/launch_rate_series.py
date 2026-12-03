@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """Run the stages of a rate series run in tmux, with many workers.
 
-A run of another family (the plan's ``family``: the content series) is
-launched the same way; its stages run its own scripts (:data:`SCRIPTS`).
+A run of another family (the plan's ``family``: the content series, the
+mPFC series) is launched the same way; its stages run its own scripts
+(:data:`SCRIPTS`).
 
 Reads the run's plan (``fit_rate_series.py plan``), prints what it will run
 (each stage's pieces, the workers, their cores or cards, the tmux session),
@@ -97,6 +98,16 @@ SCRIPTS: dict[str, dict[str, Path]] = {
         "heldout_summary": HERE.parent / "content" / "assess_content_series.py",
         "checks": HERE.parent / "content" / "assess_content_series.py",
         "checks_summary": HERE.parent / "content" / "assess_content_series.py",
+    },
+    "mpfc": {
+        "cohort": HERE.parent / "mpfc" / "fit_mpfc_series.py",
+        "fit": HERE.parent / "mpfc" / "fit_mpfc_series.py",
+        "read": HERE.parent / "mpfc" / "read_mpfc_series.py",
+        "summarize": HERE.parent / "mpfc" / "read_mpfc_series.py",
+        "heldout": HERE.parent / "mpfc" / "assess_mpfc_series.py",
+        "heldout_summary": HERE.parent / "mpfc" / "assess_mpfc_series.py",
+        "checks": HERE.parent / "mpfc" / "assess_mpfc_series.py",
+        "checks_summary": HERE.parent / "mpfc" / "assess_mpfc_series.py",
     },
 }
 #: The stages of one piece, run by one worker.
