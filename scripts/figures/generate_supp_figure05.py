@@ -235,7 +235,7 @@ class ContentRows:
     """Each session's content series rows, made from the inputs the runner's
     cohort stage reads (``scripts/replay_models/content/fit_content_series.py``):
     the event-arm table (``paths.table_path("event_arm_table")``), the rate
-    series' visit covariates of the session (the runner's ``session_visits``)
+    series' visit covariates of the session (the rate tables' ``visits``)
     and the cached port experiences (``_rate_series_run.load_tables``); then
     ``content_series.content_rows``. ``len`` is read against the session's
     own median duration (the runner's is the cohort's); the figure does not
@@ -258,12 +258,10 @@ class ContentRows:
     def __call__(self, key: tuple[str, str, str]) -> pd.DataFrame | None:
         """The session's rows (every kind), None for a session with no event
         in the event-arm table."""
-        from scripts.replay_models.content.fit_content_series import session_visits
-
         if key not in self.tables:
             return None
         experiences = self.rate.session(key)[2]
-        visits = session_visits(self.rate, key)
+        visits = self.rate.visits(key)
         return cs.content_rows(self.tables[key], {key: experiences}, visits).rows
 
     def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> dict:

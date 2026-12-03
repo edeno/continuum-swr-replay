@@ -1470,7 +1470,7 @@ Run the replay-content analysis suite on one event source and save fits.
 
 Fit the models of the content series, and store the fits.
 
-`ContentTables`, `session_visits`, `session_not_at_risk`, `load_tables`, `make_plan`, `cohort_piece`, `main`
+`ContentTables`, `session_not_at_risk`, `load_tables`, `make_plan`, `cohort_piece`, `main`
 
 ### `scripts/replay_models/content/fit_replay_content_models.py`
 

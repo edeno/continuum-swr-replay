@@ -1264,6 +1264,20 @@ class Tables:
             self.excluded.get(key, none_excluded),
         )
 
+    def visits(self, key: tuple) -> pd.DataFrame:
+        """A session's visit covariates: those of its in-visit bins with no
+        event counted (every analyzed visit, whatever the kind). The content
+        series' rows and Figure S5a read them."""
+        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+            visit_covariates,
+        )
+
+        stops, events, experiences, excluded = self.session(key)
+        bins = vr.cohort_rows(
+            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
+        ).rows
+        return visit_covariates(bins, experiences, self.qvals)
+
 
 def load_tables() -> Tables:
     """The canonical stop, event and qvals tables under the data root, with

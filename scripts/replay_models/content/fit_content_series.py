@@ -89,9 +89,6 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
-from continuum_swr_replay.analysis.replay_models.visit_covariates import (  # noqa: E402
-    visit_covariates,
-)
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = "content"
@@ -148,16 +145,6 @@ class ContentTables:
         }
 
 
-def session_visits(tables: rs.Tables, key: tuple) -> pd.DataFrame:
-    """A session's visit covariates: those of the rate series' in-visit bins
-    with no event counted (every analyzed visit, whatever the kind)."""
-    stops, events, experiences, excluded = tables.session(key)
-    bins = vr.cohort_rows(
-        stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
-    ).rows
-    return visit_covariates(bins, experiences, tables.qvals)
-
-
 def session_not_at_risk(tables: rs.Tables, key: tuple, kind: str) -> pd.DataFrame:
     """A session's event starts of ``kind`` that the rate design does not
     count (``visit_rate.not_at_risk_starts`` on the rate series' tables of the
@@ -185,7 +172,7 @@ def load_tables() -> ContentTables:
     return ContentTables(
         event_arms=dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True))),
         experiences_of=rate.experiences_of,
-        visits_of=partial(session_visits, rate),
+        visits_of=rate.visits,
         not_at_risk_of=partial(session_not_at_risk, rate),
         inputs={**rate.inputs, "event_arm_table": path},
         rate_source=rate.source,
