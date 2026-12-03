@@ -230,12 +230,20 @@ def _units(o: _Responses) -> np.ndarray:
 @float64_kernel
 def _penalty_matrices(units, rho):
     """Each response's penalty stack ``(c, m, P, P)`` and summed penalty
-    ``(c, P, P)`` at ``rho`` (shape ``(c, m)``), made on the device (on the
-    host the stack of a chunk of 50 responses with 12 blocks of P = 235 is
-    265 MB, and made it the largest host cost of a round)."""
+    ``(c, P, P)`` at ``rho`` (shape ``(c, m)``), made on the device, for the
+    REML derivatives (on the host the stack of a chunk of 50 responses with
+    12 blocks of P = 235 is 265 MB)."""
     s_j = jnp.exp(rho)[:, :, None] * units[None]
     stack = s_j[..., None] * jnp.eye(units.shape[1])
     return stack, stack.sum(axis=1)
+
+
+@float64_kernel
+def _summed_penalties(units, rho):
+    """Each response's summed penalty ``(c, P, P)`` at ``rho`` (shape
+    ``(c, m)``), without the stack of :func:`_penalty_matrices`."""
+    s = (jnp.exp(rho)[:, :, None] * units[None]).sum(axis=1)
+    return jax.vmap(jnp.diag)(s)
 
 
 def _log_pdets(o: _Responses, rho: np.ndarray) -> np.ndarray:
@@ -287,7 +295,7 @@ def _fit_each(
                 o.inactive_columns(group), 0.0, starts[position : position + k]
             )
             beta0[k:] = beta0[0]
-        _, S = _penalty_matrices(units, rho_c)
+        S = _summed_penalties(units, rho_c)
         fits = newton._fit(chunk, S, beta0, newton.NEWTON_MAX_STEPS, MAX_STEP_LENGTH)[
             :k
         ]
@@ -450,7 +458,7 @@ def _final_scores(
         rho_c = np.zeros((size, rho.shape[1]))
         rho_c[:n] = rho[position : position + n]
         rho_c[n:] = rho_c[0]
-        _, S = _penalty_matrices(units, rho_c)
+        S = _summed_penalties(units, rho_c)
         repeat = None if n == size else np.r_[np.arange(n), np.zeros(size - n, int)]
         extra = o.inactive_parts(group, repeat)[1]
         chunk = SimpleNamespace(
