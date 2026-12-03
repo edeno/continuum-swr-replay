@@ -71,8 +71,9 @@ __all__ = [
 ]
 
 #: The format of a stored day fit (:func:`save_day_fit`): each cell's own log
-#: penalties (``DayFit.rho`` of shape ``(n_cells, n_blocks)``) and its search.
-FIT_FORMAT = "mpfc_day_fit_2"
+#: penalties (``DayFit.rho`` of shape ``(n_cells, n_blocks)``), its search and
+#: the terms out of its fit (``DayFit.cell_terms_left_out``).
+FIT_FORMAT = "mpfc_day_fit_3"
 
 #: The per-cell curve tables of a fit (:func:`reading_tables`).
 CURVE_TABLES: tuple[str, ...] = (
@@ -319,7 +320,8 @@ def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
     was set, the cell's log penalty, ``at_boundary`` and ``in_null_space``
     (False for a block not chosen by REML), the cell's edf of the block's
     term, the choice (``per_response`` or ``pooled``) and where the search
-    started; ``why_no_value`` for a cell not fitted (its log penalty NaN)."""
+    started; ``why_no_value`` for a cell not fitted (its log penalty NaN) or a
+    block whose term is out of the cell's fit (``DayFit.cell_terms_left_out``)."""
     d = fit.design
     rows = []
     for b, cell in enumerate(fit.cell_ids.tolist()):
@@ -338,7 +340,8 @@ def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
                     "edf": float(fit.edf[d.block_terms[j]][b]),
                     "choice": fit.search.choice if reml else "",
                     "search": fit.search.start if reml else "",
-                    "why_no_value": fit.why_no_value(b),
+                    "why_no_value": fit.why_no_value(b)
+                    or fit.why_term_no_value(b, (d.block_terms[j],)),
                 }
             )
     return pd.DataFrame(rows)

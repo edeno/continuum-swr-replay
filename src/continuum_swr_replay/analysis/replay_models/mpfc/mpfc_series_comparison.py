@@ -753,7 +753,9 @@ def heldout_scores(
         ``model_terms`` (a JSON list), ``n_folds``, ``block_visits``,
         ``penalties``, ``fold_status`` (the cell's status in the training
         fit, ``""`` without one), ``terms_left_out`` (a JSON object: each
-        term of the model the day's training design leaves out -> why),
+        term of the model the day's training design leaves out, or that is
+        out of the cell's training fit (``DayFit.cell_terms_left_out``) ->
+        why),
         ``n_blocks_reml_in_fold_fit``, ``n_cells_in_choice``, ``fold_search``,
         ``n_rows``, ``n_spikes``, ``held_out_s``, ``n_visits`` (of the
         cell's held-out rows of the epoch), ``n_rows_not_common`` and
@@ -835,11 +837,20 @@ def heldout_scores(
                 else dict(zip(fit.cell_ids.tolist(), fit.status, strict=True))
             )
             for row in _score_fold(fit, refused, held_out):
+                cell_left = {} if fit is None else fit.cell_terms_left_out
                 out.append(
                     common
                     | fold_fields
                     | row
-                    | {"fold_status": status.get(row[mr.CELL], "")}
+                    | {
+                        "fold_status": status.get(row[mr.CELL], ""),
+                        "terms_left_out": json.dumps(
+                            {}
+                            if fit is None
+                            else fit.design.terms_left_out
+                            | cell_left.get(row[mr.CELL], {})
+                        ),
+                    }
                 )
             for key, (n_held, n_train) in not_common_rows.items():
                 for cell in cells.tolist():

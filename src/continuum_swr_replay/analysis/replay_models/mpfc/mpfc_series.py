@@ -71,7 +71,9 @@ or curve that fails is left out of the day's design; a kernel passes when
 row out of reach (a weighted kernel: a row where the summed centered weights
 are below zero and one where they are above). A term left out is recorded
 with its reason and has no reading. No spike count is read by the rule, and
-no cell is left out for few spikes.
+no cell is left out for few spikes. A kernel whose columns are zero on every
+row of one cell's fit (its events reach only epochs in which the cell is
+silent) is out of that cell's fit only (:attr:`DayFit.cell_terms_left_out`).
 
 **Choices of the author that change what a model is** (not settled by the
 lead; each is a setting a later decision can change):
@@ -1600,6 +1602,14 @@ NO_SPIKE = "no spike on the rows"
 #: epoch's rows, which are left out of its fit with that baseline (the exact
 #: limit of its fit as that baseline runs to minus infinity).
 SILENT_EPOCH = "no spike in the epoch: its rows and baseline left out of the fit"
+#: Why a kernel of the day's design is out of one cell's fit: its columns are
+#: zero on every row of that cell's fit (the rows of the epochs in which the
+#: cell fires), so no row of the cell carries it.
+KERNEL_ZERO_ON_CELL_ROWS = (
+    "its columns are zero on every row of the cell's fit (no event of the set, "
+    "or no event with a centered weight other than zero, reaches a row of the "
+    "epochs in which the cell fires)"
+)
 
 
 def _silent_epochs(prepared: PreparedDay) -> np.ndarray:
@@ -1645,6 +1655,36 @@ def _inactive_epochs(
     return Inactive(
         row_group=prepared.session_index.astype(np.int64), rows=silent, columns=columns
     )
+
+
+def _kernels_without_data(
+    design: DayDesign, prepared: PreparedDay, silent: np.ndarray
+) -> dict[int, list[str]]:
+    """Each cell (position) -> the kernels of the design (term keys) whose
+    columns are zero on every row of the epochs in which the cell fires; a
+    cell with none is not a key. ``silent`` has shape ``(n_cells,
+    n_epochs)``."""
+    keys = [
+        key
+        for key in design.model.terms
+        if key in design.term_columns
+        and any(isinstance(p, KernelTerm) for p in TERMS[key].build(prepared.settings))
+    ]
+    if not keys:
+        return {}
+    # whether each kernel has a column other than zero on each epoch's rows
+    carried = np.array(
+        [
+            [np.any(design.X[s][:, design.term_columns[key]] != 0.0) for key in keys]
+            for s in prepared.slices.values()
+        ],
+        dtype=bool,
+    )
+    has = ((~silent).astype(int) @ carried.astype(int)) > 0
+    return {
+        int(b): [keys[k] for k in np.flatnonzero(~has[b])]
+        for b in np.flatnonzero(~has.all(axis=1))
+    }
 
 
 @dataclass(frozen=True)
@@ -1778,6 +1818,16 @@ class DayFit:
         no spike on the rows -> the epoch's rows: the cell's rate there is
         zero, and the epoch's rows and baseline are left out of its fit
         (its baseline coefficient is NaN, :data:`SILENT_EPOCH`).
+    cell_terms_left_out : dict of int to dict of str to str
+        Cell id -> each term of the day's design (term key) that is out of
+        that cell's fit -> why: a kernel whose columns are zero on every row
+        of the cell's fit (:data:`KERNEL_ZERO_ON_CELL_ROWS`). The fitter keeps
+        the columns (a penalized column may not be inactive); with no row
+        to carry them they are held at zero by their penalty alone and the
+        cell's other coefficients, their covariance and log penalties are
+        those of the fit without them. Their coefficients, covariance rows
+        and columns, edf and log penalty are NaN for that cell, and every
+        reading of the term for that cell has ``term left out``.
     settings : VisitRateSettings
     rows_dropped : dict of str to int
         The day's rows left out (:attr:`PreparedDay.rows_dropped`).
@@ -1808,6 +1858,7 @@ class DayFit:
     set_aside: dict[int, str]
     why_not_fitted: dict[int, str]
     silent_epochs: dict[int, dict[str, int]]
+    cell_terms_left_out: dict[int, dict[str, str]]
     settings: sf.VisitRateSettings
     rows_dropped: dict[str, int]
     sessions: list[tuple]
@@ -1819,6 +1870,17 @@ class DayFit:
     def kept(self) -> np.ndarray:
         """True for a cell whose fit converged, shape ``(B,)``."""
         return np.array([s == newton.CONVERGED for s in self.status])
+
+    def why_term_no_value(self, b: int, keys: Sequence[str]) -> str:
+        """The ``why_no_value`` entry of a reading of cell position ``b`` that
+        reads the terms ``keys`` (term keys): ``term left out`` for the first
+        of them out of the cell's fit (:attr:`cell_terms_left_out`), else
+        empty."""
+        own = self.cell_terms_left_out.get(int(self.cell_ids[b]), {})
+        for key in keys:
+            if key in own:
+                return sf.no_value(sf.TERM_LEFT_OUT, f"{key}: {own[key]}")
+        return ""
 
     def why_no_value(self, b: int) -> str:
         """The ``why_no_value`` entry of cell position ``b`` (empty for a kept
@@ -1897,7 +1959,14 @@ class DayFit:
                         "cell_id": cell,
                         "layer": self.model.layer,
                         "terms": list(self.model.terms),
-                        "terms_left_out": dict(d.left_out),
+                        "terms_left_out": dict(d.left_out)
+                        | {
+                            p.name: reason
+                            for key, reason in self.cell_terms_left_out.get(
+                                cell, {}
+                            ).items()
+                            for p in TERMS[key].build(self.settings)
+                        },
                         "why_not_fitted": self.why_not_fitted.get(cell, ""),
                         "silent_epochs": dict(self.silent_epochs.get(cell, {})),
                         "search": self.search.record(b),
@@ -2258,11 +2327,30 @@ def fit_day(
                 )
     if held.all() and choice == POOLED:
         rho[:] = rho0  # the given values, on every row as the pooled choice's
+    # a kernel with no row of a cell's fit in its reach: out of that cell's
+    # fit (its columns stay in the fitter's design, held at zero by their
+    # penalty alone, which leaves the cell's other coefficients as they are
+    # without them; the fitter refuses an inactive penalized column)
+    cell_terms_left_out: dict[int, dict[str, str]] = {}
+    without = _kernels_without_data(design, prepared, silent)
+    for b in fitted.tolist():
+        for key in without.get(b, []):
+            cell_terms_left_out.setdefault(int(cell_ids[b]), {})[key] = (
+                KERNEL_ZERO_ON_CELL_ROWS
+            )
+            cols = design.term_columns[key]
+            beta[b, cols] = np.nan
+            covariance[b][cols, :] = np.nan
+            covariance[b][:, cols] = np.nan
+            for j in np.flatnonzero(np.array(design.block_terms) == key):
+                edf_blocks[b, j] = rho[b, j] = np.nan
+                at_boundary[b, j] = in_null_space[b, j] = False
     edf: dict[str, np.ndarray] = {}
     for j, key in enumerate(design.block_terms):
         edf[key] = edf.get(key, np.zeros(B)) + edf_blocks[:, j]
     n_session = design.term_columns[SESSION_KEY].size
-    edf[SESSION_KEY] = np.where(np.isfinite(edf_blocks).all(axis=1), n_session, np.nan)
+    kept = np.array([s == newton.CONVERGED for s in status])
+    edf[SESSION_KEY] = np.where(kept, n_session, np.nan)
     return DayFit(
         model=design.model,
         day=prepared.day,
@@ -2284,6 +2372,7 @@ def fit_day(
         set_aside=set_aside,
         why_not_fitted=why_not_fitted,
         silent_epochs=silent_epochs,
+        cell_terms_left_out=cell_terms_left_out,
         settings=settings,
         rows_dropped=dict(prepared.rows_dropped),
         sessions=list(prepared.sessions),
@@ -2507,11 +2596,15 @@ def _curve_table(
     extra: Mapping[str, object] | None = None,
     block_name: str | None = None,
     left_out: str = "",
+    keys: Sequence[str] = (),
 ) -> pd.DataFrame:
     """One row per cell and grid point of ``C @ beta`` with its pointwise
     and simultaneous bands (``bands.simultaneous_band``), or NaN and the
     reason (``why_no_value``): the rate readings' columns. ``C`` None: the
-    curve is left out of the day's design, for the reason ``left_out``."""
+    curve is left out of the day's design, for the reason ``left_out``.
+    ``keys``: the terms the curve reads (``(key,)`` when empty); a cell
+    whose fit lacks one of them (:meth:`DayFit.why_term_no_value`) has NaN
+    and that reason."""
     n, g = fit.cell_ids.size, grid.size
     estimate, se, low, high = (np.full((n, g), np.nan) for _ in range(4))
     critical = np.full(n, np.nan)
@@ -2521,6 +2614,8 @@ def _curve_table(
             why = sf.no_value(sf.TERM_LEFT_OUT, f"{key}: {left_out}")
         elif fit.status[b] != newton.CONVERGED:
             why = fit.why_no_value(b)
+        elif fit.why_term_no_value(b, keys or (key,)):
+            why = fit.why_term_no_value(b, keys or (key,))
         else:
             band = simultaneous_band(C, fit.beta[b], fit.covariance[b], seed=seed)
             estimate[b], se[b], low[b], high[b] = (
@@ -2637,7 +2732,15 @@ def kernel_difference_curves(
             fit, None, KERNEL_GRID_S, "lag_s", name, f"{a} - {b}", seed, left_out=left
         )
     return _curve_table(
-        fit, Ca - Cb, KERNEL_GRID_S, "lag_s", name, f"{a} - {b}", seed, block_name=""
+        fit,
+        Ca - Cb,
+        KERNEL_GRID_S,
+        "lag_s",
+        name,
+        f"{a} - {b}",
+        seed,
+        block_name="",
+        keys=(a, b),
     )
 
 
@@ -2763,6 +2866,10 @@ def simple_values(fit: DayFit) -> pd.DataFrame:
                 c[d.coef_names.index(WELL_COLUMNS[v])] -= 1.0 / len(present)
             c[d.coef_names.index(WELL_COLUMNS[w])] += 1.0
             contrasts[estimand] = c
+    key_of = {
+        estimand: REWARD_KEY if estimand == sf.REWARD else WELL_KEY
+        for estimand in contrasts
+    }
     for b in range(fit.cell_ids.size):
         for estimand, c in contrasts.items():
             estimate = se = np.nan
@@ -2770,6 +2877,8 @@ def simple_values(fit: DayFit) -> pd.DataFrame:
                 why = c
             elif fit.status[b] != newton.CONVERGED:
                 why = fit.why_no_value(b)
+            elif fit.why_term_no_value(b, (key_of[estimand],)):
+                why = fit.why_term_no_value(b, (key_of[estimand],))
             else:
                 # the contrast on the columns it uses: a coefficient out of
                 # the cell's fit elsewhere (a silent epoch's baseline, NaN)

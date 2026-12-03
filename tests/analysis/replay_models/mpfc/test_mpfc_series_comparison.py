@@ -348,6 +348,42 @@ def test_a_cell_silent_in_an_epochs_training_rows_is_not_scored_there(small_day)
     assert epoch0["scored"].all()
 
 
+def test_a_kernel_without_data_on_a_cells_training_rows_gives_that_cell_no_gain():
+    """The model review's F2 in a fold: ``E_lfp_only``'s events lie in epoch 2
+    only and cell 3 is silent there, so the kernel is out of cell 3's
+    training fits (``DayFit.cell_terms_left_out``): its score rows carry the
+    term in ``terms_left_out`` and the comparison of Q-lfp-only against
+    Q-kinds has no gain for it (``term not fitted``), not a gain of 0; the
+    other cells have theirs."""
+    day = md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4)
+    events = dict(day.events)
+    lo = events["E_lfp_only"]
+    events["E_lfp_only"] = lo[lo["epoch"] == md.EPOCHS[1]].reset_index(drop=True)
+    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    rates = np.random.default_rng(2).uniform(10, 30, 4)
+    day = md.with_counts(day, lambda b: np.full(1, np.log(rates[b] * md.STEP)), 4, 9)
+    counts = day.counts.copy()
+    counts[day.rows["epoch"].to_numpy() == md.EPOCHS[1], 3] = 0
+    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=counts, events=events)
+    comparison = [
+        c for c in mc.COMPARISONS if c.name == "Q-lfp-only on B0 against Q-kinds on B0"
+    ]
+    scores = mc.heldout_scores(day, mc.models_of(comparison))
+    key = ms.kernel_key("E_lfp_only")
+    larger = scores[scores["model"] == "Q-lfp-only on B0"]
+    left = larger.set_index(mr.CELL)["terms_left_out"].map(json.loads)
+    assert all(left.loc[3].map(lambda d: d == {key: ms.KERNEL_ZERO_ON_CELL_ROWS}))
+    assert all(left.loc[[0, 1, 2]].map(lambda d: d == {}))
+    gains = mc.heldout_gains(scores, comparison).set_index(mr.CELL)
+    assert np.isnan(gains.loc[3, "gain_nats"])
+    # epoch 2 is not scored (cell 3 silent there); epoch 1 has no gain
+    assert gains.loc[3, "why_no_gain"].split("; ") == [
+        sc.NOT_SCORED,
+        sc.TERM_NOT_FITTED,
+    ]
+    assert np.isfinite(gains.loc[[0, 1, 2], "gain_nats"]).all()
+
+
 # --- Settings ---------------------------------------------------------------------------------
 
 

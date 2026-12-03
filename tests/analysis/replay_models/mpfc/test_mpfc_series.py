@@ -20,6 +20,9 @@ from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_io as mio,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
 from tests.analysis.replay_models.mpfc import mpfc_days as md
@@ -766,6 +769,85 @@ def test_a_cell_silent_in_one_epoch_has_its_simple_values_and_its_day_summary():
     by_day = mss.cell_values_by_day(values)
     assert (by_day["n_cells"] == 4).all()
     assert (by_day["n_cells_without_value"] == 0).all()
+
+
+def _kernel_in_one_epoch_day() -> tuple[ms.PreparedDay, ms.MpfcModel]:
+    """The model review's E3 day: seed 41, 2 epochs of 20 visits, 4 cells,
+    ``E_lfp_only``'s events kept only in epoch 2 with a bump planted on them,
+    cell 3 silent in epoch 2; the model the session baselines and that one
+    kernel."""
+    day = md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4)
+    events = dict(day.events)
+    lo = events["E_lfp_only"]
+    events["E_lfp_only"] = lo[lo["epoch"] == md.EPOCHS[1]].reset_index(drop=True)
+    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    planted = md.summed_kernel(day, "E_lfp_only", md.bump(0.05, 0.04, 1.0))
+    rates = np.random.default_rng(2).uniform(10, 30, 4)
+    day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + planted, 4, 9)
+    prepared = ms.prepare_day(day)
+    prepared.counts[prepared.session_index == 1, 3] = 0
+    model = ms.MpfcModel(
+        "lfp-only alone",
+        "question",
+        "x",
+        (ms.SESSION_KEY, ms.kernel_key("E_lfp_only")),
+        None,
+    )
+    return prepared, model
+
+
+def test_a_kernel_without_data_on_a_cells_rows_has_no_value_for_that_cell():
+    """The model review's F2 (2026-12-02, its E3 day): the support rule passed
+    the kernel on the day's shared design, but its events reach only epoch 2,
+    where cell 3 is silent, so its columns are zero on every row of cell 3's
+    fit. Before: cell 3's kernel read exactly 0 at every lag with a standard
+    error up to 1,911 and no reason (its log penalty at the lower bound -10,
+    ``in_null_space`` True); ``responding_cells`` called it ``none``, the
+    responding share was 0.75 over 4 cells (3 of 3 cells with data respond),
+    and the noise floor of the SD over cells was 735 (0.155 without cell 3).
+    Now the kernel's columns are out of cell 3's fit: its readings are NaN
+    with the reason, and the summaries count it among the cells without a
+    value."""
+    prepared, model = _kernel_in_one_epoch_day()
+    fit = ms.fit_day(model, prepared)
+    key = ms.kernel_key("E_lfp_only")
+    assert fit.design.left_out == {}
+    assert fit.kept.all()
+    assert fit.cell_terms_left_out == {3: {key: ms.KERNEL_ZERO_ON_CELL_ROWS}}
+    cols = fit.design.term_columns[key]
+    j = fit.design.block_names.index("k(E_lfp_only)")
+    assert np.isnan(fit.beta[3, cols]).all() and np.isnan(fit.rho[3, j])
+    assert np.isnan(fit.covariance[3][cols]).all()
+    assert np.isnan(fit.edf[key][3]) and np.isfinite(fit.edf[key][:3]).all()
+    # the cell's baseline of epoch 1 is the fit of that epoch's rows alone
+    base = fit.design.term_columns[ms.SESSION_KEY][0]
+    first = prepared.session_index == 0
+    rate = prepared.counts[first, 3].sum() / np.exp(prepared.offset[first]).sum()
+    assert fit.beta[3, base] == pytest.approx(np.log(rate), abs=1e-6)
+    curves = ms.kernel_curves(fit)
+    cell = curves[curves[mr.CELL] == 3]
+    assert cell["estimate"].isna().all() and cell["se"].isna().all()
+    assert set(cell["why_no_value"]) == {
+        sf.no_value(sf.TERM_LEFT_OUT, f"{key}: {ms.KERNEL_ZERO_ON_CELL_ROWS}")
+    }
+    others = curves[curves[mr.CELL] != 3]
+    assert set(others["why_no_value"]) == {""}
+    responding = mss.responding_cells(curves)
+    share = mss.responding_share_by_day(responding).set_index("estimand_id")
+    assert share.loc["share_responding", "estimate"] == 1.0
+    assert share.loc["share_responding", "n_cells"] == 3
+    assert share.loc["share_responding", "n_cells_without_value"] == 1
+    sd = mss.cell_sd_by_day(curves)
+    floor = sd[sd["reading"] == "cell_sd_noise_floor"]["estimate"]
+    assert floor.median() < 0.5
+    peaks = mss.peak_times(fit, n_draws=200)
+    assert peaks.loc[peaks[mr.CELL] == 3, "peak_lag_s"].isna().all()
+    assert (peaks.loc[peaks[mr.CELL] == 3, "why_no_value"] != "").all()
+    penalties = mio.penalty_table(fit)
+    assert (penalties.loc[penalties[mr.CELL] == 3, "why_no_value"] != "").all()
+    assert fit.records()[3].model_settings["terms_left_out"] == {
+        "k(E_lfp_only)": ms.KERNEL_ZERO_ON_CELL_ROWS
+    }
 
 
 def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():

@@ -425,7 +425,8 @@ def expected_counts(
     ------
     ValueError
         If the fit is not of this day, or a coefficient of a kept fit other
-        than a silent epoch's baseline is not finite.
+        than a silent epoch's baseline or a term out of the cell's fit
+        (``DayFit.cell_terms_left_out``) is not finite.
     """
     _check_match(fit, prepared)
     in_fit = _cell_rows(fit, prepared, b)
@@ -435,10 +436,17 @@ def expected_counts(
     d = fit.design
     beta = fit.beta[b].copy()
     silent = ~np.isfinite(beta)
-    baselines = np.zeros(beta.size, dtype=bool)
-    baselines[d.term_columns[ms.SESSION_KEY]] = True
-    if np.any(silent & ~baselines):
-        raise ValueError("a coefficient other than a silent epoch's baseline is NaN")
+    # a silent epoch's baseline, and a term out of the cell's fit (its
+    # columns zero on every row of the fit), may be NaN
+    allowed = np.zeros(beta.size, dtype=bool)
+    allowed[d.term_columns[ms.SESSION_KEY]] = True
+    for key in fit.cell_terms_left_out.get(int(fit.cell_ids[b]), {}):
+        allowed[d.term_columns[key]] = True
+    if np.any(silent & ~allowed):
+        raise ValueError(
+            "a coefficient other than a silent epoch's baseline or a term out of "
+            "the cell's fit is NaN"
+        )
     beta[silent] = 0.0
     eta = d.X @ beta[: d.n_shared] + prepared.offset
     if d.n_own:

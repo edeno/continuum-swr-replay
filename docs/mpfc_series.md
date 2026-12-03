@@ -68,6 +68,17 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   and that baseline is NaN (`mpfc_series.SILENT_EPOCH`). A cell with no spike on any row is not fitted
   (status "no finite maximum", reason `mpfc_series.NO_SPIKE`); a cell whose own-history columns are zero
   on every row is not fitted in a model with the own history. Both stay in every table with the reason.
+- A kernel is judged per cell too: a kernel of the day's design whose columns are zero on every row of a
+  cell's fit (its events, or its events with a centered weight other than zero, reach only rows of epochs
+  in which the cell is silent) is out of that cell's fit (`DayFit.cell_terms_left_out`, reason
+  `mpfc_series.KERNEL_ZERO_ON_CELL_ROWS`). The fitter refuses an inactive penalized column, so the columns
+  stay in its design; with no row of the cell to carry them, its penalty alone holds them at zero and the
+  cell's other coefficients are those of the fit without them. Their coefficients, covariance, edf and log
+  penalty are NaN for that cell; every reading of the kernel for that cell (its curve, a difference with
+  it, its peak, its penalty row) is NaN with `term left out`, the summaries count the cell among the cells
+  without a value, and the held-out comparison gives that cell no gain for the kernel (`term not fitted`).
+  No threshold is put on the number of events that reach a cell's rows: a kernel with a few events there is
+  fitted and read.
 - Where each cell's search starts (`fit_day`): from that cell's log penalties in the parent model's fit of
   the same day (`parent`; the table's parent order is the order of a day's fits) for the curves the two
   share, and at the cell's own mgcv starting values for a new curve or without a parent. Every start ends
