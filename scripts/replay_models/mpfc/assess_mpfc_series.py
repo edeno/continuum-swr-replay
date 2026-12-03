@@ -19,7 +19,11 @@ Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``):
   models, a model the plan leaves out; started from its parent's fit when
   that is among them; listed in the provenance as ``fitted_here``). The
   folds' rotation starts at 0 on every day. Written to
-  ``heldout/<settings>/<piece>.parquet``.
+  ``heldout/<settings>/<piece>.parquet``. As each model's fold fit and score
+  finish, one line goes to the log (``mpfc_series_comparison.progress_line``:
+  the day, the fold, the model and its place, the seconds of the fit and of
+  the score, the cells fitted and not converged), and the same records are
+  in the piece's provenance (``model_seconds``).
 - ``heldout_summary``: from every ``heldout`` piece, the gains of the
   comparisons whose two models were scored, per cell (``heldout_gains``),
   per day (``day_gains``) and over the days and animals (``gain_summary``),
@@ -185,6 +189,12 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
         if settings.penalties == "reml"
         else {s.name: _full_fit(plan, run_dir, piece, s.name, tag) for s in specs}
     )
+    progress = []
+
+    def report(record: dict) -> None:
+        progress.append(record)
+        print(cmp.progress_line(record), flush=True)
+
     scores = cmp.heldout_scores(
         day,
         specs,
@@ -192,6 +202,7 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
         full_fits=full_fits,
         fit_settings=mrun.fit_settings(plan),
         folds=[piece.fold],
+        progress=report,
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     rs.write_parquet(path, scores, plan)
@@ -206,6 +217,7 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
             "fold_offset": 0,
             "fitted_here": mrun.heldout_full_models(plan, tag),
             "cohort": str(cohort),
+            "model_seconds": progress,
         },
     )
     return [path]

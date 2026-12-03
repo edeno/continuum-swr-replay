@@ -658,6 +658,13 @@ def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
         assert record["heldout"]["penalties"] == "reml"
         assert record["fold"] == 3
         assert record["fitted_here"] == []
+        # each model's fold fit and score, timed, in the order they ran
+        timed = record["model_seconds"]
+        assert [(r["model"], r["place"], r["fold"]) for r in timed] == [
+            (s.name, i, 3) for i, s in enumerate(specs, start=1)
+        ]
+        assert all(r["fit_s"] >= 0 and r["score_s"] >= 0 for r in timed)
+        assert {r["n_cells"] for r in timed} == {4}
     assert not (folder / "full_fits").exists()
     _check_gains(folder)
 

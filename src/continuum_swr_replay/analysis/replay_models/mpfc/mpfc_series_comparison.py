@@ -134,7 +134,8 @@ with the rate series; the alternative named):
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+import time
+from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -184,6 +185,7 @@ __all__ = [
     "heldout_scores",
     "model_named",
     "models_of",
+    "progress_line",
     "refused_cells",
 ]
 
@@ -729,6 +731,7 @@ def heldout_scores(
     offset: int = 0,
     fit_settings: Mapping | None = None,
     folds: Sequence[int] | None = None,
+    progress: Callable[[dict], None] | None = None,
 ) -> pd.DataFrame:
     """The held-out log likelihood of each model, cell, epoch and fold of one
     recording day (module docstring).
@@ -760,6 +763,19 @@ def heldout_scores(
         scored (:func:`day_folds` with ``offset``), so the rows of fold ``k``
         are those of fold ``k`` in a call of every fold, in the same order;
         several folds are given in fold order.
+    progress : callable, optional
+        Called with one record (a dict) as each model's fold fit and score
+        finish, before the next model's fit starts: ``animal``,
+        ``session_date``, ``fold``, ``model``, ``place`` (1 to ``n_models``,
+        the model's place in the fold), ``n_models``, ``fit_s`` (seconds of
+        the fold fit), ``score_s`` (seconds of the score, which for the
+        fold's first model include building the shared columns at the
+        held-out rows), ``n_cells`` (the day's), ``n_cells_fitted`` (given to
+        the fitter), ``n_cells_not_converged`` (of those, the cells whose fit
+        is not kept: a Newton fit or a smoothness search that did not
+        converge) and ``refused`` (the fitter's message when it refused the
+        whole fold fit, else ``""``; :func:`progress_line` writes one as a
+        line). It changes nothing in the scores.
 
     Returns
     -------
@@ -837,8 +853,9 @@ def heldout_scores(
             )
             for key, rows in not_common.items()
         }
-        for spec in specs:
+        for place, spec in enumerate(specs, start=1):
             fit, refused = None, ""
+            clock = time.perf_counter()
             try:
                 fit = _fold_fit(
                     spec,
@@ -849,6 +866,8 @@ def heldout_scores(
                 )
             except FOLD_FIT_REFUSALS as error:
                 refused = str(error)
+            fit_s = time.perf_counter() - clock
+            clock = time.perf_counter()
             fold_fields = {
                 "fold": k,
                 "model": spec.name,
@@ -908,7 +927,73 @@ def heldout_scores(
                             "fold_status": "",
                         }
                     )
+            if progress is not None:
+                progress(
+                    _progress_record(
+                        prepared,
+                        k,
+                        spec,
+                        place,
+                        len(specs),
+                        fit,
+                        refused,
+                        fit_s,
+                        time.perf_counter() - clock,
+                    )
+                )
     return pd.DataFrame(out)
+
+
+def _progress_record(
+    prepared: ms.PreparedDay,
+    fold: int,
+    spec: ms.MpfcModel,
+    place: int,
+    n_models: int,
+    fit: ms.DayFit | None,
+    refused: str,
+    fit_s: float,
+    score_s: float,
+) -> dict:
+    """One model's progress record in a fold (``heldout_scores``'
+    ``progress``)."""
+    n_cells = len(prepared.cells)
+    fitted = 0 if fit is None else n_cells - len(fit.why_not_fitted)
+    not_kept = (
+        0
+        if fit is None
+        else sum(
+            s != newton.CONVERGED
+            for c, s in zip(fit.cell_ids.tolist(), fit.status, strict=True)
+            if c not in fit.why_not_fitted
+        )
+    )
+    return {
+        "animal": prepared.day[0],
+        "session_date": prepared.day[1],
+        "fold": int(fold),
+        "model": spec.name,
+        "place": place,
+        "n_models": n_models,
+        "fit_s": float(fit_s),
+        "score_s": float(score_s),
+        "n_cells": n_cells,
+        "n_cells_fitted": int(fitted),
+        "n_cells_not_converged": int(not_kept),
+        "refused": refused,
+    }
+
+
+def progress_line(record: Mapping) -> str:
+    """One progress record of :func:`heldout_scores` as a line of a log."""
+    line = (
+        f"{record['animal']}/{record['session_date']} fold {record['fold']}: "
+        f"model {record['place']}/{record['n_models']} {record['model']}: "
+        f"fit {record['fit_s']:.1f} s, score {record['score_s']:.1f} s, "
+        f"{record['n_cells_fitted']} of {record['n_cells']} cells fitted, "
+        f"{record['n_cells_not_converged']} not converged"
+    )
+    return line + (f"; fit refused: {record['refused']}" if record["refused"] else "")
 
 
 def refused_cells(scores: pd.DataFrame) -> pd.DataFrame:

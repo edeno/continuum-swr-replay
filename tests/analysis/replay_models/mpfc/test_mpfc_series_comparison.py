@@ -574,6 +574,62 @@ def test_the_folds_scored_apart_put_together_are_the_whole_days_scores(
         scores([heldout.n_folds])
 
 
+# --- Progress ---------------------------------------------------------------------------------
+
+
+def test_each_models_fold_fit_reports_its_progress_as_it_finishes(
+    small_day, monkeypatch
+):
+    """``progress`` is called once per model and fold, right after that
+    model's fold fit and score (before the next fit starts), with the day,
+    the fold, the model, its place, the seconds of the fit and of the score,
+    and the cells fitted and not converged; the scores are those of a call
+    without it."""
+    models = ["B0", "Q-event on B0"]
+    plain = mc.heldout_scores(small_day, models, folds=[1, 3])
+    fits = []
+    real = ms.fit_day
+
+    def counted(*args, **kwargs):
+        fits.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ms, "fit_day", counted)
+    seen = []
+
+    def progress(record):
+        seen.append(record | {"fits_so_far": len(fits)})
+
+    scores = mc.heldout_scores(small_day, models, folds=[1, 3], progress=progress)
+    pd.testing.assert_frame_equal(scores, plain)
+    assert [
+        (r["fold"], r["model"], r["place"], r["n_models"], r["fits_so_far"])
+        for r in seen
+    ] == [
+        (1, "B0", 1, 2, 1),
+        (1, "Q-event on B0", 2, 2, 2),
+        (3, "B0", 1, 2, 3),
+        (3, "Q-event on B0", 2, 2, 4),
+    ]
+    for r in seen:
+        assert (r["animal"], r["session_date"]) == md.DAY
+        assert r["fit_s"] >= 0 and r["score_s"] >= 0
+        assert (r["n_cells"], r["n_cells_fitted"], r["n_cells_not_converged"]) == (
+            3,
+            3,
+            0,
+        )
+        assert r["refused"] == ""
+    # a cell not converged is counted
+    day = _cell_in_one_fold(small_day, fold=2, epoch_only=None)
+    seen.clear()
+    mc.heldout_scores(day, ["B0"], folds=[2], progress=progress)
+    assert (seen[0]["n_cells"], seen[0]["n_cells_fitted"]) == (4, 3)
+    assert mc.progress_line(seen[0]).startswith(
+        f"{md.DAY[0]}/{md.DAY[1]} fold 2: model 1/1 B0: fit "
+    )
+
+
 # --- Settings ---------------------------------------------------------------------------------
 
 
