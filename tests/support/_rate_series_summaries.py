@@ -247,6 +247,7 @@ def _observed_rates() -> pd.DataFrame:
                     ("rewarded", 2.0),
                     ("unrewarded", 1.0),
                     ("rewarded before the pump", 1.0),
+                    (pr.ALL_VISITS, 1.5),
                 ):
                     for cell, point in enumerate(points):
                         at_risk = 50.0
@@ -342,6 +343,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             [
                 (vr.VALUE, "per_visit_sd", "Q-value"),
                 (vr.UNCERTAINTY, "per_visit_sd", "joint"),
+                ("rew_at_event_times", "per_raw_unit", "joint"),
                 *[(f"well_level_{w}", "per_raw_unit", "joint") for w in range(6)],
             ]
         ),

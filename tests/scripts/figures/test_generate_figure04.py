@@ -71,25 +71,65 @@ def _ax(fig, panel):
 def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     drawn,
 ):
-    """Two rows of four panels and a third of one, panel i, as wide as the
-    rows above; the letters of a row at one height and of a column at one
-    left edge; the saved size within the journal's and as wide as the other
-    figures (6.5 in)."""
+    """Ten panels in the order of the six steps: a, b (two cells), c; d (two
+    cells), e, f; g, h, i; j across the width; the letters of a row at one
+    height and of a column at one left edge; the saved size within the
+    journal's and as wide as the other figures (6.5 in)."""
     letters = {
         t.get_text(): t.get_position() for t in drawn.texts if len(t.get_text()) == 1
     }
-    assert sorted(letters) == list("abcdefghi")
-    for row in ("abcd", "efgh"):
+    assert sorted(letters) == list("abcdefghij")
+    for row in ("abc", "def", "ghi"):
         assert len({letters[k][1] for k in row}) == 1, row
-    assert letters["a"][1] > letters["e"][1] > letters["i"][1]
+    assert letters["a"][1] > letters["d"][1] > letters["g"][1] > letters["j"][1]
     heldout = _ax(drawn, "heldout").get_position()
-    assert heldout.x0 == pytest.approx(_ax(drawn, "no_swr_rates").get_position().x0)
-    assert heldout.x1 == pytest.approx(_ax(drawn, "next_kind").get_position().x1)
-    for column in ("aei", "bf", "cg", "dh"):
+    assert heldout.x0 == pytest.approx(_ax(drawn, "all_rates").get_position().x0)
+    assert heldout.x1 == pytest.approx(_ax(drawn, "reward_events").get_position().x1)
+    for column in ("adgj",):
         assert len({letters[k][0] for k in column}) == 1, column
-    assert letters["a"][0] < letters["b"][0] < letters["c"][0] < letters["d"][0]
+    assert letters["a"][0] < letters["b"][0] < letters["c"][0]
+    # b's cells close, the panels apart
+    no_swr, swr = (_ax(drawn, n).get_position() for n in ("no_swr_rates", "swr_rates"))
+    gap_b = swr.x0 - no_swr.x1
+    gap_ab = no_swr.x0 - _ax(drawn, "all_rates").get_position().x1
+    assert gap_b < gap_ab / 2
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+
+
+def test_panel_a_overlays_the_kinds_over_every_visit(drawn, tables):
+    """a: each kind's stored observed rate over every visit together (state
+    ``all``), a thin line per animal and the mean, the two kinds on one axis,
+    0 to 8 s; d's first cell the same by the time until leaving, 3 s to 0."""
+    summary = tables["observed_rates__over_animals__animal"]
+    for panel, axis, xlim in (
+        ("all_rates", "arrival", (0, 8)),
+        ("leaving_observed", "leaving", (3, 0)),
+    ):
+        ax = _ax(drawn, panel)
+        for kind in ("No SWR", "SWR"):
+            over = summary[
+                (summary["kind"] == kind)
+                & (summary["state"] == "all")
+                & (summary["axis"] == axis)
+                & np.isfinite(summary["estimate"])
+            ].sort_values("cell")
+            line = artist(ax, f"{kind}|all|mean")
+            np.testing.assert_allclose(line.get_ydata(), over["estimate"])
+            assert line.get_color() == COLORS[kind]
+            for animal in ANIMALS:
+                artist(ax, f"{kind}|all|{animal}")
+        assert ax.get_xlim() == xlim and ax.get_ylim()[0] == 0
+
+
+def test_panel_c_draws_the_reward_effect_at_the_events_times(drawn, tables):
+    """c: the joint model's rew_at_event_times, animal fits, as Figure 5's
+    level panels (``draw_values``)."""
+    from tests.support._rate_series_summaries import assert_values
+
+    ax = _ax(drawn, "reward_events")
+    assert_values(ax, tables, "rew_at_event_times", "per_raw_unit", "joint")
+    assert ax.get_yscale() == "log"
 
 
 def test_the_kinds_are_named_above_the_panels_with_their_events(drawn):
@@ -153,11 +193,12 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
     assert min(unrewarded) == min(artist(ax, f"{kind}|rewarded|mean").get_xdata())
     assert not [a for a in ax.lines if "before the pump" in (a.get_gid() or "")]
     assert ax.get_title() == f"{kind} events"
-    assert ax.get_ylabel() == "Events per second"
+    # one y axis for b's two cells, labeled at the first
+    assert ax.get_ylabel() == ("Events per second" if kind == "No SWR" else "")
     assert ax.get_xlabel() == "Time since arrival (s)"
     # linear, 0 to 10 s, each point its cell's middle (the lead, 2026-12-02)
     assert ax.get_xscale() == "linear" and ax.get_yscale() == "linear"
-    assert ax.get_xlim() == (0, 10)
+    assert ax.get_xlim() == (0, 8)
 
 
 def test_the_rate_panels_share_their_y_limits_from_zero(drawn):
@@ -186,7 +227,7 @@ def test_the_clocks_and_the_history_axes_are_linear(drawn):
     past event's end to 1 s (the lead, 2026-12-02: "show me everything
     linear")."""
     leaving = _ax(drawn, "leaving")
-    assert leaving.get_xscale() == "linear" and leaving.get_xlim() == (5, 0)
+    assert leaving.get_xscale() == "linear" and leaving.get_xlim() == (3, 0)
     assert leaving.get_xlabel() == "Time until leaving (s)"
     for panel in ("after_swr", "after_no_swr", "next_kind"):
         ax = _ax(drawn, panel)
@@ -338,9 +379,9 @@ def test_the_heldout_terms_are_declared_once_in_order():
         ("Before leaving", "B4 against B3"),
         ("Clustering, same kind", "B5 against B4"),
         ("Other kind's events", "B6 against B5"),
-        ("Wells", "B7 against B6"),
-        ("Slow changes, group", "B7 with the slow curves against B7"),
         ("Reward history", "Q-history against B7"),
+        ("Slow changes, group", "B7 with the slow curves against B7"),
+        ("Wells", "B7 against B6"),
         ("Value", "Q-value against B7"),
         ("Uncertainty", "joint against joint without Q-uncertainty"),
     )

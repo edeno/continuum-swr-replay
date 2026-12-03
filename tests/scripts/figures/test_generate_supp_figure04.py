@@ -114,7 +114,7 @@ def test_the_reward_panel_draws_the_models_reward_effect_curve(drawn, tables):
     assert ax.get_title() == "Reward on this visit, model\n(rewarded over unrewarded)"
     assert ax.get_xlabel() == "Time since arrival (s)"
     # a linear time axis, 0 to 10 s (the lead, 2026-12-02); the ratio on log
-    assert ax.get_xscale() == "linear" and ax.get_xlim() == (0, 10)
+    assert ax.get_xscale() == "linear" and ax.get_xlim() == (0, 8)
     assert ax.get_yscale() == "log"
 
 
