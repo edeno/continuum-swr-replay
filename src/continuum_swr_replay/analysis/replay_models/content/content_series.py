@@ -170,7 +170,7 @@ rule-change count gives no contribution of its curve (its ``by`` is 0 there).
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import NamedTuple
 
@@ -266,6 +266,8 @@ __all__ = [
     "ContentCohort",
     "ContentModel",
     "ContentSeriesFit",
+    "FittedCohort",
+    "fitted_cohort",
     "build_content_design",
     "reference_arms",
     "refuse_event_level_columns",
@@ -1712,6 +1714,85 @@ def leave_out_not_at_risk(
             "by_reason": by_reason,
         }
     return kept, counts
+
+
+class FittedCohort(NamedTuple):
+    """The rows the content series fits (:func:`fitted_cohort`).
+
+    Attributes
+    ----------
+    cohort : ContentCohort
+        :func:`content_rows` of the tables (its ``counts`` and
+        ``reference_log_duration``).
+    rows : dict of kind to dict of session key to pd.DataFrame
+        Each kind's fitted rows, by session: with the previous event's
+        columns, without the events the rate design does not count.
+    left_out : dict of kind to dict
+        Each kind's counts of those events (:func:`leave_out_not_at_risk`).
+    """
+
+    cohort: ContentCohort
+    rows: dict[str, dict[SessionKey, pd.DataFrame]]
+    left_out: dict[str, dict[str, dict]]
+
+
+def fitted_cohort(
+    event_arm_table: pd.DataFrame,
+    port_experiences: Mapping[SessionKey, pd.DataFrame],
+    visits: pd.DataFrame,
+    not_at_risk: Callable[[SessionKey, str], pd.DataFrame],
+    *,
+    kinds: Sequence[str] = dt.KINDS,
+    reference_log_duration: float | None = None,
+    draw: Callable[[str, dict[SessionKey, pd.DataFrame]], dict] | None = None,
+) -> FittedCohort:
+    """The rows the content series fits, from the tables: the cohort rows
+    (:func:`content_rows`); each kind's rows, drawn by ``draw`` when given
+    (a simulated response); the previous event's columns from both kinds'
+    events of each session (:func:`with_previous_events`, every event of the
+    visits, those left out next included); then, for each kind of
+    ``kinds``, without the events whose start the rate design does not
+    count (:func:`leave_out_not_at_risk`).
+
+    Parameters
+    ----------
+    event_arm_table, port_experiences, visits
+        As :func:`content_rows`.
+    not_at_risk : callable
+        ``(session key, kind) -> the starts the rate design does not count``
+        (``visit_rate.not_at_risk_starts``), for each session of a kind's
+        rows.
+    kinds : sequence of str
+        The kinds whose fitted rows are returned (of ``KINDS``).
+    reference_log_duration : float, optional
+        As :func:`content_rows`.
+    draw : callable, optional
+        ``(kind, that kind's rows by session) -> the rows with the drawn
+        shares``, called for every kind with rows (both kinds: the previous
+        event's columns read both kinds' shares).
+
+    Returns
+    -------
+    FittedCohort
+    """
+    cohort = content_rows(
+        event_arm_table,
+        port_experiences,
+        visits,
+        reference_log_duration=reference_log_duration,
+    )
+    by_kind = {}
+    for kind in dt.KINDS:
+        rows = cohort.kind_rows(kind)
+        by_kind[kind] = draw(kind, rows) if draw is not None and rows else rows
+    # every event is an earlier event of its visit, those left out below too
+    by_kind = with_previous_events(by_kind)
+    fitted, left_out = {}, {}
+    for kind in kinds:
+        fitted[kind], left_out[kind] = leave_out_not_at_risk(
+            by_kind[kind], {key: not_at_risk(key, kind) for key in by_kind[kind]}
+        )
+    return FittedCohort(cohort, fitted, left_out)
 
 
 def _median_log_duration(table: pd.DataFrame) -> float:
