@@ -446,10 +446,13 @@ def draw_reward_shares(
         above = mtransforms.ScaledTranslation(
             0, PAIR_TITLE_PT / 72, fig.dpi_scale_trans
         )
-        fig.text(
+        # on the pair's first cell, so that the title is part of the panel
+        # (the letter sits above it)
+        pair[0].text(
             (left.x0 + right.x1) / 2, left.y1, title,
             transform=fig.transFigure + above, ha="center", va="bottom",
             fontsize=SMALL_SIZE, fontweight="bold", gid=f"{stem}|pair title",
+            clip_on=False,
         )  # fmt: skip
         cells += pair
     # one scale for the six cells, holding every line within the time axis
@@ -711,7 +714,7 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 #: Each row's axes height and the gap between rows (in): five rows fill the
 #: page, the gaps room for a two-line tick label, an x label, a title and c's
 #: pairs' titles.
-AXES_HEIGHT, ROW_GAP = 0.77, 0.75
+AXES_HEIGHT, ROW_GAP = 0.74, 0.72
 #: The gap between the panels of the first row, a and b (a share of a cell's
 #: width): a panel's cells sit close (``rate_series_panels.JOINED_GAP``), the
 #: panels clearly apart, with room for b's y label.
@@ -719,6 +722,12 @@ PANELS_GAP = 0.9
 #: The first row's cells' relative widths: a's three clocks narrower, b's
 #: two level cells wider (three groups each), c's one cell.
 FIRST_ROW_WIDTHS = (0.85, 0.85, 0.85, 1.2, 1.2, 1.15)
+#: The room (in) the pair titles of d take above its cells' titles: added to
+#: the gap above d's row, so the rows look evenly spaced.
+PAIR_TITLES_IN = 0.2
+#: The gap between e's curve and its dots (a share of a cell's width): room
+#: for the dots' tick labels and no more.
+CURVE_DOTS_GAP = 0.32
 #: The gap between c's three pairs (a share of a cell's width).
 PAIRS_GAP = 0.6
 
@@ -739,6 +748,8 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
         column_gaps={0: PANELS_GAP, 1: PAIRS_GAP, 3: PANELS_GAP},
+        row_gaps={0: ROW_GAP + PAIR_TITLES_IN},
+        pair_gaps={("reward_curve", "reward_level"): CURVE_DOTS_GAP},
         cell_widths={0: FIRST_ROW_WIDTHS},
         joined=CLOSE,
     )

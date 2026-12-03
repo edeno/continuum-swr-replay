@@ -154,7 +154,7 @@ def test_the_three_class_titles_are_the_same_in_every_row(drawn):
     for name, klass in (("role_current", "current"), ("role_previous", "previous")):
         title = figure.panel_axes(drawn, name).get_title()
         assert title.replace("\n", " ") == names[klass]
-    texts = {t.get_text().replace("\n", " ") for t in drawn.texts}
+    texts = {t.get_text().replace("\n", " ") for ax in drawn.axes for t in ax.texts}
     assert set(names.values()) <= texts
 
 
@@ -233,7 +233,8 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
             assert not any("band" in (a.get_gid() or "") for a in ax.get_children())
             assert ax.get_xlim() == (0, figure.REWARD_AXIS[0])
             assert ax.get_xscale() == "linear"
-        assert title in [t.get_text() for t in drawn.texts]
+        # the pair titles are on the pair's first cell (part of the panel)
+        assert title in [t.get_text() for ax in drawn.axes for t in ax.texts]
         every += cells
     low, high = every[0].get_ylim()
     assert low == 0 and {ax.get_ylim() for ax in every} == {(low, high)}
