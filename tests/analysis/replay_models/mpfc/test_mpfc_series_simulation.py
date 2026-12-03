@@ -543,6 +543,51 @@ def test_the_true_model_recovers_the_planted_kernel_for_most_cells():
     assert same_sign.mean() >= 0.8
 
 
+def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
+    """One seeded check of the arm weights (plan row M36): on a drawn day of
+    20 cells that all respond to the share on the previous well's arm, on
+    both kinds, with no base and no own history planted, Q-content on the
+    session base holds every planted term. Asserted: the sign at the planted
+    peak of the two ``prev`` kernels for most cells, and the bands of the
+    ``cur`` and ``oth`` kernels (nothing planted) holding zero for most
+    cells. The events of an epoch's first visit have no previous well: they
+    leave the ``prev`` kernels and carry no planted ``prev`` response."""
+    raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
+    assert raw.events["E_swr"]["prev"].isna().any()
+    nuisance = replace(
+        QUIET,
+        median_rate_hz=15.0,
+        rate_log_sd=0.5,
+        share_responding=1.0,
+        weight_median={**QUIET.weight_median, "prev": 6.0},
+    )
+    drawn = sim.draw_response(raw, "previous_arm_only", seed=23, nuisance=nuisance)
+    model = "Q-content on B0"
+    truth = sim.truth_table(drawn.day, drawn.planted, models=[model]).readings
+    assert truth["specified"].all()
+    fit = ms.fit_day(model, ms.prepare_day(drawn.day))
+    assert fit.kept.all()
+    curves = ms.kernel_curves(fit)
+    joined = curves.merge(
+        truth[[mr.CELL, "term", "point", "truth"]].rename(columns={"point": "lag_s"}),
+        on=[mr.CELL, "term", "lag_s"],
+        validate="one_to_one",
+    )
+    assert len(joined) == len(curves)
+    inside = (joined["low"] <= 0) & (0 <= joined["high"])
+    holds_zero = inside.groupby([joined["term"], joined[mr.CELL]]).all()
+    share = holds_zero.groupby(level=0).mean()
+    print("share of cells whose band holds zero:", share.to_dict())
+    for kind in ("E_swr", "E_noswr"):
+        for weight in ("cur", "oth"):
+            assert share[f"k({kind}:{weight})"] >= 0.8
+        prev = joined[joined["term"] == f"k({kind}:prev)"]
+        at_peak = prev.loc[prev["truth"].abs().groupby(prev[mr.CELL]).idxmax()]
+        same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
+        print(kind, "prev: same sign at the planted peak", same_sign.mean())
+        assert same_sign.mean() >= 0.8
+
+
 @pytest.mark.slow
 def test_reading_the_lead_in_removes_the_own_curves_bias_on_short_stops(capsys):
     """Test 6 of M22: 2 epochs of 200 stops of 0.35 s (the real days' median

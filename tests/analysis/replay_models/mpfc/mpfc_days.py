@@ -31,7 +31,9 @@ def day_rows(
     ``visit_s`` seconds of contiguous 2 ms rows (3 s apart), at wells
     ``visit % 6``, every other visit rewarded with its pump 0.4 s after
     arrival. Each visit has ``events_per_visit`` non-local events, alternately
-    SWR and No SWR, and each SWR event's ripple starts ``ripple_lead_s``
+    SWR and No SWR, with the weights ``mpfc_rows.ARM_WEIGHTS``, ``len`` and
+    ``rew`` (an epoch's first visit's events with no previous well, ``prev``
+    NaN), and each SWR event's ripple starts ``ripple_lead_s``
     before it and lasts 80 ms: a constant (20 ms by default), or a pair
     ``(low, high)`` from which each SWR event draws its own lead, uniform, from
     a stream of its own (keyed by ``seed``; the day's other draws do not
@@ -104,6 +106,14 @@ def day_rows(
             lfp.append((key, only, only + 0.05, v, True))
     frame = pd.concat(rows, ignore_index=True)
     ev = pd.DataFrame(events)
+    # the shares on the previous well's arm and the other patches' arms, from
+    # a stream of their own (the day's other draws do not change): the rest
+    # of 1 less ``cur`` split at random over them and the remainder; an event
+    # of an epoch's first visit has no previous well (``prev`` NaN)
+    split = np.random.default_rng([seed, 21]).dirichlet(np.ones(3), len(ev))
+    rest = 1.0 - ev["cur"].to_numpy()
+    ev["prev"] = np.where(ev[sf.UNIT].to_numpy() == 0, np.nan, rest * split[:, 0])
+    ev["oth"] = rest * split[:, 1]
     sets = {
         "E_swr": ev[ev["kind"] == "SWR"].reset_index(drop=True),
         "E_noswr": ev[ev["kind"] == "No SWR"].reset_index(drop=True),

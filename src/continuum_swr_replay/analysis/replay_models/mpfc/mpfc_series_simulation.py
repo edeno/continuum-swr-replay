@@ -250,8 +250,9 @@ class Nuisance:
         s, uniform in 15 to 40 ms): the bump is near zero at +/-250 ms, where
         the kernel is held at zero.
     weight_median : mapping of str to float
-        A weighted response's median size per raw unit of the weight: ``cur``
-        (a share, 0 to 1) 0.8, ``len`` (log duration) 0.5, ``rew`` (0/1) 0.5.
+        A weighted response's median size per raw unit of the weight: ``cur``,
+        ``prev`` and ``oth`` (shares, 0 to 1) 0.8, ``len`` (log duration)
+        0.5, ``rew`` (0/1) 0.5.
     visit_sd : mapping of str to float
         The SD over cells of each base amplitude (log rate ratio): the
         arrival shape 0.3, ``rew`` 0.3, the reward-effect shape 0.2, the
@@ -270,7 +271,13 @@ class Nuisance:
     peak_range_s: tuple[float, float] = (-0.05, 0.10)
     width_range_s: tuple[float, float] = (0.015, 0.04)
     weight_median: Mapping[str, float] = field(
-        default_factory=lambda: {"cur": 0.8, "len": 0.5, "rew": 0.5}
+        default_factory=lambda: {
+            "cur": 0.8,
+            "prev": 0.8,
+            "oth": 0.8,
+            "len": 0.5,
+            "rew": 0.5,
+        }
     )
     visit_sd: Mapping[str, float] = field(
         default_factory=lambda: {
@@ -388,13 +395,15 @@ SCENARIOS: dict[str, Scenario] = {
     "every_effect": Scenario(
         "recovery with every term of the joint model planted: responses to SWR "
         "and No SWR events (drawn apart, so they differ), to LFP-only SWRs, and "
-        "the three weights on both kinds",
+        "the five weights on both kinds",
         "a kernel's band misses the truth for more cells than its level "
         "allows; the kernel difference is not recovered",
         (
             *_both(None),
             PlantedResponse("E_lfp_only"),
             *_both("cur"),
+            *_both("prev"),
+            *_both("oth"),
             *_both("len"),
             *_both("rew"),
         ),
@@ -419,10 +428,19 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "content_only": Scenario(
         "the response changes with the event's share on the current arm alone "
-        "(zero at the mean share): do the length or reward weights take it?",
-        "a length or reward weighted kernel called above its false-positive "
-        "rate, or the content one not recovered",
+        "(zero at the mean share): do the length or reward weights, or the "
+        "shares on the previous well's arm and the other patches' arms, take it?",
+        "a length, reward, previous-arm or other-patches weighted kernel called "
+        "above its false-positive rate, or the content one not recovered",
         _both("cur"),
+    ),
+    "previous_arm_only": Scenario(
+        "the response changes with the event's share on the arm of the previous "
+        "well alone (events with no previous well carry no such response): do "
+        "the current-arm or other-patches weights take it?",
+        "a current-arm or other-patches weighted kernel called above its "
+        "false-positive rate, or the previous-arm one not recovered",
+        _both("prev"),
     ),
     "length_only": Scenario(
         "the response changes with the event's length alone: do the content "

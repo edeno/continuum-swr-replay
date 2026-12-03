@@ -82,6 +82,26 @@ def test_the_table_has_the_plans_models():
     assert set(ms.VARIANTS) == {f"{n} on B0" for n in questions} | {"Q-kinds on B5"}
 
 
+def test_q_content_holds_the_three_arm_weights_on_both_kinds():
+    """Q-content (and so the joint model) carries the shares on the current
+    well's arm, the previous well's arm and the other patches' arms (plan row
+    M36); the joint model without Q-content drops all six kernels."""
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        mpfc_series_comparison as mc,
+    )
+
+    six = tuple(
+        ms.kernel_key(s, w)
+        for w in ("cur", "prev", "oth")
+        for s in ("E_swr", "E_noswr")
+    )
+    assert set(ms.WEIGHTS) >= {"cur", "prev", "oth"}
+    assert set(ms.MODELS["Q-content"].added(ms.MODELS)) == set(six)
+    assert set(six) <= set(ms.MODELS["joint"].terms)
+    without = mc.DROP_ONE["Q-content"]
+    assert set(ms.MODELS["joint"].terms) - set(without.terms) == set(six)
+
+
 @pytest.mark.parametrize("name", list(ms.VARIANTS))
 def test_a_variant_differs_from_its_model_only_in_the_base(name):
     model_name, base = name.split(" on ")
