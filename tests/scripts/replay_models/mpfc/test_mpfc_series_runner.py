@@ -4,6 +4,7 @@ serving the mPFC family, on synthetic recording days with simulated spikes."""
 from __future__ import annotations
 
 import csv
+import dataclasses
 import json
 
 import numpy as np
@@ -12,6 +13,12 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_checks as chk,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_comparison as cmp,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_simulation as sim,
@@ -22,6 +29,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from scripts.replay_models.mpfc import _mpfc_run as mrun
+from scripts.replay_models.mpfc import assess_mpfc_series as assess_script
 from scripts.replay_models.mpfc import fit_mpfc_series as fit_script
 from scripts.replay_models.mpfc import read_mpfc_series as read_script
 from scripts.replay_models.rate import _rate_series_run as rs
@@ -37,6 +45,10 @@ N_CELLS = 4
 #: One question model on the full base (with the own history), a variant,
 #: and the variant's child (its search starts from the variant's fit).
 MODELS = ("Q-kinds", "Q-kinds on B0", "Q-lfp-only on B0")
+#: The held-out models: two the plan fits and one it does not (fitted by the
+#: held-out piece itself).
+HELDOUT_MODELS = ("Q-event on B0", "Q-kinds on B0", "Q-lfp-only on B0")
+HELDOUT = ("--models", *HELDOUT_MODELS)
 
 
 def write_register(path):
@@ -95,7 +107,7 @@ def _setup(monkeypatch, register_path):
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register_path))
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     monkeypatch.setattr(mrun, "_INPUTS", [fake_inputs()])
-    fit_script._PREPARED.clear()
+    mrun._PREPARED.clear()
 
 
 @pytest.fixture
@@ -131,6 +143,8 @@ def run(tmp_path_factory):
         run_dir = _plan(response="simulated:every_effect:3", models=MODELS)
         _run(run_dir, fit_script, "cohort", "fit")
         _run(run_dir, read_script, "read", "summarize")
+        _run(run_dir, assess_script, "heldout", "heldout_summary", extra=HELDOUT)
+        _run(run_dir, assess_script, "checks", "checks_summary")
         yield run_dir
 
 
@@ -188,9 +202,11 @@ def test_the_plan_holds_the_sorted_days_analyzed_epochs(run):
 
 def test_every_piece_of_the_run_is_ok(run):
     plan = rs.read_plan(run)
-    for stage in mrun.STAGES:
+    tag = _heldout_folder(run).name
+    for stage in rs.FAMILIES["mpfc"].stages:
+        folder = f"{stage}__{tag}" if stage.startswith("heldout") else stage
         for piece in rs.pieces(plan, stage):
-            assert _status(run, stage, piece.name)["status"] == "ok", piece.name
+            assert _status(run, folder, piece.name)["status"] == "ok", piece.name
 
 
 def test_the_stored_fit_is_the_fit_of_the_series_called_directly(run, direct):
@@ -483,3 +499,86 @@ def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": True})
     with pytest.raises(SystemExit, match="clean tree"):
         _run(run_dir, fit_script, "cohort", extra=[rs.ALLOW_REAL])
+
+
+def _heldout_folder(run):
+    args = rs.stage_parser("x", ["heldout"])
+    rs.add_heldout_arguments(args)
+    parsed = args.parse_args(["heldout", "--run-dir", str(run), *HELDOUT])
+    return run / "heldout" / rs.heldout_settings(parsed, "mpfc")[2]
+
+
+def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
+    folder = _heldout_folder(run)
+    for (animal, date), fits in direct.items():
+        stored = rs.without_labels(
+            pd.read_parquet(folder / f"{animal}__{date}.parquet")
+        )
+        specs = [s for s in cmp.compared_models() if s.name in HELDOUT_MODELS]
+        full = {
+            "Q-kinds on B0": fits["Q-kinds on B0"],
+            "Q-lfp-only on B0": fits["Q-lfp-only on B0"],
+            "Q-event on B0": ms.fit_day(
+                "Q-event on B0", ms.prepare_day(fits["day"].day)
+            ),
+        }
+        want = cmp.heldout_scores(fits["day"].day, specs, full_fits=full)
+        pd.testing.assert_frame_equal(stored, want, rtol=1e-8)
+        record = json.loads(
+            fit_provenance_path(folder / f"{animal}__{date}.parquet").read_text()
+        )
+        assert record["fitted_here"] == ["Q-event on B0"]
+    scores = rs.without_labels(pd.read_parquet(folder / "summary" / "scores.parquet"))
+    gains = rs.without_labels(pd.read_parquet(folder / "summary" / "gains.parquet"))
+    present = set(HELDOUT_MODELS)
+    comparisons = [c for c in cmp.COMPARISONS if {c.model, c.against} <= present]
+    assert {c.name for c in comparisons} == {
+        "Q-lfp-only on B0 against Q-kinds on B0",
+        "Q-kinds on B0 against Q-event on B0",
+    }
+    want = cmp.heldout_gains(
+        scores.drop(columns=["partial", "animals_planned", "animals_read"]), comparisons
+    )
+    pd.testing.assert_frame_equal(
+        gains.drop(columns=["partial", "animals_planned", "animals_read"]), want
+    )
+    summary = rs.without_labels(
+        pd.read_parquet(folder / "summary" / "gain_summary.parquet")
+    )
+    assert set(summary["comparison"]) == {c.name for c in comparisons}
+
+
+def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
+    plan = rs.read_plan(run)
+    assert [p.name for p in rs.pieces(plan, "checks")] == [
+        "a1__Q-kinds__20200101",
+        "a1__Q-kinds_on_B0__20200101",
+        "a2__Q-kinds__20200102",
+        "a2__Q-kinds_on_B0__20200102",
+    ]
+    fits = direct[("a1", "20200101")]
+    prepared = ms.prepare_day(fits["day"].day)
+    want = chk.day_checks(fits["Q-kinds"], prepared, seed=plan.seed)
+    stored = rs.without_labels(
+        pd.read_parquet(run / "checks" / "a1__Q-kinds__20200101" / "cells.parquet")
+    )
+    pd.testing.assert_frame_equal(stored, want.cells, rtol=1e-8)
+    values = rs.without_labels(
+        pd.read_parquet(run / "checks" / "summary" / "check_values.parquet")
+    ).drop(columns=["partial", "animals_planned", "animals_read"])
+    by_day = rs.without_labels(
+        pd.read_parquet(run / "checks" / "summary" / "check_values__by_day.parquet")
+    ).drop(columns=["partial", "animals_planned", "animals_read"])
+    pd.testing.assert_frame_equal(by_day, mss.cell_values_by_day(values))
+    for name in ("residual_curves__over_animals", "check_values__over_animals"):
+        assert (run / "checks" / "summary" / f"{name}.parquet").exists()
+
+
+def test_a_stored_fit_whose_design_is_built_otherwise_is_refused(run):
+    fit = mio.load_day_fit(mrun.fit_path(run, "a1", "20200101", "Q-kinds"))
+    prepared = ms.prepare_day(
+        pd.read_pickle(mrun.cohort_path(run, "a2", "20200102"))["day"]
+    )
+    other = mio.load_day_fit(mrun.fit_path(run, "a1", "20200101", "Q-kinds on B0"))
+    with pytest.raises(ValueError, match="other columns"):
+        assess_script.with_design(dataclasses.replace(fit, model=other.model), prepared)

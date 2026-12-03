@@ -1,8 +1,8 @@
-"""Not a script: the mPFC series' family in the shared series runner
-(``scripts/replay_models/rate/_rate_series_run.py``), its pieces, where its
-outputs are, and its real inputs; imported by ``fit_mpfc_series.py``,
-``read_mpfc_series.py`` and ``launch_mpfc_series.py``, which register the
-family (:data:`FAMILY`) by importing it.
+"""Not a script: what the mPFC series' family in the shared series runner
+(``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``)
+needs beside its entry: its pieces, where its outputs are, its real inputs and
+the prepared day a worker keeps; imported by the entry (its pieces) and by
+``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
 
 A run of the family is a run folder of the shared runner (the plan, the
 pieces' claims and status, the response, the code state, the manifest). The
@@ -15,7 +15,12 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
   then the table's order, then the day, so that a model's piece is taken after
   its parent's of the same day;
 - ``read``: one day and model;
-- ``summarize``: the run.
+- ``summarize``: the run;
+- ``heldout``: one day (the held-out scores of every compared model);
+- ``heldout_summary``: the run;
+- ``checks``: one day and checked model (the family's ``check_models`` among
+  the plan's models);
+- ``checks_summary``: the run.
 """
 
 from __future__ import annotations
@@ -30,24 +35,12 @@ from pathlib import Path
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_io as mio,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_simulation as sim,
 )
-from continuum_swr_replay.paths import replay_content_dir
 from scripts.replay_models.rate import _rate_series_run as rs
 
 #: The family's name, the plan's ``family``.
 NAME = "mpfc"
-#: Its stages, in order.
-STAGES: tuple[str, ...] = ("cohort", "fit", "read", "summarize")
-
-
-def mpfc_series_root() -> Path:
-    """Where the mPFC series runner writes its run folders, one per run id and
-    response."""
-    return replay_content_dir() / "models_mpfc_series"
 
 
 def all_models() -> dict[str, ms.MpfcModel]:
@@ -90,9 +83,9 @@ def _depth(plan: rs.Plan, model: str) -> int:
 
 def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
     """The pieces of a stage of an mPFC run (module docstring)."""
-    if stage == "summarize":
+    if stage in ("summarize", "heldout_summary", "checks_summary"):
         return [rs.Piece(stage)]
-    if stage == "cohort":
+    if stage in ("cohort", "heldout"):
         return [rs.Piece(stage, a, fit_by=d) for a, d in days(plan)]
     order = list(all_models())
     models = sorted(plan.models, key=order.index)
@@ -101,34 +94,14 @@ def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
         return [
             rs.Piece(stage, a, model=m, fit_by=d) for m in models for a, d in days(plan)
         ]
-    if stage == "read":
+    if stage == "checks":
+        checked = rs.FAMILIES[plan.family].check_models
+        models = [m for m in models if checked is None or m in checked]
+    if stage in ("read", "checks"):
         return [
             rs.Piece(stage, a, model=m, fit_by=d) for a, d in days(plan) for m in models
         ]
     return []
-
-
-#: The family, registered in the shared runner's ``FAMILIES`` on import.
-FAMILY = rs.Family(
-    NAME,
-    STAGES,
-    (),
-    all_models,
-    lambda: sim.SCENARIOS,
-    mpfc_series_root,
-    "mpfc_series",
-    "mpfc_series_simulation.draw_response",
-    "each cell's spikes drawn on the real rows of its day from a planted truth "
-    "(mpfc_series_simulation)",
-    (),
-    kind_models=lambda kind: all_models(),
-    plan_models=all_models,
-    pins_model_terms=True,
-    load_fit=mio.load_day_fit,
-    plan_script="fit_mpfc_series.py",
-    pieces=pieces,
-)
-rs.FAMILIES.setdefault(NAME, FAMILY)
 
 
 # --- Where the outputs are -------------------------------------------------------------
@@ -178,9 +151,28 @@ def provenance(plan: rs.Plan, piece: rs.Piece, output: Path, extra=None) -> None
             "seed": response.seed,
             **dataclasses.asdict(sim.SCENARIOS[response.scenario]),
             "truth": "truth/<animal>__<session_date>{,.cells,.population}.parquet",
-            "drawn_by": FAMILY.drawn_by,
+            "drawn_by": rs.FAMILIES[NAME].drawn_by,
         }
     rs.provenance(plan, piece, output, extra)
+
+
+# --- The prepared day a worker keeps ------------------------------------------------
+
+#: This process's prepared day (one at a time): the cohort file's path and
+#: modification time -> ``mpfc_series.PreparedDay``.
+_PREPARED: dict = {}
+
+
+def prepared_day(path: Path) -> ms.PreparedDay:
+    """The day of a cohort file made ready (``mpfc_series.prepare_day``),
+    kept for the next piece of the same day."""
+    import pandas as pd
+
+    key = (str(path), Path(path).stat().st_mtime_ns)
+    if key not in _PREPARED:
+        _PREPARED.clear()
+        _PREPARED[key] = ms.prepare_day(pd.read_pickle(path)["day"])
+    return _PREPARED[key]
 
 
 # --- A running parent ---------------------------------------------------------------------
@@ -509,11 +501,9 @@ def inputs() -> Inputs:
 
 
 __all__ = [
-    "FAMILY",
     "Inputs",
     "NAME",
     "PARENT_POLL_S",
-    "STAGES",
     "TRUTH_PARTS",
     "all_models",
     "cohort_path",
@@ -522,10 +512,10 @@ __all__ = [
     "fit_path",
     "inputs",
     "load_inputs",
-    "mpfc_series_root",
     "nwb_of",
     "pieces",
     "planned_parent",
+    "prepared_day",
     "provenance",
     "real_day_rows",
     "source_record",

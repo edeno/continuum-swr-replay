@@ -362,7 +362,8 @@ The series runs on the rate series' runner as a third family, `mpfc` ([rate_seri
 to run": the run folder, the response `real` or `simulated:<scenario>:<seed>`, the pieces' status, claims,
 resume and failure rules, `--overwrite`, `--allow-partial`, the code state and the provenance apply as they
 are). The family has no kinds (the two event kinds are terms of one model) and its unit of fit is a recording
-day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id>__response-<response>/`.
+day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id>__response-<response>/`
+(`paths.mpfc_series_root()`); the family's entry is `FAMILIES["mpfc"]` of the shared runner.
 `real` is refused without `--allow-real-response`, at the plan and at every stage, and on a dirty tree.
 
 | Stage | Script | One piece | Writes |
@@ -372,6 +373,10 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); the search starts from the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain); the provenance records the parent and the search's start |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells`, `penalties`, `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`; `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
+| `heldout` | `assess_mpfc_series.py` | a day | `heldout/<settings>/<piece>.parquet`: `mpfc_series_comparison.heldout_scores` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5), `--block-visits` (5), `--penalties` `held` (default) or `reml`; each full-day fit is the run's stored fit when the plan fits the model, else fitted here (`fitted_here` in the provenance); the folds' rotation starts at 0 on every day |
+| `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores`, `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike) |
+| `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
+| `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |
 
 The pieces. The fit pieces are ordered by the model's depth in the plan's parent chain, then the table's
 order, then the day, so that the workers of a stage take a model's pieces after its parent's; a fit piece
@@ -398,6 +403,10 @@ taskset -c 0-3 env JAX_PLATFORMS=cpu OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 OPENBLA
     python $M/fit_mpfc_series.py fit --run-dir $R --device cpu
 python $M/read_mpfc_series.py read --run-dir $R
 python $M/read_mpfc_series.py summarize --run-dir $R
+python $M/assess_mpfc_series.py heldout --run-dir $R --models "Q-kinds on B0" "Q-event on B0"
+python $M/assess_mpfc_series.py heldout_summary --run-dir $R --models "Q-kinds on B0" "Q-event on B0"
+python $M/assess_mpfc_series.py checks --run-dir $R
+python $M/assess_mpfc_series.py checks_summary --run-dir $R
 ```
 
 On GPUs, with the shared launcher (it prints what it will run; `--go` starts it in tmux):
@@ -407,7 +416,7 @@ python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages co
     --workers 2 --cores-per-worker 4 --go
 python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages fit --gpus 2 3 --go
 python scripts/replay_models/rate/launch_rate_series.py --run-dir $R --stages read summarize \
-    --workers 4 --cores-per-worker 4 --go
+    heldout heldout_summary checks checks_summary --workers 4 --cores-per-worker 4 --go
 ```
 
 What is stored. A fit file is the `DayFit` whole but its shared design matrix (rows times shared columns),

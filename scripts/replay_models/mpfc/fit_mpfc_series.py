@@ -124,7 +124,7 @@ def plan_parser() -> argparse.ArgumentParser:
         "--response",
         type=partial(rs.Response.parse, scenarios=sim.SCENARIOS),
         required=True,
-        help=f"'simulated:<scenario>:<seed>' ({mrun.FAMILY.response_help}; a "
+        help=f"'simulated:<scenario>:<seed>' ({rs.FAMILIES[mrun.NAME].response_help}; a "
         f"scenario of {list(sim.SCENARIOS)}) or 'real'.",
     )
     parser.add_argument(rs.ALLOW_REAL, action="store_true")
@@ -273,7 +273,9 @@ def make_plan(argv: Sequence[str]) -> Path:
     )
     run_dir = rs.run_folder(args.run_id, args.response, args.output_root, FAMILY)
     rs.write_plan(run_dir, plan)
-    n_pieces = {stage: len(rs.pieces(plan, stage)) for stage in mrun.STAGES}
+    n_pieces = {
+        stage: len(rs.pieces(plan, stage)) for stage in rs.FAMILIES[FAMILY].stages
+    }
     print(
         f"run folder: {run_dir}\ndays: {len(mrun.days(plan))} "
         f"({sum(len(k) for k in plan.sessions.values())} epochs; left out of these "
@@ -364,20 +366,6 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
 
 # --- The fit -------------------------------------------------------------------------------
 
-#: This process's prepared day (one at a time): the cohort file's path and
-#: modification time -> ``mpfc_series.PreparedDay``.
-_PREPARED: dict = {}
-
-
-def prepared_day(path: Path) -> ms.PreparedDay:
-    """The day of a cohort file made ready (``mpfc_series.prepare_day``),
-    kept for the next model of the same day."""
-    key = (str(path), Path(path).stat().st_mtime_ns)
-    if key not in _PREPARED:
-        _PREPARED.clear()
-        _PREPARED[key] = ms.prepare_day(pd.read_pickle(path)["day"])
-    return _PREPARED[key]
-
 
 def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     """One day's and model's fit over the day's cells (module docstring)."""
@@ -395,7 +383,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
             run_dir, source, parent_path, started=datetime.now(UTC).isoformat()
         )
         parent = mio.load_day_fit(parent_path)
-    prepared = prepared_day(cohort)
+    prepared = mrun.prepared_day(cohort)
     clock = time.perf_counter()
     fit = ms.fit_day(piece.model, prepared, parent=parent)
     seconds = time.perf_counter() - clock
