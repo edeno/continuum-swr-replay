@@ -756,6 +756,16 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
     readings = run_dir / "readings"
     smooth = readings / "chimi__no_swr__joint_value-smooth__animal"
     assert (smooth / "value_curves.parquet").exists()
+    # the current arm's level plus each clock's curve, read and summarized
+    assert (
+        readings / "chimi__no_swr__joint__day" / "current_arm_clock_curves.parquet"
+    ).exists()
+    summaries = run_dir / "summaries"
+    for name in (
+        "current_arm_clock_curves__over_animals__animal",
+        "current_arm_clock_curves__spread_over_days",
+    ):
+        assert (summaries / f"{name}.parquet").exists(), name
     evidence = pd.read_parquet(
         readings / "chimi__no_swr__joint_evidence__animal" / "values.parquet"
     )

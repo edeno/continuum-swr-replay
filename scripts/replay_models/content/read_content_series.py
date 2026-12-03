@@ -14,6 +14,8 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``REWARD_AT_EVENT_TIMES``, read from the cohort rows),
   ``day_levels`` (each day's copy of the role levels, for a model with them),
   and each curve table the model has: ``clock_curves``,
+  ``current_arm_clock_curves`` (the current role's level plus each clock's
+  curve, ``content_series_statistics.current_arm_clock_curves``),
   ``reward_effect_curves`` (``rew:cur`` plus the reward-effect curve, from
   C4 on), ``drift_curves``,
   ``lag_curves``, ``familiarity_curves``, ``recency_curves``, ``value_curves``,
@@ -109,6 +111,12 @@ RATES_FIT_BY = "animal"
 #: function of the fit that makes it).
 CURVE_TABLES = {
     "clock_curves": ((cs.ARRIVAL_KEY, cs.LEAVING_KEY), css.clock_curves),
+    # the current arm's level plus each clock's curve (every model with a
+    # clock curve has the role level)
+    css.CURRENT_ARM_CLOCK_CURVES: (
+        (cs.ARRIVAL_KEY, cs.LEAVING_KEY),
+        css.current_arm_clock_curves,
+    ),
     "reward_effect_curves": ((cs.REWARD_EFFECT_KEY,), css.reward_effect_curves),
     "drift_curves": ((cs.DRIFT_KEY,), css.drift_curves),
     "lag_curves": ((cs.HISTORY_KEY,), css.lag_curves),
