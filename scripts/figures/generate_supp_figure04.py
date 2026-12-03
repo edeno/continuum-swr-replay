@@ -84,8 +84,7 @@ The summary panels follow:
         ``joint:evidence``), in nats per held-out event, No SWR then SWR, a
         dot per animal and the mean over the animals with its interval, on
         Figure 4j's axis and from its held-out stage
-        (``generate_figure04.heldout_tables``,
-        ``rate_series_panels.draw_term_gains``); a variant the stage did not
+        (``rate_series_panels.heldout_tables``, ``draw_term_gains``); a variant the stage did not
         score (a run made before 2026-12-03) keeps its place and label with
         nothing drawn.
 
@@ -161,6 +160,11 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
     BY_ANIMAL,
+    GAIN_LIMITS,
+    GAIN_LINEAR,
+    GAIN_TICKS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
     JOINT,
     KINDS,
     LEFT,
@@ -178,6 +182,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     events_by_kind,
     figure_record,
     grid_figure,
+    heldout_tables,
     letter_panels,
     mark_support,
     over_animals,
@@ -191,15 +196,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     visit_time_axis,
 )
 from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
-from scripts.figures.generate_figure04 import (  # noqa: E402
-    GAIN_LIMITS,
-    GAIN_LINEAR,
-    GAIN_TICKS,
-    HELDOUT_GAINS,
-    HELDOUT_SUMMARY,
-    heldout_dir,
-    heldout_tables,
-)
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -258,6 +254,13 @@ DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
 SUMMARY_AXES_HEIGHT = 1.05
 
 
+def heldout_dir() -> Path:
+    """Figure 4j's held-out stage (:data:`paths.RATE_SERIES_HELDOUT`), whose
+    gains of the variants panel i draws."""
+    run, settings = paths.RATE_SERIES_HELDOUT
+    return paths.rate_series_root() / run / "heldout" / settings
+
+
 def read_inputs(
     run_dir: Path | None = None, heldout: Path | None = None
 ) -> dict[str, pd.DataFrame]:
@@ -266,7 +269,7 @@ def read_inputs(
     the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
     made before 2026-12-03 has not), and panel i's gains of
     ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
-    default Figure 4j's, ``generate_figure04.heldout_dir``), whose run must
+    default Figure 4j's, :func:`heldout_dir`), whose run must
     have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
         run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
@@ -420,11 +423,7 @@ def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
             ha="right",
         )
         ax.set_xlim(-0.5, len(VALUE_GROUPS) - 0.4)
-        ax.text(
-            0.5, 0.5, f"Not in this run\n(no {UNCERTAINTY_MODEL} fit)",
-            transform=ax.transAxes, ha="center", va="center", fontsize=SMALL_SIZE,
-            color=REFERENCE_COLOR, gid="not in this run",
-        )  # fmt: skip
+        not_in_run(ax, f"no {UNCERTAINTY_MODEL} fit")
     two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
     set_title(ax, "Uncertainty\n(joint model with it)")
@@ -450,6 +449,21 @@ def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Wells")
 
 
+def not_in_run(ax: Axes, what: str) -> None:
+    """The note of a panel whose model the run does not hold, above its
+    reference line (``gid`` ``"not in this run"``)."""
+    ax.text(
+        0.5, 0.8, f"Not in this run\n({what})", transform=ax.transAxes,
+        ha="center", va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        gid="not in this run",
+    )  # fmt: skip
+
+
+#: The rotation of panel i's term labels (deg), as the value panels' groups:
+#: three labels side by side do not fit the cell's width.
+TERM_ROTATION = 30
+
+
 def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel i: each variant's held-out gain against ``joint``
     (``SUPPLEMENT_HELDOUT_TERMS``), No SWR then SWR, a dot per animal and
@@ -465,6 +479,9 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
         sorted(planned.split(",")),
         linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
     )  # fmt: skip
+    plt.setp(ax.get_xticklabels(), rotation=TERM_ROTATION, ha="right")
+    if not stored:
+        not_in_run(ax, "no variant scored")
     ax.set_ylabel("Held-out gain\n(nats per event)")
     set_title(ax, "Variants against\nthe joint model")
 

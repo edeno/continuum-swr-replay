@@ -113,9 +113,6 @@ from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
-from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rsc,
-)
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
@@ -141,6 +138,11 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
     BY_ANIMAL,
+    GAIN_LIMITS,
+    GAIN_LINEAR,
+    GAIN_TICKS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
     JOINT,
     KIND_MODEL,
     KINDS,
@@ -157,6 +159,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     events_by_kind,
     figure_record,
     grid_figure,
+    heldout_tables,
     letter_panels,
     name_kinds,
     over_animals,
@@ -228,72 +231,11 @@ HISTORY_END_S = 0.5
 HISTORY_RATIO = (0.3, 9, [0.5, 1, 2, 4, 8])
 
 
-#: The tables of panel j that :func:`heldout_tables` adds.
-HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
-
-
 def heldout_dir() -> Path:
     """The pinned held-out stage's settings folder
     (:data:`paths.RATE_SERIES_HELDOUT`)."""
     run, settings = paths.RATE_SERIES_HELDOUT
     return paths.rate_series_root() / run / "heldout" / settings
-
-
-def heldout_tables(
-    scores: pd.DataFrame,
-    n_draws: int,
-    seed: int,
-    terms: Sequence[tuple[str, str]] | None = None,
-) -> dict[str, pd.DataFrame]:
-    """The gains of the comparisons of ``terms`` (by default
-    :data:`HELDOUT_TERMS`) whose two models the scores hold, in each animal
-    unit (``rate_series_comparison.heldout_gains``) and over the animals
-    (``gain_summary``). A comparison of a model the run did not score (a
-    variant of the joint model in a run made before 2026-12-03) has no row:
-    panel j refuses its term, the supplement's held-out panel draws it
-    empty.
-
-    Parameters
-    ----------
-    scores : pd.DataFrame
-        The held-out scores (``rate_series_panels.read_heldout_scores``); the
-        day units are left out.
-    n_draws, seed : int
-        The held-out run's (``run.json``), for ``gain_summary``.
-    terms : sequence of (str, str), optional
-        Each term's label and comparison.
-
-    Returns
-    -------
-    dict[str, pd.DataFrame]
-        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY` (with no row when
-        no comparison's models are scored).
-
-    Raises
-    ------
-    ValueError
-        If a term's comparison is not one of the series'.
-    """
-    terms = HELDOUT_TERMS if terms is None else terms
-    declared = {c.name: c for c in rsc.COMPARISONS}
-    unknown = [name for _, name in terms if name not in declared]
-    if unknown:
-        raise ValueError(
-            f"The figure names comparisons the series does not have: {unknown}"
-        )
-    animal = scores[scores["fit_by"] == BY_ANIMAL]
-    scored = set(animal["model"])
-    comparisons = [
-        declared[name]
-        for _, name in terms
-        if {declared[name].model, declared[name].against} <= scored
-    ]
-    if not comparisons:
-        empty = pd.DataFrame(columns=["comparison", "fit_by", "kind"])
-        return {HELDOUT_GAINS: empty, HELDOUT_SUMMARY: empty}
-    gains = rsc.heldout_gains(animal, comparisons)
-    summary = rsc.gain_summary(gains, n_draws=n_draws, seed=seed)
-    return {HELDOUT_GAINS: gains, HELDOUT_SUMMARY: summary}
 
 
 def read_inputs(
@@ -318,7 +260,7 @@ def read_inputs(
     check_same_fits(run_dir, heldout_run)
     plan = json.loads((heldout_run / "run.json").read_text())
     scores = read_heldout_scores(heldout)
-    return tables | heldout_tables(scores, plan["n_draws"], plan["seed"])
+    return tables | heldout_tables(scores, plan["n_draws"], plan["seed"], HELDOUT_TERMS)
 
 
 #: The reward states panels a and b draw and their line styles: rewarded
@@ -588,12 +530,6 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     ratio_axis(ax, *HISTORY_RATIO, NEXT_KIND_LABEL)
     set_title(ax, "Kind of the next event")
     name_kinds(ax, {past: f"After {past}" for past in KIND_ORDER}, 0.42, 0.98)
-
-
-#: Panel j's y axis: the symmetric log axis' linear part (nats per event),
-#: its limits and its ticks.
-GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
-GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
 
 
 def _heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:

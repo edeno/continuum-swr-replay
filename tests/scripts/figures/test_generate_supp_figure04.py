@@ -24,7 +24,6 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
 )
-from scripts.figures import generate_figure04  # noqa: E402
 from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
 from tests.support._covariate_rows import session_behavior, session_rows  # noqa: E402
 from tests.support._covariate_rows import stretch as made_up_stretch  # noqa: E402
@@ -49,7 +48,7 @@ VARIANTS = figure.SUPPLEMENT_HELDOUT_TERMS
 
 
 def _variant_gains(scores):
-    return generate_figure04.heldout_tables(scores, 0, 0, VARIANTS)
+    return figure.heldout_tables(scores, 0, 0, VARIANTS)
 
 
 def _without_variants(scores):
@@ -248,7 +247,7 @@ def test_the_heldout_panel_draws_each_variant_against_joint(drawn, tables):
                 (row.estimate, row.low, row.high)
             )
     assert ax.get_yscale() == "symlog"
-    assert list(ax.get_yticks()) == list(generate_figure04.GAIN_TICKS)
+    assert list(ax.get_yticks()) == list(figure.GAIN_TICKS)
 
 
 def test_a_run_without_the_variants_draws_their_places_empty(
@@ -268,6 +267,9 @@ def test_a_run_without_the_variants_draws_their_places_empty(
         i = figure.panel_axes(fig, "heldout")
         assert _held_out_labels(i) == [label for label, _ in VARIANTS]
         assert not i.collections
+        assert [t.get_text() for t in i.texts if t.get_gid() == "not in this run"] == [
+            "Not in this run\n(no variant scored)"
+        ]
     finally:
         plt.close(fig)
 

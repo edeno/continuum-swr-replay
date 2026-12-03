@@ -46,7 +46,9 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 
 @pytest.fixture(scope="module")
 def tables():
-    return summary_tables() | figure.heldout_tables(heldout_scores(), 0, 0)
+    return summary_tables() | figure.heldout_tables(
+        heldout_scores(), 0, 0, figure.HELDOUT_TERMS
+    )
 
 
 @pytest.fixture(scope="module")
@@ -514,10 +516,9 @@ def test_the_heldout_panel_refuses(tables, change, match):
         _drawn_heldout({**tables, **change(tables)})
 
 
-def test_a_term_whose_comparison_the_series_does_not_have_is_refused(monkeypatch):
-    monkeypatch.setattr(figure, "HELDOUT_TERMS", (("Made up", "B9 against B1"),))
+def test_a_term_whose_comparison_the_series_does_not_have_is_refused():
     with pytest.raises(ValueError, match="B9 against B1"):
-        figure.heldout_tables(heldout_scores(), 0, 0)
+        figure.heldout_tables(heldout_scores(), 0, 0, (("Made up", "B9 against B1"),))
 
 
 def test_the_heldout_tables_are_the_animal_units_gains_of_the_comparisons():
@@ -525,7 +526,7 @@ def test_the_heldout_tables_are_the_animal_units_gains_of_the_comparisons():
     only (no day fit), from the scores by ``heldout_gains`` and
     ``gain_summary``; the fixture's gain is ``0.01 d (i + 1) (k + 1)`` per
     fold of 10 events, ``d`` the comparison's number of own terms."""
-    held = figure.heldout_tables(heldout_scores(), 0, 0)
+    held = figure.heldout_tables(heldout_scores(), 0, 0, figure.HELDOUT_TERMS)
     gains = held["heldout_gains"]
     assert set(gains["fit_by"]) == {"animal"}
     assert list(gains["comparison"].unique()) == [c for _, c in figure.HELDOUT_TERMS]

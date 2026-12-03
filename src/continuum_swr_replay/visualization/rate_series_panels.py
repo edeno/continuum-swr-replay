@@ -51,6 +51,9 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_comparison as rsc,
+)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
 )
@@ -77,6 +80,11 @@ from continuum_swr_replay.visualization.publication_style import (
 
 __all__ = [
     "BY_ANIMAL",
+    "GAIN_LIMITS",
+    "GAIN_LINEAR",
+    "GAIN_TICKS",
+    "HELDOUT_GAINS",
+    "HELDOUT_SUMMARY",
     "JOINT",
     "KIND_MODEL",
     "KINDS",
@@ -94,6 +102,7 @@ __all__ = [
     "events_by_kind",
     "figure_record",
     "grid_figure",
+    "heldout_tables",
     "letter_panels",
     "linear_axis",
     "summaries_record",
@@ -1267,6 +1276,71 @@ def draw_wells(
 #: readings takes ``READING_STEP`` more per kind, its second reading that far
 #: right of its first.
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
+#: The tables of the held-out gains (:func:`heldout_tables`).
+HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
+#: The rate series' held-out axis (Figure 4j, S4i): the symmetric log axis'
+#: linear part (nats per event), its limits and its ticks.
+GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
+GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
+
+
+def heldout_tables(
+    scores: pd.DataFrame,
+    n_draws: int,
+    seed: int,
+    terms: Sequence[tuple[str, str]],
+) -> dict[str, pd.DataFrame]:
+    """The gains of the comparisons of ``terms`` whose two models the scores
+    hold, in each animal
+    unit (``rate_series_comparison.heldout_gains``) and over the animals
+    (``gain_summary``). A comparison of a model the run did not score (a
+    variant of the joint model in a run made before 2026-12-03) has no row:
+    panel j refuses its term, the supplement's held-out panel draws it
+    empty.
+
+    Parameters
+    ----------
+    scores : pd.DataFrame
+        The held-out scores (``rate_series_panels.read_heldout_scores``); the
+        day units are left out.
+    n_draws, seed : int
+        The held-out run's (``run.json``), for ``gain_summary``.
+    terms : sequence of (str, str)
+        Each term's label and comparison (``rate_series_comparison``'s
+        ``HELDOUT_TERMS``, Figure 4j's; ``SUPPLEMENT_HELDOUT_TERMS``, S4i's).
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY` (with no row when
+        no comparison's models are scored).
+
+    Raises
+    ------
+    ValueError
+        If a term's comparison is not one of the series'.
+    """
+    declared = {c.name: c for c in rsc.COMPARISONS}
+    unknown = [name for _, name in terms if name not in declared]
+    if unknown:
+        raise ValueError(
+            f"The figure names comparisons the series does not have: {unknown}"
+        )
+    animal = scores[scores["fit_by"] == BY_ANIMAL]
+    scored = set(animal["model"])
+    comparisons = [
+        declared[name]
+        for _, name in terms
+        if {declared[name].model, declared[name].against} <= scored
+    ]
+    if not comparisons:
+        empty = pd.DataFrame(columns=["comparison", "fit_by", "kind"])
+        return {HELDOUT_GAINS: empty, HELDOUT_SUMMARY: empty}
+    gains = rsc.heldout_gains(animal, comparisons)
+    summary = rsc.gain_summary(gains, n_draws=n_draws, seed=seed)
+    return {HELDOUT_GAINS: gains, HELDOUT_SUMMARY: summary}
+
+
 #: The room added after a group of terms (``draw_term_gains``' ``group_ends``).
 GROUP_GAP = 1.0
 
