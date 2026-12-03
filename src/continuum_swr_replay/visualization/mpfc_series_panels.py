@@ -40,7 +40,9 @@ __all__ = [
     "draw_kernels",
     "draw_lag_rates",
     "draw_peak_scatter",
+    "draw_peak_times",
     "draw_population",
+    "times_formatter",
     "draw_raster",
     "image_norm",
     "lag_axis",
@@ -122,30 +124,54 @@ def draw_raster(ax: Axes, rasters: Mapping[str, EventRaster]) -> None:
     ax.tick_params(labelbottom=False)
 
 
-def draw_lag_rates(ax: Axes, rates: Mapping[str, pd.DataFrame]) -> None:
-    """The observed firing rate at each 10 ms lag cell (dots) and the model's
-    expected rate there (a line), both kinds on the same axes.
+def draw_lag_rates(
+    ax: Axes,
+    observed: Mapping[str, pd.DataFrame],
+    fitted: Mapping[str, pd.DataFrame],
+) -> None:
+    """The cell's observed firing rate around each kind's events as a
+    histogram (translucent filled steps, both kinds on the same axes, so
+    that each reads through the other) and the model's smooth rate on top (a
+    line per kind, the kernel's band carried onto it, light); the y axis
+    from 0.
 
     Parameters
     ----------
     ax : Axes
-    rates : Mapping[str, pd.DataFrame]
-        By kind: ``event_rasters.lag_rates`` (``point`` in s,
-        ``observed_hz``, ``expected_hz``).
+    observed : Mapping[str, pd.DataFrame]
+        By kind: ``event_rasters.joined_lag_rates`` (``lo``, ``hi`` in s,
+        ``observed_hz``), contiguous bins.
+    fitted : Mapping[str, pd.DataFrame]
+        By kind: ``event_rasters.fitted_lag_rate`` (``point`` in s,
+        ``fitted_hz``, ``low_hz``, ``high_hz``).
     """
     for kind, color in KINDS.items():
-        table = rates[kind]
-        x = 1e3 * table["point"].to_numpy(dtype=float)
-        ax.plot(
-            x, table["observed_hz"], ls="none", marker="o", ms=1.4, mew=0,
-            color=color, alpha=0.8, gid=f"{kind}|observed",
+        bins = observed[kind]
+        edges = 1e3 * np.append(bins["lo"].to_numpy(float), bins["hi"].iloc[-1])
+        values = np.nan_to_num(bins["observed_hz"].to_numpy(float))
+        ax.stairs(
+            values, edges, fill=True, color=color, alpha=0.25, lw=0,
+            gid=f"{kind}|observed",
         )  # fmt: skip
-        ax.plot(x, table["expected_hz"], color=color, lw=0.8, gid=f"{kind}|expected")
+        ax.stairs(values, edges, color=color, lw=0.4, alpha=0.7, gid=f"{kind}|bins")
+    for kind, color in KINDS.items():
+        table = fitted[kind]
+        x = 1e3 * table["point"].to_numpy(dtype=float)
+        ax.fill_between(
+            x, table["low_hz"], table["high_hz"], color=color, alpha=0.12, lw=0,
+            gid=f"{kind}|band",
+        )  # fmt: skip
+        ax.plot(x, table["fitted_hz"], color=color, lw=1.0, gid=f"{kind}|fitted")
     lag_axis(ax, label=False)
     ax.tick_params(labelbottom=False)
-    low, high = ax.get_ylim()
-    ax.set_ylim(max(0.0, low), high)
+    ax.set_ylim(0, None)
     ax.yaxis.set_major_locator(mticker.MaxNLocator(3))
+
+
+def times_formatter() -> mticker.FuncFormatter:
+    """Tick labels of a rate change that carry their unit: ``0.5×``, ``1×``,
+    ``2×`` (2× is twice the baseline)."""
+    return mticker.FuncFormatter(lambda v, _: f"{v:g}×")
 
 
 def draw_kernels(ax: Axes, curves: Mapping[str, pd.DataFrame]) -> None:
@@ -174,7 +200,7 @@ def draw_kernels(ax: Axes, curves: Mapping[str, pd.DataFrame]) -> None:
     reach = max(np.log(high), -np.log(low), np.log(1.5))
     ax.set_ylim(np.exp(-reach), np.exp(reach))
     ax.yaxis.set_major_locator(mticker.LogLocator(base=2, numticks=4))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.yaxis.set_major_formatter(times_formatter())
     ax.yaxis.set_minor_locator(mticker.NullLocator())
     lag_axis(ax, label=False)
 
@@ -210,10 +236,13 @@ def draw_kernel_image(
     return image
 
 
-def draw_peak_scatter(ax: Axes, swr: np.ndarray, no_swr: np.ndarray) -> None:
+def draw_peak_scatter(
+    ax: Axes, swr: np.ndarray, no_swr: np.ndarray, note: str = ""
+) -> None:
     """Each cell's peak log rate change for SWR events against No SWR
     events, as rate changes on log axes (a point per cell, small and
-    translucent), with the identity line and the lines at 1."""
+    translucent), with the identity line and the lines at 1; ``note``
+    written inside the axes at the top left."""
     x, y = np.exp(no_swr), np.exp(swr)
     ax.scatter(x, y, s=1.5, lw=0, color="0.2", alpha=0.35, rasterized=True, gid="cells")
     ax.set_xscale("log")
@@ -229,12 +258,18 @@ def draw_peak_scatter(ax: Axes, swr: np.ndarray, no_swr: np.ndarray) -> None:
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.4, zorder=0)
     ax.axvline(1, color=REFERENCE_COLOR, lw=0.4, zorder=0)
     for axis in (ax.xaxis, ax.yaxis):
-        axis.set_major_locator(mticker.FixedLocator([0.1, 0.3, 1, 3, 10]))
-        axis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+        axis.set_major_locator(mticker.FixedLocator([0.3, 1, 3]))
+        axis.set_major_formatter(times_formatter())
         axis.set_minor_locator(mticker.NullLocator())
-    ax.set_xlabel("Peak rate change,\nNo SWR events (×)")
-    ax.set_ylabel("Peak rate change,\nSWR events (×)")
+    ax.set_xlabel("Largest change in firing rate\naround No SWR events")
+    ax.set_ylabel("Largest change in firing rate\naround SWR events")
     ax.set_aspect("equal", adjustable="box", anchor="E")
+    if note:
+        ax.text(
+            0.03, 0.97, note, transform=ax.transAxes, ha="left", va="top",
+            fontsize=SMALL_SIZE, gid="note",
+            bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1},
+        )  # fmt: skip
 
 
 def draw_animal_shares(
@@ -318,3 +353,50 @@ def draw_population(
                 ls="--", alpha=0.8, gid=f"{kind}|noise floor",
             )  # fmt: skip
     lag_axis(ax)
+
+
+def draw_peak_times(
+    ax: Axes, hist: pd.DataFrame, medians: pd.DataFrame, terms: Mapping[str, str]
+) -> None:
+    """The responding cells' peak times: each kind's histogram (the mean of
+    the animals' shares, ``mpfc_series_statistics.peak_time_histogram``) as
+    translucent filled steps on the same axes, and above it a strip with a
+    dot per animal at its median peak time and a bar at the mean of the
+    animals' medians, one line per kind.
+
+    Parameters
+    ----------
+    ax : Axes
+    hist, medians : pd.DataFrame
+        ``peak_time_histogram``'s two tables.
+    terms : Mapping[str, str]
+        Kind -> term.
+    """
+    top = 0.0
+    for kind, term in terms.items():
+        rows = hist[hist["term"] == term].sort_values("lo")
+        edges = 1e3 * np.append(rows["lo"].to_numpy(float), rows["hi"].iloc[-1])
+        values = rows["share"].to_numpy(float)
+        top = max(top, float(np.nanmax(values)))
+        ax.stairs(
+            values, edges, fill=True, color=KINDS[kind], alpha=0.3, lw=0,
+            gid=f"{kind}|peak times",
+        )  # fmt: skip
+        ax.stairs(values, edges, color=KINDS[kind], lw=0.6, gid=f"{kind}|outline")
+    strip = {kind: top * (1.12 + 0.1 * k) for k, kind in enumerate(terms)}
+    for kind, term in terms.items():
+        mine = medians[medians["term"] == term]
+        y = strip[kind]
+        ax.scatter(
+            1e3 * mine["median_peak_lag_s"], np.full(len(mine), y), s=5, lw=0,
+            color=KINDS[kind], zorder=3, gid=f"{kind}|animal medians",
+        )  # fmt: skip
+        if len(mine):
+            ax.plot(
+                [1e3 * mine["mean_over_animals"].iloc[0]] * 2,
+                [y - 0.035 * top, y + 0.035 * top], color="black", lw=1.0,
+                gid=f"{kind}|mean of medians",
+            )  # fmt: skip
+    ax.set_ylim(0, top * 1.4)
+    lag_axis(ax)
+    ax.set_xlabel("Time of the largest change\nfrom event start (ms)")

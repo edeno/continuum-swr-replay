@@ -13,19 +13,32 @@ events), and calls the analysis functions of ``analysis/replay_models/mpfc``
 (``event_rasters``, ``example_cells``, ``mpfc_series_statistics``) on them;
 the drawing is ``visualization/mpfc_series_panels``. The two kinds in their
 colors (``palettes.COLORS``: "SWR", "No SWR"), named once above the panels
-with each kind's events over the days.
+with each kind's events: over all the run's days, the events of the set that
+reach a kept row of the day (the rows ``mpfc_series.prepare_day`` keeps;
+``event_rasters.events_reaching_by_epoch``), counted when the cohort files
+are read. A rate change is drawn as the firing rate relative to the
+baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
 
     a — example cells (the lead's request), one column each, on one time
         axis (-250 to +250 ms from the event's start, the kernel's window):
         a raster (one row per event, the No SWR events in one block and the
         SWR events in another, each in time order, a spike a tick in the
-        kind's color; a lag with no row of the cell's fit gray: no data);
-        the observed firing rate at each 10 ms lag cell (dots) with the
-        model's expected rate there (line; the checks' observed and expected
-        spikes over seconds, model ``Q-kinds``; a row is in the lag cell of
-        its nearest event of the set); the fitted kernel of each kind as a
-        rate change with its simultaneous band (``Q-kinds``). Every event is
-        drawn (no subsampling); the counts are in each column's title.
+        kind's color; a lag with no row of the cell's fit gray: no data;
+        each block's number of events beside it); the cell's observed firing
+        rate around each kind's events as a histogram of 20 ms bins (two of
+        the checks' 10 ms lag cells joined, ``event_rasters.joined_lag_rates``;
+        their observed spikes over their seconds; a row is in the lag cell of
+        its nearest event of the set; the outer cells are 15 ms, so the last
+        bin is one 15 ms cell) under the model's smooth firing
+        rate around each kind's events (``event_rasters.fitted_lag_rate``: a
+        baseline times the kernel's rate change, the baseline the level that
+        reproduces the ``Q-kinds`` checks' expected spikes over the lag
+        cells; the own history and the other terms are averaged into it),
+        with the kernel's band carried onto it; the fitted kernel of each
+        kind as the firing rate relative to baseline with its simultaneous
+        band (``Q-kinds``). Every event is drawn (no subsampling). No titles:
+        the cells' identities are in the examples table and the provenance.
+        The rows are :data:`EXAMPLE_ROWS`; any one can be left out.
     b — every cell's kernel as a rate change, SWR and No SWR images on one
         diverging scale centered at 1 (its ends hold the values beyond), the
         cells in ONE order for both images: by the sign, then the lag of the
@@ -34,7 +47,9 @@ with each kind's events over the days.
         SWR image in the same order is the comparison.
     c — how alike the kinds are per cell: each cell's peak log rate change
         for SWR events against No SWR events (``peak_times``, ``Q-kinds``; a
-        point per cell), and per animal the share of the cells responding to
+        point per cell; the peaks' rank correlation written on it: its mean
+        over the animals and its range over the animals' values), and per
+        animal the share of the cells responding to
         both whose peaks have one sign and the rank correlation of the two
         peaks (``mpfc_series_statistics.kind_similarity_by_day``, a dot per
         animal: the mean of its days; the mean over the animals with its
@@ -45,16 +60,29 @@ with each kind's events over the days.
         the SD over cells of the log rate change (``cell_sd``) with its noise
         floor (``cell_sd_noise_floor``, dashed in the kind's color), and the
         mean over cells (``cell_mean``) with its band; a thin line per animal
-        (``kernel_curves__spread_over_days``' ``day_mean``).
+        (``kernel_curves__spread_over_days``' ``day_mean``); and when the
+        responding cells' responses peak: a histogram of each kind's peak
+        times (``peak_times``' ``peak_lag_s``) over the cells that respond to
+        that kind (band excludes zero somewhere; a cell without a response
+        has no peak time), in 20 ms bins (two points of the 10 ms reading
+        grid, :data:`PEAK_EDGES`), computed per animal (its days' cells
+        pooled) and averaged over the animals
+        (``mpfc_series_statistics.peak_time_histogram``); above it a dot per
+        animal at its median peak time and a bar at the mean of the medians.
+        The cells counted per kind are in the cell's title and the
+        provenance. The kernels are held at zero at -250 and +250 ms, so no
+        peak sits at the window's edges. d has its own row; e, f and g the
+        row below it.
     e — the share of cells with a response (``responding_share``, a dot per
         animal from ``__spread_over_days``, the mean over the animals and its
         interval from ``__over_animals``): SWR events and No SWR events
         (``Q-kinds``), their difference (``k(E_swr) - k(E_noswr)``), and
         ripples without a non-local event (``k(E_lfp_only)``, ``Q-lfp-only``).
     f — the share of cells whose response depends on the content on the
-        current arm, the event's length and reward on this visit, per kind
-        (``joint``: ``k(E_swr:cur)``, ``k(E_noswr:cur)``, ``:len``, ``:rew``),
-        drawn as e.
+        current arm and on reward on this visit, per kind (``joint``:
+        ``k(E_swr:cur)``, ``k(E_noswr:cur)``, ``:rew``), drawn as e; the
+        weights drawn are :data:`DEPENDENCE_PAIRS` (event length is in the
+        model, not drawn: the lead, 2026-12-03).
     g — the held-out summary: a labeled placeholder until the
         cross-validation run's summary (``--heldout-run``,
         ``heldout/<settings>/summary/``) exists; then each comparison's gain
@@ -128,6 +156,7 @@ from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E40
     draw_kernels,
     draw_lag_rates,
     draw_peak_scatter,
+    draw_peak_times,
     draw_population,
     draw_raster,
     image_norm,
@@ -174,6 +203,10 @@ FIGURE, GALLERY, EXAMPLES = (
     "figure06_draft_example_gallery",
     "figure06_draft_examples",
 )
+#: Lag cells of the checks (10 ms) joined into one bin of panel a's
+#: histogram: 20 ms bins (at 10 ms the low-rate cells' bins hold 0 to 3
+#: spikes and swing widely).
+HISTOGRAM_CELLS = 2
 #: Candidates per pattern in the gallery.
 PER_PATTERN = 5
 #: The bootstrap of the similarity summary over the animals.
@@ -183,14 +216,20 @@ N_DRAWS, SEED = 2_000, 0
 SHARE_GROUPS = (
     ("No\nSWR", KINDS_MODEL, KERNELS["No SWR"], KINDS["No SWR"]),
     ("SWR", KINDS_MODEL, KERNELS["SWR"], KINDS["SWR"]),
-    ("Kinds\ndiffer", KINDS_MODEL, DIFFERENCE, NEUTRAL_DOTS),
-    ("Ripple\nonly", LFP_ONLY_MODEL, "k(E_lfp_only)", REFERENCE_COLOR),
+    ("SWR \u2260\nNo SWR", KINDS_MODEL, DIFFERENCE, NEUTRAL_DOTS),
+    (
+        "SWR\nwithout a\nnon-local\nevent",
+        LFP_ONLY_MODEL,
+        "k(E_lfp_only)",
+        REFERENCE_COLOR,
+    ),
 )
-#: Panel f's pairs: label and each kind's weighted term (``joint``).
+#: Panel f's pairs: label and the weighted kernels' suffix (``k(E_swr:<suffix>)``
+#: and ``k(E_noswr:<suffix>)`` of ``joint``). A weight the model gains (the
+#: arm of the previous well, the arms of the other patches) is one more line.
 DEPENDENCE_PAIRS = (
-    ("Current\narm", "cur"),
-    ("Event\nlength", "len"),
-    ("Reward\non visit", "rew"),
+    ("Content on\nthe current\narm", "cur"),
+    ("Reward\non this\nvisit", "rew"),
 )
 #: Panel g's comparisons when the held-out summary exists: label, model,
 #: against.
@@ -276,6 +315,7 @@ class Example:
     pattern: str
     n_spikes: int
     rasters: dict[str, er.EventRaster]
+    observed: dict[str, pd.DataFrame]
     rates: dict[str, pd.DataFrame]
     curves: dict[str, pd.DataFrame]
 
@@ -408,7 +448,16 @@ def make_example(
             kind: er.event_raster(rows, counts, day.events[s])
             for kind, s in EVENT_SETS.items()
         },
-        rates={kind: er.lag_rates(cell_residuals, s) for kind, s in EVENT_SETS.items()},
+        observed={
+            kind: er.joined_lag_rates(er.lag_rates(cell_residuals, s), HISTOGRAM_CELLS)
+            for kind, s in EVENT_SETS.items()
+        },
+        rates={
+            kind: er.fitted_lag_rate(
+                er.lag_rates(cell_residuals, s), mine[mine["term"] == KERNELS[kind]]
+            )
+            for kind, s in EVENT_SETS.items()
+        },
         curves={kind: mine[mine["term"] == t] for kind, t in KERNELS.items()},
     )
 
@@ -511,49 +560,76 @@ WIDTH = 6.5
 LEFT, RIGHT = 0.07, 0.99
 TOP_IN, BOTTOM_IN = 0.42, 0.42
 TITLE_IN = 0.42
-RASTER_IN, RATE_IN, KERNEL_IN = 1.25, 0.5, 0.5
+#: The room above panel a's columns: none in the figure (no titles), the
+#: gallery's labels there.
+FIGURE_TITLE_IN = 0.05
+#: Panel a's rows, top to bottom, and each one's height (in): any one can be
+#: left out of :data:`EXAMPLE_ROWS` and the column is laid out without it.
+EXAMPLE_ROWS = ("raster", "rate", "kernel")
+ROW_HEIGHTS = {"raster": 1.15, "rate": 0.5, "kernel": 0.5}
 STACK_GAP = 0.07
-ROW_B_IN, ROW_C_IN = 1.45, 1.05
-GAP_AB, GAP_BC = 0.62, 0.72
+ROW_B_IN, ROW_C_IN, ROW_D_IN = 1.4, 1.0, 1.0
+GAP_AB, GAP_BC, GAP_CD = 0.8, 0.72, 0.72
+#: Panel d's peak-time bins (s): two points of the 10 ms reading grid a bin
+#: (20 ms), the last bin holding the grid's last point alone.
+PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
 #: The gap between example columns (a share of a column's width).
 EXAMPLE_GAP = 0.32
+#: The y label of every rate change, and its ticks' unit (``times_formatter``).
+RELATIVE_LABEL = "Firing rate\nrelative to\nbaseline"
 
 
-def _example_axes(fig: Figure, spec, n: int) -> list[list[Axes]]:
-    """``n`` example columns, each a raster, a rate and a kernel axes."""
+def _stack_height() -> float:
+    """Panel a's column height (in): its rows and the gaps between them."""
+    return sum(ROW_HEIGHTS[r] for r in EXAMPLE_ROWS) + STACK_GAP * (
+        len(EXAMPLE_ROWS) - 1
+    )
+
+
+def _example_axes(fig: Figure, spec, n: int) -> list[dict[str, Axes]]:
+    """``n`` example columns, each an axes per row of :data:`EXAMPLE_ROWS`."""
     columns = spec.subgridspec(1, n, wspace=EXAMPLE_GAP)
+    ratios = []
+    for k, row in enumerate(EXAMPLE_ROWS):
+        ratios += [ROW_HEIGHTS[row]] + (
+            [STACK_GAP] if k < len(EXAMPLE_ROWS) - 1 else []
+        )
     out = []
     for k in range(n):
-        stack = columns[k].subgridspec(
-            3, 1, hspace=0,
-            height_ratios=[RASTER_IN + STACK_GAP, RATE_IN + STACK_GAP, KERNEL_IN],
-        )  # fmt: skip
-        raster = fig.add_subplot(stack[0])
-        rate = fig.add_subplot(stack[1], sharex=raster)
-        kernel = fig.add_subplot(stack[2], sharex=raster)
-        for ax, height in ((raster, RASTER_IN), (rate, RATE_IN)):
-            box = ax.get_position()
-            shrink = box.height * STACK_GAP / (height + STACK_GAP)
-            ax.set_position([box.x0, box.y0 + shrink, box.width, box.height - shrink])
-        out.append([raster, rate, kernel])
+        stack = columns[k].subgridspec(len(ratios), 1, hspace=0, height_ratios=ratios)
+        axes: dict[str, Axes] = {}
+        for j, row in enumerate(EXAMPLE_ROWS):
+            first = next(iter(axes.values()), None)
+            axes[row] = fig.add_subplot(stack[2 * j], sharex=first)
+        out.append(axes)
     return out
 
 
 def draw_example(
-    axes: Sequence[Axes], example: Example, title: str, first: bool
+    axes: Mapping[str, Axes], example: Example, title: str | None, first: bool
 ) -> None:
-    """One example column (panel a's): raster, rates, kernels; y labels on the
-    first column only."""
-    raster, rate, kernel = axes
-    draw_raster(raster, example.rasters)
-    draw_lag_rates(rate, example.rates)
-    draw_kernels(kernel, example.curves)
-    set_title(raster, f"{title}\n{example.n_spikes:,} spikes")
-    if first:
-        raster.set_ylabel("Events", labelpad=9)
-        rate.set_ylabel("Firing\nrate (Hz)")
-        kernel.set_ylabel("Rate\nchange (×)")
-    lag_axis(kernel, label=False)
+    """One example column (panel a's): its rows of :data:`EXAMPLE_ROWS`; a
+    title only when ``title`` is given (the gallery); y labels on the first
+    column only; time tick labels on the last row only."""
+    draw = {
+        "raster": lambda ax: draw_raster(ax, example.rasters),
+        "rate": lambda ax: draw_lag_rates(ax, example.observed, example.rates),
+        "kernel": lambda ax: draw_kernels(ax, example.curves),
+    }
+    labels = {
+        "raster": "Events",
+        "rate": "Firing\nrate (Hz)",
+        "kernel": RELATIVE_LABEL,
+    }
+    for row, ax in axes.items():
+        draw[row](ax)
+        if first:
+            ax.set_ylabel(labels[row], labelpad=9 if row == "raster" else None)
+    top, last = axes[EXAMPLE_ROWS[0]], axes[EXAMPLE_ROWS[-1]]
+    if title is not None:
+        set_title(top, f"{title}\n{example.n_spikes:,} spikes")
+    lag_axis(last, label=False)
+    last.tick_params(labelbottom=True)
 
 
 def _example_title(example: Example) -> str:
@@ -589,8 +665,8 @@ def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
     axes[1].set_xlabel("")
     bar = axes[0].figure.colorbar(image, cax=axes[2])
     ticks = np.log([0.5, 0.71, 1, 1.41, 2])
-    bar.set_ticks(ticks, labels=["≤0.5", "0.7", "1", "1.4", "≥2"])
-    bar.ax.set_title("Rate\nchange (×)", fontsize=SMALL_SIZE, pad=7, loc="left")
+    bar.set_ticks(ticks, labels=["≤0.5×", "0.7×", "1×", "1.4×", "≥2×"])
+    bar.ax.set_title(RELATIVE_LABEL, fontsize=SMALL_SIZE, pad=7, loc="left")
     bar.ax.tick_params(labelsize=SMALL_SIZE)
     axes[0].xaxis.set_label_coords(1.04, -0.15)
 
@@ -606,12 +682,20 @@ def draw_similarity(axes: Sequence[Axes], inputs: Inputs) -> None:
     wide = peaks.pivot_table(
         index=["animal", "session_date", "cell_id"], columns="term", values="peak_value"
     ).dropna()
-    draw_peak_scatter(
-        axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy()
-    )
-    set_title(axes[0], f"Each cell ({len(wide):,})")
     over = mss.values_over_animals(inputs.similarity_days, n_draws=N_DRAWS, seed=SEED)
     spread = mss.spread_of_days(inputs.similarity_days)
+    rho = over[over["estimand_id"] == "peak_rank_correlation"].iloc[0]
+    rho_animals = _per_animal(spread[spread["estimand_id"] == "peak_rank_correlation"])
+    note = (
+        f"rank correlation {rho['estimate']:.2f}\n"
+        f"({rho_animals.min():.2f}\u2013{rho_animals.max():.2f} over "
+        f"{len(rho_animals)} animals)"
+    )
+    draw_peak_scatter(
+        axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy(),
+        note,
+    )  # fmt: skip
+    set_title(axes[0], f"Each cell ({len(wide):,})")
     for ax, estimand, label, title in (
         (axes[1], "same_sign_share", "Share, same sign", "Cells responding\nto both"),
         (axes[2], "peak_rank_correlation", "Rank correlation", "All cells"),
@@ -641,10 +725,23 @@ def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
     axes[1].axhline(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
     axes[1].set_ylabel("Mean over cells\n(log rate change)")
     set_title(axes[1], "Mean over cells")
-    # one time label, under the panel's middle
+    # one time label under the two curve cells
     axes[1].set_xlabel("")
     gap = axes[1].get_position().x0 - axes[0].get_position().x1
     axes[0].xaxis.set_label_coords(1 + gap / 2 / axes[0].get_position().width, -0.2)
+    hist, medians = mss.peak_time_histogram(
+        inputs.summaries["peak_times"], inputs.calls, PEAK_EDGES,
+        terms=tuple(KERNELS.values()),
+    )  # fmt: skip
+    draw_peak_times(axes[2], hist, medians, KERNELS)
+    axes[2].set_ylabel("Share of cells\n(mean over animals)")
+    counts = hist.groupby("term")["n_cells"].first()
+    set_title(
+        axes[2],
+        "When: cells with a response\n"
+        + ", ".join(f"{counts[KERNELS[k]]:,} {k}" for k in KINDS),
+    )
+    inputs.record["peak_time_cells"] = {k: int(counts[t]) for k, t in KERNELS.items()}
 
 
 def _share(inputs: Inputs, model: str, term: str) -> tuple[pd.Series, pd.Series]:
@@ -689,7 +786,7 @@ def draw_dependence(ax: Axes, inputs: Inputs) -> None:
     )
     ax.set_ylim(0, 1)
     ax.set_ylabel("Share of cells")
-    set_title(ax, "Response depends on\n(content, length, reward)")
+    set_title(ax, "Response depends on")
 
 
 def draw_heldout(ax: Axes, inputs: Inputs) -> None:
@@ -726,20 +823,28 @@ def draw_heldout(ax: Axes, inputs: Inputs) -> None:
 def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     """The draft figure, its letters placed and its placement checked."""
     n = len(inputs.figure_examples)
-    row_a = TITLE_IN + RASTER_IN + RATE_IN + KERNEL_IN + 2 * STACK_GAP
-    height = TOP_IN + row_a + GAP_AB + ROW_B_IN + GAP_BC + ROW_C_IN + BOTTOM_IN
+    row_a = FIGURE_TITLE_IN + _stack_height()
+    height = (
+        TOP_IN + row_a + GAP_AB + ROW_B_IN + GAP_BC + ROW_C_IN + GAP_CD + ROW_D_IN
+        + BOTTOM_IN
+    )  # fmt: skip
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     grid = fig.add_gridspec(
-        6, 1, left=LEFT, right=RIGHT, top=1 - TOP_IN / height, bottom=BOTTOM_IN / height,
-        hspace=0, height_ratios=[TITLE_IN, row_a - TITLE_IN, GAP_AB, ROW_B_IN, GAP_BC, ROW_C_IN],
+        8, 1, left=LEFT, right=RIGHT, top=1 - TOP_IN / height, bottom=BOTTOM_IN / height,
+        hspace=0,
+        height_ratios=[
+            FIGURE_TITLE_IN, row_a - FIGURE_TITLE_IN, GAP_AB, ROW_B_IN, GAP_BC,
+            ROW_C_IN, GAP_CD, ROW_D_IN,
+        ],
     )  # fmt: skip
     a = _example_axes(fig, grid[1], n)
     for k, (axes, example) in enumerate(zip(a, inputs.figure_examples, strict=True)):
-        draw_example(
-            axes, example, f"{_example_title(example)}\n{example.pattern}", k == 0
-        )
-    a[n // 2 - 1 if n > 1 else 0][2].set_xlabel("Time from event start (ms)")
-    a[n // 2 - 1 if n > 1 else 0][2].xaxis.set_label_coords(1 + EXAMPLE_GAP / 2, -0.42)
+        draw_example(axes, example, None, k == 0)
+    middle = a[n // 2 - 1 if n > 1 else 0][EXAMPLE_ROWS[-1]]
+    middle.set_xlabel("Time from event start (ms)")
+    middle.xaxis.set_label_coords(
+        1 + EXAMPLE_GAP / 2, -0.21 / ROW_HEIGHTS[EXAMPLE_ROWS[-1]]
+    )
     row_b = grid[3].subgridspec(
         1, 11, wspace=0,
         width_ratios=[0.8, 0.07, 0.8, 0.05, 0.06, 0.95, 1.3, 0.55, 0.42, 0.5, 0.42],
@@ -753,18 +858,20 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     draw_images(b, inputs)
     draw_similarity(c, inputs)
     row_c = grid[5].subgridspec(
-        1, 9, wspace=0,
-        width_ratios=[0.88, 0.85, 0.88, 0.8, 1.4, 0.55, 1.12, 0.75, 0.65],
+        1, 5, wspace=0, width_ratios=[1.0, 0.75, 1.0, 1.0, 1.25],
     )  # fmt: skip
-    d = [fig.add_subplot(row_c[0]), fig.add_subplot(row_c[2])]
-    e, f, g = (fig.add_subplot(row_c[k]) for k in (4, 6, 8))
+    d = [fig.add_subplot(row_c[k]) for k in (0, 2, 4)]
+    row_d = grid[7].subgridspec(
+        1, 5, wspace=0, width_ratios=[1.7, 0.65, 1.2, 0.75, 1.5],
+    )  # fmt: skip
+    e, f, g = (fig.add_subplot(row_d[k]) for k in (0, 2, 4))
     draw_population_panel(d, inputs)
     draw_shares(e, inputs)
     draw_dependence(f, inputs)
     draw_heldout(g, inputs)
     draw_kind_legend(fig, inputs.events_by_kind)
     panels = {
-        "a": [ax for column in a for ax in column],
+        "a": [ax for column in a for ax in column.values()],
         "b": b,
         "c": c,
         "d": d,
@@ -773,7 +880,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
         "g": [g],
     }
     fig.draw_without_rendering()
-    place_letters(fig, panels, ["a", "bc", "defg"], ["abd"])
+    place_letters(fig, panels, ["a", "bc", "d", "efg"], ["abde"])
     check_placement(fig, panels)
     return fig, panels
 
@@ -794,7 +901,7 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
         mine = [e for e in examples if e.pattern == pattern]
         if not mine:
             continue
-        row_a = TITLE_IN + RASTER_IN + RATE_IN + KERNEL_IN + 2 * STACK_GAP
+        row_a = TITLE_IN + _stack_height()
         height = TOP_IN + 0.3 + row_a + BOTTOM_IN + 0.2
         fig = plt.figure(figsize=(WIDTH, height), layout="none")
         grid = fig.add_gridspec(
@@ -805,13 +912,13 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
         columns = _example_axes(fig, grid[1], PER_PATTERN)
         for k, axes in enumerate(columns):
             if k >= len(mine):
-                for ax in axes:
+                for ax in axes.values():
                     ax.set_visible(False)
                 continue
             draw_example(
                 axes, mine[k], f"{_example_title(mine[k])}\nrank {k + 1}", k == 0
             )
-            axes[2].set_xlabel("Time from event start (ms)")
+            axes[EXAMPLE_ROWS[-1]].set_xlabel("Time from event start (ms)")
         fig.suptitle(
             f"Candidates: {pattern} (draft; rank by the rule of example_cells)",
             y=1 - 0.05 / height,

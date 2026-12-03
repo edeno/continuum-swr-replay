@@ -786,11 +786,11 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 
 | Panel | What it reads |
 | --- | --- |
-| a, example cells | per cell: the raster from the cohort file's 2 ms counts on the rows of the cell's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data), the observed and expected rates per 10 ms lag cell from the `Q-kinds` checks' `residuals` (`lag_rates`; a row is in the lag cell of its nearest event of the set), the `Q-kinds` kernels and simultaneous bands from `kernel_curves` |
+| a, example cells (no titles; the identities in the examples table) | per cell: the raster from the cohort file's 2 ms counts on the rows of the cell's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data); the observed rate as a histogram of 20 ms bins (two of the `Q-kinds` checks' 10 ms lag cells joined, `joined_lag_rates`; a row is in the lag cell of its nearest event of the set) under the model's smooth rate (`fitted_lag_rate`: a baseline times the kernel's rate change, the baseline reproducing the checks' expected spikes over the lag cells, the own history and the other terms averaged into it); the `Q-kinds` kernels and simultaneous bands from `kernel_curves`, as the firing rate relative to baseline (ticks 0.5×, 1×, 2×) |
 | b | `kernel_curves` (`Q-kinds`), every cell, both kinds in the order of the SWR peak (`example_cells.image_order`) |
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
-| d | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days` |
-| e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels) |
+| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding cells' peak times (`peak_times`, cells whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
+| e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
 | g | the held-out summary of the cross-validation run, a placeholder while it does not exist |
 
 The example cells are chosen by the rule in `example_cells` (eligibility: a kept fit, at least

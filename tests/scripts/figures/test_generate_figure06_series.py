@@ -148,16 +148,17 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
         events = pd.DataFrame({"event_id": range(n), "event_start_s": np.arange(n)})
         rasters[kind] = er.EventRaster(events, edges, spikes.astype(int), has_row, 0)
     points = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
-    rates = {
-        kind: pd.DataFrame(
-            {
-                "point": points,
-                "observed_hz": 5 + rng.normal(0, 1, points.size),
-                "expected_hz": np.full(points.size, 5.0),
-            }
-        )
-        for kind in fig6.KINDS
-    }
+    edges = np.concatenate([[-0.25], (points[:-1] + points[1:]) / 2, [0.25]])
+    cells = pd.DataFrame(
+        {
+            "lo": edges[:-1],
+            "hi": edges[1:],
+            "point": points,
+            "seconds": np.full(points.size, 2.0),
+            "observed": rng.poisson(10, points.size).astype(float),
+            "expected": np.full(points.size, 10.0),
+        }
+    )
     curves = {
         kind: pd.DataFrame(
             {
@@ -169,7 +170,11 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
         )
         for kind in fig6.KINDS
     }
-    return fig6.Example("a1", "20200101", cell, pattern, 1234, rasters, rates, curves)
+    observed = {k: er.joined_lag_rates(cells, fig6.HISTOGRAM_CELLS) for k in fig6.KINDS}
+    rates = {k: er.fitted_lag_rate(cells, curves[k]) for k in fig6.KINDS}
+    return fig6.Example(
+        "a1", "20200101", cell, pattern, 1234, rasters, observed, rates, curves
+    )
 
 
 @pytest.fixture(scope="module")
@@ -207,6 +212,16 @@ def test_the_draft_is_lettered_and_nothing_runs_into_anything(inputs):
     raster = panels["a"][0]
     gids = {c.get_gid() for c in raster.collections}
     assert {"No SWR|spikes", "SWR|spikes"} <= gids
+    # no per-cell titles in the figure; the rate row a histogram under a line
+    assert all(ax.get_title() == "" for ax in panels["a"])
+    rate = panels["a"][1]
+    assert {"No SWR|observed", "SWR|observed"} <= {p.get_gid() for p in rate.patches}
+    assert {"No SWR|fitted", "SWR|fitted"} <= {line.get_gid() for line in rate.lines}
+    assert rate.get_ylim()[0] == 0
+    # no bare "(×)" anywhere
+    assert not any(
+        "(\u00d7)" in t.get_text() for t in fig.findobj(matplotlib.text.Text)
+    )
     plt.close(fig)
 
 
