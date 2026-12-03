@@ -31,6 +31,8 @@ The readings:
   the rank correlation of the two peaks;
 - the distribution of the responding cells' peak times, balanced over the
   animals (:func:`peak_time_histogram`);
+- how alike two kernels are over an animal's cells at each lag, raw and
+  corrected for estimation noise (:func:`kernel_resemblance`);
 - the simple values over a day's cells (:func:`cell_values_by_day`);
 - a reading of a model beside the same reading of its variants on the other
   bases (:func:`beside_variants`);
@@ -104,6 +106,7 @@ __all__ = [
     "cell_sd_by_day",
     "cell_values_by_day",
     "curves_over_animals",
+    "kernel_resemblance",
     "kind_similarity_by_day",
     "peak_of_curve",
     "peak_time_histogram",
@@ -973,6 +976,71 @@ def peak_time_histogram(
             table["mean_over_animals"] = table["median_peak_lag_s"].mean()
         medians.append(table)
     return pd.concat(hists, ignore_index=True), pd.concat(medians, ignore_index=True)
+
+
+# --- How alike two kernels are over cells, lag by lag ---------------------------------
+
+
+def kernel_resemblance(curves: pd.DataFrame, first: str, second: str) -> pd.DataFrame:
+    """How alike two kernels of one model are over an animal's cells, at each
+    lag: their correlation over the cells, raw and corrected for estimation
+    noise.
+
+    The corrected correlation is the covariance over cells over
+    ``sqrt((var_a - mean(se_a^2)) (var_b - mean(se_b^2)))``: each kernel's
+    variance over cells less its noise floor (``cell_sd_by_day``' floor),
+    with sample variances and covariance (ddof 1). It assumes the two
+    kernels' estimation errors are independent within a cell; events of the
+    two sets that overlap in time make that only approximate. NaN where a
+    corrected variance is not positive or fewer than three cells have both.
+
+    Parameters
+    ----------
+    curves : pd.DataFrame
+        Per-cell kernel curves of one model (``kernel_curves`` rows):
+        ``animal``, ``session_date``, ``cell_id``, ``term``, ``lag_s``,
+        ``estimate``, ``se``, ``why_no_value``.
+    first, second : str
+        The two terms.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per animal and lag: ``raw``, ``corrected``, ``n_cells`` (the
+        animal's cells, its days pooled, with both values).
+    """
+    require_columns(
+        curves,
+        ["animal", "session_date", mr.CELL, "term", "lag_s", "estimate", "se"],
+        "the kernel curves",
+    )
+    key = ["animal", "session_date", mr.CELL, "lag_s"]
+    ok = curves[np.isfinite(curves["estimate"]) & np.isfinite(curves["se"])]
+    a = ok[ok["term"] == first][[*key, "estimate", "se"]]
+    b = ok[ok["term"] == second][[*key, "estimate", "se"]]
+    both = a.merge(b, on=key, suffixes=("_a", "_b"), validate="one_to_one")
+    rows = []
+    for (animal, lag), part in both.groupby(["animal", "lag_s"], sort=True):
+        n = len(part)
+        raw = corrected = np.nan
+        if n >= 3:
+            cov = np.cov(part["estimate_a"], part["estimate_b"], ddof=1)
+            if cov[0, 0] > 0 and cov[1, 1] > 0:
+                raw = cov[0, 1] / np.sqrt(cov[0, 0] * cov[1, 1])
+            va = cov[0, 0] - np.mean(part["se_a"] ** 2)
+            vb = cov[1, 1] - np.mean(part["se_b"] ** 2)
+            if va > 0 and vb > 0:
+                corrected = cov[0, 1] / np.sqrt(va * vb)
+        rows.append(
+            {
+                "animal": animal,
+                "lag_s": lag,
+                "raw": raw,
+                "corrected": corrected,
+                "n_cells": n,
+            }
+        )
+    return pd.DataFrame(rows)
 
 
 # --- Simple values ---------------------------------------------------------------------
