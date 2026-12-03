@@ -363,6 +363,22 @@ def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
     assert (table["rows_never_visited"] == 1).all()
 
 
+def test_the_recency_shares_read_another_share_column_in_the_same_cells():
+    """``share`` names the rows' column read in place of the observed share
+    (the model's predicted share, ``content_series_checks.PREDICTED``): the
+    same cells and counts, that column's means."""
+    key = ("a1", "20200101", "02_r1")
+    rows = _recency_rows()
+    observed = ps.observed_recency_shares({key: rows}, min_events=2)
+    other = ps.observed_recency_shares(
+        {key: rows.assign(p=rows[cs.RESPONSE] / 2)}, min_events=2, share="p"
+    )
+    pd.testing.assert_frame_equal(
+        other.drop(columns="share"), observed.drop(columns="share")
+    )
+    np.testing.assert_allclose(other["share"], observed["share"] / 2)
+
+
 def test_the_recency_summary_is_given_only_where_every_animal_has_a_value():
     cohort = {
         ("a1", "20200101", "02_r1"): _recency_rows(),

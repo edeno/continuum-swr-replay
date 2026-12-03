@@ -85,8 +85,8 @@ arm of the current patch are not shown.
     e — before leaving: the observed share per arm by the time until
         leaving, 3 s to 0 (the poke-out at the right, "leaves"), cells of
         0.25 s, the classes, kinds, even share and the model's fitted share
-        as a (the lead, 2026-12-03), alone on its row, its cells under a's
-        at a's size. In the last tenth of a second few events start, SWR
+        as a (the lead, 2026-12-03), alone on its row, its three cells
+        across it. In the last tenth of a second few events start, SWR
         events fewer than No SWR events, and the lines there swing widely.
         The model's curve of the current arm by the time until leaving is
         the supplement's (S5l).
@@ -194,6 +194,7 @@ from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
     CURVE_ODDS,
+    FITTED_RECENCY,
     FITTED_SHARES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
@@ -205,12 +206,14 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     REWARD_ODDS_LABEL,
     center_label,
     draw_even_share,
+    draw_fitted_recency_shares,
     draw_fitted_shares,
     draw_kinds_over_cells,
     draw_observed_shares,
     draw_recency_shares,
     draw_reward_pair,
     events_in_fits,
+    leaves_cue,
     over_animals,
     read_heldout,
     stored_terms,
@@ -228,7 +231,6 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 )
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     BY_ANIMAL,
-    JOINED_GAP,
     JOINT,
     KINDS,
     MEAN_LW,
@@ -277,9 +279,9 @@ def figure_layout() -> tuple[tuple, tuple, tuple]:
     previous event; the longer history; the held-out summary; the lead,
     2026-12-02), each data panel beside its model (the lead's choice of
     2026-12-03, "I think I prefer A"): a and b; c's three pairs and d; e
-    alone, its cells under a's at a's size (the empty cell keeps the rest of
-    the row); f and g, the previous event's data and model, close, then h;
-    i across the width (the lead, 2026-12-03: f moved down beside g). The
+    alone, its three cells across the row; f and g, the previous event's
+    data and model, close, then h, the row filled; i across the width (the
+    lead, 2026-12-03: f moved down beside g; the sizes a proposal). The
     panels are lettered in reading order. b's two level cells sit close on one odds axis; d is one cell.
     The model's curves by the time since arrival (b's and d's first two
     cells before) are the supplement's (the lead, 2026-12-03: "lets move the
@@ -289,7 +291,7 @@ def figure_layout() -> tuple[tuple, tuple, tuple]:
     rows = (
         (*_A_CELLS, *b),
         (*_C_CELLS, "reward_level"),
-        (*_E_CELLS, None),
+        _E_CELLS,
         ("successive", *_G_CELLS, "recency"),
         ("heldout",),
     )
@@ -364,11 +366,14 @@ def read_inputs(
     a partial stage is drawn and named so)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    fitted = all(
-        (Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in FITTED_TABLES
-    )
+    optional = [
+        name
+        for names in (FITTED_TABLES, FITTED_RECENCY_TABLES)
+        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
+        for name in names
+    ]
     return (
-        read_summaries(run_dir, (*TABLES, *(FITTED_TABLES if fitted else ())))
+        read_summaries(run_dir, (*TABLES, *optional))
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
         | read_heldout(run_dir)
     )
@@ -394,6 +399,11 @@ def model_shade(color: str) -> str:
     from matplotlib.colors import to_hex, to_rgb
 
     return to_hex(tuple(MODEL_SHADE * c for c in to_rgb(color)))
+
+
+#: Panel h's fitted share (a run read before it was made has none: h draws
+#: the data alone).
+FITTED_RECENCY_TABLES = (FITTED_RECENCY, over_animals(FITTED_RECENCY))
 
 
 def has_fitted(tables: Mapping[str, pd.DataFrame]) -> bool:
@@ -438,12 +448,7 @@ def draw_shares(
     if axis == "arrival":
         name_model(cells[-1], has_fitted(tables))
     if axis == "leaving":
-        # the reversed axis: the poke-out is at the right
-        cells[2].annotate(
-            "leaves \u2192", (1.0, 0.0), xycoords="axes fraction",
-            xytext=(0, -LEAVES_BELOW_PT), textcoords="offset points",
-            ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        )  # fmt: skip
+        leaves_cue(cells[2])
     return cells
 
 
@@ -468,10 +473,6 @@ def name_model(ax: Axes, fitted: bool) -> None:
         borderaxespad=0.2,
     )  # fmt: skip
 
-
-#: How far (pt) below the axis the reversed axis' "leaves" cue sits: under
-#: the tick labels.
-LEAVES_BELOW_PT = 14
 
 #: The shares a, d and f draw: per arm of the class
 #: (``plain_shares.observed_shares``' ``share_per_arm_<class>``), so that the
@@ -614,9 +615,14 @@ RECENCY_AXIS = (50.0, 10.0)
 def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel h: the observed share on a visited other well arm, per arm, by
     the trials since its last visit, both kinds overlaid, on a linear axis
-    (:data:`RECENCY_AXIS`)."""
+    (:data:`RECENCY_AXIS`), and the model's fitted share in the same cells,
+    thin in a darker shade of each kind (as a and e; the lead, 2026-12-03),
+    when the run has it."""
+    fitted = all(name in tables for name in FITTED_RECENCY_TABLES)
     for kind in KINDS:
         draw_recency_shares(ax, tables, kind)
+        if fitted:
+            draw_fitted_recency_shares(ax, tables, kind, model_shade(KINDS[kind]))
     linear_axis(ax, *RECENCY_AXIS, "Trials since the\narm's last visit")
     observed_axis([ax], HEADROOM)
     ax.set_ylabel("Share of content\non the arm")
@@ -765,14 +771,15 @@ _A_WIDTHS, _B_WIDTHS = (1.25,) * 3, (1.15, 1.15)
 ROW_WIDTHS = {
     0: _A_WIDTHS + _B_WIDTHS,
     1: (0.72,) * 6 + (1.35,),
-    # e's cells as a's, under them; the empty cell as b with its gap
-    2: _A_WIDTHS + (sum(_B_WIDTHS) + JOINED_GAP,),
-    # f, g's two cells, h
-    3: (0.95, 1.05, 1.05, 0.95),
+    # e's three cells across the row, equal
+    2: (1.0,) * 3,
+    # f, g's two cells, h, filling the row
+    3: (1.25, 1.0, 1.0, 1.25),
 }
 #: The gaps of row 4 (shares of a cell's width): f and g close, as a pair
-#: (room for g's y label), g and h clearly apart.
-F_G_GAP, G_H_GAP = 1.0, 1.6
+#: (room for g's y label), g and h an ordinary panel gap (room for h's y
+#: label).
+F_G_GAP, G_H_GAP = 0.85, 1.1
 #: The gap between the two cells of each of c's pairs (a share of a cell's
 #: width): room between one cell's last tick label and the next's first.
 PAIR_INNER_GAP = 0.22
@@ -807,7 +814,6 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         pair_gaps={
             (_A_CELLS[-1], rows[0][3]): A_B_GAP,
             (_C_CELLS[-1], rows[1][6]): C_D_GAP,
-            (_E_CELLS[-1], None): A_B_GAP,
             ("successive", _G_CELLS[0]): F_G_GAP,
             (_G_CELLS[-1], "recency"): G_H_GAP,
             **dict.fromkeys(

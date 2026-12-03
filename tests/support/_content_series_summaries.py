@@ -249,6 +249,12 @@ def _fitted(name: str, shares: pd.DataFrame) -> dict[str, pd.DataFrame]:
     }
 
 
+def _fitted_recency(recency: pd.DataFrame) -> pd.DataFrame:
+    """A made-up ``fitted_recency_shares`` of the observed recency shares'
+    form: the share times :data:`FITTED_FACTOR`."""
+    return recency.assign(share=recency["share"] * FITTED_FACTOR)
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table Figure 5 and the second page of S5 read (the
     ``rates`` stage's among them), each of a run read whole."""
@@ -321,6 +327,16 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         ),
         "content_weighted_rates": rates,
         "observed_recency_shares": recency,
+        "fitted_recency_shares": (fitted_recency := _fitted_recency(recency)),
+        "fitted_recency_shares__over_animals__animal": (
+            ps.summarize_observed_recency_shares(fitted_recency)
+        ),
+        **_curve_tables(
+            "recency_curves",
+            "point",
+            np.asarray(cs.RECENCY_GRID, dtype=float),
+            kinds(axis="trials_since_last_visit"),
+        ),
         "observed_recency_shares__over_animals__animal": (
             ps.summarize_observed_recency_shares(recency)
         ),
@@ -331,7 +347,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     # the curve of SWR minus No SWR over the animals, as curve_over_animals
     # adds it: the difference of the kinds' means (the made-up animals'
     # differences average to it), the band -0.2 to +0.3 about it
-    for name in ("current_arm_clock_curves", "reward_effect_curves"):
+    for name in ("current_arm_clock_curves", "reward_effect_curves", "recency_curves"):
         over = tables[f"{name}__over_animals__animal"]
         joint = over[over["model"] == "joint"]
         point = "point" if "point" in joint else "time_since_arrival_s"

@@ -77,7 +77,7 @@ def test_nine_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
     from continuum_swr_replay.reported.questions import FIGURES
 
     assert FIGURES["5"].panels == "abcdefghi"
-    assert [len(row) for row in figure.LAYOUT] == [5, 7, 4, 4, 1]
+    assert [len(row) for row in figure.LAYOUT] == [5, 7, 3, 4, 1]
     for row in ("ab", "cd", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
     tops = [letters[k][1] for k in "acefi"]
@@ -330,6 +330,7 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
         figure.HELDOUT_GAINS,
         figure.HELDOUT_SUMMARY,
         *figure.FITTED_TABLES,
+        *figure.FITTED_RECENCY_TABLES,
     } == set(read)
     with pytest.raises(ValueError, match="partial"):
         figure.read_inputs(run_dir, rates_dir)
@@ -500,13 +501,16 @@ def test_b_is_the_two_level_cells_on_one_labeled_odds_axis(drawn):
         assert moved not in names
 
 
-def test_e_sits_under_a_at_a_s_size_and_f_g_read_as_a_pair(drawn):
-    """e's three cells under a's, the same width and height; row 4: f close
-    to g, g farther from h; f's and g's titles at one height."""
-    for a, e in zip(figure.LAYOUT[0][:3], figure.LAYOUT[2][:3], strict=True):
-        pa, pe = (figure.panel_axes(drawn, n).get_position() for n in (a, e))
-        assert pe.x0 == pytest.approx(pa.x0) and pe.width == pytest.approx(pa.width)
-        assert pe.height == pytest.approx(pa.height)
+def test_e_spans_the_row_and_f_g_read_as_a_pair(drawn):
+    """e's three cells across the row, of equal width, a's height, from a's
+    left edge to b's right edge; row 4: f close to g, g farther from h;
+    f's and g's titles at one height (a proposal, 2026-12-03)."""
+    e = [figure.panel_axes(drawn, n).get_position() for n in figure.LAYOUT[2]]
+    a = figure.panel_axes(drawn, figure.LAYOUT[0][0]).get_position()
+    b = figure.panel_axes(drawn, figure.LAYOUT[0][-1]).get_position()
+    assert e[0].x0 == pytest.approx(a.x0) and e[-1].x1 == pytest.approx(b.x1)
+    assert {round(p.width, 6) for p in e} == {round(e[0].width, 6)}
+    assert e[0].height == pytest.approx(a.height)
     f, g0, g1, h = (
         figure.panel_axes(drawn, n).get_position() for n in figure.LAYOUT[3]
     )
@@ -579,7 +583,7 @@ def test_a_c_and_e_draw_the_model_s_fitted_share_beside_the_data(drawn, tables):
 
 
 def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
-    old = {k: v for k, v in tables.items() if not k.startswith("fitted_shares")}
+    old = {k: v for k, v in tables.items() if not k.startswith("fitted_")}
     with matplotlib.rc_context():
         fig = figure.generate_figure(old)
     try:
@@ -588,6 +592,32 @@ def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
         ax = figure.panel_axes(fig, "arrival_leaf_other_patches")
         assert [t.get_gid() for t in ax.texts if t.get_gid()] == [
             "model not in this run"
+        ]
+    finally:
+        plt.close(fig)
+
+
+def test_h_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables):
+    """h: each kind's fitted share over the animals in the observed recency
+    cells (``fitted_recency_shares``), thin in a darker shade of the kind;
+    a run without the table draws the data alone."""
+    ax = figure.panel_axes(drawn, "recency")
+    over = tables["fitted_recency_shares__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[
+            (over["kind"] == kind) & over["share"].notna() & over["point"].notna()
+        ].sort_values("point")
+        line = artist(ax, f"{kind}|model")
+        np.testing.assert_allclose(line.get_ydata(), rows["share"])
+        assert line.get_color() == figure.model_shade(figure.KINDS[kind])
+        assert line.get_linewidth() < artist(ax, f"{kind}|mean").get_linewidth() / 1.5
+    old = {k: v for k, v in tables.items() if not k.startswith("fitted_recency")}
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(old)
+    try:
+        ax = figure.panel_axes(fig, "recency")
+        assert not [
+            line for line in ax.lines if (line.get_gid() or "").endswith("model")
         ]
     finally:
         plt.close(fig)

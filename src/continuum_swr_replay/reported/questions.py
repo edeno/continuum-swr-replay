@@ -166,9 +166,10 @@ FIGURES: dict[str, Figure] = {
         "arm against another well arm over the visit, the held-out gain of every "
         "term alone and with every other term, the rates of content about "
         "the arm classes by reward, and the model's curves of the current arm "
-        "over the visit and of the reward effect, with SWR over no-SWR",
+        "over the visit, of the reward effect and of the recency of another "
+        "well arm, with SWR over no-SWR",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefghijklm",
+        "abcdefghijklmn",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",
