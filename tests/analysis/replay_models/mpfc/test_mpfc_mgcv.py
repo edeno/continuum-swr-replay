@@ -108,7 +108,7 @@ def test_each_cells_reml_choice_alone_is_mgcvs(name, prepared, mgcv):
     """``fit_day``'s per-cell choice (the default) on the whole day: each
     cell's log penalties, edf, score and curves are mgcv's REML fit of that
     cell alone."""
-    fit = ms.fit_day(MODELS[name][0], prepared)
+    fit = ms.fit_day(MODELS[name][0], prepared, finish=True)
     assert fit.search.choice == ms.PER_CELL
     differences = reml_agreement(name, fit, prepared, mgcv["jobs"])
     assert set(differences) == set(REML_TOLERANCE)
@@ -125,7 +125,7 @@ def test_the_pooled_choice_minimizes_mgcvs_summed_reml_score(name, prepared, mgc
     and on a line through our pooled log penalties for each block, mgcv's
     REML scores summed over the cells are smallest at our choice (or, for a
     block at the search's boundary, fall toward it), and equal ours."""
-    fit = ms.fit_day(MODELS[name][0], prepared, choice=ms.POOLED)
+    fit = ms.fit_day(MODELS[name][0], prepared, choice=ms.POOLED, finish=True)
     stacked = stacked_agreement(name, fit, prepared, mgcv["jobs"])
     assert set(stacked) == set(STACKED_TOLERANCE)
     for key, value in stacked.items():

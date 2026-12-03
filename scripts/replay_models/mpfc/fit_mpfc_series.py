@@ -21,7 +21,8 @@ Commands:
   ``--cells-seed``; ``--cells <nwb>:<id>,<id>``: the ids given; default every
   cell), the smoothness choice and search (``--choice``: each cell's own,
   the default, or pooled over the day's cells; ``--search``: interleaved,
-  the default, or nested; ``--no-finish``: the interleaved answer alone),
+  the default, or nested; ``--finish``: the exact search after the
+  interleaved one, whose answer alone is the default),
   the input tables' hashes, the session cache's and decode frames'
   record, and the code. The run folder is
   ``<data root>/replay_content/models_mpfc_series/<run id>__response-<...>``.
@@ -182,10 +183,10 @@ def plan_parser() -> argparse.ArgumentParser:
         help="The smoothness search (default: the interleaved iteration).",
     )
     parser.add_argument(
-        "--no-finish",
+        "--finish",
         action="store_true",
-        help="With the interleaved search: take its answer alone, without the "
-        "exact search after it.",
+        help="With the interleaved search: run the exact search from its answer "
+        "(default: the interleaved answer alone).",
     )
     parser.add_argument(
         "--output-root",
@@ -223,7 +224,7 @@ def search_settings(args) -> dict:
     return {
         "choice": args.choice,
         "search": args.search,
-        "finish": not args.no_finish,
+        "finish": args.finish,
     }
 
 

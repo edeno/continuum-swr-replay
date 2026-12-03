@@ -593,7 +593,7 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     assert {k: default.settings[k] for k in ("choice", "search", "finish")} == {
         "choice": ms.PER_CELL,
         "search": "interleaved",
-        "finish": True,
+        "finish": False,
     }
     run_dir = _plan(
         "--choice",
@@ -607,7 +607,7 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     assert mrun.fit_settings(plan) == {
         "choice": ms.POOLED,
         "search": "nested",
-        "finish": True,
+        "finish": False,
     }
     _run(run_dir, fit_script, "cohort", "fit")
     for animal, date in DAYS:

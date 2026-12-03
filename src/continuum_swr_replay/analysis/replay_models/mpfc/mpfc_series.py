@@ -1781,7 +1781,7 @@ def fit_day(
     parent: DayFit | None = None,
     choice: str = PER_CELL,
     search: str = INTERLEAVED_SEARCH,
-    finish: bool = True,
+    finish: bool = False,
     control: InterleavedControl | None = None,
     grid_subset: int | None = GRID_SUBSET,
     first_start: str = INITIAL_START,
@@ -1830,15 +1830,16 @@ def fit_day(
     choice : {"per_response", "pooled"}
         :data:`PER_CELL` or :data:`POOLED`.
     search : {"nested", "interleaved"}
-        As ``responses.select_response_penalties``. The default for now is
-        the interleaved iteration followed by the exact search (``finish``);
-        the nested search and the interleaved answer alone are one setting
-        away. The interleaved search needs a start: under :data:`POOLED`,
+        As ``responses.select_response_penalties``. The default is the
+        interleaved iteration alone, the search of mgcv's ``bam`` (the
+        project lead's decision M18); the exact search after it (``finish``)
+        and the nested search, mgcv's ``gam``, are one setting away. The
+        interleaved search needs a start: under :data:`POOLED`,
         without a warm or parent start, it starts at mgcv's starting values
         whatever ``first_start`` says.
     finish : bool
-        With ``search="interleaved"``: False takes the interleaved answer
-        alone.
+        With ``search="interleaved"``: False (the default) takes the
+        interleaved answer alone; True runs the exact search from it.
     control : InterleavedControl, optional
         The interleaved iteration's settings.
     grid_subset : int or None

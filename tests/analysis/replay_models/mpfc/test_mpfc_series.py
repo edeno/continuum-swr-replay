@@ -390,7 +390,7 @@ def _cell_sessions(fit, prepared):
 
 def test_each_cells_penalties_are_select_penalties_on_that_cell_alone():
     prepared = _small_day()
-    fit = ms.fit_day(_SMALL, prepared, response_chunk=2)
+    fit = ms.fit_day(_SMALL, prepared, response_chunk=2, finish=True)
     assert fit.search.choice == ms.PER_CELL
     assert fit.search.method == "interleaved" and fit.search.finish
     assert fit.search.start == "initial start"
@@ -438,7 +438,7 @@ def test_per_cell_held_penalties_beside_free_blocks_are_refused():
 
 def test_the_days_penalties_are_select_penalties_over_its_cells():
     prepared = _small_day()
-    fit = ms.fit_day(_SMALL, prepared, response_chunk=2, choice=ms.POOLED)
+    fit = ms.fit_day(_SMALL, prepared, response_chunk=2, choice=ms.POOLED, finish=True)
     assert fit.search.choice == ms.POOLED
     design = fit.design
     own = prepared.own_history()

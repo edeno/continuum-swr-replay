@@ -28,9 +28,9 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   every cell's row of `rho`). Held penalties (a fold, a rerun) are one value per block for every cell
   (`responses.fit_responses`) or one per cell (`per_response.fit_each_response`).
 - The search (`fit_day(search=..., finish=...)`, recorded in `DayFit.search`): the interleaved iteration of
-  mgcv's `bam` followed by the exact Laplace REML search from its answer is the default for now; the
-  interleaved answer alone (`finish=False`) and the nested search (`search="nested"`) are one setting
-  away, and the project lead has not chosen between the three. `DayFit.search` records the choice, the
+  mgcv's `bam` alone is the default (`finish=False`; the project lead's decision M18); the exact Laplace
+  REML search from its answer (`finish=True`) and the nested search of mgcv's `gam` (`search="nested"`)
+  are one setting away, each with its tests. `DayFit.search` records the choice, the
   search, where it started and, per cell, whether its search converged and why not, its steps and
   evaluations and its interleaved iteration's stop.
 - The visit terms (`s(t_arr)`, `rew`, `s(t_arr, by = rew)`, `s(t_leave)`, `well`) are the rate series'
@@ -421,7 +421,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 
 | Stage | Script | One piece | Writes |
 | --- | --- | --- | --- |
-| `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--no-finish` for the interleaved answer alone; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
+| `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--finish` for the exact search after the interleaved one, whose answer alone is the default; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
 | `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: the day's `DayRows` (rows, cells, counts, event sets) restricted to the run's cells, with `counts` (`real` or `drawn`), `cell_choice` and the units read; for a simulated response the counts drawn on the real rows (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
 | `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent and the search (its choice, method, start, rounds and cells converged) |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |

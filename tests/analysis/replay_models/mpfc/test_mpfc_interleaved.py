@@ -1,5 +1,7 @@
-"""A day's fit by the interleaved search (``fit_day(search="interleaved")``)
-ends at the nested search's optimum, on a synthetic day."""
+"""A day's fit by the interleaved search with the exact search after it
+(``fit_day(search="interleaved", finish=True)``) ends at the nested search's
+optimum, on a synthetic day; the interleaved answer alone (the default) is
+near it."""
 
 from __future__ import annotations
 
@@ -26,7 +28,12 @@ def test_the_interleaved_search_ends_at_the_nested_searchs_optimum(choice):
         "Q-event", prepared, response_chunk=4, search="nested", choice=choice
     )
     ours = ms.fit_day(
-        "Q-event", prepared, response_chunk=4, search="interleaved", choice=choice
+        "Q-event",
+        prepared,
+        response_chunk=4,
+        search="interleaved",
+        finish=True,
+        choice=choice,
     )
 
     assert ours.search.start == nested.search.start == "initial start"
@@ -43,3 +50,32 @@ def test_the_interleaved_search_ends_at_the_nested_searchs_optimum(choice):
     np.testing.assert_allclose(ours.rho[off], nested.rho[off], rtol=0, atol=tolerance)
     scale = np.nanmax(np.abs(nested.beta))
     np.testing.assert_allclose(ours.beta, nested.beta, rtol=0, atol=1e-6 * scale)
+
+
+def test_the_default_is_the_interleaved_answer_alone_near_the_exact_searchs():
+    """The default (the project lead's decision M18): the interleaved answer
+    alone. On this day its kernel curves are within 1 % of the exact search's
+    band width (measured 0.3 %), its bands within 1 % of the exact ones in
+    width, and the same blocks are flat."""
+    f = md.bump(0.05, 0.04, 0.8)
+    day = _planted_day(
+        42,
+        lambda d: md.summed_kernel(d, "E_nonlocal", f),
+        n_cells=4,
+        n_visits=12,
+        epochs=("02_r1",),
+    )
+    prepared = ms.prepare_day(day)
+    alone = ms.fit_day("Q-event", prepared, response_chunk=4)
+    exact = ms.fit_day("Q-event", prepared, response_chunk=4, finish=True)
+
+    assert alone.search.method == "interleaved" and not alone.search.finish
+    assert alone.search.converged.all()
+    assert alone.status == exact.status
+    np.testing.assert_array_equal(alone.in_null_space, exact.in_null_space)
+    ours, theirs = ms.kernel_curves(alone), ms.kernel_curves(exact)
+    width = (theirs["high"] - theirs["low"]).to_numpy()
+    shift = np.abs(ours["estimate"].to_numpy() - theirs["estimate"].to_numpy())
+    assert np.nanmax(shift / width) < 0.01
+    ratio = (ours["high"] - ours["low"]).to_numpy() / width
+    assert 0.99 < np.nanmin(ratio) and np.nanmax(ratio) < 1.01
