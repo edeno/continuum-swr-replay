@@ -95,19 +95,6 @@ __all__ = [
 #: few tens.
 MAX_ROUNDS = 400
 
-#: A response whose search (or interleaved iteration) has ended is left out of
-#: the following passes: the responses still searching are cut into chunks
-#: again (:func:`_active_chunks`). False keeps every response in its chunk
-#: (its outputs discarded), the numbers the same.
-_DROP_FINISHED = True
-
-#: A block whose curve has shrunk to its limit (its edf within
-#: ``NULL_SPACE_EDF_TOL`` of its null space's dimension) while the score still
-#: falls toward the upper bound is moved to the upper bound in one step
-#: (``_JUMP``) instead of walking there by Newton steps on a score that is
-#: flat. False walks.
-_PLATEAU_JUMP = True
-
 
 _PROPOSE, _LAST, _FULL, _PROBE, _DONE, _FAILED, _JUMP = range(7)
 
@@ -125,20 +112,13 @@ class PerResponseInterleaved:
     rho : np.ndarray, shape (B, m)
         Where each response's iteration stopped.
     n_iterations : np.ndarray of int, shape (B,)
-        Its iterations.
-    n_passes : int
-        Passes over the rows of the batch (the iterations until the last
-        response stopped).
-    n_response_passes : int
-        The responses in those passes, the copies that fill a chunk included
-        (a response whose iteration has stopped is not in the next pass).
+        Its iterations (a response whose iteration has stopped is not in the
+        next pass over the rows).
     """
 
     stop: tuple[str, ...]
     rho: np.ndarray
     n_iterations: np.ndarray
-    n_passes: int
-    n_response_passes: int
 
 
 @dataclass(frozen=True)
@@ -174,11 +154,8 @@ class PerResponseFit:
     n_steps : np.ndarray of int, shape (B,)
         Its accepted Newton steps (a block moved to its limit counts one).
     n_rounds : int
-        Batched evaluations of the search (until the last response ended).
-    n_response_fits : int
-        The responses fitted by those evaluations, the copies that fill a
-        chunk included (the work of the search's passes; a response whose
-        search has ended is not fitted again).
+        Batched evaluations of the search (until the last response ended; a
+        response whose search has ended is not fitted again).
     parked : np.ndarray of bool, shape (B, m)
         A block whose curve shrank to its limit and that was held where it
         was, because moving it to the upper bound raised the score (the
@@ -205,7 +182,6 @@ class PerResponseFit:
     n_evaluations: np.ndarray
     n_steps: np.ndarray
     n_rounds: int
-    n_response_fits: int
     parked: np.ndarray
     responses: ResponseFits
     in_choice: np.ndarray
@@ -560,7 +536,7 @@ def _next_probe(s, which):
     return s
 
 
-def _control_one(s, t, has_trial, null_dim, plateau):
+def _control_one(s, t, has_trial, null_dim):
     """One response's round of the search: the trial's acceptance (when
     ``has_trial``), the halving, the freeze; then a new step when the
     response is to propose one (the Newton step, the probes along negative
@@ -613,8 +589,7 @@ def _control_one(s, t, has_trial, null_dim, plateau):
         jnp.where(small & ~negative, _LAST, jnp.where(can_step, _FULL, _FAILED)),
     )
     flat = (
-        plateau
-        & (s["edf"] - null_dim <= NULL_SPACE_EDF_TOL)
+        (s["edf"] - null_dim <= NULL_SPACE_EDF_TOL)
         & (s["rho"] < hi)
         & (s["gradient"] < 0)
         & ~s["parked"]
@@ -656,12 +631,10 @@ def _control_one(s, t, has_trial, null_dim, plateau):
     return s
 
 
-@float64_kernel(static_argnames=("has_trial", "plateau"))
-def _control(state, trial, null_dim, has_trial, plateau):
+@float64_kernel(static_argnames=("has_trial",))
+def _control(state, trial, null_dim, has_trial):
     """:func:`_control_one` of every response (``vmap``)."""
-    return jax.vmap(lambda s, t: _control_one(s, t, has_trial, null_dim, plateau))(
-        state, trial
-    )
+    return jax.vmap(lambda s, t: _control_one(s, t, has_trial, null_dim))(state, trial)
 
 
 class _ArraySearch:
@@ -679,7 +652,6 @@ class _ArraySearch:
         k = kept.size
         self.n_evaluations = np.zeros(k, dtype=int)
         self.n_rounds = 0
-        self.n_response_fits = 0
         self.null_dim = np.array(
             [o.basis[j].columns.size - o.basis[j].rank for j in free.tolist()],
             dtype=float,
@@ -697,13 +669,8 @@ class _ArraySearch:
         self.o.drop(self.kept[~which])
         full = self.full.copy()
         full[:, self.free] = rho_free
-        fitted = which if _DROP_FINISHED else np.ones_like(which)
-        idx = np.flatnonzero(fitted)
-        chunked = (
-            _active_chunks(self.o, self.kept[idx])
-            if _DROP_FINISHED
-            else self.o.chunks(self.kept)
-        )
+        idx = np.flatnonzero(which)
+        chunked = _active_chunks(self.o, self.kept[idx])
         found = _evaluate_each(
             self.o,
             self.kept[idx],
@@ -723,9 +690,7 @@ class _ArraySearch:
         }
         for key in ("score", "gradient", "hessian", "edf", "finite", "fits"):
             out[key][idx] = found[key]
-        out["finite"] &= which
         self.n_rounds += 1
-        self.n_response_fits += len(chunked[0]) * chunked[1]
         self.n_evaluations += which
         update = out["finite"]
         if update.any():
@@ -768,7 +733,7 @@ class _ArraySearch:
         }
         trial = {key: current[key] for key in ("score", "gradient", "hessian", "edf")}
         trial["finite"] = current["finite"]
-        state = _control(state, trial, self.null_dim, False, _PLATEAU_JUMP)
+        state = _control(state, trial, self.null_dim, False)
         while True:
             mode = np.asarray(state["mode"])
             active = np.isin(mode, _MOVING)
@@ -783,7 +748,7 @@ class _ArraySearch:
                 np.where(active[:, None], candidate, np.asarray(state["rho"])), active
             )
             fits = trial.pop("fits")
-            state = _control(state, trial, self.null_dim, True, _PLATEAU_JUMP)
+            state = _control(state, trial, self.null_dim, True)
             accepted = np.asarray(state["accepted"])
             self.fits[accepted] = fits[accepted]
         self.state = {key: np.asarray(v) for key, v in state.items()}
@@ -885,20 +850,13 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
     g = jnp.zeros((k, P))
     extra_all = o.inactive_columns(kept).astype(float)
 
-    n_passes = 0
-    n_response_passes = 0
     for iteration in range(1, control.max_iterations + 1):
         if not running.any():
             break
-        n_passes += 1
         s = np.exp(rho) @ units  # (k, P)
         F = np.zeros(k)
         # the positions (into kept) of the responses in this pass, by chunk
-        if _DROP_FINISHED:
-            in_pass = np.flatnonzero(running)
-            cuts, size = _active_chunks(o, in_pass)
-        else:
-            cuts = [np.arange(pos[gi], pos[gi + 1]) for gi in range(len(groups))]
+        cuts, size = _active_chunks(o, np.flatnonzero(running))
         parts = []
         for c in cuts:
             chunk = o.chunk_of(kept[c], size)
@@ -920,7 +878,6 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
                 np.bool_(iteration > 1),
                 rows=o.rows,
             )
-            n_response_passes += size
             b_new, l_new, F_new, _, H_new, g_new = out
             keep = running[c]
             loglik[c] = np.where(keep, np.asarray(l_new)[:n], loglik[c])
@@ -992,7 +949,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, units, control):
             )
         )
         step = np.where(running[:, None], new_step, step)
-    record = (stop, rho.copy(), n_iter, n_passes, n_response_passes)
+    record = (stop, rho.copy(), n_iter)
     return record, rho, np.asarray(beta)
 
 
@@ -1038,7 +995,7 @@ def select_per_response(
     record = None
     if search == "interleaved":
         control = control or InterleavedControl()
-        (stop, rho_i, n_iter, n_passes, n_resp), rho_it, beta_it = _interleaved_each(
+        (stop, rho_i, n_iter), rho_it, beta_it = _interleaved_each(
             o, kept, rho0, free, fits, units, control
         )
         converged_it = stop == CONVERGED_STOP
@@ -1050,9 +1007,7 @@ def select_per_response(
         rho_all[kept] = rho_i
         iterations = np.zeros(B, dtype=int)
         iterations[kept] = n_iter
-        record = PerResponseInterleaved(
-            tuple(stops), rho_all, iterations, n_passes, n_resp
-        )
+        record = PerResponseInterleaved(tuple(stops), rho_all, iterations)
     if record is not None and not finish:
         # the answer alone: each response's fit at its iteration's log
         # penalties, its score, covariance and edf from ``A``; no derivatives
@@ -1066,7 +1021,7 @@ def select_per_response(
         n_steps_kept = np.zeros(kept.size, dtype=int)
         parked_kept = np.zeros((kept.size, free.size), dtype=bool)
         gradient_kept = np.full((kept.size, free.size), np.nan)
-        n_evaluations_kept, n_rounds, n_response_fits = 1, 1, 0
+        n_evaluations_kept, n_rounds = 1, 1
     else:
         search_ = _ArraySearch(o, kept, free, units, reference[kept], starts)
         rho_f = search_.run(rho0[:, free])
@@ -1084,7 +1039,7 @@ def select_per_response(
         finite = np.isfinite(search_.state["score"])
         gradient_kept = np.where(finite[:, None], search_.state["gradient"], np.nan)
         n_evaluations_kept = search_.n_evaluations
-        n_rounds, n_response_fits = search_.n_rounds, search_.n_response_fits
+        n_rounds = search_.n_rounds
         full_kept = reference[kept].copy()
         full_kept[:, free] = rho_f
         current = _final_scores(o, kept, fits_kept, full_kept, units)
@@ -1129,7 +1084,6 @@ def select_per_response(
         n_evaluations=n_evaluations,
         n_steps=n_steps,
         n_rounds=n_rounds,
-        n_response_fits=n_response_fits,
         parked=parked,
         responses=final,
         in_choice=kept,
