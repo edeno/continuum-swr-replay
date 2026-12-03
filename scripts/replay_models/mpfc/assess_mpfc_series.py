@@ -10,13 +10,16 @@ Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``):
   counts), with the settings ``--n-folds`` (default 5), ``--block-visits``
   (default 5 visits; ``none`` for one part of each epoch per fold),
   ``--penalties`` (``reml``, this series' default, or ``held``) and ``--models`` (default:
-  every model a gain of ``mpfc_series_comparison.COMPARISONS`` reads). Each
-  model's full-day fit, whose penalties a fold holds or starts from, is the
-  run's stored fit where the plan fits the model (its fit piece must be ok
-  and unchanged), else fitted here on the day (the drop-one models, a model
-  the plan leaves out; started from its parent's fit when that is among
-  them; listed in the provenance as ``fitted_here``). The folds' rotation
-  starts at 0 on every day. Written to ``heldout/<settings>/<piece>.parquet``.
+  every model a gain of ``mpfc_series_comparison.COMPARISONS`` reads). Under
+  ``reml`` each fold chooses its penalties on its training rows with the
+  plan's choice and search, and takes nothing from a full-day fit: no stored
+  fit is read. Under ``held`` each model's full-day fit, whose penalties a
+  fold holds, is the run's stored fit where the plan fits the model (its fit
+  piece must be ok and unchanged), else fitted here on the day (the drop-one
+  models, a model the plan leaves out; started from its parent's fit when
+  that is among them; listed in the provenance as ``fitted_here``). The
+  folds' rotation starts at 0 on every day. Written to
+  ``heldout/<settings>/<piece>.parquet``.
 - ``heldout_summary``: from every ``heldout`` piece, the gains of the
   comparisons whose two models were scored, per cell (``heldout_gains``),
   per day (``day_gains``) and over the days and animals (``gain_summary``),
@@ -114,7 +117,9 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
     day = pd.read_pickle(cohort)["day"]
     specs = [s for s in cmp.compared_models() if s.name in set(models)]
     full_fits, fitted_here = {}, []
-    for spec in specs:
+    # a fold's REML fit takes nothing from the full-day fit: only held
+    # penalties read it
+    for spec in specs if settings.penalties == "held" else []:
         if spec.name in plan.models:
             full_fits[spec.name] = _stored_fit(
                 run_dir, piece.animal, piece.fit_by, spec.name
@@ -127,7 +132,13 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
                 **mrun.fit_settings(plan),
             )
             fitted_here.append(spec.name)
-    scores = cmp.heldout_scores(day, specs, heldout=settings, full_fits=full_fits)
+    scores = cmp.heldout_scores(
+        day,
+        specs,
+        heldout=settings,
+        full_fits=full_fits or None,
+        fit_settings=mrun.fit_settings(plan),
+    )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     rs.write_parquet(path, scores, plan)
     mrun.provenance(

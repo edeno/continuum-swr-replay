@@ -602,9 +602,12 @@ def lfp_event_sets(
     sets : dict of str to pd.DataFrame
         ``E_lfp`` (the SWRs whose first sample is inside a visit) and
         ``E_lfp_only`` (those of ``E_lfp`` that overlap no non-local event and
-        no dropped window), each with ``event_id`` (the label),
-        ``event_start_s``, ``event_end_s`` and ``well_visit_id``, in start
-        order.
+        no dropped window), each with ``event_id`` (the epoch's
+        ``SWR_event`` label: unique within the epoch, not within the day, so
+        an event of these sets is keyed by its session columns and
+        ``event_id``, as the matched windows' draws are; nothing joins them on
+        ``event_id`` alone), ``event_start_s``, ``event_end_s`` and
+        ``well_visit_id``, in start order.
     counts : dict
         ``n_swr``, ``n_swr_start_outside_visit``, ``n_lfp`` and
         ``swr_without_non_local``'s ``n_swr_with_non_local``,

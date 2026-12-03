@@ -25,15 +25,25 @@ def day_rows(
     epochs: Sequence[str] = EPOCHS,
     events_per_visit: int = 3,
     n_cells: int = 4,
+    ripple_lead_s: float | tuple[float, float] = 0.02,
 ) -> mr.DayRows:
     """A day of ``len(epochs)`` epochs, each of ``n_visits`` visits of
     ``visit_s`` seconds of contiguous 2 ms rows (3 s apart), at wells
     ``visit % 6``, every other visit rewarded with its pump 0.4 s after
     arrival. Each visit has ``events_per_visit`` non-local events, alternately
-    SWR and No SWR, and the SWR events' ripples start 20 ms before them;
-    ``E_lfp`` is those ripples and one ripple of no event per visit. The
-    counts are zero (:func:`with_counts` draws them)."""
+    SWR and No SWR, and each SWR event's ripple starts ``ripple_lead_s``
+    before it and lasts 80 ms: a constant (20 ms by default), or a pair
+    ``(low, high)`` from which each SWR event draws its own lead, uniform, from
+    a stream of its own (keyed by ``seed``; the day's other draws do not
+    change). ``E_lfp`` is those ripples and one ripple of no event per visit.
+    The counts are zero (:func:`with_counts` draws them)."""
     rng = np.random.default_rng(seed)
+    if np.ndim(ripple_lead_s) == 0:
+        lead_of = lambda: float(ripple_lead_s)  # noqa: E731
+    else:
+        lead_rng = np.random.default_rng([seed, 20])
+        low, high = ripple_lead_s
+        lead_of = lambda: float(lead_rng.uniform(low, high))  # noqa: E731
     rows, events = [], []
     lfp = []
     n_bins = int(round(visit_s / STEP))
@@ -69,6 +79,7 @@ def day_rows(
             )
             for i, t in enumerate(times):
                 kind = "SWR" if (i + v) % 2 == 0 else "No SWR"
+                lead = lead_of() if kind == "SWR" else np.nan
                 events.append(
                     {
                         "animal": key[0],
@@ -83,11 +94,11 @@ def day_rows(
                         "cur": rng.uniform(),
                         "len": rng.normal(0.0, 0.5),
                         "rew": float(rewarded and t >= arrival + 0.4),
-                        "lfp_start_s": t - 0.02 if kind == "SWR" else np.nan,
+                        "lfp_start_s": t - lead,
                     }
                 )
                 if kind == "SWR":
-                    lfp.append((key, t - 0.02, t + 0.06, v, False))
+                    lfp.append((key, t - lead, t + (0.08 - lead), v, False))
             only = rng.uniform(arrival + 0.15, arrival + visit_s - 0.15)
             lfp.append((key, only, only + 0.05, v, True))
     frame = pd.concat(rows, ignore_index=True)

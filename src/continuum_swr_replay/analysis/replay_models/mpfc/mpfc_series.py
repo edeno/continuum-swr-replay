@@ -48,8 +48,10 @@ content series derives its length-adjusted variant from a model of the table.
   ``E_swr@lfp`` is ``E_swr`` placed at each event's matched ripple start
   (``lfp_start_s``).
 - ``s(lag, by = E_x:m)``: the same with each event weighted by its ``m``
-  (``cur``, ``len`` or ``rew``) less the mean of ``m`` over the day's events
-  of the set with a value, so that the unweighted kernel of the same set is
+  (``cur``, ``len`` or ``rew``) less the mean of ``m`` over the events the
+  kernel is built from (the day's events of the set with a start and a value
+  of ``m`` that reach at least one kept row; in a fold, one kept training
+  row: :func:`centered_weights`), so that the unweighted kernel of the same set is
   the response at the mean ``m`` and the weighted one is the change per unit
   of ``m`` (not scaled by an SD). An event with no value of ``m`` is left out
   of the weighted kernel only, and counted.
@@ -71,7 +73,9 @@ or curve that fails is left out of the day's design; a kernel passes when
 row out of reach (a weighted kernel: a row where the summed centered weights
 are below zero and one where they are above). A term left out is recorded
 with its reason and has no reading. No spike count is read by the rule, and
-no cell is left out for few spikes.
+no cell is left out for few spikes. A kernel whose columns are zero on every
+row of one cell's fit (its events reach only epochs in which the cell is
+silent) is out of that cell's fit only (:attr:`DayFit.cell_terms_left_out`).
 
 **Choices of the author that change what a model is** (not settled by the
 lead; each is a setting a later decision can change):
@@ -80,8 +84,8 @@ lead; each is a setting a later decision can change):
   center (the clocks of a row are at its center too), not to its left edge;
 - an event's kernel reaches every row of its epoch within the half-width,
   rows of another visit among them, not only the rows of its own visit;
-- a weighted kernel's centering is over the day's events of the set (not
-  per epoch), and its weight is not divided by an SD;
+- a weighted kernel's centering is over the day's events of the set that
+  reach a kept row (not per epoch), and its weight is not divided by an SD;
 - an event of ``E_swr@lfp`` with no matched ripple start is left out of that
   kernel (counted), not placed at its own start;
 - a cell with no spike on the rows is not fitted, and is kept with the
@@ -818,30 +822,36 @@ def centered_weights(
     events: pd.DataFrame,
     term: KernelTerm,
     weight_mean: float | None = None,
-    among: np.ndarray | None = None,
+    *,
+    rows: pd.DataFrame | None = None,
+    slices: Mapping[tuple, slice] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """Each event's ``w_e`` in a kernel: the one rule of a weighted kernel's
     centering, read by the model (:func:`kernel_columns`), the simulation's
-    planted truth and the folds' training constants.
+    planted truth and the folds' training fits.
 
     An event is in the kernel when its start (``term.start_column``) is
     finite and, for a weighted kernel, its weight too. Unweighted, ``w_e`` is
-    1. Weighted, ``w_e`` is the weight less the centering constant (the mean
-    of the weight over the events in the kernel, or ``weight_mean``); every
-    ``w_e`` is 0 when the weights in the kernel are all equal, when no event
-    is in it, or when the constant is not finite.
+    1. Weighted, ``w_e`` is the weight less the centering constant: the mean
+    of the weight over the events in the kernel that reach at least one of
+    ``rows`` (:func:`kernel_pairs`: the events the kernel's columns on those
+    rows are built from), or ``weight_mean``; every ``w_e`` is 0 when the
+    weights in the kernel are all equal, when no event is in it, or when the
+    constant is not finite.
 
     Parameters
     ----------
     events : pd.DataFrame
-        The set's events: the term's start column and, for a weighted
-        kernel, its weight.
+        The set's events: the session columns, the term's start column and,
+        for a weighted kernel, its weight.
     term : KernelTerm
     weight_mean : float, optional
         The centering constant, given.
-    among : np.ndarray of bool, shape (n_events,), optional
-        Without ``weight_mean``: the mean is over the events in the kernel
-        that are also among these (a fold's training events).
+    rows : pd.DataFrame, optional
+        The rows the kernel is built on (``kernel_pairs``' columns); needed
+        for a weighted kernel without ``weight_mean``.
+    slices : mapping of tuple to slice, optional
+        Each epoch's rows of ``rows``, when the caller has them.
 
     Returns
     -------
@@ -852,6 +862,11 @@ def centered_weights(
     mean : float
         The centering constant (NaN unweighted, and with no event to take a
         mean over).
+
+    Raises
+    ------
+    ValueError
+        For a weighted kernel with neither ``weight_mean`` nor ``rows``.
     """
     start = events[term.start_column].to_numpy(dtype=float)
     use = np.isfinite(start)
@@ -861,8 +876,17 @@ def centered_weights(
     use &= np.isfinite(m)
     if weight_mean is not None:
         mean = float(weight_mean)
+    elif rows is None:
+        raise ValueError(
+            f"the centering of {term.name} needs the rows it is built on, or its "
+            "constant"
+        )
     else:
-        over = use if among is None else use & among
+        _, event, _ = kernel_pairs(
+            rows, events, np.where(use, start, np.nan), slices=slices
+        )
+        over = np.zeros(len(events), dtype=bool)
+        over[event] = True
         mean = float(np.mean(m[over])) if over.any() else np.nan
     if not use.any() or np.ptp(m[use]) == 0 or not np.isfinite(mean):
         return np.zeros(len(events)), use, mean
@@ -893,8 +917,9 @@ def kernel_columns(
     weight_mean : float, optional
         A weighted kernel's centering constant, given (the constant of the
         rows a fit was made on, applied unchanged to other rows); None: the
-        mean of the weight over ``events`` with a start and a weight. Not
-        read for an unweighted kernel.
+        mean of the weight over the events with a start and a weight that
+        reach at least one of ``rows`` (:func:`centered_weights`). Not read
+        for an unweighted kernel.
     slices : mapping of tuple to slice, optional
         Each epoch's rows, when the caller has them (:func:`kernel_pairs`).
 
@@ -911,7 +936,9 @@ def kernel_columns(
     n = len(rows)
     start = events[term.start_column].to_numpy(dtype=float)
     has_start = np.isfinite(start)
-    weight, use, mean = centered_weights(events, term, weight_mean)
+    weight, use, mean = centered_weights(
+        events, term, weight_mean, rows=rows, slices=slices
+    )
     counts: dict = {
         "n_events": int(len(events)),
         "n_without_start": int((~has_start).sum()),
@@ -1091,10 +1118,6 @@ class PreparedDay:
         Each kernel's columns, built once for the day.
     own : OwnHistory or None
         Made when a model first needs it.
-    weight_means : dict of KernelTerm to float
-        A weighted kernel's centering constant, given (:func:`prepare_day`);
-        a weighted kernel not in it is centered at its mean over the day's
-        events (:func:`kernel_columns`).
     """
 
     day: tuple[str, str]
@@ -1112,17 +1135,13 @@ class PreparedDay:
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
-    weight_means: dict = field(default_factory=dict)
 
     def kernel(self, term: KernelTerm) -> KernelColumns:
-        """A kernel's columns on the kept rows, built once."""
+        """A kernel's columns on the kept rows, built once (a weighted
+        kernel centered over the events that reach a kept row)."""
         if term not in self.kernels:
             self.kernels[term] = kernel_columns(
-                self.rows,
-                self.events[term.event_set],
-                term,
-                self.weight_means.get(term),
-                slices=self.slices,
+                self.rows, self.events[term.event_set], term, slices=self.slices
             )
         return self.kernels[term]
 
@@ -1150,8 +1169,6 @@ def _base_design(
 def prepare_day(
     day: mr.DayRows,
     settings: sf.VisitRateSettings | None = None,
-    *,
-    weight_means: Mapping[KernelTerm, float] | None = None,
 ) -> PreparedDay:
     """A recording day made ready for its models.
 
@@ -1165,10 +1182,6 @@ def prepare_day(
     day : mpfc_rows.DayRows
     settings : VisitRateSettings, optional
         The defaults when None.
-    weight_means : mapping of KernelTerm to float, optional
-        Weighted kernels' centering constants, given
-        (:attr:`PreparedDay.weight_means`): a fit of a part of the day's rows
-        centers at the constants of that part.
 
     Returns
     -------
@@ -1219,7 +1232,6 @@ def prepare_day(
         offset=offset,
         rows_dropped=rows_dropped,
         settings=settings,
-        weight_means=dict(weight_means or {}),
     )
 
 
@@ -1596,10 +1608,25 @@ OWN_ZERO = "own-history columns zero on every row"
 #: Why a cell with no spike on any row of the day is not given to the fitter
 #: (status ``newton.NO_FINITE_MAXIMUM``: every baseline would run away).
 NO_SPIKE = "no spike on the rows"
+#: The status of a cell whose own smoothness search did not converge
+#: (``per_response.PerResponseFit.converged`` False with a converged Newton
+#: fit at the log penalties the search stopped at): its fit is not kept, and
+#: its coefficients, covariance and edf are NaN (its log penalties are where
+#: the search stopped, for the record). A Newton failure keeps the Newton
+#: status.
+SEARCH_NOT_CONVERGED = "smoothness search not converged"
 #: Why a cell's baseline of an epoch is NaN: the cell has no spike on the
 #: epoch's rows, which are left out of its fit with that baseline (the exact
 #: limit of its fit as that baseline runs to minus infinity).
 SILENT_EPOCH = "no spike in the epoch: its rows and baseline left out of the fit"
+#: Why a kernel of the day's design is out of one cell's fit: its columns are
+#: zero on every row of that cell's fit (the rows of the epochs in which the
+#: cell fires), so no row of the cell carries it.
+KERNEL_ZERO_ON_CELL_ROWS = (
+    "its columns are zero on every row of the cell's fit (no event of the set, "
+    "or no event with a centered weight other than zero, reaches a row of the "
+    "epochs in which the cell fires)"
+)
 
 
 def _silent_epochs(prepared: PreparedDay) -> np.ndarray:
@@ -1645,6 +1672,36 @@ def _inactive_epochs(
     return Inactive(
         row_group=prepared.session_index.astype(np.int64), rows=silent, columns=columns
     )
+
+
+def _kernels_without_data(
+    design: DayDesign, prepared: PreparedDay, silent: np.ndarray
+) -> dict[int, list[str]]:
+    """Each cell (position) -> the kernels of the design (term keys) whose
+    columns are zero on every row of the epochs in which the cell fires; a
+    cell with none is not a key. ``silent`` has shape ``(n_cells,
+    n_epochs)``."""
+    keys = [
+        key
+        for key in design.model.terms
+        if key in design.term_columns
+        and any(isinstance(p, KernelTerm) for p in TERMS[key].build(prepared.settings))
+    ]
+    if not keys:
+        return {}
+    # whether each kernel has a column other than zero on each epoch's rows
+    carried = np.array(
+        [
+            [np.any(design.X[s][:, design.term_columns[key]] != 0.0) for key in keys]
+            for s in prepared.slices.values()
+        ],
+        dtype=bool,
+    )
+    has = ((~silent).astype(int) @ carried.astype(int)) > 0
+    return {
+        int(b): [keys[k] for k in np.flatnonzero(~has[b])]
+        for b in np.flatnonzero(~has.all(axis=1))
+    }
 
 
 @dataclass(frozen=True)
@@ -1736,10 +1793,13 @@ class DayFit:
         ``(H + S)^-1``; NaN for a fit that is not kept.
     status : tuple of str, length B
         ``newton`` statuses; ``"design not identified"`` for a cell not given
-        to the fitter (:attr:`why_not_fitted`).
+        to the fitter (:attr:`why_not_fitted`); :data:`SEARCH_NOT_CONVERGED`
+        for a cell whose own smoothness search did not converge (its reason
+        in ``search.reason``).
     edf : dict of str to np.ndarray, shape (B,)
         Term key -> each cell's effective degrees of freedom (a penalized
-        term's; NaN for a fit not kept).
+        term's; ``session`` the baselines in the cell's fit, a silent
+        epoch's not counted; NaN for a fit not kept).
     n_iter : np.ndarray of int, shape (B,)
     newton_decrement : np.ndarray, shape (B,)
     rho : np.ndarray, shape (B, n_blocks)
@@ -1778,6 +1838,16 @@ class DayFit:
         no spike on the rows -> the epoch's rows: the cell's rate there is
         zero, and the epoch's rows and baseline are left out of its fit
         (its baseline coefficient is NaN, :data:`SILENT_EPOCH`).
+    cell_terms_left_out : dict of int to dict of str to str
+        Cell id -> each term of the day's design (term key) that is out of
+        that cell's fit -> why: a kernel whose columns are zero on every row
+        of the cell's fit (:data:`KERNEL_ZERO_ON_CELL_ROWS`). The fitter keeps
+        the columns (a penalized column may not be inactive); with no row
+        to carry them they are held at zero by their penalty alone and the
+        cell's other coefficients, their covariance and log penalties are
+        those of the fit without them. Their coefficients, covariance rows
+        and columns, edf and log penalty are NaN for that cell, and every
+        reading of the term for that cell has ``term left out``.
     settings : VisitRateSettings
     rows_dropped : dict of str to int
         The day's rows left out (:attr:`PreparedDay.rows_dropped`).
@@ -1808,6 +1878,7 @@ class DayFit:
     set_aside: dict[int, str]
     why_not_fitted: dict[int, str]
     silent_epochs: dict[int, dict[str, int]]
+    cell_terms_left_out: dict[int, dict[str, str]]
     settings: sf.VisitRateSettings
     rows_dropped: dict[str, int]
     sessions: list[tuple]
@@ -1820,14 +1891,27 @@ class DayFit:
         """True for a cell whose fit converged, shape ``(B,)``."""
         return np.array([s == newton.CONVERGED for s in self.status])
 
+    def why_term_no_value(self, b: int, keys: Sequence[str]) -> str:
+        """The ``why_no_value`` entry of a reading of cell position ``b`` that
+        reads the terms ``keys`` (term keys): ``term left out`` for the first
+        of them out of the cell's fit (:attr:`cell_terms_left_out`), else
+        empty."""
+        own = self.cell_terms_left_out.get(int(self.cell_ids[b]), {})
+        for key in keys:
+            if key in own:
+                return sf.no_value(sf.TERM_LEFT_OUT, f"{key}: {own[key]}")
+        return ""
+
     def why_no_value(self, b: int) -> str:
         """The ``why_no_value`` entry of cell position ``b`` (empty for a kept
         fit)."""
         if self.status[b] == newton.CONVERGED:
             return ""
         detail = self.status[b]
-        cause = self.why_not_fitted.get(int(self.cell_ids[b])) or self.set_aside.get(
-            int(self.cell_ids[b])
+        cause = (
+            self.why_not_fitted.get(int(self.cell_ids[b]))
+            or self.set_aside.get(int(self.cell_ids[b]))
+            or (self.search.reason[b] if detail == SEARCH_NOT_CONVERGED else "")
         )
         return sf.no_value(sf.FIT_NOT_KEPT, detail + (f"; {cause}" if cause else ""))
 
@@ -1855,7 +1939,10 @@ class DayFit:
     def records(self) -> list[FitRecord]:
         """One ``FitRecord`` per cell, in the shared record's vocabulary
         (``kind`` :data:`KIND`, the cell's id and its search in
-        ``model_settings``)."""
+        ``model_settings``): ``model_settings["terms_left_out"]`` holds the
+        terms (term keys) left out of the day's design or out of the cell's
+        fit, a term with a piece left out among them; ``left_out`` the pieces
+        left out of the day's design (design names)."""
         d = self.design
         left = {name: Removed.SUPPORT for name, reason in d.left_out.items() if reason}
         out = []
@@ -1897,7 +1984,11 @@ class DayFit:
                         "cell_id": cell,
                         "layer": self.model.layer,
                         "terms": list(self.model.terms),
-                        "terms_left_out": dict(d.left_out),
+                        # by term key (``series_form.term_left_out``): a
+                        # term with a piece left out is left out; the pieces
+                        # are in ``left_out`` by design name
+                        "terms_left_out": dict(d.terms_left_out)
+                        | dict(self.cell_terms_left_out.get(cell, {})),
                         "why_not_fitted": self.why_not_fitted.get(cell, ""),
                         "silent_epochs": dict(self.silent_epochs.get(cell, {})),
                         "search": self.search.record(b),
@@ -2140,6 +2231,7 @@ def fit_day(
         "inactive": inactive,
     }
     if fitted.size:
+        not_converged = np.zeros(fitted.size, dtype=bool)
         Y_fit = Y[fitted]
         lik = Poisson()
         rows_fit = rho0[fitted]
@@ -2203,6 +2295,11 @@ def fit_day(
                 day_search = _per_cell_search(
                     day_search, found, fitted, label, search, finish
                 )
+                # a cell whose own search did not converge is not read as an
+                # estimate (a set-aside cell has no search and keeps its
+                # Newton status)
+                not_converged = ~np.asarray(found.converged, dtype=bool)
+                not_converged[found.set_aside] = False
                 for i in found.set_aside.tolist():
                     set_aside[int(cell_ids[fitted[i]])] = (
                         "no finite maximum at its starting log penalties: no search"
@@ -2245,11 +2342,13 @@ def fit_day(
             status[b] = fit.status
             n_iter[b] = fit.n_iter
             decrement[b] = fit.newton_decrement
-            if fit.converged:
+            if fit.converged and not not_converged[i]:
                 covariance[b] = fits.covariance[i]
                 edf_blocks[b] = fits.edf[i]
             else:
                 beta[b] = np.nan
+                if fit.converged:
+                    status[b] = SEARCH_NOT_CONVERGED
             if fit.status == newton.NO_FINITE_MAXIMUM and fit.running_away.size:
                 running = ", ".join(design.coef_names[j] for j in fit.running_away)
                 cell = int(cell_ids[b])
@@ -2258,11 +2357,32 @@ def fit_day(
                 )
     if held.all() and choice == POOLED:
         rho[:] = rho0  # the given values, on every row as the pooled choice's
+    # a kernel with no row of a cell's fit in its reach: out of that cell's
+    # fit (its columns stay in the fitter's design, held at zero by their
+    # penalty alone, which leaves the cell's other coefficients as they are
+    # without them; the fitter refuses an inactive penalized column)
+    cell_terms_left_out: dict[int, dict[str, str]] = {}
+    without = _kernels_without_data(design, prepared, silent)
+    for b in fitted.tolist():
+        for key in without.get(b, []):
+            cell_terms_left_out.setdefault(int(cell_ids[b]), {})[key] = (
+                KERNEL_ZERO_ON_CELL_ROWS
+            )
+            cols = design.term_columns[key]
+            beta[b, cols] = np.nan
+            covariance[b][cols, :] = np.nan
+            covariance[b][:, cols] = np.nan
+            for j in np.flatnonzero(np.array(design.block_terms) == key):
+                edf_blocks[b, j] = rho[b, j] = np.nan
+                at_boundary[b, j] = in_null_space[b, j] = False
     edf: dict[str, np.ndarray] = {}
     for j, key in enumerate(design.block_terms):
         edf[key] = edf.get(key, np.zeros(B)) + edf_blocks[:, j]
-    n_session = design.term_columns[SESSION_KEY].size
-    edf[SESSION_KEY] = np.where(np.isfinite(edf_blocks).all(axis=1), n_session, np.nan)
+    # the baselines in each cell's fit: a silent epoch's is not (every kept
+    # epoch has its baseline in the design)
+    n_session = design.term_columns[SESSION_KEY].size - silent.sum(axis=1)
+    kept = np.array([s == newton.CONVERGED for s in status])
+    edf[SESSION_KEY] = np.where(kept, n_session, np.nan)
     return DayFit(
         model=design.model,
         day=prepared.day,
@@ -2284,6 +2404,7 @@ def fit_day(
         set_aside=set_aside,
         why_not_fitted=why_not_fitted,
         silent_epochs=silent_epochs,
+        cell_terms_left_out=cell_terms_left_out,
         settings=settings,
         rows_dropped=dict(prepared.rows_dropped),
         sessions=list(prepared.sessions),
@@ -2507,11 +2628,15 @@ def _curve_table(
     extra: Mapping[str, object] | None = None,
     block_name: str | None = None,
     left_out: str = "",
+    keys: Sequence[str] = (),
 ) -> pd.DataFrame:
     """One row per cell and grid point of ``C @ beta`` with its pointwise
     and simultaneous bands (``bands.simultaneous_band``), or NaN and the
     reason (``why_no_value``): the rate readings' columns. ``C`` None: the
-    curve is left out of the day's design, for the reason ``left_out``."""
+    curve is left out of the day's design, for the reason ``left_out``.
+    ``keys``: the terms the curve reads (``(key,)`` when empty); a cell
+    whose fit lacks one of them (:meth:`DayFit.why_term_no_value`) has NaN
+    and that reason."""
     n, g = fit.cell_ids.size, grid.size
     estimate, se, low, high = (np.full((n, g), np.nan) for _ in range(4))
     critical = np.full(n, np.nan)
@@ -2521,6 +2646,8 @@ def _curve_table(
             why = sf.no_value(sf.TERM_LEFT_OUT, f"{key}: {left_out}")
         elif fit.status[b] != newton.CONVERGED:
             why = fit.why_no_value(b)
+        elif fit.why_term_no_value(b, keys or (key,)):
+            why = fit.why_term_no_value(b, keys or (key,))
         else:
             band = simultaneous_band(C, fit.beta[b], fit.covariance[b], seed=seed)
             estimate[b], se[b], low[b], high[b] = (
@@ -2637,7 +2764,15 @@ def kernel_difference_curves(
             fit, None, KERNEL_GRID_S, "lag_s", name, f"{a} - {b}", seed, left_out=left
         )
     return _curve_table(
-        fit, Ca - Cb, KERNEL_GRID_S, "lag_s", name, f"{a} - {b}", seed, block_name=""
+        fit,
+        Ca - Cb,
+        KERNEL_GRID_S,
+        "lag_s",
+        name,
+        f"{a} - {b}",
+        seed,
+        block_name="",
+        keys=(a, b),
     )
 
 
@@ -2763,6 +2898,10 @@ def simple_values(fit: DayFit) -> pd.DataFrame:
                 c[d.coef_names.index(WELL_COLUMNS[v])] -= 1.0 / len(present)
             c[d.coef_names.index(WELL_COLUMNS[w])] += 1.0
             contrasts[estimand] = c
+    key_of = {
+        estimand: REWARD_KEY if estimand == sf.REWARD else WELL_KEY
+        for estimand in contrasts
+    }
     for b in range(fit.cell_ids.size):
         for estimand, c in contrasts.items():
             estimate = se = np.nan
@@ -2770,10 +2909,27 @@ def simple_values(fit: DayFit) -> pd.DataFrame:
                 why = c
             elif fit.status[b] != newton.CONVERGED:
                 why = fit.why_no_value(b)
+            elif fit.why_term_no_value(b, (key_of[estimand],)):
+                why = fit.why_term_no_value(b, (key_of[estimand],))
             else:
-                estimate = float(c @ fit.beta[b])
-                se = float(np.sqrt(c @ fit.covariance[b] @ c))
-                why = ""
+                # the contrast on the columns it uses: a coefficient out of
+                # the cell's fit elsewhere (a silent epoch's baseline, NaN)
+                # does not reach it
+                used = np.flatnonzero(c)
+                beta = fit.beta[b, used]
+                cov = fit.covariance[b][np.ix_(used, used)]
+                if np.isfinite(beta).all() and np.isfinite(cov).all():
+                    estimate = float(c[used] @ beta)
+                    se = float(np.sqrt(c[used] @ cov @ c[used]))
+                    why = ""
+                else:
+                    why = sf.no_value(
+                        sf.COEFFICIENT_LEFT_OUT,
+                        ", ".join(
+                            d.coef_names[j] for j in used[~np.isfinite(beta)].tolist()
+                        )
+                        or "a covariance entry not finite",
+                    )
             rows.append(
                 {
                     **fit_key(fit, b),

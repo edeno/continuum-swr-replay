@@ -605,6 +605,8 @@ def peak_times(
                 )
             elif fit.status[b] != newton.CONVERGED:
                 found, why = nan, fit.why_no_value(b)
+            elif fit.why_term_no_value(b, (key,)):
+                found, why = nan, fit.why_term_no_value(b, (key,))
             else:
                 found = peak_of_curve(
                     rows_of_grid,

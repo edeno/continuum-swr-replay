@@ -8,12 +8,27 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression import newton
+from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
+from continuum_swr_replay.analysis.regression.reml import (
+    PenaltyBlock,
+    SessionData,
+    select_penalties,
+)
+from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.regression.runtime import in_float64
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_io as mio,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_statistics as mss,
+)
 from tests.analysis.replay_models.mpfc import mpfc_days as md
 
 BASELINE = float(np.log(20.0 * md.STEP))
@@ -255,25 +270,114 @@ def test_the_kernel_pairs_are_the_rows_of_the_events_epoch_strictly_in_reach():
     np.testing.assert_array_equal(kc.reach, np.bincount(row, minlength=len(rows)))
 
 
-def test_a_weighted_kernels_weights_are_centered_over_its_events_or_a_subset():
-    events = _events([0.4, 1.2, 1.6, np.nan], cur=[0.2, 0.6, np.nan, 0.9])
+def test_a_weighted_kernels_weights_are_centered_over_the_events_reaching_its_rows():
+    rows = _rows(np.arange(1000))  # 0 to 2 s
+    events = _events([0.4, 1.2, 1.6, np.nan, 5.0], cur=[0.2, 0.6, np.nan, 0.9, 3.0])
     term = ms.KernelTerm("E_swr", "cur")
-    weight, use, mean = ms.centered_weights(events, term)
-    np.testing.assert_array_equal(use, [True, True, False, False])
+    weight, use, mean = ms.centered_weights(events, term, rows=rows)
+    np.testing.assert_array_equal(use, [True, True, False, False, True])
+    # the event at 5 s reaches no row: in the kernel, not in its mean
     assert mean == pytest.approx(0.4)
-    np.testing.assert_allclose(weight, [-0.2, 0.2, 0.0, 0.0])
-    # the mean over a subset (a fold's training events), or given
-    _, _, among = ms.centered_weights(events, term, among=np.array([0, 1, 1, 1], bool))
-    assert among == pytest.approx(0.6)
+    np.testing.assert_allclose(weight, [-0.2, 0.2, 0.0, 0.0, 2.6])
+    # over other rows (a fold's training rows, 0.8 to 2 s): only the event
+    # at 1.2 s reaches one
+    _, _, part = ms.centered_weights(events, term, rows=_rows(np.arange(400, 1000)))
+    assert part == pytest.approx(0.6)
+    # or given
     weight, _, given = ms.centered_weights(events, term, weight_mean=0.3)
     assert given == 0.3
-    np.testing.assert_allclose(weight, [-0.1, 0.3, 0.0, 0.0])
+    np.testing.assert_allclose(weight, [-0.1, 0.3, 0.0, 0.0, 2.7])
+    with pytest.raises(ValueError, match="needs the rows"):
+        ms.centered_weights(events, term)
     # equal weights: every weight zero; unweighted: 1 for an event with a start
-    equal = ms.centered_weights(events.assign(cur=0.5), term)[0]
+    equal = ms.centered_weights(events.assign(cur=0.5), term, rows=rows)[0]
     assert not equal.any()
     weight, use, mean = ms.centered_weights(events, ms.KernelTerm("E_swr"))
-    np.testing.assert_array_equal(weight, [1.0, 1.0, 1.0, 0.0])
+    np.testing.assert_array_equal(weight, [1.0, 1.0, 1.0, 0.0, 1.0])
     assert np.isnan(mean)
+
+
+def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
+    """The model review's F3 (2026-12-02, its E6 day: 8 visits per epoch,
+    epoch 2 cut to 4 visits so ``prepare_day`` drops it, its events' ``len``
+    raised by 2): the mean was taken over all 32 events of the set (1.023),
+    while the kernel's columns are built from the 16 that reach a kept row
+    (mean 0.012 over those)."""
+    day = md.day_rows(0, n_visits=8, events_per_visit=4)
+    rows = day.rows
+    keep = (rows["epoch"] == md.EPOCHS[0]) | (rows[sf.UNIT] < 4)
+    events = dict(day.events)
+    for name in ("E_swr", "E_noswr", "E_nonlocal"):
+        e = events[name].copy()
+        e.loc[e["epoch"] == md.EPOCHS[1], "len"] += 2.0
+        events[name] = e
+    day = mr.DayRows(
+        cells=day.cells,
+        rows=rows.loc[keep].reset_index(drop=True),
+        counts=day.counts[keep.to_numpy()],
+        events=events,
+    )
+    prepared = ms.prepare_day(day)
+    assert prepared.sessions == [(*md.DAY, md.EPOCHS[0])]
+    kc = prepared.kernel(ms.KernelTerm("E_swr", "len"))
+    e = events["E_swr"]
+    _, reaching, _ = ms.kernel_pairs(
+        prepared.rows, e, e["event_start_s"].to_numpy(), slices=prepared.slices
+    )
+    reaching = np.unique(reaching)
+    assert (kc.counts["n_used"], kc.counts["n_reaching_a_row"]) == (32, 16)
+    assert kc.counts["weight_mean"] == pytest.approx(
+        e["len"].to_numpy()[reaching].mean()
+    )
+    assert kc.counts["weight_mean"] == pytest.approx(0.012, abs=0.001)
+
+
+def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean():
+    """The model review's F3 with a planted truth: half the events of
+    ``E_swr`` lie between visits, out of reach of every row, with ``len``
+    3.0 (the others about N(0, 0.5)). Each cell's log rate is
+    ``f(lag) + (len - m) g(lag)`` summed over the events that reach a row,
+    with ``m`` their mean ``len``: the response at the mean of the events the
+    kernel is built from. Centered over every event of the set (the earlier
+    rule, mean about 1.5), the unweighted kernel would read ``f + (m_all - m)
+    g``, about 1.25 at the peak, not 0.8."""
+    f = md.bump(0.05, 0.04, 0.8)
+    g = md.bump(0.05, 0.04, 0.3)
+    day = md.day_rows(17, n_visits=30, visit_s=1.0, events_per_visit=4, n_cells=1)
+    swr = day.events["E_swr"]
+    gaps = swr.copy()
+    # 1.15 s or more from every row (visits of 1 s, 3 s apart)
+    gaps["event_start_s"] = gaps["event_start_s"] + 2.0
+    gaps["event_end_s"] = gaps["event_start_s"] + 0.05
+    gaps["len"] = 3.0
+    events = dict(day.events)
+    events["E_swr"] = pd.concat([swr, gaps], ignore_index=True)
+    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    rows = day.rows
+    start = events["E_swr"]["event_start_s"].to_numpy()
+    row, event, lag = ms.kernel_pairs(rows, events["E_swr"], start)
+    reaching = np.unique(event)
+    assert reaching.size == swr.shape[0]  # none of the added events reaches
+    length = events["E_swr"]["len"].to_numpy()
+    m = length[reaching].mean()
+    term = np.bincount(
+        row, weights=f(lag) + (length[event] - m) * g(lag), minlength=len(rows)
+    )
+    rates = np.random.default_rng(3).uniform(15.0, 30.0, 8)
+    day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + term, 8, 4)
+    prepared = ms.prepare_day(day)
+    kc = prepared.kernel(ms.KernelTerm("E_swr", "len"))
+    assert kc.counts["weight_mean"] == pytest.approx(m)
+    model = ms.MpfcModel(
+        "E_swr and its length",
+        "question",
+        "x",
+        (ms.SESSION_KEY, ms.kernel_key("E_swr"), ms.kernel_key("E_swr", "len")),
+        None,
+    )
+    curves = ms.kernel_curves(ms.fit_day(model, prepared))
+    plain = curves[(curves["term"] == "k(E_swr)") & np.isclose(curves["lag_s"], 0.05)]
+    assert plain["estimate"].mean() == pytest.approx(0.8, abs=0.15)
 
 
 def test_a_weighted_kernel_with_equal_weights_is_left_out_not_fitted():
@@ -692,6 +796,199 @@ def test_the_simple_values_read_rew_and_the_well_levels():
         "s(log_time_until_visit_end)",
     }
     assert set(clocks["why_no_value"]) == {""}
+
+
+def test_a_cell_silent_in_one_epoch_has_its_simple_values_and_its_day_summary():
+    """The model review's F1 (2026-12-02, its E1 day: seed 31, 2 epochs, 4
+    cells, cell 2's counts zero in epoch 2, Q-kinds on B5 at held penalties):
+    the silent epoch's baseline is NaN, and a contrast over the whole
+    coefficient vector made cell 2's ``rew`` and its 6 well levels NaN with
+    an empty ``why_no_value``; ``cell_values_by_day`` then refused the day.
+    Each contrast reads only its own columns: the values are those of the
+    same design fitted on the cell's active rows alone, without the silent
+    epoch's baseline column, at the same penalties."""
+    day = md.day_rows(31, n_visits=20, visit_s=1.0, events_per_visit=4)
+    rates = np.random.default_rng(1).uniform(10, 30, 4)
+    term = 0.4 * day.rows[sf.REWARD].to_numpy()
+    day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + term, 4, 5)
+    prepared = ms.prepare_day(day)
+    second = prepared.session_index == 1
+    prepared.counts[second, 2] = 0
+    design = ms.build_day_design("Q-kinds on B5", prepared)
+    held = {
+        n: 4.0 for n, h in zip(design.block_names, design.held, strict=True) if not h
+    }
+    fit = ms.fit_day("Q-kinds on B5", prepared, log_penalties=held)
+    assert fit.kept.all()
+    assert fit.silent_epochs == {2: {"/".join(prepared.sessions[1]): int(second.sum())}}
+    values = ms.simple_values(fit)
+    cell = values[values[mr.CELL] == 2].set_index("estimand_id")
+    assert len(cell) == 7
+    assert np.isfinite(cell["estimate"]).all() and np.isfinite(cell["se"]).all()
+    assert set(cell["why_no_value"]) == {""}
+    # the same design on the cell's active rows, the silent baseline left out
+    silent_baseline = ms.baseline_columns(design, prepared)[1]
+    keep = np.delete(np.arange(design.n_shared), silent_baseline)
+    new_of_old = {old: new for new, old in enumerate(keep.tolist())}
+    blocks = [
+        PenaltyBlock(np.array([new_of_old[j] for j in b.columns.tolist()]), b.S)
+        for b in design.blocks
+    ]
+    alone = in_float64(fit_responses)(
+        Poisson(),
+        design.X[~second][:, keep],
+        prepared.counts[~second][:, [2]].T.astype(float),
+        prepared.offset[~second],
+        blocks,
+        fit.rho[2],
+    )
+    beta, cov = alone.fits[0].beta, alone.covariance[0]
+    np.testing.assert_allclose(
+        np.delete(fit.beta[2], silent_baseline), beta, rtol=0, atol=1e-6
+    )
+    names = [n for j, n in enumerate(design.coef_names) if j != silent_baseline]
+    for estimand, row in cell.iterrows():
+        c = np.zeros(len(names))
+        if estimand == sf.REWARD:
+            c[names.index(sf.REWARD)] = 1.0
+        else:
+            w = int(estimand.rsplit("_", 1)[1])
+            for v in ms.WELLS:
+                c[names.index(ms.WELL_COLUMNS[v])] -= 1.0 / len(ms.WELLS)
+            c[names.index(ms.WELL_COLUMNS[w])] += 1.0
+        assert row["estimate"] == pytest.approx(float(c @ beta), abs=1e-6)
+        assert row["se"] == pytest.approx(float(np.sqrt(c @ cov @ c)), rel=1e-5)
+    # and the day's summary of simple values is made over the 4 cells
+    by_day = mss.cell_values_by_day(values)
+    assert (by_day["n_cells"] == 4).all()
+    assert (by_day["n_cells_without_value"] == 0).all()
+    # the model review's F8: the session term's edf counts the baselines in
+    # each cell's fit (the silent epoch's is not in cell 2's)
+    np.testing.assert_array_equal(fit.edf[ms.SESSION_KEY], [2.0, 2.0, 1.0, 2.0])
+
+
+def _kernel_in_one_epoch_day() -> tuple[ms.PreparedDay, ms.MpfcModel]:
+    """The model review's E3 day: seed 41, 2 epochs of 20 visits, 4 cells,
+    ``E_lfp_only``'s events kept only in epoch 2 with a bump planted on them,
+    cell 3 silent in epoch 2; the model the session baselines and that one
+    kernel."""
+    day = md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4)
+    events = dict(day.events)
+    lo = events["E_lfp_only"]
+    events["E_lfp_only"] = lo[lo["epoch"] == md.EPOCHS[1]].reset_index(drop=True)
+    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    planted = md.summed_kernel(day, "E_lfp_only", md.bump(0.05, 0.04, 1.0))
+    rates = np.random.default_rng(2).uniform(10, 30, 4)
+    day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + planted, 4, 9)
+    prepared = ms.prepare_day(day)
+    prepared.counts[prepared.session_index == 1, 3] = 0
+    model = ms.MpfcModel(
+        "lfp-only alone",
+        "question",
+        "x",
+        (ms.SESSION_KEY, ms.kernel_key("E_lfp_only")),
+        None,
+    )
+    return prepared, model
+
+
+def test_a_kernel_without_data_on_a_cells_rows_has_no_value_for_that_cell():
+    """The model review's F2 (2026-12-02, its E3 day): the support rule passed
+    the kernel on the day's shared design, but its events reach only epoch 2,
+    where cell 3 is silent, so its columns are zero on every row of cell 3's
+    fit. Before: cell 3's kernel read exactly 0 at every lag with a standard
+    error up to 1,911 and no reason (its log penalty at the lower bound -10,
+    ``in_null_space`` True); ``responding_cells`` called it ``none``, the
+    responding share was 0.75 over 4 cells (3 of 3 cells with data respond),
+    and the noise floor of the SD over cells was 735 (0.155 without cell 3).
+    Now the kernel's columns are out of cell 3's fit: its readings are NaN
+    with the reason, and the summaries count it among the cells without a
+    value."""
+    prepared, model = _kernel_in_one_epoch_day()
+    fit = ms.fit_day(model, prepared)
+    key = ms.kernel_key("E_lfp_only")
+    assert fit.design.left_out == {}
+    assert fit.kept.all()
+    assert fit.cell_terms_left_out == {3: {key: ms.KERNEL_ZERO_ON_CELL_ROWS}}
+    cols = fit.design.term_columns[key]
+    j = fit.design.block_names.index("k(E_lfp_only)")
+    assert np.isnan(fit.beta[3, cols]).all() and np.isnan(fit.rho[3, j])
+    assert np.isnan(fit.covariance[3][cols]).all()
+    assert np.isnan(fit.edf[key][3]) and np.isfinite(fit.edf[key][:3]).all()
+    # the cell's baseline of epoch 1 is the fit of that epoch's rows alone
+    base = fit.design.term_columns[ms.SESSION_KEY][0]
+    first = prepared.session_index == 0
+    rate = prepared.counts[first, 3].sum() / np.exp(prepared.offset[first]).sum()
+    assert fit.beta[3, base] == pytest.approx(np.log(rate), abs=1e-6)
+    curves = ms.kernel_curves(fit)
+    cell = curves[curves[mr.CELL] == 3]
+    assert cell["estimate"].isna().all() and cell["se"].isna().all()
+    assert set(cell["why_no_value"]) == {
+        sf.no_value(sf.TERM_LEFT_OUT, f"{key}: {ms.KERNEL_ZERO_ON_CELL_ROWS}")
+    }
+    others = curves[curves[mr.CELL] != 3]
+    assert set(others["why_no_value"]) == {""}
+    responding = mss.responding_cells(curves)
+    share = mss.responding_share_by_day(responding).set_index("estimand_id")
+    assert share.loc["share_responding", "estimate"] == 1.0
+    assert share.loc["share_responding", "n_cells"] == 3
+    assert share.loc["share_responding", "n_cells_without_value"] == 1
+    sd = mss.cell_sd_by_day(curves)
+    floor = sd[sd["reading"] == "cell_sd_noise_floor"]["estimate"]
+    assert floor.median() < 0.5
+    peaks = mss.peak_times(fit, n_draws=200)
+    assert peaks.loc[peaks[mr.CELL] == 3, "peak_lag_s"].isna().all()
+    assert (peaks.loc[peaks[mr.CELL] == 3, "why_no_value"] != "").all()
+    penalties = mio.penalty_table(fit)
+    assert (penalties.loc[penalties[mr.CELL] == 3, "why_no_value"] != "").all()
+    assert fit.records()[3].model_settings["terms_left_out"] == {
+        key: ms.KERNEL_ZERO_ON_CELL_ROWS
+    }
+
+
+def test_a_cell_whose_smoothness_search_did_not_converge_is_not_read():
+    """The model review's F4 and the assessment review's F2: a cell whose own
+    smoothness search stopped short (here the interleaved iteration cut to 5
+    steps, ``InterleavedControl(max_iterations=5)``, on a day where the
+    default needs 5 to 10) had a converged Newton fit at the log penalties
+    where its search stopped and was read like any other cell. Its fit is not
+    kept now: status ``SEARCH_NOT_CONVERGED``, NaN coefficients, covariance
+    and edf, every reading NaN with the reason, counted among the cells
+    without a value; a cell whose search converged is read as before."""
+    day = md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=6)
+    day = sim.draw_response(day, "nonlocal_truth", seed=41).day
+    prepared = ms.prepare_day(day)
+    full = ms.fit_day("Q-event on B0", prepared)
+    assert full.search.converged.all() and full.kept.all()
+    cut = ms.fit_day(
+        "Q-event on B0", prepared, control=InterleavedControl(max_iterations=5)
+    )
+    stopped = ~cut.search.converged
+    assert stopped.sum() == 5 and not stopped[1]
+    assert set(np.array(cut.status)[stopped]) == {ms.SEARCH_NOT_CONVERGED}
+    assert cut.status[1] == newton.CONVERGED
+    assert np.isnan(cut.beta[stopped]).all()
+    assert np.isnan(cut.covariance[stopped]).all()
+    key = ms.kernel_key("E_nonlocal")
+    assert np.isnan(cut.edf[key][stopped]).all()
+    assert np.isfinite(cut.rho[stopped][:, ~cut.design.held]).all()
+    np.testing.assert_allclose(cut.beta[1], full.beta[1], rtol=0, atol=1e-6)
+    curves = ms.kernel_curves(cut)
+    for b in np.flatnonzero(stopped).tolist():
+        why = set(curves.loc[curves[mr.CELL] == b, "why_no_value"])
+        assert why == {cut.why_no_value(b)}
+        (entry,) = why
+        assert entry.startswith(sf.FIT_NOT_KEPT)
+        assert ms.SEARCH_NOT_CONVERGED in entry and "iteration limit" in entry
+    assert curves.loc[curves[mr.CELL] == 1, "estimate"].notna().all()
+    share = mss.responding_share_by_day(mss.responding_cells(curves))
+    assert (share["n_cells"] == 1).all()
+    assert (share["n_cells_without_value"] == 5).all()
+    cells = mio.cell_table(cut)
+    assert (cells["status"] == ms.SEARCH_NOT_CONVERGED).sum() == 5
+    assert not cells.loc[stopped, "search_converged"].any()
+    records = cut.records()
+    assert records[0].kept is False and records[1].kept is True
 
 
 def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():

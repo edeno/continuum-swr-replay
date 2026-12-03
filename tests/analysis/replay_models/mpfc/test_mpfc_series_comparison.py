@@ -3,6 +3,7 @@ their reduction, on synthetic days."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 
 import numpy as np
@@ -10,6 +11,7 @@ import pandas as pd
 import pytest
 from scipy.special import gammaln
 
+from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
@@ -196,7 +198,7 @@ def test_the_held_out_design_has_the_training_rows_constants():
     )
     prepared = ms.prepare_day(day)
     folds = mc.day_folds(prepared.rows)
-    train = mc._training_day(prepared, folds != 0, [ms.MODELS["joint"]])
+    train = mc._training_day(prepared, folds != 0)
     design = ms.build_day_design("joint", train)
     # at the training rows themselves: the design itself
     np.testing.assert_allclose(
@@ -239,7 +241,7 @@ def test_the_designs_of_a_fold_share_one_set_of_rows_and_are_unchanged(small_day
     prepared = ms.prepare_day(small_day)
     folds = mc.day_folds(prepared.rows)
     models = [ms.MODELS["joint"], ms.MODELS["Q-event"], ms.MODELS["B0"]]
-    train = mc._training_day(prepared, folds != 0, models)
+    train = mc._training_day(prepared, folds != 0)
     held_rows = prepared.rows.loc[folds == 0].reset_index(drop=True)
     at = ms.RowsAt(train, held_rows)
     kernels = set()
@@ -348,6 +350,102 @@ def test_a_cell_silent_in_an_epochs_training_rows_is_not_scored_there(small_day)
     assert epoch0["scored"].all()
 
 
+def test_a_kernel_without_data_on_a_cells_training_rows_gives_that_cell_no_gain():
+    """The model review's F2 in a fold: ``E_lfp_only``'s events lie in epoch 2
+    only and cell 3 is silent there, so the kernel is out of cell 3's
+    training fits (``DayFit.cell_terms_left_out``): its score rows carry the
+    term in ``terms_left_out`` and the comparison of Q-lfp-only against
+    Q-kinds has no gain for it (``term not fitted``), not a gain of 0; the
+    other cells have theirs."""
+    day = md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4)
+    events = dict(day.events)
+    lo = events["E_lfp_only"]
+    events["E_lfp_only"] = lo[lo["epoch"] == md.EPOCHS[1]].reset_index(drop=True)
+    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=day.counts, events=events)
+    rates = np.random.default_rng(2).uniform(10, 30, 4)
+    day = md.with_counts(day, lambda b: np.full(1, np.log(rates[b] * md.STEP)), 4, 9)
+    counts = day.counts.copy()
+    counts[day.rows["epoch"].to_numpy() == md.EPOCHS[1], 3] = 0
+    day = mr.DayRows(cells=day.cells, rows=day.rows, counts=counts, events=events)
+    comparison = [
+        c for c in mc.COMPARISONS if c.name == "Q-lfp-only on B0 against Q-kinds on B0"
+    ]
+    scores = mc.heldout_scores(day, mc.models_of(comparison))
+    key = ms.kernel_key("E_lfp_only")
+    larger = scores[scores["model"] == "Q-lfp-only on B0"]
+    left = larger.set_index(mr.CELL)["terms_left_out"].map(json.loads)
+    assert all(left.loc[3].map(lambda d: d == {key: ms.KERNEL_ZERO_ON_CELL_ROWS}))
+    assert all(left.loc[[0, 1, 2]].map(lambda d: d == {}))
+    gains = mc.heldout_gains(scores, comparison).set_index(mr.CELL)
+    assert np.isnan(gains.loc[3, "gain_nats"])
+    # epoch 2 is not scored (cell 3 silent there); epoch 1 has no gain
+    assert gains.loc[3, "why_no_gain"].split("; ") == [
+        sc.NOT_SCORED,
+        sc.TERM_NOT_FITTED,
+    ]
+    assert np.isfinite(gains.loc[[0, 1, 2], "gain_nats"]).all()
+
+
+def test_a_fold_whose_smoothness_search_did_not_converge_gives_no_score(monkeypatch):
+    """The assessment review's F2 (2026-12-02, its E1(a): with the
+    interleaved iteration cut to 2 steps, all 10 cells' fold searches stopped
+    at the iteration limit with their log penalties equal to the full fit's
+    and a converged Newton fit, so all 10 would be scored). A cell whose fold
+    search did not converge is not scored in that fold ("training fit
+    failed", with the search's reason); a model with no search (B0) is
+    scored."""
+    day = sim.draw_response(
+        md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=4),
+        "nonlocal_truth",
+        seed=41,
+    ).day
+    real = ms.fit_day
+
+    def cut_short(*args, **kwargs):
+        return real(*args, **kwargs, control=InterleavedControl(max_iterations=1))
+
+    monkeypatch.setattr(ms, "fit_day", cut_short)
+    scores = mc.heldout_scores(day, ["B0", "Q-event on B0"])
+    assert scores.loc[scores["model"] == "B0", "scored"].all()
+    fitted = scores[scores["model"] == "Q-event on B0"]
+    assert not fitted["scored"].any()
+    assert fitted["reason"].str.startswith(f"{sc.TRAINING_FIT_FAILED}: ").all()
+    assert fitted["reason"].str.contains(ms.SEARCH_NOT_CONVERGED).all()
+    assert fitted["reason"].str.contains("iteration limit").all()
+    assert set(fitted["fold_status"]) == {ms.SEARCH_NOT_CONVERGED}
+    gains = mc.heldout_gains(
+        scores, [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
+    )
+    assert gains["gain_nats"].isna().all()
+    assert set(gains["why_no_gain"]) == {sc.TRAINING_FIT_FAILED}
+
+
+def test_a_folds_reml_fit_takes_nothing_from_the_full_day_fit():
+    """The assessment review's F1: each fold's search started at the full-day
+    fit's log penalties, and the interleaved iteration does not move a block
+    in its penalty's null space, so a kernel the full fit (which saw the
+    held-out rows) shrank flat stayed flat in every fold. Under ``"reml"`` a
+    fold's fit now starts where a fit with no parent starts: the scores are
+    the same whatever log penalties the full-day fits hold, and with none."""
+    day = sim.draw_response(
+        md.day_rows(2, n_visits=20, visit_s=1.0, events_per_visit=3, n_cells=4),
+        "nonlocal_truth",
+        seed=2,
+    ).day
+    models = ["Q-event on B0"]
+    prepared = ms.prepare_day(day)
+    full = ms.fit_day("Q-event on B0", prepared)
+    rng = np.random.default_rng(0)
+    other = dataclasses.replace(full, rho=rng.uniform(-8.0, 8.0, full.rho.shape))
+    alone = mc.heldout_scores(day, models)
+    given = mc.heldout_scores(day, models, full_fits={"Q-event on B0": full})
+    moved = mc.heldout_scores(day, models, full_fits={"Q-event on B0": other})
+    pd.testing.assert_frame_equal(given, alone)
+    pd.testing.assert_frame_equal(moved, alone)
+    assert set(alone["fold_search"]) == {"initial start"}
+    assert alone["scored"].all()
+
+
 # --- Settings ---------------------------------------------------------------------------------
 
 
@@ -407,20 +505,21 @@ def _pivot(gains: pd.DataFrame) -> pd.DataFrame:
 
 
 _ALONE = "Q-event on B0 against B0"
+_ALONE_ONLY = [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
 _RIVAL = "Q-event on B0 against Q-lfp on B0"
 _CONTROL = "Q-control on B0 against Q-lfp on B0"
 
 
 @pytest.mark.slow
 def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
-    """Simulation numbers measured with the choice pooled over the day's cells
-    (``nothing``, the session base, 6 cells, held penalties; mean over cells
-    of Q-event's gain over B0 in nats per held-out spike, its SE over cells;
-    the test now runs each cell's own choice): seed 21 +0.0025 (SE 0.0037, one cell +0.020),
-    seed 22 0.0000 (0.0000), seed 23 -0.0001 (0.0001); seeds 24 and 25 (not
-    run here) 0.0000. The kernel was mostly shrunk to zero by its pooled
-    penalty; the session base lacks the planted visit terms, which a kernel
-    can partly take."""
+    """Simulation numbers (``nothing``, the session base, 6 cells, the default
+    held-out path: each cell's own REML choice in each fold, from mgcv's
+    starting values; mean over cells of Q-event's gain over B0 in nats per
+    held-out spike, its SE over cells; 2026-12-02): seed 21 +0.0004 (SE
+    0.0004), seed 22 -0.0001 (0.0003), seed 23 -0.0025 (0.0017, one cell
+    -0.0105); seeds 24 and 25 (not run here) -0.0002 (0.0001) and -0.0001
+    (0.0001). The session base lacks the planted visit terms, which a kernel
+    can partly take. One-sided: the mean is below twice its SE."""
     for seed in (21, 22, 23):
         gains, _ = _gains("nothing", seed, [_ALONE])
         x = _pivot(gains)[_ALONE].dropna()
@@ -429,6 +528,33 @@ def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
             seed,
             x.round(4).tolist(),
         )
+
+
+@pytest.mark.slow
+def test_with_nothing_planted_the_folds_own_choice_gains_nothing():
+    """The assessment review's E5 (2026-12-02): nothing planted, 10 cells, 2
+    epochs of 40 visits of 1.5 s, seeds 31 to 35, Q-event on B0 against B0,
+    gain per held-out spike. With each fold's search started at the full
+    fit's log penalties the day means were +0.00031, +0.00048, -0.00035,
+    -0.00030, +0.00056 (mean +0.00014; every kernel the full fit shrank flat
+    stayed flat in all 140 fold fits); started at mgcv's initial values
+    +0.00031, -0.00013, -0.00225, -0.00062, +0.00055 (mean -0.00043). The
+    mean over the 50 cells is not above zero by more than its standard
+    error."""
+    gains = []
+    for seed in (31, 32, 33, 34, 35):
+        raw = md.day_rows(
+            seed, n_visits=40, visit_s=1.5, events_per_visit=4, n_cells=10
+        )
+        day = sim.draw_response(raw, "nothing", seed=seed).day
+        scores = mc.heldout_scores(day, mc.models_of(_ALONE_ONLY))
+        x = _pivot(mc.heldout_gains(scores, _ALONE_ONLY))[_ALONE]
+        assert x.notna().all()
+        gains.append(x.to_numpy())
+    x = np.concatenate(gains)
+    mean, se = x.mean(), x.std(ddof=1) / np.sqrt(x.size)
+    print(f"mean gain per held-out spike {mean:+.5f} (SE {se:.5f}, {x.size} cells)")
+    assert mean < se, (mean, se)
 
 
 @pytest.mark.slow
@@ -461,6 +587,115 @@ def test_a_response_on_the_no_swr_events_alone_gives_q_control_a_gain_over_q_lfp
     assert (table.loc[responding, _CONTROL] > 0).mean() > 0.5
     assert (
         mc.day_gains(gains).set_index("comparison").loc[_CONTROL, "gain_per_spike"] > 0
+    )
+
+
+#: Each SWR event's ripple lead over its start (s), drawn per event: the
+#: timing comparison (Q-kinds against Q-lfp-start) reads something only when
+#: the lead varies from event to event (a constant lead shifts the kernel).
+_JITTER = (-0.04, 0.08)
+_TIMING = "Q-kinds on B0 against Q-lfp-start on B0"
+_HEADLINE_B6 = "Q-event against Q-lfp"
+
+
+def test_a_jittered_ripple_lead_moves_only_the_ripples():
+    """``mpfc_days.day_rows(ripple_lead_s=(low, high))`` draws each SWR
+    event's ripple lead from a stream of its own: the rows, the non-local
+    events and the LFP-only ripples are those of the constant day (whose
+    default is the 20 ms of the earlier days), and only the SWR events'
+    ripples move, by a lead within the range."""
+    plain = md.day_rows(31, n_visits=6, visit_s=1.5, events_per_visit=4)
+    same = md.day_rows(
+        31, n_visits=6, visit_s=1.5, events_per_visit=4, ripple_lead_s=0.02
+    )
+    moved = md.day_rows(
+        31, n_visits=6, visit_s=1.5, events_per_visit=4, ripple_lead_s=_JITTER
+    )
+    for name in plain.events:
+        pd.testing.assert_frame_equal(plain.events[name], same.events[name])
+    pd.testing.assert_frame_equal(plain.rows, moved.rows)
+    keep = [c for c in plain.events["E_swr"] if c != "lfp_start_s"]
+    pd.testing.assert_frame_equal(
+        plain.events["E_swr"][keep], moved.events["E_swr"][keep]
+    )
+    pd.testing.assert_frame_equal(
+        plain.events["E_lfp_only"], moved.events["E_lfp_only"]
+    )
+    swr = moved.events["E_swr"]
+    lead = (swr["event_start_s"] - swr["lfp_start_s"]).to_numpy()
+    assert lead.min() >= _JITTER[0] - 1e-9 and lead.max() <= _JITTER[1] + 1e-9
+    assert np.ptp(lead) > 0.05
+    ripples = moved.events["E_lfp"].merge(
+        swr[["epoch", "lfp_start_s"]],
+        left_on=["epoch", "event_start_s"],
+        right_on=["epoch", "lfp_start_s"],
+    )
+    assert len(ripples) == len(swr)
+    np.testing.assert_allclose(
+        ripples["event_end_s"] - ripples["event_start_s"], 0.08, atol=1e-9
+    )
+
+
+def _jittered_gains(scenario: str, seed: int, names: list[str]):
+    day = md.day_rows(
+        seed,
+        n_visits=40,
+        visit_s=1.5,
+        events_per_visit=4,
+        n_cells=6,
+        ripple_lead_s=_JITTER,
+    )
+    drawn = sim.draw_response(day, scenario, seed=seed, nuisance=_NUISANCE)
+    comparisons = [c for c in mc.COMPARISONS if c.name in names]
+    scores = mc.heldout_scores(drawn.day, mc.models_of(comparisons))
+    return mc.heldout_gains(scores, comparisons), drawn
+
+
+@pytest.mark.slow
+def test_with_jittered_ripples_a_response_on_the_lfps_swrs_favors_q_lfp_start():
+    """The assessment review's F3: with every ripple 20 ms before its event the
+    timing comparison read about 0 under both truths. With each ripple's lead
+    drawn over -40 to +80 ms (seed 31, every cell responding, B0; simulation
+    numbers, ``lfp_truth`` paired with ``nonlocal_truth``): the gain of
+    Q-kinds over Q-lfp-start per held-out spike, day mean -0.017, 2 of 6
+    cells above 0 (+0.0001 with the constant lead)."""
+    gains, drawn = _jittered_gains("lfp_truth", 31, [_TIMING])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert table.loc[responding, _TIMING].mean() < 0
+    assert (
+        mc.day_gains(gains).set_index("comparison").loc[_TIMING, "gain_per_spike"] < 0
+    )
+
+
+@pytest.mark.slow
+def test_with_jittered_ripples_a_response_on_the_nonlocal_events_favors_q_kinds():
+    """The mirror (seed 31, as above): the gain of Q-kinds over Q-lfp-start,
+    day mean +0.010, 4 of 6 cells above 0 (+0.0001 with the constant lead)."""
+    gains, drawn = _jittered_gains("nonlocal_truth", 31, [_TIMING])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert table.loc[responding, _TIMING].mean() > 0
+    assert (
+        mc.day_gains(gains).set_index("comparison").loc[_TIMING, "gain_per_spike"] > 0
+    )
+
+
+@pytest.mark.slow
+def test_on_the_full_base_a_response_on_the_nonlocal_events_favors_q_event():
+    """The headline rival on the full base B6 (the other direction tests are
+    on B0; seed 31, every cell responding): the gain of Q-event over Q-lfp,
+    day mean +0.047, 6 of 6 cells above 0 (simulation numbers)."""
+    gains, drawn = _gains("nonlocal_truth", 31, [_HEADLINE_B6])
+    table = _pivot(gains)
+    (response,) = drawn.planted.responses.values()
+    responding = response.size != 0
+    assert table.loc[responding, _HEADLINE_B6].mean() > 0
+    assert (
+        mc.day_gains(gains).set_index("comparison").loc[_HEADLINE_B6, "gain_per_spike"]
+        > 0
     )
 
 
