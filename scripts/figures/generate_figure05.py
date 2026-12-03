@@ -572,10 +572,11 @@ def draw_reward_shares(
     axes[key_cell].legend(
         handles,
         ["Rewarded", "Unrewarded"],
-        loc="upper left" if key_cell == "share_swr_previous" else "upper right",
+        loc="upper left",
         frameon=False,
         fontsize=SMALL_SIZE,
-        handlelength=1.6,
+        handlelength=1.6 if key_cell == "share_swr_previous" else 1.2,
+        handletextpad=0.4,
         borderaxespad=0.2,
     )
 
@@ -865,6 +866,8 @@ def generate_figure(
         **layout.grid,
     )
     draw_panels(axes, tables, layout.pairs, narrow=reward_row == "A")
+    if reward_row != "present":  # beside c, d's x label clears its dots' labels
+        axes["reward_curve"].set_xlabel("Time since\narrival (s)")
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     letter_panels(fig, axes, layout.rows, joined=layout.joined)
     return fig
