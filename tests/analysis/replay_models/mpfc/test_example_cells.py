@@ -1,0 +1,138 @@
+"""The rule that picks Figure 6's example cells, on tables small enough to
+check by hand."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models.mpfc import example_cells as ex
+
+
+def _table(rows: list[tuple]) -> pd.DataFrame:
+    """(animal, cell, peak SWR, call SWR, peak No SWR, call No SWR, call of the
+    difference), each cell eligible with 5,000 spikes and 200 events of each
+    kind."""
+    return pd.DataFrame(
+        [
+            {
+                "animal": animal,
+                "session_date": "d1",
+                "cell_id": cell,
+                "n_spikes": 5000,
+                "n_events_swr": 200,
+                "n_events_noswr": 200,
+                "peak_swr": p1,
+                "call_swr": c1,
+                "peak_noswr": p2,
+                "call_noswr": c2,
+                "call_difference": cd,
+                "fit_kept": True,
+            }
+            for animal, cell, p1, c1, p2, c2, cd in rows
+        ]
+    )
+
+
+def test_each_cell_gets_the_first_pattern_it_matches():
+    table = _table(
+        [
+            ("a", 0, 0.5, "above", 0.4, "above", "none"),  # up for both, similar
+            ("a", 1, -0.5, "below", -0.4, "below", "none"),  # down for both
+            ("a", 2, 1.0, "above", 0.1, "none", "above"),  # larger for SWR
+            ("a", 3, 0.1, "none", -0.9, "below", "below"),  # larger for No SWR
+            ("a", 4, 0.01, "none", -0.02, "none", "none"),  # neither
+            ("a", 5, 0.3, "above", -0.3, "below", "above"),  # opposite: none
+        ]
+    )
+    patterns = ex.cell_patterns(table)
+    assert patterns["patterns"].tolist() == [
+        ["increase for both", "similar for both"],
+        ["decrease for both", "similar for both"],
+        ["larger for SWR events"],
+        ["larger for No SWR events"],
+        ["neither"],
+        [],
+    ]
+
+
+def test_similar_needs_sizes_within_the_ratio():
+    table = _table([("a", 0, 0.6, "above", 0.3, "above", "none")])
+    assert ex.cell_patterns(table)["patterns"].iloc[0] == ["increase for both"]
+
+
+def test_a_cell_short_of_spikes_events_or_a_kept_fit_is_not_eligible():
+    table = _table([("a", k, 0.5, "above", 0.4, "above", "none") for k in range(4)])
+    table.loc[1, "n_spikes"] = ex.MIN_SPIKES - 1
+    table.loc[2, "n_events_noswr"] = ex.MIN_EVENTS - 1
+    table.loc[3, "fit_kept"] = False
+    out = ex.cell_patterns(table)
+    assert out["eligible"].tolist() == [True, False, False, False]
+    assert out.loc[1, "why_not_eligible"] == f"fewer than {ex.MIN_SPIKES} spikes"
+    assert out.loc[2, "why_not_eligible"] == (
+        f"fewer than {ex.MIN_EVENTS} No SWR events"
+    )
+    assert out.loc[3, "why_not_eligible"] == "fit not kept"
+    assert out.loc[1:, "patterns"].map(len).tolist() == [0, 0, 0]
+
+
+def test_candidates_go_round_the_animals_by_score_and_take_each_cell_once():
+    # increase for both: scores (the smaller peak) a: 0.9, 0.8, 0.7; b: 0.5
+    table = _table(
+        [
+            ("a", 0, 0.9, "above", 1.0, "above", "none"),
+            ("a", 1, 0.8, "above", 0.9, "above", "none"),
+            ("a", 2, 0.7, "above", 0.7, "above", "none"),
+            ("b", 0, 0.5, "above", 0.6, "above", "none"),
+        ]
+    )
+    chosen = ex.candidates(table, per_pattern=3)
+    up = chosen[chosen["pattern"] == "increase for both"]
+    # the best of each animal first (a 0.9, then b 0.5), then a's second
+    assert list(zip(up["animal"], up["cell_id"], strict=True)) == [
+        ("a", 0),
+        ("b", 0),
+        ("a", 1),
+    ]
+    assert up["rank"].tolist() == [1, 2, 3]
+    assert up["score"].tolist() == pytest.approx([0.9, 0.5, 0.8])
+    # "similar for both" comes later in the order: it takes only the cell left
+    similar = chosen[chosen["pattern"] == "similar for both"]
+    assert list(zip(similar["animal"], similar["cell_id"], strict=True)) == [("a", 2)]
+    assert not chosen.duplicated(["animal", "session_date", "cell_id"]).any()
+    assert (chosen["why"].str.len() > 0).all()
+
+
+def test_the_figure_takes_one_cell_a_pattern_spread_over_animals():
+    table = _table(
+        [
+            ("a", 0, 0.9, "above", 1.0, "above", "none"),
+            ("b", 0, 0.5, "above", 0.6, "above", "none"),
+            ("a", 1, -0.9, "below", -1.0, "below", "none"),
+            ("b", 1, -0.3, "below", -0.4, "below", "none"),
+        ]
+    )
+    figure = ex.figure_examples(ex.candidates(table, per_pattern=2))
+    assert figure["pattern"].tolist() == ["increase for both", "decrease for both"]
+    # decrease's best is animal a's, which the first pattern took: b's instead
+    assert list(zip(figure["animal"], figure["cell_id"], strict=True)) == [
+        ("a", 0),
+        ("b", 1),
+    ]
+
+
+def test_the_image_order_is_by_the_sign_then_the_time_of_the_swr_peak():
+    peaks = pd.DataFrame(
+        {
+            "animal": "a",
+            "session_date": "d1",
+            "cell_id": [0, 1, 2, 3, 4],
+            "peak_lag_s": [0.1, -0.05, 0.02, -0.2, np.nan],
+            "peak_value": [0.5, 0.3, -0.4, -0.1, np.nan],
+        }
+    )
+    order = ex.image_order(peaks)
+    # positive peaks by time (1 at -0.05, 0 at 0.1), then negative (3, 2);
+    # the cell without a peak is left out
+    assert order["cell_id"].tolist() == [1, 0, 3, 2]

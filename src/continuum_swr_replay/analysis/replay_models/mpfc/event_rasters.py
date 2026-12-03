@@ -1,0 +1,273 @@
+"""One mPFC cell's spikes around the events of a set, event by event: what
+Figure 6's example rasters draw (``scripts/figures/generate_figure06_series.py``).
+
+- :func:`event_raster`: for each event of a set, the cell's spikes in each
+  2 ms lag cell from -250 to +250 ms around the event's start, and whether
+  a row of the cell's fit lies there. Which rows an event reaches is the
+  model's one rule, ``mpfc_series.kernel_pairs`` (the rows of the event's
+  epoch whose center is strictly within 250 ms of its start), so a raster
+  row shows exactly the spikes a kernel reads. A lag with no row (the
+  animal was not at a well, the time was excluded, the epoch is out of the
+  fit) is no data, not "no spike".
+- :func:`rows_in_cell_fit`: the rows of a day that a cell's fit holds (an
+  epoch in which the cell is silent is out of its fit, ``DayFit.silent_epochs``).
+- :func:`events_reaching_by_epoch`: per epoch, the events of a set that reach
+  a row (a cell's count is the sum over the epochs of its fit).
+- :func:`lag_rates`: the observed and the model's expected firing rate at
+  each 10 ms lag cell of an event set's axis, from the goodness-of-fit
+  residual table (``mpfc_series_checks``: a row is in the lag cell of its
+  NEAREST event of the set, so a row near two events counts once).
+
+Nothing here is fitted.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from numpy.typing import NDArray
+
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+
+__all__ = [
+    "OUT_OF_REACH",
+    "EventRaster",
+    "event_raster",
+    "events_reaching_by_epoch",
+    "lag_rates",
+    "rows_in_cell_fit",
+    "silent_epochs",
+]
+
+#: The residual table's lag cell of the rows no event of the set reaches
+#: (``mpfc_series_checks``).
+OUT_OF_REACH = "out_of_reach"
+
+#: How far (a share of a row) the rows' lengths may differ from their median.
+_STEP_TOLERANCE = 1e-3
+
+
+@dataclass(frozen=True)
+class EventRaster:
+    """One cell's spikes around each event of a set (:func:`event_raster`).
+
+    Attributes
+    ----------
+    events : pd.DataFrame
+        The events that reach at least one row of the cell's fit, in time
+        order: the session columns, ``event_id``, the start column and
+        ``n_rows`` (the rows it reaches).
+    lag_edges : NDArray, shape (n_lags + 1,)
+        The lag cells' edges (s), one row's length apart, from
+        ``-KERNEL_HALF_WIDTH_S``.
+    spikes : NDArray of int, shape (n_events, n_lags)
+        The cell's spikes on the row in each lag cell of each event (0 where
+        there is no row).
+    has_row : NDArray of bool, shape (n_events, n_lags)
+        Whether a row of the cell's fit lies in the lag cell.
+    n_events_without_rows : int
+        The events of the set that reach no row of the cell's fit (not in
+        ``events``).
+    """
+
+    events: pd.DataFrame
+    lag_edges: NDArray
+    spikes: NDArray
+    has_row: NDArray
+    n_events_without_rows: int
+
+
+def silent_epochs(stored: str) -> list[tuple[str, str, str]]:
+    """The epochs a cell is silent in, from the cell table's ``silent_epochs``
+    (a JSON object keyed ``"<animal>/<date>/<epoch>"``)."""
+    return [tuple(key.split("/")) for key in json.loads(stored or "{}")]
+
+
+def rows_in_cell_fit(
+    rows: pd.DataFrame, silent: list[tuple[str, str, str]]
+) -> NDArray[np.bool_]:
+    """Whether each row of a day is in a cell's fit: every row but those of
+    the epochs the cell is silent in.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The day's rows (``mpfc_series.PreparedDay.rows``), with the session
+        columns.
+    silent : list of tuple
+        :func:`silent_epochs`.
+
+    Returns
+    -------
+    NDArray of bool, shape (n_rows,)
+    """
+    require_columns(rows, list(SESSION_COLUMNS), "the day's rows")
+    keys = pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
+    return ~keys.isin(pd.MultiIndex.from_tuples(silent, names=SESSION_COLUMNS))
+
+
+def _row_step(rows: pd.DataFrame) -> float:
+    """The rows' one length (s)."""
+    length = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
+    step = float(np.median(length))
+    if not np.allclose(length, step, rtol=_STEP_TOLERANCE, atol=0):
+        raise ValueError("the rows do not all have one length")
+    return step
+
+
+def event_raster(
+    rows: pd.DataFrame,
+    counts: NDArray,
+    events: pd.DataFrame,
+    start_column: str = "event_start_s",
+) -> EventRaster:
+    """One cell's spikes around each event of a set, in lag cells of one row.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame, shape (n_rows, ...)
+        The rows of the cell's fit (:func:`rows_in_cell_fit` of the prepared
+        day's rows), each epoch's together in time order: the session
+        columns, ``bin_start_s`` and ``bin_end_s``, all of one length.
+    counts : NDArray, shape (n_rows,)
+        The cell's spikes on each row.
+    events : pd.DataFrame
+        The set's events: the session columns, ``event_id`` and
+        ``start_column``.
+    start_column : str, optional
+
+    Returns
+    -------
+    EventRaster
+        A row of the cell's fit in the reach of an event
+        (``mpfc_series.kernel_pairs``) is put in the lag cell of its center
+        less the event's start; the lag cells are one row long, so each holds
+        at most one row of an event.
+
+    Raises
+    ------
+    ValueError
+        If ``counts`` does not match ``rows``, the rows have more than one
+        length, or two rows of an event fall in one lag cell.
+    """
+    require_columns(
+        rows, [*SESSION_COLUMNS, "bin_start_s", "bin_end_s"], "the cell's rows"
+    )
+    require_columns(events, [*SESSION_COLUMNS, "event_id", start_column], "the events")
+    counts = np.asarray(counts)
+    if counts.shape != (len(rows),):
+        raise ValueError(f"counts of shape {counts.shape} for {len(rows)} rows")
+    rows = rows.reset_index(drop=True)
+    step = _row_step(rows)
+    half = mr.KERNEL_HALF_WIDTH_S
+    n_lags = int(round(2 * half / step))
+    edges = -half + step * np.arange(n_lags + 1)
+    events = events.sort_values(start_column, kind="stable").reset_index(drop=True)
+    starts = events[start_column].to_numpy(dtype=float)
+    row, event, lag = ms.kernel_pairs(rows, events, starts)
+    reached = np.bincount(event, minlength=len(events))
+    keep = np.flatnonzero(reached > 0)
+    place = np.full(len(events), -1)
+    place[keep] = np.arange(keep.size)
+    cell = np.clip(np.floor((lag + half) / step).astype(int), 0, n_lags - 1)
+    spikes = np.zeros((keep.size, n_lags), dtype=np.int64)
+    has_row = np.zeros((keep.size, n_lags), dtype=bool)
+    if np.any(np.bincount(place[event] * n_lags + cell) > 1):
+        raise ValueError("two rows of one event fall in one lag cell")
+    has_row[place[event], cell] = True
+    spikes[place[event], cell] = counts[row]
+    out = events.loc[keep, [*SESSION_COLUMNS, "event_id", start_column]].assign(
+        n_rows=reached[keep]
+    )
+    return EventRaster(
+        events=out.reset_index(drop=True),
+        lag_edges=edges,
+        spikes=spikes,
+        has_row=has_row,
+        n_events_without_rows=int(len(events) - keep.size),
+    )
+
+
+def events_reaching_by_epoch(rows: pd.DataFrame, events: pd.DataFrame) -> pd.Series:
+    """The events of a set that reach at least one row
+    (``mpfc_series.kernel_pairs``), per epoch.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        A day's rows (session columns, ``bin_start_s``, ``bin_end_s``).
+    events : pd.DataFrame
+        The set's events (session columns, ``event_start_s``).
+
+    Returns
+    -------
+    pd.Series of int
+        By epoch (a tuple of the session columns), every epoch of ``rows``.
+    """
+    rows = rows.reset_index(drop=True)
+    _, event, _ = ms.kernel_pairs(rows, events, events["event_start_s"].to_numpy(float))
+    reached = events.iloc[np.unique(event)]
+    epochs = list(
+        rows[list(SESSION_COLUMNS)]
+        .astype(str)
+        .drop_duplicates()
+        .itertuples(index=False, name=None)
+    )
+    counts = reached[list(SESSION_COLUMNS)].astype(str).value_counts()
+    return pd.Series({epoch: int(counts.get(epoch, 0)) for epoch in epochs}, dtype=int)
+
+
+def lag_rates(residuals: pd.DataFrame, event_set: str) -> pd.DataFrame:
+    """One cell's observed and expected firing rate at each lag cell of an
+    event set's axis.
+
+    Parameters
+    ----------
+    residuals : pd.DataFrame
+        One cell's rows of a checks piece's ``residuals`` table (one model):
+        ``axis``, ``state``, ``cell``, ``lo``, ``hi``, ``point``, ``rows``,
+        ``seconds``, ``observed``, ``expected``.
+    event_set : str
+        The set, such as ``"E_swr"``: its axis is ``lag_<event_set>``.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per lag cell in the reach (the cell of the rows out of reach
+        left out), by ``point``: ``lo``, ``hi``, ``point`` (s), ``rows``,
+        ``seconds``, ``observed`` and ``expected`` (spikes),
+        ``observed_hz`` and ``expected_hz`` (spikes over seconds; NaN with
+        no second).
+
+    Raises
+    ------
+    ValueError
+        If the table holds more than one cell's or model's rows of the axis,
+        or none.
+    """
+    axis = residuals[
+        (residuals["axis"] == f"lag_{event_set}") & (residuals["state"] == "all")
+    ]
+    for column in ("cell_id", "model"):
+        if column in axis and axis[column].nunique() > 1:
+            raise ValueError(f"the residuals of more than one {column}")
+    within = axis[axis["cell"] != OUT_OF_REACH]
+    if within.empty:
+        raise ValueError(f"no lag cell of lag_{event_set} in the residuals")
+    seconds = within["seconds"].to_numpy(dtype=float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        observed = np.where(seconds > 0, within["observed"] / seconds, np.nan)
+        expected = np.where(seconds > 0, within["expected"] / seconds, np.nan)
+    columns = ["lo", "hi", "point", "rows", "seconds", "observed", "expected"]
+    return (
+        within[columns]
+        .assign(observed_hz=observed, expected_hz=expected)
+        .sort_values("point")
+        .reset_index(drop=True)
+    )

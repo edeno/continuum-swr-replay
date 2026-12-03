@@ -26,6 +26,9 @@ The readings:
 - each cell's peak time and sign with an interval from draws of its
   coefficients (:func:`peak_of_curve`, :func:`peak_times`), and their median
   and quartiles over a day's cells (:func:`peak_times_by_day`);
+- how alike two kernels are over a day's cells (:func:`kind_similarity_by_day`):
+  the share of the cells responding to both whose peaks have one sign, and
+  the rank correlation of the two peaks;
 - the simple values over a day's cells (:func:`cell_values_by_day`);
 - a reading of a model beside the same reading of its variants on the other
   bases (:func:`beside_variants`);
@@ -92,12 +95,14 @@ from . import mpfc_series as ms
 
 __all__ = [
     "CELL_COUNT_COLUMNS",
+    "KIND_KERNELS",
     "PEAK_DRAWS",
     "beside_variants",
     "cell_curves_by_day",
     "cell_sd_by_day",
     "cell_values_by_day",
     "curves_over_animals",
+    "kind_similarity_by_day",
     "peak_of_curve",
     "peak_times",
     "peak_times_by_day",
@@ -718,6 +723,152 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
                 rows.append(
                     _value_row(named | {"cells": cells}, estimand, value, counts, why)
                 )
+    return pd.DataFrame(rows)
+
+
+# --- How alike the two kinds' responses are -------------------------------------------
+
+#: The kernels :func:`kind_similarity_by_day` compares by default.
+KIND_KERNELS = ("k(E_swr)", "k(E_noswr)")
+
+
+def kind_similarity_by_day(
+    peaks: pd.DataFrame,
+    responding: pd.DataFrame,
+    kernels: tuple[str, str] = KIND_KERNELS,
+) -> pd.DataFrame:
+    """How alike two kernels of one model are over a day's cells: the share
+    of the cells responding to both whose two peaks have the same sign, and
+    the rank correlation of the two peaks over the cells.
+
+    Parameters
+    ----------
+    peaks : pd.DataFrame
+        Per-cell peaks (:func:`peak_times`): the day's key, ``cell_id``,
+        ``kind``, ``model``, ``settings``, ``term``, ``peak_value`` (the
+        curve's value at its largest absolute value) and ``why_no_value``.
+    responding : pd.DataFrame
+        :func:`responding_cells` of the same fits' kernel curves (its
+        ``call``).
+    kernels : tuple of str, optional
+        The two terms, by default SWR and No SWR events (:data:`KIND_KERNELS`).
+
+    Returns
+    -------
+    pd.DataFrame
+        A value table of days (:func:`values_over_animals`,
+        :func:`spread_of_days`): per model and day, ``term``
+        (``"<first> vs <second>"``), two rows (``scale`` ``"raw"``):
+
+        - ``same_sign_share``, ``cells`` ``"responding to both"``: over the
+          cells whose two bands each exclude zero somewhere, the share whose
+          two peaks have the same sign; ``n_cells`` those cells,
+          ``n_cells_not_responding`` the cells with both values that do not
+          respond to both;
+        - ``peak_rank_correlation``, ``cells`` ``"all"``: Spearman's rank
+          correlation of the two peaks over the cells with both
+          (``n_cells``); NaN with fewer than three such cells.
+
+        A cell without a value for either kernel is counted by its reason
+        (the first kernel's when both lack one). A day with no cell for a
+        value has it NaN with ``why_no_value``.
+
+    Notes
+    -----
+    A peak's sign is that of the largest absolute value on the grid, so a
+    cell whose curve rises and falls has the sign of the larger excursion.
+    """
+    keys = ["animal", "session_date", "epoch", "fit_by", mr.CELL]
+    identity = ["kind", "model", "settings"]
+    require_columns(
+        peaks, [*keys, *identity, "term", "peak_value", "why_no_value"], "the peaks"
+    )
+    require_columns(
+        responding, [*keys, *identity, "term", "call"], "the responding cells"
+    )
+    first, second = kernels
+    wide = []
+    for term, tag in ((first, "1"), (second, "2")):
+        p = peaks.loc[
+            peaks["term"] == term, [*keys, *identity, "peak_value", "why_no_value"]
+        ]
+        c = responding.loc[responding["term"] == term, [*keys, *identity, "call"]]
+        part = p.merge(c, on=[*keys, *identity], how="left", validate="one_to_one")
+        wide.append(
+            part.rename(
+                columns={
+                    "peak_value": f"peak_{tag}",
+                    "why_no_value": f"why_{tag}",
+                    "call": f"call_{tag}",
+                }
+            )
+        )
+    both = wide[0].merge(
+        wide[1], on=[*keys, *identity], how="inner", validate="one_to_one"
+    )
+    rows = []
+    responds = set(_SHARES["share_responding"])
+    term = f"{first} vs {second}"
+    for name, day in both.groupby([*identity, *_DAY], sort=False, dropna=False):
+        named = dict(zip([*identity, *_DAY], name, strict=True)) | {"term": term}
+        p1, p2 = (day[f"peak_{t}"].to_numpy(dtype=float) for t in ("1", "2"))
+        has = np.isfinite(p1) & np.isfinite(p2)
+        reasons = [
+            sf.no_value_reason(w1 if w1 else w2)
+            for w1, w2 in zip(
+                day.loc[~has, "why_1"].fillna(""),
+                day.loc[~has, "why_2"].fillna(""),
+                strict=True,
+            )
+        ]
+        both_respond = (
+            has
+            & day["call_1"].isin(responds).to_numpy()
+            & day["call_2"].isin(responds).to_numpy()
+        )
+        counts = _cell_counts(int(both_respond.sum()), reasons)
+        counts["n_cells_not_responding"] = int(has.sum() - both_respond.sum())
+        if both_respond.any():
+            share = float(
+                np.mean(np.sign(p1[both_respond]) == np.sign(p2[both_respond]))
+            )
+            why = ""
+        else:
+            share = np.nan
+            why = (
+                _no_cell_why(reasons)
+                if not has.any()
+                else sf.no_value(sf.VALUE_NOT_FINITE, "no cell responds to both")
+            )
+        rows.append(
+            _value_row(
+                named | {"cells": "responding to both"},
+                "same_sign_share",
+                share,
+                counts,
+                why,
+            )
+        )
+        counts = _cell_counts(int(has.sum()), reasons)
+        if has.sum() >= 3:
+            rho = float(pd.Series(p1[has]).corr(pd.Series(p2[has]), method="spearman"))
+            why = (
+                ""
+                if np.isfinite(rho)
+                else sf.no_value(sf.VALUE_NOT_FINITE, "a constant peak")
+            )
+        else:
+            rho = np.nan
+            why = (
+                _no_cell_why(reasons)
+                if not has.any()
+                else sf.no_value(sf.VALUE_NOT_FINITE, "fewer than three cells")
+            )
+        rows.append(
+            _value_row(
+                named | {"cells": "all"}, "peak_rank_correlation", rho, counts, why
+            )
+        )
     return pd.DataFrame(rows)
 
 

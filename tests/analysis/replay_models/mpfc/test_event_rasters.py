@@ -1,0 +1,149 @@
+"""The example rasters' analysis: each event's spikes by lag, the rows of a
+cell's fit, and the observed and expected rates of a lag axis."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models.mpfc import event_rasters as er
+
+STEP = 0.002
+
+
+def _rows(epoch: str, starts: np.ndarray) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "animal": "a",
+            "session_date": "d",
+            "epoch": epoch,
+            "bin_start_s": starts,
+            "bin_end_s": starts + STEP,
+        }
+    )
+
+
+def _events(epoch: str, starts: list[float], ids: list[int]) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "animal": "a",
+            "session_date": "d",
+            "epoch": epoch,
+            "event_id": ids,
+            "event_start_s": starts,
+        }
+    )
+
+
+def test_a_raster_puts_each_rows_spikes_at_its_lag_and_marks_no_data():
+    # rows every 2 ms over 0-1 s, but none between 0.40 and 0.50 s (not a row)
+    starts = np.arange(500) * STEP
+    starts = starts[(starts < 0.40 - 1e-9) | (starts >= 0.50 - 1e-9)]
+    rows = _rows("e1", starts)
+    counts = np.zeros(len(rows), dtype=int)
+    # a spike on the row whose center is 0.601 s: 101 ms after an event at 0.5
+    counts[np.argmin(np.abs(starts + STEP / 2 - 0.601))] = 2
+    # the second event first in the table: the raster is in time order
+    events = _events("e1", [0.9, 0.5005], [7, 3])
+    raster = er.event_raster(rows, counts, events)
+    assert raster.events["event_id"].tolist() == [3, 7]
+    assert raster.lag_edges[0] == pytest.approx(-0.25)
+    assert raster.lag_edges[-1] == pytest.approx(0.25)
+    assert raster.spikes.shape == raster.has_row.shape == (2, 250)
+    # the spike: center 0.601 less start 0.5005 is 100.5 ms: the cell
+    # [100, 102) ms, index (0.1005 + 0.25) / 0.002 = 175
+    assert raster.spikes[0, 175] == 2
+    assert raster.spikes.sum() == 2
+    # event 3: the rows between 0.40 and 0.50 s are no data (lags of about
+    # -100 to 0 ms), the others hold a row
+    center = (np.arange(250) + 0.5) * STEP - 0.25 + 0.5005
+    gap = (center > 0.40 + 0.001) & (center < 0.50 - 0.001)
+    assert not raster.has_row[0, gap].any()
+    assert raster.has_row[0, (center < 0.399) | (center > 0.501)].all()
+    # event 7 at 0.9 s: its window runs past the last row (1 s): no data there
+    late = (np.arange(250) + 0.5) * STEP - 0.25 + 0.9
+    assert not raster.has_row[1, late > 1.0].any()
+    assert raster.has_row[1, late < 0.999].all()
+    assert raster.events["n_rows"].tolist() == [
+        int(raster.has_row[0].sum()),
+        int(raster.has_row[1].sum()),
+    ]
+    assert raster.n_events_without_rows == 0
+
+
+def test_an_event_of_an_epoch_out_of_the_fit_reaches_no_row():
+    rows = _rows("e1", np.arange(200) * STEP)
+    events = pd.concat(
+        [_events("e1", [0.2], [1]), _events("e2", [0.2], [2])], ignore_index=True
+    )
+    raster = er.event_raster(rows, np.ones(len(rows), dtype=int), events)
+    assert raster.events["event_id"].tolist() == [1]
+    assert raster.n_events_without_rows == 1
+    # every row of e1 within 250 ms of 0.2 s holds one spike
+    assert raster.spikes.sum() == raster.has_row.sum() == raster.events["n_rows"][0]
+
+
+def test_rows_of_a_silent_epoch_are_not_in_the_cells_fit():
+    rows = pd.concat(
+        [_rows("e1", np.arange(3) * STEP), _rows("e2", np.arange(2) * STEP)],
+        ignore_index=True,
+    )
+    silent = er.silent_epochs(json.dumps({"a/d/e2": 2}))
+    assert silent == [("a", "d", "e2")]
+    keep = er.rows_in_cell_fit(rows, silent)
+    assert keep.tolist() == [True, True, True, False, False]
+    assert er.rows_in_cell_fit(rows, er.silent_epochs("{}")).all()
+
+
+def test_rows_of_more_than_one_length_are_refused():
+    rows = _rows("e1", np.arange(10) * STEP)
+    rows.loc[3, "bin_end_s"] += STEP
+    with pytest.raises(ValueError, match="one length"):
+        er.event_raster(rows, np.zeros(10), _events("e1", [0.01], [1]))
+
+
+def test_the_lag_rates_are_spikes_over_seconds_without_the_cell_out_of_reach():
+    residuals = pd.DataFrame(
+        {
+            "cell_id": 4,
+            "model": "Q-kinds",
+            "axis": ["lag_E_swr"] * 3 + ["lag_E_noswr"],
+            "state": "all",
+            "cell": ["1", "0", er.OUT_OF_REACH, "0"],
+            "lo": [-0.005, -0.015, np.nan, -0.015],
+            "hi": [0.005, -0.005, np.nan, -0.005],
+            "point": [0.0, -0.01, np.nan, -0.01],
+            "rows": [5, 5, 100, 5],
+            "seconds": [0.5, 0.0, 10.0, 0.5],
+            "observed": [3.0, 0.0, 10.0, 1.0],
+            "expected": [2.0, 0.0, 9.0, 1.5],
+        }
+    )
+    rates = er.lag_rates(residuals, "E_swr")
+    assert rates["point"].tolist() == [-0.01, 0.0]
+    assert rates["observed_hz"].iloc[1] == pytest.approx(6.0)
+    assert rates["expected_hz"].iloc[1] == pytest.approx(4.0)
+    # a lag cell with no second has no rate
+    assert np.isnan(rates["observed_hz"].iloc[0])
+    with pytest.raises(ValueError, match="no lag cell"):
+        er.lag_rates(residuals, "E_lfp")
+
+
+def test_the_events_reaching_a_row_are_counted_per_epoch():
+    rows = pd.concat(
+        [_rows("e1", np.arange(100) * STEP), _rows("e2", np.arange(100) * STEP)],
+        ignore_index=True,
+    )
+    events = pd.concat(
+        [
+            # e1: one event within the rows, one 0.3 s past the last row
+            _events("e1", [0.1, 0.5], [1, 2]),
+            _events("e3", [0.1], [3]),  # an epoch with no rows
+        ],
+        ignore_index=True,
+    )
+    counts = er.events_reaching_by_epoch(rows, events)
+    assert counts.to_dict() == {("a", "d", "e1"): 1, ("a", "d", "e2"): 0}
