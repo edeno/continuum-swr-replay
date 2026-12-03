@@ -1710,6 +1710,13 @@ PER_RESPONSE_CHOICE = "per_response"
 #: mgcv's target of the mean ``xx / (xx + s)`` over the penalized columns
 #: (``initial.sp``).
 INITIAL_SHARE = 0.4
+#: The most scalings by 10 of the free blocks' starting penalties in each
+#: direction (``initial.sp``'s two loops have no bound). Over the free blocks'
+#: columns the share falls from 1 to 0 as the scale grows, so the loops end
+#: long before this; were it reached, the scale stays at ``10^40`` (or
+#: ``10^-40``) and the free blocks start at their penalties at that scale,
+#: clipped to ``LOG_PENALTY_BOUNDS`` (whose width is 13 powers of 10).
+INITIAL_MAX_SCALINGS = 40
 
 
 def _weighted_diagonals(o: _Responses) -> np.ndarray:
@@ -1760,10 +1767,15 @@ def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
     weights of response ``b``'s intercept-only fit), block ``i``'s penalty is
     ``mean(xx_j) / mean(S_i,jj)`` over its penalized columns (those whose row,
     column and diagonal of ``|S_i|`` exceed ``eps^0.8 max|S_i|``); then every
-    free block's penalty is multiplied by 10 while the mean over the
-    penalized columns of ``xx_j / (xx_j + s_j)`` (``s_j`` the summed
-    ``penalty S_i,jj``) is above :data:`INITIAL_SHARE`, and divided by 10
-    while it is below. A held block keeps its penalty ``exp(held)``. Our
+    free block's penalty is multiplied by 10 while the mean over the free
+    blocks' penalized columns of ``xx_j / (xx_j + s_j)`` (``s_j`` the free
+    blocks' summed ``penalty S_i,jj``) is above :data:`INITIAL_SHARE`, and
+    divided by 10 while it is below, each at most
+    :data:`INITIAL_MAX_SCALINGS` times. A held block keeps its penalty
+    ``exp(held)`` and is left out of that share, even on columns it shares
+    with a free block: its penalty does not scale, so its columns would bound
+    the share away from 0 or 1 and the loops might not end. With no held
+    block this is ``initial.sp``'s rule. Our
     penalty ``exp(rho) S`` and mgcv's ``sp S`` enter the Hessian alike
     (``X'WX + exp(rho) S`` against ``2 (X'WX + sp S)``), so ``rho = log(sp)``,
     clipped to ``LOG_PENALTY_BOUNDS``.
@@ -1782,9 +1794,12 @@ def _initial_from_diagonal(
     of the weighted Gram it is given."""
     m, P = len(o.blocks), o.n_columns
     sp = np.zeros(m)
-    s_fixed, s_free = np.zeros(P), np.zeros(P)
+    s_free = np.zeros(P)
     penalized = np.zeros(P, dtype=bool)
     for i, block in enumerate(o.blocks):
+        if i in held:
+            sp[i] = np.exp(held[i])
+            continue
         S = np.abs(block.S)
         threshold = np.finfo(float).eps ** 0.8 * S.max()
         ind = (S.mean(axis=1) > threshold) & (S.mean(axis=0) > threshold)
@@ -1792,27 +1807,28 @@ def _initial_from_diagonal(
         diagonal = np.diag(block.S)
         columns = block.columns
         penalized[columns] |= ind
-        if i in held:
-            sp[i] = np.exp(held[i])
-            s_fixed[columns] += sp[i] * diagonal
-            continue
         size_s = np.mean(diagonal[ind])
         if not size_s > 0:
             raise ValueError(f"block {i}: its penalty's diagonal is not positive")
         sp[i] = np.mean(xx[columns][ind]) / size_s
         s_free[columns] += sp[i] * diagonal
-    use = (s_fixed + s_free > 0) & penalized & (xx > 0)
+    # the free blocks' penalized columns only: a held block's penalty does not
+    # scale, so its columns would bound the share away from 0 or 1
+    use = (s_free > 0) & penalized & (xx > 0)
     free = np.array([i not in held for i in range(m)])
     scale = 1.0
 
     def share(scale: float) -> float:
-        ss = s_fixed[use] + scale * s_free[use]
-        return float(np.mean(xx[use] / (xx[use] + ss)))
+        return float(np.mean(xx[use] / (xx[use] + scale * s_free[use])))
 
-    if use.any() and free.any():
-        while share(scale) > INITIAL_SHARE:
+    if use.any():
+        for _ in range(INITIAL_MAX_SCALINGS):
+            if not share(scale) > INITIAL_SHARE:
+                break
             scale *= 10.0
-        while share(scale) < INITIAL_SHARE:
+        for _ in range(INITIAL_MAX_SCALINGS):
+            if not share(scale) < INITIAL_SHARE:
+                break
             scale /= 10.0
     sp[free] *= scale
     lo, hi = LOG_PENALTY_BOUNDS

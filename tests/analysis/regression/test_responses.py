@@ -4,12 +4,17 @@ Newton fit per response, chunking, and pooled REML over the responses against
 
 from __future__ import annotations
 
+import time
+
 import jax
 import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.regression import newton, reml, responses
-from continuum_swr_replay.analysis.regression.constants import NULL_SPACE_EDF_TOL
+from continuum_swr_replay.analysis.regression.constants import (
+    LOG_PENALTY_BOUNDS,
+    NULL_SPACE_EDF_TOL,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Bernoulli,
     Gaussian,
@@ -696,6 +701,104 @@ def test_the_initial_start_is_where_the_mean_share_crosses_its_target():
 
     # mgcv's rule: the last scaling by 10 leaves the share just above 0.4
     assert share(0.0) >= responses.INITIAL_SHARE > share(np.log(10.0))
+
+
+#: mgcv's starting log penalties with no held block, recorded at commit
+#: 9eb843b8a (before the held blocks were left out of the share): pooled over
+#: the four responses of ``_day(24, n_responses=4)``, and each response alone
+#: of ``_day(3)``.
+INITIAL_POOLED_DAY24 = [1.595673689085335, 1.6009014033626017, 6.001147310122457]
+INITIAL_EACH_DAY3 = [
+    [1.7582389507820309, 1.7843844185767157, 6.1636303388706475],
+    [1.2445397618203078, 1.2706852296149933, 5.6232271308501645],
+    [1.3997176631040964, 1.425863130898782, 5.73753978471961],
+    [1.7920926773064558, 1.8182381451011411, 6.156457307529546],
+    [1.9602130875131862, 1.986358555307871, 6.354571867874977],
+]
+
+
+@pytest.mark.parametrize("row_chunk", [None, 256])
+def test_the_initial_start_without_a_held_block_is_unchanged(row_chunk):
+    from continuum_swr_replay.analysis.regression.per_response import _initial_each
+
+    @in_float64
+    def starts():
+        X, Y, offset, blocks, Z = _day(24, n_responses=4)
+        pooled = responses._initial_penalties(
+            responses._Responses(
+                Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, row_chunk, True
+            ),
+            {},
+        )
+        X, Y, offset, blocks, Z = _day(3)
+        each = _initial_each(
+            responses._Responses(
+                Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, row_chunk, True
+            ),
+            {},
+        )
+        return pooled, each
+
+    pooled, each = starts()
+    np.testing.assert_allclose(pooled, INITIAL_POOLED_DAY24, rtol=1e-13, atol=0)
+    np.testing.assert_allclose(each, INITIAL_EACH_DAY3, rtol=1e-13, atol=0)
+
+
+class _TooSlow(Exception):
+    pass
+
+
+@pytest.mark.parametrize("value", [20.0, -5.0])
+def test_the_initial_start_with_held_blocks_returns_within_the_bounds(value):
+    """Blocks 0 and 1 held at 20 (their penalties dominate the penalized
+    columns) or at -5 (negligible): mgcv's rule balances the share of the
+    free block's columns only, so the free block's start is the same for
+    both, finite and inside the bounds, and found at once (it hung, or
+    started at the upper bound, while the held columns were in the share)."""
+    import signal
+
+    X, Y, offset, blocks, Z = _day(3)
+    held = {0: value, 1: value}
+
+    def too_slow(*_):
+        raise _TooSlow
+
+    @in_float64
+    def start():
+        o = responses._Responses(
+            Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, None, None, True
+        )
+        xx = responses._weighted_diagonals(o)[0]
+        free_alone = responses._initial_from_diagonal(o, xx, {0: 0.0, 1: 0.0})
+        previous = signal.signal(signal.SIGALRM, too_slow)
+        signal.alarm(5)
+        try:
+            began = time.perf_counter()
+            rho = responses._initial_from_diagonal(o, xx, held)
+            seconds = time.perf_counter() - began
+        except _TooSlow:
+            pytest.fail(f"no start in 5 s with blocks 0 and 1 held at {value}")
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+        return rho, seconds, free_alone, xx, o
+
+    rho, seconds, free_alone, xx, o = start()
+    assert seconds < 0.5
+    np.testing.assert_array_equal(rho[:2], value)
+    lo, hi = LOG_PENALTY_BOUNDS
+    assert np.isfinite(rho[2]) and lo < rho[2] < hi
+    assert rho[2] == free_alone[2]
+    # mgcv's rule on the free block's penalized columns alone
+    block = o.blocks[2]
+    d = np.diag(block.S)
+    use = d > np.finfo(float).eps ** 0.8 * np.abs(block.S).max()
+    x = xx[block.columns][use]
+
+    def share(r):
+        return np.mean(x / (x + np.exp(r) * d[use]))
+
+    assert share(rho[2]) >= responses.INITIAL_SHARE > share(rho[2] + np.log(10.0))
 
 
 # --- Inactive rows and columns of one response ---------------------------------

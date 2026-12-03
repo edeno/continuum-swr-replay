@@ -242,6 +242,34 @@ def test_a_start_per_response_and_a_held_block():
         np.testing.assert_allclose(ours.rho[b][off], theirs.rho[off], atol=1e-6)
 
 
+@pytest.mark.parametrize("value", [20.0, -5.0])
+def test_held_blocks_with_mgcvs_start_on_the_default_path(value):
+    """Both shared curves held (at 20, where they dominate the penalized
+    columns, or at -5) and mgcv's start for the own block: the default path
+    returns (it hung at 20 while the held columns were in the start's share),
+    the held blocks at their values and the own block's start inside the
+    bounds."""
+    X, Y, offset, blocks, Z = _day(3)
+    ours = select_response_penalties(
+        Poisson(),
+        X,
+        Y,
+        offset,
+        blocks,
+        own_block=_own(Z),
+        n_own=N_OWN,
+        held={0: value, 1: value},
+        choice=PER_RESPONSE_CHOICE,
+        search="interleaved",
+        finish=False,
+    )
+    np.testing.assert_array_equal(ours.rho[:, :2], value)
+    assert np.all(
+        (ours.reference_rho[:, 2] > -10.0) & (ours.reference_rho[:, 2] < 20.0)
+    )
+    assert np.isfinite(ours.rho).all()
+
+
 def test_a_start_of_the_wrong_shape_is_refused():
     X, Y, offset, blocks, _ = _day(4, own=False)
     with pytest.raises(ValueError, match="one per response"):

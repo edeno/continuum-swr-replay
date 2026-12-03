@@ -1119,6 +1119,15 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    mgcv's starting values computed for each response alone; held blocks are held for
    every response. Each response is fitted there; one without a
    finite maximum is set aside and fitted there (it enters no other response's choice).
+   mgcv's starting values (`initial.sp`, `responses._initial_penalties`) scale every
+   free block's penalty by 10 until the mean share `xx_j / (xx_j + s_j)` over the
+   penalized columns crosses 0.4. A held block is left out of that share (mgcv's rule has
+   no held block): its penalty does not scale, so its columns bounded the share away from
+   0.4 and the loops did not end (a block held at 20) or ran the scale to infinity and
+   every free block to the upper bound (a block held at -5). Each loop is also bounded
+   (`INITIAL_MAX_SCALINGS = 40` scalings, far past the 13 powers of 10 of the bounds);
+   with no held block the start is the one before (to `1e-13` relative,
+   `test_the_initial_start_without_a_held_block_is_unchanged`).
 2. With `search="interleaved"`, each response runs the interleaved iteration on its own:
    its own working-model step (the small-matrix kernel `vmap`-ed over the responses,
    nothing summed), its own step halving and its own convergence test. Each iteration is
