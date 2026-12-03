@@ -414,6 +414,31 @@ def test_a_worker_makes_each_day_ready_once_per_depth_of_the_parent_chain(
     ]
 
 
+def test_a_child_fit_depends_on_its_parents_fit_and_fails_naming_it(setup):
+    run_dir = _plan(models=MODELS)
+    plan = rs.read_plan(run_dir)
+    depends_on = rs.FAMILIES["mpfc"].depends_on
+    child = rs.Piece("fit", "a1", model="Q-lfp-only on B0", fit_by="20200101")
+    parent = rs.Piece("fit", "a1", model="Q-kinds on B0", fit_by="20200101")
+    assert depends_on(plan, child, "") == [parent]
+    # B0, the parent of Q-kinds on B0, is not planned: no dependency
+    assert depends_on(plan, parent, "") == []
+    _run(run_dir, fit_script, "cohort")
+    path = rs.status_path(run_dir, parent)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"status": "failed", "error": "planted failure"}))
+    with pytest.raises(SystemExit):
+        _run(run_dir, fit_script, "fit", extra=["--piece", child.name])
+    status = _status(run_dir, "fit", child.name)
+    assert status["status"] == "failed"
+    # the worker loop refuses it before it runs, naming the parent
+    assert (
+        "it depends on fit/a1__Q-kinds_on_B0__20200101, which failed: planted "
+        "failure" in status["error"]
+    )
+    assert not mrun.fit_path(run_dir, "a1", "20200101", child.model).exists()
+
+
 def test_a_failed_day_stops_neither_the_other_day_nor_the_stage(setup, tmp_path):
     run_dir = _plan(models=("B0", "B1"))
     _run(run_dir, fit_script, "cohort")

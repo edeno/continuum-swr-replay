@@ -27,7 +27,6 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 from __future__ import annotations
 
 import functools
-import os
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -71,6 +70,21 @@ def planned_parent(plan: rs.Plan, model: str) -> str | None:
     starts without a parent)."""
     parent = ms.model_of(model).parent
     return parent if parent in plan.models else None
+
+
+def depends_on(plan: rs.Plan, piece: rs.Piece, tag: str = "") -> list[rs.Piece]:
+    """The pieces a piece waits for (``Family.depends_on``): a ``fit``
+    piece, its parent model's fit piece of the same day when the plan fits
+    the parent (:func:`planned_parent`); any other piece, none. The shared
+    worker loop (``_rate_series_run.run_stage``) runs the piece only when
+    those are ``ok``: it waits while one is still to run or runs in a live
+    worker, and fails the piece, naming the parent, when the parent failed,
+    has not run or its worker is gone."""
+    if piece.stage == "fit":
+        parent = planned_parent(plan, piece.model)
+        if parent is not None:
+            return [rs.Piece("fit", piece.animal, model=parent, fit_by=piece.fit_by)]
+    return []
 
 
 def _depth(plan: rs.Plan, model: str) -> int:
@@ -172,45 +186,6 @@ def prepared_day(path: Path) -> ms.PreparedDay:
         _PREPARED.clear()
         _PREPARED[key] = ms.prepare_day(pd.read_pickle(path)["day"])
     return _PREPARED[key]
-
-
-# --- A running parent ---------------------------------------------------------------------
-
-#: Seconds between two looks at a parent fit piece that another worker runs.
-PARENT_POLL_S = 5.0
-
-
-def _claim_alive(claim: Path) -> bool:
-    """Whether a claim's process may still run: True for a claim of another
-    host (which cannot be checked from here) or of a live process here."""
-    try:
-        parts = claim.read_text().split()
-    except FileNotFoundError:
-        return False
-    if len(parts) != 2 or not parts[1].isdigit():
-        return False
-    return parts[0] != os.uname().nodename or rs._process_alive(int(parts[1]))
-
-
-def wait_while_running(
-    run_dir: Path, source: rs.Piece, poll_s: float = PARENT_POLL_S
-) -> None:
-    """Wait while another worker runs ``source`` (its status ``running`` and
-    its claim's process alive); return as soon as it is not running, whatever
-    its status (the caller's ``require_source`` then refuses one that is not
-    ``ok``)."""
-    import json
-
-    status_file = rs.status_path(run_dir, source)
-    while True:
-        if not status_file.exists():
-            return
-        status = json.loads(status_file.read_text())
-        if status.get("status") != "running":
-            return
-        if not _claim_alive(rs.claim_path(run_dir, source)):
-            return
-        time.sleep(poll_s)
 
 
 # --- The real inputs -----------------------------------------------------------------------
@@ -489,12 +464,12 @@ def inputs() -> Inputs:
 __all__ = [
     "Inputs",
     "NAME",
-    "PARENT_POLL_S",
     "TRUTH_PARTS",
     "all_models",
     "cohort_path",
     "day_keys",
     "days",
+    "depends_on",
     "fit_path",
     "inputs",
     "load_inputs",
@@ -506,7 +481,6 @@ __all__ = [
     "fit_settings",
     "source_record",
     "truth_path",
-    "wait_while_running",
 ]
 
 

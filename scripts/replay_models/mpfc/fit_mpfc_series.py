@@ -40,9 +40,11 @@ Commands:
   response, ``n_at_max_count``.
 - ``fit``: per day and model, ``mpfc_series.fit_day`` over the day's cells,
   the search started from the parent model's stored fit of the same day when
-  the plan fits the parent, with the plan's choice and search (a variant's parent is in its own chain: ``Q-kinds
-  on B0`` after ``B0``); a parent piece another worker runs is waited for,
-  and one that is not ``ok`` fails the piece. Stored as
+  the plan fits the parent, with the plan's choice and search (a variant's
+  parent is in its own chain: ``Q-kinds on B0`` after ``B0``). The piece
+  depends on the parent's fit piece (``_mpfc_run.depends_on``): the shared
+  worker loop waits while another worker runs the parent, and fails the
+  piece, naming the parent, when the parent is not ``ok``. Stored as
   ``fits/<animal>__<date>__<model>.pkl`` (``mpfc_series_io.save_day_fit``:
   the fit without its shared design matrix) and its records as JSON lines
   beside it (without the covariance); the provenance records the parent,
@@ -411,12 +413,11 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
     parent_name = mrun.planned_parent(plan, piece.model)
     parent, parent_path = None, None
     if parent_name is not None:
+        # the worker loop ran this piece only after its parent's was ok
+        # (_mpfc_run.depends_on)
         source = rs.Piece("fit", piece.animal, model=parent_name, fit_by=piece.fit_by)
-        mrun.wait_while_running(run_dir, source)
         parent_path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
-        rs.require_source(
-            run_dir, source, parent_path, started=datetime.now(UTC).isoformat()
-        )
+        rs.require_source(run_dir, source, parent_path)
         parent = mio.load_day_fit(parent_path)
     prepared = mrun.prepared_day(cohort)
     clock = time.perf_counter()

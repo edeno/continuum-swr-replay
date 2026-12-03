@@ -803,6 +803,8 @@ FAMILIES: dict[str, Family] = {
         # holds every cell of the day), on this runner's pieces, claims,
         # status and provenance
         pieces=_mpfc_pieces,
+        # a child model's fit piece waits for its parent's of the same day
+        depends_on=lazy("scripts.replay_models.mpfc._mpfc_run", "depends_on"),
         scripts=stage_scripts("mpfc", "mpfc"),
         compared_models=lazy(
             "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison",
