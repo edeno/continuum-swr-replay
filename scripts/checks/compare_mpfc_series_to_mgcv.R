@@ -32,7 +32,15 @@
 #   1 (with a numeric by and no pc, mgcv would impose no constraint);
 # - rew and the six wells' 0/1 columns: the weak penalty by paraPen (sp fixed
 #   at exp(weak log penalty) on the identity; paraPen penalties are not
-#   rescaled).
+#   rescaled);
+# - the weak prior on each smooth's null space (the own history and the
+#   clocks' straight line): select = TRUE, with which smoothCon adds to a
+#   smooth whose penalty has a null space a second penalty U U' (U an
+#   orthonormal basis of the null space in mgcv's constrained coefficients,
+#   S.scale 1: not rescaled), its sp fixed at the weak sp (`sp_vector`). The
+#   kernels' penalties have no null space and get none. The same quadratic
+#   form as the shared fitter's null-space block is checked on test vectors
+#   (setup.json's null_checks, written to mgcv.json as null_penalty).
 #
 # The knots of each "ps" smooth split [lo, hi] into k - 3 equal intervals, as
 # the shared fitter's PSplineBasis. A smooth's sp multiplies mgcv's scaled
@@ -48,10 +56,11 @@
 # and the penalty scaling (S.scale is computed before the by weights, from the
 # same stacked lag matrix), so one sp converts to one log penalty as above.
 # No paraPen term is chosen by REML here (rew and the wells are held), so no
-# block-diagonal paraPen penalty is needed.
+# block-diagonal paraPen penalty is needed. The copies' null-space penalties
+# are tied by the same id and fixed at the weak sp.
 #
 # A job is one fit: a cell, a model, and either "reml" (mgcv's REML search,
-# the weak penalties fixed), "fixed" (every sp given; curves, standard errors
+# the weak penalties and the null-space penalties fixed), "fixed" (every sp given; curves, standard errors
 # from Vp, coefficients, linear predictor, deviance and the REML score at
 # those sp), "score" (every sp given; the REML score and edf only) or
 # "pooled" (the cells stacked, each with its own copy of every term, the
@@ -153,6 +162,51 @@ TERMS <- list(
 # mgcv's label of each smooth -> the block name of the shared fitter
 LABELS <- unlist(setup$labels)
 
+# The sp vector gam takes: the paraPen penalties' sps first, then each smooth's
+# penalties in order (a smooth whose id an earlier smooth has adds none): its
+# own penalty's sp from `main` (one per smooth; -1: chosen by REML), its
+# null-space penalty's the weak sp.
+sp_vector <- function(G, main) {
+  out <- numeric(0)
+  seen <- character(0)
+  for (i in seq_along(G$smooth)) {
+    sm <- G$smooth[[i]]
+    if (!is.null(sm$id)) {
+      if (sm$id %in% seen) next
+      seen <- c(seen, sm$id)
+    }
+    out <- c(out, main[i], rep(setup$weak_sp, length(sm$S) - 1))
+  }
+  c(rep(setup$weak_sp, G$n.paraPen), out)
+}
+
+# mgcv's null-space penalty at a test vector b of B-spline coefficients in
+# the smooth's constrained space: b's coefficients in mgcv's parameterization
+# and their quadratic form in the smooth's second penalty, scaled by nothing
+# (S.scale 1). smoothCon absorbs a constraint by the QR of its nonzero part
+# (attr "indi", the coefficients the constraint involves; all of them without
+# "indi"): those coefficients become Q' b[indi] less its first nCons, put at
+# the first places of indi, the last places of indi dropped; the others are
+# b's (an orthonormal map, as the shared fitter's constraint). "residual" is
+# b's part on the constraint, zero for b in the constrained space.
+null_penalty <- function(sm, b) {
+  qrc <- attr(sm, "qrc")
+  stopifnot(inherits(qrc, "qr"), length(sm$S) == 2, sm$S.scale[2] == 1)
+  nc <- attr(sm, "nCons")
+  indi <- attr(sm, "indi")
+  if (is.null(indi)) indi <- seq_along(b)
+  nx <- length(indi)
+  nz <- nx - nc
+  t_ <- qr.qty(qrc, b[indi])
+  beta <- b
+  if (nz > 0) beta[indi[1:nz]] <- t_[(nc + 1):nx]
+  beta <- beta[-indi[(nz + 1):nx]]
+  list(
+    value = as.numeric(t(beta) %*% sm$S[[2]] %*% beta),
+    residual = sqrt(sum(t_[1:nc]^2))
+  )
+}
+
 formula_of <- function(parts) {
   terms <- unlist(TERMS[parts])
   as.formula(paste("y ~ session - 1 +", paste(terms, collapse = " + "), "+ offset(log(len))"))
@@ -170,32 +224,36 @@ fit_job <- function(job) {
   }
   args <- list(
     formula = form, family = poisson, method = "REML", control = control,
-    data = d, knots = knots, paraPen = para
+    data = d, knots = knots, paraPen = para, select = TRUE
   )
+  G <- do.call(gam, c(args, list(fit = FALSE)))
+  labels <- sapply(G$smooth, function(s) s$label)
   if (job$method != "reml") {
-    G <- do.call(gam, c(args, list(fit = FALSE)))
-    labels <- sapply(G$smooth, function(s) s$label)
     tr_mgcv <- sapply(G$smooth, function(s) sum(diag(s$S[[1]])))
     rho <- unlist(job$log_penalty[LABELS[labels]])
     stopifnot(length(rho) == length(labels))
     tr_ours <- unlist(setup$trace_S[LABELS[labels]])
-    sp <- exp(rho) * tr_ours / tr_mgcv
-    # the full vector: the paraPen penalties' sp first, then the smooths'
-    args$sp <- c(rep(setup$weak_sp, length(G$S) - length(sp)), sp)
+    args$sp <- sp_vector(G, exp(rho) * tr_ours / tr_mgcv)
+  } else {
+    args$sp <- sp_vector(G, rep(-1, length(labels)))
   }
   t0 <- proc.time()[["elapsed"]]
   g <- do.call(gam, args)
   seconds <- proc.time()[["elapsed"]] - t0
   labels <- sapply(g$smooth, function(s) s$label)
   edf <- sapply(g$smooth, function(s) sum(g$edf[s$first.para:s$last.para]))
+  # each smooth's own penalty's sp (the first of its penalties; full.sp holds
+  # every penalty's, the paraPen penalties' first)
+  full_sp <- if (is.null(g$full.sp)) g$sp else g$full.sp
+  own_sp <- sapply(g$smooth, function(s) full_sp[G$n.paraPen + s$first.sp])
   out <- list(
     id = job$id, cell = job$cell, model = job$model, method = job$method,
     log_penalty = job$log_penalty, converged = g$converged, seconds = seconds,
     n_rows = n, y_sum = sum(d$y),
     labels = unname(LABELS[labels]),
-    sp = unname(tail(g$sp, length(labels))),
+    sp = unname(own_sp),
     trace_S = unname(sapply(g$smooth, function(s) sum(diag(s$S[[1]])))),
-    S_scale = unname(sapply(g$smooth, function(s) s$S.scale)),
+    S_scale = unname(sapply(g$smooth, function(s) s$S.scale[1])),
     n_coef = unname(sapply(g$smooth, function(s) s$last.para - s$first.para + 1)),
     edf = unname(edf),
     reml = g$gcv.ubre
@@ -286,9 +344,16 @@ pooled_job <- function(job) {
   }
   form <- as.formula(paste("y ~ sc - 1 +", paste(terms, collapse = " + "), "+ offset(log(len))"))
   knots <- list(Ls = kn(bk), Ln = kn(bk), Lo = kn(bo))
+  args <- list(
+    formula = form, family = poisson, method = "REML", control = control,
+    data = s, knots = knots, select = TRUE
+  )
+  G <- do.call(gam, c(args, list(fit = FALSE)))
+  args$sp <- sp_vector(G, rep(-1, length(G$smooth)))
   t0 <- proc.time()[["elapsed"]]
-  g <- gam(form, family = poisson, method = "REML", control = control, data = s, knots = knots)
+  g <- do.call(gam, args)
   seconds <- proc.time()[["elapsed"]] - t0
+  full_sp <- if (is.null(g$full.sp)) g$sp else g$full.sp
   grids <- lapply(setup$grids, unlist)
   curves <- list()
   edf <- list()
@@ -314,9 +379,9 @@ pooled_job <- function(job) {
     id = job$id, model = job$model, method = job$method, cells = cells,
     converged = g$converged, seconds = seconds, n_rows = nrow(s),
     labels = unname(sapply(specs, function(x) LABELS[[paste0("s(", x$L, "):", x$W)]])),
-    sp = unname(g$sp),
+    sp = unname(sapply(first, function(sm) full_sp[sm$first.sp])),
     trace_S = unname(sapply(first, function(sm) sum(diag(sm$S[[1]])))),
-    S_scale = unname(sapply(g$smooth, function(sm) sm$S.scale)),
+    S_scale = unname(sapply(g$smooth, function(sm) sm$S.scale[1])),
     edf = edf,
     reml = g$gcv.ubre,
     curves = curves
@@ -326,10 +391,35 @@ pooled_job <- function(job) {
 results <- lapply(setup$jobs, function(job) {
   if (job$method == "pooled") pooled_job(job) else fit_job(job)
 })
+
+# --- the null-space penalty's quadratic form at test vectors ---------------------
+null_checks <- function() {
+  d$y <- d$y0
+  d$Wo <- own_weights(d$y)
+  knots <- list(Ls = kn(bk), Ln = kn(bk), Lo = kn(bo), la = kn(ba), ll = kn(bl))
+  para <- list(rew = list(diag(1), sp = setup$weak_sp), Wl = list(diag(6), sp = setup$weak_sp))
+  G <- gam(formula_of(c("clocks", "own", "kernels")),
+    family = poisson, method = "REML",
+    data = d, knots = knots, paraPen = para, select = TRUE, fit = FALSE
+  )
+  labels <- unname(LABELS[sapply(G$smooth, function(s) s$label)])
+  out <- list()
+  for (check in setup$null_checks) {
+    sm <- G$smooth[[which(labels == check$label)]]
+    out[[length(out) + 1]] <- c(
+      list(label = check$label),
+      null_penalty(sm, unlist(check$b))
+    )
+  }
+  # the smooths with a second (null-space) penalty, by block name
+  out_with <- labels[sapply(G$smooth, function(s) length(s$S) == 2)]
+  list(checks = out, with_null_penalty = out_with)
+}
 res <- list(
   r_version = R.version.string,
   mgcv_version = as.character(packageVersion("mgcv")),
   kernel_pairs = c(ks$n_pairs, kn_$n_pairs),
+  null_penalty = null_checks(),
   jobs = results
 )
 writeLines(toJSON(res, digits = NA, auto_unbox = TRUE), file.path(dir, "mgcv.json"))

@@ -72,8 +72,12 @@ __all__ = [
 
 #: The format of a stored day fit (:func:`save_day_fit`): each cell's own log
 #: penalties (``DayFit.rho`` of shape ``(n_cells, n_blocks)``), its search and
-#: the terms out of its fit (``DayFit.cell_terms_left_out``).
-FIT_FORMAT = "mpfc_day_fit_3"
+#: the terms out of its fit (``DayFit.cell_terms_left_out``); a curve whose
+#: penalty has a null space (a clock curve, the own history) with its
+#: coefficients in the eigenbasis of its penalty and two blocks, its
+#: penalized directions and its null space with the weak prior
+#: (``DayDesign.rotations``).
+FIT_FORMAT = "mpfc_day_fit_4"
 
 #: The per-cell curve tables of a fit (:func:`reading_tables`).
 CURVE_TABLES: tuple[str, ...] = (
@@ -319,7 +323,9 @@ def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
     """One row per cell and penalty block of a fit: the block's term, how it
     was set, the cell's log penalty, ``at_boundary`` and ``in_null_space``
     (False for a block not chosen by REML), the cell's edf of the block's
-    term, the choice (``per_response`` or ``pooled``) and where the search
+    term (a curve with a null space has two rows, its penalized directions
+    chosen by REML and its null space with the weak prior, ``"fixed"``, each
+    with the term's edf over both), the choice (``per_response`` or ``pooled``) and where the search
     started; ``why_no_value`` for a cell not fitted (its log penalty NaN) or a
     block whose term is out of the cell's fit (``DayFit.cell_terms_left_out``)."""
     d = fit.design

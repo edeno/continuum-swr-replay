@@ -40,8 +40,40 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   (`n_cells_search_not_converged`); a Newton failure keeps the Newton status.
 - The visit terms (`s(t_arr)`, `rew`, `s(t_arr, by = rew)`, `s(t_leave)`, `well`) are the rate series'
   terms on the shared definitions (`series_form`): the clocks on `log(t + 0.1 s)` over their bases, the
-  weak penalty (a Normal prior of SD 2) on `rew` and on each well's level, one 0/1 column per well and no
-  reference well. Each curve sums to zero over the day's rows.
+  weak prior (below) on `rew` and on each well's level, one 0/1 column per well and no reference well. Each
+  curve sums to zero over the day's rows.
+- The weak prior (plan row M27; the project lead's option 1 of 2026-12-03 03:41: "a weak prior on every
+  direction that no smoothness penalty touches, plus reward and wells, with one SD"): a Normal prior of mean
+  0 and one SD `sigma` (`settings.weak_prior_sd`; the series' default `mpfc_series.MPFC_WEAK_PRIOR_SD` = 3,
+  the lead's working value, pending the comparison of SD 2, 3 and 4 on the simulated day with the real
+  cells' rates) on each coefficient below, held at `log(1 / sigma^2)` (`settings.weak_log_penalty`), not
+  chosen by REML. The rate and content series keep SD 2 (`series_form.WEAK_PRIOR_SD`) on their simple
+  coefficients and have no prior on their curves. Why: a cell that never fires within 150 ms of its own spike
+  had no finite maximum in a model with the own history (the likelihood rises without bound along the own
+  history's straight line, which its penalty does not touch; the 7 sparsest of 166 cells of the simulated day
+  with the real cells' rates). A curve whose penalty has a null space has its coefficients in the
+  eigenbasis of its penalty (`mpfc_series.penalty_eigenbasis`; orthonormal, so the curve and its bands do not
+  change): its null-space coordinate has the weak prior (a held block of its own, named
+  `<curve> null space`), its penalized directions keep the smoothness penalty chosen by REML (a block of
+  their own, full rank). The two blocks share no column, and the term's edf is the sum of both.
+
+  | Term | What has the prior | One SD on the curve's scale |
+  | --- | --- | --- |
+  | `rew` | its coefficient, the log rate ratio of a row after the pump onset | a rate ratio of `exp(sigma)` |
+  | `well` | each well's level, the log rate ratio of a row at that well (a 0/1 column; no reference well) | as `rew` |
+  | `s(t_arr)`, `s(t_leave)` | the coordinate of the curve's straight line on `log(t + 0.1 s)` that sums to zero over the day's rows, as a unit vector of B-spline coefficients (a cubic B-spline's coefficients of a line are its values at the Greville abscissae, so the line's values there have root sum of squares 1 per unit of the coordinate) | a slope of at most `sigma / 11.17` per unit of `log(t + 0.1 s)` for the arrival curve (43 basis functions over 0 to 20 s: at most a change of `0.47 sigma` in the log rate over the axis) and `sigma / 6.55` for the leaving curve (33 over 0 to 3 s: at most `0.52 sigma`); at most, because the line is centered where the day's rows sum it to zero, not at the middle of the Greville points |
+  | `s(t_arr, by = rew)` | as `s(t_arr)`, the line summing to zero over the rows with `rew` 1 | as `s(t_arr)` |
+  | `s(lag, by = own_spikes)` | the coordinate of the straight line on `log(lag + 2 ms)` through zero at 150 ms, as a unit vector of B-spline coefficients (proportional to the Greville abscissae less `log(152 ms)`) | the line's value at 2 ms is `-0.489 sigma` (at 4 ms `-0.434 sigma`, at 100 ms `-0.054 sigma`): with `sigma` 3, a log rate ratio of `-1.47` at 2 ms, a rate ratio of 0.23 |
+  | the kernels, weighted or not | nothing: held at zero at both ends, their penalty has no null space (full rank), so the penalty, at least `exp(-10)` times the matrix, bounds every direction and the fit is finite | |
+  | `session` | nothing: each epoch's baseline stays free; a cell silent in an epoch has that epoch's rows and baseline left out of its fit (`responses.Inactive`, as before) | |
+
+  The prior is a guard, not a model of the cells: on a day of well-sampled cells (850 to 2,300 spikes, 5 s
+  visits; `tests/analysis/replay_models/mpfc/test_mpfc_weak_prior.py`) the readings moved by at most 0.017
+  (kernels), 0.053 (own history), 0.024 (simple values) and 0.27 (clock curves) of their standard errors at
+  SD 3 against the same fit with the null-space blocks at log penalty -10 (SD 148, the bound of a held log
+  penalty); on 1 s visits, where the rows cover a smaller part of the clocks' axes, the clock curves moved
+  by up to 8 standard errors: the prior binds where the rows do not identify a curve's line (simulation
+  numbers, one seed each).
 - A kernel `s(lag, by = E_x)`: a row's term is the sum of a curve over the events of the set whose start is
   within 250 ms of the row's center, at the lag from the event's start. The curve is a cubic P-spline with
   knots every 25 ms over -250 to 250 ms, held at zero at both ends, with a second-difference penalty, one
@@ -103,8 +135,9 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 - Where each cell's search starts (`fit_day`): from that cell's log penalties in the parent model's fit of
   the same day (`parent`; the table's parent order is the order of a day's fits) for the curves the two
   share, and at the cell's own mgcv starting values for a new curve or without a parent. Every start ends
-  at the cell's own optimum. A curve shrunk to its penalty's null space in a cell (its edf that of the null
-  space: a straight line for a clock, and for a kernel, whose null space is empty, flat at zero) has a flat
+  at the cell's own optimum. A curve shrunk to its penalty's null space in a cell (the edf of its REML
+  block, its penalized directions, within 0.01 of 0: a clock curve or the own history is left with its
+  straight line under the weak prior, and a kernel, whose null space is empty, is flat at zero) has a flat
   score; the search moves it to the upper bound at once instead of walking there, and
   `DayFit.in_null_space` (cells by blocks, and `in_null_space` in the record's `log_penalty` entry) marks
   it. A flat kernel has a narrow band at zero; that is not evidence that the cell does not respond (the
@@ -201,7 +234,12 @@ counts of days (`n_units`, `n_units_without_value`). No cell is left out for few
 | Peak time and sign (`peak_of_curve`, `peak_times`, `peak_times_by_day`), per kernel | each cell's lag of the largest absolute value of its curve on the grid, its sign and value, and an interval for the lag (2.5 and 97.5 % of the peak lag over 2,000 seeded draws of the curve from the fit's covariance); per day the median and quartiles of the peak lags and the share of positive peaks, over every cell and over the responding cells, both with counts | a cell with no response still has a peak (its interval is wide); on a 10 ms grid |
 | The simple values (`cell_values_by_day`): `rew` and the well levels | the mean over the day's cells with a value | as the mean curve, the mean of signed values cancels |
 
-| The cells' smoothness (`penalty_states_by_day`, from the penalty table), per curve chosen by REML | the share and count (`n_cells_flat`) of the day's cells whose curve is at its flat state (`in_null_space`), and the 25, 50 and 75 % points of the cells' log penalties | a flat kernel's band is narrow at zero, which is not evidence of no response: the count says how many cells' kernels were read in that state; a cell's bands are conditional on its own log penalties |
+| The cells' smoothness (`penalty_states_by_day`, from the penalty table, its REML blocks: a curve's null-space block is held and not read), per curve chosen by REML | the share and count (`n_cells_flat`) of the day's cells whose curve is at its flat state (`in_null_space`), and the 25, 50 and 75 % points of the cells' log penalties | a flat kernel's band is narrow at zero, which is not evidence of no response: the count says how many cells' kernels were read in that state; a cell's bands are conditional on its own log penalties |
+
+A band is the posterior's: where the rows do not identify a direction of a curve (the own history's
+straight line for a cell that never fires soon after its own spike, a clock curve's line beyond the rows'
+clock values), the band of that direction is the weak prior's, about `sigma` wide on the scale of the
+table above, not the data's.
 
 A model fitted on two bases is read with `beside_variants`: each reading of a model beside the same reading
 of its variants (`Q-kinds` beside `Q-kinds on B0` and `Q-kinds on B5`), with the difference of each
@@ -219,7 +257,13 @@ the fixture is compared by `tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py`
 `s(L, by = W, bs = "ps", k = 23, m = c(2, 2), pc = list(L = c(-0.25, 0.25)))` (both ends held by the two point
 constraints), the own history `s(Lo, by = Wo, bs = "ps", k = 10, m = c(2, 2), pc = log(0.150 + c))`, the
 reward-effect curve `s(la, by = rew)` with `pc`'s general linear constraint (its mean over the rows with `rew`
-1 is zero), `rew` and the wells by `paraPen`. At the same penalties the curves, standard errors, linear
+1 is zero), `rew` and the wells by `paraPen`, and the weak prior on each curve's null space by
+`select = TRUE`, the penalty `U U'` that mgcv adds on the null space of a smooth's penalty (`U` orthonormal in
+its constrained coefficients, not rescaled: `S.scale` 1), with its `sp` fixed at `1 / sigma^2` (`gam`'s `sp`
+argument; the kernels have no null space and get none). Both are the squared length of the B-spline
+coefficients' projection on the null space, since both constraints are orthonormal and remove the same
+direction; the script checks it on a random curve of each split term (ours and mgcv's quadratic forms
+agree to rounding), and the fixture keeps the check. At the same penalties the curves, standard errors, linear
 predictor, deviance, edf and REML score agree to rounding; `fit_day`'s per-cell choice on the whole day
 agrees with mgcv's REML fit of each cell alone to the searches' tolerance; mgcv's fit of the cells stacked, each with its own copy of every term and the copies'
 smoothing parameters tied by `id`, makes the same pooled choice with the same curves and bands; and mgcv's

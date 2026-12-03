@@ -30,7 +30,7 @@ content series derives its length-adjusted variant from a model of the table.
   each epoch; not penalized).
 - ``s(t_arr)``, ``rew``, ``s(t_arr, by = rew)``, ``s(t_leave)``, ``well``: the
   rate series' terms, from the shared definitions (``series_form``: the
-  clocks' log axis and bases, ``CLOCK_BASES``; the weak penalty on ``rew``
+  clocks' log axis and bases, ``CLOCK_BASES``; the weak prior on ``rew``
   and on each well's level; one 0/1 column per well with no reference well).
   Each curve sums to zero over the day's rows (the reward-effect curve over
   those with ``rew`` 1), as the rate series' curves over their unit's rows.
@@ -64,6 +64,21 @@ content series derives its length-adjusted variant from a model of the table.
   with a second-difference penalty: the form of the rate series' event
   history (``rate.event_history``). Its columns are each cell's own
   (:class:`OwnHistory`), made for a chunk of cells when the fitter asks.
+
+**The weak prior** (the project lead's decision, plan row M27: "a weak prior
+on every direction that no smoothness penalty touches, plus reward and wells,
+with one SD"): a Normal prior of mean 0 and SD ``settings.weak_prior_sd``
+(:data:`MPFC_WEAK_PRIOR_SD` by default, :func:`default_settings`), held at
+``settings.weak_log_penalty``, on ``rew``, each well's level and each curve's
+penalty null space: the straight line of each clock curve (summing to zero
+over its rows) and of the own history (through zero at 150 ms). Such a curve
+has its coefficients in the eigenbasis of its penalty
+(:func:`penalty_eigenbasis`, :attr:`DayDesign.rotations`, :func:`own_basis`),
+so its null coordinate has a held block of its own beside the REML block of
+its penalized directions. A kernel's penalty has no null space and gets
+nothing; the epochs' baselines have no prior. The prior keeps the fit of a
+cell that never fires within 150 ms of its own spike finite (without it the
+likelihood rises without bound along the own history's line).
 
 **The support rule** reads the design only, with the visits as the units
 (``regression.support``, ``MIN_UNITS``): an epoch whose baseline copy fails
@@ -183,6 +198,8 @@ __all__ = [
     "KernelColumns",
     "KernelTerm",
     "MODELS",
+    "MPFC_WEAK_PRIOR_SD",
+    "NULL_SPACE_SUFFIX",
     "MpfcModel",
     "OWN_AXIS_CONSTANT_S",
     "NO_SPIKE",
@@ -203,6 +220,7 @@ __all__ = [
     "centered_weights",
     "design_at",
     "clock_curves",
+    "default_settings",
     "fit_day",
     "fit_key",
     "kernel_basis",
@@ -217,6 +235,7 @@ __all__ = [
     "on_base",
     "own_basis",
     "own_history_curves",
+    "penalty_eigenbasis",
     "prepare_day",
     "simple_values",
     "start_column_of",
@@ -309,22 +328,62 @@ def kernel_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
     return basis, Z, Z.T @ difference_penalty(basis.n_basis, 2) @ Z
 
 
+def penalty_eigenbasis(S: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
+    """A curve's penalty in its eigenbasis: the coordinates in which the
+    penalty is diagonal, its null space first.
+
+    Parameters
+    ----------
+    S : np.ndarray, shape (q, q)
+        Symmetric positive semi-definite.
+
+    Returns
+    -------
+    V : np.ndarray, shape (q, q)
+        Orthonormal eigenvectors of ``S`` in increasing eigenvalue, the null
+        space's first (``regression.reml.PenaltyBlock``); each column's entry
+        of largest magnitude is positive, so the signs do not depend on the
+        eigensolver.
+    eigenvalues : np.ndarray, shape (q,)
+        ``V' S V``'s diagonal, the null space's exactly zero.
+    n_null : int
+        The null space's dimension.
+    """
+    block = PenaltyBlock(np.arange(S.shape[0]), S)
+    V = block.eigenvectors.copy()
+    flip = V[np.argmax(np.abs(V), axis=0), np.arange(V.shape[1])] < 0
+    V[:, flip] *= -1.0
+    return V, block.eigenvalues.copy(), S.shape[0] - block.rank
+
+
 def own_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
     """The own history's basis on ``log(lag + c)``, its constraint (zero at
-    :data:`OWN_MAX_LAG_S`) and its penalty ``Z' D2' D2 Z`` (null space: the
-    straight line on the log axis through zero there).
+    :data:`OWN_MAX_LAG_S`) in the eigenbasis of its penalty, and that penalty.
+
+    With ``Z0`` the constraint (orthonormal, :func:`point_constraint`) and
+    ``V`` the eigenvectors of ``Z0' D2' D2 Z0`` (:func:`penalty_eigenbasis`),
+    the constraint is ``Z = Z0 V`` (orthonormal) and the penalty
+    ``Z' D2' D2 Z`` is diagonal: the first coefficient is the null space's,
+    the straight line on the log axis through zero at
+    :data:`OWN_MAX_LAG_S` (eigenvalue 0), the others the penalized
+    directions. The line's coefficient has the weak prior
+    (:func:`build_day_design`).
 
     Returns
     -------
     basis : PSplineBasis
     Z : np.ndarray, shape (OWN_N_BASIS, OWN_N_BASIS - 1)
     S : np.ndarray, shape (OWN_N_BASIS - 1, OWN_N_BASIS - 1)
+        Diagonal, ``S[0, 0]`` zero.
     """
     c = OWN_AXIS_CONSTANT_S
     lo, hi = np.log(0.002 + c), np.log(OWN_MAX_LAG_S + c)
     basis = PSplineBasis(float(lo), float(hi), OWN_N_BASIS)
-    Z = point_constraint(basis, float(hi))
-    return basis, Z, Z.T @ difference_penalty(OWN_N_BASIS, 2) @ Z
+    Z0 = point_constraint(basis, float(hi))
+    V, eigenvalues, _ = penalty_eigenbasis(
+        Z0.T @ difference_penalty(OWN_N_BASIS, 2) @ Z0
+    )
+    return basis, Z0 @ V, np.diag(eigenvalues)
 
 
 # --- The terms ---------------------------------------------------------------------
@@ -399,6 +458,28 @@ def kernel_key(event_set: str, weight: str | None = None) -> str:
 WELLS: tuple[int, ...] = tuple(WELL_ARMS)
 WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 
+#: The mPFC series' prior SD of every coefficient with the weak prior: ``rew``,
+#: each well's level and each curve's direction that no smoothness penalty
+#: touches (the straight line of the own history and of each clock curve). The
+#: project lead's decision (plan row M27, option 1 of 2026-12-03 03:41: "a weak
+#: prior on every direction that no smoothness penalty touches, plus reward and
+#: wells, with one SD"); 3 is the working value, pending the comparison of 2, 3
+#: and 4 on the simulated day with the real cells' rates. The rate and content
+#: series keep ``series_form.WEAK_PRIOR_SD`` (2) for their simple coefficients
+#: and have no prior on their curves' null spaces.
+MPFC_WEAK_PRIOR_SD = 3.0
+
+
+def default_settings() -> sf.VisitRateSettings:
+    """The mPFC series' default settings: ``series_form.VisitRateSettings``
+    with ``weak_prior_sd`` at :data:`MPFC_WEAK_PRIOR_SD`, the one knob of the
+    weak prior (``settings.weak_log_penalty``)."""
+    return sf.VisitRateSettings(weak_prior_sd=MPFC_WEAK_PRIOR_SD)
+
+
+#: The suffix of the name of a curve's block on its penalty's null space.
+NULL_SPACE_SUFFIX = " null space"
+
 #: ``rew`` as the ``by`` of the reward-effect curve (not a term).
 _REW = Category(sf.REWARD, (0, 1), 0, "none")
 #: The log penalty a curve starts at, before REML chooses its own.
@@ -458,7 +539,7 @@ TERMS: dict[str, sf.TermDefinition] = {
         sf.TermDefinition(
             REWARD_KEY,
             "this visit's outcome from the pump onset on (one coefficient, the "
-            "weak penalty)",
+            "weak prior)",
             reads=(sf.REWARD,),
             build=lambda settings: [Slope(sf.REWARD, settings.weak_log_penalty)],
         ),
@@ -481,7 +562,7 @@ TERMS: dict[str, sf.TermDefinition] = {
         sf.TermDefinition(
             WELL_KEY,
             "one level for each well (the visit's well): a 0/1 column per well, "
-            "each with the weak penalty and no reference well",
+            "each with the weak prior and no reference well",
             reads=(sf.WELL,),
             build=lambda settings: [
                 Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS
@@ -1222,7 +1303,7 @@ def prepare_day(
     ----------
     day : mpfc_rows.DayRows
     settings : VisitRateSettings, optional
-        The defaults when None.
+        :func:`default_settings` when None.
 
     Returns
     -------
@@ -1233,7 +1314,7 @@ def prepare_day(
     ValueError
         If no row is left.
     """
-    settings = sf.VisitRateSettings() if settings is None else settings
+    settings = default_settings() if settings is None else settings
     rows = _with_columns(day.rows, settings)
     counts = np.asarray(day.counts)
     if counts.shape[0] != len(rows):
@@ -1288,23 +1369,35 @@ class DayDesign:
     model : MpfcModel
     X : np.ndarray, shape (n_rows, p)
         The shared columns: the epochs' baselines, the base terms, the kernels.
+        A curve whose penalty has a null space (a clock curve) has its
+        columns in the eigenbasis of its penalty (:attr:`rotations`).
     coef_names : tuple of str, length P
         The shared columns' names, then the own columns' (``h(own_spikes).b``).
+        A curve's coefficient ``b`` of a curve in :attr:`rotations`, and of
+        the own history (:func:`own_basis`), is its coordinate ``b`` in the
+        eigenbasis of its penalty, the null space's first.
     n_own : int
         ``q``, the own columns (0 without the own history).
     term_columns : dict of str to np.ndarray
         Term key -> its columns among the ``P`` (``session`` its baselines).
     blocks : tuple of PenaltyBlock
-        Over the ``P`` columns: the base's (a curve's, each weak penalty's),
-        each kernel's, the own history's.
+        Over the ``P`` columns, no two on one column: the base's (each weak
+        penalty's), each kernel's; for a curve whose penalty has a null space
+        (a clock curve, the own history) two, on its coordinates in the
+        eigenbasis of its penalty: its penalized directions (the penalty's
+        nonzero eigenvalues on the diagonal, chosen by REML) and its null
+        space (the identity, held at ``settings.weak_log_penalty``: the weak
+        prior).
     block_names : tuple of str
-        Each block's design name (a curve, a simple coefficient, a kernel).
+        Each block's design name (a curve, a simple coefficient, a kernel); a
+        curve's null space is the curve's name and
+        :data:`NULL_SPACE_SUFFIX`.
     block_terms : tuple of str
         Each block's term key.
     log_penalties : np.ndarray, shape (n_blocks,)
-        The design's value: a weak penalty's, a curve's start.
+        The design's value: a weak prior's, a curve's start.
     held : np.ndarray of bool, shape (n_blocks,)
-        The blocks held at their value (the weak penalties).
+        The blocks held at their value (the weak priors).
     left_out : dict of str to str
         A term (or a simple coefficient) left out of the day's design -> why.
     support : dict of str to dict
@@ -1321,6 +1414,12 @@ class DayDesign:
         first such piece and its reason (``"<name>: <reason>"``), in the
         model's term order: a term with only a part of its pieces is not in
         the fit.
+    rotations : dict of str to tuple of np.ndarray
+        Each shared curve with its columns in the eigenbasis of its penalty
+        (design name) -> its columns among the ``p`` and ``V``
+        (:func:`penalty_eigenbasis`, shape ``(q, q)``): its columns are the
+        base design's times ``V``. The own history's rotation is in its
+        constraint (:func:`own_basis`).
     """
 
     model: MpfcModel
@@ -1339,6 +1438,7 @@ class DayDesign:
     base: Design
     pooled: Design
     terms_left_out: dict[str, str] = field(default_factory=dict)
+    rotations: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
 
     @property
     def n_shared(self) -> int:
@@ -1437,17 +1537,43 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
     block_keys: list[str] = []
     rho: list[float] = []
     held: list[bool] = []
+    rotations: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+
+    def add(cols: np.ndarray, S: np.ndarray, name: str, key: str, start: float):
+        """A curve's blocks: one chosen by REML when its penalty is full
+        rank; else its penalized directions (REML) and its null space (the
+        weak prior, held), with ``S`` diagonal, the null space first."""
+        n_null = int(np.sum(np.diag(S) == 0.0))
+        if n_null:
+            blocks.append(PenaltyBlock(cols[:n_null], np.eye(n_null)))
+            names.append(name + NULL_SPACE_SUFFIX)
+            block_keys.append(key)
+            rho.append(settings.weak_log_penalty)
+            held.append(True)
+        blocks.append(PenaltyBlock(cols[n_null:], S[n_null:, n_null:]))
+        names.append(name)
+        block_keys.append(key)
+        rho.append(start)
+        held.append(False)
+
     for term in base.terms:
         if term.block is None or term.name in left_out:
             continue
         block = base.blocks[term.block]
-        blocks.append(
-            PenaltyBlock(np.array([new_of_old[j] for j in term.columns]), block.S)
-        )
+        cols = np.array([new_of_old[j] for j in term.columns])
+        if term.kind in ("smooth", "lag"):
+            V, eigenvalues, n_null = penalty_eigenbasis(block.S)
+            S = block.S
+            if n_null:
+                rotations[term.name] = (cols, V)
+                S = np.diag(eigenvalues)
+            add(cols, S, term.name, key_of_name[term.name], _START_LOG_PENALTY)
+            continue
+        blocks.append(PenaltyBlock(cols, block.S))
         names.append(term.name)
         block_keys.append(key_of_name[term.name])
         rho.append(float(base.log_penalties[term.block]))
-        held.append(term.kind not in ("smooth", "lag"))
+        held.append(True)
     start = len(keep)
     kernel_counts: dict[str, dict] = {}
     _, _, S_kernel = kernel_basis()
@@ -1486,17 +1612,16 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         cols = np.arange(start, start + n_own)
         coef_names += [f"{OwnHistoryTerm().name}.{b}" for b in range(n_own)]
         term_columns[OWN_KEY] = cols.tolist()
-        blocks.append(PenaltyBlock(cols, S_own))
-        names.append(OwnHistoryTerm().name)
-        block_keys.append(OWN_KEY)
-        rho.append(_START_LOG_PENALTY)
-        held.append(False)
+        add(cols, S_own, OwnHistoryTerm().name, OWN_KEY, _START_LOG_PENALTY)
     by_key: dict[str, str] = {}
     for name, reason in left_out.items():
         by_key.setdefault(key_of_name.get(name, SESSION_KEY), f"{name}: {reason}")
+    X = np.concatenate(columns, axis=1)
+    for cols, V in rotations.values():
+        X[:, cols] = X[:, cols] @ V
     return DayDesign(
         model=spec,
-        X=np.concatenate(columns, axis=1),
+        X=X,
         coef_names=tuple(coef_names),
         n_own=n_own,
         term_columns={k: np.asarray(v, dtype=int) for k, v in term_columns.items()},
@@ -1511,6 +1636,7 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         base=base,
         pooled=pooled,
         terms_left_out={k: by_key[k] for k in spec.terms if k in by_key},
+        rotations=rotations,
     )
 
 
@@ -1577,7 +1703,9 @@ def design_at(
 
     The base terms are built by the design's own ``Design`` (its curves'
     centering and constraints, a slope's scale: those of
-    ``prepared.rows``), each row's baseline the copy of its epoch; a kernel
+    ``prepared.rows``; a curve in the eigenbasis of its penalty rotated as
+    the design's, :attr:`DayDesign.rotations`), each row's baseline the copy
+    of its epoch; a kernel
     is built on ``prepared.events`` at its centering constant of the design
     (``kernel_counts[...]["weight_mean"]``, :func:`kernel_columns`). The own
     history is each cell's and is not among them (:class:`OwnHistory` on
@@ -1625,7 +1753,12 @@ def design_at(
                 columns[j] = values[:, k]
     if any(c is None for c in columns):
         raise ValueError("a shared column of the design is not built at the rows")
-    return np.column_stack(columns) if columns else np.zeros((len(at.rows), 0))
+    if not columns:
+        return np.zeros((len(at.rows), 0))
+    out = np.column_stack(columns)
+    for cols, V in design.rotations.values():
+        out[:, cols] = out[:, cols] @ V
+    return out
 
 
 # --- The fit of a day and model --------------------------------------------------------
@@ -1839,7 +1972,8 @@ class DayFit:
         in ``search.reason``).
     edf : dict of str to np.ndarray, shape (B,)
         Term key -> each cell's effective degrees of freedom (a penalized
-        term's; ``session`` the baselines in the cell's fit, a silent
+        term's, summed over its blocks: a curve's penalized directions and
+        its null space; ``session`` the baselines in the cell's fit, a silent
         epoch's not counted; NaN for a fit not kept).
     n_iter : np.ndarray of int, shape (B,)
     newton_decrement : np.ndarray, shape (B,)
@@ -1853,15 +1987,18 @@ class DayFit:
         A log penalty chosen by REML within ``AT_BOUNDARY_MARGIN`` of a bound.
     in_null_space : np.ndarray of bool, shape (B, n_blocks)
         A curve chosen by REML shrunk to its penalty's null space in that
-        cell (its edf within ``NULL_SPACE_EDF_TOL`` of the null space's
-        dimension; for a kernel, held at zero at both ends, that dimension is
-        0: the kernel is flat at zero). The score is flat there, so the log
+        cell: the edf of its REML block within ``NULL_SPACE_EDF_TOL`` of 0,
+        its penalized directions shrunk away. A kernel (held at zero at both
+        ends, no null space) is then flat at zero; a clock curve or the own
+        history is left with its straight line, which has the weak prior
+        (its own block, never flagged). The score is flat there, so the log
         penalty's value says nothing more; a flat kernel's narrow band is
         not evidence of no response. Under :data:`POOLED`, the day's state
         (in every cell of the choice) repeated on every row.
     penalty_set : tuple of str, length n_blocks
         How each was set (``record.PenaltySet``): ``"reml"``, ``"fixed"`` (a
-        weak penalty), ``"held_log_penalties"`` (given).
+        weak prior: ``rew``, a well's level, a curve's null space),
+        ``"held_log_penalties"`` (given).
     search : DaySearch
         The choice, the search, where it started and how it ended per cell.
     in_choice : np.ndarray of int
@@ -2103,7 +2240,7 @@ def fit_day(
     The free blocks' log penalties (the curves, the kernels, the own history)
     are chosen by REML: by each cell for itself (``choice=PER_CELL``, the
     default; ``responses.select_response_penalties(choice="per_response")``),
-    or pooled over the day's cells (``choice=POOLED``), the weak penalties
+    or pooled over the day's cells (``choice=POOLED``), the weak priors
     held. With every free block given (``log_penalties``, or the settings'
     ``held_log_penalties``), the cells are fitted there, for a fold or a
     rerun: at one vector for every cell (``responses.fit_responses``) or at
@@ -2842,7 +2979,8 @@ def own_history_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
 
 def _smooth_rows(design: DayDesign, name: str, x: np.ndarray) -> np.ndarray:
     """The rows of the coefficient vector giving the base smooth ``name`` at
-    ``x`` (on its own axis), shape ``(n_points, P)``."""
+    ``x`` (on its own axis), shape ``(n_points, P)``; in the eigenbasis of
+    its penalty when the design's columns are (:attr:`DayDesign.rotations`)."""
     pooled = design.pooled
     designed = pooled.by_name[name]
     frame = pd.DataFrame(0.0, index=np.arange(x.size), columns=list(pooled.columns))
@@ -2850,9 +2988,16 @@ def _smooth_rows(design: DayDesign, name: str, x: np.ndarray) -> np.ndarray:
     if designed.level is not None:
         frame[designed.level[0]] = designed.level[1]
     values = pooled.build(frame).X[:, designed.columns]
+    cols = np.array(
+        [design.coef_names.index(pooled.coef_names[j]) for j in designed.columns]
+    )
+    if name in design.rotations:
+        rotated, V = design.rotations[name]
+        if not np.array_equal(rotated, cols):
+            raise ValueError(f"the rotation of {name} is not on its columns")
+        values = values @ V
     out = np.zeros((x.size, design.n_columns))
-    for k, j in enumerate(designed.columns.tolist()):
-        out[:, design.coef_names.index(pooled.coef_names[j])] = values[:, k]
+    out[:, cols] = values
     return out
 
 

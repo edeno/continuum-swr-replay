@@ -44,12 +44,17 @@ def test_the_interleaved_search_ends_at_the_nested_searchs_optimum(choice):
     off = ~nested.in_null_space
     # one cell's score is flatter than the day's summed score, so the searches'
     # common stopping rule (a Newton decrement below 1e-8) leaves a cell's log
-    # penalty within about 1e-4 (6.8e-5 here) where the pooled one is within
-    # 1e-6; the coefficients agree within 1e-6 of the largest in both
-    tolerance = 1e-4 if choice == ms.PER_CELL else 1e-6
+    # penalty within about 1e-4 (1.25e-4 here since the weak prior of SD 3 on
+    # the own history's line, 6.8e-5 before it) where the pooled one is within
+    # 1e-6; the coefficients agree within 1e-6 of the largest pooled, and
+    # within 2e-6 per cell (1.4e-6 since the weak prior, below 1e-6 before)
+    tolerance = 2e-4 if choice == ms.PER_CELL else 1e-6
     np.testing.assert_allclose(ours.rho[off], nested.rho[off], rtol=0, atol=tolerance)
     scale = np.nanmax(np.abs(nested.beta))
-    np.testing.assert_allclose(ours.beta, nested.beta, rtol=0, atol=1e-6 * scale)
+    beta_tolerance = 2e-6 if choice == ms.PER_CELL else 1e-6
+    np.testing.assert_allclose(
+        ours.beta, nested.beta, rtol=0, atol=beta_tolerance * scale
+    )
 
 
 def test_the_default_is_the_interleaved_answer_alone_near_the_exact_searchs():
