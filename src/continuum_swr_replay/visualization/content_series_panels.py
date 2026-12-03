@@ -28,6 +28,9 @@ from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
 
 from continuum_swr_replay.analysis.replay_models.content import (
+    content_series as cs,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
@@ -44,11 +47,29 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
+    draw_both_kinds,
+    draw_difference_curve,
+    has_difference,
     linear_axis,
+    ratio_axis,
     set_title,
+    visit_time_axis,
 )
 
 __all__ = [
+    "CURRENT_ARM_CURVES",
+    "CLOCK",
+    "CURVE_ODDS",
+    "LEAVING_ODDS",
+    "MODEL_CLOCKS",
+    "ODDS_LABEL",
+    "REWARD_CURVES",
+    "REWARD_ODDS_LABEL",
+    "draw_current_curve",
+    "draw_model_difference",
+    "draw_reward_curve",
+    "name_time_once",
+    "center_label",
     "CLASS_LABELS",
     "CLASS_TINTS",
     "CONTENT_RATES",
@@ -722,3 +743,111 @@ def draw_reward_pair(
         fontsize=SMALL_SIZE, fontweight="bold", gid=f"{stem}|pair title",
         clip_on=False,
     )  # fmt: skip
+
+
+# --- The model's curves of the current arm (Figure 5 b and d's before the
+# lead's move to the supplement, 2026-12-03) ----------------------------------
+
+#: The current arm's curve over the visit (the role's level plus the clock's
+#: curve, ``content_series_statistics.current_arm_clock_curves``) and its
+#: clock column; the reward effect's curve.
+CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "axis"
+REWARD_CURVES = "reward_effect_curves"
+#: The curves' odds axis (limits and ticks) and its labels.
+CURVE_ODDS = (0.25, 4, [0.25, 0.5, 1, 2, 4])
+ODDS_LABEL = "Odds ratio vs\nanother well arm"
+REWARD_ODDS_LABEL = "Odds ratio\n(rewarded vs not)"
+#: The odds axis of the current arm's curve by the time until leaving:
+#: wider than :data:`CURVE_ODDS`, since the odds reach about 11 (No SWR)
+#: and 15 (SWR) at the poke-out (draft 5).
+LEAVING_ODDS = (0.25, 16, [0.25, 1, 4, 16])
+#: The model's clock column of each visit clock.
+MODEL_CLOCKS = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
+
+
+def _not_in_run(ax: Axes) -> None:
+    """The note of a cell whose table the run lacks."""
+    ax.text(
+        0.5, 0.8, "Not in\nthis run", transform=ax.transAxes, ha="center",
+        va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        gid="not in this run",
+    )  # fmt: skip
+
+
+def draw_current_curve(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    clock: str = "arrival",
+    odds: tuple = CURVE_ODDS,
+) -> None:
+    """The model's odds that content is on the arm of the current well
+    against another well arm by a visit clock (``clock``, of
+    :data:`MODEL_CLOCKS`; :data:`CURRENT_ARM_CURVES`, the model with every
+    term, animal fits), both kinds overlaid, a thin line per animal, the
+    mean and its simultaneous band (``draw_both_kinds``), on a log axis
+    (``odds``: limits and ticks) with the line at 1, a mean that leaves it
+    marked at its edge; without the table (a run made before it was stored),
+    the axes and the title with a note. By the time until leaving the other
+    clock's curve is at its mean over the unit's current-arm rows
+    (``content_series_statistics.current_arm_clock_curves``)."""
+    if CURRENT_ARM_CURVES in tables:
+        draw_both_kinds(
+            ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
+        )
+    else:
+        _not_in_run(ax)
+    visit_time_axis(ax, clock)
+    ratio_axis(ax, *odds, ODDS_LABEL)
+    set_title(ax, "Model:\ncurrent arm")
+
+
+def draw_reward_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The model's reward effect on the arm of the current well by the time
+    since arrival (:data:`REWARD_CURVES`), the two kinds overlaid as
+    :func:`draw_current_curve` draws them, on the same odds axis."""
+    draw_both_kinds(ax, tables, REWARD_CURVES, "time_since_arrival_s")
+    visit_time_axis(ax, "arrival")
+    ratio_axis(ax, *CURVE_ODDS, REWARD_ODDS_LABEL)
+    set_title(ax, "Reward, model:\ncurrent arm")
+
+
+def draw_model_difference(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    name: str,
+    point: str,
+    clock: str = "arrival",
+    odds: tuple = CURVE_ODDS,
+    **where: object,
+) -> None:
+    """The curve of SWR over No SWR of the curve table ``name``, beside the
+    curve (``rate_series_panels.draw_difference_curve``: each animal's
+    curve, the mean over the animals and its simultaneous band; the lead,
+    2026-12-03) on the curve's odds axis, the dashed line at 1, no y label
+    of its own. A run whose summaries lack the difference (summarized before
+    ``curve_over_animals`` made it) or the table has the cell's axes and
+    title with a note. ``clock`` is the cell's visit clock, ``odds`` the
+    curve's axis."""
+    if name in tables and has_difference(tables, name):
+        draw_difference_curve(ax, tables, name, point, **where)
+    else:
+        _not_in_run(ax)
+    visit_time_axis(ax, clock)
+    ratio_axis(ax, *odds, "")
+    ax.tick_params(labelleft=False)
+    set_title(ax, "SWR \u00f7\nNo SWR")
+
+
+def name_time_once(first: Axes, second: Axes) -> None:
+    """The time axis of two neighboring cells named once, centered under
+    both (on ``first``)."""
+    second.set_xlabel("")
+    center_label(first, first, second)
+
+
+def center_label(ax: Axes, left_cell: Axes, right_cell: Axes) -> None:
+    """``ax``'s x label centered under the cells from ``left_cell`` to
+    ``right_cell`` (its height left to matplotlib, under the tick labels)."""
+    left, right = left_cell.get_position(), right_cell.get_position()
+    box = ax.get_position()
+    ax.xaxis.label.set_x(((left.x0 + right.x1) / 2 - box.x0) / box.width)

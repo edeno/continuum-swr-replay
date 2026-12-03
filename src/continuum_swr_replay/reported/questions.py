@@ -164,10 +164,11 @@ FIGURES: dict[str, Figure] = {
         "familiarity and slow curves, the calibration, the model's clocks on the "
         "current arm, the share by event length, the share on the previous well's "
         "arm against another well arm over the visit, the held-out gain of every "
-        "term alone and with every other term, and the rates of content about "
-        "the arm classes by reward",
+        "term alone and with every other term, the rates of content about "
+        "the arm classes by reward, and the model's curves of the current arm "
+        "over the visit and of the reward effect, with SWR over no-SWR",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefghij",
+        "abcdefghijklm",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",
