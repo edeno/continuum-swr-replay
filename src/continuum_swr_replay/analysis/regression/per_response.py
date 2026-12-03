@@ -479,12 +479,9 @@ def _initial_each(o: _Responses, held: dict[int, float]) -> np.ndarray:
         xx_shared = np.asarray(w[:, : o.n_rows] @ X2)[:k]
         xx_own = np.zeros((k, q))
         if q:
-            Z = np.asarray(chunk.Z)[:k]
-            diag = np.einsum("cnq,cn->cq", Z**2, np.asarray(w)[:k])
-            if o.Q_own is not None:  # back from the eigenbasis: diag(Q G Q')
-                gram = np.einsum("cnq,cn,cnr->cqr", Z, np.asarray(w)[:k], Z)
-                diag = np.einsum("qa,cab,qb->cq", o.Q_own, gram, o.Q_own)
-            xx_own = diag
+            # back from the eigenbasis: diag(Q G Q'), G = Z' W Z on the device
+            gram = jnp.einsum("cnq,cn,cnr->cqr", chunk.Z, w, chunk.Z)
+            xx_own = np.asarray(jnp.einsum("qa,cab,qb->cq", o.Q_own, gram, o.Q_own))[:k]
         for i, b in enumerate(group.tolist()):
             out[b] = _initial_from_diagonal(o, np.r_[xx_shared[i], xx_own[i]], held)
         del chunk
