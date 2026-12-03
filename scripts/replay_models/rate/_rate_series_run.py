@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -77,7 +78,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     read_register,
     register_entry,
 )
-from continuum_swr_replay.decoding.identifiers import nwb_file_name
+from continuum_swr_replay.decoding.identifiers import nwb_file_name, parse_nwb_filename
 from continuum_swr_replay.paths import (
     content_series_root,
     mpfc_series_root,
@@ -268,7 +269,7 @@ def simulated_cohort(
 
 def truth_path(run_dir: Path, animal: str) -> Path:
     """The planted truth of a simulated response, per animal."""
-    return Path(run_dir) / "truth" / f"{_safe(animal)}.parquet"
+    return Path(run_dir) / "truth" / f"{safe(animal)}.parquet"
 
 
 # --- The kinds, models and units --------------------------------------------------
@@ -288,10 +289,23 @@ def models_of(kind: str, family: str = "rate") -> Mapping[str, vr.SeriesModel]:
     return FAMILIES[family].kind_models(kind)
 
 
+def write_pickle(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomically(path, lambda temporary: pd.to_pickle(value, temporary))
+
+
 @dataclass(frozen=True)
 class Family:
     """What sets one series' runs apart; every other part of the runner is
     shared.
+
+    The shared stage functions (:func:`fit_piece`, :func:`read_piece`,
+    :func:`summarize_piece`, :func:`checks_piece`, :func:`checks_summary_piece`,
+    :func:`heldout_piece`, :func:`heldout_summary_piece`) read what differs
+    from here; a family's own stages (``cohort``, ``rates``) are its scripts'.
+    A fit is opaque to the runner: one stored object per piece and unit
+    (:func:`fit_path`), made by ``fit``, written by ``save_fit`` and read back
+    by ``load_fit``.
 
     Attributes
     ----------
@@ -331,21 +345,66 @@ class Family:
         table no longer has, or a name whose terms changed.
     heldout : callable or None
         () -> its part of the held-out comparison
-        (``series_comparison.HeldoutFamily``); None without one.
+        (``series_comparison.HeldoutFamily``), for the held-out pieces that
+        run the shared harness (:func:`heldout_piece`,
+        :func:`heldout_summary_piece`); None without one.
     load_fit : callable
         path -> a stored fit of the ``fit`` stage.
     plan_script : str
         The script whose ``plan`` command writes a run's plan.
     pieces : callable or None
-        (plan, stage) -> the pieces of one of its stages, for a family whose
+        (plan, stage, tag) -> the pieces of one of its stages, for a family whose
         pieces are not :func:`pieces`' (animals, kinds, models, units); None
         for those.
+    scripts : dict of str to str
+        Each of its stages -> the script that runs it, relative to the
+        repository (the launcher reads it); the ``cohort`` stage's script
+        also writes the manifest and clears claims.
+    compared_models : callable or None
+        () -> the models a gain of its held-out comparison reads (each with
+        ``name``), which name the comparison's settings (:func:`heldout_tag`,
+        :func:`heldout_settings`); needed with a ``heldout`` stage.
+    fit : callable or None
+        (cohort, piece, settings, table_sha256, animal_fit, collinearity) ->
+        the fit of a ``fit`` piece at the unit of ``settings`` (``cohort``:
+        the stored cohort's ``cohort``, :func:`read_cohort`; ``animal_fit``:
+        the piece's animal fit at another unit, else None; ``collinearity``:
+        whether the records' collinearity is measured).
+    fit_record : callable or None
+        fit -> what the provenance of its stored file adds.
+    save_fit : callable
+        (fit, path) -> store it (the folder exists); the files it writes
+        beside ``path`` are named from it (:func:`remove_outputs`).
+    reading_tables : callable or None
+        (fit, seed, cohort) -> the ``read`` piece's tables, by name.
+    summaries : callable or None
+        (tables, plan) -> the ``summarize`` piece's tables by name, and the
+        errors by name (:func:`summaries`).
+    checks : callable or None
+        (fit, cohort) -> the ``checks`` piece's tables, as attributes named
+        by ``check_tables``.
+    check_tables : callable or None
+        () -> the names of a ``checks`` piece's tables.
+    truth_files : callable
+        piece -> the planted truth of a simulated response that its outputs
+        are judged against, relative to the run folder (the provenance's
+        ``truth``); default ``truth/<animal>.parquet``.
+    depends_on : callable
+        (plan, piece, tag) -> the pieces of the same stage (and settings) that
+        must be ``ok`` before it runs (:func:`run_stage`); default none.
+    affinity : callable or None
+        piece -> a key; a worker takes next, among the free pieces, one of
+        the same key as the piece it ran last (a family whose worker keeps
+        something prepared for it, as one day's data), else the first. It
+        orders which free piece a worker takes, never which pieces run.
+        None: the order of :func:`pieces`.
 
     Raises
     ------
     ValueError
-        At construction, if the stages hold ``heldout`` without ``heldout``,
-        or ``check_models`` names a model the table does not have.
+        At construction, if the stages hold ``heldout`` without
+        ``compared_models``, or ``check_models`` names a model the table does
+        not have.
     """
 
     name: str
@@ -365,11 +424,30 @@ class Family:
     heldout: Callable[[], sc.HeldoutFamily] | None = None
     load_fit: Callable[[Path], object] = pd.read_pickle
     plan_script: str = "fit_rate_series.py"
-    pieces: Callable[[Plan, str], list[Piece]] | None = None
+    pieces: Callable[[Plan, str, str], list[Piece]] | None = None
+    scripts: dict[str, str] = field(default_factory=dict)
+    compared_models: Callable[[], Sequence] | None = None
+    fit: Callable[..., object] | None = None
+    fit_record: Callable[[object], Mapping] | None = None
+    save_fit: Callable[[object, Path], object] = write_pickle
+    reading_tables: Callable[..., Mapping[str, pd.DataFrame]] | None = None
+    summaries: Callable[..., tuple[dict, dict]] | None = None
+    checks: Callable[[object, object], object] | None = None
+    check_tables: Callable[[], Sequence[str]] | None = None
+    truth_files: Callable[[Piece], list[Path]] = field(
+        default_factory=lambda: animal_truth
+    )
+    depends_on: Callable[..., list[Piece]] = field(
+        default_factory=lambda: no_dependency
+    )
+    affinity: Callable[[Piece], object] | None = None
 
     def __post_init__(self) -> None:
-        if "heldout" in self.stages and self.heldout is None:
-            raise ValueError(f"{self.name}: a heldout stage needs its heldout part")
+        if "heldout" in self.stages and self.compared_models is None:
+            raise ValueError(
+                f"{self.name}: a heldout stage needs compared_models (the models "
+                "its gains read)"
+            )
         if self.check_models is not None:
             unknown = sorted(set(self.check_models) - set(self.models()))
             if unknown:
@@ -377,6 +455,139 @@ class Family:
                     f"{self.name}: check_models names models it does not have: "
                     f"{unknown}"
                 )
+
+    def hook(self, name: str) -> Callable:
+        """The field ``name``, refused when the family leaves it None (its
+        stage is not the shared one).
+
+        Raises
+        ------
+        ValueError
+        """
+        value = getattr(self, name)
+        if value is None:
+            raise ValueError(
+                f"the {self.name} series has no {name}: this stage is not the "
+                "runner's shared one for it"
+            )
+        return value
+
+
+def animal_truth(piece: Piece) -> list[Path]:
+    """The planted truth of a piece, ``truth/<animal>.parquet``
+    (:func:`truth_path`); a piece of the whole run reads every animal's."""
+    animal = "<animal>" if piece.animal is None else safe(piece.animal)
+    return [Path("truth") / f"{animal}.parquet"]
+
+
+def no_dependency(plan: Plan, piece: Piece, tag: str = "") -> list[Piece]:
+    """No piece depends on another (:attr:`Family.depends_on`)."""
+    return []
+
+
+def heldout_parents(plan: Plan, piece: Piece, tag: str = "") -> list[Piece]:
+    """The pieces a piece of the rate and content series depends on
+    (:attr:`Family.depends_on`): a ``heldout`` fold piece, the full-data
+    fits of its animal and kind that the plan does not hold
+    (:func:`heldout_full_fit_pieces`); any other piece, none."""
+    if piece.stage != "heldout" or piece.fold is None:
+        return []
+    return heldout_full_fit_pieces(plan, piece.animal, piece.kind, tag)
+
+
+def lazy(module: str, name: str) -> Callable:
+    """A function that imports ``module`` when called and calls its ``name``
+    (a family's part that lives in its scripts or a module imported late)."""
+
+    def call(*args, **kwargs):
+        return getattr(importlib.import_module(module), name)(*args, **kwargs)
+
+    return call
+
+
+def stage_scripts(folder: str, series: str) -> dict[str, str]:
+    """A family's stage -> script table of the runner's three scripts:
+    ``scripts/replay_models/<folder>/{fit,read,assess}_<series>_series.py``."""
+    by_script = {
+        "fit": ("cohort", "fit"),
+        "read": ("read", "rates", "summarize"),
+        "assess": ("heldout", "heldout_summary", "checks", "checks_summary"),
+    }
+    return {
+        stage: f"scripts/replay_models/{folder}/{verb}_{series}_series.py"
+        for verb, stages in by_script.items()
+        for stage in stages
+    }
+
+
+def fit_statuses(fit: object) -> dict:
+    """What the provenance of a stored rate or content fit adds: each unit's
+    status (:attr:`Family.fit_record`)."""
+    return {"statuses": [r.status for r in fit.records]}
+
+
+#: The stored cohort last read (:func:`read_cohort`), kept for the next piece.
+_COHORT: dict = {}
+
+#: The design cache of the last animal a rate fit was made for (both rate
+#: kinds share it: their rows are the same bins), kept for its next pieces.
+_DESIGNS: dict = {}
+
+
+def read_cohort(run_dir: Path, animal: str, kind: str) -> dict:
+    """An animal's stored cohort of a kind (the cohort stage's dict), kept
+    for the next piece; a file written again is read again."""
+    path = cohort_path(run_dir, animal, kind)
+    key = (path, path.stat().st_mtime_ns)
+    if _COHORT.get("key") != key:
+        _COHORT.clear()
+        _COHORT.update(key=key, value=pd.read_pickle(path))
+    return _COHORT["value"]
+
+
+def design_cohort(animal: str, cohort: Mapping) -> vr.PreparedCohort:
+    """A rate kind's cohort rows with the animal's design cache: the fits of
+    one animal that a worker makes one after another (:func:`pieces` orders
+    them so) compute each design column once. The cache is dropped when the
+    worker moves to another animal. The fits are those of the plain cohort,
+    to the bit (``visit_rate.PreparedCohort``); the columns are keyed by
+    their values, so nothing of an older cohort file is read for them."""
+    if _DESIGNS.get("animal") != animal:
+        _DESIGNS.clear()
+        _DESIGNS.update(animal=animal, cache=vr.DesignCache())
+    return vr.prepare_cohort(cohort, cache=_DESIGNS["cache"])
+
+
+def rate_fit(
+    cohort: Mapping,
+    piece: Piece,
+    settings: vr.VisitRateSettings,
+    table_sha256: Mapping,
+    animal_fit: vr.VisitRateFit | None,
+    collinearity: bool = True,
+) -> vr.VisitRateFit:
+    """One rate series model's fit of one kind at one unit (the rate family's
+    :attr:`Family.fit`): the kind given an event
+    (``event_kind_model.fit_event_kind``) or a rate
+    (``visit_rate.fit_visit_rate``, with the animal's design cache)."""
+    if piece.kind == "kind":
+        return ekm.fit_event_kind(
+            cohort,
+            model=piece.model,
+            settings=settings,
+            table_sha256=table_sha256,
+            animal_fit=animal_fit,
+            collinearity=collinearity,
+        )
+    return vr.fit_visit_rate(
+        design_cohort(piece.animal, cohort),
+        model=piece.model,
+        kind=KINDS[piece.kind],
+        settings=settings,
+        table_sha256=table_sha256,
+        animal_fit=animal_fit,
+        collinearity=collinearity,
+    )
 
 
 def _content_models() -> Mapping:
@@ -395,18 +606,10 @@ def _content_heldout() -> sc.HeldoutFamily:
     return content_series_comparison.CONTENT
 
 
-def _content_scenarios() -> Mapping:
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series_simulation,
-    )
-
-    return content_series_simulation.SCENARIOS
-
-
 def _mpfc_models() -> Mapping:
     from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 
-    return {**ms.MODELS, **ms.VARIANTS}
+    return ms.ALL_MODELS
 
 
 def _mpfc_scenarios() -> Mapping:
@@ -417,44 +620,96 @@ def _mpfc_scenarios() -> Mapping:
     return mpfc_series_simulation.SCENARIOS
 
 
-def _mpfc_heldout():
-    # the mPFC comparison is a day fit of many cells, not a HeldoutFamily: its
-    # stages are its own (assess_mpfc_series.py); heldout_tag and
-    # heldout_settings read its compared_models()
-    from continuum_swr_replay.analysis.replay_models.mpfc import (
-        mpfc_series_comparison,
-    )
-
-    return mpfc_series_comparison
-
-
 def _mpfc_load_fit(path: Path) -> object:
     from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io
 
     return mpfc_series_io.load_day_fit(path)
 
 
-def _mpfc_pieces(plan: Plan, stage: str) -> list[Piece]:
+def _mpfc_pieces(plan: Plan, stage: str, tag: str = "") -> list[Piece]:
+    # a piece of the mPFC series is a recording day (and a model), the same
+    # for every setting of a stage: the tag is not read
     from scripts.replay_models.mpfc import _mpfc_run
 
     return _mpfc_run.pieces(plan, stage)
 
 
+def _content_scenarios() -> Mapping:
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series_simulation,
+    )
+
+    return content_series_simulation.SCENARIOS
+
+
+def content_fit(
+    cohort: Mapping,
+    piece: Piece,
+    settings: vr.VisitRateSettings,
+    table_sha256: Mapping,
+    animal_fit: object | None,
+    collinearity: bool = True,
+) -> object:
+    """One content series model's fit of one kind at one unit
+    (``content_series.fit_content_series``; the content family's
+    :attr:`Family.fit`)."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series as cs,
+    )
+
+    return cs.fit_content_series(
+        cohort,
+        model=piece.model,
+        kind=KINDS[piece.kind],
+        settings=settings,
+        animal_fit=animal_fit,
+        table_sha256=table_sha256,
+        collinearity=collinearity,
+    )
+
+
+def content_fit_family() -> series_io.FitFamily:
+    """The content series' fits as ``series_io`` stores them: the family
+    ``content``, the digest of its table of models, ``ContentSeriesFit``."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series as cs,
+    )
+
+    return series_io.FitFamily(
+        "content",
+        series_io.models_digest("content", cs.ALL_MODELS),
+        cs.ContentSeriesFit,
+    )
+
+
+def save_content_fit(fit: object, path: Path) -> Path:
+    """Store a content fit (``series_io.save_fit`` with its family)."""
+    return series_io.save_fit(fit, path, content_fit_family())
+
+
+def load_content_fit(path: Path) -> object:
+    """A stored content fit (``series_io.load_fit`` with its family)."""
+    return series_io.load_fit(path, content_fit_family())
+
+
+#: The stages of both series' runs, in order.
+_SERIES_STAGES = (
+    "cohort",
+    "fit",
+    "read",
+    "rates",
+    "summarize",
+    "heldout",
+    "heldout_summary",
+    "checks",
+    "checks_summary",
+)
+
 #: The families a run can be of, by the plan's ``family``.
 FAMILIES: dict[str, Family] = {
     "rate": Family(
         "rate",
-        (
-            "cohort",
-            "fit",
-            "read",
-            "rates",
-            "summarize",
-            "heldout",
-            "heldout_summary",
-            "checks",
-            "checks_summary",
-        ),
+        _SERIES_STAGES,
         tuple(KINDS),
         lambda: {**vr.MODELS, **ekm.KIND_MODELS},
         lambda: sr.SCENARIOS,
@@ -468,20 +723,25 @@ FAMILIES: dict[str, Family] = {
         plan_models=lambda: vr.MODELS,
         heldout=lambda: rsc.RATE,
         load_fit=series_io.load_fit,
+        scripts=stage_scripts("rate", "rate"),
+        compared_models=lambda: rsc.RATE.compared_models(),
+        fit=rate_fit,
+        depends_on=heldout_parents,
+        fit_record=fit_statuses,
+        save_fit=series_io.save_fit,
+        reading_tables=lazy(
+            "scripts.replay_models.rate.read_rate_series", "reading_tables"
+        ),
+        summaries=lazy("scripts.replay_models.rate.read_rate_series", "summaries"),
+        checks=lazy(
+            "continuum_swr_replay.analysis.replay_models.rate.series_checks",
+            "series_checks",
+        ),
+        check_tables=lambda: ("time_rescaling", "residuals"),
     ),
     "content": Family(
         "content",
-        (
-            "cohort",
-            "fit",
-            "read",
-            "rates",
-            "summarize",
-            "heldout",
-            "heldout_summary",
-            "checks",
-            "checks_summary",
-        ),
+        _SERIES_STAGES,
         RATE_KINDS,
         _content_models,
         _content_scenarios,
@@ -497,20 +757,31 @@ FAMILIES: dict[str, Family] = {
         check_models=("C6", "joint"),
         pins_model_terms=True,
         heldout=_content_heldout,
+        load_fit=load_content_fit,
         plan_script="fit_content_series.py",
+        scripts=stage_scripts("content", "content"),
+        compared_models=lambda: _content_heldout().compared_models(),
+        fit=content_fit,
+        depends_on=heldout_parents,
+        fit_record=fit_statuses,
+        save_fit=save_content_fit,
+        reading_tables=lazy(
+            "scripts.replay_models.content.read_content_series", "reading_tables"
+        ),
+        summaries=lazy(
+            "scripts.replay_models.content.read_content_series", "summaries"
+        ),
+        checks=lazy(
+            "continuum_swr_replay.analysis.replay_models.content.content_series_checks",
+            "content_checks",
+        ),
+        check_tables=lambda: importlib.import_module(
+            "continuum_swr_replay.analysis.replay_models.content.content_series_checks"
+        ).CHECK_TABLES,
     ),
     "mpfc": Family(
         "mpfc",
-        (
-            "cohort",
-            "fit",
-            "read",
-            "summarize",
-            "heldout",
-            "heldout_summary",
-            "checks",
-            "checks_summary",
-        ),
+        tuple(stage for stage in _SERIES_STAGES if stage != "rates"),
         (),
         _mpfc_models,
         _mpfc_scenarios,
@@ -525,15 +796,24 @@ FAMILIES: dict[str, Family] = {
         # the base and the model with every term, Q-kinds and joint on both bases
         check_models=("B6", "Q-kinds", "Q-kinds on B0", "joint", "joint on B0"),
         pins_model_terms=True,
-        heldout=_mpfc_heldout,
         load_fit=_mpfc_load_fit,
         plan_script="fit_mpfc_series.py",
+        # its stages are run by its own scripts' piece functions (a day's fit
+        # holds every cell of the day), on this runner's pieces, claims,
+        # status and provenance
         pieces=_mpfc_pieces,
+        scripts=stage_scripts("mpfc", "mpfc"),
+        compared_models=lazy(
+            "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison",
+            "compared_models",
+        ),
     ),
 }
 
 
-def _safe(text: str) -> str:
+def safe(text: str) -> str:
+    """A name made safe for a file name: every character but letters, digits,
+    ``.``, ``_`` and ``-`` replaced by ``_``."""
     return re.sub(r"[^A-Za-z0-9._-]", "_", text)
 
 
@@ -652,6 +932,36 @@ def analyzed_sessions(
         else:
             not_analyzed.setdefault(entry.reason.value, []).append(list(key))
     return analyzed, not_analyzed
+
+
+#: The start of the keys, in a family's tables' ``source`` (and so in its
+#: plans'), of the epochs the register analyzes that have no row in one of
+#: its tables (:func:`analyzed_without_rows`); a plan prints each.
+WITHOUT_ROWS = "analyzed_epochs_without_"
+#: The rate series' key: the analyzed epochs with no row of the stop table.
+WITHOUT_STOP_ROWS = f"{WITHOUT_ROWS}stop_rows"
+
+
+def register_analyzed_keys() -> list[tuple[str, str, str]]:
+    """The epochs the epoch register analyzes, as session keys
+    ``(animal, session_date, epoch)``, sorted (the register alone, no
+    database)."""
+    register = read_register()
+    analyzed = register.index[register["status"] == Status.ANALYZED]
+    keys = []
+    for name, epoch in analyzed:
+        animal, date = parse_nwb_filename(name)
+        keys.append((animal, str(date), str(epoch)))
+    return sorted(keys)
+
+
+def analyzed_without_rows(keys: Iterable[tuple]) -> dict:
+    """The epochs the register analyzes that are not among a table's
+    sessions ``keys``: ``sessions`` (``animal/session_date/epoch``) and
+    ``n``, as a plan's ``source`` records them."""
+    present = {tuple(k) for k in keys}
+    absent = ["/".join(k) for k in register_analyzed_keys() if k not in present]
+    return {"sessions": absent, "n": len(absent)}
 
 
 def run_folder(
@@ -779,7 +1089,9 @@ STAGES: dict[str, str] = {
     "read": "an animal, kind, model and unit: the unit tables of the fit",
     "rates": "an animal and rate kind: the plain rates and the event rule's drop",
     "summarize": "the whole run: the readings over animals and over days",
-    "heldout": "an animal, rate kind and unit: the held-out scores",
+    "heldout": "an animal and rate kind: a compared model's full-data animal fit "
+    "that the plan does not hold; or an animal, rate kind, unit and fold: the "
+    "held-out scores",
     "heldout_summary": "the whole run: the held-out gains and their summary",
     "checks": "an animal, rate kind, model and unit: the goodness-of-fit tables",
     "checks_summary": "the whole run: the goodness-of-fit tables of every piece",
@@ -788,31 +1100,38 @@ STAGES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class Piece:
-    """One stage of one animal, kind, model or unit of the fit (None where
-    the stage has no such part)."""
+    """One stage of one animal, kind, model, unit of the fit or fold of the
+    held-out comparison (None where the stage has no such part; the fold is
+    in the name, ``fold<k>``, only when set)."""
 
     stage: str
     animal: str | None = None
     kind: str | None = None
     model: str | None = None
     fit_by: str | None = None
+    fold: int | None = None
 
     @property
     def name(self) -> str:
         parts = [self.animal, self.kind, self.model, self.fit_by]
-        named = [_safe(p) for p in parts if p is not None]
+        named = [safe(p) for p in parts if p is not None]
+        if self.fold is not None:
+            named.append(f"fold{self.fold}")
         return "__".join(named) if named else "all"
 
 
-def pieces(plan: Plan, stage: str) -> list[Piece]:
+def pieces(plan: Plan, stage: str, tag: str = "") -> list[Piece]:
     """The pieces of a stage, in the order workers take them (an animal's
-    and kind's pieces together, so a worker can keep their cohort rows)."""
+    and kind's pieces together, so a worker can keep their cohort rows);
+    ``tag``, the settings of a stage that can run with several, is given to
+    a family's own pieces (:attr:`Family.pieces`); the rate and content
+    series' pieces do not read it."""
     if stage not in STAGES:
         raise ValueError(f"stage must be one of {list(STAGES)}: {stage!r}")
     if stage not in FAMILIES[plan.family].stages:
         return []
     if FAMILIES[plan.family].pieces is not None:
-        return FAMILIES[plan.family].pieces(plan, stage)
+        return FAMILIES[plan.family].pieces(plan, stage, tag)
     rate = [k for k in plan.kinds if k in RATE_KINDS]
     if stage == "cohort":
         return [Piece(stage, a) for a in plan.animals]
@@ -821,11 +1140,18 @@ def pieces(plan: Plan, stage: str) -> list[Piece]:
     if stage == "rates":
         return [Piece(stage, a, k) for a in plan.animals for k in rate]
     if stage == "heldout":
-        return [
-            Piece(stage, a, k, None, f)
+        full = [
+            p
+            for a in plan.animals
+            for k in rate
+            for p in heldout_full_fit_pieces(plan, a, k, tag)
+        ]
+        return full + [
+            Piece(stage, a, k, None, f, fold)
             for a in plan.animals
             for k in rate
             for f in plan.fit_bys
+            for fold in range(tag_folds(tag))
         ]
     kinds = rate if stage == "checks" else plan.kinds
     checked = FAMILIES[plan.family].check_models
@@ -879,14 +1205,12 @@ def summarize_checks(
 
 
 def cohort_path(run_dir: Path, animal: str, kind: str) -> Path:
-    return Path(run_dir) / "cohorts" / f"{_safe(animal)}__{kind}.pkl"
+    return Path(run_dir) / "cohorts" / f"{safe(animal)}__{kind}.pkl"
 
 
 def fit_path(run_dir: Path, animal: str, kind: str, model: str, fit_by: str) -> Path:
     return (
-        Path(run_dir)
-        / "fits"
-        / f"{_safe(animal)}__{kind}__{_safe(model)}__{fit_by}.pkl"
+        Path(run_dir) / "fits" / f"{safe(animal)}__{kind}__{safe(model)}__{fit_by}.pkl"
     )
 
 
@@ -914,6 +1238,20 @@ def _process_alive(pid: int) -> bool:
     return True
 
 
+def claim_alive(path: Path) -> bool:
+    """Whether a claim may still be held: it names another host (which
+    cannot be checked from here) or a live process of this host. A claim of
+    this host whose process is gone, one that does not name a host and a
+    process, and one removed meanwhile are not."""
+    try:
+        parts = Path(path).read_text().split()
+    except FileNotFoundError:  # its piece finished meanwhile
+        return False
+    if len(parts) != 2 or not parts[1].isdigit():
+        return False
+    return parts[0] != os.uname().nodename or _process_alive(int(parts[1]))
+
+
 def clear_claims(
     run_dir: Path, stage: str, tag: str = "", stale_only: bool = False
 ) -> list[str]:
@@ -933,21 +1271,12 @@ def clear_claims(
     if not folder.exists():
         return []
     removed = []
-    host = os.uname().nodename
     for claim in sorted(folder.iterdir()):
-        if stale_only:
-            parts = claim.read_text().split()
-            if len(parts) == 2 and parts[1].isdigit():
-                if parts[0] != host or _process_alive(int(parts[1])):
-                    continue
+        if stale_only and claim_alive(claim):
+            continue
         claim.unlink()
         removed.append(claim.name)
     return removed
-
-
-def write_pickle(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomically(path, lambda temporary: pd.to_pickle(value, temporary))
 
 
 #: The columns every reading and summary table carries, so that a table
@@ -985,7 +1314,9 @@ class Tables:
     inputs : dict of str to Path
         The table files read (hashed into the plan).
     source : dict
-        What else the rows were read from, for the plan.
+        What else the rows were read from, for the plan: the session cache's
+        record and the register's analyzed epochs with no row of the stop
+        table (:data:`WITHOUT_STOP_ROWS`).
     """
 
     stops: dict
@@ -1018,6 +1349,20 @@ class Tables:
             self.experiences_of(key),
             self.excluded.get(key, none_excluded),
         )
+
+    def visits(self, key: tuple) -> pd.DataFrame:
+        """A session's visit covariates: those of its in-visit bins with no
+        event counted (every analyzed visit, whatever the kind). The content
+        series' rows and Figure S5a read them."""
+        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+            visit_covariates,
+        )
+
+        stops, events, experiences, excluded = self.session(key)
+        bins = vr.cohort_rows(
+            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
+        ).rows
+        return visit_covariates(bins, experiences, self.qvals)
 
 
 def load_tables() -> Tables:
@@ -1064,7 +1409,10 @@ def load_tables() -> Tables:
         qvals=read_table(inputs["qvals_table"]),
         experiences_of=experiences_of,
         inputs=inputs,
-        source={"session_cache": prepare_data.session_cache_record(epoch_ids)},
+        source={
+            "session_cache": prepare_data.session_cache_record(epoch_ids),
+            WITHOUT_STOP_ROWS: analyzed_without_rows(by_session),
+        },
     )
 
 
@@ -1229,7 +1577,7 @@ def provenance(
                     "scenario": response.scenario,
                     "seed": response.seed,
                     **dataclasses.asdict(family.scenarios()[response.scenario]),
-                    "truth": "truth/<animal>.parquet",
+                    "truth": ", ".join(str(p) for p in family.truth_files(piece)),
                     "drawn_by": family.drawn_by,
                 },
                 "piece": dataclasses.asdict(piece),
@@ -1365,7 +1713,7 @@ def planned_sources(
     :func:`require_source`), and the others with why."""
     read, not_read = [], []
     for stage in stages:
-        for piece in pieces(plan, stage):
+        for piece in pieces(plan, stage, tag):
             try:
                 require_source(run_dir, piece, tag=tag)
             except SourceNotReady as error:
@@ -1390,7 +1738,7 @@ def completeness(
         ``allow_partial`` is False; the message lists every such piece.
     """
     read, not_read = planned_sources(run_dir, plan, stages, tag)
-    planned = [p for stage in stages for p in pieces(plan, stage)]
+    planned = [p for stage in stages for p in pieces(plan, stage, tag)]
     if not read:
         raise RuntimeError(
             f"no planned piece of the stage {', '.join(stages)} is ok, so there is "
@@ -1533,6 +1881,56 @@ def _claim(run_dir: Path, piece: Piece, tag: str) -> bool:
     return True
 
 
+#: The seconds a worker waits before it looks again at the pieces a piece
+#: depends on that another worker runs (:func:`run_stage`).
+DEPENDENCY_POLL_S = 5.0
+
+#: :func:`_dependency`'s answer for a piece still to run or running.
+_WAIT = object()
+
+
+def _dependency(
+    run_dir: Path,
+    parent: Piece,
+    planned: Sequence[Piece],
+    queued: Sequence[Piece],
+    tag: str,
+    before: str | None,
+) -> object:
+    """Whether a piece can run as to one piece it depends on: None when that
+    piece is ok, :data:`_WAIT` while it is still to run in this worker
+    (``queued``) or runs in a live worker, else why it cannot (the piece then
+    fails with it)."""
+    name = f"{_stage_folder(parent, tag)}/{parent.name}"
+    if parent not in planned:
+        return f"it depends on {name}, which is not planned"
+    if finished(run_dir, parent, tag, before):
+        return None
+    if parent in queued:
+        return _WAIT
+    claim = claim_path(run_dir, parent, tag)
+    if claim_alive(claim):
+        return _WAIT
+    if finished(run_dir, parent, tag, before):  # finished meanwhile
+        return None
+    status = _status(run_dir, parent, tag) or {}
+    if status.get("status") == "failed":
+        return f"it depends on {name}, which failed: {status.get('error', '')}"
+    if claim.exists():
+        return f"it depends on {name}, whose worker is gone (its claim is stale)"
+    return f"it depends on {name}, which has not run"
+
+
+def _next_piece(
+    pending: Sequence[Piece], affinity: Callable | None, last: Piece | None
+) -> Piece:
+    """The free piece a worker takes next: with an affinity, the first of the
+    same key as the piece it ran last; else the first."""
+    if affinity is not None and last is not None:
+        return next((p for p in pending if affinity(p) == affinity(last)), pending[0])
+    return pending[0]
+
+
 def run_stage(
     run_dir: Path,
     stage: str,
@@ -1553,6 +1951,15 @@ def run_stage(
     and digest (:func:`record_output`), the code (:func:`code_state`), the
     response and the device.
 
+    A piece that depends on others of the stage (:attr:`Family.depends_on`)
+    runs only when they are ok: while one is still to run in this worker or
+    runs in a live worker (:func:`claim_alive`) it waits (the worker takes
+    the other pieces meanwhile, and looks again every
+    :data:`DEPENDENCY_POLL_S` seconds when none is left); when one failed,
+    is not planned, has not run with no worker holding it, or its worker is
+    gone, the piece fails, naming it. With :attr:`Family.affinity`, a worker
+    takes next the free piece of the same key as the one it ran last.
+
     Parameters
     ----------
     run_dir : Path
@@ -1570,7 +1977,7 @@ def run_stage(
         of one launch run each piece once.
     tag : str
         The settings of a stage that can run with several (its status and
-        claims are kept apart by it).
+        claims are kept apart by it; a family's own pieces read it).
     options : mapping, optional
         The stage's options that change what a piece stores (the fit stage's
         ``collinearity``), recorded in each piece's status (``options``).
@@ -1582,78 +1989,118 @@ def run_stage(
         (another worker's), in this call.
     """
     plan = read_plan(run_dir)
+    family = FAMILIES[plan.family]
     out = {"ok": 0, "failed": 0, "skipped": 0, "held": 0}
     before = None
     if overwrite:
         before = overwrite_before or datetime.now(UTC).isoformat()
     code = code_state()
-    for piece in pieces(plan, stage):
-        if only and piece.name not in only:
-            continue
+    planned = pieces(plan, stage, tag)
+    pending = [p for p in planned if not only or p.name in only]
+    waiting, last, progressed = [], None, False
+    while pending:
+        piece = _next_piece(pending, family.affinity, last)
+        pending.remove(piece)
         if finished(run_dir, piece, tag, before):
             out["skipped"] += 1
-            continue
-        if not _claim(run_dir, piece, tag):
-            out["held"] += 1
-            continue
-        if finished(run_dir, piece, tag, before):  # finished while we claimed it
-            claim_path(run_dir, piece, tag).unlink(missing_ok=True)
-            out["skipped"] += 1
-            continue
-        old = _status(run_dir, piece, tag) or {}
-        removed = remove_outputs(old)
-        started = datetime.now(UTC).isoformat()
-        clock = time.perf_counter()
-        record = {
-            "piece": dataclasses.asdict(piece),
-            "name": piece.name,
-            "tag": tag,
-            "status": "running",
-            "started": started,
-            "removed_before_start": removed,
-            "code": code,
-            "commit": code["commit"],
-            "response": plan.response,
-            "options": dict(options or {}),
-        }
-        _CURRENT.clear()
-        _CURRENT.update(
-            run_dir=run_dir,
-            piece=piece,
-            tag=tag,
-            started=started,
-            outputs=[],
-            record=record,
-        )
-        _write_status({**record, "outputs": []})
-        try:
-            print(f"[{stage}] {piece.name} ...", flush=True)
-            work(plan, piece)
-            record |= {"status": "ok"}
-            out["ok"] += 1
-        except Exception as error:  # a failed piece is recorded; the others run
-            record |= {
-                "status": "failed",
-                "error": f"{type(error).__name__}: {error}",
-                "traceback": traceback.format_exc(),
-            }
-            out["failed"] += 1
-            print(f"[{stage}] {piece.name} FAILED: {record['error']}", flush=True)
-        finally:
-            record |= {
-                "outputs": _CURRENT["outputs"],
-                "finished": datetime.now(UTC).isoformat(),
-                "seconds": time.perf_counter() - clock,
-                "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-                / 1e6,
-                "gpu_peak_bytes": _gpu_peak_bytes(),
-                "device": dict(_DEVICE),
-            }
-            _write_status(record)
-            _CURRENT.clear()
-            claim_path(run_dir, piece, tag).unlink(missing_ok=True)
+        else:
+            blocked = None
+            for parent in family.depends_on(plan, piece, tag):
+                blocked = _dependency(
+                    run_dir, parent, planned, pending + waiting, tag, before
+                )
+                if blocked is not None:
+                    break
+            if blocked is _WAIT:
+                waiting.append(piece)
+            elif not _claim(run_dir, piece, tag):
+                out["held"] += 1
+            elif finished(run_dir, piece, tag, before):  # finished while we claimed it
+                claim_path(run_dir, piece, tag).unlink(missing_ok=True)
+                out["skipped"] += 1
+            else:
+                run = (
+                    work
+                    if blocked is None
+                    else partial(_refuse, f"the piece {piece.name} {blocked}")
+                )
+                out[_run_piece(run_dir, plan, piece, run, tag, code, options)] += 1
+                last, progressed = piece, True
+        if not pending and waiting:
+            if not progressed:
+                time.sleep(DEPENDENCY_POLL_S)
+            pending, waiting, progressed = waiting, [], False
     print(f"[{stage}] {out}", flush=True)
     return out
+
+
+def _refuse(message: str, plan: Plan, piece: Piece) -> None:
+    raise SourceNotReady(message)
+
+
+def _run_piece(
+    run_dir: Path,
+    plan: Plan,
+    piece: Piece,
+    work: Callable[[Plan, Piece], Sequence[Path]],
+    tag: str,
+    code: Mapping,
+    options: Mapping | None,
+) -> str:
+    """Run one claimed piece and record its status; returns ``"ok"`` or
+    ``"failed"``."""
+    stage = piece.stage
+    old = _status(run_dir, piece, tag) or {}
+    removed = remove_outputs(old)
+    started = datetime.now(UTC).isoformat()
+    clock = time.perf_counter()
+    record = {
+        "piece": dataclasses.asdict(piece),
+        "name": piece.name,
+        "tag": tag,
+        "status": "running",
+        "started": started,
+        "removed_before_start": removed,
+        "code": code,
+        "commit": code["commit"],
+        "response": plan.response,
+        "options": dict(options or {}),
+    }
+    _CURRENT.clear()
+    _CURRENT.update(
+        run_dir=run_dir,
+        piece=piece,
+        tag=tag,
+        started=started,
+        outputs=[],
+        record=record,
+    )
+    _write_status({**record, "outputs": []})
+    try:
+        print(f"[{stage}] {piece.name} ...", flush=True)
+        work(plan, piece)
+        record |= {"status": "ok"}
+    except Exception as error:  # a failed piece is recorded; the others run
+        record |= {
+            "status": "failed",
+            "error": f"{type(error).__name__}: {error}",
+            "traceback": traceback.format_exc(),
+        }
+        print(f"[{stage}] {piece.name} FAILED: {record['error']}", flush=True)
+    finally:
+        record |= {
+            "outputs": _CURRENT["outputs"],
+            "finished": datetime.now(UTC).isoformat(),
+            "seconds": time.perf_counter() - clock,
+            "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            / 1e6,
+            "gpu_peak_bytes": _gpu_peak_bytes(),
+            "device": dict(_DEVICE),
+        }
+        _write_status(record)
+        _CURRENT.clear()
+        claim_path(run_dir, piece, tag).unlink(missing_ok=True)
+    return record["status"]
 
 
 def manifest(run_dir: Path) -> dict:
@@ -1666,9 +2113,10 @@ def manifest(run_dir: Path) -> dict:
     for folder in sorted((Path(run_dir) / "pieces").glob("*__*")):
         stage, tag = folder.name.split("__", 1)
         folders[folder.name] = (stage, tag)
+        read_tag_models(run_dir, tag)
     stages, codes = {}, []
     for name, (stage, tag) in folders.items():
-        status = {p.name: _status(run_dir, p, tag) for p in pieces(plan, stage)}
+        status = {p.name: _status(run_dir, p, tag) for p in pieces(plan, stage, tag)}
         for s in status.values():
             if s and s.get("code") and s["code"] not in codes:
                 codes.append(s["code"])
@@ -1711,12 +2159,76 @@ def heldout_tag(
     """The name of a held-out comparison's settings (its folder and its
     status): the folds, the block, the penalties, and a digest of the models
     in sorted order (the default models when None: every model a gain of the
-    family reads, ``HeldoutFamily.compared_models``)."""
-    harness = FAMILIES[family].heldout()
-    names = sorted(models or [spec.name for spec in harness.compared_models()])
+    family reads, :attr:`Family.compared_models`)."""
+    names = sorted(models or _compared_names(family))
     block = "part" if block_visits is None else block_visits
-    digest = hashlib.sha256(" ".join(names).encode()).hexdigest()[:8]
-    return f"folds{n_folds}_block{block}_{penalties}_models{digest}"
+    tag = f"folds{n_folds}_block{block}_{penalties}_models{_digest(names)}"
+    _TAG_MODELS[tag] = names
+    return tag
+
+
+#: The models of each held-out settings tag made in this process
+#: (:func:`heldout_tag`) or read from a run (:func:`read_tag_models`).
+_TAG_MODELS: dict[str, list[str]] = {}
+
+
+def _compared_names(family: str) -> list[str]:
+    return [spec.name for spec in FAMILIES[family].hook("compared_models")()]
+
+
+def _digest(names: Sequence[str]) -> str:
+    return hashlib.sha256(" ".join(names).encode()).hexdigest()[:8]
+
+
+def tag_models(family: str, tag: str) -> list[str]:
+    """The models a held-out settings tag names, in the order of the
+    family's compared models: those :func:`heldout_tag` was given in this
+    process or :func:`read_tag_models` read; with no tag, or a tag of the
+    default models, every compared model.
+
+    Raises
+    ------
+    ValueError
+        If the tag names other models that are not known here.
+    """
+    compared = _compared_names(family)
+    if tag in _TAG_MODELS:
+        names = set(_TAG_MODELS[tag])
+        return [m for m in compared if m in names]
+    if not tag or tag.endswith(f"_models{_digest(sorted(compared))}"):
+        return compared
+    raise ValueError(
+        f"the models of the held-out settings {tag!r} are not known: compute the "
+        "tag with heldout_tag, or read the run's record (read_tag_models)"
+    )
+
+
+def tag_folds(tag: str) -> int:
+    """The folds a held-out settings tag names (:func:`heldout_tag`);
+    ``series_comparison.N_FOLDS`` with no tag."""
+    return int(tag.split("_", 1)[0].removeprefix("folds")) if tag else sc.N_FOLDS
+
+
+def _tag_models_path(run_dir: Path, tag: str) -> Path:
+    return Path(run_dir) / "heldout" / tag / "models.json"
+
+
+def write_tag_models(run_dir: Path, tag: str, models: Sequence[str]) -> None:
+    """Record the models of a held-out settings tag in the run
+    (``heldout/<tag>/models.json``), for a later process that reads only
+    the tag (:func:`read_tag_models`)."""
+    path = _tag_models_path(run_dir, tag)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(path, sorted(models), indent=2)
+
+
+def read_tag_models(run_dir: Path, tag: str) -> None:
+    """Make the models of a run's held-out settings tag known
+    (:func:`tag_models`) from its record (:func:`write_tag_models`), when it
+    has one."""
+    path = _tag_models_path(run_dir, tag)
+    if tag and tag not in _TAG_MODELS and path.exists():
+        _TAG_MODELS[tag] = json.loads(path.read_text())
 
 
 # --- The plan command and the run's administration -------------------------------
@@ -1858,6 +2370,13 @@ def make_plan(
         f"\npieces per stage: {n_pieces}",
         flush=True,
     )
+    for key, record in sorted(plan.source.items()):
+        if key.startswith(WITHOUT_ROWS):
+            print(
+                f"{key}: {record['n']} epochs the register analyzes have no row "
+                f"there ({', '.join(record['sessions']) or 'none'})",
+                flush=True,
+            )
     return run_dir
 
 
@@ -1960,7 +2479,12 @@ def add_heldout_arguments(parser: argparse.ArgumentParser) -> None:
         default=sc.BLOCK_VISITS,
         help="Visits per block of the folds (default 5); 'none': one part per fold.",
     )
-    parser.add_argument("--penalties", choices=list(sc.PENALTIES), default="held")
+    parser.add_argument(
+        "--penalties",
+        choices=list(sc.PENALTIES),
+        default=sc.HeldoutSettings.penalties,
+        help="The folds' penalties (default reml: chosen again in each fold).",
+    )
     parser.add_argument(
         "--models",
         nargs="*",
@@ -1978,7 +2502,7 @@ def heldout_settings(
     settings = sc.HeldoutSettings(
         n_folds=args.n_folds, block_visits=args.block_visits, penalties=args.penalties
     )
-    compared = [spec.name for spec in FAMILIES[family].heldout().compared_models()]
+    compared = [spec.name for spec in FAMILIES[family].hook("compared_models")()]
     models = list(args.models or compared)
     unknown = sorted(set(models) - set(compared))
     if unknown:
@@ -1989,49 +2513,117 @@ def heldout_settings(
     return settings, models, tag
 
 
-def heldout_full_fits(
-    plan: Plan, run_dir: Path, piece: Piece, cohort: Mapping, models: Sequence[str]
-) -> dict:
-    """Each model's full-data animal fit: the run's stored fit for a model of
-    the plan (its fit piece must be ok and unchanged, ``require_source``),
-    else fitted here on the same rows and settings (the drop-one and the
-    group's models)."""
+def heldout_full_fit_pieces(
+    plan: Plan, animal: str, kind: str, tag: str = ""
+) -> list[Piece]:
+    """The ``heldout`` pieces of one animal and kind that each make a
+    compared model's full-data animal fit (:func:`heldout_full_fit_piece`):
+    one per model of the settings (:func:`tag_models`) that the plan does
+    not hold (a model not planned, or a plan without the animal unit; the
+    drop-one and the group's models)."""
+    return [
+        Piece("heldout", animal, kind, name, "animal")
+        for name in tag_models(plan.family, tag)
+        if not _plan_holds(plan, name)
+    ]
+
+
+def _plan_holds(plan: Plan, model: str) -> bool:
+    """Whether the run's ``fit`` stage stores the model's animal fit."""
+    return model in plan.models and "animal" in plan.fit_bys
+
+
+def heldout_full_fit_path(run_dir: Path, tag: str, piece: Piece) -> Path:
+    """Where a full-fit piece stores its fit: ``heldout/<settings>/full_fits/
+    <animal>__<kind>__<model>.pkl``."""
+    name = f"{safe(piece.animal)}__{piece.kind}__{safe(piece.model)}.pkl"
+    return Path(run_dir) / "heldout" / tag / "full_fits" / name
+
+
+def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """A full-fit piece of the ``heldout`` stage: the model's full-data
+    animal fit on the stored cohort (``HeldoutFamily.fit_full``, the plan's
+    animal settings), stored by the family (:attr:`Family.save_fit`) at
+    :func:`heldout_full_fit_path`."""
     family = FAMILIES[plan.family]
-    harness = family.heldout()
-    out = {}
-    for name in models:
-        path = fit_path(run_dir, piece.animal, piece.kind, name, "animal")
-        if name in plan.models and "animal" in plan.fit_bys:
-            require_source(run_dir, Piece("fit", piece.animal, piece.kind, name), path)
-            out[name] = family.load_fit(path)
-        else:
-            out[name] = harness.fit_full(
-                cohort,
-                harness.resolve(name),
-                KINDS[piece.kind],
-                plan.visit_settings("animal"),
-                table_sha256=input_hashes(plan),
-            )
-    return out
-
-
-def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
-    """The ``heldout`` piece of either family: one animal's, kind's and
-    unit's held-out scores (``series_comparison.heldout_scores`` on the
-    family's part), ``heldout/<settings>/<piece>.parquet``."""
-    harness = FAMILIES[plan.family].heldout()
+    harness = family.hook("heldout")()
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
     cohort = pd.read_pickle(path)["cohort"]
-    scores = sc.heldout_scores(
+    clock = time.perf_counter()
+    fit = harness.fit_full(
+        cohort,
+        harness.resolve(piece.model),
+        KINDS[piece.kind],
+        plan.visit_settings("animal"),
+        table_sha256=input_hashes(plan),
+    )
+    seconds = time.perf_counter() - clock
+    out = heldout_full_fit_path(run_dir, tag, piece)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    family.save_fit(fit, out)
+    provenance(
+        plan,
+        piece,
+        out,
+        {
+            "fit_by": "animal",
+            "fit_seconds": seconds,
+            **family.hook("fit_record")(fit),
+            "heldout": settings.record(),
+            "cohort": str(path),
+        },
+    )
+    return [out]
+
+
+def heldout_full_fits(
+    plan: Plan, run_dir: Path, piece: Piece, models: Sequence[str], tag: str
+) -> dict:
+    """Each model's full-data animal fit for a fold piece, by name: the run's
+    stored fit for a model the plan holds (its ``fit`` piece), else the fit
+    of its full-fit piece of the stage (:func:`heldout_full_fit_pieces`);
+    each source must be ok and unchanged (``require_source``)."""
+    family = FAMILIES[plan.family]
+    out = {}
+    for name in models:
+        if _plan_holds(plan, name):
+            source = Piece("fit", piece.animal, piece.kind, name)
+            path, source_tag = (
+                fit_path(run_dir, piece.animal, piece.kind, name, "animal"),
+                "",
+            )
+        else:
+            source = Piece("heldout", piece.animal, piece.kind, name, "animal")
+            path, source_tag = heldout_full_fit_path(run_dir, tag, source), tag
+        require_source(run_dir, source, path, tag=source_tag)
+        out[name] = family.load_fit(path)
+    return out
+
+
+def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``heldout`` piece of either family: a full-fit piece (a model,
+    :func:`heldout_full_fit_piece`), or one animal's, kind's, unit's and
+    fold's held-out scores (``series_comparison.heldout_fold_scores`` on the
+    family's part, from the stored full-data fits),
+    ``heldout/<settings>/<piece>.parquet``."""
+    if piece.model is not None:
+        return heldout_full_fit_piece(plan, piece, run_dir, args)
+    harness = FAMILIES[plan.family].hook("heldout")()
+    settings, models, tag = heldout_settings(args, plan.family)
+    path = cohort_path(run_dir, piece.animal, piece.kind)
+    require_source(run_dir, Piece("cohort", piece.animal), path)
+    cohort = pd.read_pickle(path)["cohort"]
+    scores = sc.heldout_fold_scores(
         cohort,
         family=harness,
         models=[harness.resolve(m) for m in models],
         kind=KINDS[piece.kind],
         settings=plan.visit_settings(piece.fit_by),
         heldout=settings,
-        full_fits=heldout_full_fits(plan, run_dir, piece, cohort, models),
+        full_fits=heldout_full_fits(plan, run_dir, piece, models, tag),
+        fold=piece.fold,
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     write_parquet(path, scores, plan)
@@ -2053,19 +2645,101 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     return [path]
 
 
+def heldout_units_read(
+    run_dir: Path, plan: Plan, read: Sequence[Piece], tag: str, allow_partial: bool
+) -> tuple[pd.DataFrame, dict]:
+    """The scores of each (animal, kind, unit) of the ``heldout`` stage that
+    enters the summary whole, and the units left out with why.
+
+    A unit enters with every one of its fold pieces or not at all: one with a
+    fold piece not read (``read``, from ``completeness``) is left out, with
+    its missing fold pieces. With ``allow_partial``, a unit in which every
+    training fit of a model was refused
+    (``series_comparison.refuse_models_never_fitted``) is left out too, with
+    the check's message; without it, the check refuses every unit's scores
+    at once.
+
+    Returns
+    -------
+    scores : pd.DataFrame
+        The units' fold pieces' scores, in the order of the pieces.
+    left_out : dict
+        Unit piece name (``<animal>__<kind>__<unit>``) ->
+        ``{"missing_fold_pieces": [...]}`` or ``{"reason": message}``.
+
+    Raises
+    ------
+    RuntimeError
+        If no fold piece was read, or no unit has every fold piece read (or,
+        with ``allow_partial``, is left), naming the settings folder.
+    ValueError
+        Without ``allow_partial``, if a model was never fitted in a unit.
+    """
+    folder = Path(run_dir) / "heldout" / tag
+    units: dict[Piece, list[Piece]] = {}
+    for p in pieces(plan, "heldout", tag):
+        if p.fold is not None:
+            units.setdefault(dataclasses.replace(p, fold=None), []).append(p)
+    parts, left_out = {}, {}
+    for unit, folds in units.items():
+        missing = [p.name for p in folds if p not in read]
+        if missing:
+            left_out[unit.name] = {"missing_fold_pieces": missing}
+            continue
+        parts[unit] = pd.concat(
+            [
+                without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
+                for p in folds
+            ],
+            ignore_index=True,
+        )
+    if not any(p.fold is not None for p in read):
+        raise RuntimeError(
+            "no fold piece of the heldout stage was read, so there is nothing to "
+            f"summarize (settings folder {folder})"
+        )
+    if not parts:
+        raise RuntimeError(
+            "no unit of the heldout stage has every fold piece read (settings "
+            f"folder {folder}): " + json.dumps(left_out)
+        )
+    if not allow_partial:
+        sc.refuse_models_never_fitted(pd.concat(parts.values(), ignore_index=True))
+    else:
+        for unit, part in list(parts.items()):
+            try:
+                sc.refuse_models_never_fitted(part)
+            except ValueError as error:
+                left_out[unit.name] = {"reason": str(error)}
+                del parts[unit]
+        if not parts:
+            raise RuntimeError(
+                f"no unit of the heldout stage is left to summarize (settings "
+                f"folder {folder}): " + json.dumps(left_out)
+            )
+    return pd.concat(parts.values(), ignore_index=True), left_out
+
+
 def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
-    """The ``heldout_summary`` piece of either family: the scores of every
-    ``heldout`` piece read (``completeness``), the gains of the family's
-    comparisons whose two models were scored, their summary over animals and
-    their spread over days: ``heldout/<settings>/summary/``."""
-    harness = FAMILIES[plan.family].heldout()
+    """The ``heldout_summary`` piece of either family: the scores of each
+    (animal, kind, unit) whose fold pieces were all read, the others left out
+    whole (:func:`heldout_units_read`, after ``completeness``, which counts
+    the full-fit pieces too), the gains of the family's comparisons whose two
+    models were scored, their summary over animals and their spread over
+    days: ``heldout/<settings>/summary/``; the units left out, with why, in
+    the provenance (``units_left_out``)."""
+    harness = FAMILIES[plan.family].hook("heldout")()
     settings, models, tag = heldout_settings(args, plan.family)
     folder = Path(run_dir) / "heldout" / tag
     read, complete = completeness(run_dir, plan, ("heldout",), args.allow_partial, tag)
-    scores = pd.concat(
-        [without_labels(pd.read_parquet(folder / f"{p.name}.parquet")) for p in read],
-        ignore_index=True,
-    )
+    scores, left_out = heldout_units_read(run_dir, plan, read, tag, args.allow_partial)
+    if left_out:
+        kept = set(scores["animal"])
+        animals = complete["columns"]["animals_read"].split(",")
+        complete["columns"] |= {
+            "partial": True,
+            "animals_read": ",".join(a for a in animals if a in kept),
+        }
     present = set(scores["model"])
     comparisons = [c for c in harness.comparisons if {c.model, c.against} <= present]
     gains = sc.heldout_gains(scores, comparisons, harness.columns)
@@ -2092,6 +2766,7 @@ def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list
                 "models": models,
                 "partial": complete["columns"]["partial"],
                 "pieces_not_read": complete["pieces_not_read"],
+                "units_left_out": left_out,
             },
         )
         outputs.append(path)
@@ -2160,6 +2835,264 @@ def start_stage(args: argparse.Namespace, family: str) -> Plan:
     return plan
 
 
+# --- The stages every family shares ---------------------------------------------------
+
+#: The fit stage's ``--collinearity`` choices.
+COLLINEARITY = ("measure", "skip")
+
+
+def require_collinearity_allowed(plan: Plan, collinearity: str) -> None:
+    """Refuse an unknown ``--collinearity``, and ``skip`` for the real
+    response: the paper's fits keep the collinearity record.
+
+    Raises
+    ------
+    SystemExit
+    """
+    if collinearity not in COLLINEARITY:
+        raise SystemExit(f"--collinearity must be one of {COLLINEARITY}")
+    if collinearity == "skip" and plan.parsed_response.real:
+        raise SystemExit(
+            "--collinearity skip is for synthetic responses: the fits of the real "
+            "response keep the collinearity record"
+        )
+
+
+def fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``fit`` piece of any family: one animal's, kind's and model's fits
+    at each unit of the run, the animal's first (a day's fit holds the
+    penalties of the animal fit, ``animal_fit``), each made by the family
+    (:attr:`Family.fit`) from the stored cohort and stored by it
+    (:attr:`Family.save_fit`) at :func:`fit_path`; ``args.collinearity``
+    "skip": the records' collinearity is not measured (refused for the real
+    response)."""
+    family = FAMILIES[plan.family]
+    fit_one, save_fit, record = (
+        family.hook(name) for name in ("fit", "save_fit", "fit_record")
+    )
+    require_collinearity_allowed(plan, args.collinearity)
+    path = cohort_path(run_dir, piece.animal, piece.kind)
+    require_source(run_dir, Piece("cohort", piece.animal), path)
+    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    animal_fit, outputs = None, []
+    for fit_by in plan.fit_bys:
+        clock = time.perf_counter()
+        fit = fit_one(
+            cohort,
+            piece,
+            plan.visit_settings(fit_by),
+            input_hashes(plan),
+            animal_fit if fit_by != "animal" else None,
+            args.collinearity == "measure",
+        )
+        seconds = time.perf_counter() - clock
+        out = fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        save_fit(fit, out)
+        provenance(
+            plan,
+            piece,
+            out,
+            {
+                "fit_by": fit_by,
+                "fit_seconds": seconds,
+                **record(fit),
+                "collinearity": args.collinearity,
+                "cohort": str(path),
+            },
+        )
+        outputs.append(out)
+        if fit_by == "animal":
+            animal_fit = fit
+    return outputs
+
+
+def _stored_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
+    """A piece's stored fit (:attr:`Family.load_fit`) and the stored cohort
+    rows of its kind, each from a source piece that is ok and unchanged."""
+    fit_file = fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    rows = cohort_path(run_dir, piece.animal, piece.kind)
+    require_source(
+        run_dir, Piece("fit", piece.animal, piece.kind, piece.model), fit_file
+    )
+    require_source(run_dir, Piece("cohort", piece.animal), rows)
+    fit = FAMILIES[plan.family].load_fit(fit_file)
+    return fit, pd.read_pickle(rows)["cohort"]
+
+
+def write_tables(
+    plan: Plan, piece: Piece, folder: Path, tables: Mapping[str, pd.DataFrame]
+) -> list[Path]:
+    """Write each table of a piece, ``<folder>/<name>.parquet``, with its
+    provenance; returns the files."""
+    outputs = []
+    for name, table in tables.items():
+        path = Path(folder) / f"{name}.parquet"
+        write_parquet(path, table, plan)
+        provenance(plan, piece, path)
+        outputs.append(path)
+    return outputs
+
+
+def read_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``read`` piece of any family: the unit tables of one stored fit
+    (:attr:`Family.reading_tables`, with the cohort rows it was made from),
+    ``readings/<piece>/<table>.parquet``."""
+    reading_tables = FAMILIES[plan.family].hook("reading_tables")
+    fit, cohort = _stored_fit_and_cohort(plan, piece, run_dir)
+    tables = reading_tables(fit, plan.seed, cohort)
+    return write_tables(plan, piece, Path(run_dir) / "readings" / piece.name, tables)
+
+
+def write_summaries(
+    plan: Plan,
+    piece: Piece,
+    folder: Path,
+    made: Mapping[str, pd.DataFrame],
+    errors: Mapping[str, str],
+    complete: Mapping,
+) -> list[Path]:
+    """Write a summary piece's tables, each with its completeness columns and
+    provenance (``completeness``), and ``errors.json``; returns the tables'
+    files.
+
+    Raises
+    ------
+    RuntimeError
+        After writing, if a summary failed (``errors``).
+    """
+    folder = Path(folder)
+    outputs = []
+    for name, table in made.items():
+        path = folder / f"{name}.parquet"
+        write_parquet(path, table.assign(**complete["columns"]), plan)
+        provenance(
+            plan,
+            piece,
+            path,
+            {
+                "partial": complete["columns"]["partial"],
+                "pieces_not_read": complete["pieces_not_read"],
+            },
+        )
+        outputs.append(path)
+    write_json(folder / "errors.json", errors, indent=2)
+    record_output(folder / "errors.json")
+    if errors:
+        raise RuntimeError(f"{len(errors)} summaries failed: {sorted(errors)}")
+    return outputs
+
+
+def summarize_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``summarize`` piece of any family: every planned ``read`` and
+    ``rates`` piece read (``completeness``), summarized by the family
+    (:attr:`Family.summaries`), in ``summaries/``."""
+    summarize = FAMILIES[plan.family].hook("summaries")
+    read, complete = completeness(run_dir, plan, ("read", "rates"), args.allow_partial)
+    made, errors = summarize(gathered(run_dir, read), plan)
+    folder = Path(run_dir) / "summaries"
+    return write_summaries(plan, piece, folder, made, errors, complete)
+
+
+def checks_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``checks`` piece of any family: the checks of one stored fit on
+    the stored cohort rows of its kind (:attr:`Family.checks`), one table per
+    name of :attr:`Family.check_tables`, ``checks/<piece>/<table>.parquet``."""
+    family = FAMILIES[plan.family]
+    check, names = family.hook("checks"), family.hook("check_tables")()
+    checks = check(*_stored_fit_and_cohort(plan, piece, run_dir))
+    tables = {name: getattr(checks, name) for name in names}
+    return write_tables(plan, piece, Path(run_dir) / "checks" / piece.name, tables)
+
+
+def checks_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """The ``checks_summary`` piece of any family (:func:`summarize_checks`
+    on :attr:`Family.check_tables`)."""
+    names = FAMILIES[plan.family].hook("check_tables")()
+    return summarize_checks(plan, piece, run_dir, args, names)
+
+
+#: The stage functions every family shares, by stage: each (plan, piece,
+#: run folder, the command's options) -> the outputs.
+SHARED_WORK: dict[str, Callable[..., list[Path]]] = {
+    "fit": fit_piece,
+    "read": read_piece,
+    "summarize": summarize_piece,
+    "heldout": heldout_piece,
+    "heldout_summary": heldout_summary_piece,
+    "checks": checks_piece,
+    "checks_summary": checks_summary_piece,
+}
+
+
+def command_parser(description: str, stages: Sequence[str]) -> argparse.ArgumentParser:
+    """The options of a stage script's command (:func:`stage_parser`), with
+    ``--collinearity`` when it runs ``fit`` and the held-out settings when it
+    runs a held-out stage (:func:`add_heldout_arguments`); the launcher reads
+    a held-out stage's settings with it too."""
+    parser = stage_parser(description, stages)
+    if "fit" in stages:
+        parser.add_argument(
+            "--collinearity",
+            choices=COLLINEARITY,
+            default="measure",
+            help="fit: 'skip' leaves the records' collinearity out (synthetic "
+            "responses only; each term's entry says it was not computed).",
+        )
+    if any(stage.startswith("heldout") for stage in stages):
+        add_heldout_arguments(parser)
+    return parser
+
+
+def stage_main(
+    argv: Sequence[str] | None,
+    family: str,
+    stages: Sequence[str],
+    own: Mapping[str, Callable[..., list[Path]]] | None = None,
+    *,
+    description: str,
+    make_plan: Callable[[Sequence[str]], Path] | None = None,
+) -> None:
+    """The command of a family's stage script: with ``make_plan``, also the
+    ``plan``, ``manifest`` and ``clear-claims`` commands; else the pieces of
+    one of ``stages`` (:func:`run_stage`), each by the family's own function
+    of the stage (``own``) or the shared one (:data:`SHARED_WORK`), called
+    as (plan, piece, run folder, options). It reads the plan and refuses a
+    run of another family (:func:`start_stage`), refuses a ``fit`` with
+    ``--collinearity skip`` for the real response before any piece, and
+    ends with exit status 1 when a piece failed."""
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if make_plan is not None:
+        if argv and argv[0] == "plan":
+            make_plan(argv)
+            return
+        if run_admin(argv):
+            return
+    args = command_parser(description, stages).parse_args(argv)
+    tag = ""
+    if args.stage.startswith("heldout"):
+        _, models, tag = heldout_settings(args, family)
+    plan = start_stage(args, family)
+    if tag:
+        write_tag_models(args.run_dir, tag, models)
+    options = {}
+    if args.stage == "fit":
+        require_collinearity_allowed(plan, args.collinearity)
+        options = {"collinearity": args.collinearity}
+    work = {**SHARED_WORK, **(own or {})}[args.stage]
+    counts = run_stage(
+        args.run_dir,
+        args.stage,
+        lambda plan, piece: work(plan, piece, args.run_dir, args),
+        only=args.piece,
+        overwrite=args.overwrite,
+        overwrite_before=args.overwrite_before,
+        tag=tag,
+        options=options,
+    )
+    exit_on_failure(counts)
+
+
 def exit_on_failure(counts: Mapping[str, int]) -> None:
     """End a stage command with exit status 1 when a piece failed, so that a
     driver stops before the next stage."""
@@ -2169,63 +3102,103 @@ def exit_on_failure(counts: Mapping[str, int]) -> None:
 
 __all__ = [
     "ALLOW_REAL",
+    "COLLINEARITY",
+    "DEPENDENCY_POLL_S",
     "FAMILIES",
     "FIT_BYS",
     "Family",
     "KINDS",
+    "LABEL_COLUMNS",
     "Piece",
     "Plan",
     "RATE_KINDS",
     "Response",
+    "SHARED_WORK",
     "STAGES",
-    "add_heldout_arguments",
-    "LABEL_COLUMNS",
     "SourceNotReady",
     "Tables",
-    "check_inputs",
-    "code_state",
+    "WITHOUT_ROWS",
+    "WITHOUT_STOP_ROWS",
+    "add_heldout_arguments",
     "analyzed_sessions",
-    "completeness",
-    "exit_on_failure",
-    "planned_sources",
-    "record_output",
-    "remove_outputs",
-    "require_code",
-    "require_source",
-    "run_admin",
-    "without_labels",
+    "analyzed_without_rows",
+    "animal_truth",
+    "check_inputs",
+    "checks_piece",
+    "checks_summary_piece",
+    "claim_alive",
     "clear_claims",
+    "code_state",
     "cohort_path",
+    "command_parser",
+    "completeness",
+    "content_fit",
+    "content_fit_family",
+    "design_cohort",
+    "exit_on_failure",
     "finished",
     "fit_path",
+    "fit_piece",
+    "fit_statuses",
     "gathered",
+    "heldout_full_fit_path",
+    "heldout_full_fit_piece",
+    "heldout_full_fit_pieces",
     "heldout_full_fits",
+    "heldout_parents",
     "heldout_piece",
     "heldout_settings",
     "heldout_summary_piece",
     "heldout_tag",
+    "heldout_units_read",
     "input_hashes",
+    "lazy",
+    "load_content_fit",
     "load_tables",
     "make_plan",
     "manifest",
     "models_of",
+    "no_dependency",
     "pieces",
     "plan_parser",
+    "planned_sources",
     "provenance",
+    "rate_fit",
+    "read_cohort",
+    "read_piece",
     "read_plan",
+    "read_tag_models",
+    "record_output",
+    "register_analyzed_keys",
+    "remove_outputs",
+    "require_code",
+    "require_collinearity_allowed",
     "require_response_allowed",
-    "simulated_cohort",
+    "require_source",
+    "run_admin",
     "run_folder",
     "run_stage",
+    "safe",
+    "save_content_fit",
     "setup_device",
+    "simulated_cohort",
+    "stage_main",
     "stage_parser",
-    "summarize_checks",
+    "stage_scripts",
     "start_stage",
     "status_path",
     "summaries",
+    "summarize_checks",
+    "summarize_piece",
+    "tag_folds",
+    "tag_models",
     "truth_path",
     "units_table",
+    "without_labels",
     "write_parquet",
     "write_pickle",
     "write_plan",
+    "write_summaries",
+    "write_tables",
+    "write_tag_models",
 ]

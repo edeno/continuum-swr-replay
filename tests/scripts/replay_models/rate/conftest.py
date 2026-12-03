@@ -65,8 +65,8 @@ def simulated(tables, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(rs, "load_tables", lambda: tables)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     fit_script._TABLES.clear()
-    fit_script._COHORT.clear()
-    fit_script._DESIGNS.clear()
+    rs._COHORT.clear()
+    rs._DESIGNS.clear()
     return tables
 
 

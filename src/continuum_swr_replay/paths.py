@@ -255,37 +255,41 @@ running-only encoding model. The detection summary (``reported/detection.py``)
 reads it. The note first read the October pilot,
 ``0c2548cacf2d-seed20260922``."""
 
-RATE_SERIES_RUN = "real-draft4__response-real"
+RATE_SERIES_RUN = "real-draft5__response-real"
 """The rate series run, under :func:`rate_series_root`, that Figure 4 and its
 supplement draw (``scripts/figures/generate_figure04.py``,
 ``scripts/figures/generate_supp_figure04.py``): the folder of the run
-``real-draft4`` of ``scripts/replay_models/rate/fit_rate_series.py`` on the
+``real-draft5`` of ``scripts/replay_models/rate/fit_rate_series.py`` on the
 real event starts (``<run id>__response-<response>``). The figures read only
 its ``summaries/`` tables (``read_rate_series.py summarize``). A draft run:
 its results are not reported."""
 
-CONTENT_SERIES_RUN = "real-draft3__response-real"
+CONTENT_SERIES_RUN = "real-draft4__response-real"
 """The content series run, under :func:`content_series_root`, that Figure 5
 and its supplement draw (``scripts/figures/generate_figure05.py``,
 ``scripts/figures/generate_supp_figure05.py``): the folder of the run
-``real-draft3`` of ``scripts/replay_models/content/fit_content_series.py`` on
-the real shares. The figures read its ``summaries/`` tables
-(``read_content_series.py summarize``), its checks summary and its held-out
-stage. A draft run, made before the ``rates`` stage existed: its results are
-not reported."""
+``real-draft4`` of ``scripts/replay_models/content/fit_content_series.py`` on
+the real shares (its held-out stage is complete and holds the group
+comparison of the arms not visited recently, decision C12). The figures read
+its ``summaries/`` tables (``read_content_series.py summarize``), its checks
+summary and its held-out stage. A draft run, made by code older than the
+``rates`` stage's present tables (the 1 s shares, the previous arm's ratio,
+the successive overlap): the figures read those through ``--rates-dir`` from
+tables made by the stage's functions on its cohorts. Its results are not
+reported."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
-    "real-draft3__response-real",
+    "real-draft5__response-real",
     "folds5_block5_held_models2e0ff8f0",
 )
-"""The held-out stage that Figure 4i draws: the run folder, under
+"""The held-out stage that Figure 4j draws: the run folder, under
 :func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
 of blocks of 5 visits, the curves' penalties held at the full fit's values;
 ``scripts/replay_models/rate/assess_rate_series.py heldout``). It is the
-held-out comparison of the same models and sessions as
-:data:`RATE_SERIES_RUN` (real-draft4 only adds two readings to real-draft3's
-fits; the figure refuses a stage whose run's fits differ). A draft: it moves
-to :data:`RATE_SERIES_RUN` when that run's held-out stage exists."""
+held-out stage of :data:`RATE_SERIES_RUN` itself (real-draft5 is the first
+rate run with its own held-out stage and checks). A draft, with the
+penalties held: the next draft chooses them again in each fold (the lead,
+2026-12-02)."""
 
 
 # The events measurements' folders, under the processed-data root: each is

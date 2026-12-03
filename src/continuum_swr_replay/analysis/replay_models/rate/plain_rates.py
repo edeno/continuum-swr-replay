@@ -57,6 +57,7 @@ from ..visit_design import EVENT_KINDS
 from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
 
 __all__ = [
+    "ALL_VISITS",
     "AXES",
     "COUNT_COLUMNS",
     "MIN_AT_RISK_S",
@@ -219,6 +220,10 @@ OBSERVED_STATES: dict[str, str] = {
     "rewarded before the pump": "rewarded_before_pump",
 }
 
+#: The state of every visit together (each animal's events over its
+#: at-risk seconds of every state, each visit counted once): Figure 4a.
+ALL_VISITS = "all"
+
 #: Why an animal has no observed rate in the last cell.
 OPEN_ENDED_CELL = "open-ended cell"
 
@@ -338,7 +343,8 @@ def observed_rates(
     Returns
     -------
     pd.DataFrame
-        One row per animal, state (:data:`OBSERVED_STATES`) and cell:
+        One row per animal, state (:data:`OBSERVED_STATES`, and
+        :data:`ALL_VISITS`: the bins of every state together) and cell:
         ``animal``, ``kind``, ``axis``, ``state``, ``cell``, ``point`` (the
         cell's middle, s; NaN for the open-ended cell), ``cell_start_s``,
         ``cell_end_s``, ``at_risk_s``, ``visits``, ``events``, ``rate``
@@ -365,6 +371,11 @@ def observed_rates(
             if key[0] == animal
         ]
         out.append(cell_totals(sessions, points, edges).assign(animal=animal))
+        # every visit together: the bins of every state as one
+        pooled = cell_totals([b.assign(state=0) for b in sessions], points, edges).iloc[
+            : points.size
+        ]
+        out.append(pooled.assign(state=ALL_VISITS, animal=animal))
     out = pd.concat(out, ignore_index=True)
     at_risk = out["at_risk_s"].to_numpy(dtype=float)
     open_ended = ~np.isfinite(out["cell_end_s"].to_numpy(dtype=float))

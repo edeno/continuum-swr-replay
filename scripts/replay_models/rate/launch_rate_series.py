@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Run the stages of a rate series run in tmux, with many workers.
 
-A run of another family (the plan's ``family``: the content series, the
-mPFC series) is launched the same way; its stages run its own scripts
-(:data:`SCRIPTS`).
+A run of another family (the plan's ``family``: the content series) is
+launched the same way; its stages run its own scripts (``Family.scripts`` of
+``_rate_series_run.FAMILIES``).
 
 Reads the run's plan (``fit_rate_series.py plan``), prints what it will run
 (each stage's pieces, the workers, their cores or cards, the tmux session),
@@ -70,46 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
-HERE = Path(__file__).resolve().parent
 
-#: The script of each stage of the rate series.
-SCRIPT = {
-    "cohort": "fit_rate_series.py",
-    "fit": "fit_rate_series.py",
-    "read": "read_rate_series.py",
-    "rates": "read_rate_series.py",
-    "summarize": "read_rate_series.py",
-    "heldout": "assess_rate_series.py",
-    "heldout_summary": "assess_rate_series.py",
-    "checks": "assess_rate_series.py",
-    "checks_summary": "assess_rate_series.py",
-}
-#: The script of each stage of each family (``_rate_series_run.FAMILIES``);
-#: a family's ``fit`` script also writes the manifest and clears claims.
-SCRIPTS: dict[str, dict[str, Path]] = {
-    "rate": {stage: HERE / name for stage, name in SCRIPT.items()},
-    "content": {
-        "cohort": HERE.parent / "content" / "fit_content_series.py",
-        "fit": HERE.parent / "content" / "fit_content_series.py",
-        "read": HERE.parent / "content" / "read_content_series.py",
-        "rates": HERE.parent / "content" / "read_content_series.py",
-        "summarize": HERE.parent / "content" / "read_content_series.py",
-        "heldout": HERE.parent / "content" / "assess_content_series.py",
-        "heldout_summary": HERE.parent / "content" / "assess_content_series.py",
-        "checks": HERE.parent / "content" / "assess_content_series.py",
-        "checks_summary": HERE.parent / "content" / "assess_content_series.py",
-    },
-    "mpfc": {
-        "cohort": HERE.parent / "mpfc" / "fit_mpfc_series.py",
-        "fit": HERE.parent / "mpfc" / "fit_mpfc_series.py",
-        "read": HERE.parent / "mpfc" / "read_mpfc_series.py",
-        "summarize": HERE.parent / "mpfc" / "read_mpfc_series.py",
-        "heldout": HERE.parent / "mpfc" / "assess_mpfc_series.py",
-        "heldout_summary": HERE.parent / "mpfc" / "assess_mpfc_series.py",
-        "checks": HERE.parent / "mpfc" / "assess_mpfc_series.py",
-        "checks_summary": HERE.parent / "mpfc" / "assess_mpfc_series.py",
-    },
-}
 #: The stages of one piece, run by one worker.
 SINGLE = ("summarize", "heldout_summary", "checks_summary")
 
@@ -157,7 +118,7 @@ def parser() -> argparse.ArgumentParser:
     out.add_argument("--mem-fraction", type=float, default=0.5)
     out.add_argument(
         "--collinearity",
-        choices=("measure", "skip"),
+        choices=rs.COLLINEARITY,
         default="measure",
         help="Passed to the fit stage (fit_rate_series.py --collinearity).",
     )
@@ -165,8 +126,42 @@ def parser() -> argparse.ArgumentParser:
     out.add_argument("--overwrite", action="store_true")
     out.add_argument(rs.ALLOW_REAL, action="store_true")
     out.add_argument("--go", action="store_true", help="Start (else only print).")
-    rs.add_heldout_arguments(out)
+    # the held-out settings reach the workers only when given here, so that
+    # the stage script's defaults hold otherwise (heldout_options); they are
+    # read and checked by the stage scripts' parser (stage_tag)
+    held = out.add_argument_group(
+        "held-out settings (passed to the held-out workers when given; "
+        "default: the stage script's, rs.add_heldout_arguments)"
+    )
+    held.add_argument("--n-folds", default=None)
+    held.add_argument("--block-visits", default=None, help="Visits, or 'none'.")
+    held.add_argument("--penalties", default=None)
+    held.add_argument("--models", nargs="*", default=None)
     return out
+
+
+def heldout_options(args) -> list[str]:
+    """The held-out settings given on the launcher's command line, as the
+    workers' options (none for a setting not given: the stage script's
+    default holds)."""
+    words = []
+    for option in ("n_folds", "block_visits", "penalties"):
+        if getattr(args, option) is not None:
+            words += [f"--{option.replace('_', '-')}", getattr(args, option)]
+    if args.models:
+        words += ["--models", *args.models]
+    return words
+
+
+def stage_tag(args, family: str, stage: str) -> str:
+    """The settings tag the workers of a stage compute: a held-out stage's
+    (``_rate_series_run.heldout_settings`` on the options the workers get,
+    read by the stage scripts' parser), else none."""
+    if not stage.startswith("heldout"):
+        return ""
+    words = [stage, "--run-dir", str(args.run_dir), *heldout_options(args)]
+    parsed = rs.command_parser("", [stage]).parse_args(words)
+    return rs.heldout_settings(parsed, family)[2]
 
 
 def allocator(workers_per_gpu: int) -> str:
@@ -239,7 +234,7 @@ def _gpu_check(gpus: Sequence[int], need_gib: float, n: int = 1) -> list[str]:
 
 def worker_commands(args, stage: str, tag: str) -> list[str]:
     """The shell commands of a stage's workers (each in the background)."""
-    script = SCRIPTS[rs.read_plan(args.run_dir).family][stage]
+    script = REPO / rs.FAMILIES[rs.read_plan(args.run_dir).family].scripts[stage]
     python = shlex.quote(sys.executable)
     common = [stage, "--run-dir", str(args.run_dir)]
     if args.overwrite:
@@ -249,11 +244,7 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
     if stage == "fit":
         common += ["--collinearity", args.collinearity]
     if stage.startswith("heldout"):
-        common += ["--n-folds", str(args.n_folds), "--penalties", args.penalties]
-        block = "none" if args.block_visits is None else str(args.block_visits)
-        common += ["--block-visits", block]
-        if args.models:
-            common += ["--models", *args.models]
+        common += heldout_options(args)
     gpus = args.gpus or []
     per_card = args.workers_per_gpu
     n = 1 if stage in SINGLE else (len(gpus) * per_card or args.workers)
@@ -290,7 +281,7 @@ def driver(args, plan: rs.Plan) -> str:
     it stops (exit status 1, after the manifest) when a worker of a stage ends
     with an error, so that no later stage reads a failed piece."""
     python = shlex.quote(sys.executable)
-    fit = shlex.quote(str(SCRIPTS[plan.family]["fit"]))
+    fit = shlex.quote(str(REPO / rs.FAMILIES[plan.family].scripts["cohort"]))
     run = shlex.quote(str(args.run_dir))
     lines = [
         "#!/bin/bash",
@@ -299,17 +290,7 @@ def driver(args, plan: rs.Plan) -> str:
         f"export PYTHONPATH={shlex.quote(str(REPO / 'src'))}",
     ]
     for stage in args.stages:
-        tag = (
-            rs.heldout_tag(
-                args.n_folds,
-                args.block_visits,
-                args.penalties,
-                args.models,
-                plan.family,
-            )
-            if stage.startswith("heldout")
-            else ""
-        )
+        tag = stage_tag(args, plan.family, stage)
         lines += [
             f'echo "$(date -Is) stage {stage}"',
             f"{python} {fit} clear-claims --run-dir {run} --stage {stage} "
@@ -336,7 +317,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.started = datetime.now(UTC).isoformat()
     plan = rs.read_plan(args.run_dir)
     rs.require_response_allowed(plan.parsed_response, args.allow_real_response)
-    other = [s for s in args.stages if s not in SCRIPTS[plan.family]]
+    other = [s for s in args.stages if s not in rs.FAMILIES[plan.family].scripts]
     if other:
         raise SystemExit(f"stages the {plan.family} series does not have: {other}")
     gpus = args.gpus or []
@@ -369,8 +350,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.gpus:
         print("\n".join(_gpu_check(args.gpus, room_needed(args), args.workers_per_gpu)))
     for stage in args.stages:
-        n = len(rs.pieces(plan, stage))
-        done = sum(rs.finished(args.run_dir, p) for p in rs.pieces(plan, stage))
+        tag = stage_tag(args, plan.family, stage)
+        planned = rs.pieces(plan, stage, tag)
+        n = len(planned)
+        done = sum(rs.finished(args.run_dir, p, tag) for p in planned)
         workers = (
             1
             if stage in SINGLE

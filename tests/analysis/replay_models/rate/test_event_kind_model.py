@@ -17,6 +17,8 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
@@ -535,7 +537,7 @@ def test_the_kind_model_with_the_well_fits_and_reads_each_wells_level() -> None:
     )
     (record,) = fit.records
     assert record.likelihood == "bernoulli" and not record.left_out
-    assert set(vr.WELL_COLUMNS.values()) <= set(record.coef_names)
+    assert set(sf.WELL_COLUMNS.values()) <= set(record.coef_names)
     assert np.isfinite(np.sqrt(np.diag(np.asarray(record.vcov)))).all()
     for w, estimand in vst.WELL_LEVEL_ESTIMANDS.items():
         (level,) = unit_estimands(fit, estimand, scale="per_raw_unit").itertuples()
@@ -791,7 +793,7 @@ def centering_identities(fit, cohort) -> dict[str, tuple[float, float, float]]:
         return _on_fit(design, C, record) @ beta
 
     def arrival(t):
-        C = vr.curve_rows(design, vr.ARRIVAL_TERM)(settings.axis(t))
+        C = sr.curve_rows(design, vr.ARRIVAL_TERM, vr.probe)(settings.axis(t))
         return _on_fit(design, C, record) @ beta
 
     applies = vr.APPLIES[vr.SINCE_RULE_CHANGE]

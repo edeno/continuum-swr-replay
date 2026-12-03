@@ -33,6 +33,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
 )
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_scenarios as scenarios,
@@ -773,7 +774,7 @@ def test_the_history_code_is_the_0_1_code_up_to_the_intercept() -> None:
         )
         X, offset = design.session(coded)
         beta = np.asarray(record.coef)
-        C = vr.lag_curve_rows(design)
+        C = sr.lag_curve_rows(design, vr.LAG_TERM, vr.PAST_OUTCOME_COLUMNS, vr.probe)
         out.append((C @ beta, X @ beta + offset, record))
         se = np.sqrt(np.einsum("ij,jk,ik->i", C, np.asarray(record.vcov), C))
         planted = np.r_[0.4, np.zeros(len(vr.LAGS) - 1)]

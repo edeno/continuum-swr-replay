@@ -80,10 +80,24 @@ so far are drafts, and no value from them is a reported number.
 
 The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figure 5 draws with nothing
 fitted: the observed shares by class of arm over the two clocks and over the event's length
-(`plain_shares.observed_shares`), the share on a visited other well arm by the trials since its last visit
-(`plain_shares.observed_recency_shares`) and the content-weighted rates (`rate/content_weighted_rates`, on the rate
+(`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,
+for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
+since its last visit (`plain_shares.observed_recency_shares`), the share on the previous arm against the share
+per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of an event's content with the
+previous event of its kind in the visit, less chance (`content_series_checks.successive_overlap`), and the
+content-weighted rates (`rate/content_weighted_rates`, on the rate
 series' at-risk bins, which the stage reads from the rate tables the plan records); `summarize` adds their
-summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (a draft run today).
+summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (a draft run today, made
+before the stage stored the later tables: the figures read those through `--rates-dir`, from tables the
+stage's functions make on the run's stored cohorts).
+
+The stages are the shared ones of the rate runner (`_rate_series_run.fit_piece`, `read_piece`,
+`summarize_piece`, `checks_piece`, `checks_summary_piece`); the content scripts keep only their `cohort` and
+`rates` pieces. The fitted rows are assembled in one function, `content_series.fitted_cohort` (the cohort
+rows, each kind's rows, the previous event's columns, less the events the rate design does not count). A
+stored fit carries `series_io`'s header (the family and the digest of its models); a content fit stored
+before the header (the drafts up to `real-draft4`) is refused by the reader and is read with the code that
+made it.
 
 The planned sessions are the epochs the register analyzes (read from the register, no database). The plan's
 `source` lists the analyzed epochs with no row in the event-arm table (`analyzed_epochs_without_event_arm_rows`),
@@ -94,8 +108,11 @@ The observed shares (`plain_shares`) are per event and class of arm. An event ha
 has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
 other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
 events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
-`MIN_EVENTS` events that have the class, and the summary over animals gives a class a value only where every
-animal has one. Events whose clock has no value are in no cell and are counted (`events_without_clock`).
+`MIN_EVENTS` events that have the class (1: no threshold; a setting of the summary), and the summary over
+animals is the mean over the animals that have a value, with their number (`n_animals_with_value`). The cells
+are of equal width on linear axes (`series_form.observed_cells`: 0.5 s after arrival, 0.25 s before leaving;
+5 trials since an arm's last visit; 25 ms of event length), and a line is drawn to the arrival and the leaving
+point (the lead, 2026-12-02). Events whose clock has no value are in no cell and are counted (`events_without_clock`).
 
 A run is a folder `models_content_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. A run of
 the real response is refused without `--allow-real-response`; every stage of either family refuses a run
@@ -129,8 +146,10 @@ reference; in short:
 
 - Folds: 5 folds of blocks of 5 visits within a session, over the visits that have an event of the kind; every
   event of a visit is in one fold.
-- Fit: each compared model on the training events of the unit, the curve penalties held at the full fit's
-  values (or chosen again with `--penalties reml`).
+- Fit: each compared model on the training events of the unit, the curve penalties chosen again by REML in
+  each fold (the lead's decision C13, the default from the next draft; `--penalties held` holds them at the
+  full fit's values, as the drafts up to `real-draft4` did). The fold fits do not compute the counts along
+  the curves' axes, which only the readings use.
 - Score: for a held-out event, the sum over its nine arms of the observed share times the log of the fitted
   share (the series' one-draw likelihood). An event that reads an arm level of its session or a role level of
   its day that the training fit left out is not scored, and is counted with the reason.
@@ -149,7 +168,8 @@ reference; in short:
   that is not identified, a column with too little data, no row of a reference level, a failed penalty
   search) is not scored in that fold (reason "training fit failed", the fitter's message kept); the other
   units are fitted and scored, and the refused fits are counted by model and fold (`fold_fits_refused` in the
-  stage's provenance). A piece stops when every training fit of a model is refused. A full fit still stops on
+  stage's provenance). The summary refuses when every training fit of a model was refused in an animal, kind
+  and unit (with `--allow-partial` it leaves that unit out whole and lists it, `units_left_out`). A full fit still stops on
   each refusal. With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
   whose day fit was refused chooses its penalties without that day while its partner keeps it: those gains
   are not given (reason "penalties chosen on other rows"). The summary's counts of held-out and unscored

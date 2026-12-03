@@ -26,11 +26,15 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
 
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as csc,
+)
 from continuum_swr_replay.visualization.palettes import readable_text_color
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
+    BAND_ALPHA,
     BY_ANIMAL,
     KINDS,
     MEAN_LW,
@@ -48,13 +52,13 @@ __all__ = [
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
     "draw_content_rates",
+    "draw_kinds_over_cells",
     "heldout_dir",
     "not_visited_recently",
     "read_heldout",
     "draw_recency_shares",
     "draw_stacked_rates",
     "label_points",
-    "two_line_groups",
     "draw_observed_shares",
     "events_in_fits",
     "over_animals",
@@ -246,11 +250,17 @@ def draw_observed_shares(
     axis: str,
     lines: Sequence[tuple[str, str]],
     tinted: bool = True,
+    banded: Sequence[str] = (),
+    table: str = OBSERVED_SHARES,
 ) -> tuple[float, float]:
     """One kind's observed share of an event's content on classes of arm,
     by the cells of ``axis``: for each (class, state) of ``lines``, each
-    animal's mean share thin and the mean over the animals thick, in the
-    class's tint of the kind's color and the state's style.
+    animal's mean share thin (a gap where it has none) and the mean over the
+    animals thick, in the class's tint of the kind's color and the state's
+    style; for a state of
+    ``banded``, the mean and, in place of the animals' lines, a light band
+    of the stored 95 % interval over the animals (``<column>_low`` to
+    ``_high``, where it is defined: two animals or more).
 
     Parameters
     ----------
@@ -267,6 +277,12 @@ def draw_observed_shares(
     tinted : bool, optional
         Each class in its tint (:data:`CLASS_TINTS`); else the kind's color
         (one class to an axes).
+    banded : sequence of str, optional
+        The states drawn as a mean and a band, not each animal.
+    table : str, optional
+        The shares' table (:data:`OBSERVED_SHARES` by default; one of the
+        same form in other cells, as ``observed_shares_by_second``) and its
+        summary over the animals.
 
     Raises
     ------
@@ -282,9 +298,9 @@ def draw_observed_shares(
     Notes
     -----
     The lines carry ``gid`` ``"<kind>|<class>|<state>|<animal>"`` and
-    ``"<kind>|<class>|<state>|mean"``.
+    ``"<kind>|<class>|<state>|mean"``, a band ``"<kind>|<class>|<state>|band"``.
     """
-    animals, summary = tables[OBSERVED_SHARES], tables[over_animals(OBSERVED_SHARES)]
+    animals, summary = tables[table], tables[over_animals(table)]
     spans = []
     for klass, state in lines:
         column = f"share_{klass}"
@@ -297,8 +313,20 @@ def draw_observed_shares(
         spans.append(_span(over))
         color = tint(KINDS[kind], CLASS_TINTS[klass] if tinted else 1.0)
         style = STATE_STYLES[state]
+        if state in banded:
+            low = over[f"{column}_low"].to_numpy(dtype=float)
+            high = over[f"{column}_high"].to_numpy(dtype=float)
+            ax.fill_between(
+                over["point"], low, high, where=np.isfinite(low) & np.isfinite(high),
+                color=color, alpha=BAND_ALPHA, lw=0, gid=f"{kind}|{klass}|{state}|band",
+            )  # fmt: skip
+            drawn = drawn.iloc[:0]
         for animal, rows in drawn.groupby("animal"):
-            rows = rows.sort_values("point")
+            # on the drawn cells: a cell where the animal has no share is a
+            # gap in its line, not joined over
+            rows = over[["cell", "point"]].merge(
+                rows[["cell", column]], on="cell", how="left"
+            )
             ax.plot(
                 rows["point"], rows[column], ls=style, color=color, lw=ANIMAL_LW,
                 alpha=ANIMAL_ALPHA, gid=f"{kind}|{klass}|{state}|{animal}",
@@ -388,19 +416,6 @@ def draw_content_rates(
     return min(s[0] for s in spans), max(s[1] for s in spans)
 
 
-#: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
-#: on two lines, unrotated.
-GROUP_LABELS = ("No\nSWR", "SWR", "SWR ÷\nNo SWR")
-
-
-def two_line_groups(ax: Axes) -> None:
-    """The group labels of a ``draw_values`` panel unrotated, on two lines
-    (:data:`GROUP_LABELS`), so that they cost less height."""
-    ax.set_xticks(
-        ax.get_xticks(), GROUP_LABELS, rotation=0, ha="center", fontsize=SMALL_SIZE
-    )
-
-
 def draw_recency_shares(
     ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str
 ) -> tuple[float, float]:
@@ -487,16 +502,64 @@ def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
 
 #: The group comparison of the three overlapping terms (the recency curve,
 #: the uncertainty slope and the patch switch together; decision C12): its
-#: label, and the part of its name it is found by (``joint`` against it
-#: without the three), when the summary has it.
-NOT_VISITED_RECENTLY = ("Arms not visited recently", "not visited recently")
+#: label and its comparison (``content_series_comparison``).
+NOT_VISITED_RECENTLY = ("Arms not visited recently", csc.NOT_VISITED_RECENTLY)
 
 
 def not_visited_recently(summary: pd.DataFrame) -> str | None:
-    """The comparison of :data:`NOT_VISITED_RECENTLY` in ``summary``, or None
-    when the summary has none (the draft run)."""
-    part = NOT_VISITED_RECENTLY[1]
-    found = sorted(
-        c for c in summary["comparison"].unique() if part in c and c.startswith("joint")
-    )
-    return found[0] if found else None
+    """The comparison of :data:`NOT_VISITED_RECENTLY` when ``summary`` has
+    it, else None (a run made before the group was stored)."""
+    name = NOT_VISITED_RECENTLY[1]
+    return name if (summary["comparison"] == name).any() else None
+
+
+def draw_kinds_over_cells(
+    ax: Axes,
+    animals: pd.DataFrame,
+    summary: pd.DataFrame,
+    value: str,
+    mean: str,
+    name: str,
+) -> None:
+    """Each kind's stored value by cell, the two kinds overlaid in their
+    colors: a thin line per animal over the drawn cells (a gap where it has
+    no value) and the mean over the animals thick, at the cells with a
+    finite point and mean (the open cell is not drawn).
+
+    Parameters
+    ----------
+    ax : Axes
+    animals, summary : pd.DataFrame
+        A table of one row per animal, kind and cell (``value``), and its
+        summary over the animals (``mean``), both with ``kind``, ``cell``
+        and ``point``.
+    value, mean : str
+    name : str
+        The table's name, for errors.
+
+    Raises
+    ------
+    ValueError
+        If a kind has no cell with a mean.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<animal>"`` and ``"<kind>|mean"``.
+    """
+    for kind, color in KINDS.items():
+        over = summary[
+            (summary["kind"] == kind)
+            & np.isfinite(summary["point"].to_numpy(dtype=float))
+            & np.isfinite(summary[mean].to_numpy(dtype=float))
+        ].sort_values("point")
+        if over.empty:
+            raise ValueError(f"No cell of {name} has a mean ({kind}).")
+        for animal, rows in animals[animals["kind"] == kind].groupby("animal"):
+            rows = over[["cell", "point"]].merge(
+                rows[["cell", value]], on="cell", how="left"
+            )
+            ax.plot(
+                rows["point"], rows[value], color=color, lw=ANIMAL_LW,
+                alpha=ANIMAL_ALPHA, gid=f"{kind}|{animal}",
+            )  # fmt: skip
+        ax.plot(over["point"], over[mean], color=color, lw=MEAN_LW, gid=f"{kind}|mean")

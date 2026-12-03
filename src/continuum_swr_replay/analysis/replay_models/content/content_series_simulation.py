@@ -315,11 +315,9 @@ EFFECTS: dict[str, float | dict[str, float] | Callable[[np.ndarray], np.ndarray]
     cs.UNCERTAINTY_VISITED_KEY: UNCERTAINTY_VISITED_SIZE,
 }
 
-#: Each count curve: its key, count column, where it applies.
-_COUNTS = {
-    cs.PATCH_SWITCH_KEY: (cs.SINCE_PATCH_SWITCH, cs.PATCH_SWITCH_APPLIES),
-    cs.RULE_CHANGE_KEY: (cs.SINCE_RULE_CHANGE, cs.RULE_CHANGE_APPLIES),
-}
+#: Each count curve: its key -> its count column and where it applies
+#: (``content_series.COUNT_CURVES``).
+_COUNTS = {key: (count, applies) for key, count, applies in cs.COUNT_CURVES}
 #: The slopes: their key -> the source column, the design column (the key of
 #: ``AnimalContext.slope_sd``) and the rows the deviation is over.
 _SLOPES = {

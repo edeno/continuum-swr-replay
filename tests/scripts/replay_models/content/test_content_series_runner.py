@@ -13,6 +13,9 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as cs_comparison,
+)
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders import epoch_register
@@ -196,8 +199,12 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     assert [p.name for p in rs.pieces(plan, "rates")] == [
         f"{a}__{k}" for a in ("chimi", "j16") for k in ("swr", "no_swr")
     ]
-    # the held-out scores: one piece per animal, kind and unit of the fit
-    assert len(rs.pieces(plan, "heldout")) == 2 * 2 * 2
+    # the held-out stage with the default models: a full-data fit piece per
+    # animal, kind and compared model the plan does not hold, then the scores
+    # of each animal, kind, unit and fold
+    planned = {"C1", "C1:len"}
+    n_full = sum(m.name not in planned for m in cs_comparison.compared_models())
+    assert len(rs.pieces(plan, "heldout")) == 2 * 2 * n_full + 2 * 2 * 2 * 5
     with pytest.raises(SystemExit, match="models not in the content"):
         _plan(tmp_path, models=("B0",))
 
@@ -238,9 +245,13 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     assert other["reference_log_duration"] == stored["reference_log_duration"]
     # the day fits are of one day each (that they hold the animal fit's curve
     # penalties: test_a_tiny_run_goes_from_the_fits_to_the_checks_summary)
-    day = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "day"))
+    day = rs.FAMILIES["content"].load_fit(
+        rs.fit_path(run_dir, "chimi", "no_swr", "C1", "day")
+    )
     assert [r.fit_by for r in day.records] == ["day", "day"]
-    animal = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C1", "animal"))
+    animal = rs.FAMILIES["content"].load_fit(
+        rs.fit_path(run_dir, "chimi", "no_swr", "C1", "animal")
+    )
     assert any(n.startswith("role[current]@") for n in animal.records[0].coef_names)
     values = pd.read_parquet(
         run_dir / "readings" / "chimi__no_swr__C1__animal" / "values.parquet"
@@ -418,16 +429,20 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
     run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
     _run(run_dir, fit_script, "cohort", "fit")
     # each day fit holds every curve penalty its animal's fit chose
-    (animal,) = pd.read_pickle(
-        rs.fit_path(run_dir, "chimi", "no_swr", "C6", "animal")
-    ).records
+    (animal,) = (
+        rs.FAMILIES["content"]
+        .load_fit(rs.fit_path(run_dir, "chimi", "no_swr", "C6", "animal"))
+        .records
+    )
     chosen = {
         term: animal.penalty(term).log_penalty
         for term in animal.log_penalty
         if animal.penalty(term).set == PenaltySet.REML
     }
     assert chosen  # C6's curves
-    days = pd.read_pickle(rs.fit_path(run_dir, "chimi", "no_swr", "C6", "day"))
+    days = rs.FAMILIES["content"].load_fit(
+        rs.fit_path(run_dir, "chimi", "no_swr", "C6", "day")
+    )
     assert len(days.records) == 2
     for record in days.records:
         for term, value in chosen.items():
@@ -436,7 +451,7 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
             assert entry.log_penalty == value
     _run(run_dir, assess_script, "checks", "checks_summary")
     piece = run_dir / "checks" / "chimi__no_swr__C6__animal"
-    for name in assess_script.TABLES:
+    for name in rs.FAMILIES["content"].check_tables():
         table = pd.read_parquet(piece / f"{name}.parquet")
         assert set(table["run_id"]) == {"t"}
         assert (piece / f"{name}.provenance.json").exists()
@@ -458,6 +473,7 @@ def test_a_tiny_run_goes_from_the_plan_to_the_held_out_summary(simulated, tmp_pa
     and the gains under the run folder, by settings."""
     run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C0", "C1"))
     _run(run_dir, fit_script, "cohort", "fit")
+    # the default penalties ("reml")
     common = ["--run-dir", str(run_dir), "--models", "C0", "C1", "--block-visits", "2"]
     assess_script.main(["heldout", *common])
     assess_script.main(["heldout_summary", *common])
@@ -465,9 +481,11 @@ def test_a_tiny_run_goes_from_the_plan_to_the_held_out_summary(simulated, tmp_pa
     tagged = [name for name in manifest if name.startswith("heldout") and "__" in name]
     assert len(tagged) == 2
     assert all(manifest[n]["ok"] == manifest[n]["planned"] for n in tagged)
-    assert manifest[tagged[0]]["planned"] + manifest[tagged[1]]["planned"] == 4 + 1
+    # both models planned: no full-fit piece; two animals, two units, five
+    # folds, and the summary
+    assert manifest[tagged[0]]["planned"] + manifest[tagged[1]]["planned"] == 20 + 1
     (folder,) = (run_dir / "heldout").iterdir()
-    assert folder.name == rs.heldout_tag(5, 2, "held", ["C0", "C1"], "content")
+    assert folder.name == rs.heldout_tag(5, 2, "reml", ["C0", "C1"], "content")
     scores = pd.read_parquet(folder / "summary" / "scores.parquet")
     assert set(scores["fit_by"]) == {"animal", "day"}
     assert (

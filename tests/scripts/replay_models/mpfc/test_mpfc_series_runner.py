@@ -596,11 +596,16 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
         parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
         assert (parsed.stage, parsed.device, parsed.gpu) == ("heldout", "gpu", card)
         assert rs.heldout_settings(parsed, "mpfc")[2] == tag
-    # without --penalties the launcher passes the shared default, held
-    held = launch.worker_commands(
+    # without --penalties the launcher passes none, and the stage takes the
+    # series' default (each fold's penalties chosen again)
+    plain = launch.worker_commands(
         launch.parser().parse_args([*argv, *HELDOUT]), "heldout", tag
     )
-    assert "--penalties held" in held[0]
+    assert "--penalties" not in plain[0]
+    words = shlex.split(plain[0].split(" > ")[0])
+    script = next(i for i, w in enumerate(words) if w.endswith(".py"))
+    parsed = assess_script.stage_parser().parse_args(words[script + 1 :])
+    assert parsed.penalties == cmp.HELDOUT.penalties == "reml"
 
 
 def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):

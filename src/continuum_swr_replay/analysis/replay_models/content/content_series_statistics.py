@@ -358,47 +358,13 @@ def _with_counts(
 
 
 def _probe(design: Design, n: int) -> pd.DataFrame:
-    """``n`` rows at which every column the design reads is 0, the arm 0 and
-    the role the reference (another leaf arm)."""
-    frame = pd.DataFrame(0.0, index=np.arange(n), columns=list(design.columns))
+    """The content family's probe rows (``series_readings.curve_rows``):
+    every column the design reads 0, the arm 0 and the role the reference
+    (another leaf arm)."""
+    frame = sr.probe_frame(design, n)
     if cs.ROLE in frame:
         frame[cs.ROLE] = cs.REFERENCE_ROLE
     return frame
-
-
-def _term_rows(design: Design, term: str, frame: pd.DataFrame) -> np.ndarray:
-    """The rows of the coefficient vector that give the term ``term`` at the
-    probe rows ``frame``, shape ``(n, n_coef)``, zero outside its columns."""
-    columns = design.by_name[term].columns
-    out = np.zeros((len(frame), len(design.coef_names)))
-    out[:, columns] = design.build(frame).X[:, columns]
-    return out
-
-
-def curve_rows(design: Design, term: str) -> Callable[[np.ndarray], np.ndarray]:
-    """A smooth's map from its variable (on its own axis) to the rows of the
-    coefficient vector that give the curve there, its ``by`` set to the
-    level it is fitted for (``visit_rate.curve_rows`` on the series' probe
-    rows)."""
-    designed = design.by_name[term]
-    if designed.kind != "smooth":
-        raise ValueError(f"{term!r} is not a smooth term of the design")
-
-    def rows(x: np.ndarray) -> np.ndarray:
-        x = np.asarray(x, dtype=float)
-        frame = _probe(design, x.size)
-        frame[designed.covariate] = x
-        if designed.level is not None:
-            frame[designed.level[0]] = designed.level[1]
-        return _term_rows(design, term, frame)
-
-    return rows
-
-
-def _curve_name(key: str) -> str:
-    """The design name of the one curve a term of the series builds."""
-    (name,) = sf.curve_terms(cs.TERMS[key].build(sf.VisitRateSettings()))
-    return name
 
 
 def _curve_table(
@@ -422,7 +388,7 @@ def _curve_table(
     rows : callable or np.ndarray
         The rows of the coefficient vector at the points, from a unit's
         design; or the points on the curve's own axis, shape (n_points,),
-        read by :func:`curve_rows`.
+        read by ``series_readings.curve_rows``.
     grid : np.ndarray, shape (n_points,)
         The points, as the table names them (the column ``point``).
     point : str
@@ -435,13 +401,13 @@ def _curve_table(
     """
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {key}")
-    term = _curve_name(key)
+    term = sr.curve_name(cs.TERMS, key)
     read = rows
     if not callable(rows):
         at = np.asarray(rows, dtype=float)
 
         def read(design: Design) -> np.ndarray:
-            return curve_rows(design, term)(at)
+            return sr.curve_rows(design, term, _probe)(at)
 
     table = sr.unit_curve_rows(fit, read, grid, point, seed, (term,), key)
     table = _with_counts(table, fit, counts, point)
@@ -486,7 +452,7 @@ def reward_effect_rows(
     current arm's share with ``rew`` 1 against ``rew`` 0 at that time (the
     other terms equal), shape ``(n_points, n_coef)``."""
     level = coefficient_contrast(design.coef_names, (cs.REW_X_CUR,))
-    curve = curve_rows(design, _curve_name(cs.REWARD_EFFECT_KEY))
+    curve = sr.curve_rows(design, sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY), _probe)
     return level[None, :] + curve(settings.axis(np.asarray(grid_s, dtype=float)))
 
 
@@ -516,7 +482,7 @@ def reward_effect_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame
     """
     if not _has(fit, cs.REWARD_EFFECT_KEY):
         raise ValueError(f"model {fit.model} has no {cs.REWARD_EFFECT_KEY}")
-    term = _curve_name(cs.REWARD_EFFECT_KEY)
+    term = sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY)
     grid = sf.clock_grid(cs.ARRIVAL, fit.settings)
     table = sr.unit_curve_rows(
         fit,
@@ -601,42 +567,28 @@ def _event_time_estimands(
         raise ValueError(
             f"{REWARD_AT_EVENT_TIMES} needs the cohort rows the fit was made from"
         )
-    term = _curve_name(cs.REWARD_EFFECT_KEY)
-    rows = []
-    for record in fit.records:
-        design = fit.design_of(record)
-        estimate = variance = np.nan
-        if design is None or not record.kept:
-            why = sf.fit_not_kept(record)
-        elif term not in design.by_name:
-            why = sf.term_left_out(record, cs.REWARD_EFFECT_KEY, term)
-        else:
-            t = _unit_event_times(fit, record, cohort)
-            estimate, variance, why = sr.event_averaged_value(
-                record,
-                design,
-                coefficient_contrast(design.coef_names, (cs.REW_X_CUR,)),
-                curve_rows(design, term)(fit.settings.axis(t)),
-                np.ones(t.size),
-            )
-            if not why and not np.isfinite(estimate):
-                why = sf.no_value(sf.VALUE_NOT_FINITE)
-        rows.append(
-            {
-                **sf.unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": sr.settings_id(fit.settings),
-                "estimand_id": REWARD_AT_EVENT_TIMES,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-                "copies_left_out": 0,
-            }
-        )
-    return pd.DataFrame(rows)
+    return sr.event_time_estimands(
+        fit,
+        scale,
+        level=cs.REW_X_CUR,
+        key=cs.REWARD_EFFECT_KEY,
+        term=sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY),
+        events=lambda record: _event_times_on_axis(fit, record, cohort),
+        probe=_probe,
+        factor=lambda design, record: 1.0,
+        extra={"copies_left_out": 0},
+    )
+
+
+def _event_times_on_axis(
+    fit: cs.ContentSeriesFit,
+    record: FitRecord,
+    cohort: Mapping[SessionKey, pd.DataFrame],
+) -> tuple[np.ndarray, np.ndarray]:
+    """The unit's events' times since arrival on the clock's log axis
+    (:func:`_unit_event_times`), each event once (weight 1)."""
+    t = _unit_event_times(fit, record, cohort)
+    return fit.settings.axis(t), np.ones(t.size)
 
 
 def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
@@ -649,48 +601,38 @@ def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     )
 
 
-def lag_curve_rows(design: Design) -> np.ndarray:
-    """The rows of the coefficient vector that give the arm's reward-history
-    curve ``f(log k)`` at each lag ``k`` of ``series_form.LAGS``. The probe
-    sets ``R_arm`` at ``k`` to 1, so the row reads ``f(log k)`` itself: with
-    the coding +1/2 a reward, -1/2 an omission, that is the full step from
-    an omission to a reward ``k`` visits back (the log odds ratio of the
-    arm's share), twice the step from a visit that does not exist (0) to a
-    reward."""
-    term = _curve_name(cs.HISTORY_KEY)
-    frame = _probe(design, len(sf.LAGS))
-    frame[list(cs.ARM_REWARD_LAGS)] = np.eye(len(sf.LAGS))
-    return _term_rows(design, term, frame)
-
-
 def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
-    """The arm's reward-history curve over lags 1 to 10 in each unit
-    (:func:`lag_curve_rows`), the point column ``lag``."""
+    """The arm's reward-history curve ``f(log k)`` over lags 1 to 10 in each
+    unit, the point column ``lag``. The probe sets ``R_arm`` at ``k`` to 1
+    (``series_readings.lag_curve_rows``), so the row reads ``f(log k)``
+    itself: with the coding +1/2 a reward, -1/2 an omission, that is the
+    full step from an omission to a reward ``k`` visits back (the log odds
+    ratio of the arm's share), twice the step from a visit that does not
+    exist (0) to a reward."""
+    term = sr.curve_name(cs.TERMS, cs.HISTORY_KEY)
     return _curve_table(
-        fit, cs.HISTORY_KEY, lag_curve_rows, np.asarray(sf.LAGS), "lag", "lag", seed
+        fit,
+        cs.HISTORY_KEY,
+        lambda design: sr.lag_curve_rows(design, term, cs.ARM_REWARD_LAGS, _probe),
+        np.asarray(sf.LAGS),
+        "lag",
+        "lag",
+        seed,
     )
 
 
-def familiarity_curve_rows(design: Design) -> np.ndarray:
-    """The rows of the coefficient vector that give the familiarity curve
-    ``g(log k)`` at each lag ``k`` of ``series_form.LAGS``: the probe sets
-    ``V_arm`` at ``k`` to 1, so the row reads ``g(log k)``, the log odds
-    ratio of another leaf arm's share when its visit ``k`` back exists
-    against when it does not (the other visits held)."""
-    term = _curve_name(cs.FAMILIARITY_KEY)
-    frame = _probe(design, len(sf.LAGS))
-    frame[list(cs.ARM_VISIT_LAGS)] = np.eye(len(sf.LAGS))
-    return _term_rows(design, term, frame)
-
-
 def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
-    """The familiarity curve over lags 1 to 10 in each unit
-    (:func:`familiarity_curve_rows`), the point column ``lag``, with the
-    other-leaf rows and events that have a visit ``k`` back."""
+    """The familiarity curve ``g(log k)`` over lags 1 to 10 in each unit, the
+    point column ``lag``, with the other-leaf rows and events that have a
+    visit ``k`` back: the probe sets ``V_arm`` at ``k`` to 1
+    (``series_readings.lag_curve_rows``), so the row reads ``g(log k)``, the
+    log odds ratio of another leaf arm's share when its visit ``k`` back
+    exists against when it does not (the other visits held)."""
+    term = sr.curve_name(cs.TERMS, cs.FAMILIARITY_KEY)
     return _curve_table(
         fit,
         cs.FAMILIARITY_KEY,
-        familiarity_curve_rows,
+        lambda design: sr.lag_curve_rows(design, term, cs.ARM_VISIT_LAGS, _probe),
         np.asarray(sf.LAGS),
         "lag",
         "familiarity_lag",
@@ -735,12 +677,12 @@ def count_effect_curves(
     key, applies = _COUNT_CURVES[count]
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {key}")
-    term = _curve_name(key)
+    term = sr.curve_name(cs.TERMS, key)
     grid = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
 
     def rows(design: Design) -> np.ndarray:
         level = coefficient_contrast(design.coef_names, (applies,))
-        return level[None, :] + curve_rows(design, term)(np.log1p(grid))
+        return level[None, :] + sr.curve_rows(design, term, _probe)(np.log1p(grid))
 
     table = sr.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
     return _with_counts(table, fit, count, count)

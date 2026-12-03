@@ -29,6 +29,9 @@ from tests.scripts.replay_models.rate.conftest import (
     write_register,
 )
 
+#: The fit stage's options: the records' collinearity measured.
+MEASURE = argparse.Namespace(collinearity="measure")
+
 
 def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
     run_dir = _plan(tmp_path)
@@ -43,12 +46,9 @@ def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
     # stored cohort rows, at the same settings
     for kind in ("swr", "kind"):
         cohort = pd.read_pickle(rs.cohort_path(run_dir, "j16", kind))["cohort"]
-        animal = fit_script.fit_one(
-            cohort, kind, "B2", plan.visit_settings("animal"), {}, None
-        )
-        day = fit_script.fit_one(
-            cohort, kind, "B2", plan.visit_settings("day"), {}, animal
-        )
+        piece = rs.Piece("fit", "j16", kind, "B2")
+        animal = rs.rate_fit(cohort, piece, plan.visit_settings("animal"), {}, None)
+        day = rs.rate_fit(cohort, piece, plan.visit_settings("day"), {}, animal)
         for fit_by, fit in (("animal", animal), ("day", day)):
             piece = rs.Piece("read", "j16", kind, "B2", fit_by)
             tables = read_script.reading_tables(fit, plan.seed, cohort)
@@ -91,12 +91,16 @@ def test_a_worker_keeps_one_design_cache_for_the_animal_it_fits(
     The fits are those of the plain cohort (the chain test above)."""
     run_dir = _plan(tmp_path)
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
-    swr = fit_script.prepared_cohort(run_dir, "chimi", "swr")
-    no_swr = fit_script.prepared_cohort(run_dir, "chimi", "no_swr")
+
+    def prepared(animal, kind):
+        return rs.design_cohort(animal, rs.read_cohort(run_dir, animal, kind)["cohort"])
+
+    swr = prepared("chimi", "swr")
+    no_swr = prepared("chimi", "no_swr")
     assert isinstance(swr, vr.PreparedCohort) and swr.cache is no_swr.cache
     stored = pd.read_pickle(rs.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
     assert list(no_swr) == list(stored)
-    assert fit_script.prepared_cohort(run_dir, "j16", "swr").cache is not swr.cache
+    assert prepared("j16", "swr").cache is not swr.cache
 
 
 def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp_path):
@@ -107,7 +111,7 @@ def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp
     )
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
     counts = rs.run_stage(
-        run_dir, "fit", lambda plan, piece: fit_script.fit_piece(plan, piece, run_dir)
+        run_dir, "fit", lambda plan, piece: rs.fit_piece(plan, piece, run_dir, MEASURE)
     )
     assert counts == {"ok": 2, "failed": 2, "skipped": 0, "held": 0}
     status = _status(run_dir, "fit")
@@ -116,7 +120,7 @@ def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp
     assert all(s["error"] and s["traceback"] for s in failed.values())
     before = rs.fit_path(run_dir, "chimi", "swr", "B0", "animal").stat().st_mtime_ns
     again = rs.run_stage(
-        run_dir, "fit", lambda plan, piece: fit_script.fit_piece(plan, piece, run_dir)
+        run_dir, "fit", lambda plan, piece: rs.fit_piece(plan, piece, run_dir, MEASURE)
     )
     assert again == {"ok": 0, "failed": 2, "skipped": 2, "held": 0}
     assert (
@@ -131,7 +135,7 @@ def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp
         return rs.run_stage(
             run_dir,
             "fit",
-            lambda plan, piece: fit_script.fit_piece(plan, piece, run_dir),
+            lambda plan, piece: rs.fit_piece(plan, piece, run_dir, MEASURE),
             only=["chimi__swr__B0"],
             overwrite=True,
             overwrite_before=launch_time,
@@ -185,6 +189,41 @@ def test_a_plan_leaves_out_a_session_the_epoch_register_does_not_analyze(
         "planned": 3,
         "not_analyzed": {"FIRST_EXPOSURE": 1},
     }
+
+
+def test_a_plan_reports_the_analyzed_epochs_absent_from_the_tables(
+    simulated, tmp_path, monkeypatch, capsys
+):
+    """An epoch the register analyzes with no row of the stop table is listed
+    in the plan's source (as the content plan lists those absent from its
+    table) and printed; the planned sessions are the tables' analyzed ones,
+    as before."""
+    absent = ("peanut", "20200101", "02_r1")
+    register = write_register(tmp_path / "register.csv")
+    with register.open("a") as handle:
+        handle.write(f"{absent[0]}{absent[1]}_.nwb,{absent[2]},analyzed,,,False\n")
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", register)
+    assert rs.analyzed_without_rows(simulated.stops) == {
+        "sessions": ["/".join(absent)],
+        "n": 1,
+    }
+    # the tables as load_tables gives them: with the register's gap
+    tables = rs.Tables(
+        **{
+            **simulated.__dict__,
+            "source": {rs.WITHOUT_STOP_ROWS: rs.analyzed_without_rows(simulated.stops)},
+        }
+    )
+    monkeypatch.setattr(rs, "load_tables", lambda: tables)
+    plan = rs.read_plan(_plan(tmp_path))
+    assert plan.source[rs.WITHOUT_STOP_ROWS] == {"sessions": ["/".join(absent)], "n": 1}
+    assert plan.sessions == {
+        "chimi": [list(KEYS[0]), list(KEYS[1])],
+        "j16": [list(KEYS[2]), list(KEYS[3])],
+    }
+    out = capsys.readouterr().out
+    assert f"{rs.WITHOUT_STOP_ROWS}: 1 epochs the register analyzes" in out
+    assert "/".join(absent) in out
 
 
 def test_the_real_response_needs_the_second_flag(simulated, tmp_path):
@@ -446,6 +485,39 @@ def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(
     )
 
 
+def test_the_launcher_passes_a_held_out_setting_only_when_given(simulated, tmp_path):
+    """A held-out worker gets --n-folds, --block-visits, --penalties and
+    --models only when given to the launcher (else the stage script's default
+    holds), and the launcher's settings tag is the one the worker computes
+    from the options it gets."""
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
+
+    def worker(*given):
+        args = launch.parser().parse_args(
+            ["--run-dir", str(run_dir), "--stages", "heldout", *given]
+        )
+        args.started = "2026-01-01T00:00:00+00:00"
+        tag = launch.stage_tag(args, "rate", "heldout")
+        command = launch.worker_commands(args, "heldout", tag)[0]
+        words = command.split(" > ")[0].split()
+        parser = rs.command_parser("t", assess.STAGES)
+        parsed = parser.parse_args(words[words.index("heldout") :])
+        return command, tag, rs.heldout_settings(parsed, "rate")[2]
+
+    command, tag, computed = worker()
+    assert not {"--n-folds", "--block-visits", "--penalties", "--models"} & set(
+        command.split()
+    )
+    # the default penalties: chosen again in each fold (the lead's C13)
+    assert tag == computed == rs.heldout_tag(5, 5, "reml", None)
+    command, tag, computed = worker(
+        "--penalties", "held", "--block-visits", "none", "--models", "B0", "B1"
+    )
+    assert "--penalties held" in command and "--block-visits none" in command
+    assert "--n-folds" not in command
+    assert tag == computed == rs.heldout_tag(5, None, "held", ["B0", "B1"])
+
+
 def _launch(run_dir, *extra):
     return [
         "--run-dir",
@@ -551,8 +623,8 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
         root = tmp_path / choice
         run_dir = _plan(root, "--kinds", "swr", "--models", "B2")
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
-        fit_script._COHORT.clear()
-        fit_script._DESIGNS.clear()
+        rs._COHORT.clear()
+        rs._DESIGNS.clear()
         fit_script.main(["fit", "--run-dir", str(run_dir), "--collinearity", choice])
         status = _status(run_dir, "fit")
         assert all(s["options"] == {"collinearity": choice} for s in status.values())

@@ -96,7 +96,13 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-from ..series_form import N_QUANTILE_CELLS, category_cells, grid_cells
+from ..series_form import (
+    N_QUANTILE_CELLS,
+    WELLS,
+    category_cells,
+    grid_cells,
+    quantile_cells,
+)
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -348,19 +354,12 @@ def _states(rows: pd.DataFrame) -> np.ndarray:
 
 
 def _quantile_cells(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, list]:
+    """``series_form.quantile_cells`` of a visit covariate: the edges from
+    its values over the visits (each visit once), a cell for a missing
+    value."""
     x = rows[column].to_numpy(dtype=float)
     visits = rows.drop_duplicates(["session_date", "epoch", vr.UNIT])[column]
-    visits = visits.dropna().to_numpy(dtype=float)
-    missing = ~np.isfinite(x)
-    if not visits.size:
-        return np.where(missing, 0, -1), [("missing", np.nan, np.nan, np.nan)]
-    edges = np.unique(np.quantile(visits, np.linspace(0, 1, N_QUANTILE_CELLS + 1)))
-    if edges.size < 2:
-        edges = np.array([edges[0], edges[0]])
-    points = (edges[:-1] + edges[1:]) / 2
-    filled = np.where(missing, edges[0], x)
-    codes, labels = grid_cells(filled, edges, points, {"missing": missing})
-    return codes, labels
+    return quantile_cells(x, visits.dropna().to_numpy(dtype=float), ~np.isfinite(x))
 
 
 def _last_lag(rows: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
@@ -445,7 +444,7 @@ def residual_axes(
             ResidualAxis(
                 vr.WELL,
                 vr.WELL_KEY in terms,
-                *category_cells(rows[vr.WELL].to_numpy(), vr.WELLS),
+                *category_cells(rows[vr.WELL].to_numpy(), WELLS),
             )
         )
     lag_term = vr.REWARD_HISTORY_KEY in terms

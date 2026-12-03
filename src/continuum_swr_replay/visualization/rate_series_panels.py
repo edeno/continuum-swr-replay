@@ -54,11 +54,6 @@ from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENC
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
 )
-from continuum_swr_replay.analysis.replay_models.series_form import (
-    ARRIVAL,
-    LEAVING,
-    OBSERVED_CELLS,
-)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
@@ -102,6 +97,7 @@ __all__ = [
     "letter_panels",
     "linear_axis",
     "summaries_record",
+    "two_line_groups",
     "visit_time_axis",
     "mark_off_axis",
     "mark_support",
@@ -152,6 +148,10 @@ ROW_GAP = 0.75
 TOP = 0.58
 BOTTOM = 0.5
 LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
+#: The gap between the cells of one lettered panel (a share of a cell's
+#: width; :func:`grid_figure`'s ``joined``): they sit close, sharing a y
+#: axis, so that the gap between panels reads as larger.
+JOINED_GAP = 0.12
 
 #: The marks of a curve, as ``heldout_gain_panels.draw_cumulative_by_animal``
 #: draws an animal's line and the mean (Figure 3g), and the band's alpha, as
@@ -772,15 +772,17 @@ def mark_off_axis(ax: Axes) -> list[Line2D]:
     return marks
 
 
-#: The two visit clocks' axes: name -> (the clock's observed range's end (s),
-#: the label, the tick step (s)). Linear, from the arrival, or counting down
-#: to the final poke-out (the lead, 2026-12-02: a log time axis is not
-#: intuitive for readers); the range is the observed cells'
-#: (``series_form.OBSERVED_CELLS``), for the observed panels and the model
-#: curves alike.
+#: The two visit clocks' axes: name -> (the axis' end (s), the label, the
+#: tick step (s)). Linear, from the arrival, or counting down to the final
+#: poke-out (the lead, 2026-12-02: a log time axis is not intuitive for
+#: readers), for the observed panels and the model curves alike: 0 to 8 s
+#: after arrival (past 8 s an animal has a few SWR events per cell or none;
+#: the observed cells, ``series_form.OBSERVED_CELLS``, run to 10 s) and 3 s
+#: to 0 before leaving (the model's leaving curve ends near 2.8 s; the
+#: observed cells run to 5 s).
 VISIT_AXES: dict[str, tuple[float, str, float]] = {
-    "arrival": (OBSERVED_CELLS[ARRIVAL][0], "Time since arrival (s)", 2.0),
-    "leaving": (OBSERVED_CELLS[LEAVING][0], "Time until leaving (s)", 1.0),
+    "arrival": (8.0, "Time since arrival (s)", 2.0),
+    "leaving": (3.0, "Time until leaving (s)", 1.0),
 }
 
 
@@ -799,6 +801,19 @@ def summaries_record(folder: Path, names: Sequence[str]) -> dict:
             else None,
         }
     return out
+
+
+#: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
+#: on two lines, unrotated.
+GROUP_LABELS = ("No\nSWR", "SWR", "SWR ÷\nNo SWR")
+
+
+def two_line_groups(ax: Axes) -> None:
+    """The group labels of a ``draw_values`` panel unrotated, on two lines
+    (:data:`GROUP_LABELS`), so that they cost less height."""
+    ax.set_xticks(
+        ax.get_xticks(), GROUP_LABELS, rotation=0, ha="center", fontsize=SMALL_SIZE
+    )
 
 
 def visit_time_axis(ax: Axes, axis: str) -> None:
@@ -871,6 +886,10 @@ def grid_figure(
     axes_height: float = AXES_HEIGHT,
     row_gap: float = ROW_GAP,
     column_gaps: Mapping[int, float] | None = None,
+    joined: Sequence[Sequence[str]] = (),
+    cell_widths: Mapping[int, Sequence[float]] | None = None,
+    row_gaps: Mapping[int, float] | None = None,
+    pair_gaps: Mapping[tuple[str, str], float] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -889,6 +908,19 @@ def grid_figure(
     column_gaps : mapping of int to float, optional
         A row's gap between its panels (a share of a panel's width), by the
         row's index; :data:`COLUMN_GAP` for the others.
+    joined : sequence of sequence of str, optional
+        The cells that make one lettered panel (as ``letter_panels``
+        takes them): neighbors of one group sit :data:`JOINED_GAP` apart,
+        the row's gap separating the panels.
+    cell_widths : mapping of int to sequence of float, optional
+        A row's cells' relative widths, by the row's index (1 each by
+        default); the gaps stay shares of the mean cell width.
+    row_gaps : mapping of int to float, optional
+        The gap (in) after a row, by the row's index, in place of
+        ``row_gap`` (a row whose titles rise above its axes needs more).
+    pair_gaps : mapping of (str, str) to float, optional
+        The gap between two neighboring cells, by their names (a share of a
+        cell's width), in place of the row's or the joined gap.
 
     Returns
     -------
@@ -897,7 +929,7 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    gaps = [row_gap] * (n_rows - 1)
+    gaps = [(row_gaps or {}).get(r, row_gap) for r in range(n_rows - 1)]
     height = above + TOP + n_rows * axes_height + sum(gaps) + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     # the rows and, between them, spacer rows of each gap's height
@@ -914,13 +946,42 @@ def grid_figure(
         hspace=0,
         height_ratios=ratios,
     )
+    group = {name: k for k, names in enumerate(joined) for name in names}
     axes = {}
     for r, row in enumerate(layout):
         gap = (column_gaps or {}).get(r, COLUMN_GAP)
-        cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
+        widths = list((cell_widths or {}).get(r, [1.0] * len(row)))
+        named = any(
+            (a, b) in (pair_gaps or {}) for a, b in zip(row[:-1], row[1:], strict=True)
+        )
+        if (
+            not any(panel in group for panel in row)
+            and r not in (cell_widths or {})
+            and not named
+        ):
+            cells = grid[2 * r].subgridspec(1, len(row), wspace=gap)
+            places = list(range(len(row)))
+        else:
+            # each cell a column, a spacer column between neighbors
+            spacers = [
+                (pair_gaps or {}).get(
+                    (left, right),
+                    JOINED_GAP
+                    if left in group and group[left] == group.get(right)
+                    else gap,
+                )
+                for left, right in zip(row[:-1], row[1:], strict=True)
+            ]
+            ratios = [widths[0]]
+            for spacer, width in zip(spacers, widths[1:], strict=True):
+                ratios += [spacer, width]
+            cells = grid[2 * r].subgridspec(
+                1, len(ratios), wspace=0, width_ratios=ratios
+            )
+            places = [2 * c for c in range(len(row))]
         for c, panel in enumerate(row):
             if panel is not None:
-                axes[panel] = fig.add_subplot(cells[c])
+                axes[panel] = fig.add_subplot(cells[places[c]])
     return fig, axes
 
 

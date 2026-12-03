@@ -32,6 +32,9 @@ from tests.support._content_series_tables import synthetic_sessions
 
 KEYS = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
 ANIMAL = vr.VisitRateSettings(fit_by="animal")
+#: The folds' penalties of the tests that are not about them (the default,
+#: "reml", in the test of the scored and the not-scored events).
+HELD = sc.HeldoutSettings(penalties="held")
 #: The noise of one draw per event: every event's content on one arm.
 ONE_DRAW = cn.NoiseParameters((0.0,), (50.0,), (0.0,))
 
@@ -183,7 +186,7 @@ def test_an_event_reading_a_level_the_fit_left_out_is_not_scored_and_counted():
     rows.loc[moved, cs.RESPONSE] = 1.0 - rows.loc[moved, cs.RESPONSE]
     drawn = {**drawn, key: rows}
     scores = csc.heldout_scores(
-        drawn, models=["C0", "C1"], kind="No SWR", settings=ANIMAL
+        drawn, models=["C0", "C1"], kind="No SWR", settings=ANIMAL, heldout=HELD
     )
     fold0 = scores[scores["fold"] == 0].set_index(["model", "epoch", "session_date"])
     for model in ("C0", "C1"):
@@ -231,7 +234,9 @@ def test_a_training_fold_without_content_on_arm_0_drops_only_arm_0():
     rows.loc[moved, cs.RESPONSE] = 1.0 - rows.loc[moved, cs.RESPONSE]
     assert rows.loc[training & (rows[cs.ARM] == 0), cs.RESPONSE].sum() == 0
     drawn = {**drawn, key: rows}
-    scores = csc.heldout_scores(drawn, models=["C1"], kind="No SWR", settings=ANIMAL)
+    scores = csc.heldout_scores(
+        drawn, models=["C1"], kind="No SWR", settings=ANIMAL, heldout=HELD
+    )
     fold0 = scores[scores["fold"] == 0].set_index(["model", "epoch", "session_date"])
     mine = fold0.loc[("C1", key[2], key[1])]
     left = json.loads(mine["terms_left_out"])
@@ -427,7 +432,11 @@ def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Serie
         noise=ONE_DRAW,
     )
     scores = csc.heldout_scores(
-        drawn, models=["C6", "Q-value", "Q-history"], kind="No SWR", settings=ANIMAL
+        drawn,
+        models=["C6", "Q-value", "Q-history"],
+        kind="No SWR",
+        settings=ANIMAL,
+        heldout=HELD,
     )
     gains = csc.heldout_gains(scores, [c for c in csc.COMPARISONS if c.name in _GAINS])
     assert (gains["why_no_gain"] == "").all()
@@ -610,6 +619,7 @@ def test_a_same_kind_dependence_gains_held_out_and_the_other_kind_does_not():
         models=[larger.name, *(m.name for m in drops.values())],
         kind="No SWR",
         settings=ANIMAL,
+        heldout=HELD,
     )
     comparisons = [
         c for c in csc.COMPARISONS if c.against in {m.name for m in drops.values()}

@@ -28,9 +28,9 @@ def test_a_folder_without_a_plan_names_the_familys_plan_script(tmp_path):
         rs.read_plan(tmp_path, family="rate")
 
 
-def test_a_family_with_a_heldout_stage_and_no_heldout_part_is_refused():
-    with pytest.raises(ValueError, match="heldout"):
-        dataclasses.replace(rs.FAMILIES["rate"], heldout=None)
+def test_a_family_with_a_heldout_stage_and_no_compared_models_is_refused():
+    with pytest.raises(ValueError, match="heldout stage needs compared_models"):
+        dataclasses.replace(rs.FAMILIES["rate"], heldout=None, compared_models=None)
 
 
 def test_a_family_whose_checked_models_it_does_not_have_is_refused():

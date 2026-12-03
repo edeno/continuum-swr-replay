@@ -110,7 +110,7 @@ def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
 
 def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
     """A day's rows, cells, counts and event sets."""
-    return Path(run_dir) / "cohorts" / f"{rs._safe(animal)}__{date}.pkl"
+    return Path(run_dir) / "cohorts" / f"{rs.safe(animal)}__{date}.pkl"
 
 
 #: The truth tables of a simulated day, by name: the file's suffix.
@@ -127,13 +127,13 @@ def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") ->
     return (
         Path(run_dir)
         / "truth"
-        / f"{rs._safe(animal)}__{date}{TRUTH_PARTS[part]}.parquet"
+        / f"{rs.safe(animal)}__{date}{TRUTH_PARTS[part]}.parquet"
     )
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
     """A day and model's stored fit (``mpfc_series_io.save_day_fit``)."""
-    return Path(run_dir) / "fits" / f"{rs._safe(animal)}__{date}__{rs._safe(model)}.pkl"
+    return Path(run_dir) / "fits" / f"{rs.safe(animal)}__{date}__{rs.safe(model)}.pkl"
 
 
 def provenance(plan: rs.Plan, piece: rs.Piece, output: Path, extra=None) -> None:
