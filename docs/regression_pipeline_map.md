@@ -586,6 +586,12 @@ Folds of whole trials, balanced by destination well, long stays cut into pieces.
 
 `trial_segments`, `trial_bin_share`, `task_segment_starts`, `capped_groups`, `trial_folds`, `trial_folds_and_groups`
 
+### `src/continuum_swr_replay/analysis/regression/interleaved.py`
+
+The interleaved search of mgcv's ``bam`` (``bgam.fitd`` with ``Sl.fitChol``), pooled over many responses on one design.
+
+`InterleavedControl`, `InterleavedSearch`, `working_reml`, `interleaved_search`
+
 ### `src/continuum_swr_replay/analysis/regression/likelihoods.py`
 
 Log-likelihoods of the shared fitter and their derivatives on the eta scale.
@@ -603,6 +609,12 @@ Penalized Newton fit at fixed penalty strengths, in float64.
 Rows padded to a few bucket sizes, so that a jitted kernel compiles once per bucket rather than once per session.
 
 `bucket_size`, `group_starts`, `group_sizes`, `pad_values`, `Rows`, `Groups`, `pad_rows`, `pad_groups`
+
+### `src/continuum_swr_replay/analysis/regression/per_response.py`
+
+Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.responses.select_response_penalties` with ``choice="per_response"``).
+
+`PerResponseInterleaved`, `PerResponseFit`, `select_per_response`
 
 ### `src/continuum_swr_replay/analysis/regression/pspline.py`
 
@@ -626,7 +638,7 @@ Penalty strengths by restricted maximum likelihood (REML), with exact derivative
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`KeptChunks`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`, `select_response_penalties`
+`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`, `select_response_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
@@ -874,6 +886,12 @@ The Widloski & Foster detector as its MATLAB computes it, for a sorted 1-D track
 
 `ReferenceThresholds`, `decode_windows`, `center_and_spread`, `forward_jumps`, `runs_of_kept`, `merge_runs`, `dispersion_bins`, `ReferenceDetection`, `detect`, `set_aside_pairs`, `shuffle_statistics`, `shuffle_p_values`
 
+### `scripts/checks/_mgcv_data_sets.py`
+
+The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
+
+`stop_bins`, `bins_of`, `make_data`
+
 ### `scripts/checks/_regression_reference.py`
 
 Reference cases of the shared regression fitter, and the rule that compares them.
@@ -922,6 +940,12 @@ Check that the held-out runs' stored folds are the fold rule's folds.
 
 `epoch_folds_check`, `main`
 
+### `scripts/checks/compare_interleaved_to_bam.py`
+
+Compare the interleaved search of the responses fitter with mgcv's ``bam``.
+
+`fixture_path`, `fit_interleaved`, `agreement`, `run_bam`, `main`
+
 ### `scripts/checks/compare_memoryless_to_reference.py`
 
 Run the port and the reference's own arithmetic on one input, and compare.
@@ -950,7 +974,7 @@ Compare the shared fitter without a penalty with the content fitter on real sess
 
 Compare the shared regression fitter with mgcv on small synthetic data sets.
 
-`stop_bins`, `bins_of`, `make_data`, `fit_ours`, `agreement`, `run_mgcv`, `main`
+`fit_ours`, `agreement`, `run_mgcv`, `main`
 
 ### `scripts/checks/compare_regression_to_neurospatial.py`
 
