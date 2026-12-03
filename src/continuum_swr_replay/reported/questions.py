@@ -114,7 +114,7 @@ FIGURES: dict[str, Figure] = {
     "5": Figure(
         "What SWR and no-SWR events represent at the wells, and how it follows behavior",
         "scripts/figures/generate_figure05.py",
-        "abcdefgh",
+        "abcdefghij",
     ),
     "6": Figure(
         "mPFC responses to SWR and non-SWR events",
@@ -152,9 +152,10 @@ FIGURES: dict[str, Figure] = {
     "S4": Figure(
         "The covariates of the rate models on real visits; the model's reward "
         "ratio and time course of a visit; the rate against value, uncertainty, "
-        "a rule change, a stay in a patch and the wells",
+        "a rule change, a stay in a patch and the wells; the event rasters of every "
+        "visit and of one session",
         "scripts/figures/generate_supp_figure04.py",
-        "abcdefgh",
+        "abcdefghijk",
     ),
     "S5": Figure(
         "The content models' outcome and covariates over a stretch of one session; "
