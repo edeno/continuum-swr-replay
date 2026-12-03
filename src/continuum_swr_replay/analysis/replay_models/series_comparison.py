@@ -29,7 +29,10 @@ What is shared:
   fold, with the fitter's message, :data:`TRAINING_FIT_FAILED`); all the
   models
   are trained and scored on the rows every compared model reads (the
-  others are counted);
+  others are counted); one fold at a time, :func:`heldout_fold_scores`
+  (the runner's fold pieces), with the check that some training fit of
+  each model was made over every fold's scores
+  (:func:`refuse_models_never_fitted`);
 - the gains (:func:`heldout_gains`): a session-fold has a gain when both
   models are scored there, their penalties were chosen on the same rows,
   the larger model's fit has each own term, and
@@ -60,6 +63,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import (
+    NOT_FITTED,
     PENALTY_RULES,
     UnitFitRefused,
     held_from,
@@ -101,10 +105,12 @@ __all__ = [
     "fold_rows",
     "gain_summary",
     "group_models",
+    "heldout_fold_scores",
     "heldout_gains",
     "heldout_scores",
     "left_out",
     "own_terms",
+    "refuse_models_never_fitted",
     "refused_fold_fits",
     "series_comparisons",
     "session_folds",
@@ -370,15 +376,15 @@ class HeldoutSettings:
         The visits of a block of the folds (:func:`visit_folds`):
         :data:`BLOCK_VISITS` by default; 1 gives single visits; None one
         contiguous part of each session per fold.
-    penalties : {"held", "reml"}
-        ``"held"``: each curve's penalty held at the value the full-data fit
-        of the unit's animal chose; ``"reml"``: chosen by REML in each fold,
-        started at that value.
+    penalties : {"reml", "held"}
+        ``"reml"`` (default, the lead's decision C13): chosen by REML in each
+        fold, started at the value the full-data fit of the unit's animal
+        chose; ``"held"``: each curve's penalty held at that value.
     """
 
     n_folds: int = N_FOLDS
     block_visits: int | None = BLOCK_VISITS
-    penalties: Literal["held", "reml"] = "held"
+    penalties: Literal["held", "reml"] = "reml"
 
     def __post_init__(self) -> None:
         for name in ("n_folds", "block_visits"):
@@ -874,6 +880,71 @@ def fold_rows(
     return train, held, dropped
 
 
+def _prepared(
+    cohort: Mapping[SessionKey, Any],
+    family: HeldoutFamily,
+    models: Sequence[Any],
+    kind: str,
+    settings: sf.VisitRateSettings,
+    heldout: HeldoutSettings,
+    full_fits: Mapping[str, Any] | None,
+) -> tuple[list[Model], dict, dict, Mapping[str, Any], dict[str, list[SessionKey]]]:
+    """What every fold of :func:`heldout_scores` reads: the models, each
+    session's folds and common rows, each model's full-data animal fit
+    (fitted here when ``full_fits`` is None) and each animal's sessions."""
+    specs = [family.resolve(m) for m in models]
+    folds = session_folds(cohort, heldout, family)
+    common = {
+        key: family.common(family.rows_of(key, c), specs, settings)
+        for key, c in cohort.items()
+    }
+    if full_fits is None:
+        animal_settings = replace(settings, fit_by="animal")
+        full_fits = {
+            spec.name: family.fit_full(cohort, spec, kind, animal_settings)
+            for spec in specs
+        }
+    animals: dict[str, list[SessionKey]] = {}
+    for key in cohort:
+        animals.setdefault(key[0], []).append(key)
+    return specs, folds, common, full_fits, animals
+
+
+def _animal_fold_scores(
+    cohort: Mapping[SessionKey, Any],
+    keys: Sequence[SessionKey],
+    fold: int,
+    specs: Sequence[Model],
+    kind: str,
+    settings: sf.VisitRateSettings,
+    heldout: HeldoutSettings,
+    full_fits: Mapping[str, Any],
+    family: HeldoutFamily,
+    folds: Mapping[SessionKey, np.ndarray],
+    common: Mapping[SessionKey, np.ndarray],
+) -> list[dict]:
+    """One animal's (``keys``) and one fold's score rows: each model fitted
+    on the fold's training rows and scored on its held-out rows."""
+    train, held, dropped = fold_rows(cohort, folds, common, fold, keys, family)
+    # one design cache for the fold's models, dropped with the fold
+    train = family.prepare(train)
+    out = []
+    for spec in specs:
+        fit, failed = _fold_fit_or_failed(
+            train,
+            spec,
+            kind,
+            settings,
+            heldout.penalties,
+            full_fits[spec.name],
+            family,
+        )
+        out += _scores_of_fit(
+            fit, spec, kind, settings, held, dropped, fold, heldout, family, failed
+        )
+    return out
+
+
 def heldout_scores(
     cohort: Mapping[SessionKey, Any],
     *,
@@ -885,7 +956,8 @@ def heldout_scores(
     full_fits: Mapping[str, Any] | None = None,
 ) -> pd.DataFrame:
     """The held-out log likelihood of each model in each unit, session and
-    fold (module docstring).
+    fold (module docstring): :func:`heldout_fold_scores` of every fold, each
+    animal's folds together.
 
     Parameters
     ----------
@@ -918,58 +990,126 @@ def heldout_scores(
     Raises
     ------
     ValueError
-        If every training fit of a model was refused: no unit of it was
-        fitted in any fold.
+        If every training fit of a model was refused in an animal
+        (:func:`refuse_models_never_fitted`).
     """
     heldout = heldout or HeldoutSettings()
-    specs = [family.resolve(m) for m in models]
-    folds = session_folds(cohort, heldout, family)
-    common = {
-        key: family.common(family.rows_of(key, c), specs, settings)
-        for key, c in cohort.items()
-    }
-    if full_fits is None:
-        animal_settings = replace(settings, fit_by="animal")
-        full_fits = {
-            spec.name: family.fit_full(cohort, spec, kind, animal_settings)
-            for spec in specs
-        }
-    animals: dict[str, list[SessionKey]] = {}
-    for key in cohort:
-        animals.setdefault(key[0], []).append(key)
+    specs, folds, common, full_fits, animals = _prepared(
+        cohort, family, models, kind, settings, heldout, full_fits
+    )
     out = []
-    n_fitted = dict.fromkeys((spec.name for spec in specs), 0)
-    n_refused = dict.fromkeys((spec.name for spec in specs), 0)
     for keys in animals.values():
         for k in range(heldout.n_folds):
-            train, held, dropped = fold_rows(cohort, folds, common, k, keys, family)
-            # one design cache for the fold's models, dropped with the fold
-            train = family.prepare(train)
-            for spec in specs:
-                fit, failed = _fold_fit_or_failed(
-                    train,
-                    spec,
-                    kind,
-                    settings,
-                    heldout.penalties,
-                    full_fits[spec.name],
-                    family,
-                )
-                n_refused[spec.name] += len(failed)
-                if fit is not None:
-                    n_fitted[spec.name] += sum(
-                        fit.design_of(r) is not None for r in fit.records
-                    )
-                out += _scores_of_fit(
-                    fit, spec, kind, settings, held, dropped, k, heldout, family, failed
-                )
-    every = {m: n for m, n in n_refused.items() if n and not n_fitted[m]}
-    if every:
-        raise ValueError(
-            "every training fit of a model was refused in every fold (model -> "
-            f"unit fits refused): {every}"
+            out += _animal_fold_scores(
+                cohort,
+                keys,
+                k,
+                specs,
+                kind,
+                settings,
+                heldout,
+                full_fits,
+                family,
+                folds,
+                common,
+            )
+    scores = pd.DataFrame(out)
+    refuse_models_never_fitted(scores)
+    return scores
+
+
+def heldout_fold_scores(
+    cohort: Mapping[SessionKey, Any],
+    *,
+    family: HeldoutFamily,
+    models: Sequence[Any],
+    kind: str,
+    settings: sf.VisitRateSettings,
+    heldout: HeldoutSettings,
+    full_fits: Mapping[str, Any],
+    fold: int,
+) -> pd.DataFrame:
+    """The rows of :func:`heldout_scores` of one fold (each animal's in
+    turn), made on their own: the folds of a unit are the same rows as
+    there, so the scores of every fold, in the order of the folds, are
+    :func:`heldout_scores`' of a one-animal cohort. The check that some
+    training fit of each model was made spans the folds: it is
+    :func:`refuse_models_never_fitted` on the scores of every fold.
+
+    Parameters
+    ----------
+    cohort, family, models, kind, settings, heldout
+        As :func:`heldout_scores`.
+    full_fits : mapping of str to fit
+        Each model's fit at the animal on all the rows, by model name.
+    fold : int
+        In ``range(heldout.n_folds)``.
+
+    Raises
+    ------
+    ValueError
+        If ``fold`` is not a fold of ``heldout``.
+    """
+    if not 0 <= fold < heldout.n_folds:
+        raise ValueError(f"fold must be in range({heldout.n_folds}): {fold}")
+    specs, folds, common, full_fits, animals = _prepared(
+        cohort, family, models, kind, settings, heldout, full_fits
+    )
+    out = []
+    for keys in animals.values():
+        out += _animal_fold_scores(
+            cohort,
+            keys,
+            fold,
+            specs,
+            kind,
+            settings,
+            heldout,
+            full_fits,
+            family,
+            folds,
+            common,
         )
     return pd.DataFrame(out)
+
+
+def refuse_models_never_fitted(scores: pd.DataFrame) -> None:
+    """Refuse scores in which every training fit of a model was refused in
+    an animal, at a unit and settings: a unit of the animal was refused in
+    some fold (:data:`TRAINING_FIT_FAILED`) and no unit of it was fitted in
+    any fold (no score row of the model has a unit's fit, ``fold_status``
+    other than ``""`` and :data:`NOT_FITTED`). It reads the scores of every
+    fold (:func:`heldout_scores`, or the folds' :func:`heldout_fold_scores`
+    together).
+
+    Raises
+    ------
+    ValueError
+        Naming each such model, with its unit, kind and animal and the number
+        of (unit, fold) training fits refused.
+    """
+    if scores.empty:
+        return
+    group = ["fit_by", "kind", *_SETTINGS, "animal", "model"]
+    refused = _refused(scores)
+    fitted = ~scores["fold_status"].isin(["", NOT_FITTED])
+    flags = scores[group].assign(
+        unit_fold=scores["unit"] + "#" + scores["fold"].astype(str),
+        refused=refused,
+        fitted=fitted,
+    )
+    every = {}
+    for fields, part in flags.groupby(group, sort=False):
+        n_refused = part.loc[part["refused"], "unit_fold"].nunique()
+        if n_refused and not part["fitted"].any():
+            *where, model = fields
+            label = f"{where[0]} {where[1]} {where[-1]}"
+            every.setdefault(label, {})[str(model)] = int(n_refused)
+    if every:
+        raise ValueError(
+            "every training fit of a model was refused in every fold (unit, kind, "
+            f"animal -> model -> unit fits refused): {every}"
+        )
 
 
 def refused_fold_fits(scores: pd.DataFrame) -> dict[str, dict[int, int]]:

@@ -481,6 +481,16 @@ def no_dependency(plan: Plan, piece: Piece, tag: str = "") -> list[Piece]:
     return []
 
 
+def heldout_parents(plan: Plan, piece: Piece, tag: str = "") -> list[Piece]:
+    """The pieces a piece of the rate and content series depends on
+    (:attr:`Family.depends_on`): a ``heldout`` fold piece, the full-data
+    fits of its animal and kind that the plan does not hold
+    (:func:`heldout_full_fit_pieces`); any other piece, none."""
+    if piece.stage != "heldout" or piece.fold is None:
+        return []
+    return heldout_full_fit_pieces(plan, piece.animal, piece.kind, tag)
+
+
 def lazy(module: str, name: str) -> Callable:
     """A function that imports ``module`` when called and calls its ``name``
     (a family's part that lives in its scripts or a module imported late)."""
@@ -684,6 +694,7 @@ FAMILIES: dict[str, Family] = {
         scripts=stage_scripts("rate", "rate"),
         compared_models=lambda: rsc.RATE.compared_models(),
         fit=rate_fit,
+        depends_on=heldout_parents,
         fit_record=fit_statuses,
         save_fit=series_io.save_fit,
         reading_tables=lazy(
@@ -719,6 +730,7 @@ FAMILIES: dict[str, Family] = {
         scripts=stage_scripts("content", "content"),
         compared_models=lambda: _content_heldout().compared_models(),
         fit=content_fit,
+        depends_on=heldout_parents,
         fit_record=fit_statuses,
         save_fit=save_content_fit,
         reading_tables=lazy(
@@ -1016,7 +1028,9 @@ STAGES: dict[str, str] = {
     "read": "an animal, kind, model and unit: the unit tables of the fit",
     "rates": "an animal and rate kind: the plain rates and the event rule's drop",
     "summarize": "the whole run: the readings over animals and over days",
-    "heldout": "an animal, rate kind and unit: the held-out scores",
+    "heldout": "an animal and rate kind: a compared model's full-data animal fit "
+    "that the plan does not hold; or an animal, rate kind, unit and fold: the "
+    "held-out scores",
     "heldout_summary": "the whole run: the held-out gains and their summary",
     "checks": "an animal, rate kind, model and unit: the goodness-of-fit tables",
     "checks_summary": "the whole run: the goodness-of-fit tables of every piece",
@@ -1025,19 +1039,23 @@ STAGES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class Piece:
-    """One stage of one animal, kind, model or unit of the fit (None where
-    the stage has no such part)."""
+    """One stage of one animal, kind, model, unit of the fit or fold of the
+    held-out comparison (None where the stage has no such part; the fold is
+    in the name, ``fold<k>``, only when set)."""
 
     stage: str
     animal: str | None = None
     kind: str | None = None
     model: str | None = None
     fit_by: str | None = None
+    fold: int | None = None
 
     @property
     def name(self) -> str:
         parts = [self.animal, self.kind, self.model, self.fit_by]
         named = [safe(p) for p in parts if p is not None]
+        if self.fold is not None:
+            named.append(f"fold{self.fold}")
         return "__".join(named) if named else "all"
 
 
@@ -1061,11 +1079,18 @@ def pieces(plan: Plan, stage: str, tag: str = "") -> list[Piece]:
     if stage == "rates":
         return [Piece(stage, a, k) for a in plan.animals for k in rate]
     if stage == "heldout":
-        return [
-            Piece(stage, a, k, None, f)
+        full = [
+            p
+            for a in plan.animals
+            for k in rate
+            for p in heldout_full_fit_pieces(plan, a, k, tag)
+        ]
+        return full + [
+            Piece(stage, a, k, None, f, fold)
             for a in plan.animals
             for k in rate
             for f in plan.fit_bys
+            for fold in range(tag_folds(tag))
         ]
     kinds = rate if stage == "checks" else plan.kinds
     checked = FAMILIES[plan.family].check_models
@@ -2027,6 +2052,7 @@ def manifest(run_dir: Path) -> dict:
     for folder in sorted((Path(run_dir) / "pieces").glob("*__*")):
         stage, tag = folder.name.split("__", 1)
         folders[folder.name] = (stage, tag)
+        read_tag_models(run_dir, tag)
     stages, codes = {}, []
     for name, (stage, tag) in folders.items():
         status = {p.name: _status(run_dir, p, tag) for p in pieces(plan, stage, tag)}
@@ -2073,11 +2099,75 @@ def heldout_tag(
     status): the folds, the block, the penalties, and a digest of the models
     in sorted order (the default models when None: every model a gain of the
     family reads, :attr:`Family.compared_models`)."""
-    compared = FAMILIES[family].hook("compared_models")
-    names = sorted(models or [spec.name for spec in compared()])
+    names = sorted(models or _compared_names(family))
     block = "part" if block_visits is None else block_visits
-    digest = hashlib.sha256(" ".join(names).encode()).hexdigest()[:8]
-    return f"folds{n_folds}_block{block}_{penalties}_models{digest}"
+    tag = f"folds{n_folds}_block{block}_{penalties}_models{_digest(names)}"
+    _TAG_MODELS[tag] = names
+    return tag
+
+
+#: The models of each held-out settings tag made in this process
+#: (:func:`heldout_tag`) or read from a run (:func:`read_tag_models`).
+_TAG_MODELS: dict[str, list[str]] = {}
+
+
+def _compared_names(family: str) -> list[str]:
+    return [spec.name for spec in FAMILIES[family].hook("compared_models")()]
+
+
+def _digest(names: Sequence[str]) -> str:
+    return hashlib.sha256(" ".join(names).encode()).hexdigest()[:8]
+
+
+def tag_models(family: str, tag: str) -> list[str]:
+    """The models a held-out settings tag names, in the order of the
+    family's compared models: those :func:`heldout_tag` was given in this
+    process or :func:`read_tag_models` read; with no tag, or a tag of the
+    default models, every compared model.
+
+    Raises
+    ------
+    ValueError
+        If the tag names other models that are not known here.
+    """
+    compared = _compared_names(family)
+    if tag in _TAG_MODELS:
+        names = set(_TAG_MODELS[tag])
+        return [m for m in compared if m in names]
+    if not tag or tag.endswith(f"_models{_digest(sorted(compared))}"):
+        return compared
+    raise ValueError(
+        f"the models of the held-out settings {tag!r} are not known: compute the "
+        "tag with heldout_tag, or read the run's record (read_tag_models)"
+    )
+
+
+def tag_folds(tag: str) -> int:
+    """The folds a held-out settings tag names (:func:`heldout_tag`);
+    ``series_comparison.N_FOLDS`` with no tag."""
+    return int(tag.split("_", 1)[0].removeprefix("folds")) if tag else sc.N_FOLDS
+
+
+def _tag_models_path(run_dir: Path, tag: str) -> Path:
+    return Path(run_dir) / "heldout" / tag / "models.json"
+
+
+def write_tag_models(run_dir: Path, tag: str, models: Sequence[str]) -> None:
+    """Record the models of a held-out settings tag in the run
+    (``heldout/<tag>/models.json``), for a later process that reads only
+    the tag (:func:`read_tag_models`)."""
+    path = _tag_models_path(run_dir, tag)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(path, sorted(models), indent=2)
+
+
+def read_tag_models(run_dir: Path, tag: str) -> None:
+    """Make the models of a run's held-out settings tag known
+    (:func:`tag_models`) from its record (:func:`write_tag_models`), when it
+    has one."""
+    path = _tag_models_path(run_dir, tag)
+    if tag and tag not in _TAG_MODELS and path.exists():
+        _TAG_MODELS[tag] = json.loads(path.read_text())
 
 
 # --- The plan command and the run's administration -------------------------------
@@ -2328,7 +2418,12 @@ def add_heldout_arguments(parser: argparse.ArgumentParser) -> None:
         default=sc.BLOCK_VISITS,
         help="Visits per block of the folds (default 5); 'none': one part per fold.",
     )
-    parser.add_argument("--penalties", choices=list(sc.PENALTIES), default="held")
+    parser.add_argument(
+        "--penalties",
+        choices=list(sc.PENALTIES),
+        default=sc.HeldoutSettings.penalties,
+        help="The folds' penalties (default reml: chosen again in each fold).",
+    )
     parser.add_argument(
         "--models",
         nargs="*",
@@ -2357,49 +2452,117 @@ def heldout_settings(
     return settings, models, tag
 
 
-def heldout_full_fits(
-    plan: Plan, run_dir: Path, piece: Piece, cohort: Mapping, models: Sequence[str]
-) -> dict:
-    """Each model's full-data animal fit: the run's stored fit for a model of
-    the plan (its fit piece must be ok and unchanged, ``require_source``),
-    else fitted here on the same rows and settings (the drop-one and the
-    group's models)."""
+def heldout_full_fit_pieces(
+    plan: Plan, animal: str, kind: str, tag: str = ""
+) -> list[Piece]:
+    """The ``heldout`` pieces of one animal and kind that each make a
+    compared model's full-data animal fit (:func:`heldout_full_fit_piece`):
+    one per model of the settings (:func:`tag_models`) that the plan does
+    not hold (a model not planned, or a plan without the animal unit; the
+    drop-one and the group's models)."""
+    return [
+        Piece("heldout", animal, kind, name, "animal")
+        for name in tag_models(plan.family, tag)
+        if not _plan_holds(plan, name)
+    ]
+
+
+def _plan_holds(plan: Plan, model: str) -> bool:
+    """Whether the run's ``fit`` stage stores the model's animal fit."""
+    return model in plan.models and "animal" in plan.fit_bys
+
+
+def heldout_full_fit_path(run_dir: Path, tag: str, piece: Piece) -> Path:
+    """Where a full-fit piece stores its fit: ``heldout/<settings>/full_fits/
+    <animal>__<kind>__<model>.pkl``."""
+    name = f"{safe(piece.animal)}__{piece.kind}__{safe(piece.model)}.pkl"
+    return Path(run_dir) / "heldout" / tag / "full_fits" / name
+
+
+def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
+    """A full-fit piece of the ``heldout`` stage: the model's full-data
+    animal fit on the stored cohort (``HeldoutFamily.fit_full``, the plan's
+    animal settings), stored by the family (:attr:`Family.save_fit`) at
+    :func:`heldout_full_fit_path`."""
     family = FAMILIES[plan.family]
     harness = family.hook("heldout")()
+    settings, models, tag = heldout_settings(args, plan.family)
+    path = cohort_path(run_dir, piece.animal, piece.kind)
+    require_source(run_dir, Piece("cohort", piece.animal), path)
+    cohort = pd.read_pickle(path)["cohort"]
+    clock = time.perf_counter()
+    fit = harness.fit_full(
+        cohort,
+        harness.resolve(piece.model),
+        KINDS[piece.kind],
+        plan.visit_settings("animal"),
+        table_sha256=input_hashes(plan),
+    )
+    seconds = time.perf_counter() - clock
+    out = heldout_full_fit_path(run_dir, tag, piece)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    family.save_fit(fit, out)
+    provenance(
+        plan,
+        piece,
+        out,
+        {
+            "fit_by": "animal",
+            "fit_seconds": seconds,
+            **family.hook("fit_record")(fit),
+            "heldout": settings.record(),
+            "cohort": str(path),
+        },
+    )
+    return [out]
+
+
+def heldout_full_fits(
+    plan: Plan, run_dir: Path, piece: Piece, models: Sequence[str], tag: str
+) -> dict:
+    """Each model's full-data animal fit for a fold piece, by name: the run's
+    stored fit for a model the plan holds (its ``fit`` piece), else the fit
+    of its full-fit piece of the stage (:func:`heldout_full_fit_pieces`);
+    each source must be ok and unchanged (``require_source``)."""
+    family = FAMILIES[plan.family]
     out = {}
     for name in models:
-        path = fit_path(run_dir, piece.animal, piece.kind, name, "animal")
-        if name in plan.models and "animal" in plan.fit_bys:
-            require_source(run_dir, Piece("fit", piece.animal, piece.kind, name), path)
-            out[name] = family.load_fit(path)
-        else:
-            out[name] = harness.fit_full(
-                cohort,
-                harness.resolve(name),
-                KINDS[piece.kind],
-                plan.visit_settings("animal"),
-                table_sha256=input_hashes(plan),
+        if _plan_holds(plan, name):
+            source = Piece("fit", piece.animal, piece.kind, name)
+            path, source_tag = (
+                fit_path(run_dir, piece.animal, piece.kind, name, "animal"),
+                "",
             )
+        else:
+            source = Piece("heldout", piece.animal, piece.kind, name, "animal")
+            path, source_tag = heldout_full_fit_path(run_dir, tag, source), tag
+        require_source(run_dir, source, path, tag=source_tag)
+        out[name] = family.load_fit(path)
     return out
 
 
 def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
-    """The ``heldout`` piece of either family: one animal's, kind's and
-    unit's held-out scores (``series_comparison.heldout_scores`` on the
-    family's part), ``heldout/<settings>/<piece>.parquet``."""
+    """The ``heldout`` piece of either family: a full-fit piece (a model,
+    :func:`heldout_full_fit_piece`), or one animal's, kind's, unit's and
+    fold's held-out scores (``series_comparison.heldout_fold_scores`` on the
+    family's part, from the stored full-data fits),
+    ``heldout/<settings>/<piece>.parquet``."""
+    if piece.model is not None:
+        return heldout_full_fit_piece(plan, piece, run_dir, args)
     harness = FAMILIES[plan.family].hook("heldout")()
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
     cohort = pd.read_pickle(path)["cohort"]
-    scores = sc.heldout_scores(
+    scores = sc.heldout_fold_scores(
         cohort,
         family=harness,
         models=[harness.resolve(m) for m in models],
         kind=KINDS[piece.kind],
         settings=plan.visit_settings(piece.fit_by),
         heldout=settings,
-        full_fits=heldout_full_fits(plan, run_dir, piece, cohort, models),
+        full_fits=heldout_full_fits(plan, run_dir, piece, models, tag),
+        fold=piece.fold,
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     write_parquet(path, scores, plan)
@@ -2421,19 +2584,101 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     return [path]
 
 
+def heldout_units_read(
+    run_dir: Path, plan: Plan, read: Sequence[Piece], tag: str, allow_partial: bool
+) -> tuple[pd.DataFrame, dict]:
+    """The scores of each (animal, kind, unit) of the ``heldout`` stage that
+    enters the summary whole, and the units left out with why.
+
+    A unit enters with every one of its fold pieces or not at all: one with a
+    fold piece not read (``read``, from ``completeness``) is left out, with
+    its missing fold pieces. With ``allow_partial``, a unit in which every
+    training fit of a model was refused
+    (``series_comparison.refuse_models_never_fitted``) is left out too, with
+    the check's message; without it, the check refuses every unit's scores
+    at once.
+
+    Returns
+    -------
+    scores : pd.DataFrame
+        The units' fold pieces' scores, in the order of the pieces.
+    left_out : dict
+        Unit piece name (``<animal>__<kind>__<unit>``) ->
+        ``{"missing_fold_pieces": [...]}`` or ``{"reason": message}``.
+
+    Raises
+    ------
+    RuntimeError
+        If no fold piece was read, or no unit has every fold piece read (or,
+        with ``allow_partial``, is left), naming the settings folder.
+    ValueError
+        Without ``allow_partial``, if a model was never fitted in a unit.
+    """
+    folder = Path(run_dir) / "heldout" / tag
+    units: dict[Piece, list[Piece]] = {}
+    for p in pieces(plan, "heldout", tag):
+        if p.fold is not None:
+            units.setdefault(dataclasses.replace(p, fold=None), []).append(p)
+    parts, left_out = {}, {}
+    for unit, folds in units.items():
+        missing = [p.name for p in folds if p not in read]
+        if missing:
+            left_out[unit.name] = {"missing_fold_pieces": missing}
+            continue
+        parts[unit] = pd.concat(
+            [
+                without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
+                for p in folds
+            ],
+            ignore_index=True,
+        )
+    if not any(p.fold is not None for p in read):
+        raise RuntimeError(
+            "no fold piece of the heldout stage was read, so there is nothing to "
+            f"summarize (settings folder {folder})"
+        )
+    if not parts:
+        raise RuntimeError(
+            "no unit of the heldout stage has every fold piece read (settings "
+            f"folder {folder}): " + json.dumps(left_out)
+        )
+    if not allow_partial:
+        sc.refuse_models_never_fitted(pd.concat(parts.values(), ignore_index=True))
+    else:
+        for unit, part in list(parts.items()):
+            try:
+                sc.refuse_models_never_fitted(part)
+            except ValueError as error:
+                left_out[unit.name] = {"reason": str(error)}
+                del parts[unit]
+        if not parts:
+            raise RuntimeError(
+                f"no unit of the heldout stage is left to summarize (settings "
+                f"folder {folder}): " + json.dumps(left_out)
+            )
+    return pd.concat(parts.values(), ignore_index=True), left_out
+
+
 def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
-    """The ``heldout_summary`` piece of either family: the scores of every
-    ``heldout`` piece read (``completeness``), the gains of the family's
-    comparisons whose two models were scored, their summary over animals and
-    their spread over days: ``heldout/<settings>/summary/``."""
+    """The ``heldout_summary`` piece of either family: the scores of each
+    (animal, kind, unit) whose fold pieces were all read, the others left out
+    whole (:func:`heldout_units_read`, after ``completeness``, which counts
+    the full-fit pieces too), the gains of the family's comparisons whose two
+    models were scored, their summary over animals and their spread over
+    days: ``heldout/<settings>/summary/``; the units left out, with why, in
+    the provenance (``units_left_out``)."""
     harness = FAMILIES[plan.family].hook("heldout")()
     settings, models, tag = heldout_settings(args, plan.family)
     folder = Path(run_dir) / "heldout" / tag
     read, complete = completeness(run_dir, plan, ("heldout",), args.allow_partial, tag)
-    scores = pd.concat(
-        [without_labels(pd.read_parquet(folder / f"{p.name}.parquet")) for p in read],
-        ignore_index=True,
-    )
+    scores, left_out = heldout_units_read(run_dir, plan, read, tag, args.allow_partial)
+    if left_out:
+        kept = set(scores["animal"])
+        animals = complete["columns"]["animals_read"].split(",")
+        complete["columns"] |= {
+            "partial": True,
+            "animals_read": ",".join(a for a in animals if a in kept),
+        }
     present = set(scores["model"])
     comparisons = [c for c in harness.comparisons if {c.model, c.against} <= present]
     gains = sc.heldout_gains(scores, comparisons, harness.columns)
@@ -2460,6 +2705,7 @@ def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list
                 "models": models,
                 "partial": complete["columns"]["partial"],
                 "pieces_not_read": complete["pieces_not_read"],
+                "units_left_out": left_out,
             },
         )
         outputs.append(path)
@@ -2762,8 +3008,12 @@ def stage_main(
         if run_admin(argv):
             return
     args = command_parser(description, stages).parse_args(argv)
-    tag = heldout_settings(args, family)[2] if args.stage.startswith("heldout") else ""
+    tag = ""
+    if args.stage.startswith("heldout"):
+        _, models, tag = heldout_settings(args, family)
     plan = start_stage(args, family)
+    if tag:
+        write_tag_models(args.run_dir, tag, models)
     options = {}
     if args.stage == "fit":
         require_collinearity_allowed(plan, args.collinearity)
@@ -2830,11 +3080,16 @@ __all__ = [
     "fit_piece",
     "fit_statuses",
     "gathered",
+    "heldout_full_fit_path",
+    "heldout_full_fit_piece",
+    "heldout_full_fit_pieces",
     "heldout_full_fits",
+    "heldout_parents",
     "heldout_piece",
     "heldout_settings",
     "heldout_summary_piece",
     "heldout_tag",
+    "heldout_units_read",
     "input_hashes",
     "lazy",
     "load_content_fit",
@@ -2851,6 +3106,7 @@ __all__ = [
     "read_cohort",
     "read_piece",
     "read_plan",
+    "read_tag_models",
     "record_output",
     "register_analyzed_keys",
     "remove_outputs",
@@ -2873,6 +3129,8 @@ __all__ = [
     "summaries",
     "summarize_checks",
     "summarize_piece",
+    "tag_folds",
+    "tag_models",
     "truth_path",
     "units_table",
     "without_labels",
@@ -2881,4 +3139,5 @@ __all__ = [
     "write_plan",
     "write_summaries",
     "write_tables",
+    "write_tag_models",
 ]

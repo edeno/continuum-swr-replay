@@ -4,20 +4,23 @@ the goodness-of-fit checks.
 
 Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
 
-- ``heldout``: per animal, kind and unit of the fit, the held-out log
-  likelihood of each model in each unit, session and fold
-  (``content_series_comparison.heldout_scores``: each held-out event's
-  log likelihood of its shares under the training fit), with the settings
+- ``heldout``: per animal, kind, unit of the fit and fold, the held-out log
+  likelihood of each model in each unit and session of the fold
+  (``series_comparison.heldout_fold_scores`` on
+  ``content_series_comparison.CONTENT``: each held-out event's log
+  likelihood of its shares under the training fit), with the settings
   ``--n-folds`` (default 5), ``--block-visits`` (default 5 visits; ``none``
-  for one part of each session per fold), ``--penalties`` (``held``,
-  default, or ``reml``) and ``--models`` (default: every model a gain reads,
+  for one part of each session per fold), ``--penalties`` (``reml``,
+  default, or ``held``) and ``--models`` (default: every model a gain reads,
   ``content_series_comparison.compared_models``). Each model's full-data
-  animal fit is the run's stored fit where there is one, else fitted here
-  (the drop-one and the group's models). The scores are
+  animal fit is the run's stored fit where there is one, else the fit of a
+  piece of its own per animal and kind (the drop-one and the group's
+  models: ``heldout/<settings>/full_fits/``), which the fold pieces of that
+  animal and kind wait for. The scores are
   ``heldout/<settings>/<piece>.parquet``.
-- ``heldout_summary``: the gains of ``content_series_comparison.COMPARISONS``
-  in each unit, over the animals and their spread over days:
-  ``heldout/<settings>/summary/``. The two held-out stages are the runner's,
+- ``heldout_summary``: the scores of every fold piece, the gains of
+  ``content_series_comparison.COMPARISONS`` in each unit, over the animals
+  and their spread over days: ``heldout/<settings>/summary/``. The two held-out stages are the runner's,
   shared with the rate series (``_rate_series_run.heldout_piece``,
   ``heldout_summary_piece``, on ``series_comparison``).
 

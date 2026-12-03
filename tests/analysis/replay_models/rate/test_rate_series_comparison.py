@@ -815,12 +815,14 @@ def test_the_two_models_of_a_gain_must_have_the_same_held_out_rows():
 
 
 def _scores(cohort, models, settings=ANIMAL, **heldout):
+    """The scores under ``heldout``'s settings, the penalties "held" unless
+    given (the tests that are not about them)."""
     return rc.heldout_scores(
         cohort,
         models=models,
         kind="SWR",
         settings=settings,
-        heldout=rc.HeldoutSettings(**heldout),
+        heldout=rc.HeldoutSettings(**{"penalties": "held", **heldout}),
     )
 
 
