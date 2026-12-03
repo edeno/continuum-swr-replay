@@ -184,3 +184,40 @@ def test_the_truth_is_the_level_truth_plus_the_curve_truth(sessions, scenario):
     unadjusted = reading[reading["variant"] == sim.VARIANTS[0]]
     # with a length term planted the unadjusted truth is not known (NaN)
     assert unadjusted["truth"].isna().all() == (scenario == "every_effect")
+
+
+# --- the leaving contrast: the last 0.25 s against 2 s before leaving ----------
+
+
+def test_the_leaving_contrast_is_the_leaving_curve_at_two_times(fits):
+    """``leaving_quarter_s_vs_2_s``: the current arm's odds against another
+    well arm at 0.25 s before leaving over the same odds at 2 s (the two
+    times named once, :data:`LEAVING_CONTRAST_TIMES_S`): the leaving curve's
+    contrast at the two times, the level canceling, with the fit's
+    covariance; the same on both scales."""
+    assert css.LEAVING_CONTRAST_TIMES_S == (0.25, 2.0)
+    for unit in ("animal", "day"):
+        fit = fits[unit]
+        table = css.unit_estimands(fit, css.LEAVING_CONTRAST)
+        raw = css.unit_estimands(fit, css.LEAVING_CONTRAST, scale="per_raw_unit")
+        np.testing.assert_allclose(table["estimate"], raw["estimate"])
+        assert (table["estimand_id"] == css.LEAVING_CONTRAST).all()
+        for record, (_, row) in zip(fit.records, table.iterrows(), strict=True):
+            design = fit.design_of(record)
+            late, early = css.current_arm_clock_rows(
+                design, cs.LEAVING, np.array(css.LEAVING_CONTRAST_TIMES_S), ANIMAL
+            )
+            c = design.contrast_on(late - early, record.coef_names, record.left_out)
+            assert row["estimate"] == pytest.approx(c @ np.asarray(record.coef))
+            assert row["se"] == pytest.approx(np.sqrt(c @ record.vcov @ c))
+            assert row["why_no_value"] == ""
+    with pytest.raises(ValueError, match="no coefficient"):
+        css.unit_estimands(fits["C2"], css.LEAVING_CONTRAST)  # no leaving curve
+
+
+def test_the_read_stage_stores_the_leaving_contrast_with_the_values(sessions, fits):
+    values = read_script.reading_tables(fits["animal"], 0, sessions)["values"]
+    mine = values[values["estimand_id"] == css.LEAVING_CONTRAST]
+    assert set(mine["scale"]) == set(css.SCALES)
+    c2 = read_script.reading_tables(fits["C2"], 0, sessions)["values"]
+    assert css.LEAVING_CONTRAST not in set(c2["estimand_id"])

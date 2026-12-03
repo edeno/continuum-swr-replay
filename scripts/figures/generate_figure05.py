@@ -187,6 +187,9 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
+from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+    content_series_statistics as css,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import (  # noqa: E402
     REWARD_AT_EVENT_TIMES,
 )
@@ -231,6 +234,7 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 )
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     BY_ANIMAL,
+    JOINED_GAP,
     JOINT,
     KINDS,
     MEAN_LW,
@@ -291,7 +295,7 @@ def figure_layout() -> tuple[tuple, tuple, tuple]:
     rows = (
         (*_A_CELLS, *b),
         (*_C_CELLS, "reward_level"),
-        _E_CELLS,
+        (*_E_CELLS, "leaving_level", None),
         ("successive", *_G_CELLS, "recency"),
         ("heldout",),
     )
@@ -629,6 +633,26 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Another well arm")
 
 
+#: Panel f's title: the leaving contrast's two times, from where they are
+#: named (``content_series_statistics.LEAVING_CONTRAST_TIMES_S``).
+LEAVING_TITLE = "Last {:g} s vs\n{:g} s before leaving".format(
+    *css.LEAVING_CONTRAST_TIMES_S
+)
+
+
+def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel f, e's model in the form of b and d: the current arm's odds
+    against another well arm in the last 0.25 s before leaving over the same
+    odds 2 s before (``leaving_quarter_s_vs_2_s``, the model with every
+    term, animal fits), No SWR, SWR and SWR over No SWR, a dot per animal
+    and the mean with its interval, on b's odds axis (the lead, 2026-12-03:
+    "add the panel")."""
+    draw_values(ax, tables, css.LEAVING_CONTRAST, "per_raw_unit", JOINT)
+    two_line_groups(ax)
+    ratio_axis(ax, *CURVE_ODDS, "Odds ratio")
+    set_title(ax, LEAVING_TITLE)
+
+
 def draw_previous_event(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
@@ -741,6 +765,7 @@ def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     draw_reward_shares(axes, tables)
     draw_reward_model(axes, tables)
     draw_roles(axes, tables)
+    draw_leaving_level(axes["leaving_level"], tables)
     draw_recency(axes["recency"], tables)
     draw_successive(axes["successive"], tables)
     draw_previous_event(axes, tables)
@@ -771,8 +796,8 @@ _A_WIDTHS, _B_WIDTHS = (1.25,) * 3, (1.15, 1.15)
 ROW_WIDTHS = {
     0: _A_WIDTHS + _B_WIDTHS,
     1: (0.72,) * 6 + (1.35,),
-    # e's three cells across the row, equal
-    2: (1.0,) * 3,
+    # e's cells as a's, under them; f as b's first cell, under it
+    2: _A_WIDTHS + _B_WIDTHS,
     # f, g's two cells, h, filling the row
     3: (1.25, 1.0, 1.0, 1.25),
 }
@@ -814,6 +839,8 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         pair_gaps={
             (_A_CELLS[-1], rows[0][3]): A_B_GAP,
             (_C_CELLS[-1], rows[1][6]): C_D_GAP,
+            (_E_CELLS[-1], "leaving_level"): A_B_GAP,
+            ("leaving_level", None): JOINED_GAP,
             ("successive", _G_CELLS[0]): F_G_GAP,
             (_G_CELLS[-1], "recency"): G_H_GAP,
             **dict.fromkeys(

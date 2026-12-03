@@ -307,6 +307,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
                 ("rew_at_event_times", "per_raw_unit", "joint"),
                 (cs.PREV_SELF, "per_raw_unit", "joint:prev"),
                 (cs.PREV_OTHER, "per_raw_unit", "joint:prev"),
+                ("leaving_quarter_s_vs_2_s", "per_raw_unit", "joint"),
             ]
         ),
         "observed_shares": shares,

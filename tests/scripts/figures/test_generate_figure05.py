@@ -64,25 +64,26 @@ def _letters(fig):
     }
 
 
-def test_nine_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
-    """a to i in the order of the six steps: a, b (across the visit: the
+def test_ten_letters_in_the_order_of_the_steps_inside_the_limits(drawn):
+    """a to j in the order of the six steps: a, b (across the visit: the
     shares, the model's levels), c (reward, the data), d (reward, the
-    model), e (before leaving) alone on its row, f, g and h (successive
-    events, the previous event's model, the longer history), i the held-out
-    gains across the width (the lead, 2026-12-03: the time courses to the
-    supplement, f beside g): the letters a b, c d, e, f g h, i by row, a
-    row's at one height."""
+    model), e and f (before leaving: the shares, the model's leaving
+    contrast), g, h and i (successive events, the previous event's model,
+    the longer history), j the held-out gains across the width: the letters
+    a b, c d, e f, g h i, j by row, a row's at one height, b's, d's and f's
+    letters in one column (the lead, 2026-12-03: "add the panel")."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefghi")
+    assert sorted(letters) == list("abcdefghij")
     from continuum_swr_replay.reported.questions import FIGURES
 
-    assert FIGURES["5"].panels == "abcdefghi"
-    assert [len(row) for row in figure.LAYOUT] == [5, 7, 3, 4, 1]
-    for row in ("ab", "cd", "fgh"):
+    assert FIGURES["5"].panels == "abcdefghij"
+    assert [len(row) for row in figure.LAYOUT] == [5, 7, 5, 4, 1]
+    for row in ("ab", "cd", "ef", "ghi"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "acefi"]
+    tops = [letters[k][1] for k in "acegj"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "acefi"}) == 1
+    assert len({letters[k][0] for k in "acegj"}) == 1
+    assert letters["f"][0] == pytest.approx(letters["b"][0])
     assert "previous_ratio" not in [c for row in figure.LAYOUT for c in row]
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     first = figure.panel_axes(drawn, "arrival_current").get_position()
@@ -501,16 +502,19 @@ def test_b_is_the_two_level_cells_on_one_labeled_odds_axis(drawn):
         assert moved not in names
 
 
-def test_e_spans_the_row_and_f_g_read_as_a_pair(drawn):
-    """e's three cells across the row, of equal width, a's height, from a's
-    left edge to b's right edge; row 4: f close to g, g farther from h;
-    f's and g's titles at one height (a proposal, 2026-12-03)."""
-    e = [figure.panel_axes(drawn, n).get_position() for n in figure.LAYOUT[2]]
-    a = figure.panel_axes(drawn, figure.LAYOUT[0][0]).get_position()
-    b = figure.panel_axes(drawn, figure.LAYOUT[0][-1]).get_position()
-    assert e[0].x0 == pytest.approx(a.x0) and e[-1].x1 == pytest.approx(b.x1)
-    assert {round(p.width, 6) for p in e} == {round(e[0].width, 6)}
-    assert e[0].height == pytest.approx(a.height)
+def test_e_sits_under_a_and_f_under_b_and_g_h_read_as_a_pair(drawn):
+    """e's three cells under a's at a's size; f as b's first cell, under it;
+    row 4: g close to h, h farther from i; g's and h's titles at one
+    height."""
+    for a, e in zip(figure.LAYOUT[0][:3], figure.LAYOUT[2][:3], strict=True):
+        pa, pe = (figure.panel_axes(drawn, n).get_position() for n in (a, e))
+        assert pe.x0 == pytest.approx(pa.x0) and pe.width == pytest.approx(pa.width)
+        assert pe.height == pytest.approx(pa.height)
+    b, f = (
+        figure.panel_axes(drawn, n).get_position()
+        for n in ("role_current", "leaving_level")
+    )
+    assert f.x0 == pytest.approx(b.x0) and f.width == pytest.approx(b.width)
     f, g0, g1, h = (
         figure.panel_axes(drawn, n).get_position() for n in figure.LAYOUT[3]
     )
@@ -621,3 +625,13 @@ def test_h_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
         ]
     finally:
         plt.close(fig)
+
+
+def test_f_draws_the_leaving_contrast_on_b_s_odds_axis(drawn, tables):
+    """f: the stored leaving contrast (``leaving_quarter_s_vs_2_s``, per raw
+    unit, the model with every term) of each kind and SWR over No SWR, on
+    b's odds axis, titled with its two times."""
+    ax = figure.panel_axes(drawn, "leaving_level")
+    assert_values(ax, tables, "leaving_quarter_s_vs_2_s", "per_raw_unit", "joint")
+    assert ax.get_ylim() == figure.CURVE_ODDS[:2] and ax.get_ylabel() == "Odds ratio"
+    assert ax.get_title() == "Last 0.25 s vs\n2 s before leaving"
