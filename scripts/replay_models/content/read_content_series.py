@@ -179,7 +179,6 @@ def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
 def rate_tables(
     cohort: dict[tuple, pd.DataFrame],
     bins: dict[tuple, CohortRows],
-    settings=None,
 ) -> dict[str, pd.DataFrame]:
     """The ``rates`` stage's tables of one animal and kind (module docstring).
 
@@ -189,8 +188,6 @@ def rate_tables(
         The content rows of one kind (the cohort stage's ``cohort``).
     bins : dict of (animal, session_date, epoch) to CohortRows
         The rate design's bins of the same sessions and kind.
-    settings : VisitRateSettings, optional
-        The clocks' axis constant (the plan's; the series' default).
 
     Returns
     -------
@@ -202,17 +199,12 @@ def rate_tables(
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
     return {
         "observed_shares": pd.concat(
-            [
-                ps.observed_shares(cohort, axis, settings=settings)
-                for axis in (*ps.AXES, ps.LENGTH)
-            ],
+            [ps.observed_shares(cohort, axis) for axis in (*ps.AXES, ps.LENGTH)],
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
         "content_weighted_rates": pd.concat(
             [
-                cwr.content_weighted_rates(
-                    bins, shares, ps.ARM_CLASSES, axis=axis, settings=settings
-                )
+                cwr.content_weighted_rates(bins, shares, ps.ARM_CLASSES, axis=axis)
                 for axis in cwr.AXES
             ],
             ignore_index=True,
@@ -265,10 +257,9 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}
-    settings = plan.visit_settings(plan.fit_bys[0])
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
-    for name, table in rate_tables(cohort, bins, settings).items():
+    for name, table in rate_tables(cohort, bins).items():
         out = folder / f"{name}.parquet"
         rs.write_parquet(out, table, plan)
         rs.provenance(plan, piece, out)

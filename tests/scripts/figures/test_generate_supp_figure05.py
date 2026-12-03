@@ -9,7 +9,6 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
@@ -161,32 +160,25 @@ def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
     assert all(len(line.get_xdata()) == 4 for line in animal_lines)
 
 
-def test_the_moved_clock_curves_are_drawn_over_their_events(
+def test_the_moved_clock_curves_are_drawn_over_the_stored_range(
     second_page, summary_tables
 ):
-    """g: each kind's leaving curve only over its cells of Figure 5c."""
+    """g: each kind's leaving curve over every point the stored curve has,
+    as Figure 4 draws its curves (no clipping to the observed cells)."""
     from continuum_swr_replay.analysis.replay_models.content import (
         content_series as cs,
     )
-    from continuum_swr_replay.visualization.content_series_panels import (
-        shares_span,
-    )
-    from tests.support._rate_series_summaries import artist
+    from tests.support._rate_series_summaries import assert_curve
 
-    tables = summary_tables
-    over = tables["clock_curves__over_animals__animal"]
     for kind in ("No SWR", "SWR"):
-        low, high = shares_span(tables, kind, "leaving")
-        rows = over[
-            (over["kind"] == kind)
-            & (over["model"] == "joint")
-            & (over["axis"] == cs.LEAVING)
-            & over["point"].between(low, high)
-        ].sort_values("point")
-        line = artist(_cell(second_page, "clock_leaving"), f"{kind}|over animals")
-        np.testing.assert_allclose(line.get_xdata(), rows["point"])
-        np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
-        assert 0 < len(rows) < (over["axis"] == cs.LEAVING).sum()
+        assert_curve(
+            _cell(second_page, "clock_leaving"),
+            summary_tables,
+            "clock_curves",
+            "point",
+            kind,
+            axis=cs.LEAVING,
+        )
 
 
 def test_panel_i_splits_each_question_alone_and_adjusted(second_page):

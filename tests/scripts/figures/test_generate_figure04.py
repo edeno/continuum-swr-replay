@@ -21,10 +21,6 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
-from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (  # noqa: E402
-    observed_rates,
-    summarize_observed_rates,
-)
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
@@ -116,17 +112,19 @@ RATE_PANELS = {"no_swr_rates": "No SWR", "swr_rates": "SWR"}
 
 
 def _observed(tables):
-    rates = observed_rates(tables["reward_effect_curves"])
-    return rates, summarize_observed_rates(rates)
+    rates = tables["observed_rates"]
+    summary = tables["observed_rates__over_animals__animal"]
+    return rates[rates["axis"] == "arrival"], summary[summary["axis"] == "arrival"]
 
 
 @pytest.mark.parametrize(("panel", "kind"), RATE_PANELS.items())
 def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
     """Panels a and b: the observed events per second of one kind, rewarded
     solid and unrewarded dashed in the kind's color, the mean over the
-    animals thick and each animal thin, at the cells where every animal has
-    a rate (``plain_rates.summarize_observed_rates``); the time before the
-    pump is not drawn."""
+    animals that have a rate thick, at every cell where one does, and each
+    animal thin over its cells with a rate
+    (``plain_rates.summarize_observed_rates``: no threshold); the time
+    before the pump is not drawn."""
     rates, summary = _observed(tables)
     ax = _ax(drawn, panel)
     for state, style in (("rewarded", "-"), ("unrewarded", "--")):
@@ -134,7 +132,7 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
         over = over[np.isfinite(over["estimate"])].sort_values("cell")
         assert len(over) > 0
         line = artist(ax, f"{kind}|{state}|mean")
-        np.testing.assert_allclose(line.get_xdata(), over["time_since_arrival_s"])
+        np.testing.assert_allclose(line.get_xdata(), over["point"])
         np.testing.assert_allclose(line.get_ydata(), over["estimate"])
         assert line.get_linestyle() == style and line.get_color() == COLORS[kind]
         for animal in ("a1", "a2", "a3"):
@@ -143,19 +141,23 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
                 & (rates["state"] == state)
                 & (rates["animal"] == animal)
                 & rates["cell"].isin(over["cell"])
+                & np.isfinite(rates["rate"])
             ].sort_values("cell")
             thin = artist(ax, f"{kind}|{state}|{animal}")
             np.testing.assert_allclose(thin.get_ydata(), mine["rate"])
             assert thin.get_linestyle() == style
             assert thin.get_linewidth() < line.get_linewidth()
-    # a1 has 10 s of omission at the first two cells: no unrewarded mean there
+    # a1's 10 s of omission at the first two cells give it a rate there: no
+    # threshold cuts the unrewarded line, which runs to the first cell
     unrewarded = artist(ax, f"{kind}|unrewarded|mean").get_xdata()
-    assert min(unrewarded) > min(artist(ax, f"{kind}|rewarded|mean").get_xdata())
+    assert min(unrewarded) == min(artist(ax, f"{kind}|rewarded|mean").get_xdata())
     assert not [a for a in ax.lines if "before the pump" in (a.get_gid() or "")]
     assert ax.get_title() == f"{kind} events"
     assert ax.get_ylabel() == "Events per second"
     assert ax.get_xlabel() == "Time since arrival (s)"
-    assert ax.get_xscale() == "log" and ax.get_yscale() == "linear"
+    # linear, 0 to 10 s, each point its cell's middle (the lead, 2026-12-02)
+    assert ax.get_xscale() == "linear" and ax.get_yscale() == "linear"
+    assert ax.get_xlim() == (0, 10)
 
 
 def test_the_rate_panels_share_their_y_limits_from_zero(drawn):
@@ -179,16 +181,17 @@ def test_the_reward_states_are_named_once_off_the_data(drawn):
     assert [h.get_linestyle() for h in legend.legend_handles] == ["-", "--"]
 
 
-def test_a_missing_animal_in_the_counts_is_refused(tables):
-    curves = tables["reward_effect_curves"]
-    short = {
-        **tables,
-        "reward_effect_curves": curves[
-            ~((curves["animal"] == "a3") & (curves["kind"] == "SWR given an event"))
-        ],
-    }
-    with pytest.raises(ValueError, match="a3"):
-        figure.generate_figure(short)
+def test_the_clocks_and_the_history_axes_are_linear(drawn):
+    """c counts down from 5 s to 0 at the right; f, g and h run from the
+    past event's end to 1 s (the lead, 2026-12-02: "show me everything
+    linear")."""
+    leaving = _ax(drawn, "leaving")
+    assert leaving.get_xscale() == "linear" and leaving.get_xlim() == (5, 0)
+    assert leaving.get_xlabel() == "Time until leaving (s)"
+    for panel in ("after_swr", "after_no_swr", "next_kind"):
+        ax = _ax(drawn, panel)
+        assert ax.get_xscale() == "linear"
+        assert ax.get_xlim() == (0, figure.HISTORY_END_S)
 
 
 @pytest.mark.parametrize(
@@ -300,6 +303,9 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     assert record["rate_series_run"] == run.name
     assert set(record["tables"]) == set(figure.TABLES)
     assert record["tables"]["lag_curves"]["git_hash"] == "commit-of-lag_curves"
+    # panels a and b's tables, of the run's own rates stage by default
+    assert record["rates"]["folder"] == run.name
+    assert set(record["rates"]["tables"]) == set(figure.OBSERVED_TABLES)
     assert record["heldout"] == {
         "run": heldout.name,
         "settings": HELDOUT_SETTINGS,
@@ -495,26 +501,3 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path, tables):
     folder = write_heldout(other, heldout_scores())
     with pytest.raises(ValueError, match="differ in models"):
         figure.read_inputs(run, folder)
-
-
-def test_a_b_and_e_show_the_stored_counts_their_lines_rest_on(drawn, tables):
-    """The shared counts strip: under a and b the least at-risk seconds of an
-    animal in each reward state, with the rule's minimum dotted; under e
-    the fewest visits of an animal at each point (rewarded after the pump
-    plus unrewarded), one gray line."""
-    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
-        MIN_AT_RISK_S,
-    )
-
-    (strip,) = _ax(drawn, "drift").child_axes
-    units = tables["drift_curves"]
-    units = units[(units["model"] == "joint") & (units["fit_by"] == "animal")]
-    visits = units["visits_rewarded_after_pump"] + units["visits_omission"]
-    fewest = visits.groupby(units["point"]).min()
-    (line,) = [ln for ln in strip.lines if ln.get_gid() == "visits|counts"]
-    np.testing.assert_allclose(line.get_ydata(), fewest[fewest > 0])
-    for panel in ("no_swr_rates", "swr_rates"):
-        (strip,) = _ax(drawn, panel).child_axes
-        assert len([ln for ln in strip.lines if ln.get_gid().endswith("counts")]) == 2
-        (minimum,) = [ln for ln in strip.lines if ln.get_gid() == "minimum"]
-        assert minimum.get_ydata()[0] == MIN_AT_RISK_S

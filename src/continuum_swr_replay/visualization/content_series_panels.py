@@ -5,9 +5,11 @@ class of arm, and the content-weighted rates, each from the run's ``rates``
 stage (``read_content_series.py rates`` and ``summarize``).
 
 Nothing is computed here: every line is a row of a stored table, a thin line
-per animal (the animal's table) and the mean over the animals (the summary
-over the animals), drawn only at the cells where every animal has a value
-(the summary's own rule), as Figure 4a, b draws the observed rates. Lines of
+per animal over its cells with a value (the animal's table) and the mean
+over the animals that have one (the summary over the animals) at every cell
+where at least one does, as Figure 4a, b draws the observed rates: no
+threshold, so the lines run to the arrival and the leaving point (the lead,
+2026-12-02). Lines of
 different classes of arm do not share an axes (lightness alone did not tell
 them apart): a line is in its kind's color; only the stacked bands of the
 classes (:func:`draw_stacked_rates`) take the tints of :data:`CLASS_TINTS`,
@@ -16,7 +18,6 @@ parted by white lines and named in order.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -25,8 +26,6 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
 
-from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
-from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.palettes import readable_text_color
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -36,8 +35,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
-    fewest_by_cell,
-    log_time_axis,
 )
 
 __all__ = [
@@ -50,21 +47,17 @@ __all__ = [
     "HELDOUT_GAINS",
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
-    "count_lines",
     "draw_content_rates",
     "heldout_dir",
     "not_visited_recently",
     "read_heldout",
     "draw_recency_shares",
-    "cell_time_axis",
     "draw_stacked_rates",
     "label_points",
-    "shares_span",
     "two_line_groups",
     "draw_observed_shares",
     "events_in_fits",
     "over_animals",
-    "summaries_record",
     "tint",
 ]
 
@@ -159,23 +152,6 @@ def over_animals(name: str) -> str:
     return f"{name}__over_animals__{BY_ANIMAL}"
 
 
-def summaries_record(folder: Path, names: Sequence[str]) -> dict:
-    """Each summary table's sha256 (``<folder>/summaries/<name>.parquet``),
-    and the commit its summary step ran at where it has a provenance sidecar
-    (None where it has none: tables made outside a run's stages)."""
-    out = {}
-    for name in names:
-        path = Path(folder) / "summaries" / f"{name}.parquet"
-        sidecar = fit_provenance_path(path)
-        out[name] = {
-            "sha256": sha256_file(path),
-            "git_hash": json.loads(sidecar.read_text())["git_hash"]
-            if sidecar.exists()
-            else None,
-        }
-    return out
-
-
 def tint(color: str, amount: float) -> str:
     """``color`` mixed with white, keeping ``amount`` (0 to 1) of it."""
     rgb = np.asarray(to_rgb(color))
@@ -202,14 +178,18 @@ def _rows(table: pd.DataFrame, where: Mapping[str, object]) -> pd.DataFrame:
 def _drawn(
     animals: pd.DataFrame, summary: pd.DataFrame, value: str, mean: str, name: str
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The summary's rows with a mean (``mean`` finite; the point not NaN:
-    the open cells are not drawn) and the animals' rows at those cells,
-    checked finite."""
+    """The summary's rows with a mean (``mean`` finite: at least one animal
+    has a value; the point not NaN: the open cells are not drawn) and each
+    animal's rows where it has a value, at those cells (no threshold: the
+    lines run to the arrival and the leaving point, the lead, 2026-12-02)."""
     over = summary[
         np.isfinite(summary[mean].to_numpy(dtype=float))
         & np.isfinite(summary["point"].to_numpy(dtype=float))
     ].sort_values("point")
-    drawn = animals[animals["cell"].isin(over["cell"])]
+    drawn = animals[
+        animals["cell"].isin(over["cell"])
+        & np.isfinite(animals[value].to_numpy(dtype=float))
+    ]
     check_finite(drawn, [value], name)
     return over, drawn
 
@@ -220,31 +200,6 @@ def _span(over: pd.DataFrame) -> tuple[float, float]:
     first = over.loc[over["cell_start_s"].idxmin()]
     start = first["cell_start_s"] if first["cell_start_s"] > 0 else first["point"]
     return float(start), float(over["cell_end_s"].max())
-
-
-def shares_span(
-    tables: Mapping[str, pd.DataFrame], kind: str, axis: str, klass: str = "current"
-) -> tuple[float, float]:
-    """The span (s) of the cells where every animal has an observed share of
-    ``klass`` over every event (:func:`draw_observed_shares`' cells: at least
-    ``plain_shares.MIN_EVENTS`` events with the class in each animal), the
-    first one's start to the last one's end.
-
-    Raises
-    ------
-    ValueError
-        If no cell has a mean.
-    """
-    column = f"share_{klass}"
-    where = {"kind": kind, "axis": axis, "state": "all"}
-    over = _rows(tables[over_animals(OBSERVED_SHARES)], where)
-    over = over[
-        np.isfinite(over[column].to_numpy(dtype=float))
-        & np.isfinite(over["point"].to_numpy(dtype=float))
-    ]
-    if over.empty:
-        raise ValueError(f"No cell has a mean {klass} share ({kind}, {axis}).")
-    return _span(over)
 
 
 def label_points(
@@ -446,46 +401,14 @@ def two_line_groups(ax: Axes) -> None:
     )
 
 
-#: The ticks a time axis may have (s): 1, 2 and 5 in each decade; an axis
-#: set from its cells keeps those within its limits.
-TIME_TICKS = tuple(m * 10.0**e for e in range(-2, 3) for m in (1, 2, 5))
-
-
-#: The most ticks of a time axis set from its cells.
-MAX_TIME_TICKS = 4
-
-
-def _mantissa(t: float) -> int:
-    return int(round(t / 10.0 ** np.floor(np.log10(t))))
-
-
-def cell_time_axis(
-    ax: Axes, span: tuple[float, float], label: str, invert: bool = False
-) -> None:
-    """A log time axis over the drawn cells' ``span`` (s), its ticks those
-    of :data:`TIME_TICKS` within it; beyond :data:`MAX_TIME_TICKS` of them,
-    only the decades (and the fives, where fewer than two decades fit)."""
-    low, high = span
-    ticks = [t for t in TIME_TICKS if low <= t <= high]
-    if len(ticks) > MAX_TIME_TICKS:
-        decades = [t for t in ticks if _mantissa(t) == 1]
-        ticks = (
-            decades
-            if len(decades) >= 2
-            else [t for t in ticks if _mantissa(t) in (1, 5)]
-        )
-    log_time_axis(ax, low, high, ticks, label)
-    if invert:
-        ax.invert_xaxis()
-
-
 def draw_recency_shares(
     ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str
 ) -> tuple[float, float]:
     """One kind's observed share on a visited other well arm, per arm, by the
     trials since its last visit (``plain_shares.observed_recency_shares``):
     each animal's mean thin and the mean over the animals thick, in the
-    kind's color, at the cells where every animal has a value.
+    kind's color, each animal over its cells with a value and the mean over
+    the cells where at least one animal has one.
 
     Returns
     -------
@@ -504,11 +427,19 @@ def draw_recency_shares(
     """
     animals = tables[RECENCY_SHARES]
     summary = tables[over_animals(RECENCY_SHARES)]
-    over = summary[(summary["kind"] == kind) & np.isfinite(summary["share"])]
+    over = summary[
+        (summary["kind"] == kind)
+        & np.isfinite(summary["share"])
+        & np.isfinite(summary["point"])
+    ]
     if over.empty:
         raise ValueError(f"No cell has a mean share by recency ({kind}).")
     over = over.sort_values("point")
-    drawn = animals[(animals["kind"] == kind) & animals["cell"].isin(over["cell"])]
+    drawn = animals[
+        (animals["kind"] == kind)
+        & animals["cell"].isin(over["cell"])
+        & np.isfinite(animals["share"].to_numpy(dtype=float))
+    ]
     check_finite(drawn, ["share"], RECENCY_SHARES)
     color = KINDS[kind]
     for animal, rows in drawn.groupby("animal"):
@@ -521,29 +452,6 @@ def draw_recency_shares(
     last = over.iloc[-1]
     end = last["cell_end"] if np.isfinite(last["cell_end"]) else last["point"]
     return float(over["cell_start"].iloc[0]), float(end)
-
-
-def count_lines(
-    animals: pd.DataFrame,
-    count: str,
-    styles: Mapping[str, str] | None = None,
-    **where: object,
-) -> list[tuple]:
-    """Each kind's count in the animal with the fewest, by cell, as
-    ``rate_series_panels.count_strip`` lines: the animals' stored rows of
-    ``where`` (``axis``, ``state``, ...), their ``count`` column against
-    ``point`` (the open cells, with no point, left out); with ``styles`` (a
-    state -> line style), one line per kind and state, else one per kind."""
-    lines = []
-    for kind, color in KINDS.items():
-        rows = _rows(animals[animals["kind"] == kind], where)
-        rows = rows[np.isfinite(rows["point"].to_numpy(dtype=float))]
-        for state, style in (styles or {None: "-"}).items():
-            part = rows if state is None else rows[rows["state"] == state]
-            gid = f"{kind}|counts" if state is None else f"{kind}|{state}|counts"
-            x, fewest = fewest_by_cell(part, "point", count)
-            lines.append((x, fewest, color, style, gid))
-    return lines
 
 
 #: The tables of the held-out gains (:func:`read_heldout`).

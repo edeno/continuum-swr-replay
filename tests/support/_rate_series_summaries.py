@@ -165,8 +165,8 @@ def _drops(points: np.ndarray) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
-#: The reward effect's grid: the arrival clock's 40 points, so that the
-#: observed rates read its counts on their cells (``plain_rates.arrival_cells``).
+#: The reward effect's grid: the arrival clock's 40 points (the model's,
+#: ``series_form.clock_cells``), with the counts ``mark_support`` reads.
 N_ARRIVAL_POINTS = 40
 
 #: The arrival grid's points (by index) where each kind's reward effect has
@@ -229,11 +229,66 @@ def _reward_event_counts(table: pd.DataFrame, point: str) -> pd.DataFrame:
     return table
 
 
+def _observed_rates() -> pd.DataFrame:
+    """The ``rates`` stage's observed rates (``plain_rates.observed_rates``
+    on both clocks, ``fit_by`` animal), made up: every animal has at-risk
+    time in every cell of every state, but a1 has none of omission in the
+    first two arrival cells; a rate rises along the arrival clock, rewarded
+    twice unrewarded, SWR above No SWR, animal ``i`` shifted by ``i``."""
+    from continuum_swr_replay.analysis.replay_models import series_form as sf
+    from continuum_swr_replay.analysis.replay_models.rate import plain_rates as pr
+
+    rows = []
+    for axis, clock in pr.AXES.items():
+        points, edges = sf.observed_cells(clock)
+        for i, animal in enumerate(ANIMALS):
+            for kind, scale in (("No SWR", 1.0), ("SWR", 2.0)):
+                for state, factor in (
+                    ("rewarded", 2.0),
+                    ("unrewarded", 1.0),
+                    ("rewarded before the pump", 1.0),
+                ):
+                    for cell, point in enumerate(points):
+                        at_risk = 50.0
+                        if (animal, state, axis) == ("a1", "unrewarded", "arrival"):
+                            at_risk = 0.0 if cell < 2 else at_risk
+                        open_ended = not np.isfinite(edges[cell + 1])
+                        why = (
+                            pr.OPEN_ENDED_CELL
+                            if open_ended
+                            else ("" if at_risk > 0 else pr.NO_AT_RISK_TIME_IN_CELL)
+                        )
+                        rate = (
+                            scale * factor * (0.05 + 0.01 * cell) * (1 + 0.1 * i)
+                            if why == ""
+                            else np.nan
+                        )
+                        rows.append(
+                            {
+                                "animal": animal,
+                                "kind": kind,
+                                "axis": axis,
+                                "state": state,
+                                "cell": cell,
+                                "point": point,
+                                "cell_start_s": edges[cell],
+                                "cell_end_s": edges[cell + 1],
+                                "at_risk_s": at_risk,
+                                "visits": 5,
+                                "events": 0.0 if why else rate * at_risk,
+                                "rate": rate,
+                                "why_no_rate": why,
+                            }
+                        )
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table that Figure 4 and its supplement read."""
+    from continuum_swr_replay.analysis.replay_models import series_form as sf
     from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
     from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
-        arrival_cells,
+        summarize_observed_rates,
     )
 
     def kinds(model: str = "joint", **identity) -> list[dict]:
@@ -268,7 +323,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         **_curve_tables(
             "reward_effect_curves",
             "time_since_arrival_s",
-            arrival_cells()[0],
+            sf.clock_cells(vr.ARRIVAL, vr.VisitRateSettings())[0],
             kinds() + [{"kind": "SWR given an event", "model": "joint"}],
         ),
         **_curve_tables(
@@ -292,7 +347,11 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         ),
         "event_rule_drop": _drops(leaving),
         "plain_rates": _plain_rates(),
+        "observed_rates": _observed_rates(),
     }
+    tables["observed_rates__over_animals__animal"] = summarize_observed_rates(
+        tables["observed_rates"]
+    )
     _reward_event_counts(tables["reward_effect_curves"], "time_since_arrival_s")
     # The leaving clock's curves, in the same table as the arrival clock's.
     leaving_tables = _curve_tables(
@@ -300,20 +359,6 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     )
     for name, table in leaving_tables.items():
         tables[name] = pd.concat([tables[name], table], ignore_index=True)
-    # The counts the curve tables store along their axes (each unit's, and
-    # summed over the units), which the figures' count strips draw: made up,
-    # decreasing along the table.
-    # (the reward effect's unit table holds its own counts already)
-    for name in (
-        "drift_curves",
-        "drift_curves__over_animals__animal",
-        "reward_effect_curves__over_animals__animal",
-    ):
-        table = tables[name]
-        n = np.arange(len(table), 0, -1, dtype=float)
-        for state in ("omission", "rewarded_before_pump", "rewarded_after_pump"):
-            table[f"visits_{state}"] = 10 * n
-            table[f"at_risk_s_{state}"] = 100 * n
     # Every table of a run read whole: not partial, every planned animal read;
     # every summary over the animals with a value from each unit.
     for name, table in tables.items():
@@ -437,10 +482,12 @@ def assert_values(ax, tables, estimand, scale, model) -> None:
 
 def assert_support(ax, tables, point: str = "time_since_arrival_s") -> None:
     """``ax`` marks, for each kind, the points of :data:`SUPPORTED_POINTS`
-    and no other: each grid point lies inside a mark of the kind (a line with
-    ``gid`` ``"<kind>|support"``, from its first x to its last) exactly when
-    it is supported."""
+    within the axis' x limits and no other: each grid point there lies inside
+    a mark of the kind (a line with ``gid`` ``"<kind>|support"``, from its
+    first x to its last) exactly when it is supported (the marks are cut at
+    the axis' limits)."""
     points = np.sort(tables["reward_effect_curves"][point].unique())
+    left, right = sorted(ax.get_xlim())
     for kind, supported in SUPPORTED_POINTS.items():
         spans = [
             (min(line.get_xdata()), max(line.get_xdata()))
@@ -453,7 +500,9 @@ def assert_support(ax, tables, point: str = "time_since_arrival_s") -> None:
             for j, x in enumerate(points)
             if any(low <= x <= high for low, high in spans)
         ]
-        assert marked == list(supported), (kind, marked)
+        within = [j for j in supported if left <= points[j] <= right]
+        assert marked == within, (kind, marked)
+        assert all(left <= x <= right for span in spans for x in span), kind
 
 
 def assert_wells(ax, tables, model: str = "joint") -> None:

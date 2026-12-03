@@ -21,8 +21,8 @@ at the animal the mean of the animals' rates with the t interval over the
 animals), the rule of every scalar of the series.
 
 The observed rates by reward state (:func:`observed_rates`,
-:func:`summarize_observed_rates`) are read from the counts a run stores beside
-its reward effect curves, not from the rows: in each cell of the arrival clock,
+:func:`summarize_observed_rates`) are read from the same rows: in each cell of
+a visit clock (``series_form.observed_cells``: equal cells on a linear axis),
 each animal's events of a kind over the at-risk seconds of a reward state.
 Nothing is modeled or adjusted.
 """
@@ -45,25 +45,27 @@ from continuum_swr_replay.tables.session_keys import (
     fit_by_columns,
 )
 
-from ..visit_design import EVENT_KINDS
-from .visit_rate import (
+from ..series_form import (
     ARRIVAL,
-    EXPOSURE,
-    KIND_GIVEN_AN_EVENT,
-    RESPONSE,
-    UNIT,
-    CohortRows,
-    VisitRateSettings,
-    clock_cells,
+    LEAVING,
+    STATES,
+    cell_index,
+    observed_cells,
+    state_index,
 )
+from ..visit_design import EVENT_KINDS
+from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
 
 __all__ = [
+    "AXES",
     "COUNT_COLUMNS",
     "MIN_AT_RISK_S",
+    "NO_AT_RISK_TIME_IN_CELL",
     "NO_AT_RISK_TIME",
     "OBSERVED_STATES",
     "OPEN_ENDED_CELL",
-    "arrival_cells",
+    "bin_cells",
+    "cell_totals",
     "observed_rates",
     "plain_rates",
     "summarize_observed_rates",
@@ -201,8 +203,11 @@ def summarize_plain_rates(
 
 
 #: The fewest at-risk seconds of a reward state in a cell for an animal's
-#: observed rate there (the one setting of :func:`observed_rates`).
-MIN_AT_RISK_S = 30.0
+#: observed rate there (the one setting of :func:`observed_rates`). By default
+#: none: any positive at-risk time gives a rate (0 with no event), so the
+#: lines run to the arrival and the leaving point (the lead, 2026-12-02); a
+#: caller that wants a threshold passes one.
+MIN_AT_RISK_S = 0.0
 
 #: The reward states of the observed rates and their columns' state
 #: (``visit_rate.STATES``): rewarded is a rewarded visit from its pump onset
@@ -214,186 +219,189 @@ OBSERVED_STATES: dict[str, str] = {
     "rewarded before the pump": "rewarded_before_pump",
 }
 
-#: The event counts' column prefix of each kind on the rows of the kind given
-#: an event (a row there is an event, so only those rows count events).
-_EVENT_PREFIX = {"No SWR": "no_swr_events", "SWR": "swr_events"}
-
 #: Why an animal has no observed rate in the last cell.
 OPEN_ENDED_CELL = "open-ended cell"
 
-#: The time since arrival, the point of a reward effect curve.
-_POINT = "time_since_arrival_s"
+#: The visit clocks of the observed rates: name -> the clock column of the
+#: cohort rows.
+AXES: dict[str, str] = {"arrival": ARRIVAL, "leaving": LEAVING}
+
+#: Each place in ``series_form.STATES`` -> its name in :data:`OBSERVED_STATES`.
+_STATE_NAMES = {STATES.index(v): k for k, v in OBSERVED_STATES.items()}
+
+
+#: Why an animal has no observed rate in a cell with no at-risk time.
+NO_AT_RISK_TIME_IN_CELL = "no at-risk time"
 
 
 def _too_little_time(min_at_risk_s: float) -> str:
     return f"fewer than {min_at_risk_s:g} at-risk seconds"
 
 
-def arrival_cells(
-    settings: VisitRateSettings | None = None,
-) -> tuple[np.ndarray, np.ndarray]:
-    """The arrival clock's points and cells (s), as the counts of a run's
-    reward effect curves are made (``visit_rate.clock_cells``), with the last
-    cell's end set to ``inf``: that cell also holds every row beyond the
-    clock's range (20 s), where the clock is clamped, so it has no defined end.
+def no_rate_reasons(at_risk: np.ndarray, open_ended: np.ndarray, min_at_risk_s: float):
+    """Each cell's reason for no rate (``""`` with a rate): open-ended, no
+    at-risk time, or fewer than ``min_at_risk_s`` at-risk seconds."""
+    return np.where(
+        open_ended,
+        OPEN_ENDED_CELL,
+        np.where(
+            ~(at_risk > 0),
+            NO_AT_RISK_TIME_IN_CELL,
+            np.where(~(at_risk >= min_at_risk_s), _too_little_time(min_at_risk_s), ""),
+        ),
+    )
 
-    Parameters
-    ----------
-    settings : VisitRateSettings, optional
-        The run's settings (its ``axis_constant_s``); by default the series'.
 
-    Returns
-    -------
-    points : np.ndarray, shape (n_cells,)
-    edges : np.ndarray, shape (n_cells + 1,)
-        Cell ``j`` is ``[edges[j], edges[j + 1])``; ``edges[-1]`` is ``inf``.
-    """
-    points, edges = clock_cells(ARRIVAL, settings or VisitRateSettings())
-    edges = edges.copy()
-    edges[-1] = np.inf
-    return points, edges
+def bin_cells(rows: pd.DataFrame, edges: np.ndarray, clock: str) -> pd.DataFrame:
+    """One session's cohort rows (bins), each with its cell of ``clock``
+    (cell ``j`` is ``[edges[j], edges[j + 1])``) and its reward state (its
+    place in ``series_form.STATES``): ``cell``, ``state``, ``visit``,
+    ``at_risk_s`` and ``events`` (its counted starts), one row per bin."""
+    require_columns(rows, [EXPOSURE, RESPONSE, UNIT, clock], "the cohort rows")
+    return pd.DataFrame(
+        {
+            "cell": cell_index(rows[clock].to_numpy(dtype=float), edges, name=clock),
+            "state": state_index(rows),
+            "visit": rows[UNIT].to_numpy(),
+            "at_risk_s": rows[EXPOSURE].to_numpy(dtype=float),
+            "events": rows[RESPONSE].to_numpy(dtype=float),
+        }
+    )
+
+
+def cell_totals(
+    sessions: list[pd.DataFrame], points: np.ndarray, edges: np.ndarray
+) -> pd.DataFrame:
+    """An animal's counts in every reward state and cell, summed over its
+    sessions' :func:`bin_cells` (a cell with no bin has zeros): ``state``
+    (the name in :data:`OBSERVED_STATES`), ``cell``, ``point``,
+    ``cell_start_s``, ``cell_end_s``, ``at_risk_s``, ``visits`` (each
+    session's visits apart) and ``events``."""
+    bins = pd.concat([b.assign(session=i) for i, b in enumerate(sessions)])
+    full = pd.MultiIndex.from_product(
+        [range(len(STATES)), range(points.size)], names=["state", "cell"]
+    )
+    at = bins.groupby(["state", "cell"])[["at_risk_s", "events"]].sum()
+    at = at.reindex(full, fill_value=0.0)
+    visits = (
+        bins.groupby(["state", "cell", "session"])["visit"]
+        .nunique()
+        .groupby(["state", "cell"])
+        .sum()
+        .reindex(full, fill_value=0)
+    )
+    cell = full.get_level_values("cell").to_numpy()
+    return pd.DataFrame(
+        {
+            "state": [_STATE_NAMES[k] for k in full.get_level_values("state")],
+            "cell": cell,
+            "point": points[cell],
+            "cell_start_s": edges[cell],
+            "cell_end_s": edges[cell + 1],
+            "at_risk_s": at["at_risk_s"].to_numpy(),
+            "visits": visits.to_numpy(dtype=int),
+            "events": at["events"].to_numpy(),
+        }
+    )
 
 
 def observed_rates(
-    curves: pd.DataFrame,
+    cohort: Mapping[SessionKey, CohortRows],
     *,
+    axis: str = "arrival",
     min_at_risk_s: float = MIN_AT_RISK_S,
-    cells: tuple[np.ndarray, np.ndarray] | None = None,
-    model: str = "joint",
 ) -> pd.DataFrame:
-    """Each animal's observed event rate by kind, reward state and cell of the
-    time since arrival: its events over its at-risk seconds, from the counts a
-    run stores with its reward effect curves. Nothing is modeled.
+    """Each animal's observed event rate of one kind by reward state and cell
+    of a visit clock: its events over its at-risk seconds. Nothing is
+    modeled.
 
-    In the stored table the at-risk seconds (``at_risk_s_<state>``) are on the
-    rows of kind SWR and No SWR, the same on both (the shared risk set), and
-    the events (``swr_events_<state>``, ``no_swr_events_<state>``) on the rows
-    of the kind given an event; a point's counts are those of its cell.
-
-    An animal's rate is given only with at least ``min_at_risk_s`` at-risk
-    seconds in the cell; no other row is left out. The last cell is
-    open-ended: it holds every at-risk second from its start on, past the
-    arrival clock's range (20 s), so its width and place on the axis are not defined
-    and it has no rate (:data:`OPEN_ENDED_CELL`). Its counts are kept.
+    The cells are ``series_form.observed_cells``: equal cells on a linear
+    axis from the arrival (or the final poke-out), each point its cell's
+    middle (the lead, 2026-12-02). An animal's rate is given wherever it has
+    at-risk time in the cell (0 when it has no event there): no threshold by
+    default, so the lines run to the arrival and the leaving point (the lead,
+    2026-12-02); with ``min_at_risk_s`` only with at least that many at-risk
+    seconds. No row is left out. The last cell is open-ended: it holds every
+    at-risk second past the clock's range, so its width and place on the
+    axis are not defined and it has no rate (:data:`OPEN_ENDED_CELL`). Its
+    counts are kept.
 
     Parameters
     ----------
-    curves : pd.DataFrame
-        A run's ``reward_effect_curves`` (``animal``, ``fit_by``, ``model``,
-        ``kind``, ``time_since_arrival_s``, ``animals_planned`` and the
-        counts).
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+        Each session's rows of one event kind (``visit_rate.cohort_rows``).
+    axis : {"arrival", "leaving"}
+        The visit clock (:data:`AXES`).
     min_at_risk_s : float
         :data:`MIN_AT_RISK_S` by default.
-    cells : (points, edges), optional
-        The cells, as :func:`arrival_cells` gives them (its default): the
-        table's points must be ``points``; a cell whose end is ``inf`` is
-        open-ended.
-    model : str
-        The model whose rows are read; the counts are data, the same for every
-        model.
 
     Returns
     -------
     pd.DataFrame
-        One row per animal, kind (No SWR, SWR), state (:data:`OBSERVED_STATES`)
-        and cell: ``animal``, ``kind``, ``state``, ``cell``,
-        ``time_since_arrival_s`` (the point), ``cell_start_s``,
-        ``cell_end_s``, ``events``, ``at_risk_s``, ``rate`` (events per
-        at-risk second, NaN without one) and ``why_no_rate`` (``""`` with a
-        rate).
+        One row per animal, state (:data:`OBSERVED_STATES`) and cell:
+        ``animal``, ``kind``, ``axis``, ``state``, ``cell``, ``point`` (the
+        cell's middle, s; NaN for the open-ended cell), ``cell_start_s``,
+        ``cell_end_s``, ``at_risk_s``, ``visits``, ``events``, ``rate``
+        (events per at-risk second, NaN without one) and ``why_no_rate``
+        (``""`` with a rate).
 
     Raises
     ------
     ValueError
-        If a column is missing; the animal fits of the model do not hold
-        every planned animal in each of the three kinds, or hold an animal or
-        a point twice; the points are not the cells'; or the at-risk seconds
-        on the SWR and the No SWR rows differ.
+        If the sessions are not of one event kind, ``axis`` is not a visit
+        clock, or a column is missing.
     """
-    points, edges = arrival_cells() if cells is None else cells
-    states = list(OBSERVED_STATES.values())
-    seconds = [f"at_risk_s_{s}" for s in states]
-    events = [f"{p}_{s}" for p in _EVENT_PREFIX.values() for s in states]
-    require_columns(
-        curves,
-        ["animal", "fit_by", "model", "kind", _POINT, "animals_planned"]
-        + seconds
-        + events,
-        "The reward effect curves",
-    )
-    rows = curves[(curves["fit_by"] == "animal") & (curves["model"] == model)]
-    planned = sorted(set(",".join(rows["animals_planned"].unique()).split(",")))
-    by_kind = {}
-    for kind in (*_EVENT_PREFIX, KIND_GIVEN_AN_EVENT):
-        of_kind = rows[rows["kind"] == kind]
-        missing = sorted(set(planned) - set(of_kind["animal"]))
-        if missing or sorted(set(of_kind["animal"])) != planned:
-            raise ValueError(
-                f"The {kind!r} rows of model {model!r} lack the planned animals "
-                f"{missing} (planned {planned}, found "
-                f"{sorted(set(of_kind['animal']))})."
-            )
-        if of_kind.duplicated(["animal", _POINT]).any():
-            raise ValueError(f"The {kind!r} rows hold an animal's point twice.")
-        for animal, grid in of_kind.groupby("animal")[_POINT]:
-            if not np.allclose(np.sort(grid.to_numpy(dtype=float)), points):
-                raise ValueError(
-                    f"The {kind!r} points of {animal!r} are not the grid of the "
-                    f"cells ({len(points)} points)."
-                )
-        by_kind[kind] = of_kind.sort_values(["animal", _POINT]).reset_index(drop=True)
-    swr, no_swr = (by_kind[k][seconds].to_numpy(dtype=float) for k in _EVENT_PREFIX)
-    if not np.array_equal(swr, no_swr, equal_nan=True):
-        raise ValueError(
-            "The at-risk seconds on the SWR and the No SWR rows differ; they are "
-            "one risk set and must be the same."
-        )
-    at_risk_rows, event_rows = by_kind["SWR"], by_kind[KIND_GIVEN_AN_EVENT]
-    at = at_risk_rows[_POINT].to_numpy(dtype=float)
-    cell = np.abs(at[:, None] - points[None, :]).argmin(axis=1)
+    kinds = sorted({rows.kind for rows in cohort.values()})
+    if len(kinds) != 1 or kinds[0] not in EVENT_KINDS:
+        raise ValueError(f"the sessions of one event kind, not {kinds}")
+    if axis not in AXES:
+        raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
+    points, edges = observed_cells(AXES[axis])
     out = []
-    for kind, prefix in _EVENT_PREFIX.items():
-        for state, column in OBSERVED_STATES.items():
-            out.append(
-                pd.DataFrame(
-                    {
-                        "animal": at_risk_rows["animal"].to_numpy(),
-                        "kind": kind,
-                        "state": state,
-                        "cell": cell,
-                        _POINT: points[cell],
-                        "cell_start_s": edges[cell],
-                        "cell_end_s": edges[cell + 1],
-                        "events": event_rows[f"{prefix}_{column}"].to_numpy(float),
-                        "at_risk_s": at_risk_rows[f"at_risk_s_{column}"].to_numpy(
-                            float
-                        ),
-                    }
-                )
-            )
+    for animal in sorted({key[0] for key in cohort}):
+        sessions = [
+            bin_cells(rows.rows, edges, AXES[axis])
+            for key, rows in cohort.items()
+            if key[0] == animal
+        ]
+        out.append(cell_totals(sessions, points, edges).assign(animal=animal))
     out = pd.concat(out, ignore_index=True)
     at_risk = out["at_risk_s"].to_numpy(dtype=float)
     open_ended = ~np.isfinite(out["cell_end_s"].to_numpy(dtype=float))
-    too_little = ~(at_risk >= min_at_risk_s)
-    out["why_no_rate"] = np.where(
-        open_ended,
-        OPEN_ENDED_CELL,
-        np.where(too_little, _too_little_time(min_at_risk_s), ""),
-    )
+    out["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
     out["rate"] = np.divide(
         out["events"].to_numpy(dtype=float),
         at_risk,
         out=np.full(len(out), np.nan),
         where=out["why_no_rate"].to_numpy() == "",
     )
-    return out
+    out["kind"] = kinds[0]
+    out["axis"] = axis
+    return out[
+        [
+            "animal",
+            "kind",
+            "axis",
+            "state",
+            "cell",
+            "point",
+            "cell_start_s",
+            "cell_end_s",
+            "at_risk_s",
+            "visits",
+            "events",
+            "rate",
+            "why_no_rate",
+        ]
+    ]
 
 
 def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
     """The observed rate over the animals at each kind, state and cell: the
-    mean of the animals' rates with the t interval over the animals
-    (``shared_statistics.animal_mean_interval``), given only where every
-    animal of ``rates`` has a rate.
+    mean of the rates of the animals that have one, with the t interval over
+    them (``shared_statistics.animal_mean_interval``; NaN with fewer than
+    two), and their number (``n_animals_with_value``): no animal's missing
+    cell hides the mean (the lead, 2026-12-02).
 
     Parameters
     ----------
@@ -403,21 +411,20 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        One row per kind, state and cell: ``kind``, ``state``, ``cell``,
-        ``time_since_arrival_s``, ``cell_start_s``, ``cell_end_s``,
-        ``estimate``, ``low``, ``high`` (NaN where an animal has no rate),
-        ``n_animals`` (the animals with a rate), ``n_animals_without_rate``,
+        One row per kind, axis, state and cell: ``kind``, ``axis``,
+        ``state``, ``cell``, ``point``, ``cell_start_s``, ``cell_end_s``,
+        ``estimate``, ``low``, ``high`` (NaN where no animal has a rate),
+        ``n_animals`` and ``n_animals_with_value`` (the animals with a rate),
+        ``n_animals_without_rate``,
         ``animals_without_rate`` (their names, comma-separated), and
         ``events`` and ``at_risk_s`` summed over the animals.
     """
-    keys = ["kind", "state", "cell", _POINT, "cell_start_s", "cell_end_s"]
+    keys = ["kind", "axis", "state", "cell", "point", "cell_start_s", "cell_end_s"]
     out = []
-    for key, rows in rates.groupby(keys, sort=False):
+    for key, rows in rates.groupby(keys, sort=False, dropna=False):
         rate = rows.set_index("animal")["rate"]
         without = sorted(rate.index[~np.isfinite(rate.to_numpy(dtype=float))])
         summary = animal_mean_interval(rate)
-        if without:
-            summary = dict.fromkeys(("estimate", "low", "high"), np.nan)
         out.append(
             {
                 **dict(zip(keys, key, strict=True)),
@@ -425,6 +432,7 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
                 "low": summary["low"],
                 "high": summary["high"],
                 "n_animals": len(rate) - len(without),
+                "n_animals_with_value": len(rate) - len(without),
                 "n_animals_without_rate": len(without),
                 "animals_without_rate": ",".join(without),
                 "events": rows["events"].sum(),

@@ -54,6 +54,11 @@ from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENC
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    ARRIVAL,
+    LEAVING,
+    OBSERVED_CELLS,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
@@ -86,9 +91,6 @@ __all__ = [
     "check_same_fits",
     "draw_both_kinds",
     "draw_curve",
-    "count_strip",
-    "fewest_by_cell",
-    "match_strips",
     "draw_kind_legend",
     "draw_term_gains",
     "draw_values",
@@ -98,7 +100,9 @@ __all__ = [
     "figure_record",
     "grid_figure",
     "letter_panels",
-    "log_time_axis",
+    "linear_axis",
+    "summaries_record",
+    "visit_time_axis",
     "mark_off_axis",
     "mark_support",
     "name_kinds",
@@ -470,12 +474,10 @@ def draw_curve(
     kind: str,
     color: str,
     model: str = JOINT,
-    x_range: tuple[float, float] | None = None,
     **where: object,
 ) -> None:
     """One kind's curve as a rate ratio: each animal's fit, the curve over the
-    animals and its band, at every point, or at the points within
-    ``x_range`` (low, high; both included).
+    animals and its band.
 
     Parameters
     ----------
@@ -506,9 +508,6 @@ def draw_curve(
     """
     units = select(tables[name], kind, model, fit_by=BY_ANIMAL, **where)
     over = select(tables[over_animals(name)], kind, model, **where).sort_values(point)
-    if x_range is not None:
-        units = units[units[point].between(*x_range)]
-        over = over[over[point].between(*x_range)]
     check_finite(units, ["estimate"], name)
     check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
     for animal, rows in units.groupby("animal"):
@@ -545,14 +544,11 @@ def draw_both_kinds(
     name: str,
     point: str,
     model: str = JOINT,
-    x_ranges: Mapping[str, tuple[float, float]] | None = None,
     **where: object,
 ) -> None:
-    """:func:`draw_curve` for No SWR, then SWR events, in their colors, each
-    within its ``x_ranges[kind]`` when given."""
+    """:func:`draw_curve` for No SWR, then SWR events, in their colors."""
     for kind, color in KINDS.items():
-        x_range = None if x_ranges is None else x_ranges[kind]
-        draw_curve(ax, tables, name, point, kind, color, model, x_range, **where)
+        draw_curve(ax, tables, name, point, kind, color, model, **where)
 
 
 def animal_values(
@@ -776,14 +772,51 @@ def mark_off_axis(ax: Axes) -> list[Line2D]:
     return marks
 
 
-def log_time_axis(
-    ax: Axes, low: float, high: float, ticks: Sequence[float], label: str
+#: The two visit clocks' axes: name -> (the clock's observed range's end (s),
+#: the label, the tick step (s)). Linear, from the arrival, or counting down
+#: to the final poke-out (the lead, 2026-12-02: a log time axis is not
+#: intuitive for readers); the range is the observed cells'
+#: (``series_form.OBSERVED_CELLS``), for the observed panels and the model
+#: curves alike.
+VISIT_AXES: dict[str, tuple[float, str, float]] = {
+    "arrival": (OBSERVED_CELLS[ARRIVAL][0], "Time since arrival (s)", 2.0),
+    "leaving": (OBSERVED_CELLS[LEAVING][0], "Time until leaving (s)", 1.0),
+}
+
+
+def summaries_record(folder: Path, names: Sequence[str]) -> dict:
+    """Each summary table's sha256 (``<folder>/summaries/<name>.parquet``),
+    and the commit its summary step ran at where it has a provenance sidecar
+    (None where it has none: tables made outside a run's stages)."""
+    out = {}
+    for name in names:
+        path = Path(folder) / "summaries" / f"{name}.parquet"
+        sidecar = fit_provenance_path(path)
+        out[name] = {
+            "sha256": sha256_file(path),
+            "git_hash": json.loads(sidecar.read_text())["git_hash"]
+            if sidecar.exists()
+            else None,
+        }
+    return out
+
+
+def visit_time_axis(ax: Axes, axis: str) -> None:
+    """A linear visit clock axis (:data:`VISIT_AXES`): the time since
+    arrival from 0, or the time until leaving counting down to 0 at the
+    right (the poke-out)."""
+    end, label, step = VISIT_AXES[axis]
+    linear_axis(ax, end, step, label, invert=axis == "leaving")
+
+
+def linear_axis(
+    ax: Axes, end: float, step: float, label: str, invert: bool = False
 ) -> None:
-    """A log time axis from ``low`` to ``high`` (s), its ticks at ``ticks``,
-    no minor ticks."""
-    ax.set_xscale("log")
-    ax.set_xlim(low, high)
-    ax.xaxis.set_major_locator(mticker.FixedLocator(ticks))
+    """A linear x axis from 0 to ``end``, a tick every ``step``, no minor
+    ticks; ``invert`` puts 0 at the right (a clock counting down)."""
+    ax.set_xscale("linear")
+    ax.set_xlim((end, 0) if invert else (0, end))
+    ax.xaxis.set_major_locator(mticker.FixedLocator(np.arange(0, end + 1e-9, step)))
     ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
     ax.xaxis.set_minor_locator(mticker.NullLocator())
     ax.set_xlabel(label)
@@ -838,7 +871,6 @@ def grid_figure(
     axes_height: float = AXES_HEIGHT,
     row_gap: float = ROW_GAP,
     column_gaps: Mapping[int, float] | None = None,
-    extra_gaps: Mapping[int, float] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -857,9 +889,6 @@ def grid_figure(
     column_gaps : mapping of int to float, optional
         A row's gap between its panels (a share of a panel's width), by the
         row's index; :data:`COLUMN_GAP` for the others.
-    extra_gaps : mapping of int to float, optional
-        Room (in) added below a row, by the row's index (for a strip a
-        figure puts under it).
 
     Returns
     -------
@@ -868,7 +897,7 @@ def grid_figure(
         Each panel's axes, added to the figure in the layout's order.
     """
     n_rows = len(layout)
-    gaps = [row_gap + (extra_gaps or {}).get(r, 0.0) for r in range(n_rows - 1)]
+    gaps = [row_gap] * (n_rows - 1)
     height = above + TOP + n_rows * axes_height + sum(gaps) + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     # the rows and, between them, spacer rows of each gap's height
@@ -1075,7 +1104,12 @@ def mark_support(
             0, -SUPPORT_OFFSET_PT[kind] / 72, ax.figure.dpi_scale_trans
         )
         where = mtransforms.blended_transform_factory(ax.transData, ax.transAxes)
+        left, right = sorted(ax.get_xlim())
         for low, high in _runs(points, grid, ax):
+            # the bars are not clipped: cut to the axis' limits by hand
+            low, high = max(low, left), min(high, right)
+            if low >= high:
+                continue
             (bar,) = ax.plot(
                 [low, high],
                 [0, 0],
@@ -1321,119 +1355,3 @@ def _two_lines(label: str) -> str:
     lengths = [len(" ".join(words[:n])) for n in range(1, len(words))]
     cut = 1 + int(np.argmin([abs(2 * n - len(label)) for n in lengths]))
     return " ".join(words[:cut]) + "\n" + " ".join(words[cut:])
-
-
-#: A counts strip's place under its panel's cell (in): its top below the
-#: cell's bottom (room for the cell's tick labels) and its height. The room
-#: (in) a figure adds below the row (``grid_figure``'s ``extra_gaps``), and
-#: the pad (pt) of an x label that sits below a strip.
-STRIP_BELOW_IN, STRIP_HEIGHT_IN = 0.23, 0.24
-STRIP_ROOM = 0.32
-STRIP_LABEL_PAD = 31
-
-
-def count_strip(
-    ax: Axes,
-    lines: Sequence[tuple[np.ndarray, np.ndarray, str, str, str]],
-    label: str,
-    minimum: float | None = None,
-    minimum_label: str = "",
-) -> Axes:
-    """A thin strip under ``ax`` (:data:`STRIP_BELOW_IN`,
-    :data:`STRIP_HEIGHT_IN`), on its x axis, of the quantity a count rule
-    tests: in each cell, the count (events, at-risk seconds, visits, rows)
-    in the animal with the fewest, so that a line drawn only where every
-    animal has ``minimum`` ends exactly where a step falls below the dotted
-    line at ``minimum`` (labeled ``minimum_label``). One convention for every
-    figure (the lead, 2026-12-02); nothing is computed here but the drawing:
-    each line is a stored count per cell (the callers take the fewest over
-    the animals' stored rows).
-
-    Parameters
-    ----------
-    ax : Axes
-        The cell the strip sits under; its x label, if it has one, is moved
-        below the strip.
-    lines : sequence of (x, counts, color, linestyle, gid)
-        Each line's cells' points and counts (a count of 0 is not drawn on
-        the log axis), its color (the kind's, or a neutral gray where the
-        count does not depend on the kind), its style and its ``gid``.
-    label : str
-        The strip's y label.
-    minimum : float, optional
-        The rule's minimum, drawn dotted and labeled; the y axis runs from
-        just below it (or below the smallest count drawn) to the largest.
-    minimum_label : str, optional
-
-    Returns
-    -------
-    Axes
-        The strip.
-    """
-    height = ax.get_position().height * ax.figure.get_figheight()
-    below, tall = STRIP_BELOW_IN / height, STRIP_HEIGHT_IN / height
-    strip = ax.inset_axes([0.0, -below - tall, 1.0, tall], sharex=ax)
-    drawn = []
-    for x, counts, color, style, gid in lines:
-        x = np.asarray(x, dtype=float)
-        counts = np.asarray(counts, dtype=float)
-        keep = np.isfinite(x) & (counts > 0)
-        order = np.argsort(x[keep])
-        strip.step(
-            x[keep][order], counts[keep][order], where="mid", color=color, ls=style,
-            lw=MEAN_LW * 0.8, gid=gid,
-        )  # fmt: skip
-        drawn.append(counts[keep])
-    values = np.concatenate(drawn)
-    if minimum is not None:
-        strip.axhline(minimum, color=REFERENCE_COLOR, lw=0.6, ls=":", gid="minimum")
-        strip.text(
-            0.01, minimum, minimum_label, fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-            ha="left", va="bottom",
-            transform=mtransforms.blended_transform_factory(strip.transAxes, strip.transData),
-        )  # fmt: skip
-        values = np.append(values, minimum)
-    strip.set_yscale("log")
-    _strip_limits(strip, values.min() / 1.6, values.max() * 1.6)
-    strip.set_ylabel(label, fontsize=SMALL_SIZE)
-    strip.tick_params(axis="both", labelsize=SMALL_SIZE)
-    strip.tick_params(axis="x", labelbottom=False)
-    if ax.get_xlabel():
-        ax.xaxis.labelpad = STRIP_LABEL_PAD
-    return strip
-
-
-def _strip_limits(strip: Axes, low: float, high: float) -> None:
-    """A strip's log y range, with a decade tick near its bottom and one
-    near its top."""
-    decades = 10.0 ** np.arange(np.ceil(np.log10(low)), np.floor(np.log10(high)) + 1)
-    ticks = decades[[0, -1]] if decades.size > 1 else decades
-    strip.set_ylim(low, high)
-    strip.yaxis.set_major_locator(mticker.FixedLocator(np.unique(ticks)))
-    strip.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    strip.yaxis.set_minor_locator(mticker.NullLocator())
-
-
-def match_strips(strips: Sequence[Axes]) -> None:
-    """One y range for the strips of a panel's cells (the widest of theirs),
-    the y label and tick labels on the first only."""
-    low = min(s.get_ylim()[0] for s in strips)
-    high = max(s.get_ylim()[1] for s in strips)
-    for k, strip in enumerate(strips):
-        _strip_limits(strip, low, high)
-        if k:
-            strip.set_ylabel("")
-            strip.tick_params(labelleft=False)
-
-
-def fewest_by_cell(
-    table: pd.DataFrame, x: str, count: str, **where: object
-) -> tuple[np.ndarray, np.ndarray]:
-    """The count in the animal with the fewest at each ``x`` of a table of
-    each animal's stored rows (``animal``, ``x``, ``count``), of ``where``'s
-    rows: the points and the counts, sorted (:func:`count_strip`'s line)."""
-    rows = table
-    for column, value in where.items():
-        rows = rows[rows[column] == value]
-    fewest = rows.groupby(x)[count].min().sort_index()
-    return fewest.index.to_numpy(dtype=float), fewest.to_numpy(dtype=float)

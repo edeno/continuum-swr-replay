@@ -13,9 +13,13 @@ with the simultaneous 95 % band over the animals for a curve and the 95 %
 interval over the animals for a coefficient. Classes of arm never share an
 axis: each has its cells, the two kinds overlaid in their colors, so that SWR
 and No SWR compare directly (the lead, on the first draft: lightness did not
-tell the classes apart). Every time axis runs over the cells drawn on it
-(``content_series_panels.cell_time_axis``). Nothing is fitted or computed
-here. The figure refuses a run, or a ``rates`` table, that was not read whole
+tell the classes apart). Every x axis is linear (the lead, 2026-12-02:
+"show me everything linear"): the time since arrival from 0 to 10 s and the
+time until leaving from 5 s to 0 (``rate_series_panels.visit_time_axis``),
+the trials since an arm's last visit from 0 to 100; the observed cells are of
+equal width on them (``series_form.observed_cells``,
+``plain_shares.RECENCY_CELLS``), each point its cell's middle, the open last
+cell not drawn. Nothing is fitted or computed here. The figure refuses a run, or a ``rates`` table, that was not read whole
 (``rate_series_panels.read_summaries``).
 
 One question per panel, in the lead's order (2026-12-02, "do your figure
@@ -28,47 +32,37 @@ panel order"):
         arm, No SWR about the remote arms (every other arm), SWR about the
         current arm, SWR about the remote arms; rewarded (from the pump
         onset) solid and unrewarded dashed, a thin line per animal and the
-        mean thick. One log y axis for the four cells (equal ratios are equal
-        heights: reward raising SWR content about the current arm and about
-        the remote arms by a similar factor reads as a similar gap) from
-        :data:`RATE_FLOOR`; a cell whose mean is zero has no point on it,
-        and each kind's x axis starts at the first cell where one of its
-        means reaches the floor. In each cell of the clock a kind's two
-        contents add up to Figure 4a, b's observed rate. The four cells share
-        one x range, from the first cell where either kind has a positive
-        mean. Under each cell, a strip of its kind's at-risk seconds in each
-        cell and reward state in the animal with the least (each animal's
-        stored ``at_risk_s``), the rule's minimum
-        (``plain_rates.MIN_AT_RISK_S``) dotted
-        (``rate_series_panels.count_strip``): a line ends where its step
-        falls below the dotted line.
+        mean thick. Every cell where an animal has at-risk time is drawn
+        (no threshold: the lines run to the arrival point, the lead,
+        2026-12-02); each animal over its own cells, the mean over the
+        animals that have a rate, in cells of 0.5 s on the linear time axis.
+        One log y axis for the four cells, from :data:`RATE_FLOOR` (a cell
+        whose rate is 0 is not drawn): tried linear first (the lead,
+        2026-12-02), where the SWR current-arm cells, about 0.1 per second,
+        left reward's doubling a hairline gap; on the log axis reward
+        raising SWR content about the current arm and about the remote arms
+        by a similar factor reads as a similar gap. In each cell of the clock a kind's two contents add
+        up to Figure 4a, b's observed rate.
     b — the observed share of an event's content by the time since arrival,
         one cell per class: the current arm, the previous arm (the well of
         the trial before) and the well arms of the other two patches
         (summed: three or four arms, so not per arm); the three do not sum
         to one (the trunks and the same patch's other well arm are not
         shown). No SWR and SWR in each, each animal's mean over its events in
-        a cell thin and the mean over the animals thick, at the cells where
-        every animal has at least ``plain_shares.MIN_EVENTS`` events with the
-        class (``observed_shares``, ``summarize_observed_shares``; the run's
-        ``rates`` stage; the rule of Figure 4a, b); b and c share one y axis
-        and each panel's cells one x axis, over every cell where each animal
-        has an event of either kind. Under each cell, a strip of its class's
-        events (``events_with_<class>``) in the animal with the fewest, the
-        rule's minimum dotted (``rate_series_panels.count_strip``; b's and
-        c's strips on one scale): a line ends where its step falls below the
-        dotted line, and the strip runs on where no line is drawn. Every
-        event, rewarded or not: on unrewarded visits few cells have enough
-        events in every animal, so the reward split is a's. The other well
-        arm of the current patch is not drawn: it is the previous arm on most
-        visits, so few cells have it in every animal.
+        a cell thin, over every cell where it has an event with the class,
+        and the mean over the animals that have one thick
+        (``observed_shares``, ``summarize_observed_shares``; the run's
+        ``rates`` stage; no threshold, as Figure 4a, b), so the lines run
+        to the arrival point; b and c share one y axis and each panel's
+        cells one x axis. The first cells after arrival hold one or a few
+        events per animal and swing between 0 and 1. Every event, rewarded
+        or not (the reward split is a's). The other well arm of the current
+        patch is not drawn: it is the previous arm on most visits.
     c — the same by the time until leaving, the poke-out at the right
-        ("leaves"). The SWR lines stop farther from the poke-out than the No
-        SWR lines: few SWR events start in the last half second (the strip),
-        so the every-animal rule leaves those cells without a SWR share. The
-        rule is kept; the panel's x axis runs to the last cell where every
-        animal has an event of either kind, so the strips show where and
-        why each line ends.
+        ("leaves"), the lines running to the last cell before it. In the
+        last tenth of a second few events start, SWR events fewer than No
+        SWR events, and the lines there swing widely (the text may relate
+        the cutoff to theta sequences starting as the animal leaves).
     d — the model's levels (``joint``, animal fits): the odds that an
         event's content is on the current arm (left) and on the previous arm
         (right), against another well arm (``role_current``,
@@ -79,13 +73,12 @@ panel order"):
     e — another well arm, per arm, nothing fitted: the share of an event's
         content on one other leaf arm whose well was visited before (the
         lead's decision C11: visited arms only), by the trials since that
-        well's last visit, in the recency curve's cells
+        well's last visit, in cells of 5 trials to 100
         (``plain_shares.observed_recency_shares``,
-        ``summarize_observed_recency_shares``: at least
-        ``plain_shares.MIN_EVENTS`` rows per animal in a cell), both kinds
-        overlaid, a thin line per animal and the mean thick, on a log axis;
-        under it a strip of the rows (an event and an arm) of each kind in
-        each cell in the animal with the fewest, the rule's minimum dotted.
+        ``summarize_observed_recency_shares``: no threshold), both kinds
+        overlaid, a thin line per animal and the mean thick, on a linear
+        axis (the open cell beyond 100 trials, about 5 % of the rows, not
+        drawn).
     f — the previous event of the visit (``joint:prev``): the odds ratio
         for an arm that held all of the visit's previous event's content
         against an arm that held none of it, for the previous event of the
@@ -152,7 +145,6 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
-import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -165,10 +157,7 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  # noqa: E402
-    MIN_EVENTS,
-)
-from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (  # noqa: E402
-    MIN_AT_RISK_S,
+    RECENCY_CELLS,
 )
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
@@ -179,9 +168,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
-    STATE_STYLES,
-    cell_time_axis,
-    count_lines,
     draw_content_rates,
     draw_observed_shares,
     draw_recency_shares,
@@ -189,7 +175,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     not_visited_recently,
     over_animals,
     read_heldout,
-    summaries_record,
     two_line_groups,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
@@ -208,21 +193,20 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     JOINT,
     KINDS,
     MEAN_LW,
-    STRIP_LABEL_PAD,
-    STRIP_ROOM,
     cell_axes,
-    count_strip,
     draw_kind_legend,
     draw_term_gains,
     draw_values,
     figure_record,
     grid_figure,
     letter_panels,
-    match_strips,
+    linear_axis,
     ratio_axis,
     read_summaries,
     set_title,
+    summaries_record,
     values_over_animals,
+    visit_time_axis,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -247,7 +231,8 @@ LAYOUT = (
         "leaving_leaf_other_patches",
     ),
     ("role_current", "role_previous", "recency"),
-    ("previous_same", "previous_other"),
+    # f is two cells of a three-cell row: three groups need no more width
+    ("previous_same", "previous_other", None),
     ("heldout",),
 )
 """The figure's rows, each its cells left to right; the panels are lettered
@@ -322,154 +307,72 @@ def share_axis(cells: Sequence[Axes]) -> None:
         ax.set_ylim(0, top)
 
 
-#: The count rules' minimums and their strips' labels: the events of a
-#: share (``plain_shares.MIN_EVENTS``), the at-risk seconds of a rate
-#: (``plain_rates.MIN_AT_RISK_S``).
-#: The strips' y labels, short to fit their height: the count in the animal
-#: with the fewest (the docstring and the caption say so in full).
-EVENTS_LABEL = ROWS_LABEL = "Fewest"
-AT_RISK_LABEL = "Least (s)"
-
-
 def draw_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame], axis: str
 ) -> list[Axes]:
     """Panel b (``axis`` ``"arrival"``) or c (``"leaving"``): one cell per
-    class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, the
-    cells on one x axis over every cell with an event of either kind (the
-    lines drawn where every animal has ``MIN_EVENTS`` events with the
-    class), and under each cell, its class's events in the animal with the
-    fewest, with the rule's minimum dotted (``rate_series_panels.count_strip``;
-    the strips returned)."""
-    label = "Time since arrival (s)" if axis == "arrival" else "Time until leaving (s)"
-    # the cells where every animal has an event of the kind (either kind):
-    # the strips show them, the lines where every animal has MIN_EVENTS
-    animals = tables[OBSERVED_SHARES]
-    animals = animals[
-        (animals["axis"] == axis)
-        & (animals["state"] == "all")
-        & np.isfinite(animals["point"].to_numpy(dtype=float))
-    ]
-    fewest = animals.groupby(["kind", "cell"]).agg(
-        events=("events", "min"), point=("point", "first"),
-        cell_start_s=("cell_start_s", "first"), cell_end_s=("cell_end_s", "first"),
-    )  # fmt: skip
-    cells, spans = [], [cell_span(fewest[fewest["events"] > 0])]
+    class of :data:`SHARE_CLASSES`, both kinds overlaid in their colors, on
+    the clock's linear axis (no threshold: the lines run to the arrival and
+    the leaving point); the cells returned."""
+    cells = []
     for klass, title in SHARE_CLASSES.items():
         ax = axes[f"{axis}_{klass}"]
-        spans += [
+        for kind in KINDS:
             draw_observed_shares(ax, tables, kind, axis, [(klass, "all")], tinted=False)
-            for kind in KINDS
-        ]
         set_title(ax, title)
+        visit_time_axis(ax, axis)
         cells.append(ax)
-    span = (min(s[0] for s in spans), max(s[1] for s in spans))
-    for ax in cells:
-        cell_time_axis(ax, span, label, invert=axis == "leaving")
-    share_axis(cells)
-    cells[0].set_ylabel("Share of content")
-    for ax in cells[1:]:
-        ax.tick_params(labelleft=False)
-    # the clock named once, under the panel's middle cell, below the strips
+    # the clock named once, under the panel's middle cell
     for ax in (cells[0], cells[2]):
         ax.set_xlabel("")
-    strips = [
-        count_strip(
-            ax,
-            count_lines(
-                tables[OBSERVED_SHARES], f"events_with_{klass}", axis=axis, state="all"
-            ),
-            EVENTS_LABEL,
-            MIN_EVENTS,
-            f"{MIN_EVENTS}",
-        )  # fmt: skip
-        for ax, klass in zip(cells, SHARE_CLASSES, strict=True)
-    ]
     if axis == "leaving":
         # the reversed axis: the poke-out is at the right
         cells[2].annotate(
             "leaves \u2192", (1.0, 0.0), xycoords="axes fraction",
-            xytext=(0, -STRIP_LABEL_PAD - 9), textcoords="offset points",
+            xytext=(0, -LEAVES_BELOW_PT), textcoords="offset points",
             ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
         )  # fmt: skip
-    return strips
+    return cells
 
 
-def cell_span(rows: pd.DataFrame) -> tuple[float, float]:
-    """The span (s) of a summary's cells ``rows``: the first one's start (its
-    point, if it starts at 0) to the last one's end."""
-    first = rows.loc[rows["cell_start_s"].idxmin()]
-    start = first["cell_start_s"] if first["cell_start_s"] > 0 else first["point"]
-    return float(start), float(rows["cell_end_s"].max())
+#: How far (pt) below the axis the reversed axis' "leaves" cue sits: under
+#: the tick labels.
+LEAVES_BELOW_PT = 14
 
-
-#: Panel a's log y axis: its lower limit (events per second). A cell whose
-#: mean rate is below it before the rise after arrival is left off the x
-#: axis.
-RATE_FLOOR = 0.01
-#: Panel a's room above its highest line (a factor on the log axis), for the
-#: key.
-RATE_HEADROOM = 2.0
+#: Panel a's log y axis: its lower limit (events per second; a cell whose
+#: rate is 0 is not drawn on it) and the room above the highest line (a
+#: factor), for the key. On a linear axis the SWR current-arm cells (about
+#: 0.1 per second) left reward's doubling a hairline gap (the seventh draft's
+#: trial); on the log axis equal ratios are equal heights.
+RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
 
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel a: four cells, each kind's content-weighted rate about the
     current arm and about the remote arms, rewarded and unrewarded, by the
-    time since arrival, on one log y axis for the four cells (equal ratios
-    are equal heights) from :data:`RATE_FLOOR`; each kind's x axis from the
-    first cell where one of its means reaches the floor; the states named in
-    the first cell."""
-    summary = tables[over_animals(CONTENT_RATES)]
-    rows = summary[
-        (summary["axis"] == "arrival")
-        & (summary["grouping"] == "two_way")
-        & summary["state"].isin(RATE_STATES)
-        & (summary["estimate"] > 0)
-    ]
-    start = float(rows["cell_start_s"].min())
-    cells, tops, spans = [], [], []
+    time since arrival, on the clock's linear axis and one log y axis for
+    the four cells, from :data:`RATE_FLOOR`; the states named in the first
+    cell."""
+    cells, tops = [], []
     for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
         for content, name in (("current", "current arm"), ("remote", "remote arms")):
             ax = axes[f"rates_{stem}_{content}"]
-            spans.append(
-                draw_content_rates(
-                    ax, tables, kind, "arrival", "two_way",
-                    [(content, state) for state in RATE_STATES], tinted=False,
-                )
+            draw_content_rates(
+                ax, tables, kind, "arrival", "two_way",
+                [(content, state) for state in RATE_STATES], tinted=False,
             )  # fmt: skip
             set_title(ax, f"{kind}, {name}")
             cells.append(ax)
             tops += [max(line.get_ydata()) for line in ax.lines]
-    # one x range for the four cells, from the first cell where either kind
-    # has a positive mean
-    span = (max(start, min(s[0] for s in spans)), max(s[1] for s in spans))
     for ax in cells:
-        cell_time_axis(ax, span, "Time since arrival (s)")
-    for ax in cells:
-        ax.set_yscale("log")
+        visit_time_axis(ax, "arrival")
+        ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
         ax.set_ylim(RATE_FLOOR, RATE_HEADROOM * max(tops))
+        ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1]))
         ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
         ax.yaxis.set_minor_locator(mticker.NullLocator())
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
-    # under each cell, its kind's at-risk seconds in each cell and reward
-    # state in the animal with the least, the rule's minimum dotted
-    lines = count_lines(
-        tables[CONTENT_RATES], "at_risk_s", STATE_STYLES, axis="arrival",
-        grouping="two_way", content="current",
-    )  # fmt: skip
-    strips = [
-        count_strip(
-            axes[f"rates_{stem}_{content}"],
-            [line for line in lines if line[4].startswith(f"{kind}|")],
-            AT_RISK_LABEL,
-            MIN_AT_RISK_S,
-            f"{MIN_AT_RISK_S:g} s",
-        )  # fmt: skip
-        for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True)
-        for content in ("current", "remote")
-    ]
-    match_strips(strips)
     axes["rates_no_swr_current"].set_ylabel(
         "Events per second,\nweighted by content share", fontsize=SMALL_SIZE
     )
@@ -503,19 +406,19 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     axes["role_previous"].set_ylabel("")
 
 
+#: Panel e's x axis: its end (trials, the last closed cell's end,
+#: ``plain_shares.RECENCY_CELLS``) and tick step.
+RECENCY_AXIS = (RECENCY_CELLS[0], 20.0)
+
+
 def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel e: the observed share on a visited other well arm, per arm, by
-    the trials since its last visit, both kinds overlaid, on a log axis over
-    the drawn cells."""
-    spans = [draw_recency_shares(ax, tables, kind) for kind in KINDS]
-    span = (min(s[0] for s in spans), max(s[1] for s in spans))
-    cell_time_axis(ax, span, "Trials since the arm's last visit")
+    the trials since its last visit, both kinds overlaid, on a linear axis
+    to the last closed cell (:data:`RECENCY_AXIS`)."""
+    for kind in KINDS:
+        draw_recency_shares(ax, tables, kind)
+    linear_axis(ax, *RECENCY_AXIS, "Trials since the arm's last visit")
     share_axis([ax])
-    count_strip(
-        ax, count_lines(tables[RECENCY_SHARES], "rows"), ROWS_LABEL, MIN_EVENTS,
-        f"{MIN_EVENTS}",
-    )  # fmt: skip
-    ax.xaxis.labelpad = STRIP_LABEL_PAD + 2
     ax.set_ylabel("Share of content\non the arm")
     set_title(ax, "Another well arm")
 
@@ -597,10 +500,8 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Every panel of :data:`LAYOUT`."""
-    # b's and c's strips on one scale, labeled at b's first cell only
-    match_strips(
-        draw_shares(axes, tables, "arrival") + draw_shares(axes, tables, "leaving")
-    )
+    draw_shares(axes, tables, "arrival")
+    draw_shares(axes, tables, "leaving")
     # b and c share one y axis, labeled at the first cell only
     cells = [axes[name] for name in LAYOUT[1]]
     share_axis(cells)
@@ -621,7 +522,7 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 #: Each row's axes height and the gap between rows (in): four rows fill the
 #: page, the gaps room for a two-line tick label, an x label and a title.
-AXES_HEIGHT, ROW_GAP = 0.62, 0.6
+AXES_HEIGHT, ROW_GAP = 0.8, 0.65
 #: The second row's gap between its cells (a share of a cell's width): its six
 #: cells share one y axis, labeled at the first only.
 SHARES_GAP = 0.3
@@ -643,7 +544,6 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes_height=AXES_HEIGHT,
         row_gap=ROW_GAP,
         column_gaps={1: SHARES_GAP},
-        extra_gaps={0: STRIP_ROOM, 1: STRIP_ROOM, 2: STRIP_ROOM},
     )
     draw_panels(axes, tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
