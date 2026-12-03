@@ -96,6 +96,7 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -573,7 +574,8 @@ CONTENT = sc.HeldoutFamily(
     training=lambda rows, subset: subset,
     size=_n_events,
     prepare=lambda train: train,
-    fit_series=cs.fit_content_series,
+    # the held-out fits never read the counts along the curves' axes
+    fit_series=partial(cs.fit_content_series, count_axes=False),
     model_terms=cs.model_terms,
     is_own_fit=lambda fit: isinstance(fit, ContentSeriesFit),
     score=_score,
