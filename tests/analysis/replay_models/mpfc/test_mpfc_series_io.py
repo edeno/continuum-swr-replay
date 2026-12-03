@@ -97,11 +97,13 @@ def test_a_stored_fit_holds_each_cells_penalties_and_an_old_one_is_refused(tmp_p
     cells = mio.cell_table(back)
     assert set(cells["search_choice"]) == {ms.PER_CELL}
     assert cells["search_converged"].all()
-    # a fit stored in the one-vector form is refused with the reason
+    # a fit stored in another format (the earlier one-vector form) is refused
     with open(path, "rb") as handle:
         header = pickle.load(handle)
         body = handle.read()
     header["format"] = "mpfc_day_fit_1"
     path.write_bytes(pickle.dumps(header) + body)
-    with pytest.raises(ValueError, match="one vector of log penalties"):
+    with pytest.raises(
+        ValueError, match=f"not a stored day fit of format {mio.FIT_FORMAT}"
+    ):
         mio.load_day_fit(path)

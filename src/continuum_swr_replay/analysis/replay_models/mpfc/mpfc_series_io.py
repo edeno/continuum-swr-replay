@@ -31,6 +31,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import pickle
+import re
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
@@ -43,7 +44,6 @@ from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.io import write_atomically
 
-from .. import series_readings as sr
 from . import mpfc_rows as mr
 from . import mpfc_series as ms
 from . import mpfc_series_statistics as mss
@@ -74,14 +74,6 @@ __all__ = [
 #: penalties (``DayFit.rho`` of shape ``(n_cells, n_blocks)``) and its search.
 FIT_FORMAT = "mpfc_day_fit_2"
 
-#: Stored fits of an earlier format, refused with the reason.
-_OLD_FORMATS = {
-    "mpfc_day_fit_1": (
-        "one vector of log penalties for the day (the pooled form, before each "
-        "cell chose its own smoothness); fit the day again"
-    ),
-}
-
 #: The per-cell curve tables of a fit (:func:`reading_tables`).
 CURVE_TABLES: tuple[str, ...] = (
     "kernel_curves",
@@ -99,13 +91,6 @@ READING_OF: dict[str, str] = {
     "clock_curves": "clock",
     "simple_values": "simple",
 }
-
-
-def _day_key(day: mr.DayRows) -> tuple[str, str]:
-    days = day.rows[["animal", "session_date"]].astype(str).drop_duplicates()
-    if len(days) != 1:
-        raise ValueError(f"the rows of one recording day, not {len(days)}")
-    return tuple(days.iloc[0])
 
 
 # --- The cells of a run ------------------------------------------------------------
@@ -164,7 +149,7 @@ def choose_cells(day: mr.DayRows, n: int, *, seed: int) -> CellChoice:
     """
     if n < 1:
         raise ValueError(f"the cells per day must be at least 1: {n}")
-    key = _day_key(day)
+    key = mr.day_of(day.rows)
     ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
     rates = cell_rates_hz(day)
     order = np.lexsort((ids, rates))
@@ -200,7 +185,7 @@ def given_cells(day: mr.DayRows, cell_ids: Iterable[int]) -> CellChoice:
     wanted = np.unique(np.asarray(list(cell_ids), dtype=np.int64))
     unknown = sorted(set(wanted.tolist()) - set(ids.tolist()))
     if unknown:
-        raise ValueError(f"cells not of {'/'.join(_day_key(day))}: {unknown}")
+        raise ValueError(f"cells not of {'/'.join(mr.day_of(day.rows))}: {unknown}")
     record = {
         "rule": "the cells the plan names",
         "n_cells_day": int(ids.size),
@@ -272,17 +257,11 @@ def load_day_fit(path: Path) -> ms.DayFit:
     Raises
     ------
     ValueError
-        If the file is not a stored fit of :data:`FIT_FORMAT` (a fit of an
-        earlier format is refused with the reason), or its model's terms are
-        not the model's in the code now.
+        If the file is not a stored fit of :data:`FIT_FORMAT`, or its model's
+        terms are not the model's in the code now.
     """
     with open(path, "rb") as handle:
         header = pickle.load(handle)
-        if isinstance(header, dict) and header.get("format") in _OLD_FORMATS:
-            raise ValueError(
-                f"{path} is a stored day fit of format {header['format']}: "
-                f"{_OLD_FORMATS[header['format']]}"
-            )
         if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
             raise ValueError(f"{path} is not a stored day fit of format {FIT_FORMAT}")
         now = list(ms.model_of(header["model"]).terms)
@@ -300,18 +279,6 @@ def load_day_fit(path: Path) -> ms.DayFit:
 # --- The reading tables of one fit ----------------------------------------------------
 
 
-def _key(fit: ms.DayFit) -> dict:
-    return {
-        "animal": fit.day[0],
-        "session_date": fit.day[1],
-        "epoch": "",
-        "fit_by": "day",
-        "kind": ms.KIND,
-        "model": fit.model.name,
-        "settings": sr.settings_id(fit.settings),
-    }
-
-
 def cell_table(fit: ms.DayFit) -> pd.DataFrame:
     """One row per cell of a fit: its status and reason, spikes, the fit's
     rows and visits, the Newton search, whether it was in the penalties'
@@ -326,7 +293,7 @@ def cell_table(fit: ms.DayFit) -> pd.DataFrame:
         searched = fit.search.record(b)
         rows.append(
             {
-                **_key(fit),
+                **ms.fit_key(fit),
                 mr.CELL: int(cell),
                 "status": fit.status[b],
                 "why_no_value": fit.why_no_value(b),
@@ -360,7 +327,7 @@ def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
             reml = fit.penalty_set[j] == PenaltySet.REML
             rows.append(
                 {
-                    **_key(fit),
+                    **ms.fit_key(fit),
                     mr.CELL: int(cell),
                     "block": name,
                     "term": d.block_terms[j],
@@ -390,7 +357,7 @@ def design_table(fit: ms.DayFit) -> pd.DataFrame:
         names = [d.coef_names[j] for j in columns] if columns is not None else []
         rows.append(
             {
-                **_key(fit),
+                **ms.fit_key(fit),
                 "term": key,
                 "in_design": columns is not None,
                 "n_columns": len(names),
@@ -447,7 +414,9 @@ def reading_tables(
 
 
 def _safe(text: str) -> str:
-    return "".join(c if c.isalnum() or c in "._-" else "_" for c in text)
+    """The text with every character but an ASCII letter, digit, ``.``,
+    ``_`` and ``-`` replaced by ``_`` (the run scripts' file-name rule)."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", text)
 
 
 def summary_tables(

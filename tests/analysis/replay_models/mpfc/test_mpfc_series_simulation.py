@@ -227,6 +227,27 @@ def test_the_planted_events_and_lags_are_those_of_the_models_kernel(day):
     )
 
 
+def test_the_truth_is_planted_through_the_models_pairs_and_weights(day, monkeypatch):
+    """The simulation reads the model's own rules (``kernel_pairs``,
+    ``centered_weights``), not copies of them."""
+    called = {"kernel_pairs": 0, "centered_weights": 0}
+    for name in called:
+        real = getattr(ms, name)
+
+        def spy(*args, real=real, name=name, **kwargs):
+            called[name] += 1
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(ms, name, spy)
+    response = sim.PlantedResponse("E_swr", "cur")
+    planted = sim.plant_day(
+        day, sim.Scenario("test", "test", (response,)), seed=1, nuisance=QUIET
+    )
+    sim.log_rate_without_history(day, planted)
+    assert called["kernel_pairs"] >= 1
+    assert called["centered_weights"] >= 1
+
+
 # --- The scenarios ------------------------------------------------------------------
 
 

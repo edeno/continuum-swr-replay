@@ -130,32 +130,6 @@ NO_WINDOW_REASONS: tuple[str, ...] = (
 _Z = float(norm.ppf(0.975))
 
 
-def _day(rows: pd.DataFrame) -> tuple[str, str]:
-    days = rows[["animal", "session_date"]].astype(str).drop_duplicates()
-    if len(days) != 1:
-        raise ValueError(f"the rows of one recording day, not {len(days)}")
-    return tuple(days.iloc[0])
-
-
-def _epochs(rows: pd.DataFrame) -> tuple[list[tuple], np.ndarray]:
-    codes, uniques = pd.factorize(
-        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)].astype(str))
-    )
-    return [tuple(u) for u in uniques], codes.astype(np.int64)
-
-
-def _event_epochs(events: pd.DataFrame, sessions: list[tuple]) -> np.ndarray:
-    keys = events[list(SESSION_COLUMNS)].astype(str).itertuples(index=False)
-    return np.array(
-        [sessions.index(tuple(k)) if tuple(k) in sessions else -1 for k in keys],
-        dtype=np.int64,
-    )
-
-
-def _start(event_set: str) -> str:
-    return ms.KernelTerm(event_set).start_column
-
-
 # --- Matched windows ---------------------------------------------------------------
 
 
@@ -183,16 +157,16 @@ class MatchedWindows(NamedTuple):
 def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
     """Each epoch's time no control window may overlap: every event's span
     and kernel window, merged, shape ``(n_intervals, 2)`` per epoch."""
-    sessions, _ = _epochs(day.rows)
+    sessions, _ = mr.epoch_codes(day.rows)
     starts: list[np.ndarray] = []
     ends: list[np.ndarray] = []
     epochs: list[np.ndarray] = []
     for event_set, events in day.events.items():
         if not len(events):
             continue
-        epoch = _event_epochs(events, sessions)
+        epoch = mr.event_epochs(events, sessions)
         end = events["event_end_s"].to_numpy(dtype=float)
-        for column in {"event_start_s", _start(event_set)}:
+        for column in {"event_start_s", ms.start_column_of(event_set)}:
             s = events[column].to_numpy(dtype=float)
             ok = np.isfinite(s)
             starts.append(s[ok] - half_width_s)
@@ -254,8 +228,8 @@ def matched_windows(
     MatchedWindows
     """
     rows = day.rows
-    key = _day(rows)
-    sessions, epoch_of_row = _epochs(rows)
+    key = mr.day_of(rows)
+    sessions, epoch_of_row = mr.epoch_codes(rows)
     start_s = rows["bin_start_s"].to_numpy(dtype=float)
     end_s = rows["bin_end_s"].to_numpy(dtype=float)
     visit = rows[sf.UNIT].to_numpy(dtype=np.int64)
@@ -278,12 +252,12 @@ def matched_windows(
     out, counts = [], []
     for event_set in sets if sets is not None else list(day.events):
         events = day.events[event_set]
-        column = _start(event_set)
+        column = ms.start_column_of(event_set)
         start = events[column].to_numpy(dtype=float)
         duration = (events["event_end_s"] - events["event_start_s"]).to_numpy(
             dtype=float
         )
-        epoch = _event_epochs(events, sessions)
+        epoch = mr.event_epochs(events, sessions)
         ev_visit = events[sf.UNIT].to_numpy(dtype=float)
         reasons = []
         for e in range(len(events)):
@@ -351,51 +325,6 @@ def matched_windows(
 # --- The rates around events ---------------------------------------------------------
 
 
-def _lag_cells() -> tuple[np.ndarray, np.ndarray]:
-    points = ms.KERNEL_GRID_S
-    h = ms.KERNEL_HALF_WIDTH_S
-    return points, np.concatenate([[-h], (points[:-1] + points[1:]) / 2, [h]])
-
-
-def _pairs(
-    rows: pd.DataFrame, starts: np.ndarray, epoch: np.ndarray
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The (row, event) pairs within the kernel's reach: the event's epoch,
-    the row's center strictly within the half-width of the start.
-
-    Returns
-    -------
-    row, event : np.ndarray of int, shape (n_pairs,)
-    lag : np.ndarray, shape (n_pairs,)
-    """
-    h = ms.KERNEL_HALF_WIDTH_S
-    center = (
-        rows["bin_start_s"].to_numpy(dtype=float)
-        + rows["bin_end_s"].to_numpy(dtype=float)
-    ) / 2
-    _, codes = _epochs(rows)
-    row_parts, event_parts = [], []
-    for k in np.unique(epoch[epoch >= 0]):
-        mine = np.flatnonzero(codes == k)
-        c = center[mine]
-        es = np.flatnonzero((epoch == k) & np.isfinite(starts))
-        lo = np.searchsorted(c, starts[es] - h, side="right")
-        hi = np.searchsorted(c, starts[es] + h, side="left")
-        width = hi - lo
-        row_parts.append(mine[np.repeat(lo, width) + _within(width)])
-        event_parts.append(np.repeat(es, width))
-    if not row_parts:
-        empty = np.zeros(0, dtype=np.int64)
-        return empty, empty, np.zeros(0)
-    row, event = np.concatenate(row_parts), np.concatenate(event_parts)
-    return row, event, center[row] - starts[event]
-
-
-def _within(width: np.ndarray) -> np.ndarray:
-    total = int(width.sum())
-    return np.arange(total) - np.repeat(np.cumsum(width) - width, width)
-
-
 def event_states(
     day: mr.DayRows, events: pd.DataFrame, start_column: str
 ) -> np.ndarray:
@@ -403,14 +332,11 @@ def event_states(
     its visit nearest its start (by the row's center); ``""`` for an event
     with no start or no row in its visit, shape ``(n_events,)``."""
     rows = day.rows
-    sessions, codes = _epochs(rows)
+    sessions, codes = mr.epoch_codes(rows)
     states = np.asarray(sf.STATES, dtype=object)[sf.state_index(rows)]
-    center = (
-        rows["bin_start_s"].to_numpy(dtype=float)
-        + rows["bin_end_s"].to_numpy(dtype=float)
-    ) / 2
+    center = mr.row_centers(rows)
     visit = rows[sf.UNIT].to_numpy(dtype=np.int64)
-    epoch = _event_epochs(events, sessions)
+    epoch = mr.event_epochs(events, sessions)
     start = events[start_column].to_numpy(dtype=float)
     ev_visit = events[sf.UNIT].to_numpy(dtype=float)
     out = np.full(len(events), "", dtype=object)
@@ -425,18 +351,18 @@ def event_states(
 
 def _side_table(
     day: mr.DayRows,
+    events: pd.DataFrame,
     starts: np.ndarray,
-    epoch: np.ndarray,
     chosen: np.ndarray,
     cell_chunk: int,
 ) -> dict[str, np.ndarray]:
-    """The counts at each lag cell over the events ``chosen`` (bool), for
-    every cell: ``n_events``, ``n_rows``, ``seconds`` (n_lags,) and
+    """The counts at each lag cell over the events ``chosen`` (bool) placed
+    at ``starts`` (``mpfc_series.kernel_pairs``), for every cell: ``n_events``, ``n_rows``, ``seconds`` (n_lags,) and
     ``spikes`` (n_lags, n_cells)."""
-    points, edges = _lag_cells()
+    points, edges = ms.lag_cells()
     n_lags = points.size
     rows = day.rows
-    row, event, lag = _pairs(rows, np.where(chosen, starts, np.nan), epoch)
+    row, event, lag = ms.kernel_pairs(rows, events, np.where(chosen, starts, np.nan))
     cell = sf.cell_index(lag, edges, name="the lag") if lag.size else lag.astype(int)
     seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
     pairs = np.unique(cell.astype(np.int64) * (len(starts) + 1) + event)
@@ -490,9 +416,8 @@ def peri_event_rates(
         ``hi``, ``n_events``, ``n_rows`` ((row, event) pairs), ``seconds``,
         ``spikes``, ``rate_hz`` (NaN with no row).
     """
-    key = _day(day.rows)
-    sessions, _ = _epochs(day.rows)
-    points, edges = _lag_cells()
+    key = mr.day_of(day.rows)
+    points, edges = ms.lag_cells()
     cell_ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
     table = windows.windows
     out = []
@@ -503,9 +428,8 @@ def peri_event_rates(
         mine = table[table["event_set"] == event_set]
         if len(mine) != len(events):
             raise ValueError(f"the windows of {event_set} are not of these events")
-        column = _start(event_set)
+        column = ms.start_column_of(event_set)
         starts = events[column].to_numpy(dtype=float)
-        epoch = _event_epochs(events, sessions)
         matchable = (mine["why_no_window"] == "").to_numpy()
         controls = mine["window_start_s"].to_numpy(dtype=float)
         state = event_states(day, events, column)
@@ -517,7 +441,7 @@ def peri_event_rates(
                 ("matchable", "control", controls, in_state & matchable),
             )
             for events_label, side, s, chosen in sides:
-                found = _side_table(day, s, epoch, chosen, cell_chunk)
+                found = _side_table(day, events, s, chosen, cell_chunk)
                 with np.errstate(divide="ignore", invalid="ignore"):
                     rate = found["spikes"] / found["seconds"][:, None]
                 n_cells, n_lags = cell_ids.size, points.size
