@@ -352,6 +352,11 @@ def test_a_simulated_runs_outputs_carry_the_scenario_and_seed(run):
     assert record["response_is_real"] is False
     assert record["simulated"]["scenario"] == "every_effect"
     assert record["simulated"]["seed"] == 3
+    # the truth the piece's outputs are judged against: its day's three files
+    assert record["simulated"]["truth"] == (
+        "truth/a1__20200101.parquet, truth/a1__20200101.cells.parquet, "
+        "truth/a1__20200101.population.parquet"
+    )
     truth = pd.read_parquet(mrun.truth_path(run, "a1", "20200101"))
     assert set(truth["scenario"]) == {"every_effect"} and set(truth["seed"]) == {3}
 

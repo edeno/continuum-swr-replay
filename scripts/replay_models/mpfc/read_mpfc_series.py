@@ -71,7 +71,7 @@ def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path
     for name, table in tables.items():
         out = folder / f"{name}.parquet"
         rs.write_parquet(out, table, plan)
-        mrun.provenance(plan, piece, out, {"fit": str(path)})
+        rs.provenance(plan, piece, out, {"fit": str(path)})
         outputs.append(out)
     return outputs
 
@@ -143,7 +143,7 @@ def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list
         if response.simulated:
             columns |= {"scenario": response.scenario, "seed": response.seed}
         rs.write_parquet(path, table.assign(**columns), plan)
-        mrun.provenance(
+        rs.provenance(
             plan,
             piece,
             path,

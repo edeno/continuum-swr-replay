@@ -34,9 +34,6 @@ from pathlib import Path
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
-)
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from scripts.replay_models.rate import _rate_series_run as rs
 
@@ -135,38 +132,30 @@ TRUTH_PARTS: dict[str, str] = {
 }
 
 
+def truth_files(piece: rs.Piece) -> list[Path]:
+    """The planted truth of a piece's day, relative to the run folder
+    (``Family.truth_files``, the provenance's ``truth``): its ``readings``,
+    ``cells`` and ``population`` tables,
+    ``truth/<animal>__<session_date>{,.cells,.population}.parquet``; a piece
+    of the whole run names the pattern."""
+    animal = "<animal>" if piece.animal is None else rs.safe(piece.animal)
+    date = piece.fit_by or "<session_date>"
+    return [
+        Path("truth") / f"{animal}__{date}{suffix}.parquet"
+        for suffix in TRUTH_PARTS.values()
+    ]
+
+
 def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") -> Path:
     """A simulated day's planted truth (``mpfc_series_simulation.truth_table``):
-    its ``readings``, ``cells`` or ``population`` table."""
-    return (
-        Path(run_dir)
-        / "truth"
-        / f"{rs.safe(animal)}__{date}{TRUTH_PARTS[part]}.parquet"
-    )
+    its ``readings``, ``cells`` or ``population`` table (:func:`truth_files`)."""
+    files = truth_files(rs.Piece("cohort", animal, fit_by=date))
+    return Path(run_dir) / files[list(TRUTH_PARTS).index(part)]
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
     """A day and model's stored fit (``mpfc_series_io.save_day_fit``)."""
     return Path(run_dir) / "fits" / f"{rs.safe(animal)}__{date}__{rs.safe(model)}.pkl"
-
-
-def provenance(plan: rs.Plan, piece: rs.Piece, output: Path, extra=None) -> None:
-    """The shared runner's sidecar and record of an output
-    (``_rate_series_run.provenance``), with the truth's files named as this
-    family stores them (per day)."""
-    extra = dict(extra or {})
-    response = plan.parsed_response
-    if response.simulated:
-        import dataclasses
-
-        extra["simulated"] = {
-            "scenario": response.scenario,
-            "seed": response.seed,
-            **dataclasses.asdict(sim.SCENARIOS[response.scenario]),
-            "truth": "truth/<animal>__<session_date>{,.cells,.population}.parquet",
-            "drawn_by": rs.FAMILIES[NAME].drawn_by,
-        }
-    rs.provenance(plan, piece, output, extra)
 
 
 # --- The prepared day a worker keeps ------------------------------------------------
@@ -476,10 +465,10 @@ __all__ = [
     "pieces",
     "planned_parent",
     "prepared_day",
-    "provenance",
     "real_day_rows",
     "fit_settings",
     "source_record",
+    "truth_files",
     "truth_path",
 ]
 

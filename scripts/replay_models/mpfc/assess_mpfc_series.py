@@ -141,7 +141,7 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     rs.write_parquet(path, scores, plan)
-    mrun.provenance(
+    rs.provenance(
         plan,
         piece,
         path,
@@ -192,7 +192,7 @@ def heldout_summary_piece(
     ).items():
         path = folder / "summary" / f"{name}.parquet"
         rs.write_parquet(path, table.assign(**complete["columns"]), plan)
-        mrun.provenance(
+        rs.provenance(
             plan,
             piece,
             path,
@@ -246,7 +246,7 @@ def checks_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pa
     for name, table in tables.items():
         path = Path(run_dir) / "checks" / piece.name / f"{name}.parquet"
         rs.write_parquet(path, table, plan)
-        mrun.provenance(plan, piece, path, {"cohort": str(cohort)})
+        rs.provenance(plan, piece, path, {"cohort": str(cohort)})
         outputs.append(path)
     return outputs
 
@@ -292,7 +292,7 @@ def checks_summary_piece(
     for name, table in made.items():
         path = folder / "summary" / f"{name}.parquet"
         rs.write_parquet(path, table.assign(**complete["columns"]), plan)
-        mrun.provenance(
+        rs.provenance(
             plan,
             piece,
             path,

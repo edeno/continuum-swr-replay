@@ -377,13 +377,13 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         for part in mrun.TRUTH_PARTS:
             path = mrun.truth_path(run_dir, piece.animal, piece.fit_by, part)
             rs.write_parquet(path, getattr(truth, part), plan)
-            mrun.provenance(plan, piece, path)
+            rs.provenance(plan, piece, path)
             outputs.append(path)
     path = mrun.cohort_path(run_dir, piece.animal, piece.fit_by)
     clock = time.perf_counter()
     rs.write_pickle(path, {"day": day, **stored})
     seconds["write"] = time.perf_counter() - clock
-    mrun.provenance(
+    rs.provenance(
         plan,
         piece,
         path,
@@ -425,7 +425,7 @@ def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]
     seconds = time.perf_counter() - clock
     path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
     mio.save_day_fit(fit, path)
-    mrun.provenance(
+    rs.provenance(
         plan,
         piece,
         path,
