@@ -174,6 +174,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_content_rates,
     draw_kinds_over_cells,
     draw_observed_shares,
+    draw_reward_pair,
     draw_stacked_rates,
     events_in_fits,
     label_points,
@@ -534,18 +535,43 @@ SUMMARY_AXES_HEIGHT = 0.74
 SUMMARY_ROW_GAP = 0.6
 
 
+#: Figure 5's reward row's layout (``generate_figure05.REWARD_ROWS``): the
+#: present one until the lead chooses; with ``"B"`` the previous well's
+#: arm's reward pair, Figure 5c's before, is drawn here
+#: (:func:`draw_previous_pair`).
+REWARD_ROW = "present"
+#: The pair's cells, its table (the rates stage's 1 s shares), its states
+#: and their styles, its time axis and the room its title takes (in) above
+#: its row, as Figure 5c draws them.
+PAIR = ("share_no_swr_previous", "share_swr_previous")
+BY_SECOND = "observed_shares_by_second"
+BY_SECOND_TABLES = (BY_SECOND, over_animals(BY_SECOND))
+PAIR_STYLES = {"rewarded": "-", "unrewarded": "--"}
+PAIR_AXIS = (8.0, 2.0)
+PAIR_TITLES_IN = 0.2
+#: The gap between j and the pair (a share of a cell's width): room for the
+#: pair's two-line y label and its ticks.
+J_PAIR_GAP = 1.1
+#: Variant B's last row's cells' relative widths: j's four, the pair's two.
+LAST_ROW_WIDTHS = (1.08,) * 4 + (0.62, 0.62)
+
+
 def read_summary_inputs(
-    run_dir: Path | None = None, rates_dir: Path | None = None
+    run_dir: Path | None = None,
+    rates_dir: Path | None = None,
+    reward_row: str = REWARD_ROW,
 ) -> dict[str, pd.DataFrame]:
     """The second page's tables: :data:`TABLES` of the run ``run_dir`` (by
     default ``paths.CONTENT_SERIES_RUN``), :data:`RATE_TABLES` from
-    ``rates_dir`` (by default the run), the checks summary's calibration
-    (refused when partial) and the held-out gains and their summary
+    ``rates_dir`` (by default the run; with ``reward_row`` ``"B"`` also
+    :data:`BY_SECOND`'s), the checks summary's calibration (refused when
+    partial) and the held-out gains and their summary
     (``content_series_panels.read_heldout``)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
+    rate_tables = (*RATE_TABLES, *(BY_SECOND_TABLES if reward_row == "B" else ()))
     tables = read_summaries(run_dir, TABLES) | read_summaries(
-        rates_dir or run_dir, RATE_TABLES
+        rates_dir or run_dir, rate_tables
     )
     calibration = pd.read_parquet(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
@@ -906,6 +932,29 @@ def draw_previous_ratio(
     set_title(ax, "Arm of the previous well,\nover the visit")
 
 
+def draw_previous_pair(
+    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
+) -> None:
+    """Variant B's panel k, after j (:data:`REWARD_ROW`): the previous well's
+    arm's pair of Figure 5c, drawn as there (``draw_reward_pair``): the
+    share per arm by the time since arrival in cells of 1 s, rewarded solid
+    and unrewarded dashed, each animal thin and the mean thick, the even
+    share dashed; its own y axis on the means' range
+    (``observed_axis``), labeled once; the states named by j's key in the
+    same row. Its cells are narrow: each names the kind alone, a time tick
+    every 4 s."""
+    pair = [axes[name] for name in PAIR]
+    draw_reward_pair(
+        pair, tables, "previous", "Arm of the previous well", "previous",
+        table=BY_SECOND, value="share_per_arm", styles=tuple(PAIR_STYLES),
+        axis=(PAIR_AXIS[0], 4.0), cell_title="{kind}",
+    )  # fmt: skip
+    observed_axis(pair, RATIO_HEADROOM)
+    pair[1].tick_params(labelleft=False)
+    pair[0].set_ylabel("Share of content\nper arm")
+    # j's key names the states for the row (its first cell)
+
+
 SUMMARY_DRAW = (
     draw_stacked,
     draw_history,
@@ -919,10 +968,36 @@ SUMMARY_DRAW = (
 """The drawings of the second page's panels."""
 
 
-def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the second page (panels b to j) from
-    :func:`read_summary_inputs`'s tables, the kinds and the classes named
-    above the panels, its letters placed from b and its placement checked.
+def summary_layout(reward_row: str = REWARD_ROW) -> tuple[tuple, tuple, tuple]:
+    """The second page's rows, lettered panels and close cells for
+    ``reward_row`` (``generate_figure05.REWARD_ROWS``): the present ones
+    (:data:`SUMMARY_LAYOUT`, :data:`SUMMARY_JOINED`, :data:`CLOSE`), or with
+    variant ``"B"`` the previous well's arm's reward pair (:data:`PAIR`,
+    Figure 5c's before) after j, in the same row, lettered k.
+
+    Raises
+    ------
+    ValueError
+        If ``reward_row`` is not one of the layouts.
+    """
+    if reward_row not in ("present", "A", "B"):
+        raise ValueError(f"reward_row must be present, A or B: {reward_row!r}")
+    if reward_row != "B":
+        return SUMMARY_LAYOUT, SUMMARY_JOINED, CLOSE
+    # at the end of the last row, beside j (the content rates by reward
+    # state): beside e, d's row of long axis labels has no room for two cells
+    rows = list(SUMMARY_LAYOUT)
+    rows[-1] = (*rows[-1], *PAIR)
+    return tuple(rows), (*SUMMARY_JOINED, PAIR), (*CLOSE, PAIR)
+
+
+def generate_summary_figure(
+    tables: Mapping[str, pd.DataFrame], reward_row: str = REWARD_ROW
+) -> Figure:
+    """Draw the second page (panels b to j; to k with ``reward_row`` "B")
+    from :func:`read_summary_inputs`'s tables, the kinds and the classes
+    named above the panels, its letters placed from b and its placement
+    checked.
 
     Raises
     ------
@@ -930,20 +1005,28 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         If a text runs into another or a panel into another
         (``check_placement``), or a table lacks a line a panel draws.
     """
+    rows, joined, close = summary_layout(reward_row)
+    # variant B: the pair at the end of the last row, its gap above room for
+    # the pair's title
+    pair_room = PAIR_TITLES_IN if reward_row == "B" else 0.0
     fig, axes = grid_figure(
-        SUMMARY_LAYOUT,
+        rows,
         above=KEY_ROOM,
         axes_height=SUMMARY_AXES_HEIGHT,
         row_gap=SUMMARY_ROW_GAP,
         column_gaps={2: WIDE_GAP},
-        row_gaps={3: SUMMARY_ROW_GAP + SPLIT_LABELS_IN},
-        cell_widths={0: FIRST_ROW_WIDTHS},
-        joined=CLOSE,
+        row_gaps={3: SUMMARY_ROW_GAP + SPLIT_LABELS_IN + pair_room},
+        cell_widths={0: FIRST_ROW_WIDTHS}
+        | ({len(rows) - 1: LAST_ROW_WIDTHS} if reward_row == "B" else {}),
+        pair_gaps={(rows[-1][3], PAIR[0]): J_PAIR_GAP} if reward_row == "B" else None,
+        joined=close,
     )
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
+    if reward_row == "B":
+        draw_previous_pair(axes, tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
-    letter_panels(fig, axes, SUMMARY_LAYOUT, joined=SUMMARY_JOINED, start="b")
+    letter_panels(fig, axes, rows, joined=joined, start="b")
     return fig
 
 
@@ -977,11 +1060,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure05")
     )
+    parser.add_argument(
+        "--reward-row",
+        choices=("present", "A", "B"),
+        default=REWARD_ROW,
+        help="Figure 5's reward row's layout (generate_figure05.py --reward-row); "
+        "with B the previous well's arm's reward pair is drawn here (default: the "
+        "present layout).",
+    )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     content_run = args.run_dir or paths.content_series_root() / paths.CONTENT_SERIES_RUN
     rates_dir = args.rates_dir or content_run
-    summary = generate_summary_figure(read_summary_inputs(content_run, rates_dir))
+    summary = generate_summary_figure(
+        read_summary_inputs(content_run, rates_dir, args.reward_row), args.reward_row
+    )
     check_journal_limits(summary)
 
     run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN

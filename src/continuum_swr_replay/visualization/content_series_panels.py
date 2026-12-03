@@ -21,6 +21,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import matplotlib.transforms as mtransforms
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -43,6 +44,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
+    linear_axis,
+    set_title,
 )
 
 __all__ = [
@@ -63,6 +66,7 @@ __all__ = [
     "stored_terms",
     "read_heldout",
     "draw_recency_shares",
+    "draw_reward_pair",
     "draw_stacked_rates",
     "label_points",
     "draw_observed_shares",
@@ -620,3 +624,53 @@ def draw_kinds_over_cells(
                 alpha=ANIMAL_ALPHA, gid=f"{kind}|{animal}",
             )  # fmt: skip
         ax.plot(over["point"], over[mean], color=color, lw=MEAN_LW, gid=f"{kind}|mean")
+
+
+#: How far (pt) above its cells' tops a reward pair's title sits: above
+#: their titles (:func:`draw_reward_pair`).
+PAIR_TITLE_PT = 16
+
+
+def draw_reward_pair(
+    pair: Sequence[Axes],
+    tables: Mapping[str, pd.DataFrame],
+    klass: str,
+    title: str,
+    stem: str,
+    *,
+    table: str,
+    value: str,
+    styles: Sequence[str],
+    axis: tuple[float, float],
+    cell_title: str = "{kind} events",
+) -> None:
+    """One class's pair of cells (No SWR, SWR) of the observed shares by
+    reward state (Figure 5's reward data; the supplement draws one pair the
+    same way): in each cell the kind's share ``value`` of ``table`` on
+    ``klass`` by the time since arrival, the states ``styles`` overlaid
+    (``draw_observed_shares``), the even share dashed, the linear time axis
+    to ``axis`` (end, tick step), the kind as the cell's title
+    (``cell_title``, formatted with the kind) and the
+    class's ``title`` in bold over the pair (``gid`` ``"<stem>|pair
+    title"``, on the first cell). The y axis is the caller's
+    (``rate_series_panels.observed_axis``)."""
+    fig = pair[0].figure
+    for ax, kind in zip(pair, KINDS, strict=True):
+        draw_observed_shares(
+            ax, tables, kind, "arrival", [(klass, state) for state in styles],
+            tinted=False, table=table, value=value,
+        )  # fmt: skip
+        draw_even_share(ax)
+        linear_axis(ax, *axis, "Time since arrival (s)")
+        set_title(ax, cell_title.format(kind=kind))
+    pair[1].set_xlabel("")
+    left, right = pair[0].get_position(), pair[1].get_position()
+    above = mtransforms.ScaledTranslation(0, PAIR_TITLE_PT / 72, fig.dpi_scale_trans)
+    # on the pair's first cell, so that the title is part of the panel (the
+    # letter sits above it)
+    pair[0].text(
+        (left.x0 + right.x1) / 2, left.y1, title,
+        transform=fig.transFigure + above, ha="center", va="bottom",
+        fontsize=SMALL_SIZE, fontweight="bold", gid=f"{stem}|pair title",
+        clip_on=False,
+    )  # fmt: skip
