@@ -25,7 +25,15 @@ The series has three layers (:data:`MODELS`, the one table of its models):
 - the base, a short chain ``C0`` to ``C6``, each step its parent's terms and
   one term more (``C6``, the last, the familiarity curve; decision C6);
 - one model for each question (``Q-...``): the base and that question's term;
-- the joint model: the base and every question's term.
+- the joint model: the base and every question's term but the uncertainty's
+  (:data:`SUPPLEMENTAL`, the lead's decision of 2026-12-03).
+
+The variants of the joint model (:data:`VARIANTS`, ``series_form.variant``):
+``joint:unc`` (with the uncertainty slope on every leaf row, the joint model
+as it was), ``joint:unc-visited`` (with the uncertainty slope on the visited
+other leaf arms), ``joint:value-smooth`` (the value as a smooth) and
+``joint:evidence`` (with a slope on the log evidence count on the visited
+other leaf arms).
 
 One alternative full model, ``joint:prev`` (:data:`PREVIOUS_EVENT_ADJUSTED`;
 the lead's decision C8, 2026-12-02): ``joint`` and two simple coefficients
@@ -38,9 +46,8 @@ constant within an event cancels). They are lagged outcomes, so they are
 made from the response that is fitted (the drawn shares of both kinds in a
 simulated run; :func:`with_previous_events`). No other model has them.
 
-A second alternative full model, ``joint:unc-visited``
-(:data:`UNCERTAINTY_VISITED`): ``joint`` with its uncertainty slope, which
-acts on every leaf row, replaced by one on the visited other leaf arms only
+``joint:unc-visited`` (:data:`UNCERTAINTY_VISITED`): ``joint`` and an
+uncertainty slope on the visited other leaf arms only
 (:data:`UNCERTAINTY_VISITED_KEY`, read as ``uncert_visited_arm``): the test of
 whether the uncertainty adds anything beyond the trials since an arm's last
 visit and its earlier visits, which the recency and familiarity curves hold
@@ -220,6 +227,7 @@ from ..visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     attach_visit_covariates,
+    evidence_count,
 )
 from ..visit_design import TIME_TOLERANCE_S
 
@@ -252,6 +260,14 @@ __all__ = [
     "PREV_SELF",
     "PREV_SELF_LAG",
     "PREVIOUS_EVENT_ADJUSTED",
+    "SUPPLEMENTAL",
+    "EVIDENCE_ARM",
+    "EVIDENCE_VISITED",
+    "EVIDENCE_VISITED_KEY",
+    "VALUE_AXIS",
+    "VALUE_SMOOTH_KEY",
+    "VALUE_WITHIN_EVENT",
+    "VARIANTS",
     "UNCERT_VISITED",
     "UNCERT_VISITED_SUFFIX",
     "UNCERTAINTY_VISITED",
@@ -284,6 +300,7 @@ __all__ = [
     "event_columns",
     "unit_rows",
     "with_previous_events",
+    "value_within_event",
     "within_event_deviation",
 ]
 
@@ -330,6 +347,18 @@ UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
 #: rows (:data:`OTH_VISITED`; 0 on every other row), made by the unit step
 #: for ``joint:unc-visited`` (:data:`UNCERTAINTY_VISITED`).
 UNCERT_VISITED = "uncert_visited_arm"
+#: The log evidence count of the belief about the arm's well, ``log(n + 1)``
+#: with ``n`` from its mean and variance (``visit_covariates.evidence_count``),
+#: on the visited other-leaf rows (:data:`OTH_VISITED`; NaN there where the
+#: value or the variance is missing, 0 on every other row), made by
+#: :func:`content_rows`; and its deviation within the event over those rows,
+#: made by the unit step for ``joint:evidence``.
+EVIDENCE_ARM = "log1p_evidence_count_candidate_arm"
+EVIDENCE_VISITED = "evidence_visited_arm"
+#: The value on the rows of ``joint:value-smooth``'s curve (the unit step
+#: makes it, :func:`value_within_event`): the arm's value on a leaf row with
+#: one, the mean of its event's leaf rows with a value on every other row.
+VALUE_WITHIN_EVENT = "value_arm_within_event"
 #: The trials since the arm's well was last visited, on ``log``, clipped
 #: (other-leaf rows; 0 elsewhere). An arm never visited so far carries the
 #: log of the censored count (the port experiences so far plus one), a
@@ -409,6 +438,11 @@ UNCERTAINTY_KEY = "uncert_arm"
 #: The uncertainty slope on the visited other leaf arms only
 #: (``joint:unc-visited``).
 UNCERTAINTY_VISITED_KEY = "uncert_visited_arm"
+#: The value as a smooth (``joint:value-smooth``) and the slope on the log
+#: evidence count on the visited other leaf arms (``joint:evidence``): terms
+#: of the variants only.
+VALUE_SMOOTH_KEY = "s(value_arm)"
+EVIDENCE_VISITED_KEY = "evidence_visited_arm"
 PATCH_SWITCH_KEY = "s(since_patch_switch, by = left_patch)"
 RULE_CHANGE_KEY = "s(since_rule_change, by = cur)"
 
@@ -430,6 +464,7 @@ WITHIN_EVENT_SLOPES: tuple[tuple[str, str, str, str], ...] = (
     (VALUE_KEY, VALUE_ARM, VALUE_ARM, LEAF),
     (UNCERTAINTY_KEY, UNCERT_ARM, UNCERT_ARM, LEAF),
     (UNCERTAINTY_VISITED_KEY, UNCERT_ARM, UNCERT_VISITED, OTH_VISITED),
+    (EVIDENCE_VISITED_KEY, EVIDENCE_ARM, EVIDENCE_VISITED, OTH_VISITED),
 )
 #: The count curves: each term's key, its count column, and the column that
 #: is 1 where it applies.
@@ -613,6 +648,30 @@ TERMS: dict[str, sf.TermDefinition] = {
             ],
         ),
         sf.TermDefinition(
+            VALUE_SMOOTH_KEY,
+            "the belief mean of the arm's well before the outcome as a smooth "
+            "(its penalty chosen by REML; the straight line is its limit), on "
+            "the value of each leaf row and the event's mean value on every "
+            "other row (joint:value-smooth)",
+            reads=(VALUE_ARM, LEAF),
+            build=lambda settings: [sf.value_smooth(VALUE_WITHIN_EVENT, settings)],
+        ),
+        sf.TermDefinition(
+            EVIDENCE_VISITED_KEY,
+            "the log evidence count of the belief about the arm's well, on the "
+            "other-leaf rows of the arms visited before only, as its deviation "
+            "within the event over those rows (the weak penalty; joint:evidence)",
+            reads=(EVIDENCE_ARM, OTH_VISITED),
+            build=lambda settings: [
+                Slope(
+                    EVIDENCE_VISITED,
+                    settings.weak_log_penalty,
+                    by=_indicator(OTH_VISITED),
+                    levels=(1,),
+                )
+            ],
+        ),
+        sf.TermDefinition(
             PATCH_SWITCH_KEY,
             "a level and a curve over the visits since the patch switch, on the "
             "leaf arms of the patch just left",
@@ -640,6 +699,7 @@ READ_SLOPES: tuple[str, ...] = (
     VALUE_ARM,
     UNCERT_ARM,
     UNCERT_VISITED,
+    EVIDENCE_VISITED,
     *(applies for _, _, applies in COUNT_CURVES),
     PREV_SELF,
     PREV_OTHER,
@@ -761,6 +821,13 @@ _QUESTIONS = (
 )
 
 
+#: The question models whose own terms the joint model does not have (the
+#: lead's decision of 2026-12-03, as the rate series'): in the behavior model
+#: the uncertainty is ``value (1 - value) / (n + 1)``, ``n`` the evidence
+#: count. ``Q-uncertainty`` stays (against ``Q-drift``); the joint model with
+#: the uncertainty slope is ``joint:unc`` (:data:`VARIANTS`).
+SUPPLEMENTAL: tuple[str, ...] = ("Q-uncertainty",)
+
 #: The models of the series, by name, in the order of the layers.
 MODELS: dict[str, ContentModel] = sf.series_models(
     ContentModel,
@@ -768,6 +835,7 @@ MODELS: dict[str, ContentModel] = sf.series_models(
     BASE,
     _QUESTIONS,
     "What is each effect with every other term in the model?",
+    supplemental=SUPPLEMENTAL,
 )
 
 
@@ -837,60 +905,101 @@ LENGTH_ADJUSTED: dict[str, ContentModel] = {
 #: the kind, and among their rows those of arms that held none of it and those
 #: of arms that held a share; both must reach the rule's minimum.
 PREVIOUS_EVENT_ADJUSTED: dict[str, ContentModel] = {
-    "joint": ContentModel(
-        f"joint{PREV_KEY}",
-        MODELS["joint"].layer,
+    "joint": sf.variant(
+        MODELS["joint"],
+        PREV_KEY,
         "Does an event repeat the arms of the visit's earlier events, and does "
         "a main reading move when they are in the model?",
         (*MODELS["joint"].terms, *PREV_TERM_KEYS.values()),
-        "joint",
     )
 }
 
 #: The suffix of the name of ``joint:unc-visited`` (:data:`UNCERTAINTY_VISITED`).
 UNCERT_VISITED_SUFFIX = ":unc-visited"
 
-#: The alternative full model for the test of "uncertainty beyond recency",
-#: by its parent's name: ``joint:unc-visited``, every term of ``joint`` with
-#: the uncertainty slope (:data:`UNCERTAINTY_KEY`, on every leaf row) replaced
-#: in its place by :data:`UNCERTAINTY_VISITED_KEY`: a slope on the visited
-#: other leaf arms only (:data:`OTH_VISITED`, the rows the recency curve acts
-#: on, decision C11), on the uncertainty's deviation within the event over
-#: those rows, per SD of that deviation over the unit's visited other-leaf
-#: rows; nothing on the current, previous, never-visited or trunk rows. Read
-#: as ``uncert_visited_arm``. Like ``joint:prev`` it is an alternative model,
-#: not a change of ``joint``.
+#: The variants of the joint model (``series_form.variant``, the lead's
+#: decision of 2026-12-03; the rate series has the first, third and fourth),
+#: alternative models compared against it (``content_series_comparison``),
+#: not models of :data:`MODELS`, by name:
 #:
-#: Why no residual covariate: on a visited other arm the uncertainty is close
-#: to a function of the trials since its last visit and of its number of
-#: earlier visits. The model holds a flexible recency curve and the
-#: familiarity curve on the same rows, so the slope of the uncertainty there
-#: is already the effect of the part of the uncertainty that recency and the
-#: visit count do not carry (as a coefficient in a regression is the effect of
-#: its covariate's part not explained by the others): a covariate made of the
-#: uncertainty's residual on the two would give the same test.
-UNCERTAINTY_VISITED: dict[str, ContentModel] = {
-    "joint": ContentModel(
-        f"joint{UNCERT_VISITED_SUFFIX}",
-        MODELS["joint"].layer,
-        "Is an arm the animal is unsure about represented more, beyond the "
-        "trials since its last visit and its earlier visits, among the visited "
-        "other arms?",
-        tuple(
-            UNCERTAINTY_VISITED_KEY if t == UNCERTAINTY_KEY else t
-            for t in MODELS["joint"].terms
+#: - ``joint:unc``: the joint model with the uncertainty slope on every leaf
+#:   row (:data:`UNCERTAINTY_KEY`), in its place among the questions' terms:
+#:   the joint model as it was before the decision, term for term.
+#: - ``joint:unc-visited``: the joint model and the uncertainty slope on the
+#:   visited other leaf arms only (:data:`UNCERTAINTY_VISITED_KEY`,
+#:   :data:`OTH_VISITED`, the rows the recency curve acts on, decision C11),
+#:   on the uncertainty's deviation within the event over those rows, per SD
+#:   of that deviation over the unit's visited other-leaf rows; nothing on the
+#:   current, previous, never-visited or trunk rows. Read as
+#:   ``uncert_visited_arm``: the test of whether the uncertainty adds anything
+#:   beyond the trials since an arm's last visit and its earlier visits. Why
+#:   no residual covariate: on a visited other arm the uncertainty is close to
+#:   a function of the trials since its last visit and of its number of
+#:   earlier visits; the model holds a flexible recency curve and the
+#:   familiarity curve on the same rows, so the slope of the uncertainty there
+#:   is already the effect of its part that recency and the visit count do not
+#:   carry, and a covariate made of its residual on the two would give the
+#:   same test.
+#: - ``joint:value-smooth``: the straight-line value slope replaced, in its
+#:   place, by a smooth of the value (:data:`VALUE_SMOOTH_KEY`) on
+#:   :data:`VALUE_WITHIN_EVENT` (each leaf row's value, the event's mean value
+#:   on every other row): with a straight line the event's mean cancels in the
+#:   softmax, so the straight-line value slope (on the value's deviation within
+#:   the event) is the smooth's limit.
+#: - ``joint:evidence``: the joint model and a slope on the log evidence count
+#:   on the visited other leaf arms (:data:`EVIDENCE_VISITED_KEY`, the rows of
+#:   ``joint:unc-visited``'s slope), on its deviation within the event over
+#:   those rows.
+VARIANTS: dict[str, ContentModel] = {
+    m.name: m
+    for m in (
+        sf.variant(
+            MODELS["joint"],
+            sf.UNCERTAINTY_SUFFIX,
+            "Is an arm the animal is unsure about represented more, with every "
+            "other term in the model?",
+            # every question's terms, none left out: the joint model's terms
+            # before the decision, in their order
+            sf.joint_terms(MODELS[BASE].terms, _QUESTIONS),
         ),
-        "joint",
+        sf.variant(
+            MODELS["joint"],
+            UNCERT_VISITED_SUFFIX,
+            "Is an arm the animal is unsure about represented more, beyond the "
+            "trials since its last visit and its earlier visits, among the visited "
+            "other arms?",
+            (*MODELS["joint"].terms, UNCERTAINTY_VISITED_KEY),
+        ),
+        sf.variant(
+            MODELS["joint"],
+            sf.VALUE_SMOOTH_SUFFIX,
+            "Does the value's effect bend (an inverted U, the shape of value "
+            "(1 - value), among others), with every other term in the model?",
+            [VALUE_SMOOTH_KEY if t == VALUE_KEY else t for t in MODELS["joint"].terms],
+        ),
+        sf.variant(
+            MODELS["joint"],
+            sf.EVIDENCE_SUFFIX,
+            "Is a visited other arm represented more or less when the belief "
+            "about it rests on more outcomes, with every other term in the "
+            "model?",
+            (*MODELS["joint"].terms, EVIDENCE_VISITED_KEY),
+        ),
     )
 }
 
+#: ``joint:unc-visited`` by its parent's name (:data:`VARIANTS`).
+UNCERTAINTY_VISITED: dict[str, ContentModel] = {
+    "joint": VARIANTS[f"joint{UNCERT_VISITED_SUFFIX}"]
+}
+
 #: Every model by name: :data:`MODELS`, :data:`LENGTH_ADJUSTED`,
-#: :data:`PREVIOUS_EVENT_ADJUSTED`, :data:`UNCERTAINTY_VISITED`.
+#: :data:`PREVIOUS_EVENT_ADJUSTED`, :data:`VARIANTS`.
 ALL_MODELS: dict[str, ContentModel] = {
     **MODELS,
     **{m.name: m for m in LENGTH_ADJUSTED.values()},
     **{m.name: m for m in PREVIOUS_EVENT_ADJUSTED.values()},
-    **{m.name: m for m in UNCERTAINTY_VISITED.values()},
+    **VARIANTS,
 }
 
 
@@ -1458,6 +1567,14 @@ def content_rows(
     never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
     rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
     rows[OTH_VISITED] = rows[OTH] * (1.0 - rows[NEVER_X_OTH])
+    visited = rows[OTH_VISITED].to_numpy() == 1
+    rows[EVIDENCE_ARM] = 0.0
+    rows.loc[visited, EVIDENCE_ARM] = np.log1p(
+        evidence_count(
+            rows.loc[visited, VALUE_ARM].to_numpy(dtype=float),
+            rows.loc[visited, UNCERT_ARM].to_numpy(dtype=float),
+        )
+    )
     for column in ARM_VISIT_LAGS:
         rows[column] = np.where(is_role[REFERENCE_ROLE], rows[column], 0.0)
 
@@ -1863,6 +1980,25 @@ def within_event_deviation(
     return np.where(leaf & np.isfinite(deviation), deviation, 0.0)
 
 
+def value_within_event(rows: pd.DataFrame) -> np.ndarray:
+    """The column of ``joint:value-smooth``'s curve (:data:`VALUE_WITHIN_EVENT`):
+    each leaf row's value (:data:`VALUE_ARM`); on a leaf row without one and
+    on every row that is not a leaf (the trunk), the mean of its event's leaf
+    rows with a value (0.5, the middle of the value's range, in an event with
+    none), shape ``(n_rows,)``.
+
+    A straight line on this column is the straight-line value slope (on the
+    value's deviation within the event, :func:`within_event_deviation`) plus a
+    constant within the event, which the grouped softmax cancels: the value
+    slope is the smooth's limit.
+    """
+    leaf = rows[LEAF].to_numpy() == 1
+    values = rows[VALUE_ARM].where(leaf)
+    mean = values.groupby(rows[UNIT].to_numpy(), sort=False).transform("mean")
+    filled = values.fillna(mean).fillna(sf.VALUE_REFERENCE)
+    return filled.to_numpy(dtype=float)
+
+
 def event_columns(
     rows: pd.DataFrame,
     model: str | ContentModel,
@@ -1875,7 +2011,10 @@ def event_columns(
     or the uncertainty, the column replaced by its deviation within the event
     (:func:`within_event_deviation`), and for ``joint:unc-visited``
     :data:`UNCERT_VISITED`, the uncertainty's deviation over the visited
-    other-leaf rows (:data:`WITHIN_EVENT_SLOPES`); for the length-adjusted variant, each
+    other-leaf rows (for ``joint:evidence`` :data:`EVIDENCE_VISITED`, the log
+    evidence count's; :data:`WITHIN_EVENT_SLOPES`); for
+    ``joint:value-smooth`` :data:`VALUE_WITHIN_EVENT`
+    (:func:`value_within_event`); for the length-adjusted variant, each
     read slope's column times ``len``. They use no constant of the unit, so
     held-out rows get them as the training rows do (the design's own
     constants, its centering and scales, come from the training rows)."""
@@ -1889,6 +2028,8 @@ def event_columns(
     for key, source, column, where in WITHIN_EVENT_SLOPES:
         if key in spec.terms:
             out[column] = within_event_deviation(rows, source, where)
+    if VALUE_SMOOTH_KEY in spec.terms:
+        out[VALUE_WITHIN_EVENT] = value_within_event(rows)
     if LEN_KEY in spec.terms:
         for column in READ_SLOPES:
             if column in out:
@@ -1910,8 +2051,11 @@ def unit_rows(
     and on a leaf row without a value, counted), so that the slope, per SD
     of that deviation over the unit's leaf rows, compares an event's leaf
     arms with each other only; for ``joint:unc-visited`` the same over the
-    visited other-leaf rows (:data:`WITHIN_EVENT_SLOPES`); for the
-    length-adjusted variant, each read slope's column times ``len``.
+    visited other-leaf rows (:data:`WITHIN_EVENT_SLOPES`); for
+    ``joint:value-smooth`` the value of each leaf row and the event's mean
+    value on every other row (:func:`value_within_event`; its leaf rows
+    without a value counted); for the length-adjusted variant, each read
+    slope's column times ``len``.
 
     Returns
     -------
@@ -1930,7 +2074,8 @@ def unit_rows(
     UnitNotFitted
         If a model reads the value or the uncertainty and no row of the unit
         it acts on has one, or its deviation within the event is zero on
-        every such row.
+        every such row; for ``joint:value-smooth``, if the unit's leaf rows
+        have fewer than two values.
     """
     spec = _model(model)
     if _previous_event_columns(spec):
@@ -1969,6 +2114,14 @@ def unit_rows(
             "n_rows_known": int(values.size),
         }
         filled[column] = _missing_counts(pooled, on, source)
+    if VALUE_SMOOTH_KEY in reads:
+        leaf = pooled[LEAF].to_numpy() == 1
+        if pooled.loc[leaf, VALUE_ARM].dropna().nunique() < 2:
+            raise UnitNotFitted(
+                f"constant_covariate: {VALUE_ARM} has fewer than two values on the "
+                f"rows of {LEAF} in the unit"
+            )
+        filled[VALUE_WITHIN_EVENT] = _missing_counts(pooled, leaf, VALUE_ARM)
     return out, {"covariate_scale": scale, "neutral_filled": filled}
 
 
@@ -1998,6 +2151,9 @@ AXIS_COUNTS = "axis_counts"
 #: The axis of the reward-effect curve's counts: the arrival clock's cells on
 #: the current arm's rows, by reward state (``series_form.STATES``).
 REWARD_AXIS = "time_since_arrival_by_reward"
+#: The axis of the value curve's counts (``joint:value-smooth``): the value's
+#: cells (``series_form.value_cells``) on the leaf rows.
+VALUE_AXIS = "value"
 
 
 def _state_cells(
@@ -2089,7 +2245,9 @@ def axis_counts(
     axis) on the other-leaf rows of an arm visited before (:data:`OTH_VISITED`,
     the rows the recency curve acts on);
     a count's
-    (``series_form.COUNT_GRID``) on the rows where its curve applies.
+    (``series_form.COUNT_GRID``) on the rows where its curve applies; for the
+    value as a smooth (axis :data:`VALUE_AXIS`), the value's
+    (``series_form.value_cells``) on the leaf rows.
 
     Parameters
     ----------
@@ -2102,7 +2260,7 @@ def axis_counts(
     -------
     dict
         Axis (a clock column, ``TRIAL``, ``"lag"``, ``"familiarity_lag"``,
-        ``"trials_since_last_visit"`` or a count column) ->
+        ``"trials_since_last_visit"``, :data:`VALUE_AXIS` or a count column) ->
         ``{"grid", "edges", "events", "rows"}`` (for :data:`REWARD_AXIS`
         the events and rows of each state in place of ``events`` and
         ``rows``), one entry per grid point, JSON-ready.
@@ -2148,6 +2306,16 @@ def axis_counts(
             points,
             edges,
             "trials_since_last_visit",
+        )
+    if VALUE_SMOOTH_KEY in terms:
+        points, edges = sf.value_cells()
+        out[VALUE_AXIS] = _cells(
+            sessions,
+            LEAF,
+            lambda r: r[VALUE_WITHIN_EVENT].to_numpy(dtype=float),
+            points,
+            edges,
+            VALUE_AXIS,
         )
     for key, count, applies in COUNT_CURVES:
         if key in terms:

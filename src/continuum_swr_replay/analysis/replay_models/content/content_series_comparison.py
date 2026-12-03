@@ -22,12 +22,7 @@ terms (the larger model's held-out log likelihood less the smaller's):
   rival description of the reward history). Not nested: positive when the
   value predicts the held-out events better. Under ``"held"`` penalties it
   leans toward Q-history (:data:`_RIVAL`), so it is read under ``"reml"`` as
-  well. And the uncertainty against the recency
-  (:data:`UNCERTAINTY_AGAINST_RECENCY`): the joint model without the recency
-  curve against the joint model without the uncertainty slope, two drop-one
-  models of the adjusted readings (no model of its own): positive when the
-  uncertainty slope predicts the held-out events better than the recency
-  curve does, each with every other term in the model;
+  well;
 - ``group``: the slow curves (:data:`SLOW_CURVES`: the drift, the curve
   after a rule change, the curve after a patch switch) alone (C6 with the
   three against C6) and adjusted (the joint model against the joint model
@@ -41,13 +36,23 @@ terms (the larger model's held-out log likelihood less the smaller's):
   ``joint:prev`` without ``prev_self_arm``, the reverse;
 - ``group``, the arms not visited recently (:data:`NOT_VISITED_RECENTLY`,
   decision C12): the joint model against the joint model without the recency
-  curve, the uncertainty slope and the patch-switch curve together (the three
-  adjusted readings of each stay);
-- ``adjusted``, the uncertainty beyond recency
-  (:data:`UNCERTAINTY_BEYOND_RECENCY`): ``joint:unc-visited`` (the uncertainty
-  slope on the visited other leaf arms only) against it without that slope,
-  which is the joint model without the uncertainty slope (its drop-one
-  model).
+  curve and the patch-switch curve together (the two adjusted readings of
+  each stay; the uncertainty slope is no longer in the joint model, the
+  lead's decision of 2026-12-03);
+- ``adjusted``, each variant of the joint model against it
+  (``content_series.VARIANTS``, ``series_comparison.variant_comparisons``):
+  ``joint:unc`` (the uncertainty slope on every leaf row),
+  ``joint:unc-visited`` (the uncertainty slope on the visited other leaf
+  arms: the direct test of the uncertainty beyond the recency and
+  familiarity curves), ``joint:value-smooth`` (the value as a smooth in
+  place of its straight line) and ``joint:evidence`` (the log evidence count
+  on the visited other leaf arms), each against ``joint``.
+  ``joint:value-smooth`` does not have ``joint``'s value slope, but
+  ``joint`` is its limit: the smooth is centered with the second-order
+  penalty, whose null space is the straight line, and a straight line on its
+  column is the value slope plus a constant within the event, which the
+  softmax cancels. Its gain is read as a nested gain, the gain of the curve's
+  bend (``Comparison.replaced``).
 
 The folds (:func:`event_folds`): the harness's blocks of visits
 (``series_comparison.visit_folds``) on the visits of the kind's events, in
@@ -128,9 +133,6 @@ __all__ = [
     "PREVIOUS_EVENT_DROP",
     "REWARD_ON_VISIT",
     "SLOW_CURVES",
-    "UNCERTAINTY_AGAINST_RECENCY",
-    "UNCERTAINTY_BEYOND_RECENCY",
-    "UNCERTAINTY_VISITED",
     "compared_models",
     "event_folds",
     "gain_summary",
@@ -210,18 +212,18 @@ _RIVAL_QUESTION = (
     "Which predicts content better: the value of an arm's well or its reward history?"
 )
 
-#: The three overlapping terms read as one group (decision C12): the recency
-#: curve, the uncertainty slope and the patch-switch curve.
+#: The overlapping terms read as one group (decision C12): the recency curve
+#: and the patch-switch curve (the uncertainty slope, the group's third term
+#: before, is not in the joint model since the lead's decision of 2026-12-03).
 NOT_VISITED_RECENTLY_TERMS: tuple[str, ...] = (
     cs.RECENCY_KEY,
-    cs.UNCERTAINTY_KEY,
     cs.PATCH_SWITCH_KEY,
 )
 _NOT_VISITED_RECENTLY_QUESTION = (
-    "Are the arms not visited recently represented more: the recency curve, the "
-    "uncertainty slope and the patch-switch curve together?"
+    "Are the arms not visited recently represented more: the recency curve and "
+    "the patch-switch curve together?"
 )
-#: The joint model without the three (the group's smaller model; it exists for
+#: The joint model without the two (the group's smaller model; it exists for
 #: the held-out comparison only).
 NOT_VISITED_RECENTLY_MODEL: ContentModel = sc.group_models(
     MODELS,
@@ -232,28 +234,8 @@ NOT_VISITED_RECENTLY_MODEL: ContentModel = sc.group_models(
     "arms not visited recently",
 )["adjusted"]
 #: The name of the group's comparison: the joint model against it without the
-#: three terms.
+#: two terms.
 NOT_VISITED_RECENTLY = f"joint against {NOT_VISITED_RECENTLY_MODEL.name}"
-
-#: The name of the rival reading of the uncertainty against the recency: the
-#: joint model without the recency curve against the joint model without the
-#: uncertainty slope.
-UNCERTAINTY_AGAINST_RECENCY = (
-    f"{DROP_ONE['Q-recency'].name} against {DROP_ONE['Q-uncertainty'].name}"
-)
-_UNCERTAINTY_AGAINST_RECENCY_QUESTION = (
-    "Which predicts content better, each with every other term in the model: an "
-    "arm's uncertainty or the trials since its last visit?"
-)
-
-#: ``joint:unc-visited`` (``content_series.UNCERTAINTY_VISITED``).
-UNCERTAINTY_VISITED: ContentModel = cs.UNCERTAINTY_VISITED["joint"]
-#: The name of its own gain: ``joint:unc-visited`` against it without the
-#: restricted uncertainty slope, which is the joint model without the
-#: uncertainty slope.
-UNCERTAINTY_BEYOND_RECENCY = (
-    f"{UNCERTAINTY_VISITED.name} against {DROP_ONE['Q-uncertainty'].name}"
-)
 
 
 def _comparisons() -> tuple[sc.Comparison, ...]:
@@ -283,28 +265,13 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
             )
             for column, smaller in PREVIOUS_EVENT_DROP.items()
         ),
-        sc.Comparison(
-            UNCERTAINTY_BEYOND_RECENCY,
-            "adjusted",
-            UNCERTAINTY_VISITED.name,
-            UNCERTAINTY_VISITED.question,
-            UNCERTAINTY_VISITED.name,
-            DROP_ONE["Q-uncertainty"].name,
-        ),
-        sc.Comparison(
-            UNCERTAINTY_AGAINST_RECENCY,
-            "rival",
-            DROP_ONE["Q-recency"].name,
-            _UNCERTAINTY_AGAINST_RECENCY_QUESTION,
-            DROP_ONE["Q-recency"].name,
-            DROP_ONE["Q-uncertainty"].name,
-        ),
         sc.group_comparison(
             "joint",
             NOT_VISITED_RECENTLY_MODEL.name,
             "joint",
             _NOT_VISITED_RECENTLY_QUESTION,
         ),
+        *sc.variant_comparisons(list(cs.VARIANTS.values()), MODELS),
     )
     return sc.series_comparisons(
         MODELS, LEFT_OUT, DROP_ONE, _RIVAL, _RIVAL_QUESTION, groups
@@ -314,8 +281,8 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
 #: Every gain of the content series: the steps, alone and adjusted in the
 #: order of the layers, the rival, the slow curves' two forms, the reward on
 #: this visit, the previous event and the length terms, the previous event of
-#: each kind adjusted, the uncertainty beyond recency, the uncertainty
-#: against the recency (a rival) and the arms not visited recently.
+#: each kind adjusted, the arms not visited recently, and each variant of the
+#: joint model against it.
 COMPARISONS: tuple[sc.Comparison, ...] = _comparisons()
 
 
@@ -329,7 +296,7 @@ def compared_models() -> tuple[ContentModel, ...]:
         *PREVIOUS_EVENT_DROP.values(),
         LENGTH_GROUP,
         NOT_VISITED_RECENTLY_MODEL,
-        UNCERTAINTY_VISITED,
+        *cs.VARIANTS.values(),
     )
 
 

@@ -84,19 +84,15 @@ def test_the_comparisons_mirror_the_rate_series_readings():
             "Q-value",
             "Q-recency",
             "Q-drift",
-            "Q-uncertainty",
             "Q-patch-switch",
             "Q-rule-change",
         )
     ] + [
         "joint:prev against joint:prev without prev_other_arm",
         "joint:prev against joint:prev without prev_self_arm",
-        "joint:unc-visited against joint without Q-uncertainty",
+        *(f"{name} against joint" for name in cs.VARIANTS),
     ]
-    assert by_reading["rival"] == [
-        "Q-value against Q-history",
-        "joint without Q-recency against joint without Q-uncertainty",
-    ]
+    assert by_reading["rival"] == ["Q-value against Q-history"]
     assert by_reading["group"] == [
         "C6 with the slow curves against C6",
         "joint against joint without the slow curves",
@@ -496,57 +492,40 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
 # --- Uncertainty against recency -----------------------------------------------------
 
 
-def test_the_comparisons_of_uncertainty_against_recency():
-    """Decision C12's group, the rival reading of the uncertainty slope
-    against the recency curve, and joint:unc-visited's own gain; two models
-    more to fit than before (the group's smaller model and joint:unc-visited:
-    the rival reads two drop-one models already fitted)."""
+def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_model():
+    """Decision C12's group, now the recency curve and the patch-switch curve
+    (the uncertainty slope left the joint model, the lead's decision of
+    2026-12-03), and the uncertainty's readings as variants of the joint
+    model: its old rival against the recency and its old adjusted form are
+    gone (the direct test is ``joint:unc-visited`` against ``joint``)."""
     by_name = {c.name: c for c in csc.COMPARISONS}
     joint = cs.MODELS["joint"].terms
 
     group = by_name[csc.NOT_VISITED_RECENTLY]
     assert group.reading == "group" and group.model == "joint"
-    assert csc.NOT_VISITED_RECENTLY_TERMS == (
-        cs.RECENCY_KEY,
-        cs.UNCERTAINTY_KEY,
-        cs.PATCH_SWITCH_KEY,
-    )
+    assert csc.NOT_VISITED_RECENTLY_TERMS == (cs.RECENCY_KEY, cs.PATCH_SWITCH_KEY)
     smaller = csc.NOT_VISITED_RECENTLY_MODEL
     assert group.against == smaller.name
     assert smaller.terms == tuple(
         t for t in joint if t not in csc.NOT_VISITED_RECENTLY_TERMS
     )
-    # the three separate adjusted readings stay
-    for question in ("Q-recency", "Q-uncertainty", "Q-patch-switch"):
+    # the two separate adjusted readings stay
+    for question in ("Q-recency", "Q-patch-switch"):
         assert f"joint against joint without {question}" in by_name
 
-    rival = by_name[csc.UNCERTAINTY_AGAINST_RECENCY]
-    assert rival.reading == "rival"
-    assert (rival.model, rival.against) == (
-        csc.DROP_ONE["Q-recency"].name,
-        csc.DROP_ONE["Q-uncertainty"].name,
-    )
-    # positive when the uncertainty slope predicts better than the recency
-    # curve, each with every other term in the model
-    assert set(cs.ALL_MODELS["joint"].terms) - set(csc.DROP_ONE["Q-recency"].terms) == {
-        cs.RECENCY_KEY
-    }
-    assert set(joint) - set(csc.DROP_ONE["Q-uncertainty"].terms) == {cs.UNCERTAINTY_KEY}
-
-    beyond = by_name[csc.UNCERTAINTY_BEYOND_RECENCY]
     restricted = cs.UNCERTAINTY_VISITED["joint"]
+    beyond = by_name[f"{restricted.name} against joint"]
     assert beyond.reading == "adjusted"
-    assert (beyond.model, beyond.against) == (
-        restricted.name,
-        csc.DROP_ONE["Q-uncertainty"].name,
+    assert set(restricted.terms) - set(joint) == {cs.UNCERTAINTY_VISITED_KEY}
+    assert not any(
+        c.reading == "rival" and "Q-recency" in c.model for c in csc.COMPARISONS
     )
-    assert set(restricted.terms) - set(csc.DROP_ONE["Q-uncertainty"].terms) == {
-        cs.UNCERTAINTY_VISITED_KEY
-    }
 
     names = [m.name for m in csc.compared_models()]
-    assert len(names) == len(set(names)) == 30  # 28 before
-    assert {smaller.name, restricted.name} <= set(names)
+    # 30 before: less the uncertainty's drop-one model, and joint:unc,
+    # joint:value-smooth and joint:evidence more
+    assert len(names) == len(set(names)) == 32
+    assert {smaller.name, *cs.VARIANTS} <= set(names)
 
 
 # --- The previous event of each kind, adjusted ---------------------------------------

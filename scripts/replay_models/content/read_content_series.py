@@ -16,7 +16,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   and each curve table the model has: ``clock_curves``,
   ``reward_effect_curves`` (``rew:cur`` plus the reward-effect curve, from
   C4 on), ``drift_curves``,
-  ``lag_curves``, ``familiarity_curves``, ``recency_curves``,
+  ``lag_curves``, ``familiarity_curves``, ``recency_curves``, ``value_curves``,
   ``count_effect_curves_<count>``. Every
   table has ``why_no_value``.
 - ``rates``: per animal and kind, nothing fitted (``readings/<animal>__<kind>/``):
@@ -114,6 +114,7 @@ CURVE_TABLES = {
     "lag_curves": ((cs.HISTORY_KEY,), css.lag_curves),
     "familiarity_curves": ((cs.FAMILIARITY_KEY,), css.familiarity_curves),
     "recency_curves": ((cs.RECENCY_KEY,), css.recency_curves),
+    "value_curves": ((cs.VALUE_SMOOTH_KEY,), css.value_curves),
     **{
         f"count_effect_curves_{count}": (
             (key,),
