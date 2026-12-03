@@ -454,7 +454,7 @@ def residual_axes(
             sf.category_cells(rows[cs.ARM].to_numpy(), WELL_ARMS),
         ),
     ]
-    for column, key in ((cs.ARRIVAL, cs.ARRIVAL_KEY), (cs.LEAVING, cs.LEAVING_KEY)):
+    for key, column in cs.CLOCK_CURVES:
         points, edges = sf.clock_cells(column, settings)
         x = rows[column].to_numpy(dtype=float)
         out.append(
@@ -526,10 +526,7 @@ def residual_axes(
             sf.category_cells(names, ("omission", "none", "reward")),
         )
     )
-    for column, key in (
-        (cs.VALUE_ARM, cs.VALUE_KEY),
-        (cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
-    ):
+    for key, column in cs.BELIEF_SLOPES:
         deviation = cs.within_event_deviation(rows, column)
         missing = on["leaf"] & rows[column].isna().to_numpy()
         out.append(
