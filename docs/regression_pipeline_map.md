@@ -1500,7 +1500,7 @@ Quantify the non-local/SWR overlap sub-cases on real data.
 
 Read the stored fits of a content series run: the unit tables and the readings over units, without a new fit.
 
-`reading_tables`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`, `model_comparisons`, `main`
+`reading_tables`, `fitted_share_tables`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`, `model_comparisons`, `main`
 
 ### `scripts/replay_models/coupling/fit_swr_power_model.py`
 

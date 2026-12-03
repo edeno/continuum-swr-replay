@@ -92,6 +92,12 @@ so far are drafts, and no value from them is a reported number.
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
 
+The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
+(`fitted_shares`, `fitted_shares_by_second`: `read_content_series.fitted_share_tables`): the tables of the
+observed shares below, made by the same function (`plain_shares.observed_shares` with `share` the row's
+predicted share, `content_series_checks.fitted_rows`) on the events of the fit's rows, for every class of arm,
+so that Figure 5 draws the data and the model in the same cells (the lead, 2026-12-03).
+
 The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figure 5 draws with nothing
 fitted: the observed shares by class of arm over the two clocks and over the event's length
 (`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,

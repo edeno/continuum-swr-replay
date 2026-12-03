@@ -302,7 +302,10 @@ variability."), and no unit is left out for few data: a unit with few data stays
   cell in each state (`visits_<state>`, `bins_<state>`, `at_risk_s_<state>`; on the reward history's lag
   axis the state is the past outcome); the history curves carry the counts of their lag axis (pairs, bins,
   at-risk seconds, visits, past events).
-- (c) The curve over the animals (`curve_over_animals`), on the grid of the unit tables: at each point the
+- (c) The curve over the animals (`curve_over_animals`), on the grid of the unit tables (a curve that both
+  kinds have on one grid also has a third `kind`, "SWR minus No SWR": each unit's SWR curve less its No SWR
+  curve, summarized as a kind's curve is, as the scalar difference is taken; a unit that one kind lacks is
+  counted, and no count column is summed for it; the lead, 2026-12-03): at each point the
   mean of the animals' curves (of day fits: the mean over the animals of each animal's mean over its days),
   with the interval over animals that every scalar of the series has (`regression.units.unit_summary` at the
   point) as the pointwise band, a simultaneous band on the same SD with a critical value for the whole
