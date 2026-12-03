@@ -680,3 +680,52 @@ def test_each_response_fitted_at_its_own_given_penalties():
             rtol=1e-6,
             atol=1e-8 * np.nanmax(np.abs(ref)),
         )
+
+
+def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeypatch):
+    """On the default path no array of the start values or of the
+    interleaved iteration grows with the number of responses beyond the
+    chunk: the start values' squared design goes to the device a row chunk at
+    a time (not as a second copy of the design), and the small-matrix kernel
+    takes the (P, P) information of one chunk of responses at a time (not of
+    every response at once). Five responses in chunks of 2, rows in chunks of
+    256."""
+    import jax
+
+    from continuum_swr_replay.analysis.regression import per_response
+
+    X, Y, offset, blocks, Z = _day(5, n_rows=1100)
+    p, row_chunk = X.shape[1], 256
+    put_shapes, kernel_batches = [], []
+    in_start = [False]
+    put = jax.device_put
+
+    def recorded_put(x, *args, **kwargs):
+        if in_start[0]:
+            put_shapes.extend(np.shape(leaf) for leaf in jax.tree_util.tree_leaves(x))
+        return put(x, *args, **kwargs)
+
+    diagonals = per_response._weighted_diagonals
+
+    def recorded_diagonals(o):
+        in_start[0] = True
+        try:
+            return diagonals(o)
+        finally:
+            in_start[0] = False
+
+    kernel = per_response._working_each
+
+    def recorded_kernel(H, *args):
+        kernel_batches.append(H.shape[0])
+        return kernel(H, *args)
+
+    monkeypatch.setattr(jax, "device_put", recorded_put)
+    monkeypatch.setattr(per_response, "_weighted_diagonals", recorded_diagonals)
+    monkeypatch.setattr(per_response, "_working_each", recorded_kernel)
+    ours = _default_path(X, Y, offset, blocks, Z, response_chunk=2, row_chunk=row_chunk)
+    assert ours.converged.all()
+    design_shaped = [s for s in put_shapes if len(s) == 2 and s[1] == p]
+    assert design_shaped, "the start values put no part of the design"
+    assert max(s[0] for s in design_shaped) <= row_chunk
+    assert kernel_batches and max(kernel_batches) <= 2

@@ -35,11 +35,20 @@ score is the Laplace one); the profiled Gaussian and the grouped softmax are
 refused.
 
 **Peak memory on the device** (float64, 8 bytes; ``n`` the padded rows, ``c``
-the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks):
+the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks,
+``B`` the responses of the call):
 
-    8 [n p + c n (2 q + 9) + 4 c r P + c m^2 P^2] + K bytes
+    8 [n p + c n (2 q + 9) + 4 c r P + c (m^2 + 8) P^2 + 3 B P] + K bytes
 
-(``_Responses.working_bytes`` and ``K``): ``n p`` the shared design;
+(``_Responses.working_bytes`` and ``K``). It covers the arrays of the fits,
+the nested searches (pooled and per response) and the per-response
+interleaved iteration, so the default path of the mPFC models (per
+response, interleaved, no finish): the start values put ``X``'s squares on
+the device a row chunk at a time (inside ``4 c r P``), and the per-response
+iteration holds the ``(P, P)`` information of one chunk of responses at a
+time, its small-matrix kernel run chunk by chunk. Not covered: the pooled
+interleaved iteration keeps every chunk's information until its pooled step
+(``8 B P^2`` more). ``n p`` the shared design;
 ``c n (q + 1)`` the chunk fitted (its responses and own blocks, padded and
 rotated, stacked from each response's part); ``c n q`` the own blocks as
 ``own_block`` gives them, held while their parts are made, or the parts of a
@@ -50,10 +59,15 @@ eight per-row arrays of a chunk (the response, its linear predictor, the
 step's movement of it, the line search's trial and its accepted value, and
 the kernels' temporaries); ``c r P`` each copy of a row chunk's design
 (``[X | Z_b]`` for the ``c`` responses, the weighted copy of the Gram, the
-design times the covariance in the REML traces); ``c m^2 P^2`` the REML
-derivatives' ``m`` matrices of size ``P^2`` and their products; ``8 c n``
-more for a chunk with an inactive row or column (:class:`Inactive`: each
-response's row weights). ``K`` is the responses' parts kept on the device
+design times the covariance in the REML traces, a row chunk of ``X``'s
+squares for the start values); ``c m^2 P^2`` the REML derivatives' ``m``
+matrices of size ``P^2`` and their products; ``8 c P^2`` the chunk's
+information ``H``, ``A``, its factor, its inverse and the products of the
+interleaved small-matrix kernel; ``3 B P`` each response's coefficients,
+proposals and their scatter copy in the per-response interleaved iteration;
+``8 c n`` more for a call with an inactive row or column (:class:`Inactive`:
+each response's row weights). Not counted: ``own_block``'s own temporaries,
+and what XLA's allocator holds beyond the arrays. ``K`` is the responses' parts kept on the device
 beside the chunk fitted, ``8 n (q + 1)`` bytes per response, at most
 ``KeptChunks.device_bytes``: by default a quarter of the device's limit, and
 no more than the limit leaves beside the bracket less a tenth of it. A call
@@ -219,7 +233,15 @@ class KeptChunks:
 
 def device_limit() -> float | None:
     """The bytes the device's allocator may take (``memory_stats``'s
-    ``bytes_limit``); None on a device that reports none (a CPU)."""
+    ``bytes_limit``); None on a device that reports none (a CPU).
+
+    This is the allocator's limit of this process, not the memory free on
+    the card: on a card shared with another process (allowed with
+    preallocation off), the other process's memory is not subtracted, so the
+    automatic chunk and the kept parts' budget can exceed what is free and
+    the call can then run out of device memory. Name ``response_chunk`` and
+    ``KeptChunks.device_bytes`` on a shared card.
+    """
     stats = jax.devices()[0].memory_stats() or {}
     limit = stats.get("bytes_limit")
     return float(limit) if limit else None
@@ -1006,6 +1028,7 @@ class _Responses:
             self.units[j, block.columns] = np.diag(block.S)
         self.checks: dict[int, _Check] = {}
         self.responses_checked: set[int] = set()
+        self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
         limit = device_limit()
         if response_chunk is None and limit is not None:
             fits = self.largest_chunk(limit, KEEP_DEVICE_SHARE)
@@ -1031,7 +1054,6 @@ class _Responses:
             )
         self.kept: dict[int, tuple[Any, Any]] = {}
         self.kept_bytes = (0, 0)
-        self.inactive = _checked_inactive(inactive, B, n, p, P, blocks)
         self.row_group = None
         if self.inactive is not None:
             group = np.zeros(self.n_pad, dtype=np.int64)
@@ -1041,16 +1063,19 @@ class _Responses:
     def working_bytes(self, chunk: int | None = None) -> float:
         """The device's peak for fits ``chunk`` responses at a time (this
         call's ``response_chunk`` when None), without the parts kept beside
-        the chunk fitted (the module docstring's formula, ``K`` aside)."""
+        the chunk fitted (the module docstring's formula, ``K`` aside, and
+        what it covers)."""
         c = self.chunk if chunk is None else chunk
         n, n_pad, p, q, P = self.n_rows, self.n_pad, self.p, self.q, self.n_columns
-        m, r = len(self.blocks), self.rows
+        m, r, B = len(self.blocks), self.rows, self.n_responses
+        per_row = q + 9 + (self.inactive is not None)
         return 8.0 * (
             n_pad * p
-            + c * n_pad * (q + 9)
+            + c * n_pad * per_row
             + c * n * q
             + 4 * c * r * P
-            + c * m * m * P * P
+            + c * (m * m + 8) * P * P
+            + 3 * B * P
         )
 
     def largest_chunk(self, limit: float, kept_share: float = 0.0) -> int:
@@ -1723,16 +1748,21 @@ def _weighted_diagonals(o: _Responses) -> np.ndarray:
     """Each response's diagonal of ``D_b' W_b D_b``, ``D_b = [X | Z_b]`` as
     given (not rotated), ``W_b`` its weights at its intercept-only fit
     (:func:`_intercept_weights`), shape ``(B, P)``; made on the device a
-    chunk at a time."""
-    B, n = o.n_responses, o.n_rows
-    X2 = jax.device_put(o.X_given**2)
+    chunk of responses at a time, the shared columns' weighted sums of
+    squares a row chunk at a time (``X``'s squares go to the device ``r``
+    rows at a time, not as a second copy of the design)."""
+    B, n, r = o.n_responses, o.n_rows, o.rows
     out = np.zeros((B, o.n_columns))
     groups, size = o.chunks(np.arange(B))
     for group in groups:
         chunk = o.chunk_of(group, size)
         w = _intercept_weights(o.lik, chunk.Y, o.aux_device, chunk.row_weight)
         k = group.size
-        out[group, : o.p] = np.asarray(w[:, :n] @ X2)[:k]
+        shared = jnp.zeros((size, o.p))
+        for start in range(0, n, r):
+            squares = jax.device_put(o.X_given[start : start + r] ** 2)
+            shared = shared + w[:, start : start + squares.shape[0]] @ squares
+        out[group, : o.p] = np.asarray(shared)[:k]
         if o.q:
             gram = jnp.einsum("cnq,cn,cnr->cqr", chunk.Z, w, chunk.Z)
             if o.Q_own is not None:  # back from the eigenbasis: diag(Q G Q')

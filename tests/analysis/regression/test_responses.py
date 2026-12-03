@@ -1028,3 +1028,39 @@ def test_without_a_response_chunk_the_largest_that_fits_the_device_is_taken(
     assert prepared(None, row_chunk=None).rows == 2048
     monkeypatch.setattr(responses, "ROW_CHUNK", 512)
     assert prepared(None, row_chunk=None).rows == 512
+
+
+def test_the_working_bound_counts_the_interleaved_and_inactive_arrays():
+    """The working bound per response of a chunk counts the interleaved
+    small-matrix kernel's eight (P, P) arrays beside the REML derivatives'
+    m^2, one more per-row array with an inactive part, and each response's
+    three coefficient vectors of the per-response iteration."""
+    X, Y, offset, blocks, Z, epoch = _two_epochs(19)
+    B, n, p = Y.shape[0], X.shape[0], X.shape[1]
+    P, m = p + N_OWN, len(blocks)
+
+    @in_float64
+    def prepared(inactive):
+        return responses._Responses(
+            Poisson(),
+            X,
+            Y,
+            offset,
+            blocks,
+            _own(Z),
+            N_OWN,
+            2,
+            256,
+            True,
+            inactive=inactive,
+        )
+
+    plain = prepared(None)
+    masked = prepared(_silent_in_epoch_1(B, epoch, p))
+    n_pad, r = plain.n_pad, plain.rows
+    per_response = 8.0 * (
+        n_pad * (N_OWN + 9) + n * N_OWN + 4 * r * P + (m * m + 8) * P * P
+    )
+    assert plain.working_bytes(1) - plain.working_bytes(0) == per_response
+    assert plain.working_bytes(0) == 8.0 * (n_pad * p + 3 * B * P)
+    assert masked.working_bytes(1) - masked.working_bytes(0) == per_response + 8 * n_pad

@@ -26,9 +26,10 @@ upper bound is moved to the upper bound in one step instead of walked there
 With ``search="interleaved"`` each response first runs the interleaved
 iteration of :mod:`.interleaved` on its own (one working-model Newton step of
 its own log penalties per iteration, its own step control and convergence;
-one pass over the rows per iteration for the responses still iterating; the
-coefficients and the information stay on the device between the pass and the
-small-matrix kernel), then the search above from its answer. A response whose iteration stops
+one pass over the rows per iteration for the responses still iterating, a
+chunk at a time; a chunk's coefficients and information stay on the device
+from its pass to its small-matrix kernel, which runs on that chunk alone, so
+no ``(P, P)`` array of every response is held), then the search above from its answer. A response whose iteration stops
 without converging starts the search at its reference, with no warm start. Without the
 search (``finish=False``) such a response is fitted where its iteration stopped (at its
 reference after a failed iteration) and reported not converged: its fit is not an
@@ -681,7 +682,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
     for the responses still iterating (a response that has stopped is in no
     later pass). Returns each response's stop (k,), iterations (k,), log
     penalties where it stopped (k, m) and coefficients (k, P)."""
-    m, P = len(o.blocks), o.n_columns
+    m = len(o.blocks)
     k = kept.size
     ranks = np.asarray(o.ranks, dtype=float)
     movable = np.zeros(m, dtype=bool)
@@ -699,9 +700,10 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
         del chunk
     rho = reference.astype(float).copy()
     step = np.zeros((k, m))
-    # each response's coefficients, the proposals and the information and
-    # score at the coefficients stay on the device between the pass and the
-    # small-matrix kernel; only values per response and block come to the host
+    # each response's coefficients and proposals stay on the device; the
+    # information and score of a chunk's responses stay there from its pass
+    # to its small-matrix kernel, one chunk at a time (no (k, P, P) array);
+    # only values per response and block come to the host
     beta = jnp.asarray(beta)
     proposed = beta
     stop = np.array([ITERATION_LIMIT_STOP] * k, dtype=object)
@@ -712,23 +714,21 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
     stalled = np.zeros(k, dtype=int)
     crit = np.full(k, np.nan)
     lo, hi = LOG_PENALTY_BOUNDS
-    H = jnp.zeros((k, P, P))
-    g = jnp.zeros((k, P))
     extra_all = o.inactive_columns(kept).astype(float)
 
     for iteration in range(1, control.max_iterations + 1):
         if not running.any():
             break
         s = np.exp(rho) @ o.units  # (k, P)
-        F = np.zeros(k)
-        # the positions (into kept) of the responses in this pass, by chunk
+        # the positions (into kept) of the responses in this pass, by chunk;
+        # each chunk's iteration is its responses' own, so a chunk is taken
+        # through the pass, the stopping rule and the step before the next
         cuts, size = _active_chunks(o, np.flatnonzero(running))
-        parts = []
         for c in cuts:
             chunk = o.chunk_of(kept[c], size)
             n = c.size
             filled = np.r_[c, np.repeat(c[:1], size - n)]
-            move = jnp.where(running[filled, None], proposed[filled], beta[filled])
+            pad = np.r_[np.arange(n), np.zeros(size - n, dtype=int)]  # into c
             out = _pass(
                 o.lik,
                 o.X,
@@ -740,73 +740,85 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
                 chunk.extra,
                 beta[filled],
                 loglik[filled],
-                move,
+                proposed[filled],
                 np.bool_(iteration > 1),
                 rows=o.rows,
             )
-            b_new, l_new, F_new, _, H_new, g_new = out
-            keep = running[c]
-            loglik[c] = np.where(keep, np.asarray(l_new)[:n], loglik[c])
-            F[c] = np.asarray(F_new)[:n]
-            parts.append((c, b_new[:n], H_new[:n], g_new[:n]))
             del chunk
-        # one scatter per iteration of the responses in the pass
-        c = np.concatenate([part[0] for part in parts])
-        keep = jnp.asarray(running[c])
-        b_new, H_new, g_new = (
-            jnp.concatenate([part[i] for part in parts]) for i in (1, 2, 3)
-        )
-        beta = beta.at[c].set(jnp.where(keep[:, None], b_new, beta[c]))
-        H = H.at[c].set(jnp.where(keep[:, None, None], H_new, H[c]))
-        g = g.at[c].set(jnp.where(keep[:, None], g_new, g[c]))
-        del parts, b_new, H_new, g_new
-        n_iter += running
-        deviance = 2.0 * (lsat + F)
-        bad = running & ~np.isfinite(deviance)
-        stop[bad], running = FAILED_STOP, running & ~bad
-        change = _relative_change(deviance, deviance_old)
-        deviance_old = np.where(running, deviance, deviance_old)
-        done, stuck, best, stalled = _stopped(
-            change, iteration, best, stalled, running, control
-        )
-        stop[done], running = CONVERGED_STOP, running & ~done
-        stop[stuck], running = NO_PROGRESS_STOP, running & ~stuck
-        if not running.any():
-            break
-        crit = np.where(np.isnan(crit), deviance, crit)
-        tol = np.abs(crit) * np.sqrt(np.finfo(float).eps)
-        trying = running.copy()
-        while True:
-            trial = np.clip(rho + step, lo, hi)
-            bw, *small = _working_each(
-                H, g, beta, extra_all, o.units, trial, ranks, o.masks
+            b_new, l_new, F_new, _, H, g = out
+            loglik[c] = np.asarray(l_new)[:n]
+            beta = beta.at[c].set(b_new[:n])
+            n_iter[c] += 1
+            run = np.ones(n, dtype=bool)
+            deviance = 2.0 * (lsat[c] + np.asarray(F_new)[:n])
+            bad = ~np.isfinite(deviance)
+            stop[c[bad]], run = FAILED_STOP, run & ~bad
+            change = _relative_change(deviance, deviance_old[c])
+            deviance_old[c] = np.where(run, deviance, deviance_old[c])
+            done, stuck, best[c], stalled[c] = _stopped(
+                change, iteration, best[c], stalled[c], run, control
             )
-            ok, score, grad, hess, log_det, edf = jax.device_get(small)
-            failed = trying & (
-                ~ok.astype(bool)
-                | ~np.isfinite(score)
-                | ~np.all(np.isfinite(grad), axis=1)
+            stop[c[done]], run = CONVERGED_STOP, run & ~done
+            stop[c[stuck]], run = NO_PROGRESS_STOP, run & ~stuck
+            if not run.any():
+                running[c] = run
+                continue
+            crit_c = np.where(np.isnan(crit[c]), deviance, crit[c])
+            tol = np.abs(crit_c) * np.sqrt(np.finfo(float).eps)
+            rho_c, step_c = rho[c], step[c]
+            trying = run.copy()
+            while True:
+                trial = np.clip(rho_c + step_c, lo, hi)
+                bw, *small = _working_each(
+                    H,
+                    g,
+                    beta[filled],
+                    extra_all[filled],
+                    o.units,
+                    trial[pad],
+                    ranks,
+                    o.masks,
+                )
+                ok, score, grad, hess, log_det, edf = (
+                    np.asarray(x)[:n] for x in jax.device_get(small)
+                )
+                failed = trying & (
+                    ~ok.astype(bool)
+                    | ~np.isfinite(score)
+                    | ~np.all(np.isfinite(grad), axis=1)
+                )
+                stop[c[failed]], run, trying = (
+                    FAILED_STOP,
+                    run & ~failed,
+                    trying & ~failed,
+                )
+                halve = trying & _to_halve(grad, step_c, deviance)
+                if not halve.any():
+                    break
+                step_c = np.where(halve[:, None], 0.5 * step_c, step_c)
+                trying = halve
+            del H, g
+            rho_c = np.where(run[:, None], trial, rho_c)
+            proposed = proposed.at[c].set(
+                jnp.where(jnp.asarray(run)[:, None], bw[:n], proposed[c])
             )
-            stop[failed], running, trying = (
-                FAILED_STOP,
-                running & ~failed,
-                trying & ~failed,
+            crit[c] = np.where(
+                run, 0.5 * (deviance + log_det - _log_pdets(o, rho_c)), crit_c
             )
-            halve = trying & _to_halve(grad, step, deviance)
-            if not halve.any():
-                break
-            step = np.where(halve[:, None], 0.5 * step, step)
-            trying = halve
-        rho = np.where(running[:, None], trial, rho)
-        proposed = jnp.where(jnp.asarray(running)[:, None], bw, proposed)
-        crit = np.where(running, 0.5 * (deviance + log_det - _log_pdets(o, rho)), crit)
-        in_null = (edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL
-        new_step = np.asarray(
-            _steps_each(
-                grad, hess, tol, rho, movable[None] & ~in_null, control.max_step
-            )
-        )
-        step = np.where(running[:, None], new_step, step)
+            in_null = (edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL
+            new_step = np.asarray(
+                _steps_each(
+                    grad[pad],
+                    hess[pad],
+                    tol[pad],
+                    rho_c[pad],
+                    (movable[None] & ~in_null)[pad],
+                    control.max_step,
+                )
+            )[:n]
+            rho[c] = rho_c
+            step[c] = np.where(run[:, None], new_step, step_c)
+            running[c] = run
     return stop, n_iter, rho, np.asarray(beta)
 
 

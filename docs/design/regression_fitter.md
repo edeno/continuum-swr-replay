@@ -862,17 +862,34 @@ its first response so that a call compiles one shape. With `n` the padded rows, 
 responses of a chunk, `r` the rows of a row chunk, `P = p + q` and `m` the blocks, the
 device holds at most about
 
-    8 [n p + c n (q + 8) + 4 c r P + c m^2 P^2] + K bytes:
+    8 [n p + c n (2 q + 9) + 4 c r P + c (m^2 + 8) P^2 + 3 B P] + K bytes:
 
 `K` the parts kept on the device (`8 n (q + 1)` bytes per response kept, at most
 `KeptChunks.device_bytes`; the chunk being fitted, stacked from them, is in the
-bracket); `8 c n` more for a chunk with an inactive row or
-column (each response's row weights); the shared design; a chunk's own blocks; eight arrays of one value per row and response
+bracket); `8 c n` more for a call with an inactive row or
+column (each response's row weights); the shared design; a chunk's own blocks (and the
+own blocks as `own_block` gives them while their parts are made); eight arrays of one value per row and response
 (the response, the linear predictor, the step's movement of it, the line search's trial
 and accepted values, and temporaries); four copies of a row chunk's design for the chunk
 (`[X | Z_b]`, its weighted copy in the Gram, the design times the covariance in the
-REML traces); and the REML derivatives' `m` matrices of `P^2` per response and their
-products. It is a bound, not a measurement: XLA's memory analysis of the iteration
+REML traces; a row chunk of `X`'s squares for mgcv's start values is smaller); the REML
+derivatives' `m` matrices of `P^2` per response and their products; eight `P^2` per
+response of the chunk for the interleaved small-matrix kernel (`H`, `A`, its factor, its
+inverse and their products); and three coefficient vectors per response of the call in
+the per-response iteration. Until 2026-12-02 two allocations of the default path (per
+response, interleaved, no finish) were outside it: the start values put `X`'s squares on
+the device whole (a second `n p`, 6.2 GB at 2,400,000 rows and `p = 325`), and the
+per-response iteration held every response's information `(B, P, P)` and ran its kernel
+on all of them at once (about six such arrays, 3 to 4 GB at `B = 510`, `P = 334`). Both
+are now cut: the squares go to the device a row chunk at a time, and the iteration takes
+each chunk through its pass, its stopping rule and its small-matrix kernel before the
+next chunk (each response's iteration is its own, so the order changes no number), so
+only one chunk's `(P, P)` arrays exist at once
+(`test_the_default_paths_largest_arrays_do_not_grow_with_the_responses`). The pooled
+interleaved iteration still keeps every chunk's information until its pooled step
+(`8 B P^2` more, not in the bound). `device_limit()` is the allocator's limit of the
+process, not the memory free on a card shared with another process: there, name
+`response_chunk` and `KeptChunks.device_bytes`. It is a bound, not a measurement: XLA's memory analysis of the iteration
 kernel (CPU, 40,960 padded rows, `p = 37`, `q = 6`, `c = 16`, `r = 8,192`) gives 55 MB
 of arguments, 93 MB of temporaries and 6 MB of outputs, and of the derivatives kernel
 45 and 112 MB, against 272 MB for the bound. The host holds `Y` as the caller gives it
