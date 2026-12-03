@@ -224,7 +224,10 @@ def _pass(
     """
     eta_old = _linear_predictor(X, Z, beta_old)
     eta_new = _linear_predictor(X, Z, beta_new)
-    s_c = s if extra is None else s[None, :] + extra
+    if s.ndim == 2:  # each response's own penalties
+        s_c = s if extra is None else s + extra
+    else:
+        s_c = s if extra is None else s[None, :] + extra
     shared = weight.ndim == 1
 
     def step_one(y, w, e0, e1, b0, b1, l0, s_b):
@@ -256,7 +259,7 @@ def _pass(
 
     beta, eta, loglik, F, halvings = jax.vmap(
         step_one,
-        in_axes=(0, None if shared else 0, 0, 0, 0, 0, 0, None if extra is None else 0),
+        in_axes=(0, None if shared else 0, 0, 0, 0, 0, 0, 0 if s_c.ndim == 2 else None),
     )(Y, weight, eta_old, eta_new, beta_old, beta_new, loglik_old, s_c)
     del eta_old, eta_new
     H, g = _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows)
@@ -286,6 +289,18 @@ def _working_one(H, g, b, extra, s_j, ranks, rho, masks):
     score = 0.5 * (-(bw @ f) + log_det - ranks @ rho)
     edf = masks @ jnp.sum(covariance * H, axis=1)
     return bw, ok, score, gradient, hessian, log_det, edf
+
+
+@float64_kernel
+def _working_each(H, g, beta, extra, units, rho, ranks, masks):
+    """:func:`_working_one` of each response of a chunk at its own log
+    penalties ``rho`` (shape ``(c, m)``): the solutions (c, P), whether each
+    ``A`` was factored (c,), the scores (c,), gradients (c, m), Hessians
+    (c, m, m), ``log|A|`` (c,) and edf per block (c, m)."""
+    s_j = jnp.exp(rho)[:, :, None] * units[None]
+    return jax.vmap(_working_one, in_axes=(0, 0, 0, 0, 0, None, 0, None))(
+        H, g, beta, extra, s_j, ranks, rho, masks
+    )
 
 
 @float64_kernel
@@ -489,7 +504,9 @@ class _State:
         scores: list[RemlScore] = []
         for c in self.chunks:
             k = c.indices.size
-            extra = np.zeros((c.count.size, o.n_columns)) if c.extra is None else c.extra
+            extra = (
+                np.zeros((c.count.size, o.n_columns)) if c.extra is None else c.extra
+            )
             H, g, beta = (np.asarray(a) for a in (c.H, c.g, c.beta))
             loglik = np.asarray(c.loglik)
             A = H + S[None] + np.einsum("cp,pq->cpq", extra, np.eye(o.n_columns))

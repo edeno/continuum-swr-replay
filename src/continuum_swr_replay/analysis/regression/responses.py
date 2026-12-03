@@ -125,6 +125,7 @@ from .runtime import float64_kernel, in_float64
 
 if TYPE_CHECKING:
     from .interleaved import InterleavedControl, InterleavedSearch
+    from .per_response import PerResponseFit
 
 __all__ = [
     "Inactive",
@@ -137,6 +138,8 @@ __all__ = [
     "INITIAL_START",
     "INTERLEAVED_SEARCH",
     "NESTED_SEARCH",
+    "PER_RESPONSE_CHOICE",
+    "POOLED_CHOICE",
     "grid_responses",
     "select_response_penalties",
 ]
@@ -451,7 +454,10 @@ def _penalties(S: Any, extra: Any) -> tuple[Any, Any]:
     """Each response's penalty and its ``vmap`` axis: ``S`` (axis None) when
     ``extra`` is None, else ``S + diag(extra_b)``, shape ``(c, P, P)`` (axis
     0): the identity on a response's inactive columns, which holds their
-    coefficients at zero (their gradient and information are zero)."""
+    coefficients at zero (their gradient and information are zero). ``S``
+    of shape ``(c, P, P)`` is each response's own penalty (axis 0)."""
+    if S.ndim == 3:
+        return (S if extra is None else S + jax.vmap(jnp.diag)(extra)), 0
     if extra is None:
         return S, None
     return S[None] + jax.vmap(jnp.diag)(extra), 0
@@ -486,7 +492,9 @@ def _evaluate(lik, X, Z, Y, aux, weight, S, beta):
         loglik = jax.vmap(lambda e, y: lik._jax_loglik(e, y, aux, weight))(eta, Y)
     else:
         loglik = jax.vmap(lambda e, y, w: lik._jax_loglik(e, y, aux, w))(eta, Y, weight)
-    penalty = jax.vmap(lambda b: b @ S @ b)(beta)
+    penalty = jax.vmap(
+        lambda b, S_b: b @ S_b @ b, in_axes=(0, 0 if S.ndim == 3 else None)
+    )(beta, S)
     return jnp.stack([-loglik + 0.5 * penalty, loglik]), eta
 
 
@@ -698,19 +706,22 @@ def _derivatives(
     ``(c, P, P)``, ``b`` shape ``(c, P)``; the derivatives of the
     information are made for the blocks ``free`` only (the entries of the
     others are not derivatives). ``weight``, ``extra`` and ``n_null`` as in
-    :func:`_iterate` and :func:`_summaries`."""
+    :func:`_iterate` and :func:`_summaries`. ``S_j`` of shape
+    ``(c, m, P, P)`` and ``S`` of shape ``(c, P, P)`` are each response's
+    own penalties."""
     c, P = b.shape
-    m = S_j.shape[0]
+    m = S_j.shape[-3]
     S_c, S_axis = _penalties(S, extra)
+    S_j_axis = 0 if S_j.ndim == 4 else None
 
-    def factored_parts(A_b, b_b, l_b, n_b, S_b):
+    def factored_parts(A_b, b_b, l_b, n_b, S_b, S_j_own):
         factor, summary = _laplace_summary(A_b, S_b, b_b, masks, l_b, log_pdet, n_b)
-        S_j_b, b_j = _coefficient_derivatives(S_j, b_b, factor)
+        S_j_b, b_j = _coefficient_derivatives(S_j_own, b_b, factor)
         return factor[0], summary, _factored(A_b, factor), S_j_b, b_j
 
     L, summary, factored, S_j_b, b_j = jax.vmap(
-        factored_parts, in_axes=(0, 0, 0, 0, S_axis)
-    )(A, b, loglik, n_null, S_c)
+        factored_parts, in_axes=(0, 0, 0, 0, S_axis, S_j_axis)
+    )(A, b, loglik, n_null, S_c, S_j)
     covariance = summary[1]
 
     def made_sums(start):
@@ -729,7 +740,7 @@ def _derivatives(
     made = _over_rows(X, rows, made_sums, jnp.zeros((c, free.size, P, P)))
     j, k, diagonal = _upper_pairs(m)
 
-    def first_part(L_b, made_b, S_j_b_b, b_j_b, b_b, cov_b):
+    def first_part(L_b, made_b, S_j_b_b, b_j_b, b_b, cov_b, S_j):
         factor = (L_b, True)
         A_j = S_j + jnp.zeros_like(S_j).at[free].set(made_b)
         Ainv_A_j = jax.vmap(lambda M: jax.scipy.linalg.cho_solve(factor, M))(A_j)
@@ -750,7 +761,9 @@ def _derivatives(
         )
         return gradient, b_jk, partial
 
-    gradient, b_jk, partial = jax.vmap(first_part)(L, made, S_j_b, b_j, b, covariance)
+    gradient, b_jk, partial = jax.vmap(
+        first_part, in_axes=(0, 0, 0, 0, 0, 0, S_j_axis)
+    )(L, made, S_j_b, b_j, b, covariance, S_j)
 
     def trace_sums(start):
         D = _without_inactive(_chunk_design(X, Z, start, rows), extra)
@@ -1601,6 +1614,12 @@ NESTED_SEARCH = "nested"
 #: ``select_response_penalties(search=INTERLEAVED_SEARCH)``: mgcv's ``bam``
 #: iteration pooled over the responses, then the nested search from there.
 INTERLEAVED_SEARCH = "interleaved"
+#: ``select_response_penalties(choice=POOLED_CHOICE)``: one log penalty per
+#: block for all the responses (the default).
+POOLED_CHOICE = "pooled"
+#: ``select_response_penalties(choice=PER_RESPONSE_CHOICE)``: each response
+#: its own log penalties.
+PER_RESPONSE_CHOICE = "per_response"
 #: mgcv's target of the mean ``xx / (xx + s)`` over the penalized columns
 #: (``initial.sp``).
 INITIAL_SHARE = 0.4
@@ -1668,7 +1687,14 @@ def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
     grams, w_mean = _own_grams(o)
     xx_shared = (o.X_given**2).T @ w_mean
     xx_own = np.einsum("bjj->j", grams) / o.n_responses
-    xx = np.r_[xx_shared, xx_own]
+    return _initial_from_diagonal(o, np.r_[xx_shared, xx_own], held)
+
+
+def _initial_from_diagonal(
+    o: _Responses, xx: np.ndarray, held: dict[int, float]
+) -> np.ndarray:
+    """:func:`_initial_penalties` from ``xx``, shape ``(P,)``, the diagonal
+    of the weighted Gram it is given."""
     m, P = len(o.blocks), o.n_columns
     sp = np.zeros(m)
     s_fixed, s_free = np.zeros(P), np.zeros(P)
@@ -1761,6 +1787,15 @@ def _screen(
     o = responses
     S = _summed(_penalty_stack(o.basis, reference, o.n_columns))
     fits = o.fit(np.arange(o.n_responses), S, None, lambda chunk, fits: fits)
+    kept, set_aside = _sorted_by_fit(o, fits, reference)
+    return kept, set_aside, fits
+
+
+def _sorted_by_fit(
+    o: _Responses, fits: Sequence[NewtonFit], reference: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The responses whose fit at ``reference`` converged and those whose fit
+    has no finite maximum (:func:`_screen`'s rule and errors)."""
     kept, set_aside = [], []
     for b, fit in enumerate(fits):
         if fit.converged:
@@ -1785,7 +1820,7 @@ def _screen(
             f"no response has a finite maximum at the reference log penalties "
             f"{reference}"
         )
-    return np.array(kept, dtype=int), np.array(set_aside, dtype=int), fits
+    return np.array(kept, dtype=int), np.array(set_aside, dtype=int)
 
 
 @in_float64
@@ -1808,7 +1843,8 @@ def select_response_penalties(
     search: str = NESTED_SEARCH,
     finish: bool = True,
     control: InterleavedControl | None = None,
-) -> PooledResponseFit:
+    choice: str = POOLED_CHOICE,
+) -> PooledResponseFit | PerResponseFit:
     """One log penalty per block, shared by the responses, by REML pooled over
     them; each response keeps its own coefficients.
 
@@ -1869,10 +1905,21 @@ def select_response_penalties(
         does not converge. Not read by the nested search.
     control : InterleavedControl, optional
         The interleaved iteration's settings (the defaults when None).
+    choice : {"pooled", "per_response"}
+        ``"pooled"`` (:data:`POOLED_CHOICE`): one log penalty per block for
+        all the responses, by their summed REML score. ``"per_response"``
+        (:data:`PER_RESPONSE_CHOICE`): each response its own log penalties,
+        by its own REML score (:mod:`.per_response`), with the same searches;
+        ``start`` may then also be one vector per response (shape
+        ``(B, m)``), and without a start (or ``"initial"``) mgcv's starting
+        values are computed for each response alone; ``grid_subset`` is not
+        read. A response without a finite maximum at its start is set aside
+        and fitted there; it affects no other response.
 
     Returns
     -------
-    PooledResponseFit
+    PooledResponseFit or PerResponseFit
+        The second for ``choice="per_response"``.
 
     Raises
     ------
@@ -1911,6 +1958,28 @@ def select_response_penalties(
         )
     if search == INTERLEAVED_SEARCH and start is None:
         start, initial = INITIAL_START, True
+    if choice not in (POOLED_CHOICE, PER_RESPONSE_CHOICE):
+        raise ValueError(
+            f"choice must be {POOLED_CHOICE!r} or {PER_RESPONSE_CHOICE!r}, not {choice!r}"
+        )
+    if choice == PER_RESPONSE_CHOICE:
+        from .per_response import select_per_response
+
+        if start is None or initial:
+            per_start: np.ndarray | str = INITIAL_START
+        else:
+            per_start = np.asarray(start, dtype=float)
+            B = responses.n_responses
+            if per_start.shape not in ((m,), (B, m)):
+                raise ValueError(
+                    f"start of shape {per_start.shape}: one vector of {m} log "
+                    f"penalties, or one per response, shape {(B, m)}"
+                )
+            for value in per_start.ravel():
+                check_log_penalty(float(value), "start log penalties")
+        return select_per_response(
+            responses, free, held or {}, per_start, search, finish, control
+        )
     if start is None:
         reference = np.full(m, REML_GRID_CENTER)
     elif initial:
