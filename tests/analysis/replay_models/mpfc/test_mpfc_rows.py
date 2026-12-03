@@ -296,6 +296,38 @@ def test_the_event_weights_are_the_content_and_rate_series_values():
     )
 
 
+def test_the_arm_weights_are_the_content_series_classes():
+    """``cur``, ``prev`` and ``oth`` are the event's shares on the content
+    series' classes ``current``, ``previous`` and ``leaf_other_patches``
+    (``content.plain_shares``, the classes of Figure 5); an event with no
+    ``previous`` class (no previous well, or the previous well is the current
+    one) has ``prev`` NaN."""
+    from continuum_swr_replay.analysis.replay_models.content import plain_shares
+
+    _, _, content = _nonlocal_session()
+    rng = np.random.default_rng(3)
+    shares = {e: rng.dirichlet(np.ones(9)) for e in content["event_id"].unique()}
+    content = content.assign(
+        arm_fraction=[
+            shares[e][a]
+            for e, a in zip(content["event_id"], content["candidate_arm"], strict=True)
+        ]
+    )
+    # one event whose previous well is its current well: no previous class
+    same = content["event_id"] == 5
+    content.loc[same & (content["role"] == "previous"), "role"] = "other_leaf"
+    sets = mr.nonlocal_event_sets(content)
+    ours = sets["E_nonlocal"].set_index("event_id")
+    theirs = plain_shares.event_class_shares(content).set_index("event_id")
+    theirs = theirs.loc[ours.index]
+    np.testing.assert_allclose(ours["cur"], theirs["current"])
+    np.testing.assert_allclose(ours["prev"], theirs["previous"])
+    np.testing.assert_allclose(ours["oth"], theirs["leaf_other_patches"])
+    # visit 0 (events 2 to 4) has no previous well; event 5's is its own
+    assert ours.index[ours["prev"].isna()].tolist() == [2, 3, 4, 5]
+    assert (ours["cur"] + ours["prev"].fillna(0) + ours["oth"] <= 1 + 1e-12).all()
+
+
 def test_an_event_without_its_current_arm_row_is_refused():
     _, _, content = _nonlocal_session()
     content = content[~((content["event_id"] == 3) & (content["role"] == "current"))]

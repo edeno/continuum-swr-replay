@@ -69,11 +69,22 @@ end and id:
   ``cohort_selection.select_visit_context``, after
   ``content_series.leave_out_not_at_risk`` with the rate design's own list,
   ``visit_rate.not_at_risk_starts``), which are the rate series' events.
-  Each carries the weights ``cur`` (the event's share on the row whose role
-  is ``current``), ``len`` (the content series' ``len``) and ``rew`` (the rate
-  series' ``rew`` at the event's start, ``series_form.outcome_columns``), as
-  the content rows hold them (:func:`nonlocal_event_sets`). The caller builds
-  the content rows with those functions; this package imports neither family.
+  Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on three
+  classes of arm of the content series (``content.plain_shares.arm_classes``,
+  Figure 5's classes): ``cur`` the share on the arm of the current well (the
+  row whose role is ``current``), ``prev`` the share on the arm of the
+  previous well (the row whose role is ``previous``: there is a previous well
+  and it is not the current well's; NaN for an event with no such row, so the
+  event leaves the ``prev`` kernels only), ``oth`` the summed share on the
+  leaf arms of the two other patches but the previous well's (the rows whose
+  role is ``other_leaf`` on an arm of another patch than the current well's;
+  three arms when the previous well is in another patch, else four). The
+  three sum to at most 1: the trunk arms and the current patch's other leaf
+  arm hold the rest. Beside them ``len`` (the content series' ``len``) and
+  ``rew`` (the rate series' ``rew`` at the event's start,
+  ``series_form.outcome_columns``), as the content rows hold them
+  (:func:`nonlocal_event_sets`). The caller builds the content rows with
+  those functions; this package imports neither family.
 - ``E_swr@lfp``: the events of ``E_swr`` (the same ids and rows), each with
   a second start, ``lfp_start_s``: the start of the SWR the classified table
   matched to it (``matched_swr_start``,
@@ -107,6 +118,7 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
 from continuum_swr_replay.analysis.pfc.event_sets import swr_without_non_local
+from continuum_swr_replay.data_loaders.constants import TRACK_SEGMENT_TO_PATCH
 from continuum_swr_replay.intervals import interval_mask, pad_intervals
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.tables.columns import require_columns
@@ -117,6 +129,7 @@ from .. import series_form as sf
 from .. import visit_covariates as vc
 
 __all__ = [
+    "ARM_WEIGHTS",
     "CELL",
     "DayRows",
     "EVENT_SETS",
@@ -179,16 +192,23 @@ EVENT_SETS: tuple[str, ...] = (
     "E_lfp_only",
 )
 
+#: The weights of a non-local event on the classes of arm (module docstring):
+#: the current well's arm, the previous well's arm, the other patches' leaf
+#: arms. Plain labels: "arm of the current well", "arm of the previous well",
+#: "arms of wells in the other patches".
+ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "oth")
+
 #: The non-local sets of each kind (``declared_tests.KINDS``).
 _KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
 
 #: The content rows' columns read (``content_series.content_rows``): the
-#: event, its kind, the arm's role and share, the event's times, its visit and
+#: event, its kind, the arm, its role and share, the event's times, its visit and
 #: label, ``len`` and ``rew``.
 _CONTENT_COLUMNS = (
     *SESSION_COLUMNS,
     "event_id",
     "kind",
+    "candidate_arm",
     "role",
     "arm_fraction",
     "event_start_s",
@@ -598,7 +618,9 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         Each set one row per event, in session and start order: the session
         columns, ``event_id``, ``kind``, ``event_start_s``, ``event_end_s``,
         ``well_visit_id``, ``visit_context``, ``cur`` (the share on the
-        event's ``current`` row), ``len`` and ``rew``.
+        event's ``current`` row), ``prev`` (on its ``previous`` row; NaN
+        without one), ``oth`` (summed over its ``other_leaf`` rows on the
+        other patches' arms), ``len`` and ``rew`` (module docstring).
 
     Raises
     ------
@@ -621,14 +643,34 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
             f"{int((n_current.fillna(0) != 1).sum())} event(s) have no current "
             "row or more than one"
         )
-    events["cur"] = current.set_index(keys)["arm_fraction"].reindex(events.index)
+    current = current.set_index(keys)
+    events["cur"] = current["arm_fraction"].reindex(events.index)
+    previous = content_rows[content_rows["role"] == "previous"].set_index(keys)
+    events["prev"] = previous["arm_fraction"].reindex(events.index)
+    patch = content_rows["candidate_arm"].astype(int).map(TRACK_SEGMENT_TO_PATCH)
+    current_patch = (
+        current["candidate_arm"]
+        .astype(int)
+        .map(TRACK_SEGMENT_TO_PATCH)
+        .reindex(pd.MultiIndex.from_frame(content_rows[keys]))
+        .to_numpy()
+    )
+    other = (content_rows["role"] == "other_leaf").to_numpy() & (
+        patch.to_numpy() != current_patch
+    )
+    events["oth"] = (
+        content_rows.loc[other]
+        .groupby(keys, sort=False)["arm_fraction"]
+        .sum()
+        .reindex(events.index, fill_value=0.0)
+    )
     events = (
         events.reset_index()
         .rename(columns={sf.REWARD: "rew"})
         .sort_values([*SESSION_COLUMNS, "event_start_s"], kind="stable")
         .reset_index(drop=True)
     )
-    columns = [*_EVENT_COLUMNS, "cur", "len", "rew"]
+    columns = [*_EVENT_COLUMNS, *ARM_WEIGHTS, "len", "rew"]
     events = events[columns]
     out = {
         name: events[events["kind"] == kind].reset_index(drop=True)
