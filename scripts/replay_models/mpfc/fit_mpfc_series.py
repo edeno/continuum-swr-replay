@@ -145,7 +145,7 @@ def plan_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--models",
         nargs="+",
-        default=list(mrun.all_models()),
+        default=list(ms.ALL_MODELS),
         help="Models of MODELS and VARIANTS (default: all).",
     )
     cells = parser.add_mutually_exclusive_group()
@@ -235,7 +235,7 @@ def make_plan(argv: Sequence[str]) -> Path:
     """Write an mPFC series run's plan; returns the run folder."""
     args = plan_parser().parse_args(argv)
     rs.require_response_allowed(args.response, args.allow_real_response)
-    table = mrun.all_models()
+    table = ms.ALL_MODELS
     unknown = sorted(set(args.models) - set(table))
     if unknown:
         raise SystemExit(f"models not in the mPFC series' table: {unknown}")

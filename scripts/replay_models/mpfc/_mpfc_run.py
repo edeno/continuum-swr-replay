@@ -43,12 +43,6 @@ from scripts.replay_models.rate import _rate_series_run as rs
 NAME = "mpfc"
 
 
-def all_models() -> dict[str, ms.MpfcModel]:
-    """Every model a plan can name: ``mpfc_series.MODELS`` and ``VARIANTS``,
-    in the table's order (a parent before its children)."""
-    return {**ms.MODELS, **ms.VARIANTS}
-
-
 # --- The days and pieces -------------------------------------------------------------
 
 
@@ -97,7 +91,7 @@ def pieces(plan: rs.Plan, stage: str) -> list[rs.Piece]:
         return [rs.Piece(stage)]
     if stage in ("cohort", "heldout"):
         return [rs.Piece(stage, a, fit_by=d) for a, d in days(plan)]
-    order = list(all_models())
+    order = list(ms.ALL_MODELS)
     models = sorted(plan.models, key=order.index)
     if stage == "fit":
         depths = sorted({_depth(plan, m) for m in models})
@@ -456,7 +450,6 @@ __all__ = [
     "Inputs",
     "NAME",
     "TRUTH_PARTS",
-    "all_models",
     "cohort_path",
     "day_keys",
     "days",
