@@ -268,13 +268,13 @@ def test_panel_a_draws_both_states_alike_for_two_classes(drawn, tables):
     for ax in every[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
         assert ax.get_ylabel() == ""
-    # the time axis named once, under the six cells' middle
+    # the time axis named once, under the first pair
     labeled = [ax for ax in every if ax.get_xlabel()]
     assert [ax.get_xlabel() for ax in labeled] == ["Time since arrival (s)"]
     drawn.draw_without_rendering()
     box = labeled[0].xaxis.label.get_window_extent()
     left = every[0].get_window_extent().x0
-    right = every[-1].get_window_extent().x1
+    right = every[1].get_window_extent().x1
     assert (box.x0 + box.x1) / 2 == pytest.approx((left + right) / 2, abs=2)
 
 
@@ -333,6 +333,7 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
         figure.HELDOUT_SUMMARY,
         figure.CURRENT_ARM_CURVES,
         f"{figure.CURRENT_ARM_CURVES}__over_animals__animal",
+        *figure.FITTED_TABLES,
     } == set(read)
     with pytest.raises(ValueError, match="partial"):
         figure.read_inputs(run_dir, rates_dir)
@@ -472,11 +473,14 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(tables
 def test_c_names_the_reward_states_once_off_the_data(drawn):
     """c's key: once, under its last cell's axis (no line passes there), at
     c's right end."""
-    legends = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
-    (legend,) = legends
     last = figure.panel_axes(drawn, "share_swr_other")
+    legend = last.get_legend()
     assert legend.axes is last
-    assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
+    assert [t.get_text() for t in legend.get_texts()] == [
+        "Rewarded",
+        "Unrewarded",
+        "Model",
+    ]
     drawn.draw_without_rendering()
     box = legend.get_window_extent()
     cell = last.get_window_extent()
@@ -636,3 +640,75 @@ def test_d_follows_b_s_form(drawn):
     for ax in cells[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
     assert figure.JOINED[3] in figure.CLOSE
+
+
+# --- the model's fitted share beside the data (the lead, 2026-12-03) ---------------
+
+
+def _model_line(ax, gid):
+    return artist(ax, gid)
+
+
+def test_a_and_c_draw_the_model_s_fitted_share_beside_the_data(drawn, tables):
+    """a: each kind's fitted share over the animals, dotted in its color, in
+    every class's cell; c: in each kind's cell the fitted share of each
+    reward state, thin dark gray, rewarded solid and unrewarded dashed; each
+    named once in its panel's key ("Model")."""
+    over = tables["fitted_shares__over_animals__animal"]
+    for klass in figure.SHARE_CLASSES:
+        ax = figure.panel_axes(drawn, f"arrival_{klass}")
+        for kind in ("No SWR", "SWR"):
+            rows = over[
+                (over["kind"] == kind)
+                & (over["axis"] == "arrival")
+                & (over["state"] == "all")
+                & over["point"].notna()
+                & over[f"share_per_arm_{klass}"].notna()
+            ].sort_values("point")
+            line = _model_line(ax, f"{kind}|{klass}|all|model")
+            np.testing.assert_allclose(line.get_ydata(), rows[f"share_per_arm_{klass}"])
+            # thin and dashed in the kind's color, over the thick solid mean
+            assert (
+                line.get_linewidth()
+                < artist(ax, f"{kind}|{klass}|all|mean").get_linewidth()
+            )
+            assert line.get_linestyle() != "-"
+    by_second = tables["fitted_shares_by_second__over_animals__animal"]
+    for klass, stem, _ in figure.REWARD_PAIRS:
+        for key, kind in (("no_swr", "No SWR"), ("swr", "SWR")):
+            ax = figure.panel_axes(drawn, f"share_{key}_{stem}")
+            for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+                rows = by_second[
+                    (by_second["kind"] == kind)
+                    & (by_second["state"] == state)
+                    & by_second["point"].notna()
+                    & by_second[f"share_per_arm_{klass}"].notna()
+                ].sort_values("point")
+                line = _model_line(ax, f"{kind}|{klass}|{state}|model")
+                np.testing.assert_allclose(
+                    line.get_ydata(), rows[f"share_per_arm_{klass}"]
+                )
+                assert line.get_linestyle() == style
+                assert line.get_color() == figure.MODEL_COLOR
+    texts = [
+        t.get_text()
+        for ax in drawn.axes
+        if ax.get_legend()
+        for t in ax.get_legend().get_texts()
+    ]
+    assert texts.count("Model") == 2  # a's key and c's
+
+
+def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
+    old = {k: v for k, v in tables.items() if not k.startswith("fitted_shares")}
+    with matplotlib.rc_context():
+        fig = figure.generate_figure(old)
+    try:
+        lines = [line.get_gid() or "" for ax in fig.axes for line in ax.lines]
+        assert not [g for g in lines if g.endswith("|model")]
+        ax = figure.panel_axes(fig, "arrival_leaf_other_patches")
+        assert [t.get_gid() for t in ax.texts if t.get_gid()] == [
+            "model not in this run"
+        ]
+    finally:
+        plt.close(fig)

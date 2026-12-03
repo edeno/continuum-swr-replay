@@ -233,6 +233,22 @@ def _recency() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 
+#: The made-up model's fitted share: the observed share times this factor.
+FITTED_FACTOR = 0.8
+
+
+def _fitted(name: str, shares: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """A made-up fitted-shares table of the observed one's form (the ``read``
+    stage's ``fitted_shares``): each share column times :data:`FITTED_FACTOR`,
+    and its summary over the animals."""
+    columns = [c for c in shares if c.startswith("share_")]
+    fitted = shares.assign(**{c: shares[c] * FITTED_FACTOR for c in columns})
+    return {
+        name: fitted,
+        f"{name}__over_animals__animal": ps.summarize_observed_shares(fitted),
+    }
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table Figure 5 and the second page of S5 read (the
     ``rates`` stage's among them), each of a run read whole."""
@@ -288,6 +304,8 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             ]
         ),
         "observed_shares": shares,
+        **_fitted("fitted_shares", shares),
+        **_fitted("fitted_shares_by_second", by_second),
         "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
         "observed_shares_by_second": by_second,
         "previous_arm_ratio": ratio,

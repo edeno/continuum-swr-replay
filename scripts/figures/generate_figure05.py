@@ -199,12 +199,15 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (  # noq
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
+    FITTED_SHARES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
+    MODEL_LW,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_SHARES,
     draw_even_share,
+    draw_fitted_shares,
     draw_kinds_over_cells,
     draw_observed_shares,
     draw_recency_shares,
@@ -377,15 +380,36 @@ def read_inputs(
     a partial stage is drawn and named so)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    curves = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
-    stored = all(
-        (Path(run_dir) / SUMMARIES / f"{name}.parquet").is_file() for name in curves
-    )
+    optional = [
+        names
+        for names in (
+            (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES)),
+            FITTED_TABLES,
+        )
+        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
+    ]
     return (
-        read_summaries(run_dir, (*TABLES, *(curves if stored else ())))
+        read_summaries(run_dir, (*TABLES, *(n for names in optional for n in names)))
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
         | read_heldout(run_dir)
     )
+
+
+#: The model's fitted shares a and c draw beside the data (the ``read``
+#: stage's, ``read_content_series.fitted_share_tables``; the lead,
+#: 2026-12-03), read when the run has them, and the fitted line's color in
+#: c (a draws each kind's in its color, dotted).
+FITTED_BY_SECOND = f"{FITTED_SHARES}_by_second"
+FITTED_TABLES = tuple(
+    name for t in (FITTED_SHARES, FITTED_BY_SECOND) for name in (t, over_animals(t))
+)
+MODEL_COLOR = "#333333"
+MODEL_DOTS = (0, (1, 1))
+
+
+def has_fitted(tables: Mapping[str, pd.DataFrame]) -> bool:
+    """Whether the run's summaries hold the fitted shares (:data:`FITTED_TABLES`)."""
+    return all(name in tables for name in FITTED_TABLES)
 
 
 #: The room above the highest mean drawn on an observed panel's axis, as a
@@ -421,6 +445,11 @@ def draw_shares(
             draw_observed_shares(
                 ax, tables, kind, axis, [(klass, "all")], tinted=False, value=SHARE
             )
+            if axis == "arrival" and has_fitted(tables):
+                draw_fitted_shares(
+                    ax, tables, kind, axis, [(klass, "all")], table=FITTED_SHARES,
+                    value=SHARE, color=KINDS[kind], styles={"all": MODEL_DOTS},
+                )  # fmt: skip
         # named once, in a's middle cell: its lines lie below the even share
         draw_even_share(ax, label=axis == "arrival" and len(cells) == 1)
         set_title(ax, title)
@@ -429,6 +458,8 @@ def draw_shares(
     # the clock named once, under the panel's middle cell
     for ax in (cells[0], cells[2]):
         ax.set_xlabel("")
+    if axis == "arrival":
+        name_model(cells[-1], has_fitted(tables))
     if axis == "leaving":
         # the reversed axis: the poke-out is at the right
         cells[2].annotate(
@@ -437,6 +468,28 @@ def draw_shares(
             ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
         )  # fmt: skip
     return cells
+
+
+def name_model(ax: Axes, fitted: bool) -> None:
+    """a's key, in its last cell's upper right (its shares lie low): the
+    observed mean (thick) and the model's fitted share (dotted); or, for a
+    run without the fitted shares, a note there."""
+    if not fitted:
+        ax.text(
+            0.98, 0.95, "Model: not\nin this run", transform=ax.transAxes,
+            ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+            gid="model not in this run",
+        )  # fmt: skip
+        return
+    handles = [
+        Line2D([], [], color=REFERENCE_COLOR, lw=MEAN_LW),
+        Line2D([], [], color=REFERENCE_COLOR, lw=MODEL_LW, ls=MODEL_DOTS),
+    ]
+    ax.legend(
+        handles, ["Data", "Model"], loc="upper right", frameon=False,
+        fontsize=SMALL_SIZE, handlelength=1.6, handletextpad=0.4,
+        borderaxespad=0.2,
+    )  # fmt: skip
 
 
 #: How far (pt) below the axis the reversed axis' "leaves" cue sits: under
@@ -483,6 +536,7 @@ def draw_reward_shares(
     panel's middle, and the states named once, under the axis at the
     panel's right end, off the data."""
     cells = []
+    fitted = has_fitted(tables)
     for klass, stem, title in REWARD_PAIRS:
         pair = [axes[f"share_{key}_{stem}"] for key in ("no_swr", "swr")]
         draw_reward_pair(
@@ -490,6 +544,14 @@ def draw_reward_shares(
             styles=tuple(REWARD_STYLES), axis=(REWARD_AXIS[0], 4.0),
             cell_title="{kind}",
         )  # fmt: skip
+        if fitted:
+            for ax, kind in zip(pair, KINDS, strict=True):
+                draw_fitted_shares(
+                    ax, tables, kind, "arrival",
+                    [(klass, state) for state in REWARD_STYLES],
+                    table=FITTED_BY_SECOND, value=SHARE, color=MODEL_COLOR,
+                    styles=REWARD_STYLES,
+                )  # fmt: skip
         cells += pair
     # one scale for the cells, to just above their means within the time
     # axis; an animal's line that leaves it is marked
@@ -497,29 +559,34 @@ def draw_reward_shares(
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
     cells[0].set_ylabel(SHARE_LABEL)
-    # the time axis named once, centered under the six cells
+    # the time axis named once, under the first pair (the key under the others)
     for ax in cells:
         ax.set_xlabel("")
-    cells[2].set_xlabel("Time since arrival (s)")
-    center_label(cells[2], cells[0], cells[-1])
+    cells[0].set_xlabel("Time since arrival (s)")
+    center_label(cells[0], cells[0], cells[1])
     right = cells[-1].get_position()
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in REWARD_STYLES.values()
     ]
+    labels = ["Rewarded", "Unrewarded"]
+    if fitted:
+        handles.append(Line2D([], [], color=MODEL_COLOR, lw=MODEL_LW))
+        labels.append("Model")
     fig = cells[0].figure
     below = mtransforms.ScaledTranslation(0, -KEY_BELOW_PT / 72, fig.dpi_scale_trans)
     cells[-1].legend(
         handles,
-        ["Rewarded", "Unrewarded"],
+        labels,
         loc="upper right",
         bbox_to_anchor=(right.x1, right.y0),
         bbox_transform=fig.transFigure + below,
-        ncol=1,
+        ncol=len(handles),
         frameon=False,
         fontsize=SMALL_SIZE,
         handlelength=1.6,
         handletextpad=0.4,
+        columnspacing=1.0,
         borderaxespad=0.0,
     )
 
