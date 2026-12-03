@@ -171,6 +171,7 @@ __all__ = [
     "COMPARISONS",
     "DAY_COLUMNS",
     "DROP_ONE",
+    "FOLD_STARTS",
     "NO_GAIN_KINDS",
     "NO_GAIN_REASONS",
     "ROLES",
@@ -588,6 +589,15 @@ def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
     return out
 
 
+#: Where a fold's REML search starts (``heldout_scores(fold_starts=...)``):
+#: ``"cold"`` (the default), each cell at its own mgcv starting values, as a
+#: fit with no parent; ``"parent"``, each cell at its log penalties in the
+#: fit of the model's parent on the SAME fold's training rows, for the curves
+#: the two share (``mpfc_series.fit_day(parent=...)``), when the parent is
+#: among the compared models and its fold fit was made (else cold).
+FOLD_STARTS: tuple[str, ...] = ("cold", "parent")
+
+
 #: The fit's settings of a fold's REML fit when none are given
 #: (``fit_day``'s defaults: each cell its own choice, the interleaved search
 #: alone).
@@ -604,6 +614,7 @@ def _fold_fit(
     penalties: str,
     fit_settings: Mapping,
     full_fit: ms.DayFit | None,
+    parent: ms.DayFit | None = None,
 ) -> ms.DayFit:
     """One model's fit of a fold's training rows: chosen again by REML on the
     training rows with ``fit_settings`` and nothing of the full-day fit
@@ -616,9 +627,10 @@ def _fold_fit(
     in the full fit (no spike, or own columns zero on every row) is not
     fitted on the training rows either, so its NaN log penalty is never read;
     any other NaN is filled with the design's start, which the fit refuses
-    only if it is read."""
+    only if it is read. ``parent``: under ``"reml"``, the parent model's fit
+    of the same fold, which each cell's search starts from (None: cold)."""
     if penalties != "held":
-        return ms.fit_day(spec, train, **fit_settings)
+        return ms.fit_day(spec, train, parent=parent, **fit_settings)
     settings = {
         "choice": full_fit.search.choice,
         "search": full_fit.search.method
@@ -807,6 +819,7 @@ def heldout_scores(
     fit_settings: Mapping | None = None,
     folds: Sequence[int] | None = None,
     progress: Callable[[dict], None] | None = None,
+    fold_starts: str = "cold",
 ) -> pd.DataFrame:
     """The held-out log likelihood of each model, cell, epoch and fold of one
     recording day (module docstring).
@@ -851,6 +864,14 @@ def heldout_scores(
         converge) and ``refused`` (the fitter's message when it refused the
         whole fold fit, else ``""``; :func:`progress_line` writes one as a
         line). It changes nothing in the scores.
+    fold_starts : {"cold", "parent"}
+        Under ``"reml"``, where each fold fit's search starts
+        (:data:`FOLD_STARTS`): ``"cold"`` (the default), at each cell's mgcv
+        starting values; ``"parent"``, from the fit of the model's parent in
+        the same fold, the fold's models fitted parents first (a model whose
+        parent is not among ``models``, or whose parent's fold fit the
+        fitter refused, starts cold). Neither reads the full-day fits or
+        another fold. Recorded in every table (``fold_starts``).
 
     Returns
     -------
@@ -880,15 +901,26 @@ def heldout_scores(
     Raises
     ------
     ValueError
-        If ``folds`` names a fold outside ``0 .. n_folds - 1``.
+        If ``folds`` names a fold outside ``0 .. n_folds - 1``, or
+        ``fold_starts`` is not of :data:`FOLD_STARTS` or is ``"parent"``
+        under ``"held"`` penalties (no search to start).
     """
     heldout = heldout or HeldoutSettings()
+    if fold_starts not in FOLD_STARTS:
+        raise ValueError(f"fold_starts must be one of {FOLD_STARTS}: {fold_starts!r}")
+    if fold_starts == "parent" and heldout.penalties == "held":
+        raise ValueError(
+            'fold_starts="parent" starts a fold\'s REML search; under "held" '
+            "penalties a fold holds the full fit's"
+        )
     scored_folds = range(heldout.n_folds) if folds is None else sorted(set(folds))
     outside = [k for k in scored_folds if not 0 <= k < heldout.n_folds]
     if outside:
         raise ValueError(f"folds outside 0 .. {heldout.n_folds - 1}: {outside}")
     settings = settings or ms.default_settings()
     specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
+    if fold_starts == "parent":
+        specs = _parents_first(specs)
     fit_settings = dict(FIT_SETTINGS if fit_settings is None else fit_settings)
     prepared = ms.prepare_day(day, settings)
     if heldout.penalties != "held":
@@ -916,6 +948,7 @@ def heldout_scores(
         "kind": ms.KIND,
         "settings": settings_id(settings),
         **heldout.record(),
+        "fold_starts": fold_starts,
     }
     cells = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
     window = event_window(prepared.rows, prepared.events)
@@ -934,6 +967,7 @@ def heldout_scores(
             )
             for key, rows in not_common.items()
         }
+        fold_fits: dict[str, ms.DayFit] = {}
         for place, spec in enumerate(specs, start=1):
             fit, refused = None, ""
             clock = time.perf_counter()
@@ -944,9 +978,12 @@ def heldout_scores(
                     heldout.penalties,
                     fit_settings,
                     full_fits.get(spec.name),
+                    fold_fits.get(spec.parent) if fold_starts == "parent" else None,
                 )
             except FOLD_FIT_REFUSALS as error:
                 refused = str(error)
+            if fit is not None and fold_starts == "parent":
+                fold_fits[spec.name] = fit
             fit_s = time.perf_counter() - clock
             clock = time.perf_counter()
             fold_fields = {
@@ -1029,6 +1066,24 @@ def heldout_scores(
                     )
                 )
     return pd.DataFrame(out)
+
+
+def _parents_first(specs: Sequence[ms.MpfcModel]) -> list[ms.MpfcModel]:
+    """The models in an order where each model's parent, when among them,
+    comes before it (otherwise in the order given)."""
+    by_name = {s.name: s for s in specs}
+    order: list[ms.MpfcModel] = []
+
+    def visit(spec: ms.MpfcModel) -> None:
+        if spec in order:
+            return
+        if spec.parent in by_name:
+            visit(by_name[spec.parent])
+        order.append(spec)
+
+    for spec in specs:
+        visit(spec)
+    return order
 
 
 def _progress_record(
@@ -1120,7 +1175,15 @@ VALUES: dict[str, str] = {
     "gain_per_second": "held_out_s",
 }
 
-_SETTINGS = ["fit_by", "kind", "settings", "n_folds", "block_visits", "penalties"]
+_SETTINGS = [
+    "fit_by",
+    "kind",
+    "settings",
+    "n_folds",
+    "block_visits",
+    "penalties",
+    "fold_starts",
+]
 _SESSION_FOLD = [*_SETTINGS, "animal", "session_date", "epoch", mr.CELL, "fold"]
 _CELL = [*_SETTINGS, "animal", "session_date", mr.CELL]
 
@@ -1250,11 +1313,17 @@ def heldout_gains(
         ``against`` are not all terms of ``model`` (except for a rival), or
         the two models' held-out rows differ in a session-fold.
     """
-    missing = [c for c in _REGION_SCORES if c not in scores]
+    missing = [c for c in (*_REGION_SCORES, "fold_starts") if c not in scores]
     if missing:
         raise ValueError(
             f"the scores have no {missing}: scores made before the event window "
-            "(2026-12-03); run the heldout stage again"
+            "and the fold starts (2026-12-03); run the heldout stage again"
+        )
+    starts = sorted(set(scores["fold_starts"]))
+    if len(starts) > 1:
+        raise ValueError(
+            f"scores of more than one fold_starts ({starts}): the folds' fits of "
+            "two kinds are never put in one summary"
         )
     out = []
     for comparison in comparisons:
@@ -1618,8 +1687,8 @@ def gain_summary(
             columns={c: f"gain_per_spike{r}_{c}" for c in parts}
         )
         found = found.merge(region, on=keys, how="left", validate="one_to_one")
-    labels = days[[*keys, "role", "base"]].drop_duplicates()
-    missing = [c for c in ("role", "base") if c not in found]
+    labels = days[[*keys, "role", "base", "fold_starts"]].drop_duplicates()
+    missing = [c for c in ("role", "base", "fold_starts") if c not in found]
     if missing:
         found = found.merge(labels[[*keys, *missing]], on=keys, how="left")
     return found.assign(value=value)

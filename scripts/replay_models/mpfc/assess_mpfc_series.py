@@ -23,7 +23,13 @@ Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``):
   finish, one line goes to the log (``mpfc_series_comparison.progress_line``:
   the day, the fold, the model and its place, the seconds of the fit and of
   the score, the cells fitted and not converged), and the same records are
-  in the piece's provenance (``model_seconds``).
+  in the piece's provenance (``model_seconds``). ``--fold-starts`` (this
+  script's own option): ``cold`` (the default), each fold's REML search
+  starts at each cell's mgcv starting values; ``parent``, from the fit of the
+  model's parent in the same fold (``heldout_scores(fold_starts=...)``). The
+  settings tag does not hold it: the scores and the provenance record it, and
+  the summary refuses fold pieces made with another start than its own
+  ``--fold-starts``. The shared launcher does not pass it.
 - ``heldout_summary``: from every ``heldout`` piece, the gains of the
   comparisons whose two models were scored, per cell (``heldout_gains``),
   per day (``day_gains``) and over the days and animals (``gain_summary``),
@@ -60,6 +66,7 @@ Usage::
 
 from __future__ import annotations
 
+import argparse
 import collections
 import dataclasses
 import sys
@@ -89,6 +96,9 @@ from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = mrun.NAME
+#: Where each fold's REML search starts (``--fold-starts``, read by
+#: :func:`main`; ``mpfc_series_comparison.FOLD_STARTS``).
+FOLD_STARTS = {"value": "cold"}
 STAGES = ("heldout", "heldout_summary", "checks", "checks_summary")
 #: The tables of one checks piece: ``day_checks``' and the two reductions.
 CHECK_TABLES: tuple[str, ...] = (
@@ -203,6 +213,7 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
         fit_settings=mrun.fit_settings(plan),
         folds=[piece.fold],
         progress=report,
+        fold_starts=FOLD_STARTS["value"],
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
     rs.write_parquet(path, scores, plan)
@@ -217,6 +228,7 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
             "fold_offset": 0,
             "fitted_here": mrun.heldout_full_models(plan, tag),
             "cohort": str(cohort),
+            "fold_starts": FOLD_STARTS["value"],
             "model_seconds": progress,
         },
     )
@@ -293,6 +305,13 @@ def heldout_summary_piece(
         run_dir, plan, ("heldout",), args.allow_partial, tag
     )
     scores, left_out = heldout_days_read(run_dir, plan, read, tag)
+    found = sorted(set(scores["fold_starts"]))
+    if found != [FOLD_STARTS["value"]]:
+        raise ValueError(
+            f"the fold pieces of {folder} were made with fold starts {found}, not "
+            f"{FOLD_STARTS['value']!r} (--fold-starts): run the heldout stage again "
+            "with --overwrite and the same --fold-starts"
+        )
     if left_out:
         kept = set(scores["animal"])
         animals = complete["columns"]["animals_read"].split(",")
@@ -312,6 +331,7 @@ def heldout_summary_piece(
             path,
             {
                 "heldout": settings.record(),
+                "fold_starts": FOLD_STARTS["value"],
                 "models": models,
                 "partial": complete["columns"]["partial"],
                 "pieces_not_read": complete["pieces_not_read"],
@@ -429,7 +449,14 @@ WORK = {
 
 
 def main(argv: Sequence[str] | None = None) -> None:
-    rs.stage_main(argv, FAMILY, STAGES, WORK, description=__doc__.splitlines()[0])
+    """The stage command (``_rate_series_run.stage_main``), with this
+    script's own option ``--fold-starts`` (``cold``, the default, or
+    ``parent``) taken off the command line first."""
+    own = argparse.ArgumentParser(add_help=False)
+    own.add_argument("--fold-starts", choices=cmp.FOLD_STARTS, default="cold")
+    known, rest = own.parse_known_args(sys.argv[1:] if argv is None else list(argv))
+    FOLD_STARTS["value"] = known.fold_starts
+    rs.stage_main(rest, FAMILY, STAGES, WORK, description=__doc__.splitlines()[0])
 
 
 if __name__ == "__main__":

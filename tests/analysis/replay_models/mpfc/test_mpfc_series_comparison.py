@@ -617,6 +617,132 @@ def test_a_folds_reml_fit_takes_nothing_from_the_full_day_fit():
     assert alone["scored"].all()
 
 
+def _recorded_fits(monkeypatch) -> list[dict]:
+    """Every ``fit_day`` call: the model, the training day, the parent given
+    and the fit returned."""
+    calls = []
+    real = ms.fit_day
+
+    def recorded(model, prepared, **kwargs):
+        fit = real(model, prepared, **kwargs)
+        calls.append(
+            {
+                "model": fit.model.name,
+                "day": prepared,
+                "parent": kwargs.get("parent"),
+                "fit": fit,
+            }
+        )
+        return fit
+
+    monkeypatch.setattr(ms, "fit_day", recorded)
+    return calls
+
+
+def _parent_day():
+    return sim.draw_response(
+        md.day_rows(2, n_visits=20, visit_s=1.0, events_per_visit=3, n_cells=4),
+        "nonlocal_truth",
+        seed=2,
+    ).day
+
+
+def test_with_parent_starts_each_fold_fit_starts_from_its_parents_fit_in_the_fold(
+    monkeypatch,
+):
+    """``fold_starts="parent"``: a fold's fits are made parents first, and
+    each child's search starts from its parent's fit of the SAME fold (the
+    fit on the same training rows), never from another fold's or a full-day
+    fit; a model with no parent (B0) or whose parent is not compared starts
+    cold. Under ``"cold"`` (the default) no fit is given a parent. The scores
+    and every table record the start."""
+    day = _parent_day()
+    models = ["Q-lfp-only on B0", "Q-kinds on B0", "B0"]
+    calls = _recorded_fits(monkeypatch)
+    scores = mc.heldout_scores(day, models, folds=[0, 2], fold_starts="parent")
+    assert [c["model"] for c in calls] == [
+        "B0",
+        "Q-kinds on B0",
+        "Q-lfp-only on B0",
+    ] * 2
+    for fold in range(2):
+        b0, kinds, lfp_only = calls[3 * fold : 3 * fold + 3]
+        assert b0["parent"] is None
+        assert kinds["parent"] is b0["fit"] and lfp_only["parent"] is kinds["fit"]
+        assert b0["day"] is kinds["day"] is lfp_only["day"]  # the fold's rows
+    assert calls[0]["day"] is not calls[3]["day"]
+    search = scores.groupby("model")["fold_search"].unique()
+    assert list(search["Q-lfp-only on B0"]) == ["parent start"]
+    assert set(scores["fold_starts"]) == {"parent"}
+    # a model whose parent is not compared starts cold
+    calls.clear()
+    alone = mc.heldout_scores(
+        day, ["Q-lfp-only on B0"], folds=[0], fold_starts="parent"
+    )
+    assert calls[0]["parent"] is None
+    assert set(alone["fold_search"]) == {"initial start"}
+    # the default: cold, in the order given
+    calls.clear()
+    cold = mc.heldout_scores(day, models, folds=[0])
+    assert [c["model"] for c in calls] == models
+    assert all(c["parent"] is None for c in calls)
+    assert set(cold["fold_starts"]) == {"cold"}
+    comparison = [
+        c for c in mc.COMPARISONS if c.name == "Q-lfp-only on B0 against Q-kinds on B0"
+    ]
+    gains = mc.heldout_gains(scores, comparison)
+    for table in (
+        gains,
+        mc.day_gains(gains),
+        mc.gain_summary(gains, n_draws=20, seed=0),
+    ):
+        assert set(table["fold_starts"]) == {"parent"}
+    with pytest.raises(ValueError, match="fold_starts"):
+        mc.heldout_gains(pd.concat([scores, cold], ignore_index=True), comparison)
+
+
+def test_a_fold_start_is_refused_unless_cold_or_parent_and_parent_under_held():
+    day = _parent_day()
+    with pytest.raises(ValueError, match="fold_starts"):
+        mc.heldout_scores(day, ["B0"], fold_starts="full")
+    with pytest.raises(ValueError, match="held"):
+        mc.heldout_scores(
+            day,
+            ["B0"],
+            heldout=sc.HeldoutSettings(penalties="held"),
+            fold_starts="parent",
+        )
+
+
+@pytest.mark.parametrize("fold_starts", ["cold", "parent"])
+def test_with_either_fold_start_a_folds_reml_fit_takes_nothing_from_full_day_fits(
+    fold_starts,
+):
+    """Under ``"reml"`` the full-day fits are not read with either start:
+    arbitrary log penalties in them change no score."""
+    day = _parent_day()
+    models = ["Q-kinds on B0", "Q-lfp-only on B0"]
+    prepared = ms.prepare_day(day)
+    full = {"Q-kinds on B0": ms.fit_day("Q-kinds on B0", prepared)}
+    full["Q-lfp-only on B0"] = ms.fit_day(
+        "Q-lfp-only on B0", prepared, parent=full["Q-kinds on B0"]
+    )
+    rng = np.random.default_rng(1)
+    other = {
+        k: dataclasses.replace(f, rho=rng.uniform(-8.0, 8.0, f.rho.shape))
+        for k, f in full.items()
+    }
+
+    def scores(full_fits):
+        return mc.heldout_scores(
+            day, models, folds=[1], full_fits=full_fits, fold_starts=fold_starts
+        )
+
+    alone = scores(None)
+    pd.testing.assert_frame_equal(scores(full), alone)
+    pd.testing.assert_frame_equal(scores(other), alone)
+
+
 @pytest.mark.parametrize("penalties", ["reml", "held"])
 def test_the_folds_scored_apart_put_together_are_the_whole_days_scores(
     small_day, penalties
@@ -789,7 +915,8 @@ def test_with_nothing_planted_q_event_gains_nothing_beyond_its_noise():
 
 
 @pytest.mark.slow
-def test_with_nothing_planted_the_folds_own_choice_gains_nothing():
+@pytest.mark.parametrize("fold_starts", ["cold", "parent"])
+def test_with_nothing_planted_the_folds_own_choice_gains_nothing(fold_starts):
     """The assessment review's E5 (2026-12-02): nothing planted, 10 cells, 2
     epochs of 40 visits of 1.5 s, seeds 31 to 35, Q-event on B0 against B0,
     gain per held-out spike. With each fold's search started at the full
@@ -798,20 +925,28 @@ def test_with_nothing_planted_the_folds_own_choice_gains_nothing():
     stayed flat in all 140 fold fits); started at mgcv's initial values
     +0.00031, -0.00013, -0.00225, -0.00062, +0.00055 (mean -0.00043). The
     mean over the 50 cells is not above zero by more than its standard
-    error."""
+    error, with each fold's search started cold (the default) and from the
+    parent's fit in the same fold (``fold_starts="parent"``; B0, Q-event on
+    B0's parent, has no smoothness of its own, so the kernel starts at its
+    mgcv starting values under both)."""
     gains = []
     for seed in (31, 32, 33, 34, 35):
         raw = md.day_rows(
             seed, n_visits=40, visit_s=1.5, events_per_visit=4, n_cells=10
         )
         day = sim.draw_response(raw, "nothing", seed=seed).day
-        scores = mc.heldout_scores(day, mc.models_of(_ALONE_ONLY))
+        scores = mc.heldout_scores(
+            day, mc.models_of(_ALONE_ONLY), fold_starts=fold_starts
+        )
         x = _pivot(mc.heldout_gains(scores, _ALONE_ONLY))[_ALONE]
         assert x.notna().all()
         gains.append(x.to_numpy())
     x = np.concatenate(gains)
     mean, se = x.mean(), x.std(ddof=1) / np.sqrt(x.size)
-    print(f"mean gain per held-out spike {mean:+.5f} (SE {se:.5f}, {x.size} cells)")
+    print(
+        f"{fold_starts}: mean gain per held-out spike {mean:+.5f} (SE {se:.5f}, "
+        f"{x.size} cells)"
+    )
     assert mean < se, (mean, se)
 
 
