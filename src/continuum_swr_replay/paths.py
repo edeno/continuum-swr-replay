@@ -276,7 +276,7 @@ RATE_SERIES_HELDOUT: tuple[str, str] = (
     "real-draft5__response-real",
     "folds5_block5_held_models2e0ff8f0",
 )
-"""The held-out stage that Figure 4i draws: the run folder, under
+"""The held-out stage that Figure 4j draws: the run folder, under
 :func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
 of blocks of 5 visits, the curves' penalties held at the full fit's values;
 ``scripts/replay_models/rate/assess_rate_series.py heldout``). It is the

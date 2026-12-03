@@ -116,9 +116,9 @@ arm of the current patch are not shown.
           the curve);
         - Arms not visited recently: the ``group`` comparison of decision
           C12 (the recency curve, the uncertainty slope and the patch switch
-          together, ``joint`` against it without the three) when the summary
-          has it; drawn empty, with its label, until then (the draft run has
-          none); the three apart are in the supplement (S5h);
+          together, ``joint`` against it without the three); drawn empty, with
+          its label, when the summary does not have it; the three apart are
+          in the supplement (S5h);
         - Value: ``joint against joint without Q-value`` (``adjusted``);
         - Reward history: ``joint against joint without Q-history``
           (``adjusted``);

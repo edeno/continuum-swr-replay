@@ -224,7 +224,7 @@ starts by well differed by up to about 9 standard errors within an animal.
   port that is not a well, so every in-visit bin has its well). A model with the term counts its bins
   without one (`bins_missing["visit_well"]`, 0 by construction) and would drop them, as any column
   that is not filled.
-- The coding (the author's choice): one 0/1 column per well (`visit_rate.WELL_COLUMNS`,
+- The coding (the author's choice): one 0/1 column per well (`series_form.WELL_COLUMNS`,
   `at_well_0` to `at_well_5`), each with the weak penalty (SD 2), and no reference well. With each
   session's own baseline the six columns sum to the baselines' columns, so the likelihood does not see
   the levels' mean; the weak penalty, the same on each level, sets it to zero (exactly, when every well
@@ -369,6 +369,24 @@ at-risk second has no rate and is counted (`n_units_without_value`, `n_without_v
 kind with no unit has a row with every entry and no value. The real rates are
 not computed yet.
 
+The observed rates over a visit (`plain_rates.observed_rates`, stored by the `rates` stage): each animal's
+events of a kind over its at-risk seconds in each cell of a visit clock, nothing adjusted, for rewarded visits
+(from the pump onset), unrewarded visits and every visit together (`ALL_VISITS`). The cells are of equal width
+on a linear clock (`series_form.observed_cells`: 0.5 s on the time since arrival, 0.25 s on the time until
+leaving), the same cells as the content family's observed shares. No threshold hides a cell
+(`MIN_AT_RISK_S = 0`, a setting of the summary): a cell with at-risk time and no event has a rate of 0, a cell
+with no at-risk time has no rate, and the summary over the animals is the mean over the animals with a rate,
+with their number (`n_animals_with_value`) (the lead, 2026-12-02: the lines run to the arrival and the leaving
+point; thin data is explained in the text). The unrewarded visits are short (median under about 1 s), so the
+unrewarded cells after about 2 s rest on few visits.
+
+The events as rasters (`rate/event_rasters.py`, stored by the `rates` stage as `raster_visits` and
+`raster_events`): every visit with its length, reward and pump onset, and every counted start with its time
+since arrival. Figure S4's second page pools them (`pool_density`: the visits of a reward state sorted by
+length, in row-bins of equal numbers of visits; a pixel is the starts per second over the visits still at the
+well) and draws one session whole, chosen by a stated rule (`choose_example_session`: the middle animal by
+visits, its session nearest its medians).
+
 ### Content-weighted rates
 
 `rate/content_weighted_rates.py`: in each cell of time since arrival (or time until leaving) and each reward
@@ -379,7 +397,7 @@ an event is matched to no bin or twice, or when a cell's content differs from it
 groupings: the current arm against everything else, and the six classes of
 `content/plain_shares.arm_classes`. The shares are the content series' (the two families analyze the same
 events). The content run's `rates` stage stores them
-([content_series.md](content_series.md)); Figure 5 c and Figure S5 b draw them.
+([content_series.md](content_series.md)); Figure S5 b and i draw them.
 
 ## The drop before leaving that the event rule gives
 
@@ -573,7 +591,8 @@ bins, visits), where a value can exist.
   unit's design leaves it out (no row where a count curve applies, no row with `rew` 1) or when the
   fitter leaves out a coefficient of it (the support rule, no finite maximum); a term with only a part
   of its coefficients is not in the fit. The scores carry, for each model, unit, session and fold, the
-  terms the fit does not have, with why (`terms_left_out`). A session-fold without a gain has no
+  terms the fit does not have, with why (`terms_left_out`, one function for both families:
+  `series_comparison.terms_left_out`, from each family's pairs of a key and a term). A session-fold without a gain has no
   value, not 0, and its reason is recorded. A unit's gain is over its session-folds with a gain; the
   number of the others and their reasons are beside it (`n_session_folds_with_gain`,
   `n_session_folds_without_gain`, `why_no_gain_by_session_fold`). A unit with no such session-fold
@@ -887,14 +906,22 @@ The stages, in order (each piece is one process step; many workers can run one s
 | --- | --- | --- | --- |
 | `plan` | `fit_rate_series.py` | the run | `run.json`: the response, the animals and their sessions, the kinds, the models, the units, the settings, the input tables' hashes |
 | `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.pkl`: each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `series_io.kind_cohort_from`), each bin's room to its limit and the events' durations |
-| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit`) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
+| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit` with the family's header) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
-| `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `event_rule_drop` (plain and centered, at the animal and the day) |
+| `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and the day) |
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
-| `heldout` | `assess_rate_series.py` | an animal, rate kind and unit | `heldout/<settings>/<piece>.parquet`: the held-out scores (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `held`; `--models`, default every model a gain reads) |
+| `heldout` | `assess_rate_series.py` | an animal, rate kind and unit | `heldout/<settings>/<piece>.parquet`: the held-out scores (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `held`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
 | `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the gains, their summary over animals and their spread over days |
 | `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test and the residual tables |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
+
+The stage functions are one set for every family (`_rate_series_run.fit_piece`, `read_piece`,
+`summarize_piece`, `checks_piece`, `checks_summary_piece`, run by `stage_main`): a family is a `Family` record
+that names its models, its fit, how a fit is stored and read, its reading and checks tables, its scripts and
+its planted truth files; a stage whose field the family leaves empty refuses, naming the field. A family may
+give its own pieces for a stage (`Family.pieces(plan, stage, tag)`) and say which pieces of the same stage a
+piece waits for (`Family.depends_on(plan, piece, tag)`): a worker runs a piece only after the pieces it
+depends on are ok, and fails it, naming the parent, when a parent failed, is not planned or has a dead claim.
 
 The rules of resume and failure, as the runner applies them:
 
@@ -1043,7 +1070,7 @@ pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the 
 checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
-those of the simultaneous band. The held-out terms of Figure 4's panel i are declared once
+those of the simultaneous band. The held-out terms of Figure 4's panel j are declared once
 (`rate_series_comparison.HELDOUT_TERMS`), for the figure and the summary. Two numbers the text will need are
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
 written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the

@@ -3,7 +3,7 @@
 models), on two pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
 (``supp_figure05``); panels b to i, read from the stored summaries of the
-content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5h since the lead's decision),
+content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5j since the lead's decision),
 because panel a leaves no room for them within the page height. A draft: the
 run is a draft run and none of its values is reported. Nothing is fitted
 here.
@@ -82,7 +82,7 @@ coefficient), a thin line or a dot per animal.
         of a kind or none per cell): the length-adjusted model's length terms
         have no stored reading.
 
-    h — the held-out gain of every term (the full split Figure 5h does not
+    h — the held-out gain of every term (the full split Figure 5j does not
         show): the base steps against their parents (open) and each
         question alone, against its parent (open; ``reading`` "alone"), and
         with every other term in the model (filled; "adjusted"), the
