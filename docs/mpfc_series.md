@@ -166,7 +166,14 @@ The readings of one fit, per cell (`mpfc_series`): `kernel_curves` (each kernel 
 `own_history_curves`, `clock_curves` (the arrival and leaving curves and the reward effect), each with the
 estimate, its standard error, the pointwise band and the simultaneous band (`regression.bands`); and
 `simple_values` (`rew`, each well's level less the mean of the day's wells with a level). A value that
-cannot exist has `why_no_value`, with a reason of `series_form.NO_VALUE_REASONS`.
+cannot exist has `why_no_value`, with a reason of `series_form.NO_VALUE_REASONS`. The terms left out are
+named in one vocabulary, the term keys (`s(lag, by = E_swr)`, `well`) that `series_form.term_left_out` looks
+up: `terms_left_out` of the records' `model_settings` (the day's design's and the cell's own), of the design
+table and of the held-out scores. A term with a piece left out (one well's column without support) is left
+out as a term, as in the rate and content series: the fit has only a part of it, so the comparison gives it
+no gain; the design table's row still lists the columns of its other pieces (`in_design`) and its `left_out`
+reason, and the pieces are listed by design name (`pieces_left_out` of the design table, `left_out` of the
+records).
 
 ## The readings
 

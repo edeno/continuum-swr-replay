@@ -942,7 +942,7 @@ def test_a_kernel_without_data_on_a_cells_rows_has_no_value_for_that_cell():
     penalties = mio.penalty_table(fit)
     assert (penalties.loc[penalties[mr.CELL] == 3, "why_no_value"] != "").all()
     assert fit.records()[3].model_settings["terms_left_out"] == {
-        "k(E_lfp_only)": ms.KERNEL_ZERO_ON_CELL_ROWS
+        key: ms.KERNEL_ZERO_ON_CELL_ROWS
     }
 
 

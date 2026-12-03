@@ -349,11 +349,20 @@ def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
 
 def design_table(fit: ms.DayFit) -> pd.DataFrame:
     """One row per term of the model: its columns' names (JSON) and their
-    count (none for a term left out of the day's design), and every term or
-    coefficient left out of the day's design with its reason (JSON, the same
-    on each row)."""
+    count (none for a term whose every piece is left out of the day's
+    design), ``left_out`` (the term's reason when a piece of it is left out
+    of the day's design, empty otherwise), and, the same on each row, the
+    terms left out (``terms_left_out``, JSON, by term key: the vocabulary of
+    the records and the held-out scores) and the pieces left out
+    (``pieces_left_out``, JSON, by design name).
+
+    The rule (the rate and content series'): a term with a piece left out
+    (one well's column, a kernel) is left out as a term, the fit having only
+    a part of it, though the columns of its other pieces are in the design
+    (``in_design``)."""
     d = fit.design
-    left = json.dumps(json_ready(dict(d.left_out)))
+    left = json.dumps(json_ready(dict(d.terms_left_out)))
+    pieces = json.dumps(json_ready(dict(d.left_out)))
     rows = []
     for key in fit.model.terms:
         columns = d.term_columns.get(key)
@@ -365,7 +374,9 @@ def design_table(fit: ms.DayFit) -> pd.DataFrame:
                 "in_design": columns is not None,
                 "n_columns": len(names),
                 "columns": json.dumps(names),
+                "left_out": d.terms_left_out.get(key, ""),
                 "terms_left_out": left,
+                "pieces_left_out": pieces,
             }
         )
     return pd.DataFrame(rows)

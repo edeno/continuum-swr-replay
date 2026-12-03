@@ -1939,7 +1939,10 @@ class DayFit:
     def records(self) -> list[FitRecord]:
         """One ``FitRecord`` per cell, in the shared record's vocabulary
         (``kind`` :data:`KIND`, the cell's id and its search in
-        ``model_settings``)."""
+        ``model_settings``): ``model_settings["terms_left_out"]`` holds the
+        terms (term keys) left out of the day's design or out of the cell's
+        fit, a term with a piece left out among them; ``left_out`` the pieces
+        left out of the day's design (design names)."""
         d = self.design
         left = {name: Removed.SUPPORT for name, reason in d.left_out.items() if reason}
         out = []
@@ -1981,14 +1984,11 @@ class DayFit:
                         "cell_id": cell,
                         "layer": self.model.layer,
                         "terms": list(self.model.terms),
-                        "terms_left_out": dict(d.left_out)
-                        | {
-                            p.name: reason
-                            for key, reason in self.cell_terms_left_out.get(
-                                cell, {}
-                            ).items()
-                            for p in TERMS[key].build(self.settings)
-                        },
+                        # by term key (``series_form.term_left_out``): a
+                        # term with a piece left out is left out; the pieces
+                        # are in ``left_out`` by design name
+                        "terms_left_out": dict(d.terms_left_out)
+                        | dict(self.cell_terms_left_out.get(cell, {})),
                         "why_not_fitted": self.why_not_fitted.get(cell, ""),
                         "silent_epochs": dict(self.silent_epochs.get(cell, {})),
                         "search": self.search.record(b),

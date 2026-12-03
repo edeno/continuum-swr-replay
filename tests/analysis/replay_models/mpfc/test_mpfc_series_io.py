@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import pickle
 
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_comparison as mc,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
 
 from . import mpfc_days
@@ -107,3 +112,51 @@ def test_a_stored_fit_holds_each_cells_penalties_and_an_old_one_is_refused(tmp_p
         ValueError, match=f"not a stored day fit of format {mio.FIT_FORMAT}"
     ):
         mio.load_day_fit(path)
+
+
+def test_a_partly_kept_term_reads_the_same_in_the_design_records_and_scores():
+    """The assessment review's F6: ``terms_left_out`` was keyed by design names
+    in the records and the design table (``at_well_5``) and by term keys in
+    the held-out scores (``well``), and a term with one well left out read
+    ``in_design: True`` in the design table but left out in the comparison.
+    One vocabulary now, the term keys ``series_form.term_left_out`` looks up,
+    with one rule: a term with a piece left out (one well's column) is left
+    out as a term, the fit has only a part of it; its pieces are listed by
+    design name beside it."""
+    day = mpfc_days.day_rows(3, n_visits=20, visit_s=1.0, events_per_visit=2)
+    rows = day.rows.copy()
+    # well 5 keeps one visit (visit 5 of the first epoch): too few for support
+    lone = (rows["epoch"] == mpfc_days.EPOCHS[0]) & (rows[sf.UNIT] == 5)
+    rows.loc[(rows[sf.WELL] == 5) & ~lone, sf.WELL] = 4
+    day = mpfc_days.with_counts(
+        mr.DayRows(cells=day.cells, rows=rows, counts=day.counts, events=day.events),
+        lambda b: np.full(1, np.log(20.0 * mpfc_days.STEP)),
+        3,
+        seed=3,
+    )
+    model = ms.MpfcModel("wells", "question", "x", (ms.SESSION_KEY, ms.WELL_KEY), None)
+    fit = ms.fit_day(model, ms.prepare_day(day))
+    reason = f"{ms.WELL_COLUMNS[5]}: support"
+    assert fit.design.left_out == {ms.WELL_COLUMNS[5]: "support"}
+    assert fit.design.terms_left_out == {ms.WELL_KEY: reason}
+    design = mio.design_table(fit).set_index("term")
+    assert json.loads(design.loc[ms.WELL_KEY, "terms_left_out"]) == {
+        ms.WELL_KEY: reason
+    }
+    assert design.loc[ms.WELL_KEY, "left_out"] == reason
+    assert design.loc[ms.WELL_KEY, "n_columns"] == 5
+    assert design.loc[ms.SESSION_KEY, "left_out"] == ""
+    assert json.loads(design.loc[ms.WELL_KEY, "pieces_left_out"]) == {
+        ms.WELL_COLUMNS[5]: "support"
+    }
+    record = fit.records()[0]
+    assert record.model_settings["terms_left_out"] == {ms.WELL_KEY: reason}
+    assert sf.term_left_out(record, ms.WELL_KEY, "well") == sf.no_value(
+        sf.TERM_LEFT_OUT, f"{ms.WELL_KEY}: {reason}"
+    )
+    scores = mc.heldout_scores(day, [model])
+    # the same key in every fold (the first piece left out names the reason:
+    # in fold 3 well 2 too has too few training visits)
+    left = scores["terms_left_out"].map(json.loads)
+    assert all(set(t) == {ms.WELL_KEY} for t in left)
+    assert left[scores["fold"] == 0].map(lambda t: t == {ms.WELL_KEY: reason}).all()
