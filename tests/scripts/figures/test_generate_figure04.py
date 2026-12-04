@@ -215,15 +215,15 @@ def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
 def test_g_draws_the_models_recency_curve(figure, drawn):
     """g: the model's recency curve (``recency_curves``, ``joint``), each
     kind's animals, mean and band, odds against the visited arms' mean, 0 to
-    50 trials, on its own log axis 0.25 to 4 (the lead, 2026-12-04: f and g
-    the model's results); the data are S5n."""
+    20 trials, on its own log axis 0.4 to 2.5 (the lead, 2026-12-04: f and g
+    the model's results, g to 20 trials); the data are S5n."""
     from tests.support._content_series_summaries import summary_tables as made_up
     from tests.support._rate_series_summaries import assert_curve
 
     ax = figure.panel_axes(drawn, "recency")
     for kind in ("No SWR", "SWR"):
         assert_curve(ax, made_up(), "recency_curves", "point", kind)
-    assert ax.get_xlim() == (0, 50) and ax.get_ylim() == (0.25, 4)
+    assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (0.4, 2.5)
     assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
     assert ax.get_title() == "Another well's arm,\nby trials since visit"
     assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]

@@ -1422,25 +1422,31 @@ RECENCY_CURVES = "recency_curves"
 #: Its y label and title in Figure 4g.
 RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
 RECENCY_MODEL_TITLE = "Another well's arm,\nby trials since visit"
+#: Figure 4g's axes (the lead, 2026-12-04: "only show it out to 20 trials,
+#: it's hard to see the effect"): the trials' end and tick step, and the odds
+#: axis' limits and ticks. The mean curves rise from about 0.5 to about 1.2
+#: within the first 20 trials (draft 5) and are flat after.
+RECENCY_MODEL_AXIS = (20.0, 5.0)
+RECENCY_MODEL_ODDS = (0.4, 2.5, [0.5, 1, 2])
 
 
 def draw_recency_model(
-    ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_AXIS
+    ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_MODEL_AXIS
 ) -> None:
     """Figure 4g (S5n's first cell until 2026-12-04): the model's recency
     curve (:data:`RECENCY_CURVES`, ``joint``, animal fits) by the trials
     since the arm's last visit, on the other well arms visited before, both
     kinds overlaid, each animal thin, the mean and its simultaneous band
-    (``draw_both_kinds``), on a linear axis (``axis``) and a log odds axis
-    (:data:`CURVE_ODDS`; the mean curves lie within 0.5 to 1.3 in draft 5);
-    the odds are against the curve's mean over the unit's visited other-leaf
-    rows, where it sums to zero (the stored grid runs from 2 to 200 trials;
-    the axis shows 0 to 50)."""
+    (``draw_both_kinds``), on a linear axis (``axis``, 0 to 20 trials) and a
+    log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean curves lie within
+    0.5 to 1.3 in draft 5); the odds are against the curve's mean over the
+    unit's visited other-leaf rows, where it sums to zero (the stored grid
+    runs from 2 to 200 trials)."""
     # the x axis first: the lines drawn after keep it, and a mean that
     # leaves the odds axis is marked within it
     linear_axis(ax, *axis, "Trials since the\narm's last visit")
     draw_both_kinds(ax, tables, RECENCY_CURVES, "point")
-    ratio_axis(ax, *CURVE_ODDS, RECENCY_MODEL_LABEL)
+    ratio_axis(ax, *RECENCY_MODEL_ODDS, RECENCY_MODEL_LABEL)
     set_title(ax, RECENCY_MODEL_TITLE)
 
 

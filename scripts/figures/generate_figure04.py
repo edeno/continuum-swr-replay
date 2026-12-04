@@ -98,8 +98,9 @@ the wells are their end points.
             animal fits), as odds against the curve's mean over the unit's
             visited other-leaf rows (the curve sums to zero there), both
             kinds overlaid, each animal thin, the mean and its simultaneous
-            band, 0 to 50 trials (the stored grid runs from 2 to 200), on a
-            log axis from 0.25 to 4 (``content_series_panels.draw_recency_model``).
+            band, 0 to 20 trials, where the curve rises (the stored grid runs
+            from 2 to 200; the curve is flat after), on a log axis from 0.4
+            to 2.5 (``content_series_panels.draw_recency_model``).
             The observed share by the same count, with the model's fitted
             share, and the curve of SWR over No SWR are S5n.
         h — prediction of held-out events, across the figure's width: the
