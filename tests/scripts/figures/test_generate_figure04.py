@@ -36,7 +36,10 @@ from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _distance,
     _spider_track,
 )
-from tests.support._content_series_summaries import summary_tables  # noqa: E402
+from tests.support._content_series_summaries import (  # noqa: E402
+    heldout_tables,
+    summary_tables,
+)
 from tests.support._rate_series_summaries import write_run  # noqa: E402
 
 
@@ -99,7 +102,23 @@ def _content(figure):
     tables = summary_tables()
     names = (*figure.TABLES, *figure.RATE_TABLES, *figure.FITTED_TABLES)
     names += tuple(figure.FITTED_RECENCY_TABLES)
-    return {name: tables[name] for name in names}
+    return {name: tables[name] for name in names} | _heldout(figure)
+
+
+def _heldout(figure):
+    """The made-up held-out gains of h's entries (as stored)."""
+    return heldout_tables(
+        tuple((label, ((c, False),)) for label, c in figure.FIGURE4_HELDOUT_ENTRIES)
+    )
+
+
+def _write_heldout(run_dir, tables):
+    """``tables``' held-out gains as the run's one held-out stage."""
+    folder = run_dir / "heldout" / "settings" / "summary"
+    folder.mkdir(parents=True)
+    tables["heldout_gains"].to_parquet(folder / "gains.parquet")
+    tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
+    return run_dir
 
 
 @pytest.fixture(scope="module")
@@ -123,23 +142,48 @@ def _letters(fig):
     }
 
 
-def test_seven_letters_in_four_rows_inside_the_limits(figure, drawn):
+def test_eight_letters_in_five_rows_inside_the_limits(figure, drawn):
     """a to c, where the content is on the track; d, the stack; e, the
     classes; f, the model's summaries, and g (the lead's order of
-    2026-12-04): a row's letters at one height, the rows' first letters in
-    one column; f and g's row fills the width."""
+    2026-12-04); h, the held-out gains of the terms the text tests: a row's
+    letters at one height, the rows' first letters in one column; f and g's
+    row and h fill the width; within the journal's height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefg") == list(FIGURES["4"].panels)
+    assert sorted(letters) == list("abcdefgh") == list(FIGURES["4"].panels)
     assert len({letters[k][1] for k in "abc"}) == 1
     assert letters["f"][1] == letters["g"][1]
-    tops = [letters[k][1] for k in "adef"]
-    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 4
-    assert len({letters[k][0] for k in "adef"}) == 1
+    tops = [letters[k][1] for k in "adefh"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
+    assert len({letters[k][0] for k in "adefh"}) == 1
+    heldout = figure.panel_axes(drawn, "heldout").get_position()
+    assert heldout.x0 == pytest.approx(0.095) and heldout.x1 == pytest.approx(0.99)
     first = figure.panel_axes(drawn, figure.LAYOUT[2][0]).get_position()
     last = figure.panel_axes(drawn, "recency").get_position()
     assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+
+
+def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
+    """h: the subset of the content series' entries, in the text's order,
+    one dot per animal and kind, as S5p draws them."""
+    ax = figure.panel_axes(drawn, "heldout")
+    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+    assert labels == [
+        "Arm role",
+        "Since arrival",
+        "Until leaving",
+        "Arms not visited recently",
+        "Reward on this visit",
+    ]
+    for label, comparison in figure.FIGURE4_HELDOUT_ENTRIES:
+        for kind in ("No SWR", "SWR"):
+            (dots,) = [
+                c for c in ax.collections
+                if c.get_gid() == f"{label}|{kind}|{comparison}|animals"
+            ]  # fmt: skip
+            assert len(dots.get_offsets()) == 3
+    assert ax.get_title() == "Prediction of held-out events"
 
 
 def test_the_kinds_are_named_with_the_content_fits_events(drawn):
@@ -155,13 +199,14 @@ def test_the_rows_of_panels_d_to_g_are_the_moved_cells(figure):
         (*figure.STACK_CELLS, None),
         figure.CLASS_CELLS,
         (*figure.SUMMARY_CELLS, "recency"),
+        ("heldout",),
     )
     assert "successive" not in {c for row in figure.LAYOUT for c in row}
 
 
 def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
     tables = _content(figure)
-    run_dir = write_run(tmp_path / "run", tables)
+    run_dir = _write_heldout(write_run(tmp_path / "run", tables), tables)
     read = figure.read_content_inputs(run_dir)
     assert set(read) == set(tables)
     rates = {k: tables[k].copy() for k in figure.RATE_TABLES}
@@ -173,8 +218,11 @@ def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
 def test_main_records_the_content_run_it_read(
     figure, processed_data_root, monkeypatch, tmp_path
 ):
-    run = write_run(
-        paths.content_series_root() / "trial__response-real", _content(figure)
+    run = _write_heldout(
+        write_run(
+            paths.content_series_root() / "trial__response-real", _content(figure)
+        ),
+        _content(figure),
     )
     monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", run.name)
     monkeypatch.setattr(figure, "read_event_inputs", _events)
@@ -190,3 +238,4 @@ def test_main_records_the_content_run_it_read(
         *figure.FITTED_RECENCY_TABLES,
     }
     assert set(record["rates"]["tables"]) == set(figure.RATE_TABLES)
+    assert record["heldout"]["settings"] == "settings"

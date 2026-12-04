@@ -89,6 +89,14 @@ the wells are their end points.
             kinds overlaid, a thin line per animal and the mean thick, and the
             model's fitted share thin in a darker shade of each kind
             (``fitted_recency_shares``) when the run has it.
+        h — prediction of held-out events, across the figure's width: the
+            gain of the terms d to g test (the lead, 2026-12-04), in the order
+            the text makes its claims, the arm role, the time since arrival,
+            the time until leaving, the arms not visited recently, the reward
+            on this visit (``content_series_panels.FIGURE4_HELDOUT_ENTRIES``),
+            drawn as the supplement's full panel S5p draws every entry
+            (``content_series_panels.draw_heldout_entries``, on its axis),
+            from the run's held-out stage.
 
 Panels a and b place every event's content time on the arms: its position
 distribution at each time bin, summed over its time bins
@@ -172,6 +180,7 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (
 )
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
+    FIGURE4_HELDOUT_ENTRIES,
     FITTED_RECENCY_TABLES,
     FITTED_SHARES,
     OBSERVED_SHARES,
@@ -179,15 +188,18 @@ from continuum_swr_replay.visualization.content_series_panels import (
     STACK_CELLS,
     SUMMARY_CELLS,
     draw_classes,
+    draw_heldout_entries,
     draw_leaving_level,
     draw_recency,
     draw_reward_model,
     draw_roles,
     draw_where,
     events_in_fits,
+    heldout_files_record,
     merged_share_tables,
     over_animals,
     pairs,
+    read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.panel_layout import place_letters
@@ -277,8 +289,10 @@ def read_content_inputs(
         if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
         for name in names
     ]
-    return read_summaries(run_dir, (*TABLES, *optional)) | read_summaries(
-        rates_dir or run_dir, RATE_TABLES
+    return (
+        read_summaries(run_dir, (*TABLES, *optional))
+        | read_summaries(rates_dir or run_dir, RATE_TABLES)
+        | read_heldout(run_dir)
     )
 
 
@@ -286,10 +300,12 @@ LAYOUT = (
     (*STACK_CELLS, None),
     CLASS_CELLS,
     (*SUMMARY_CELLS, "recency"),
+    ("heldout",),
 )
 """The rows under the track row, each its cells left to right: d, a pair of
 clocks per kind (the empty cell at the row's end holds the classes' legend);
-e, a pair of clocks per class; f, the model's four summaries, then g."""
+e, a pair of clocks per class; f, the model's four summaries, then g; h,
+the held-out gains of the terms the text tests, across the width."""
 
 JOINED = (STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS)
 """The cells that make one lettered panel."""
@@ -301,9 +317,12 @@ CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), *pairs(SUMMARY_CELLS))
 #: names of the arms, c's two-line x label, d's kind titles), of the lower
 #: rows' axes and of the gaps after them (after d, its two-line clock labels
 #: and e's class titles; after e, its labels and f's two-line titles).
-TRACK_HEIGHT, TRACK_GAP = 1.3, 0.8
-AXES_HEIGHT = 0.8
-ROW_GAPS = {0: 0.72, 1: 0.78}
+TRACK_HEIGHT, TRACK_GAP = 1.15, 0.8
+AXES_HEIGHT = 0.62
+ROW_GAPS = {0: 0.72, 1: 0.78, 2: 0.8}
+#: h's axes height (in), for its symmetric log axis' tick labels; the gap
+#: above it (after f and g: g's two-line x label and h's title).
+HELDOUT_HEIGHT = 0.7
 #: The lower rows' cells' relative widths: a clock since arrival (8 s) wider
 #: than until leaving (3 s); d's legend in the empty cell at its end; f's four
 #: model cells (three points each) and g.
@@ -328,8 +347,8 @@ B_C_WIDTHS, B_C_WSPACE = (1.5, 1.0), 0.6
 
 # The panel letters as they sit in the figure: the letters of a row share a
 # height, the letters of a column a left edge.
-LETTER_ROWS = ("abc", "d", "e", "fg")
-LETTER_COLUMNS = ("adef",)
+LETTER_ROWS = ("abc", "d", "e", "fg", "h")
+LETTER_COLUMNS = ("adefh",)
 
 
 def draw_track_row(
@@ -390,6 +409,7 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
         },
         cell_widths=ROW_WIDTHS,
         joined=CLOSE,
+        row_heights={3: HELDOUT_HEIGHT},
     )
     height = fig.get_figheight()
     top = 1 - TOP / height
@@ -400,6 +420,9 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
     draw_leaving_level(axes["leaving_level"], tables)
     draw_reward_model(axes, tables)
     draw_recency(axes["recency"], tables)
+    draw_heldout_entries(
+        axes["heldout"], tables, FIGURE4_HELDOUT_ENTRIES, group_ends=()
+    )
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     fig.draw_without_rendering()
     letters = {
@@ -408,6 +431,7 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
         "e": [axes[name] for name in CLASS_CELLS],
         "f": [axes[name] for name in SUMMARY_CELLS],
         "g": [axes["recency"]],
+        "h": [axes["heldout"]],
     }
     place_letters(fig, letters, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, letters)
@@ -430,7 +454,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--content-run-dir",
         type=Path,
         default=None,
-        help="The content series run of panels d to g "
+        help="The content series run of panels d to h "
         "(default: paths.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
@@ -462,6 +486,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "folder": str(rates_dir) if args.rates_dir else run_dir.name,
         "tables": summaries_record(rates_dir, RATE_TABLES),
     }
+    record["heldout"] = heldout_files_record(run_dir)
     write_json(
         args.output_dir / "figure04.provenance.json",
         record,

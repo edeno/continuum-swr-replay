@@ -26,7 +26,11 @@ from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _figure03_events,
 )
 from tests.support._rate_series_summaries import (  # noqa: E402
+    HELDOUT_SETTINGS,
+    heldout_scores,
     summary_tables,
+    write_heldout,
+    write_plan,
     write_run,
 )
 
@@ -79,9 +83,18 @@ def drawn(figure):
         figure_utilities.set_figure_defaults(context="paper")
         set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure({"events": _events()}, summary_tables())
+        fig = figure.generate_figure({"events": _events()}, _rates(figure))
         yield fig
     plt.close(fig)
+
+
+def _rates(figure):
+    """The made-up rate tables with h's held-out gains."""
+    from continuum_swr_replay.visualization.rate_series_panels import heldout_tables
+
+    return summary_tables() | heldout_tables(
+        heldout_scores(), 0, 0, figure.FIGURE3_HELDOUT_TERMS
+    )
 
 
 def _letters(fig):
@@ -92,16 +105,19 @@ def _letters(fig):
     }
 
 
-def test_seven_letters_in_two_rows_inside_the_limits(figure, drawn):
+def test_eight_letters_in_three_rows_inside_the_limits(figure, drawn):
     """a to d, the single event; e to g, when the events occur in a visit
-    (the lead's order of 2026-12-04): a row's letters at one height, a and e
-    in one column; the lower row fills the width."""
+    (the lead's order of 2026-12-04); h, the held-out gains of the terms the
+    text tests, across the width: a row's letters at one height, a, e and h
+    in one column; the lower rows fill the width."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefg") == list(FIGURES["3"].panels)
+    assert sorted(letters) == list("abcdefgh") == list(FIGURES["3"].panels)
     assert len({letters[k][1] for k in "abcd"}) == 1
     assert len({letters[k][1] for k in "efg"}) == 1
-    assert letters["a"][1] > letters["e"][1]
-    assert letters["a"][0] == letters["e"][0]
+    assert letters["a"][1] > letters["e"][1] > letters["h"][1]
+    assert letters["a"][0] == letters["e"][0] == letters["h"][0]
+    heldout = figure.panel_axes(drawn, "heldout").get_position()
+    assert heldout.x0 == pytest.approx(0.095) and heldout.x1 == pytest.approx(0.99)
     first = figure.panel_axes(drawn, figure.RATE_ROW[0]).get_position()
     last = figure.panel_axes(drawn, figure.RATE_ROW[-1]).get_position()
     assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
@@ -130,6 +146,30 @@ def test_e_names_its_clocks_and_f_its_time_once(figure, drawn):
     assert no_swr.get_xlabel() == "Time since arrival (s)" and swr.get_xlabel() == ""
 
 
+def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
+    """h: the subset of the rate series' terms, in the text's order (timing,
+    then reward), drawn as S4p draws its terms (a dot per animal and kind)."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        rate_series_comparison as rsc,
+    )
+
+    assert figure.FIGURE3_HELDOUT_TERMS is rsc.FIGURE3_HELDOUT_TERMS
+    ax = figure.panel_axes(drawn, "heldout")
+    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+    assert labels == [
+        "Time course of a visit",
+        "Before leaving",
+        "Reward on this visit",
+    ]
+    for label in labels:
+        for kind in ("No SWR", "SWR"):
+            (dots,) = [
+                c for c in ax.collections if c.get_gid() == f"{label}|{kind}|animals"
+            ]
+            assert len(dots.get_offsets()) == 3
+    assert ax.get_title() == "Prediction of held-out visits"
+
+
 def test_the_kinds_are_named_with_the_event_tables_events(drawn):
     (legend,) = drawn.legends
     events = _events()
@@ -151,8 +191,13 @@ def test_a_missing_rate_table_is_refused_by_name(figure, tmp_path):
 def test_main_records_the_rate_run_it_read(
     figure, processed_data_root, monkeypatch, tmp_path
 ):
-    run = write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
+    run = write_plan(
+        write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
+    )
     monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    heldout = paths.rate_series_root() / "trial-heldout__response-real"
+    write_heldout(write_plan(heldout), heldout_scores())
+    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
     monkeypatch.setattr(figure, "read_inputs", lambda: {"events": _events()})
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
@@ -162,3 +207,5 @@ def test_main_records_the_rate_run_it_read(
     assert record["rate_series_run"] == run.name
     assert set(record["tables"]) == set(figure.RATE_TABLES)
     assert set(record["rates"]["tables"]) == set(figure.OBSERVED_TABLES)
+    assert record["heldout"]["run"] == heldout.name
+    assert record["heldout"]["scores"]["git_hash"] == "commit-of-scores"

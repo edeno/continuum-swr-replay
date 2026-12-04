@@ -45,10 +45,14 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     ARM_CLASSES,
 )
+from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    select_terms,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
 )
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.palettes import (
     ARM_CLASS_COLORS,
     REFERENCE_COLOR,
@@ -661,6 +665,19 @@ def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
     return {
         HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
         HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
+    }
+
+
+def heldout_files_record(run_dir: Path) -> dict:
+    """What a figure read of the run's held-out stage (:func:`read_heldout`):
+    its settings folder and its two summary files' sha256."""
+    folder = only_heldout_dir(run_dir)
+    return {
+        "settings": folder.name,
+        **{
+            name: sha256_file(folder / "summary" / f"{name}.parquet")
+            for name in ("gains", "gain_summary")
+        },
     }
 
 
@@ -1477,6 +1494,25 @@ HELDOUT_ENTRIES = (
 )
 #: The entries after which a group ends.
 HELDOUT_GROUP_ENDS = (3, 7)
+
+FIGURE4_HELDOUT_ENTRIES = select_terms(
+    HELDOUT_ENTRIES,
+    (
+        "Arm role",
+        "Since arrival",
+        "Until leaving",
+        NOT_VISITED_RECENTLY[0],
+        "Reward on this visit",
+    ),
+)
+"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 4h
+draws, those its paragraphs test, in the order the text makes its claims
+(the lead, 2026-12-04). The supplement (S5p) draws the full list."""
+
+FIGURE5_HELDOUT_ENTRIES = select_terms(HELDOUT_ENTRIES, ("Previous event",))
+"""The entry of :data:`HELDOUT_ENTRIES` whose held-out gain Figure 5e draws
+beside the rate models' clustering and other kind's events (the lead,
+2026-12-04). The supplement (S5p) draws the full list."""
 #: S5p's axis: linear within 0.001 nats per event of zero (its tick
 #: labels at the linear range's edges, -0.001 and 0.001, and at 0), log
 #: beyond; its limits and ticks.
@@ -1484,28 +1520,37 @@ GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
 GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
 
 
-def heldout_terms(summary: pd.DataFrame) -> tuple:
-    """:data:`HELDOUT_ENTRIES` as ``draw_term_gains`` reads them: each
-    comparison filled, an entry the summary does not hold empty
-    (``content_series_panels.stored_terms``)."""
-    return stored_terms(
-        summary, tuple((label, ((c, False),)) for label, c in HELDOUT_ENTRIES)
-    )
+def heldout_terms(
+    summary: pd.DataFrame, entries: Sequence[tuple[str, str]] = HELDOUT_ENTRIES
+) -> tuple:
+    """``entries`` (by default :data:`HELDOUT_ENTRIES`) as
+    ``draw_term_gains`` reads them: each comparison filled, an entry the
+    summary does not hold empty (``content_series_panels.stored_terms``)."""
+    return stored_terms(summary, tuple((label, ((c, False),)) for label, c in entries))
 
 
-def draw_heldout_entries(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """S5p: each entry's held-out gain, No SWR then SWR, a dot per
-    animal and the mean over the animals with its interval
+def draw_heldout_entries(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    entries: Sequence[tuple[str, str]] = HELDOUT_ENTRIES,
+    group_ends: Sequence[int] = HELDOUT_GROUP_ENDS,
+    axis: tuple = (GAIN_LINEAR, GAIN_LIMITS, GAIN_TICKS),
+    title: str = "Prediction of held-out events",
+) -> None:
+    """S5p (and Figures 4h and 5e, a subset: ``entries``, with no groups):
+    each entry's held-out gain, No SWR then SWR, a dot per animal and the
+    mean over the animals with its interval
     (``rate_series_panels.draw_term_gains``, which refuses an animal unit
-    without its value), in its groups."""
+    without its value), in its groups, on the symmetric log axis ``axis``
+    (its linear part, limits and ticks)."""
     gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
     gains = gains[gains["fit_by"] == BY_ANIMAL]
     summary = summary[summary["fit_by"] == BY_ANIMAL]
     (planned,) = gains["animals_planned"].unique()
+    linear, limits, ticks = axis
     draw_term_gains(
-        ax, gains, summary, heldout_terms(summary), planned.split(","),
-        linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
-        group_ends=HELDOUT_GROUP_ENDS,
+        ax, gains, summary, heldout_terms(summary, entries), planned.split(","),
+        linear=linear, limits=limits, ticks=ticks, group_ends=group_ends,
     )  # fmt: skip
     ax.set_ylabel("Held-out gain\n(nats per event)")
-    set_title(ax, "Prediction of held-out events")
+    set_title(ax, title)

@@ -665,3 +665,24 @@ def test_g_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
         ]
     finally:
         plt.close(fig)
+
+
+def test_each_figures_subset_of_entries_is_in_the_full_list():
+    """Figure 4h's and 5e's entries are entries of ``HELDOUT_ENTRIES``
+    (S5p's), with their comparisons, in the text's order."""
+    full = dict(P.HELDOUT_ENTRIES)
+    for subset, labels in (
+        (
+            P.FIGURE4_HELDOUT_ENTRIES,
+            [
+                "Arm role",
+                "Since arrival",
+                "Until leaving",
+                P.NOT_VISITED_RECENTLY[0],
+                "Reward on this visit",
+            ],
+        ),
+        (P.FIGURE5_HELDOUT_ENTRIES, ["Previous event"]),
+    ):
+        assert [label for label, _ in subset] == labels
+        assert all(full[label] == comparison for label, comparison in subset)
