@@ -106,32 +106,35 @@ def _letters(fig):
 
 
 def test_eight_letters_in_three_rows_inside_the_limits(figure, drawn):
-    """a to d, the single event; e to g, when the events occur in a visit
-    (the lead's order of 2026-12-04); h, the held-out gains of the terms the
-    text tests, across the width: a row's letters at one height, a, e and h
-    in one column; the lower rows fill the width."""
+    """a to d, the single event; e and f, the data, sharing the second row;
+    g and h, the model's summaries, the third (the lead, 2026-12-04): a
+    row's letters at one height, a, e and g in one column; the lower rows
+    fill the width; no taller than before."""
     letters = _letters(drawn)
     assert sorted(letters) == list("abcdefgh") == list(FIGURES["3"].panels)
     assert len({letters[k][1] for k in "abcd"}) == 1
-    assert len({letters[k][1] for k in "efg"}) == 1
-    assert letters["a"][1] > letters["e"][1] > letters["h"][1]
-    assert letters["a"][0] == letters["e"][0] == letters["h"][0]
-    heldout = figure.panel_axes(drawn, "heldout").get_position()
-    assert heldout.x0 == pytest.approx(0.095) and heldout.x1 == pytest.approx(0.99)
-    first = figure.panel_axes(drawn, figure.RATE_ROW[0]).get_position()
-    last = figure.panel_axes(drawn, figure.RATE_ROW[-1]).get_position()
-    assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
-    assert drawn.get_figwidth() == 6.5
+    assert letters["e"][1] == letters["f"][1] > letters["g"][1] == letters["h"][1]
+    assert letters["a"][1] > letters["e"][1]
+    assert letters["a"][0] == letters["e"][0] == letters["g"][0]
+    for row in (figure.DATA_ROW, figure.MODEL_ROW):
+        first = figure.panel_axes(drawn, row[0]).get_position()
+        last = figure.panel_axes(drawn, row[-1]).get_position()
+        assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
+    # the page size before the regrouping of rows 2 and 3 was 5.95 in (saved, 5.8)
+    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() <= 5.9
     check_journal_limits(drawn)
 
 
 def test_e_and_f_are_two_joined_cells_each_closer_than_the_panels(figure, drawn):
     """e's two clocks and f's two kinds: each pair close on one y axis,
-    labeled once; the gaps between the panels wider."""
-    cells = {n: figure.panel_axes(drawn, n).get_position() for n in figure.RATE_ROW}
-    e0, e1, f0, f1, g = (cells[n] for n in figure.RATE_ROW)
+    labeled once; the gap between the panels wider; g narrower than h and a
+    clear gap between them."""
+    cells = {n: figure.panel_axes(drawn, n).get_position() for n in figure.DATA_ROW}
+    e0, e1, f0, f1 = (cells[n] for n in figure.DATA_ROW)
     inner = max(e1.x0 - e0.x1, f1.x0 - f0.x1)
-    assert inner < (f0.x0 - e1.x1) / 2 and inner < (g.x0 - f1.x1) / 2
+    assert inner < (f0.x0 - e1.x1) / 2
+    g, h = (figure.panel_axes(drawn, n).get_position() for n in figure.MODEL_ROW)
+    assert g.width < h.width / 2 and h.x0 - g.x1 > inner
     for left, right in figure.JOINED:
         a, b = figure.panel_axes(drawn, left), figure.panel_axes(drawn, right)
         assert a.get_ylim() == b.get_ylim()

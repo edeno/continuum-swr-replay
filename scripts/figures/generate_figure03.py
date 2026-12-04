@@ -49,7 +49,8 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             the rows of the reported ``rate_reward_at_events_joint_animal_*``
             values), a dot per animal and the mean with its 95 % interval, for
             No SWR, SWR and SWR over No SWR, as a rate ratio on a log axis.
-        h — prediction of held-out visits, across the figure's width: the
+        h — prediction of held-out visits, beside g (the two model summaries
+            in one row, the data's e and f in the row above): the
             gain of the terms e to g test (the lead, 2026-12-04), in the order
             the text makes its claims, the time course of a visit, before
             leaving, the reward on this visit
@@ -370,22 +371,24 @@ def draw_state_composition(ax, statistics: pd.DataFrame) -> None:
 # Figure
 # ---------------------------------------------------------------------------
 
-#: The held-out row: h across the figure's width.
-HELDOUT_ROW = ("heldout",)
-#: The lower row: e's two clocks, f's two kinds and g, left to right.
-RATE_ROW = (
-    "arrival_rates",
-    "leaving_rates",
-    "no_swr_rates",
-    "swr_rates",
-    "reward_events",
-)
+#: The data row: e's two clocks and f's two kinds, left to right, sharing
+#: the figure's width (the lead, 2026-12-04).
+DATA_ROW = ("arrival_rates", "leaving_rates", "no_swr_rates", "swr_rates")
+#: The model row: g, the reward rate ratio at the events' times, then h, the
+#: held-out gains, filling the rest of the row: the two model summaries
+#: together.
+MODEL_ROW = ("reward_events", "heldout")
 #: The cells of one lettered panel, joined (e: the two clocks on one y axis;
 #: f: the two kinds on one y axis, rate_series_panels.JOINED_GAP).
 JOINED = (("arrival_rates", "leaving_rates"), ("no_swr_rates", "swr_rates"))
-#: The lower row's cells' widths: a clock since arrival (8 s) wider than until
-#: leaving (3 s), as Figure 4d's pairs; f's two cells; g's three groups.
-RATE_WIDTHS = (1.3, 0.85, 1.15, 1.15, 1.2)
+#: The data row's cells' widths: a clock since arrival (8 s) wider than
+#: until leaving (3 s), as Figure 4d's pairs; f's two cells. The model row's:
+#: g about its width in the row of e to g before, h the rest.
+DATA_WIDTHS = (1.3, 0.85, 1.15, 1.15)
+MODEL_WIDTHS = (1.0, 3.0)
+#: The gap between g and h (in the model row's width units):
+#: room for h's two-line y label.
+G_H_GAP = 0.6
 #: The gap between e's two cells (a share of a cell's width): room between
 #: one cell's last tick label and the next's first, as Figure 4d's pairs.
 CLOCK_PAIR_GAP = 0.15
@@ -398,32 +401,35 @@ TOP_ROOM = 0.44
 #: The heights (in) of the upper row's axes, of the gap between the rows
 #: (a to d's x labels, b's slanted state names, e to g's titles) and of the
 #: lower row's axes.
-UPPER_HEIGHT, ROW_GAP, LOWER_HEIGHT = 1.2, 0.9, 1.08
-#: The gap above the held-out row (in: e's two-line clock labels and h's
-#: title); h's axes are as high as e to g's, its axis S4p's.
-HELDOUT_GAP = 0.75
+UPPER_HEIGHT, ROW_GAP, LOWER_HEIGHT = 1.2, 0.85, 1.08
+#: The gap above the model row (in: e's two-line clock labels and g's
+#: two-line title); g's and h's axes are as high as e's and f's.
+MODEL_GAP = 0.75
 #: The upper row's panels' widths (four bars in b, two stacked axes in d) and
 #: their gap (a share of a panel's width).
 UPPER_WIDTHS, UPPER_GAP = (1.1, 0.72, 1.0, 1.3), 0.72
 
 # The panel letters as they sit in the figure: the letters of a row share a
 # height, the letters of a column a left edge.
-LETTER_ROWS = ("abcd", "efg", "h")
-LETTER_COLUMNS = ("aeh",)
+LETTER_ROWS = ("abcd", "ef", "gh")
+LETTER_COLUMNS = ("aeg",)
 
 
 def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     """Build Figure 3 from :func:`read_inputs` (panels a to d) and
-    :func:`read_rate_inputs` (e to g): the lower row laid out by
+    :func:`read_rate_inputs` (e to h): the data and the model rows laid out by
     ``rate_series_panels.grid_figure``, the upper row in the room above it,
     the kinds named above the panels, its letters placed and its placement
     checked."""
     events = inputs["events"]
     fig, axes = grid_figure(
-        (RATE_ROW, HELDOUT_ROW), above=UPPER_HEIGHT + ROW_GAP,
-        axes_height=LOWER_HEIGHT, row_gaps={0: HELDOUT_GAP},
-        joined=JOINED, cell_widths={0: RATE_WIDTHS},
-        pair_gaps={JOINED[0]: CLOCK_PAIR_GAP, JOINED[1]: KIND_PAIR_GAP},
+        (DATA_ROW, MODEL_ROW), above=UPPER_HEIGHT + ROW_GAP,
+        axes_height=LOWER_HEIGHT, row_gaps={0: MODEL_GAP},
+        joined=JOINED, cell_widths={0: DATA_WIDTHS, 1: MODEL_WIDTHS},
+        pair_gaps={
+            JOINED[0]: CLOCK_PAIR_GAP, JOINED[1]: KIND_PAIR_GAP,
+            MODEL_ROW: G_H_GAP,
+        },
         top=TOP_ROOM,
     )  # fmt: skip
     height = fig.get_figheight()
@@ -474,8 +480,9 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
 
 def panel_axes(fig, panel: str):
     """A lower-row cell's axes of a figure :func:`generate_figure` made, by
-    its name in :data:`RATE_ROW` (``grid_figure`` adds them first)."""
-    return fig.axes[(*RATE_ROW, *HELDOUT_ROW).index(panel)]
+    its name in :data:`DATA_ROW` or :data:`MODEL_ROW` (``grid_figure`` adds
+    them first)."""
+    return fig.axes[(*DATA_ROW, *MODEL_ROW).index(panel)]
 
 
 def main(argv: Sequence[str] | None = None) -> None:
