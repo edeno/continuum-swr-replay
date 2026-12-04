@@ -1459,8 +1459,8 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 SUMMARY_TITLES = {
     "role_current": "Current well's arm\nvs another well's arm",
     "role_previous": "Previous well's arm\nvs another well's arm",
-    "leaving_level": "Current well's arm:\nleaving vs 2 s before",
-    "reward_level": "Current well's arm:\nrewarded vs not yet",
+    "leaving_level": "Current well's arm:\nat leaving vs 2 s before",
+    "reward_level": "Current well's arm:\nreward vs no reward",
 }
 #: Figure 4f's one y label, at its first cell: the four cells are odds
 #: ratios on one axis (:data:`CURVE_ODDS`).

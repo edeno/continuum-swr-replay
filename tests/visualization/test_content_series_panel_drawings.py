@@ -162,8 +162,8 @@ def test_d_is_one_row_of_the_models_summaries(drawn, tables):
     assert [ax.get_title() for ax in cells] == [
         "Current well's arm\nvs another well's arm",
         "Previous well's arm\nvs another well's arm",
-        "Current well's arm:\nleaving vs 2 s before",
-        "Current well's arm:\nrewarded vs not yet",
+        "Current well's arm:\nat leaving vs 2 s before",
+        "Current well's arm:\nreward vs no reward",
     ]
     names = {c for row in figure.LAYOUT for c in row}
     for moved in ("current_curve", "current_difference", "reward_curve"):
