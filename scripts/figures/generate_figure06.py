@@ -92,19 +92,20 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         values, ``day_gains``) and the mean over the animals with its
         interval (``gain_summary``).
 
-The example units (rule in ``example_cells``; the chosen units, the rule's
-settings and why each was chosen are written beside the figure,
-``figure06_draft_examples.csv``): a unit is eligible when its ``Q-kinds``
-fit is kept, it has at least ``example_cells.MIN_SPIKES`` spikes on its fit's
-rows and at least ``MIN_EVENTS`` events of each kind reach a row of its fit;
-it is put in the first pattern it matches of ``example_cells.PATTERNS``
-(increase for both, decrease for both, larger for SWR events, larger for No
-SWR events, similar for both, neither), ranked by the pattern's score on the
-stored peaks and calls and taken round the animals; the figure shows each
-pattern's first candidate from an animal no earlier column has. Only the
-days whose ``Q-kinds`` checks exist give candidates (the observed and
-expected rates come from them); the days without are named in the
-provenance.
+The example units (rule in ``example_cells``, the lead's decision of
+2026-12-03 16:40; the chosen units with their rate, events and strength are
+in the provenance and in ``figure06_draft_examples.csv``): eligible when the
+``Q-kinds`` fit is kept, the unit fires at least ``example_cells.MIN_RATE_HZ``
+on average over the rows of its fit and at least ``MIN_STRONG_EVENTS`` events
+of each kind reach its rows; its strength for a kind is the largest
+``|log rate change|`` over the simultaneous band's half-width at a lag where
+the band excludes zero, and its strength is the smaller of its two kinds'.
+Panel a shows three units whose response increases for both kinds and three
+whose response decreases for both, the strongest, at most two from one
+animal, the animals with the fewest columns first
+(``example_cells.strong_columns``), then the top "non-local only" unit (at
+least ``MIN_RATE_HZ`` too; model ``joint``). The earlier patterns' candidates
+stay in the gallery.
 
 The gallery (``figure06_draft_example_gallery.pdf``, a page per pattern, and
 the pages as PNG) draws the candidates exactly as panel a, labeled by animal,
@@ -122,7 +123,7 @@ import argparse
 import logging
 import sys
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -225,8 +226,9 @@ FIGURE, GALLERY, EXAMPLES = (
 #: histogram: 20 ms bins (at 10 ms the low-rate cells' bins hold 0 to 3
 #: spikes and swing widely).
 HISTOGRAM_CELLS = 2
-#: Candidates per pattern in the gallery.
-PER_PATTERN = 5
+#: Candidates per pattern in the gallery, and per group of the figure's
+#: strongest examples (pages of :data:`PER_PATTERN`).
+PER_PATTERN, STRONG_PER_GROUP = 5, 10
 #: The bootstrap of the similarity summary over the animals.
 N_DRAWS, SEED = 2_000, 0
 
@@ -536,6 +538,34 @@ def ripple_table(
     )
 
 
+def strong_table(
+    summaries: Mapping[str, pd.DataFrame],
+    event_counts: pd.DataFrame,
+    rates: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per unit in ``example_cells.strong_eligibility``' columns, from
+    the ``Q-kinds`` fits: the mean rate over the rows of its fit (the checks'
+    spikes over seconds), its events of each kind, each kernel's strength and
+    sign (``example_cells.response_strength`` of the stored kernel curves)."""
+    key = ["animal", "session_date", "cell_id"]
+    strength = ex.response_strength(summaries["kernel_curves"])
+    table = (
+        summaries["cells"][[*key, "why_no_value"]]
+        .merge(rates, on=key, how="left", validate="one_to_one")
+        .merge(event_counts, on=key, how="inner", validate="one_to_one")
+    )
+    for kind, name in (("SWR", "swr"), ("No SWR", "noswr")):
+        mine = strength[strength["term"] == KERNELS[kind]][
+            [*key, "strength", "strength_sign"]
+        ].rename(
+            columns={"strength": f"strength_{name}", "strength_sign": f"sign_{name}"}
+        )
+        table = table.merge(mine, on=key, how="left", validate="one_to_one")
+    return table.assign(fit_kept=table["why_no_value"] == "").drop(
+        columns="why_no_value"
+    )
+
+
 def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     """Read the run and compute what the figure draws (nothing fitted)."""
     summaries = read_summaries(run_dir)
@@ -554,7 +584,7 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     ]
     logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days)}")
     events_by_kind = dict.fromkeys(RIPPLE_SETS, 0)
-    counts = []
+    counts, rates = [], []
     for animal, date in days:
         day = _load_day(run_dir, animal, date)
         for kind, s in RIPPLE_SETS.items():
@@ -567,18 +597,44 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
             counts.append(
                 _event_counts(day, mine).assign(animal=animal, session_date=date)
             )
+            for model in (KINDS_MODEL, JOINT):
+                checked = pd.read_parquet(
+                    checks_dir(run_dir, animal, date, model) / "cells.parquet",
+                    columns=["cell_id", "n_spikes", "seconds"],
+                )
+                rates.append(
+                    checked.assign(
+                        animal=animal, session_date=date, model=model,
+                        rate_hz=checked["n_spikes"] / checked["seconds"],
+                    )
+                )  # fmt: skip
         del day
     event_counts = pd.concat(counts, ignore_index=True)
     table = example_table(summaries, calls, event_counts)
     chosen = ex.candidates(table, per_pattern=PER_PATTERN)
-    figure_rows = ex.figure_examples(chosen)
     joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
-    ripples = ripple_table(summaries, joint_calls, event_counts)
-    ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
-    both = pd.concat(
-        [chosen.assign(_ripple=False), ripple_chosen.assign(_ripple=True)],
-        ignore_index=True,
+    rate_table = pd.concat(rates, ignore_index=True)
+    key = ["animal", "session_date", "cell_id"]
+
+    def _rate(model: str) -> pd.DataFrame:
+        return rate_table.loc[rate_table["model"] == model, [*key, "rate_hz"]]
+
+    ripples = ripple_table(summaries, joint_calls, event_counts).merge(
+        _rate(JOINT), on=key, how="left", validate="one_to_one"
     )
+    ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
+    strong = strong_table(summaries, event_counts, _rate(KINDS_MODEL))
+    groups = ex.strong_groups(strong, per_group=STRONG_PER_GROUP)
+    groups = groups.assign(pattern="strongest: " + groups["group"])
+    columns = ex.strong_columns(groups)
+    both = pd.concat(
+        [
+            chosen.assign(_ripple=False),
+            groups.assign(_ripple=False),
+            ripple_chosen.assign(_ripple=True),
+        ],
+        ignore_index=True,
+    ).drop_duplicates(["_ripple", *key])
     examples = {}
     for (animal, date), part in both.groupby(["animal", "session_date"], sort=True):
         day = _load_day(run_dir, animal, date)
@@ -597,17 +653,20 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
 
     def _pick(rows: pd.DataFrame, ripple: bool) -> list[Example]:
         return [
-            examples[(ripple, r.animal, r.session_date, int(r.cell_id))]
+            replace(
+                examples[(ripple, r.animal, r.session_date, int(r.cell_id))],
+                pattern=r.pattern,
+            )
             for r in rows.itertuples()
         ]
 
     order = chosen.sort_values(["pattern", "rank"], key=_pattern_order)
     ripple_order = ripple_chosen.sort_values(["pattern", "rank"], key=_pattern_order)
-    gallery = _pick(order, False) + _pick(ripple_order, True)
+    gallery = _pick(groups, False) + _pick(order, False) + _pick(ripple_order, True)
     ripple_figure = ripple_chosen[
         (ripple_chosen["pattern"] == "non-local only") & (ripple_chosen["rank"] == 1)
     ]
-    figure = _pick(figure_rows, False) + _pick(ripple_figure, True)
+    figure = _pick(columns, False) + _pick(ripple_figure, True)
     record = {
         "days": [f"{a}/{d}" for a, d in days],
         "days_with_checks": [f"{a}/{d}" for a, d in with_checks],
@@ -631,8 +690,42 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
         },
         "ripple_pattern_counts": ex.ripple_pattern_counts(ripples).to_dict("records"),
         "n_cells_ripple_eligible": int(ex.ripple_patterns(ripples)["eligible"].sum()),
-        "candidates": pd.concat([chosen, ripple_chosen], ignore_index=True),
-        "figure": pd.concat([figure_rows, ripple_figure], ignore_index=True),
+        "strong_rule": {
+            "model": KINDS_MODEL,
+            "min_rate_hz": ex.MIN_RATE_HZ,
+            "min_events_each_kind": ex.MIN_STRONG_EVENTS,
+            "strength": "largest |log rate change| over the band's half-width "
+            "where the simultaneous band excludes zero; the smaller of the "
+            "two kinds'",
+            "groups": list(ex.STRONG_GROUPS),
+            "columns_per_group": ex.COLUMNS_PER_GROUP,
+            "max_columns_per_animal": ex.MAX_COLUMNS_PER_ANIMAL,
+        },
+        "n_units_strong_eligible_by_animal": (
+            ex.strong_eligibility(strong)
+            .groupby("animal")["eligible"]
+            .sum()
+            .astype(int)
+            .to_dict()
+        ),
+        "figure_units": columns[
+            [
+                "group",
+                "rank",
+                *key,
+                "rate_hz",
+                "n_events_swr",
+                "n_events_noswr",
+                "strength_swr",
+                "strength_noswr",
+                "strength",
+            ]
+        ].to_dict("records"),
+        "seventh_column": ripple_figure[[*key, "score"]]
+        .merge(_rate(JOINT), on=key, how="left")
+        .to_dict("records"),
+        "candidates": pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
+        "figure": pd.concat([columns, ripple_figure], ignore_index=True),
     }
     return Inputs(
         summaries=summaries,
@@ -646,7 +739,11 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     )
 
 
-ALL_PATTERNS = (*ex.PATTERNS, *ex.RIPPLE_PATTERNS)
+ALL_PATTERNS = (
+    *(f"strongest: {g}" for g in ex.STRONG_GROUPS),
+    *ex.PATTERNS,
+    *ex.RIPPLE_PATTERNS,
+)
 
 
 def _pattern_order(column: pd.Series) -> pd.Series:
@@ -852,7 +949,6 @@ def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
     spread = _with_kind(inputs.summaries["kernel_curves__spread_over_days"])
     draw_population(
         axes[0], over, spread, "cell_sd", floor="cell_sd_noise_floor",
-        kinds=tuple(dict.fromkeys(SPREAD_KINDS.values())),
     )  # fmt: skip
     axes[0].set_ylabel("Spread over units\n(SD of log firing-\nrate change)")
     set_title(axes[0], "Spread over units\n(dashed: noise floor)")
@@ -1033,10 +1129,12 @@ def _pull(ax: Axes, share: float) -> None:
 def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
     """The gallery: a page per pattern, its candidates drawn as panel a."""
     pages = []
+    pieces = []
     for pattern in ALL_PATTERNS:
         mine = [e for e in examples if e.pattern == pattern]
-        if not mine:
-            continue
+        for start in range(0, len(mine), PER_PATTERN):
+            pieces.append((pattern, start, mine[start : start + PER_PATTERN]))
+    for pattern, start, mine in pieces:
         row_a = TITLE_IN + _stack_height()
         height = TOP_IN + 0.3 + row_a + BOTTOM_IN + 0.2
         fig = plt.figure(figsize=(WIDTH, height), layout="none")
@@ -1052,7 +1150,10 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
                     ax.set_visible(False)
                 continue
             draw_example(
-                axes, mine[k], f"{_example_title(mine[k])}\nrank {k + 1}", k == 0
+                axes,
+                mine[k],
+                f"{_example_title(mine[k])}\nrank {start + k + 1}",
+                k == 0,
             )
             axes[EXAMPLE_ROWS[-1]].set_xlabel("Time from event start (ms)")
         fig.suptitle(
