@@ -18,7 +18,18 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   patches (Figure 4e);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
   unit (the scale Figures 4f and 5d draw), for SWR, No SWR and SWR over No
-  SWR.
+  SWR;
+- :func:`heldout_values`: the held-out gain of each entry of
+  ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 4h and 5e),
+  animal fits, read from the run's one held-out stage
+  (``series_comparison.only_heldout_dir``).
+
+The held-out stage may be partial in one way only: its day units not scored
+(the content series draft 5 scored the animal folds, 50 of 100 pieces). The
+gains of the animal fits are read when every planned animal has a gain for
+every entry read and kind, and every summary row is over every planned
+animal with no unit without a value; they are then pending, with the
+reason (:data:`PARTIAL_STAGE_NOTE`). Anything less is refused.
 
 Every value is pending (:data:`DRAFT_NOTE`): the run is a draft. A value read
 from a table made on other tables than the current ones is pending as well
@@ -33,19 +44,29 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as csc,
+)
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    only_heldout_dir,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
 from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.behavior.rate import (
+    _RATE_LINES,
     BY_ANIMAL,
+    COMPLETENESS,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
     TESTED,
     TESTED_TEXT,
     _bounded,
+    _finite,
     _one_row,
     _require_whole,
     _without_value_note,
@@ -176,16 +197,28 @@ class ContentRun:
         The run's ``run.json``.
     tables : dict of str to pd.DataFrame
         The summary tables read, by name.
+    gains, gain_summary : pd.DataFrame
+        The held-out stage's animal units' gains and their summary over the
+        animals (the animal fits' rows).
+    heldout_note : str or None
+        Why the held-out values are pending beyond the draft
+        (:data:`PARTIAL_STAGE_NOTE`), or None.
     paths : tuple of Path
         Every file read.
     source : str
         The run's summaries folder, for the values' sources.
+    heldout_source : str
+        The held-out summary, for the values' sources.
     """
 
     plan: dict[str, Any]
     tables: dict[str, pd.DataFrame]
+    gains: pd.DataFrame
+    gain_summary: pd.DataFrame
+    heldout_note: str | None
     paths: tuple[Path, ...]
     source: str
+    heldout_source: str
 
 
 def content_table_names() -> list[str]:
@@ -193,20 +226,69 @@ def content_table_names() -> list[str]:
     return [OBSERVED_SHARES, *VALUE_TABLES.values()]
 
 
+PARTIAL_STAGE_NOTE = (
+    "the held-out stage is partial: its day units were not scored; the animal "
+    "fits' gains read here are complete (every planned animal, every entry)"
+)
+"""Why the held-out values of a stage whose day units were not scored are
+pending (the animal fits' gains are whole)."""
+
+
+def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
+    """Refuse held-out gains whose animal units are not whole: each stored
+    entry of ``HELDOUT_ENTRIES`` and kind has a finite gain for every planned
+    animal, and its summary row is over every planned animal with no unit
+    without a value."""
+    for name, table in (("gains", gains), ("gain_summary", summary)):
+        missing = [c for c in COMPLETENESS if c not in table.columns]
+        if missing:
+            raise ValueError(f"The held-out table {name!r} lacks {missing}.")
+    planned = sorted(
+        {a for p in gains["animals_planned"].unique() for a in p.split(",")}
+    )
+    for _, comparison in csc.HELDOUT_ENTRIES:
+        if not (summary["comparison"] == comparison).any():
+            continue
+        for kind in (TESTED["swr"], TESTED["no_swr"]):
+            rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
+            finite = rows[np.isfinite(rows["gain_per_event"].to_numpy(dtype=float))]
+            if sorted(finite["animal"]) != planned:
+                raise ValueError(
+                    f"The held-out gains of {comparison!r} ({kind}) are of the "
+                    f"animals {sorted(finite['animal'])}, not every planned animal "
+                    f"({planned})."
+                )
+            row = _one_row(summary, "gain_summary", comparison=comparison, kind=kind)
+            if row["n_animals"] != len(planned) or row["n_units_without_value"]:
+                raise ValueError(
+                    f"The held-out summary of {comparison!r} ({kind}) is not over "
+                    "every planned animal with a value."
+                )
+
+
 def read_content_run(run_dir: Path) -> ContentRun:
-    """Read the summary tables of the content series run ``run_dir``.
+    """Read the summary tables of the content series run ``run_dir`` and the
+    gains of its one held-out stage (``series_comparison.only_heldout_dir``).
 
     Raises
     ------
     FileNotFoundError
-        Naming every file the run lacks.
+        Naming every file the run lacks, or if the run has not one held-out
+        stage.
     ValueError
-        If a table is partial or not over every planned animal.
+        If a summary table is partial or not over every planned animal, or
+        the held-out stage's animal units are not whole
+        (:func:`_require_animal_units`).
     """
     run_dir = Path(run_dir)
     folder = run_dir / "summaries"
     files = {name: folder / f"{name}.parquet" for name in content_table_names()}
-    needed = [run_dir / "run.json", *files.values()]
+    heldout = only_heldout_dir(run_dir) / "summary"
+    gains_path, summary_path = (
+        heldout / "gains.parquet",
+        heldout / "gain_summary.parquet",
+    )
+    needed = [run_dir / "run.json", *files.values(), gains_path, summary_path]
     missing = [str(p) for p in needed if not p.is_file()]
     if missing:
         raise FileNotFoundError(
@@ -216,11 +298,27 @@ def read_content_run(run_dir: Path) -> ContentRun:
     tables = {name: pd.read_parquet(path) for name, path in files.items()}
     for name, table in tables.items():
         _require_whole(table, name)
+    gains = pd.read_parquet(gains_path)
+    summary = pd.read_parquet(summary_path)
+    gains = gains[gains["fit_by"] == BY_ANIMAL]
+    summary = summary[summary["fit_by"] == BY_ANIMAL]
+    partial = bool(gains["partial"].any() or summary["partial"].any())
+    if partial:
+        _require_animal_units(gains, summary)
+    else:
+        for name, table in (("gains", gains), ("gain_summary", summary)):
+            _require_whole(table, name)
     return ContentRun(
         plan=json.loads((run_dir / "run.json").read_text()),
         tables=tables,
+        gains=gains,
+        gain_summary=summary,
+        heldout_note=PARTIAL_STAGE_NOTE if partial else None,
         paths=tuple(needed),
         source=f"{rel(folder)} (the content series run's summaries)",
+        heldout_source=(
+            f"{rel(summary_path)} (the held-out gains over the animals, animal fits)"
+        ),
     )
 
 
@@ -353,9 +451,105 @@ def model_values(run: ContentRun) -> list[Value]:
     return values
 
 
+#: The key word and tags of each entry of ``HELDOUT_ENTRIES``, by its
+#: comparison.
+HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
+    "C1 against C0": ("arm_role", TAGS["content_series_heldout_arm_role"]),
+    "C2 against C1": ("since_arrival", TAGS["content_series_heldout_visit_time"]),
+    "C5 against C4": ("until_leaving", TAGS["content_series_heldout_visit_time"]),
+    "C4 against C2": ("reward", TAGS["content_series_heldout_reward"]),
+    csc.NOT_VISITED_RECENTLY: (
+        "not_visited_recently",
+        TAGS["content_series_heldout_recency"],
+    ),
+    "joint against joint without Q-value": ("value", TAGS["content_series_heldout"]),
+    "joint against joint without Q-history": (
+        "reward_history",
+        TAGS["content_series_heldout"],
+    ),
+    "joint against joint without the slow curves": (
+        "slow_changes",
+        TAGS["content_series_heldout"],
+    ),
+    "joint:prev against joint": (
+        "previous_event",
+        TAGS["content_series_heldout_previous_event"],
+    ),
+    "joint:len against joint": ("event_length", TAGS["content_series_heldout"]),
+}
+
+_QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
+
+
+def heldout_values(run: ContentRun) -> list[Value]:
+    """The held-out gain of each entry of ``HELDOUT_ENTRIES``, for each kind:
+    the mean over the animals of the animal fits' gains, its interval, the
+    animals with a positive gain and the animals. Each comparison's row is
+    read where the stored summary holds it with the question the series
+    declares for it now (``content_series_comparison.COMPARISONS``; the rule
+    of ``content_series_panels.stored_terms``, which the figure draws); one
+    row per comparison and kind (its ``reading``: ``step``, ``adjusted`` or
+    ``group``). An entry the summary does not hold is counted and named in
+    ``content_series_heldout_entries_not_stored``."""
+    make = value_factory(
+        heldout_values, run.heldout_source, TAGS["content_series_heldout"]
+    )
+    summary = run.gain_summary
+    stored = set(zip(summary["comparison"], summary["question"], strict=True))
+    entries = [
+        (label, c) for label, c in csc.HELDOUT_ENTRIES if (c, _QUESTIONS[c]) in stored
+    ]
+    not_stored = [
+        (label, c) for label, c in csc.HELDOUT_ENTRIES if (label, c) not in entries
+    ]
+    values = [
+        make(
+            "content_series_heldout_entries_not_stored",
+            len(not_stored),
+            "count",
+            "count",
+            "entries of the held-out panel (S5p) whose gain the stored held-out "
+            "summary does not hold with the series' question: "
+            + (", ".join(f"{label} ({c})" for label, c in not_stored) or "none"),
+        )
+    ]
+    interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
+    for label, comparison in entries:
+        word, tags = HELDOUT_WORDS[comparison]
+        for kind_word in _RATE_LINES:
+            row = _one_row(
+                summary, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
+            )
+            what = (
+                f"held-out gain of {label.lower()} ({comparison}, reading "
+                f"{row['reading']}: the larger model's held-out log likelihood less "
+                f"the smaller's); {TESTED_TEXT[kind_word]}; the mean over the "
+                "animals of the animal fits' gains (the day fits not scored), "
+                f"{row['n_folds']} folds of blocks of {row['block_visits']} visits "
+                f"in a row, penalties {row['penalties']}"
+            )
+            key = f"content_series_heldout_{word}_{kind_word}"
+            _finite(row, ("estimate", "low", "high"), what)
+            values += [
+                make(key, row["estimate"], "quantity", "sig2s", what,
+                     "nats per held-out event", tags=tags),
+                make(f"{key}_low", row["low"], "quantity", "sig2s",
+                     f"{what}: lower bound of {interval}",
+                     "nats per held-out event", tags=tags),
+                make(f"{key}_high", row["high"], "quantity", "sig2s",
+                     f"{what}: upper bound of {interval}",
+                     "nats per held-out event", tags=tags),
+                make(f"{key}_animals_positive", row["n_animals_positive"], "count",
+                     "count", f"{what}: animals with a positive gain", tags=tags),
+                make(f"{key}_animals", row["n_animals"], "count", "count",
+                     f"{what}: animals with a gain", tags=tags),
+            ]  # fmt: skip
+    return pend(values, run.heldout_note)
+
+
 def content_series_values(run: ContentRun) -> list[Value]:
     """Every content series value of ``run``, each pending (:data:`DRAFT_NOTE`,
     and the staleness of the tables read)."""
-    values = [*observed_share_values(run), *model_values(run)]
+    values = [*observed_share_values(run), *model_values(run), *heldout_values(run)]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
     return pend(values, DRAFT_NOTE, stale)
