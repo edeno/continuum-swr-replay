@@ -1,0 +1,42 @@
+group,epoch_id,visit,leave_rel_s,max_cm,rule_D50,rule_D35,verdict,note
+EXC,chimi20200214_02_r1_HPC,159,74,114.6,yes,yes,correct,walks to the neighboring well 1 (same patch) and sits there about 15 s without poking; returns and pokes well 0
+EXC,chimi20200214_02_r1_HPC,159,115,86.5,yes,yes,correct,walks down the arm past the patch junction to about 70 cm; returns
+EXC,j1620210706_10_r5_HPC,0,15,63.7,yes,yes,correct,walks to the patch junction (about 57 cm); turns back
+EXC,j1620210706_10_r5_HPC,134,3,168.5,yes,yes,correct,walks to the center and other arms; sits about 70 cm away for about 40 s; returns
+EXC,j1620210706_12_r6_HPC,129,17,69.8,yes,yes,correct,walks about 65 cm (past the junction) and back within 10 s; then stays 1000 s at the well
+EXC,j1620210707_16_r8_HPC,70,12,106.4,yes,yes,correct,walks to the neighboring well 5 (same patch) and sits beside it about 110 s without poking; returns (sheet of the long-visit study and this study)
+EXC,peanut20201125_08_r4_HPC,162,4,99.3,yes,yes,correct,walks about 90 cm toward the center and back within 6 s
+EXC,peanut20201125_10_r5_HPC,143,8,83.2,yes,yes,correct,walks to the junction and onto the other leaf arm; back within 5 s
+EXC,peanut20201125_10_r5_HPC,176,7,83.6,yes,yes,correct,walks to the junction and onto the other leaf arm; back within 5 s
+EXC,peanut20201128_12_r6_HPC,38,38,132.1,yes,yes,correct,first sits turned about 40 cm down the arm for 7 s; then walks to the center (about 110 cm) and back
+EXC,peanut20201129_16_r8_HPC,172,8,86.2,yes,yes,correct,walks past the junction (about 70 cm) and back within 6 s
+EXC,peanut20201201_02_r1_HPC,118,9,110.8,yes,yes,correct,walks to the neighboring well 3 (same patch) and sits beside it about 30 s without poking; returns (sheet of both studies)
+EXC,senor20201028_04_r2_HPC,27,2,70.7,yes,yes,correct,walks to the junction (about 60 cm); turns back within 6 s
+EXC,wilbur20210326_03_r1_HPC,47,6,87.8,yes,yes,correct,walks past the junction (about 75 cm) and back within 7 s
+EXC,wilbur20210328_08_r4_HPC,55,2,62.9,yes,yes,correct,walks to the junction (about 57 cm) and back within 6 s
+EXC,wilbur20210328_10_r5_HPC,120,5,74.1,yes,yes,correct,walks past the junction and back within 5 s
+EXC,wilbur20210329_16_r8_HPC,121,10,65.8,yes,yes,correct,walks to the junction (about 60 cm) and back within 6 s
+EXC,wilbur20210403_06_r3_HPC,179,1,82.1,yes,yes,correct,walks past the junction (about 75 cm); stays about 6 s; returns
+EXC,chimi20200213_06_r3_HPC,238,1230,38.5,no,yes,wrong for D35,turned around at the port (rump in the beam) for about 30 s; then leaves; the final poke-out is a rump or tail break while the head is 37 cm out
+EXC,j1620210706_06_r3_HPC,33,7,41.6,no,yes,borderline,turned around and sat about 35-40 cm down the arm facing away (rump about 15-20 cm from the port) for 20 s; did not walk away
+EXC,j1620210713_06_r3_HPC,132,7,38.0,no,yes,wrong for D35,turned around with the body stretched along the arm; head 35 cm out while the beam is broken (rump or tail); final poke-out the same
+EXC,peanut20201125_14_r7_HPC,147,4,38.2,no,yes,wrong for D35,turned around; head 37 cm out while the beam is broken (rump or tail); then leaves
+EXC,peanut20201202_14_r7_HPC,136,1,49.8,no,yes,missed by D50,brief walk to about 50 cm (just short of the junction) and back within 6 s: a real walk-and-return
+EXC,wilbur20210328_16_r8_HPC,43,4,44.1,no,yes,missed by D50,brief walk to about 40 cm and back within 4 s: a real walk-and-return
+EXC,wilbur20210329_16_r8_HPC,74,7,40.5,no,yes,wrong for D35,turned around; head 37-40 cm out while the beam is broken (rump or tail) for 10 s
+EXC,wilbur20210402_12_r6_HPC,90,1,43.1,no,yes,borderline,turned around and sat about 40 cm down the arm facing away (rump about 20 cm from the port) for 30 s; did not walk away
+NOT,chimi20200213_02_r1_HPC,2,11,33.2,no,no,missed (brief),short walk to about 30 cm and back within 5 s
+NOT,chimi20200213_06_r3_HPC,230,26,20.4,no,no,correct,shifted beside the port
+NOT,chimi20200223_02_r1_HPC,0,0,109.9,no,no,correct,position error at the epoch's first visit: the rat is at the port (beam broken) while the position says 90-100 cm
+NOT,j1620210707_06_r3_HPC,21,29,22.0,no,no,correct,shifted beside the port
+NOT,j1620210707_08_r4_HPC,20,6,31.5,no,no,correct,backed up about one body length and sat facing the port for 25 s; re-pokes
+NOT,j1620210708_14_r7_HPC,4,0,88.3,no,no,correct,position lag at arrival: the rat is at the port (beam broken) while the position falls from 70 to 0 cm over 10 s
+NOT,peanut20201125_08_r4_HPC,14,3,29.1,no,no,correct,turned around with the rump in the beam (head about 28 cm); then leaves
+NOT,peanut20201125_10_r5_HPC,16,0,41.0,no,no,correct,position lag at arrival (beam broken while the position falls from 42 to 0 cm in 2 s)
+NOT,peanut20201202_10_r5_HPC,124,20,20.8,no,no,correct,shifted beside the port
+NOT,senor20201027_02_r1_HPC,108,4,40.5,no,no,correct,the departure itself: walking away while the final poke-out is recorded (rump or tail)
+NOT,senor20201102_10_r5_HPC,94,1,31.2,no,no,correct,moves around the port then departs
+NOT,senor20201105_04_r2_HPC,86,6,19.3,no,no,correct,sits beside the port (head 16-19 cm) for 70 s; the long-visit study's named 'excursion' is this sit
+NOT,wilbur20210326_03_r1_HPC,56,5,37.2,no,no,missed (brief),short walk to about 35 cm and back within 5 s
+NOT,wilbur20210328_14_r7_HPC,54,11,25.6,no,no,correct,shifts at the port then departs
+NOT,wilbur20210331_12_r6_HPC,147,0,22.9,no,no,correct,turned around with the rump in the beam (head about 20 cm)
