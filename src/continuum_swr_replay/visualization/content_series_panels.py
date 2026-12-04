@@ -1394,21 +1394,60 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 RECENCY_AXIS = (50.0, 10.0)
 
 
-def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4g: the observed share on a visited other well arm, per arm, by
+def draw_recency(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_AXIS
+) -> None:
+    """S5n's first cell (Figure 4g until the lead made 4g the model's curve,
+    2026-12-04): the observed share on a visited other well arm, per arm, by
     the trials since its last visit, both kinds overlaid, on a linear axis
-    (:data:`RECENCY_AXIS`), and the model's fitted share in the same cells,
-    thin in a darker shade of each kind (the lead, 2026-12-03),
+    (``axis``: its end and tick step), and the model's fitted share in the
+    same cells, thin in a darker shade of each kind (the lead, 2026-12-03),
     when the run has it."""
     fitted = all(name in tables for name in FITTED_RECENCY_TABLES)
     for kind in KINDS:
         draw_recency_shares(ax, tables, kind)
         if fitted:
             draw_fitted_recency_shares(ax, tables, kind, model_shade(KINDS[kind]))
-    linear_axis(ax, *RECENCY_AXIS, "Trials since the\narm's last visit")
+    linear_axis(ax, *axis, "Trials since the\narm's last visit")
     observed_axis([ax], HEADROOM)
     ax.set_ylabel("Share of content\non the arm")
-    set_title(ax, "Another well arm")
+    set_title(ax, "Another well arm,\nthe data")
+
+
+#: The model's recency curve (``content_series_statistics.recency_curves``:
+#: the term ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``, on
+#: the other leaf arms visited before, decision C11), summing to zero over
+#: the unit's visited other-leaf rows: its odds are against their mean.
+RECENCY_CURVES = "recency_curves"
+#: Its y label and title in Figure 4g.
+RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
+RECENCY_MODEL_TITLE = "Another well's arm,\nby trials since visit"
+#: Figure 4g's axes (the lead, 2026-12-04: "only show it out to 20 trials,
+#: it's hard to see the effect"): the trials' end and tick step, and the odds
+#: axis' limits and ticks. The mean curves rise from about 0.5 to about 1.2
+#: within the first 20 trials (draft 5) and are flat after.
+RECENCY_MODEL_AXIS = (20.0, 5.0)
+RECENCY_MODEL_ODDS = (0.4, 2.5, [0.5, 1, 2])
+
+
+def draw_recency_model(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_MODEL_AXIS
+) -> None:
+    """Figure 4g (S5n's first cell until 2026-12-04): the model's recency
+    curve (:data:`RECENCY_CURVES`, ``joint``, animal fits) by the trials
+    since the arm's last visit, on the other well arms visited before, both
+    kinds overlaid, each animal thin, the mean and its simultaneous band
+    (``draw_both_kinds``), on a linear axis (``axis``, 0 to 20 trials) and a
+    log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean curves lie within
+    0.5 to 1.3 in draft 5); the odds are against the curve's mean over the
+    unit's visited other-leaf rows, where it sums to zero (the stored grid
+    runs from 2 to 200 trials)."""
+    # the x axis first: the lines drawn after keep it, and a mean that
+    # leaves the odds axis is marked within it
+    linear_axis(ax, *axis, "Trials since the\narm's last visit")
+    draw_both_kinds(ax, tables, RECENCY_CURVES, "point")
+    ratio_axis(ax, *RECENCY_MODEL_ODDS, RECENCY_MODEL_LABEL)
+    set_title(ax, RECENCY_MODEL_TITLE)
 
 
 #: Figure 4f's cells' titles, each the contrast in plain words (the lead,
