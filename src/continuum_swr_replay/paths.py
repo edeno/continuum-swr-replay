@@ -276,7 +276,7 @@ arm, among them). Its ``rates`` stage made the tables the figures read beside
 the fits (the observed shares, the shares by the second, the previous arm's
 ratio, the successive overlap), so no folder of side tables is needed. Its
 one held-out stage, ``heldout/folds5_block5_reml_models41d0fcb1``, is found by
-rule (``rate_series_panels.only_heldout_dir``); it holds the animal fits'
+rule (``series_comparison.only_heldout_dir``); it holds the animal fits'
 folds only (50 of 100 pieces, the day fits not run), and its summary is
 written. A draft run: its values are reported pending."""
 

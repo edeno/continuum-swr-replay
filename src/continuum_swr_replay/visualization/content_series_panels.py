@@ -659,8 +659,8 @@ HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 
 
 def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """The run's held-out gains and their summary (``rate_series_panels.only_heldout_dir``), as
-    stored; a partial stage is read, and its figures say so."""
+    """The run's held-out gains and their summary
+    (``series_comparison.only_heldout_dir``), as stored; a partial stage is read, and its figures say so."""
     folder = only_heldout_dir(run_dir) / "summary"
     return {
         HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),

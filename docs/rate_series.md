@@ -1117,7 +1117,8 @@ on this visit is given as `rew_at_event_times` (D51). A curve is read at a few d
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
 those of the simultaneous band. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
 (`rate_series_comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
-`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary. Two numbers the text will need are
+`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 3h and Figure 5e
+draw the terms their text tests (`FIGURE3_HELDOUT_TERMS`, `FIGURE5_HELDOUT_TERMS`). Two numbers the text will need are
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
 written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the
 stored one predates that comparison; `rate_heldout_terms_not_stored` names it).
