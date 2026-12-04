@@ -48,7 +48,8 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             (``rew_at_event_times``, the model with every term, animal fits:
             the rows of the reported ``rate_reward_at_events_joint_animal_*``
             values), a dot per animal and the mean with its 95 % interval, for
-            No SWR, SWR and SWR over No SWR, as a rate ratio on a log axis.
+            No SWR, SWR and their ratio, SWR over No SWR (labeled "Ratio"), as
+            a rate ratio on a log axis.
         h — prediction of held-out visits, beside g (the two model summaries
             in one row, the data's e and f in the row above): the
             gain of the terms e to g test (the lead, 2026-12-04), in the order
