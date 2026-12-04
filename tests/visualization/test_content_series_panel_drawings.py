@@ -84,7 +84,7 @@ def generate_gallery(tables):
     P.draw_classes(axes, tables)
     P.draw_reward_shares(axes, tables)
     P.draw_roles(axes, tables)
-    P.draw_leaving_level(axes["leaving_level"], tables)
+    P.draw_leaving_curve(axes["leaving_curve"], tables)
     P.draw_reward_model(axes, tables)
     P.draw_recency(axes["recency"], tables)
     P.draw_heldout_entries(axes["heldout"], tables)
@@ -127,44 +127,52 @@ def drawn(tables):
     plt.close(fig)
 
 
-def test_d_is_one_row_of_the_models_summaries(drawn, tables):
-    """d: the two role levels (close, one odds axis labeled once), the
-    leaving contrast and the reward effect at the events' times, each on the
-    curves' odds axis with its own label (the curves by the clocks are the
-    supplement's, S5k to m)."""
+def test_f_is_one_row_of_the_models_summaries(drawn, tables):
+    """Figure 4f: the two role levels, the current arm's curve by the time
+    until leaving and the reward effect at the events' times, on one odds
+    axis (0.25 to 16, the leaving curve's) labeled once, each title the
+    contrast in plain words; the coefficient cells' third group "Ratio" (SWR
+    over No SWR)."""
+    from tests.support._rate_series_summaries import assert_curve
+
     assert figure.LAYOUT[3] == (
         "role_current",
         "role_previous",
-        "leaving_level",
+        "leaving_curve",
         "reward_level",
     )
     assert figure.JOINED[3] == figure.LAYOUT[3] and figure.LAYOUT[3][:2] in figure.CLOSE
+    cells = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[3]]
+    for ax in cells:
+        assert ax.get_ylim() == figure.SUMMARY_ODDS[:2] == (0.25, 16)
     for name, estimand in (
         ("role_current", "role_current"),
         ("role_previous", "role_previous"),
-        ("leaving_level", "leaving_quarter_s_vs_2_s"),
         ("reward_level", "rew_at_event_times"),
     ):
         ax = figure.panel_axes(drawn, name)
-        assert ax.get_ylim() == figure.CURVE_ODDS[:2]
         assert_values(ax, tables, estimand, "per_raw_unit", "joint")
-    # one y axis for the four cells, labeled at the first: the quantity and
-    # its direction; each cell's title the contrast in plain words
-    cells = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[3]]
-    assert (
-        cells[0].get_ylabel()
-        == figure.SUMMARY_ODDS_LABEL
-        == ("Odds ratio of content\n(above 1: represented more)")
-    )
+        assert [t.get_text() for t in ax.get_xticklabels()][-1] == "Ratio"
+    # the curve: the current arm's leaving clock, each kind, as S5l draws it
+    curve = figure.panel_axes(drawn, "leaving_curve")
+    for kind in ("No SWR", "SWR"):
+        assert_curve(
+            curve, tables, figure.CURRENT_ARM_CURVES, "point", kind,
+            **{figure.CLOCK: figure.MODEL_CLOCKS["leaving"]},
+        )  # fmt: skip
+    assert curve.get_xlim() == (3, 0)
+    assert curve.get_xlabel() == figure.CLOCK_LABELS["leaving"]
+    assert cells[0].get_ylabel() == figure.SUMMARY_ODDS_LABEL == "Odds ratio of content"
     for ax in cells[1:]:
         assert ax.get_ylabel() == ""
         assert not ax.yaxis.get_tick_params()["labelleft"]
     assert [ax.get_title() for ax in cells] == [
         "Current well's arm\nvs another well's arm",
         "Previous well's arm\nvs another well's arm",
-        "Current well's arm:\nat leaving vs 2 s before",
+        "Current well's arm,\nby time until leaving",
         "Current well's arm:\nreward vs no reward",
     ]
+    assert not hasattr(figure, "draw_leaving_level")
     names = {c for row in figure.LAYOUT for c in row}
     for moved in ("current_curve", "current_difference", "reward_curve"):
         assert moved not in names

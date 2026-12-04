@@ -68,22 +68,25 @@ the wells are their end points.
             each new level; the first second after arrival shaded ("few
             events", named once); each group's title in the class's color of
             d; one y axis from 0 to at least 0.75.
-        f — the model's summaries in one row (``joint``, animal fits), four
-            odds ratios of content on one y axis labeled once ("Odds ratio of
-            content (above 1: represented more)"), in two pairs, each cell's
-            title the contrast in plain words
-            (``content_series_panels.SUMMARY_TITLES``): the arm of the current
-            well and the arm of the previous well, each against the reference
-            arms, the other wells' arms (``role_current``, ``role_previous``);
-            the current well's arm in the last 0.25 s before leaving against
-            2 s before leaving (``leaving_quarter_s_vs_2_s``: the leaving
-            curve at the two times of
-            ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``, the level
-            canceling); the current well's arm after the reward against no
-            reward yet, at the events' times (``rew_at_event_times``,
+        f — the model's summaries in one row (``joint``, animal fits), on
+            one odds axis labeled once ("Odds ratio of content"; 0.25 to 16,
+            the leaving curve's range), each cell's title the contrast in
+            plain words (``content_series_panels.SUMMARY_TITLES``): the arm of
+            the current well and the arm of the previous well, each against
+            the reference arms, the other wells' arms (``role_current``,
+            ``role_previous``); the current well's arm against another well's
+            arm by the time until leaving, 3 s to 0, the model's curve (the
+            current role's level plus the current arm's leaving curve, with
+            no reward and the other curves at their means:
+            ``current_arm_clock_curves``, as S5l draws it), each animal thin,
+            the mean and its simultaneous band (the reported
+            ``leaving_quarter_s_vs_2_s`` is this curve at 0.25 s over 2 s
+            before leaving); the current well's arm after the reward against
+            no reward yet, at the events' times (``rew_at_event_times``,
             ``rew:cur`` and its curve, per raw unit: ``rew`` is 1 from a
             rewarded visit's pump onset on, 0 on an unrewarded visit and
-            before the pump onset); each for No SWR, SWR and SWR over No SWR
+            before the pump onset). The coefficient cells are for No SWR,
+            SWR and their ratio, SWR over No SWR
             (``rate_series_panels.draw_values``). The times and "at the
             events' times" are left to the caption.
         g — the longer history: the share of an event's content on one other
@@ -188,6 +191,7 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (
 )
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
+    CURRENT_ARM_CURVES,
     FIGURE4_HELDOUT_ENTRIES,
     FITTED_RECENCY_TABLES,
     FITTED_SHARES,
@@ -197,7 +201,7 @@ from continuum_swr_replay.visualization.content_series_panels import (
     SUMMARY_CELLS,
     draw_classes,
     draw_heldout_entries,
-    draw_leaving_level,
+    draw_leaving_curve,
     draw_recency,
     draw_reward_model,
     draw_roles,
@@ -265,9 +269,15 @@ def read_event_inputs() -> dict:
     }
 
 
-TABLES = ("units", "values", values_over_animals(JOINT))
+TABLES = (
+    "units",
+    "values",
+    values_over_animals(JOINT),
+    CURRENT_ARM_CURVES,
+    over_animals(CURRENT_ARM_CURVES),
+)
 """The summary tables of the content run (``units`` for each kind's number of
-events)."""
+events; the current arm's curves for f's third cell)."""
 
 RATE_TABLES = (
     OBSERVED_SHARES,
@@ -473,7 +483,7 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
     draw_where(axes, tables)
     draw_classes(axes, tables)
     draw_roles(axes, tables)
-    draw_leaving_level(axes["leaving_level"], tables)
+    draw_leaving_curve(axes["leaving_curve"], tables)
     draw_reward_model(axes, tables)
     draw_recency(axes["recency"], tables)
     draw_heldout_entries(

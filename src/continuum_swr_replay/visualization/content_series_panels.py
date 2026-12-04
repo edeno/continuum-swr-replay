@@ -37,9 +37,6 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_statistics as css,
-)
-from continuum_swr_replay.analysis.replay_models.content import (
     plain_shares as ps,
 )
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
@@ -933,7 +930,7 @@ def draw_model_difference(
         visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, "")
     ax.tick_params(labelleft=False)
-    set_title(ax, "SWR \u00f7\nNo SWR")
+    set_title(ax, "Ratio")
 
 
 def name_time_once(first: Axes, second: Axes) -> None:
@@ -991,7 +988,7 @@ REWARD_SHARE_CELLS = tuple(
     for stem in ("current", "previous", "other")
     for kind in ("no_swr", "swr")
 )
-SUMMARY_CELLS = ("role_current", "role_previous", "leaving_level", "reward_level")
+SUMMARY_CELLS = ("role_current", "role_previous", "leaving_curve", "reward_level")
 
 
 def pairs(cells: tuple) -> tuple:
@@ -1396,14 +1393,14 @@ def draw_reward_model(
     current well at the events' times (``rew_at_event_times``: ``rew:cur``
     and its curve, the odds of content on the current arm against another
     well arm, rewarded over unrewarded), a dot per animal, on the curves'
-    odds axis (``content_series_panels.CURVE_ODDS``), the row's one y axis
+    odds axis (:data:`SUMMARY_ODDS`), the row's one y axis
     (labeled at its first cell, :data:`SUMMARY_ODDS_LABEL`), the contrast in
     its title (:data:`SUMMARY_TITLES`; the curve by the time since arrival is
     the supplement's, S5m)."""
     ax = axes["reward_level"]
     draw_values(ax, tables, REWARD_AT_EVENT_TIMES, "per_raw_unit", JOINT)
     two_line_groups(ax)
-    ratio_axis(ax, *CURVE_ODDS, "")
+    ratio_axis(ax, *SUMMARY_ODDS, "")
     ax.tick_params(labelleft=False)  # the row's one y axis, labeled at cell 1
     set_title(ax, SUMMARY_TITLES["reward_level"])
 
@@ -1417,7 +1414,7 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         ax = axes[name]
         draw_values(ax, tables, name, "per_raw_unit", JOINT)
         two_line_groups(ax)
-        ratio_axis(ax, *CURVE_ODDS, "")
+        ratio_axis(ax, *SUMMARY_ODDS, "")
         set_title(ax, SUMMARY_TITLES[name])
     axes["role_current"].set_ylabel(SUMMARY_ODDS_LABEL)
     axes["role_previous"].tick_params(labelleft=False)  # one y axis, labeled once
@@ -1451,35 +1448,43 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 #: within the page's height; the times and "at the events' times" are the
 #: caption's): the
 #: current and the previous well's arm against the reference arms (the other
-#: wells' arms, ``content_series.REFERENCE_ROLE``); the current arm's
-#: leaving curve 0.25 s before leaving against 2 s before
-#: (``content_series_statistics.LEAVING_CONTRAST_TIMES_S``); the current arm
+#: wells' arms, ``content_series.REFERENCE_ROLE``); the current arm
+#: against another well's arm over the time until leaving (the model's
+#: curve, :func:`draw_leaving_curve`); the current arm
 #: after the reward (``rew``: from a rewarded visit's pump onset on) against
 #: no reward yet (an omission, or a rewarded visit before its pump onset).
 SUMMARY_TITLES = {
     "role_current": "Current well's arm\nvs another well's arm",
     "role_previous": "Previous well's arm\nvs another well's arm",
-    "leaving_level": "Current well's arm:\nat leaving vs 2 s before",
+    "leaving_curve": "Current well's arm,\nby time until leaving",
     "reward_level": "Current well's arm:\nreward vs no reward",
 }
 #: Figure 4f's one y label, at its first cell: the four cells are odds
-#: ratios on one axis (:data:`CURVE_ODDS`).
-SUMMARY_ODDS_LABEL = "Odds ratio of content\n(above 1: represented more)"
+#: ratios of content on one axis (:data:`SUMMARY_ODDS`).
+SUMMARY_ODDS_LABEL = "Odds ratio of content"
+#: Figure 4f's one odds axis (limits and ticks): the leaving curve's
+#: (:data:`LEAVING_ODDS`: the odds reach about 11 and 15 at the poke-out),
+#: which holds the levels of the other cells too.
+SUMMARY_ODDS = LEAVING_ODDS
 
 
-def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4f's third cell, in the form of its role levels: the current arm's odds
-    against another well arm in the last 0.25 s before leaving over the same
-    odds 2 s before (``leaving_quarter_s_vs_2_s``, the model with every
-    term, animal fits), No SWR, SWR and SWR over No SWR, a dot per animal
-    and the mean with its interval, on the roles' odds axis (the lead, 2026-12-03:
-    "add the panel"); the row's one y axis (labeled at its first cell), the
-    contrast in its title (:data:`SUMMARY_TITLES`)."""
-    draw_values(ax, tables, css.LEAVING_CONTRAST, "per_raw_unit", JOINT)
-    two_line_groups(ax)
-    ratio_axis(ax, *CURVE_ODDS, "")
+def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Figure 4f's third cell: the model's odds of content on the arm of the
+    current well against another well arm by the time until leaving, 3 s to
+    0 (:func:`draw_current_curve` on the leaving clock, as S5l draws it: the
+    current role's level plus the current arm's leaving curve,
+    ``content_series_statistics.current_arm_clock_curves``, with no reward
+    and the other curves at their means over the unit's current-arm rows),
+    both kinds overlaid, each animal thin, the mean and its simultaneous
+    band, on the row's one odds axis (:data:`SUMMARY_ODDS`, the same odds
+    ratio as the first cell's level), its x label as the "Until leaving"
+    cells of Figure 4d and e. The reported ``leaving_quarter_s_vs_2_s`` is
+    this curve at 0.25 s over its value at 2 s."""
+    draw_current_curve(ax, tables, "leaving", SUMMARY_ODDS)
+    ax.set_ylabel("")
     ax.tick_params(labelleft=False)  # the row's one y axis, labeled at cell 1
-    set_title(ax, SUMMARY_TITLES["leaving_level"])
+    ax.set_xlabel(CLOCK_LABELS["leaving"])
+    set_title(ax, SUMMARY_TITLES["leaving_curve"])
 
 
 #: S5p's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): declared once,
