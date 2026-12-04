@@ -100,7 +100,7 @@ def test_panel_e_draws_successive_events_against_chance(drawn, tables):
             artist(ax, f"{kind}|mean").get_ydata(), rows["difference"]
         )
     assert ax.get_xlim() == (0, 2)
-    assert ax.get_ylabel() == "Content overlap with the\nprevious event, less chance"
+    assert ax.get_ylabel() == "Overlap with the\nprevious event,\nless chance"
     for name in ("previous_same", "previous_other"):
         figure.panel_axes(drawn, name)  # both model cells stay in Figure 5
 
@@ -143,21 +143,24 @@ def test_d_is_one_row_of_the_models_summaries(drawn, tables):
 def test_the_class_titles_are_the_same_in_b_c_and_d(drawn):
     """b's group titles, c's pair titles and d's role titles name the classes
     in the same words (:data:`SHARE_CLASSES`; b's on one line, the other
-    patches' with its number of arms); a bar in the class's color over each
-    of b's groups."""
+    patches'); each group's title of b and c in the class's color."""
     names = {k: v.replace("\n", " ") for k, v in figure.SHARE_CLASSES.items()}
     texts = {t.get_text().replace("\n", " ") for ax in drawn.axes for t in ax.texts}
     assert set(names.values()) <= texts
     for klass, stem, title in figure.B_GROUPS:
         assert title.startswith(names[klass])
         assert title in texts
-        ax = figure.panel_axes(drawn, f"class_{stem}_arrival")
-        (bar,) = [a for a in ax.patches if a.get_gid() == f"{stem}|class bar"]
-        assert (
-            matplotlib.colors.to_hex(bar.get_facecolor())
-            == (figure.ARM_CLASS_COLORS[klass])
-        )
-    assert "(3 or 4 arms)" in figure.B_GROUPS[2][2]
+        for cell, gid in (
+            (f"class_{stem}_arrival", f"{stem}|group title"),
+            (f"share_no_swr_{stem}", f"{stem}|pair title"),
+        ):
+            (text,) = [
+                t for t in figure.panel_axes(drawn, cell).texts if t.get_gid() == gid
+            ]
+            assert (
+                matplotlib.colors.to_hex(text.get_color())
+                == figure.ARM_CLASS_COLORS[klass]
+            )
     for name, klass in (("role_current", "current"), ("role_previous", "previous")):
         title = figure.panel_axes(drawn, name).get_title()
         assert title.replace("\n", " ") == names[klass]
@@ -276,7 +279,8 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
 def test_b_and_c_draw_each_classs_even_share(drawn):
     """b's and c's cells: the dashed even share of the class, its mean
     number of arms over nine (four arms for the other patches' wells in the
-    made-up tables: 4/9); "even" named in each of b's arrival cells only;
+    made-up tables: 4/9); "even" named in b's arrival cells where its level
+    is new (the first group and the other patches' arms);
     one y axis for b from 0 to at least 0.75, labeled once."""
     level = {"current": 1 / 9, "previous": 1 / 9, "other": 4 / 9}
     named = []
@@ -291,7 +295,7 @@ def test_b_and_c_draw_each_classs_even_share(drawn):
             named += [ax for t in ax.texts if t.get_gid() == "even share|label"]
     assert named == [
         figure.panel_axes(drawn, f"class_{stem}_arrival")
-        for _, stem, _ in figure.B_GROUPS
+        for stem in ("current", "other")
     ]
     b = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[1]]
     assert {ax.get_ylim() for ax in b} == {b[0].get_ylim()}

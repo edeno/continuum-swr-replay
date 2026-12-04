@@ -60,9 +60,9 @@ there: three or four arms) and their trunk arms; each in its color
         thin and dark (``fitted_shares``, the ``read`` stage's); the even
         share of the class dashed, its mean number of arms over nine
         (``plain_shares.mean_class_arms``: 1/9 for one arm, about 0.43 for
-        the other patches' arms), named "even"; the first second after
-        arrival shaded ("few events", named once); a short bar in the
-        class's a color above each group's title; one y axis from 0 to at
+        the other patches' arms), named "even" at each new level; the first second after
+        arrival shaded ("few events", named once); each group's title in the
+        class's a color; one y axis from 0 to at
         least 0.75 (an animal's line above it marked where it leaves).
     c — reward, the data: for each class of b a pair of cells (No SWR, SWR),
         the share of content on the class (as b, its even share dashed) by
@@ -505,9 +505,8 @@ FEW_EVENTS_S = 1.0
 FEW_EVENTS_COLOR = "#e8e8e8"
 #: Each clock's x label in a and b's narrow cells (on two lines).
 CLOCK_LABELS = {"arrival": "Since\narrival (s)", "leaving": "Until\nleaving (s)"}
-#: How far (pt) above its cells' tops a group title of a and b sits, and the
-#: class's bar above b's titles.
-GROUP_TITLE_PT, BAR_PT, BAR_IN, BAR_HEIGHT_PT = 3.0, 11.5, 0.7, 2.5
+#: How far (pt) above its cells' tops a group title of a and b sits.
+GROUP_TITLE_PT = 3.0
 
 
 def even_class_share(tables: Mapping[str, pd.DataFrame], klass: str) -> float:
@@ -603,26 +602,8 @@ def draw_where(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 B_GROUPS = (
     ("current", "current", "Arm of the current well"),
     ("previous", "previous", "Arm of the previous well"),
-    ("leaf_other_patches", "other", "Arms of wells in the other patches (3 or 4 arms)"),
+    ("leaf_other_patches", "other", "Arms of wells in the other patches"),
 )
-
-
-def draw_class_bar(cells: Sequence[Axes], color: str, gid: str) -> None:
-    """A short bar (:data:`BAR_IN` long, :data:`BAR_HEIGHT_PT` high) in the
-    class's ``color`` centered over ``cells``, above their group title: it
-    links the class to a's band."""
-    fig = cells[0].figure
-    left, right = cells[0].get_position(), cells[-1].get_position()
-    width = BAR_IN / fig.get_figwidth()
-    above = mtransforms.ScaledTranslation(0, BAR_PT / 72, fig.dpi_scale_trans)
-    cells[0].add_patch(
-        plt.Rectangle(
-            ((left.x0 + right.x1 - width) / 2, left.y1), width,
-            BAR_HEIGHT_PT / 72 / fig.get_figheight(),
-            transform=fig.transFigure + above, color=color, lw=0, clip_on=False,
-            gid=gid,
-        )
-    )  # fmt: skip
 
 
 def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -633,14 +614,18 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     animal and the mean over the animals thick, both kinds overlaid in their
     colors, the model's fitted share thin and dark; merged first cells drawn
     flat; the even share of the class dashed (:func:`even_class_share`),
-    named "even"; the first second after arrival shaded, "few events" named
-    once; the class's bar in its a color over its title; one y axis from 0
+    named "even" where its level is new (the first group, and the other
+    patches' arms); the first second after arrival shaded, "few events" named
+    once; the group's title in the class's a color; one y axis from 0
     to at least :data:`B_TOP`, labeled once."""
     fitted = has_fitted(tables)
     every = []
+    named = set()
     for g, (klass, stem, title) in enumerate(B_GROUPS):
         cells = [axes[f"class_{stem}_{clock}"] for clock in CLOCKS]
         even = even_class_share(tables, klass)
+        new_level = round(even, 6) not in named
+        named.add(round(even, 6))
         for ax, clock in zip(cells, CLOCKS, strict=True):
             for kind in KINDS:
                 draw_observed_shares(
@@ -652,11 +637,13 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
                         ax, tables, kind, clock, [(klass, "all")], table=FITTED_SHARES,
                         value=SHARE, color=MODEL_COLOR, styles={"all": "-"}, flat=True,
                     )  # fmt: skip
-            draw_even_share(ax, label=clock == "arrival", level=even)
+            draw_even_share(ax, label=new_level and clock == "arrival", level=even)
             clock_cell(ax, clock, joined_left=clock == "leaving")
         shade_few_events(cells[0], note=g == 0)
-        pair_title(cells, title, f"{stem}|group title", GROUP_TITLE_PT, False)
-        draw_class_bar(cells, ARM_CLASS_COLORS[klass], f"{stem}|class bar")
+        pair_title(
+            cells, title, f"{stem}|group title", GROUP_TITLE_PT, False,
+            color=ARM_CLASS_COLORS[klass],
+        )  # fmt: skip
         if g:
             cells[0].tick_params(labelleft=False)
         every += cells
@@ -726,6 +713,7 @@ def draw_reward_shares(
             pair, tables, klass, title, stem, table=BY_SECOND, value=SHARE,
             styles=tuple(REWARD_STYLES), axis=(REWARD_AXIS[0], 4.0),
             cell_title="{kind}", even=even_class_share(tables, klass), flat=True,
+            title_color=ARM_CLASS_COLORS[klass],
         )  # fmt: skip
         if fitted:
             for ax, kind in zip(pair, KINDS, strict=True):
@@ -872,7 +860,7 @@ def draw_previous_event(
         two_line_groups(ax)
         ratio_axis(
             ax, 0.4, 2.5, [0.5, 1, 2],
-            "Odds ratio, arm of the\nprevious event",
+            "Odds ratio,\narm of the\nprevious event",
         )  # fmt: skip
         set_title(ax, title)
     axes["previous_other"].set_ylabel("")
@@ -895,7 +883,7 @@ def draw_successive(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_kinds_over_cells(ax, animals, summary, "difference", "difference", SUCCESSIVE)
     ax.axhline(0, color=REFERENCE_COLOR, ls="--", lw=0.6)
     linear_axis(ax, *SUCCESSIVE_AXIS, "Time from the previous\nevent's end (s)")
-    ax.set_ylabel("Content overlap with the\nprevious event, less chance")
+    ax.set_ylabel("Overlap with the\nprevious event,\nless chance")
     set_title(ax, "Successive events\nof a kind")
 
 

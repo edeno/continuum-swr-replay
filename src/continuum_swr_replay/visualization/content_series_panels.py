@@ -756,6 +756,7 @@ def draw_reward_pair(
     cell_title: str = "{kind} events",
     even: float = EVEN_SHARE,
     flat: bool = False,
+    title_color: str | None = None,
 ) -> None:
     """One class's pair of cells (No SWR, SWR) of the observed shares by
     reward state (Figure 5's reward data; the supplement draws one pair the
@@ -765,7 +766,7 @@ def draw_reward_pair(
     to ``axis`` (end, tick step), the kind as the cell's title
     (``cell_title``, formatted with the kind) and the
     class's ``title`` in bold over the pair (:func:`pair_title`, ``gid``
-    ``"<stem>|pair title"``). The even share dashed at ``even``; ``flat`` as
+    ``"<stem>|pair title"``, in ``title_color`` when given). The even share dashed at ``even``; ``flat`` as
     :func:`draw_observed_shares`'. The y axis is the caller's
     (``rate_series_panels.observed_axis``)."""
     for ax, kind in zip(pair, KINDS, strict=True):
@@ -777,7 +778,7 @@ def draw_reward_pair(
         linear_axis(ax, *axis, "Time since arrival (s)")
         set_title(ax, cell_title.format(kind=kind))
     pair[1].set_xlabel("")
-    pair_title(pair, title, f"{stem}|pair title", PAIR_TITLE_PT)
+    pair_title(pair, title, f"{stem}|pair title", PAIR_TITLE_PT, color=title_color)
 
 
 def pair_title(
@@ -786,10 +787,12 @@ def pair_title(
     gid: str,
     above_pt: float,
     bold: bool = True,
+    color: str | None = None,
 ) -> None:
     """A title centered over ``cells`` (side by side), ``above_pt`` above
     their tops (above their own titles), on the first cell so that the title
-    is part of the panel (the letter sits above it)."""
+    is part of the panel (the letter sits above it); in ``color`` when one is
+    given (a class's color of ``palettes.ARM_CLASS_COLORS``)."""
     fig = cells[0].figure
     left, right = cells[0].get_position(), cells[-1].get_position()
     above = mtransforms.ScaledTranslation(0, above_pt / 72, fig.dpi_scale_trans)
@@ -797,7 +800,7 @@ def pair_title(
         (left.x0 + right.x1) / 2, left.y1, title,
         transform=fig.transFigure + above, ha="center", va="bottom",
         fontsize=SMALL_SIZE, fontweight="bold" if bold else "normal", gid=gid,
-        clip_on=False,
+        clip_on=False, **({} if color is None else {"color": color}),
     )  # fmt: skip
 
 
