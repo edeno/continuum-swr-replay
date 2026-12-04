@@ -196,26 +196,31 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 - Where the theta-phase modulation is read (M7).
 - Ripple power, event strength and MUA rate as weights; the next patch switch; value and uncertainty of the
   represented arm; the place in a burst: after the content model is settled (M5, M7).
-- The long-stay treatment: the lead's decision for the rate and content models applies here.
-  Diagnostic studies of 2026-12-04 for that decision (each on its own branch, nothing merged, no code or table
-  changed; numbers are diagnostics): the mechanism of the poor held-out scores (`mpfc-cv-outliers`,
-  `.claude/research/2026-12-04-mpfc-cv-outliers/`: the own history's summed term above its training range, in
-  the long sit and in single bursts; the arrival curve between the training rows' last time and its 20 s
-  clamp); beam breaks by a turned-around rat (`turned-around-pokes`: 221 bouts, 96 visit ends, 881 s);
-  visits where the animal walks away and returns (`visit-excursions`: 18 excursions beyond 50 cm, 380 s
-  away; recommended treatment: the visit stays whole and the time away is not in-visit time); times of poor
-  position tracking (`tracking-quality`: 327 s, 0.11 % of analyzed time, an excess of No SWR events inside
-  it). The cap on time since arrival (60 s recommended, 20 s the alternative), these three corrections and
-  their order in the visit reader wait for the lead.
+- The long-stay treatment, the turned-around beam breaks, the time away from the well and the mask for poor
+  position tracking: parked by the lead (2026-12-04 11:21 PST: "lets make this a future thing to do on a
+  branch and focus on the mPFC analysis and getting it merged along with the other session"). The proposed
+  rules, their evidence and the open decisions are one plan on branch `visit-and-tracking-rules`
+  (`.claude/docs/plans/visit-and-tracking-rules/PLAN.md`), for the planned rebuild. This series is merged
+  with the present visit definition, as the rate and content series are.
 - The held-out summary of the real draft (`draft2cv`, 55 folds, all stored 2026-12-04 03:13 PST, 181
-  worker-hours; a draft, no reported value): the gain in nats per held-out spike is a mean, and two
-  unit-folds set it. j16 2021-07-06, epoch `12_r6`, fold 4 (the fold that holds the 1,032-s visit), unit 23:
-  B6 scores -843,835 against B5's -23,585 on 3,595 spikes. senor 2020-11-01, epoch `12_r6`, fold 4, unit
-  147: -24,100 against -170 on 17 spikes. With both in, "B6 against B5" is -0.14 nats per spike (interval
-  -0.83 to 0.54) while 98 % of the units gain; without them it is +0.15 (recomputed by hand from `scores`;
-  the same hand computation gives the stored estimates when nothing is left out). Open for the lead: how the
-  gain is summarized (a mean that one unit-fold can set, or the median over units and the share of units
-  that gain), and what makes the own-history term's prediction fail for those two units (not looked at yet).
+  worker-hours; a draft, no reported value). The gain is summarized as in Figures 4 and 5 (the lead,
+  2026-12-04: "For the held out gain, can we use what we've been doing for the other figures?"): a day's
+  gain is its units' summed nats over their summed held-out spikes, an animal is the mean of its days, the
+  summary is the mean over animals with the project's interval, and the share of units that gain is kept
+  beside it. What the draft shows (diagnostic): the three comparisons with the model of LFP SWRs only
+  (Q-event, Q-control and Q-kinds, each against Q-lfp) are positive in 5 of 5 animals; Q-kinds against
+  Q-event is not (2 of 5).
+- Why some held-out scores are very poor (branch `mpfc-cv-outliers`,
+  `.claude/research/2026-12-04-mpfc-cv-outliers/`; refits reproduce the stored scores; no defect). The own
+  history is a sum of a curve over the unit's spikes in the window, so a held-out window with more spikes
+  than any training window is outside what the fit saw: j16 2021-07-06 unit 23 in the fold that holds the
+  1,032-s visit (training at most 5 spikes in a window, held-out 13), and single bursts in four other units.
+  Second, the arrival curve between a fold's last training time and its 20 s clamp (peanut 2020-11-28 fold
+  1). 36 of 91,906 unit-folds hold all of the loss. With the held-out rows after 60 s left out of the j16
+  fold's score, every question comparison there is within about 50 nats of zero. The weak prior does not
+  bound a prediction; it only gives the fit a finite maximum. Open for the lead, for the next run: keep the
+  own-history term as it is (recommended for now) or a bounded form; hold the arrival curve flat beyond a
+  fold's last training time (recommended).
 
 ## Rules that came from the other families and hold here
 

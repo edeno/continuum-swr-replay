@@ -110,7 +110,8 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   `mpfc_series.centered_weights`, read by the design, the simulation and the folds' training constants.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
   in the 75 bins of the epoch's time axis before the row (bins `t - 75` to `t - 1`, 2 to 150 ms back),
-  whatever those bins are: rows of the same piece, rows of another piece, or lead-in bins that are not rows.
+  whatever those bins are (75 at a bin of exactly 2 ms; the count is the whole bins within 150 ms, and a
+  real recording's bin is 2.00009 ms, so the real fits read 74 bins, 2 to 148 ms back): rows of the same piece, rows of another piece, or lead-in bins that are not rows.
   It never reaches before the epoch's first bin (the history is shorter there) and never reads another epoch
   (the project lead's decision M22, 2026-12-03; the convention of the nemos package: the history is made on
   the continuous counts, then the rows are selected). Until M22 it read only the earlier rows of the row's
@@ -806,7 +807,7 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
 | d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
 | e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
-| g | the held-out summary of the cross-validation run, a placeholder while it does not exist |
+| g | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event, the content on the current arm and reward on this visit (each against Q-kinds); a dot per animal and the mean over the animals with its interval (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
 
 Panel a's six example units (`example_cells.strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
 eligible with a kept `Q-kinds` fit, a mean rate of at least 2 Hz over the rows of its fit and at least 200
