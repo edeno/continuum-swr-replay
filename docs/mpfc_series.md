@@ -578,8 +578,9 @@ reference; in short:
   add up to the totals (rows and spikes exactly, seconds and log likelihood to rounding; tested). From them
   `heldout_gains` gives each region's gain in nats, per held-out spike in the region
   (`gain_per_spike_event_window`, `gain_per_spike_outside_event_window`) and per second; `day_gains` the day's
-  pooled gain there (the summed gain in nats of the units with a value in the region over their summed held-out
-  spikes there), the share of those units above zero and their number, beside the day's value;
+  pooled gain there (the summed gain in nats there of the units with a gain, a unit with no held-out spike in
+  the region among them, over their summed held-out spikes there; so the two regions' nats add up to the day's,
+  tested), their number, and the share above zero of the units with a value per spike there, beside the day's value;
   `gain_summary` their summary over days and animals (`gain_per_spike_event_window_estimate`, `_low`, `_high`,
   `_n_animals_positive`, `_n_units`, and outside). The present columns keep their names and values. What the
   window is: fixed by the kernels' reach, not chosen after looking at the gains; defined from the event times,
