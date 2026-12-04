@@ -569,6 +569,28 @@ def test_a_cell_with_a_gain_in_a_region_but_no_spike_there_counts_in_its_nats():
     ] * day["n_events" + b] == pytest.approx(total)
 
 
+def test_a_cell_with_a_gain_but_no_held_out_spike_counts_in_the_days_pooled_value():
+    """Under every scale the day pools the nats of every cell with a gain:
+    a cell with -5.2 nats and no held-out spike is in the sum per spike,
+    (1.5 - 5.2) / 60, as it is in nats; the share and the cells with a value
+    stay per cell, and the cell is counted as in the sum without a value."""
+    gains = _two_cells_one_silent_in_the_window()
+    gains.loc[1, ["n_events", "gain_per_spike"]] = [0.0, np.nan]
+    gains.loc[1, "n_events_outside_event_window"] = 0.0
+    nats = gains["gain_nats"].sum()
+    day = mc.day_gains(gains, "gain_per_spike").iloc[0]
+    assert day["gain_per_spike"] == pytest.approx(nats / 60.0)
+    assert day["share_positive"] == pytest.approx(1.0)
+    assert day["n_cells"] == 1 and day["n_cells_without_value"] == 1
+    assert day["n_cells_without_value_no_held_out_event"] == 1
+    assert day["n_cells_in_sum_without_value"] == 1
+    assert day["n_events"] == 60.0
+    assert mc.day_gains(gains, "gain_nats").iloc[0]["gain_nats"] == pytest.approx(nats)
+    second = mc.day_gains(gains, "gain_per_second").iloc[0]
+    assert second["gain_per_second"] == pytest.approx(nats / 200.0)
+    assert second["n_cells_in_sum_without_value"] == 0
+
+
 def test_a_region_with_no_spike_of_the_cells_with_a_gain_has_no_value():
     gains = _two_cells_one_silent_in_the_window()
     gains["n_events_event_window"] = 0.0

@@ -608,13 +608,17 @@ reference; in short:
   its own terms). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
   against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
   of a term. Each row of the tables carries its role (`ROLES`) and base.
-- **The reduction** (`day_gains`, `gain_summary`): a day's value is its pooled gain over the units with a value,
-  each unit once: in nats the sum of their gains, per held-out spike (or second) that sum over the sum of their
-  held-out spikes (or seconds), as the rate and content series' animal unit sums the gains of its session-folds
-  over its held-out events. A unit is thus weighed by its spikes, and one unit with few spikes and a large
+- **The reduction** (`day_gains`, `gain_summary`): a day's value is its pooled gain over the units with a gain
+  (a finite gain in nats and no reason of no gain), each unit once: in nats the sum of their gains, per held-out
+  spike (or second) that sum over the sum of their held-out spikes (or seconds), as the rate and content series'
+  animal unit sums the gains of its session-folds over its held-out events. The sum holds a unit with a gain in
+  nats but no held-out spike, which has no gain per spike of its own (counted in
+  `n_cells_in_sum_without_value`), so the day's value is the same sum of nats on every scale. A unit is thus
+  weighed by its spikes, and one unit with few spikes and a large
   held-out loss in one fold does not set the day's value, as it could in the plain mean over units of each
-  unit's gain per spike (the value until 2026-12-04). Beside it stand the share of those units with a positive
-  gain (each unit's own gain, a per-unit statistic) and the units without a value counted by reason; then the
+  unit's gain per spike (the value until 2026-12-04). Beside it stand the share of the units with a value of
+  their own with a positive gain (each unit's own gain, a per-unit statistic) and the units without a value of
+  their own counted by reason; then the
   shared summary at the day (each animal weighs once, its value the mean of its days' values, the project's
   interval over the animals, the number of animals with a positive mean gain) and the spread over the days of
   an animal.
