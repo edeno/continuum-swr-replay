@@ -154,9 +154,10 @@ there: three or four arms) and their trunk arms; each in its color
         event of zero (:data:`GAIN_LINEAR`; its tick labels at -0.001, 0 and
         0.001, the linear range's edges), so a gain inside that range is
         drawn to scale and one beyond it compressed; the zero line dashed.
-        The title says "partial held-out stage" when the summary is marked
-        partial (a day unit not scored); the animal units drawn are every
-        animal's.
+        The run's mark ``partial`` is not written on the panel: it is set
+        when the day units, which the panel does not draw, were not scored,
+        and an animal unit without its value is refused, not drawn
+        (``rate_series_panels.draw_term_gains``).
 
 The model's clocks on the current arm and the share by event length (the
 second draft's e and f) are the supplement's g and h.
@@ -403,7 +404,7 @@ def read_inputs(
     the fitted shares when the run has them, :data:`RATE_TABLES` from
     ``rates_dir``'s ``summaries/`` (by default the same run) and the run's
     held-out gains and their summary (``content_series_panels.read_heldout``;
-    a partial stage is drawn and named so)."""
+    a stage marked partial for its day units is read)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
     optional = [
@@ -926,7 +927,8 @@ def heldout_terms(summary: pd.DataFrame) -> tuple:
 def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel h: each entry's held-out gain, No SWR then SWR, a dot per
     animal and the mean over the animals with its interval
-    (``rate_series_panels.draw_term_gains``), in its groups."""
+    (``rate_series_panels.draw_term_gains``, which refuses an animal unit
+    without its value), in its groups."""
     gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
     gains = gains[gains["fit_by"] == BY_ANIMAL]
     summary = summary[summary["fit_by"] == BY_ANIMAL]
@@ -937,8 +939,7 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
         group_ends=HELDOUT_GROUP_ENDS,
     )  # fmt: skip
     ax.set_ylabel("Held-out gain\n(nats per event)")
-    partial = " (partial held-out stage)" if summary["partial"].any() else ""
-    set_title(ax, "Prediction of held-out events" + partial)
+    set_title(ax, "Prediction of held-out events")
 
 
 def draw_panels(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:

@@ -932,9 +932,10 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         fontsize=SMALL_SIZE, ncol=2, handletextpad=0.2, columnspacing=1.0,
         borderaxespad=0.1,
     )  # fmt: skip
-    partial = " (partial held-out stage)" if summary["partial"].any() else ""
+    # the run's mark "partial" is for its day units, which are not drawn; an
+    # animal unit without its value is refused by draw_term_gains
     ax.set_title(
-        "Prediction of held-out events, each term" + partial, fontsize=SMALL_SIZE,
+        "Prediction of held-out events, each term", fontsize=SMALL_SIZE,
         pad=3, loc="left",
     )  # fmt: skip
 

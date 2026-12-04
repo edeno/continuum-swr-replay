@@ -437,7 +437,10 @@ def test_a_rates_table_not_read_whole_is_refused(tables, tmp_path):
 
 def test_panel_h_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, tables):
     """One filled dot per animal and kind for each stored entry; the y axis
-    linear within 0.001 of zero with ticks at its edges; partial named."""
+    linear within 0.001 of zero with ticks at its edges; no "partial" in the
+    title, though the summary is marked partial (the made-up day units are
+    not scored): the panel draws the animal units, and the drawing refuses
+    one without its value."""
     import pandas as pd
 
     ax = figure.panel_axes(drawn, "heldout")
@@ -457,7 +460,8 @@ def test_panel_h_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, ta
     assert (steps[ends] > np.delete(steps, ends).max()).all()  # group gaps
     assert ax.get_yscale() == "symlog"
     assert {-figure.GAIN_LINEAR, 0, figure.GAIN_LINEAR} <= set(ax.get_yticks())
-    assert "partial" in ax.get_title()
+    assert tables[figure.HELDOUT_SUMMARY]["partial"].all()
+    assert ax.get_title() == "Prediction of held-out events"
     del pd
 
 
