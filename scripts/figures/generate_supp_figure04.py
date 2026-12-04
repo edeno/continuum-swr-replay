@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S4, the supplement to Figure 4: the other
 effects on the rate of SWR and No SWR events at the wells, from the stored
-summaries of the rate series run Figure 4 reads.
+summaries of the rate series run Figures 3 and 5 read.
 
-Drawn as Figure 4 is (``generate_figure04.py``): rate ratios on log axes, No
+Drawn as the rate panels of Figures 3 and 5 are: rate ratios on log axes, No
 SWR and SWR events overlaid, a thin line for each animal, the mean over the
 animals and its simultaneous 95 % band over the animals (simultaneous over the
 curve's points, not pointwise); for a coefficient, a dot per animal (No SWR,
@@ -83,7 +83,7 @@ The summary panels follow:
         ``joint:value-smooth``; the slope on the log evidence count,
         ``joint:evidence``), in nats per held-out event, No SWR then SWR, a
         dot per animal and the mean over the animals with its interval, on
-        Figure 4j's axis and from its held-out stage
+        panel p's axis and from its held-out stage
         (``rate_series_panels.heldout_tables``, ``draw_term_gains``); a variant the stage did not
         score (a run made before 2026-12-03) keeps its place and label with
         nothing drawn.
@@ -117,7 +117,7 @@ time this way), from the run's ``rates`` stage (``event_rasters``):
 A third page (``supp_figure04_page3``) holds the rate panels that no main
 figure draws since the lead regrouped Figures 3 to 5 by subject (2026-12-04;
 Figure 4d's model cell and 4h to j before), drawn by
-``rate_series_panels``' functions as Figure 4 drew them:
+``rate_series_panels``' functions as the main figure drew them:
 
     m — before leaving, the model: the leaving curve of each kind and,
         dashed, the drop that the event rule alone gives (the mean over the
@@ -131,7 +131,7 @@ Figure 4d's model cell and 4h to j before), drawn by
 
 The figure saves beside itself what it read
 (``supp_figure04.provenance.json``; the third page's under ``page3``). With ``--run-dir`` it is drawn from that
-run and its one held-out stage, as Figure 4 is.
+run and its one held-out stage, as Figures 3 and 5 are.
 
 Usage
 -----
@@ -280,8 +280,8 @@ SUMMARY_AXES_HEIGHT = 1.05
 
 
 def heldout_dir() -> Path:
-    """Figure 4j's held-out stage (:data:`paths.RATE_SERIES_HELDOUT`), whose
-    gains of the variants panel i draws."""
+    """The pinned held-out stage (:data:`paths.RATE_SERIES_HELDOUT`), whose
+    gains of the variants panel i draws and whose terms' gains panel p draws."""
     run, settings = paths.RATE_SERIES_HELDOUT
     return paths.rate_series_root() / run / "heldout" / settings
 
@@ -294,7 +294,7 @@ def read_inputs(
     the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
     made before 2026-12-03 has not), and panel i's gains of
     ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
-    default Figure 4j's, :func:`heldout_dir`), whose run must
+    default the pinned one, :func:`heldout_dir`), whose run must
     have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
         run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
@@ -493,7 +493,7 @@ TERM_ROTATION = 20
 def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel i: each variant's held-out gain against ``joint``
     (``SUPPLEMENT_HELDOUT_TERMS``), No SWR then SWR, a dot per animal and
-    the mean over the animals with its interval, on Figure 4j's axis; a
+    the mean over the animals with its interval, on panel p's axis; a
     variant with no gain stored is an empty entry with its label."""
     gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
     stored = set(gains["comparison"])
