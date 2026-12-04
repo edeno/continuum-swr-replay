@@ -1376,15 +1376,20 @@ KEY_BELOW_PT = 12
 def draw_reward_model(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Figure 4f's last cell: the model's reward effect on the arm of the current
-    well at the events' times, a dot per animal (``rew_at_event_times``), on
-    the curves' odds axis (``content_series_panels.CURVE_ODDS``; the curve by
-    the time since arrival is the supplement's, S5l)."""
+    """Figure 4f's last cell: the model's reward effect on the arm of the
+    current well at the events' times (``rew_at_event_times``: ``rew:cur``
+    and its curve, the odds of content on the current arm against another
+    well arm, rewarded over unrewarded), a dot per animal, on the curves'
+    odds axis (``content_series_panels.CURVE_ODDS``), sharing the leaving
+    cell's y axis and its label (:data:`CURRENT_ARM_ODDS_LABEL`), the reward
+    contrast in its title (the curve by the time since arrival is the
+    supplement's, S5m)."""
     ax = axes["reward_level"]
     draw_values(ax, tables, REWARD_AT_EVENT_TIMES, "per_raw_unit", JOINT)
     two_line_groups(ax)
-    ratio_axis(ax, *CURVE_ODDS, REWARD_ODDS_LABEL)
-    set_title(ax, "Reward, at the\nevents' times")
+    ratio_axis(ax, *CURVE_ODDS, "")
+    ax.tick_params(labelleft=False)  # the leaving cell's y axis, labeled there
+    set_title(ax, "Rewarded vs not,\nat the events' times")
 
 
 def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1433,6 +1438,10 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 LEAVING_TITLE = "Last {:g} s vs\n{:g} s before leaving".format(
     *css.LEAVING_CONTRAST_TIMES_S
 )
+#: The y label of Figure 4f's second pair (the leaving contrast and the
+#: reward effect at the events' times): both are odds ratios of content on
+#: the arm of the current well against another well arm.
+CURRENT_ARM_ODDS_LABEL = "Odds ratio,\ncurrent well's arm"
 
 
 def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1441,10 +1450,11 @@ def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     odds 2 s before (``leaving_quarter_s_vs_2_s``, the model with every
     term, animal fits), No SWR, SWR and SWR over No SWR, a dot per animal
     and the mean with its interval, on the roles' odds axis (the lead, 2026-12-03:
-    "add the panel")."""
+    "add the panel"); the y axis of the pair it makes with the reward cell
+    (:data:`CURRENT_ARM_ODDS_LABEL`)."""
     draw_values(ax, tables, css.LEAVING_CONTRAST, "per_raw_unit", JOINT)
     two_line_groups(ax)
-    ratio_axis(ax, *CURVE_ODDS, "Odds ratio")
+    ratio_axis(ax, *CURVE_ODDS, CURRENT_ARM_ODDS_LABEL)
     set_title(ax, LEAVING_TITLE)
 
 

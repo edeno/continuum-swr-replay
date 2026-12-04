@@ -147,7 +147,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     LEFT,
     OBSERVED_TABLES,
     RIGHT,
-    TOP,
     draw_rates,
     draw_reward_events,
     draw_visit_rates,
@@ -361,6 +360,9 @@ CLOCK_PAIR_GAP = 0.15
 #: The gap between f's two cells: room between the last tick label of one
 #: and the first of the next.
 KIND_PAIR_GAP = 0.18
+#: The room (in) above the upper row: the kinds' legend, titles and letters,
+#: the legend as near the panels as in Figure 4.
+TOP_ROOM = 0.44
 #: The heights (in) of the upper row's axes, of the gap between the rows
 #: (a to d's x labels, b's slanted state names, e to g's titles) and of the
 #: lower row's axes.
@@ -386,9 +388,10 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
         (RATE_ROW,), above=UPPER_HEIGHT + ROW_GAP, axes_height=LOWER_HEIGHT,
         joined=JOINED, cell_widths={0: RATE_WIDTHS},
         pair_gaps={JOINED[0]: CLOCK_PAIR_GAP, JOINED[1]: KIND_PAIR_GAP},
+        top=TOP_ROOM,
     )  # fmt: skip
     height = fig.get_figheight()
-    top = 1 - TOP / height
+    top = 1 - TOP_ROOM / height
     upper = fig.add_gridspec(
         1, 4, left=LEFT, right=RIGHT, top=top, bottom=top - UPPER_HEIGHT / height,
         width_ratios=UPPER_WIDTHS, wspace=UPPER_GAP,

@@ -57,7 +57,7 @@ CLOSE = (
     *P.pairs(P.STACK_CELLS),
     *P.pairs(P.CLASS_CELLS),
     *P.pairs(P.REWARD_SHARE_CELLS),
-    P.SUMMARY_CELLS[:2],
+    *P.pairs(P.SUMMARY_CELLS),
 )
 
 
@@ -151,12 +151,17 @@ def test_d_is_one_row_of_the_models_summaries(drawn, tables):
     roles = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[3][:2]]
     assert roles[0].get_ylabel() == figure.ODDS_LABEL and not roles[1].get_ylabel()
     assert not roles[1].yaxis.get_tick_params()["labelleft"]
-    assert figure.panel_axes(drawn, "reward_level").get_ylabel() == (
-        figure.REWARD_ODDS_LABEL
-    )
+    # cells 3 and 4, both odds of content on the arm of the current well
+    # (the leaving contrast and rew:cur at the events' times): a second pair
+    # on one y axis, labeled once, the reward contrast in the title
     leaving = figure.panel_axes(drawn, "leaving_level")
-    assert leaving.get_ylabel() == "Odds ratio"
+    reward = figure.panel_axes(drawn, "reward_level")
+    assert figure.LAYOUT[3][2:] in figure.CLOSE
+    assert leaving.get_ylabel() == figure.CURRENT_ARM_ODDS_LABEL
     assert leaving.get_title() == "Last 0.25 s vs\n2 s before leaving"
+    assert reward.get_ylabel() == ""
+    assert not reward.yaxis.get_tick_params()["labelleft"]
+    assert reward.get_title() == "Rewarded vs not,\nat the events' times"
     names = {c for row in figure.LAYOUT for c in row}
     for moved in ("current_curve", "current_difference", "reward_curve"):
         assert moved not in names

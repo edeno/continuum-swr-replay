@@ -1103,6 +1103,7 @@ def grid_figure(
     cell_widths: Mapping[int, Sequence[float]] | None = None,
     row_gaps: Mapping[int, float] | None = None,
     pair_gaps: Mapping[tuple[str, str], float] | None = None,
+    top: float = TOP,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -1134,6 +1135,9 @@ def grid_figure(
     pair_gaps : mapping of (str, str) to float, optional
         The gap between two neighboring cells, by their names (a share of a
         cell's width), in place of the row's or the joined gap.
+    top : float, optional
+        The room (in) above the rows (and ``above``): the kinds' strip,
+        titles and letters; :data:`TOP` by default.
 
     Returns
     -------
@@ -1143,7 +1147,7 @@ def grid_figure(
     """
     n_rows = len(layout)
     gaps = [(row_gaps or {}).get(r, row_gap) for r in range(n_rows - 1)]
-    height = above + TOP + n_rows * axes_height + sum(gaps) + BOTTOM
+    height = above + top + n_rows * axes_height + sum(gaps) + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     # the rows and, between them, spacer rows of each gap's height
     ratios = [axes_height]
@@ -1154,7 +1158,7 @@ def grid_figure(
         1,
         left=LEFT,
         right=RIGHT,
-        top=1 - (above + TOP) / height,
+        top=1 - (above + top) / height,
         bottom=BOTTOM / height,
         hspace=0,
         height_ratios=ratios,
@@ -1836,8 +1840,8 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     """The reward panel's two cells (:data:`RATE_PANELS`) from the stored
     observed rates, close on one y axis from 0 to just above the means
     (``rate_series_panels.observed_axis``) labeled once, the reward states
-    named in its No SWR cell's lower right (the axis is the means' range: no
-    corner of the cells is free of lines, and this one holds the fewest)."""
+    named in one row centered above the two cells' titles (the axis is the
+    means' range: no corner of the cells is free of lines)."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for panel, kind in RATE_PANELS.items():
@@ -1849,14 +1853,27 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in STATE_STYLES.values()
     ]
+    left, right = (axes[panel].get_position() for panel in RATE_PANELS)
+    fig = axes["no_swr_rates"].figure
+    above = mtransforms.ScaledTranslation(0, KEY_ABOVE_PT / 72, fig.dpi_scale_trans)
     axes["no_swr_rates"].legend(
         handles,
         [state.capitalize() for state in STATE_STYLES],
-        loc="lower right",
+        loc="lower center",
+        bbox_to_anchor=((left.x0 + right.x1) / 2, left.y1),
+        bbox_transform=fig.transFigure + above,
+        ncol=len(handles),
         frameon=False,
         fontsize=SMALL_SIZE,
         handlelength=2.0,
+        borderaxespad=0.0,
+        columnspacing=1.2,
     )
+
+
+#: How far (pt) above the reward cells' tops their states' key sits: above
+#: the cells' titles.
+KEY_ABOVE_PT = 13
 
 
 def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:

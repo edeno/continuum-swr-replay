@@ -283,14 +283,19 @@ def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(table
 
 
 def test_the_reward_states_are_named_once_off_the_data(drawn):
-    """One legend, in Figure 3f's No SWR cell (its lower right): rewarded
-    solid, unrewarded dashed."""
+    """One legend, of Figure 3f's No SWR cell, in one row above the two
+    cells' titles, off the data: rewarded solid, unrewarded dashed."""
     legends = [ax.get_legend() for ax in drawn.values() if ax.get_legend()]
     assert len(legends) == 1
     (legend,) = legends
     assert legend.axes is _ax(drawn, "no_swr_rates")
     assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
     assert [h.get_linestyle() for h in legend.legend_handles] == ["-", "--"]
+    no_swr, swr = (_ax(drawn, p) for p in RATE_PANELS)
+    no_swr.figure.draw_without_rendering()
+    box = legend.get_window_extent()
+    for ax in (no_swr, swr):
+        assert box.y0 > ax.title.get_window_extent().y1
 
 
 def test_the_clocks_and_the_history_axes_are_linear(drawn):

@@ -72,13 +72,15 @@ the wells are their end points.
             odds that content is on the arm of the current well and on the
             arm of the previous well against another well arm
             (``role_current``, ``role_previous``), the two on one odds axis;
-            the odds on the arm of the current well in the last 0.25 s before
-            leaving over the same odds 2 s before
-            (``leaving_quarter_s_vs_2_s``, its times named once in
-            ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``); the
-            reward effect on the arm of the current well at the events' times
-            (``rew_at_event_times``, per raw unit); each for No SWR, SWR and
-            SWR over No SWR (``rate_series_panels.draw_values``).
+            then a second pair on one axis of the odds of content on the arm
+            of the current well: in the last 0.25 s before leaving over the
+            same odds 2 s before (``leaving_quarter_s_vs_2_s``, its times
+            named once in
+            ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``), and
+            rewarded over unrewarded at the events' times
+            (``rew_at_event_times``, ``rew:cur`` and its curve, per raw
+            unit); each for No SWR, SWR and SWR over No SWR
+            (``rate_series_panels.draw_values``).
         g — the longer history: the share of an event's content on one other
             leaf arm whose well was visited before (decision C11: visited
             arms only), by the trials since that well's last visit, 0 to 50
@@ -292,7 +294,7 @@ e, a pair of clocks per class; f, the model's four summaries, then g."""
 JOINED = (STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS)
 """The cells that make one lettered panel."""
 
-CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS[:2])
+CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), *pairs(SUMMARY_CELLS))
 """The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``)."""
 
 #: The heights (in) of the track row's axes and of the gap under it (b's
@@ -309,12 +311,12 @@ _CLOCK_WIDTHS = (1.45, 1.0)
 ROW_WIDTHS = {
     0: _CLOCK_WIDTHS * 2 + (1.75,),
     1: _CLOCK_WIDTHS * 3,
-    2: (1.0, 1.0, 1.0, 1.0, 1.15),
+    2: (1.0, 1.0, 1.0, 1.0, 0.8),
 }
 #: The gaps between groups of cells (shares of a cell's width): d's two
-#: kinds; e's classes; f's role levels and its other two cells (room for
-#: their y labels); f and g (room for g's y label).
-D_GAP, E_GAP, F_GAP, F_G_GAP = 0.45, 0.4, 0.6, 0.85
+#: kinds; e's classes; f's two pairs (room for the second pair's y label);
+#: f and g (room for g's y label).
+D_GAP, E_GAP, F_GAP, F_G_GAP = 0.45, 0.4, 0.8, 0.75
 #: The gap between the two cells of d's and e's pairs of clocks (a share of
 #: a cell's width): room between one cell's last tick label and the next's
 #: first.

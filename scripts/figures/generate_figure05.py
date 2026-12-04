@@ -216,6 +216,9 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 #: Each row's axes height and the gap between the rows (in): a short figure,
 #: about 4 in.
 AXES_HEIGHT, ROW_GAP = 1.1, 0.85
+#: The room (in) above the rows: the kinds' legend, titles and letters, the
+#: legend as near the panels as in Figure 4.
+TOP_ROOM = 0.51
 #: The rows' cells' relative widths: a's two cells and b; c and d's two
 #: cells.
 ROW_WIDTHS = {0: (1.0, 1.0, 1.2), 1: (1.3, 1.0, 1.0)}
@@ -244,6 +247,7 @@ def generate_figure(
         column_gaps={0: PANEL_GAP, 1: PANEL_GAP},
         cell_widths=ROW_WIDTHS,
         joined=JOINED,
+        top=TOP_ROOM,
     )
     draw_after_pair([axes[name] for name in _A_CELLS], rate)
     name_time_once(*(axes[name] for name in _A_CELLS))
