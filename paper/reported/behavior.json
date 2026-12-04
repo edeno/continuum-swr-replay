@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "e9665d568985",
+ "commit": "b74064a7430b",
  "code": {
-  "head": "e9665d568985e4f13438f2f0b0db1115a9d6f8d8",
+  "head": "b74064a7430bb2dbb1afed6adeb81b46423e5b1b",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -451,8 +451,8 @@
     "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "0b6220df3188275afa9ac70e7667d03a36a6100865edfbafca2afd4fb854abfa",
-    "code_sha256": "7a2e5e9d6e762fc11e299f7c6cf2853e4956d97070749bb6cf9d9039d75dbc09"
+    "sha256": "b100c3d804b4614bbfe53856980f24ef62b0990dcf4215986717c98774b7500f",
+    "code_sha256": "db36e2365057b54606ae5ad370f95b7fe03dac75a07fd42b3dea7b5e42bbbfc7"
    },
    "src/continuum_swr_replay/reported/behavior/content.py": {
     "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
@@ -8492,7 +8492,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8506,7 +8508,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8520,7 +8524,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8534,7 +8540,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8548,7 +8556,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8562,7 +8572,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8576,7 +8588,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8590,7 +8604,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8604,7 +8620,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8618,7 +8636,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8632,7 +8652,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8646,7 +8668,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8660,7 +8684,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8674,7 +8700,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8688,7 +8716,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8702,7 +8732,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8716,7 +8748,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8730,7 +8764,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8744,7 +8780,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8758,7 +8796,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8772,7 +8812,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8786,7 +8828,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8800,7 +8844,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8814,7 +8860,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8828,7 +8876,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8842,7 +8892,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8856,7 +8908,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8870,7 +8924,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8884,7 +8940,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8898,7 +8956,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8912,7 +8972,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8926,7 +8988,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -8940,7 +9004,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "S4o"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9019,7 +9085,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9034,7 +9102,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9049,7 +9119,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9064,7 +9136,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9079,7 +9153,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9094,7 +9170,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9109,7 +9187,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9124,7 +9204,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9139,7 +9221,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9154,7 +9238,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9339,7 +9425,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9354,7 +9442,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9369,7 +9459,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9384,7 +9476,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9399,7 +9493,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9414,7 +9510,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9429,7 +9527,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9444,7 +9544,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9459,7 +9561,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9474,7 +9578,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9489,7 +9595,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9504,7 +9612,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9519,7 +9629,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9534,7 +9646,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9549,7 +9663,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9564,7 +9680,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9579,7 +9697,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9594,7 +9714,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9609,7 +9731,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9624,7 +9748,9 @@
     "3.15",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9639,7 +9765,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9654,7 +9782,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9669,7 +9799,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9684,7 +9816,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9699,7 +9833,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9714,7 +9850,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9729,7 +9867,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9744,7 +9884,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9759,7 +9901,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9774,7 +9918,9 @@
     "3.3",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9789,7 +9935,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9804,7 +9952,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9819,7 +9969,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9834,7 +9986,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9849,7 +10003,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9864,7 +10020,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9879,7 +10037,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9894,7 +10054,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9909,7 +10071,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9924,7 +10088,9 @@
     "3.13",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9939,7 +10105,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9954,7 +10122,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9969,7 +10139,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9984,7 +10156,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -9999,7 +10173,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10014,7 +10190,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10029,7 +10207,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10044,7 +10224,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10059,7 +10241,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10074,7 +10258,9 @@
     "3.17",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10088,7 +10274,9 @@
    "questions": [
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10433,7 +10621,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10448,7 +10638,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10463,7 +10655,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10478,7 +10672,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10493,7 +10689,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10678,7 +10876,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10693,7 +10893,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10708,7 +10910,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10723,7 +10927,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10738,7 +10944,9 @@
     "3.18",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10769,7 +10977,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10784,7 +10994,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10799,7 +11011,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10814,7 +11028,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10829,7 +11045,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10844,7 +11062,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10859,7 +11079,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10874,7 +11096,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10889,7 +11113,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10904,7 +11130,9 @@
     "3.14",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10919,7 +11147,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10934,7 +11164,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10949,7 +11181,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10964,7 +11198,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10979,7 +11215,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -10994,7 +11232,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11009,7 +11249,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11024,7 +11266,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11039,7 +11283,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11054,7 +11300,9 @@
     "3.20",
     "3.21"
    ],
-   "figures": [],
+   "figures": [
+    "S4p"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11068,7 +11316,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11082,7 +11332,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11096,7 +11348,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11110,7 +11364,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11124,7 +11380,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11138,7 +11396,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11152,7 +11412,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11166,7 +11428,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11180,7 +11444,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11194,7 +11460,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11208,7 +11476,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11222,7 +11492,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11236,7 +11508,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11250,7 +11524,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11264,7 +11540,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11278,7 +11556,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11292,7 +11572,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11306,7 +11588,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11320,7 +11604,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11334,7 +11620,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11348,7 +11636,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11362,7 +11652,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11376,7 +11668,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11390,7 +11684,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11404,7 +11700,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11418,7 +11716,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11432,7 +11732,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11446,7 +11748,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11460,7 +11764,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11474,7 +11780,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11488,7 +11796,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11502,7 +11812,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -11516,7 +11828,9 @@
    "questions": [
     "3.14"
    ],
-   "figures": [],
+   "figures": [
+    "S4m"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15450,7 +15764,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15464,7 +15780,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15478,7 +15796,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15492,7 +15812,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15506,7 +15828,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15520,7 +15844,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15534,7 +15860,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15548,7 +15876,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15562,7 +15892,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15576,7 +15908,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15590,7 +15924,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15604,7 +15940,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15618,7 +15956,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15632,7 +15972,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15646,7 +15988,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15660,7 +16004,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15674,7 +16020,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15688,7 +16036,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15702,7 +16052,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15716,7 +16068,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15730,7 +16084,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15744,7 +16100,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15758,7 +16116,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15772,7 +16132,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15786,7 +16148,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15800,7 +16164,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15814,7 +16180,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15828,7 +16196,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15842,7 +16212,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15856,7 +16228,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15870,7 +16244,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15884,7 +16260,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15898,7 +16276,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15912,7 +16292,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15926,7 +16308,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15940,7 +16324,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15954,7 +16340,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15968,7 +16356,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15982,7 +16372,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -15996,7 +16388,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -16010,7 +16404,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -16024,7 +16420,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -16038,7 +16436,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
@@ -16052,7 +16452,9 @@
    "questions": [
     "3.3"
    ],
-   "figures": [],
+   "figures": [
+    "S4n"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
