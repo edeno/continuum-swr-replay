@@ -107,8 +107,9 @@ of each kind reach its rows; its strength for a kind is the largest
 the band excludes zero, and its strength is the smaller of its two kinds'.
 Panel a shows three units whose response increases for both kinds and three
 whose response decreases for both, the strongest, at most two from one
-animal, the animals with the fewest columns first
-(``example_cells.strong_columns``), then the top "non-local only" unit (at
+animal, the animals with the fewest columns first, chosen over every eligible
+unit of the group (``example_cells.strong_examples``; the gallery shows the
+strongest ``STRONG_PER_GROUP`` of each), then the top "non-local only" unit (at
 least ``MIN_RATE_HZ`` too; model ``joint``). The earlier patterns' candidates
 stay in the gallery.
 
@@ -670,13 +671,14 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     )
     ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
     strong = strong_table(summaries, event_counts, _rate(KINDS_MODEL))
-    groups = ex.strong_groups(strong, per_group=STRONG_PER_GROUP)
+    groups, columns = ex.strong_examples(strong, per_group=STRONG_PER_GROUP)
     groups = groups.assign(pattern="strongest: " + groups["group"])
-    columns = ex.strong_columns(groups)
+    columns = columns.assign(pattern="strongest: " + columns["group"])
     both = pd.concat(
         [
             chosen.assign(_ripple=False),
             groups.assign(_ripple=False),
+            columns.assign(_ripple=False),
             ripple_chosen.assign(_ripple=True),
         ],
         ignore_index=True,

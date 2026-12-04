@@ -71,7 +71,9 @@ that show strong effect, not too low of firing on average";
    strongest (ties by animal, date and unit).
 4. **Columns**: three of each group, increase first; each column is the
    strongest unit of its group among the animals that have the fewest
-   columns so far, an animal at most two.
+   columns so far, an animal at most two, chosen over every eligible unit of
+   the group (:func:`strong_examples`; the gallery's cut to the strongest
+   few does not limit it).
 
 The order of the images (:func:`image_order`): the cells with a positive SWR
 peak first, then those with a negative one, each by the lag of its SWR peak.
@@ -523,8 +525,15 @@ def strong_eligibility(table: pd.DataFrame) -> pd.DataFrame:
     return table.assign(eligible=[w == "" for w in why], why_not_eligible=why)
 
 
-def strong_groups(table: pd.DataFrame, per_group: int = 10) -> pd.DataFrame:
+def strong_groups(table: pd.DataFrame, per_group: int | None = 10) -> pd.DataFrame:
     """The strongest eligible units of each group, ranked (module docstring).
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        The units (:data:`_STRONG_COLUMNS`).
+    per_group : int or None
+        The units kept per group, the strongest; None keeps every one.
 
     Returns
     -------
@@ -543,7 +552,9 @@ def strong_groups(table: pd.DataFrame, per_group: int = 10) -> pd.DataFrame:
         mine = mine.sort_values(
             ["strength", "animal", "session_date", "cell_id"],
             ascending=[False, True, True, True],
-        ).head(per_group)
+        )
+        if per_group is not None:
+            mine = mine.head(per_group)
         out.append(mine.assign(group=group, rank=np.arange(1, len(mine) + 1)))
     columns = ["group", "rank", *_STRONG_COLUMNS, "strength"]
     return pd.concat(out, ignore_index=True)[columns]
@@ -572,3 +583,30 @@ def strong_columns(groups: pd.DataFrame) -> pd.DataFrame:
             counts[row["animal"]] = counts.get(row["animal"], 0) + 1
             out.append(row)
     return pd.DataFrame(out).reset_index(drop=True)
+
+
+def strong_examples(
+    table: pd.DataFrame, per_group: int = 10
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The gallery's strongest units and the figure's six columns.
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+        The units (:data:`_STRONG_COLUMNS`).
+    per_group : int
+        The gallery's units per group, the strongest.
+
+    Returns
+    -------
+    gallery : pd.DataFrame
+        :func:`strong_groups` cut to ``per_group`` units per group.
+    columns : pd.DataFrame
+        :func:`strong_columns` over every eligible unit of each group, so a
+        group whose strongest units come from one or two animals still gets
+        its columns from the others.
+    """
+    ranked = strong_groups(table, per_group=None)
+    return ranked[ranked["rank"] <= per_group].reset_index(drop=True), strong_columns(
+        ranked
+    )

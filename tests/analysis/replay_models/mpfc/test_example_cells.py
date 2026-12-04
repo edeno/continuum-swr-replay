@@ -279,6 +279,26 @@ def test_the_six_columns_take_at_most_two_a_animal_covering_animals_first():
     assert picked[3:] == [("a", 30), ("b", 31), ("c", 33)]
 
 
+def test_the_columns_are_chosen_over_the_whole_group_not_the_gallerys_cut():
+    """The ten strongest increase units all of one animal and one eligible
+    unit of another: the group still gives three columns (two of the first
+    animal, then the other's, ranked 11th); the gallery keeps the ten."""
+    rows = [("w", k, 10.0 - 0.1 * k, 1, 10.0 - 0.1 * k, 1) for k in range(10)]
+    rows += [("c", 99, 3.0, 1, 3.0, 1)]
+    rows += [(f"d{k}", 200 + k, 4.0, -1, 4.0, -1) for k in range(3)]
+    gallery, columns = ex.strong_examples(_strong_table(rows), per_group=10)
+    assert (gallery["group"] == "increase for both").sum() == 10
+    assert "c" not in set(gallery["animal"])
+    increase = columns[columns["group"] == "increase for both"]
+    assert list(zip(increase["animal"], increase["cell_id"], strict=True)) == [
+        ("w", 0),
+        ("c", 99),
+        ("w", 1),
+    ]
+    assert increase["rank"].tolist() == [1, 11, 2]
+    assert (columns["group"] == "decrease for both").sum() == 3
+
+
 def test_a_ripple_example_below_the_rate_is_not_eligible():
     table = _ripple_table([("a", 0, 0.8, "above", 0.6, "above", 0.1, "none", 200)])
     table["rate_hz"] = ex.MIN_RATE_HZ - 0.5

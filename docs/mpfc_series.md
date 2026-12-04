@@ -814,12 +814,13 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
 | g | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event, the content on the current arm and reward on this visit (each against Q-kinds); a dot per animal and the mean over the animals with its interval (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
 
-Panel a's six example units (`example_cells.strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
+Panel a's six example units (`example_cells.strong_examples`, `strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
 eligible with a kept `Q-kinds` fit, a mean rate of at least 2 Hz over the rows of its fit and at least 200
 events of each kind reaching them; a kernel's strength is its largest |log rate change| over the simultaneous
 band's half-width where the band excludes zero, a unit's the smaller of its two kinds'; three units that
 increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
-animals with the fewest columns first. The units, their rate, events and strength are in the provenance and
+animals with the fewest columns first, chosen over every eligible unit of the group (not only the ten the
+gallery shows). The units, their rate, events and strength are in the provenance and
 `figure06_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
 candidates.
 
