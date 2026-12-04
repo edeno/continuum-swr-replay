@@ -18,7 +18,7 @@ it calls.
 | `survey.json` | `60497ceba9c2` | yes | 32 | 0 |
 | `detection.json` | `60497ceba9c2` | yes | 172 | 0 |
 | `events.json` | `89d875d18891` | yes | 1787 | 32 |
-| `behavior.json` | `02c1b7167e6b` | yes | 1522 | 0 |
+| `behavior.json` | `2f09deb2ee17` | yes | 1522 | 0 |
 | `mpfc.json` | `892fe608ee7e` | yes | 604 | 0 |
 
 ## Part 0: introduction
@@ -4399,7 +4399,7 @@ Sources:
 
 ### 3.23. Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?
 
-Status: computed. Figures: 4f, 4g, 4h, S5p. Values: 35.
+Status: computed. Figures: 4f, 4g, 4h, S5n, S5p. Values: 35.
 
 *Note:* Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's odds on the arm of the previous well (4f); the share by the trials since a well's last visit (4g).
 
