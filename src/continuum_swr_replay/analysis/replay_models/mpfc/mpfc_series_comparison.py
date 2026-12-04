@@ -105,17 +105,18 @@ held-out event, the event being one count of the outcome); per second is the
 information a cell's model gains per unit of time, which grows with the
 cell's rate.
 
-**The reduction** (:func:`day_gains`, :func:`gain_summary`): a day's value is
-the day's pooled gain over its cells with a finite value (each cell once): in
-nats, the sum of their gains; per held-out spike (or second), that sum over
+**The reduction** (:func:`animal_gains`, :func:`gain_summary`), at the animal
+unit of the rate and content series' held-out summaries: an animal's value is
+its pooled gain over its cells with a gain on all its days (each cell once):
+in nats, the sum of their gains; per held-out spike (or second), that sum over
 the sum of their held-out spikes (or seconds), as the rate and content
 series' animal unit sums its session-folds' gains over its held-out events.
-Beside it stand the share of those cells with a positive gain (a per-cell
+Beside it stand the share of its cells with a positive gain (a per-cell
 statistic) and the cells without a value, counted by reason; then over the
-days and the animals by the shared summary (``series_comparison.gain_summary``,
-at the day: each animal weighs once, its value the mean of its days' values,
-the project's interval, the number of animals with a positive mean gain) and
-the spread over the days of each animal (``series_comparison.day_spread``).
+animals by the shared summary (``series_comparison.gain_summary`` at the
+animal: the mean over the animals with the plain t interval over them, the
+number of animals with a positive gain). The same pooled value per day
+(:func:`day_gains`) is kept for the spread over the days of an animal.
 
 **Choices that set what a gain means** (each the simplest reading consistent
 with the rate series; the alternative named):
@@ -189,6 +190,7 @@ __all__ = [
     "NO_GAIN_REASONS",
     "ROLES",
     "VALUES",
+    "animal_gains",
     "comparison_table",
     "compared_models",
     "day_folds",
@@ -1599,77 +1601,144 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
     out = []
     for key, day in gains.groupby([*_GROUP, "animal", "session_date"], sort=False):
         fields = dict(zip([*_GROUP, "animal", "session_date"], key, strict=True))
-        has = day["_reason"] == ""
-        reasons = day.loc[~has, "_reason"].tolist()
-        x = day.loc[has, value].to_numpy(dtype=float)
-        summed = (
-            np.isfinite(day["gain_nats"].to_numpy(dtype=float))
-            & (day["why_no_gain"] == "").to_numpy()
-        )
-        nats = float(day.loc[summed, "gain_nats"].sum())
-        if value == "gain_nats":
-            pooled = nats
-        else:
-            by = float(day.loc[summed, VALUES[value]].sum())
-            pooled = nats / by if by > 0 else np.nan
-        found = sorted(set(reasons))
         out.append(
             {
                 **fields,
                 "unit": f"{fields['animal']}/{fields['session_date']}",
                 "epoch": "",
-                "value": value,
-                value: pooled if x.size else np.nan,
-                "share_positive": float(np.mean(x > 0)) if x.size else np.nan,
-                "n_cells": int(has.sum()),
-                "n_cells_without_value": len(reasons),
-                **{
-                    f"n_cells_{without_value_column(r).removeprefix('n_')}": reasons.count(
-                        r
-                    )
-                    for r in NO_GAIN_REASONS
-                },
-                "n_cells_in_sum_without_value": int((summed & ~has.to_numpy()).sum()),
-                "n_events": float(day.loc[summed, "n_events"].sum()),
-                "held_out_s": float(day.loc[summed, "held_out_s"].sum()),
-                "n_rows": int(day.loc[summed, "n_rows"].sum()),
-                **{
-                    c: int(day[c].sum())
-                    for c in (
-                        "n_session_folds",
-                        "n_session_folds_with_gain",
-                        "n_session_folds_without_gain",
-                    )
-                },
-                "n_rows_not_common": int(day["n_rows_not_common"].max()),
-                "n_train_rows_not_common": int(day["n_train_rows_not_common"].max()),
-                "why_no_gain": ""
-                if x.size
-                else (found[0] if len(found) == 1 else GAIN_NOT_FINITE),
-                **_region_day(day),
+                # the day's not-common rows are those of one cell
+                **_pooled(day, value, {c: int(day[c].max()) for c in _NOT_COMMON}),
             }
         )
     return pd.DataFrame(out)
 
 
-def _region_day(day: pd.DataFrame) -> dict:
-    """A day's gain per held-out spike in each region (:data:`REGIONS`): the
-    summed gain in nats there of its cells with a gain (a finite gain in
+def animal_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFrame:
+    """Each comparison's gain over the cells of each animal, all its days.
+
+    The animal unit of the rate and content series' held-out summaries (an
+    animal's value pooled over everything of that animal), which
+    :func:`gain_summary` reduces.
+
+    Parameters
+    ----------
+    gains : pd.DataFrame
+        :func:`heldout_gains`.
+    value : {"gain_per_spike", "gain_per_second", "gain_nats"}
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per (comparison, settings, animal), shaped as the shared
+        gains table at the animal (``fit_by`` ``"animal"``, ``unit`` the
+        animal, ``session_date`` and ``epoch`` ``""``): the columns of
+        :func:`day_gains`, each over the animal's cells of every day instead
+        of a day's (``value`` itself the sum of the nats of the animal's
+        cells with a gain over the sum of their held-out spikes or seconds,
+        a cell with a gain but no held-out spike or second in the sum;
+        ``share_positive`` over the animal's cells with a value of their
+        own; the counts summed over its cells; the not-common counts each
+        day's, summed over the days; the two regions pooled the same way),
+        and ``n_days`` (the days with a cell in the pooled sum).
+    """
+    if value not in VALUES:
+        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
+    gains = gains.assign(_reason=_cell_reasons(gains, value))
+    out = []
+    for key, cells in gains.groupby([*_GROUP, "animal"], sort=False):
+        fields = dict(zip([*_GROUP, "animal"], key, strict=True))
+        summed = (
+            np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
+            & (cells["why_no_gain"] == "").to_numpy()
+        )
+        by_day = cells.groupby("session_date", sort=False)
+        out.append(
+            {
+                **fields,
+                "fit_by": "animal",
+                "unit": fields["animal"],
+                "session_date": "",
+                "epoch": "",
+                "n_days": int(cells.loc[summed, "session_date"].nunique()),
+                # each day's not-common rows (those of one cell), summed
+                **_pooled(
+                    cells, value, {c: int(by_day[c].max().sum()) for c in _NOT_COMMON}
+                ),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+_NOT_COMMON = ("n_rows_not_common", "n_train_rows_not_common")
+
+
+def _pooled(cells: pd.DataFrame, value: str, not_common: Mapping[str, int]) -> dict:
+    """The pooled gain of a set of cells, a day's (:func:`day_gains`) or an
+    animal's (:func:`animal_gains`), with ``_reason`` from
+    :func:`_cell_reasons`: the columns of :func:`day_gains` from ``value`` on,
+    the not-common counts ``not_common``."""
+    has = cells["_reason"] == ""
+    reasons = cells.loc[~has, "_reason"].tolist()
+    x = cells.loc[has, value].to_numpy(dtype=float)
+    summed = (
+        np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
+        & (cells["why_no_gain"] == "").to_numpy()
+    )
+    nats = float(cells.loc[summed, "gain_nats"].sum())
+    if value == "gain_nats":
+        pooled = nats
+    else:
+        by = float(cells.loc[summed, VALUES[value]].sum())
+        pooled = nats / by if by > 0 else np.nan
+    found = sorted(set(reasons))
+    return {
+        "value": value,
+        value: pooled if x.size else np.nan,
+        "share_positive": float(np.mean(x > 0)) if x.size else np.nan,
+        "n_cells": int(has.sum()),
+        "n_cells_without_value": len(reasons),
+        **{
+            f"n_cells_{without_value_column(r).removeprefix('n_')}": reasons.count(r)
+            for r in NO_GAIN_REASONS
+        },
+        "n_cells_in_sum_without_value": int((summed & ~has.to_numpy()).sum()),
+        "n_events": float(cells.loc[summed, "n_events"].sum()),
+        "held_out_s": float(cells.loc[summed, "held_out_s"].sum()),
+        "n_rows": int(cells.loc[summed, "n_rows"].sum()),
+        **{
+            c: int(cells[c].sum())
+            for c in (
+                "n_session_folds",
+                "n_session_folds_with_gain",
+                "n_session_folds_without_gain",
+            )
+        },
+        **not_common,
+        "why_no_gain": ""
+        if x.size
+        else (found[0] if len(found) == 1 else GAIN_NOT_FINITE),
+        **_region_pooled(cells),
+    }
+
+
+def _region_pooled(cells: pd.DataFrame) -> dict:
+    """The cells' gain per held-out spike in each region (:data:`REGIONS`): the
+    summed gain in nats there of the cells with a gain (a finite gain in
     nats there and no ``why_no_gain``), a cell with no held-out spike there
     among them, over their summed spikes there (NaN when that sum is 0);
     their summed gain in nats there, so that the two regions add up to the
-    day's gain in nats; their number and their spikes there; and the share
+    cells' gain in nats; their number and their spikes there; and the share
     above zero of the cells with a finite gain per spike there."""
     out = {}
     for r in REGIONS:
-        x = day[f"gain_per_spike{r}"].to_numpy(dtype=float)
+        x = cells[f"gain_per_spike{r}"].to_numpy(dtype=float)
         finite = np.isfinite(x)
         summed = (
-            np.isfinite(day[f"gain_nats{r}"].to_numpy(dtype=float))
-            & (day["why_no_gain"] == "").to_numpy()
+            np.isfinite(cells[f"gain_nats{r}"].to_numpy(dtype=float))
+            & (cells["why_no_gain"] == "").to_numpy()
         )
-        nats = float(day.loc[summed, f"gain_nats{r}"].sum())
-        spikes = float(day.loc[summed, f"n_events{r}"].sum())
+        nats = float(cells.loc[summed, f"gain_nats{r}"].sum())
+        spikes = float(cells.loc[summed, f"n_events{r}"].sum())
         out |= {
             f"gain_per_spike{r}": nats / spikes if spikes > 0 else np.nan,
             f"gain_nats{r}": nats if summed.any() else np.nan,
@@ -1689,14 +1758,16 @@ def gain_summary(
     n_draws: int,
     seed: int,
 ) -> pd.DataFrame:
-    """Each comparison's gain over the days and the animals.
+    """Each comparison's gain over the animals.
 
-    The days (:func:`day_gains`) are reduced by the shared summary
-    (``series_comparison.gain_summary`` at the day: the mean over the
-    animals with the project's interval, ``n_animals_positive`` the animals
-    whose mean of their days' values is above zero, the days without a value
-    counted by reason), and the share of positive cells the same way
-    (``share_positive_estimate``, ``share_positive_low``,
+    The animals (:func:`animal_gains`, each animal's gain pooled over its
+    cells of every day) are reduced by the shared summary
+    (``series_comparison.gain_summary`` at the animal, as the rate and
+    content series' held-out summaries: the mean over the animals with the
+    plain t interval over them, ``shared_statistics.animal_mean_interval``;
+    ``n_animals_positive`` the animals whose value is above zero, the
+    animals without a value counted by reason), and the share of positive
+    cells the same way (``share_positive_estimate``, ``share_positive_low``,
     ``share_positive_high``).
 
     Parameters
@@ -1705,24 +1776,29 @@ def gain_summary(
         :func:`heldout_gains`.
     value : {"gain_per_spike", "gain_per_second", "gain_nats"}
     n_draws, seed : int
-        The bootstrap's (``regression.units.unit_summary``).
+        Recorded (``regression.units.unit_summary``); nothing is drawn at the
+        animal unit.
 
     Returns
     -------
     pd.DataFrame
-        One row per (comparison, settings): the shared summary's columns
-        (its ``n_units`` count days), ``role``, ``base``, ``value``, the
-        cells' counts summed over the days, the share's summary, and the
-        same summary of the day's gain per held-out spike in each region
-        (:data:`REGIONS`, :func:`day_gains`), whatever ``value``:
+        One row per (comparison, settings): the shared summary's columns at
+        ``fit_by`` ``"animal"`` (its ``n_units`` count animals; ``n_days``,
+        ``n_sessions`` and ``day_p`` NaN), ``role``, ``base``, ``value``,
+        the cells' counts summed over the animals, the share's summary, and
+        the same summary of the animal's gain per held-out spike in each
+        region (:data:`REGIONS`, :func:`animal_gains`), whatever ``value``:
         ``gain_per_spike_event_window_estimate``, ``..._low``, ``..._high``,
-        ``..._n_animals_positive``, ``..._n_units`` (the days with a value
+        ``..._n_animals_positive``, ``..._n_units`` (the animals with a value
         there), and the same ``gain_per_spike_outside_event_window_...``.
     """
-    days = day_gains(gains, value)
-    found = sc.gain_summary(days, DAY_COLUMNS, value=value, n_draws=n_draws, seed=seed)
+    # the animal table has the day table's columns (DAY_COLUMNS)
+    animals = animal_gains(gains, value)
+    found = sc.gain_summary(
+        animals, DAY_COLUMNS, value=value, n_draws=n_draws, seed=seed
+    )
     share = sc.gain_summary(
-        days, DAY_COLUMNS, value="share_positive", n_draws=n_draws, seed=seed
+        animals, DAY_COLUMNS, value="share_positive", n_draws=n_draws, seed=seed
     )
     keys = [c for c in _GROUP if c in found and c in share]
     share = share[[*keys, "estimate", "low", "high"]].rename(
@@ -1731,14 +1807,14 @@ def gain_summary(
     found = found.merge(share, on=keys, how="left", validate="one_to_one")
     for r in REGIONS:
         region = sc.gain_summary(
-            days, DAY_COLUMNS, value=f"gain_per_spike{r}", n_draws=n_draws, seed=seed
+            animals, DAY_COLUMNS, value=f"gain_per_spike{r}", n_draws=n_draws, seed=seed
         )
         parts = ("estimate", "low", "high", "n_animals_positive", "n_units")
         region = region[[*keys, *parts]].rename(
             columns={c: f"gain_per_spike{r}_{c}" for c in parts}
         )
         found = found.merge(region, on=keys, how="left", validate="one_to_one")
-    labels = days[[*keys, "role", "base", "fold_starts"]].drop_duplicates()
+    labels = animals[[*keys, "role", "base", "fold_starts"]].drop_duplicates()
     missing = [c for c in ("role", "base", "fold_starts") if c not in found]
     if missing:
         found = found.merge(labels[[*keys, *missing]], on=keys, how="left")

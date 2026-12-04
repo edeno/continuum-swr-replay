@@ -32,8 +32,10 @@ Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``):
   ``--fold-starts``. The shared launcher does not pass it.
 - ``heldout_summary``: from every ``heldout`` piece, the gains of the
   comparisons whose two models were scored, per cell (``heldout_gains``),
-  per day (``day_gains``) and over the days and animals (``gain_summary``),
-  each on the default scale (nats per held-out spike):
+  per day (``day_gains``), per animal (``animal_gains``, pooled over its
+  cells of every day) and over the animals (``gain_summary``, the plain t
+  interval over the animals), each on the default scale (nats per held-out
+  spike):
   ``heldout/<settings>/summary/``.
 - ``checks``: per day and checked model (the family's ``check_models``: the
   base B6, Q-kinds and the joint model on both bases, those the plan fits),
@@ -237,7 +239,7 @@ def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[P
 
 def heldout_tables(scores: pd.DataFrame, *, n_draws: int, seed: int) -> dict:
     """The gains of every comparison whose two models were scored, per cell,
-    per day and over the days and animals."""
+    per day, per animal and over the animals."""
     present = set(scores["model"])
     comparisons = [c for c in cmp.COMPARISONS if {c.model, c.against} <= present]
     gains = cmp.heldout_gains(scores, comparisons)
@@ -245,6 +247,7 @@ def heldout_tables(scores: pd.DataFrame, *, n_draws: int, seed: int) -> dict:
         "scores": scores,
         "gains": gains,
         "day_gains": cmp.day_gains(gains),
+        "animal_gains": cmp.animal_gains(gains),
         "gain_summary": cmp.gain_summary(gains, n_draws=n_draws, seed=seed),
     }
 

@@ -695,6 +695,13 @@ def _check_gains(folder):
         pd.read_parquet(folder / "summary" / "day_gains.parquet")
     )
     pd.testing.assert_frame_equal(day_gains.drop(columns=labels), cmp.day_gains(want))
+    animal_gains = rs.without_labels(
+        pd.read_parquet(folder / "summary" / "animal_gains.parquet")
+    )
+    pd.testing.assert_frame_equal(
+        animal_gains.drop(columns=labels), cmp.animal_gains(want)
+    )
+    assert fit_provenance_path(folder / "summary" / "animal_gains.parquet").exists()
     summary = rs.without_labels(
         pd.read_parquet(folder / "summary" / "gain_summary.parquet")
     )

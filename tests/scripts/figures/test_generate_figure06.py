@@ -253,39 +253,45 @@ def test_the_dependence_shares_are_panel_g(inputs):
 
 
 def _heldout() -> dict[str, pd.DataFrame]:
-    """A held-out summary in the run's columns: two days per animal, each
-    day's gain in ``gain_per_spike`` and the scale's name in ``value``."""
-    days, summary = [], []
+    """A held-out summary in the run's columns: each animal's pooled gain in
+    ``gain_per_spike`` (``animal_gains``, the scale's name in ``value``) and
+    the summary over the animals, its estimate the mean of the animals'
+    values."""
+    animals, summary = [], []
     entries = (*fig6.HELDOUT_KIND_ENTRIES, *fig6.HELDOUT_DEPENDENCE_ENTRIES)
     for k, (_, m, a) in enumerate(entries):
-        for j, animal in enumerate(ANIMALS):
-            for d, date in enumerate(("20200101", "20200102")):
-                days.append(
-                    {
-                        "model": m,
-                        "against": a,
-                        "animal": animal,
-                        "session_date": date,
-                        "unit": f"{animal}/{date}",
-                        "value": "gain_per_spike",
-                        "gain_per_spike": 0.001 * (1 + k + j) * (1 + 2 * d),
-                    }
-                )
-        mean = 0.001 * (1 + k + 1) * 2
+        values = [0.001 * (1 + k + j) * (1 + j % 2) for j in range(len(ANIMALS))]
+        for animal, x in zip(ANIMALS, values, strict=True):
+            animals.append(
+                {
+                    "model": m,
+                    "against": a,
+                    "fit_by": "animal",
+                    "animal": animal,
+                    "unit": animal,
+                    "value": "gain_per_spike",
+                    "gain_per_spike": x,
+                }
+            )
+        mean = float(np.mean(values))
         summary.append(
             {
                 "model": m,
                 "against": a,
+                "fit_by": "animal",
                 "value": "gain_per_spike",
                 "estimate": mean,
                 "low": mean / 2,
                 "high": mean * 1.5,
-                "n_units": 2 * len(ANIMALS),
+                "n_units": len(ANIMALS),
                 "n_animals": len(ANIMALS),
                 "n_units_without_value": 0,
             }
         )
-    return {"gain_summary": pd.DataFrame(summary), "day_gains": pd.DataFrame(days)}
+    return {
+        "gain_summary": pd.DataFrame(summary),
+        "animal_gains": pd.DataFrame(animals),
+    }
 
 
 def _write_heldout(run, settings: str, partial: bool = False) -> None:
@@ -304,7 +310,16 @@ def test_the_heldout_summary_is_read_when_whole(tmp_path):
     assert fig6.read_heldout(tmp_path) is None
     _write_heldout(tmp_path, "folds5_a")
     heldout = fig6.read_heldout(tmp_path)
-    assert set(heldout) == {"day_gains", "gain_summary"}
+    assert set(heldout) == {"animal_gains", "gain_summary"}
+
+
+def test_a_heldout_summary_without_the_animal_table_is_refused(tmp_path):
+    """A summary folder made before the animal unit (2026-12-04) has no
+    ``animal_gains``: it is refused with a word to rebuild it."""
+    _write_heldout(tmp_path, "folds5_a")
+    (tmp_path / "heldout" / "folds5_a" / "summary" / "animal_gains.parquet").unlink()
+    with pytest.raises(ValueError, match="animal_gains.*heldout_summary"):
+        fig6.read_heldout(tmp_path)
 
 
 def test_a_partial_heldout_summary_is_refused(tmp_path):
@@ -359,9 +374,10 @@ def test_each_heldout_comparison_is_in_one_panel_only():
 def test_with_a_heldout_summary_its_panels_draw_each_comparison(inputs, letter):
     """Panels f and h are horizontal dot plots: a row per comparison, top to
     bottom in their entries' order, named by the y tick labels, the gain on a
-    symmetric log x axis. Each row's dots are its animals' gains, each the
-    mean of its days' ``gain_per_spike`` (the value the summary's mean is
-    taken over), and the mean over the animals is drawn with its interval."""
+    symmetric log x axis. Each row's dots are its animals' pooled gains
+    (``animal_gains``' ``gain_per_spike``, the values the summary's mean is
+    taken over), and the mean over the animals is drawn with its interval:
+    the drawn mean is the mean of the drawn dots."""
     heldout = _heldout()
     filled = fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
     fig, panels = fig6.generate_figure(filled)
@@ -375,15 +391,21 @@ def test_with_a_heldout_summary_its_panels_draw_each_comparison(inputs, letter):
     renderer = fig.canvas.get_renderer()
     tops = [t.get_window_extent(renderer).y0 for t in ax.get_yticklabels()]
     assert tops == sorted(tops, reverse=True)
-    days = heldout["day_gains"]
+    animals = heldout["animal_gains"]
     gids = {c.get_gid() for c in ax.collections if c.get_gid()}
     assert gids == {f"{label}|animals" for label in labels}
-    for label, m, a in entries:
-        mine = days[(days["model"] == m) & (days["against"] == a)]
-        expected = mine.groupby("animal")["gain_per_spike"].mean().sort_values()
+    # the means, drawn as "|" marks, in the rows' order
+    means = sorted(
+        (line for line in ax.lines if line.get_marker() == "|"),
+        key=lambda line: line.get_ydata()[0],
+    )
+    assert len(means) == len(entries)
+    for (label, m, a), mean in zip(entries, means, strict=True):
+        mine = animals[(animals["model"] == m) & (animals["against"] == a)]
         (dots,) = [c for c in ax.collections if c.get_gid() == f"{label}|animals"]
         drawn = np.sort(dots.get_offsets()[:, 0])
-        np.testing.assert_allclose(drawn, expected.to_numpy())
+        np.testing.assert_allclose(drawn, np.sort(mine["gain_per_spike"].to_numpy()))
+        np.testing.assert_allclose(mean.get_xdata()[0], drawn.mean())
     plt.close(fig)
 
 
@@ -430,10 +452,10 @@ def test_the_heldout_labels_keep_apart_and_inside_the_figure(inputs, font):
 )
 def test_a_heldout_gain_outside_its_panels_axis_is_refused(inputs, entry):
     heldout = _heldout()
-    days = heldout["day_gains"]
+    animals = heldout["animal_gains"]
     _, model, against = entry
-    first = days.index[(days["model"] == model) & (days["against"] == against)][0]
-    days.loc[first, "gain_per_spike"] = 10.0
+    mine = (animals["model"] == model) & (animals["against"] == against)
+    animals.loc[animals.index[mine][0], "gain_per_spike"] = 10.0
     filled = fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
     with pytest.raises(ValueError, match="outside the axis"):
         fig6.generate_figure(filled)

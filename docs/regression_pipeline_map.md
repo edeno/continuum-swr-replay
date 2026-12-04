@@ -1740,7 +1740,7 @@ The goodness of fit of a day fit of the mPFC series.
 
 The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
 
-`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `heldout_scores`, `refused_cells`, `heldout_gains`, `day_gains`, `gain_summary`
+`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `heldout_scores`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_io.py`
 
