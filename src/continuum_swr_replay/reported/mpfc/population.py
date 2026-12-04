@@ -1,5 +1,5 @@
 """The mpfc summary's unit-population values (question 4.1, Figure 6c and
-5d): the cohort, the estimator and its fits, the prior binding, the called
+6d): the cohort, the estimator and its fits, the prior binding, the called
 fractions, the null's geometry, and the overlap and size of the responses.
 The statistics are computed in ``analysis.pfc.population_statistics``.
 """

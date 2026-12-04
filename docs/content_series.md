@@ -96,9 +96,9 @@ The `read` stage also stores, for the model with every term at the animal unit, 
 (`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `read_content_series.fitted_share_tables`): the tables of the
 observed shares below, made by the same function (`plain_shares.observed_shares` with `share` the row's
 predicted share, `content_series_checks.fitted_rows`) on the events of the fit's rows, for every class of arm,
-so that Figure 5 draws the data and the model in the same cells (the lead, 2026-12-03).
+so that Figure 4 and S5 draw the data and the model in the same cells (the lead, 2026-12-03).
 
-The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figure 5 draws with nothing
+The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figures 4 and 5 and S5 draw with nothing
 fitted: the observed shares by class of arm over the two clocks and over the event's length
 (`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,
 for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
@@ -107,9 +107,9 @@ per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of 
 previous event of its kind in the visit, less chance (`content_series_checks.successive_overlap`), and the
 content-weighted rates (`rate/content_weighted_rates`, on the rate
 series' at-risk bins, which the stage reads from the rate tables the plan records); `summarize` adds their
-summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (a draft run today, made
-before the stage stored the later tables: the figures read those through `--rates-dir`, from tables the
-stage's functions make on the run's stored cohorts).
+summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (`real-draft5`, a draft run). Its `rates` stage
+stored every table the figures read, so no folder of side tables is needed: a figure's `--rates-dir` still
+names another folder whose `summaries/` hold these tables, and by default it is the run's own.
 
 The stages are the shared ones of the rate runner (`_rate_series_run.fit_piece`, `read_piece`,
 `summarize_piece`, `checks_piece`, `checks_summary_piece`); the content scripts keep only their `cohort` and
@@ -125,7 +125,7 @@ and each cohort piece lists, per kind, the sessions with no event of that kind (
 session without events is not an error.
 
 The current arm against another well arm over the visit (`current_arm_clock_curves`, in the `read` stage for every model with a
-clock curve; S5k and S5l draw it; the leaving curve's contrast at two times, `leaving_quarter_s_vs_2_s` in `values`, is in Figure 5d): the current role's level plus the current arm's curve over each clock (column `axis`), one
+clock curve; S5k and S5l draw it; the leaving curve's contrast at two times, `leaving_quarter_s_vs_2_s` in `values`, is in Figure 4f): the current role's level plus the current arm's curve over each clock (column `axis`), one
 contrast with its covariance and the bands of every curve; for a time with no reward (`rew:cur` 0: the reward's addition is
 `reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over the unit's
 current-arm rows, the rule change where it does not apply, `len` 0; in an animal's fit the level is the mean of its kept day
@@ -134,9 +134,9 @@ averaged over the visit, not its value at a reference time. In the simulation it
 curve's (on the length rows).
 
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
-Figure 5 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
+Figure 4 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
 the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, about
-0.43 for the other patches' three or four well arms), and, in its first panel, the six classes stacked to one
+0.43 for the other patches' three or four well arms), and, in panel d, the six classes stacked to one
 (`stacked_class_shares`: an event without a class counts 0 for it there). In the figure the cells nearest the
 clock's zero are merged into one until that cell holds 5 % of the kind's events in the drawn range, summed over
 the animals (`first_cell_ends`, `merge_first_cells`, `FIRST_CELL_SHARE`): few events start in the first second

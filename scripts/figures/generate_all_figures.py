@@ -13,10 +13,11 @@ Figures it covers (``FIGURE_SCRIPTS``):
   (simulated example)
 - figure02 (``generate_figure02.py``): Model works on real data (example +
   distributions + triggered avg)
-- figure03 (``generate_figure03.py``): what SWR and no-SWR events are like
-  (size and movement, where the content is, brain state)
-- figure04 (``generate_figure04.py``): what the rate of SWR and No SWR
-  events follows at the wells (the rate series run ``paths.RATE_SERIES_RUN``)
+- figure03 (``generate_figure03.py``): what SWR and no-SWR events are, and
+  when they occur in a visit (the rate series run ``paths.RATE_SERIES_RUN``)
+- figure04 (``generate_figure04.py``): what the events represent, where the
+  content lies and what it is at the wells (the content series run
+  ``paths.CONTENT_SERIES_RUN``)
 - figure06 (``generate_figure06.py``): PFC responds regardless (GLM +
   population heatmaps + significance)
 

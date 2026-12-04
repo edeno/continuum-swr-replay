@@ -19,7 +19,15 @@ module only selects rows and counts its inputs; it computes no statistic.
   over the animals of the animal fits and of the day fits;
 - :func:`curve_values`: each curve the figures draw, over the animals of the
   animal fits, at the reading points :data:`CURVES` declares;
-- :func:`heldout_values`: the held-out gains of Figure 4j's terms
+- :func:`observed_values`: the observed rates of Figure 3e (every visit
+  together): the first second after arrival, the highest cell of the mean
+  curve, the last drawn cell and each animal's drop before leaving
+  (``plain_rates.window_rates``, ``cell_rate_ratios``;
+  ``series_readings.curve_peak``);
+- :func:`ratio_values`: the numbers of the text on the ratio scale
+  (``series_readings.as_ratio``): the reward on this visit, the highest
+  point of each history curve and the kind model's first point;
+- :func:`heldout_values`: the held-out gains of Figure S4p's terms
   (``rate_series_comparison.HELDOUT_TERMS``), the rival reading and the
   gains of the variants of the joint model against it (Figure S4i,
   ``SUPPLEMENT_HELDOUT_TERMS``).
@@ -46,14 +54,24 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+    ALL_VISITS,
+    cell_rate_ratios,
+    window_rates,
+)
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     HELDOUT_TERMS,
     SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
+from continuum_swr_replay.analysis.replay_models.series_readings import (
+    as_ratio,
+    curve_peak,
+)
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
+from continuum_swr_replay.reported.formatting import milliseconds
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
 
 DRAFT_NOTE = (
@@ -399,7 +417,7 @@ CURVES: tuple[Curve, ...] = (
         _RATE_LINES,
         (("first", 0.0), ("middle", 90.0), ("last", 180.0)),
         "visits 0, 90 and 180: the first, middle and last visit of the range "
-        "Figure 4e draws; beyond visit 180 four of the five animals have 10 or "
+        "Figure S4o draws; beyond visit 180 four of the five animals have 10 or "
         "fewer visits per point",
         TAGS["rate_drift"],
         "the drift over the session, by the visit number (summing to zero over the "
@@ -434,7 +452,7 @@ CURVES: tuple[Curve, ...] = (
 """The curves read, each from the model with every term (joint), fit per
 animal, at its declared reading points."""
 
-#: The key word and tags of each term of Figure 4j and of each variant of
+#: The key word and tags of each term of Figure S4p and of each variant of
 #: Figure S4i, by its comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "B1 against B0": ("visit_time", TAGS["rate_heldout_visit_time"]),
@@ -461,6 +479,26 @@ FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
 """What defines a run's fits in its ``run.json``, beside each input table's
 ``sha256``; the same keys as ``visualization.rate_series_panels.FIT_PLAN``,
 which the figures check."""
+
+
+OBSERVED_TABLES = ("observed_rates", "observed_rates__over_animals__animal")
+"""The ``rates`` stage's observed rates: each animal's cells and their summary
+over the animals (``plain_rates.observed_rates``,
+``summarize_observed_rates``)."""
+
+ARRIVAL_DRAWN_END_S = 8.0
+"""The end (s) of the time since arrival Figure 3e draws
+(``visualization.rate_series_panels.VISIT_AXES``; a test holds the two
+equal): the highest cell of a mean curve is read over the cells drawn."""
+FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
+"""The first second after arrival (s): the cells it is made of."""
+LAST_DRAWN_CELL: tuple[float, float] = (7.5, 8.0)
+"""The last cell Figure 3e draws after arrival (s)."""
+LEAVING_CELL: tuple[float, float] = (0.0, 0.25)
+"""The last cell before leaving (s until the final poke-out)."""
+LEAVING_REFERENCE: tuple[float, float] = (1.75, 2.0)
+"""The cell 2 s before leaving: the quarter second that starts 2 s before the
+final poke-out (s until it)."""
 
 
 @dataclass(frozen=True)
@@ -510,6 +548,7 @@ def table_names() -> list[str]:
     are read when stored)."""
     names = [
         "units",
+        *OBSERVED_TABLES,
         "plain_rates__over_animals__animal",
         "plain_rates__over_animals__session",
     ]
@@ -971,6 +1010,296 @@ def curve_values(run: RateRun) -> list[Value]:
     return values
 
 
+# --- observed rates -----------------------------------------------------------------
+
+
+def _bounded(
+    make: Callable[..., Value],
+    key: str,
+    numbers: Mapping[str, float],
+    what: str,
+    interval: str,
+    unit: str,
+    tags: Tags,
+) -> list[Value]:
+    """A positive number (a rate or a ratio) and its two bounds, ``sig2``."""
+    _finite(pd.Series(numbers), ("estimate", "low", "high"), what)
+    return [
+        make(key, numbers["estimate"], "quantity", "sig2", what, unit, tags=tags),
+        *(
+            make(
+                f"{key}_{bound}",
+                numbers[bound],
+                "quantity",
+                "sig2",
+                f"{what}: {word} bound of {interval}",
+                unit,
+                tags=tags,
+            )
+            for bound, word in (("low", "lower"), ("high", "upper"))
+        ),
+    ]
+
+
+_OBSERVED_TEXT = (
+    "observed rate (events per at-risk second, every visit together; nothing modeled)"
+)
+_OBSERVED_INTERVAL = "the t interval over the animals (95 %)"
+
+
+def observed_values(run: RateRun) -> list[Value]:
+    """The observed rates of each kind that the text reads off Figure 3e, every
+    visit together (``plain_rates.ALL_VISITS``): the rate in the first second
+    after arrival, the highest cell of the mean curve after arrival within the
+    drawn range and its time, the last drawn cell, and the lowest and highest
+    animal's rate in the last cell before leaving over its rate 2 s before."""
+    make = value_factory(observed_values, run.source, TAGS["rate_observed"])
+    tags = TAGS["rate_observed"]
+    rates = run.tables["observed_rates"]
+    summary = run.tables["observed_rates__over_animals__animal"]
+    values = []
+    first = window_rates(rates, "arrival", ALL_VISITS, *FIRST_SECOND).set_index("kind")
+    ratios = cell_rate_ratios(
+        rates, "leaving", ALL_VISITS, LEAVING_CELL, LEAVING_REFERENCE
+    ).set_index("kind")
+    for word in _RATE_LINES:
+        kind = TESTED[word]
+        text = f"{TESTED_TEXT[word]}: {_OBSERVED_TEXT}"
+        row = first.loc[kind]
+        values += _bounded(
+            make,
+            f"rate_observed_first_second_{word}",
+            row,
+            f"{text}, in the first second after arrival (each animal's events "
+            "in the cells from 0 to 1 s over its at-risk seconds there, then the "
+            "mean over the animals)",
+            _OBSERVED_INTERVAL,
+            "events per s",
+            tags,
+        )
+        values.append(
+            make(
+                f"rate_observed_first_second_{word}_animals",
+                row["n_animals"],
+                "count",
+                "count",
+                f"{text}, in the first second after arrival: animals with at-risk "
+                "time there",
+            )
+        )
+        line = summary[
+            (summary["kind"] == kind)
+            & (summary["axis"] == "arrival")
+            & (summary["state"] == ALL_VISITS)
+        ]
+        drawn = line[
+            np.isfinite(line["point"].to_numpy(dtype=float))
+            & (line["cell_end_s"] <= ARRIVAL_DRAWN_END_S + 1e-9)
+        ]
+        peak = curve_peak(drawn, "point")
+        values += _bounded(
+            make,
+            f"rate_observed_peak_{word}",
+            peak,
+            f"{text}: the highest cell of the mean over the animals after "
+            f"arrival, of the cells drawn (0 to {ARRIVAL_DRAWN_END_S:g} s)",
+            _OBSERVED_INTERVAL,
+            "events per s",
+            tags,
+        )
+        values.append(
+            make(
+                f"rate_observed_peak_{word}_time",
+                peak["point"],
+                "quantity",
+                "sig2",
+                f"{text}: the middle of the highest cell of the mean over the "
+                "animals after arrival (rate_observed_peak)",
+                "s",
+            )
+        )
+        last = _one_row(
+            line,
+            "observed_rates__over_animals__animal",
+            cell_start_s=LAST_DRAWN_CELL[0],
+            cell_end_s=LAST_DRAWN_CELL[1],
+        )
+        values += _bounded(
+            make,
+            f"rate_observed_last_drawn_{word}",
+            last,
+            f"{text}: the mean over the animals in the last cell drawn after "
+            f"arrival, {LAST_DRAWN_CELL[0]:g} to {LAST_DRAWN_CELL[1]:g} s",
+            _OBSERVED_INTERVAL,
+            "events per s",
+            tags,
+        )
+        ratio = ratios.loc[kind]
+        what = (
+            f"{text}: each animal's rate in the last cell before leaving "
+            f"({LEAVING_CELL[0]:g} to {LEAVING_CELL[1]:g} s before the final "
+            "poke-out) over its rate in the cell 2 s before leaving "
+            f"({LEAVING_REFERENCE[1]:g} to {LEAVING_REFERENCE[0]:g} s before)"
+        )
+        values += [
+            make(
+                f"rate_observed_leaving_ratio_{word}_lowest",
+                ratio["lowest"],
+                "quantity",
+                "sig2",
+                f"{what}: the lowest animal's ({ratio['lowest_animal']})",
+                "ratio",
+            ),
+            make(
+                f"rate_observed_leaving_ratio_{word}_highest",
+                ratio["highest"],
+                "quantity",
+                "sig2",
+                f"{what}: the highest animal's ({ratio['highest_animal']})",
+                "ratio",
+            ),
+            make(
+                f"rate_observed_leaving_ratio_{word}_animals",
+                ratio["n_animals"],
+                "count",
+                "count",
+                f"{what}: animals with a rate in both cells",
+            ),
+        ]
+    return values
+
+
+# --- the text's numbers on the ratio scale ------------------------------------------
+
+RATIO_COEFFICIENTS: tuple[tuple[str, str, str], ...] = (
+    ("reward_at_events_joint", "rew_at_event_times", _REWARD_TEXT),
+    (
+        "reward_plain_joint",
+        "rew",
+        "the reward on this visit's coefficient (rew, at the reward-effect "
+        "curve's zero; not averaged over the events' times)",
+    ),
+)
+"""The coefficients of the model with every term (joint), animal fits, read
+as rate ratios: key word, ``estimand_id``, what it is."""
+
+_HISTORY_PEAKS = ("after_swr", "after_no_swr")
+"""The curves (:data:`CURVES`) whose highest point the text reads."""
+_BAND = (
+    "the simultaneous 95 % band over the animals at that lag (simultaneous over "
+    "the curve's points, not pointwise)"
+)
+
+
+def _curve_line(run: RateRun, curve: Curve, where: Mapping[str, str]) -> pd.DataFrame:
+    """One line of ``curve``: the joint model's animal fits, sorted by point."""
+    name = f"{curve.table}__over_animals__animal"
+    table = run.tables[name]
+    mask = (table["model"] == JOINT) & (table["fit_by"] == BY_ANIMAL)
+    for column, wanted in where.items():
+        mask &= table[column] == wanted
+    rows = table[mask].sort_values(curve.point)
+    if rows.empty:
+        raise ValueError(f"The curve {curve.word!r} has no line {where} ({name}).")
+    return rows
+
+
+def ratio_values(run: RateRun) -> list[Value]:
+    """The text's numbers of the joint model, animal fits, as ratios
+    (``series_readings.as_ratio``: ``exp`` of the stored log values and of
+    their bounds): the reward on this visit (:data:`RATIO_COEFFICIENTS`) for
+    SWR, No SWR and SWR over No SWR; the highest point of each line of the
+    rate after a past event (``series_readings.curve_peak``), its lag and its
+    band; the kind model's odds ratio at the first lag of its curves."""
+    make = value_factory(ratio_values, run.source, TAGS["rate_reward"])
+    values = []
+    name = f"values__over_animals__{BY_ANIMAL}__{JOINT}"
+    table = run.tables[name]
+    interval = f"the 95 % interval ({FIT_BY_TEXT[BY_ANIMAL]})"
+    for word, estimand, text in RATIO_COEFFICIENTS:
+        for kind_word, tested in TESTED.items():
+            row = _one_row(
+                table, name, estimand_id=estimand, scale="per_raw_unit", tested=tested
+            )
+            which = (
+                "SWR over No SWR (each animal's log difference, then summarized)"
+                if kind_word == "difference"
+                else TESTED_TEXT[kind_word]
+            )
+            what = (
+                f"{text}, in the model with every term (joint), as a rate ratio "
+                f"(rewarded over unrewarded); {which}; {ESTIMATE_TEXT[BY_ANIMAL]}, "
+                "exponentiated"
+            )
+            key = f"rate_ratio_{word}_{kind_word}"
+            values += _bounded(
+                make,
+                key,
+                as_ratio(row),
+                what,
+                interval,
+                "rate ratio",
+                TAGS["rate_reward"],
+            )
+            values.append(
+                make(
+                    f"{key}_animals_same_sign",
+                    row["n_animals_same_sign"],
+                    "count",
+                    "count",
+                    f"{what}: animals whose own value is on the estimate's side of 1",
+                )
+            )
+    curves = {c.word: c for c in CURVES}
+    for curve_word in _HISTORY_PEAKS:
+        curve = curves[curve_word]
+        for line_word, where in curve.lines.items():
+            peak = curve_peak(_curve_line(run, curve, where), curve.point)
+            what = (
+                f"{curve.text}; {LINE_TEXT[line_word]}; the highest point of the "
+                "mean over the animals of the animal fits' curves (the model with "
+                "every term), as a rate ratio"
+            )
+            key = f"rate_ratio_{curve_word}_{line_word}_peak"
+            values += _bounded(
+                make, key, as_ratio(peak), what, _BAND, "rate ratio", curve.tags
+            )
+            values.append(
+                make(
+                    f"{key}_lag",
+                    milliseconds(peak["point"]),
+                    "quantity",
+                    "sig2",
+                    f"{what}: its lag after the past event's end",
+                    "ms",
+                    tags=curve.tags,
+                )
+            )
+    curve = curves["next_kind"]
+    for line_word, where in curve.lines.items():
+        first = _curve_line(run, curve, where).iloc[0]
+        what = (
+            f"{curve.text}; {LINE_TEXT[line_word]}; at the curve's first lag, as "
+            "an odds ratio (the mean over the animals of the animal fits' curves)"
+        )
+        key = f"rate_ratio_next_kind_{line_word}_first"
+        values += _bounded(
+            make, key, as_ratio(first), what, _BAND, "odds ratio", curve.tags
+        )
+        values.append(
+            make(
+                f"{key}_lag",
+                milliseconds(float(first[curve.point])),
+                "quantity",
+                "sig2",
+                f"{what}: the lag",
+                "ms",
+                tags=curve.tags,
+            )
+        )
+    return values
+
+
 # --- held-out prediction ------------------------------------------------------------
 
 
@@ -990,7 +1319,7 @@ def heldout_values(run: RateRun) -> list[Value]:
     stored = set(gains["comparison"])
     values = []
     for key, terms_of, what, tags in (
-        ("terms", HELDOUT_TERMS, "terms of Figure 4j", TAGS["rate_heldout"]),
+        ("terms", HELDOUT_TERMS, "terms of Figure S4p", TAGS["rate_heldout"]),
         (
             "variants",
             SUPPLEMENT_HELDOUT_TERMS,
@@ -1056,6 +1385,8 @@ def rate_values(run: RateRun) -> list[Value]:
         *cohort_values(run),
         *coefficient_values(run),
         *curve_values(run),
+        *observed_values(run),
+        *ratio_values(run),
         *heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))

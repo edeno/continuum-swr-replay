@@ -428,3 +428,92 @@ def test_every_visit_together_pools_the_states_counting_each_visit_once() -> Non
     second = rates.loc[("a2", ALL_VISITS, 0)]
     assert (second["events"], second["at_risk_s"], second["visits"]) == (3, 10, 2)
     assert rates.loc[("a1", ALL_VISITS, 20), "why_no_rate"] == "open-ended cell"
+
+
+def _cell_rows(kind: str, animal: str, axis: str, cells: list[tuple]) -> list[dict]:
+    """Observed rate rows of one animal: each cell (start, end, events, at-risk s)."""
+    return [
+        {
+            "animal": animal,
+            "kind": kind,
+            "axis": axis,
+            "state": "all",
+            "cell": j,
+            "cell_start_s": start,
+            "cell_end_s": end,
+            "events": events,
+            "at_risk_s": at_risk,
+            "rate": events / at_risk if at_risk > 0 else np.nan,
+        }
+        for j, (start, end, events, at_risk) in enumerate(cells)
+    ]
+
+
+def _window_table() -> pd.DataFrame:
+    rows = []
+    for kind in ("SWR", "No SWR"):
+        # rat0: 2 events in 4 s over the first second; rat1: 3 in 2 s
+        rows += _cell_rows(
+            kind,
+            "rat0",
+            "arrival",
+            [(0.0, 0.5, 0, 1.0), (0.5, 1.0, 2, 3.0), (1.0, 1.5, 9, 1.0)],
+        )
+        rows += _cell_rows(
+            kind,
+            "rat1",
+            "arrival",
+            [(0.0, 0.5, 1, 1.0), (0.5, 1.0, 2, 1.0), (1.0, 1.5, 0, 1.0)],
+        )
+    return pd.DataFrame(rows)
+
+
+def test_a_window_rate_is_each_animals_events_over_its_seconds_then_the_mean():
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        window_rates,
+    )
+
+    got = window_rates(_window_table(), "arrival", "all", 0.0, 1.0)
+    row = got.set_index("kind").loc["SWR"]
+    # rat0 2 / 4 = 0.5, rat1 3 / 2 = 1.5: the mean of the two, not 5 / 6
+    assert row["estimate"] == pytest.approx(1.0)
+    half_width = student_t.ppf(0.975, 1) * np.std([0.5, 1.5], ddof=1) / np.sqrt(2)
+    assert row["high"] - row["estimate"] == pytest.approx(half_width)
+    assert (row["n_animals"], row["events"], row["at_risk_s"]) == (2, 5.0, 6.0)
+
+
+def test_a_window_that_cuts_a_cell_refuses():
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        window_rates,
+    )
+
+    with pytest.raises(ValueError, match="whole cells"):
+        window_rates(_window_table(), "arrival", "all", 0.0, 0.75)
+
+
+def test_the_cell_ratios_give_the_lowest_and_highest_animal():
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        cell_rate_ratios,
+    )
+
+    rows = []
+    for animal, last, earlier in (
+        ("rat0", 1.0, 4.0),
+        ("rat1", 3.0, 2.0),
+        ("rat2", 1, 0),
+    ):
+        rows += _cell_rows(
+            "SWR",
+            animal,
+            "leaving",
+            [(0.0, 0.25, last, 1.0), (0.25, 0.5, 7, 1.0), (0.5, 0.75, earlier, 1.0)],
+        )
+    got = cell_rate_ratios(
+        pd.DataFrame(rows), "leaving", "all", (0.0, 0.25), (0.5, 0.75)
+    ).iloc[0]
+    # rat0 1/4, rat1 3/2; rat2 has no rate in the reference cell to divide by
+    assert (got["lowest"], got["highest"]) == (0.25, 1.5)
+    assert (got["lowest_animal"], got["highest_animal"]) == ("rat0", "rat1")
+    assert (got["n_animals"], got["n_animals_below_one"]) == (2, 1)
+    with pytest.raises(ValueError, match="not one cell"):
+        cell_rate_ratios(pd.DataFrame(rows), "leaving", "all", (0.0, 0.5), (0.5, 0.75))

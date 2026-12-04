@@ -102,19 +102,21 @@ FIGURES: dict[str, Figure] = {
         "abcdefghijk",
     ),
     "3": Figure(
-        "What SWR and no-SWR events are like",
+        "What SWR and no-SWR events are, and when they occur in a visit",
         "scripts/figures/generate_figure03.py",
         "abcdefg",
     ),
     "4": Figure(
-        "How the rate of SWR and No SWR events follows behavior",
+        "What SWR and no-SWR events represent: where the content lies on the "
+        "track and what it is at the wells over a visit",
         "scripts/figures/generate_figure04.py",
-        "abcdefghij",
+        "abcdefg",
     ),
     "5": Figure(
-        "What SWR and no-SWR events represent at the wells, and how it follows behavior",
+        "From one event to the next: the rate after a past event, the kind of the "
+        "next event, and what successive events represent",
         "scripts/figures/generate_figure05.py",
-        "abcdefgh",
+        "abcd",
     ),
     "6": Figure(
         "mPFC responses to SWR and non-SWR events",
@@ -154,9 +156,10 @@ FIGURES: dict[str, Figure] = {
         "ratio and time course of a visit; the rate against value, uncertainty, "
         "a rule change, a stay in a patch and the wells; the held-out gains of the "
         "variants of the joint model; the event rasters of every visit and of one "
-        "session",
+        "session; the model's leaving curve, the reward on earlier visits, the "
+        "change over the session and the held-out gains of the terms",
         "scripts/figures/generate_supp_figure04.py",
-        "abcdefghijkl",
+        "abcdefghijklmnop",
     ),
     "S5": Figure(
         "The content models' outcome and covariates over a stretch of one session; "
@@ -167,9 +170,10 @@ FIGURES: dict[str, Figure] = {
         "term alone and with every other term, the rates of content about "
         "the arm classes by reward, and the model's curves of the current arm "
         "over the visit, of the reward effect and of the recency of another "
-        "well arm, with SWR over no-SWR",
+        "well arm, with SWR over no-SWR; the share on each class of arm by "
+        "reward, and the held-out gains",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefghijklmn",
+        "abcdefghijklmnop",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",
@@ -330,7 +334,7 @@ QUESTIONS: tuple[Question, ...] = (
         "Where does content sit relative to the animal and to the reward wells, SWR against non-SWR?",
         status="partly computed",
         reason="the own-well share waits for the wider-Local-kernel re-decode (question 2c.6)",
-        figures=("3e", "3f", "3g", "S3c"),
+        figures=("4a", "4b", "4c", "S3c"),
     ),
     Question(
         "2d.2",
@@ -389,8 +393,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.3",
         "How does the reward-history kernel of event occurrence (lag 1 and the slower lags) compare between SWR-coupled and non-SWR events?",
-        figures=("4h", "4j"),
-        note="Answered by the rate series (docs/rate_series.md): the reward-history curve of the model with every term (Figure 4d, rate_reward_history_* values), its held-out gain (Q-history against B7, Figure 4i) and the held-out rival reading, Q-value against Q-history (rate_heldout_value_against_history_*, no figure). Draft values: the run is a draft run. The status changed from not computed when the rate values were added (2026-12-01); the wording is the old one.",
+        figures=("S4n", "S4p"),
+        note="Answered by the rate series (docs/rate_series.md): the reward-history curve of the model with every term (rate_reward_history_* values; S4n, Figure 4h until the figures were regrouped on 2026-12-04), its held-out gain (Q-history against B7; S4p, Figure 4j until then) and the held-out rival reading, Q-value against Q-history (rate_heldout_value_against_history_*, no figure). Draft values: the run is a draft run. The status changed from not computed when the rate values were added (2026-12-01); the wording is the old one.",
     ),
     Question(
         "3.4",
@@ -422,47 +426,47 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.12",
         "How common is each kind of event during the well visits, and on how many animals, sessions, visits and events are the rate models fitted?",
-        figures=("4",),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. Holds the cohort of the rate fits, their health (fits planned, made and converged) and the plain rates (events per at-risk second); Figure 4 names each kind's number of events above its panels.",
+        figures=("5",),
+        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. Holds the cohort of the rate fits, their health (fits planned, made and converged) and the plain rates (events per at-risk second); Figure 5 names each kind's number of events above its panels.",
     ),
     Question(
         "3.13",
         "Is the rate of each kind different after a reward on this visit, and does that change with the time since arrival?",
         status="partly computed",
         reason="the held-out gain of the reward on this visit (B3 against B1) is not in the stored held-out summary",
-        figures=("4b", "4c", "S4b", "4j"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 4c draws the model with every term's animal fits. Figure 4b draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
+        figures=("3f", "3g", "S4b", "S4p"),
+        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 3g draws the model with every term's animal fits. Figure 3f draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
     ),
     Question(
         "3.14",
         "Does the rate change over the visit, and before leaving beyond what the event rule gives?",
         status="partly computed",
-        reason="the event rule's drop over the animals, drawn beside Figure 4d, is not in a stored table",
-        figures=("4a", "4d", "S4c", "4j"),
+        reason="the event rule's drop over the animals, drawn beside the model's leaving curve (S4m; Figure 4d until 2026-12-04), is not in a stored table",
+        figures=("3e", "S4m", "S4c", "S4p"),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data.",
     ),
     Question(
         "3.15",
         "Do events of a kind come in clusters within a visit, and does one kind follow the other?",
-        figures=("4e", "4f", "4j"),
+        figures=("5a", "S4p"),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The same-kind curve is described as events of a kind clustering within a visit, not as one event raising the rate of the next (D36 of the plan).",
     ),
     Question(
         "3.16",
         "Does a past event of either kind change which kind the next event is?",
-        figures=("4g",),
+        figures=("5b",),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The kind model (the odds that an event is a SWR event). Question 3.9, dropped, asked whether the two kinds are recruited differently by behavior; it is left dropped.",
     ),
     Question(
         "3.17",
         "Does the rate change slowly over the session, after the reward rule changes, or after the animal moves to a new patch?",
-        figures=("4i", "S4f", "S4g", "4j"),
+        figures=("S4o", "S4f", "S4g", "S4p"),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The three slow curves are also read as a group on held-out visits (D41 of the plan); no claim of which curve carries an effect.",
     ),
     Question(
         "3.18",
         "Are events more or less frequent at a well the animal expects to pay?",
-        figures=("S4d", "4j", "S4i"),
+        figures=("S4d", "S4p", "S4i"),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The value-only model's slope (S4d); the three value numbers of the model with every term, read as value beyond the last ten rewards (D39, D43 of the plan; no figure); the held-out gains of value and the rival reading against reward history (D39); the held-out gain of the value as a smooth, joint:value-smooth against joint (S4i, 2026-12-03).",
     ),
     Question(
@@ -474,7 +478,7 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.20",
         "Does the rate differ between the wells?",
-        figures=("S4h", "4j"),
+        figures=("S4h", "S4p"),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The SD of the wells' levels per animal, summarized over the animals, with its noise floor read beside it (docs/rate_series.md, The well).",
     ),
     Question(
@@ -482,8 +486,32 @@ QUESTIONS: tuple[Question, ...] = (
         "Which terms improve the prediction of held-out visits?",
         status="partly computed",
         reason="the held-out gain of the reward on this visit (B3 against B1) is not in the stored held-out summary",
-        figures=("4j", "S4i"),
+        figures=("S4p", "S4i"),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
+    ),
+    Question(
+        "3.22",
+        "Where does the content of each kind lie over a visit, from arrival to leaving, and does that differ between SWR and no-SWR events?",
+        figures=("4d", "4e", "4f"),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The observed shares by class of arm over the visit clocks (4d, 4e) and the joint model's odds on the arm of the current well, over the visit and before leaving (4f).",
+    ),
+    Question(
+        "3.23",
+        "Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?",
+        figures=("4f", "4g"),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's odds on the arm of the previous well (4f); the share by the trials since a well's last visit (4g).",
+    ),
+    Question(
+        "3.24",
+        "Does reward on this visit change what the events of each kind represent?",
+        figures=("4f",),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times).",
+    ),
+    Question(
+        "3.25",
+        "Does an event represent the arm that the event before it represented, and does that depend on the kinds of the two events?",
+        figures=("5c", "5d"),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The model with the previous event's arm (joint:prev): the odds on the arm the previous event of the same kind, and of the other kind, represented (5d); the overlap of successive events (5c).",
     ),
     Question(
         "4.1",

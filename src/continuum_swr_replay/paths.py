@@ -249,41 +249,48 @@ running-only encoding model. The detection summary (``reported/detection.py``)
 reads it. The note first read the October pilot,
 ``0c2548cacf2d-seed20260922``."""
 
-RATE_SERIES_RUN = "real-draft5__response-real"
-"""The rate series run, under :func:`rate_series_root`, that Figure 4 and its
-supplement draw (``scripts/figures/generate_figure04.py``,
-``scripts/figures/generate_supp_figure04.py``): the folder of the run
-``real-draft5`` of ``scripts/replay_models/rate/fit_rate_series.py`` on the
-real event starts (``<run id>__response-<response>``). The figures read only
-its ``summaries/`` tables (``read_rate_series.py summarize``). A draft run:
-its results are not reported."""
+RATE_SERIES_RUN = "real-draft6__response-real"
+"""The rate series run, under :func:`rate_series_root`, that Figures 3 and 5,
+the supplement S4 and the behavior summary's rate values read
+(``scripts/figures/generate_figure03.py``, ``generate_figure05.py``,
+``generate_supp_figure04.py``, ``reported/behavior/rate.py``): the folder of
+the run ``real-draft6`` of ``scripts/replay_models/rate/fit_rate_series.py``
+on the real event starts (``<run id>__response-<response>``), made at commit
+e6cc3f52 (clean): 238 sessions of the five animals planned, 4 left out
+(first exposure), 20 models (the joint model's variants ``joint:unc``,
+``joint:value-smooth`` and ``joint:evidence`` among them), every stage done
+(its ``manifest.json``). The figures and the builder read its ``summaries/``
+tables (``read_rate_series.py summarize``; the ``rates`` stage's observed
+rates among them). A draft run: its values are reported pending."""
 
-CONTENT_SERIES_RUN = "real-draft4__response-real"
-"""The content series run, under :func:`content_series_root`, that Figure 5
-and its supplement draw (``scripts/figures/generate_figure05.py``,
-``scripts/figures/generate_supp_figure05.py``): the folder of the run
-``real-draft4`` of ``scripts/replay_models/content/fit_content_series.py`` on
-the real shares (its held-out stage is complete and holds the group
-comparison of the arms not visited recently, decision C12). The figures read
-its ``summaries/`` tables (``read_content_series.py summarize``), its checks
-summary and its held-out stage. A draft run, made by code older than the
-``rates`` stage's present tables (the 1 s shares, the previous arm's ratio,
-the successive overlap): the figures read those through ``--rates-dir`` from
-tables made by the stage's functions on its cohorts. Its results are not
-reported."""
+CONTENT_SERIES_RUN = "real-draft5__response-real"
+"""The content series run, under :func:`content_series_root`, that Figures 4
+and 5, the supplement S5 and the behavior summary's content series values read
+(``scripts/figures/generate_figure04.py``, ``generate_figure05.py``,
+``generate_supp_figure05.py``, ``reported/behavior/content_series.py``): the
+folder of the run ``real-draft5`` of
+``scripts/replay_models/content/fit_content_series.py`` on the real shares,
+made at commit e6cc3f52 (clean): 238 sessions of the five animals planned, 4
+left out (first exposure), 34 models (``joint:prev``, the previous event's
+arm, among them). Its ``rates`` stage made the tables the figures read beside
+the fits (the observed shares, the shares by the second, the previous arm's
+ratio, the successive overlap), so no folder of side tables is needed. Its
+one held-out stage, ``heldout/folds5_block5_reml_models41d0fcb1``, is found by
+rule (``rate_series_panels.only_heldout_dir``); it holds the animal fits'
+folds only (50 of 100 pieces, the day fits not run), and its summary is
+written. A draft run: its values are reported pending."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
-    "real-draft5__response-real",
-    "folds5_block5_held_models2e0ff8f0",
+    "real-draft6__response-real",
+    "folds5_block5_reml_models103c7e0c",
 )
-"""The held-out stage that Figure 4j draws: the run folder, under
+"""The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws and
+whose gains the behavior summary reads: the run folder, under
 :func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
-of blocks of 5 visits, the curves' penalties held at the full fit's values;
-``scripts/replay_models/rate/assess_rate_series.py heldout``). It is the
-held-out stage of :data:`RATE_SERIES_RUN` itself (real-draft5 is the first
-rate run with its own held-out stage and checks). A draft, with the
-penalties held: the next draft chooses them again in each fold (the lead,
-2026-12-02)."""
+of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
+``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py
+heldout``), every piece of it done, the animal fits' and the day fits'. A
+draft: not validated on simulated data."""
 
 
 # The events measurements' folders, under the processed-data root: each is

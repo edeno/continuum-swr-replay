@@ -109,7 +109,7 @@ def _slope_name(column: str) -> str:
     return f"{column}:{cs.LEAF}=1"
 
 
-#: The leaving contrast (Figure 5f; the lead, 2026-12-03): the current arm's
+#: The leaving contrast (Figure 4f; the lead, 2026-12-03): the current arm's
 #: odds against another well arm in the last 0.25 s before leaving over the
 #: same odds 2 s before leaving, the two times (s before the poke-out) named
 #: here once.

@@ -388,6 +388,10 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     # the second page, from the run's own rates stage by default
     assert (tmp_path / "out" / "supp_figure04_page2.pdf").is_file()
     assert set(record["rates"]["tables"]) == set(figure.RASTER_TABLES)
+    # the third page, from the run and its held-out stage
+    assert (tmp_path / "out" / "supp_figure04_page3.png").is_file()
+    assert set(record["page3"]["tables"]) == set(figure.PAGE3_TABLES)
+    assert record["page3"]["comparisons"] == sorted(c for _, c in figure.HELDOUT_TERMS)
 
 
 @pytest.fixture(scope="module")
@@ -435,3 +439,49 @@ def test_the_second_page_draws_the_stored_rasters(second_page, tables):
     ]  # fmt: skip
     assert len(starts.get_segments()) == len(mine)
     check_journal_limits(second_page)
+
+
+@pytest.fixture(scope="module")
+def third_page():
+    tables = summary_tables() | figure.heldout_tables(
+        heldout_scores(), 0, 0, figure.HELDOUT_TERMS
+    )
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_page3_figure(tables)
+        yield fig, tables
+    plt.close(fig)
+
+
+def test_the_third_page_draws_the_rate_panels_no_main_figure_draws(third_page):
+    """m (the model's leaving curve with the event rule's drop), n (the
+    reward on earlier visits) and o (over the session) in one row, p (the
+    held-out gains of each term) across the width under them, lettered from
+    m (the second page ends at l; the lead, 2026-12-04); within the
+    journal's limits."""
+    from continuum_swr_replay.reported.questions import FIGURES
+
+    fig, tables = third_page
+    letters = {
+        t.get_text(): t.get_position()
+        for t in fig.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+    }
+    assert sorted(letters) == list("mnop")
+    assert FIGURES["S4"].panels.endswith("mnop")
+    assert len({letters[k][1] for k in "mno"}) == 1
+    assert letters["m"][1] > letters["p"][1] and letters["m"][0] == letters["p"][0]
+    axes = {n: figure.cell_axes(fig, figure.PAGE3_LAYOUT, n)
+            for row in figure.PAGE3_LAYOUT for n in row}  # fmt: skip
+    for kind in ("SWR", "No SWR"):
+        assert_curve(axes["leaving"], tables, "clock_curves", "point", kind,
+                     term=vr.LEAVING_TERM)  # fmt: skip
+        assert_curve(axes["reward_history"], tables, "lag_curves", "lag", kind)
+        assert_curve(axes["drift"], tables, "drift_curves", "point", kind)
+    labels = [
+        t.get_text().replace("\n", " ") for t in axes["heldout_terms"].get_xticklabels()
+    ]
+    assert labels == [label for label, _ in figure.HELDOUT_TERMS]
+    check_journal_limits(fig)

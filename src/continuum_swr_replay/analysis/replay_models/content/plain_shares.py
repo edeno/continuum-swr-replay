@@ -105,9 +105,12 @@ __all__ = [
     "WIDE_ARRIVAL_CELL_S",
     "STATES",
     "arm_classes",
+    "class_share_in_cell",
+    "even_class_share",
     "event_class_shares",
     "first_cell_ends",
     "mean_class_arms",
+    "merge_drawn_first_cells",
     "merge_first_cells",
     "observed_recency_shares",
     "observed_shares",
@@ -142,7 +145,7 @@ LENGTH = "length"
 EVENT_DURATION = "event_duration_s"
 LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
 #: The width (s) of the wider cells of the time since arrival, for the
-#: comparison of rewarded and unrewarded visits (Figure 5c; the rates stage's
+#: comparison of rewarded and unrewarded visits (S5o; the rates stage's
 #: ``observed_shares_by_second``): an unrewarded visit holds few events in a
 #: 0.5 s cell, so each animal's unrewarded line is read in cells of 1 s (the
 #: lead, 2026-12-02: every animal drawn, both states alike).
@@ -758,6 +761,111 @@ def mean_class_arms(shares: pd.DataFrame, klass: str) -> float:
         raise ValueError(f"No event has the class {klass!r}.")
     arms = shares[f"arms_{klass}"].to_numpy(dtype=float)
     return float(np.sum(np.where(weight > 0, arms, 0.0) * weight) / weight.sum())
+
+
+def even_class_share(shares: pd.DataFrame, klass: str) -> float:
+    """A class's share if content were spread evenly over the nine arms: its
+    mean number of arms over the events that have it (:func:`mean_class_arms`)
+    over nine. 1/9 for a class of one arm; about 0.43 for the arms of wells in
+    the other patches (3 or 4 arms).
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        :func:`observed_shares`' rows of one state and axis (every event once).
+    klass : str
+        A class of :data:`ARM_CLASSES`.
+    """
+    return mean_class_arms(shares, klass) / len(ALL_ARMS)
+
+
+def merge_drawn_first_cells(
+    shares: pd.DataFrame, ranges: Mapping[str, float]
+) -> pd.DataFrame:
+    """:func:`observed_shares`' rows with each line's first cells merged as a
+    figure draws them: on each clock of ``ranges``, until they hold
+    :data:`FIRST_CELL_SHARE` of the line's events in the drawn range
+    (:func:`first_cell_ends`, :func:`merge_first_cells`). The rows of a clock
+    ``ranges`` does not name are left out.
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        :func:`observed_shares` (each animal's rows).
+    ranges : mapping of str to float
+        Each clock's drawn range's end (s), by its name (:data:`AXES`).
+    """
+    ends = pd.concat(
+        [
+            first_cell_ends(shares[shares["axis"] == axis], end)
+            for axis, end in ranges.items()
+        ],
+        ignore_index=True,
+    )
+    return merge_first_cells(shares[shares["axis"].isin(list(ranges))], ends)
+
+
+def class_share_in_cell(
+    stacked: pd.DataFrame,
+    klass: str,
+    state: str,
+    axis: str,
+    cell: tuple[float, float],
+) -> pd.DataFrame:
+    """Each kind's share of content on a class (:func:`stacked_class_shares`)
+    in the cell of ``stacked`` that holds ``cell``: the cell itself, or the
+    merged first cell it lies in (:func:`merge_drawn_first_cells`).
+
+    Parameters
+    ----------
+    stacked : pd.DataFrame
+        :func:`stacked_class_shares`, of merged rows or not.
+    klass : str
+        A class of :data:`ARM_CLASSES`.
+    state, axis : str
+        The reward state (:data:`STATES`) and the clock.
+    cell : (float, float)
+        The asked cell's ``(start, end)`` (s) on the clock.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind: ``kind``, ``share``, ``cell_start_s`` and
+        ``cell_end_s`` (of the cell read: wider than ``cell`` when merged),
+        ``n_animals`` and ``events``.
+
+    Raises
+    ------
+    ValueError
+        If a kind has no one cell holding ``cell``.
+    """
+    start, end = cell
+    out = []
+    for kind in sorted(stacked["kind"].unique()):
+        rows = stacked[
+            (stacked["kind"] == kind)
+            & (stacked["state"] == state)
+            & (stacked["axis"] == axis)
+            & (stacked["cell_start_s"] <= start + 1e-9)
+            & (stacked["cell_end_s"] >= end - 1e-9)
+        ]
+        if len(rows) != 1:
+            raise ValueError(
+                f"{len(rows)} cells of {kind} events ({state}, {axis}) hold "
+                f"[{start:g}, {end:g}) s, not one."
+            )
+        row = rows.iloc[0]
+        out.append(
+            {
+                "kind": kind,
+                "share": float(row[f"share_{klass}"]),
+                "cell_start_s": float(row["cell_start_s"]),
+                "cell_end_s": float(row["cell_end_s"]),
+                "n_animals": int(row["n_animals"]),
+                "events": int(row["events"]),
+            }
+        )
+    return pd.DataFrame(out)
 
 
 def recency_cells() -> tuple[np.ndarray, np.ndarray]:

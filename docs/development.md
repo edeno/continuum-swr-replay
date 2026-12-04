@@ -546,7 +546,13 @@ Each builder's statistics:
   and the stay/leave summaries in `choice/stay_leave.py`. The rate series' values
   (`reported/behavior/rate.py`) are read as stored by the run: the summaries over animals
   (`rate/visit_rate_statistics.py`: `summarize_estimands`, the curves over animals), the plain rates
-  (`rate/plain_rates.py`) and the held-out gains (`rate/rate_series_comparison.py`: `gain_summary`).
+  (`rate/plain_rates.py`, with the rates in a window of cells, `window_rates`, and each animal's rate in
+  one cell over another, `cell_rate_ratios`), the held-out gains (`rate/rate_series_comparison.py`:
+  `gain_summary`), and a stored summary on the log scale read as a ratio and a curve's highest point
+  (`series_readings.py`: `as_ratio`, `curve_peak`). The content series' values
+  (`reported/behavior/content_series.py`) are read the same way from the content run, with the observed
+  shares' statistics in `content/plain_shares.py` (`even_class_share`, `merge_drawn_first_cells`,
+  `class_share_in_cell`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
 already holds. Figure 6 and the `scripts/pfc/` reports call these functions; the scripts and figures that

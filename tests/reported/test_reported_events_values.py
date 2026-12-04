@@ -1033,7 +1033,7 @@ def test_content_distance_values_are_each_class_share_by_distance_band():
     assert values["content_distance_remote_cm"].value == 100.0
     for name, value in values.items():
         assert value.questions == ("2d.1",)
-        assert value.figures == ("3g",), name
+        assert value.figures == ("4c",), name
     assert "under 20 cm from the animal" in values[key].description
 
 
@@ -1130,14 +1130,14 @@ def test_rest_theta_values_name_each_class():
 
 def test_figure_3_values_are_tagged_to_the_panel_that_shows_them():
     """Spatial extent is panel c. The arm count answers the same question and is
-    in no panel. The share of content at a well is quoted on panel f; the
+    in no panel. The share of content at a well is quoted on Figure 4b; the
     shares that depend on where the animal is (own and remote wells, remote
     paths, near the animal) are in no panel."""
     values = _by_key(property_values(_property_events(), "s"))
     assert values["extent_median_swr"].figures == ("3c",)
     assert values["arms_median_swr"].figures == ()
     assert values["arms_median_swr"].questions == values["extent_median_swr"].questions
-    assert common.TAGS["content_occupancy"].figures == ("3f",)
+    assert common.TAGS["content_occupancy"].figures == ("4b",)
     assert common.TAGS["content_by_animal"].figures == ()
     assert common.TAGS["content_well_side"].figures == ("S3c",)
     assert (
@@ -1185,11 +1185,11 @@ def test_content_occupancy_values_name_each_group_and_place():
         if value.figures and "_ci_" not in value.key and "difference" not in value.key
     }
     assert shown == {
-        "occupancy_epochs": ("3f",),
-        "non_swr_content_at_well_fraction": ("3f",),
-        "swr_content_at_well_fraction": ("3f",),
-        "animals_non_swr_more_at_well": ("3f",),
-        "even_content_at_well_fraction": ("3f",),
+        "occupancy_epochs": ("4b",),
+        "non_swr_content_at_well_fraction": ("4b",),
+        "swr_content_at_well_fraction": ("4b",),
+        "animals_non_swr_more_at_well": ("4b",),
+        "even_content_at_well_fraction": ("4b",),
         # the wells by the animal's side: the supplement's panel c
         "non_swr_content_remote_well_fraction": ("S3c",),
         "non_swr_content_own_well_fraction": ("S3c",),
@@ -1206,7 +1206,7 @@ def test_content_occupancy_values_name_each_group_and_place():
     # the difference is of an epoch's two shares: only a's e1 has both kinds
     # (no SWR all at a remote well, SWR none)
     assert extra["content_remote_well_fraction_difference"].value == pytest.approx(1.0)
-    assert extra["content_at_well_fraction_difference"].figures == ("3f",)
+    assert extra["content_at_well_fraction_difference"].figures == ("4b",)
     assert extra["non_swr_content_remote_well_fraction_ci_low"].figures == ("S3c",)
     low, high = (
         extra[f"non_swr_content_remote_well_fraction_ci_{b}"].value
