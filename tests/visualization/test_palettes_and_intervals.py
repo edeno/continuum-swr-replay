@@ -282,3 +282,20 @@ def test_the_event_kinds_and_classes_have_one_name_and_color_each():
     assert no_swr not in (COLORS["Non-Local"], swr)
     assert OVERLAP_CLASSES["non_swr"] == EVENT_KINDS[False]
     assert len({color for _, color in OVERLAP_CLASSES.values()}) == 3
+
+
+# ── ARM_CLASS_COLORS ──
+
+
+def test_the_arm_class_colors_name_every_class_once_apart_from_the_kinds():
+    """One color per class of arm (``plain_shares.ARM_CLASSES``), all
+    different and none a kind's color (Figure 5 draws both)."""
+    from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
+        ARM_CLASSES,
+    )
+    from continuum_swr_replay.visualization.palettes import ARM_CLASS_COLORS, COLORS
+
+    assert set(ARM_CLASS_COLORS) == set(ARM_CLASSES)
+    colors = list(ARM_CLASS_COLORS.values())
+    assert len(set(colors)) == len(colors)
+    assert not {COLORS["No SWR"], COLORS["SWR"]} & set(colors)

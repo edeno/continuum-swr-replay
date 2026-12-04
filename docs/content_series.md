@@ -125,7 +125,7 @@ and each cohort piece lists, per kind, the sessions with no event of that kind (
 session without events is not an error.
 
 The current arm against another well arm over the visit (`current_arm_clock_curves`, in the `read` stage for every model with a
-clock curve; S5k and S5l draw it; the leaving curve's contrast at two times, `leaving_quarter_s_vs_2_s` in `values`, is Figure 5f): the current role's level plus the current arm's curve over each clock (column `axis`), one
+clock curve; S5k and S5l draw it; the leaving curve's contrast at two times, `leaving_quarter_s_vs_2_s` in `values`, is in Figure 5d): the current role's level plus the current arm's curve over each clock (column `axis`), one
 contrast with its covariance and the bands of every curve; for a time with no reward (`rew:cur` 0: the reward's addition is
 `reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over the unit's
 current-arm rows, the rule change where it does not apply, `len` 0; in an animal's fit the level is the mean of its kept day
@@ -133,7 +133,15 @@ copies, as `role_current`. Its mean over the unit's events is `role_current`: th
 averaged over the visit, not its value at a reference time. In the simulation its truth is the role level's plus the clock
 curve's (on the length rows).
 
-The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`), which Figure 5 draws against the even share 1/9. An event has no `previous` class when it
+The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
+Figure 5 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
+the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, about
+0.43 for the other patches' three or four well arms), and, in its first panel, the six classes stacked to one
+(`stacked_class_shares`: an event without a class counts 0 for it there). In the figure the cells nearest the
+clock's zero are merged into one until that cell holds 5 % of the kind's events in the drawn range, summed over
+the animals (`first_cell_ends`, `merge_first_cells`, `FIRST_CELL_SHARE`): few events start in the first second
+after arrival. Nothing is left out: an animal's value in the merged cell is the mean over its events there, and
+the cell is drawn flat over its span. The stored tables keep the cells below. An event has no `previous` class when it
 has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
 other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
 events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
