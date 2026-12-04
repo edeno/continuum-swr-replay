@@ -574,3 +574,36 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path):
     other = write_plan(tmp_path / "other", {**RUN_PLAN, "models": ["B0"]})
     with pytest.raises(ValueError, match="differ in models"):
         figure.check_same_fits(run, other)
+
+
+def test_each_figures_subset_of_terms_is_in_the_full_list():
+    """Figure 3h's and 5e's terms are terms of ``HELDOUT_TERMS`` (S4p's), with
+    their comparisons, in the text's order; a label the full list does not
+    have is refused."""
+    full = dict(rsc.HELDOUT_TERMS)
+    for subset, labels in (
+        (
+            rsc.FIGURE3_HELDOUT_TERMS,
+            ["Time course of a visit", "Before leaving", "Reward on this visit"],
+        ),
+        (rsc.FIGURE5_HELDOUT_TERMS, ["Clustering, same kind", "Other kind's events"]),
+    ):
+        assert [label for label, _ in subset] == labels
+        assert all(full[label] == comparison for label, comparison in subset)
+    with pytest.raises(ValueError, match="Renamed term"):
+        rsc.select_terms(rsc.HELDOUT_TERMS, ("Renamed term",))
+
+
+def test_a_subset_is_drawn_as_the_full_panel_draws_it(tables):
+    """``draw_heldout`` with a subset draws only its terms, each as the full
+    panel draws it."""
+    with matplotlib.rc_context():
+        fig, ax = plt.subplots()
+        held = tables | figure.heldout_tables(
+            heldout_scores(), 0, 0, rsc.FIGURE3_HELDOUT_TERMS
+        )
+        figure.draw_heldout(ax, held, rsc.FIGURE3_HELDOUT_TERMS)
+    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+    assert labels == [label for label, _ in rsc.FIGURE3_HELDOUT_TERMS]
+    assert ax.get_title() == "Prediction of held-out visits"
+    plt.close(fig)

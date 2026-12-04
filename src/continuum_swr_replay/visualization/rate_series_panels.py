@@ -55,6 +55,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
+from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
@@ -69,6 +70,9 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
+)
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    only_heldout_dir,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
@@ -261,24 +265,6 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     for name, table in tables.items():
         check_complete(table, name)
     return tables
-
-
-def only_heldout_dir(run_dir: Path) -> Path:
-    """The run's one held-out settings folder (``heldout/<settings>``), for a
-    figure drawn from a run named on the command line (rate and content).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the run has no held-out stage, or more than one setting.
-    """
-    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
-    if len(folders) != 1:
-        raise FileNotFoundError(
-            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
-            f"({[p.name for p in folders]}); the figure reads one."
-        )
-    return folders[0]
 
 
 def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
@@ -1104,6 +1090,7 @@ def grid_figure(
     row_gaps: Mapping[int, float] | None = None,
     pair_gaps: Mapping[tuple[str, str], float] | None = None,
     top: float = TOP,
+    row_heights: Mapping[int, float] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -1138,6 +1125,9 @@ def grid_figure(
     top : float, optional
         The room (in) above the rows (and ``above``): the kinds' strip,
         titles and letters; :data:`TOP` by default.
+    row_heights : mapping of int to float, optional
+        A row's axes height (in), by the row's index, in place of
+        ``axes_height``.
 
     Returns
     -------
@@ -1147,12 +1137,13 @@ def grid_figure(
     """
     n_rows = len(layout)
     gaps = [(row_gaps or {}).get(r, row_gap) for r in range(n_rows - 1)]
-    height = above + top + n_rows * axes_height + sum(gaps) + BOTTOM
+    heights = [(row_heights or {}).get(r, axes_height) for r in range(n_rows)]
+    height = above + top + sum(heights) + sum(gaps) + BOTTOM
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     # the rows and, between them, spacer rows of each gap's height
-    ratios = [axes_height]
-    for gap in gaps:
-        ratios += [gap, axes_height]
+    ratios = [heights[0]]
+    for gap, row_height in zip(gaps, heights[1:], strict=True):
+        ratios += [gap, row_height]
     grid = fig.add_gridspec(
         len(ratios),
         1,
@@ -2027,11 +2018,53 @@ def heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:
     return sorted(planned.split(","))
 
 
-def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Each term of :data:`HELDOUT_TERMS`, No SWR then SWR, a dot per animal
-    at its gain per held-out event in the kind's color and the mean over the
-    animals with its interval in black (:func:`draw_term_gains`), on a
-    symmetric log axis.
+def pinned_heldout_dir() -> Path:
+    """The pinned held-out stage's settings folder
+    (:data:`paths.RATE_SERIES_HELDOUT`)."""
+    run, settings = paths.RATE_SERIES_HELDOUT
+    return paths.rate_series_root() / run / "heldout" / settings
+
+
+def read_rate_heldout(
+    run_dir: Path, heldout: Path, terms: Sequence[tuple[str, str]]
+) -> dict[str, pd.DataFrame]:
+    """The held-out gains of ``terms`` from the held-out stage ``heldout``
+    (:func:`heldout_tables`), whose run must have the same fits as
+    ``run_dir`` (:func:`check_same_fits`)."""
+    heldout_run = Path(heldout).parents[1]
+    check_same_fits(run_dir, heldout_run)
+    plan = json.loads((heldout_run / "run.json").read_text())
+    scores = read_heldout_scores(heldout)
+    return heldout_tables(scores, plan["n_draws"], plan["seed"], terms)
+
+
+def heldout_record(heldout: Path) -> dict:
+    """What a figure read of a held-out stage: its run, its settings and its
+    scores' sha256 and commit."""
+    scores = Path(heldout) / "summary" / "scores.parquet"
+    return {
+        "run": Path(heldout).parents[1].name,
+        "settings": Path(heldout).name,
+        "scores": {
+            "sha256": sha256_file(scores),
+            "git_hash": json.loads(fit_provenance_path(scores).read_text())["git_hash"],
+        },
+    }
+
+
+def draw_heldout(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    terms: Sequence[tuple[str, str]] = HELDOUT_TERMS,
+    axis: tuple = (GAIN_LINEAR, GAIN_LIMITS, GAIN_TICKS),
+    title: str = "Prediction of held-out visits",
+) -> None:
+    """Each term of ``terms`` (by default :data:`HELDOUT_TERMS`, S4p; a
+    figure's subset, ``rate_series_comparison.FIGURE3_HELDOUT_TERMS``,
+    ``FIGURE5_HELDOUT_TERMS``), No SWR then SWR, a dot per animal at its
+    gain per held-out event in the kind's color and the mean over the
+    animals with its interval in black (:func:`draw_term_gains`), on the
+    symmetric log axis ``axis`` (its linear part, limits and ticks).
 
     Raises
     ------
@@ -2040,14 +2073,15 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """
     gains = tables[HELDOUT_GAINS]
     summary = tables[HELDOUT_SUMMARY]
+    linear, limits, ticks = axis
     draw_term_gains(
         ax,
         gains[gains["fit_by"] == BY_ANIMAL],
         summary[summary["fit_by"] == BY_ANIMAL],
-        HELDOUT_TERMS,
+        terms,
         heldout_animals(tables),
-        linear=GAIN_LINEAR,
-        limits=GAIN_LIMITS,
-        ticks=GAIN_TICKS,
+        linear=linear,
+        limits=limits,
+        ticks=ticks,
     )
-    set_title(ax, "Prediction of held-out visits")
+    set_title(ax, title)

@@ -29,17 +29,38 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 from scripts.figures import generate_figure05 as figure  # noqa: E402
 from tests.support import _content_series_summaries as content_support  # noqa: E402
 from tests.support._rate_series_summaries import (  # noqa: E402
+    HELDOUT_SETTINGS,
     artist,
     assert_curve,
     assert_values,
+    heldout_scores,
     summary_tables,
+    write_heldout,
+    write_plan,
     write_run,
 )
 
 
 @pytest.fixture(scope="module")
 def tables():
-    return summary_tables(), content_support.summary_tables()
+    from continuum_swr_replay.visualization.rate_series_panels import heldout_tables
+
+    rate = summary_tables() | heldout_tables(
+        heldout_scores(), 0, 0, figure.FIGURE5_HELDOUT_TERMS
+    )
+    content = content_support.summary_tables() | content_support.heldout_tables(
+        tuple((label, ((c, False),)) for label, c in figure.FIGURE5_HELDOUT_ENTRIES)
+    )
+    return rate, content
+
+
+def _write_content_heldout(run_dir, tables):
+    """The content tables' held-out gains as the run's one held-out stage."""
+    folder = run_dir / "heldout" / "settings" / "summary"
+    folder.mkdir(parents=True)
+    tables["heldout_gains"].to_parquet(folder / "gains.parquet")
+    tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
+    return run_dir
 
 
 @pytest.fixture(scope="module")
@@ -63,14 +84,16 @@ def _letters(fig):
     }
 
 
-def test_four_letters_in_two_rows_inside_the_limits(drawn):
+def test_five_letters_in_three_rows_inside_the_limits(drawn):
     """a (two cells) and b; c and d (two cells), the lead's order of
-    2026-12-04: a row's letters at one height, the rows' first letters in one
-    column; both rows fill the width; a short figure."""
+    2026-12-04; e, the held-out gains of the terms the text tests (two
+    cells): a row's letters at one height, the rows' first letters in one
+    column; every row fills the width."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcd") == list(FIGURES["5"].panels)
+    assert sorted(letters) == list("abcde") == list(FIGURES["5"].panels)
     assert letters["a"][1] == letters["b"][1] > letters["c"][1] == letters["d"][1]
-    assert letters["a"][0] == letters["c"][0]
+    assert letters["d"][1] > letters["e"][1]
+    assert letters["a"][0] == letters["c"][0] == letters["e"][0]
     for row in figure.LAYOUT:
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
@@ -80,7 +103,7 @@ def test_four_letters_in_two_rows_inside_the_limits(drawn):
         assert last.x1 == pytest.approx(
             figure.panel_axes(drawn, "next_kind").get_position().x1
         )
-    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() < 4.5
+    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() < 6.5
     check_journal_limits(drawn)
 
 
@@ -157,6 +180,50 @@ def test_d_draws_the_previous_events_model(drawn, tables):
     assert figure.panel_axes(drawn, "previous_other").get_ylabel() == ""
 
 
+def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
+    """e: the rate models' clustering and other kind's events (held-out
+    visits) and the content model's previous event (held-out events), two
+    close cells on one symmetric log axis, labeled once, each family named in
+    its cell's title; a dot per animal and kind."""
+    rate, content = (figure.panel_axes(drawn, n) for n in figure.LAYOUT[2])
+    assert [t.get_text().replace("\n", " ") for t in rate.get_xticklabels()] == [
+        "Clustering, same kind",
+        "Other kind's events",
+    ]
+    assert [t.get_text().replace("\n", " ") for t in content.get_xticklabels()] == [
+        "Previous event"
+    ]
+    assert rate.get_ylim() == content.get_ylim() == figure.HELDOUT_AXIS[1]
+    assert rate.get_yscale() == content.get_yscale() == "symlog"
+    assert rate.get_ylabel() and not content.get_ylabel()
+    assert rate.get_title().startswith("Rate of events")
+    assert content.get_title().startswith("Content")
+    for ax, terms in (
+        (
+            rate,
+            [
+                (label, f"{label}|{{kind}}|animals")
+                for label, _ in figure.FIGURE5_HELDOUT_TERMS
+            ],
+        ),
+        (
+            content,
+            [
+                (label, f"{label}|{{kind}}|{c}|animals")
+                for label, c in figure.FIGURE5_HELDOUT_ENTRIES
+            ],
+        ),
+    ):
+        for _, gid in terms:
+            for kind in ("No SWR", "SWR"):
+                (dots,) = [
+                    c for c in ax.collections if c.get_gid() == gid.format(kind=kind)
+                ]
+                assert len(dots.get_offsets()) == 3
+    gap = content.get_position().x0 - rate.get_position().x1
+    assert 0 < gap < 0.3 * content.get_position().width
+
+
 def test_the_kinds_are_named_with_the_rate_series_events(drawn):
     (legend,) = drawn.legends
     assert [t.get_text() for t in legend.get_texts()] == [
@@ -178,8 +245,16 @@ def test_a_missing_table_is_refused_by_name(tmp_path, tables):
 def test_main_reads_both_runs_and_records_what_it_read(
     processed_data_root, monkeypatch, tmp_path, tables
 ):
-    rate = write_run(paths.rate_series_root() / "trial__response-real", tables[0])
-    content = write_run(paths.content_series_root() / "trial__response-real", tables[1])
+    rate = write_plan(
+        write_run(paths.rate_series_root() / "trial__response-real", tables[0])
+    )
+    content = _write_content_heldout(
+        write_run(paths.content_series_root() / "trial__response-real", tables[1]),
+        tables[1],
+    )
+    heldout = paths.rate_series_root() / "trial-heldout__response-real"
+    write_heldout(write_plan(heldout), heldout_scores())
+    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
     monkeypatch.setattr(paths, "RATE_SERIES_RUN", rate.name)
     monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", content.name)
     with matplotlib.rc_context():
@@ -192,3 +267,5 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert record["content_series_run"] == content.name
     assert set(record["content_tables"]) == set(figure.CONTENT_TABLES)
     assert set(record["content_rates"]["tables"]) == set(figure.CONTENT_RATE_TABLES)
+    assert record["heldout"]["run"] == heldout.name
+    assert record["content_heldout"]["settings"] == "settings"
