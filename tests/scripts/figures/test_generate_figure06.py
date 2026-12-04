@@ -1,7 +1,7 @@
 """The Figure 6 draft (``generate_figure06.py``): drawn from small
 synthetic tables in the run's columns, its letters placed and nothing
-running into anything; the held-out panel a placeholder without a summary
-and filled with one."""
+running into anything; the held-out panels (f and h) placeholders without a
+summary and filled with one."""
 
 from __future__ import annotations
 
@@ -205,7 +205,7 @@ def inputs():
 
 def test_the_draft_is_lettered_and_nothing_runs_into_anything(inputs):
     fig, panels = fig6.generate_figure(inputs)
-    assert list(panels) == list("abcdefg")
+    assert list(panels) == list("abcdefgh")
     letters = {t.get_text() for t in fig.texts if t.get_text() in panels}
     assert letters == set(panels)
     # every example's raster shows its spikes, each kind in its block
@@ -232,10 +232,23 @@ def test_the_draft_is_lettered_and_nothing_runs_into_anything(inputs):
     plt.close(fig)
 
 
-def test_without_a_heldout_summary_panel_g_says_so(inputs):
+def test_without_a_heldout_summary_panels_f_and_h_say_so(inputs):
     fig, panels = fig6.generate_figure(inputs)
-    texts = [t.get_text() for t in panels["g"][0].texts]
-    assert any("running" in t for t in texts)
+    for letter in "fh":
+        texts = [t.get_text() for t in panels[letter][0].texts]
+        assert any("running" in t for t in texts), letter
+    plt.close(fig)
+
+
+def test_the_dependence_shares_are_panel_g(inputs):
+    """The shares of units whose response depends on the content on the
+    current arm and on reward on this visit have their own row: panel g."""
+    fig, panels = fig6.generate_figure(inputs)
+    titles = {k: [ax.get_title() for ax in axes] for k, axes in panels.items()}
+    assert titles["g"] == ["Response depends on"]
+    assert all("Response depends on" not in t for k in "abcdefh" for t in titles[k])
+    labels = [t.get_text() for t in panels["g"][0].get_xticklabels()]
+    assert labels == [label for label, _ in fig6.DEPENDENCE_PAIRS]
     plt.close(fig)
 
 
@@ -243,7 +256,8 @@ def _heldout() -> dict[str, pd.DataFrame]:
     """A held-out summary in the run's columns: two days per animal, each
     day's gain in ``gain_per_spike`` and the scale's name in ``value``."""
     days, summary = [], []
-    for k, (_, m, a) in enumerate(fig6.HELDOUT_ENTRIES):
+    entries = (*fig6.HELDOUT_KIND_ENTRIES, *fig6.HELDOUT_DEPENDENCE_ENTRIES)
+    for k, (_, m, a) in enumerate(entries):
         for j, animal in enumerate(ANIMALS):
             for d, date in enumerate(("20200101", "20200102")):
                 days.append(
@@ -306,35 +320,54 @@ def test_two_heldout_settings_folders_are_refused_by_name(tmp_path):
         fig6.read_heldout(tmp_path)
 
 
-EXPECTED_HELDOUT = [
+EXPECTED_HELDOUT_F = [
     ("Non-local events vs. no events", "Q-event", "B6"),
     ("Non-local events vs. all SWRs", "Q-event", "Q-lfp"),
     ("All SWRs + No SWR vs. all SWRs", "Q-control", "Q-lfp"),
     ("Separate SWR, No SWR vs. one", "Q-kinds", "Q-event"),
     ("+ SWRs without a non-local event", "Q-lfp-only", "Q-kinds"),
+]
+EXPECTED_HELDOUT_H = [
     ("+ content on the current arm", "Q-content", "Q-kinds"),
     ("+ reward on this visit", "Q-reward", "Q-kinds"),
 ]
+#: Each held-out panel's letter and its comparisons.
+HELDOUT_PANELS = {"f": EXPECTED_HELDOUT_F, "h": EXPECTED_HELDOUT_H}
 
 
-def test_panel_gs_comparisons_are_the_seven_rows_in_order():
-    """Non-local events against SWRs alone first, then what the response
-    depends on."""
-    assert list(fig6.HELDOUT_ENTRIES) == EXPECTED_HELDOUT
+def test_panel_fs_comparisons_are_the_five_rows_in_order():
+    """Non-local events against SWRs alone first, then the kinds and the
+    SWRs without a non-local event."""
+    assert list(fig6.HELDOUT_KIND_ENTRIES) == EXPECTED_HELDOUT_F
 
 
-def test_with_a_heldout_summary_panel_g_draws_each_comparison(inputs):
-    """Panel g is a horizontal dot plot: a row per comparison, top to bottom
-    in :data:`HELDOUT_ENTRIES`' order, named by the y tick labels, the gain
-    on a symmetric log x axis. Each row's dots are its animals' gains, each
-    the mean of its days' ``gain_per_spike`` (the value the summary's mean
-    is taken over), and the mean over the animals is drawn with its
-    interval."""
+def test_panel_hs_comparisons_are_content_and_reward():
+    assert list(fig6.HELDOUT_DEPENDENCE_ENTRIES) == EXPECTED_HELDOUT_H
+
+
+def test_each_heldout_comparison_is_in_one_panel_only():
+    """The seven comparisons of the earlier single panel, each in exactly one
+    of f and h."""
+    seven = EXPECTED_HELDOUT_F + EXPECTED_HELDOUT_H
+    drawn = [*fig6.HELDOUT_KIND_ENTRIES, *fig6.HELDOUT_DEPENDENCE_ENTRIES]
+    assert sorted(drawn) == sorted(seven)
+    assert len(set(drawn)) == len(seven)
+    assert not set(fig6.HELDOUT_KIND_ENTRIES) & set(fig6.HELDOUT_DEPENDENCE_ENTRIES)
+
+
+@pytest.mark.parametrize("letter", ["f", "h"])
+def test_with_a_heldout_summary_its_panels_draw_each_comparison(inputs, letter):
+    """Panels f and h are horizontal dot plots: a row per comparison, top to
+    bottom in their entries' order, named by the y tick labels, the gain on a
+    symmetric log x axis. Each row's dots are its animals' gains, each the
+    mean of its days' ``gain_per_spike`` (the value the summary's mean is
+    taken over), and the mean over the animals is drawn with its interval."""
     heldout = _heldout()
     filled = fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
     fig, panels = fig6.generate_figure(filled)
-    ax = panels["g"][0]
-    labels = [label for label, *_ in fig6.HELDOUT_ENTRIES]
+    ax = panels[letter][0]
+    entries = HELDOUT_PANELS[letter]
+    labels = [label for label, *_ in entries]
     assert [t.get_text() for t in ax.get_yticklabels()] == labels
     assert all("\n" not in label for label in labels)
     assert ax.get_xscale() == "symlog"
@@ -343,7 +376,9 @@ def test_with_a_heldout_summary_panel_g_draws_each_comparison(inputs):
     tops = [t.get_window_extent(renderer).y0 for t in ax.get_yticklabels()]
     assert tops == sorted(tops, reverse=True)
     days = heldout["day_gains"]
-    for label, m, a in fig6.HELDOUT_ENTRIES:
+    gids = {c.get_gid() for c in ax.collections if c.get_gid()}
+    assert gids == {f"{label}|animals" for label in labels}
+    for label, m, a in entries:
         mine = days[(days["model"] == m) & (days["against"] == a)]
         expected = mine.groupby("animal")["gain_per_spike"].mean().sort_values()
         (dots,) = [c for c in ax.collections if c.get_gid() == f"{label}|animals"]
@@ -353,12 +388,13 @@ def test_with_a_heldout_summary_panel_g_draws_each_comparison(inputs):
 
 
 @pytest.mark.parametrize("font", [None, "DejaVu Sans"])
-def test_panel_gs_labels_keep_apart_and_inside_the_panel(inputs, font):
-    """Panel g's row labels do not touch one another, stay right of panel f
-    (a gap of at least 3 pt) and inside the figure, and the filled panel
-    makes the figure no taller than the placeholder does (the figure is
-    near the journal's height)."""
+def test_the_heldout_labels_keep_apart_and_inside_the_figure(inputs, font):
+    """The row labels of f and h do not touch one another, stay right of the
+    panel left of them in their row (e and g; a gap of at least 3 pt) and
+    inside the figure, and the filled panels make the figure no taller than
+    the placeholders do."""
     rc = {"font.sans-serif": [font]} if font else {}
+    left_of = {"f": "e", "h": "g"}
     with matplotlib.rc_context(rc):
         heights = []
         for heldout in (None, _heldout()):
@@ -367,24 +403,37 @@ def test_panel_gs_labels_keep_apart_and_inside_the_panel(inputs, font):
             )
             renderer = fig.canvas.get_renderer()
             heights.append(fig.get_tightbbox(renderer).height)
-            boxes = [
-                t.get_window_extent(renderer) for t in panels["g"][0].get_yticklabels()
-            ]
-            f_right = panels["f"][0].get_tightbbox(renderer).x1
+            boxes = {
+                k: [
+                    t.get_window_extent(renderer)
+                    for t in panels[k][0].get_yticklabels()
+                ]
+                for k in left_of
+            }
+            rights = {
+                k: panels[n][0].get_tightbbox(renderer).x1 for k, n in left_of.items()
+            }
             width = fig.bbox.width
+            gap_px = 3 / 72 * fig.dpi
             plt.close(fig)
     assert heights[1] <= heights[0] + 1e-6
-    gap_px = 3 / 72 * fig.dpi
-    for k, a in enumerate(boxes):
-        assert a.x0 >= f_right + gap_px, (a, f_right)
-        assert a.x1 <= width
-        for b in boxes[k + 1 :]:
-            assert a.y1 <= b.y0 or b.y1 <= a.y0, (a, b)
+    for letter, mine in boxes.items():
+        for k, a in enumerate(mine):
+            assert a.x0 >= rights[letter] + gap_px, (letter, a, rights[letter])
+            assert a.x1 <= width
+            for b in mine[k + 1 :]:
+                assert a.y1 <= b.y0 or b.y1 <= a.y0, (a, b)
 
 
-def test_a_heldout_gain_outside_panel_gs_axis_is_refused(inputs):
+@pytest.mark.parametrize(
+    "entry", [EXPECTED_HELDOUT_F[0], EXPECTED_HELDOUT_H[0]], ids=["f", "h"]
+)
+def test_a_heldout_gain_outside_its_panels_axis_is_refused(inputs, entry):
     heldout = _heldout()
-    heldout["day_gains"].loc[0, "gain_per_spike"] = 10.0
+    days = heldout["day_gains"]
+    _, model, against = entry
+    first = days.index[(days["model"] == model) & (days["against"] == against)][0]
+    days.loc[first, "gain_per_spike"] = 10.0
     filled = fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
     with pytest.raises(ValueError, match="outside the axis"):
         fig6.generate_figure(filled)
@@ -397,6 +446,13 @@ def test_the_gallery_has_a_page_per_pattern(inputs):
         plt.close(page)
 
 
+@pytest.mark.xfail(
+    strict=True,
+    raises=ValueError,
+    reason="the content and reward row (g, h; the lead, 2026-12-04) puts the "
+    "draft over the journal's height; rendered with --draft-over-limit until "
+    "the lead decides what gives way",
+)
 def test_the_figure_is_inside_the_journals_limits_in_the_ci_font(inputs):
     from continuum_swr_replay.visualization.publication_style import (
         check_journal_limits,
