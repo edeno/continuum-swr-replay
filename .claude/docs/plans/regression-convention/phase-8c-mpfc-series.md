@@ -197,6 +197,15 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 - Ripple power, event strength and MUA rate as weights; the next patch switch; value and uncertainty of the
   represented arm; the place in a burst: after the content model is settled (M5, M7).
 - The long-stay treatment: the lead's decision for the rate and content models applies here.
+- The held-out summary of the real draft (`draft2cv`, 55 folds, all stored 2026-12-04 03:13 PST, 181
+  worker-hours; a draft, no reported value): the gain in nats per held-out spike is a mean, and two
+  unit-folds set it. j16 2021-07-06, epoch `12_r6`, fold 4 (the fold that holds the 1,032-s visit), unit 23:
+  B6 scores -843,835 against B5's -23,585 on 3,595 spikes. senor 2020-11-01, epoch `12_r6`, fold 4, unit
+  147: -24,100 against -170 on 17 spikes. With both in, "B6 against B5" is -0.14 nats per spike (interval
+  -0.83 to 0.54) while 98 % of the units gain; without them it is +0.15 (recomputed by hand from `scores`;
+  the same hand computation gives the stored estimates when nothing is left out). Open for the lead: how the
+  gain is summarized (a mean that one unit-fold can set, or the median over units and the share of units
+  that gain), and what makes the own-history term's prediction fail for those two units (not looked at yet).
 
 ## Rules that came from the other families and hold here
 
