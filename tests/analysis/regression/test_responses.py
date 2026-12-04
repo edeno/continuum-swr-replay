@@ -1063,3 +1063,113 @@ def test_the_working_bound_counts_the_interleaved_and_inactive_arrays():
     assert plain.working_bytes(1) - plain.working_bytes(0) == per_response
     assert plain.working_bytes(0) == 8.0 * (n_pad * p + 3 * B * P)
     assert masked.working_bytes(1) - masked.working_bytes(0) == per_response + 8 * n_pad
+
+
+# --- A screen fit whose maximum lies beyond the step limit's reach ------------------
+
+
+#: The column scale of :func:`_far_maximum_day`'s group column: response 2's
+#: coefficient there is about -2400, beyond the 100 Newton steps of at most
+#: ``MAX_STEP_LENGTH`` (10) each that a fit from zero can travel.
+FAR_SCALE = 0.002
+
+
+def _far_maximum_day():
+    """``_day(3)`` with a column ``FAR_SCALE`` on rows 0-299 (a group) and 0
+    elsewhere, left unpenalized; response 2 has one event in the group (the
+    others over 100): its finite maximum lies about 2400 from zero along that
+    column (the mPFC fold of 2026-12-03, j16 20210709 fold 3, cell 20, whose
+    kernel coordinate sat at 1010)."""
+    X, Y, offset, blocks, Z = _day(3)
+    group = np.arange(X.shape[0]) < 300
+    X = np.column_stack([X, FAR_SCALE * group])
+    blocks = [blocks[0], blocks[1], blocks[2].at_columns(blocks[2].columns + 1)]
+    Y = Y.copy()
+    Y[2, group] = 0.0
+    Y[2, 0] = 1.0
+    return X, Y, offset, blocks, Z
+
+
+def test_the_far_maximum_is_beyond_a_fit_from_zero_at_the_step_cap():
+    """The premise of the tests below: from zero, response 2's fit at the
+    pooled reference stops at the step limit; uncapped, it converges."""
+    X, Y, offset, blocks, Z = _far_maximum_day()
+    D = np.hstack([X, Z[2]])
+    S = assemble_penalty(blocks, np.full(3, 6.0), D.shape[1])
+    capped = in_float64(penalized_newton)(
+        Poisson(), D, Y[2], offset, S, np.zeros(D.shape[1])
+    )
+    assert capped.status == newton.STEP_LIMIT
+    free = in_float64(penalized_newton)(
+        Poisson(), D, Y[2], offset, S, np.zeros(D.shape[1]), max_step=np.inf
+    )
+    assert free.status == CONVERGED
+    assert free.beta[X.shape[1] - 1] < -2000.0
+
+
+def test_a_pooled_screen_fit_at_the_step_limit_is_continued_to_its_maximum(
+    monkeypatch,
+):
+    """The pooled choice (its interleaved search): response 2's screen fit
+    is continued from where it stopped and reaches the maximum an uncapped
+    Newton reaches, so the choice is the uncapped one. (The nested search's
+    grid fits each point from zero and is not continued: there response 2
+    stops at the step limit at every point.)"""
+    X, Y, offset, blocks, Z = _far_maximum_day()
+    kwargs = {"own_block": _own(Z), "n_own": N_OWN, "search": "interleaved"}
+    ours = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    assert ours.set_aside.size == 0
+    assert ours.responses.fits[2].status == CONVERGED
+    monkeypatch.setattr(responses, "MAX_STEP_LENGTH", np.inf)
+    free = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    np.testing.assert_allclose(ours.rho, free.rho, atol=1e-5)
+    scale = np.max(np.abs(free.responses.beta[2]))
+    np.testing.assert_allclose(
+        ours.responses.beta[2], free.responses.beta[2], rtol=0, atol=1e-6 * scale
+    )
+
+
+def test_a_pooled_screen_fit_still_at_the_step_limit_is_set_aside_with_its_status(
+    monkeypatch,
+):
+    """With no continuation, response 2's screen fit stays at the step limit:
+    it is set aside with its status and steps (not raised for the whole
+    fit), and the choice is the one without it."""
+    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    X, Y, offset, blocks, Z = _far_maximum_day()
+    ours = select_response_penalties(
+        Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
+    )
+    np.testing.assert_array_equal(ours.set_aside, [2])
+    (reason,) = ours.set_aside_reasons
+    assert reason.startswith(f"{newton.STEP_LIMIT} after {newton.NEWTON_MAX_STEPS} ")
+    others = [0, 1, 3, 4]
+    alone = select_response_penalties(
+        Poisson(),
+        X,
+        Y[others],
+        offset,
+        blocks,
+        own_block=_own(Z[others]),
+        n_own=N_OWN,
+    )
+    np.testing.assert_allclose(ours.rho, alone.rho, atol=1e-6)
+
+
+@pytest.mark.parametrize("choice", ["pooled", "per_response"])
+def test_a_screen_whose_fits_converge_is_unchanged_by_the_continuation(
+    monkeypatch, choice
+):
+    """Every screen fit converges: the result is bit for bit the one without
+    the continuation (it runs only on a fit at the step limit)."""
+    X, Y, offset, blocks, Z = _day(5)
+    kwargs = {"own_block": _own(Z), "n_own": N_OWN, "choice": choice}
+    ours = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    without = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
+    np.testing.assert_array_equal(ours.rho, without.rho)
+    np.testing.assert_array_equal(ours.responses.beta, without.responses.beta)
+    np.testing.assert_array_equal(ours.responses.score, without.responses.score)
+    assert [f.n_iter for f in ours.responses.fits] == [
+        f.n_iter for f in without.responses.fits
+    ]

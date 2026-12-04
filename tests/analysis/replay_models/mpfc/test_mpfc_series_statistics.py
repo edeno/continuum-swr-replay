@@ -169,8 +169,11 @@ def test_the_responding_share_splits_above_below_and_both():
         _cell("a", "d1", 4, None),
     ]
     per_cell = mss.responding_cells(_curves(cells))
-    response = per_cell.set_index(mr.CELL)["response"].to_dict()
-    assert response == {0: "above", 1: "below", 2: "both", 3: "none", 4: ""}
+    call = per_cell.set_index(mr.CELL)["call"].to_dict()
+    assert call == {0: "above", 1: "below", 2: "both", 3: "none", 4: ""}
+    # the per-cell call is not named ``response``: the run's label column of
+    # that name (``_rate_series_run.LABEL_COLUMNS``) overwrote it when stored
+    assert "response" not in per_cell
     assert per_cell.set_index(mr.CELL).loc[4, "why_no_value"] == NOT_KEPT
     shares = mss.responding_share_by_day(per_cell).set_index("estimand_id")
     assert shares.loc["share_responding", "estimate"] == pytest.approx(3 / 4)
@@ -340,7 +343,7 @@ def test_the_peaks_of_a_day_for_every_cell_and_for_the_responding_cells():
         ]
     )
     responding = peaks[["animal", "session_date", mr.CELL, "model", "settings", "term"]]
-    responding = responding.assign(response=["above", "none", "both", "below", ""])
+    responding = responding.assign(call=["above", "none", "both", "below", ""])
     by_day = mss.peak_times_by_day(peaks, responding)
     every = by_day[by_day["cells"] == "all"].set_index("estimand_id")
     assert every.loc["peak_lag_median", "estimate"] == pytest.approx(0.025)
@@ -459,7 +462,7 @@ def test_the_peaks_of_a_fit_read_its_kernel_curves(planted_fit):
     pd.testing.assert_frame_equal(peaks, again)
     # the day's readings run on the fit's tables
     responding = mss.responding_cells(curves)
-    assert (responding["response"] != "none").all()
+    assert (responding["call"] != "none").all()
     by_day = mss.peak_times_by_day(peaks, responding)
     assert set(by_day["cells"]) == {"all", "responding"}
     mean = mss.cell_curves_by_day(curves)
@@ -563,3 +566,194 @@ def test_the_share_of_flat_kernels_over_animals_is_the_mean_of_day_means():
     # animal a: days 0.5 and 1.0, mean 0.75; animal b: 0.0
     np.testing.assert_allclose(over["estimate"].iloc[0], (0.75 + 0.0) / 2)
     assert over["n_cells_flat"].iloc[0] == 3
+
+
+# --- How alike the two kinds' responses are ------------------------------------------
+
+
+def _kind_rows(cells: list[tuple]) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Per-cell peaks and calls of the two kinds' kernels: (animal, day, cell,
+    SWR peak, SWR call, No SWR peak, No SWR call); a peak None is a cell
+    without a value."""
+    peaks, calls = [], []
+    for animal, day, cell, *pairs in cells:
+        for term, (peak, call) in zip(
+            ("k(E_swr)", "k(E_noswr)"), (pairs[:2], pairs[2:]), strict=True
+        ):
+            key = {
+                "animal": animal,
+                "session_date": day,
+                "epoch": "",
+                "fit_by": "day",
+                mr.CELL: cell,
+                "kind": ms.KIND,
+                "model": "Q-kinds",
+                "settings": "s0",
+                "term": term,
+            }
+            why = NOT_KEPT if peak is None else ""
+            peaks.append(
+                key
+                | {
+                    "peak_value": np.nan if peak is None else peak,
+                    "peak_sign": np.nan if peak is None else np.sign(peak),
+                    "why_no_value": why,
+                }
+            )
+            calls.append(key | {"call": call, "why_no_value": why})
+    return pd.DataFrame(peaks), pd.DataFrame(calls)
+
+
+def test_the_kinds_similarity_of_a_day_by_hand():
+    peaks, calls = _kind_rows(
+        [
+            ("a", "d1", 0, 0.5, "above", 0.4, "above"),
+            ("a", "d1", 1, -0.3, "below", 0.2, "above"),
+            ("a", "d1", 2, 0.2, "none", 0.1, "above"),
+            ("a", "d1", 3, 0.1, "above", -0.5, "below"),
+            ("a", "d1", 4, None, "", None, ""),
+        ]
+    )
+    day = mss.kind_similarity_by_day(peaks, calls).set_index("estimand_id")
+    # responding to both: cells 0, 1 and 3; the same sign: cell 0
+    same = day.loc["same_sign_share"]
+    assert same["estimate"] == pytest.approx(1 / 3)
+    assert same["cells"] == "responding to both"
+    assert same["n_cells"] == 3
+    assert same["n_cells_not_responding"] == 1
+    assert same["n_cells_without_value"] == 1
+    # Spearman over the four cells with both peaks: ranks (4, 1, 3, 2) and
+    # (4, 3, 2, 1), d^2 summing to 6: 1 - 6 * 6 / (4 * 15)
+    rho = day.loc["peak_rank_correlation"]
+    assert rho["estimate"] == pytest.approx(0.4)
+    assert rho["cells"] == "all"
+    assert rho["n_cells"] == 4
+    assert rho["n_cells_without_value"] == 1
+    assert (day["term"] == "k(E_swr) vs k(E_noswr)").all()
+    assert (day["scale"] == "raw").all()
+    assert set(day["why_no_value"]) == {""}
+
+
+def test_the_kinds_similarity_without_cells_has_a_reason_and_reduces_by_animal():
+    peaks, calls = _kind_rows(
+        [
+            # day a/d1: no cell responds to both, so no share
+            ("a", "d1", 0, 0.5, "above", 0.4, "none"),
+            ("a", "d1", 1, 0.2, "none", 0.3, "above"),
+            # day a/d2: one cell responding to both, of one sign
+            ("a", "d2", 0, 0.5, "above", 0.4, "above"),
+            ("a", "d2", 1, 0.1, "none", 0.2, "none"),
+            # animal b: of opposite signs
+            ("b", "d1", 0, 0.5, "above", -0.4, "below"),
+            ("b", "d1", 1, -0.2, "below", 0.3, "above"),
+        ]
+    )
+    day = mss.kind_similarity_by_day(peaks, calls)
+    share = day[day["estimand_id"] == "same_sign_share"].set_index(
+        ["animal", "session_date"]
+    )
+    assert np.isnan(share.loc[("a", "d1"), "estimate"])
+    assert share.loc[("a", "d1"), "why_no_value"] != ""
+    assert share.loc[("a", "d2"), "estimate"] == 1.0
+    assert share.loc[("b", "d1"), "estimate"] == 0.0
+    over = mss.values_over_animals(day, n_draws=200, seed=1)
+    row = over[over["estimand_id"] == "same_sign_share"].iloc[0]
+    # animal a: its one day with a value (1.0); b: 0.0
+    assert row["estimate"] == pytest.approx(0.5)
+    assert row["n_animals"] == 2
+    spread = mss.spread_of_days(day)
+    a = spread[(spread["animal"] == "a") & (spread["estimand_id"] == "same_sign_share")]
+    assert a["day_mean"].iloc[0] == pytest.approx(1.0)
+
+
+# --- When the responding cells' peaks fall ------------------------------------------
+
+
+def test_the_peak_time_histogram_is_the_mean_of_the_animals_shares():
+    peaks, calls = _kind_rows(
+        [
+            ("a", "d1", 0, 0.5, "above", 0.1, "none"),
+            ("a", "d1", 1, -0.5, "below", 0.1, "none"),
+            ("a", "d2", 0, 0.5, "both", 0.1, "none"),
+            ("a", "d2", 1, 0.5, "none", 0.1, "none"),  # no response: no peak time
+            ("b", "d1", 0, 0.5, "above", 0.1, "none"),
+            ("b", "d1", 1, None, "", None, ""),  # no value
+        ]
+    )
+    lags = {("a", "d1", 0): -0.1, ("a", "d1", 1): 0.0, ("a", "d2", 0): 0.0}
+    lags |= {("a", "d2", 1): -0.1, ("b", "d1", 0): 0.1, ("b", "d1", 1): np.nan}
+    peaks["peak_lag_s"] = [
+        lags[(a, d, c)] for a, d, c in peaks[["animal", "session_date", mr.CELL]].values
+    ]
+    edges = np.array([-0.15, -0.05, 0.05, 0.15])
+    hist, medians = mss.peak_time_histogram(peaks, calls, edges, terms=("k(E_swr)",))
+    swr = hist[hist["term"] == "k(E_swr)"]
+    # a: its three responding cells (the days pooled): 1/3, 2/3, 0; b: 0, 0, 1
+    assert swr["share"].tolist() == pytest.approx([1 / 6, 1 / 3, 1 / 2])
+    assert swr["lo"].tolist() == pytest.approx([-0.15, -0.05, 0.05])
+    assert swr["hi"].tolist() == pytest.approx([-0.05, 0.05, 0.15])
+    by_animal = medians.set_index("animal")
+    assert by_animal.loc["a", "median_peak_lag_s"] == pytest.approx(0.0)
+    assert by_animal.loc["a", "n_cells"] == 3
+    assert by_animal.loc["b", "median_peak_lag_s"] == pytest.approx(0.1)
+    assert by_animal.loc["b", "n_cells"] == 1
+    assert (swr["n_animals"] == 2).all()
+    assert (swr["n_cells"] == 4).all()
+    assert medians["mean_over_animals"].tolist() == pytest.approx([0.05, 0.05])
+
+
+# --- How alike two kernels are over cells, lag by lag --------------------------------
+
+
+def test_the_kernels_resemblance_raw_and_corrected_for_noise_by_hand():
+    rows = []
+    # animal a, one lag, four cells: kernel A = [0, 1, 2, 3], B = [0, 2, 2, 4]
+    for cell, (va, vb) in enumerate([(0, 0), (1, 2), (2, 2), (3, 4)]):
+        for term, value, se in (("k(E_swr)", va, 0.5), ("k(E_lfp_only)", vb, 1.0)):
+            rows.append(
+                {
+                    "animal": "a",
+                    "session_date": "d1" if cell < 2 else "d2",
+                    "cell_id": cell,
+                    "model": "joint",
+                    "term": term,
+                    "lag_s": 0.0,
+                    "estimate": float(value),
+                    "se": se,
+                    "why_no_value": "",
+                }
+            )
+    curves = pd.DataFrame(rows)
+    out = mss.kernel_resemblance(curves, "k(E_swr)", "k(E_lfp_only)")
+    row = out.iloc[0]
+    a = np.array([0, 1, 2, 3.0])
+    b = np.array([0, 2, 2, 4.0])
+    cov = np.cov(a, b, ddof=1)
+    assert row["raw"] == pytest.approx(cov[0, 1] / np.sqrt(cov[0, 0] * cov[1, 1]))
+    # var a = 1.6667 - 0.25, var b = 2.9167 - 1.0
+    expected = cov[0, 1] / np.sqrt((cov[0, 0] - 0.25) * (cov[1, 1] - 1.0))
+    assert row["corrected"] == pytest.approx(expected)
+    assert row["n_cells"] == 4
+    assert row["animal"] == "a"
+
+
+def test_a_corrected_variance_not_positive_has_no_corrected_value():
+    rows = []
+    for cell, (va, vb) in enumerate([(0, 0), (1, 1), (0, 1)]):
+        for term, value, se in (("k(E_swr)", va, 5.0), ("k(E_lfp_only)", vb, 0.1)):
+            rows.append(
+                {
+                    "animal": "a",
+                    "session_date": "d1",
+                    "cell_id": cell,
+                    "model": "joint",
+                    "term": term,
+                    "lag_s": 0.01,
+                    "estimate": float(value),
+                    "se": se,
+                    "why_no_value": "",
+                }
+            )
+    out = mss.kernel_resemblance(pd.DataFrame(rows), "k(E_swr)", "k(E_lfp_only)")
+    assert np.isfinite(out["raw"].iloc[0])
+    assert np.isnan(out["corrected"].iloc[0])
