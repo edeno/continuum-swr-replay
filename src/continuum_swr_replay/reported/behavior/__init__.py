@@ -39,11 +39,16 @@ The rate values are read from the stored summaries of the rate series run
 on 2026-11-29, give none. The run must fit the epoch register's analyzed
 epochs, no more and no fewer.
 
+The content series values are read from the stored summaries of the content
+series run (``paths.CONTENT_SERIES_RUN``), by :mod:`.content_series`, under
+the same rule.
+
 The values are made by subject, as ``analysis.behavior`` is divided:
 :mod:`.stops` (how long the animal stays immobile, by outcome), :mod:`.content` (the content contrasts, the estimator comparison,
 the leaf ladder, the horse race and the trunk shares), :mod:`.choice` (the
 choice block and the stay/leave fits), :mod:`.coupling` (the SWR-power
-model) and :mod:`.rate` (the rate series). :mod:`.inputs` holds the files read and the staleness rule, and
+model), :mod:`.rate` (the rate series) and :mod:`.content_series` (the
+content series). :mod:`.inputs` holds the files read and the staleness rule, and
 :mod:`.common` the tags table and the per-term gate's pending note.
 :func:`summarize`, here, reads the inputs and calls each part.
 """
@@ -80,6 +85,10 @@ from continuum_swr_replay.reported.behavior.content import (
     horserace_values,
     leaf_values,
     trunk_values,
+)
+from continuum_swr_replay.reported.behavior.content_series import (
+    content_series_values,
+    read_content_run,
 )
 from continuum_swr_replay.reported.behavior.coupling import power_values
 from continuum_swr_replay.reported.behavior.inputs import (
@@ -250,4 +259,12 @@ def summarize(inputs: BehaviorInputs, produced_by: str) -> Summary:
     )
     summary.add(*rate_values(rate_run))
     record(*rate_run.paths)
+
+    content_run = read_content_run(inputs.content_run)
+    require_analyzed_epochs(
+        run_epoch_ids(content_run.plan),
+        f"the content series run {rel(inputs.content_run)}",
+    )
+    summary.add(*content_series_values(content_run))
+    record(*content_run.paths)
     return summary

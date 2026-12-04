@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from continuum_swr_replay.analysis.regression.terms import Slope, build_design
 from continuum_swr_replay.analysis.replay_models import series_form as sf
@@ -77,3 +78,31 @@ def test_the_reward_states_of_a_row_by_hand():
         "rewarded_before_pump",
         "rewarded_after_pump",
     ]
+
+
+def test_a_log_summary_as_a_ratio_is_exp_of_each_number():
+    from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
+
+    got = as_ratio({"estimate": np.log(2.0), "low": 0.0, "high": np.log(5.0), "x": 9})
+    assert got == pytest.approx({"estimate": 2.0, "low": 1.0, "high": 5.0})
+
+
+def test_the_peak_of_a_curve_is_its_highest_mean_point_with_its_band():
+    from continuum_swr_replay.analysis.replay_models.series_readings import curve_peak
+
+    curve = pd.DataFrame(
+        {
+            "lag_s": [0.3, 0.1, 0.2, 0.4],
+            "estimate": [0.5, 1.0, 2.0, np.nan],
+            "low": [0.0, 0.1, 0.9, 0.0],
+            "high": [1.0, 1.9, 3.1, 0.0],
+        }
+    )
+    assert curve_peak(curve, "lag_s") == {
+        "point": 0.2,
+        "estimate": 2.0,
+        "low": 0.9,
+        "high": 3.1,
+    }
+    with pytest.raises(ValueError, match="repeats"):
+        curve_peak(pd.concat([curve, curve]), "lag_s")

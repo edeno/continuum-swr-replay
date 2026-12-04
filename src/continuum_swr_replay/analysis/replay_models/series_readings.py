@@ -89,7 +89,9 @@ __all__ = [
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
     "FitOfASeries",
+    "as_ratio",
     "curve_name",
+    "curve_peak",
     "curve_over_animals",
     "curve_rows",
     "event_averaged_value",
@@ -1155,3 +1157,63 @@ def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:
         "day_sd",
     ]
     return out[[*columns, "day_min", "day_max"]].reset_index()
+
+
+def as_ratio(summary: Mapping[str, float]) -> dict[str, float]:
+    """A summary over the units stored on the log scale (a log rate ratio or
+    a log odds ratio: ``estimate``, ``low``, ``high``) as the ratio itself:
+    ``exp`` of each. The bounds stay bounds, since ``exp`` is increasing.
+
+    Parameters
+    ----------
+    summary : mapping
+        With ``estimate``, ``low`` and ``high`` (a row of
+        :func:`summarize_estimands` or :func:`curve_over_animals`).
+
+    Returns
+    -------
+    dict
+        ``estimate``, ``low`` and ``high``, each ``exp`` of the stored one.
+    """
+    return {k: float(np.exp(float(summary[k]))) for k in ("estimate", "low", "high")}
+
+
+def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
+    """The highest point of a mean curve: the row of ``curve`` with the
+    largest ``estimate``, its ``point`` and its band there.
+
+    Parameters
+    ----------
+    curve : pd.DataFrame
+        One line of a curve over the animals (:func:`curve_over_animals`, or
+        a summary of observed rates by cell), one row per point, with
+        ``point``, ``estimate``, ``low`` and ``high``. The caller selects the
+        line and the range read.
+    point : str
+        The column of the curve's grid.
+
+    Returns
+    -------
+    dict
+        ``point``, ``estimate``, ``low`` and ``high`` at the highest
+        ``estimate`` (the first such point on a tie, in grid order).
+
+    Raises
+    ------
+    ValueError
+        If no point has a finite estimate, or a grid point repeats.
+    """
+    rows = curve[np.isfinite(curve["estimate"].to_numpy(dtype=float))]
+    if rows.empty:
+        raise ValueError("The curve has no point with a finite estimate.")
+    if rows[point].duplicated().any():
+        raise ValueError(f"The curve repeats a point of {point!r}: one line only.")
+    top = rows.sort_values(point).iloc[
+        int(np.argmax(rows.sort_values(point)["estimate"].to_numpy(dtype=float)))
+    ]
+    return {
+        "point": float(top[point]),
+        "estimate": float(top["estimate"]),
+        "low": float(top["low"]),
+        "high": float(top["high"]),
+    }
