@@ -44,13 +44,15 @@ the reason :data:`NOT_IDENTIFIED_WITHOUT_GROUP`.
 
 The groups are a loop in NumPy, each one ``(m, m)`` matrix, ``m`` the smaller
 of its rows and the coefficients: its smallest eigenvalue (LAPACK, without
-the eigenvectors) and a Cholesky solve. At 600 coefficients and groups of
-about 200 rows, the eigenvectors (``scipy.linalg.eigh``) took 5.7 ms a group,
-the smallest eigenvalue 1.4 ms and the Cholesky solve 0.3 ms (one thread,
-2026-12-03), so a loop over groups costs about 2 ms a group there, and no
-batching across groups is needed;
-the score is the family's JAX kernel, the weighted design the family's
-public method. It knows nothing of the task. :func:`fit_penalty` gives ``S``
+the eigenvectors, a fifth of their cost) and a Cholesky solve, with BLAS at
+one thread (``threadpoolctl``): beside JAX's CPU threads, eight BLAS threads
+made each of these small calls 10 to 20 times slower. Measured
+(2026-12-03, 16 cores, a Gaussian fit of 10,000 groups): 600 coefficients,
+groups of 50 rows 21 s (peak 15 GB), of 200 rows 115 s (58 GB); 1,500
+coefficients, 50 rows 51 s (37 GB), 200 rows 207 s (142 GB); the memory is
+a few copies of the ``(n_rows, p)`` design (``X``, ``R``, ``Z``). No batching
+across groups is needed. The score is the family's JAX kernel, the weighted
+design the family's public method. It knows nothing of the task. :func:`fit_penalty` gives ``S``
 of a stored fit from its design and record, and :func:`term_shifts` the
 change of each term in standard-error units.
 """
