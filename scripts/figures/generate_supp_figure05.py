@@ -516,6 +516,9 @@ RECENCY_AXIS = (50.0, 25.0)
 #: n's letter and titles.
 CURVES_ROW_GAP = 0.8
 RECENCY_LABEL = "Odds ratio vs the\nvisited arms' mean"
+#: The gap between n's two cells (a share of a cell's width): room between
+#: the curve's last tick label (50) and the difference's first (0).
+RECENCY_PAIR_GAP = 0.25
 
 SUMMARY_LAYOUT = (
     # b, its classes named in a narrower block to its right (the empty cell),
@@ -1088,6 +1091,7 @@ def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         column_gaps={0: WIDE_GAP},
         joined=CURVES_JOINED,
         pair_gaps={
+            RECENCY_CELLS: RECENCY_PAIR_GAP,
             **dict.fromkeys(reward_pairs, REWARD_PAIR_INNER_GAP),
             **{
                 (left[-1], right[0]): REWARD_PAIRS_GAP
