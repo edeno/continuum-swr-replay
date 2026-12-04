@@ -212,7 +212,8 @@ def test_the_first_cells_are_merged_by_the_rule_in_every_share_table(tables):
     """The made-up tables hold 5 events per animal in a clock's first cell
     and 30 in the others: the first cells merge to 1 s after arrival (0.5 s
     cells, 8 s drawn), 0.5 s before leaving (0.25 s cells, 3 s drawn) and 2 s
-    in c's cells of 1 s; the fitted shares in the data's cells."""
+    in S5o's cells of 1 s; S5o's fitted shares in the data's cells (the
+    fitted shares by the visit clocks are drawn nowhere: not merged)."""
     merged = _merged(tables)
     ends = merged["first_cell_ends"]
     for table, axis, end in (
@@ -222,7 +223,10 @@ def test_the_first_cells_are_merged_by_the_rule_in_every_share_table(tables):
     ):
         rows = ends[(ends["table"] == table) & (ends["axis"] == axis)]
         assert set(rows["first_cell_end_s"]) == {end}, (table, axis)
-        for name in (table, table.replace("observed", "fitted")):
+        names = [table]
+        if table == "observed_shares_by_second":
+            names.append("fitted_shares_by_second")
+        for name in names:
             first = merged[name]
             first = first[(first["axis"] == axis) & (first["cell_start_s"] == 0)]
             assert set(first["cell_end_s"]) == {end}
