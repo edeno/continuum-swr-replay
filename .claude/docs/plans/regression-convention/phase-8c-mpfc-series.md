@@ -204,10 +204,11 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   with the present visit definition, as the rate and content series are.
 - The held-out summary of the real draft (`draft2cv`, 55 folds, all stored 2026-12-04 03:13 PST, 181
   worker-hours; a draft, no reported value). The gain is summarized as in Figures 4 and 5 (the lead,
-  2026-12-04: "For the held out gain, can we use what we've been doing for the other figures?"): a day's
-  gain is its units' summed nats over their summed held-out spikes, an animal is the mean of its days, the
-  summary is the mean over animals with the project's interval, and the share of units that gain is kept
-  beside it. What the draft shows (diagnostic): the three comparisons with the model of LFP SWRs only
+  2026-12-04: "For the held out gain, can we use what we've been doing for the other figures?" and "are we
+  computing those intervals the same way as the rest of the paper?"): at the animal unit, an animal's gain is
+  its units' summed nats over their summed held-out spikes over all its days (`animal_gains`), the summary is
+  the mean over the animals with the plain t interval over them (`fit_by="animal"`), and the share of units
+  that gain is kept beside it. What the draft showed at the earlier day unit (diagnostic): the three comparisons with the model of LFP SWRs only
   (Q-event, Q-control and Q-kinds, each against Q-lfp) are positive in 5 of 5 animals; Q-kinds against
   Q-event is not (2 of 5).
 - Why some held-out scores are very poor (branch `mpfc-cv-outliers`,

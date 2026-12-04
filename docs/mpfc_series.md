@@ -581,7 +581,7 @@ reference; in short:
   pooled gain there (the summed gain in nats there of the units with a gain, a unit with no held-out spike in
   the region among them, over their summed held-out spikes there; so the two regions' nats add up to the day's,
   tested), their number, and the share above zero of the units with a value per spike there, beside the day's value;
-  `gain_summary` their summary over days and animals (`gain_per_spike_event_window_estimate`, `_low`, `_high`,
+  `animal_gains` the same over an animal's units of every day; `gain_summary` their summary over the animals (`gain_per_spike_event_window_estimate`, `_low`, `_high`,
   `_n_animals_positive`, `_n_units`, and outside). The present columns keep their names and values. What the
   window is: fixed by the kernels' reach, not chosen after looking at the gains; defined from the event times,
   which are covariates, never from the spikes; the same rows for every model and comparison of a day (a
@@ -608,20 +608,24 @@ reference; in short:
   its own terms). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
   against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
   of a term. Each row of the tables carries its role (`ROLES`) and base.
-- **The reduction** (`day_gains`, `gain_summary`): a day's value is its pooled gain over the units with a gain
-  (a finite gain in nats and no reason of no gain), each unit once: in nats the sum of their gains, per held-out
-  spike (or second) that sum over the sum of their held-out spikes (or seconds), as the rate and content series'
-  animal unit sums the gains of its session-folds over its held-out events. The sum holds a unit with a gain in
-  nats but no held-out spike, which has no gain per spike of its own (counted in
-  `n_cells_in_sum_without_value`), so the day's value is the same sum of nats on every scale. A unit is thus
-  weighed by its spikes, and one unit with few spikes and a large
-  held-out loss in one fold does not set the day's value, as it could in the plain mean over units of each
-  unit's gain per spike (the value until 2026-12-04). Beside it stand the share of the units with a value of
-  their own with a positive gain (each unit's own gain, a per-unit statistic) and the units without a value of
-  their own counted by reason; then the
-  shared summary at the day (each animal weighs once, its value the mean of its days' values, the project's
-  interval over the animals, the number of animals with a positive mean gain) and the spread over the days of
-  an animal.
+- **The reduction** (`animal_gains`, `gain_summary`), at the animal unit of the rate and content series'
+  held-out summaries (the lead, 2026-12-04: "For the held out gain, can we use what we've been doing for the
+  other figures?" and "are we computing those intervals the same way as the rest of the paper?"): an animal's
+  value is its pooled gain over its units with a gain (a finite gain in nats and no reason of no gain) on all
+  its days, each unit once: in nats the sum of their gains, per held-out spike (or second) that sum over the
+  sum of their held-out spikes (or seconds), as the rate and content series' animal unit sums the gains of its
+  session-folds over its held-out events. The sum holds a unit with a gain in nats but no held-out spike,
+  which has no gain per spike of its own (counted in `n_cells_in_sum_without_value`), so the animal's value is
+  the same sum of nats on every scale. A unit is thus weighed by its spikes, and a day by its units' spikes:
+  one unit, or one day, with few spikes and a large held-out loss does not set the animal's value, as it could
+  in a plain mean of per-unit or per-day values. Beside it stand the share of the units with a value of their
+  own with a positive gain (each unit's own gain, a per-unit statistic), the units without a value of their own
+  counted by reason, and `n_days`; then the shared summary at the animal (`fit_by` `"animal"`: the mean over the
+  animals with the plain t interval over them, `shared_statistics.animal_mean_interval`; `n_days`,
+  `n_sessions` and `day_p` are NaN there; the number of animals with a positive gain), for the gain, the share
+  and each region. The same pooled value per day (`day_gains`) is kept as a table for the spread over the days
+  of an animal; until 2026-12-04 the summary was at the day unit (an animal the mean of its days' values, the
+  nested bootstrap over days within animals).
 
 The directions with a minority of responders (simulation numbers, made before `lfp_truth` was paired with
 `nonlocal_truth` and before each fold's search started at mgcv's starting values; `m17_evidence.py heldout`: 10 cells,
@@ -698,7 +702,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
 | `heldout` | `assess_mpfc_series.py` | a day and fold; under `held` also a day and compared model the plan does not fit | a fold piece: `heldout/<settings>/<animal>__<date>__fold<k>.parquet`, `mpfc_series_comparison.heldout_scores(..., folds=[k])` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5, the number of fold pieces per day), `--block-visits` (5) and `--penalties` `reml` (the default: no full-day fit is read, each fold chooses with the plan's choice and search) or `held`, and `--fold-starts` `cold` (the default) or `parent` (this script's own option; recorded in the scores and the provenance); the folds are cut from the whole day with the same rotation (starting at 0 on every day) whichever fold a piece scores, so the day's fold files put together are the day's scores. One log line per model as its fold fit and score finish, and the per-model seconds in the provenance (`model_seconds`). Under `held` each full-day fit, whose penalties the folds hold, is the run's stored fit where the plan fits the model, else made once per day by a full-fit piece, `heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl` (the drop-one models, a model the plan leaves out; started from its parent's full-day fit when the parent is compared), which the day's fold pieces wait for; the fold piece's provenance lists those models (`fitted_here`) |
-| `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores` (the fold pieces' scores, a day's folds in fold order), `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike: each day's pooled gain over its units, summarized over the days and animals); a day enters with every fold piece read or not at all (with `--allow-partial`, a day with a fold piece not ok is left out whole, `partial` set, and named in the provenance's `days_left_out`) |
+| `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores` (the fold pieces' scores, a day's folds in fold order), `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `animal_gains`, `gain_summary` (nats per held-out spike: each day's and each animal's pooled gain over its units; the summary is over the animals' values, the plain t interval over the animals); a day enters with every fold piece read or not at all (with `--allow-partial`, a day with a fold piece not ok is left out whole, `partial` set, and named in the provenance's `days_left_out`) |
 | `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
 | `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |
 
@@ -812,7 +816,7 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
 | d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per day, an animal's the mean of its days' shares, averaged over the animals, with each animal's median (the mean of its days' medians; `mpfc_series_statistics.peak_time_histogram`) |
 | e (with f, the fourth row) | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`): each kind, their difference, the SWRs without a non-local event |
-| f | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal and the mean over the animals with its interval (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
+| f | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal (its pooled gain, `animal_gains`) and the mean over the animals with the plain t interval over them (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
 | g (with h, the fifth row: the content and reward effects on their own; the lead, 2026-12-04) | `responding_share__over_animals` and `__spread_over_days` of `joint`'s weighted kernels on the current arm's content and on reward, per kind (`DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
 | h | the held-out summary as f, for `HELDOUT_DEPENDENCE_ENTRIES`: the content on the current arm (Q-content) and reward on this visit (Q-reward), each against Q-kinds; drawn as f, on its own x limits |
 
