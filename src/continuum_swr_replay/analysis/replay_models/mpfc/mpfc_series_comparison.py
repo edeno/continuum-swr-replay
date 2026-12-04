@@ -101,19 +101,21 @@ fits or in neither; else no gain, not a gain of 0, with the reason. The gain
 is given in nats, in nats per held-out spike (``gain_per_spike``, the
 default) and in nats per held-out second (``gain_per_second``). Per spike is
 the default because it is the rate and content series' scale (nats per
-held-out event, the event being one count of the outcome) and because it does
-not weigh a high-rate cell more than a low-rate one in a mean over cells;
-per second is the information a cell's model gains per unit of time, which
-grows with the cell's rate.
+held-out event, the event being one count of the outcome); per second is the
+information a cell's model gains per unit of time, which grows with the
+cell's rate.
 
 **The reduction** (:func:`day_gains`, :func:`gain_summary`): a day's value is
-the mean of its cells' gains over the cells with a finite value (each cell
-once), beside the share of those cells with a positive gain and the cells
-without a value, counted by reason; then over the days and the animals by the
-shared summary (``series_comparison.gain_summary``, at the day: each animal
-weighs once, the project's interval, the number of animals with a positive
-mean gain) and the spread over the days of each animal
-(``series_comparison.day_spread``).
+the day's pooled gain over its cells with a finite value (each cell once): in
+nats, the sum of their gains; per held-out spike (or second), that sum over
+the sum of their held-out spikes (or seconds), as the rate and content
+series' animal unit sums its session-folds' gains over its held-out events.
+Beside it stand the share of those cells with a positive gain (a per-cell
+statistic) and the cells without a value, counted by reason; then over the
+days and the animals by the shared summary (``series_comparison.gain_summary``,
+at the day: each animal weighs once, its value the mean of its days' values,
+the project's interval, the number of animals with a positive mean gain) and
+the spread over the days of each animal (``series_comparison.day_spread``).
 
 **Choices that set what a gain means** (each the simplest reading consistent
 with the rate series; the alternative named):
@@ -135,8 +137,11 @@ with the rate series; the alternative named):
   for one cell set aside; the reason is in the vocabulary of the tables and
   never given. Under the per-cell choice (the default) each cell's penalties
   rest on that cell alone.
-- The day's value is the plain mean over its cells (not the ratio of the
-  summed gain to the summed spikes, which would weigh cells by their spikes).
+- The day's value is the ratio of its cells' summed gain to their summed
+  held-out spikes, which weighs each cell by its spikes (alternative: the
+  plain mean over its cells of each cell's gain per spike, which one cell
+  with few spikes and a large held-out loss can set; it was the value until
+  2026-12-04).
 """
 
 from __future__ import annotations
@@ -1509,9 +1514,12 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         One row per (comparison, settings, day), shaped as the shared gains
         table at the day (``unit`` ``"<animal>/<session_date>"``): the
         comparison's fields, ``role``, ``base``, ``value`` (the scale),
-        ``value`` itself (the mean over the day's cells with a finite value,
-        each cell once; NaN with none), ``share_positive`` (the share of those
-        cells with a gain above zero), ``n_cells`` (with a value),
+        ``value`` itself (over the day's cells with a finite value, each cell
+        once: for ``"gain_nats"`` the sum of their ``gain_nats``, for a ratio
+        the sum of their ``gain_nats`` over the sum of their ``n_events``
+        (``"gain_per_spike"``) or ``held_out_s`` (``"gain_per_second"``); NaN
+        with none), ``share_positive`` (the share of those cells with a gain
+        above zero, each cell's own), ``n_cells`` (with a value),
         ``n_cells_without_value`` and per reason of :data:`NO_GAIN_REASONS`,
         ``n_events``, ``held_out_s``, ``n_rows`` (of the cells with a value),
         the session-fold counts (summed over the cells), the not-common
@@ -1519,8 +1527,10 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         with a value; else the cells' reason when they share one, else
         ``value not finite``); and beside them, whatever ``value``, the gain
         per held-out spike in each region (:data:`REGIONS`):
-        ``gain_per_spike_event_window`` (the mean over the day's cells with a
-        finite value there), ``share_positive_event_window``,
+        ``gain_per_spike_event_window`` (the sum of
+        ``gain_nats_event_window`` over the day's cells with a finite value
+        there, over the sum of their ``n_events_event_window``),
+        ``share_positive_event_window``,
         ``n_cells_event_window``, ``n_events_event_window`` (their spikes in
         the window), and the same ``..._outside_event_window``.
     """
@@ -1533,6 +1543,11 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         has = day["_reason"] == ""
         reasons = day.loc[~has, "_reason"].tolist()
         x = day.loc[has, value].to_numpy(dtype=float)
+        nats = float(day.loc[has, "gain_nats"].sum())
+        if value == "gain_nats":
+            pooled = nats
+        else:
+            pooled = nats / float(day.loc[has, VALUES[value]].sum())
         found = sorted(set(reasons))
         out.append(
             {
@@ -1540,7 +1555,7 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
                 "unit": f"{fields['animal']}/{fields['session_date']}",
                 "epoch": "",
                 "value": value,
-                value: float(x.mean()) if x.size else np.nan,
+                value: pooled if x.size else np.nan,
                 "share_positive": float(np.mean(x > 0)) if x.size else np.nan,
                 "n_cells": int(has.sum()),
                 "n_cells_without_value": len(reasons),
@@ -1574,14 +1589,17 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
 
 def _region_day(day: pd.DataFrame) -> dict:
     """A day's gain per held-out spike in each region (:data:`REGIONS`): the
-    mean over its cells with a finite value, the share of them above zero,
-    their number and their spikes in the region."""
+    summed gain in nats of its cells with a finite value there over their
+    summed spikes there, the share of them above zero, their number and their
+    spikes in the region."""
     out = {}
     for r in REGIONS:
         x = day[f"gain_per_spike{r}"].to_numpy(dtype=float)
         finite = np.isfinite(x)
+        nats = float(day.loc[finite, f"gain_nats{r}"].sum())
+        spikes = float(day.loc[finite, f"n_events{r}"].sum())
         out |= {
-            f"gain_per_spike{r}": float(x[finite].mean()) if finite.any() else np.nan,
+            f"gain_per_spike{r}": nats / spikes if finite.any() else np.nan,
             f"share_positive{r}": float(np.mean(x[finite] > 0))
             if finite.any()
             else np.nan,

@@ -116,6 +116,12 @@ counts.
   model gives `p (1 - p)`). A bin whose cell is missing is in no cell and is
   counted (`bins_in_no_cell`); a frame with no bin in a cell is refused.
 
+- **The influence of a well visit** (`regression/influence.py`, the table
+  `visit_influence` of the series' checks): each visit's leverage, and the
+  change of each term when the visit is left out, from one Newton step at
+  the stored fit with the penalties held
+  ([design/regression_fitter.md](design/regression_fitter.md), "Influence").
+
 `rate/series_checks.py` binds these checks to a fit of the rate series
 (`series_checks(fit, cohort)`, the fit and the cohort rows it was made from):
 for every unit of the fit, one row of the time-rescaling test, and the

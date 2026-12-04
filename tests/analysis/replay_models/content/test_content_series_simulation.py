@@ -158,8 +158,10 @@ def test_the_nothing_scenario_has_zero_truth_for_every_question_term(cohort):
     truth = sim.truth_table(
         cohort.kind_rows("No SWR"), "nothing", seed=0, settings=SETTINGS
     )
-    base = (truth["reading"] == "clock_curves") | truth["name"].isin(
-        ["role_current", "role_previous"]
+    # the base's readings, the current arm's level plus a clock curve and
+    # the leaving curve's contrast at two times too
+    base = truth["reading"].isin(["clock_curves", css.CURRENT_ARM_CLOCK_CURVES]) | (
+        truth["name"].isin(["role_current", "role_previous", css.LEAVING_CONTRAST])
     )
     questions = truth[~base]
     assert len(questions) and questions["truth"].fillna(0.0).eq(0.0).all()
@@ -928,9 +930,13 @@ ON_THE_LENGTH_ROWS = {
         "after_rule_change",
         "value_arm",
         "uncert_arm",
+        # the leaving curve at two times, as the clock curves
+        css.LEAVING_CONTRAST,
     },
     "clock_curves": None,
     "reward_effect_curves": None,
+    # the current arm's level plus a clock curve
+    "current_arm_clock_curves": None,
     # joint:value-smooth's curve acts on every leaf row (and its event's mean)
     "value_curves": None,
     "drift_curves": None,

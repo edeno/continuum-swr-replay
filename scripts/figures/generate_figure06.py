@@ -87,24 +87,30 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         model, not drawn: the lead, 2026-12-03).
     g — the held-out summary: a labeled placeholder until the
         cross-validation run's summary (``--heldout-run``,
-        ``heldout/<settings>/summary/``) exists; then each comparison's gain
-        in nats per held-out spike, a dot per animal (the mean of its days'
-        values, ``day_gains``) and the mean over the animals with its
-        interval (``gain_summary``).
+        ``heldout/<settings>/summary/``) exists; then each comparison of
+        :data:`HELDOUT_ENTRIES`' gain in nats per held-out spike, a row
+        each (non-local events against the SWRs alone, then what the
+        response depends on), drawn as the rate and content series'
+        held-out panels turned on their side: a dot per animal (the
+        mean of its days' values; a day's value is its units' summed gain over
+        their summed held-out spikes, ``day_gains``) and the mean over the
+        animals with its interval in black (``gain_summary``), on a symmetric
+        log x axis with a dashed line at zero.
 
-The example units (rule in ``example_cells``; the chosen units, the rule's
-settings and why each was chosen are written beside the figure,
-``figure06_draft_examples.csv``): a unit is eligible when its ``Q-kinds``
-fit is kept, it has at least ``example_cells.MIN_SPIKES`` spikes on its fit's
-rows and at least ``MIN_EVENTS`` events of each kind reach a row of its fit;
-it is put in the first pattern it matches of ``example_cells.PATTERNS``
-(increase for both, decrease for both, larger for SWR events, larger for No
-SWR events, similar for both, neither), ranked by the pattern's score on the
-stored peaks and calls and taken round the animals; the figure shows each
-pattern's first candidate from an animal no earlier column has. Only the
-days whose ``Q-kinds`` checks exist give candidates (the observed and
-expected rates come from them); the days without are named in the
-provenance.
+The example units (rule in ``example_cells``, the lead's decision of
+2026-12-03 16:40; the chosen units with their rate, events and strength are
+in the provenance and in ``figure06_draft_examples.csv``): eligible when the
+``Q-kinds`` fit is kept, the unit fires at least ``example_cells.MIN_RATE_HZ``
+on average over the rows of its fit and at least ``MIN_STRONG_EVENTS`` events
+of each kind reach its rows; its strength for a kind is the largest
+``|log rate change|`` over the simultaneous band's half-width at a lag where
+the band excludes zero, and its strength is the smaller of its two kinds'.
+Panel a shows three units whose response increases for both kinds and three
+whose response decreases for both, the strongest, at most two from one
+animal, the animals with the fewest columns first
+(``example_cells.strong_columns``), then the top "non-local only" unit (at
+least ``MIN_RATE_HZ`` too; model ``joint``). The earlier patterns' candidates
+stay in the gallery.
 
 The gallery (``figure06_draft_example_gallery.pdf``, a page per pattern, and
 the pages as PNG) draws the candidates exactly as panel a, labeled by animal,
@@ -122,10 +128,11 @@ import argparse
 import logging
 import sys
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -147,13 +154,19 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.analysis.shared_statistics import (  # noqa: E402
+    animal_day_session_values,
+)
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
 )
 from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E402
+    MEAN_OFFSET,
     NEUTRAL_DOTS,
+    draw_animal_gain,
+    draw_zero_line,
 )
 from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E402
     KIND_COLORS,
@@ -180,6 +193,7 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     KINDS,
     check_complete,
+    check_drawn_summary,
     set_title,
 )
 
@@ -225,8 +239,9 @@ FIGURE, GALLERY, EXAMPLES = (
 #: histogram: 20 ms bins (at 10 ms the low-rate cells' bins hold 0 to 3
 #: spikes and swing widely).
 HISTOGRAM_CELLS = 2
-#: Candidates per pattern in the gallery.
-PER_PATTERN = 5
+#: Candidates per pattern in the gallery, and per group of the figure's
+#: strongest examples (pages of :data:`PER_PATTERN`).
+PER_PATTERN, STRONG_PER_GROUP = 5, 10
 #: The bootstrap of the similarity summary over the animals.
 N_DRAWS, SEED = 2_000, 0
 
@@ -249,17 +264,34 @@ DEPENDENCE_PAIRS = (
     ("Content on\nthe current\narm", "cur"),
     ("Reward\non this\nvisit", "rew"),
 )
-#: Panel g's comparisons when the held-out summary exists: label, model,
-#: against.
+#: Panel g's comparisons when the held-out summary exists, its rows top to
+#: bottom: label, model, against. First non-local events against the SWRs the
+#: LFP detects alone (``Q-lfp``, every SWR, with or without a non-local
+#: event), then what the response depends on (panel f's).
 HELDOUT_ENTRIES = (
-    ("Event", "Q-event", "B6"),
-    ("Two kinds", "Q-kinds", "Q-event"),
-    ("Ripple only", "Q-lfp-only", "Q-kinds"),
-    ("Content", "Q-content", "Q-kinds"),
-    ("Length", "Q-length", "Q-kinds"),
-    ("Reward", "Q-reward", "Q-kinds"),
-    ("SWR without a\nnon-local event", "joint", "joint without Q-lfp-only"),
+    ("Non-local events vs. no events", "Q-event", "B6"),
+    ("Non-local events vs. all SWRs", "Q-event", "Q-lfp"),
+    ("All SWRs + No SWR vs. all SWRs", "Q-control", "Q-lfp"),
+    ("Separate SWR, No SWR vs. one", "Q-kinds", "Q-event"),
+    ("+ SWRs without a non-local event", "Q-lfp-only", "Q-kinds"),
+    ("+ content on the current arm", "Q-content", "Q-kinds"),
+    ("+ reward on this visit", "Q-reward", "Q-kinds"),
 )
+#: Panel g's symmetric log x axis (nats per held-out spike): linear within
+#: ``HELDOUT_LINEAR`` of zero, its limits and labeled ticks, chosen from the
+#: draft run so that every animal's dot and every interval is inside it and
+#: the gains of order 0.001 are resolved; ``HELDOUT_MINOR`` are unlabeled
+#: (labels there would run into their neighbors on this narrow axis).
+HELDOUT_LINEAR, HELDOUT_LIMITS = 0.001, (-0.2, 0.1)
+HELDOUT_TICKS = (-0.01, 0, 0.01)
+HELDOUT_MINOR = (-0.1, -0.001, 0.001, 0.1)
+#: Panel g's rows at 0, 1, ... down the y axis, with ``HELDOUT_GROUP_GAP`` more
+#: room after the first ``HELDOUT_GROUP_END + 1`` rows; the axis' share of its
+#: column given to the rows' labels (left of the axis, over the gap from
+#: panel f); and how far below panel f's bottom it reaches (inches, within
+#: panel e's depth), so that seven rows of labels keep apart.
+HELDOUT_GROUP_END, HELDOUT_GROUP_GAP = 2, 0.5
+HELDOUT_LABEL_SHARE, HELDOUT_DROP_IN = 0.52, 0.08
 
 
 # --- Reading -----------------------------------------------------------------------
@@ -536,6 +568,34 @@ def ripple_table(
     )
 
 
+def strong_table(
+    summaries: Mapping[str, pd.DataFrame],
+    event_counts: pd.DataFrame,
+    rates: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per unit in ``example_cells.strong_eligibility``' columns, from
+    the ``Q-kinds`` fits: the mean rate over the rows of its fit (the checks'
+    spikes over seconds), its events of each kind, each kernel's strength and
+    sign (``example_cells.response_strength`` of the stored kernel curves)."""
+    key = ["animal", "session_date", "cell_id"]
+    strength = ex.response_strength(summaries["kernel_curves"])
+    table = (
+        summaries["cells"][[*key, "why_no_value"]]
+        .merge(rates, on=key, how="left", validate="one_to_one")
+        .merge(event_counts, on=key, how="inner", validate="one_to_one")
+    )
+    for kind, name in (("SWR", "swr"), ("No SWR", "noswr")):
+        mine = strength[strength["term"] == KERNELS[kind]][
+            [*key, "strength", "strength_sign"]
+        ].rename(
+            columns={"strength": f"strength_{name}", "strength_sign": f"sign_{name}"}
+        )
+        table = table.merge(mine, on=key, how="left", validate="one_to_one")
+    return table.assign(fit_kept=table["why_no_value"] == "").drop(
+        columns="why_no_value"
+    )
+
+
 def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     """Read the run and compute what the figure draws (nothing fitted)."""
     summaries = read_summaries(run_dir)
@@ -554,7 +614,7 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     ]
     logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days)}")
     events_by_kind = dict.fromkeys(RIPPLE_SETS, 0)
-    counts = []
+    counts, rates = [], []
     for animal, date in days:
         day = _load_day(run_dir, animal, date)
         for kind, s in RIPPLE_SETS.items():
@@ -567,18 +627,44 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
             counts.append(
                 _event_counts(day, mine).assign(animal=animal, session_date=date)
             )
+            for model in (KINDS_MODEL, JOINT):
+                checked = pd.read_parquet(
+                    checks_dir(run_dir, animal, date, model) / "cells.parquet",
+                    columns=["cell_id", "n_spikes", "seconds"],
+                )
+                rates.append(
+                    checked.assign(
+                        animal=animal, session_date=date, model=model,
+                        rate_hz=checked["n_spikes"] / checked["seconds"],
+                    )
+                )  # fmt: skip
         del day
     event_counts = pd.concat(counts, ignore_index=True)
     table = example_table(summaries, calls, event_counts)
     chosen = ex.candidates(table, per_pattern=PER_PATTERN)
-    figure_rows = ex.figure_examples(chosen)
     joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
-    ripples = ripple_table(summaries, joint_calls, event_counts)
-    ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
-    both = pd.concat(
-        [chosen.assign(_ripple=False), ripple_chosen.assign(_ripple=True)],
-        ignore_index=True,
+    rate_table = pd.concat(rates, ignore_index=True)
+    key = ["animal", "session_date", "cell_id"]
+
+    def _rate(model: str) -> pd.DataFrame:
+        return rate_table.loc[rate_table["model"] == model, [*key, "rate_hz"]]
+
+    ripples = ripple_table(summaries, joint_calls, event_counts).merge(
+        _rate(JOINT), on=key, how="left", validate="one_to_one"
     )
+    ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
+    strong = strong_table(summaries, event_counts, _rate(KINDS_MODEL))
+    groups = ex.strong_groups(strong, per_group=STRONG_PER_GROUP)
+    groups = groups.assign(pattern="strongest: " + groups["group"])
+    columns = ex.strong_columns(groups)
+    both = pd.concat(
+        [
+            chosen.assign(_ripple=False),
+            groups.assign(_ripple=False),
+            ripple_chosen.assign(_ripple=True),
+        ],
+        ignore_index=True,
+    ).drop_duplicates(["_ripple", *key])
     examples = {}
     for (animal, date), part in both.groupby(["animal", "session_date"], sort=True):
         day = _load_day(run_dir, animal, date)
@@ -597,17 +683,20 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
 
     def _pick(rows: pd.DataFrame, ripple: bool) -> list[Example]:
         return [
-            examples[(ripple, r.animal, r.session_date, int(r.cell_id))]
+            replace(
+                examples[(ripple, r.animal, r.session_date, int(r.cell_id))],
+                pattern=r.pattern,
+            )
             for r in rows.itertuples()
         ]
 
     order = chosen.sort_values(["pattern", "rank"], key=_pattern_order)
     ripple_order = ripple_chosen.sort_values(["pattern", "rank"], key=_pattern_order)
-    gallery = _pick(order, False) + _pick(ripple_order, True)
+    gallery = _pick(groups, False) + _pick(order, False) + _pick(ripple_order, True)
     ripple_figure = ripple_chosen[
         (ripple_chosen["pattern"] == "non-local only") & (ripple_chosen["rank"] == 1)
     ]
-    figure = _pick(figure_rows, False) + _pick(ripple_figure, True)
+    figure = _pick(columns, False) + _pick(ripple_figure, True)
     record = {
         "days": [f"{a}/{d}" for a, d in days],
         "days_with_checks": [f"{a}/{d}" for a, d in with_checks],
@@ -631,8 +720,42 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
         },
         "ripple_pattern_counts": ex.ripple_pattern_counts(ripples).to_dict("records"),
         "n_cells_ripple_eligible": int(ex.ripple_patterns(ripples)["eligible"].sum()),
-        "candidates": pd.concat([chosen, ripple_chosen], ignore_index=True),
-        "figure": pd.concat([figure_rows, ripple_figure], ignore_index=True),
+        "strong_rule": {
+            "model": KINDS_MODEL,
+            "min_rate_hz": ex.MIN_RATE_HZ,
+            "min_events_each_kind": ex.MIN_STRONG_EVENTS,
+            "strength": "largest |log rate change| over the band's half-width "
+            "where the simultaneous band excludes zero; the smaller of the "
+            "two kinds'",
+            "groups": list(ex.STRONG_GROUPS),
+            "columns_per_group": ex.COLUMNS_PER_GROUP,
+            "max_columns_per_animal": ex.MAX_COLUMNS_PER_ANIMAL,
+        },
+        "n_units_strong_eligible_by_animal": (
+            ex.strong_eligibility(strong)
+            .groupby("animal")["eligible"]
+            .sum()
+            .astype(int)
+            .to_dict()
+        ),
+        "figure_units": columns[
+            [
+                "group",
+                "rank",
+                *key,
+                "rate_hz",
+                "n_events_swr",
+                "n_events_noswr",
+                "strength_swr",
+                "strength_noswr",
+                "strength",
+            ]
+        ].to_dict("records"),
+        "seventh_column": ripple_figure[[*key, "score"]]
+        .merge(_rate(JOINT), on=key, how="left")
+        .to_dict("records"),
+        "candidates": pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
+        "figure": pd.concat([columns, ripple_figure], ignore_index=True),
     }
     return Inputs(
         summaries=summaries,
@@ -646,7 +769,11 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     )
 
 
-ALL_PATTERNS = (*ex.PATTERNS, *ex.RIPPLE_PATTERNS)
+ALL_PATTERNS = (
+    *(f"strongest: {g}" for g in ex.STRONG_GROUPS),
+    *ex.PATTERNS,
+    *ex.RIPPLE_PATTERNS,
+)
 
 
 def _pattern_order(column: pd.Series) -> pd.Series:
@@ -852,7 +979,6 @@ def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
     spread = _with_kind(inputs.summaries["kernel_curves__spread_over_days"])
     draw_population(
         axes[0], over, spread, "cell_sd", floor="cell_sd_noise_floor",
-        kinds=tuple(dict.fromkeys(SPREAD_KINDS.values())),
     )  # fmt: skip
     axes[0].set_ylabel("Spread over units\n(SD of log firing-\nrate change)")
     set_title(axes[0], "Spread over units\n(dashed: noise floor)")
@@ -924,10 +1050,38 @@ def draw_dependence(ax: Axes, inputs: Inputs) -> None:
     set_title(ax, "Response depends on")
 
 
+def heldout_animals(days: pd.DataFrame) -> pd.Series:
+    """Each animal's held-out gain of one comparison: the mean of its days'
+    values (``day_gains``, the column its ``value`` names), the value whose
+    mean over the animals ``gain_summary`` gives at the day unit
+    (``shared_statistics.animal_day_session_values``, each day its own
+    session)."""
+    (column,) = days["value"].unique()
+    return animal_day_session_values(
+        days[column], days["animal"], days["session_date"], days["session_date"]
+    )
+
+
 def draw_heldout(ax: Axes, inputs: Inputs) -> None:
-    """Panel g: the held-out gains, or a labeled placeholder."""
+    """Panel g, a horizontal dot plot: a row per comparison of
+    :data:`HELDOUT_ENTRIES`, top to bottom, named at the axis' left, with a
+    dot per animal (:func:`heldout_animals`) and the mean over the animals
+    with its interval in black (``heldout_gain_panels.draw_animal_gain`` on
+    its side), the gain on a symmetric log x axis (:data:`HELDOUT_LINEAR`,
+    :data:`HELDOUT_LIMITS`, :data:`HELDOUT_TICKS`) with a dashed line at
+    zero; or a labeled placeholder without a summary.
+    The dots carry ``gid`` ``"<label>|animals"``.
+
+    Raises
+    ------
+    ValueError
+        If the summary has not one row of an entry, it is not over the
+        animals drawn (``check_drawn_summary``), or a dot or a bound of an
+        interval is outside the axis.
+    """
     set_title(ax, "Prediction of\nheld-out spikes")
-    ax.set_ylabel("Held-out gain\n(nats per spike)")
+    # right-aligned to the narrow axis, under its rows' labels
+    ax.set_xlabel("Held-out gain (nats per spike)", loc="right")
     if inputs.heldout is None:
         ax.set_xticks([])
         ax.set_yticks([])
@@ -937,22 +1091,53 @@ def draw_heldout(ax: Axes, inputs: Inputs) -> None:
         )  # fmt: skip
         return
     summary, days = inputs.heldout["gain_summary"], inputs.heldout["day_gains"]
-    groups = []
-    for label, model, against in HELDOUT_ENTRIES:
+    low, high = HELDOUT_LIMITS
+    ys = [
+        k + HELDOUT_GROUP_GAP * (k > HELDOUT_GROUP_END)
+        for k in range(len(HELDOUT_ENTRIES))
+    ]
+    for y, (label, model, against) in zip(ys, HELDOUT_ENTRIES, strict=True):
         rows = summary[(summary["model"] == model) & (summary["against"] == against)]
+        if len(rows) != 1:
+            raise ValueError(
+                f"{len(rows)} held-out summary rows of {model} against {against}; "
+                "expected one."
+            )
         mine = days[(days["model"] == model) & (days["against"] == against)]
-        if len(rows) != 1 or mine.empty:
-            continue
-        animals = (
-            mine.assign(animal=mine["unit"].str.split("/").str[0])
-            .groupby("animal")["value"]
-            .mean()
+        animals = heldout_animals(mine)
+        check_drawn_summary(rows, len(animals), "gain_summary", "day_gains")
+        row = rows.iloc[0]
+        values = [*animals, row["low"], row["high"]]
+        if min(values) < low or max(values) > high:
+            raise ValueError(
+                f"A held-out gain of {model} against {against} is outside the "
+                f"axis {HELDOUT_LIMITS}: {min(values):.3g} to {max(values):.3g}."
+            )
+        mark = pd.Series(
+            {
+                "animals": animals.to_numpy(dtype=float),
+                "animal_names": list(animals.index),
+                "estimate": float(row["estimate"]),
+                "ci_low": float(row["low"]),
+                "ci_high": float(row["high"]),
+            }
         )
-        groups.append((label, animals, rows.iloc[0], NEUTRAL_DOTS))
-    if groups:
-        draw_animal_shares(ax, groups)
-        ax.tick_params(axis="x", labelsize=SMALL_SIZE, rotation=90)
-    ax.axhline(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
+        n_collections = len(ax.collections)
+        draw_animal_gain(ax, y, mark, NEUTRAL_DOTS, spread=True, horizontal=True)
+        ax.collections[n_collections].set_gid(f"{label}|animals")
+    draw_zero_line(ax, vertical=True)
+    ax.set_xscale("symlog", linthresh=HELDOUT_LINEAR, linscale=1.0)
+    ax.set_xlim(*HELDOUT_LIMITS)
+    ax.xaxis.set_major_locator(mticker.FixedLocator(HELDOUT_TICKS))
+    ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.xaxis.set_minor_locator(mticker.FixedLocator(HELDOUT_MINOR))
+    ax.set_ylim(ys[-1] + MEAN_OFFSET + 0.6, -0.6)
+    ax.set_yticks(
+        [y + MEAN_OFFSET / 2 for y in ys],
+        [label for label, *_ in HELDOUT_ENTRIES],
+        fontsize=SMALL_SIZE,
+    )
+    ax.tick_params(axis="y", length=0)
 
 
 def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
@@ -1004,6 +1189,14 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     draw_population_panel(d, inputs)
     draw_shares(e, inputs)
     draw_dependence(f, inputs)
+    box = g.get_position()
+    drop = HELDOUT_DROP_IN / height
+    g.set_position(
+        [
+            box.x0 + HELDOUT_LABEL_SHARE * box.width, box.y0 - drop,
+            (1 - HELDOUT_LABEL_SHARE) * box.width, box.height + drop,
+        ]
+    )  # fmt: skip
     draw_heldout(g, inputs)
     draw_legend(fig, inputs.events_by_kind)
     panels = {
@@ -1033,10 +1226,12 @@ def _pull(ax: Axes, share: float) -> None:
 def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
     """The gallery: a page per pattern, its candidates drawn as panel a."""
     pages = []
+    pieces = []
     for pattern in ALL_PATTERNS:
         mine = [e for e in examples if e.pattern == pattern]
-        if not mine:
-            continue
+        for start in range(0, len(mine), PER_PATTERN):
+            pieces.append((pattern, start, mine[start : start + PER_PATTERN]))
+    for pattern, start, mine in pieces:
         row_a = TITLE_IN + _stack_height()
         height = TOP_IN + 0.3 + row_a + BOTTOM_IN + 0.2
         fig = plt.figure(figsize=(WIDTH, height), layout="none")
@@ -1052,7 +1247,10 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
                     ax.set_visible(False)
                 continue
             draw_example(
-                axes, mine[k], f"{_example_title(mine[k])}\nrank {k + 1}", k == 0
+                axes,
+                mine[k],
+                f"{_example_title(mine[k])}\nrank {start + k + 1}",
+                k == 0,
             )
             axes[EXAMPLE_ROWS[-1]].set_xlabel("Time from event start (ms)")
         fig.suptitle(
@@ -1137,7 +1335,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     root = paths.processed_data_dir() / "replay_content" / "models_mpfc_series"
     parser.add_argument("--run-dir", type=Path, default=root / "draft1__response-real")
     parser.add_argument(
-        "--heldout-run", type=Path, default=root / "draft1cv__response-real",
+        "--heldout-run", type=Path, default=root / "draft2cv__response-real",
         help="The run whose held-out summary panel g reads (a placeholder "
         "while it has none).",
     )  # fmt: skip

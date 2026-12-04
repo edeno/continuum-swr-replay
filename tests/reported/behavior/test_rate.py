@@ -118,7 +118,9 @@ def _set(table: pd.DataFrame, values: dict, **where) -> None:
 
 
 def _gains() -> pd.DataFrame:
-    comparisons = [c for _, c in rsc.HELDOUT_TERMS] + [rate.RIVAL]
+    comparisons = [
+        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+    ] + [rate.RIVAL]
     return pd.DataFrame(
         [
             {
@@ -229,7 +231,25 @@ def tables() -> dict[str, pd.DataFrame]:
     )
     lags = found["lag_curves__over_animals__animal"]
     _set(lags, {"estimate": -0.05}, model="joint", kind="No SWR", lag=5.0)
+    _set(
+        found["values__over_animals__animal__joint:unc"],
+        {"estimate": 0.07},
+        estimand_id="reward_belief_variance_chosen_arm_preoutcome",
+        scale="per_visit_sd",
+        tested="No SWR",
+    )
     return found
+
+
+def _without_variants(
+    found: dict[str, pd.DataFrame], gains: pd.DataFrame
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+    """A run made before 2026-12-03: no variant of the joint model fitted."""
+    variants = {c for _, c in rsc.SUPPLEMENT_HELDOUT_TERMS}
+    return (
+        {k: v for k, v in found.items() if not k.endswith("__joint:unc")},
+        gains[~gains["comparison"].isin(variants)],
+    )
 
 
 def write_run(root: Path, found: dict[str, pd.DataFrame], gains: pd.DataFrame):
@@ -275,7 +295,10 @@ def test_each_value_is_read_from_its_table_row_and_scale(tmp_path):
     # the value-only slope per SD of value over the visits, of the day fits
     assert got["rate_value_only_day_difference"] == -0.12
     assert got["rate_value_only_day_difference_low"] == -0.3
+    # the uncertainty slope of joint:unc (it left the joint model, 2026-12-03)
     assert got["rate_uncertainty_animal_swr"] == SCALE_FILLER["per_visit_sd"]
+    assert got["rate_uncertainty_animal_no_swr"] == 0.07
+    assert got["rate_coefficients_not_stored"] == 0
     assert got["rate_well_sd_animal_swr"] == SCALE_FILLER["per_raw_unit"]
     # a curve read at the first, middle and last stored point of the joint model
     assert got["rate_leaving_point_first"] == 0.1
@@ -331,11 +354,66 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_pa
     assert got["rate_heldout_value_against_history_no_swr"] == -0.004
     assert got["rate_heldout_value_against_history_no_swr_animals_positive"] == 0
     # the uncertainty left Figure 4j's terms (the lead's decision of
-    # 2026-12-03, rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS)
-    assert "rate_heldout_uncertainty_no_swr" not in got
+    # 2026-12-03): its gain is joint:unc against joint, with the other
+    # variants' (rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS, Figure S4i)
     assert got["rate_heldout_terms_not_stored"] == 0
-    words = {rate.HELDOUT_WORDS[c][0] for _, c in rsc.HELDOUT_TERMS}
+    assert got["rate_heldout_variants_not_stored"] == 0
+    words = {
+        rate.HELDOUT_WORDS[c][0]
+        for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+    }
+    assert {"uncertainty", "value_smooth", "evidence"} <= words
     assert all(f"rate_heldout_{w}_swr" in got for w in words)
+
+
+def test_the_variants_gains_and_slope_are_read_from_their_own_rows(tmp_path):
+    gains = _gains()
+    _set(
+        gains,
+        {"estimate": 0.003},
+        fit_by="animal",
+        comparison="joint:unc against joint",
+        kind="SWR",
+    )
+    _set(
+        gains,
+        {"estimate": -0.002},
+        fit_by="animal",
+        comparison="joint:evidence against joint",
+        kind="No SWR",
+    )
+    values = build(tmp_path, gains=gains)
+    assert values["rate_heldout_uncertainty_swr"].value == 0.003
+    assert values["rate_heldout_evidence_no_swr"].value == -0.002
+    assert (
+        "joint:unc against joint" in values["rate_heldout_uncertainty_swr"].description
+    )
+    assert values["rate_heldout_uncertainty_swr"].questions == ("3.19", "3.21")
+    assert values["rate_heldout_value_smooth_swr"].figures == ("S4i",)
+    assert "joint:unc" in values["rate_uncertainty_animal_swr"].description
+    assert values["rate_uncertainty_animal_swr"].figures == ("S4e",)
+
+
+def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
+    """A run made before 2026-12-03 has no variant: the builder reads every
+    other value, and counts and names the uncertainty slope and the three
+    variants' gains it cannot read."""
+    found, gains = _without_variants(tables(), _gains())
+    values = build(tmp_path, found=found, gains=gains)
+    missing = values["rate_coefficients_not_stored"]
+    assert missing.value == 1 and "uncertainty (joint:unc)" in missing.description
+    variants = values["rate_heldout_variants_not_stored"]
+    assert variants.value == 3
+    assert "Uncertainty (joint:unc against joint)" in variants.description
+    assert values["rate_heldout_terms_not_stored"].value == 0
+    assert not [k for k in values if k.startswith("rate_uncertainty_")]
+    assert not [
+        k
+        for k in values
+        if k.startswith(("rate_heldout_uncertainty", "rate_heldout_evidence"))
+    ]
+    assert "rate_reward_at_events_joint_animal_swr" in values
+    assert "rate_heldout_value_swr" in values
 
 
 def test_a_term_the_heldout_summary_lacks_is_counted_and_named(tmp_path):
@@ -419,10 +497,12 @@ def test_the_run_s_epochs_are_named_as_the_register_names_them():
 
 def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     assert rate.HELDOUT_TERMS is rsc.HELDOUT_TERMS
-    # the builder still has words for the uncertainty's old comparison, which
-    # left the terms (the lead's decision of 2026-12-03); the builder moves to
-    # the new names in a later task
-    assert set(rate.HELDOUT_WORDS) >= {c for _, c in rsc.HELDOUT_TERMS}
+    # a word for each term of Figure 4j and each variant of Figure S4i, and
+    # for no other comparison (the uncertainty's old adjusted reading left
+    # with it, the lead's decision of 2026-12-03)
+    assert set(rate.HELDOUT_WORDS) == {
+        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+    }
     rate_tags = {k: t for k, t in TAGS.items() if k.startswith("rate_")}
     assert rate_tags
     for tags in rate_tags.values():

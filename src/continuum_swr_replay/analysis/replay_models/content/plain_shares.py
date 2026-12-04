@@ -95,6 +95,7 @@ __all__ = [
     "ARM_CLASSES",
     "AXES",
     "EVENT_DURATION",
+    "FIRST_CELL_SHARE",
     "LENGTH",
     "LENGTH_CELLS",
     "MIN_EVENTS",
@@ -105,11 +106,15 @@ __all__ = [
     "STATES",
     "arm_classes",
     "event_class_shares",
+    "first_cell_ends",
+    "mean_class_arms",
+    "merge_first_cells",
     "observed_recency_shares",
     "observed_shares",
     "previous_arm_ratio",
     "recency_cells",
     "share_cells",
+    "stacked_class_shares",
     "summarize_observed_recency_shares",
     "summarize_observed_shares",
     "summarize_previous_arm_ratio",
@@ -137,7 +142,7 @@ LENGTH = "length"
 EVENT_DURATION = "event_duration_s"
 LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
 #: The width (s) of the wider cells of the time since arrival, for the
-#: comparison of rewarded and unrewarded visits (Figure 5a; the rates stage's
+#: comparison of rewarded and unrewarded visits (Figure 5c; the rates stage's
 #: ``observed_shares_by_second``): an unrewarded visit holds few events in a
 #: 0.5 s cell, so each animal's unrewarded line is read in cells of 1 s (the
 #: lead, 2026-12-02: every animal drawn, both states alike).
@@ -217,7 +222,7 @@ def arm_classes(current_well: int, previous_well: int | None) -> dict[int, str]:
     return out
 
 
-def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
+def event_class_shares(rows: pd.DataFrame, share: str = cs.RESPONSE) -> pd.DataFrame:
     """Each event's shares on the classes of arm, and what the cells read.
 
     Parameters
@@ -226,6 +231,11 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
         One session's rows of the content series, of one kind or both
         (``ContentCohort.kind_rows``: nine per event, with ``role``, ``cur``,
         ``kind``, the clocks, ``rew`` and ``visit_rewarded``).
+    share : str, optional
+        The rows' column of the share read: the observed share
+        (``content_series.RESPONSE``, by default), or another of the same
+        form, as the model's predicted share
+        (``content_series_checks.PREDICTED``).
 
     Returns
     -------
@@ -235,7 +245,9 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
         ``series_form.STATES``) and one column per class
         (:data:`ARM_CLASSES`), the event's summed share on its arms, NaN for
         a class with no arm for the event (the shares of its classes sum to
-        one).
+        one), and ``arms_<class>``, the number of the event's arms in the
+        class (0 for a class with no arm: the current and the previous arm
+        1, the arms of wells in the other patches 3 or 4).
 
     Raises
     ------
@@ -251,7 +263,7 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
             cs.ROLE,
             cs.CUR,
             cs.KIND,
-            cs.RESPONSE,
+            share,
             cs.EVENT_START,
             cs.EVENT_END,
             *AXES.values(),
@@ -273,11 +285,16 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
     klass = np.array(
         [lookup[e][int(a)] for e, a in zip(rows[cs.UNIT], rows[cs.ARM], strict=True)]
     )
+    by_class = pd.DataFrame({cs.UNIT: rows[cs.UNIT].to_numpy(), "class": klass})
     shares = (
-        pd.DataFrame({cs.UNIT: rows[cs.UNIT].to_numpy(), "class": klass})
-        .assign(share=rows[cs.RESPONSE].to_numpy(dtype=float))
+        by_class.assign(share=rows[share].to_numpy(dtype=float))
         .pivot_table(index=cs.UNIT, columns="class", values="share", aggfunc="sum")
         .reindex(index=events, columns=list(ARM_CLASSES))
+    )
+    arms = (
+        pd.crosstab(by_class[cs.UNIT], by_class["class"])
+        .reindex(index=events, columns=list(ARM_CLASSES), fill_value=0)
+        .add_prefix("arms_")
     )
     out = pd.DataFrame(
         {
@@ -291,7 +308,9 @@ def event_class_shares(rows: pd.DataFrame) -> pd.DataFrame:
             "state": sf.state_index(current),
         }
     )
-    return pd.concat([out, shares.reset_index(drop=True)], axis=1)
+    return pd.concat(
+        [out, shares.reset_index(drop=True), arms.reset_index(drop=True)], axis=1
+    )
 
 
 def share_cells(
@@ -326,6 +345,7 @@ def observed_shares(
     *,
     min_events: int = MIN_EVENTS,
     width: float | None = None,
+    share: str = cs.RESPONSE,
 ) -> pd.DataFrame:
     """Each animal's observed mean share on each class of arm, by kind,
     reward state and cell of the axis. Nothing is modeled.
@@ -343,6 +363,10 @@ def observed_shares(
         by default).
     width : float, optional
         The cells' width (:func:`share_cells`); by default the axis'.
+    share : str, optional
+        The rows' share column (:func:`event_class_shares`): the observed
+        share by default; the model's predicted share makes the fitted
+        shares in the same cells.
 
     Returns
     -------
@@ -353,7 +377,13 @@ def observed_shares(
         ``cell_end_s``, ``events``, ``visits`` (each session's visits apart),
         for each class ``share_<class>`` (the mean over the cell's events
         that have the class; NaN with fewer than ``min_events`` of them or
-        fewer than ``min_events`` events in the cell), ``events_with_<class>``
+        fewer than ``min_events`` events in the cell),
+        ``share_per_arm_<class>`` (the same mean of each event's share on the
+        class divided by its arms in the class, ``arms_<class>`` of
+        :func:`event_class_shares`: the share per arm, against the even
+        share 1/9 of the nine arms), ``arms_<class>`` (the mean of those
+        arms over the same events; NaN where the share is),
+        ``events_with_<class>``
         and ``events_without_<class>``, ``why_no_value`` (about the cell's
         events; empty with enough) and ``events_without_clock``: the events
         of the animal, kind and state whose clock has no value (NaN), in no
@@ -370,7 +400,7 @@ def observed_shares(
     clock = _COLUMNS[axis]
     parts = []
     for key, rows in cohort.items():
-        events = event_class_shares(rows)
+        events = event_class_shares(rows, share)
         events["animal"] = key[0]
         events["visit_key"] = [(*key, v) for v in events[cs.VISIT]]
         parts.append(events)
@@ -397,6 +427,14 @@ def observed_shares(
                 enough = n >= min_events
                 has = cell[list(ARM_CLASSES)].notna().sum()
                 means = cell[list(ARM_CLASSES)].mean()
+                # each event's arms in a class it has (NaN where it has none)
+                arms = cell[[f"arms_{c}" for c in ARM_CLASSES]].set_axis(
+                    list(ARM_CLASSES), axis=1
+                )
+                arms = arms.where(cell[list(ARM_CLASSES)].notna())
+                per_arm = (cell[list(ARM_CLASSES)] / arms).mean()
+                arms = arms.mean()
+                kept = {c: enough and has[c] >= min_events for c in ARM_CLASSES}
                 out.append(
                     {
                         "animal": animal,
@@ -410,12 +448,20 @@ def observed_shares(
                         "events": n,
                         "visits": int(cell["visit_key"].nunique()),
                         **{
-                            column: float(means[c])
-                            if enough and has[c] >= min_events
-                            else np.nan
+                            column: float(means[c]) if kept[c] else np.nan
                             for column, c in zip(
                                 share_columns, ARM_CLASSES, strict=True
                             )
+                        },
+                        **{
+                            f"share_per_arm_{c}": float(per_arm[c])
+                            if kept[c]
+                            else np.nan
+                            for c in ARM_CLASSES
+                        },
+                        **{
+                            f"arms_{c}": float(arms[c]) if kept[c] else np.nan
+                            for c in ARM_CLASSES
                         },
                         **{f"events_with_{c}": int(has[c]) for c in ARM_CLASSES},
                         **{f"events_without_{c}": n - int(has[c]) for c in ARM_CLASSES},
@@ -444,7 +490,9 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
         One row per kind, state and cell: ``kind``, ``state``, ``axis``,
         ``cell``, ``point``, ``cell_start_s``, ``cell_end_s``, for each class
         ``share_<class>``, ``share_<class>_low``, ``share_<class>_high`` (NaN
-        where no animal has a value), ``n_animals_with_value_<class>``,
+        where no animal has a value), the same of ``share_per_arm_<class>``,
+        ``arms_<class>`` (the mean of the animals' means),
+        ``n_animals_with_value_<class>``,
         ``n_animals`` and ``n_animals_with_value`` (the animals with enough
         events in the cell), ``n_animals_without_value``,
         ``animals_without_value`` (comma-separated; about the cell's events),
@@ -471,6 +519,11 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
             entry[f"{column}_low"] = summary["low"]
             entry[f"{column}_high"] = summary["high"]
             entry[f"n_animals_with_value_{c}"] = int(rows[column].notna().sum())
+            per_arm = animal_mean_interval(rows[f"share_per_arm_{c}"])
+            entry[f"share_per_arm_{c}"] = per_arm["estimate"]
+            entry[f"share_per_arm_{c}_low"] = per_arm["low"]
+            entry[f"share_per_arm_{c}_high"] = per_arm["high"]
+            entry[f"arms_{c}"] = rows[f"arms_{c}"].mean()
         entry.update(
             n_animals=len(animals) - len(without),
             n_animals_with_value=len(animals) - len(without),
@@ -487,6 +540,224 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
         )
         out.append(entry)
     return pd.DataFrame(out)
+
+
+#: The least share of a kind's events, in the range a figure draws and summed
+#: over the animals, that the first cell of a clock holds (:func:`first_cell_ends`):
+#: the cells nearest the clock's zero are merged until they hold it. The
+#: first second after arrival holds 13 of about 29,800 SWR events (draft 5), so
+#: an animal's mean there rests on 0 to 4 events (the lead, 2026-12-04).
+FIRST_CELL_SHARE = 0.05
+
+#: The keys of a line of :func:`observed_shares`' table: its cells are merged
+#: within one of them.
+_LINE = ["kind", "state", "axis"]
+
+
+def first_cell_ends(
+    shares: pd.DataFrame, end: float, *, least: float = FIRST_CELL_SHARE
+) -> pd.DataFrame:
+    """Where each line's merged first cell ends: for each kind, state and
+    axis of ``shares``, the cells from the clock's zero are taken in order
+    until they hold at least ``least`` of the line's events in the cells that
+    end by ``end`` (the range drawn), summed over the animals. Nothing is
+    excluded: the cells are merged (:func:`merge_first_cells`).
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        :func:`observed_shares` (each animal's rows), of one axis or more.
+    end : float
+        The drawn range's end (s): the cells that end by it count.
+    least : float, optional
+        :data:`FIRST_CELL_SHARE` by default.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind, state and axis: ``first_cell_end_s`` (the merged
+        cell's end), ``cells_merged``, ``events`` (in the merged cell, summed
+        over the animals) and ``events_in_range``.
+    """
+    out = []
+    for key, rows in shares.groupby(_LINE, sort=True):
+        cells = (
+            rows[np.isfinite(rows["point"].to_numpy(dtype=float))]
+            .groupby(["cell_start_s", "cell_end_s"], as_index=False)["events"]
+            .sum()
+            .sort_values("cell_start_s")
+        )
+        cells = cells[cells["cell_end_s"] <= end + 1e-9]
+        total = int(cells["events"].sum())
+        held = cells["events"].cumsum().to_numpy()
+        k = int(np.argmax(held >= least * total)) if total else 0
+        out.append(
+            {
+                **dict(zip(_LINE, key, strict=True)),
+                "first_cell_end_s": float(cells["cell_end_s"].iloc[k]),
+                "cells_merged": k + 1,
+                "events": int(held[k]),
+                "events_in_range": total,
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def merge_first_cells(shares: pd.DataFrame, ends: pd.DataFrame) -> pd.DataFrame:
+    """Each animal's shares with each line's first cells merged into one
+    (``ends``, :func:`first_cell_ends`), every other cell as it is.
+
+    In the merged cell an animal's mean is the mean over its events there:
+    the cells' means weighted by their numbers of events with the class
+    (``events_with_<class>``), for ``share_<class>``, ``share_per_arm_<class>``
+    and ``arms_<class>`` alike (NaN when no event has the class); the counts
+    summed (``visits`` too: a visit with events in two of the merged cells is
+    counted in each); its point the cell's middle. A line ``ends`` does not
+    name is kept as it is.
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        :func:`observed_shares` (each animal's rows) made with one event as
+        the least for a mean (:data:`MIN_EVENTS`), so that every cell with an
+        event of a class has its mean.
+    ends : pd.DataFrame
+        :func:`first_cell_ends`' table.
+
+    Returns
+    -------
+    pd.DataFrame
+        The rows of ``shares``, a line's first cells one row per animal (its
+        ``cell`` the first and the last label joined, ``"0-3"``), with
+        ``cells_merged`` (1 for a cell kept as it is).
+
+    Raises
+    ------
+    ValueError
+        If a cell with an event of a class has no mean for it (a table made
+        with a threshold).
+    """
+    for column in ("share", "share_per_arm", "arms"):
+        for c in ARM_CLASSES:
+            if (
+                shares[f"events_with_{c}"].gt(0) & shares[f"{column}_{c}"].isna()
+            ).any():
+                raise ValueError(
+                    f"{column}_{c} is missing in a cell with an event of the "
+                    "class: a table made with a threshold cannot be merged"
+                )
+    rows = shares.merge(
+        ends[[*_LINE, "first_cell_end_s"]], on=_LINE, how="left", validate="m:1"
+    )
+    inside = (
+        rows["cell_end_s"].to_numpy(dtype=float)
+        <= rows["first_cell_end_s"].to_numpy(dtype=float) + 1e-9
+    )
+    kept = rows[~inside].drop(columns="first_cell_end_s").assign(cells_merged=1)
+    merged = []
+    for _, cells in rows[inside].groupby([*_LINE, "animal"], sort=False):
+        cells = cells.sort_values("cell_start_s")
+        entry = cells.iloc[0].drop("first_cell_end_s").to_dict()
+        start, stop = (
+            float(cells["cell_start_s"].min()),
+            float(cells["cell_end_s"].max()),
+        )
+        n = int(cells["events"].sum())
+        labels = cells["cell"].astype(str).tolist()
+        entry.update(
+            cell=labels[0] if len(labels) == 1 else f"{labels[0]}-{labels[-1]}",
+            point=(start + stop) / 2,
+            cell_start_s=start,
+            cell_end_s=stop,
+            events=n,
+            visits=int(cells["visits"].sum()),
+            why_no_value="" if n >= MIN_EVENTS else _too_few(MIN_EVENTS),
+            cells_merged=len(cells),
+        )
+        for c in ARM_CLASSES:
+            weight = cells[f"events_with_{c}"].to_numpy(dtype=float)
+            with_class = weight.sum()
+            for column in ("share", "share_per_arm", "arms"):
+                value = cells[f"{column}_{c}"].to_numpy(dtype=float)
+                entry[f"{column}_{c}"] = (
+                    float(
+                        np.sum(np.where(weight > 0, value, 0.0) * weight) / with_class
+                    )
+                    if with_class > 0
+                    else np.nan
+                )
+            entry[f"events_with_{c}"] = int(with_class)
+            entry[f"events_without_{c}"] = int(cells[f"events_without_{c}"].sum())
+        merged.append(entry)
+    out = pd.concat([kept, pd.DataFrame(merged, columns=kept.columns)])
+    return out.sort_values(
+        [*_LINE, "animal", "cell_start_s"], kind="stable"
+    ).reset_index(drop=True)
+
+
+def stacked_class_shares(shares: pd.DataFrame) -> pd.DataFrame:
+    """Each class's share of all the content of a cell's events, over the
+    animals: each animal's mean, over the cell's events, of the event's share
+    on the class (an event without the class counting 0:
+    ``share_<class> * events_with_<class> / events``), and the mean of the
+    animals with an event in the cell. An event's shares on the classes sum
+    to one, so the classes' values do in every cell.
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        :func:`observed_shares` (each animal's rows, merged or not).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind, state, axis and cell with an event: ``kind``,
+        ``state``, ``axis``, ``cell``, ``point``, ``cell_start_s``,
+        ``cell_end_s``, ``share_<class>`` for each class, ``n_animals`` (with an
+        event in the cell) and ``events`` (summed over them).
+    """
+    rows = shares[shares["events"] > 0]
+    events = rows["events"].to_numpy(dtype=float)
+    values = {
+        f"share_{c}": np.where(
+            rows[f"events_with_{c}"].to_numpy() > 0,
+            rows[f"share_{c}"].to_numpy(dtype=float),
+            0.0,
+        )
+        * rows[f"events_with_{c}"].to_numpy(dtype=float)
+        / events
+        for c in ARM_CLASSES
+    }
+    keys = [*_LINE, "cell", "point", "cell_start_s", "cell_end_s"]
+    return (
+        rows[keys]
+        .assign(**values, n_animals=1, events=rows["events"])
+        .groupby(keys, sort=False, dropna=False)
+        .agg(
+            **{c: (c, "mean") for c in values},
+            n_animals=("n_animals", "sum"),
+            events=("events", "sum"),
+        )
+        .reset_index()
+    )
+
+
+def mean_class_arms(shares: pd.DataFrame, klass: str) -> float:
+    """The mean number of a class's arms over the events that have it: the
+    rows' ``arms_<class>`` (each the mean over its cell's events with the
+    class) weighted by ``events_with_<class>``. Over :func:`observed_shares`'
+    rows of one state and axis, every event counts once.
+
+    Raises
+    ------
+    ValueError
+        If no event has the class.
+    """
+    weight = shares[f"events_with_{klass}"].to_numpy(dtype=float)
+    if not weight.sum() > 0:
+        raise ValueError(f"No event has the class {klass!r}.")
+    arms = shares[f"arms_{klass}"].to_numpy(dtype=float)
+    return float(np.sum(np.where(weight > 0, arms, 0.0) * weight) / weight.sum())
 
 
 def recency_cells() -> tuple[np.ndarray, np.ndarray]:
@@ -507,7 +778,10 @@ def _too_few_rows(min_events: int) -> str:
 
 
 def observed_recency_shares(
-    cohort: Mapping[SessionKey, pd.DataFrame], *, min_events: int = MIN_EVENTS
+    cohort: Mapping[SessionKey, pd.DataFrame],
+    *,
+    min_events: int = MIN_EVENTS,
+    share: str = cs.RESPONSE,
 ) -> pd.DataFrame:
     """Each animal's observed mean share of an event's content on another
     well arm, per arm, by the trials since that arm's last visit
@@ -525,6 +799,11 @@ def observed_recency_shares(
         The content rows of one kind or both (the cohort stage's).
     min_events : int
         The fewest rows in a cell for an animal's mean.
+    share : str, optional
+        The rows' column read: the observed share (``content_series
+        .RESPONSE``, by default) or another of the same form, as the model's
+        predicted share (``content_series_checks.PREDICTED``), in the same
+        cells.
 
     Returns
     -------
@@ -548,7 +827,7 @@ def observed_recency_shares(
             cs.OTH,
             cs.NEVER_X_OTH,
             cs.SINCE_VISIT,
-            cs.RESPONSE,
+            share,
         ],
         "the content rows",
     )
@@ -565,7 +844,7 @@ def observed_recency_shares(
                     "visit": [(*key, v) for v in other[cs.VISIT]],
                     "never": other[cs.NEVER_X_OTH].to_numpy(dtype=float) == 1,
                     "trials": np.exp(other[cs.SINCE_VISIT].to_numpy(dtype=float)),
-                    "share": other[cs.RESPONSE].to_numpy(dtype=float),
+                    "share": other[share].to_numpy(dtype=float),
                 }
             )
         )
@@ -643,7 +922,7 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
 
 
 #: The width (s) of the cells of :func:`previous_arm_ratio` on the time since
-#: arrival: 1 s, as Figure 5c's (at 0.5 s an animal's ratio in a cell rests
+#: arrival: 1 s, as Figure S5e's (at 0.5 s an animal's ratio in a cell rests
 #: on few events with a previous well and swings by an order of magnitude).
 PREVIOUS_RATIO_CELL_S = 1.0
 

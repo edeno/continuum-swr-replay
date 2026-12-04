@@ -78,7 +78,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghi"
+    assert FIGURES["S5"].panels == "abcdefghijklmn"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -115,17 +115,18 @@ def _cell(fig, name):
     return cell_axes(fig, figure.SUMMARY_LAYOUT, name)
 
 
-def test_the_second_page_is_lettered_b_to_i_by_row_inside_the_limits(second_page):
+def test_the_second_page_is_lettered_b_to_j_by_row_inside_the_limits(second_page):
     letters = {
         t.get_text(): t.get_position()
         for t in second_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("bcdefghi")
-    # b and c share the first row (b's classes named between them)
-    for row in ("bc", "efg"):
+    assert sorted(letters) == list("bcdefghij")
+    # b and c share the first row (b's classes named between them); d and e
+    # the second (e, Figure 5c until 2026-12-03, beside the slow curves)
+    for row in ("bc", "de", "fgh"):
         assert len({letters[k][1] for k in row}) == 1, row
-    tops = [letters[k][1] for k in "bdehi"]
+    tops = [letters[k][1] for k in "bdfij"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     check_journal_limits(second_page)
 
@@ -216,9 +217,319 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
     """Recency, uncertainty and patch switch each apart, open alone and
     filled with every other term (decision C12)."""
     ax = _cell(second_page, "heldout_split")
-    for label in ("Recency", "Uncertainty", "Patch switch"):
+    for label in ("Recency", figure.UNCERTAINTY, "Patch switch"):
         entry = dict(figure.SPLIT_TERMS)[label]
         assert [hollow for _, hollow in entry] == [True, False]
         for comparison, _ in entry:
             gid = f"{label}|SWR|{comparison}|animals"
             assert gid in [c.get_gid() for c in ax.collections]
+
+
+#: The variants of the joint model and the entries of panel h that draw
+#: them: the uncertainty (with its alone reading), on the visited arms, the
+#: value as a smooth and the evidence count (the lead, 2026-12-03).
+VARIANT_ENTRIES = {
+    "joint:unc against joint": figure.UNCERTAINTY,
+    "joint:unc-visited against joint": figure.UNCERTAINTY_VISITED,
+    "joint:value-smooth against joint": "Value as a smooth",
+    "joint:evidence against joint": "Evidence count",
+}
+
+
+def test_panel_h_draws_each_variant_of_the_joint_model_filled(second_page):
+    """A run with the variants: each variant against ``joint`` filled, a dot
+    per animal and kind, in its entry; the group of the two terms after
+    "Rule change"; every variant of the series has its entry."""
+    from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+
+    ax = _cell(second_page, "heldout_split")
+    gids = [c.get_gid() for c in ax.collections]
+    assert set(VARIANT_ENTRIES) == {f"{name} against joint" for name in cs.VARIANTS}
+    for comparison, label in VARIANT_ENTRIES.items():
+        assert (comparison, False) in dict(figure.SPLIT_TERMS)[label]
+        for kind in ("No SWR", "SWR"):
+            assert f"{label}|{kind}|{comparison}|animals" in gids
+    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+    at = labels.index("Rule change")
+    assert labels[at + 1] == "Arms not visited recently"
+    assert "joint against joint without Q-uncertainty" not in {
+        c for _, entry in figure.SPLIT_TERMS for c, _ in entry
+    }
+
+
+def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
+    """A run made before 2026-12-03 (no variant; its group's question the
+    group of three terms): the variants' entries keep their places and
+    labels with no dot; the uncertainty keeps its alone reading only."""
+    gains = summary_tables["heldout_gains"]
+    summary = summary_tables["heldout_gain_summary"]
+    old = summary[~summary["comparison"].isin(VARIANT_ENTRIES)].copy()
+    group = old["comparison"] == "joint against joint without arms not visited recently"
+    old.loc[group, "question"] = (
+        "the recency curve, the uncertainty slope and the patch switch"
+    )
+    with matplotlib.rc_context():
+        fig = figure.generate_summary_figure(
+            {
+                **summary_tables,
+                "heldout_gains": gains[~gains["comparison"].isin(VARIANT_ENTRIES)],
+                "heldout_gain_summary": old,
+            }
+        )
+    try:
+        ax = _cell(fig, "heldout_split")
+        labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+        assert labels == [label.replace("\n", " ") for label, _ in figure.SPLIT_TERMS]
+        gids = [c.get_gid() or "" for c in ax.collections]
+        for label in [*VARIANT_ENTRIES.values(), "Arms not visited recently"]:
+            drawn = [g for g in gids if g.startswith(f"{label}|")]
+            if label == figure.UNCERTAINTY:
+                assert {g.split("|")[2] for g in drawn} == {
+                    "Q-uncertainty against Q-drift"
+                }
+            else:
+                assert drawn == [], label
+    finally:
+        plt.close(fig)
+
+
+def test_panel_h_labels_are_slanted_and_do_not_touch(second_page):
+    """Eighteen entries: each label on one line, slanted, none running into
+    the next."""
+    ax = _cell(second_page, "heldout_split")
+    renderer = second_page.canvas.get_renderer()
+    labels = ax.get_xticklabels()
+    assert {t.get_rotation() for t in labels} == {figure.SPLIT_LABEL_ROTATION}
+    assert not any("\n" in t.get_text() for t in labels)
+    boxes = [t.get_window_extent(renderer) for t in labels]
+    # parallel slanted labels: each one's right end left of the next one's
+    assert all(a.x1 < b.x1 for a, b in zip(boxes, boxes[1:], strict=False))
+
+
+def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(
+    summary_tables,
+):
+    """g and i: an animal's value far above the means in one cell does not
+    raise the axis (from 0, or i's log floor, to the means' largest value
+    times the headroom); its line is marked once where it leaves (the lead,
+    2026-12-03)."""
+    import numpy as np
+
+    shares = summary_tables["observed_shares"].copy()
+    where = (
+        (shares["animal"] == "a2")
+        & (shares["kind"] == "SWR")
+        & (shares["axis"] == "length")
+        & (shares["state"] == "all")
+        & (shares["point"] > 0.1)
+        & (shares["point"] < 0.15)
+    )
+    shares.loc[where, "share_current"] = 5.0
+    with matplotlib.rc_context():
+        fig = figure.generate_summary_figure(
+            {**summary_tables, "observed_shares": shares}
+        )
+    try:
+        cells = {
+            "g": ["length"],
+            "i": list(figure.SUMMARY_LAYOUT[-1]),
+        }
+        for letter, names in cells.items():
+            axes = [_cell(fig, n) for n in names]
+            top = max(
+                y
+                for ax in axes
+                for line in ax.lines
+                if (line.get_gid() or "").endswith("|mean")
+                for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+                if np.isfinite(y) and x <= ax.get_xlim()[1]
+            )
+            headroom = figure.LENGTH_HEADROOM if letter == "g" else figure.RATE_HEADROOM
+            low = 0 if letter == "g" else figure.RATE_FLOOR
+            for ax in axes:
+                assert ax.get_ylim() == (low, pytest.approx(headroom * top)), letter
+        gids = [line.get_gid() or "" for line in _cell(fig, "length").lines]
+        assert gids.count("SWR|current|all|a2|off axis") == 1
+    finally:
+        plt.close(fig)
+
+
+def test_panel_e_draws_the_previous_arm_ratio_as_figure_5_did(
+    second_page, summary_tables
+):
+    """e (Figure 5c until the lead moved it here, 2026-12-03): each kind's
+    stored ratio, a line per animal and the mean, on a log axis from the
+    floor, the dashed line at 1; a1's first SWR value (0.01, below the
+    floor) marked by a triangle at the floor; the title it had."""
+    import numpy as np
+
+    from tests.support._rate_series_summaries import artist
+
+    ax = _cell(second_page, "previous_ratio")
+    over = summary_tables["previous_arm_ratio__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
+            "point"
+        )
+        np.testing.assert_allclose(
+            artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
+        )
+    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATIO_FLOOR
+    marks = artist(ax, "SWR|a1|below the floor")
+    np.testing.assert_allclose(marks.get_ydata(), [figure.RATIO_FLOOR])
+    assert ax.get_xlim() == (0, 8)
+    assert ax.get_ylabel() == "Share relative to\nanother well arm"
+    assert ax.get_title() == "Arm of the previous well,\nover the visit"
+    assert any(
+        line.get_linestyle() == "--" and list(line.get_ydata()) == [1, 1]
+        for line in ax.lines
+    )
+    assert figure.PREVIOUS_RATIO in figure.RATE_TABLES
+
+
+# --- the third page: the model's curves Figure 5 b and d drew until the lead
+# moved them here (2026-12-03) -----------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def third_page(summary_tables):
+    """The third page drawn once, as the others; ``generate_curves_figure``
+    runs ``check_placement``."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_curves_figure(summary_tables)
+        yield fig
+    plt.close(fig)
+
+
+def _curve_cell(fig, name):
+    from continuum_swr_replay.visualization.rate_series_panels import cell_axes
+
+    return cell_axes(fig, figure.CURVES_LAYOUT, name)
+
+
+def test_the_third_page_is_lettered_k_to_m_on_one_row_inside_the_limits(third_page):
+    letters = {
+        t.get_text(): t.get_position()
+        for t in third_page.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+    }
+    assert sorted(letters) == list("klmn")
+    assert len({letters[k][1] for k in "klm"}) == 1
+    assert letters["n"][1] < letters["k"][1]
+    assert letters["n"][0] == pytest.approx(letters["k"][0])
+    check_journal_limits(third_page)
+
+
+_CURVES = (
+    # cell, its difference, table, point, where, clock, x limits, y limits
+    (
+        "current_curve", "current_difference", "current_arm_clock_curves", "point",
+        {"axis": "time_since_visit_start_s"}, (0, 8), (0.25, 4),
+    ),
+    (
+        "leaving_curve", "leaving_difference", "current_arm_clock_curves", "point",
+        {"axis": "time_until_visit_end_s"}, (3, 0), (0.25, 16),
+    ),
+    (
+        "reward_curve", "reward_difference", "reward_effect_curves",
+        "time_since_arrival_s", {}, (0, 8), (0.25, 4),
+    ),
+    (
+        "recency_curve", "recency_difference", "recency_curves", "point", {},
+        (0, 50), (0.25, 4),
+    ),
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("cell", "difference", "name", "point", "where", "xlim", "ylim"), _CURVES
+)
+def test_each_curve_is_drawn_beside_its_swr_over_no_swr(
+    third_page, summary_tables, cell, difference, name, point, where, xlim, ylim
+):
+    """k, l and m: each kind's stored curve (animals, mean, band), then each
+    animal's SWR curve less its No SWR curve and the stored difference
+    (``kind`` "SWR minus No SWR"), as ratios on one log axis, the y label
+    once, the time named once; l on the reversed time until leaving."""
+    import numpy as np
+
+    from tests.support._rate_series_summaries import artist, assert_curve
+
+    ax = _curve_cell(third_page, cell)
+    for kind in ("No SWR", "SWR"):
+        assert_curve(ax, summary_tables, name, point, kind, **where)
+    over = summary_tables[f"{name}__over_animals__animal"]
+    over = over[(over["kind"] == "SWR minus No SWR") & (over["model"] == "joint")]
+    for k, v in where.items():
+        over = over[over[k] == v]
+    other = _curve_cell(third_page, difference)
+    np.testing.assert_allclose(
+        artist(other, "SWR minus No SWR|over animals").get_ydata(),
+        np.exp(over.sort_values(point)["estimate"]),
+    )
+    for a in (ax, other):
+        assert a.get_xlim() == xlim and a.get_ylim() == ylim
+        assert a.get_yscale() == "log"
+    assert ax.get_ylabel() and not other.get_ylabel()
+    assert ax.get_xlabel() and not other.get_xlabel()
+    assert other.get_title() == "SWR \u00f7\nNo SWR"
+    # the reversed axis' cue, once, under l's second cell
+    cues = [t for a in third_page.axes for t in a.texts if t.get_gid() == "leaves"]
+    assert [t.axes for t in cues] == [_curve_cell(third_page, "leaving_difference")]
+
+
+def test_a_run_without_the_current_arm_curve_or_the_difference_draws_notes(
+    summary_tables,
+):
+    """A run made before the current arm's curve was stored: its cells keep
+    their axes and titles with a note; a run summarized before the
+    difference existed: the difference cells too."""
+    name = "current_arm_clock_curves"
+    old = {k: v for k, v in summary_tables.items() if not k.startswith(name)}
+    over = old["reward_effect_curves__over_animals__animal"]
+    old["reward_effect_curves__over_animals__animal"] = over[
+        over["kind"] != "SWR minus No SWR"
+    ]
+    with matplotlib.rc_context():
+        fig = figure.generate_curves_figure(old)
+    try:
+        for cell in (*figure.CURRENT_CELLS, *figure.LEAVING_CELLS, "reward_difference"):
+            ax = _curve_cell(fig, cell)
+            assert [
+                t.get_text() for t in ax.texts if t.get_gid() == "not in this run"
+            ] == ["Not in\nthis run"], cell
+    finally:
+        plt.close(fig)
+
+
+def test_the_current_arm_curve_is_read_only_when_the_run_has_it(
+    summary_tables, tmp_path
+):
+    from tests.support._rate_series_summaries import write_run
+
+    name = "current_arm_clock_curves"
+    run = {
+        k: v
+        for k, v in summary_tables.items()
+        if k in figure.TABLES or k.startswith(name)
+    }
+    run_dir = write_run(tmp_path / "run", run)
+    folder = run_dir / "checks" / "summary"
+    folder.mkdir(parents=True)
+    summary_tables[figure.CALIBRATION].to_parquet(
+        folder / f"{figure.CALIBRATION}.parquet"
+    )
+    held = run_dir / "heldout" / "settings" / "summary"
+    held.mkdir(parents=True)
+    summary_tables["heldout_gains"].to_parquet(held / "gains.parquet")
+    summary_tables["heldout_gain_summary"].to_parquet(held / "gain_summary.parquet")
+    rates = write_run(
+        tmp_path / "rates", {k: summary_tables[k] for k in figure.RATE_TABLES}
+    )
+    assert name in figure.read_summary_inputs(run_dir, rates)
+    for suffix in ("", "__over_animals__animal"):
+        (run_dir / "summaries" / f"{name}{suffix}.parquet").unlink()
+    assert name not in figure.read_summary_inputs(run_dir, rates)

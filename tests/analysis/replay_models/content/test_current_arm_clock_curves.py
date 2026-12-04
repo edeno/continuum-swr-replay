@@ -1,0 +1,223 @@
+"""The current arm against another well arm over the visit
+(``content_series_statistics.current_arm_clock_curves``): the current role's
+level plus the current arm's clock curve, one contrast of the fit.
+
+Every fitted number here is a simulation number."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_statistics as css,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from scripts.replay_models.content import read_content_series as read_script
+from tests.support._content_series_tables import draw_shares, synthetic_sessions
+
+#: Two recording days of one animal: the role levels have a copy per day.
+KEYS = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
+ANIMAL = vr.VisitRateSettings(fit_by="animal")
+DAY = vr.VisitRateSettings(fit_by="day")
+ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
+#: The planted level of the current arm against another leaf arm.
+LEVEL = 1.2
+
+
+def _curve(t: np.ndarray) -> np.ndarray:
+    """The planted arrival curve (on the log axis), before its centering."""
+    return 1.5 * np.tanh(ANIMAL.axis(np.asarray(t, dtype=float)))
+
+
+@pytest.fixture(scope="module")
+def sessions() -> dict:
+    """No SWR events with one draw each under the arm effects, the current
+    arm's level and the arrival curve centered over the current-arm rows."""
+    table, pe, visits = synthetic_sessions(KEYS, n_visits=150, swr_share=0.0, seed=4)
+    rows = pd.concat(
+        list(cs.content_rows(table, pe, visits).kind_rows("No SWR").values()),
+        ignore_index=True,
+    )
+    cur = rows[cs.CUR].to_numpy()
+    raw = _curve(rows[cs.ARRIVAL].to_numpy())
+    eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + cur * (
+        LEVEL + raw - raw[cur == 1].mean()
+    )
+    return cs.session_rows(draw_shares(rows, eta, n_bins=1, seed=4))
+
+
+@pytest.fixture(scope="module")
+def fits(sessions) -> dict:
+    animal = cs.fit_content_series(sessions, model="C5", kind="No SWR", settings=ANIMAL)
+    day = cs.fit_content_series(
+        sessions, model="C5", kind="No SWR", settings=DAY, animal_fit=animal
+    )
+    c2 = cs.fit_content_series(sessions, model="C2", kind="No SWR", settings=ANIMAL)
+    return {"animal": animal, "day": day, "C2": c2}
+
+
+def test_the_reading_recovers_a_planted_level_and_arrival_curve(sessions, fits):
+    fit = fits["C2"]
+    table = css.current_arm_clock_curves(fit, seed=0)
+    assert set(table["axis"]) == {cs.ARRIVAL}  # C2 has no leaving curve
+    rows = pd.concat(list(sessions.values()), ignore_index=True)
+    current = rows[rows[cs.CUR] == 1]
+    truth = (
+        LEVEL + _curve(table["point"]) - _curve(current[cs.ARRIVAL].to_numpy()).mean()
+    )
+    # where the visits have data (they last 3 to 8 s)
+    on = (table["point"] <= 7.0).to_numpy()
+    assert (table["why_no_value"] == "").all()
+    inside = (table["low"] <= truth) & (truth <= table["high"])
+    assert inside[on].all()
+    # the band is not empty of information: it excludes the level alone early
+    assert ((table["high"] < LEVEL) & on).any()
+    # the counts of each point's cell on the current arm's rows
+    assert table.loc[on, "events"].sum() > 0
+
+
+@pytest.mark.parametrize("unit", ["animal", "day"])
+def test_the_reading_is_the_level_plus_the_curve_as_each_is_read(fits, unit):
+    """The day copies' combination is role_current's: at an animal fit of two
+    days the level is the mean of the day copies, at a day fit the day's;
+    the reading less the curve alone is the level at every point, and its
+    variance is that of the one contrast (with the covariance of the two)."""
+    fit = fits[unit]
+    reading = css.current_arm_clock_curves(fit, seed=0)
+    curve = css.clock_curves(fit, seed=0)
+    level = css.unit_estimands(fit, "role_current")
+    keys = ["animal", "session_date", "epoch", "fit_by", "axis", "point"]
+    joined = reading.merge(curve, on=keys, suffixes=("", "_curve")).merge(
+        level[["animal", "session_date", "epoch", "fit_by", "estimate", "se"]],
+        on=["animal", "session_date", "epoch", "fit_by"],
+        suffixes=("", "_level"),
+    )
+    assert len(joined) == len(reading) == len(curve)
+    np.testing.assert_allclose(
+        joined["estimate"] - joined["estimate_curve"],
+        joined["estimate_level"],
+        atol=1e-12,
+    )
+    for record in fit.records:
+        design = fit.design_of(record)
+        for clock in (cs.ARRIVAL, cs.LEAVING):
+            grid = sf.clock_grid(clock, fit.settings)
+            C = css.current_arm_clock_rows(design, clock, grid, fit.settings)
+            on_fit = np.stack(
+                [design.contrast_on(c, record.coef_names, record.left_out) for c in C]
+            )
+            se = np.sqrt(np.einsum("ij,jk,ik->i", on_fit, record.vcov, on_fit))
+            mine = reading[
+                (reading["axis"] == clock)
+                & (reading["session_date"] == record.session_date)
+            ]
+            np.testing.assert_allclose(mine["se"], se, rtol=1e-10)
+    # not the two bands added: the covariance of the level and the curve counts
+    assert not np.allclose(
+        joined["se"] ** 2, joined["se_curve"] ** 2 + joined["se_level"] ** 2
+    )
+
+
+def test_the_level_is_the_readings_mean_over_the_units_events(sessions, fits):
+    """role_current alone is the mean of the reading over the unit's
+    current-arm rows (each event once), on each clock: each clock curve sums
+    to zero over those rows."""
+    fit = fits["animal"]
+    (record,) = fit.records
+    design = fit.design_of(record)
+    rows, _ = cs.unit_rows(sessions, "C5", ANIMAL)
+    current = pd.concat(list(rows.values()), ignore_index=True)
+    current = current[current[cs.CUR] == 1]
+    (level,) = css.unit_estimands(fit, "role_current")["estimate"]
+    for clock in (cs.ARRIVAL, cs.LEAVING):
+        C = css.current_arm_clock_rows(design, clock, current[clock].to_numpy(), ANIMAL)
+        on_fit = np.stack(
+            [design.contrast_on(c, record.coef_names, record.left_out) for c in C]
+        )
+        at_events = on_fit @ np.asarray(record.coef, dtype=float)
+        assert at_events.mean() == pytest.approx(level, abs=1e-12)
+        if clock == cs.ARRIVAL:  # the planted curve: not flat over the events
+            assert np.ptp(at_events) > 0.5
+
+
+def test_the_read_stage_has_the_table_for_a_model_with_a_clock_curve(sessions, fits):
+    tables = read_script.reading_tables(fits["animal"], 0, sessions)
+    table = tables[css.CURRENT_ARM_CLOCK_CURVES]
+    assert set(table["axis"]) == {cs.ARRIVAL, cs.LEAVING}
+    assert {
+        "term",
+        "point",
+        "estimate",
+        "low",
+        "pointwise_high",
+        "why_no_value",
+    } <= set(table.columns)
+    c1 = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=ANIMAL)
+    assert css.CURRENT_ARM_CLOCK_CURVES not in read_script.reading_tables(
+        c1, 0, sessions
+    )
+
+
+@pytest.mark.parametrize("scenario", ["every_effect", "every_effect_no_length"])
+def test_the_truth_is_the_level_truth_plus_the_curve_truth(sessions, scenario):
+    truth = sim.truth_table(sessions, scenario, seed=1, settings=ANIMAL)
+    keys = ["animal", "session_date", "epoch", "fit_by", "variant"]
+    level = truth[(truth["reading"] == "values") & (truth["name"] == "role_current")]
+    level = level[level["scale"] == css.SCALES[0]][[*keys, "truth"]]
+    curve = truth[truth["reading"] == "clock_curves"]
+    reading = truth[truth["reading"] == css.CURRENT_ARM_CLOCK_CURVES]
+    assert len(reading) == len(curve) > 0
+    joined = reading.merge(
+        curve, on=[*keys, "name", "point"], suffixes=("", "_curve")
+    ).merge(level, on=keys, suffixes=("", "_level"))
+    assert len(joined) == len(reading)
+    np.testing.assert_allclose(
+        joined["truth"], joined["truth_level"] + joined["truth_curve"]
+    )
+    unadjusted = reading[reading["variant"] == sim.VARIANTS[0]]
+    # with a length term planted the unadjusted truth is not known (NaN)
+    assert unadjusted["truth"].isna().all() == (scenario == "every_effect")
+
+
+# --- the leaving contrast: the last 0.25 s against 2 s before leaving ----------
+
+
+def test_the_leaving_contrast_is_the_leaving_curve_at_two_times(fits):
+    """``leaving_quarter_s_vs_2_s``: the current arm's odds against another
+    well arm at 0.25 s before leaving over the same odds at 2 s (the two
+    times named once, :data:`LEAVING_CONTRAST_TIMES_S`): the leaving curve's
+    contrast at the two times, the level canceling, with the fit's
+    covariance; the same on both scales."""
+    assert css.LEAVING_CONTRAST_TIMES_S == (0.25, 2.0)
+    for unit in ("animal", "day"):
+        fit = fits[unit]
+        table = css.unit_estimands(fit, css.LEAVING_CONTRAST)
+        raw = css.unit_estimands(fit, css.LEAVING_CONTRAST, scale="per_raw_unit")
+        np.testing.assert_allclose(table["estimate"], raw["estimate"])
+        assert (table["estimand_id"] == css.LEAVING_CONTRAST).all()
+        for record, (_, row) in zip(fit.records, table.iterrows(), strict=True):
+            design = fit.design_of(record)
+            late, early = css.current_arm_clock_rows(
+                design, cs.LEAVING, np.array(css.LEAVING_CONTRAST_TIMES_S), ANIMAL
+            )
+            c = design.contrast_on(late - early, record.coef_names, record.left_out)
+            assert row["estimate"] == pytest.approx(c @ np.asarray(record.coef))
+            assert row["se"] == pytest.approx(np.sqrt(c @ record.vcov @ c))
+            assert row["why_no_value"] == ""
+    with pytest.raises(ValueError, match="no coefficient"):
+        css.unit_estimands(fits["C2"], css.LEAVING_CONTRAST)  # no leaving curve
+
+
+def test_the_read_stage_stores_the_leaving_contrast_with_the_values(sessions, fits):
+    values = read_script.reading_tables(fits["animal"], 0, sessions)["values"]
+    mine = values[values["estimand_id"] == css.LEAVING_CONTRAST]
+    assert set(mine["scale"]) == set(css.SCALES)
+    c2 = read_script.reading_tables(fits["C2"], 0, sessions)["values"]
+    assert css.LEAVING_CONTRAST not in set(c2["estimand_id"])

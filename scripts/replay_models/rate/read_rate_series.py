@@ -131,8 +131,7 @@ def reading_tables(
     out = {"units": rs.units_table(fit), "axis_counts": vst.axis_count_table(fit)}
     values = [
         vst.unit_estimands(fit, estimand, scale=scale, cohort=cohort)
-        for estimand, (_, key) in vst.ESTIMANDS.items()
-        if key in terms
+        for estimand in vst.model_estimands(fit)
         for scale in vst.SCALES
     ]
     if values:

@@ -65,6 +65,8 @@ observed quantities); figure, supplement and reported values; an independent rev
 | M36 | The next run of the model has the event's content on the arm of the previous well and on the arms of the other patches as "depends on" terms, beside the content on the current arm (the classes of the content series and Figure 5). It is built and tested now and NOT run until the lead says | 2026-12-03 13:10: "I want previous arm and the other arms in the next run of the model. Lets not run it yet." |
 | M37 | Figure 6 is the mPFC series figure, officially: `generate_figure06.py` is the new script (the older script and its test removed; the older analysis code stays), drawn from the draft run into `paper/figures/figure06/` and said so. Pushed to `mpfc-series` at 13:28 PST without waiting for tests, as the lead said. Panel d stays; the sorted image (panel b) stays, with a histogram of the peak times of both kinds added; the own-history window stays 150 ms for now; event length: undecided, the lead leans to taking it out. The ripple-only control: size beside the count (a third curve in panel d), the resemblance to the SWR response, the held-out gain, and an example of a cell that does not respond to an SWR without a non-local event. Open: the older reported mPFC values are tagged to panels 6a to 6d of the older figure; the figure is taller than the journal limit | 2026-12-03 13:13: "I think we can keep panel D. Undecided about event length but leaning toward taking it out. 150 ms window is fine for now."; 13:15: "you can maybe plot a distribution of peak times for both event types?"; 13:16: "I want to keep the sorted image as well"; 13:18: "perhaps we should have an example of a SWR that gets no response from a mPFC cell? 1-3 also sound good"; 13:21: "lets also make this the figure 6 officially. I will need these done and pushed before 4:45 pm EST"; 13:23: "do not delay the push by tests" |
 | M38 | The cross-validation batch of the real draft (`draft1cv`) is stopped once the fix for a fold killed by one very sparse unit is tested (a screen fit that reaches the step limit is continued; a response still not converged is set aside with its real status, never an exception for the whole fold), and the cross-validation is run again on the fixed code as a new run. A real run runs one commit, so the new run fits all 55 folds; the 24 folds stored by the old run are not carried over (the fix changes no fit that converges today; they are refitted so that one run has one commit). The old run folder is kept until the new run has ended, then asked about | 2026-12-03 15:07: "option A" (to: "Option A (my recommendation): stop the batch once the fix is tested, and start the remaining work on the fixed code ... Option B: let it run") |
+| M39 | Decisions on the open list. Figure 6: example units are ones with a strong effect and not too low a firing rate (a stated rule: at least 2 Hz, strength = peak against its band, three increases and three decreases); the ripple-only curve leaves panel d; panel a keeps both lower rows. The next run: event length leaves the joint model (my reading: `Q-length` stays as a stand-alone model until the lead says; asked); the matched-count control for ripple-only events is added; events with no previous well are left out of the previous-arm term only (the worker's counts checked by me: they are the events of each epoch's first visit, on every day and kind); the three content classes are tested together first; the eight "joint without one term" models are removed from the comparison (the run in progress still fits them). The older reported mPFC values stay pending until the new ones replace them; `draft1cv` is deleted when `draft2cv` has finished and the gate runs are kept until the validation section is written. Open: how to treat long visits (the lead wants to discuss the options) | 2026-12-03 16:40: "1. We should discuss how to deal with the long visits. What are options? / 2. Pick some good ones that show strong effect, not too low of firing on average / 3. Take it out / 4. Keep / 5. Take it out / 6. Yes / 7. Ok double check / 8. Three together first / 9. Remove / 10. Ok / 11. Ok" |
+| M40 | Event length leaves the series entirely in the next run: no stand-alone length model, no length weight, nothing in `joint`. Built on the branch `mpfc-arm-weights` with M36 and M39's next-run items (not merged into `mpfc-series` until the next run is launched, so that the draft run's stored fits stay readable by the integration branch). With the "joint without one term" models gone, `joint` is in no held-out comparison and is no longer cross-validated: the held-out tests that remain are the "alone" ones (told to the lead) | 2026-12-03 16:53: "Standalone length can go" |
 
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
@@ -194,7 +196,31 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 - Where the theta-phase modulation is read (M7).
 - Ripple power, event strength and MUA rate as weights; the next patch switch; value and uncertainty of the
   represented arm; the place in a burst: after the content model is settled (M5, M7).
-- The long-stay treatment: the lead's decision for the rate and content models applies here.
+- The long-stay treatment, the turned-around beam breaks, the time away from the well and the mask for poor
+  position tracking: parked by the lead (2026-12-04 11:21 PST: "lets make this a future thing to do on a
+  branch and focus on the mPFC analysis and getting it merged along with the other session"). The proposed
+  rules, their evidence and the open decisions are one plan on branch `visit-and-tracking-rules`
+  (`.claude/docs/plans/visit-and-tracking-rules/PLAN.md`), for the planned rebuild. This series is merged
+  with the present visit definition, as the rate and content series are.
+- The held-out summary of the real draft (`draft2cv`, 55 folds, all stored 2026-12-04 03:13 PST, 181
+  worker-hours; a draft, no reported value). The gain is summarized as in Figures 4 and 5 (the lead,
+  2026-12-04: "For the held out gain, can we use what we've been doing for the other figures?"): a day's
+  gain is its units' summed nats over their summed held-out spikes, an animal is the mean of its days, the
+  summary is the mean over animals with the project's interval, and the share of units that gain is kept
+  beside it. What the draft shows (diagnostic): the three comparisons with the model of LFP SWRs only
+  (Q-event, Q-control and Q-kinds, each against Q-lfp) are positive in 5 of 5 animals; Q-kinds against
+  Q-event is not (2 of 5).
+- Why some held-out scores are very poor (branch `mpfc-cv-outliers`,
+  `.claude/research/2026-12-04-mpfc-cv-outliers/`; refits reproduce the stored scores; no defect). The own
+  history is a sum of a curve over the unit's spikes in the window, so a held-out window with more spikes
+  than any training window is outside what the fit saw: j16 2021-07-06 unit 23 in the fold that holds the
+  1,032-s visit (training at most 5 spikes in a window, held-out 13), and single bursts in four other units.
+  Second, the arrival curve between a fold's last training time and its 20 s clamp (peanut 2020-11-28 fold
+  1). 36 of 91,906 unit-folds hold all of the loss. With the held-out rows after 60 s left out of the j16
+  fold's score, every question comparison there is within about 50 nats of zero. The weak prior does not
+  bound a prediction; it only gives the fit a finite maximum. Open for the lead, for the next run: keep the
+  own-history term as it is (recommended for now) or a bounded form; hold the arrival curve flat beyond a
+  fold's last training time (recommended).
 
 ## Rules that came from the other families and hold here
 

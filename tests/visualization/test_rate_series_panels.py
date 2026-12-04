@@ -348,3 +348,69 @@ def test_a_plan_without_a_key_that_defines_the_fits_is_refused(tmp_path):
         rsp.check_same_fits(
             write_plan(tmp_path / "a"), write_plan(tmp_path / "b", plan)
         )
+
+
+# --- the observed panels' axis: the means' range ----------------------------------
+
+
+def _observed(ax, mean, animals):
+    x = np.arange(len(mean), dtype=float)
+    for name, y in animals.items():
+        ax.plot(
+            x, y, color="C1", lw=rsp.ANIMAL_LW, alpha=rsp.ANIMAL_ALPHA,
+            gid=f"SWR|all|{name}",
+        )  # fmt: skip
+    ax.plot(x, mean, color="C1", lw=rsp.MEAN_LW, gid="SWR|all|mean")
+    ax.set_xlim(0, len(mean) - 1)
+
+
+def test_the_observed_axis_spans_the_means_and_marks_each_animal_excursion(ax):
+    """The axis runs from 0 to the headroom above the largest mean, not to an
+    animal's outlier; each stretch of an animal's line above it gets one
+    small mark at its highest point, in the line's color; a line inside it
+    none; the line is kept whole."""
+    mean = np.array([0.1, 0.2, 0.5, 0.4, 0.3, 0.2])
+    spiky = np.array([1.0, 0.2, 0.3, 0.9, 0.95, 0.1])  # two excursions
+    _observed(ax, mean, {"a1": spiky, "a2": mean * 0.9})
+    other = plt.figure().add_subplot()
+    _observed(other, mean / 2, {"a3": mean / 2})
+    low, high = rsp.observed_axis([ax, other], 1.08)
+    assert (low, high) == (0.0, pytest.approx(1.08 * 0.5))
+    assert ax.get_ylim() == other.get_ylim() == (0.0, pytest.approx(0.54))
+    marks = _marks(ax)
+    assert sorted(m.get_xdata()[0] for m in marks) == [0.0, 4.0]
+    assert {m.get_gid() for m in marks} == {"SWR|all|a1|off axis"}
+    assert all(m.get_marker() == "^" and m.get_ydata()[0] == high for m in marks)
+    assert all(m.get_markersize() < rsp.OFF_AXIS_MARKER_SIZE for m in marks)
+    assert _marks(other) == []
+    line = next(li for li in ax.lines if li.get_gid() == "SWR|all|a1")
+    np.testing.assert_allclose(line.get_ydata(), spiky)
+    plt.close(other.figure)
+
+
+def test_a_log_floor_is_kept_and_a_zero_or_a_dip_below_it_is_not_marked(ax):
+    mean = np.array([0.01, 0.1, 0.2, 0.2])
+    _observed(ax, mean, {"a1": np.array([0.0, 0.001, 0.1, 0.9])})
+    ax.set_yscale("log")
+    low, high = rsp.observed_axis([ax], 3.0, low=0.005)
+    assert (low, high) == (0.005, pytest.approx(0.6))
+    (mark,) = _marks(ax)
+    assert mark.get_xdata()[0] == 3.0
+
+
+def test_a_run_with_one_heldout_settings_folder_gives_it(tmp_path):
+    run_dir = tmp_path / "run"
+    settings = run_dir / "heldout" / "folds5_block5_reml_models0"
+    settings.mkdir(parents=True)
+    (run_dir / "heldout" / "models.json").write_text("{}")  # a file is not a setting
+    assert rsp.only_heldout_dir(run_dir) == settings
+
+
+def test_a_run_without_one_heldout_settings_folder_is_refused(tmp_path):
+    run_dir = tmp_path / "run"
+    with pytest.raises(FileNotFoundError, match="has 0 held-out settings"):
+        rsp.only_heldout_dir(run_dir)
+    for name in ("folds5_block5_held_models0", "folds5_block5_reml_models0"):
+        (run_dir / "heldout" / name).mkdir(parents=True)
+    with pytest.raises(FileNotFoundError, match="has 2 held-out settings"):
+        rsp.only_heldout_dir(run_dir)

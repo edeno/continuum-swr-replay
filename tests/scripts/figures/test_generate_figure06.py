@@ -239,29 +239,123 @@ def test_without_a_heldout_summary_panel_g_says_so(inputs):
     plt.close(fig)
 
 
+def _heldout() -> dict[str, pd.DataFrame]:
+    """A held-out summary in the run's columns: two days per animal, each
+    day's gain in ``gain_per_spike`` and the scale's name in ``value``."""
+    days, summary = [], []
+    for k, (_, m, a) in enumerate(fig6.HELDOUT_ENTRIES):
+        for j, animal in enumerate(ANIMALS):
+            for d, date in enumerate(("20200101", "20200102")):
+                days.append(
+                    {
+                        "model": m,
+                        "against": a,
+                        "animal": animal,
+                        "session_date": date,
+                        "unit": f"{animal}/{date}",
+                        "value": "gain_per_spike",
+                        "gain_per_spike": 0.001 * (1 + k + j) * (1 + 2 * d),
+                    }
+                )
+        mean = 0.001 * (1 + k + 1) * 2
+        summary.append(
+            {
+                "model": m,
+                "against": a,
+                "value": "gain_per_spike",
+                "estimate": mean,
+                "low": mean / 2,
+                "high": mean * 1.5,
+                "n_units": 2 * len(ANIMALS),
+                "n_animals": len(ANIMALS),
+                "n_units_without_value": 0,
+            }
+        )
+    return {"gain_summary": pd.DataFrame(summary), "day_gains": pd.DataFrame(days)}
+
+
+EXPECTED_HELDOUT = [
+    ("Non-local events vs. no events", "Q-event", "B6"),
+    ("Non-local events vs. all SWRs", "Q-event", "Q-lfp"),
+    ("All SWRs + No SWR vs. all SWRs", "Q-control", "Q-lfp"),
+    ("Separate SWR, No SWR vs. one", "Q-kinds", "Q-event"),
+    ("+ SWRs without a non-local event", "Q-lfp-only", "Q-kinds"),
+    ("+ content on the current arm", "Q-content", "Q-kinds"),
+    ("+ reward on this visit", "Q-reward", "Q-kinds"),
+]
+
+
+def test_panel_gs_comparisons_are_the_seven_rows_in_order():
+    """Non-local events against SWRs alone first, then what the response
+    depends on."""
+    assert list(fig6.HELDOUT_ENTRIES) == EXPECTED_HELDOUT
+
+
 def test_with_a_heldout_summary_panel_g_draws_each_comparison(inputs):
-    summary = pd.DataFrame(
-        [
-            {"model": m, "against": a, "estimate": 0.01, "low": 0.0, "high": 0.02}
-            for _, m, a in fig6.HELDOUT_ENTRIES
-        ]
-    )
-    days = pd.DataFrame(
-        [
-            {"model": m, "against": a, "unit": f"{animal}/20200101", "value": 0.01}
-            for _, m, a in fig6.HELDOUT_ENTRIES
-            for animal in ANIMALS
-        ]
-    )
-    filled = fig6.Inputs(
-        **{**inputs.__dict__, "heldout": {"gain_summary": summary, "day_gains": days}}
-    )
+    """Panel g is a horizontal dot plot: a row per comparison, top to bottom
+    in :data:`HELDOUT_ENTRIES`' order, named by the y tick labels, the gain
+    on a symmetric log x axis. Each row's dots are its animals' gains, each
+    the mean of its days' ``gain_per_spike`` (the value the summary's mean
+    is taken over), and the mean over the animals is drawn with its
+    interval."""
+    heldout = _heldout()
+    filled = fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
     fig, panels = fig6.generate_figure(filled)
     ax = panels["g"][0]
-    assert [t.get_text() for t in ax.get_xticklabels()] == [
-        label for label, *_ in fig6.HELDOUT_ENTRIES
-    ]
+    labels = [label for label, *_ in fig6.HELDOUT_ENTRIES]
+    assert [t.get_text() for t in ax.get_yticklabels()] == labels
+    assert all("\n" not in label for label in labels)
+    assert ax.get_xscale() == "symlog"
+    assert ax.get_xlabel() == "Held-out gain (nats per spike)"
+    renderer = fig.canvas.get_renderer()
+    tops = [t.get_window_extent(renderer).y0 for t in ax.get_yticklabels()]
+    assert tops == sorted(tops, reverse=True)
+    days = heldout["day_gains"]
+    for label, m, a in fig6.HELDOUT_ENTRIES:
+        mine = days[(days["model"] == m) & (days["against"] == a)]
+        expected = mine.groupby("animal")["gain_per_spike"].mean().sort_values()
+        (dots,) = [c for c in ax.collections if c.get_gid() == f"{label}|animals"]
+        drawn = np.sort(dots.get_offsets()[:, 0])
+        np.testing.assert_allclose(drawn, expected.to_numpy())
     plt.close(fig)
+
+
+@pytest.mark.parametrize("font", [None, "DejaVu Sans"])
+def test_panel_gs_labels_keep_apart_and_inside_the_panel(inputs, font):
+    """Panel g's row labels do not touch one another, stay right of panel f
+    (a gap of at least 3 pt) and inside the figure, and the filled panel
+    makes the figure no taller than the placeholder does (the figure is
+    near the journal's height)."""
+    rc = {"font.sans-serif": [font]} if font else {}
+    with matplotlib.rc_context(rc):
+        heights = []
+        for heldout in (None, _heldout()):
+            fig, panels = fig6.generate_figure(
+                fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
+            )
+            renderer = fig.canvas.get_renderer()
+            heights.append(fig.get_tightbbox(renderer).height)
+            boxes = [
+                t.get_window_extent(renderer) for t in panels["g"][0].get_yticklabels()
+            ]
+            f_right = panels["f"][0].get_tightbbox(renderer).x1
+            width = fig.bbox.width
+            plt.close(fig)
+    assert heights[1] <= heights[0] + 1e-6
+    gap_px = 3 / 72 * fig.dpi
+    for k, a in enumerate(boxes):
+        assert a.x0 >= f_right + gap_px, (a, f_right)
+        assert a.x1 <= width
+        for b in boxes[k + 1 :]:
+            assert a.y1 <= b.y0 or b.y1 <= a.y0, (a, b)
+
+
+def test_a_heldout_gain_outside_panel_gs_axis_is_refused(inputs):
+    heldout = _heldout()
+    heldout["day_gains"].loc[0, "gain_per_spike"] = 10.0
+    filled = fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
+    with pytest.raises(ValueError, match="outside the axis"):
+        fig6.generate_figure(filled)
 
 
 def test_the_gallery_has_a_page_per_pattern(inputs):

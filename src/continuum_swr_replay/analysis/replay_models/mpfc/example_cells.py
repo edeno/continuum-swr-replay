@@ -42,7 +42,8 @@ The rule, on the readings of the model with one kernel per kind of event
 The ripple-only examples (:func:`ripple_candidates`), on the readings of
 the model with every term (``joint``, which has the three kernels and their
 checks): eligible when its fit is kept, it has at least :data:`MIN_SPIKES`
-spikes and at least :data:`MIN_RIPPLE_EVENTS` SWRs without a non-local event
+spikes, a mean rate of at least :data:`MIN_RATE_HZ` when the table gives
+``rate_hz`` (the lead, 2026-12-03 16:40), and at least :data:`MIN_RIPPLE_EVENTS` SWRs without a non-local event
 reach a row of its fit (so that "no response" is not just no data).
 *non-local only*: it responds to SWR and to No SWR events with peaks of one
 sign and its ripple-only band holds zero at every lag; score: the smaller
@@ -51,6 +52,26 @@ too*: it responds to SWR events and its ripple-only band excludes zero
 somewhere; score: the ripple-only absolute peak. Taken round the animals as
 above (:func:`ripple_pattern_counts` counts the eligible cells per pattern
 and animal).
+
+The figure's six example units (the lead, 2026-12-03 16:40: "good ones
+that show strong effect, not too low of firing on average";
+:func:`strong_eligibility`, :func:`strong_groups`, :func:`strong_columns`):
+
+1. **Eligible**: a kept fit, a mean rate of at least :data:`MIN_RATE_HZ` over
+   the rows of its fit (its spikes over their seconds) and at least
+   :data:`MIN_STRONG_EVENTS` events of each kind reaching a row of its fit.
+2. **Strength** of a kernel (:func:`response_strength`): over the lags where
+   its simultaneous band excludes zero, the largest ``|estimate|`` divided by
+   the band's half-width there (``(high - low) / 2``): how many half-widths
+   the response stands from zero at its clearest lag; 0 when the band holds
+   zero everywhere. Its sign is the estimate's at that lag.
+3. **Groups**: *increase for both* (both kinds' strengths above 0, both signs
+   positive) and *decrease for both* (both negative); a unit's strength is the
+   smaller of its two kinds' (so both must be clear), ranked from the
+   strongest (ties by animal, date and unit).
+4. **Columns**: three of each group, increase first; each column is the
+   strongest unit of its group among the animals that have the fewest
+   columns so far, an animal at most two.
 
 The order of the images (:func:`image_order`): the cells with a positive SWR
 peak first, then those with a negative one, each by the lag of its SWR peak.
@@ -67,6 +88,9 @@ from continuum_swr_replay.columns import require_columns
 
 __all__ = [
     "MIN_EVENTS",
+    "MIN_RATE_HZ",
+    "MIN_STRONG_EVENTS",
+    "STRONG_GROUPS",
     "MIN_RIPPLE_EVENTS",
     "RIPPLE_PATTERNS",
     "MIN_SPIKES",
@@ -79,6 +103,10 @@ __all__ = [
     "ripple_candidates",
     "ripple_pattern_counts",
     "ripple_patterns",
+    "response_strength",
+    "strong_columns",
+    "strong_eligibility",
+    "strong_groups",
 ]
 
 #: The fewest spikes on the rows of a cell's fit for an example.
@@ -91,6 +119,12 @@ SIMILAR_RATIO = 1.5
 #: The fewest SWRs without a non-local event reaching a row of a cell's fit
 #: for a ripple-only example.
 MIN_RIPPLE_EVENTS = 150
+#: The figure's examples: the lowest mean rate (Hz), the fewest events of each
+#: kind, the groups in column order, the columns per group and per animal.
+MIN_RATE_HZ = 2.0
+MIN_STRONG_EVENTS = 200
+STRONG_GROUPS = ("increase for both", "decrease for both")
+COLUMNS_PER_GROUP, MAX_COLUMNS_PER_ANIMAL = 3, 2
 #: The ripple-only patterns, in the order candidates are taken.
 RIPPLE_PATTERNS = ("non-local only", "ripple-only too")
 
@@ -342,6 +376,8 @@ def ripple_patterns(table: pd.DataFrame) -> pd.DataFrame:
             w = "fit not kept"
         elif row["n_spikes"] < MIN_SPIKES:
             w = f"fewer than {MIN_SPIKES} spikes"
+        elif "rate_hz" in row and not row["rate_hz"] >= MIN_RATE_HZ:
+            w = f"below {MIN_RATE_HZ:g} Hz"
         elif row["n_events_lfp_only"] < MIN_RIPPLE_EVENTS:
             w = f"fewer than {MIN_RIPPLE_EVENTS} SWRs without a non-local event"
         else:
@@ -417,3 +453,122 @@ def ripple_pattern_counts(table: pd.DataFrame) -> pd.DataFrame:
         .reset_index()
     )
     return counts.assign(n_eligible=counts["animal"].map(totals))
+
+
+def response_strength(curves: pd.DataFrame) -> pd.DataFrame:
+    """Each kernel's strength (module docstring): over the lags where its
+    simultaneous band excludes zero, the largest ``|estimate|`` over the
+    band's half-width.
+
+    Parameters
+    ----------
+    curves : pd.DataFrame
+        ``kernel_curves`` rows: ``animal``, ``session_date``, ``cell_id``,
+        ``term``, ``lag_s``, ``estimate``, ``low``, ``high``.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit and term: ``strength`` (0 when the band holds zero
+        everywhere), ``strength_lag_s`` and ``strength_sign`` (NaN and 0
+        then).
+    """
+    require_columns(
+        curves, [*_KEY, "term", "lag_s", "estimate", "low", "high"], "curves"
+    )
+    clear = (curves["low"] > 0) | (curves["high"] < 0)
+    ratio = curves["estimate"].abs() / ((curves["high"] - curves["low"]) / 2)
+    scored = curves.assign(_ratio=ratio.where(clear, -np.inf))
+    best = scored.loc[scored.groupby([*_KEY, "term"])["_ratio"].idxmax()]
+    has = np.isfinite(best["_ratio"].to_numpy(float))
+    return pd.DataFrame(
+        {
+            **{c: best[c].to_numpy() for c in [*_KEY, "term"]},
+            "strength": np.where(has, best["_ratio"], 0.0),
+            "strength_lag_s": np.where(has, best["lag_s"], np.nan),
+            "strength_sign": np.where(has, np.sign(best["estimate"]), 0.0),
+        }
+    )
+
+
+_STRONG_COLUMNS = [
+    *_KEY,
+    "rate_hz",
+    "n_events_swr",
+    "n_events_noswr",
+    "strength_swr",
+    "sign_swr",
+    "strength_noswr",
+    "sign_noswr",
+    "fit_kept",
+]
+
+
+def strong_eligibility(table: pd.DataFrame) -> pd.DataFrame:
+    """Each unit's eligibility for the figure's examples (module docstring):
+    ``table`` (:data:`_STRONG_COLUMNS`) with ``eligible`` and
+    ``why_not_eligible``."""
+    require_columns(table, _STRONG_COLUMNS, "the units' table")
+    table = table.reset_index(drop=True)
+    why = []
+    for _, row in table.iterrows():
+        if not row["fit_kept"]:
+            why.append("fit not kept")
+        elif not row["rate_hz"] >= MIN_RATE_HZ:
+            why.append(f"below {MIN_RATE_HZ:g} Hz")
+        elif min(row["n_events_swr"], row["n_events_noswr"]) < MIN_STRONG_EVENTS:
+            why.append(f"fewer than {MIN_STRONG_EVENTS} events of a kind")
+        else:
+            why.append("")
+    return table.assign(eligible=[w == "" for w in why], why_not_eligible=why)
+
+
+def strong_groups(table: pd.DataFrame, per_group: int = 10) -> pd.DataFrame:
+    """The strongest eligible units of each group, ranked (module docstring).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit: ``group``, ``rank`` (1 strongest), the table's
+        columns and ``strength`` (the smaller of the two kinds').
+    """
+    found = strong_eligibility(table)
+    found = found[found["eligible"]]
+    strength = np.minimum(found["strength_swr"], found["strength_noswr"])
+    out = []
+    for group, sign in zip(STRONG_GROUPS, (1, -1), strict=True):
+        mine = found[
+            (found["sign_swr"] == sign) & (found["sign_noswr"] == sign) & (strength > 0)
+        ].assign(strength=strength)
+        mine = mine.sort_values(
+            ["strength", "animal", "session_date", "cell_id"],
+            ascending=[False, True, True, True],
+        ).head(per_group)
+        out.append(mine.assign(group=group, rank=np.arange(1, len(mine) + 1)))
+    columns = ["group", "rank", *_STRONG_COLUMNS, "strength"]
+    return pd.concat(out, ignore_index=True)[columns]
+
+
+def strong_columns(groups: pd.DataFrame) -> pd.DataFrame:
+    """The figure's six columns (module docstring, step 4), in order."""
+    counts: dict[str, int] = {}
+    out = []
+    for group in STRONG_GROUPS:
+        mine = groups[groups["group"] == group].sort_values("rank")
+        taken: set[tuple] = set()
+        for _ in range(COLUMNS_PER_GROUP):
+            left = mine[
+                [
+                    tuple(k) not in taken
+                    and counts.get(k[0], 0) < MAX_COLUMNS_PER_ANIMAL
+                    for k in mine[_KEY].to_numpy()
+                ]
+            ]
+            if left.empty:
+                break
+            fewest = left["animal"].map(lambda a: counts.get(a, 0))
+            row = left[fewest == fewest.min()].iloc[0]
+            taken.add(tuple(row[_KEY]))
+            counts[row["animal"]] = counts.get(row["animal"], 0) + 1
+            out.append(row)
+    return pd.DataFrame(out).reset_index(drop=True)

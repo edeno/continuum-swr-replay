@@ -127,7 +127,8 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   current well as its previous well.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
   in the 75 bins of the epoch's time axis before the row (bins `t - 75` to `t - 1`, 2 to 150 ms back),
-  whatever those bins are: rows of the same piece, rows of another piece, or lead-in bins that are not rows.
+  whatever those bins are (75 at a bin of exactly 2 ms; the count is the whole bins within 150 ms, and a
+  real recording's bin is 2.00009 ms, so the real fits read 74 bins, 2 to 148 ms back): rows of the same piece, rows of another piece, or lead-in bins that are not rows.
   It never reaches before the epoch's first bin (the history is shorter there) and never reads another epoch
   (the project lead's decision M22, 2026-12-03; the convention of the nemos package: the history is made on
   the continuous counts, then the rows are selected). Until M22 it read only the earlier rows of the row's
@@ -616,8 +617,9 @@ reference; in short:
   `held_out_s_event_window`, `log_likelihood_event_window`, and the same `..._outside_event_window`); the two
   add up to the totals (rows and spikes exactly, seconds and log likelihood to rounding; tested). From them
   `heldout_gains` gives each region's gain in nats, per held-out spike in the region
-  (`gain_per_spike_event_window`, `gain_per_spike_outside_event_window`) and per second; `day_gains` the day
-  mean over the cells with a value in the region, the share above zero and the cells, beside the day's value;
+  (`gain_per_spike_event_window`, `gain_per_spike_outside_event_window`) and per second; `day_gains` the day's
+  pooled gain there (the summed gain in nats of the units with a value in the region over their summed held-out
+  spikes there), the share of those units above zero and their number, beside the day's value;
   `gain_summary` their summary over days and animals (`gain_per_spike_event_window_estimate`, `_low`, `_high`,
   `_n_animals_positive`, `_n_units`, and outside). The present columns keep their names and values. What the
   window is: fixed by the kernels' reach, not chosen after looking at the gains; defined from the event times,
@@ -635,8 +637,8 @@ reference; in short:
   own), and each term of both in both fits or in neither; else no gain, with the reason. It is given in nats,
   in nats per held-out spike (`gain_per_spike`, the default) and in nats per held-out second
   (`gain_per_second`). Per spike is the default: it is the rate and content series' scale (nats per held-out
-  event, the event one count of the outcome), and a mean over cells of a per-spike gain does not weigh a
-  high-rate cell more than a low-rate one; per second is the gain per unit of time, which grows with the rate.
+  event, the event one count of the outcome); per second is the gain per unit of time, which grows with the
+  rate.
 - **The comparisons** (`COMPARISONS`, `comparison_table`), on the full base and on the session base: each step
   of the base (once); Q-event against its base; the headline rival, Q-event against Q-lfp; its three sources,
   Q-control against Q-lfp, Q-lfp-only against Q-kinds, Q-kinds against Q-lfp-start; Q-kinds against Q-event;
@@ -646,10 +648,16 @@ reference; in short:
   against Q-kinds ("8. Three together first"). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
   against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
   of a term. Each row of the tables carries its role (`ROLES`) and base.
-- **The reduction** (`day_gains`, `gain_summary`): a day's value is the mean of its cells' gains over the cells
-  with a value, each cell once, beside the share of those cells with a positive gain and the cells without a
-  value counted by reason; then the shared summary at the day (each animal weighs once, the project's interval
-  over the animals, the number of animals with a positive mean gain) and the spread over the days of an animal.
+- **The reduction** (`day_gains`, `gain_summary`): a day's value is its pooled gain over the units with a value,
+  each unit once: in nats the sum of their gains, per held-out spike (or second) that sum over the sum of their
+  held-out spikes (or seconds), as the rate and content series' animal unit sums the gains of its session-folds
+  over its held-out events. A unit is thus weighed by its spikes, and one unit with few spikes and a large
+  held-out loss in one fold does not set the day's value, as it could in the plain mean over units of each
+  unit's gain per spike (the value until 2026-12-04). Beside it stand the share of those units with a positive
+  gain (each unit's own gain, a per-unit statistic) and the units without a value counted by reason; then the
+  shared summary at the day (each animal weighs once, its value the mean of its days' values, the project's
+  interval over the animals, the number of animals with a positive mean gain) and the spread over the days of
+  an animal.
 
 The directions with a minority of responders (simulation numbers, made before `lfp_truth` was paired with
 `nonlocal_truth` and before each fold's search started at mgcv's starting values; `m17_evidence.py heldout`: 10 cells,
@@ -706,7 +714,7 @@ What the comparison cannot say:
 - The choices listed in the module docstring set what a gain means: events of other visits kept in a row's
   kernel; the training events' centering of a weighted kernel; the observed spikes in the own history; under
   `"reml"` with the pooled choice only, a gain kept when the two models' choices rest on different cells (each
-  score carries `n_cells_in_choice`); the day's value the plain mean over its cells.
+  score carries `n_cells_in_choice`); the day's value the pooled gain of its units (weighed by their spikes).
 
 ## How to run
 
@@ -726,7 +734,7 @@ day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
 | `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json` |
 | `heldout` | `assess_mpfc_series.py` | a day and fold; under `held` also a day and compared model the plan does not fit | a fold piece: `heldout/<settings>/<animal>__<date>__fold<k>.parquet`, `mpfc_series_comparison.heldout_scores(..., folds=[k])` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5, the number of fold pieces per day), `--block-visits` (5) and `--penalties` `reml` (the default: no full-day fit is read, each fold chooses with the plan's choice and search) or `held`, and `--fold-starts` `cold` (the default) or `parent` (this script's own option; recorded in the scores and the provenance); the folds are cut from the whole day with the same rotation (starting at 0 on every day) whichever fold a piece scores, so the day's fold files put together are the day's scores. One log line per model as its fold fit and score finish, and the per-model seconds in the provenance (`model_seconds`). Under `held` each full-day fit, whose penalties the folds hold, is the run's stored fit where the plan fits the model, else made once per day by a full-fit piece, `heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl` (a model the plan leaves out; started from its parent's full-day fit when the parent is compared), which the day's fold pieces wait for; the fold piece's provenance lists those models (`fitted_here`) |
-| `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores` (the fold pieces' scores, a day's folds in fold order), `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike); a day enters with every fold piece read or not at all (with `--allow-partial`, a day with a fold piece not ok is left out whole, `partial` set, and named in the provenance's `days_left_out`) |
+| `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores` (the fold pieces' scores, a day's folds in fold order), `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `gain_summary` (nats per held-out spike: each day's pooled gain over its units, summarized over the days and animals); a day enters with every fold piece read or not at all (with `--allow-partial`, a day with a fold piece not ok is left out whole, `partial` set, and named in the provenance's `days_left_out`) |
 | `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
 | `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |
 
@@ -838,20 +846,21 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | a, example units (no titles; the identities in the examples table) | per unit: the raster from the cohort file's 2 ms counts on the rows of the unit's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data); the observed rate as a histogram of 20 ms bins (two of the `Q-kinds` checks' 10 ms lag cells joined, `joined_lag_rates`; a row is in the lag cell of its nearest event of the set) under the model's smooth rate (`fitted_lag_rate`: a baseline times the kernel's rate change, the baseline reproducing the checks' expected spikes over the lag cells, the own history and the other terms averaged into it); the `Q-kinds` kernels and simultaneous bands from `kernel_curves`, as the firing rate relative to baseline (ticks 0.5×, 1×, 2×) |
 | b | `kernel_curves` (`Q-kinds`), every unit, both kinds in the order of the SWR peak (`example_cells.image_order`) |
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
-| d (its own row; the spread also for the SWRs without a non-local event, `Q-lfp-only`) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
+| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
 | e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`) |
-| g | the held-out summary of the cross-validation run, a placeholder while it does not exist |
+| g | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event, the content on the current arm and reward on this visit (each against Q-kinds); a dot per animal and the mean over the animals with its interval (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
 
-The example units are chosen by the rule in `example_cells` (eligibility: a kept fit, at least
-`MIN_SPIKES` spikes and `MIN_EVENTS` events of each kind reaching the fit's rows; patterns increase for
-both, decrease for both, larger for SWR events, larger for No SWR events, similar for both, neither; a
-unit in the first pattern it matches; ranked by score on the stored peaks and calls, taken round the
-animals; no randomness), only on the days whose `Q-kinds` checks exist. The chosen units and why are in
-`figure06_draft_examples.csv`; the gallery `figure06_draft_example_gallery.pdf` draws five candidates per
-pattern as panel a draws them.
+Panel a's six example units (`example_cells.strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
+eligible with a kept `Q-kinds` fit, a mean rate of at least 2 Hz over the rows of its fit and at least 200
+events of each kind reaching them; a kernel's strength is its largest |log rate change| over the simultaneous
+band's half-width where the band excludes zero, a unit's the smaller of its two kinds'; three units that
+increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
+animals with the fewest columns first. The units, their rate, events and strength are in the provenance and
+`figure06_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
+candidates.
 
 The ripple-only examples (`example_cells.ripple_candidates`, model `joint`, which has the three kernels and
-their checks; at least 150 SWRs without a non-local event reaching the unit's rows): "non-local only" (responds
+their checks; at least 2 Hz and at least 150 SWRs without a non-local event reaching the unit's rows): "non-local only" (responds
 to SWR and No SWR events with one sign, no response to the SWRs without a non-local event) and "ripple-only
 too"; the figure shows the top "non-local only" unit as panel a's seventh column, the gallery five of each.
 The figure passes `publication_style.check_journal_limits`; `--draft-over-limit` saves one that does not, with

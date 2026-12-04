@@ -13,7 +13,10 @@ expects of a point-process model (the point-process math is in
   The covariates are those of the series' terms whether the model has the
   term or not (``in_model``), so that a term the model lacks is seen; the
   visit index, the axis of time in the session (the drift's axis); and the
-  visit's well (``visit_rate.WELL``, a category, one cell per well).
+  visit's well (``visit_rate.WELL``, a category, one cell per well);
+- the influence of each well visit on the fit (``visit_influence``): its
+  one-step leave-one-visit-out change, leverage and distance, and each
+  term's shift in standard errors.
 
 The fitted expected count of a bin is ``exp(linear predictor) * exposure``,
 the exposure the shared risk set's at-risk seconds (:func:`fitted_bins`): the
@@ -91,11 +94,13 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from .. import visit_influence as vi
 from ..series_form import (
     N_QUANTILE_CELLS,
     WELLS,
@@ -201,10 +206,17 @@ class SeriesChecks(NamedTuple):
         ``residual``, ``standardized``, ``bins_in_no_cell`` (the bins of the
         unit, and of the state, that are in no cell of the axis; the same on
         each row of an axis and state) and ``band`` (+/- 1.96).
+    visit_influence : pd.DataFrame
+        One row per unit, well visit and term (``visit_influence``): the
+        unit's key, ``fit_by``, ``model``, ``kind`` and
+        ``visit_influence.COLUMNS`` (``events`` the visit's event starts,
+        ``seconds`` its at-risk seconds); one row with the reason for a unit
+        without a kept fit.
     """
 
     time_rescaling: pd.DataFrame
     residuals: pd.DataFrame
+    visit_influence: pd.DataFrame
 
 
 def _spec(fit: vr.VisitRateFit) -> vr.SeriesModel:
@@ -611,10 +623,38 @@ def _key(record: FitRecord, fit: vr.VisitRateFit) -> dict:
     return vr.unit_columns(record) | {"model": fit.model, "kind": fit.kind}
 
 
+def _visit_influence(
+    fit: vr.VisitRateFit, record: FitRecord, rows: pd.DataFrame, key: dict
+) -> pd.DataFrame:
+    """The visit-influence table of a kept unit (``visit_influence``) on its
+    fitted rows (:func:`fitted_bins`), the design rebuilt on them."""
+    design = fit.design_of(record)
+    keys = record.session_keys
+    session = pd.MultiIndex.from_tuples(keys).get_indexer(
+        pd.MultiIndex.from_frame(rows[list(SESSION_COLUMNS)])
+    )
+    built = design.for_sessions(keys).build(rows, session)
+    y = rows[vr.RESPONSE].to_numpy(dtype=float)
+    offset = np.zeros(len(rows)) if built.offset is None else built.offset
+    return vi.visit_influence(
+        Poisson(),
+        design,
+        record,
+        built.X,
+        y,
+        offset,
+        rows,
+        y,
+        key,
+        seconds=rows[vr.EXPOSURE].to_numpy(dtype=float),
+    )
+
+
 def series_checks(
     fit: vr.VisitRateFit, cohort: Mapping[SessionKey, vr.CohortRows]
 ) -> SeriesChecks:
-    """The time-rescaling test and the residual tables of every unit of a fit.
+    """The time-rescaling test, the residual tables and the visit influence of
+    every unit of a fit.
 
     Parameters
     ----------
@@ -631,7 +671,7 @@ def series_checks(
     terms = set(_spec(fit).terms)
     order = (_ORDER,)
     piece = ["session_date", "epoch", vr.UNIT]
-    tests, residuals = [], []
+    tests, residuals, influence = [], [], []
     for record in fit.records:
         key = _key(record, fit)
         row = {
@@ -649,6 +689,7 @@ def series_checks(
             tests.append(
                 row | dict.fromkeys((*TIME_RESCALING_KEYS, *GRID_HAZARD_KEYS), np.nan)
             )
+            influence.append(vi.not_checked(key, row["why_no_check"]))
             continue
         row |= time_rescaling_check(
             rows,
@@ -670,6 +711,7 @@ def series_checks(
         for name, value in reversed(key.items()):
             table.insert(0, name, value)
         residuals.append(table)
+        influence.append(_visit_influence(fit, record, rows, key))
     time_rescaling = pd.DataFrame(tests)
     columns = [*SESSION_COLUMNS, "fit_by", "model", "kind"]
     return SeriesChecks(
@@ -677,4 +719,7 @@ def series_checks(
         pd.concat(residuals, ignore_index=True)
         if residuals
         else pd.DataFrame(columns=[*columns, "axis"]),
+        pd.concat(influence, ignore_index=True)
+        if influence
+        else pd.DataFrame(columns=[*columns, *vi.COLUMNS]),
     )
