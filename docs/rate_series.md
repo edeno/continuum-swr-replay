@@ -832,7 +832,14 @@ residuals (observed less expected event starts) in cells along each covariate of
 marked by whether the model has a term on it. Nothing is judged: the tables hold the statistic,
 the usual band and the counts. Every bin is in one cell of each axis or counted: a value below an
 axis's first cell is refused, and a bin with no cell on an axis is counted in `bins_in_no_cell` (per
-axis and reward state), never put in a neighbor cell. A unit whose fit is not kept has a row of the
+axis and reward state), never put in a neighbor cell. The checks also give the influence of each well visit on the fit (`visit_influence`,
+`replay_models/visit_influence.py`, shared with the content series): the visit's leverage, its distance and,
+for each term, the change of the term in standard-error units when the visit is left out, from one Newton
+step at the stored fit with the penalties held
+([design/regression_fitter.md](design/regression_fitter.md), "Influence"). The table has one row per unit,
+visit and term, with the visit's rows, event starts, at-risk seconds and the time since arrival at its end.
+It is a screen and nothing is judged or left out by it; a visit whose removal leaves a coefficient free has
+its reason and no change. A unit whose fit is not kept has a row of the
 time-rescaling table with every column, as NaN, and `why_no_check`. The checks refuse a cohort whose
 kind is not the fit's: the cohorts of the two kinds have the same bins and row counts, so only the
 kind tells them apart. The method and its behavior for a correct model (simulation) are in
@@ -944,7 +951,7 @@ The stages, in order (each piece is one process step; many workers can run one s
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
 | `heldout` | `assess_rate_series.py` | an animal, rate kind, unit and fold; under `--penalties held` only, also the full-data animal fit of each compared model that the plan does not hold (an animal, rate kind and model), made once, for which the fold pieces wait (`Family.depends_on`) | `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; under `held`, `heldout/<settings>/full_fits/<animal>__<kind>__<model>.pkl`; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
 | `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the scores of every fold, the gains, their summary over animals and their spread over days. An animal, kind and unit enters with every one of its folds or not at all; a model with no training fit in any fold of one (`series_comparison.refuse_models_never_fitted`) refuses the summary |
-| `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test and the residual tables |
+| `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test, the residual tables and the visit-influence table |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
 
 The stage functions are one set for every family (`_rate_series_run.fit_piece`, `read_piece`,

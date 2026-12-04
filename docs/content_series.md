@@ -226,3 +226,9 @@ observed shares; every standard error treats visits as the independent units and
   positive when they repeat the same arms, negative when they avoid them.
 - Residual correlation between arms within an event against what one draw implies, by the arms' relation
   on the track: positive between adjacent arms when content spreads along a path.
+- The influence of each well visit on the fit (`visit_influence`, `replay_models/visit_influence.py`, shared
+  with the rate series): the visit's leverage, its distance and, for each term, the change of the term in
+  standard-error units when the visit's events are left out, from one Newton step at the stored fit with the
+  penalties held ([design/regression_fitter.md](design/regression_fitter.md), "Influence"). One row per unit,
+  visit and term, with the visit's rows, events and the time since arrival at its end. It is a screen:
+  nothing is judged or left out by it.
