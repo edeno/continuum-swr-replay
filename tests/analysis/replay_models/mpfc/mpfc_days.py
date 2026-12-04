@@ -271,6 +271,7 @@ def with_counts(
         events=day.events,
         lead_in=day.lead_in,
         lead_in_counts=np.zeros((len(day.lead_in), n_cells), dtype=np.uint16),
+        recency_center=day.recency_center,
     )
 
 

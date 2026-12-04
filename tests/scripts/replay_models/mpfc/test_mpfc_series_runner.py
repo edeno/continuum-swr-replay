@@ -96,6 +96,7 @@ def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
         counts=day.counts,
         events=events,
         **mpfc_days.spikeless_lead_in(rows, N_CELLS),
+        recency_center=0.7,
     )
     log_rates = np.log([0.002, 0.01, 0.03, 0.06])
     day = mpfc_days.with_counts(day, lambda b: log_rates[b], N_CELLS, seed + 10)
@@ -574,6 +575,8 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     pd.testing.assert_frame_equal(stored["day"].lead_in, day.lead_in)
     np.testing.assert_array_equal(stored["day"].lead_in_counts, day.lead_in_counts)
     assert stored["day"].lead_in_counts.sum() > 0
+    # rec's center is stored with the day (M41)
+    assert stored["day"].recency_center == 0.7
     # the matched-count sets are drawn with the plan's seed; every other set
     # is the day's as read (the lead, 2026-12-03 16:40 PST)
     plan = rs.read_plan(run_dir)
@@ -598,14 +601,16 @@ def test_a_cohort_file_made_before_the_lead_in_is_refused(setup, tmp_path):
         pickle.dump(stored, f)
     with pytest.raises(ValueError, match="run the cohort stage again"):
         mrun.cohort_file(path)
-    with pytest.raises(ValueError, match="not mpfc_cohort_3"):
+    with pytest.raises(ValueError, match="not mpfc_cohort_4"):
         mrun.prepared_day(path)
-    # a file of format 2 (its events without ``prev`` and ``oth``, M36) too
-    stored["format"] = "mpfc_cohort_2"
-    with open(path, "wb") as f:
-        pickle.dump(stored, f)
-    with pytest.raises(ValueError, match="format mpfc_cohort_2, not mpfc_cohort_3"):
-        mrun.cohort_file(path)
+    # a file of format 2 (its events without ``prev`` and ``oth``, M36) and of
+    # format 3 (without ``trunk`` and ``rec``, M41) too
+    for old in ("mpfc_cohort_2", "mpfc_cohort_3"):
+        stored["format"] = old
+        with open(path, "wb") as f:
+            pickle.dump(stored, f)
+        with pytest.raises(ValueError, match=f"format {old}, not mpfc_cohort_4"):
+            mrun.cohort_file(path)
 
 
 def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):

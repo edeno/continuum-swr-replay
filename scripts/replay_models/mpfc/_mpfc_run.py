@@ -178,10 +178,13 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
 #: each non-local event carries the shares on the previous well's arm and the
 #: other patches' arms (``prev``, ``oth``: ``mpfc_rows.ARM_WEIGHTS``, M36) and
 #: the day holds the matched-count sets (``mpfc_rows.MATCHED_EVENT_SETS``,
-#: drawn with the run's seed, the lead, 2026-12-03 16:40 PST). A
+#: drawn with the run's seed, the lead, 2026-12-03 16:40 PST); 4 since each
+#: non-local event carries its share on the trunk arms and the recency of the
+#: visited other leaf arms it represents (``trunk``, ``rec``, M41) and the day
+#: holds ``rec``'s center (``DayRows.recency_center``). A
 #: file of another format is refused (:func:`cohort_file`): the cohort stage
 #: is run again.
-COHORT_FORMAT = "mpfc_cohort_3"
+COHORT_FORMAT = "mpfc_cohort_4"
 
 
 def cohort_file(path: Path) -> dict:
@@ -202,7 +205,8 @@ def cohort_file(path: Path) -> dict:
             f", not {COHORT_FORMAT}: its day lacks what the models read now (the "
             "spikes on the lead-in bins since format 2, the events' shares on the "
             "previous well's arm and the other patches' arms and the matched-count "
-            "sets since format 3); run "
+            "sets since format 3, the trunk share and the recency weight since "
+            "format 4); run "
             "the cohort stage again (--overwrite)"
         )
     return stored
