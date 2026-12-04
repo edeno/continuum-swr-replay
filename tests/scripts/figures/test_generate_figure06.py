@@ -297,6 +297,37 @@ def test_with_a_heldout_summary_panel_g_draws_each_comparison(inputs):
     plt.close(fig)
 
 
+@pytest.mark.parametrize("font", [None, "DejaVu Sans"])
+def test_panel_gs_labels_keep_apart_and_add_no_height(inputs, font):
+    """Panel g's labels, in two rows, keep a gap of at least 3 pt from one
+    another, and the filled panel makes the figure no taller than the
+    placeholder does (the figure is near the journal's height)."""
+    rc = {"font.sans-serif": [font]} if font else {}
+    with matplotlib.rc_context(rc):
+        heights = []
+        for heldout in (None, _heldout()):
+            fig, panels = fig6.generate_figure(
+                fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
+            )
+            renderer = fig.canvas.get_renderer()
+            heights.append(fig.get_tightbbox(renderer).height)
+            boxes = [
+                t.get_window_extent(renderer) for t in panels["g"][0].get_xticklabels()
+            ]
+            plt.close(fig)
+    assert heights[1] <= heights[0] + 1e-6
+    gap_px = 3 / 72 * fig.dpi
+    for k, a in enumerate(boxes):
+        for b in boxes[k + 1 :]:
+            apart = (
+                b.x0 - a.x1 >= gap_px
+                or a.x0 - b.x1 >= gap_px
+                or a.y1 <= b.y0
+                or b.y1 <= a.y0
+            )
+            assert apart, (a, b)
+
+
 def test_a_heldout_gain_outside_panel_gs_axis_is_refused(inputs):
     heldout = _heldout()
     heldout["day_gains"].loc[0, "gain_per_spike"] = 10.0

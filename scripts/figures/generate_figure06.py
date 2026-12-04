@@ -161,6 +161,7 @@ from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
 )
 from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E402
+    MEAN_OFFSET,
     NEUTRAL_DOTS,
     draw_animal_gain,
     draw_zero_line,
@@ -265,7 +266,7 @@ DEPENDENCE_PAIRS = (
 #: against.
 HELDOUT_ENTRIES = (
     ("Non-local\nevent", "Q-event", "B6"),
-    ("Separate SWR and\nNo SWR kernels", "Q-kinds", "Q-event"),
+    ("Separate SWR,\nNo SWR kernels", "Q-kinds", "Q-event"),
     ("SWR without a\nnon-local event", "Q-lfp-only", "Q-kinds"),
     ("Content on the\ncurrent arm", "Q-content", "Q-kinds"),
     ("Reward on\nthis visit", "Q-reward", "Q-kinds"),
@@ -273,8 +274,16 @@ HELDOUT_ENTRIES = (
 #: Panel g's symmetric log axis (nats per held-out spike): linear within
 #: ``HELDOUT_LINEAR`` of zero, its limits and ticks, chosen from the draft run
 #: so that every animal's dot and every interval is inside it.
-HELDOUT_LINEAR, HELDOUT_LIMITS = 0.001, (-0.2, 0.05)
-HELDOUT_TICKS = (-0.1, -0.01, -0.001, 0, 0.001, 0.01)
+HELDOUT_LINEAR, HELDOUT_LIMITS = 0.001, (-0.2, 0.1)
+HELDOUT_TICKS = (-0.1, -0.01, -0.001, 0, 0.001, 0.01, 0.1)
+#: Panel g's x axis: the entries at 0, 1, ..., with ``HELDOUT_GROUP_GAP`` more
+#: room after the event's description (the first three entries) and before
+#: what the response depends on (content, reward: panel f's); its limits; and
+#: how far below the others the labels of every second entry hang (points, two
+#: lines of :data:`SMALL_SIZE` text), so that neighboring labels sit in two
+#: rows, apart in the CI font too, and no lower than panel e's.
+HELDOUT_GROUP_END, HELDOUT_GROUP_GAP = 2, 0.25
+HELDOUT_XLIM, HELDOUT_STAGGER_PT = (-0.3, 4.57), 12.5
 
 
 # --- Reading -----------------------------------------------------------------------
@@ -1073,7 +1082,11 @@ def draw_heldout(ax: Axes, inputs: Inputs) -> None:
         return
     summary, days = inputs.heldout["gain_summary"], inputs.heldout["day_gains"]
     low, high = HELDOUT_LIMITS
-    for x, (label, model, against) in enumerate(HELDOUT_ENTRIES):
+    xs = [
+        k + HELDOUT_GROUP_GAP * (k > HELDOUT_GROUP_END)
+        for k in range(len(HELDOUT_ENTRIES))
+    ]
+    for x, (label, model, against) in zip(xs, HELDOUT_ENTRIES, strict=True):
         rows = summary[(summary["model"] == model) & (summary["against"] == against)]
         if len(rows) != 1:
             raise ValueError(
@@ -1100,7 +1113,7 @@ def draw_heldout(ax: Axes, inputs: Inputs) -> None:
             }
         )
         n_collections = len(ax.collections)
-        draw_animal_gain(ax, float(x), mark, NEUTRAL_DOTS, spread=True)
+        draw_animal_gain(ax, x, mark, NEUTRAL_DOTS, spread=True)
         ax.collections[n_collections].set_gid(f"{label}|animals")
     draw_zero_line(ax)
     ax.set_yscale("symlog", linthresh=HELDOUT_LINEAR, linscale=1.0)
@@ -1108,14 +1121,15 @@ def draw_heldout(ax: Axes, inputs: Inputs) -> None:
     ax.yaxis.set_major_locator(mticker.FixedLocator(HELDOUT_TICKS))
     ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
     ax.yaxis.set_minor_locator(mticker.NullLocator())
-    ax.set_xlim(-0.5, len(HELDOUT_ENTRIES) - 0.5)
+    ax.set_xlim(*HELDOUT_XLIM)
     ax.set_xticks(
-        range(len(HELDOUT_ENTRIES)),
+        [x + MEAN_OFFSET / 2 for x in xs],
         [label for label, *_ in HELDOUT_ENTRIES],
         fontsize=SMALL_SIZE,
-        rotation=90,
     )
     ax.tick_params(axis="x", length=0)
+    for tick in ax.xaxis.get_major_ticks()[1::2]:
+        tick.set_pad(tick.get_pad() + HELDOUT_STAGGER_PT)
 
 
 def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
