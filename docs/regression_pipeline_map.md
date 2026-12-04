@@ -1726,13 +1726,13 @@ Which sessions of a rung pair can be compared by an information criterion.
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
 
-One mPFC cell's spikes around the events of a set, event by event: what Figure 6's example rasters draw (``scripts/figures/generate_figure06_series.py``).
+One mPFC cell's spikes around the events of a set, event by event: what Figure 6's example rasters draw (``scripts/figures/generate_figure06.py``).
 
 `EventRaster`, `silent_epochs`, `rows_in_cell_fit`, `event_raster`, `events_reaching_by_epoch`, `lag_rates`, `fitted_lag_rate`, `joined_lag_rates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/example_cells.py`
 
-Which mPFC cells Figure 6 shows, by a stated rule (the draft, ``scripts/figures/generate_figure06_series.py``): the example cells of panel a and the gallery of candidates, and the order of the cells in the images of panel b.
+Which mPFC cells Figure 6 shows, by a stated rule (the draft, ``scripts/figures/generate_figure06.py``): the example cells of panel a and the gallery of candidates, and the order of the cells in the images of panel b.
 
 `cell_patterns`, `candidates`, `figure_examples`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`
 
