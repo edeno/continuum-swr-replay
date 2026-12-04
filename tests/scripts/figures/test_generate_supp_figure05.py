@@ -78,7 +78,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghijklmn"
+    assert FIGURES["S5"].panels == "abcdefghijklmnop"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -410,17 +410,43 @@ def _curve_cell(fig, name):
     return cell_axes(fig, figure.CURVES_LAYOUT, name)
 
 
-def test_the_third_page_is_lettered_k_to_m_on_one_row_inside_the_limits(third_page):
+def test_the_third_page_is_lettered_k_to_p_inside_the_limits(third_page):
+    """k to m in one row, n under k; o (reward, the data by class of arm)
+    and p (the held-out gains), Figure 5c and h until the lead regrouped the
+    figures (2026-12-04), appended under them, each a row of its own."""
     letters = {
         t.get_text(): t.get_position()
         for t in third_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("klmn")
+    assert sorted(letters) == list("klmnop")
     assert len({letters[k][1] for k in "klm"}) == 1
-    assert letters["n"][1] < letters["k"][1]
-    assert letters["n"][0] == pytest.approx(letters["k"][0])
+    assert letters["k"][1] > letters["n"][1] > letters["o"][1] > letters["p"][1]
+    assert len({letters[k][0] for k in "knop"}) == 1
     check_journal_limits(third_page)
+
+
+def test_o_and_p_are_the_moved_panels(third_page, summary_tables):
+    """o: for each class a pair of cells (No SWR, SWR), rewarded solid and
+    unrewarded dashed, one y axis labeled once; p: one dot per animal and
+    kind for each held-out entry, across the page's width."""
+    from continuum_swr_replay.visualization import content_series_panels as csp
+
+    assert figure.CURVES_LAYOUT[2] == csp.REWARD_SHARE_CELLS
+    first = _curve_cell(third_page, csp.REWARD_SHARE_CELLS[0])
+    assert first.get_ylabel() == csp.SHARE_LABEL
+    for name in csp.REWARD_SHARE_CELLS[1:]:
+        ax = _curve_cell(third_page, name)
+        assert ax.get_ylim() == first.get_ylim() and not ax.get_ylabel()
+    ax = _curve_cell(third_page, "share_swr_current")
+    styles = {line.get_gid(): line.get_linestyle() for line in ax.lines}
+    assert styles["SWR|current|rewarded|mean"] == "-"
+    assert styles["SWR|current|unrewarded|mean"] == "--"
+    heldout = _curve_cell(third_page, figure.HELDOUT_ENTRIES_CELL)
+    labels = [t.get_text().replace("\n", " ") for t in heldout.get_xticklabels()]
+    assert labels == [label for label, _ in csp.HELDOUT_ENTRIES]
+    left = _curve_cell(third_page, "current_curve").get_position().x0
+    assert heldout.get_position().x0 == pytest.approx(left)
 
 
 _CURVES = (

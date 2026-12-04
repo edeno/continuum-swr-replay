@@ -201,29 +201,36 @@ from continuum_swr_replay.visualization import (  # noqa: E402
     rate_covariate_diagram as diagram,
 )
 from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
+    BY_SECOND,
     CLASS_LABELS,
     CLOCK,
     CONTENT_RATES,
     CURRENT_ARM_CURVES,
     CURVE_ODDS,
+    FITTED_BY_SECOND,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
     LEAVING_ODDS,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     REWARD_CURVES,
+    REWARD_SHARE_CELLS,
     draw_content_rates,
     draw_current_curve,
+    draw_heldout_entries,
     draw_kinds_over_cells,
     draw_model_difference,
     draw_observed_shares,
     draw_reward_curve,
+    draw_reward_shares,
     draw_stacked_rates,
     events_in_fits,
     label_points,
     leaves_cue,
+    merged_share_tables,
     name_time_once,
     over_animals,
+    pairs,
     read_heldout,
     stored_terms,
 )
@@ -475,11 +482,31 @@ REWARD_CELLS = ("reward_curve", "reward_difference")
 #: Panel n, below k: the model's recency curve and its SWR over No SWR (the
 #: lead, 2026-12-03: "are we showing the recency effect for the models?").
 RECENCY_CELLS = ("recency_curve", "recency_difference")
+#: Appended after n when the lead regrouped the figures by subject
+#: (2026-12-04): o, reward, the data, by class of arm (Figure 5c before;
+#: ``content_series_panels.draw_reward_shares``), and p, the held-out gains
+#: (Figure 5h before; ``draw_heldout_entries``), across the page's width.
+HELDOUT_ENTRIES_CELL = "heldout_entries"
 CURVES_LAYOUT = (
     (*CURRENT_CELLS, *LEAVING_CELLS, *REWARD_CELLS),
     (*RECENCY_CELLS, None, None, None, None),
+    REWARD_SHARE_CELLS,
+    (HELDOUT_ENTRIES_CELL,),
 )
-CURVES_JOINED = (CURRENT_CELLS, LEAVING_CELLS, REWARD_CELLS, RECENCY_CELLS)
+CURVES_JOINED = (
+    CURRENT_CELLS,
+    LEAVING_CELLS,
+    REWARD_CELLS,
+    RECENCY_CELLS,
+    REWARD_SHARE_CELLS,
+)
+#: The gaps (in) after the third page's rows: after n, room for o's class
+#: titles over its kind titles; after o, its key and time label and p's
+#: title. And the gaps of o's cells (shares of a cell's width): within a
+#: pair, room between one cell's last tick label and the next's first;
+#: between the pairs, as Figure 5c had them.
+CURVES_ROW_GAPS = {1: 1.0, 2: 0.75}
+REWARD_PAIR_INNER_GAP, REWARD_PAIRS_GAP = 0.22, 0.6
 #: Panel n's table, its x axis (trials: the end, as Figure 5's recency
 #: panel, and the tick step, wider for the narrow cells) and y label: the curve sums to zero over the unit's
 #: visited other-leaf rows, so its odds are against their mean.
@@ -569,8 +596,13 @@ RATE_TABLES = (
     over_animals(OBSERVED_SHARES),
     PREVIOUS_RATIO,
     over_animals(PREVIOUS_RATIO),
+    BY_SECOND,
+    over_animals(BY_SECOND),
 )
-"""The ``rates`` stage's tables panels b, e, h and j read (``--rates-dir``)."""
+"""The ``rates`` stage's tables panels b, e, h, j and o read (``--rates-dir``)."""
+
+#: Panel o's fitted shares by the second, read when the run has them.
+FITTED_BY_SECOND_TABLES = (FITTED_BY_SECOND, over_animals(FITTED_BY_SECOND))
 
 #: Panel h's linear length axis (s): its end (the last closed cell's,
 #: ``plain_shares.LENGTH_CELLS``) and tick step.
@@ -621,12 +653,15 @@ def read_summary_inputs(
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
     current = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
-    has_current = all(
-        (Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in current
+    optional = [
+        name
+        for names in (current, FITTED_BY_SECOND_TABLES)
+        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
+        for name in names
+    ]
+    tables = read_summaries(run_dir, (*TABLES, *optional)) | read_summaries(
+        rates_dir or run_dir, RATE_TABLES
     )
-    tables = read_summaries(
-        run_dir, (*TABLES, *(current if has_current else ()))
-    ) | read_summaries(rates_dir or run_dir, RATE_TABLES)
     calibration = pd.read_parquet(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
     )
@@ -1039,18 +1074,30 @@ def draw_recency_curve(
 
 
 def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the third page (panels k to n, :data:`CURVES_LAYOUT`) from
-    :func:`read_summary_inputs`'s tables, the kinds named above, its letters
-    placed from k and its placement checked."""
+    """Draw the third page (panels k to p, :data:`CURVES_LAYOUT`) from
+    :func:`read_summary_inputs`'s tables (o's shares read in merged first
+    cells, ``content_series_panels.merged_share_tables``), the kinds named
+    above, its letters placed from k and its placement checked."""
+    reward_pairs = pairs(REWARD_SHARE_CELLS)
     fig, axes = grid_figure(
         CURVES_LAYOUT,
         above=KEY_ROOM,
         axes_height=SUMMARY_AXES_HEIGHT,
         row_gap=CURVES_ROW_GAP,
+        row_gaps=CURVES_ROW_GAPS,
         column_gaps={0: WIDE_GAP},
         joined=CURVES_JOINED,
+        pair_gaps={
+            **dict.fromkeys(reward_pairs, REWARD_PAIR_INNER_GAP),
+            **{
+                (left[-1], right[0]): REWARD_PAIRS_GAP
+                for left, right in zip(reward_pairs[:-1], reward_pairs[1:], strict=True)
+            },
+        },
     )
     draw_curves(axes, tables)
+    draw_reward_shares(axes, merged_share_tables(tables))
+    draw_heldout_entries(axes[HELDOUT_ENTRIES_CELL], tables)
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     letter_panels(fig, axes, CURVES_LAYOUT, joined=CURVES_JOINED, start="k")
     return fig
@@ -1184,7 +1231,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 content_run,
                 tuple(
                     name
-                    for curve in (CURRENT_ARM_CURVES, REWARD_CURVES)
+                    for curve in (CURRENT_ARM_CURVES, REWARD_CURVES, FITTED_BY_SECOND)
                     for name in (curve, curve_over_animals(curve))
                     if name in summary_tables
                 ),
