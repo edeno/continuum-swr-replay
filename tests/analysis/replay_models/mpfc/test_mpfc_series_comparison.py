@@ -433,11 +433,11 @@ def test_the_event_window_and_the_rest_add_up_to_the_scores_totals(small_day):
     assert (gains["n_events" + a] + gains["n_events" + b] == gains["n_events"]).all()
     days = mc.day_gains(gains)
     for region in (a, b):
-        finite = np.isfinite(gains["gain_per_spike" + region])
+        has = np.isfinite(gains["gain_nats" + region]) & (gains["why_no_gain"] == "")
         np.testing.assert_allclose(
             days["gain_per_spike" + region],
-            gains.loc[finite, "gain_nats" + region].sum()
-            / gains.loc[finite, "n_events" + region].sum(),
+            gains.loc[has, "gain_nats" + region].sum()
+            / gains.loc[has, "n_events" + region].sum(),
         )
     summary = mc.gain_summary(gains, n_draws=50, seed=0)
     for region in (a, b):
@@ -517,6 +517,87 @@ def test_a_days_gain_is_its_cells_pooled_gain_and_its_share_is_per_cell(value):
     # the per-cell mean, which the pooled value replaced, is negative here
     if value == "gain_per_spike":
         assert gains.loc[has, value].mean() < 0 < day[value]
+
+
+def _two_cells_one_silent_in_the_window() -> pd.DataFrame:
+    """Two cells of one day with a gain: A +1 nat over 10 spikes in the
+    event window, B -5 nats there with no spike in the window."""
+    rows = []
+    for k, (gw, sw, go, so) in enumerate(
+        ((1.0, 10.0, 0.5, 50.0), (-5.0, 0.0, 0.2, 30.0))
+    ):
+        row = {
+            **dict.fromkeys(mc._GROUP, "x"),
+            "animal": "a1",
+            "session_date": "20200101",
+            mr.CELL: k,
+            "why_no_gain": "",
+            "gain_nats": gw + go,
+            "n_events": sw + so,
+            "held_out_s": 100.0,
+            "n_rows": 100,
+            "n_session_folds": 5,
+            "n_session_folds_with_gain": 5,
+            "n_session_folds_without_gain": 0,
+            "n_rows_not_common": 0,
+            "n_train_rows_not_common": 0,
+        }
+        row["gain_per_spike"] = row["gain_nats"] / row["n_events"]
+        row["gain_per_second"] = row["gain_nats"] / row["held_out_s"]
+        for r, g, s in (("_event_window", gw, sw), ("_outside_event_window", go, so)):
+            row[f"gain_nats{r}"] = g
+            row[f"gain_per_spike{r}"] = g / s if s > 0 else np.nan
+            row[f"n_events{r}"] = s
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def test_a_cell_with_a_gain_in_a_region_but_no_spike_there_counts_in_its_nats():
+    """A cell's gain in nats in a region enters the day's sum there even
+    when it has no held-out spike there: (1 - 5) / 10 = -0.4, not +0.1;
+    so the two regions' nats add up to the day's nats."""
+    gains = _two_cells_one_silent_in_the_window()
+    day = mc.day_gains(gains).iloc[0]
+    a, b = "_event_window", "_outside_event_window"
+    assert day["gain_per_spike" + a] == pytest.approx(-0.4)
+    assert day["n_cells" + a] == 2 and day["n_events" + a] == 10
+    assert day["share_positive" + a] == pytest.approx(1.0)
+    total = mc.day_gains(gains, "gain_nats").iloc[0]["gain_nats"]
+    assert day["gain_nats" + a] + day["gain_nats" + b] == pytest.approx(total)
+    assert day["gain_per_spike" + a] * day["n_events" + a] + day[
+        "gain_per_spike" + b
+    ] * day["n_events" + b] == pytest.approx(total)
+
+
+def test_a_cell_with_a_gain_but_no_held_out_spike_counts_in_the_days_pooled_value():
+    """Under every scale the day pools the nats of every cell with a gain:
+    a cell with -5.2 nats and no held-out spike is in the sum per spike,
+    (1.5 - 5.2) / 60, as it is in nats; the share and the cells with a value
+    stay per cell, and the cell is counted as in the sum without a value."""
+    gains = _two_cells_one_silent_in_the_window()
+    gains.loc[1, ["n_events", "gain_per_spike"]] = [0.0, np.nan]
+    gains.loc[1, "n_events_outside_event_window"] = 0.0
+    nats = gains["gain_nats"].sum()
+    day = mc.day_gains(gains, "gain_per_spike").iloc[0]
+    assert day["gain_per_spike"] == pytest.approx(nats / 60.0)
+    assert day["share_positive"] == pytest.approx(1.0)
+    assert day["n_cells"] == 1 and day["n_cells_without_value"] == 1
+    assert day["n_cells_without_value_no_held_out_event"] == 1
+    assert day["n_cells_in_sum_without_value"] == 1
+    assert day["n_events"] == 60.0
+    assert mc.day_gains(gains, "gain_nats").iloc[0]["gain_nats"] == pytest.approx(nats)
+    second = mc.day_gains(gains, "gain_per_second").iloc[0]
+    assert second["gain_per_second"] == pytest.approx(nats / 200.0)
+    assert second["n_cells_in_sum_without_value"] == 0
+
+
+def test_a_region_with_no_spike_of_the_cells_with_a_gain_has_no_value():
+    gains = _two_cells_one_silent_in_the_window()
+    gains["n_events_event_window"] = 0.0
+    gains["gain_per_spike_event_window"] = np.nan
+    day = mc.day_gains(gains).iloc[0]
+    assert np.isnan(day["gain_per_spike_event_window"])
+    assert np.isnan(day["share_positive_event_window"])
 
 
 def _cell_in_one_fold(day: mr.DayRows, fold: int, epoch_only: str | None) -> mr.DayRows:
